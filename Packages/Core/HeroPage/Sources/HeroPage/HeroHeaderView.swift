@@ -299,7 +299,7 @@ open class HeroHeaderView: UIView {
     private func applyBannerShadowPresence(animated: Bool) {
         // ⚠️ ITS GROUND TOO. The shadow's view is painted the ramp's tone
         // (black) to cast its shadow, and the card shows it wherever the
-        // banner is not drawn — the profile card's loading climb, before the
+        // banner is not drawn — a climbed header while loading, before the
         // banner is: a BLACK card where the loading banner is grey (the
         // owner's recording, 2026-10-27). Without a picture it wears the
         // skeleton's grey, the loading banner's own.
@@ -888,8 +888,8 @@ open class HeroHeaderView: UIView {
     /// The action row.
     private weak var actionRowView: UIView?
 
-    /// Whether the action row is shown. The profile card sheet (#1524)
-    /// hides it: its actions are the sheet's own bars.
+    /// Whether the action row is shown. A header with nothing in it hides
+    /// it (a conversation's info page, a place with nothing to offer).
     public var showsActionTray = true {
         didSet {
             guard showsActionTray != oldValue else { return }
@@ -904,7 +904,7 @@ open class HeroHeaderView: UIView {
     /// a post list draws between two posts (`ListSeparators`): one device
     /// pixel, `.separator`, edge to edge. Set by the hero pages whose tabs
     /// are post lists, the profile and the place page; off by default (a
-    /// conversation's info page, the profile card's sheet).
+    /// conversation's info page).
     ///
     /// ⚠️ THE HEADER'S, NOT A PAGE'S (the owner, 2026-11-11): it shows over
     /// every tab — a media grid, an empty tab's message — and scrolls with

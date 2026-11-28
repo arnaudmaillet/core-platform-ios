@@ -13,8 +13,8 @@ import UIKit
 /// author row wore the badge.
 ///
 /// The band draws what its host's binding gives it, on the shared marked face
-/// (`RelationMarkedAvatarView`); its tap and hold are the shared contract's
-/// (`PersonOpening`, role 1).
+/// (`RelationMarkedAvatarView`); its tap is the shared contract's
+/// (`PersonOpening`).
 @MainActor
 struct AuthorBandRelationMarkTests {
     private static let width: CGFloat = 343
@@ -110,25 +110,21 @@ struct AuthorBandRelationMarkTests {
         #expect(band.hitTest(CGPoint(x: 8, y: 8), with: nil) is UIControl)
     }
 
-    // MARK: - The tap and the hold (#2145, role 1)
+    // MARK: - The tap (#2145, #2594)
 
-    /// A person beside content: a tap the card, a hold the profile — the
-    /// shared contract's, with nothing for a band that names nobody.
-    @Test func theTapAndTheHoldAreTheContracts() {
+    /// A person beside content: a tap the profile — the shared contract's,
+    /// with nothing for a band that names nobody.
+    @Test func theTapIsTheContracts() {
         let cell = Self.row()
         var events: [String] = []
-        cell.onAuthorTapped = { events.append("card") }
-        cell.onAuthorHeld = { events.append("profile") }
+        cell.onAuthorTapped = { events.append("profile") }
         cell.debugTapAuthor()
-        cell.debugHoldAuthor()
-        #expect(events == ["card", "profile"])
+        #expect(events == ["profile"])
 
         let anonymous = Self.row(Self.post(author: nil))
         anonymous.onAuthorTapped = { events.append("ghost") }
-        anonymous.onAuthorHeld = { events.append("ghost") }
         anonymous.debugTapAuthor()
-        anonymous.debugHoldAuthor()
-        #expect(events == ["card", "profile"])
+        #expect(events == ["profile"])
     }
 
     // MARK: - Reuse
@@ -146,7 +142,7 @@ struct AuthorBandRelationMarkTests {
         #expect(cell.debugAuthorFollowButton.isHidden)
         #expect(cell.onAuthorFollowTapped == nil)
         #expect(cell.onAuthorCancelFollowRequest == nil)
-        #expect(cell.onAuthorHeld == nil)
+        #expect(cell.onAuthorTapped == nil)
     }
 
     /// A reconfigure for the same author keeps the mark its host drew; a new

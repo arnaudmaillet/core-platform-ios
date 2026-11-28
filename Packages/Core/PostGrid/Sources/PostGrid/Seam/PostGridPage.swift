@@ -145,11 +145,9 @@ public protocol PostGridPage: UIView {
     var onPostTapped: ((_ post: GalleryPost, _ stream: [GalleryPost], _ comments: Bool) -> Void)? { get set }
     var onNearEnd: (() -> Void)? { get set }
     var onViewAllTapped: (() -> Void)? { get set }
+    /// A row's author tapped — a person beside content, whose tap pushes
+    /// their profile (#2145, #2594).
     var onAuthorTapped: ((GalleryPost) -> Void)? { get set }
-    /// A tap on a Rows page's author — a person beside content, whose tap
-    /// opens the profile CARD (#2145); the hold is `onAuthorTapped`'s
-    /// profile. Nil: the tap is `onAuthorTapped` too.
-    var onAuthorCardTapped: ((GalleryPost) -> Void)? { get set }
     /// A Rows page's row action for VoiceOver (#2170); nil for none.
     var rowAccessibilityAction: PostGridRowAction? { get set }
     /// A Rows or a List page in its select mode (the profile's History, the
@@ -242,11 +240,6 @@ public protocol PostGridPage: UIView {
 public extension PostGridPage {
     var offersAuthorFollow: Bool {
         get { false }
-        set {}
-    }
-
-    var onAuthorCardTapped: ((GalleryPost) -> Void)? {
-        get { nil }
         set {}
     }
 

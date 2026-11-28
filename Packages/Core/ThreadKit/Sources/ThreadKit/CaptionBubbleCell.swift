@@ -48,18 +48,11 @@ public final class CaptionBubbleCell: UICollectionViewCell {
     /// The embed shown, if any.
     public private(set) var shownEmbed: PostEmbed?
 
-    /// The avatar was tapped — the host pushes the author's profile, or,
-    /// where the screen binds the face (a text page in the feed, #2300), opens
-    /// the profile card: a person beside content (#2145).
+    /// The avatar was tapped — the host pushes the author's profile: a
+    /// person beside content (#2145, #2594).
     public var onAvatarTap: (() -> Void)? {
         get { row.onAvatarTap }
         set { row.onAvatarTap = newValue }
-    }
-
-    /// The avatar was held (#2145, role 1): the profile, pushed. Nil: no hold.
-    public var onAvatarHold: (() -> Void)? {
-        get { row.onAvatarHold }
-        set { row.onAvatarHold = newValue }
     }
 
     /// The relation mark the author's face wears now.
@@ -103,8 +96,6 @@ public final class CaptionBubbleCell: UICollectionViewCell {
     public var debugBodyLabel: UILabel { row.bodyTextLabel }
     /// A tap on the author's face, as a finger's would land. Tests.
     public func debugTapAuthor() { row.debugCaptionOpening?.debugTap() }
-    /// A hold on the author's face, recognised. Tests.
-    public func debugHoldAuthor() { row.debugCaptionOpening?.debugHold() }
     #endif
 
     public override init(frame: CGRect) {

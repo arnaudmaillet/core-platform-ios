@@ -51,7 +51,6 @@ extension LaunchArgument {
     nonisolated static let openPlace = LaunchArgument("-open-place")
     nonisolated static let openPost = LaunchArgument("-open-post")
     nonisolated static let openProfile = LaunchArgument("-open-profile")
-    nonisolated static let openProfileCard = LaunchArgument("-open-profile-card")
     nonisolated static let openProfileDelayed = LaunchArgument("-open-profile-delayed")
     nonisolated static let openProfileStubbed = LaunchArgument("-open-profile-stubbed")
     nonisolated static let openSearch = LaunchArgument("-open-search")

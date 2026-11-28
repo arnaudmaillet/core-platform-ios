@@ -84,8 +84,8 @@ public final class CommentRowView: UIView {
     /// face (`RelationMarkedAvatarView`), its `avatar` being `avatarView`.
     /// Nil on a comment's row: commenters stay bare, as on a media post.
     private let markedFace: RelationMarkedAvatarView?
-    /// The caption face's tap and hold — a person beside content (#2145,
-    /// role 1). Nil on a comment's row, whose avatar keeps its own tap.
+    /// The caption face's tap — a person beside content (#2145). Nil on a
+    /// comment's row, whose avatar keeps its own tap.
     private let captionOpening: PersonOpening?
     /// The caption row's Follow (#2419, the owner 2026-11-28): on the name
     /// line, left of the ♥ count, at the line's own height. Nil on a comment's
@@ -116,15 +116,9 @@ public final class CommentRowView: UIView {
     private let likeButton = UIButton(configuration: .plain())
 
     /// Avatar tapped — push the author's profile. On the caption's marked
-    /// face it is `PersonOpening`'s tap (#2145): the profile card where the
-    /// host binds the face, the profile otherwise.
+    /// face it is `PersonOpening`'s tap (#2145, #2594).
     public var onAvatarTap: (() -> Void)? {
-        didSet { captionOpening?.openCard = onAvatarTap }
-    }
-    /// The caption's face HELD (#2145, role 1): the profile, pushed. Nil: no
-    /// hold. Never on a comment's row.
-    public var onAvatarHold: (() -> Void)? {
-        didSet { captionOpening?.openProfile = onAvatarHold }
+        didSet { captionOpening?.open = onAvatarTap }
     }
     /// The header's ♥ tapped. Like state is the HOST's affair (session-
     /// local optimistic toggle — the bookmark posture; comment.v1 carries
@@ -254,7 +248,7 @@ public final class CommentRowView: UIView {
     #if DEBUG
     /// The caption face's badge, nil on a comment's row. Tests.
     public var debugAuthorBadge: RelationBadgeView? { markedFace?.badge }
-    /// The caption face's tap and hold, nil on a comment's row. Tests.
+    /// The caption face's tap, nil on a comment's row. Tests.
     public var debugCaptionOpening: PersonOpening? { captionOpening }
     #endif
 
@@ -445,7 +439,6 @@ public final class CommentRowView: UIView {
         // host binds the next one (#2300).
         markedFace?.setMark(.none, animated: false)
         resetAuthorFollow()
-        onAvatarHold = nil
         setBodyAccessory(nil)
         setBodyFooter(nil)
         // A voice it played stops, unless shown elsewhere on screen (#2309).

@@ -1103,7 +1103,6 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         // the previous post's author, and the identity would push their
         // profile.
         onAuthorTapped = nil
-        onAuthorHeld = nil
         // The previous author's mark and Follow never ride a recycled row (#2300, #2419).
         resetAuthorFollow()
         bandAuthorID = nil

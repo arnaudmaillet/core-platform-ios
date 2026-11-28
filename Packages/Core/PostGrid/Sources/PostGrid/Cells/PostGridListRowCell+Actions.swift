@@ -17,13 +17,6 @@ extension PostGridListRowCell {
         set { authorBand.onAuthorTapped = newValue }
     }
 
-    /// Fired when the viewer HOLDS the band's identity (#2145, role 1): the
-    /// profile, pushed. Nil: no hold.
-    public var onAuthorHeld: (() -> Void)? {
-        get { authorBand.onAuthorHeld }
-        set { authorBand.onAuthorHeld = newValue }
-    }
-
     /// Fired when the band's Follow or Follow back is tapped (#2419): the
     /// HOST follows. The cell cannot see the follow.
     public var onAuthorFollowTapped: (() -> Void)? {
@@ -52,12 +45,6 @@ extension PostGridListRowCell {
     /// binding answers for the post's author. A bare band offers nothing.
     public func setAuthorFollowOffer(_ offer: AuthorFollowOffer, animated: Bool) {
         authorBand.setFollowOffer(offer, animated: animated)
-    }
-
-    /// Whether a long press at `point` (in the cell) is the band's author's
-    /// hold (#2145): the card's lift leaves it to the profile.
-    public func holdIsAuthors(at point: CGPoint) -> Bool {
-        authorBand.takesHold(at: convert(point, to: authorBand))
     }
 
     /// The relation mark the band's face wears (#2300).
@@ -94,8 +81,6 @@ extension PostGridListRowCell {
     public var debugAuthorFollowButton: AuthorFollowButton { authorBand.debugFollowButton }
     /// A tap on the band's identity, as a finger's would land (#2145). Tests.
     public func debugTapAuthor() { authorBand.debugOpening.debugTap() }
-    /// A hold on the band's identity, recognised. Tests.
-    public func debugHoldAuthor() { authorBand.debugOpening.debugHold() }
     #endif
 
     /// What the VIEWER has staked on this post: the heart turns the points'

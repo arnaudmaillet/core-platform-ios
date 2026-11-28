@@ -396,11 +396,10 @@ struct HeroHeaderViewTests {
 
     // MARK: - The foot's hairline (#2289)
 
-    /// Off by default — a conversation's info page and the profile card's
-    /// sheet are no post lists — and, once a page asks for it, one device
-    /// pixel of `.separator` edge to edge, half the rows' gap over the
-    /// header's foot: where a row above would draw its line, so the list's
-    /// first row draws none of its own.
+    /// Off by default — a conversation's info page is no post list — and,
+    /// once a page asks for it, one device pixel of `.separator` edge to
+    /// edge, half the rows' gap over the header's foot: where a row above
+    /// would draw its line, so the list's first row draws none of its own.
     @Test func theFootDrawsTheListsHairlineOnlyWhenAsked() throws {
         let header = makeHeader()
         #expect(header.debugFootHairlineFrame == nil, "a hairline nobody asked for")

@@ -5,13 +5,10 @@ import ProfileData
 /// The relationship's one control on someone else's profile, beside Message:
 /// Follow, Requested, or — once followed — the mute bell.
 ///
-/// ⚠️ ONE RULE FOR THE PAGE AND THE CARD (#2302, the owner 2026-11-11). The
-/// card's toolbar read `[——Follow——][Message][QR]` → `[bell][——Message——][QR]`
-/// since #1562; the page's header kept Following and stood the bell in the
-/// top bar. The page follows the card now, and both read the control from
-/// here — someone else's toolbar and the card's (`ProfileRelationToolbar`,
-/// one source since #2475) — so the two can no
-/// longer show one relationship two ways.
+/// ⚠️ ONE RULE (#2302, the owner 2026-11-11): `[——Follow——][Message][QR]` →
+/// `[bell][——Message——][QR]` (#1562). Someone else's toolbar
+/// (`ProfileRelationToolbar`, #2475) and the ⋯ menu read the control from
+/// here, so one relationship is never shown two ways.
 ///
 /// | Relation                          | Control   |
 /// |-----------------------------------|-----------|

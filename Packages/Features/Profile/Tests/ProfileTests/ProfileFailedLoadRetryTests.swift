@@ -122,30 +122,6 @@ struct ProfileFailedLoadRetryTests {
         #expect(status.actionTitle == "Try Again")
     }
 
-    /// ⚠️ THE CARD TOO (#1767): a card whose profile failed hid its header
-    /// and was left blank — no message, no way to try again.
-    @Test func aFailedProfileCardOffersTryAgainWhichReloadsIt() async throws {
-        let profiles = FlakyProfiles()
-        let viewModel = ProfileViewModel(repository: profiles, source: .profile(ProfileID("prof-kenji")))
-        let card = ProfileCardViewController(
-            viewModel: viewModel, imagePipeline: ImagePipeline(fetcher: SilentFetcher()),
-            shareTargeting: nil, makeRelationshipsViewController: nil, identityStub: nil,
-            actions: .init(openProfile: {}, push: { _ in })
-        )
-        card.loadViewIfNeeded()
-
-        try #require(await settle { card.debugShowsStatus }, "the card's failure was not shown")
-        let status = try #require(Self.firstView(EmptyStateView.self, in: card.view))
-        let button = try #require(Self.firstView(UIButton.self, in: status))
-        #expect(button.configuration?.title == "Try Again")
-
-        await profiles.startAnswering()
-        button.sendActions(for: .primaryActionTriggered)
-
-        #expect(await settle { viewModel.profile != nil }, "Try Again brought no profile")
-        #expect(await settle { !card.debugShowsStatus }, "the failure outlived the reload")
-    }
-
     /// ⚠️ EDIT PROFILE TOO (#1767): a first load that failed showed an alert
     /// with only "OK" and left the skeleton up for good.
     @Test func aFailedEditorLoadOffersTryAgainWhichReloadsIt() async throws {

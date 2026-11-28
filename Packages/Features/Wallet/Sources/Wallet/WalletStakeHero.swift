@@ -7,9 +7,9 @@ import Transitions
 import UIKit
 
 /// How a stake row opens its post (#1476, #1477) — the Wallet sheet's preview and the
-/// Stakes screen alike: the feed flies out of the row the way a For You or
-/// Profile card opens, the thumbnail for a media post, the card itself (the
-/// text reveal) for a text post.
+/// Stakes screen alike: the feed flies out of the row the way a card on a
+/// profile opens, the thumbnail for a media post, the card itself (the text
+/// reveal) for a text post.
 @MainActor
 enum WalletStakeHero {
     /// The feed's window, from the tapped stake down.

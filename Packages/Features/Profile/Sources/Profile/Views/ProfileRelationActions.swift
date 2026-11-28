@@ -20,12 +20,11 @@ protocol ProfileRelationActionsHost: UIViewController {
     var followButtonState: ProfileViewModel.FollowButton { get }
     var imagePipeline: ImagePipeline { get }
     var shareTargeting: (any ProfileShareTargeting)? { get }
-    /// What the sheets and popovers anchor on: the page's view on the page
-    /// (its ⋯ is a bar item, #2475), the card's view on the card.
+    /// What the sheets and popovers anchor on: the page's view (its ⋯ is a
+    /// bar item, #2475).
     var actionAnchor: UIView { get }
     /// Where a block's toast is shown from — the screen that stays once
-    /// the blocked profile has left: the page's stack, the card's
-    /// presenter.
+    /// the blocked profile has left: the page's stack.
     var blockToastSource: UIViewController { get }
     /// Follow, Requested's withdrawal, and Unfollow: the member gate, the
     /// optimistic flip, its haptic — one path for every control.
@@ -36,11 +35,10 @@ protocol ProfileRelationActionsHost: UIViewController {
 
 /// The profile's relation actions and what they do, out of
 /// `ProfileViewController` (#2522): the relationship's bottom toolbar
-/// (`ProfileRelationToolbar`, one source with the card's, #2475) and its
+/// (`ProfileRelationToolbar`, #2475) and its
 /// bell's Mute menu, the "…" menu and the map rails' rows, share, copy link,
 /// block, report, the gallery rows' menus, the outcome of each command, the
-/// Undo toast, and leaving after a block. The profile card uses it too, for
-/// share, copy link, report, block, the outcomes and the Undo toast.
+/// Undo toast, and leaving after a block.
 @MainActor
 final class ProfileRelationActions {
     private unowned let host: any ProfileRelationActionsHost
@@ -49,12 +47,11 @@ final class ProfileRelationActions {
         self.host = host
     }
 
-    /// Someone else's toolbar (#2475): the card's own items and rules.
+    /// Someone else's toolbar (#2475).
     private(set) lazy var toolbar = ProfileRelationToolbar(actions: .init(
         follow: { [weak self] in self?.host.followTapped() },
         message: { [weak self] in self?.host.messageTapped() },
         qrCode: { [weak self] in self?.presentShareSheet() },
-        openProfile: {},
         muteScopes: { [weak self] in self?.host.viewModel.muteScopes ?? .none },
         toggleMute: { [weak self] scope in self?.host.viewModel.toggleMute(scope) }
     ))

@@ -611,17 +611,6 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
                 stub: ProfileIdentityStub(handle: handle, displayName: displayName)
             ))
         }
-        // `-open-profile-card <id>` presents the profile CARD (the sheet a
-        // bottom toolbar's author pill opens, #1524) over the launch screen,
-        // a beat after the shell is up, so the card's header is verifiable
-        // without a tap (#2014).
-        if let rawID = LaunchArgument.openProfileCard.value(in: arguments) {
-            let id = ProfileID(rawID)
-            let router = container.router
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                router.route(to: .profileCard(id, stub: nil))
-            }
-        }
         if let id = LaunchArgument.openPost.value(in: arguments) {
             container.router.route(to: .post(PostID(id)))
         }

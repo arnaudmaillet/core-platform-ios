@@ -322,9 +322,9 @@ public final class HeroBannerView: UIView {
         // ⚠️ NO PICTURE (loading, or failed): a FLAT grey — the bone, or the
         // backdrop — with no ramp and no scrim over it, as an emote's
         // skeleton (the owner, 2026-10-27). One contract, one look: a black
-        // ramp over the bone read grey on the tall profile band and black on
-        // the short profile card, where it covers nearly all of it. The ramp
-        // and the scrim come with the picture, in its dissolve.
+        // ramp over the bone read grey on a tall band and black on a short
+        // one, where it covers nearly all of it. The ramp and the scrim come
+        // with the picture, in its dissolve.
         let dressed: CGFloat = picture.image == nil ? 0 : 1
         let apply = {
             self.ramp.tone = tone

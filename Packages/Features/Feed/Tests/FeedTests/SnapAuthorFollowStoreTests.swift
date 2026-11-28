@@ -77,7 +77,7 @@ struct SnapAuthorFollowStoreTests {
         withExtendedLifetime(subscription) {}
     }
 
-    /// ⚠️ #1670: a request asked from the author's profile CARD reaches the
+    /// ⚠️ #1670: a request asked from the author's profile reaches the
     /// pill — its "+" turns pending, and back to "+" once withdrawn.
     @Test func aRequestOnTheChannelIsTheFeedsPendingMark() {
         let entities = EntityStore()

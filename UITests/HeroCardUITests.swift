@@ -38,7 +38,7 @@ final class HeroCardUITests: XCTestCase {
     /// (`SnapFeedHeroOrigin`, deliberately without repoint), a real finger on
     /// a row, and the same checklist — pinned in-sim because the election
     /// tests cover the wiring but no screen ever ran it under a finger.
-    func testAProfileCardOpensAndReturns() throws {
+    func testACardOnAProfileOpensAndReturns() throws {
         let app = launchHeroApp(arguments: ["-open-profile", "prof-0"])
         waitForHeroSettle(in: app, after: 0)
 
@@ -56,17 +56,17 @@ final class HeroCardUITests: XCTestCase {
         let before = heroProbe(in: app)?.sequence ?? 0
         target.tap()
         XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 10),
-                      "tapping the profile card opened nothing")
+                      "tapping a card on the profile opened nothing")
         let opened = waitForHeroSettle(in: app, after: before,
-                                       "the profile-card open never settled")
-        assertHeroResidueClear(opened, "after opening from a profile card")
-        attachHeroEvidence(app, name: "s07-profile-card-open")
+                                       "the card-on-profile open never settled")
+        assertHeroResidueClear(opened, "after opening from a card on the profile")
+        attachHeroEvidence(app, name: "s07-card-on-profile-open")
 
         let beforeReturn = opened?.sequence ?? 0
         app.navigationBars.buttons.firstMatch.tap()
         let returned = waitForHeroSettle(in: app, after: beforeReturn,
-                                         "the profile-card return never settled")
+                                         "the card-on-profile return never settled")
         assertHeroResidueClear(returned, "after returning to the profile")
-        attachHeroEvidence(app, name: "s07-profile-card-returned")
+        attachHeroEvidence(app, name: "s07-card-on-profile-returned")
     }
 }

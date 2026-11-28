@@ -51,11 +51,10 @@ struct BarContractGuardTests {
     /// converted joins this list; a direct write here would hand the bar
     /// items behind the store's back.
     static let keptBarHosts: Set<String> = [
-        "Packages/Features/Profile/Sources/Profile/Views/ProfileCardViewController.swift",
         "Packages/Features/Notifications/Sources/Notifications/Views/NotificationsViewController+Mute.swift",
         // The profile page's bar (#2531), and the conversation info page's.
         "Packages/Features/Profile/Sources/Profile/Views/ProfileNavigationBarComposer.swift",
-        // Someone else's toolbar, shared by the card and the profile (#2475).
+        // Someone else's toolbar on their profile (#2475).
         "Packages/Features/Profile/Sources/Profile/Views/ProfileRelationToolbar.swift",
         "Packages/Features/Chat/Sources/Chat/Info/ConversationInfoPageViewController.swift",
     ]

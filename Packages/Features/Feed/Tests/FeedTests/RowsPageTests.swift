@@ -277,19 +277,20 @@ struct RowsPageTests {
         #expect(removed == [PostID("p1"), PostID("p3")])
     }
 
-    /// The author beside content (#2145): a tap is the host's card, a hold
-    /// the host's profile; with no card hook, the tap is the profile too.
-    @Test func theAuthorsTapIsTheCardAndTheHoldTheProfile() throws {
+    /// The author beside content (#2145, #2594): a tap is the host's
+    /// profile, and VoiceOver reaches it through the row's "View Profile".
+    @Test func theAuthorsTapIsTheProfile() throws {
         let all = posts(3)
         let (page, grid) = page()
         var events: [String] = []
         page.onAuthorTapped = { events.append("profile \($0.id.rawValue)") }
-        page.onAuthorCardTapped = { events.append("card \($0.id.rawValue)") }
         page.show(.sections([PostGridPageSection(title: "Today", posts: all)]))
         let cell = try row(grid, "p1")
         cell.debugTapAuthor()
-        cell.debugHoldAuthor()
-        #expect(events == ["card p1", "profile p1"])
+        #expect(events == ["profile p1"])
+        let action = try #require(cell.accessibilityCustomActions?.first { $0.name == PostHistoryRowCell.viewProfileActionName })
+        _ = action.actionHandler?(action)
+        #expect(events == ["profile p1", "profile p1"])
     }
 
     /// A media row flies its square, without counters, on the square's own

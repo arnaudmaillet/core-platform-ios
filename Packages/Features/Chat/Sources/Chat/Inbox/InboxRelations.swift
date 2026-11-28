@@ -20,7 +20,7 @@ import UIKit
 /// ⚠️ THE ANSWERS LIVE IN THE APP'S ONE PLACE FOR THEM, `EntityStore` (the
 /// owner, 2026-11-02: one state per person, everywhere). The thread opened
 /// from a row starts from what the row knew instead of loading it again; a
-/// follow made anywhere — a profile card, a profile, the feed — reaches the
+/// follow made anywhere — a profile, the feed, a list — reaches the
 /// store through the follow channel and every mark follows. The rows' mark
 /// is passive (#2419): no follow from a conversation row. The store's viewer facts are wiped on a sign-out or a profile
 /// switch (the cache coordinator), so a mark never outlives the viewer it

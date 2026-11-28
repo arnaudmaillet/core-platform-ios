@@ -233,13 +233,13 @@ struct RelationshipFollowStatesTests {
         func fetchImageData(for url: URL) async throws -> Data { Data() }
     }
 
-    /// The relationship's toolbar (#2475), as the card's: a profile the
+    /// The relationship's toolbar (#2475): a profile the
     /// viewer can't follow shows no Follow (Message stays, the word); Follow
     /// becomes the bell once followed (#2302), Message's glyph its word.
     @Test func theToolbarHidesAnImpossibleFollowAndChangesInPlace() {
         let screen = UIViewController()
         let toolbar = ProfileRelationToolbar(actions: .init(
-            follow: {}, message: {}, qrCode: {}, openProfile: {}, muteScopes: { .none }, toggleMute: { _ in }
+            follow: {}, message: {}, qrCode: {}, muteScopes: { .none }, toggleMute: { _ in }
         ))
         func apply(_ state: ProfileViewModel.FollowButton) {
             toolbar.apply(ProfileRelationToolbar.items(for: state), muteScopes: .none, to: screen, animated: false)

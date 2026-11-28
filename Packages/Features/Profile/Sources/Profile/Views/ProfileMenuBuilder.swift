@@ -33,7 +33,7 @@ enum ProfileMenuBuilder {
         /// The own profile with a viewing history to clear (#1344).
         var canClearHistory = false
         /// Someone else's profile the viewer follows: Unfollow leads the
-        /// menu (#2302), as on the card (#1562) — Following has left the row.
+        /// menu (#2302) — Following has left the row.
         var isFollowing = false
         /// The viewer's own profile: its QR code is a row here (#2475) — the
         /// header's QR bubble went with the action row. Someone else's QR
@@ -59,8 +59,8 @@ enum ProfileMenuBuilder {
         var groups: [UIMenuElement] = []
         // ⚠️ UNFOLLOW LEADS, ONCE FOLLOWED (#2302, the owner 2026-11-11): the
         // header's Following became the bell, so the way back out of a follow
-        // is here, first and red — the card's rule (#1562), one builder for
-        // both. Withdrawing a request stays on Requested.
+        // is here, first and red (#1562). Withdrawing a request stays on
+        // Requested.
         if state.isFollowing {
             groups.append(UIMenu(options: .displayInline, children: [UIAction(
                 title: "Unfollow",
@@ -165,7 +165,7 @@ enum ProfileMenuBuilder {
     ///
     /// `.keepsMenuPresented` because a checklist that closes after one tick
     /// makes setting both rails a two-open chore. The marks are read when
-    /// the menu opens: the ⋯ is a bar item since #2475 (as on the card), and
+    /// the menu opens: the ⋯ is a bar item since #2475, and
     /// a bar item's open menu cannot be edited in place.
     ///
     /// ⚠️ A SUBMENU OF SEE-MORE, NOT A HEADER BUTTON (#689, the owner's call

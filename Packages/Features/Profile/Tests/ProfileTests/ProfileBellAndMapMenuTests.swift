@@ -421,8 +421,9 @@ struct ProfileBellAndMapMenuTests {
 
     // MARK: - The toolbar per relation (#2302, #2475)
 
-    /// ⚠️ THE TOOLBAR PER RELATION (#2475 §3, §5): someone else's profile and
-    /// the card read ONE source (`ProfileRelationToolbar.items`).
+    /// ⚠️ THE TOOLBAR PER RELATION (#2475 §3, §5): someone else's profile
+    /// reads ONE source (`ProfileRelationToolbar.items`); the viewer's own
+    /// has none (its actions are its bar's).
     @Test func theToolbarPerRelation() {
         typealias Toolbar = ProfileRelationToolbar
         #expect(Toolbar.items(for: .follow) == [.follow, .message, .qr])
@@ -431,7 +432,7 @@ struct ProfileBellAndMapMenuTests {
         #expect(Toolbar.items(for: .following, showsBell: false) == [.message, .qr])
         #expect(Toolbar.items(for: .unavailable) == [.message, .qr])
         #expect(Toolbar.items(for: .hidden) == [.message, .qr])
-        #expect(Toolbar.items(for: .edit) == [.openProfile])
+        #expect(Toolbar.items(for: .edit).isEmpty)
         #expect(Toolbar.items(for: .follow, showsQR: false) == [.follow, .message])
     }
 
@@ -447,36 +448,6 @@ struct ProfileBellAndMapMenuTests {
         #expect(Toolbar.wideItem(in: Toolbar.items(for: .follow)) == .follow)
         #expect(Toolbar.wideItem(in: Toolbar.items(for: .requested)) == .requested)
         #expect(Toolbar.wideItem(in: Toolbar.items(for: .following)) == .message)
-    }
-
-    /// ONE SOURCE (#2475 §3): for every relationship, someone else's profile's
-    /// toolbar is the card's — the same kinds, the same identifiers, the same
-    /// stretched slot, Message the glyph or the word alike.
-    @Test(arguments: [
-        ProfileRelationship.other(isFollowing: false, isBlocked: false),
-        .requested,
-        .other(isFollowing: true, isBlocked: false),
-    ])
-    func someoneElsesToolbarIsTheCards(relationship: ProfileRelationship) async throws {
-        let (screen, viewModel, repository) = makeScreen(relationship: relationship)
-        try #require(await settle { viewModel.isRelationshipSettled && viewModel.profile != nil })
-        let card = ProfileCardViewController(
-            viewModel: ProfileViewModel(repository: repository, mapPinning: StubPinning(), source: .profile(subject.id)),
-            imagePipeline: ImagePipeline(fetcher: SilentFetcher()), shareTargeting: nil,
-            makeRelationshipsViewController: nil, identityStub: nil,
-            actions: .init(openProfile: {}, push: { _ in })
-        )
-        card.loadViewIfNeeded()
-        try #require(await settle { card.followButtonState == screen.followButtonState && card.viewModel.profile != nil })
-        card.debugApplyFollowButton(screen.followButtonState)
-        let ids: (UIViewController) -> [String] = { controller in
-            (controller.toolbarItems ?? []).compactMap(\.identifier)
-        }
-        #expect(!ids(screen).isEmpty, "the profile has no toolbar")
-        #expect(ids(screen) == ids(card), "\(relationship): the profile reads \(ids(screen)), the card \(ids(card))")
-        #expect(screen.relationToolbarWideLabel?.title == card.wideLabel?.title)
-        #expect((screen.relationToolbarItem(.message)?.customView == nil)
-                == (card.relationToolbarItem(.message)?.customView == nil), "Message differs")
     }
 
     /// VoiceOver still says "Message" for the glyph (#2475 §5).

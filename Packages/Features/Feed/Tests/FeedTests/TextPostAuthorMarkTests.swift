@@ -18,8 +18,8 @@ import UIKit
 ///
 /// Both faces are the shared marked face (`RelationMarkedAvatarView`), bound
 /// by the same `AuthorBadgeBinding` over the same store as the author row and
-/// the bar's pill; the "+" is the same follow; the tap and the hold are the
-/// shared contract's (`PersonOpening`, role 1).
+/// the bar's pill; the "+" is the same follow; the tap is the shared
+/// contract's (`PersonOpening`).
 @MainActor
 struct TextPostAuthorMarkTests {
     private let ava = ProfileID("ava")
@@ -113,23 +113,21 @@ struct TextPostAuthorMarkTests {
         #expect(cell.authorMark == .none)
     }
 
-    /// The face's tap and hold are the host's: a person beside content —
-    /// the card on a tap, the profile on a hold. The badge is passive
-    /// (#2419): it takes no touch.
-    @Test func theCaptionFacesTapAndHold() throws {
+    /// The face's tap is the host's: a person beside content, whose tap
+    /// pushes the profile (#2594); no hold. The badge is passive (#2419): it
+    /// takes no touch.
+    @Test func theCaptionFacesTapOpensTheProfile() throws {
         let cell = Self.captionCell()
         var events: [String] = []
-        cell.onAvatarTap = { events.append("card") }
-        cell.onAvatarHold = { events.append("profile") }
+        cell.onAvatarTap = { events.append("profile") }
         cell.setAuthorMark(.following, animated: false)
         cell.debugTapAuthor()
-        cell.debugHoldAuthor()
-        #expect(events == ["card", "profile"])
+        #expect(events == ["profile"])
         #expect(try #require(cell.debugAuthorBadge).isUserInteractionEnabled == false)
-        // A recycled row forgets the author's mark and the routes.
+        // A recycled row forgets the author's mark and the route.
         cell.prepareForReuse()
         #expect(cell.authorMark == .none)
-        #expect(cell.onAvatarHold == nil)
+        #expect(cell.onAvatarTap == nil)
     }
 
     /// The other rows of the stream stay bare: the mark is the post's

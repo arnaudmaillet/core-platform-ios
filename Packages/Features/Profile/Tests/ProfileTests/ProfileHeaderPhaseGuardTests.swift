@@ -2,11 +2,11 @@ import Foundation
 import Testing
 
 /// ONE MAPPING FROM A PROFILE'S PHASE TO ITS HEADER (#1757):
-/// `ProfileHeaderView.render(_:profileKnown:switching:animated:)`. The
-/// profile and the profile card each wrote their own, and the copies drifted:
-/// the card never drew its loading state and opened on the header's blank
-/// default. A screen that redacts, reveals or hides a profile header by hand
-/// is writing that mapping again.
+/// `ProfileHeaderView.render(_:profileKnown:switching:animated:)`. Two
+/// screens once wrote their own (the profile and a sheet since removed,
+/// #2594), and the copies drifted: the sheet never drew its loading state
+/// and opened on the header's blank default. A screen that redacts, reveals
+/// or hides a profile header by hand is writing that mapping again.
 struct ProfileHeaderPhaseGuardTests {
     private static var sources: URL {
         URL(fileURLWithPath: #filePath)

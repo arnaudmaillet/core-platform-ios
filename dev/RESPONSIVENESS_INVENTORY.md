@@ -144,6 +144,9 @@ Own profile: `-select-tab 3` / `-open-my-profile`. Other: `-open-profile <id>`, 
 - profile | page | pull-to-refresh | loading | – | `-profile-stretch-sweep`
 
 ### Profile card (sheet from the identity pill) (`ProfileCardViewController.swift`)
+
+> **Removed (#2594, 2026-11-28).** The card is gone: a tap on a person beside content pushes the full profile. The lines below are this audit's record.
+
 - card | ProfileCardViewController | close / View Profile / Message / Follow | tap | dismiss / push profile / push DM / optimistic follow | `:210`, `:540`, `:546` → `messageTapped` `:679`, `followTapped` `:671` | `-open-profile-card <id>`
 - card | ProfileCardViewController | counters | tap | push relationships on the same stack | `openRelationships` `:695` | same
 - card | ProfileCardViewController | share / ⋯ menu / block / report / info | tap | sheet / menu / alert | `:531`, `:591-604`, `confirmBlock` `:753`, `:745`, `infoTapped` `:690` | same

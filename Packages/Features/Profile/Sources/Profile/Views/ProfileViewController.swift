@@ -352,10 +352,6 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
         galleryPager.onAuthorTapped = { [weak self] post in
             self?.viewModel.galleryAuthorTapped(post)
         }
-        // A History row's author: tap → the card, hold → the profile (#2145).
-        galleryPager.onAuthorCardTapped = { [weak self] post in
-            self?.viewModel.galleryAuthorCardTapped(post)
-        }
         // A History row's VoiceOver action (#2170): the menu's own row.
         galleryPager.onRemoveFromHistory = { [weak self] post in
             self?.viewModel.removeFromHistory(post.id)

@@ -144,20 +144,18 @@ struct HistoryRowCellTests {
 
     // MARK: The author and VoiceOver
 
-    /// A person beside content (#2145): tap → the card, hold → the profile.
-    @Test func theAuthorsTapAndHold() {
+    /// A person beside content (#2145, #2594): a tap → the profile.
+    @Test func theAuthorsTapOpensTheProfile() {
         let cell = laidOut(post(), viewedAt: nil)
         var events: [String] = []
-        cell.onAuthorTapped = { events.append("card") }
-        cell.onAuthorHeld = { events.append("profile") }
+        cell.onAuthorTapped = { events.append("profile") }
         cell.debugTapAuthor()
-        cell.debugHoldAuthor()
-        #expect(events == ["card", "profile"])
+        #expect(events == ["profile"])
         // No person, no action.
         let anonymous = laidOut(post(author: nil), viewedAt: nil)
         anonymous.onAuthorTapped = { events.append("ghost") }
         anonymous.debugTapAuthor()
-        #expect(events == ["card", "profile"])
+        #expect(events == ["profile"])
     }
 
     /// One element: "title, by author, viewed 2 hours ago, 1,200 likes".
@@ -175,15 +173,16 @@ struct HistoryRowCellTests {
         #expect(cell.accessibilityLabel == label)
     }
 
-    /// Its custom actions: "Open profile" (the hold) and the row's action
-    /// (the menu's "Remove from History").
-    @Test func voiceOverActionsStandForTheHoldAndTheMenu() throws {
+    /// Its custom actions: "View Profile" (the author, whom the one-element
+    /// row cannot activate alone) and the row's action (the menu's "Remove
+    /// from History"). No "Open profile": the hold it stood for is gone.
+    @Test func voiceOverActionsReachTheAuthorAndTheMenu() throws {
         let cell = laidOut(post(), viewedAt: nil)
         var events: [String] = []
-        cell.onAuthorHeld = { events.append("profile") }
+        cell.onAuthorTapped = { events.append("profile") }
         cell.rowAction = ("Remove from History", { events.append("removed") })
         let actions = try #require(cell.accessibilityCustomActions)
-        #expect(actions.map(\.name) == ["Open profile", "Remove from History"])
+        #expect(actions.map(\.name) == ["View Profile", "Remove from History"])
         for action in actions { _ = action.actionHandler?(action) }
         #expect(events == ["profile", "removed"])
     }
