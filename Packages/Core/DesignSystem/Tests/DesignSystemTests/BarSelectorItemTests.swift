@@ -43,7 +43,7 @@ struct BarSelectorItemTests {
     /// the trailing group (iOS 27, the probe), the budget leaves the SAME gap
     /// on each side of it — and the bar's width is spent exactly: margin,
     /// bell, gap, selector, gap, compose, margin.
-    @Test(arguments: [CGFloat(402), 375])
+    @Test(arguments: [CGFloat(402), 375, 440])
     func theBudgetLeavesTheSameGapOnEachSideOfTheSelector(barWidth: CGFloat) {
         let budget = BarSelectorBudget(
             barWidth: barWidth, leadingWidths: [44], trailingWidths: [44],
@@ -51,9 +51,21 @@ struct BarSelectorItemTests {
         )
         #expect(budget.balancesGaps)
         #expect(budget.trailingGap == BarSelectorBudget.leadingGap)
-        let spent = BarSelectorBudget.barMargin * 2 + BarSelectorBudget.platter * 2
+        let spent = BarSelectorBudget.margin(forBarWidth: barWidth) * 2 + BarSelectorBudget.platter * 2
             + BarSelectorBudget.leadingGap + budget.room + budget.trailingGap
         #expect(abs(spent - barWidth) < 0.01, "\(spent) of \(barWidth)")
+    }
+
+    /// The bar's margins (#2591, probed): 16pt a side on the 375 and 402pt
+    /// phones, 20pt from 414pt up (the owner's 440pt iPhone).
+    @Test func theMarginsFollowTheBarsWidth() {
+        #expect(BarSelectorBudget.margin(forBarWidth: 375) == 16)
+        #expect(BarSelectorBudget.margin(forBarWidth: 402) == 16)
+        #expect(BarSelectorBudget.margin(forBarWidth: 414) == 20)
+        #expect(BarSelectorBudget.margin(forBarWidth: 440) == 20)
+        let narrow = BarSelectorBudget(barWidth: 402, leadingWidths: [44], trailingWidths: [80])
+        let wide = BarSelectorBudget(barWidth: 440, leadingWidths: [44], trailingWidths: [80])
+        #expect(abs(wide.room - narrow.room - (38 - 8)) < 0.01, "the wide bar's room: \(wide.room) vs \(narrow.room)")
     }
 
     /// iOS 26 keeps 24pt before the trailing group (not measured locally):
