@@ -37,11 +37,9 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
     var onViewAllTapped: (() -> Void)?
     /// A failed page's Try Again (#1767): the gallery loads again.
     var onRetry: (() -> Void)?
-    /// A row's author was tapped, on whichever page is showing.
+    /// A row's author was tapped, on whichever page is showing: their
+    /// profile, pushed (#2145, #2594).
     var onAuthorTapped: ((GalleryPost) -> Void)?
-    /// A History row's author tapped: the profile card (#2145); the hold
-    /// is `onAuthorTapped`.
-    var onAuthorCardTapped: ((GalleryPost) -> Void)?
     /// A History row taken out of the history by VoiceOver's action (#2170).
     var onRemoveFromHistory: ((GalleryPost) -> Void)?
     /// A post is about to open from the History page (#2170): History holds
@@ -102,7 +100,6 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
         page.onViewAllTapped = { [weak self] in self?.onViewAllTapped?() }
         page.onRefresh = { [weak self] in self?.onRetry?() }
         page.onAuthorTapped = { [weak self] post in self?.onAuthorTapped?(post) }
-        page.onAuthorCardTapped = { [weak self] post in self?.onAuthorCardTapped?(post) }
         // History's rows offer VoiceOver the menu's "Remove from History"
         // (#2170). No swipe: the owner kept it in the menu (2026-11-07).
         if tab == .history {

@@ -299,7 +299,7 @@ final class ConversationThreadViewController: UIViewController {
     /// Where the viewer stands with each person, the app's one copy
     /// (#2049): the pill starts from what is known there — the inbox row
     /// that opened the thread knew it — and follows every change to it, a
-    /// follow from a profile card included.
+    /// follow from their profile included.
     private let entities: (any ProfileEntityReading & ProfileEntityWriting)?
     private var peerObservation: EntityObservation?
     private var peerRelation: FollowRelation?
@@ -1152,12 +1152,10 @@ final class ConversationThreadViewController: UIViewController {
 
         peerPill.setFollowBadge(.none)
         peerPill.setOverMedia(false)
-        // A person beside content (#2145): a tap opens the peer's profile
-        // card (#1524), a hold pushes the profile — it had none (#2144). A
-        // group, or a peer still resolving, takes neither (the pill shows no
-        // author then).
-        peerPill.onAuthorTapped = { [weak self] _ in self?.driver.didTapIdentityPill() }
-        peerPill.onAuthorLongPressed = { [weak self] _ in self?.driver.didTapIdentity() }
+        // A person beside content (#2145, #2594): a tap pushes the peer's
+        // profile, as the header's other ways to it do. A group, or a peer
+        // still resolving, takes none (the pill shows no author then).
+        peerPill.onAuthorTapped = { [weak self] _ in self?.driver.didTapIdentity() }
         // The pill is the toolbar's (#671); a preview (no toolbar) keeps it
         // in the bar. No points badge on a conversation (#738), and no pin
         // or bell either: both are the footer's (#2305).
@@ -2632,8 +2630,8 @@ extension ConversationThreadViewController {
     /// A new correspondent: the relation already known for them, drawn at
     /// once, from the first frame — no wait for the read, which then only
     /// confirms it (#2049, the owner 2026-11-02: the inbox row knew it). And
-    /// from now on, every change to it in the store: a follow made from a
-    /// profile card over the thread, from their profile, anywhere.
+    /// from now on, every change to it in the store: a follow made from
+    /// their profile, anywhere.
     private func startFromKnownRelation(of id: ProfileID?) {
         let known = id.flatMap { entities?.relation(to: $0) }
         peerRelation = known

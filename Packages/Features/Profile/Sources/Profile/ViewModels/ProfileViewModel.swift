@@ -558,14 +558,6 @@ public final class ProfileViewModel {
         router?.route(to: .profile(authorID, stub: post.authorIdentityStub))
     }
 
-    /// A History row's author TAPPED: the profile card — a person beside
-    /// content (#2145, `PersonOpening.openCard`; the hold is
-    /// `galleryAuthorTapped`'s profile). Nothing for the profile itself.
-    public func galleryAuthorCardTapped(_ post: GalleryPost) {
-        guard let authorID = post.authorID, authorID != profile?.id else { return }
-        router?.route(to: .profileCard(authorID, stub: post.authorIdentityStub))
-    }
-
     public func isViewerPost(by authorID: ProfileID?) -> Bool { galleryFeed.isViewerPost(by: authorID) }
     public var canDeletePosts: Bool { galleryFeed.canDeletePosts }
     public func deletePost(_ postID: PostID) { galleryFeed.deletePost(postID) }

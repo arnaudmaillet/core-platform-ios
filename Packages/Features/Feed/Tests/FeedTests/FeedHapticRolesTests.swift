@@ -28,15 +28,18 @@ struct FeedHapticRolesTests {
 
     // MARK: - The author pill
 
-    /// The pill's hold is a hold recognised, felt once.
-    @Test func theAuthorPillsHoldIsHeldOnce() {
+    /// The pill's tap pushes the profile and plays nothing: the hold and its
+    /// `held` went with the card (#2594).
+    @Test func theAuthorPillsTapPlaysNothing() {
         let pill = SnapAuthorIdentityView()
         pill.setPerson(
             id: ProfileID("prof-ada"), name: "Ada", meta: "@ada", avatarURL: nil,
             pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), animated: true)
-        pill.onAuthorLongPressed = { _ in }
-        let played = recorded { _ in pill.debugLongPress() }
-        #expect(played == [.held])
+        var tapped = 0
+        pill.onAuthorTapped = { _ in tapped += 1 }
+        let played = recorded { _ in pill.debugTap() }
+        #expect(tapped == 1)
+        #expect(played.isEmpty, "a tap on the author played \(played)")
     }
 
     // MARK: - The sound

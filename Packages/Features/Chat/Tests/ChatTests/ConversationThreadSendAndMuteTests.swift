@@ -49,7 +49,8 @@ struct ConversationThreadSendAndMuteTests {
         func forward(_ messageID: String) {}
         private(set) var deleted: [String] = []
         func delete(_ messageID: String) { deleted.append(messageID) }
-        func didTapIdentity() {}
+        private(set) var identityTaps = 0
+        func didTapIdentity() { identityTaps += 1 }
         func togglePinned() {}
         func retry(_ messageID: String) { retried.append(messageID) }
         func toggleMuted() {
@@ -810,6 +811,17 @@ struct ConversationThreadSendAndMuteTests {
 
     private func peerPill(_ screen: ConversationThreadViewController) -> SnapAuthorIdentityView? {
         screen.toolbarItems?.first?.customView as? SnapAuthorIdentityView
+    }
+
+    /// A person beside content (#2145, #2594): a tap on the correspondent's
+    /// pill pushes their profile, the header's one way to it — no card.
+    @Test func aTapOnThePeerPillOpensTheirProfile() async throws {
+        let (screen, driver, window) = makeScreen(phase: .content([Self.message("m1", mine: false, minutes: 1)]))
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let pill = try #require(peerPill(screen))
+        pill.debugTap()
+        #expect(driver.identityTaps == 1, "the pill's tap did not open the profile")
     }
 
     /// ⚠️ A LATE RELATION CHANGES THE GLYPH IN PLACE (#889): the read answers

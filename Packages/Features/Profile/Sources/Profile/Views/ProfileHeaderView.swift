@@ -57,11 +57,10 @@ final class ProfileHeaderView: HeroHeaderView {
     // MARK: - The profile's phases (#1757)
 
     /// THE ONE MAPPING from the profile's phase to the header, for every
-    /// screen that shows a profile's header — the profile and the profile
-    /// card. Each screen used to write its own; the two drifted (the card
-    /// never drew its loading state, nor kept the profile's switch), and the
-    /// card opened on the header's blank default: a "transparent" avatar, a
-    /// bare banner (the owner's recording, 2026-10-27).
+    /// screen that shows a profile's header. Two screens once wrote their own
+    /// and drifted: one never drew its loading state and opened on the
+    /// header's blank default — a "transparent" avatar, a bare banner (the
+    /// owner's recording, 2026-10-27).
     ///
     /// - Parameters:
     ///   - profileKnown: whether a profile has ever loaded — a failure keeps
@@ -107,7 +106,7 @@ final class ProfileHeaderView: HeroHeaderView {
     // MARK: - The relation mark (#2014)
 
     /// THE ONE MAPPING from the relationship to the badge, for the avatar
-    /// (#2014), on the profile and its card: following, friends when mutual
+    /// (#2014), on the profile: following, friends when mutual
     /// (#2419: the badge keeps only those two, passive; no "+" and no clock,
     /// the toolbar's Follow is the action). Nil for a profile with no badge
     /// to show: not followed, asked, the viewer's own, one the viewer cannot

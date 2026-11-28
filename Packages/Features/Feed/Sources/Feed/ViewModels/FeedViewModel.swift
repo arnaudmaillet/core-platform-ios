@@ -378,11 +378,13 @@ public final class FeedViewModel {
         entities.knownIdentity(of: id, stub: authorStubs[id])
     }
 
-    /// The bottom toolbar's author pill (#1524): the author's profile CARD,
-    /// or, on the viewer's own post, their profile.
+    /// The post page's author pill, or a text page's caption face — a person
+    /// beside content (#2145, #2594): the author's profile, pushed on top of
+    /// the post; on the viewer's own post, their own profile (the stub says
+    /// so, `pillStub`).
     public func didTapAuthorPill(_ id: ProfileID, isViewer: Bool) {
         let stub = identity(of: id)
-        router?.route(to: .profileCard(id, stub: Self.pillStub(stub, isViewer: isViewer)))
+        router?.route(to: .profile(id, stub: Self.pillStub(stub, isViewer: isViewer)))
     }
 
     /// The pill's stub, saying whether it is the viewer's. Pure, for tests.

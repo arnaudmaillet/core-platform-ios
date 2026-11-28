@@ -106,31 +106,22 @@ final public class SnapAuthorIdentityView: UIView {
     /// The widest the pill is drawn: the budget, under the pill's own cap.
     var widthCap: CGFloat { pill.widthCap }
 
-    /// Called when the identity is tapped, with the shown author: the card.
+    /// Called when the identity is tapped, with the shown author: a person
+    /// beside content, whose tap pushes their profile (#2145, #2594).
     public var onAuthorTapped: ((ProfileID) -> Void)?
-    /// Called when the identity is held, with the shown author: the profile,
-    /// pushed (#1669). A person beside content (#2145): every host gives one.
-    public var onAuthorLongPressed: ((ProfileID) -> Void)? {
-        didSet {
-            opening.openProfile = onAuthorLongPressed == nil ? nil : { [weak self] in
-                guard let self, let authorID else { return }
-                onAuthorLongPressed?(authorID)
-            }
-        }
-    }
     /// Called when a pill standing for no person — a group (#2214) — is
     /// tapped: its info screen. Set, it makes the pill take its tap.
     public var onGroupTapped: (() -> Void)? {
         didSet { _ = opening }
     }
-    /// The tap and the hold on the pill: the shared contract (#2145).
+    /// The tap on the pill: the shared contract (#2145).
     private lazy var opening: PersonOpening = {
         let opening = PersonOpening(on: self)
         opening.hasPerson = { [weak self] in self?.authorID != nil || self?.onGroupTapped != nil }
-        opening.openCard = { [weak self] in
+        opening.open = { [weak self] in
             guard let self else { return }
             // The sound line opens the sound (#2409); the rest of the pill,
-            // the card.
+            // the profile.
             if let onSecondLineTapped, secondLine != nil, let touch = lastTouchPoint,
                pill.secondLineFrame(in: self).insetBy(dx: 0, dy: -4).contains(touch) {
                 onSecondLineTapped()
@@ -193,17 +184,13 @@ final public class SnapAuthorIdentityView: UIView {
         pill.setOverMedia(true)
         pill.setBadge(followBadge, animated: false)
         pill.pin(to: self)
-        // The tap and the hold are the HOST's, not the pill's: a swap fades
-        // the pill to nothing at its midpoint, and a faded view takes no
-        // touch. The shared contract owns both (#2145).
+        // The tap is the HOST's, not the pill's: a swap fades the pill to
+        // nothing at its midpoint, and a faded view takes no touch. The
+        // shared contract owns it (#2145).
         _ = opening
     }
 
     #if DEBUG
-    /// Whether the pill takes a long press now. Tests.
-    var debugTakesLongPress: Bool { opening.debugTakesHold }
-    /// A hold, as a finger's would land. Tests.
-    func debugLongPress() { opening.debugHold() }
     /// A tap, as a finger's would land. Tests.
     public func debugTap() { opening.debugTap() }
     #endif

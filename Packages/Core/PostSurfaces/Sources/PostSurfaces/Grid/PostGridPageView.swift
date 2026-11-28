@@ -174,11 +174,9 @@ final public class PostGridPageView: UIView {
     /// The content length the next page was last asked at from a scroll —
     /// see `askNextPageIfNearEnd`.
     private var nextPageAskedAtLength: CGFloat?
-    /// A row's author was tapped — its disc, its name or its handle.
+    /// A row's author was tapped — its disc, its name or its handle: a
+    /// person beside content, whose tap pushes their profile (#2145, #2594).
     public var onAuthorTapped: ((GalleryPost) -> Void)?
-    /// A Rows page's author tapped: the profile card (#2145) — see
-    /// `PostGridPage.onAuthorCardTapped`. Nil: `onAuthorTapped`.
-    public var onAuthorCardTapped: ((GalleryPost) -> Void)?
     /// A Rows page's row action, for VoiceOver (#2170).
     public var rowAccessibilityAction: PostGridRowAction?
     /// The selection changed in the select mode (`setSelectingRows`).
@@ -4192,14 +4190,10 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
             withReuseIdentifier: PostHistoryRowCell.reuseID, for: indexPath
         ) as! PostHistoryRowCell
         cell.configure(with: post, viewedAt: viewedAt[post.id], imagePipeline: imagePipeline)
-        if post.authorID != nil {
-            // A person beside content (#2145): a tap is the card, a hold
-            // the profile — the host's routes, never this page's.
-            cell.onAuthorTapped = { [weak self] in
-                guard let self else { return }
-                (onAuthorCardTapped ?? onAuthorTapped)?(post)
-            }
-            cell.onAuthorHeld = onAuthorTapped == nil ? nil : { [weak self] in self?.onAuthorTapped?(post) }
+        if post.authorID != nil, onAuthorTapped != nil {
+            // A person beside content (#2145, #2594): a tap pushes the
+            // profile — the host's route, never this page's.
+            cell.onAuthorTapped = { [weak self] in self?.onAuthorTapped?(post) }
         }
         if let action = rowAccessibilityAction {
             cell.rowAction = (action.title, { action.perform(post) })
@@ -4419,19 +4413,9 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         // A showcase's card keeps its button's press (#2216): a hold on Join
         // lifts nothing, a hold anywhere else on the card lifts the post.
         if Self.holdIsCardButtons(at: point, in: collectionView, indexPath: indexPath) { return nil }
-        // A list card lifts from anywhere but its author, whose hold is the
-        // profile's (#2145, #2300).
-        if let row = collectionView.cellForItem(at: indexPath) as? PostGridListRowCell,
-           row.holdIsAuthors(at: collectionView.convert(point, to: row)) { return nil }
         if let row = collectionView.cellForItem(at: indexPath) as? PostGridListRowCell, post.kind != .text {
             guard let media = row.mediaHeroRect,
                   media.contains(collectionView.convert(point, to: row)) else { return nil }
-        }
-        // A Rows row lifts from anywhere but its author, whose hold is the
-        // profile's (#2145, #2170).
-        if let row = collectionView.cellForItem(at: indexPath) as? PostHistoryRowCell {
-            let author = row.authorHitView
-            guard author.isHidden || !author.bounds.contains(collectionView.convert(point, to: author)) else { return nil }
         }
         let width = max(0, bounds.width - LeadRowMetrics.sideMargin * 2)
         let pipeline = imagePipeline

@@ -2,9 +2,8 @@ import DesignSystem
 import ProfileData
 import UIKit
 
-/// Someone's relationship actions as a BOTTOM TOOLBAR — ONE SOURCE for the
-/// profile card (#1542, #1562) and someone else's profile (#2475, the owner
-/// 2026-11-28), so the two screens can never draw one relationship two ways:
+/// Someone's relationship actions as the BOTTOM TOOLBAR of someone else's
+/// profile (#1542, #1562, #2475, the owner 2026-11-28):
 ///
 /// | Relation                    | Toolbar                      |
 /// |-----------------------------|------------------------------|
@@ -13,12 +12,12 @@ import UIKit
 /// | followed, a member          | `[🔔][——Message——][QR]`      |
 /// | followed, no bell           | `[——Message——][QR]`          |
 /// | not followable, not read yet | `[——Message——][QR]`         |
-/// | the viewer's own (the card) | `[View Profile]`             |
+/// | the viewer's own            | nothing (its bar's, #2475)   |
 ///
 /// - **Each action in its own bubble**: a zero-width space between two
 ///   items keeps UIKit from joining them in one shared platter.
-/// - **The relationship's control** is the one rule the card always read
-///   (`ProfileRelationControl`): Follow, Requested — the same item in two
+/// - **The relationship's control** is one rule (`ProfileRelationControl`):
+///   Follow, Requested — the same item in two
 ///   states (#1668) — or the mute bell once followed (#2302).
 /// - **Message is our glyph beside Follow or Requested** (`core.chats`, #2475
 ///   §5), Follow then the only word; the word again, across the free width,
@@ -36,7 +35,7 @@ import UIKit
 final class ProfileRelationToolbar {
     /// One place of the toolbar. Pure, for tests.
     nonisolated enum Item: Equatable, Sendable {
-        case follow, requested, openProfile, message, bell, qr
+        case follow, requested, message, bell, qr
     }
 
     /// What the items do, and the scopes the bell's menu reads as it opens.
@@ -44,7 +43,6 @@ final class ProfileRelationToolbar {
         var follow: () -> Void
         var message: () -> Void
         var qrCode: () -> Void
-        var openProfile: () -> Void
         var muteScopes: () -> MuteScopes
         var toggleMute: (MuteScope) -> Void
     }
@@ -82,16 +80,15 @@ final class ProfileRelationToolbar {
             return control + [.message] + qr
         // Not followable (#726), or unknown yet: what does not depend on it.
         case .unavailable, .hidden: return [.message] + qr
-        // The viewer's own profile, reached by id: nothing to do here but
-        // open it.
-        case .edit: return [.openProfile]
+        // The viewer's own profile: its actions are its bar's (#2475).
+        case .edit: return []
         }
     }
 
     /// The item that takes the toolbar's free width (#1542): Follow while
     /// the viewer does not follow, Requested once asked in the same slot
     /// (#1668), Message once followed or not followable. Nil: nothing
-    /// stretches (the viewer's own profile).
+    /// stretches (no items).
     nonisolated static func wideItem(in items: [Item]) -> Item? {
         if items.contains(.follow) { return .follow }
         if items.contains(.requested) { return .requested }
@@ -109,12 +106,11 @@ final class ProfileRelationToolbar {
     /// DOES, so Follow and Requested are one item in two states, Message
     /// stays Message as a glyph or a word, and Follow is never taken for the
     /// bell that replaces it once followed (#1678). One identifier per
-    /// action on both screens (R2).
+    /// action (R2).
     nonisolated static func barIdentifier(for item: Item) -> String {
         switch item {
         case .follow, .requested: "profile.relation.follow"
         case .message: "profile.relation.message"
-        case .openProfile: "profile.relation.openProfile"
         case .bell: "profile.relation.bell"
         case .qr: "profile.relation.qr"
         }
@@ -208,10 +204,6 @@ final class ProfileRelationToolbar {
                 BarItems.icon(id: id, image: UIImage(systemName: "qrcode"), label: "QR Code") { [actions] in
                     actions.qrCode()
                 }
-            }
-        case .openProfile:
-            return toolbarStore.item(id) {
-                BarItems.title(id: id, title: "View Profile", prominent: true) { [actions] in actions.openProfile() }
             }
         }
     }

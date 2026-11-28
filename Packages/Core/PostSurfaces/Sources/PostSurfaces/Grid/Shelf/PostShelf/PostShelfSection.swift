@@ -254,12 +254,8 @@ final public class PostShelfSection: UIView {
     /// index into `cards`.
     var onCardTapped: ((Int) -> Void)?
     /// A TEXT card's author band was tapped — a person beside content
-    /// (#2145, role 1): the host opens their profile card, as the list's
-    /// cards do.
+    /// (#2145, #2594): the host pushes their profile, as the list's cards do.
     var onCardAuthorTapped: ((GalleryPost) -> Void)?
-    /// A TEXT card's author band was held (#2145): the host pushes their
-    /// profile. Nil: no hold.
-    var onCardAuthorHeld: ((GalleryPost) -> Void)?
     /// Where a TEXT card's band gets its relation mark and its "+" (#2300):
     /// the list's own binding. Nil: no mark.
     public var authorMarks: PostAuthorMarks?
@@ -498,7 +494,6 @@ final public class PostShelfSection: UIView {
         cell.onShareTapped = { [weak cell] in cell.map { PostMenuRows.presentShareSheet(for: post, from: $0.shareAnchor) } }
         if let authorID = post.authorID {
             cell.onAuthorTapped = { [weak self] in self?.onCardAuthorTapped?(post) }
-            cell.onAuthorHeld = onCardAuthorHeld == nil ? nil : { [weak self] in self?.onCardAuthorHeld?(post) }
             cell.authorMenuActions = { [weak self, weak cell] in
                 guard let self, let cell else { return [] }
                 return menuActions(for: post, anchor: cell.authorMenuAnchor)
@@ -1339,10 +1334,6 @@ extension PostShelfSection: UICollectionViewDelegate {
         guard let indexPath = indexPaths.first,
               let id = cardID(in: collectionView, at: indexPath),
               let post = cards.first(where: { $0.id == id }) else { return nil }
-        // A text card lifts from anywhere but its author, whose hold is the
-        // profile's (#2145, #2300).
-        if let card = collectionView.cellForItem(at: indexPath) as? PostGridListRowCell,
-           card.holdIsAuthors(at: collectionView.convert(point, to: card)) { return nil }
         let makePreview = previewMaker(for: post)
         return UIContextMenuConfiguration(
             identifier: RowMenuTarget.card(id).identifier,

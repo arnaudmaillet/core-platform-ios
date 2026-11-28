@@ -113,15 +113,12 @@ final class SnapAuthorBar {
             guard let self, let model = self.host.arrivalModel, !self.host.isHandingChromeBack else { return }
             self.host.applyChromeTheme(hasMedia: model.mediaURL != nil)
         }
-        // ⚠️ THE PILL OPENS THE PROFILE CARD (#1524), not the profile: the
-        // viewer's own pill still pushes theirs.
+        // A tap pushes the author's profile (#2594), on top of the post, as
+        // the leftward swipe does; the viewer's own pill pushes theirs.
         pill.onAuthorTapped = { [weak self] id in
             guard let self else { return }
             host.viewModel.didTapAuthorPill(id, isViewer: host.followStore.relation(for: id) == .viewer)
         }
-        // A hold pushes the profile itself (#1669), as the leftward swipe
-        // does; the tap keeps the card.
-        pill.onAuthorLongPressed = { [weak self] id in self?.host.viewModel.didTapAuthor(id) }
         // The badge is passive (#2419). Under v2 the Follow is the bar's own
         // item (`follow`), and the sound line opens the sound (#2409).
         if host.layoutV2 { pill.onSecondLineTapped = { [weak self] in self?.host.presentSoundSheet() } }
@@ -308,7 +305,6 @@ final class SnapAuthorBar {
                 guard let self else { return }
                 host.viewModel.didTapAuthorPill(author, isViewer: host.followStore.relation(for: author) == .viewer)
             }
-            cell.onAvatarHold = { [weak self] in self?.host.viewModel.didTapAuthor(author) }
         }
     }
 

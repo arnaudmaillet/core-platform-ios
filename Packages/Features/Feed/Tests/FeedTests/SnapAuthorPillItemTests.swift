@@ -90,7 +90,7 @@ struct SnapAuthorPillItemTests {
         let fresh = try #require(Self.authorItem(feed)?.customView as? SnapAuthorIdentityView)
 
         #expect(fresh.onAuthorTapped != nil)
-        #expect(fresh.debugTakesLongPress == first.debugTakesLongPress)
+        #expect(first.onAuthorTapped != nil)
         #expect(fresh.widthCap == first.widthCap)
     }
 

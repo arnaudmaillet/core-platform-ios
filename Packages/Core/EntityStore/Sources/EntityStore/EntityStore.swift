@@ -376,7 +376,7 @@ public final class EntityStore: Sendable {
     /// every follow or unfollow the graph accepts, from any writer, moves the
     /// relation the feeds' "+" draws (`applyFollowChange`) — the same channel
     /// the profile header and the search rows hear, so they agree. Requests
-    /// too (`applyFollowRequestChange`, #1670): one asked from a profile card
+    /// too (`applyFollowRequestChange`, #1670): one asked from a profile
     /// turns the pill's "+" pending.
     public func follow(_ events: FollowGraphEvents) -> FollowGraphSubscription {
         .all([

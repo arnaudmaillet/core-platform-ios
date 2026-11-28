@@ -43,7 +43,6 @@ struct StackScreenGuardTests {
         "WalletSheetViewController": "a sheet",
         "ToastMessageSheet": "a sheet",
         "CountryUnlockSheetViewController": "a sheet",
-        "ProfileCardViewController": "a sheet",
         "SoundSheetViewController": "a sheet",
         "MapSubFilterSheetViewController": "a sheet",
         "SearchFilterSheetViewController": "a sheet",

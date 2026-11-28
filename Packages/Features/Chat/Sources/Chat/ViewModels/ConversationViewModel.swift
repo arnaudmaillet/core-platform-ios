@@ -711,14 +711,6 @@ public final class ConversationViewModel {
         peerName.isEmpty ? nil : ProfileIdentityStub(handle: nil, displayName: peerName)
     }
 
-    /// The toolbar's peer pill (#1524): the correspondent's profile CARD. The
-    /// header's other ways to the profile (the ••• View Profile, a message's
-    /// avatar) still push it (`didTapIdentity`).
-    public func didTapIdentityPill() {
-        guard let peerProfileID else { return }
-        router?.route(to: .profileCard(peerProfileID, stub: peerStub))
-    }
-
     /// The correspondent's profile, made but NOT pushed — a leftward swipe's
     /// interactive push (#1525). Nil until the peer resolves, or for group
     /// shapes with no single peer.

@@ -2,9 +2,9 @@ import CoreModels
 import PostGrid
 import UIKit
 
-/// A flat row's author band, wired (#2145, #2300, #2419): its identity's tap
-/// and hold, its Follow and Requested, its "...", and its binding to the
-/// author's relation.
+/// A flat row's author band, wired (#2145, #2300, #2419): its identity's tap,
+/// its Follow and Requested, its "...", and its binding to the author's
+/// relation.
 extension PostGridPageView {
     func wireAuthorBand(of cell: PostGridListRowCell, for post: GalleryPost) {
         // The band's identity and its "...", if the post carries an author.
@@ -12,13 +12,9 @@ extension PostGridPageView {
         // handler is captured by post: the row that asked can have moved by
         // the time the answer is applied.
         if let authorID = post.authorID {
-            // A person beside content (#2145, role 1; #2300): a tap the
-            // card where the host has one, a hold the profile.
-            cell.onAuthorTapped = { [weak self] in
-                guard let self else { return }
-                (onAuthorCardTapped ?? onAuthorTapped)?(post)
-            }
-            cell.onAuthorHeld = onAuthorTapped == nil ? nil : { [weak self] in self?.onAuthorTapped?(post) }
+            // A person beside content (#2145, #2594): a tap pushes the
+            // profile.
+            cell.onAuthorTapped = { [weak self] in self?.onAuthorTapped?(post) }
             // The band's Follow and Requested (#2419): the shared follow.
             cell.onAuthorFollowTapped = { [weak self] in
                 guard let self else { return }

@@ -29,8 +29,8 @@ import VoiceKitUI
 ///   rather than crush the title to nothing (`wrapsTrailing`).
 ///
 /// A list cell (`UICollectionViewListCell`) so the list's own trailing swipe
-/// works on it. The author is a person beside content (#2145): a tap is the
-/// profile card, a hold the profile (`PersonOpening`).
+/// works on it. The author is a person beside content (#2145, #2594): a tap
+/// pushes their profile (`PersonOpening`).
 public final class PostHistoryRowCell: UICollectionViewListCell {
     public static let reuseID = "PostHistoryRowCell"
 
@@ -160,21 +160,18 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
         return formatter.localizedString(for: date, relativeTo: now)
     }
 
-    /// The VoiceOver action that stands for the author's hold
-    /// (`PersonOpening`'s name).
-    public static let openProfileActionName = PersonOpening.openProfileActionName
+    /// The row's VoiceOver action to the author's profile: the row is one
+    /// element (the post), so the author has no activation of its own. The
+    /// menu's own words (`PostCardMenuAction.viewProfile`).
+    public static let viewProfileActionName = "View Profile"
 
     // MARK: - Events
 
-    /// A tap on the author: the profile card (#2145).
+    /// A tap on the author: their profile, pushed (#2145, #2594). Also the
+    /// row's VoiceOver "View Profile".
     public var onAuthorTapped: (() -> Void)? {
-        didSet { opening.openCard = onAuthorTapped }
-    }
-    /// A hold on the author: the profile, pushed (#2145). Also VoiceOver's
-    /// "Open profile".
-    public var onAuthorHeld: (() -> Void)? {
         didSet {
-            opening.openProfile = onAuthorHeld
+            opening.open = onAuthorTapped
             refreshAccessibilityActions()
         }
     }
@@ -721,10 +718,10 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
                 return true
             })
         }
-        if onAuthorHeld != nil {
-            actions.append(UIAccessibilityCustomAction(name: Self.openProfileActionName) { [weak self] _ in
-                guard let self, post?.authorID != nil, let onAuthorHeld else { return false }
-                onAuthorHeld()
+        if onAuthorTapped != nil {
+            actions.append(UIAccessibilityCustomAction(name: Self.viewProfileActionName) { [weak self] _ in
+                guard let self, post?.authorID != nil, let onAuthorTapped else { return false }
+                onAuthorTapped()
                 return true
             })
         }
@@ -748,10 +745,6 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
 
     /// The square's view, for a lift.
     public var squareView: UIView { square }
-
-    /// The author's disc and name — where the person's tap and hold are,
-    /// which the row's long press leaves alone.
-    public var authorHitView: UIView { authorView }
 
     /// The picture the square shows now; nil for a text post's tile.
     public var renderedCover: UIImage? { square.renderedCover }
@@ -780,7 +773,6 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
         square.reset()
         avatar.reset()
         onAuthorTapped = nil
-        onAuthorHeld = nil
         rowAction = nil
         onCoverLoaded = nil
         // A voice it played stops: the row is another post's now (#2208).
@@ -837,9 +829,8 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
     public var debugPlayImage: UIImage? { square.debugPlayImage }
     /// Whether the heart comes after the like count.
     public var debugLikesGlyphTrails: Bool { likes.debugGlyphTrails }
-    /// A tap and a hold on the author, as a finger's would land.
+    /// A tap on the author, as a finger's would land.
     public func debugTapAuthor() { opening.debugTap() }
-    public func debugHoldAuthor() { opening.debugHold() }
     #endif
 }
 

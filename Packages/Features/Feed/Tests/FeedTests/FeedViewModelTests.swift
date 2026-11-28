@@ -145,22 +145,23 @@ struct FeedViewModelTests {
         #expect(router.routes == [.profile(ProfileID("prof-99"), stub: nil)])
     }
 
-    /// ⚠️ THE TOOLBAR PILL OPENS THE PROFILE CARD (#1524); the viewer's own
-    /// pill says it is theirs, and the router pushes their profile.
-    @Test func thePillRoutesToTheProfileCard() {
+    /// ⚠️ THE PILL PUSHES THE PROFILE (#2594, no card): someone else's
+    /// pill routes their profile; the viewer's own pill says it is theirs,
+    /// and the router pushes their own profile.
+    @Test func thePillRoutesToTheProfile() {
         let router = SpyRouter()
         let viewModel = FeedViewModel(repository: FakeFeedProvider(), router: router,
         unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents()))
         viewModel.didTapAuthorPill(ProfileID("prof-99"), isViewer: false)
-        #expect(router.routes == [.profileCard(ProfileID("prof-99"), stub: nil)])
+        #expect(router.routes == [.profile(ProfileID("prof-99"), stub: nil)])
 
         viewModel.didTapAuthorPill(ProfileID("me"), isViewer: true)
-        guard case .profileCard(let id, let stub) = router.routes.last else {
-            Issue.record("not a card route: \(router.routes)")
+        guard case .profile(let id, let stub) = router.routes.last else {
+            Issue.record("not a profile route: \(router.routes)")
             return
         }
         #expect(id == ProfileID("me") && stub?.isSelf == true, "one's own pill did not say so")
-        #expect(router.routes.last?.profileCardResolution == .pushProfile(.profile(ProfileID("me"), stub: stub)))
+        #expect(router.routes.count == 2, "a tap routed more than the profile")
     }
 
     /// ⚠️ THE PROFILE OPENS WITH WHAT THE PILL DREW (#1858): its name, handle,

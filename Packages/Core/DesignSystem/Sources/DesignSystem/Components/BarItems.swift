@@ -218,7 +218,7 @@ public enum BarItems {
 /// THE BAR KEEPS WHAT STAYS (#2331, the owner 2026-11-11) — one group's
 /// items (a toolbar, a leading or a trailing run), kept by identifier.
 ///
-/// Filmed on the profile card: Requested turning back into Follow made
+/// Filmed on a profile's toolbar: Requested turning back into Follow made
 /// Message and the QR blur out and back for three frames. Every item was a
 /// new instance under its old identifier, and UIKit runs its content
 /// transition on a matched NEW item even when its word and glyph are the
@@ -428,7 +428,7 @@ public final class StretchedBarLabel: UIView {
     /// wide as its content (`BarItems.labeled`): it hugs nothing and asks, at
     /// the lowest priority, for more room than any bar has — or hugs its
     /// content. Turned in place when the slot that stretches moves (the
-    /// profile card's Message, #2331).
+    /// relationship toolbar's Message, #2331).
     public var stretches = false {
         didSet {
             guard stretches != oldValue else { return }

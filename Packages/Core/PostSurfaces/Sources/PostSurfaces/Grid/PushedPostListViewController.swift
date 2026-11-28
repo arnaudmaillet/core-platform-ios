@@ -105,14 +105,8 @@ final public class PushedPostListViewController: UIViewController {
     }
     /// Pull to refresh.
     public var onRefresh: (() -> Void)?
-    /// A row's author was tapped.
+    /// A row's author was tapped: the host pushes their profile (#2145).
     public var onAuthorTapped: ((GalleryPost) -> Void)?
-    /// A row's author was tapped where the host opens the profile card
-    /// (#2145, #2300) — `PostGridPageView.onAuthorCardTapped`; the hold is then
-    /// `onAuthorTapped`. Nil: a tap is `onAuthorTapped`.
-    var onAuthorCardTapped: ((GalleryPost) -> Void)? {
-        didSet { page.onAuthorCardTapped = onAuthorCardTapped }
-    }
     /// The rows' author bands' relation mark and "+" (#2300).
     public var authorMarks: PostAuthorMarks? {
         get { page.authorMarks }

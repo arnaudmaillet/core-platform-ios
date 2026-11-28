@@ -97,16 +97,10 @@ public final class PostAuthorBandView: UIView {
     /// handle. `nil` on the reveal's prop, which is scenery and takes no
     /// touches.
     ///
-    /// A person beside content (#2145, role 1; #2300): the tap is the
-    /// profile CARD where the host has one, through `PersonOpening`.
+    /// A person beside content (#2145, #2594): the tap pushes the author's
+    /// profile, through `PersonOpening`.
     public var onAuthorTapped: (() -> Void)? {
-        didSet { opening.openCard = onAuthorTapped }
-    }
-
-    /// Fired when the viewer HOLDS the identity (0.4 s, #2145): the profile,
-    /// pushed, after `PersonHold`'s haptic. Nil: the band takes no hold.
-    public var onAuthorHeld: (() -> Void)? {
-        didSet { opening.openProfile = onAuthorHeld }
+        didSet { opening.open = onAuthorTapped }
     }
 
     /// Told on a tap on Follow or Follow back (#2419): the host follows,
@@ -122,7 +116,7 @@ public final class PostAuthorBandView: UIView {
         set { followButton.onCancelRequest = newValue }
     }
 
-    /// The tap and the hold on the identity — the shared contract (#2145).
+    /// The tap on the identity — the shared contract (#2145).
     private lazy var opening: PersonOpening = {
         let opening = PersonOpening(on: identityControl)
         // No person on a bare band, nor on one not configured yet.
@@ -358,14 +352,6 @@ public final class PostAuthorBandView: UIView {
     @available(*, unavailable)
     public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Whether a long press at `point` (in the band) is the author's hold
-    /// (#2145): on the identity, with a hold to give. The card's own long
-    /// press (its lift) leaves it alone, as a Rows row's does (#2170).
-    public func takesHold(at point: CGPoint) -> Bool {
-        guard onAuthorHeld != nil, model?.showsIdentity == true, !identityControl.isHidden else { return false }
-        return identityControl.bounds.contains(convert(point, to: identityControl))
-    }
-
     // MARK: - The relation mark (#2300)
 
     /// The mark the face wears: the author's relation, as the host's binding
@@ -411,7 +397,7 @@ public final class PostAuthorBandView: UIView {
     var debugBadge: RelationBadgeView { face.badge }
     /// Whether the face has the badge's cutout taken out. Tests.
     var debugFaceIsCutOut: Bool { face.faceIsCutOut }
-    /// The identity's tap and hold. Tests.
+    /// The identity's tap. Tests.
     var debugOpening: PersonOpening { opening }
     #endif
 

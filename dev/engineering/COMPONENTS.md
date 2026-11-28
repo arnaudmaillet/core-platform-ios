@@ -109,7 +109,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A person's face | `AvatarView` | MediaCore / `MediaUI` | `HandMadeAvatarGuardTests` |
 | When an animated avatar plays, screen by screen | one table, `AvatarMotionPolicy`; a screen declares itself once with `traitOverrides.avatarMotionScreen`, never per avatar (#2454) | MediaCore / `MediaUI` | |
 | A person in a list | `PersonRowContent`, `PersonListCell` | DesignSystem | |
-| Opening a person (card or profile) | `PersonOpening` | MediaCore / `MediaUI` | `PersonOpeningGuardTests` |
+| Opening a person (a tap pushes their profile) | `PersonOpening` | MediaCore / `MediaUI` | `PersonOpeningGuardTests` |
 | A person's relation on their face (Following, Friends; passive) | `RelationMarkedAvatarView`, `RelationBadgeView`, `FaceCutout` | MediaCore / `MediaUI` | `TextPostAuthorMarkTests.noPostAuthorFaceWithoutTheMark` |
 | Follow beside a list row's "…" or on a text page's caption line, left of the ♥ count (Follow, Follow back, Requested, "✓ Following" then the fold) | `AuthorFollowButton` (`.row` in `PostAuthorBandView`, `.compact` in `CommentRowView`), `AuthorFollowOffer`; a host with its own Follow turns the bands' off (`PostGridPage.offersAuthorFollow`) | PostGrid | |
 | A remote picture | `MediaSlot`, `CoverSlot`, `ImageContentView` | MediaCore / `MediaUI` | `BareImageLoadGuardTests`, `DirectPipelineReadGuardTests` |

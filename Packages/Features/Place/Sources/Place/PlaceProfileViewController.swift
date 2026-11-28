@@ -1098,7 +1098,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         }
         if dockPin == nil, !actions.isEmpty { actions.append(.capsule(UIView())) }
         heroHeader.setActions(actions)
-        // Nothing to offer: no row, as on the profile card's sheet.
+        // Nothing to offer: no row, as on a conversation's info page.
         heroHeader.showsActionTray = !actions.isEmpty
     }
 

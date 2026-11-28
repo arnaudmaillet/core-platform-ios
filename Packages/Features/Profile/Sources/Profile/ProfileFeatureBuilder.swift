@@ -229,7 +229,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
     /// the followers lists keep agreeing with a follow made anywhere else.
     /// The shared cache hears it from the moment the builder exists, not
     /// from the first profile made (#1670): a request asked from a feed's
-    /// "+" before any card was opened must still reach the card opened next.
+    /// "+" before any profile was opened must still reach the one opened next.
     private let followEvents: FollowGraphEvents
     /// A post of the viewer's own the server deleted here (#896): the
     /// composition root writes it to the app's `EntityStore`, so the feeds and
@@ -449,40 +449,6 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         controller.feedHero = openFeedHero
         controller.staking = makeCardStaking()
         return controller
-    }
-
-    public func makeProfileCardViewController(
-        for profileID: ProfileID,
-        identityStub: ProfileIdentityStub?,
-        openProfile: @escaping () -> Void,
-        push: @escaping (UIViewController) -> Void
-    ) -> UIViewController {
-        cache.observe(followEvents)
-        let known = identity(of: .profile(profileID), stub: identityStub)
-        let viewModel = ProfileViewModel(
-            repository: repository,
-            mapPinning: mapPinning,
-            reporting: reporting,
-            gallery: gallery,
-            galleryPreferences: galleryPreferences,
-            source: .profile(profileID),
-            router: router,
-            cache: cache,
-            followEvents: followEvents,
-            lookup: nil,
-            postDeleted: onPostDeleted
-        )
-        viewModel.identity = known
-        let card = ProfileCardViewController(
-            viewModel: viewModel,
-            imagePipeline: imagePipeline,
-            shareTargeting: shareTargeting,
-            makeRelationshipsViewController: makeRelationshipsFactory(),
-            identityStub: known,
-            actions: .init(openProfile: openProfile, push: push),
-            videoPlayback: videoPlayback
-        )
-        return card.wrappedInSheet()
     }
 
     public func viewerAvatarImage() async -> UIImage? {

@@ -115,9 +115,9 @@ struct HeroBannerContractTests {
     }
 
     /// ⚠️ ONE LOOK WHILE THERE IS NO PICTURE: a flat grey, no ramp, no
-    /// scrim — a black ramp over the bone read grey on the tall profile band
-    /// and black on the short profile card (the owner, 2026-10-27). The
-    /// ramp comes with the picture.
+    /// scrim — a black ramp over the bone read grey on a tall band and black
+    /// on a short one (the owner, 2026-10-27). The ramp comes with the
+    /// picture.
     @Test func aBannerWithoutAPictureIsFlat() throws {
         let time = ManualClock()
         let cold = HeroBannerView(imagePipeline: ImagePipeline(fetcher: HangingFetcher()), clock: time.clock)
