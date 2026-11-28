@@ -41,7 +41,7 @@ struct SwitchStyleTests {
             #expect(hex(toggle.onTintColor, traits(style)) == hex(Palette.tint, traits(style)),
                     "the on track is not the tint in \(style == .light ? "light" : "dark")")
         }
-        #expect(hex(toggle.onTintColor, traits(.light)) == "FF1358", "the primary, not iOS's green")
+        #expect(hex(toggle.onTintColor, traits(.light)) == "FF4A8D", "the primary, not iOS's green")
     }
 
     /// Increased Contrast takes the primary's deeper values: it is the dynamic

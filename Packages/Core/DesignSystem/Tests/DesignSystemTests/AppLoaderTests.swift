@@ -204,7 +204,7 @@ struct AppLoaderTests {
         let theme = BrandTheme.current
         let drawn = view.debugPillColors.map(Self.rgba)
         #expect(drawn.map(\.hex) == theme.loaderSteps)
-        #expect(drawn.map(\.hex) == [0xFF1358, 0xFF598A, 0xFF94B3], "not the primary's three steps")
+        #expect(drawn.map(\.hex) == [0xFF4A8D, 0xFF80AF, 0xFFA3C5], "not the primary's three steps")
         #expect(drawn.first?.hex == theme.primary.light, "the left pill is not the primary")
         #expect(drawn.allSatisfy { $0.alpha > 0.99 }, "a pill is not opaque")
         #expect(view.debugPillOpacity == 1)
@@ -238,8 +238,8 @@ struct AppLoaderTests {
     }
 
     /// Increased Contrast: the three pills in the primary's IC value, opaque
-    /// — `C6003A` in the light, `FF5C8C` in the dark.
-    @Test(arguments: [(UIUserInterfaceStyle.light, UInt32(0xC6003A)), (UIUserInterfaceStyle.dark, UInt32(0xFF5C8C))])
+    /// — `C4084E` in the light, `FF5795` in the dark.
+    @Test(arguments: [(UIUserInterfaceStyle.light, UInt32(0xC4084E)), (UIUserInterfaceStyle.dark, UInt32(0xFF5795))])
     func increasedContrastTakesThePrimarysValue(_ style: UIUserInterfaceStyle, _ expected: UInt32) {
         let (view, window) = loader()
         defer { window.isHidden = true }

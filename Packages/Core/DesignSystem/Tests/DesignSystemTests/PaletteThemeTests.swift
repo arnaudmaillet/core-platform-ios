@@ -2,7 +2,7 @@ import Testing
 import UIKit
 @testable import DesignSystem
 
-/// The theme (#2282, coral): every role resolves in light, dark and
+/// The theme (#2592, pink): every role resolves in light, dark and
 /// Increased Contrast and holds the contrast its use needs — and a launch
 /// with no flag runs the decided neutral-first rules.
 @MainActor
@@ -36,14 +36,14 @@ struct PaletteThemeTests {
         return (high + 0.05) / (low + 0.05)
     }
 
-    /// The owner's value, exactly, in both appearances (#2282).
+    /// The owner's value, exactly, in both appearances (#2592).
     @Test func theAccentIsTheChosenPrimary() {
         let light = Palette.tint.resolvedColor(with: Self.traits[0])
         let dark = Palette.tint.resolvedColor(with: Self.traits[1])
         #expect(light == Palette.rgb(BrandTheme.current.primary.light))
         #expect(dark == Palette.rgb(BrandTheme.current.primary.dark))
-        #expect(BrandTheme.current.primary.light == 0xFF1358)
-        #expect(BrandTheme.current.primary.dark == 0xFF1358)
+        #expect(BrandTheme.current.primary.light == 0xFF4A8D)
+        #expect(BrandTheme.current.primary.dark == 0xFF4A8D)
     }
 
     /// Every role, every appearance, opaque.
@@ -57,43 +57,45 @@ struct PaletteThemeTests {
         }
     }
 
-    /// `FF1358` reads at 3.83:1 on white (a glyph's 3:1, #2282) and 5.49:1
-    /// on black, and Increased Contrast takes it past 5.5:1 in the light and
+    /// `FF4A8D` reads at 3.17:1 on white (a glyph's 3:1, #2592) and 6.62:1
+    /// on black, and Increased Contrast takes it past 6:1 in the light and
     /// 7:1 in the dark, never lower; a filled button's white label reads at
-    /// 3.83:1 (semibold at the button's size), and 5.5:1 under Increased
-    /// Contrast.
+    /// 3.17:1 (semibold at the button's size: the owner's 3:1 floor, #2592
+    /// choice 1), and 6:1 under Increased Contrast.
     @Test func theAccentReads() {
         let (light, dark, lightIC, darkIC) = (Self.traits[0], Self.traits[1], Self.traits[2], Self.traits[3])
         let tintLight = Self.contrast(Palette.tint.resolvedColor(with: light), .white)
         let tintDark = Self.contrast(Palette.tint.resolvedColor(with: dark), .black)
-        #expect(tintLight >= 3.8, "tint \(tintLight):1 on white")
+        #expect(tintLight >= 3, "tint \(tintLight):1 on white")
         #expect(tintDark >= 4.5, "tint \(tintDark):1 on black")
-        #expect(Self.contrast(Palette.tint.resolvedColor(with: lightIC), .white) >= 5.5)
+        #expect(Self.contrast(Palette.tint.resolvedColor(with: lightIC), .white) >= 6)
         #expect(Self.contrast(Palette.tint.resolvedColor(with: darkIC), .black) >= 7)
         #expect(Self.contrast(Palette.tint.resolvedColor(with: lightIC), .white) >= tintLight)
         #expect(Self.contrast(Palette.tint.resolvedColor(with: darkIC), .black) >= tintDark)
         for traits in [light, dark] {
             let onFill = Self.contrast(Palette.onPrimary.resolvedColor(with: traits), Palette.primaryFill.resolvedColor(with: traits))
-            #expect(onFill >= 3.8, "onPrimary \(onFill):1")
+            #expect(onFill >= 3, "onPrimary \(onFill):1")
         }
         for traits in [lightIC, darkIC] {
             let onFill = Self.contrast(Palette.onPrimary.resolvedColor(with: traits), Palette.primaryFill.resolvedColor(with: traits))
-            #expect(onFill >= 5.5, "onPrimary \(onFill):1 under Increased Contrast")
+            #expect(onFill >= 6, "onPrimary \(onFill):1 under Increased Contrast")
         }
     }
 
-    /// The signature gradient (#2282, the owner 2026-11-11): violet at 0,
-    /// mint at 1, bottom-left to top-right, without the primary. ⚠️ No white
-    /// text over its mint half (1.30:1); it holds on the violet (5.72:1).
-    @Test func theSignatureRunsVioletToMint() {
+    /// The signature gradient (#2282; its end the cyan since #2592): violet
+    /// at 0, cyan at 1, bottom-left to top-right, without the primary.
+    /// ⚠️ No white text over its cyan half (1.55:1); it holds on the violet
+    /// (5.72:1).
+    @Test func theSignatureRunsVioletToCyan() {
         #expect(Palette.brandGradient == BrandTheme.current.signatureGradient.map(Palette.rgb))
-        #expect(BrandTheme.current.signatureGradient == [0x7235FF, 0x16FFCB])
+        #expect(BrandTheme.current.signatureGradient == [0x7235FF, 0x00E5F5])
         #expect(Palette.brandGradientLocations == [0, 1])
-        #expect(Self.contrast(.white, Palette.brandGradient[1]) < 2, "the mint carries no white words")
+        #expect(Self.contrast(.white, Palette.brandGradient[1]) < 2, "the cyan carries no white words")
         #expect(Self.contrast(.white, Palette.brandGradient[0]) >= 4.5, "white holds on the violet end")
         #expect(Palette.brandGradientStart == CGPoint(x: 0, y: 1), "it starts at the bottom-left")
-        // Its sRGB midpoint stays coloured (a sky blue, `449AE5`): violet and
-        // mint are not opposite hues, as the primary and the mint are.
+        // Its sRGB midpoint stays coloured (a clear blue, `398DFA`): violet
+        // and cyan are not opposite hues, as the primary and the cyan are
+        // (their midpoint `7F97C1` is a grey).
         func channels(_ colour: UIColor) -> [CGFloat] {
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, alpha: CGFloat = 0
             colour.getRed(&r, green: &g, blue: &b, alpha: &alpha)
@@ -110,7 +112,7 @@ struct PaletteThemeTests {
         #expect(rules.selectedTabIsNeutral)
         #expect(rules.counters == .accent, "unread marks are the primary (#2062)")
         let mark = Palette.counterMark.resolvedColor(with: Self.traits[0])
-        #expect(Self.contrast(.white, mark) >= 3.8, "a white count on the mark")
+        #expect(Self.contrast(.white, mark) >= 3, "a white count on the mark (bold; #2592 choice 1)")
         #expect(rules.storyRing == .gradient, "the ring wears the signature gradient (decided)")
     }
 

@@ -528,7 +528,7 @@ public enum PersonPillBadgeInks {
     /// grey a loading face and this disc share.
     public static let quietDisc = Surface.avatarGround
     /// Friends (#2440): a dark grey disc (#2476: `48484A`, `3A3A3C` in the
-    /// dark) under a mint glyph — no longer the pink disc that made both
+    /// dark) under a cyan glyph (#2592) — no longer the pink disc that made both
     /// relations wear the primary.
     public static let friendsDisc = Palette.friendsBadgeDisc
     public static let friendsGlyph = Palette.friendsBadgeGlyph
