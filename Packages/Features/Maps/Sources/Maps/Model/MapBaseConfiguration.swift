@@ -1,7 +1,8 @@
+import LaunchArguments
 import MapKit
 
 /// What the map is drawn with — ONE configuration, at every zoom: the
-/// standard map, flat, its points of interest excluded.
+/// standard map, flat, muted, its points of interest excluded, no traffic.
 ///
 /// ## Why one, and never a switch
 ///
@@ -29,13 +30,38 @@ import MapKit
 /// camera (terrain, 3D landmarks), which this map is not about, and flat is
 /// the look and cost the map had before #302.
 ///
+/// ## Why muted
+///
+/// MapKit's default emphasis paints parks and woods a strong green, colours
+/// the road shields and saturates water and borders: the posts' bubbles and
+/// markers competed with the map under them. `.muted` is MapKit's own
+/// toned-down style, light and dark, so what sits on the map reads first.
+/// It is part of the one configuration, never switched mid-session.
+/// DEBUG `-map-emphasis-default` keeps MapKit's default emphasis, to compare
+/// the two on a device; read once, at launch.
+///
 /// ⚠️ The configuration carries its OWN point-of-interest filter: assigning
-/// one without it brings back the POIs this map excludes.
+/// one without it brings back the POIs this map excludes. Traffic is stated
+/// off for the same reason: no MapKit default may bring it back.
 enum MapBaseConfiguration {
+    /// Whether the map keeps MapKit's default emphasis instead of the muted
+    /// one (DEBUG `-map-emphasis-default`): read once, at launch.
+    static let keepsDefaultEmphasis: Bool = {
+        #if DEBUG
+        DebugFlags.isOn("-map-emphasis-default")
+        #else
+        false
+        #endif
+    }()
+
     @MainActor
-    static func make() -> MKMapConfiguration {
-        let standard = MKStandardMapConfiguration(elevationStyle: .flat)
+    static func make(keepsDefaultEmphasis: Bool = MapBaseConfiguration.keepsDefaultEmphasis) -> MKMapConfiguration {
+        let standard = MKStandardMapConfiguration(
+            elevationStyle: .flat,
+            emphasisStyle: keepsDefaultEmphasis ? .default : .muted
+        )
         standard.pointOfInterestFilter = .excludingAll
+        standard.showsTraffic = false
         return standard
     }
 }
