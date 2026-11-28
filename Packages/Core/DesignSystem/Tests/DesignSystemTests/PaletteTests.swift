@@ -38,17 +38,22 @@ struct PaletteTests {
     }
 
     /// Glyph and control roles: 3:1 (WCAG 1.4.11) on the page and on the
-    /// raised ground, in both appearances and both contrasts — the primary
-    /// `FF1358` (#2282) holds it without Increased Contrast: 3.43:1 on the
-    /// light grouped grey, its lowest.
+    /// raised ground, in both appearances and both contrasts — with one
+    /// exception the owner chose (#2592, choice 3): the primary `FF4A8D` on
+    /// the light grouped grey (`F2F2F7`) reads 2.84:1, kept because glyphs
+    /// sit mostly on white or on media; Increased Contrast takes it past
+    /// 3:1 there. That one pair keeps a floor of its own, so it cannot slip
+    /// further.
     @Test(arguments: [
         ("tint", Palette.tint), ("likes", Palette.likesPink),
     ])
     func aGlyphRoleReadsOnEveryGround(_ role: (String, UIColor)) {
         for traits in [Self.light, Self.dark, Self.traits(.light, high: true), Self.traits(.dark, high: true)] {
-            for ground in [UIColor.systemBackground, .secondarySystemBackground] {
+            for (index, ground) in [UIColor.systemBackground, .secondarySystemBackground].enumerated() {
                 let ratio = Self.contrast(role.1, on: ground, traits)
-                #expect(ratio >= 3, "\(role.0) is \(ratio):1 in \(traits.userInterfaceStyle == .dark ? "dark" : "light")")
+                let ownersException = traits === Self.light && index == 1
+                #expect(ratio >= (ownersException ? 2.8 : 3),
+                        "\(role.0) is \(ratio):1 in \(traits.userInterfaceStyle == .dark ? "dark" : "light")")
             }
         }
     }
@@ -86,17 +91,18 @@ struct PaletteTests {
     }
 
     /// The text that sits on a brand ground: a white label on the fill at
-    /// 3.8:1 (`FF1358`'s own, 3.83, #2282: a semibold label at the button's
-    /// size, past 3:1) and 4.5:1 under Increased Contrast; the soft
-    /// container's text at 4.5:1 everywhere.
+    /// 3:1 (the owner's floor, #2592 choice 1: `FF4A8D` exactly, 3.17, a
+    /// semibold label at the button's size; a white count on the mark, bold,
+    /// the same) and 4.5:1 under Increased Contrast; the pressed fill's
+    /// label and the soft container's text at 4.5:1 everywhere.
     @Test func theLabelsOnBrandGroundsRead() {
         let normal = [Self.light, Self.dark]
         let high = [Self.traits(.light, high: true), Self.traits(.dark, high: true)]
         let pairs: [(String, UIColor, UIColor, CGFloat)] = [
-            ("onPrimary", Palette.onPrimary, Palette.primaryFill, 3.8),
+            ("onPrimary", Palette.onPrimary, Palette.primaryFill, 3),
             ("onPrimary pressed", Palette.onPrimary, Palette.primaryFillPressed, 4.5),
             ("onPrimaryContainer", Palette.onPrimaryContainer, Palette.primaryContainer, 4.5),
-            ("a count on the unread mark", .white, Palette.counter, 3.8),
+            ("a count on the unread mark", .white, Palette.counter, 3),
         ]
         for (name, text, ground, floor) in pairs {
             for traits in normal {
@@ -166,29 +172,35 @@ struct PaletteTests {
         #expect(theme.loaderSteps.first == theme.primary.light, "the loader's first pill is the primary")
     }
 
-    /// The owner's values (#2282, 2026-11-11), as asked.
-    @Test func theThemeIsCoral() {
+    /// The owner's values (#2592, 2026-11-28), as asked.
+    @Test func theThemeIsPink() {
         let theme = BrandTheme.current
-        #expect(theme == BrandTheme.coral)
+        #expect(theme == BrandTheme.pink)
         for appearance in [Self.light, Self.dark] {
-            #expect(Self.hex(Palette.tint, appearance) == 0xFF1358)
-            #expect(Self.hex(Palette.primaryFill, appearance) == 0xFF1358)
-            #expect(Self.hex(Palette.prominentFill, appearance) == 0xFF1358)
-            #expect(Self.hex(Palette.counter, appearance) == 0xFF1358, "unread marks are the primary")
-            #expect(Self.hex(Palette.likesPink, appearance) == 0xFF1358)
+            #expect(Self.hex(Palette.tint, appearance) == 0xFF4A8D)
+            #expect(Self.hex(Palette.primaryFill, appearance) == 0xFF4A8D)
+            #expect(Self.hex(Palette.prominentFill, appearance) == 0xFF4A8D)
+            #expect(Self.hex(Palette.counter, appearance) == 0xFF4A8D, "unread marks are the primary")
+            #expect(Self.hex(Palette.likesPink, appearance) == 0xFF4A8D)
         }
-        #expect(Self.hex(Palette.brandText, Self.light) == 0xEB0045, "the primary's text shade, deeper in the light")
-        #expect(Self.hex(Palette.brandText, Self.dark) == 0xFF1358)
-        #expect(theme.accent.dark == 0x16FFCB, "the mint, on dark grounds")
-        // The signature (#2282): violet → mint, two stops, at 0 and 1.
-        #expect(Palette.brandGradient.map { Self.hex($0, Self.light) } == [0x7235FF, 0x16FFCB])
-        // The story ring (#2089) wears it, the deep mint end under
+        #expect(Self.hex(Palette.brandText, Self.light) == 0xE80E5F, "the primary's text shade, deeper in the light")
+        #expect(Self.hex(Palette.brandText, Self.dark) == 0xFF4A8D)
+        // Increased Contrast: deeper in the light, lifted in the dark; the
+        // fill deepens in both, so its white label reads.
+        #expect(Self.hex(Palette.tint, Self.traits(.light, high: true)) == 0xC4084E)
+        #expect(Self.hex(Palette.tint, Self.traits(.dark, high: true)) == 0xFF5795)
+        #expect(Self.hex(Palette.primaryFill, Self.traits(.dark, high: true)) == 0xC4084E)
+        #expect(theme.accent.dark == 0x00E5F5, "the cyan, on dark grounds")
+        #expect(Self.hex(Palette.friendsBadgeGlyph, Self.light) == 0x00E5F5, "the cyan as the badge's ink")
+        // The signature (#2592): violet → cyan, two stops, at 0 and 1.
+        #expect(Palette.brandGradient.map { Self.hex($0, Self.light) } == [0x7235FF, 0x00E5F5])
+        // The story ring (#2089) wears it, the deep cyan end under
         // Increased Contrast.
         for appearance in [Self.light, Self.dark] {
-            #expect(Palette.storyRingGradient.map { Self.hex($0, appearance) } == [0x7235FF, 0x16FFCB])
+            #expect(Palette.storyRingGradient.map { Self.hex($0, appearance) } == [0x7235FF, 0x00E5F5])
         }
         for appearance in [Self.traits(.light, high: true), Self.traits(.dark, high: true)] {
-            #expect(Palette.storyRingGradient.map { Self.hex($0, appearance) } == [0x7235FF, 0x009E7B])
+            #expect(Palette.storyRingGradient.map { Self.hex($0, appearance) } == [0x7235FF, 0x009BA7])
         }
         #expect(Palette.storyRingGradientLocations == [0, 1])
         #expect(Self.hex(Palette.saveGold, Self.light) == 0xFFC53D, "the saved star keeps its gold")
@@ -196,8 +208,8 @@ struct PaletteTests {
     }
 
     /// The violet appears only inside the signature (#2282): no role is it,
-    /// in any appearance — nor the mint, which is not a UI colour (§ 3).
-    @Test func theVioletAndTheMintAreNoRole() {
+    /// in any appearance — nor the cyan, which is not a UI colour (§ 3).
+    @Test func theVioletAndTheCyanAreNoRole() {
         let roles: [UIColor] = [
             Palette.tint, Palette.brandText, Palette.primaryFill, Palette.onPrimary, Palette.primaryFillPressed,
             Palette.prominentFill, Palette.prominentGlassTint, Palette.primaryContainer, Palette.onPrimaryContainer,
@@ -211,10 +223,11 @@ struct PaletteTests {
         }
     }
 
-    /// The primary's TEXT shade (#2282): `FF1358` is 3.83:1 on white, under
+    /// The primary's TEXT shade (#2282): `FF4A8D` is 3.17:1 on white, under
     /// small text's 4.5:1, so text in the light wears a deeper shade of the
-    /// same hue — 4.55:1 on white and on the card. Increased Contrast takes
-    /// it past 5.5:1 in the light and lifts it past 7:1 on black.
+    /// same hue — `E80E5F`, 4.51:1 on white and on the card. Increased
+    /// Contrast takes it past 6:1 in the light and lifts it past 7:1 on
+    /// black (#2592's targets).
     @Test func thePrimarysTextShadeReads() {
         for ground in [UIColor.systemBackground, .secondarySystemGroupedBackground] {
             let ratio = Self.contrast(Palette.brandText, on: ground, Self.light)
@@ -225,13 +238,13 @@ struct PaletteTests {
         let deeper = Self.contrast(Palette.brandText, on: .white, Self.light)
         #expect(deeper > Self.contrast(Palette.tint, on: .white, Self.light), "the text shade is not deeper")
         let highLight = Self.contrast(Palette.brandText, on: .white, Self.traits(.light, high: true))
-        #expect(highLight >= 5.5, "brandText is \(highLight):1 on white under Increased Contrast")
+        #expect(highLight >= 6, "brandText is \(highLight):1 on white under Increased Contrast")
         let highDark = Self.contrast(Palette.brandText, on: .black, Self.traits(.dark, high: true))
         #expect(highDark >= 7, "brandText is \(highDark):1 on black under Increased Contrast")
-        // The white label on the Increased Contrast fill, 5.5:1 too.
+        // The white label on the Increased Contrast fill, 6:1 too.
         for appearance in [Self.traits(.light, high: true), Self.traits(.dark, high: true)] {
             let label = Self.contrast(Palette.onPrimary, on: Palette.primaryFill, appearance)
-            #expect(label >= 5.5, "onPrimary is \(label):1 under Increased Contrast")
+            #expect(label >= 6, "onPrimary is \(label):1 under Increased Contrast")
         }
         // The same hue: the text shade only deepens the primary.
         func hue(_ colour: UIColor) -> CGFloat {
@@ -242,27 +255,28 @@ struct PaletteTests {
         #expect(abs(hue(Palette.brandText) - hue(Palette.tint)) < 2, "the text shade changed hue")
     }
 
-    /// The mint (#2282): `16FFCB` on dark grounds, a deep mint on light ones
-    /// — the mint itself is 1.30:1 on white — a glyph's 3:1 on the light
-    /// page, text's 4.5:1 on white. Never white words on the mint. It is the
-    /// signature's end, and its deep mint the end under Increased Contrast.
-    @Test func theMintAccentReadsWhereItIsDrawn() {
+    /// The cyan (#2592): `00E5F5` on dark grounds, a deep cyan on light
+    /// ones — the cyan itself is 1.55:1 on white — a glyph's 3:1 on the
+    /// light page, text's 4.5:1 on white. Never white words on the cyan:
+    /// 1.55:1, under 2:1, far from any text's floor. It is the signature's
+    /// end, and its deep cyan the end under Increased Contrast.
+    @Test func theCyanAccentReadsWhereItIsDrawn() {
         let theme = BrandTheme.current
         func ratio(_ ink: UInt32, _ ground: UInt32) -> CGFloat {
             Self.contrast(Palette.rgb(ink), on: Palette.rgb(ground), Self.light)
         }
         let page: UInt32 = 0xF2F2F7
-        #expect(ratio(theme.accent.light, page) >= 3, "the deep mint glyph on the light page")
-        #expect(ratio(theme.accent.lightIC, 0xEBEBF0) >= 3, "the IC deep mint on the IC light grey")
-        #expect(ratio(theme.accentText.light, 0xFFFFFF) >= 4.5, "the deep mint text on white")
+        #expect(ratio(theme.accent.light, page) >= 3, "the deep cyan glyph on the light page")
+        #expect(ratio(theme.accent.lightIC, 0xEBEBF0) >= 3, "the IC deep cyan on the IC light grey")
+        #expect(ratio(theme.accentText.light, 0xFFFFFF) >= 4.5, "the deep cyan text on white")
         #expect(ratio(theme.accentText.lightIC, 0xFFFFFF) >= ratio(theme.accentText.light, 0xFFFFFF))
         for ground: UInt32 in [0x000000, 0x1C1C1E, 0x242426] {
-            #expect(ratio(theme.accent.dark, ground) >= 4.5, "the mint on a dark ground")
+            #expect(ratio(theme.accent.dark, ground) >= 4.5, "the cyan on a dark ground")
             #expect(ratio(theme.accentText.darkIC, ground) >= 4.5)
         }
-        #expect(ratio(0xFFFFFF, theme.accent.dark) < 1.5, "the mint carries no white words")
-        #expect(theme.signatureGradient.last == theme.accent.dark, "the signature ends on the mint")
-        #expect(theme.signatureContrastStops.last == theme.accent.light, "the IC end is the deep mint")
+        #expect(ratio(0xFFFFFF, theme.accent.dark) < 2, "the cyan carries no white words")
+        #expect(theme.signatureGradient.last == theme.accent.dark, "the signature ends on the cyan")
+        #expect(theme.signatureContrastStops.last == theme.accent.light, "the IC end is the deep cyan")
         #expect(ratio(theme.signatureContrastStops.last ?? 0, page) >= 3)
     }
 
@@ -271,7 +285,7 @@ struct PaletteTests {
     @Test func theLikesHeartIsThePrimary() {
         for traits in [Self.light, Self.dark] {
             let stops = LikesSymbol.gradient(for: traits).map { Self.hex($0, traits) }
-            #expect(stops == [0xFF1358, 0xFF1358])
+            #expect(stops == [0xFF4A8D, 0xFF4A8D])
         }
         #expect(LikesSymbol.tint === Palette.likesPink)
     }
@@ -311,19 +325,22 @@ struct PaletteTests {
     /// the glass draws its label white whatever the ink.
     @Test func theProminentGlassTintIsThePrimary() {
         for traits in [Self.light, Self.dark] {
-            #expect(Self.hex(Palette.prominentGlassTint, traits) == 0xFF1358)
+            #expect(Self.hex(Palette.prominentGlassTint, traits) == 0xFF4A8D)
         }
     }
 
     /// The Friends badge's disc is a dark grey, not black (#2476): `48484A`
     /// in the light, `3A3A3C` in the dark, one step darker in the light with
-    /// Increased Contrast; the mint glyph keeps well past 3:1 on each.
+    /// Increased Contrast; the cyan glyph keeps well past 3:1 on each —
+    /// 5.88:1 on the light disc, which #2592 leaves as it is, 7.31:1 on the
+    /// darker one.
     @Test func theFriendsDiscIsADarkGrey() {
         #expect(Self.hex(Palette.friendsBadgeDisc, Self.traits(.light)) == 0x48484A)
         #expect(Self.hex(Palette.friendsBadgeDisc, Self.traits(.dark)) == 0x3A3A3C)
         #expect(Self.hex(Palette.friendsBadgeDisc, Self.traits(.light, high: true)) == 0x3A3A3C)
         #expect(Self.hex(Palette.friendsBadgeDisc, Self.traits(.dark, high: true)) == 0x3A3A3C)
-        for traits in [Self.traits(.light), Self.traits(.dark), Self.traits(.light, high: true)] {
+        #expect(Self.contrast(Palette.friendsBadgeGlyph, on: Palette.friendsBadgeDisc, Self.traits(.light)) >= 5.8)
+        for traits in [Self.traits(.dark), Self.traits(.light, high: true), Self.traits(.dark, high: true)] {
             #expect(Self.contrast(Palette.friendsBadgeGlyph, on: Palette.friendsBadgeDisc, traits) >= 7)
         }
     }

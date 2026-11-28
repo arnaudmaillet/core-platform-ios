@@ -114,8 +114,8 @@ public final class AppLoaderView: UIView {
         }
         leadLayer.opacity = Palette.loaderLeadOpacity
         applyTones()
-        // The Increased Contrast value differs by appearance (C6003A light,
-        // FF5C8C dark): both traits re-resolve the colours.
+        // The Increased Contrast value differs by appearance (C4084E light,
+        // FF5795 dark): both traits re-resolve the colours.
         registerForTraitChanges(
             [UITraitAccessibilityContrast.self, UITraitUserInterfaceStyle.self]
         ) { (self: Self, _: UITraitCollection) in

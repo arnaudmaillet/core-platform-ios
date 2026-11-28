@@ -56,9 +56,9 @@ struct LikesHeartViewTests {
         let image = render(heart)
         let middle = image.pixel(20, 22)
         #expect(middle.a > 0.9, "nothing painted inside the heart")
-        // Pink: red well above green, and blue above it too (#1178). #2282's
-        // FF1358 carries less blue than the old pink, so the gap is smaller;
-        // a like's red (FF3B30) has blue BELOW green.
+        // Pink: red well above green, and blue above it too (#1178). #2592's
+        // FF4A8D: green 0.29, blue 0.55; a like's red (FF3B30) has blue
+        // BELOW green.
         #expect(middle.r > middle.g + 0.2 && middle.b > middle.g + 0.1, "the heart is not the gradient: \(middle)")
         #expect(image.pixel(1, 1).a < 0.1, "the gradient leaked outside the heart")
     }

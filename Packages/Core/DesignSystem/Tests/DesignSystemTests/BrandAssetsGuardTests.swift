@@ -10,7 +10,14 @@ import Testing
 /// cannot reach them: a theme change that forgets one ships the old brand
 /// in a corner — the light `AccentColor` was `D6337F` while the app drew in
 /// `F37AB4`, and nothing said so. This reads each file in the repository and
-/// checks it against `BrandTheme.current`.
+/// checks `AccentColor` against `BrandTheme.current`.
+///
+/// ⚠️ THE ICON AND THE LAUNCH PICTURE STAY ON #2282'S COLOURS (#2592, the
+/// owner 2026-11-28): the theme moved to pink `FF4A8D` and cyan `00E5F5`,
+/// and the logo, the icon and the launch picture are redone in their own
+/// issue. Until then the icon's colours are pinned here on their own
+/// (`iconGround`, `iconGlass`), not read from the theme, and the launch
+/// renders keep their hashes. The logo issue re-ties them to the theme.
 ///
 /// The icon (#2282): one mark (`mark.svg`) drawn twice — in white, and as a
 /// mint glass echo — on a solid ground. Icon Composer writes its colours in
@@ -57,7 +64,14 @@ struct BrandAssetsGuardTests {
         "dark": ("AppIcon-test-iOS-Dark-1024@1x.png", "7b1add68b493f6c0b4803e3c944e0f2f88dcf4f28744138d3b293309c0c6777a"),
     ]
 
-    /// How far an icon colour may sit from the theme, in 0–255 units per
+    /// The icon's ground: #2282's coral, pinned until the logo issue
+    /// re-ties it to `theme.primary` (#2592).
+    static let iconGround: UInt32 = 0xFF1358
+    /// The icon's glass layer: #2282's mint, pinned until the logo issue
+    /// re-ties it to `theme.accent` (#2592).
+    static let iconGlass: UInt32 = 0x16FFCB
+
+    /// How far an icon colour may sit from its pin, in 0–255 units per
     /// sRGB channel: one unit, the rounding of a hex value written as
     /// five-decimal components. The ground is written in sRGB (`FF1358`
     /// exactly). The mint layer is written in display-p3 (0.46658, 0.98557,
@@ -207,28 +221,36 @@ struct BrandAssetsGuardTests {
         #expect(found == Self.expectedAccentColor(Self.theme))
     }
 
-    /// The icon's ground is the primary, within one unit per channel once
-    /// converted to sRGB. The icon has one ground for every appearance, and
-    /// the primary is the same in both (`FF1358`).
-    @Test func theIconGroundIsThePrimary() throws {
-        #expect(Self.theme.primary.light == Self.theme.primary.dark)
+    /// The icon's ground is its pin, #2282's coral, within one unit per
+    /// channel once converted to sRGB: one ground for every appearance. It
+    /// no longer follows the primary until the logo issue (#2592).
+    @Test func theIconGroundIsItsPin() throws {
         let ground = try #require(try Self.icon().fill?.solid, "the icon's ground is a solid fill")
         let found = Self.sRGBChannels(ground)
-        #expect(Self.matches(found, Self.theme.primary.light, within: Self.iconTolerance),
-                "the icon's ground \(ground) is \(found ?? []) in sRGB, not the primary \(Self.hex(Self.theme.primary.light))")
+        #expect(Self.matches(found, Self.iconGround, within: Self.iconTolerance),
+                "the icon's ground \(ground) is \(found ?? []) in sRGB, not its pin \(Self.hex(Self.iconGround))")
     }
 
-    /// The icon's glass layer — the mark's echo — is filled with the mint
-    /// (`accent` on dark grounds, the mint itself), within one unit per
-    /// channel. Its opacities are the owner's (#2282, problem 1), not
-    /// checked here.
-    @Test func theIconMintLayerIsTheAccent() throws {
+    /// The icon's glass layer — the mark's echo — is filled with its pin,
+    /// #2282's mint, within one unit per channel. Its opacities are the
+    /// owner's (#2282, problem 1), not checked here. It no longer follows
+    /// the accent until the logo issue (#2592).
+    @Test func theIconGlassLayerIsItsPin() throws {
         let layers = try Self.icon().groups.flatMap(\.layers)
-        let mint = try #require(layers.first { $0.glass == true }, "the icon has a glass (mint) layer")
-        let fill = try #require(mint.fill?.solid, "the mint layer has a solid fill")
+        let glass = try #require(layers.first { $0.glass == true }, "the icon has a glass layer")
+        let fill = try #require(glass.fill?.solid, "the glass layer has a solid fill")
         let found = Self.sRGBChannels(fill)
-        #expect(Self.matches(found, Self.theme.accent.dark, within: Self.iconTolerance),
-                "the mint layer \(fill) is \(found ?? []) in sRGB, not the accent \(Self.hex(Self.theme.accent.dark))")
+        #expect(Self.matches(found, Self.iconGlass, within: Self.iconTolerance),
+                "the glass layer \(fill) is \(found ?? []) in sRGB, not its pin \(Self.hex(Self.iconGlass))")
+    }
+
+    /// For now the icon and the app's colours differ (the owner accepted
+    /// it, #2592): the pins are not the theme's. When the logo issue redoes
+    /// the icon in the theme, this fails and the pins go back to reading
+    /// `theme.primary` and `theme.accent`.
+    @Test func theIconPinsAreNotTheThemeYet() {
+        #expect(Self.iconGround != Self.theme.primary.light)
+        #expect(Self.iconGlass != Self.theme.accent.dark)
     }
 
     /// Both layers draw the one mark, and the bundle holds nothing else.
@@ -298,17 +320,18 @@ struct BrandAssetsGuardTests {
     /// The guard cannot pass by reading nothing: a value a few units out of
     /// step fails each comparison.
     @Test func anAssetOutOfStepFails() throws {
-        // The comparison: the primary itself passes; three units off on one
-        // channel, or the owner's display-p3 ground (FF2155), does not.
-        let primary = Self.theme.primary.light
-        #expect(Self.matches(Self.channels(primary), primary, within: Self.iconTolerance))
-        var off = Self.channels(primary)
+        // The comparison: the icon's ground itself passes; three units off
+        // on one channel, or the owner's display-p3 ground (FF2155), does
+        // not.
+        let ground = Self.iconGround
+        #expect(Self.matches(Self.channels(ground), ground, within: Self.iconTolerance))
+        var off = Self.channels(ground)
         off[1] += 3
-        #expect(!Self.matches(off, primary, within: Self.iconTolerance))
-        let p = Self.channels(primary).map { String(format: "%.5f", $0 / 255) }
-        #expect(Self.matches(Self.sRGBChannels("srgb:\(p[0]),\(p[1]),\(p[2]),1.00000"), primary, within: Self.iconTolerance))
-        #expect(!Self.matches(Self.sRGBChannels("display-p3:0.91790,0.24201,0.35235,1.00000"), primary, within: Self.iconTolerance))
-        #expect(!Self.matches(nil, primary, within: Self.iconTolerance))
+        #expect(!Self.matches(off, ground, within: Self.iconTolerance))
+        let p = Self.channels(ground).map { String(format: "%.5f", $0 / 255) }
+        #expect(Self.matches(Self.sRGBChannels("srgb:\(p[0]),\(p[1]),\(p[2]),1.00000"), ground, within: Self.iconTolerance))
+        #expect(!Self.matches(Self.sRGBChannels("display-p3:0.91790,0.24201,0.35235,1.00000"), ground, within: Self.iconTolerance))
+        #expect(!Self.matches(nil, ground, within: Self.iconTolerance))
 
         var colorset = String(decoding: try Self.read("App/Resources/Assets.xcassets/AccentColor.colorset/Contents.json"), as: UTF8.self)
         let red = String(format: "\"0x%02X\"", Self.theme.primary.light >> 16 & 0xFF)

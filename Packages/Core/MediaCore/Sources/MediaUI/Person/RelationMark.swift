@@ -407,7 +407,7 @@ public final class RelationBadgeView: UIView {
 
     /// The disc's ink for a badge (#1197, the owner 2026-10-15): a FOLLOWED
     /// check on grey, its mark pink; FRIENDS dark grey (`48484A`, `3A3A3C` in
-    /// the dark, #2476), their mark mint (#2440); clear for none.
+    /// the dark, #2476), their mark cyan (#2440, #2592); clear for none.
     public static func discInk(for badge: PersonPill.Badge) -> UIColor {
         switch badge {
         case .none, .loading: .clear
@@ -416,7 +416,7 @@ public final class RelationBadgeView: UIView {
         }
     }
 
-    /// The glyph's ink for a badge: pink on the grey disc, mint on Friends'
+    /// The glyph's ink for a badge: pink on the grey disc, cyan on Friends'
     /// dark one (#2440).
     public static func glyphInk(for badge: PersonPill.Badge) -> UIColor {
         switch badge {

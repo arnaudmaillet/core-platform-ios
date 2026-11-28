@@ -8,34 +8,39 @@ import UIKit
 ///
 /// ```
 ///   role                light      dark       IC light   IC dark    (contrast, WCAG 2.x)
-///   tint                FF1358     FF1358     C6003A     FF5C8C     3.83 white · 5.49 black · IC 6.07 · 7.16
-///   brandText           EB0045     FF1358     C6003A     FF5C8C     4.55 white · 5.49 black · IC 6.07 · 7.16
-///   primaryFill         FF1358     FF1358     C6003A     C6003A     white label 3.83 · IC 6.07
+///   tint                FF4A8D     FF4A8D     C4084E     FF5795     3.17 white · 2.84 F2F2F7 · 6.62 black · IC 6.01 · 7.05
+///   brandText           E80E5F     FF4A8D     C4084E     FF5795     4.51 white · 6.62 black · IC 6.01 · 7.05
+///   primaryFill         FF4A8D     FF4A8D     C4084E     C4084E     white label 3.17 · IC 6.01
 ///   onPrimary           FFFFFF     FFFFFF
-///   primaryFillPressed  DA0040     DA0040     AA0032     DA0040     white label 5.18 · IC 7.62 · 5.18
-///   primaryContainer    FFE3EB     3D0515     (text B20034 / FF7DA3: 5.93 · 7.08)
-///   counter             FF1358     FF1358     C6003A     C6003A     white count 3.83 · IC 6.07
+///   primaryFillPressed  D63772     D63772     B20444     D63772     white label 4.52 · IC 7.01 · 4.52
+///   primaryContainer    FFE3ED     3D091C     (text B20444 / FF80AF: 5.83 · 7.14)
+///   counter             FF4A8D     FF4A8D     C4084E     C4084E     white count 3.17 · IC 6.01
+///   likes               FF4A8D     FF4A8D     C4084E     FF5795
 ///   entityInk           5E5E66     AEAEB4     48484F     C8C8CD
 ///   gem                 F5C000     FFE600     A87C00     FFE600
 ///   gemText             8A6400     FFE600     7A5800     FFE600
 ///   gemGround           FFE600     FFE600     (a wash, at the bubble's alpha)
 ///   saveGold            FFC53D     FFC53D     (one gold, #1190)
-///   brandGradient       7235FF 0 · 16FFCB 1   (IC: 7235FF · 009E7B, 3.05 on F2F2F7)
+///   loaderPillColors    FF4A8D · FF80AF · FFA3C5   (IC: the tint's IC value on all three)
+///   brandGradient       7235FF 0 · 00E5F5 1   (IC: 7235FF · 009BA7, 3.01 on F2F2F7)
 ///   storyRingGradient   the signature, with its IC stops
-///   (theme.accent       009E7B     16FFCB     008567     16FFCB     no role: not a UI colour, #2282 § 3)
-///   friendsBadgeDisc    48484A     3A3A3C     3A3A3C     3A3A3C     mint glyph 7.04 · 8.76 · IC 8.76 · 8.76 (#2440, #2476)
-///   friendsBadgeGlyph   16FFCB     16FFCB     (the mint as an ink, its one use, #2440)
+///   (theme.accent       009BA7     00E5F5     00838C     00E5F5     3.01 F2F2F7 · 13.53 black; no role but the badge's glyph)
+///   friendsBadgeDisc    48484A     3A3A3C     3A3A3C     3A3A3C     cyan glyph 5.88 · 7.31 · IC 7.31 · 7.31 (#2440, #2476)
+///   friendsBadgeGlyph   00E5F5     00E5F5     (the cyan as an ink, its one use, #2440)
 /// ```
 ///
 /// The rules the owner settled (#1124, #1169, #1178, #1190; #2062 on
-/// 2026-11-02; #2282 on 2026-11-11):
-/// - **The primary is `FF1358`, almost everywhere** (#2282), the same in
-///   both appearances — 3.83:1 on white, 5.49:1 on black: past a glyph's
-///   3:1 everywhere, and a filled button's semibold white label at 3.83.
-///   Text in it wears `brandText`, deeper in the light (`EB0045`, 4.55:1).
-///   Increased Contrast deepens both in the light (`C6003A`, 6.1:1) and
-///   lifts them in the dark (`FF5C8C`, 7.2:1). It replaced #2062's
-///   raspberry `EC1C75`.
+/// 2026-11-02; #2282 on 2026-11-11; #2592 on 2026-11-28):
+/// - **The primary is `FF4A8D`, almost everywhere** (#2592), the same in
+///   both appearances — 3.17:1 on white, 6.62:1 on black: past a glyph's
+///   3:1 on white and on black, and a filled button's semibold white label
+///   at 3.17 (the owner's choice 1: the exact colour, a 3:1 floor). On the
+///   light grouped grey (`F2F2F7`) a glyph reads 2.84:1, under 3:1: the
+///   owner keeps it (choice 3), glyphs sit mostly on white or on media.
+///   Text in it wears `brandText`, deeper in the light (`E80E5F`, 4.51:1).
+///   Increased Contrast deepens both in the light (`C4084E`, 6.0:1) and
+///   lifts them in the dark (`FF5795`, 7.05:1). It replaced #2282's coral
+///   (history: `FF1358`), and #2062's raspberry before it.
 /// - **The UI is NEUTRAL** (#1169): neutrals stay the system's (labels,
 ///   backgrounds, fills, `Surface`), and so do the selected tab, secondary
 ///   buttons, chips, the segmented selection and in-text mentions (#1168).
@@ -48,48 +53,49 @@ import UIKit
 /// - **Every pill and badge is the solid primary** (the owner, 2026-11-02):
 ///   never a gradient, under a white count.
 /// - **A filled button wears white** (`onPrimary`) in both appearances.
-/// - **The mint is the brand's second colour, not a UI colour** (#2282
-///   § 3): the icon (and the launch picture, its render) and the
-///   signature's end. The theme
-///   holds it (`accent`, with a deep mint for light grounds) and one role
-///   reads it: the Friends badge's glyph on its dark grey disc
+/// - **The cyan is the brand's second colour, not a UI colour** (#2282
+///   § 3; the cyan `00E5F5` since #2592, the mint before): the signature's
+///   end. The theme holds it (`accent`, with a deep cyan for light grounds)
+///   and one role reads it: the Friends badge's glyph on its dark grey disc
 ///   (`friendsBadgeGlyph`, #2440), a passive mark, never a control or
-///   text. The violet appears only inside the signature gradient
+///   text. The icon and the launch picture still wear #2282's mint until
+///   the logo issue. The violet appears only inside the signature gradient
 ///   (#2071: the gems wear the crown's yellow — `gem`, `gemText`,
 ///   `gemGround`). Links, mentions and hashtags are a neutral grey
 ///   (`entityInk`).
 /// - **Dark mode is not an inversion.** Every role has an Increased
 ///   Contrast value where its contrast is close to the line.
 /// - **The signature gradient is kept to a few places** (`brandGradient`,
-///   violet `7235FF` → mint `16FFCB`, #2282): the unseen-story ring
-///   (`storyRingGradient`, #2089). The loader left it (#2340): its pills
-///   wear the primary in three steps (`loaderPillColors`).
-///   White text never sits over its mint half (1.30:1), so no button wears
+///   violet `7235FF` → cyan `00E5F5`, through a clear blue `398DFA`): the
+///   unseen-story ring (`storyRingGradient`, #2089). The loader left it
+///   (#2340): its pills wear the primary in three steps (`loaderPillColors`).
+///   White text never sits over its cyan half (1.55:1), so no button wears
 ///   it.
 public enum Palette {
-    // MARK: - Primary: FF1358
+    // MARK: - Primary: FF4A8D
 
     /// Interactive glyphs, text buttons, switches, selection: the app's tint.
     /// ⚠️ A switch does not take it from the window's `tintColor`: its on
     /// track reads `onTintColor` only, which `SwitchStyle.tintAppWide()` sets
     /// to this at launch (#2435).
-    /// The same `FF1358` in both appearances (3.83:1 on white, 5.49:1 on
-    /// black, past a glyph's 3:1); Increased Contrast takes it past 6:1 on
+    /// The same `FF4A8D` in both appearances (3.17:1 on white, 6.62:1 on
+    /// black, past a glyph's 3:1; 2.84:1 on the light grouped grey, the
+    /// owner's choice, #2592); Increased Contrast takes it past 6:1 on
     /// either.
     public static let tint = dynamic(theme.primary)
 
     /// Text that carries the primary (#2282): the primary's text shade,
-    /// deeper in the light (`EB0045`, 4.55:1 on white), the primary itself
-    /// in the dark (5.49:1 on black). Mentions and hashtags do NOT wear it
+    /// deeper in the light (`E80E5F`, 4.51:1 on white), the primary itself
+    /// in the dark (6.62:1 on black). Mentions and hashtags do NOT wear it
     /// (#1168).
     public static let brandText = dynamic(theme.primaryText)
 
     /// A prominent filled button's ground, an active chip.
     public static let primaryFill = dynamic(theme.primaryFill)
 
-    /// The label on `primaryFill`: white in both appearances (3.83:1, a
-    /// semibold label at the button's size; 6.07:1 on the Increased
-    /// Contrast fill).
+    /// The label on `primaryFill`: white in both appearances (3.17:1, a
+    /// semibold label at the button's size, the owner's 3:1 floor, #2592;
+    /// 6.01:1 on the Increased Contrast fill).
     public static let onPrimary = dynamic(theme.onPrimary)
 
     /// `primaryFill` pressed or highlighted.
@@ -114,8 +120,8 @@ public enum Palette {
     /// Every unread mark, pill and badge — the tab bar's badges, the Messages
     /// selector's, the bell's dot, the inbox's unread pills, the profile
     /// switcher's counts (#2062: solid, never a gradient): the primary, the
-    /// same in both appearances, under a white count (3.83:1; 6.07:1 with
-    /// Increased Contrast). The `.red` rule compares the system red.
+    /// same in both appearances, under a white count (3.17:1, a bold count;
+    /// 6.01:1 with Increased Contrast). The `.red` rule compares the system red.
     public static var counter: UIColor {
         switch rules.counters {
         case .accent: counterMark
@@ -146,7 +152,7 @@ public enum Palette {
         /// The solid unread marks: the primary (decided, #2062), or the
         /// system red to compare.
         public var counters = Counters.accent
-        /// The unseen-story ring: the signature gradient, violet → mint
+        /// The unseen-story ring: the signature gradient, violet → cyan
         /// (decided 2026-10-14; the signature itself since #2282), or the
         /// solid accent to compare.
         public var storyRing = Ring.gradient
@@ -185,7 +191,7 @@ public enum Palette {
     /// colour each, the primary and then two lighter steps of its hue
     /// (`BrandTheme.loaderSteps`), so a pill growing in the wave keeps its
     /// colour. Opaque, the same in both appearances; with Increased Contrast
-    /// all three are the primary's IC value (`C6003A` in the light, `FF5C8C`
+    /// all three are the primary's IC value (`C4084E` in the light, `FF5795`
     /// in the dark). It replaced the signature masked by the pills (#2147,
     /// #2282): the signature stays for the story ring only.
     public static let loaderPillColors: [UIColor] = theme.loaderSteps.map {
@@ -240,11 +246,12 @@ public enum Palette {
     /// or a claim's alpha, under `gemText`.
     public static let gemGround = dynamic(theme.gemGround)
 
-    /// THE SIGNATURE GRADIENT (#2282, the owner 2026-11-11): violet
-    /// `7235FF` → mint `16FFCB`, through a sky blue, bottom-left to
-    /// top-right, interpolated in sRGB. The story ring wears it (the loader
-    /// left it, #2340). ⚠️ White text never sits over its mint half (1.30:1); it holds on
-    /// the violet end (5.72:1). The violet is never a UI colour on its own.
+    /// THE SIGNATURE GRADIENT (#2282; its end the cyan since #2592): violet
+    /// `7235FF` → cyan `00E5F5`, through a clear blue (`398DFA`),
+    /// bottom-left to top-right, interpolated in sRGB. The story ring wears
+    /// it (the loader left it, #2340). ⚠️ White text never sits over its
+    /// cyan half (1.55:1); it holds on the violet end (5.72:1). The violet
+    /// is never a UI colour on its own.
     public static let brandGradient: [UIColor] = theme.signatureGradient.map(rgb)
     /// Where each of `brandGradient`'s stops sits. Computed: `NSNumber` is
     /// not `Sendable`, so it cannot be a stored static.
@@ -252,7 +259,7 @@ public enum Palette {
 
     /// The unseen-story ring's gradient (#2089): the signature itself since
     /// #2282, along its diagonal (`brandGradientStart` → `brandGradientEnd`),
-    /// the same in both appearances. With Increased Contrast, its mint end
+    /// the same in both appearances. With Increased Contrast, its cyan end
     /// deepens to 3:1 on the light page (`signatureContrastStops`): each
     /// stop resolves per contrast setting.
     public static let storyRingGradient: [UIColor] = zip(theme.signatureGradient, theme.signatureContrastStops)
@@ -274,11 +281,11 @@ public enum Palette {
     /// photos. Increased Contrast takes the light one step darker
     /// (`3A3A3C`) and leaves the dark alone.
     public static let friendsBadgeDisc = dynamic(BrandNeutrals.friendsBadgeDisc)
-    /// The Friends badge's glyph: the mint itself, `16FFCB`, in both
-    /// appearances (7.0:1 on the `48484A` disc, 8.8:1 on `3A3A3C`).
-    /// ⚠️ The mint's one use as an ink (#2282 § 3 keeps it off the UI): a
+    /// The Friends badge's glyph: the cyan itself, `00E5F5`, in both
+    /// appearances (5.88:1 on the `48484A` disc, 7.31:1 on `3A3A3C`, #2592).
+    /// ⚠️ The cyan's one use as an ink (#2282 § 3 keeps it off the UI): a
     /// passive mark on its own dark disc, never a control, a text or a
-    /// ground. It reads the theme's mint (`accent`'s dark value).
+    /// ground. It reads the theme's cyan (`accent`'s dark value).
     public static let friendsBadgeGlyph = dynamic(light: theme.accent.dark, dark: theme.accent.dark)
 
     // MARK: - Avatar frames (#943)
