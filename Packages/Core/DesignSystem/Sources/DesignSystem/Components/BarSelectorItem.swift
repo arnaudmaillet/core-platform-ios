@@ -360,7 +360,21 @@ public final class BarSelectorItem {
 ///   balanced on what the bar drew (`BarSelectorItem.balanceGaps`), so a
 ///   44pt bubble only leaves the first layout 8pt short.
 public struct BarSelectorBudget: Equatable, Sendable {
+    /// The bar's margin at each end on a phone narrower than `wideBarWidth`.
     public static let barMargin: CGFloat = 16
+    /// The bar's margin at each end from `wideBarWidth` up (#2591, probed on
+    /// the owner's 440pt iPhone, 2026-11-28: the bell's platter began at 20,
+    /// Select's ended at 420). Charged 16 there, the selector held at its
+    /// ceiling was 4pt too wide and the bar swept Select into a `•••` on a
+    /// pile's first show, with four pages.
+    public static let wideBarMargin: CGFloat = 20
+    /// UIKit's wide-phone layout margins start here (the Plus and Max sizes).
+    public static let wideBarWidth: CGFloat = 414
+
+    /// The bar's margin at each end for a bar `width` wide.
+    public static func margin(forBarWidth width: CGFloat) -> CGFloat {
+        width >= wideBarWidth ? wideBarMargin : barMargin
+    }
     /// iOS 27.0's glass bubble (`BarItems.bubbleHeight`): the estimate. The
     /// iOS 27.2 simulator draws 44, as iOS 26 did.
     public static let platter: CGFloat = 48
@@ -428,7 +442,7 @@ public struct BarSelectorBudget: Equatable, Sendable {
             trailing += Self.sharedItemSpacing * CGFloat(trailingWidths.count - 1)
         }
         trailing += trailingGap
-        return barWidth - Self.barMargin * 2 - leading - trailing
+        return barWidth - Self.margin(forBarWidth: barWidth) * 2 - leading - trailing
     }
 
     /// The strip VIEW's ceiling: the room less the platter's ring on each
