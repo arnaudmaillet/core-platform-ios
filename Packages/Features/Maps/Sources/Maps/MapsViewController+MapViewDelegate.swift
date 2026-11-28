@@ -27,7 +27,7 @@ extension MapsViewController: MKMapViewDelegate {
         // A zoom/pan started: hold annotation mutations until it settles.
         isRegionTransitioning = true
         idlePrerollWork?.cancel()
-        textBubbleRegionWillChange()
+        centrePicksRegionWillChange()
         #if DEBUG
         OfferLog.note("region will change")
         #endif
@@ -49,7 +49,7 @@ extension MapsViewController: MKMapViewDelegate {
         idlePrerollRested = false
         idlePrerollRetries = 0
         scheduleIdlePreroll()
-        textBubbleRegionSettled()
+        centrePicksRegionSettled()
     }
 
     func mapView(_ mapView: MKMapView, didAdd views: [MKAnnotationView]) {
@@ -83,7 +83,7 @@ extension MapsViewController: MKMapViewDelegate {
         // warm the visible posts so a tap opens instantly.
         refreshVideoPlayback()
         prewarmVisiblePosts()
-        textBubbleViewsAdded(views)
+        centrePicksViewsAdded(views)
         #if DEBUG
         debugOpenFirstPinIfRequested(among: views)
         debugOpenFirstClusterIfRequested(among: views)

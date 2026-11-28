@@ -303,14 +303,15 @@ final class MapsViewController: UIViewController {
 
     // MARK: The text bubble (#2203; every build since #2299)
 
-    /// The text marker nearest the map's centre opens a bubble round it with
-    /// its author and words (`MapTextBubbleView`).
-    /// The marker the bubble speaks for.
+    /// The marker the bubble speaks for: the text marker nearest the map's
+    /// centre opens a bubble round it with its author and words (`MapTextBubbleView`).
     var textBubbleFeatured: (any MKAnnotation)?
     /// The text posts' words, as they arrive.
     var textBubblePosts: [PostID: GalleryPost] = [:]
     /// The bubble's next pick, waiting for the map to rest a moment.
-    var textBubbleSettle: DispatchWorkItem?
+    let textBubbleSettle = MapRestPick()
+    /// The calm map (#2599): which markers may move.
+    let calmMotion = MapCalmMotion()
     /// The posts' words, asked for together; and one already in hand.
     let loadTextPosts: ([PostID]) async -> [PostID: GalleryPost]
     let heldTextPost: (PostID) -> GalleryPost?
@@ -1006,7 +1007,6 @@ final class MapsViewController: UIViewController {
     var currentViewportDiagonalKm: Double {
         MapDepthClamp.diagonalKm(of: mapView.region)
     }
-
 }
 
 extension MapsViewController {
