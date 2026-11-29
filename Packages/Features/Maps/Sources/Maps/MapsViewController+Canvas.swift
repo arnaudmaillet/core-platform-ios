@@ -374,6 +374,143 @@ extension MapsViewController: MapCanvasDelegate {
         return pin.map(PinCardView.Face.of) ?? .media
     }
 
+    /// The hero session's ONE close-out per ending (`HeroPushSession.Ending`).
+    private func heroSessionDidClose(_ ending: HeroPushSession.Ending, source: MapPinZoomSource) {
+        activeSession = nil
+        barsStack.alpha = 1
+        switch ending {
+        case .toIntermediate:
+            // The gallery is the screen now, an ordinary one; the map's
+            // chrome settles silently beneath it (invisible until the
+            // gallery pops, when `viewWillAppear` resumes previews). The
+            // present flight hid the tapped marker, and nothing on the
+            // gallery path would ever restore it.
+            openGate.dismissedToIntermediate()
+            source.setZoomSourceHidden(false)
+            return
+        case .reversed:
+            openGate.presentationCancelled()
+            // The card close armed beside the flight serves a feed that
+            // never showed; released a turn later, as the closing callbacks
+            // of these objects may still be unwinding.
+            let abandonedClose = cardClose
+            cardClose = nil
+            DispatchQueue.main.async { withExtendedLifetime(abandonedClose) {} }
+        case .returned:
+            openGate.dismissalBegan()
+            openGate.dismissalEnded(committed: true)
+        case .abandoned:
+            break // whoever ended it settled the gate
+        }
+        tabBarController?.showTabBarNativelyNextTurn()
+        videoCoordinator.setSurfaceVisible(true)
+        refreshVideoPlayback()
+        // The featured clip plays again, the page's player let go.
+        refreshFeaturedPlayback()
+        // The flight froze the bars' inset (`syncBarsPosition` stands down
+        // while one is up); the screen is at rest again.
+        syncBarsPosition()
+    }
+
+    /// An interactive close the viewer abandoned: the feed is staying.
+    private func heroDismissalCancelled(removing gallery: UIViewController?, from nav: UINavigationController?) {
+        // The feed is STAYING, so the gate does not reopen — it goes back to
+        // `.open`, which is what `committed: false` means.
+        openGate.dismissalBegan()
+        openGate.dismissalEnded(committed: false)
+        // The feed is staying up: the filter bars go back down behind it.
+        // The dock was never raised — it waits for a COMMITTED release.
+        barsStack.alpha = 0
+        // ⚠️ THE UNDO IS NOW A REMOVAL, and it used to be an insertion.
+        //
+        // With the page off the stack at rest, an abandoned VERTICAL grab
+        // is a page that was spliced in and never landed on — so this takes
+        // it back out, and the back button and the horizontal close keep
+        // their map landing.
+        //
+        // Deferred one runloop turn, and that hop is load-bearing: this
+        // callback fires inside `completeTransition(false)`'s own call
+        // stack, and a `setViewControllers` issued there is silently
+        // swallowed by UIKit's post-cancel bookkeeping — measured in-sim.
+        DispatchQueue.main.async { [weak nav] in
+            guard let nav, let gallery,
+                  let plan = Self.stack(nav.viewControllers, removing: gallery)
+            else { return }
+            nav.setViewControllers(plan, animated: false)
+        }
+    }
+
+    #if DEBUG
+    /// `-maps-demo-grab [delay]`: a scripted grab once the feed has landed.
+    /// `[delay]`, for the reason its two siblings grew one: a run that PAGES
+    /// the feed first cannot be scripted against a hard-coded 1.5s, and the
+    /// vertical dismissal onto a place page is only interesting once the
+    /// viewer has moved off the post the cluster opened on.
+    private static func debugScheduleDemoGrab(on transition: ZoomTransitionController) {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let position = arguments.firstIndex(of: "-maps-demo-grab") else { return }
+        let delay = position + 1 < arguments.count ? (Double(arguments[position + 1]) ?? 1.5) : 1.5
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak transition] in
+            transition?.debugScriptedGrab()
+        }
+    }
+    #endif
+
+    /// The flight's source: the tapped marker, or the featured preview while
+    /// it shows (#2610). A touch-down `warm` that flies (`warmFlies`) is
+    /// mirrored from take-off; otherwise a live preview of `tappedID` is.
+    private func makePinZoomSource(
+        for annotation: any MapMarker, thumbnail: UIImage?, warm: (any FeedPlaybackWarm)?, warmFlies: Bool,
+        tappedID: PostID?, leaving feedVC: UIViewController
+    ) -> MapPinZoomSource {
+        let coordinator = videoCoordinator
+        return MapPinZoomSource(
+            canvas: canvas,
+            annotation: annotation,
+            thumbnail: thumbnail,
+            face: Self.face(of: annotation),
+            // The marker's flag border and badge ride the flight, so the card
+            // is the tapped marker's twin down to its furniture — neutral for
+            // anything that isn't the active band's own marker.
+            dress: dress(for: annotation),
+            // The featured preview, while it shows: the flight leaves from it
+            // and comes back to it (#2610).
+            preview: { [weak self] in self?.featuredMediaCard(for: annotation) },
+            // A touch-down warm with a picture is the page's own player, live
+            // (#646): the card flies it from take-off — no sheet, no fade —
+            // and the page, told so, joins it rather than starting its own.
+            mirrorLive: warmFlies ? warm.map { warm in { renderView in warm.mirror(onto: renderView) } }
+                : tappedID.map { id in
+                { renderView in coordinator.mirrorLivePreview(of: id, to: renderView) }
+            },
+            // Asked while this transition is being constructed — before the
+            // freeze below, which is what makes the answer hold for the whole
+            // flight.
+            isLivePreviewing: warmFlies ? { true } : tappedID.map { id in
+                { coordinator.isLivePreviewing(id) }
+            },
+            // Asked at DISMISSAL staging, so it reports where the viewer
+            // actually stopped rather than where they started. The card lands
+            // on this marker either way; only its departure face adapts.
+            departureCover: { [weak self, weak feedVC] in
+                self?.returnCover(to: annotation, leaving: feedVC) ?? .none
+            },
+            awaitDepartureCover: { [weak self, weak feedVC] report in
+                self?.awaitReturnCover(to: annotation, leaving: feedVC, then: report)
+            }
+        )
+    }
+
+    /// Defensive: without the hero seam (or a stack), the feed shows plainly.
+    private func presentFeedPlainly(_ feedVC: UIViewController) {
+        if let nav = navigationController {
+            feedVC.hidesBottomBarWhenPushed = true
+            nav.pushViewController(feedVC, animated: true)
+        } else {
+            present(feedVC, animated: true)
+        }
+    }
+
     private func presentSnapFeed(postIDs: [PostID], from annotation: any MapMarker, thumbnail: UIImage?) {
         // The page about to open joins the player its touch-down started
         // (#646); any other post's warm has nothing to hand over. The
@@ -401,54 +538,15 @@ extension MapsViewController: MapCanvasDelegate {
             // so two taps could `present` twice — and presenting over a
             // presentation raises rather than degrades.
             guard openGate.openBegan(.modalFallback) else { return }
-            // Defensive: without the hero seam (or a stack), show it plainly.
-            if let nav = navigationController {
-                feedVC.hidesBottomBarWhenPushed = true
-                nav.pushViewController(feedVC, animated: true)
-            } else {
-                present(feedVC, animated: true)
-            }
+            presentFeedPlainly(feedVC)
             return
         }
         // A live-previewing pin flies live: its pooled player is mirrored onto
         // the flight card's own render surface (same player → same frame), so
         // the flight never freezes the preview mid-loop.
         let tappedID = (annotation as? MapAnnotation)?.pin.postID
-        let coordinator = videoCoordinator
-        let source = MapPinZoomSource(
-            canvas: canvas,
-            annotation: annotation,
-            thumbnail: thumbnail,
-            face: Self.face(of: annotation),
-            // The marker's flag border and badge ride the flight, so the card
-            // is the tapped marker's twin down to its furniture — neutral for
-            // anything that isn't the active band's own marker.
-            dress: dress(for: annotation),
-            // The featured preview, while it shows: the flight leaves from it
-            // and comes back to it (#2610).
-            preview: { [weak self] in self?.featuredMediaCard(for: annotation) },
-            // A touch-down warm with a picture is the page's own player, live
-            // (#646): the card flies it from take-off — no sheet, no fade —
-            // and the page, told so, joins it rather than starting its own.
-            mirrorLive: warmFlies ? warm.map { warm in { renderView in warm.mirror(onto: renderView) } }
-                : tappedID.map { id in
-                { renderView in coordinator.mirrorLivePreview(of: id, to: renderView) }
-            },
-            // Asked while this transition is being constructed — before the
-            // freeze three dozen lines below, which is what makes the answer
-            // hold for the whole flight.
-            isLivePreviewing: warmFlies ? { true } : tappedID.map { id in
-                { coordinator.isLivePreviewing(id) }
-            },
-            // Asked at DISMISSAL staging, so it reports where the viewer
-            // actually stopped rather than where they started. The card lands
-            // on this marker either way; only its departure face adapts.
-            departureCover: { [weak self, weak feedVC] in
-                self?.returnCover(to: annotation, leaving: feedVC) ?? .none
-            },
-            awaitDepartureCover: { [weak self, weak feedVC] report in
-                self?.awaitReturnCover(to: annotation, leaving: feedVC, then: report)
-            }
+        let source = makePinZoomSource(
+            for: annotation, thumbnail: thumbnail, warm: warm, warmFlies: warmFlies, tappedID: tappedID, leaving: feedVC
         )
         // A *push*, not a modal: the feed joins this tab's stack, so the one
         // navigation bar cross-fades the map's items into the feed's back item
@@ -528,41 +626,7 @@ extension MapsViewController: MapCanvasDelegate {
         // once had no handler here at all: the latch stayed set and every
         // marker tap for the rest of the session did nothing.
         session.onClose = { [weak self, source] ending in
-            guard let self else { return }
-            self.activeSession = nil
-            self.barsStack.alpha = 1
-            switch ending {
-            case .toIntermediate:
-                // The gallery is the screen now, an ordinary one; the map's
-                // chrome settles silently beneath it (invisible until the
-                // gallery pops, when `viewWillAppear` resumes previews). The
-                // present flight hid the tapped marker, and nothing on the
-                // gallery path would ever restore it.
-                self.openGate.dismissedToIntermediate()
-                source.setZoomSourceHidden(false)
-                return
-            case .reversed:
-                self.openGate.presentationCancelled()
-                // The card close armed beside the flight serves a feed that
-                // never showed; released a turn later, as the closing callbacks
-                // of these objects may still be unwinding.
-                let abandonedClose = self.cardClose
-                self.cardClose = nil
-                DispatchQueue.main.async { withExtendedLifetime(abandonedClose) {} }
-            case .returned:
-                self.openGate.dismissalBegan()
-                self.openGate.dismissalEnded(committed: true)
-            case .abandoned:
-                break // whoever ended it settled the gate
-            }
-            self.tabBarController?.showTabBarNativelyNextTurn()
-            self.videoCoordinator.setSurfaceVisible(true)
-            self.refreshVideoPlayback()
-            // The featured clip plays again, the page's player let go.
-            self.refreshFeaturedPlayback()
-            // The flight froze the bars' inset (`syncBarsPosition` stands down
-            // while one is up); the screen is at rest again.
-            self.syncBarsPosition()
+            self?.heroSessionDidClose(ending, source: source)
         }
 
         var didLand = false
@@ -575,55 +639,18 @@ extension MapsViewController: MapCanvasDelegate {
             self?.videoCoordinator.stopAll()
             // The preview's surface leaves the page's player (#2610).
             self?.featuredPlayback.stop()
-
             #if DEBUG
-            // `[delay]`, for the reason its two siblings grew one: a run that
-            // PAGES the feed first cannot be scripted against a hard-coded
-            // 1.5s, and the vertical dismissal onto a place page is only
-            // interesting once the viewer has moved off the post the cluster
-            // opened on.
-            if let position = ProcessInfo.processInfo.arguments
-                .firstIndex(of: "-maps-demo-grab") {
-                let arguments = ProcessInfo.processInfo.arguments
-                let delay = position + 1 < arguments.count
-                    ? (Double(arguments[position + 1]) ?? 1.5) : 1.5
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                    transition?.debugScriptedGrab()
-                }
-            }
+            if let transition { Self.debugScheduleDemoGrab(on: transition) }
             #endif
         }
         // ⚠️ THE BAR IS NOT THE FLIGHT'S, and nothing here writes its alpha.
         // UIKit shows it once the close is committed (`viewWillAppear`'s
         // policy, and the feed's own close); this is the backstop. See
         // `TabBarRevealPolicy`.
-        transition.onDismissalCancelled = { [weak self, gallery, weak nav, weak feedVC] in
-            // The feed is STAYING, so the gate does not reopen — it goes back to
-            // `.open`, which is what `committed: false` means.
-            self?.openGate.dismissalBegan()
-            self?.openGate.dismissalEnded(committed: false)
-            // The feed is staying up: the filter bars go back down behind it.
-            // The dock was never raised — it waits for a COMMITTED release.
-            self?.barsStack.alpha = 0
-            // ⚠️ THE UNDO IS NOW A REMOVAL, and it used to be an insertion.
-            //
-            // With the page off the stack at rest, an abandoned VERTICAL grab
-            // is a page that was spliced in and never landed on — so this takes
-            // it back out, and the back button and the horizontal close keep
-            // their map landing. `gallery` is captured STRONGLY on purpose:
-            // between the splice and this cancel, this closure chain is the
-            // only thing keeping it alive.
-            //
-            // Deferred one runloop turn, and that hop is load-bearing: this
-            // callback fires inside `completeTransition(false)`'s own call
-            // stack, and a `setViewControllers` issued there is silently
-            // swallowed by UIKit's post-cancel bookkeeping — measured in-sim.
-            DispatchQueue.main.async { [weak nav] in
-                guard let nav, let gallery,
-                      let plan = Self.stack(nav.viewControllers, removing: gallery)
-                else { return }
-                nav.setViewControllers(plan, animated: false)
-            }
+        // `gallery` is captured STRONGLY on purpose: between the splice and
+        // this cancel, this closure chain is the only thing keeping it alive.
+        transition.onDismissalCancelled = { [weak self, gallery, weak nav] in
+            self?.heroDismissalCancelled(removing: gallery, from: nav)
         }
         // Accessing `view` loads it so the grab-to-dismiss pan can attach.
         if let clusterGallery = gallery {
