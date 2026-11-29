@@ -1,6 +1,5 @@
 #if DEBUG
 import LaunchArguments
-import MapKit
 import MediaCore
 import MediaPlayback
 import MediaUI
@@ -78,7 +77,7 @@ final class MapIconDebugHUD: UIView {
         return Double(tickTimestamps.count - 1) / (last - first)
     }
 
-    private weak var mapView: MKMapView?
+    private weak var canvas: (any MapCanvas)?
     private weak var catalog: AnimatedIconCatalog?
     /// The video pool, so the readout can say how many DECODERS are running as
     /// distinct from how many surfaces are drawing.
@@ -94,10 +93,10 @@ final class MapIconDebugHUD: UIView {
     var onPolicyChange: (() -> Void)?
 
     init(
-        mapView: MKMapView, catalog: AnimatedIconCatalog?,
+        canvas: any MapCanvas, catalog: AnimatedIconCatalog?,
         previews: AnimatedIconCatalog? = nil, pool: VideoPlaybackController? = nil
     ) {
-        self.mapView = mapView
+        self.canvas = canvas
         self.catalog = catalog
         self.previews = previews
         self.pool = pool
@@ -197,14 +196,14 @@ final class MapIconDebugHUD: UIView {
     /// one is representative — but only while the catalogue is harmonic, which
     /// is why the readout says so.
     private func probePresentedRate(at now: CFTimeInterval) {
-        guard let mapView else { return }
+        guard let canvas else { return }
         // Pins AND clusters. At any zoom where the field is dense the engine
         // folds everything into clusters, so a probe that only looked at pins
         // reported 0 fps for a screen full of animating markers — which reads
         // exactly like the animation being broken.
-        let tick = mapView.annotations.lazy
+        let tick = canvas.markers.lazy
             .compactMap { annotation -> Double? in
-                let view = mapView.view(for: annotation)
+                let view = canvas.markerView(for: annotation)
                 return (view as? MapAnnotationView)?.presentedIconTick
                     ?? (view as? MapClusterAnnotationView)?.presentedIconTick
             }
@@ -247,8 +246,8 @@ final class MapIconDebugHUD: UIView {
     }
 
     private func emit() {
-        guard let mapView else { return }
-        let views = mapView.annotations.compactMap { mapView.view(for: $0) }
+        guard let canvas else { return }
+        let views = canvas.markers.compactMap { canvas.markerView(for: $0) }
         let pins = views.compactMap { $0 as? MapAnnotationView }
         let clusters = views.compactMap { $0 as? MapClusterAnnotationView }
         let recent = recent()
@@ -278,7 +277,7 @@ final class MapIconDebugHUD: UIView {
             String(format: "cpu=%.1f", meanCPU),
             String(format: "textures_mb=%.2f", Double(catalog?.residentBytes ?? 0) / 1024 / 1024),
             String(format: "footprint_mb=%.0f", Double(MemoryFootprint.current()) / 1024 / 1024),
-            String(format: "span=%.4f", mapView.region.span.latitudeDelta),
+            String(format: "span=%.4f", canvas.region.span.latitudeDelta),
             "players=\(pool?.activePlayerCount ?? 0)",
             "advancing=\(advancingSurfaces)",
             "distinct_urls=\(pool?.playerCountByURL.count ?? 0)",
@@ -317,13 +316,13 @@ final class MapIconDebugHUD: UIView {
 
     /// Surfaces the pool reports as genuinely moving — not merely bound.
     private var advancingSurfaces: Int {
-        guard let mapView, let pool else { return 0 }
+        guard let canvas, let pool else { return 0 }
         // Pins AND clusters — the readout has to follow the coordinator, and the
         // coordinator now hosts on either. Counting only pins reported 1 of 3
         // advancing while two cluster faces were playing, which reads as
         // "playback is broken" rather than "the probe is narrow".
-        return mapView.annotations.compactMap { annotation -> VideoRenderView? in
-            let view = mapView.view(for: annotation)
+        return canvas.markers.compactMap { annotation -> VideoRenderView? in
+            let view = canvas.markerView(for: annotation)
             return (view as? MapAnnotationView)?.videoRenderView
                 ?? (view as? MapClusterAnnotationView)?.videoRenderView
         }.count { pool.isAdvancing(in: $0) }
@@ -331,9 +330,9 @@ final class MapIconDebugHUD: UIView {
 
     /// The featured marker (#2610): one with a bubble or a grown one.
     private var featuredMarker: (any MapFeaturingMarker)? {
-        guard let mapView else { return nil }
-        return mapView.annotations.lazy.compactMap { annotation in
-            mapView.view(for: annotation) as? any MapFeaturingMarker
+        guard let canvas else { return nil }
+        return canvas.markers.lazy.compactMap { annotation in
+            canvas.markerView(for: annotation) as? any MapFeaturingMarker
         }.first { $0.featuredHalo.bubbleView != nil || $0.featuredHalo.isGrown }
     }
 
@@ -408,11 +407,11 @@ final class MapIconDebugHUD: UIView {
     private func advancing(
         since previous: inout [ObjectIdentifier: Double], tick: (PinCardView) -> Double?
     ) -> Int {
-        guard let mapView else { return 0 }
+        guard let canvas else { return 0 }
         var moved = 0
         var seen: [ObjectIdentifier: Double] = [:]
-        for annotation in mapView.annotations {
-            guard let marker = mapView.view(for: annotation) as? any MapMotionMarker,
+        for annotation in canvas.markers {
+            guard let marker = canvas.markerView(for: annotation) as? any MapMotionMarker,
                   let value = tick(marker.card) else { continue }
             let key = ObjectIdentifier(marker)
             seen[key] = value
@@ -424,17 +423,17 @@ final class MapIconDebugHUD: UIView {
 
     /// Markers playing a baked preview — pins and clusters alike.
     private var playingSheets: Int {
-        guard let mapView else { return 0 }
-        return mapView.annotations.count { annotation in
-            let view = mapView.view(for: annotation)
+        guard let canvas else { return 0 }
+        return canvas.markers.count { annotation in
+            let view = canvas.markerView(for: annotation)
             return (view as? MapAnnotationView)?.isPlayingPreviewSheet == true
                 || (view as? MapClusterAnnotationView)?.isPlayingPreviewSheet == true
         }
     }
 
     private func refresh() {
-        guard let mapView else { return }
-        let views = mapView.annotations.compactMap { mapView.view(for: $0) }
+        guard let canvas else { return }
+        let views = canvas.markers.compactMap { canvas.markerView(for: $0) }
         let pins = views.compactMap { $0 as? MapAnnotationView }
         let clusters = views.compactMap { $0 as? MapClusterAnnotationView }
         let iconPins = pins.count { $0.wearsAnimatedIcon }

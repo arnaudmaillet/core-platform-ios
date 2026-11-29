@@ -1,11 +1,12 @@
 import CoreLocation
-import MapKit
+import Foundation
 
-/// The `MKAnnotation` wrapper around a `MapPin`. Identity is the `post_id`, so
+/// The marker around a `MapPin` (an `MKAnnotation` on MapKit, in
+/// `MapKitMarkers`). Identity is the `post_id`, so
 /// MapKit (and our own `[PostID: MapAnnotation]` bookkeeping) treats the same
 /// post as one stable marker across viewport updates — the key to touching only
 /// changed pins instead of rebuilding the whole set on every pan.
-final class MapAnnotation: NSObject, MKAnnotation {
+final class MapAnnotation: NSObject, MapMarker {
     /// KVO-observed by MapKit so an in-place coordinate change moves the marker
     /// without a remove/add cycle.
     @objc dynamic var coordinate: CLLocationCoordinate2D

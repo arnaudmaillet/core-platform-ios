@@ -1,6 +1,5 @@
 import CoreNavigation
 import Transitions
-import MapKit
 import MediaPlayback
 import UIKit
 import MediaCore
@@ -14,8 +13,8 @@ import MediaCore
 /// exact twin at the handshake instant by construction.
 @MainActor
 final class MapPinZoomSource: ZoomTransitionSource {
-    private weak var mapView: MKMapView?
-    private let annotation: any MKAnnotation
+    private weak var canvas: (any MapCanvas)?
+    private let annotation: any MapMarker
     private var thumbnail: UIImage?
     /// The face the tapped marker was wearing. A text pin has no thumbnail, so
     /// without this the flight card would take off as an empty square from a
@@ -86,8 +85,8 @@ final class MapPinZoomSource: ZoomTransitionSource {
     ///   - departureCover: see the property. Omitted means "no pager behind
     ///     this flight", and the card behaves exactly as it always has.
     init(
-        mapView: MKMapView,
-        annotation: any MKAnnotation,
+        canvas: any MapCanvas,
+        annotation: any MapMarker,
         thumbnail: UIImage?,
         face: PinCardView.Face = .media,
         dress: MapMarkerDress = .neutral,
@@ -97,7 +96,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         departureCover: (() -> MapReturnCover)? = nil,
         awaitDepartureCover: ((@escaping (MapReturnCover) -> Void) -> Void)? = nil
     ) {
-        self.mapView = mapView
+        self.canvas = canvas
         self.annotation = annotation
         self.thumbnail = thumbnail
         self.face = face
@@ -119,17 +118,15 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// VIEWER's: the feed is a pager, and which post they are leaving is
     /// decided entirely after this source was built.
     func zoomSourceWillStageDismissal() {
-        if let view = mapView?.view(for: annotation) {
-            thumbnail = (view as? MapClusterAnnotationView)?.heroImage
-                ?? (view as? MapAnnotationView)?.heroImage
-                ?? thumbnail
+        if let card = canvas?.markerCard(for: annotation) {
+            thumbnail = card.imageView.image ?? thumbnail
         }
         if let cluster = annotation as? MapComputedCluster {
             face = PinCardView.Face.of(cluster.representative)
         } else if let pin = (annotation as? MapAnnotation)?.pin {
             face = PinCardView.Face.of(pin)
         }
-        if let worn = mapView?.wornDress(for: annotation) { dress = worn }
+        if let worn = canvas?.wornDress(for: annotation) { dress = worn }
 
         stagedCover = departureCover?() ?? .none
         guard case .none = stagedCover, let awaitDepartureCover else { return }
@@ -155,7 +152,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // ⚠️ READ NOW, like the picture below: the marker re-dresses on every
         // reconcile, and its furniture — flag border, badge — must leave the
         // map with the card rather than vanish with the hidden marker.
-        card.setDress((mapView?.wornDress(for: annotation) ?? dress).unlocked)
+        card.setDress((canvas?.wornDress(for: annotation) ?? dress).unlocked)
 
         // From the grown featured marker (#2610): its picture, live when it
         // plays — no sheet, no furniture; its frame is the grown card's, its
@@ -165,20 +162,20 @@ final class MapPinZoomSource: ZoomTransitionSource {
         if let shown = featuredPreview {
             card.setDress(.neutral)
             let frame = shown.videoRenderView.isHidden ? nil : shown.videoRenderView.currentStill
-            card.imageView.image = frame ?? shown.imageView.image ?? mapView?.wornCover(for: annotation) ?? thumbnail
+            card.imageView.image = frame ?? shown.imageView.image ?? canvas?.wornCover(for: annotation) ?? thumbnail
             return finish(card)
         }
         // ⚠️ READ NOW, for the reason the avatar and the icon below both give.
         // `thumbnail` is a snapshot taken at the TAP, and a marker's cover
         // arrives asynchronously — so a card built from it flies whatever the
         // marker had loaded a moment earlier, which for a slow pin is nothing.
-        card.imageView.image = mapView?.wornCover(for: annotation) ?? thumbnail
+        card.imageView.image = canvas?.wornCover(for: annotation) ?? thumbnail
         // ⚠️ READ NOW, NOT AT INIT. A text marker wears its author, and that
         // face arrives asynchronously — a card built from an answer captured
         // when the source was constructed flies the fallback glyph while the
         // pin behind it shows the avatar. Same reason `zoomHeroFrame` re-reads
         // the annotation's rect instead of remembering one.
-        card.setTextAvatar(mapView?.wornAvatar(for: annotation))
+        card.setTextAvatar(canvas?.wornAvatar(for: annotation))
         // ⚠️ AND ITS ICON, read now for exactly the reason the avatar is. A
         // flying card built without it wore `.icon` — which hides the cover host
         // — with nothing to draw, so an icon marker's flight took off blank
@@ -187,14 +184,14 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // under it.
         // The calm map's holds first (#2599): a held icon or preview flies
         // still, on the pose or frame the marker shows.
-        card.wearHolds(mapView?.wornHolds(for: annotation))
-        card.setIcon(mapView?.wornIcon(for: annotation))
+        card.wearHolds(canvas?.wornHolds(for: annotation))
+        card.setIcon(canvas?.wornIcon(for: annotation))
         // ⚠️ AND ITS PREVIEW SHEET — the layer that was MOVING. Without this the
         // card is a still of a marker the viewer just watched animate, and the
         // "exact twin" this file promises is one rung short. It also seats the
         // third rung: `setPreviewSheet` writes the sheet's own frame zero into
         // the cover, so the card falls to the same picture the marker does.
-        card.setPreviewSheet(mapView?.wornPreview(for: annotation))
+        card.setPreviewSheet(canvas?.wornPreview(for: annotation))
         // The other end of the flight, when it is not this marker. Nil on every
         // present and on every dismissal that lands where it took off, which
         // leaves the card's blend channel inert.
@@ -235,12 +232,12 @@ final class MapPinZoomSource: ZoomTransitionSource {
 
     func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect {
         if let frame = Self.previewFrame(featuredPreview, in: container) { return frame }
-        guard let mapView, zoomSourceIsOnScreen else {
+        guard let canvas, zoomSourceIsOnScreen else {
             return ZoomTransitionGeometry.centeredFallback(in: container.bounds, side: side)
         }
-        let point = mapView.convert(annotation.coordinate, toPointTo: mapView)
+        let point = canvas.point(for: annotation.coordinate)
         let rect = CGRect(x: point.x - side / 2, y: point.y - side / 2, width: side, height: side)
-        return mapView.convert(rect, to: container)
+        return canvas.view.convert(rect, to: container)
     }
 
     /// ⚠️ PRESENCE AS WELL AS POSITION, and the second half is not redundant.
@@ -253,10 +250,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// Asking the map whether it still holds the annotation is the difference
     /// between a graceful collapse and a card settling onto nothing.
     var zoomSourceIsOnScreen: Bool {
-        guard let mapView,
-              mapView.annotations.contains(where: { ($0 as AnyObject) === (annotation as AnyObject) })
-        else { return false }
-        return mapView.visibleMapRect.contains(MKMapPoint(annotation.coordinate))
+        canvas?.shows(annotation) ?? false
     }
 
     /// A marker's card flies a sprite sheet — a bundled animation with no
@@ -287,8 +281,8 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// that takes over at the landing is then the same moment the card flew,
     /// not a different pose of it. Nil without a sheet that knows its clip.
     var zoomFlightMediaTime: TimeInterval? {
-        guard case .sheet(let sheet)? = mapView?.wornPreview(for: annotation)?.art,
-              let frame = mapView?.wornPreviewFrame(for: annotation) else { return nil }
+        guard case .sheet(let sheet)? = canvas?.wornPreview(for: annotation)?.art,
+              let frame = canvas?.wornPreviewFrame(for: annotation) else { return nil }
         return Self.flightMediaTime(sheet: sheet, displayedFrame: frame)
     }
 
@@ -320,7 +314,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         return min(shown + lead, latest)
     }
 
-    /// The rule above, as arithmetic — pinnable without an `MKMapView`, which
+    /// The rule above, as arithmetic — pinnable without a live map engine, which
     /// this test target deliberately never builds (instantiating one contacts
     /// MapKit's services, the render-server work the CI doctrine keeps out).
     ///
@@ -347,7 +341,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// cue is about, and leaves the bars where they were laid out. They still
     /// darken under the flight's dim — the dim covers the whole container, and
     /// opacity moves nothing.
-    var zoomPresenterDepthView: UIView? { mapView }
+    var zoomPresenterDepthView: UIView? { canvas?.view }
 
     /// Hides the live pin while its twin is flying, and restores it when the
     /// flight is over — called by the drivers in the same transaction that
@@ -356,11 +350,18 @@ final class MapPinZoomSource: ZoomTransitionSource {
         guard hidden else {
             concealed?.isHidden = false
             concealed = nil
-            mapView?.view(for: annotation)?.isHidden = false
+            canvas?.setMarkerHidden(false, for: annotation)
             return
         }
-        concealed = featuredPreview ?? mapView?.view(for: annotation)
-        concealed?.isHidden = true
+        // The featured preview hides itself; the marker hides through the
+        // canvas (a view on MapKit, its feature state on a layer engine).
+        if let preview = featuredPreview {
+            concealed = preview
+            preview.isHidden = true
+        } else {
+            concealed = canvas?.markerView(for: annotation)
+            canvas?.setMarkerHidden(true, for: annotation)
+        }
     }
 
     // MARK: - The featured preview (#2610)

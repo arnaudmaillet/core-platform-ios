@@ -1,10 +1,10 @@
+import CoreLocation
 import CoreModels
 import CoreNavigation
 import DesignSystem
 import FeedInterface
 import LaunchArguments
 import LocalStore
-import MapKit
 import MapsInterface
 import MediaCore
 import MediaPlayback
@@ -19,8 +19,8 @@ extension MapsViewController {
     /// LONE pins (a clustered post isn't its own marker), ranked by closeness
     /// to the viewport center.
     func refreshVideoPlayback() {
-        let center = mapView.centerCoordinate
-        let visibleRect = mapView.visibleMapRect
+        let center = canvas.centerCoordinate
+        let visibleRect = canvas.visibleRect
         var scored: [(distance: Double, candidate: MapVideoPlaybackCoordinator.Candidate)] = []
         for annotation in displayed.values {
             // The pin a marker SPEAKS FOR: itself when it is a lone pin, its
@@ -36,10 +36,10 @@ extension MapsViewController {
             var host: (any MapVideoHost)?
             if let single = annotation as? MapAnnotation {
                 spokenPin = single.pin
-                host = mapView.view(for: single) as? MapAnnotationView
+                host = canvas.markerView(for: single) as? any MapVideoHost
             } else if let group = annotation as? MapComputedCluster {
                 spokenPin = group.representative
-                host = mapView.view(for: group) as? MapClusterAnnotationView
+                host = canvas.markerView(for: group) as? any MapVideoHost
             }
             // A locked country's marker plays nothing: it is a teaser, darkened,
             // and its post is not the viewer's to watch.
@@ -47,7 +47,7 @@ extension MapsViewController {
                   isInUnlockedCountry(pin),
                   pin.kind == .video,
                   let url = pin.previewVideoURL,
-                  visibleRect.contains(MKMapPoint(annotation.coordinate))
+                  visibleRect.contains(MapPoint(annotation.coordinate))
             else { continue }
             let candidate = MapVideoPlaybackCoordinator.Candidate(
                 id: pin.postID, url: url, host: host
@@ -104,7 +104,7 @@ extension MapsViewController {
     }
 
     func prewarmVisiblePosts() {
-        let visible = mapView.annotations(in: mapView.visibleMapRect)
+        let visible = canvas.markers(in: canvas.visibleRect)
         var ids: [PostID] = []
         var seen = Set<PostID>()
         func add(_ id: PostID) { if seen.insert(id).inserted { ids.append(id) } }

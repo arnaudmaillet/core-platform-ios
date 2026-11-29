@@ -1,5 +1,5 @@
+import CoreLocation
 import Foundation
-import MapKit
 
 /// Lightweight decoder for H3 cell indexes — the client half of the aligned
 /// hierarchy contract (`dev/issues/BACKEND_H3_BOUNDING_BOX.md`): a cluster's
@@ -67,10 +67,10 @@ struct H3CellGeometry: Equatable {
 
     /// The cell's bounding box around `center`, as the region a camera fit
     /// or a banding comparison consumes.
-    func region(around center: CLLocationCoordinate2D) -> MKCoordinateRegion {
-        MKCoordinateRegion(
+    func region(around center: CLLocationCoordinate2D) -> MapRegion {
+        MapRegion(
             center: center,
-            span: MKCoordinateSpan(
+            span: MapSpan(
                 latitudeDelta: averageSpanKm / Self.kmPerDegreeLatitude,
                 longitudeDelta: averageSpanKm
                     / (Self.kmPerDegreeLatitude * max(0.01, cos(center.latitude * .pi / 180)))

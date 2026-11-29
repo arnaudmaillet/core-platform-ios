@@ -1,7 +1,6 @@
 import CoreModels
 import DesignSystem
 import LaunchArguments
-import MapKit
 import PostGrid
 import UIKit
 
@@ -49,7 +48,7 @@ extension MapsViewController {
 
     /// The post a marker shows — a single marker's, or a group's face, a
     /// city's or a country's included — of any type.
-    static func featuredPin(of annotation: any MKAnnotation) -> MapPin? {
+    static func featuredPin(of annotation: any MapMarker) -> MapPin? {
         switch annotation {
         case let single as MapAnnotation: single.pin
         case let group as MapComputedCluster: group.representative
@@ -63,20 +62,20 @@ extension MapsViewController {
     /// stays on the map for its pop-out, and the pick after a query took it
     /// — it is still the nearest — featured it again: its bubble left with
     /// it a moment later, its clip still playing off the map.
-    func featuredCandidates() -> [(annotation: any MKAnnotation, pin: MapPin, point: CGPoint)] {
+    func featuredCandidates() -> [(annotation: any MapMarker, pin: MapPin, point: CGPoint)] {
         let open = featuredOpenRect
-        let kept = Set(displayed.values.map { ObjectIdentifier($0 as AnyObject) })
-        return mapView.annotations(in: mapView.visibleMapRect).compactMap { item in
-            guard let annotation = item as? any MKAnnotation, kept.contains(ObjectIdentifier(annotation as AnyObject)),
+        let kept = Set(displayed.values.map { ObjectIdentifier($0) })
+        return canvas.markers(in: canvas.visibleRect).compactMap { annotation in
+            guard kept.contains(ObjectIdentifier(annotation)),
                   let pin = Self.featuredPin(of: annotation),
                   pin.isText || isInUnlockedCountry(pin) else { return nil }
-            let point = mapView.convert(annotation.coordinate, toPointTo: mapView)
+            let point = canvas.point(for: annotation.coordinate)
             return open.contains(point) ? (annotation, pin, point) : nil
         }
     }
 
     /// Whether two markers are the same object.
-    static func same(_ lhs: (any MKAnnotation)?, _ rhs: (any MKAnnotation)?) -> Bool {
+    static func same(_ lhs: (any MapMarker)?, _ rhs: (any MapMarker)?) -> Bool {
         switch (lhs, rhs) {
         case (nil, nil): true
         case let (left?, right?): left === right
@@ -100,7 +99,7 @@ extension MapsViewController {
 
     /// `annotation`'s marker is featured (nil: none is); the one that was
     /// folds its bubble away, its clip stopping.
-    func feature(_ annotation: (any MKAnnotation)?, animated: Bool) {
+    func feature(_ annotation: (any MapMarker)?, animated: Bool) {
         let before = featured
         #if DEBUG
         if LaunchArgument.mapIconHudLog.isPassed(), !Self.same(before, annotation) {
@@ -116,6 +115,7 @@ extension MapsViewController {
         }
         featuredPlayback.stop()
         featured = annotation
+        canvas.setFeaturedMarker(annotation)
         if let before { featuringMarker(before)?.setFeatured(false, animated: animated) }
         guard let annotation else { return }
         let marker = featuringMarker(annotation)
@@ -125,15 +125,15 @@ extension MapsViewController {
         showBubble(on: annotation, animated: animated)
     }
 
-    /// The marker view for `annotation`, while it has one.
-    private func featuringMarker(_ annotation: any MKAnnotation) -> (any MapFeaturingMarker)? {
-        mapView.view(for: annotation) as? any MapFeaturingMarker
+    /// The view featuring `annotation`, while it has one.
+    private func featuringMarker(_ annotation: any MapMarker) -> (any MapFeaturingMarker)? {
+        canvas.featuredView(for: annotation)
     }
 
     /// A text post's bubble with its author and words, once they are in hand
     /// (asked for otherwise; the bubble opens then); a media post's clip, at
     /// rest, once its post says it is a video.
-    private func showBubble(on annotation: any MKAnnotation, animated: Bool) {
+    private func showBubble(on annotation: any MapMarker, animated: Bool) {
         guard let pin = Self.featuredPin(of: annotation) else { return }
         guard let post = featuredPost(pin.postID) else { return loadFeaturedPosts([pin.postID]) }
         guard let marker = featuringMarker(annotation) else { return }
@@ -153,7 +153,7 @@ extension MapsViewController {
     /// size once it plays), it morphs to it.
     func updateFeaturedAspect(animated: Bool) {
         guard let featured, let pin = Self.featuredPin(of: featured), !pin.isText,
-              let marker = mapView.view(for: featured) as? any MapFeaturingMarker, marker.featuredHalo.isGrown
+              let marker = canvas.featuredView(for: featured), marker.featuredHalo.isGrown
         else { return }
         let aspect = Self.mediaAspect(
             post: featuredPosts[pin.postID], videoSize: marker.card.videoRenderView.nativeVideoSize,
@@ -189,9 +189,9 @@ extension MapsViewController {
 
     /// The featured post's grown marker, when `annotation` is featured and
     /// is a media post: the hero leaves from it and lands on it.
-    func featuredMediaCard(for annotation: any MKAnnotation) -> PinCardView? {
+    func featuredMediaCard(for annotation: any MapMarker) -> PinCardView? {
         guard Self.same(annotation, featured) else { return nil }
-        return (mapView.view(for: annotation) as? any MapFeaturingMarker)?.featuredMediaCard
+        return canvas.featuredView(for: annotation)?.featuredMediaCard
     }
 
     // MARK: - The clip
@@ -208,7 +208,7 @@ extension MapsViewController {
     func refreshFeaturedPlayback() {
         guard !isRegionTransitioning else { return featuredPlayback.pause() }
         guard let featured, let pin = Self.featuredPin(of: featured),
-              let marker = mapView.view(for: featured) as? any MapFeaturingMarker,
+              let marker = canvas.featuredView(for: featured),
               let card = marker.featuredMediaCard, featuredPosts[pin.postID].map(Self.playsLive) == true,
               view.window != nil, activeTransition == nil, offerSheet == nil, !isGuestLocked,
               UIApplication.shared.applicationState == .active
@@ -228,7 +228,7 @@ extension MapsViewController {
     /// The featured post's nearest neighbours' words, asked for now, so a
     /// small pan lands on words in hand.
     private func prefetchFeaturedPosts(
-        around centre: CGPoint, among candidates: [(annotation: any MKAnnotation, pin: MapPin, point: CGPoint)]
+        around centre: CGPoint, among candidates: [(annotation: any MapMarker, pin: MapPin, point: CGPoint)]
     ) {
         let missing = candidates
             .sorted { hypot($0.point.x - centre.x, $0.point.y - centre.y) < hypot($1.point.x - centre.x, $1.point.y - centre.y) }
@@ -273,9 +273,9 @@ extension MapsViewController {
     /// and its bubble speaks for a post it no longer shows, the bubble folds
     /// now — never the old words round a new face (the owner, 2026-11-09, a
     /// fast zoom) — and the next pick, once the map rests, opens the right one.
-    func featuredMarkerChanged(_ annotation: any MKAnnotation) {
+    func featuredMarkerChanged(_ annotation: any MapMarker) {
         guard Self.same(annotation, featured) else { return }
-        let shown = (mapView.view(for: annotation) as? any MapFeaturingMarker)?.bubblePostID
+        let shown = canvas.featuredView(for: annotation)?.bubblePostID
         guard shown != Self.featuredPin(of: annotation)?.postID else { return }
         feature(nil, animated: true)
         if !isRegionTransitioning { scheduleFeaturedUpdate() }
@@ -285,7 +285,7 @@ extension MapsViewController {
     /// stops — and the next pick features another. A query landing just
     /// after the pick takes markers away from a resting map, and its
     /// departed marker kept the slot, its clip playing off the map.
-    func featuredDeparted(_ departing: [any MKAnnotation]) {
+    func featuredDeparted(_ departing: [any MapMarker]) {
         guard let featured, departing.contains(where: { Self.same($0, featured) }) else { return }
         feature(nil, animated: true)
         if !isRegionTransitioning { scheduleFeaturedUpdate() }
@@ -301,10 +301,10 @@ extension MapsViewController {
 
     /// Markers arrived: the featured one stands out again (a view realized
     /// afresh) and opens its bubble, and one may be the first post.
-    func featuredViewsAdded(_ views: [MKAnnotationView]) {
+    func featuredViewsAdded(_ markers: [any MapMarker]) {
         if let featured {
-            for view in views where Self.same(view.annotation, featured) {
-                (view as? any MapFeaturingMarker)?.setFeatured(true, animated: false)
+            for marker in markers where Self.same(marker, featured) {
+                canvas.featuredView(for: marker)?.setFeatured(true, animated: false)
                 // In sight, it opens as anywhere else (the halo asks the window).
                 showBubble(on: featured, animated: true)
             }

@@ -1,9 +1,9 @@
+import CoreLocation
 import CoreModels
 import CoreNavigation
 import DesignSystem
 import FeedInterface
 import LocalStore
-import MapKit
 import MapsInterface
 import MediaCore
 import MediaPlayback
@@ -85,7 +85,7 @@ extension MapsViewController {
         isGuestLocked = locked
         applyMapInteraction()
         // The guest moves the map now (#1907): the compass follows it.
-        mapView.showsCompass = true
+        canvas.showsCompass = true
         // They filter posts the guest cannot see.
         filterBar.isHidden = locked
         updateFeatured(animated: view.window != nil)
@@ -113,7 +113,7 @@ extension MapsViewController {
     func frameWorldIfNeeded() {
         guard needsWorldView, isGuestLocked, mapView.bounds.width > 0 else { return }
         needsWorldView = false
-        mapView.setVisibleMapRect(.world, animated: false)
+        canvas.setVisibleRect(.world, animated: false)
     }
 
     @objc func currentCountryChanged() {
@@ -169,7 +169,7 @@ extension MapsViewController {
 
     /// The country `annotation`'s marker speaks for (ISO alpha-2, "" at sea):
     /// its REPRESENTATIVE's — a city's is its country's, as its flag border.
-    func countryCode(of annotation: any MKAnnotation) -> String {
+    func countryCode(of annotation: any MapMarker) -> String {
         let cluster = annotation as? MapComputedCluster
         guard let pin = cluster?.representative ?? (annotation as? MapAnnotation)?.pin else { return "" }
         return countryCode(of: pin)
@@ -181,7 +181,7 @@ extension MapsViewController {
     /// border wears its country's flag, and every member of a locked marker is
     /// locked (`reconcileClusters` never lays out open and locked posts
     /// together).
-    func dress(for annotation: any MKAnnotation) -> MapMarkerDress {
+    func dress(for annotation: any MapMarker) -> MapMarkerDress {
         let cluster = annotation as? MapComputedCluster
         guard let pin = cluster?.representative ?? (annotation as? MapAnnotation)?.pin else { return .neutral }
         let code = countryCode(of: pin)
@@ -197,7 +197,7 @@ extension MapsViewController {
     /// for its place exactly like a band cluster: at a band, every marker
     /// wears a place's dress — at the country band only countries, at the
     /// city band only cities.
-    static func dressKind(of annotation: any MKAnnotation) -> MapPlace.Kind? {
+    static func dressKind(of annotation: any MapMarker) -> MapPlace.Kind? {
         hierarchyPlace(of: annotation)?.kind
     }
 
@@ -211,7 +211,7 @@ extension MapsViewController {
     /// single post in view — dressed as its place, the mock world's ninety-four
     /// one-post countries among them — opened as a plain pin, and its vertical
     /// dismissal landed on the map where Paris's lands on its page.
-    static func hierarchyPlace(of annotation: any MKAnnotation) -> MapPlace? {
+    static func hierarchyPlace(of annotation: any MapMarker) -> MapPlace? {
         switch annotation {
         case let cluster as MapComputedCluster: cluster.hierarchyPlace
         case let single as MapAnnotation: single.hierarchyPlace

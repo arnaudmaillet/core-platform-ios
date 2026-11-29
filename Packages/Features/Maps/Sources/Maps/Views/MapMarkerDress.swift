@@ -1,4 +1,3 @@
-import MapKit
 import UIKit
 
 /// What a marker wears AROUND its face: the border, the corner badge and the
@@ -16,7 +15,7 @@ import UIKit
 /// default a country and a city wear the neutral ring with their badge.
 ///
 /// One value, resolved by the map and read back off the marker by every
-/// transition (`MKMapView.wornDress(for:)`), so the card that flies or the
+/// transition (`MapCanvas.wornDress(for:)`), so the card that flies or the
 /// window that opens takes off wearing the marker's exact look.
 ///
 /// The face decides one thing on its own, and the card applies it: a DRESSED
@@ -97,12 +96,6 @@ struct MapMarkerDress: Equatable {
             return MapMarkerDress(badge: .city, borderFlag: border, isLocked: isLocked)
         }
     }
-
-    /// Where a locked country's post marker stands among the map's
-    /// annotations: under every open marker (`.required`), so of two that
-    /// collide the one the viewer can open wins, and above every empty
-    /// country's flag disc (`CountryFlagAnnotationView`, under `.defaultLow`).
-    static let lockedPriority = MKFeatureDisplayPriority.defaultHigh
 
     /// The same look, openable — what a transition card wears. A locked marker
     /// never opens, so a card that somehow inherited the lock would be

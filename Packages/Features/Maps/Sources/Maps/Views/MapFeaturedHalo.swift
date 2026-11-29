@@ -446,6 +446,3 @@ extension MapFeaturingMarker {
     /// from and what its clip plays in.
     var featuredMediaCard: PinCardView? { featuredHalo.isGrown ? card : nil }
 }
-
-extension MapAnnotationView: MapFeaturingMarker {}
-extension MapClusterAnnotationView: MapFeaturingMarker {}

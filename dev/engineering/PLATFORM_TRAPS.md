@@ -118,7 +118,7 @@ Native chrome is shown, hidden and animated by UIKit only ([ADR 0005](decisions/
 - **Annotations with one flat `displayPriority` collide arbitrarily.** Rank them, under `.defaultLow`, so required markers always win.
 - **MapKit's built-in clustering degrades across pan and zoom.** The app clusters with `MapClusterEngine`; no annotation sets `clusteringIdentifier` ([ADR 0015](decisions/0015-map-clustering-computed-by-the-app.md)).
 - **The standard map stays flat with `.realistic` elevation.** Only hybrid or imagery configurations curve into a globe, and there is no public API for a standard globe. Reassigning `preferredConfiguration` rebuilds MapKit's internal view: set it once (`MapBaseConfiguration`).
-- **The map ignores touches after a custom interactive pop.** UIKit ran the coordinated changes in a paused context, MapKit's edge-insets animation stayed at speed 0, and a view with an animation in flight is not hit-tested into. `MapsViewController.releaseFrozenAnimations(in:)` removes speed-0 animations in `viewDidAppear`. To diagnose, dump `animationKeys()` and each animation's `speed` up the hit view's ancestors.
+- **The map ignores touches after a custom interactive pop.** UIKit ran the coordinated changes in a paused context, MapKit's edge-insets animation stayed at speed 0, and a view with an animation in flight is not hit-tested into. `MapKitCanvas.releaseFrozenAnimations(in:)` removes speed-0 animations when the map's screen appears (`hostDidAppear`, from `viewDidAppear`). To diagnose, dump `animationKeys()` and each animation's `speed` up the hit view's ancestors.
 
 ## Text
 

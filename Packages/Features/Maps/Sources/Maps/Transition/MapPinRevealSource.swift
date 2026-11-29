@@ -1,5 +1,4 @@
 import FeedInterface
-import MapKit
 import PostGrid
 import UIKit
 import MediaCore
@@ -33,8 +32,8 @@ enum MapPinRevealSource {
     ///   - depthView: what the depth cue recedes — the map and its bars, never
     ///     the app's own chrome around them.
     static func origin(
-        mapView: MKMapView,
-        annotation: any MKAnnotation,
+        canvas: any MapCanvas,
+        annotation: any MapMarker,
         face: PinCardView.Face,
         dress: MapMarkerDress,
         concealMarker: @escaping (Bool) -> Void,
@@ -43,7 +42,7 @@ enum MapPinRevealSource {
     ) -> TextRevealOrigin {
         let side = face.side
         return TextRevealOrigin(
-            rowFrame: { [weak mapView] space in
+            rowFrame: { [weak canvas] space in
                 // ⚠️ STILL HELD, not merely still in the viewport. A reconcile
                 // that ran while the feed was open can remove this annotation
                 // and leave its COORDINATE exactly where it was — the rect test
@@ -52,17 +51,12 @@ enum MapPinRevealSource {
                 // on a view that no longer exists. `MapPinZoomSource` states
                 // the same rule for the same reason. Nil sends the close to the
                 // centred fallback, which is honest.
-                guard let mapView,
-                      mapView.annotations.contains(where: {
-                          ($0 as AnyObject) === (annotation as AnyObject)
-                      }),
-                      mapView.visibleMapRect.contains(MKMapPoint(annotation.coordinate))
-                else { return nil }
-                let point = mapView.convert(annotation.coordinate, toPointTo: mapView)
+                guard let canvas, canvas.shows(annotation) else { return nil }
+                let point = canvas.point(for: annotation.coordinate)
                 let rect = CGRect(
                     x: point.x - side / 2, y: point.y - side / 2, width: side, height: side
                 )
-                return mapView.convert(rect, to: space)
+                return canvas.view.convert(rect, to: space)
             },
             // No cut. The veil exists so a window shows no more of the page
             // than a truncated CARD shows of the post; a disc shows none of it,
@@ -98,24 +92,24 @@ enum MapPinRevealSource {
             // FALLBACK GLYPH while the map behind it shows the author — which
             // is exactly what was filmed: a transition carrying an icon the
             // viewer never saw on the pin.
-            makeDismissStandIn: { [weak mapView] _ in
+            makeDismissStandIn: { [weak canvas] _ in
                 marker(
-                    face: face, dress: mapView?.wornDress(for: annotation) ?? dress,
-                    avatar: mapView?.wornAvatar(for: annotation),
-                    cover: mapView?.wornCover(for: annotation),
-                    icon: mapView?.wornIcon(for: annotation),
-                    preview: mapView?.wornPreview(for: annotation),
-                    holds: mapView?.wornHolds(for: annotation)
+                    face: face, dress: canvas?.wornDress(for: annotation) ?? dress,
+                    avatar: canvas?.wornAvatar(for: annotation),
+                    cover: canvas?.wornCover(for: annotation),
+                    icon: canvas?.wornIcon(for: annotation),
+                    preview: canvas?.wornPreview(for: annotation),
+                    holds: canvas?.wornHolds(for: annotation)
                 )
             },
-            makePresentStandIn: { [weak mapView] in
+            makePresentStandIn: { [weak canvas] in
                 marker(
-                    face: face, dress: mapView?.wornDress(for: annotation) ?? dress,
-                    avatar: mapView?.wornAvatar(for: annotation),
-                    cover: mapView?.wornCover(for: annotation),
-                    icon: mapView?.wornIcon(for: annotation),
-                    preview: mapView?.wornPreview(for: annotation),
-                    holds: mapView?.wornHolds(for: annotation)
+                    face: face, dress: canvas?.wornDress(for: annotation) ?? dress,
+                    avatar: canvas?.wornAvatar(for: annotation),
+                    cover: canvas?.wornCover(for: annotation),
+                    icon: canvas?.wornIcon(for: annotation),
+                    preview: canvas?.wornPreview(for: annotation),
+                    holds: canvas?.wornHolds(for: annotation)
                 )
             },
             // Nothing to align to. The page holds still and the window opens
@@ -142,7 +136,7 @@ enum MapPinRevealSource {
             //
             // `nil` leaves the page its own ground, which fades out with the
             // page across the close, so the window has nothing left to hold.
-            fill: mapView.wornIcon(for: annotation) != nil && face == .icon
+            fill: canvas.wornIcon(for: annotation) != nil && face == .icon
                 ? nil : PinCardView.textRevealGround,
             setConcealed: concealMarker,
             dismissalDidEnd: dismissalDidEnd
@@ -196,90 +190,5 @@ enum MapPinRevealSource {
         card.setDress(dress.unlocked)
         card.isUserInteractionEnabled = false
         return card
-    }
-}
-
-extension MKMapView {
-    /// The author face the marker for `annotation` is currently wearing.
-    ///
-    /// Asked of the VIEW rather than of the model, and asked late, because that
-    /// is the picture on screen: the pin loads its avatar asynchronously, so the
-    /// model can know a URL while the marker is still showing the fallback, and
-    /// a transition must carry whichever of the two the viewer is looking at.
-    func wornAvatar(for annotation: any MKAnnotation) -> UIImage? {
-        switch view(for: annotation) {
-        case let pin as MapAnnotationView: pin.card.textAvatar
-        case let cluster as MapClusterAnnotationView: cluster.card.textAvatar
-        default: nil
-        }
-    }
-
-    /// The marker's own picture — a media face's cover — read the same way and
-    /// at the same moment as its author, and for the same reason: it arrives
-    /// asynchronously, so an answer captured when the source was built is a
-    /// guess about an image that had not loaded.
-    func wornCover(for annotation: any MKAnnotation) -> UIImage? {
-        switch view(for: annotation) {
-        case let pin as MapAnnotationView: pin.card.imageView.image
-        case let cluster as MapClusterAnnotationView: cluster.card.imageView.image
-        default: nil
-        }
-    }
-
-    /// The marker's ICON, read the same way and at the same moment as its author
-    /// and its cover, and for the same reason.
-    ///
-    /// ⚠️ Without this a stand-in for an icon marker was BLANK: these builders
-    /// make a fresh `PinCardView`, call `setFace(.icon)` — which hides the cover
-    /// host, because an icon's alpha is its shape — and then never put any icon
-    /// on it. The marker's own floor cannot help a card that was never told
-    /// about the artwork, so the transition had a hole the resting marker did
-    /// not. Now the stand-in carries the art when there is art, and falls to the
-    /// same disc as the marker when there is not.
-    func wornIcon(for annotation: any MKAnnotation) -> (art: AnimatedIconArt, phase: Int)? {
-        switch view(for: annotation) {
-        case let pin as MapAnnotationView: pin.card.wornIcon
-        case let cluster as MapClusterAnnotationView: cluster.card.wornIcon
-        default: nil
-        }
-    }
-
-    /// What the marker wears around its face — flag border, badge, lock — read
-    /// off the view at the same moment as everything else it wears, so a
-    /// transition carries the dress on screen rather than one recomputed.
-    func wornDress(for annotation: any MKAnnotation) -> MapMarkerDress? {
-        switch view(for: annotation) {
-        case let pin as MapAnnotationView: pin.card.dress
-        case let cluster as MapClusterAnnotationView: cluster.card.dress
-        default: nil
-        }
-    }
-
-    /// The marker's PREVIEW SHEET — a video marker's moving picture — read the
-
-    /// same way and at the same moment as its cover, its author and its icon.
-    ///
-    /// ⚠️ Without it every flight off a video marker was a STILL. The card is
-    /// documented as "the pin's exact twin", and it copied the face, the ring,
-    /// the cover, the avatar and the icon — everything except the one layer
-    /// that was moving. A marker visibly playing its clip froze the instant it
-    /// was tapped, and the phase goes with the art so it freezes on the frame
-    /// it was on rather than restarting.
-    /// The frame the marker's preview sheet is showing right now (#625).
-    func wornPreviewFrame(for annotation: any MKAnnotation) -> Int? {
-        switch view(for: annotation) {
-        case let pin as MapAnnotationView: pin.card.previewDisplayedFrame
-        case let cluster as MapClusterAnnotationView: cluster.card.previewDisplayedFrame
-        default: nil
-        }
-    }
-
-    /// As it shows: held by the calm map, on the frame it stands on (#2599).
-    func wornPreview(for annotation: any MKAnnotation) -> (art: AnimatedIconArt, phase: Int)? {
-        switch view(for: annotation) {
-        case let pin as MapAnnotationView: pin.card.shownPreview
-        case let cluster as MapClusterAnnotationView: cluster.card.shownPreview
-        default: nil
-        }
     }
 }

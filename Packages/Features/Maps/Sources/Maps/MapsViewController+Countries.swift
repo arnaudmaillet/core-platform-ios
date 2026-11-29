@@ -1,10 +1,10 @@
+import CoreLocation
 import CoreModels
 import CoreNavigation
 import DesignSystem
 import FeedInterface
 import LaunchArguments
 import LocalStore
-import MapKit
 import MapsInterface
 import MediaCore
 import MediaPlayback
@@ -25,7 +25,7 @@ extension MapsViewController {
         countryLayer.onMapGesture = { [weak self] in self?.mapMovedByUser() }
         countryLayer.onLockedCountryTapped = { [weak self] country in self?.offer(country) }
         countryLayer.onCountryTapped = { [weak self] country in self?.showCountry(country.code) }
-        countryLayer.install(on: mapView)
+        countryLayer.install()
         NotificationCenter.default.addObserver(
             self, selector: #selector(countryAccessChanged), name: .countryAccessDidChange, object: nil
         )
@@ -87,9 +87,9 @@ extension MapsViewController {
     /// between the header and `bottomInset` from the bottom.
     private func frame(_ country: CountryAtlas.Country, bottomInset: CGFloat) {
         let box = country.mainlandBounds
-        let corner = MKMapPoint(CLLocationCoordinate2D(latitude: box.maxLat, longitude: box.minLon))
-        let opposite = MKMapPoint(CLLocationCoordinate2D(latitude: box.minLat, longitude: box.maxLon))
-        let rect = MKMapRect(
+        let corner = MapPoint(CLLocationCoordinate2D(latitude: box.maxLat, longitude: box.minLon))
+        let opposite = MapPoint(CLLocationCoordinate2D(latitude: box.minLat, longitude: box.maxLon))
+        let rect = MapRect(
             x: min(corner.x, opposite.x), y: min(corner.y, opposite.y),
             width: abs(opposite.x - corner.x), height: abs(opposite.y - corner.y)
         )
@@ -97,23 +97,9 @@ extension MapsViewController {
             top: view.safeAreaInsets.top + Spacing.xxl, left: Spacing.xxl,
             bottom: max(bottomInset, view.safeAreaInsets.bottom) + Spacing.xl, right: Spacing.xxl
         )
-        // ⚠️ NOT `setVisibleMapRect(_:edgePadding:)`: with the sheet's tall
-        // bottom padding it zoomed out ~3.7x too far (Spain above its offer
-        // came out a third of the band it was given). The visible rect is
-        // worked out here instead: the scale that fits the country in the
-        // band, and the band's centre on the country's.
-        let size = mapView.bounds.size
-        let band = CGSize(
-            width: max(size.width - insets.left - insets.right, 1),
-            height: max(size.height - insets.top - insets.bottom, 1)
-        )
-        let scale = max(rect.width / band.width, rect.height / band.height)
-        let visible = MKMapRect(
-            x: rect.midX - (insets.left + band.width / 2) * scale,
-            y: rect.midY - (insets.top + band.height / 2) * scale,
-            width: size.width * scale, height: size.height * scale
-        )
-        mapView.setVisibleMapRect(visible, animated: true)
+        // Fitted by the canvas, which knows its engine's padding traps
+        // (`MapKitCanvas.fit`: not MapKit's `edgePadding`).
+        canvas.fit(rect, insets: insets, motion: .standard)
     }
 
     /// A tap on the map, not on a marker.
@@ -178,7 +164,7 @@ extension MapsViewController {
             return
         }
         guard let countryAccess, presentedViewController == nil else { return }
-        offerState.opening(from: { mapView.camera.copy() as? MKMapCamera })
+        offerState.opening(from: { canvas.camera })
         countryLayer.select(country.code)
         let sheet = CountryUnlockSheetViewController(country: country, access: countryAccess)
         // Wrapped BEFORE its view loads: the measure counts its toolbar.
@@ -253,7 +239,7 @@ extension MapsViewController {
         OfferLog.note("closing: flying back=\(home != nil)")
         #endif
         guard let home else { return }
-        mapView.setCamera(home, animated: true)
+        canvas.setCamera(home, animated: true)
     }
 
     /// A close went out and the sheet came back up (`OfferCloseFlight`):

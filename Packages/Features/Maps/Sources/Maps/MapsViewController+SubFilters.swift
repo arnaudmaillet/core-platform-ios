@@ -4,7 +4,6 @@ import DesignSystem
 import FeedInterface
 import LaunchArguments
 import LocalStore
-import MapKit
 import MapsInterface
 import MediaCore
 import MediaPlayback

@@ -45,6 +45,28 @@ enum MapAnnotationPop {
             timingParameters: UISpringTimingParameters(dampingRatio: dampingRatio)
         )
     }
+
+    /// Splits a batch of realized views into the ones that are ARRIVING and the
+    /// ones that are merely being drawn again.
+    ///
+    /// Pure and static: the rule needs no live `MKMapView`, and getting it
+    /// wrong is invisible in a screenshot — it only shows up as a map that
+    /// re-lands every time the viewer comes back to it.
+    static func partition<View>(
+        _ views: [View], pending: Set<ObjectIdentifier>,
+        identity: (View) -> ObjectIdentifier?
+    ) -> (arriving: [View], settled: [View]) {
+        var arriving: [View] = []
+        var settled: [View] = []
+        for view in views {
+            if let id = identity(view), pending.contains(id) {
+                arriving.append(view)
+            } else {
+                settled.append(view)
+            }
+        }
+        return (arriving, settled)
+    }
 }
 
 /// Runs the pop choreography and owns its in-flight animators.

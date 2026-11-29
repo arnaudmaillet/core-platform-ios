@@ -101,8 +101,9 @@ final class CountryRenderer: MKMultiPolygonRenderer {
 /// The world's country borders on the map, and choosing one.
 ///
 /// Owns the overlays and their renderers, the tap that picks a country, and
-/// the selected one's lifted copy. The map view controller installs it and
-/// forwards `rendererFor` and `viewFor`; which countries are open comes from
+/// the selected one's lifted copy. `MapKitCanvas` makes it for its map and
+/// forwards `rendererFor` and `viewFor`; the map's controller installs it
+/// through the canvas (`MapCountryLayer`); which countries are open comes from
 /// `access`, and what a tap on one DOES is the host's (`onMapTapped`,
 /// `onLockedCountryTapped`, `onCountryTapped`). A country that no post marker
 /// stands for — the host says which do (`setCountriesWithMarkers`) — wears
@@ -136,6 +137,8 @@ final class CountryLayer: NSObject {
     var access: (any CountryAccess)?
 
     private weak var mapView: MKMapView?
+    /// The map `install()` puts the countries on (`MapKitCanvas`'s).
+    private weak var host: MKMapView?
     private var flags: [String: CountryFlagAnnotation] = [:]
     /// The countries a post marker currently stands for — no disc for those.
     private var countriesWithMarkers: Set<String> = []
@@ -160,8 +163,15 @@ final class CountryLayer: NSObject {
     var hasBorders: Bool { !shapes.isEmpty }
     private let atlas: CountryAtlas
 
-    init(atlas: CountryAtlas = .shared) {
+    init(atlas: CountryAtlas = .shared, host: MKMapView? = nil) {
         self.atlas = atlas
+        self.host = host
+    }
+
+    /// Adds the borders and the tap to the map it was made for.
+    func install() {
+        guard let host else { return }
+        install(on: host)
     }
 
     /// Adds the borders and the tap. The atlas is decoded off the main thread
@@ -501,3 +511,5 @@ extension CountryLayer: UIGestureRecognizerDelegate {
         return true
     }
 }
+
+extension CountryLayer: MapCountryLayer {}

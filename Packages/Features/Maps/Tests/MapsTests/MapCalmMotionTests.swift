@@ -124,7 +124,7 @@ struct MapCalmMotionTests {
     @Test func aRecycledMarkerStaysStill() throws {
         try underPolicy { () throws in
             let marker = mediaMarker("a", phase: 4)
-            marker.view.prepareForReuse()
+            (marker.view as? MKAnnotationView)?.prepareForReuse()
             (marker.view as? MapAnnotationView)?.configure(with: pin("b"), imagePipeline: pipeline)
             marker.view.card.setPreviewSheet((art(), 2))
             #expect(try !preview(of: marker).isAnimating, "a recycled marker plays its sheet")

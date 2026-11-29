@@ -155,7 +155,7 @@ struct MapMarkerPopPartitionTests {
     private func partition(
         _ views: [Marker], pending: [Marker]
     ) -> (arriving: [Marker], settled: [Marker]) {
-        MapsViewController.popPartition(
+        MapAnnotationPop.partition(
             views, pending: Set(pending.map(ObjectIdentifier.init))
         ) { ObjectIdentifier($0) }
     }
@@ -185,7 +185,7 @@ struct MapMarkerPopPartitionTests {
     /// popped — the alternative is animating something that has no identity.
     @Test func aViewWithNoIdentityIsSettled() {
         let orphan = Marker()
-        let batch = MapsViewController.popPartition(
+        let batch = MapAnnotationPop.partition(
             [orphan], pending: [ObjectIdentifier(orphan)]
         ) { _ in nil }
 

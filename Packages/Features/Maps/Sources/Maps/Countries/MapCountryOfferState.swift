@@ -1,4 +1,4 @@
-import MapKit
+import Foundation
 
 /// The camera bookkeeping of a locked country's unlock offer, from the moment
 /// it opens until its sheet is gone: where the map was before the offer flew
@@ -11,7 +11,7 @@ import MapKit
 /// map) are pinned without a map (`MapCountryOfferStateTests`).
 struct MapCountryOfferState {
     /// Where the map was before the offer flew it to its country.
-    private(set) var camera: MKMapCamera?
+    private(set) var camera: MapCamera?
     /// Whether closing the offer flies the map back to `camera`.
     private(set) var returns = true
     /// The open offer's close has already flown the map back — a cancelled
@@ -22,7 +22,7 @@ struct MapCountryOfferState {
     /// whatever else the offer does meanwhile — taking another locked country
     /// in place (#760) never comes through here — closing still flies back
     /// home. `current` is read only when there is no camera yet.
-    mutating func opening(from current: () -> MKMapCamera?) {
+    mutating func opening(from current: () -> MapCamera?) {
         if camera == nil { camera = current() }
     }
 
@@ -34,7 +34,7 @@ struct MapCountryOfferState {
 
     /// The sheet has started down: the camera to fly back to, or nil when the
     /// map stays where it is.
-    mutating func closing() -> MKMapCamera? {
+    mutating func closing() -> MapCamera? {
         guard returns, let camera else { return nil }
         flewBack = true
         return camera

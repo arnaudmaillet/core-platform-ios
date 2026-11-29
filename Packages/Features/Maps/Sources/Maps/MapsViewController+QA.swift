@@ -1,10 +1,10 @@
 #if DEBUG
+import CoreLocation
 import CoreModels
 import CoreNavigation
 import DesignSystem
 import FeedInterface
 import LaunchArguments
-import MapKit
 import MapsInterface
 import MediaCore
 import MediaPlayback
@@ -44,7 +44,7 @@ extension MapsViewController {
             var region = Self.defaultRegion
             region.span.latitudeDelta *= 6
             region.span.longitudeDelta *= 6
-            mapView.setRegion(region, animated: false)
+            canvas.setRegion(region, animated: false)
         }
         // `-maps-tight-region`: open at level 13 (span 0.045°, ~6.4 km
         // diagonal), framing almost the same pins as the default view. Both
@@ -57,7 +57,7 @@ extension MapsViewController {
             var region = Self.defaultRegion
             region.span.latitudeDelta = 0.045
             region.span.longitudeDelta = 0.045
-            mapView.setRegion(region, animated: false)
+            canvas.setRegion(region, animated: false)
         }
         // `-maps-country-region`: open at the COUNTRY band. Dissolve banding
         // keeps a country marker only while the viewport diagonal exceeds
@@ -68,7 +68,7 @@ extension MapsViewController {
             var region = Self.defaultRegion
             region.span.latitudeDelta = 20
             region.span.longitudeDelta = 20
-            mapView.setRegion(region, animated: false)
+            canvas.setRegion(region, animated: false)
         }
         // `-maps-set-region <lat>,<lng>,<spanDegrees>`: open anywhere at any
         // scale — the generic hook the European hierarchy sweep drives (the
@@ -76,7 +76,7 @@ extension MapsViewController {
         // `-maps-set-region 41.39,2.17,0.09` opens on Barcelona at the city
         // band.
         if let region = Self.debugSetRegion {
-            mapView.setRegion(region, animated: false)
+            canvas.setRegion(region, animated: false)
         }
         // `-maps-camera-distance <metres>`: pull the camera back to that
         // distance above the current centre — how the widest zoom is reached
@@ -91,16 +91,16 @@ extension MapsViewController {
            let distance = Double(value) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
                 guard let self else { return }
-                let camera = mapView.camera.copy() as? MKMapCamera ?? MKMapCamera()
+                var camera = canvas.camera
                 camera.centerCoordinateDistance = distance
                 if let pitch = Self.debugArgumentValue("-maps-camera-pitch").flatMap(Double.init) {
                     camera.pitch = pitch
                 }
-                mapView.setCamera(camera, animated: false)
+                canvas.setCamera(camera, animated: false)
                 print(String(
                     format: "[maps-camera] asked=%.0f kept=%.0f pitch=%.0f span=%.2f",
-                    distance, mapView.camera.centerCoordinateDistance, mapView.camera.pitch,
-                    mapView.region.span.latitudeDelta
+                    distance, canvas.camera.centerCoordinateDistance, canvas.camera.pitch,
+                    canvas.region.span.latitudeDelta
                 ))
             }
         }
@@ -313,11 +313,11 @@ extension MapsViewController {
     /// viewport the query is built from). Pairs with `-maps-zoom-sweep`.
     func logSettledCamera() {
         guard LaunchArgument.mapsCameraLog.isPassed() else { return }
-        let region = mapView.region
+        let region = canvas.region
         print(String(
             format: "[maps-camera] settled distance=%.0f pitch=%.0f worldFraction=%.3f center=%.2f,%.2f span=%.2fx%.2f",
-            mapView.camera.centerCoordinateDistance, mapView.camera.pitch,
-            mapView.visibleMapRect.width / MKMapRect.world.width,
+            canvas.camera.centerCoordinateDistance, canvas.camera.pitch,
+            canvas.visibleRect.width / MapRect.world.width,
             region.center.latitude, region.center.longitude,
             region.span.latitudeDelta, region.span.longitudeDelta
         ))
@@ -395,8 +395,8 @@ extension MapsViewController {
         // run for eight cycles without ever meeting one, which is what the
         // first three runs did. Post-id order still decides everything after,
         // because MapKit's own annotation order is undefined.
-        let ordered = mapView.annotations
-            .compactMap { annotation -> (id: String, hierarchy: Bool, value: any MKAnnotation)? in
+        let ordered = canvas.markers
+            .compactMap { annotation -> (id: String, hierarchy: Bool, value: any MapMarker)? in
                 if let pin = annotation as? MapAnnotation {
                     (pin.pin.postID.rawValue, false, annotation)
                 } else if let cluster = annotation as? MapComputedCluster {
@@ -419,7 +419,7 @@ extension MapsViewController {
               + " (\(hierarchyCount) hierarchy)")
         // One runloop turn, so this never runs inside the gate's own didSet.
         DispatchQueue.main.async { [weak self] in
-            self?.mapView.selectAnnotation(target.1, animated: true)
+            self?.canvas.selectMarker(target.1)
         }
         soakGeneration += 1
         let generation = soakGeneration
@@ -526,13 +526,13 @@ extension MapsViewController {
     /// `-maps-set-region <lat>,<lng>,<spanDegrees>`, parsed — nil without it.
     /// Read raw rather than through `debugArgumentValue`: a southern or
     /// western framing starts with a minus sign ("-33.4,151.2,40").
-    static var debugSetRegion: MKCoordinateRegion? {
+    static var debugSetRegion: MapRegion? {
         guard let region = LaunchArgument.mapsSetRegion.value() else { return nil }
         let parts = region.split(separator: ",").compactMap { Double($0) }
         guard parts.count == 3 else { return nil }
-        return MKCoordinateRegion(
+        return MapRegion(
             center: CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1]),
-            span: MKCoordinateSpan(latitudeDelta: parts[2], longitudeDelta: parts[2])
+            span: MapSpan(latitudeDelta: parts[2], longitudeDelta: parts[2])
         )
     }
 
@@ -567,7 +567,7 @@ extension MapsViewController {
     /// `-maps-open-first-text-pin` picks a TEXT pin instead — the flight whose
     /// card carries the symbol face rather than a cover, which is otherwise
     /// only reachable by finding one of them by hand on the map.
-    func debugOpenFirstPinIfRequested(among views: [MKAnnotationView]) {
+    func debugOpenFirstPinIfRequested(among views: [any MapMarker]) {
         let arguments = ProcessInfo.processInfo.arguments
         // `-maps-soak <cycles>`: arm once, then drive from the gate.
         if soakCyclesRemaining == 0, !didDebugOpenPin,
@@ -589,7 +589,7 @@ extension MapsViewController {
         // flights. Three such comparisons proved nothing before this existed.
         if let wanted = LaunchArgument.mapsOpenPost.value(in: arguments) {
             guard !didDebugOpenPin,
-                  views.contains(where: { ($0.annotation as? MapAnnotation)?.pin.postID.rawValue == wanted })
+                  views.contains(where: { ($0 as? MapAnnotation)?.pin.postID.rawValue == wanted })
             else { return }
             didDebugOpenPin = true
             debugSelectMarker("-maps-open-post \(wanted)") { annotations in
@@ -606,7 +606,7 @@ extension MapsViewController {
         if let wanted = Self.debugArgumentValue("-maps-open-place-id") {
             guard !didDebugOpenPin,
                   views.contains(where: {
-                      $0.annotation.flatMap(Self.hierarchyPlace(of:))?.id == wanted
+                      Self.hierarchyPlace(of: $0)?.id == wanted
                   })
             else { return }
             didDebugOpenPin = true
@@ -629,7 +629,7 @@ extension MapsViewController {
             annotations.first(where: { $0.pin.kind == preferred })
                 ?? (wantsText ? nil : annotations.first)
         }
-        guard let armed = pick(views.compactMap { $0.annotation as? MapAnnotation }) else { return }
+        guard let armed = pick(views.compactMap { $0 as? MapAnnotation }) else { return }
         didDebugOpenPin = true
         let armedID = armed.pin.postID
         debugSelectMarker(wantsText ? "-maps-open-first-text-pin" : "-maps-open-first-pin") { annotations in
@@ -644,7 +644,7 @@ extension MapsViewController {
     /// ⚠️ RE-RESOLVED AT FIRE TIME, NEVER CAPTURED. The openers used to keep
     /// the annotation `didAdd` handed them and select it a second later. A
     /// query response landing in that second re-clusters the map, the
-    /// captured object is no longer in `mapView.annotations`, the select is a
+    /// captured object is no longer on the map (`canvas.markers`), the select is a
     /// no-op — and the one-shot latch (`didDebugOpenPin`) forbids a retry, so
     /// the run opened nothing and said nothing. This picks again from what is
     /// on the map when it fires (the soak's own rule, `advanceSoakIfNeeded`),
@@ -656,30 +656,30 @@ extension MapsViewController {
     /// settled marker rather than one still scaling up.
     private func debugSelectMarker(
         _ label: String,
-        _ resolve: @escaping @MainActor ([any MKAnnotation]) -> (any MKAnnotation)?,
-        then willSelect: (@MainActor (any MKAnnotation) -> Void)? = nil
+        _ resolve: @escaping @MainActor ([any MapMarker]) -> (any MapMarker)?,
+        then willSelect: (@MainActor (any MapMarker) -> Void)? = nil
     ) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             // Picked among the markers that have a VIEW — what the old
             // `didAdd` batch was, and what a flight can leave from. Resolved
             // in the check and again in the action: the action runs in the
             // same turn the check passed, so both see the same map.
-            let shown: @MainActor (MKMapView) -> [any MKAnnotation] = { mapView in
-                mapView.annotations.filter { mapView.view(for: $0) != nil }
+            let shown: @MainActor (any MapCanvas) -> [any MapMarker] = { canvas in
+                canvas.markers.filter { canvas.markerView(for: $0) != nil }
             }
             QAWait.until(label, timeout: 20, { [weak self] in
                 guard let self else { return true }
                 guard openGate.canOpen, view.window != nil else { return false }
-                return resolve(shown(mapView)) != nil
+                return resolve(shown(canvas)) != nil
             }) { [weak self] in
-                guard let self, let target = resolve(shown(mapView)) else { return }
+                guard let self, let target = resolve(shown(canvas)) else { return }
                 // `-maps-open-delay <ms>`: the map rests that long before the
                 // tap — the idle preroll's window, measurable (#654).
                 if let delay = Self.debugArgumentValue("-maps-open-delay").flatMap(Double.init), delay > 0 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay / 1000) { [weak self] in
-                        guard let self, let target = resolve(shown(mapView)) else { return }
+                        guard let self, let target = resolve(shown(canvas)) else { return }
                         willSelect?(target)
-                        mapView.selectAnnotation(target, animated: true)
+                        canvas.selectMarker(target)
                     }
                     return
                 }
@@ -690,11 +690,11 @@ extension MapsViewController {
                    let pin = target as? MapAnnotation {
                     debugBeginPlaybackWarm(for: pin)
                     DispatchQueue.main.asyncAfter(deadline: .now() + lead / 1000) { [weak self] in
-                        self?.mapView.selectAnnotation(target, animated: true)
+                        self?.canvas.selectMarker(target)
                     }
                     return
                 }
-                mapView.selectAnnotation(target, animated: true)
+                canvas.selectMarker(target)
             }
         }
     }
@@ -712,7 +712,7 @@ extension MapsViewController {
     /// the feed's first page looks the same whether it was handed one post or
     /// nine, and the difference only shows up when a finger swipes. The line is
     /// the corpus the tap actually passed on.
-    func debugOpenFirstClusterIfRequested(among views: [MKAnnotationView]) {
+    func debugOpenFirstClusterIfRequested(among views: [any MapMarker]) {
         let arguments = ProcessInfo.processInfo.arguments
         let wantsText = LaunchArgument.mapsOpenFirstTextCluster.isPassed(in: arguments)
         // `-maps-open-first-media-cluster`: the biggest MEDIA-faced cluster —
@@ -747,7 +747,7 @@ extension MapsViewController {
                 }
                 .max(by: { $0.memberIDs.count < $1.memberIDs.count })
         }
-        guard let cluster = pick(views.compactMap { $0.annotation as? MapComputedCluster })
+        guard let cluster = pick(views.compactMap { $0 as? MapComputedCluster })
         else {
             if wantsPlace {
                 print("[maps] -maps-open-place found NO hierarchy marker on screen"
@@ -846,14 +846,14 @@ extension MapsViewController {
             if cycle.truncatingRemainder(dividingBy: 1.5) >= 1.0 { step += 1; return }
             let t = Double(step) / 60.0
             step += 1
-            let region = MKCoordinateRegion(
+            let region = MapRegion(
                 center: CLLocationCoordinate2D(
                     latitude: home.center.latitude + 0.22 * home.span.latitudeDelta * sin(t * 0.9),
                     longitude: home.center.longitude + 0.22 * home.span.longitudeDelta * sin(t * 1.4)
                 ),
                 span: home.span
             )
-            self.mapView.setRegion(region, animated: false)
+            self.canvas.setRegion(region, animated: false)
         }
     }
 
@@ -881,7 +881,7 @@ extension MapsViewController {
         var home: CLLocationCoordinate2D?
         Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] timer in
             guard let self, step < steps.count else { timer.invalidate(); return }
-            let camera = self.mapView.camera.copy() as? MKMapCamera ?? MKMapCamera()
+            var camera = self.canvas.camera
             if home == nil { home = camera.centerCoordinate }
             camera.centerCoordinateDistance = steps[step].distance
             switch steps[step].centre {
@@ -894,7 +894,7 @@ extension MapsViewController {
                 camera.centerCoordinate.latitude, camera.centerCoordinate.longitude
             ))
             step += 1
-            self.mapView.setCamera(camera, animated: true)
+            self.canvas.setCamera(camera, animated: true)
         }
     }
 
@@ -926,16 +926,16 @@ extension MapsViewController {
             ]
             let (oLat, oLon, zoom) = offsets[step % offsets.count]
             step += 1
-            let region = MKCoordinateRegion(
+            let region = MapRegion(
                 center: CLLocationCoordinate2D(
                     latitude: home.center.latitude + oLat * dLat,
                     longitude: home.center.longitude + oLon * dLon
                 ),
-                span: MKCoordinateSpan(
+                span: MapSpan(
                     latitudeDelta: dLat * zoom, longitudeDelta: dLon * zoom
                 )
             )
-            self.mapView.setRegion(region, animated: true)
+            self.canvas.setRegion(region, animated: true)
         }
     }
 
@@ -956,14 +956,13 @@ extension MapsViewController {
         }
         guard LaunchArgument.mapIconHud.isPassed() else { return }
         let hud = MapIconDebugHUD(
-            mapView: mapView, catalog: iconCatalog as? AnimatedIconCatalog, previews: previewCatalog, pool: videoPool
+            canvas: canvas, catalog: iconCatalog as? AnimatedIconCatalog, previews: previewCatalog, pool: videoPool
         )
         hud.translatesAutoresizingMaskIntoConstraints = false
         hud.onPolicyChange = { [weak self] in
             guard let self else { return }
-            for annotation in self.mapView.annotations {
-                (self.mapView.view(for: annotation) as? MapAnnotationView)?.redressIcon()
-                (self.mapView.view(for: annotation) as? MapClusterAnnotationView)?.redressIcon()
+            for marker in self.canvas.markers {
+                (self.canvas.markerView(for: marker) as? any MapMotionMarker)?.redressIcon()
             }
         }
         view.addSubview(hud)
@@ -982,7 +981,7 @@ extension MapsViewController {
 extension MapsViewController: ArrivalInvariantReporting {
     /// Back on the map, no flight is held and no marker is still concealed.
     public func arrivalFacts() -> [(name: String, holds: Bool)] {
-        let hidden = mapView.annotations.compactMap { mapView.view(for: $0) }.filter(\.isHidden).count
+        let hidden = canvas.markers.compactMap { canvas.markerView(for: $0) }.filter(\.isHidden).count
         return [
             ("maps.activeTransition", activeTransition == nil),
             ("maps.hiddenMarkers=\(hidden)", hidden == 0),

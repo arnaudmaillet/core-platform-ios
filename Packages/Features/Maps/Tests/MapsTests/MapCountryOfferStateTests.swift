@@ -1,4 +1,4 @@
-import MapKit
+import CoreLocation
 import Testing
 @testable import Maps
 
@@ -11,10 +11,11 @@ import Testing
 /// the viewer panned away.
 @MainActor
 struct MapCountryOfferStateTests {
-    private static func camera(_ distance: CLLocationDistance) -> MKMapCamera {
-        let camera = MKMapCamera()
-        camera.centerCoordinateDistance = distance
-        return camera
+    private static func camera(_ distance: CLLocationDistance) -> MapCamera {
+        MapCamera(
+            centerCoordinate: CLLocationCoordinate2D(latitude: 0, longitude: 0),
+            centerCoordinateDistance: distance, pitch: 0, heading: 0
+        )
     }
 
     @Test("Closing a fresh offer flies back to the camera it left from")
@@ -26,7 +27,7 @@ struct MapCountryOfferStateTests {
         state.closeRequested(returning: true)
         let flight = state.closing()
 
-        #expect(flight === home)
+        #expect(flight == home)
         #expect(state.flewBack)
     }
 
@@ -39,7 +40,7 @@ struct MapCountryOfferStateTests {
 
         state.opening(from: { askedAgain = true; return Self.camera(9_000) })
 
-        #expect(state.camera === home)
+        #expect(state.camera == home)
         #expect(!askedAgain, "the current camera is read only when there is none yet")
     }
 
@@ -95,7 +96,7 @@ struct MapCountryOfferStateTests {
         #expect(state.returns)
         #expect(!state.flewBack)
         let flight = state.closing()
-        #expect(flight === home)
+        #expect(flight == home)
     }
 
     @Test("Once the sheet is gone nothing is remembered, and the next offer keeps its own camera")
@@ -112,6 +113,6 @@ struct MapCountryOfferStateTests {
         #expect(!state.flewBack)
         let next = Self.camera(2_000)
         state.opening(from: { next })
-        #expect(state.camera === next)
+        #expect(state.camera == next)
     }
 }
