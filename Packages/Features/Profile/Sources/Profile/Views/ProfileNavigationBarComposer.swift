@@ -263,7 +263,15 @@ final class ProfileNavigationBarComposer {
         applied = key
         // The strip leaves the header BEFORE its item goes into the bar, and
         // the bar lets go of it BEFORE it goes back: never in two places.
-        if selectorInBar { host.selector.moveIntoBar() }
+        if selectorInBar {
+            let entering = !host.selector.isInBar
+            let selector = host.selector.moveIntoBar()
+            // The bell's drawn platter, read before the strip goes in after
+            // it: the strip enters at its final width (#2601).
+            if entering, let selector, let navigationBar = host.navigationController?.navigationBar {
+                selector.primeLead(in: navigationBar, budget: selectorBudget(trailing: trailing))
+            }
+        }
         // ⚠️ A NEW TRAILING ITEM RE-FITS A STRIP ALREADY IN THE BAR (the
         // owner's device, 2026-11-28): Posts → History past the threshold
         // swaps ✎ for the wider Select, the strip states a narrower width
@@ -430,6 +438,28 @@ final class ProfileNavigationBarComposer {
     static let barAnimationAllowance: TimeInterval = 0.5
 
     #if DEBUG
+    /// `-profile-bar-probe` (#2601): the trailing edge's probe on this bar
+    /// (`BarSelectorItem.debugProbeEdge`), under the budget the selector is
+    /// fitted with; the group handed back afterwards.
+    func debugRunEdgeProbe() {
+        guard host.selector.isInBar, let selector = host.selector.barItem,
+              let navigation = host.navigationController else {
+            print("BAR-PROBE result none: no selector in the bar (pass -profile-scroll 700)")
+            return
+        }
+        selector.debugProbeEdge(
+            in: navigation.navigationBar,
+            budget: { [weak self] in
+                guard let self else { return BarSelectorBudget(barWidth: 0) }
+                return selectorBudget(trailing: host.ownTrailingBarItems)
+            },
+            restore: { [weak self] in
+                guard let self else { return }
+                leadingStore.apply(leading: leadingItems(selectorInBar: true), to: host.navigationItem, animated: false)
+            }
+        )
+    }
+
     /// Stands in for the scroll: past the threshold, or back.
     func debugSetPastThreshold(_ past: Bool) {
         isPastThreshold = past

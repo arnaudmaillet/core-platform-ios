@@ -230,5 +230,9 @@ public final class HeroSelectorSlot: UIView {
             strip.topAnchor.constraint(equalTo: topAnchor),
             strip.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
+        // ⚠️ AT ONCE AND WITHOUT ANIMATION (#2601): the strip comes back
+        // with the bar's layout, and a first layout at the slot's width
+        // inside the bar's item animation slid its titles and pill across.
+        UIView.performWithoutAnimation { layoutIfNeeded() }
     }
 }
