@@ -116,6 +116,7 @@
 		51A1B7722FFBCAB6005918BC /* core-platform-ios.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "core-platform-ios.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5F000000000000000000E102 /* core-platform-iosUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "core-platform-iosUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5F0000000000000023910007 /* YuyuProduction.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = YuyuProduction.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5F0000000000000026090001 /* Mapbox.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Mapbox.xcconfig; path = Config/Mapbox.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -274,6 +275,7 @@
 			isa = PBXGroup;
 			children = (
 				51A1B7742FFBCAB6005918BC /* App */,
+				5F0000000000000026090001 /* Mapbox.xcconfig */,
 				5F00000000000000000000EB /* UITests */,
 				51A1B7732FFBCAB6005918BC /* Products */,
 			);
@@ -609,6 +611,7 @@
 /* Begin XCBuildConfiguration section */
 		51A1B7862FFBCAB8005918BC /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5F0000000000000026090001 /* Mapbox.xcconfig */;
 			buildSettings = {
 				APP_ATTEST_ENVIRONMENT = development;
 				APS_ENVIRONMENT = development;

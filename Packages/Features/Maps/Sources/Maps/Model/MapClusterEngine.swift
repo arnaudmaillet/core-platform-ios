@@ -170,13 +170,14 @@ enum MapClusterEngine {
     static func cluster(
         _ pins: [MapPin], zoomScale: Double, cellPoints: Double,
         zoomLevel: Int32? = nil, viewportDiagonalKm: Double? = nil,
-        isOpen: (MapPin) -> Bool = { _ in true }
+        isOpen: (MapPin) -> Bool = { _ in true },
+        positions: MapClusterPositions = .mercator
     ) -> [Item] {
         var occlusion = Occlusion()
         return cluster(
             pins, zoomScale: zoomScale, cellPoints: cellPoints,
             zoomLevel: zoomLevel, viewportDiagonalKm: viewportDiagonalKm,
-            isOpen: isOpen, occlusion: &occlusion
+            isOpen: isOpen, positions: positions, occlusion: &occlusion
         )
     }
 
@@ -190,11 +191,14 @@ enum MapClusterEngine {
     ///     together — a marker is one tap: it opens everything it holds, or it
     ///     offers a country — and at a band an open marker always wins a
     ///     collision against a locked one.
+    ///   - positions: where a pin is measured for its collisions — the flat
+    ///     world, or the globe the screen shows (`MapClusterPositions`).
     ///   - occlusion: what the last layout hid; updated to what this one hides.
     static func cluster(
         _ pins: [MapPin], zoomScale: Double, cellPoints: Double,
         zoomLevel: Int32? = nil, viewportDiagonalKm: Double? = nil,
         isOpen: (MapPin) -> Bool = { _ in true },
+        positions: MapClusterPositions = .mercator,
         occlusion: inout Occlusion
     ) -> [Item] {
         // SEMANTIC PRE-PASS (STRICT nested banding): the zoom selects ONE
@@ -325,15 +329,20 @@ enum MapClusterEngine {
             return (semantic + lone).map(\.item) + unmasked.map(Self.single)
         }
         let band = occlude(
-            semantic + lone, zoomScale: zoomScale, cellPoints: cellPoints, occlusion: &occlusion
+            semantic + lone, zoomScale: zoomScale, cellPoints: cellPoints, positions: positions,
+            occlusion: &occlusion
         )
         // The proximity pool (the local band, or a corpus with no ladder at
         // all) keeps its own rules: open and locked posts are still grouped
         // APART, and where their markers collide MapKit keeps the open one
         // (`MapMarkerDress.lockedPriority`).
         let result = band
-            + proximityCluster(unmasked.filter(isOpen), zoomScale: zoomScale, cellPoints: cellPoints)
-            + proximityCluster(unmasked.filter { !isOpen($0) }, zoomScale: zoomScale, cellPoints: cellPoints)
+            + proximityCluster(
+                unmasked.filter(isOpen), zoomScale: zoomScale, cellPoints: cellPoints, positions: positions
+            )
+            + proximityCluster(
+                unmasked.filter { !isOpen($0) }, zoomScale: zoomScale, cellPoints: cellPoints, positions: positions
+            )
         #if DEBUG
         // `-maps-banding-log` second line: the engine's OUTPUT — what merged
         // into what. The banding decision alone can't explain a marker the
@@ -395,7 +404,8 @@ enum MapClusterEngine {
     /// locked `MapMarkerDress.lockedPriority`) never has a band overlap left
     /// to arbitrate, and cannot hide something this pass chose to show.
     private static func occlude(
-        _ entries: [BandEntry], zoomScale: Double, cellPoints: Double, occlusion: inout Occlusion
+        _ entries: [BandEntry], zoomScale: Double, cellPoints: Double, positions: MapClusterPositions,
+        occlusion: inout Occlusion
     ) -> [Item] {
         let cell = cellPoints / zoomScale
         let ranked = entries.sorted { a, b in
@@ -409,8 +419,8 @@ enum MapClusterEngine {
         var shown: [MapPoint] = []
         var hiddenKeys = Set<String>()
         for entry in ranked {
-            let point = MapPoint(
-                CLLocationCoordinate2D(latitude: entry.item.latitude, longitude: entry.item.longitude)
+            let point = positions.point(
+                for: CLLocationCoordinate2D(latitude: entry.item.latitude, longitude: entry.item.longitude)
             )
             // Chebyshev, as everywhere in this engine: the markers are squares.
             let clearance = occlusion.hiddenKeys.contains(entry.key) ? cell * reappearMargin : cell
@@ -431,27 +441,32 @@ enum MapClusterEngine {
     /// The screen-space passes (grid + agglomerative merge), unchanged from
     /// the pre-semantic engine.
     private static func proximityCluster(
-        _ pins: [MapPin], zoomScale: Double, cellPoints: Double
+        _ pins: [MapPin], zoomScale: Double, cellPoints: Double, positions: MapClusterPositions = .mercator
     ) -> [Item] {
         // Collision distance and grid cell, both in map points (`MapPoint`).
         let cell = cellPoints / zoomScale
 
         // A group being assembled: its members and their running centroid in
-        // map points (kept incrementally so the merge pass stays O(1) per join).
+        // map points (kept incrementally so the merge pass stays O(1) per join)
+        // — where it is measured (`positions`), and where it stands on the
+        // map; the same two on the flat world.
         struct Node {
             var members: [MapPin]
             var sumX: Double
             var sumY: Double
+            var mapSumX: Double
+            var mapSumY: Double
             var x: Double { sumX / Double(members.count) }
             var y: Double { sumY / Double(members.count) }
+            var mapCentre: MapPoint { MapPoint(x: mapSumX / Double(members.count), y: mapSumY / Double(members.count)) }
         }
 
         struct GridKey: Hashable { let gx: Int; let gy: Int }
         var buckets: [GridKey: Node] = [:]
         for pin in pins {
-            let point = MapPoint(
-                CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)
-            )
+            let coordinate = CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)
+            let onMap = MapPoint(coordinate)
+            let point = positions.globe == nil ? onMap : positions.point(for: coordinate)
             let key = GridKey(
                 gx: Int((point.x / cell).rounded(.down)),
                 gy: Int((point.y / cell).rounded(.down))
@@ -460,8 +475,10 @@ enum MapClusterEngine {
                 buckets[key]!.members.append(pin)
                 buckets[key]!.sumX += point.x
                 buckets[key]!.sumY += point.y
+                buckets[key]!.mapSumX += onMap.x
+                buckets[key]!.mapSumY += onMap.y
             } else {
-                buckets[key] = Node(members: [pin], sumX: point.x, sumY: point.y)
+                buckets[key] = Node(members: [pin], sumX: point.x, sumY: point.y, mapSumX: onMap.x, mapSumY: onMap.y)
             }
         }
 
@@ -494,6 +511,8 @@ enum MapClusterEngine {
                         nodes[i].members.append(contentsOf: nodes[j].members)
                         nodes[i].sumX += nodes[j].sumX
                         nodes[i].sumY += nodes[j].sumY
+                        nodes[i].mapSumX += nodes[j].mapSumX
+                        nodes[i].mapSumY += nodes[j].mapSumY
                         nodes.remove(at: j)
                         didMerge = true
                         break outer
@@ -506,7 +525,7 @@ enum MapClusterEngine {
             if node.members.count == 1 { return single(node.members[0]) }
             let ordered = node.members.sorted { $0.postID.rawValue < $1.postID.rawValue }
             let face = representative(of: ordered)
-            let center = MapPoint(x: node.x, y: node.y).coordinate
+            let center = node.mapCentre.coordinate
             return Item(
                 representative: face,
                 // The whole group, the tapped face first — see `memberIDs`.

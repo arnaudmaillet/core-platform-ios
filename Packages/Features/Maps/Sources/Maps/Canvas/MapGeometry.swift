@@ -58,6 +58,23 @@ struct MapRect: Equatable {
     func contains(_ point: MapPoint) -> Bool {
         point.x >= minX && point.x <= maxX && point.y >= minY && point.y <= maxY
     }
+
+    /// The visible rect of a view `size` wide that frames this rect in the
+    /// part of it left inside `insets`: the scale that fits it there, its
+    /// centre on the band's — what `MapCanvas.fit(_:insets:motion:)` shows,
+    /// on any engine. Pure.
+    func fitting(in size: CGSize, insets: UIEdgeInsets) -> MapRect {
+        let band = CGSize(
+            width: max(size.width - insets.left - insets.right, 1),
+            height: max(size.height - insets.top - insets.bottom, 1)
+        )
+        let scale = max(width / band.width, height / band.height)
+        return MapRect(
+            x: midX - (insets.left + band.width / 2) * scale,
+            y: midY - (insets.top + band.height / 2) * scale,
+            width: size.width * scale, height: size.height * scale
+        )
+    }
 }
 
 /// Spherical Web Mercator, the projection every map engine the app draws

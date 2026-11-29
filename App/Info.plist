@@ -9,6 +9,9 @@
 	<string>$(BFF_HOST)</string>
 	<key>RealtimeURL</key>
 	<string>$(REALTIME_URL)</string>
+	<!-- The Mapbox engine (#2612, -map-engine-mapbox): the public token, from the git-ignored Config/Mapbox.local.xcconfig, Debug only (empty elsewhere). -->
+	<key>MBXAccessToken</key>
+	<string>$(MAPBOX_ACCESS_TOKEN)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

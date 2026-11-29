@@ -660,12 +660,13 @@ extension MapsViewController {
         then willSelect: (@MainActor (any MapMarker) -> Void)? = nil
     ) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            // Picked among the markers that have a VIEW — what the old
-            // `didAdd` batch was, and what a flight can leave from. Resolved
-            // in the check and again in the action: the action runs in the
-            // same turn the check passed, so both see the same map.
+            // Picked among the markers that have a CARD — a view on MapKit,
+            // a drawn bitmap's model on Mapbox (#2612): what the old `didAdd`
+            // batch was, and what a flight can leave from. Resolved in the
+            // check and again in the action: the action runs in the same turn
+            // the check passed, so both see the same map.
             let shown: @MainActor (any MapCanvas) -> [any MapMarker] = { canvas in
-                canvas.markers.filter { canvas.markerView(for: $0) != nil }
+                canvas.markers.filter { canvas.markerCard(for: $0) != nil }
             }
             QAWait.until(label, timeout: 20, { [weak self] in
                 guard let self else { return true }

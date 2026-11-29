@@ -1,0 +1,45 @@
+import Foundation
+import LaunchArguments
+
+/// Which engine draws the map (#2612, step 4 of the Mapbox epic #2607): MapKit
+/// (`MapKitCanvas`), or Mapbox (`MapboxCanvas`) behind the DEBUG flag
+/// `-map-engine-mapbox`, for the owner to compare the two on a device.
+///
+/// - **Release is MapKit, always.** The Mapbox adapter is DEBUG code; Release
+///   links the SDK and ships no Mapbox screen until the owner decides.
+/// - **No token, no Mapbox.** A build without the public token (CI until
+///   #2614, a checkout without `Config/Mapbox.local.xcconfig`) keeps MapKit
+///   with the flag on, and says so once on the console.
+/// - Read when the Maps tab is built: the flag applies to the next one.
+enum MapEngine: Equatable, Sendable {
+    case mapKit
+    case mapbox
+
+    /// The engine for a build whose flag is `flagOn` and whose Info.plist
+    /// holds `token`. Pure, for tests.
+    static func resolve(flagOn: Bool, token: String?, isDebugBuild: Bool) -> MapEngine {
+        guard isDebugBuild, flagOn else { return .mapKit }
+        return hasPublicToken(token) ? .mapbox : .mapKit
+    }
+
+    /// Whether `token` looks like a Mapbox PUBLIC token. Its value is never
+    /// printed, logged or compared beyond its prefix.
+    static func hasPublicToken(_ token: String?) -> Bool {
+        token?.hasPrefix("pk.") == true
+    }
+
+    /// The engine this launch's Maps tab draws with.
+    static func current(bundle: Bundle = .main) -> MapEngine {
+        let flagOn = DebugFlags.isOn("-map-engine-mapbox")
+        let token = bundle.object(forInfoDictionaryKey: "MBXAccessToken") as? String
+        #if DEBUG
+        let engine = resolve(flagOn: flagOn, token: token, isDebugBuild: true)
+        if flagOn, engine == .mapKit {
+            print("[map-engine] -map-engine-mapbox is on but the build has no Mapbox token: MapKit draws the map")
+        }
+        return engine
+        #else
+        return resolve(flagOn: flagOn, token: token, isDebugBuild: false)
+        #endif
+    }
+}
