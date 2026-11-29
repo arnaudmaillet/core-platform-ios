@@ -28,6 +28,7 @@ protocol ProfileDebugHooksHost: UIViewController {
     func qaOpenPrivacy()
     func qaTapFollowItem()
     func qaRunBarDemo()
+    func qaRunBarProbe()
     func qaSelectHistory()
     func qaRunShareChain(_ chained: String?)
     func pollForMapPinButton(attempt: Int)
@@ -119,6 +120,16 @@ final class ProfileDebugHooks {
         // pages tapped between — the selector's hand-off, filmable.
         if LaunchArgument.profileBarDemo.isPassed(in: arguments) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.host.qaRunBarDemo() }
+        }
+        // `-profile-bar-probe [seconds]` (#2601): with `-profile-scroll 700`,
+        // the selector in the bar with nothing after it — its ceiling raised a
+        // point at a time until the bar sweeps the group, each step logged
+        // (`BAR-PROBE step`, then one `BAR-PROBE result`).
+        if LaunchArgument.profileBarProbe.isPassed(in: arguments) {
+            let delay = LaunchArgument.profileBarProbe.doubleValue(in: arguments) ?? 4
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.host.qaRunBarProbe()
+            }
         }
         // `-profile-history-select` (#2475): History, past the threshold, in
         // its select mode — the bar's Done and Remove.

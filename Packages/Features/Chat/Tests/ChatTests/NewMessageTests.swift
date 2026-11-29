@@ -345,7 +345,7 @@ struct InboxComposeItemTests {
         // The compose item's platter, and the gap before it in place of the
         // bar's own reserve (#2577: the leading spacing on iOS 27).
         let charged = BarSelectorBudget.platter + BarSelectorBudget.systemInterGroupGap
-            - BarSelectorBudget.trailingReserve
+            - BarSelectorBudget(barWidth: 375).trailingGap
         #expect(ceiling <= bareCeiling - charged + 0.5,
                 "the compose item's platter was not taken first: \(ceiling) vs \(bareCeiling)")
         #expect(strip.titleSize == bare.debugSelector.titleSize, "a title shrank for the compose item")

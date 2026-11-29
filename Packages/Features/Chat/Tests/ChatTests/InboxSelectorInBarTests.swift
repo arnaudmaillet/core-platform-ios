@@ -72,8 +72,8 @@ struct InboxSelectorInBarTests {
     }
 
     /// ⚠️ ONE ITEM, ONE IDENTIFIER, WHATEVER THE COUNTS. A count widens its
-    /// segment, and the platter with it up to the room; the selector
-    /// re-fits in place — the same item, around the
+    /// segment inside a platter that runs to the room; the selector re-fits
+    /// in place — the same item, around the
     /// same strip, under the same identifier (a re-minted item lost its strip
     /// on the simulator, `BarSelectorItem`).
     @Test func theSelectorsIdentifierIsStableAcrossACount() throws {
@@ -92,8 +92,8 @@ struct InboxSelectorInBarTests {
         #expect(after.identifier == before.identifier)
         #expect(after.customView === strip, "a new strip where the same one belongs")
         #expect(strip.preferredWidth(at: .regular) > wanted, "the count did not widen the titles")
-        // The platter hugs its titles, never past the room the bar leaves
-        // (the owner, 2026-11-28).
+        // The platter runs to the room the bar leaves, never past it, and a
+        // count never narrows it (#2601, the owner 2026-11-29).
         let ceiling = try #require(strip.widthCeiling)
         #expect(strip.intrinsicContentSize.width <= ceiling + 0.5, "the count pushed the platter past the room")
         #expect(strip.intrinsicContentSize.width >= width - 0.5, "the count narrowed the platter")

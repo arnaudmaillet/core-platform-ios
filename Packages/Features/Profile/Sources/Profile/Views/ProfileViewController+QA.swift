@@ -223,6 +223,9 @@ extension ProfileViewController {
         }
     }
 
+    /// `-profile-bar-probe` (#2601): the bar's trailing-edge probe.
+    func qaRunBarProbe() { navigationBarComposer.debugRunEdgeProbe() }
+
     /// `-profile-history-select` (#2475): History, past the threshold, in
     /// its select mode.
     func qaSelectHistory() {

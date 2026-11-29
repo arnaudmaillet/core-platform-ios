@@ -6,6 +6,7 @@ extension LaunchArgument {
     static let openSettings = LaunchArgument("-open-settings")
     static let postMenuAudit = LaunchArgument("-post-menu-audit")
     static let profileBarDemo = LaunchArgument("-profile-bar-demo")
+    static let profileBarProbe = LaunchArgument("-profile-bar-probe")
     static let profileBarTree = LaunchArgument("-profile-bar-tree")
     static let profileBlockDemo = LaunchArgument("-profile-block-demo")
     static let profileDock = LaunchArgument("-profile-dock")
