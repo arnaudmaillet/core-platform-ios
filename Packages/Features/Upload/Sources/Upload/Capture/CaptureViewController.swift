@@ -63,7 +63,8 @@ final class CaptureViewController: UIViewController {
     private(set) var isRecording = false
     /// A photograph being written or a take being stitched: the shutter waits.
     private(set) var isBusy = false
-    private var countdownTask: Task<Void, Never>?
+    /// The timer's count; a test steps its clock.
+    let countdown = CaptureCountdown()
     private var holdBaseZoom: CGFloat = 1
     private var pinchBaseZoom: CGFloat = 1
     /// The last stitch, reused while the take has not changed since.
@@ -963,7 +964,7 @@ final class CaptureViewController: UIViewController {
 
     private func shutterTapped() {
         guard authorizedToShoot, !isBusy, !isFinishingClip else { return }
-        if countdownTask != nil {
+        if countdown.isRunning {
             // A tap during the countdown calls it off.
             cancelCountdown()
             return
@@ -987,7 +988,7 @@ final class CaptureViewController: UIViewController {
     }
 
     private func holdBegan() {
-        guard authorizedToShoot, !isBusy, !isFinishingClip, countdownTask == nil else { return }
+        guard authorizedToShoot, !isBusy, !isFinishingClip, !countdown.isRunning else { return }
         take.disarm()
         let action = shutterLogic.beginHold(takeIsFull: take.isFull)
         guard case .startRecording = action else {
@@ -1077,7 +1078,7 @@ final class CaptureViewController: UIViewController {
     /// padlock, or when a timer is set.
     @discardableResult
     private func recordHandsFree() -> Bool {
-        guard authorizedToShoot, !isBusy, !isFinishingClip, !isRecording, countdownTask == nil else { return false }
+        guard authorizedToShoot, !isBusy, !isFinishingClip, !isRecording, !countdown.isRunning else { return false }
         take.disarm()
         guard case .startRecording = shutterLogic.beginHold(takeIsFull: take.isFull) else {
             if take.isFull { say(take.limitReachedMessage) }
@@ -1104,15 +1105,11 @@ final class CaptureViewController: UIViewController {
         }
         // One `tick` a second: warmed now, not woken under the first.
         Haptics.prepare(.tick)
-        countdownTask = Task { [weak self] in
-            for remaining in stride(from: seconds, through: 1, by: -1) {
-                guard let self, !Task.isCancelled else { return }
-                self.tickCountdown(remaining)
-                try? await Task.sleep(for: .seconds(1))
-            }
-            guard let self, !Task.isCancelled else { return }
-            self.countdownLabel.alpha = 0
-            self.countdownTask = nil
+        countdown.start(seconds: seconds) { [weak self] remaining in
+            self?.tickCountdown(remaining)
+        } end: { [weak self] in
+            guard let self else { return }
+            countdownLabel.alpha = 0
             body()
         }
         setChromeHidden(true)
@@ -1138,9 +1135,8 @@ final class CaptureViewController: UIViewController {
     }
 
     private func cancelCountdown() {
-        guard let task = countdownTask else { return }
-        task.cancel()
-        countdownTask = nil
+        guard countdown.isRunning else { return }
+        countdown.cancel()
         countdownLabel.alpha = 0
         // A countdown for a recording had already put the shutter's logic in
         // the phase the recording would have started in.
@@ -1405,7 +1401,7 @@ final class CaptureViewController: UIViewController {
     /// empty camera: the picker is pushed over the camera, the take waits
     /// under it, and back comes back to it whole.
     private func refreshTakeControls(animated: Bool) {
-        let recordingOrCounting = isRecording || countdownTask != nil
+        let recordingOrCounting = isRecording || countdown.isRunning
         let hasClips = !take.isEmpty
         // It pops when it arrives on an empty camera, not when it comes back
         // after each clip.
@@ -1790,7 +1786,7 @@ final class CaptureViewController: UIViewController {
     /// written when the shortcut was tapped finished on top of the picker, and
     /// pushed the capture's editor over it.
     private func openLibrary() {
-        guard !isBusy, !isRecording, countdownTask == nil, let picker = makeLibraryPicker?() else { return }
+        guard !isBusy, !isRecording, !countdown.isRunning, let picker = makeLibraryPicker?() else { return }
         navigationController?.pushViewController(picker, animated: true)
     }
 

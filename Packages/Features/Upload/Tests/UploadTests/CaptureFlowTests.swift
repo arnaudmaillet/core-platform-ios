@@ -143,6 +143,7 @@ struct CaptureFlowTests {
         takeLimit: TimeInterval = CaptureTake.maximum,
         plainPreview: UIView? = nil,
         motion: Bool = false,
+        countdown: LoadingClock = .system,
         size: CGSize = CGSize(width: 402, height: 874)
     ) async throws -> Screen {
         Self.closeOpened()
@@ -174,6 +175,7 @@ struct CaptureFlowTests {
             handed.holder = screen
             return screen
         }
+        camera.countdown.clock = countdown
         let navigation = UploadNavigationController(rootViewController: camera)
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.rootViewController = navigation
@@ -538,46 +540,66 @@ struct CaptureFlowTests {
     }
 
     /// A timer counts down before the shutter acts, and a tap calls it off.
+    ///
+    /// ⚠️ **THE SECONDS ARE STEPPED, NEVER SLEPT** (#2606), here and in every
+    /// countdown test: each test hands the camera a `ManualLoadingClock` of
+    /// its own. `isBusy` is set in the same call that starts a photograph,
+    /// so "nothing yet" is read at once, never after a wait.
     @Test func theTimerCountsDownFirstAndATapCallsItOff() async throws {
-        let screen = try await open()
+        let time = ManualLoadingClock()
+        let screen = try await open(countdown: time.clock)
         screen.camera.debugSelector.debugTap(CaptureOption.timer.rawValue)
         screen.camera.debugTimerRow.debugPick(.three)
         screen.camera.debugTapShutter()
-        try await Task.sleep(for: .milliseconds(700))
-        // ⚠️ THE CALL TO THE CAMERA, NOT THE EDITOR: a photograph taken at once
-        // could still be on its way to the editor after 700ms on a loaded
-        // machine, and the check would pass for the wrong reason.
-        #expect(screen.source.photoFlashes.isEmpty, "nothing is taken during the countdown")
+        time.advance(1)
+        time.advance(1)
+        #expect(!screen.camera.isBusy && screen.source.photoFlashes.isEmpty, "nothing is taken during the countdown")
+        #expect(time.pendingCount == 1, "the last second is still to run")
         screen.camera.debugTapShutter()
-        try await Task.sleep(for: .seconds(3))
-        #expect(screen.source.photoFlashes.isEmpty, "a cancelled countdown takes nothing")
+        #expect(time.pendingCount == 0, "a tap calls the countdown off")
+        time.advance(10)
+        #expect(!screen.camera.isBusy && screen.source.photoFlashes.isEmpty, "a cancelled countdown takes nothing")
     }
 
-    /// One `tick` a second, warmed when the countdown starts (#1884). The
-    /// countdown's task inherits the recorder.
+    /// One `tick` a second, warmed when the countdown starts (#1884): the
+    /// first at once, one more for each second stepped, none at the end.
+    /// The recorder's pacing reads the same stepped clock.
     @Test func theCountdownTicksOncePerSecond() async throws {
-        let screen = try await open()
+        let time = ManualLoadingClock()
+        let screen = try await open(countdown: time.clock)
         screen.camera.debugSelector.debugTap(CaptureOption.timer.rawValue)
         screen.camera.debugTimerRow.debugPick(.three)
         let recorder = HapticRecorder()
-        await Haptics.$recorder.withValue(recorder) {
+        recorder.clock = { time.now }
+        var ticks: [Int] = []
+        Haptics.$recorder.withValue(recorder) {
+            let count = { recorder.played.filter { $0 == .tick }.count }
             screen.camera.debugTapShutter()
-            try? await Task.sleep(for: .milliseconds(2_500))
+            ticks.append(count())
+            for _ in 0..<3 {
+                time.advance(1)
+                ticks.append(count())
+            }
         }
         #expect(recorder.prepared.contains(.tick))
-        #expect(recorder.played.filter { $0 == .tick }.count == 3, "\(recorder.played)")
-        screen.camera.debugTapShutter()
+        #expect(ticks == [1, 2, 3, 3], "ticks after each second: \(ticks), \(recorder.played)")
+        #expect(screen.camera.isBusy, "and the third second ends in the photograph")
+        try await settle(for: 10) { screen.handed.editors == 1 }
     }
 
-    /// The countdown ends in the photograph it counted down to. A countdown
-    /// can only run LONG on a loaded machine, so "not before 2.5s" is safe.
+    /// The countdown ends in the photograph it counted down to, and not a
+    /// second before.
     @Test func theTimerTakesThePhotoWhenItsCountdownEnds() async throws {
-        let screen = try await open()
+        let time = ManualLoadingClock()
+        let screen = try await open(countdown: time.clock)
         screen.camera.debugSelector.debugTap(CaptureOption.timer.rawValue)
         screen.camera.debugTimerRow.debugPick(.three)
         screen.camera.debugTapShutter()
-        try await Task.sleep(for: .milliseconds(2500))
-        #expect(screen.source.photoFlashes.isEmpty, "not before the countdown ends")
+        time.advance(1)
+        time.advance(1)
+        #expect(!screen.camera.isBusy && screen.source.photoFlashes.isEmpty, "not before the countdown ends")
+        time.advance(1)
+        #expect(screen.camera.isBusy, "the third second takes the photograph")
         try await settle(for: 10) { screen.handed.editors == 1 }
         #expect(screen.source.photoFlashes.count == 1)
         #expect(screen.handed.editors == 1)
@@ -586,15 +608,20 @@ struct CaptureFlowTests {
     /// A hold with a timer set records hands-free once the countdown ends —
     /// the finger that started it has long gone.
     @Test func aHoldWithATimerRecordsHandsFreeAfterTheCountdown() async throws {
-        let screen = try await open()
+        let time = ManualLoadingClock()
+        let screen = try await open(countdown: time.clock)
         screen.camera.debugSelector.debugTap(CaptureOption.timer.rawValue)
         screen.camera.debugTimerRow.debugPick(.three)
         screen.camera.debugBeginHold()
         screen.camera.debugEndHold()
         #expect(!screen.camera.isRecording, "counting down, not recording")
         #expect(screen.camera.shutterLogic.phase == .locked, "and the release did not stop it")
-        try await settle(for: 10) { screen.camera.isRecording }
-        try #require(screen.camera.isRecording)
+        time.advance(1)
+        time.advance(1)
+        #expect(!screen.camera.isRecording, "still counting down")
+        time.advance(1)
+        try #require(screen.camera.isRecording, "the third second starts the recording")
+        // A clip to stop: the simulated camera records in real time.
         try await Task.sleep(for: .milliseconds(500))
         screen.camera.debugTapShutter()
         try await settle { screen.camera.take.clips.count == 1 }
