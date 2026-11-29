@@ -371,10 +371,16 @@ final class MapPinZoomSource: ZoomTransitionSource {
         return card
     }
 
-    /// The preview's frame in `container`; nil without one — the marker's
-    /// square then. Pure, for tests.
+    /// The preview's frame in `container` as it shows — mid-grow, the size
+    /// it has reached; nil without one — the marker's square then.
     static func previewFrame(_ preview: UIView?, in container: UICoordinateSpace) -> CGRect? {
-        preview.map { $0.convert($0.bounds, to: container) }
+        guard let preview else { return nil }
+        let shown = preview.layer.presentation()?.bounds.size ?? preview.bounds.size
+        let rect = CGRect(
+            x: preview.bounds.midX - shown.width / 2, y: preview.bounds.midY - shown.height / 2,
+            width: shown.width, height: shown.height
+        )
+        return preview.convert(rect, to: container)
     }
 
     /// Whether a flight carries the warm player live from take-off: only

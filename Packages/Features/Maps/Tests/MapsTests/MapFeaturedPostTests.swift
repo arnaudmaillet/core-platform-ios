@@ -211,6 +211,10 @@ struct MapFeaturedPostTests {
         let phase: MapFeaturedHalo.Phase
         let size: CGSize
         let end: (Bool) -> Void
+        /// The clip's surface before and after the phase's changes.
+        var surfaceBounds: CGRect = .zero
+        var startTransform: CGAffineTransform = .identity
+        var endTransform: CGAffineTransform = .identity
     }
 
     /// A featured video marker whose moves run phase by phase, by hand.
@@ -222,18 +226,24 @@ struct MapFeaturedPostTests {
         var phases: [Phase] = []
         let card = view.card
         view.featuredHalo.animate = { phase, animations, completion in
+            let before = card.videoRenderView.transform
             animations()
-            phases.append(Phase(phase: phase, size: card.bounds.size, end: completion))
+            var step = Phase(phase: phase, size: card.bounds.size, end: completion)
+            step.surfaceBounds = card.videoRenderView.bounds
+            step.startTransform = before
+            step.endTransform = card.videoRenderView.transform
+            phases.append(step)
         }
         return (view, { phases })
     }
 
     /// Marker → preview: a squeeze to 0.9×, then the grow spring out to the
     /// grown size; preview → marker: a swell to 1.05×, then the softer spring
-    /// down. The late shape morph is the grow spring alone. The clip comes
-    /// back only at the FINAL settle: hidden, and the card on its corner,
-    /// through the anticipation and the spring. Phases are ended by hand.
-    @Test func eachMoveAnticipatesThenSpringsAndTheClipWaitsForTheSettle() throws {
+    /// down. The late shape morph is the grow spring alone. The card is on
+    /// its corner through every phase and back on its tile at the final
+    /// settle — and the motion never touches the clip's visibility: no phase
+    /// and no settle hides or reveals the surface. Phases are ended by hand.
+    @Test func eachMoveAnticipatesThenSpringsAndLeavesTheClipAlone() throws {
         let motion = MapFeaturedHalo.motion
         #expect(motion == MapFeaturedHalo.Motion(
             squeeze: 0.9, squeezeDuration: 0.12, swell: 1.05, swellDuration: 0.1,
@@ -249,25 +259,27 @@ struct MapFeaturedPostTests {
         view.setFeatured(true, animated: true)
         #expect(phases().map(\.phase) == [.anticipation(motion.squeezeDuration)])
         #expect(phases()[0].size == CGSize(width: 50, height: 50), "the marker did not squeeze to 0.9×")
-        #expect(surface.alpha == 0 && view.card.isReshaping)
+        let shown = (surface.isHidden, surface.alpha)
+        #expect(view.card.isReshaping)
         // A shape learnt during the squeeze is the spring's target, not a cut.
         view.featuredHalo.setGrownAspect(9.0 / 16, in: view, animated: true)
         #expect(phases().count == 1, "a shape learnt mid-squeeze cut the squeeze")
         phases()[0].end(true)
         #expect(phases().map(\.phase).last == .spring(motion.grow))
         #expect(phases()[1].size == CGSize(width: 74, height: 131))
-        #expect(surface.alpha == 0 && view.card.isReshaping, "the clip came back before the spring settled")
+        #expect(view.card.isReshaping)
         phases()[1].end(true)
         view.featuredHalo.setGrownAspect(1, in: view, animated: true)
         phases()[2].end(true)
         #expect(view.card.bounds.size == CGSize(width: 98, height: 98))
-        #expect(surface.alpha == 1 && !view.card.isReshaping, "the settle did not bring the clip back")
+        #expect(!view.card.isReshaping)
+        #expect((surface.isHidden, surface.alpha) == shown, "the grow changed the clip's visibility")
 
         view.featuredHalo.setGrownAspect(16.0 / 9, in: view, animated: true)
         #expect(phases().last?.phase == .spring(motion.grow), "the late morph anticipated or took another spring")
         #expect(phases().last?.size == CGSize(width: 131, height: 74))
         phases().last?.end(true)
-        #expect(surface.alpha == 1)
+        #expect((surface.isHidden, surface.alpha) == shown, "the morph changed the clip's visibility")
 
         let before = phases().count
         view.setFeatured(false, animated: true)
@@ -278,6 +290,75 @@ struct MapFeaturedPostTests {
         #expect(phases().last?.size == CGSize(width: 56, height: 56))
         phases().last?.end(true)
         #expect(!view.card.isReshaping && view.featuredHalo.isMoving == false)
+    }
+
+    /// The clip's surface renders through a grow: its bounds are laid out
+    /// once at the size it frames and never change through the move — only
+    /// its transform does, a uniform scale that starts as the marker's
+    /// aspect-fill of the 56 pt square and ends at 1; a shape learnt
+    /// mid-squeeze re-lays it once at the new size, posed to the card as it
+    /// is. At rest it fills the card the ordinary way again.
+    @Test func theClipsSurfaceOnlyTransformsThroughAGrow() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let (view, phases) = steppedMarker(in: window)
+        let surface = view.card.videoRenderView
+        view.setFeatured(true, animated: true)
+        let squeeze = try #require(phases().first)
+        let square = CGSize(width: 98, height: 98)
+        #expect(squeeze.surfaceBounds.size == square, "the surface is not laid out at the grown size")
+        let start = MapFeaturedHalo.liveScale(card: CGSize(width: 56, height: 56), framing: square)
+        #expect(abs(squeeze.startTransform.a - start) < 0.001 && squeeze.startTransform.a == squeeze.startTransform.d,
+                "the surface does not start as the marker's aspect-fill")
+        #expect(abs(squeeze.endTransform.a - 50.0 / 98) < 0.001, "the surface did not follow the squeeze")
+        squeeze.end(true)
+        let spring = try #require(phases().last)
+        #expect(spring.surfaceBounds == squeeze.surfaceBounds, "the surface's bounds changed through the grow")
+        #expect(spring.endTransform == .identity)
+        spring.end(true)
+        #expect(surface.transform == .identity && surface.frame == view.card.bounds,
+                "the surface does not fill the card at rest")
+
+        // A shape learnt mid-squeeze: laid out once at the new size, posed
+        // to the card as it is (50 pt), then the spring.
+        view.setFeatured(false, animated: false)
+        view.setFeatured(true, animated: true)
+        view.featuredHalo.setGrownAspect(9.0 / 16, in: view, animated: true)
+        phases().last?.end(true)
+        let tall = try #require(phases().last)
+        #expect(tall.surfaceBounds.size == CGSize(width: 74, height: 131))
+        let posed = MapFeaturedHalo.liveScale(card: CGSize(width: 50, height: 50), framing: CGSize(width: 74, height: 131))
+        #expect(abs(tall.startTransform.a - posed) < 0.001, "the re-laid surface jumped")
+        #expect(tall.endTransform == .identity)
+    }
+
+    /// Playback is the pick's and the map's, never the motion's: with a grow
+    /// that never settles, the clip still starts at the pick, shows once its
+    /// layer draws, and pauses on a map move; settling the grow afterwards
+    /// changes nothing about it.
+    @Test func playbackIsIndependentOfTheGrow() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let (view, phases) = steppedMarker(in: window)
+        let rig = Rig()
+        let surface = view.card.videoRenderView
+        view.setFeatured(true, animated: true)          // the grow starts, never settles
+        rig.playback.play(PostID("v"), on: view.card)   // the pick, meanwhile
+        let warm = try #require(rig.warms[PostID("v")])
+        #expect(warm.resumed == 1 && rig.playback.isPlaying, "the clip waited for the grow")
+        #expect(!surface.isHidden, "the surface waits for the grow, not for its layer")
+        surface.drawnFirstFrameOverride = true
+        surface.revealWhenDrawn()
+        #expect(surface.alpha == 1, "the drawn clip did not come up mid-grow")
+        rig.playback.pause()                             // the map moves
+        #expect(warm.paused == 1 && !rig.playback.isPlaying)
+        let state = (warm.resumed, warm.paused, warm.ended, rig.playback.isPlaying, surface.isHidden, surface.alpha)
+        for step in phases() { step.end(true) }
+        phases().last?.end(true)
+        #expect((warm.resumed, warm.paused, warm.ended, rig.playback.isPlaying, surface.isHidden, surface.alpha) == state,
+                "a settle changed the clip")
     }
 
     /// A move turned round halfway goes from where the card is: no

@@ -8,15 +8,23 @@ import UIKit
 protocol MapFeaturedVideoHost: AnyObject {
     /// The surface the clip draws on.
     var videoRenderView: VideoRenderView { get }
-    /// Shows the live surface over the picture — seeded with the picture, so
-    /// no black frame shows while the first one decodes — or takes it away.
+    /// Shows the live surface over the picture once its layer has drawn —
+    /// whenever that is, before, during or after the marker's grow — or takes
+    /// it away, the picture under it showing again.
     func showLiveVideo(_ shown: Bool)
 }
 
 extension PinCardView: MapFeaturedVideoHost {
+    /// ⚠️ NO POSTER: the card's own picture is right under the surface (which
+    /// paints no ground), at the crop the surface will show. A poster laid
+    /// out at the grown size would show another crop through the grow.
     func showLiveVideo(_ shown: Bool) {
-        videoRenderView.setPoster(shown ? imageView.image : nil)
-        videoRenderView.isHidden = !shown
+        videoRenderView.setPoster(nil)
+        if shown {
+            videoRenderView.fadeInOnFirstFrame(over: 0.15)
+        } else {
+            videoRenderView.hideCrossFading()
+        }
     }
 }
 
@@ -34,6 +42,10 @@ extension PinCardView: MapFeaturedVideoHost {
 /// - **Nothing plays while the map moves** (#2599): `pause()` holds the
 ///   frame it shows — no jump when it plays on at the rest.
 /// - **One at a time:** another post's `play` stops the one before it.
+/// - **Independent of the marker's motion:** the pick and the map's moves
+///   drive it; the grow, the shrink and their settles never start, pause or
+///   reveal it (`MapFeaturedHalo+Live` keeps its surface rendering through
+///   them).
 ///
 /// ⚠️ EVERY CALL ON THE PLAYER GOES THROUGH THE WARM. The clip lives in the
 /// FEED's pool, not the map's (`mapsVideoPlayback` is another instance): a

@@ -168,7 +168,7 @@ final class MapFeaturedHalo {
             card.layer.removeAllAnimations()
             card.bounds = CGRect(origin: .zero, size: CGSize(width: baseSide, height: baseSide))
             card.isReshaping = false
-            card.videoRenderView.alpha = 1
+            Self.restoreLive(on: card)
             isGrown = false
             grownPostID = nil
             grownAspect = nil
@@ -254,7 +254,7 @@ final class MapFeaturedHalo {
                 card.bounds = CGRect(origin: .zero, size: size)
                 card.isReshaping = false
                 card.layoutIfNeeded()
-                live.alpha = 1
+                Self.restoreLive(on: card)
             }
             return
         }
@@ -262,9 +262,13 @@ final class MapFeaturedHalo {
         // anticipation, the spring picking up from the current size.
         let turnsRound = isMoving
         isMoving = true
+        // The clip's surface renders through the whole move, whatever plays
+        // in it: laid out once at the size it frames, only its transform
+        // moving (`MapFeaturedHalo+Live`). Playback is not this motion's.
+        let framed = grows ? size : live.bounds.size
         UIView.performWithoutAnimation {
             card.isReshaping = true
-            live.alpha = 0
+            Self.layOutLive(on: card, framing: framed)
         }
         let motion = Self.motion
         let toRest: () -> Void = { [weak self, weak card] in
@@ -275,16 +279,24 @@ final class MapFeaturedHalo {
             self.isAnticipating = false
             // Read now: a shape learnt during the anticipation is the target.
             let size = self.targetSize(grows: grows)
+            if grows, size != live.bounds.size {
+                UIView.performWithoutAnimation { Self.layOutLive(on: card, framing: size) }
+            }
             self.animate(.spring(grows ? motion.grow : motion.shrink), {
                 card.bounds = CGRect(origin: .zero, size: size)
                 card.layoutIfNeeded()
+                Self.poseLive(on: card, at: size)
             }, { [weak self, weak card] _ in
-                // The spring has settled: the card is at rest, its clip comes
-                // back. A move that superseded this one owns the rest.
+                // The spring has settled: the card is at rest — back on its
+                // tile, its clip's surface back to filling it. Nothing here
+                // starts, stops or reveals the clip. A move that superseded
+                // this one owns the rest.
                 guard let self, let card, self.motionGeneration == generation else { return }
                 self.isMoving = false
-                UIView.performWithoutAnimation { card.isReshaping = false }
-                UIView.animate(withDuration: 0.15) { card.videoRenderView.alpha = 1 }
+                UIView.performWithoutAnimation {
+                    card.isReshaping = false
+                    Self.restoreLive(on: card)
+                }
             })
         }
         #if DEBUG
@@ -300,6 +312,7 @@ final class MapFeaturedHalo {
         animate(.anticipation(grows ? motion.squeezeDuration : motion.swellDuration), {
             card.bounds = CGRect(origin: .zero, size: gathered)
             card.layoutIfNeeded()
+            Self.poseLive(on: card, at: gathered)
         }, { _ in toRest() })
     }
 
