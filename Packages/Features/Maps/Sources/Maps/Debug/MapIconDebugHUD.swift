@@ -178,6 +178,10 @@ final class MapIconDebugHUD: UIView {
         lastTimestamp = now
         peakFootprint = max(peakFootprint, MemoryFootprint.current())
         probePresentedRate(at: now)
+        if now - lastSampled >= 1 {
+            lastSampled = now
+            sampleAdvancing()
+        }
         if frameSamples.count % 10 == 0 {
             cpuSamples.append(cpu.sample())
             if cpuSamples.count > 120 { cpuSamples.removeFirst() }
@@ -287,7 +291,11 @@ final class MapIconDebugHUD: UIView {
             // was actually being asked.
             "sheets_bound=\(sheetsBound)",
             "sheets=\(playingSheets)",
-            "sheets_advancing=\(advancingSheets)",
+            // What ADVANCES, measured (#2599): the calm map plays one preview
+            // at rest and none while the map moves; icons, the featured one.
+            "playing=\(playing)",
+            "icons_playing=\(iconsPlaying)",
+            "sheets_advancing=\(playing)",
             churnLine(),
             "sheets_resident=\(previews?.residentCount ?? 0)",
             String(format: "sheets_mb=%.2f", Double(previews?.residentBytes ?? 0) / 1024 / 1024)
@@ -347,38 +355,47 @@ final class MapIconDebugHUD: UIView {
         ].joined(separator: " ")
     }
 
-    /// Sheets whose presentation layer actually MOVED since the previous emit.
+    /// Sheets whose presentation layer actually MOVED since the previous sample.
     ///
     /// `playingSheets` counts `wornPreview != nil` — art handed to the view.
     /// That is bound, not advancing, and it is the same trap the video readout
     /// already carries a comment about: a field of 80 markers all reporting
     /// "playing" told me nothing about whether one frame had stepped. A tick
-    /// that changed between two samples one second apart, against a 125 ms
-    /// frame step, is proof the render server is stepping it.
-    private var advancingSheets: Int {
+    /// (the `contentsRect` fingerprint) that changed between two samples one
+    /// second apart, against a 125 ms frame step, is proof the render server
+    /// is stepping it.
+    private var playing = 0
+    /// Icons whose presentation layer moved since the previous sample.
+    private var iconsPlaying = 0
+    private var lastSampled: CFTimeInterval = 0
+    private var previousSheetTicks: [ObjectIdentifier: Double] = [:]
+    private var previousIconTicks: [ObjectIdentifier: Double] = [:]
+
+    /// Samples both, once a second, so the readout and the log agree.
+    private func sampleAdvancing() {
+        playing = advancing(since: &previousSheetTicks) { card in card.presentedPreviewTick }
+        iconsPlaying = advancing(since: &previousIconTicks) { card in
+            card.wornIcon == nil ? nil : card.presentedIconTick
+        }
+    }
+
+    /// Markers — pins and clusters — whose `tick` changed since `previous`.
+    private func advancing(
+        since previous: inout [ObjectIdentifier: Double], tick: (PinCardView) -> Double?
+    ) -> Int {
         guard let mapView else { return 0 }
         var moved = 0
         var seen: [ObjectIdentifier: Double] = [:]
         for annotation in mapView.annotations {
-            let view = mapView.view(for: annotation)
-            guard let host = view as? MapAnnotationView ?? nil,
-                  let tick = host.presentedPreviewTick else {
-                guard let cluster = view as? MapClusterAnnotationView,
-                      let tick = cluster.presentedPreviewTick else { continue }
-                let key = ObjectIdentifier(cluster)
-                seen[key] = tick
-                if let previous = previousSheetTicks[key], previous != tick { moved += 1 }
-                continue
-            }
-            let key = ObjectIdentifier(host)
-            seen[key] = tick
-            if let previous = previousSheetTicks[key], previous != tick { moved += 1 }
+            guard let marker = mapView.view(for: annotation) as? any MapMotionMarker,
+                  let value = tick(marker.card) else { continue }
+            let key = ObjectIdentifier(marker)
+            seen[key] = value
+            if let before = previous[key], before != value { moved += 1 }
         }
-        previousSheetTicks = seen
+        previous = seen
         return moved
     }
-
-    private var previousSheetTicks: [ObjectIdentifier: Double] = [:]
 
     /// Markers playing a baked preview — pins and clusters alike.
     private var playingSheets: Int {
@@ -407,13 +424,13 @@ final class MapIconDebugHUD: UIView {
 
         readout.text = """
         MARKERS \(pins.count) pins + \(clusters.count) clusters   \
-        icons \(iconPins) + \(iconClusters)
+        icons \(iconPins) + \(iconClusters) (\(iconsPlaying) playing)
         catalogue \(resident)  \(harmonic)  \
         presented \(String(format: "%.1f", presentedFPS))fps
         main-thread frame  mean \(String(format: "%.2f", meanFrame))ms  \
         p95 \(String(format: "%.2f", p95Frame))ms   hitches \(hitchCount)
         video \(pool?.activePlayerCount ?? 0) players / \(advancingSurfaces) advancing   \
-        sheets \(playingSheets) playing / \(previews?.residentCount ?? 0) resident \
+        sheets \(playingSheets) bound / \(playing) playing / \(previews?.residentCount ?? 0) resident \
         \(String(format: "%.1f", Double(previews?.residentBytes ?? 0) / 1024 / 1024)) MB
         app CPU \(String(format: "%.0f", meanCPU))%   \
         textures \(String(format: "%.2f", textures)) MB   \

@@ -104,7 +104,8 @@ enum MapPinRevealSource {
                     avatar: mapView?.wornAvatar(for: annotation),
                     cover: mapView?.wornCover(for: annotation),
                     icon: mapView?.wornIcon(for: annotation),
-                    preview: mapView?.wornPreview(for: annotation)
+                    preview: mapView?.wornPreview(for: annotation),
+                    holds: mapView?.wornHolds(for: annotation)
                 )
             },
             makePresentStandIn: { [weak mapView] in
@@ -113,7 +114,8 @@ enum MapPinRevealSource {
                     avatar: mapView?.wornAvatar(for: annotation),
                     cover: mapView?.wornCover(for: annotation),
                     icon: mapView?.wornIcon(for: annotation),
-                    preview: mapView?.wornPreview(for: annotation)
+                    preview: mapView?.wornPreview(for: annotation),
+                    holds: mapView?.wornHolds(for: annotation)
                 )
             },
             // Nothing to align to. The page holds still and the window opens
@@ -168,7 +170,8 @@ enum MapPinRevealSource {
         face: PinCardView.Face, dress: MapMarkerDress,
         avatar: UIImage? = nil, cover: UIImage? = nil,
         icon: (art: AnimatedIconArt, phase: Int)? = nil,
-        preview: (art: AnimatedIconArt, phase: Int)? = nil
+        preview: (art: AnimatedIconArt, phase: Int)? = nil,
+        holds: (icon: Bool, preview: Bool)? = nil
     ) -> UIView {
         let card = PinCardView(frame: CGRect(x: 0, y: 0, width: face.side, height: face.side))
         // Counted for the same reason the hero's card is: the reveal's stand-in
@@ -177,6 +180,9 @@ enum MapPinRevealSource {
         card.setFace(face)
         card.setTextAvatar(avatar)
         card.imageView.image = cover
+        // The calm map's holds before the art (#2599): what the marker holds
+        // the stand-in holds, on the same pose and frame.
+        card.wearHolds(holds)
         // After `setTextAvatar`, so the floor is dressed before the icon decides
         // whether to cover it.
         card.setIcon(icon)
@@ -268,10 +274,11 @@ extension MKMapView {
         }
     }
 
+    /// As it shows: held by the calm map, on the frame it stands on (#2599).
     func wornPreview(for annotation: any MKAnnotation) -> (art: AnimatedIconArt, phase: Int)? {
         switch view(for: annotation) {
-        case let pin as MapAnnotationView: pin.card.wornPreview
-        case let cluster as MapClusterAnnotationView: cluster.card.wornPreview
+        case let pin as MapAnnotationView: pin.card.shownPreview
+        case let cluster as MapClusterAnnotationView: cluster.card.shownPreview
         default: nil
         }
     }

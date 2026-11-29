@@ -745,7 +745,7 @@ final class PinCardView: UIView {
     /// zero matches only if it is handed both.
     func setIcon(_ icon: (art: AnimatedIconArt, phase: Int)?) {
         wornIcon = icon
-        iconFaceView.setArt(icon?.art, phase: icon?.phase ?? 0)
+        iconFaceView.setArt(icon?.art, phase: icon?.phase ?? 0, paused: holdsIcon)
         // The floor moves with the art, so this has to re-run here as well as
         // in `setFace` — the two callers write the art on OPPOSITE sides of the
         // face (a pin faces then strips, a cluster strips then faces), so a
@@ -918,7 +918,7 @@ final class PinCardView: UIView {
     /// reads as one video tiled, not as many posts.
     func setPreviewSheet(_ preview: (art: AnimatedIconArt, phase: Int)?) {
         wornPreview = preview
-        previewSheetView.setArt(preview?.art, phase: preview?.phase ?? 0)
+        previewSheetView.setArt(preview?.art, phase: preview?.phase ?? 0, paused: holdsPreview)
         previewSheetView.isHidden = preview == nil
         // ⚠️ THE COVER UNDER A PREVIEW IS THE PREVIEW'S OWN FIRST FRAME.
         //
@@ -971,6 +971,8 @@ final class PinCardView: UIView {
         guard face == .media, let preview = wornPreview, case .sheet(let sheet) = preview.art,
               let time = videoRenderView.displayedClipTime,
               let plan = Self.previewHold(videoTime: time, sheet: sheet) else { return }
+        // A card held by the calm map plays on its clock again, so the lining up reads the clock.
+        if holdsPreview, previewSheetView.isPaused { previewSheetView.setArt(preview.art, phase: preview.phase) }
         if let target = sheet.frame(atClipTime: time), let shown = previewSheetView.displayedFrame {
             let phase = Self.phase(showing: target, now: shown, currentPhase: preview.phase, frameCount: sheet.frameCount)
             if phase != preview.phase {
@@ -998,18 +1000,6 @@ final class PinCardView: UIView {
         }
         guard delay > 0 else { return hold() }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: hold)
-    }
-
-    /// When the lined-up sheet must stop, and on which frame: its last, once
-    /// it has played up to it — `after` is the time until frame `last` is on
-    /// screen, which is inside that frame whatever part of the current one has
-    /// gone by. A video past the window holds the last frame now. Nil for a
-    /// video before the window, or a sheet with no clip start. Pure, for tests.
-    static func previewHold(videoTime: TimeInterval, sheet: AnimatedIconSheet) -> (frame: Int, after: TimeInterval)? {
-        guard let start = sheet.clipTime(ofFrame: 0), sheet.frameCount > 0, videoTime >= start else { return nil }
-        let last = sheet.frameCount - 1
-        guard let target = sheet.frame(atClipTime: videoTime) else { return (last, 0) }
-        return (last, TimeInterval(last - target) * sheet.frameDuration)
     }
 
     // MARK: - Focus pull (#625)
@@ -1047,23 +1037,24 @@ final class PinCardView: UIView {
         return Self.sheetPixelsPerPoint(cell: cell, covering: videoRenderView.bounds.size)
     }
 
-    /// A `cell`-pixel picture covering `surface`, in pixels per point. Pure,
-    /// for tests.
-    static func sheetPixelsPerPoint(cell: CGSize, covering surface: CGSize) -> CGFloat? {
-        guard cell.width > 0, cell.height > 0, surface.width > 0, surface.height > 0 else { return nil }
-        return min(cell.width / surface.width, cell.height / surface.height)
-    }
-
-    /// The phase that puts frame `target` on screen now, given that phase
-    /// `currentPhase` shows `now`. Every sheet runs on one shared clock, and a
-    /// phase only rotates which frame that clock lands on. Pure, for tests.
-    static func phase(showing target: Int, now shown: Int, currentPhase: Int, frameCount: Int) -> Int {
-        guard frameCount > 0 else { return currentPhase }
-        return ((currentPhase + target - shown) % frameCount + frameCount) % frameCount
-    }
-
     func reinstallPreviewPlayback() {
         previewSheetView.reinstall()
+    }
+
+    /// The calm map's holds (`MapCalmMotion`, #2599):
+    /// a held preview stands on the frame it shows, a held icon in its resting
+    /// pose; let go, each plays on from there, with no jump.
+    var holdsPreview = false {
+        didSet {
+            guard holdsPreview != oldValue else { return }
+            if holdsPreview { previewSheetView.pause() } else { previewSheetView.resume() }
+        }
+    }
+    var holdsIcon = false {
+        didSet {
+            guard holdsIcon != oldValue, let icon = wornIcon else { return }
+            if holdsIcon { iconFaceView.setArt(icon.art, phase: icon.phase, paused: true) } else { iconFaceView.resume() }
+        }
     }
 
     #if DEBUG

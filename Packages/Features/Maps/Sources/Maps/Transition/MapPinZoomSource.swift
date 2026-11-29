@@ -165,6 +165,9 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // while the marker behind it was perfectly dressed. Nil is fine and is
         // the fallback: the card then shows the disc `setTextAvatar` just put
         // under it.
+        // The calm map's holds first (#2599): a held icon or preview flies
+        // still, on the pose or frame the marker shows.
+        card.wearHolds(mapView?.wornHolds(for: annotation))
         card.setIcon(mapView?.wornIcon(for: annotation))
         // ⚠️ AND ITS PREVIEW SHEET — the layer that was MOVING. Without this the
         // card is a still of a marker the viewer just watched animate, and the

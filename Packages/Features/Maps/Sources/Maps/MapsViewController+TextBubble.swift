@@ -25,14 +25,13 @@ import UIKit
 /// - **A tap** anywhere on the bubble is its marker's: it opens the post.
 extension MapsViewController {
     /// How much nearer another marker must be to take the bubble from the
-    /// one it speaks for.
-    static let textBubbleGive: CGFloat = 18
+    /// one it speaks for: the map's centre pick's (`MapCentrePick`).
+    static let textBubbleGive: CGFloat = MapCentrePick.give
     /// How many of the nearest text posts' words are asked for at once.
     static let textBubbleLookahead = 6
-    /// How long the map rests before the bubble picks again.
-    /// Short (the owner, 2026-11-09: 0.35 s felt late): enough to let a
-    /// pinch's pauses go by, not enough to be seen waiting.
-    static let textBubbleSettleDelay: TimeInterval = 0.15
+    /// How long the map rests before the bubble picks again: the map's
+    /// centre pick's (`MapCentrePick`).
+    static let textBubbleSettleDelay: TimeInterval = MapCentrePick.settleDelay
 
     // MARK: - Choosing the post
 
@@ -80,17 +79,12 @@ extension MapsViewController {
     }
 
     /// The marker the bubble should speak for, `current` keeping it unless
-    /// another is nearer by more than the give. Pure, for tests.
+    /// another is nearer by more than the give: the map's centre pick
+    /// (`MapCentrePick`). Pure, for tests.
     static func textBubblePick(
         candidates: [(id: PostID, point: CGPoint)], centre: CGPoint, current: PostID?, give: CGFloat = textBubbleGive
     ) -> PostID? {
-        func distance(_ point: CGPoint) -> CGFloat { hypot(point.x - centre.x, point.y - centre.y) }
-        guard let best = candidates.min(by: { distance($0.point) < distance($1.point) }) else { return nil }
-        if let current, let kept = candidates.first(where: { $0.id == current }),
-           distance(kept.point) - give <= distance(best.point) {
-            return current
-        }
-        return best.id
+        MapCentrePick.pick(candidates: candidates, centre: centre, current: current, give: give)
     }
 
     /// The marker nearest the open part's centre takes the bubble.
@@ -117,6 +111,8 @@ extension MapsViewController {
             return
         }
         textBubbleFeatured = annotation
+        // On the calm map, only the featured marker's icon moves (#2599).
+        calmMotionFeaturedChanged(from: before, to: annotation)
         if let before { setMarker(before, featured: false, animated: animated) }
         guard let annotation else { return }
         setMarker(annotation, featured: true, animated: animated)
@@ -211,21 +207,15 @@ extension MapsViewController {
 
     /// The map starts to move: a pick still waiting is dropped.
     func textBubbleRegionWillChange() {
-        textBubbleSettle?.cancel()
-        textBubbleSettle = nil
+        textBubbleSettle.cancel()
     }
 
     /// The bubble's pick, `textBubbleSettleDelay` from now, once.
     private func scheduleTextBubbleUpdate() {
-        textBubbleSettle?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            textBubbleSettle = nil
-            guard !isRegionTransitioning else { return }
+        textBubbleSettle.schedule { [weak self] in
+            guard let self, !isRegionTransitioning else { return }
             updateTextBubble(animated: true)
         }
-        textBubbleSettle = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.textBubbleSettleDelay, execute: work)
     }
 
     /// Markers arrived: the featured one stands out again (a view realized
