@@ -13,8 +13,8 @@ import PostGrid
 import Transitions
 import UIKit
 
-// The map's delegate: markers, selection, regions, touch-down warm, idle
-// preroll and flights (#2388, out of the map's file).
+// The map's delegate: markers, selection, regions, touch-down warm and
+// flights (#2388, out of the map's file).
 
 // MARK: - MKMapViewDelegate
 
@@ -26,8 +26,7 @@ extension MapsViewController: MKMapViewDelegate {
     func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
         // A zoom/pan started: hold annotation mutations until it settles.
         isRegionTransitioning = true
-        idlePrerollWork?.cancel()
-        centrePicksRegionWillChange()
+        featuredRegionWillChange()
         #if DEBUG
         OfferLog.note("region will change")
         #endif
@@ -46,10 +45,7 @@ extension MapsViewController: MKMapViewDelegate {
         reconcileClustersForSettle()
         flushPendingDiffs()
         scheduleQuery()
-        idlePrerollRested = false
-        idlePrerollRetries = 0
-        scheduleIdlePreroll()
-        centrePicksRegionSettled()
+        featuredRegionSettled()
     }
 
     func mapView(_ mapView: MKMapView, didAdd views: [MKAnnotationView]) {
@@ -83,7 +79,7 @@ extension MapsViewController: MKMapViewDelegate {
         // warm the visible posts so a tap opens instantly.
         refreshVideoPlayback()
         prewarmVisiblePosts()
-        centrePicksViewsAdded(views)
+        featuredViewsAdded(views)
         #if DEBUG
         debugOpenFirstPinIfRequested(among: views)
         debugOpenFirstClusterIfRequested(among: views)
@@ -138,8 +134,6 @@ extension MapsViewController: MKMapViewDelegate {
         view?.onDressed = { [weak self, weak view] in
             guard let self, let view else { return }
             popChoreographer.release(view)
-            // Its preview sheet is on now: a candidate for the preroll (#654).
-            scheduleIdlePreroll()
         }
         view?.onReappear = { [weak self] view in self?.countryLayer.giveWay(to: view.frame) }
         return view
@@ -209,13 +203,11 @@ extension MapsViewController: MKMapViewDelegate {
         // the feed gives it (`FlightPlaybackWarm.warmableClip`).
         // No warm under an open offer: the tap will only close it (#686).
         guard offerSheet == nil, openGate.canOpen, playbackWarm?.postID != annotation.pin.postID else { return }
+        // The featured clip is this post's page player already, playing: the
+        // open takes it (#2610).
+        guard !featuredPlayback.holds(annotation.pin.postID) else { return }
         endPlaybackWarm(opened: false)
         let time = warmMediaTime(for: annotation)
-        // The marker the map prerolled: its player is already decoded and
-        // paused — it plays on from the moment the marker shows now (#654).
-        if promoteIdlePreroll(for: annotation.pin.postID, at: time) { return }
-        // ONE player: a touch elsewhere spends the preroll's.
-        endIdlePreroll()
         guard let warm = warmPlayback(annotation.pin.postID, time) else {
             #if DEBUG
             if LaunchArgument.zoomLiveLog.isPassed() {
@@ -257,120 +249,6 @@ extension MapsViewController: MKMapViewDelegate {
               let frame = mapView.wornPreviewFrame(for: annotation) else { return nil }
         return MapPinZoomSource.flightMediaTime(sheet: sheet, displayedFrame: frame,
                                                 lead: MapPinZoomSource.warmMediaLead)
-    }
-
-    // MARK: - Idle preroll (#654)
-
-    /// The map came to rest: in `idlePrerollDelay`, preroll the player of the
-    /// marker nearest the centre. A pan starting first cancels it.
-    func scheduleIdlePreroll() {
-        idlePrerollWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.updateIdlePreroll() }
-        idlePrerollWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.idlePrerollDelay, execute: work)
-    }
-
-    /// ⚠️ ONE PLAYER, AND IT IS THE PAGE'S. The owner's call (2026-10-07):
-    /// the marker nearest the centre gets its post's page player decoded to
-    /// its first frame and paused, so a tap of any length flies live video
-    /// from take-off. Nothing plays behind a marker
-    /// (`GeoDiscoveryRepository.previewVideoURL`'s rule stands), and a paused
-    /// player decodes nothing at rest.
-    private func updateIdlePreroll() {
-        guard !idlePrerollRested else { return }
-        guard view.window != nil, activeTransition == nil, playbackWarm == nil, !isRegionTransitioning,
-              offerSheet == nil,
-              UIApplication.shared.applicationState == .active else {
-            #if DEBUG
-            if LaunchArgument.zoomLiveLog.isPassed() {
-                print("[zoom-live] idle preroll: not now (window=\(view.window != nil) transition=\(activeTransition != nil) "
-                      + "warm=\(playbackWarm != nil) moving=\(isRegionTransitioning) "
-                      + "active=\(UIApplication.shared.applicationState == .active))")
-            }
-            #endif
-            return endIdlePreroll()
-        }
-        let visible = mapView.visibleMapRect
-        let candidates: [(id: PostID, point: MKMapPoint, annotation: MapAnnotation)] = mapView.annotations
-            .compactMap { $0 as? MapAnnotation }
-            .compactMap { annotation in
-                let point = MKMapPoint(annotation.coordinate)
-                guard visible.contains(point), mapView.view(for: annotation) != nil,
-                      case .sheet? = mapView.wornPreview(for: annotation)?.art,
-                      Self.markerTap(for: dress(for: annotation), countryCode: countryCode(of: annotation.pin)) == .open
-                else { return nil }
-                return (annotation.pin.postID, point, annotation)
-            }
-        let center = MKMapPoint(mapView.centerCoordinate)
-        guard let chosen = Self.prerollCandidate(center: center, pins: candidates.map { ($0.id, $0.point) }),
-              let annotation = candidates.first(where: { $0.id == chosen })?.annotation else {
-            #if DEBUG
-            if LaunchArgument.zoomLiveLog.isPassed() {
-                print("[zoom-live] idle preroll: no sheet-wearing marker in view")
-            }
-            #endif
-            return endIdlePreroll()
-        }
-        guard idlePreroll?.postID != chosen else { return }
-        endIdlePreroll()
-        guard let warm = prerollPlayback(chosen, warmMediaTime(for: annotation)) else {
-            guard idlePrerollRetries < Self.idlePrerollRetryLimit else { return }
-            idlePrerollRetries += 1
-            let retry = DispatchWorkItem { [weak self] in self?.updateIdlePreroll() }
-            idlePrerollWork = retry
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.idlePrerollRetryDelay, execute: retry)
-            return
-        }
-        idlePreroll = (chosen, warm)
-        let expiry = DispatchWorkItem { [weak self] in
-            guard let self, idlePreroll?.warm === warm else { return }
-            endIdlePreroll()
-            idlePrerollRested = true
-            #if DEBUG
-            if LaunchArgument.zoomLiveLog.isPassed() {
-                print("[zoom-live] idle preroll \(chosen.rawValue) let go: the map rested \(Int(Self.idlePrerollLifetime)) s")
-            }
-            #endif
-        }
-        idlePrerollExpiry = expiry
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.idlePrerollLifetime, execute: expiry)
-        #if DEBUG
-        if LaunchArgument.zoomLiveLog.isPassed() {
-            print("[zoom-live] idle preroll \(chosen.rawValue) of \(candidates.count) candidate(s)")
-        }
-        #endif
-    }
-
-    /// Hands the prerolled player to a touch or an open of its marker:
-    /// playing on from `time`. False when the preroll is another marker's.
-    private func promoteIdlePreroll(for postID: PostID, at time: TimeInterval?) -> Bool {
-        guard let preroll = idlePreroll, preroll.postID == postID else { return false }
-        idlePreroll = nil
-        idlePrerollExpiry?.cancel()
-        idlePrerollExpiry = nil
-        preroll.warm.resume(at: time)
-        playbackWarm = preroll
-        #if DEBUG
-        if LaunchArgument.zoomLiveLog.isPassed() {
-            print("[zoom-live] preroll promoted \(postID.rawValue) at \(time.map { String(format: "%.2fs", $0) } ?? "-")")
-        }
-        #endif
-        return true
-    }
-
-    func endIdlePreroll() {
-        idlePrerollWork?.cancel()
-        idlePrerollWork = nil
-        idlePrerollExpiry?.cancel()
-        idlePrerollExpiry = nil
-        guard let preroll = idlePreroll else { return }
-        idlePreroll = nil
-        preroll.warm.end(opened: false)
-    }
-
-    /// The marker a preroll goes to: the one nearest the centre. Pure, for tests.
-    static func prerollCandidate(center: MKMapPoint, pins: [(id: PostID, point: MKMapPoint)]) -> PostID? {
-        pins.min { center.distance(to: $0.point) < center.distance(to: $1.point) }?.id
     }
 
     func openAnnotation(_ annotation: any MKAnnotation, thumbnail: UIImage?) {
@@ -606,16 +484,18 @@ extension MapsViewController: MKMapViewDelegate {
 
     private func presentSnapFeed(postIDs: [PostID], from annotation: any MKAnnotation, thumbnail: UIImage?) {
         // The page about to open joins the player its touch-down started
-        // (#646); any other post's warm has nothing to hand over. One with a
-        // picture already FLIES: the card carries it from its first frame.
-        // An open with no touch-down (VoiceOver, a programmatic select) still
-        // takes the marker's preroll (#654); any other post's goes.
-        if playbackWarm == nil, let pin = annotation as? MapAnnotation {
-            _ = promoteIdlePreroll(for: pin.pin.postID, at: warmMediaTime(for: pin))
+        // (#646); any other post's warm has nothing to hand over. The
+        // featured preview hands over its clip, playing (#2610): the card
+        // flies it live and the page joins it. A still marker flies its still
+        // (`MapPinZoomSource.fliesWarm`): its warm starts the page sooner.
+        let preview = featuredMediaCard(for: annotation)
+        if playbackWarm == nil, preview != nil, let id = postIDs.first, let handed = featuredPlayback.handOff(id) {
+            playbackWarm = (id, handed)
         }
-        endIdlePreroll()
         let warm = playbackWarm.flatMap { postIDs.first == $0.postID ? $0.warm : nil }
-        let warmFlies = warm?.hasPicture ?? false
+        let warmFlies = MapPinZoomSource.fliesWarm(
+            fromFeaturedPreview: preview != nil, hasPicture: warm?.hasPicture ?? false
+        )
         endPlaybackWarm(opened: warm != nil)
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
@@ -652,7 +532,9 @@ extension MapsViewController: MKMapViewDelegate {
             // is the tapped marker's twin down to its furniture — neutral for
             // anything that isn't the active band's own marker.
             dress: dress(for: annotation),
-
+            // The featured preview, while it shows: the flight leaves from it
+            // and comes back to it (#2610).
+            preview: { [weak self] in self?.featuredMediaCard(for: annotation) },
             // A touch-down warm with a picture is the page's own player, live
             // (#646): the card flies it from take-off — no sheet, no fade —
             // and the page, told so, joins it rather than starting its own.
@@ -783,9 +665,9 @@ extension MapsViewController: MKMapViewDelegate {
             }
             self.tabBarController?.showTabBarNativelyNextTurn()
             self.videoCoordinator.setSurfaceVisible(true)
-            self.idlePrerollRested = false
             self.refreshVideoPlayback()
-            self.scheduleIdlePreroll()
+            // The featured clip plays again, the page's player let go.
+            self.refreshFeaturedPlayback()
             // The flight froze the bars' inset (`syncBarsPosition` stands down
             // while one is up); the screen is at rest again.
             self.syncBarsPosition()
@@ -799,6 +681,8 @@ extension MapsViewController: MKMapViewDelegate {
             didLand = true
             self?.openGate.destinationShown()
             self?.videoCoordinator.stopAll()
+            // The preview's surface leaves the page's player (#2610).
+            self?.featuredPlayback.stop()
 
             #if DEBUG
             // `[delay]`, for the reason its two siblings grew one: a run that

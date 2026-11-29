@@ -58,9 +58,16 @@ public final class FlightPlaybackWarm: FeedPlaybackWarm {
         pausesOnFirstFrame = pausedOnFirstFrame
         let pool = pool, url = url, scope = scope, surface = surface
         let peakBitRate = MediaPlaybackPolicy.peakBitRate
+        // ⚠️ AN END CAN BEAT THE START. `play` runs a turn later, and a warm
+        // ended meanwhile (the map's featured preview folding as it opened,
+        // #2610) stopped a surface that held nothing yet — the player minted
+        // after it then ran unowned, off screen, for good. A warm ended
+        // before its start plays nothing; one ended during it lets go after.
         Task { [weak self] in
+            guard let self, !self.hasEnded else { return }
             await pool.play(url, in: surface, peakBitRate: peakBitRate, scope: scope)
-            await self?.pauseOnFirstFrameIfPrerolling()
+            guard !self.hasEnded else { return self.releaseIfNotOpened() }
+            await self.pauseOnFirstFrameIfPrerolling()
         }
     }
 
@@ -95,6 +102,16 @@ public final class FlightPlaybackWarm: FeedPlaybackWarm {
         if let seconds { pool.seek(toSeconds: seconds, in: surface, toleranceSeconds: 0.05) }
     }
 
+    public func pause() {
+        pausesOnFirstFrame = false
+        pool.setPaused(true, in: surface)
+    }
+
+    public func unmirror(from surface: UIView) {
+        guard let view = surface as? VideoRenderView else { return }
+        pool.detachSurface(view, reason: "warm unmirror")
+    }
+
     /// Whether a preroll may spend a player now (#654): the viewer's
     /// preloading preference (which covers cellular) and autoplay, and the
     /// device not in Low Power nor under serious thermal pressure. Pure.
@@ -124,10 +141,20 @@ public final class FlightPlaybackWarm: FeedPlaybackWarm {
     public func end(opened: Bool) {
         guard !hasEnded else { return }
         hasEnded = true
+        endedOpened = opened
         guard opened else { return release(watched: false) }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.handOverGrace) { [self] in
             MainActor.assumeIsolated { self.releaseWhenAlone() }
         }
+    }
+
+    /// How the warm ended, for a start that finished after it.
+    private var endedOpened = false
+
+    /// A start that finished after an end that opened nothing: let go now.
+    private func releaseIfNotOpened() {
+        guard !endedOpened else { return }
+        release(watched: false)
     }
 
     /// Whether another surface is drawing this player besides this one.

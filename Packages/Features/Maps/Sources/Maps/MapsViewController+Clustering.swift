@@ -218,6 +218,7 @@ extension MapsViewController {
             pendingPopIn.remove(ObjectIdentifier(annotation as AnyObject))
         }
         popChoreographer.popOut(departing.map { (id: $0.key, annotation: $0.value) })
+        featuredDeparted(Array(departing.values))
 
         #if DEBUG
         MapChurnCounters.added += toAdd.count

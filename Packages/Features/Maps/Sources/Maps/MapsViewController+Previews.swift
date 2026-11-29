@@ -19,9 +19,6 @@ extension MapsViewController {
     /// LONE pins (a clustered post isn't its own marker), ranked by closeness
     /// to the viewport center.
     func refreshVideoPlayback() {
-        // The same moments decide the one preroll (#654): markers arrived, the
-        // map settled, came back into view.
-        scheduleIdlePreroll()
         let center = mapView.centerCoordinate
         let visibleRect = mapView.visibleMapRect
         var scored: [(distance: Double, candidate: MapVideoPlaybackCoordinator.Candidate)] = []
