@@ -429,15 +429,23 @@ struct LiveLookTests {
     }
 
     /// ⚠️ **A PLAYING CANVAS WEARS THE LOOK FROM ITS NEXT FRAMES ON.** Once the
-    /// few frames read before the change have gone by, every frame shown is
+    /// few frames composed before the change have gone by, every frame shown is
     /// grey — and they are frames of different moments, so the clip is playing
     /// and the look is not one moment drawn again.
+    ///
+    /// ⚠️ **"BEFORE THE CHANGE" IS ASKED OF EACH FRAME, NOT OF THE CLOCK.** The
+    /// compositor stamps every frame with the board version it was drawn with.
+    /// On a starved machine the reader lags the clock, and a frame read ahead
+    /// before the change is still handed out after the clock has run half a
+    /// second and more past it (measured under load: the red frame at 0.033 s,
+    /// shown 0.56 s of film after the change), so a gate on the film played
+    /// counted it. The frames composed after the change, and only those, must
+    /// be grey.
     ///
     /// ⚠️ **PACED ON THE FRAMES THAT ARRIVE, NOT THE WALL CLOCK.** On a loaded
     /// machine the composed reader has fallen behind and restarted, and the
     /// canvas drew nothing for seconds of film at a time; what is asserted is
-    /// every frame shown once the film has moved half a second past the
-    /// change, however long those take to come.
+    /// every frame composed after the change, however long those take to come.
     @Test func aLiveLookReachesThePlayingFrames() async throws {
         let controller = VideoPlaybackController(source: Passthrough(), poolSize: 1, capacity: 1)
         let view = surface()
@@ -447,13 +455,17 @@ struct LiveLookTests {
         try #require(red != nil, "guard: the playing red frame never showed: \(diagnosis(controller, view))")
         let item = try #require(controller.debugItem(in: view))
         let renderer = try #require(controller.debugRenderer(in: view))
+        let board = try #require(renderer.composedVideo?.live, "guard: the canvas composes through no board")
 
         #expect(controller.setLiveLook(FrameLook(preset: .mono), in: view))
+        let changed = board.debugVersion
 
         var last = try #require(controller.playheadSeconds(in: view))
         var played = 0.0
         var shownAt = renderer.currentFrameTime
         var seen: [(time: Double, colour: RGB)] = []
+        var composedBefore = 0
+        var unstamped = 0
         // Counted in LOOKS, not wall clock (#599): a descheduled runner spends none.
         // And none while a restarted reader decodes toward its first frame
         // (#1021), up to the ceiling.
@@ -464,24 +476,33 @@ struct LiveLookTests {
             if !TimingTolerance.decoding(renderer.debugComposedState) { looks += 1 }
             try await Task.sleep(for: .milliseconds(10))
             if let head = controller.playheadSeconds(in: view) {
-                // The whole four-second item loops: a step back past half of
-                // it is a wrap; a restart's few hundredths are not (#599).
+                // For the failure message only: how much film went by.
                 played += TimingTolerance.filmAdvanced(from: last, to: head, period: 4)
                 last = head
             }
             let now = renderer.currentFrameTime
             guard now != shownAt else { continue }
             shownAt = now
-            // The frames read ahead before the change are a fraction of this.
-            if played > 0.5, let now, let colour = shown(controller, view) {
+            guard let now, let buffer = renderer.currentFrameBuffer, let colour = shown(controller, view) else {
+                continue
+            }
+            guard let version = VideoLiveLook.debugVersion(of: buffer) else {
+                unstamped += 1
+                continue
+            }
+            if version < changed {
+                composedBefore += 1
+            } else {
                 seen.append((now.seconds, colour))
             }
         }
+        #expect(unstamped == 0, "guard: \(unstamped) frames shown carried no board version")
+        let shownAfter = "\(seen.count) frames composed after the change, \(composedBefore) before it"
         #expect(Set(seen.map(\.time)).count >= 2,
-                "guard: \(seen.count) frames were shown in \(played)s of film: \(seen.map(\.time))")
+                "guard: \(shownAfter), were shown in \(played)s of film: \(seen.map(\.time))")
         let coloured = seen.filter { tint($0.colour) > 16 }
         #expect(coloured.isEmpty,
-                "\(coloured.count) of \(seen.count) playing frames kept their colour: \(coloured.prefix(3))")
+                "\(coloured.count) of the \(shownAfter) kept their colour: \(coloured.prefix(3))")
         #expect(controller.debugItem(in: view) === item, "the look brought a new item")
         #expect(controller.isPaused(in: view) == false, "guard: the clip stopped")
     }

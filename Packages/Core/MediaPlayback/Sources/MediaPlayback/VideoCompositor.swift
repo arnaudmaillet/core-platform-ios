@@ -201,10 +201,14 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         // ⚠️ THE BOARD IS READ HERE, ONCE PER FRAME, so a look the author
         // changes reaches the next frame composed — with no new item and no new
         // reader.
+        let live = instruction.live?.reading
         let picture = Self.draw(
             instruction.scene, laneA: a, laneB: b, at: request.compositionTime.seconds,
-            look: instruction.live?.look, artwork: instruction.artwork
+            look: live?.look, artwork: instruction.artwork
         )
+        #if DEBUG
+        if let live { VideoLiveLook.stamp(output, version: live.version) }
+        #endif
         CVBufferSetAttachment(output, kCVImageBufferColorPrimariesKey,
                               kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
         CVBufferSetAttachment(output, kCVImageBufferTransferFunctionKey,
