@@ -139,32 +139,10 @@ final class MapsViewController: UIViewController {
     /// How long a touch that ended without opening keeps its warm player: the
     /// tap is recognised on touch-up, in the same turn or the next.
     static let warmOpenWindow: TimeInterval = 0.6
-    /// Prerolls ONE post page player, paused on its first frame (#654).
-    let prerollPlayback: (PostID, TimeInterval?) -> (any FeedPlaybackWarm)?
-    /// The one prerolled player: the marker nearest the centre at the last
-    /// idle settle. Promoted to `playbackWarm` when that marker is touched.
-    var idlePreroll: (postID: PostID, warm: any FeedPlaybackWarm)?
-    var idlePrerollWork: DispatchWorkItem?
-    /// How long the map has to rest before a player is spent on it.
-    static let idlePrerollDelay: TimeInterval = 0.6
-    /// How long a preroll waits for its tap before it is let go (#654).
-    ///
-    /// ⚠️ PAUSED IS NOT FREE. Nothing decodes, but its renderer stays on the
-    /// shared video clock (`VideoFrameClock`), which ticks at the screen's
-    /// rate while any renderer is registered — a cheap "new frame?" check,
-    /// still a wake per refresh. A map left alone gets 20 s of it, then
-    /// nothing until the viewer moves it or comes back to it.
-    static let idlePrerollLifetime: TimeInterval = 20
-    var idlePrerollExpiry: DispatchWorkItem?
-    /// Set when a preroll timed out; cleared by the next settle or return, so
-    /// a map left alone is not re-prerolled every 20 s by stray refreshes.
-    var idlePrerollRested = false
-    /// Tries left this rest when the feed had nothing to preroll yet — the
-    /// map warms its visible posts' data on the same settle, so the first ask
-    /// can beat it (measured: `hydrated=false`, then nothing for 25 s).
-    var idlePrerollRetries = 0
-    static let idlePrerollRetryLimit = 3
-    static let idlePrerollRetryDelay: TimeInterval = 1.5
+    /// The featured video's clip, live in its preview: the post page's
+    /// player, the map's only one (#2610). It took the place of the idle
+    /// preroll (#654), whose player is now the one that plays.
+    let featuredPlayback: MapFeaturedPlayback
     /// Runaway guard: clustering already bounds the visible set to a handful, but
     /// cap the sweep in case it runs during a pre-cluster frame.
     static let prewarmCap = 16
@@ -301,17 +279,15 @@ final class MapsViewController: UIViewController {
     /// around you" card while nothing is open (guest mode §3.1).
     let locationControls = MapLocationControlsView()
 
-    // MARK: The text bubble (#2203; every build since #2299)
+    // MARK: The featured post (#2203; any post since #2610)
 
-    /// The marker the bubble speaks for: the text marker nearest the map's
-    /// centre opens a bubble round it with its author and words (`MapTextBubbleView`).
-    var textBubbleFeatured: (any MKAnnotation)?
-    /// The text posts' words, as they arrive.
-    var textBubblePosts: [PostID: GalleryPost] = [:]
-    /// The bubble's next pick, waiting for the map to rest a moment.
-    let textBubbleSettle = MapRestPick()
-    /// The calm map (#2599): which markers may move.
-    let calmMotion = MapCalmMotion()
+    /// The marker the bubble speaks for: the one nearest the map's centre
+    /// opens a bubble round it (`MapsViewController+Featured`).
+    var featured: (any MKAnnotation)?
+    /// The posts' words, as they arrive.
+    var featuredPosts: [PostID: GalleryPost] = [:]
+    /// The next pick, waiting for the map to rest a moment.
+    let featuredSettle = MapRestPick()
     /// The posts' words, asked for together; and one already in hand.
     let loadTextPosts: ([PostID]) async -> [PostID: GalleryPost]
     let heldTextPost: (PostID) -> GalleryPost?
@@ -479,7 +455,7 @@ final class MapsViewController: UIViewController {
         self.makeClusterGallery = makeClusterGallery
         self.prewarm = prewarm
         self.warmPlayback = warmPlayback
-        self.prerollPlayback = prerollPlayback
+        self.featuredPlayback = MapFeaturedPlayback(start: { id in prerollPlayback(id, nil) })
         self.openProfile = openProfile
         self.openConversation = openConversation
         super.init(nibName: nil, bundle: nil)
@@ -491,6 +467,7 @@ final class MapsViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         installIconPolicyObserver()
+        wireFeaturedPlayback()
         #if DEBUG
         installIconDebugHUD()
         installNavigationSweep()
@@ -630,6 +607,10 @@ final class MapsViewController: UIViewController {
         for annotation in mapView.annotations {
             mapView.view(for: annotation)?.isHidden = false
         }
+        // The featured preview too, which a flight from it hides; and its
+        // clip plays on — `viewWillAppear` ran before the map was in a window.
+        featured.flatMap { (mapView.view(for: $0) as? any MapFeaturingMarker)?.featuredMediaCard }?.isHidden = false
+        refreshFeaturedPlayback()
         Self.releaseFrozenAnimations(in: mapView)
         // ⚠️ AND THE GATE, for the same reason and in the same place: every
         // transition is over by here. It is the backstop for endings nobody
@@ -726,12 +707,11 @@ final class MapsViewController: UIViewController {
     }
 
     /// The map's previews back on: the surface shown, playback refreshed, the
-    /// idle preroll armed.
+    /// featured clip playing on.
     private func resumePreviews() {
         videoCoordinator.setSurfaceVisible(true)
-        idlePrerollRested = false
         refreshVideoPlayback()
-        scheduleIdlePreroll()
+        refreshFeaturedPlayback()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -740,7 +720,7 @@ final class MapsViewController: UIViewController {
         // presentSnapFeed already covered the surface (keeping the donor).
         guard activeTransition == nil else { return }
         videoCoordinator.setSurfaceVisible(false)
-        endIdlePreroll()
+        featuredPlayback.stop()
     }
 
     /// Re-reads the people rail whenever the pinned set changes — including
@@ -834,7 +814,7 @@ final class MapsViewController: UIViewController {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.videoCoordinator.setSurfaceVisible(false)
-                self?.endIdlePreroll()
+                self?.featuredPlayback.stop()
             }
         })
         appObservers.add(center.addObserver(
@@ -846,6 +826,7 @@ final class MapsViewController: UIViewController {
                 guard let self, self.viewIfLoaded?.window != nil else { return }
                 self.videoCoordinator.setSurfaceVisible(true)
                 self.refreshVideoPlayback()
+                self.refreshFeaturedPlayback()
             }
         })
     }
@@ -988,7 +969,7 @@ final class MapsViewController: UIViewController {
                     iconCatalog: iconCatalog, previewCatalog: previewCatalog
                 )
         }
-        textBubbleMarkerChanged(annotation)
+        featuredMarkerChanged(annotation)
     }
 
     /// Screen points per map point at the current region — the projection the

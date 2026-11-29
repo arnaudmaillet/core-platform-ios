@@ -146,6 +146,8 @@ final class MapAnnotationView: MKAnnotationView, MapVideoHost, MapMarkerDressing
         centerOffset = .zero
         backgroundColor = .clear
         buildLayout()
+        // No marker moves on the calm map (#2599, #2610).
+        MapCalmMotion.still(card)
         installInstantTap(target: self, action: #selector(handleTap))
         card.coverSlot.onChange = { [weak self] image in self?.coverChanged(image) }
     }
@@ -404,21 +406,18 @@ final class MapAnnotationView: MKAnnotationView, MapVideoHost, MapMarkerDressing
         card.reinstallPreviewPlayback()
     }
 
-    // MARK: - Featured by the text bubble (#2203)
+    // MARK: - Featured (#2203, any post since #2610)
 
-    /// The marker the map's text bubble speaks for (`MapFeaturedHalo`).
+    /// The marker the map's featured post speaks for (`MapFeaturedHalo`).
     let featuredHalo = MapFeaturedHalo()
     var isFeatured: Bool { featuredHalo.isFeatured }
 
     func setFeatured(_ featured: Bool, animated: Bool) {
         guard featured != isFeatured else { return }
         zPriority = featured ? .max : .defaultUnselected
-        featuredHalo.set(featured, card: card, in: self, animated: animated)
+        // A media marker grows instead of opening a bubble (#2610).
+        featuredHalo.set(featured, card: card, in: self, animated: animated, grows: card.face == .media)
     }
-
-    /// The text bubble (#2203): the bubble round the featured marker, or none.
-    /// The post the bubble speaks for, while one shows.
-    var bubblePostID: PostID? { featuredHalo.bubblePostID }
 
     func setBubble(_ content: MapTextBubbleView.Content?, animated: Bool) {
         featuredHalo.setBubble(content, card: card, in: self, animated: animated, imagePipeline: imagePipeline)

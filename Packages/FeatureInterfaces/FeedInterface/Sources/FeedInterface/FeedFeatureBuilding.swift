@@ -274,6 +274,14 @@ public protocol FeedPlaybackWarm: AnyObject {
     /// given — the moment the marker shows now (#654). On a playing one it only
     /// moves the playhead.
     func resume(at seconds: TimeInterval?)
+    /// Holds the player on the frame it shows — every surface it is mirrored
+    /// onto with it, one clock (the map's featured preview while the map
+    /// moves, #2610). `resume(at: nil)` plays it on from there.
+    func pause()
+    /// Takes a surface `mirror(onto:)` joined off the player, leaving the
+    /// player be — so a warm whose post opened sees itself alone once the
+    /// page has let go.
+    func unmirror(from surface: UIView)
 }
 
 extension FeedFeatureBuilding {

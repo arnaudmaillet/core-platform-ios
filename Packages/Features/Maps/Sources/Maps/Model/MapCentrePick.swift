@@ -1,12 +1,11 @@
 import CoreGraphics
 import Foundation
 
-/// The map's centre pick: which marker of a kind the map singles out once it
-/// rests — the one nearest the open part's centre, a moment after the rest.
+/// The map's centre pick: which marker the map singles out once it rests —
+/// the one nearest the open part's centre, a moment after the rest.
 ///
-/// One rule for every pick, so they agree: the text bubble's marker (#2203)
-/// and, on the calm map, the one media marker that plays (#2599). Each pick
-/// keeps its own marker: one text marker, one media marker.
+/// The featured post's (#2203, any post since #2610): text and media
+/// compete for one slot, so one post at a time is featured.
 enum MapCentrePick {
     /// How much nearer another marker must be to take the pick from the one
     /// that has it, so two markers at almost the same distance do not take

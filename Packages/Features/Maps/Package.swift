@@ -80,6 +80,10 @@ let package = Package(
                 "LaunchArguments",
                 "Maps",
                 "MapsInterface",
+                // The featured clip's player (#2610): the feed's warm and the
+                // pool's surface.
+                "FeedInterface",
+                "MediaPlayback",
                 "PlaceInterface",
                 // `AppRoute` / `PlaceLink`: a place's share link opens it (#985).
                 "CoreNavigation", "WalletInterface",

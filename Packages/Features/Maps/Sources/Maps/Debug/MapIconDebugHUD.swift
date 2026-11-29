@@ -291,10 +291,14 @@ final class MapIconDebugHUD: UIView {
             // was actually being asked.
             "sheets_bound=\(sheetsBound)",
             "sheets=\(playingSheets)",
-            // What ADVANCES, measured (#2599): the calm map plays one preview
-            // at rest and none while the map moves; icons, the featured one.
+            // What ADVANCES, measured (#2599): no marker's sheet nor icon on
+            // the calm map, at rest or moving (#2610) — both read 0.
             "playing=\(playing)",
             "icons_playing=\(iconsPlaying)",
+            // The featured post (#2610): a text bubble or a grown media
+            // marker, and whether its clip advances — the map's one player.
+            "featured=\(featuredKind)",
+            "featured_live=\(featuredLive)",
             "sheets_advancing=\(playing)",
             churnLine(),
             "sheets_resident=\(previews?.residentCount ?? 0)",
@@ -323,6 +327,27 @@ final class MapIconDebugHUD: UIView {
             return (view as? MapAnnotationView)?.videoRenderView
                 ?? (view as? MapClusterAnnotationView)?.videoRenderView
         }.count { pool.isAdvancing(in: $0) }
+    }
+
+    /// The featured marker (#2610): one with a bubble or a grown one.
+    private var featuredMarker: (any MapFeaturingMarker)? {
+        guard let mapView else { return nil }
+        return mapView.annotations.lazy.compactMap { annotation in
+            mapView.view(for: annotation) as? any MapFeaturingMarker
+        }.first { $0.featuredHalo.bubbleView != nil || $0.featuredHalo.isGrown }
+    }
+
+    /// `text` (a bubble), `media` (a grown marker), or `none`.
+    private var featuredKind: String {
+        guard let marker = featuredMarker else { return "none" }
+        return marker.featuredHalo.isGrown ? "media" : "text"
+    }
+
+    /// 1 while the grown marker's clip advances, else 0. The clip lives in
+    /// the feed's pool; `isAdvancing` reads the player the surface draws.
+    private var featuredLive: Int {
+        guard let pool, let surface = featuredMarker?.featuredMediaCard?.videoRenderView else { return 0 }
+        return pool.isAdvancing(in: surface) ? 1 : 0
     }
 
     /// What the region changes actually did to the annotation set since the
@@ -429,7 +454,7 @@ final class MapIconDebugHUD: UIView {
         presented \(String(format: "%.1f", presentedFPS))fps
         main-thread frame  mean \(String(format: "%.2f", meanFrame))ms  \
         p95 \(String(format: "%.2f", p95Frame))ms   hitches \(hitchCount)
-        video \(pool?.activePlayerCount ?? 0) players / \(advancingSurfaces) advancing   \
+        video \(pool?.activePlayerCount ?? 0) players / \(advancingSurfaces) advancing / featured \(featuredKind)   \
         sheets \(playingSheets) bound / \(playing) playing / \(previews?.residentCount ?? 0) resident \
         \(String(format: "%.1f", Double(previews?.residentBytes ?? 0) / 1024 / 1024)) MB
         app CPU \(String(format: "%.0f", meanCPU))%   \

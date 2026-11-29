@@ -31,10 +31,10 @@ public final class VideoRenderView: UIView {
         VideoRenderFlags.usesSampleBufferLayer ? AVSampleBufferDisplayLayer.self : AVPlayerLayer.self
     }
 
-    private var playerLayer: AVPlayerLayer? { layer as? AVPlayerLayer }
-    private var sampleBufferLayer: AVSampleBufferDisplayLayer? { layer as? AVSampleBufferDisplayLayer }
+    var playerLayer: AVPlayerLayer? { layer as? AVPlayerLayer }
+    var sampleBufferLayer: AVSampleBufferDisplayLayer? { layer as? AVSampleBufferDisplayLayer }
 
-    private let posterView = UIImageView()
+    let posterView = UIImageView()
     /// This surface's floating-window controller, made the first time it is
     /// readied and kept for the surface's life (#483).
     ///
@@ -146,10 +146,7 @@ public final class VideoRenderView: UIView {
                         // KVO is the only "first frame" signal this backing
                         // has, so it must drive the reveal exactly as
                         // `enqueue` does on the other one.
-                        if ready, self.isAwaitingFirstFrameToReveal {
-                            self.isAwaitingFirstFrameToReveal = false
-                            self.reveal(crossFading: true)
-                        }
+                        if ready { self.revealWhenDrawn() }
                     }
                 }
             }
@@ -698,7 +695,7 @@ public final class VideoRenderView: UIView {
 
     /// Set while the surface is waiting for its first frame before becoming
     /// visible. See `revealOnFirstFrame`.
-    private var isAwaitingFirstFrameToReveal = false
+    var isAwaitingFirstFrameToReveal = false
 
     /// Bumped on every reveal/hide entry, so a terminal completion from a
     /// SUPERSEDED transition can never apply. The direct-set reveal path does
@@ -709,133 +706,16 @@ public final class VideoRenderView: UIView {
     /// `isHidden = true` on a surface whose model state says it is showing —
     /// an invisible surface that then fails `isRenderingVisibly` and holds a
     /// landing card up to its ceiling before popping the cover.
-    private var visibilityGeneration = 0
+    var visibilityGeneration = 0
     /// How long the PENDING first-frame reveal should take, when a caller asked
     /// for something other than the two-frame default. Consumed by `reveal`.
-    private var pendingRevealDuration: TimeInterval?
-
-    /// Reveals this surface now if it already has a frame, otherwise keeps it
-    /// hidden and reveals it the instant one arrives.
-    ///
-    /// **The cold-flight fix.** A surface joining a running playback is primed
-    /// with the most recent frame — but only if one exists. On the first flight
-    /// of a tile whose playback has just started, the renderer has not
-    /// dispatched anything yet, so the new surface is empty. Unhiding it there
-    /// replaces whatever the host was showing (a cover image) with an empty
-    /// surface for one decode interval: the snap on the first iteration, gone
-    /// by the second because by then a frame exists to prime with.
-    ///
-    /// Hosts call this instead of `isHidden = false` so the rule is one line
-    /// and cannot be got wrong per site: **never show a surface that has
-    /// nothing to show.** Whatever is behind it — the tile's cover, the flight
-    /// card's cover — stays visible for those few milliseconds instead, which
-    /// is the same image the viewer was already looking at.
-    public func revealOnFirstFrame() {
-        // `isReadyForDisplay`, NOT `enqueuedFrameCount`. The counter only ever
-        // increments in sample-buffer mode, so gating on it left every surface
-        // on the `AVPlayerLayer` path hidden forever: no tile showed video at
-        // all, only its cover, and every transition was covers moving around.
-        // That is the default path — the one that ships — and it is why fading
-        // the poster changed nothing: the surface was never revealed to fade
-        // against.
-        guard !isReadyForDisplay else {
-            isAwaitingFirstFrameToReveal = false
-            reveal(crossFading: false)
-            return
-        }
-        // A POSTERED surface is not empty, and must not be hidden. The rule
-        // this method enforces is "never show a surface with nothing to
-        // show" — but the poster is something: it sits above the layer and
-        // `updatePosterVisibility` retires it the moment the first frame
-        // lands. Hiding the VIEW buries the poster with it, and for hosts
-        // that keep their cover INSIDE the surface (the feed page — the
-        // render view IS the cover there) that left the cell's black floor
-        // as the media area for the whole decode start-up. Traced on device
-        // and in `-media-log` as the cold-open black screen: poster=SHOWN at
-        // configure, entombed by this hide at warm-attach, black until the
-        // first decoded frame seconds later.
-        if posterView.image != nil, !posterView.isHidden {
-            isAwaitingFirstFrameToReveal = false
-            reveal(crossFading: false)
-            return
-        }
-        visibilityGeneration += 1
-        isAwaitingFirstFrameToReveal = true
-        isHidden = true
-        alpha = 0
-    }
-
-    /// Fades this surface up over `duration` when its first frame lands, while
-    /// keeping it VISIBLE — and therefore addressable — in the meantime.
-    ///
-    /// ⚠️ THE DIFFERENCE FROM `revealOnFirstFrame` IS `isHidden`, and it is not
-    /// cosmetic. That method hides the view until a frame exists, which is the
-    /// right rule for a host that owns its surface outright. It is the wrong
-    /// one for a hero card: the flight reads `isHidden` as "there is no live
-    /// media here", so a hidden surface stops being posed each frame and the
-    /// retry that just adopted it goes on asking for one. Transparent says the
-    /// same thing to the viewer — whatever is behind it is what shows — without
-    /// lying to the machinery.
-    ///
-    /// The long fade is the point rather than a side effect: this is the
-    /// arriving page's picture coming up over the departing marker's across a
-    /// transition, not a two-frame swap covering a decode gap.
-    ///
-    /// The caller is expected to have cleared any poster first. A poster here
-    /// is a COPY of what is behind the surface, so fading one over the other
-    /// changes nothing on screen and the arrival never reads as an arrival.
-    public func fadeInOnFirstFrame(over duration: TimeInterval) {
-        pendingRevealDuration = duration
-        visibilityGeneration += 1
-        isHidden = false
-        alpha = 0
-        guard !isReadyForDisplay else {
-            isAwaitingFirstFrameToReveal = false
-            reveal(crossFading: true)
-            return
-        }
-        isAwaitingFirstFrameToReveal = true
-    }
-
-    /// How long the surface takes to replace whatever is behind it. Two frames
-    /// at 60Hz — long enough that the swap is a blend rather than a cut, short
-    /// enough that it reads as instant.
-    private static let revealDuration: TimeInterval = 1.0 / 30
-
-    /// Brings the surface up over whatever is behind it — the host's cover
-    /// image, in every case that matters.
-    ///
-    /// **This is the thumbnail pop.** A cover sits permanently beneath the
-    /// video surface (the grid cell's `imageView`, the flight card's), so the
-    /// surface's visibility IS the cover's visibility, inverted. Toggling
-    /// `isHidden` therefore cuts between two different images in a single
-    /// frame, and on a real device that reads as the thumbnail flicking in —
-    /// on BOTH legs, because both legs hold a surface back until it has a
-    /// frame.
-    ///
-    /// Cross-fading makes the same swap continuous: for two frames the cover
-    /// and the video are blended, and there is no frame where the cover is the
-    /// only thing on screen after the video was.
-    private func reveal(crossFading: Bool) {
-        visibilityGeneration += 1
-        let wasHidden = isHidden || alpha < 1
-        let duration = pendingRevealDuration ?? Self.revealDuration
-        pendingRevealDuration = nil
-        isHidden = false
-        guard crossFading, wasHidden else {
-            // "opacity" is the key a UIView alpha animation actually lands
-            // under — a direct set replaces the model value but leaves an
-            // in-flight fade running, so it has to be removed by its real
-            // name. (This line once said "reveal", which matched nothing.)
-            layer.removeAnimation(forKey: "opacity")
-            alpha = 1
-            return
-        }
-        UIView.animate(withDuration: duration, delay: 0,
-                       options: [.allowUserInteraction, .beginFromCurrentState]) {
-            self.alpha = 1
-        }
-    }
+    var pendingRevealDuration: TimeInterval?
+    /// Set while a fade-in waits for the LAYER to draw, not merely to be
+    /// handed a frame (`fadeInOnFirstFrame`, `VideoRenderView+Reveal`).
+    var revealAwaitsDrawnFrame = false
+    /// Tests stand in for the layer's own readiness (`hasDrawnFirstFrame`).
+    var drawnFirstFrameOverride: Bool?
+    var drawnFrameObserver: NSObjectProtocol?
 
     /// The media's NATIVE pixel dimensions, or nil before the item resolves
     /// them.
@@ -956,10 +836,9 @@ public final class VideoRenderView: UIView {
         let wasFirst = enqueuedFrameCount == 0
         enqueuedFrameCount += 1
         lastFrameHostTime = CACurrentMediaTime()
-        if wasFirst, isAwaitingFirstFrameToReveal {
-            isAwaitingFirstFrameToReveal = false
-            reveal(crossFading: true)
-        }
+        // Every frame, not only the first: a fade-in waits for the layer to
+        // DRAW (`revealWhenDrawn`), which comes a few frames after the first.
+        if isAwaitingFirstFrameToReveal { revealWhenDrawn() }
         if wasFirst {
             // The poster's whole job is covering the gap before the first
             // frame, and now we know precisely when that ends — no KVO, no

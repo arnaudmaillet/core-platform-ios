@@ -93,6 +93,8 @@ final class MapClusterAnnotationView: MKAnnotationView, MapVideoHost, MapMarkerD
         backgroundColor = .clear
 
         addSubview(card)
+        // No marker moves on the calm map (#2599, #2610).
+        MapCalmMotion.still(card)
         // The card clips, so the shadow lives on this outer layer — same as
         // the single pin.
         PinCardView.applyPinShadow(to: layer)
@@ -333,20 +335,18 @@ final class MapClusterAnnotationView: MKAnnotationView, MapVideoHost, MapMarkerD
     /// bound player to the pool before it is reused for another group.
     var onReuse: (() -> Void)?
 
-    // MARK: - Featured by the text bubble (#2203)
+    // MARK: - Featured (#2203, any post since #2610)
 
-    /// A group whose face is a text post, featured as a single marker is.
+    /// A group featured as a single marker is, by the post it shows.
     let featuredHalo = MapFeaturedHalo()
     var isFeatured: Bool { featuredHalo.isFeatured }
 
     func setFeatured(_ featured: Bool, animated: Bool) {
         guard featured != isFeatured else { return }
         zPriority = featured ? .max : .defaultUnselected
-        featuredHalo.set(featured, card: card, in: self, animated: animated)
+        // A media marker grows instead of opening a bubble (#2610).
+        featuredHalo.set(featured, card: card, in: self, animated: animated, grows: card.face == .media)
     }
-
-    /// The post the bubble speaks for, while one shows.
-    var bubblePostID: PostID? { featuredHalo.bubblePostID }
 
     /// The text bubble (#2203): the bubble round the featured marker, or none.
     /// The pipeline the last configure handed over, for the bubble's

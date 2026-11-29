@@ -32,13 +32,13 @@ struct MapTextBubbleTests {
         let centre = CGPoint(x: 200, y: 300)
         let a = (id: PostID("a"), point: CGPoint(x: 200, y: 340))   // 40 away
         let b = (id: PostID("b"), point: CGPoint(x: 230, y: 300))   // 30 away
-        typealias Map = MapsViewController
-        #expect(Map.textBubblePick(candidates: [a, b], centre: centre, current: nil) == PostID("b"))
-        #expect(Map.textBubblePick(candidates: [a, b], centre: centre, current: PostID("a")) == PostID("a"),
+        typealias Pick = MapCentrePick
+        #expect(Pick.pick(candidates: [a, b], centre: centre, current: nil) == PostID("b"))
+        #expect(Pick.pick(candidates: [a, b], centre: centre, current: PostID("a")) == PostID("a"),
                 "10 pt nearer is within the give")
         let c = (id: PostID("c"), point: CGPoint(x: 205, y: 300))   // 5 away
-        #expect(Map.textBubblePick(candidates: [a, c], centre: centre, current: PostID("a")) == PostID("c"))
-        #expect(Map.textBubblePick(candidates: [], centre: centre, current: PostID("a")) == nil)
+        #expect(Pick.pick(candidates: [a, c], centre: centre, current: PostID("a")) == PostID("c"))
+        #expect(Pick.pick(candidates: [], centre: centre, current: PostID("a")) == nil)
     }
 
     // MARK: - What it says
@@ -59,18 +59,15 @@ struct MapTextBubbleTests {
         #expect(bubble.label.numberOfLines == 2)
     }
 
-    /// A city's or a country's marker takes the bubble when its face is a
-    /// text post, with that post's bubble; never when its face is a picture
-    /// (the owner, 2026-11-09).
-    @Test func aPlacesMarkerSpeaksForItsTextFace() {
+    /// A marker speaks for the post its face shows, of any type (#2610): a
+    /// picture takes the bubble as words do.
+    @Test func aMarkerSpeaksForItsFaceOfAnyType() {
         func pin(_ id: String, kind: MapPin.Kind) -> MapPin {
             MapPin(postID: PostID(id), latitude: 48.85, longitude: 2.35, thumbnailURL: nil, kind: kind)
         }
         typealias Map = MapsViewController
-        let text = MapAnnotation(pin: pin("t", kind: .text))
-        let photo = MapAnnotation(pin: pin("p", kind: .photo))
-        #expect(Map.textBubblePin(of: text)?.postID == PostID("t"))
-        #expect(Map.textBubblePin(of: photo) == nil, "a picture took the bubble")
+        #expect(Map.featuredPin(of: MapAnnotation(pin: pin("t", kind: .text)))?.postID == PostID("t"))
+        #expect(Map.featuredPin(of: MapAnnotation(pin: pin("p", kind: .photo)))?.postID == PostID("p"))
     }
 
     // MARK: - Round the marker
@@ -96,7 +93,7 @@ struct MapTextBubbleTests {
         halo.set(true, card: card, in: host, animated: false)
         halo.setBubble(Self.content(caption: "Golden hour at the pier, the light hit the water"), card: card, in: host,
                        animated: false)
-        let bubble = halo.debugBubble
+        let bubble = halo.bubbleView
         #expect(bubble != nil)
         if let bubble {
             #expect(host.subviews.firstIndex(of: bubble)! < host.subviews.firstIndex(of: card)!, "the bubble covers the marker")
@@ -120,12 +117,12 @@ struct MapTextBubbleTests {
         let edge = MapFeaturedHalo()
         edge.set(true, card: edgeCard, in: edgeHost, animated: false)
         edge.setBubble(Self.content(caption: "Golden hour at the pier"), card: edgeCard, in: edgeHost, animated: false)
-        if let bubble = edge.debugBubble {
+        if let bubble = edge.bubbleView {
             #expect(abs(bubble.center.x - edgeCard.center.x) < 0.5, "near the edge, the bubble was nudged off its marker")
         }
 
         halo.set(false, card: card, in: host, animated: false)
-        #expect(halo.debugBubble == nil)
+        #expect(halo.bubbleView == nil)
         #expect(halo.bubbleHitFrame == nil)
         #expect(card.transform == .identity, "the marker did not come home")
     }

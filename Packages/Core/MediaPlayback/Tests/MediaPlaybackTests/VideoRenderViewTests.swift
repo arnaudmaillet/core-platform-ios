@@ -17,6 +17,22 @@ struct VideoRenderViewTests {
         view.setPoster(nil)
         #expect(view.isPosterVisible == false)
     }
+
+    /// A fade-in waits for the LAYER to draw, not for a frame to be handed to
+    /// it (#2610): until then the surface stays transparent over whatever is
+    /// behind it — a flight card's cover — and it fades in once the layer
+    /// reports ready. The layer's readiness is injected: no player here.
+    @Test func aFadeInWaitsForTheLayerToDraw() {
+        let view = VideoRenderView()
+        view.drawnFirstFrameOverride = false
+        view.fadeInOnFirstFrame(over: 0.2)
+        #expect(!view.isHidden && view.alpha == 0, "the surface is not held back")
+        view.revealWhenDrawn()
+        #expect(view.alpha == 0, "the surface came up before its layer drew")
+        view.drawnFirstFrameOverride = true
+        view.revealWhenDrawn()
+        #expect(view.alpha == 1, "the surface stayed down once its layer drew")
+    }
 }
 
 /// What a surface answers when asked for a PICTURE of itself.

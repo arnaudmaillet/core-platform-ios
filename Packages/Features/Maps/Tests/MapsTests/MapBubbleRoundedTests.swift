@@ -73,7 +73,7 @@ struct MapBubbleRoundedTests {
         let halo = MapFeaturedHalo()
         halo.set(true, card: card, in: host, animated: false)
         halo.setBubble(content(kind), card: card, in: host, animated: false)
-        guard let bubble = halo.debugBubble else { return nil }
+        guard let bubble = halo.bubbleView else { return nil }
         return (bubble, card)
     }
 

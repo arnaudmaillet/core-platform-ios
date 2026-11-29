@@ -2,8 +2,8 @@ import MapKit
 import MediaCore
 import UIKit
 
-/// A marker the calm map holds or lets move: a lone pin or a group, by the
-/// face it shows — both wear a `PinCardView`.
+/// A marker on the calm map: a lone pin or a group, by the face it shows —
+/// both wear a `PinCardView`.
 @MainActor
 protocol MapMotionMarker: MKAnnotationView {
     var card: PinCardView { get }
@@ -13,93 +13,25 @@ extension MapAnnotationView: MapMotionMarker {}
 extension MapClusterAnnotationView: MapMotionMarker {}
 
 /// The calm map: the map's motion (#2599, the owner, 2026-11-28: the map
-/// made them seasick; made the map's behaviour on 2026-11-29, after their
-/// device check). The map keeps a point of rest.
+/// made them seasick; #2610, 2026-11-29: one featured post of any type).
 ///
-/// - **One media marker plays**: the one nearest the open part's centre,
-///   picked by the map's centre pick (`MapCentrePick`: the text bubble's
-///   rule, its give and its moment after the rest). A group counts as one
-///   marker, by the face it shows. Every other preview stands on the frame
-///   it shows (`PinCardView.holdsPreview`): no jump to the first.
-/// - **One icon moves**: the featured text marker's, the one with the
-///   bubble. Every other icon stands in its resting pose.
-/// - **Nothing moves while the map does**: from the first frame of a pan, a
-///   pinch or an animated region change (a zoom flight's included), through
-///   the deceleration, to the pick after the rest.
-/// - **Reduce Motion** stills everything, the picked marker included (a
-///   hold lets go into the still policy). The hero flies the frame a marker
-///   shows and holds what was held (`MKMapView.wornHolds(for:)`).
+/// - **No marker moves.** Every marker stands on its still: a cover, an
+///   avatar, an icon in its resting pose, a preview sheet on the frame it
+///   shows. No sprite sheet advances and no icon animates, at rest or while
+///   the map moves — the featured marker's included.
+/// - **Only the featured post moves** (`MapsViewController+Featured`): its
+///   preview unfolds out of its marker, and a video plays there, live — the
+///   only player on the map — while the map rests.
+/// - **Reduce Motion** stills the same things, as before.
+/// - The hero flies the frame a marker shows and holds what was held
+///   (`MKMapView.wornHolds(for:)`).
 @MainActor
-final class MapCalmMotion {
-    typealias Marker = (annotation: any MKAnnotation, view: any MapMotionMarker)
-
-    /// The pick after the rest.
-    let restPick: MapRestPick
-    /// The media marker that plays; nil while none does.
-    private(set) var playing: (any MKAnnotation)?
-    /// Whether the map rests and has picked: false from its first move to
-    /// the pick after its rest — everything holds meanwhile.
-    private(set) var hasPicked = false
-
-    init(restPick: MapRestPick = MapRestPick()) {
-        self.restPick = restPick
-    }
-
-    // MARK: - The map's moments
-
-    /// The map starts to move: the pick waiting is dropped and every marker
-    /// stands still, the playing one included.
-    func mapWillMove(_ markers: [Marker]) {
-        restPick.cancel()
-        hasPicked = false
-        apply(to: markers, featured: nil)
-    }
-
-    /// The pick after the rest: the media marker nearest `centre` plays —
-    /// the one playing keeps it within the give — and the featured marker's
-    /// icon moves.
-    func rest(
-        candidates: [(annotation: any MKAnnotation, point: CGPoint)], centre: CGPoint,
-        markers: [Marker], featured: (any MKAnnotation)?
-    ) {
-        func id(_ annotation: any MKAnnotation) -> ObjectIdentifier { ObjectIdentifier(annotation as AnyObject) }
-        let picked = MapCentrePick.pick(
-            candidates: candidates.map { (id($0.annotation), $0.point) }, centre: centre, current: playing.map(id)
-        )
-        playing = candidates.first { id($0.annotation) == picked }?.annotation
-        hasPicked = true
-        apply(to: markers, featured: featured)
-    }
-
-    /// Holds or lets go each of `markers` — every marker the map shows, or
-    /// those just added.
-    func apply(to markers: [Marker], featured: (any MKAnnotation)?) {
-        for marker in markers {
-            let holds = Self.holds(marker.annotation, settled: hasPicked, playing: playing, featured: featured)
-            marker.view.card.holdsPreview = holds.preview
-            marker.view.card.holdsIcon = holds.icon
-        }
-    }
-
-    // MARK: - The rules
-
-    /// What a marker holds: everything while the map moves or before the
-    /// pick; at rest, the preview unless it is the playing marker, the icon
-    /// unless it is the featured one. Pure, for tests.
-    static func holds(
-        _ annotation: any MKAnnotation, settled: Bool, playing: (any MKAnnotation)?, featured: (any MKAnnotation)?
-    ) -> (preview: Bool, icon: Bool) {
-        let same = MapsViewController.same
-        return (!settled || !same(annotation, playing), !settled || !same(annotation, featured))
-    }
-
-    /// The pin whose preview a marker plays: a lone media pin's, or a group's
-    /// whose face is a media post — nil for a text or icon face, or a post
-    /// with no baked preview.
-    static func previewPin(of annotation: any MKAnnotation) -> MapPin? {
-        let pin = (annotation as? MapAnnotation)?.pin ?? (annotation as? MapComputedCluster)?.representative
-        guard let pin, PinCardView.Face.of(pin) == .media, pin.hasPreviewSheet else { return nil }
-        return pin
+enum MapCalmMotion {
+    /// Stills `card`: its preview sheet and its icon hold. A marker's card is
+    /// stilled once, when its view is made: a recycled view keeps it.
+    static func still(_ card: PinCardView) {
+        card.holdsPreview = true
+        card.holdsIcon = true
     }
 }
 

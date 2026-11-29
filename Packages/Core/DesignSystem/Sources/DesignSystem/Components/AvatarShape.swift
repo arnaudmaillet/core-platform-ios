@@ -54,6 +54,47 @@ public enum AvatarShape: Equatable, Sendable {
         }
     }
 
+    /// The outline at `rect` with the corners it has at `cornerSide` points:
+    /// a larger or longer rect keeps the shape's corners exactly and runs
+    /// straight between them — the map's grown marker (#2610), the same tile
+    /// made larger at its media's shape, never a stretched one. At a square of
+    /// `cornerSide` it IS `path(in:)`. A rect narrower than `cornerSide` takes
+    /// `path(in:)`.
+    public func path(in rect: CGRect, cornerSide: CGFloat) -> UIBezierPath {
+        // At its own square it is the very same outline, point for point.
+        let isOwnSquare = abs(rect.width - cornerSide) < 0.01 && abs(rect.height - cornerSide) < 0.01
+        guard case .superellipse(let exponent) = self, !isOwnSquare, rect.width >= cornerSide,
+              rect.height >= cornerSide, cornerSide > 0 else { return path(in: rect) }
+        return Self.superellipse(in: rect, exponent: exponent, cornerSide: cornerSide)
+    }
+
+    /// The super-ellipse of a `cornerSide` square, its four quarters set in
+    /// `rect`'s corners and joined by straight sides. A quarter ends where the
+    /// curve touches its square's side, flat there, so the joins are smooth.
+    static func superellipse(in rect: CGRect, exponent: CGFloat, cornerSide: CGFloat, segments: Int = 192) -> UIBezierPath {
+        let path = UIBezierPath()
+        let half = cornerSide / 2
+        let power = 2 / max(exponent, 2)
+        let spare = CGSize(width: rect.width - cornerSide, height: rect.height - cornerSide)
+        // Quarters in angle order (UIKit's y down): bottom-right, bottom-left,
+        // top-left, top-right — each moved to its corner of `rect`.
+        let shifts = [CGPoint(x: spare.width, y: spare.height), CGPoint(x: 0, y: spare.height), .zero, CGPoint(x: spare.width, y: 0)]
+        let perQuarter = max(segments / 4, 2)
+        for (quarter, shift) in shifts.enumerated() {
+            for step in 0...perQuarter {
+                let t = (CGFloat(quarter) + CGFloat(step) / CGFloat(perQuarter)) * .pi / 2
+                let c = cos(t), s = sin(t)
+                let point = CGPoint(
+                    x: rect.minX + shift.x + half + half * copysign(pow(abs(c), power), c),
+                    y: rect.minY + shift.y + half + half * copysign(pow(abs(s), power), s)
+                )
+                if quarter == 0, step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+        }
+        path.close()
+        return path
+    }
+
     /// The super-ellipse inscribed in `rect`, as a closed polygon fine enough
     /// to be smooth at any avatar size (under 0.1pt of chord error at 100pt).
     static func superellipse(in rect: CGRect, exponent: CGFloat, segments: Int = 192) -> UIBezierPath {

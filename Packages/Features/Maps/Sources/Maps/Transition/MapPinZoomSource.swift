@@ -54,6 +54,13 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// What the last staging resolved, held so the card built for THAT flight
     /// is the one it dresses.
     private var stagedCover: MapReturnCover = .none
+    /// The featured media post's grown marker card (#2610), asked at every
+    /// staging: while it is grown, the flight leaves from it and comes back to
+    /// it — its picture, live when it plays, at its larger frame. Nil, or a
+    /// closure answering nil, flies the marker at rest as ever.
+    private let preview: (() -> PinCardView?)?
+    /// What the flight hid, to show it again: the preview, or the marker.
+    private weak var concealed: UIView?
     /// The card in the air, so a late picture can still reach it. Weak: the
     /// flight owns it, and a finished flight must not be revived by an image
     /// that arrived after the landing.
@@ -84,6 +91,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         thumbnail: UIImage?,
         face: PinCardView.Face = .media,
         dress: MapMarkerDress = .neutral,
+        preview: (() -> PinCardView?)? = nil,
         mirrorLive: ((VideoRenderView) -> Bool)? = nil,
         isLivePreviewing: (() -> Bool)? = nil,
         departureCover: (() -> MapReturnCover)? = nil,
@@ -94,6 +102,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         self.thumbnail = thumbnail
         self.face = face
         self.dress = dress
+        self.preview = preview
         self.mirrorLive = mirrorLive
         self.isLivePreviewing = isLivePreviewing
         self.departureCover = departureCover
@@ -148,6 +157,17 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // map with the card rather than vanish with the hidden marker.
         card.setDress((mapView?.wornDress(for: annotation) ?? dress).unlocked)
 
+        // From the grown featured marker (#2610): its picture, live when it
+        // plays — no sheet, no furniture; its frame is the grown card's, its
+        // corner the marker's.
+        // The still under the live layer is the frame the clip shows NOW,
+        // not its cover: the card holds it until the layer draws.
+        if let shown = featuredPreview {
+            card.setDress(.neutral)
+            let frame = shown.videoRenderView.isHidden ? nil : shown.videoRenderView.currentStill
+            card.imageView.image = frame ?? shown.imageView.image ?? mapView?.wornCover(for: annotation) ?? thumbnail
+            return finish(card)
+        }
         // ⚠️ READ NOW, for the reason the avatar and the icon below both give.
         // `thumbnail` is a snapshot taken at the TAP, and a marker's cover
         // arrives asynchronously — so a card built from it flies whatever the
@@ -193,6 +213,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // preview (the head, playing). The departure wins: the window carries
         // the page on screen and dissolves into the marker — mirroring the head
         // put page 1 in the window from the grab's first frame (filmed).
+        return finish(card)
+    }
+
+    /// The departure's picture or the live mirror, on either card.
+    private func finish(_ card: PinCardView) -> PinCardView {
         let departs: Bool
         if case .picture = stagedCover { departs = true } else { departs = false }
         if mirrorLive == nil || departs {
@@ -209,6 +234,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
     }
 
     func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect {
+        if let frame = Self.previewFrame(featuredPreview, in: container) { return frame }
         guard let mapView, zoomSourceIsOnScreen else {
             return ZoomTransitionGeometry.centeredFallback(in: container.bounds, side: side)
         }
@@ -327,6 +353,36 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// flight is over — called by the drivers in the same transaction that
     /// installs or retires the card, so no frame can render both (or neither).
     func setZoomSourceHidden(_ hidden: Bool) {
-        mapView?.view(for: annotation)?.isHidden = hidden
+        guard hidden else {
+            concealed?.isHidden = false
+            concealed = nil
+            mapView?.view(for: annotation)?.isHidden = false
+            return
+        }
+        concealed = featuredPreview ?? mapView?.view(for: annotation)
+        concealed?.isHidden = true
+    }
+
+    // MARK: - The featured preview (#2610)
+
+    /// The featured preview, while it shows and is in sight.
+    private var featuredPreview: PinCardView? {
+        guard let card = preview?(), card.window != nil, !card.isHidden || concealed === card else { return nil }
+        return card
+    }
+
+    /// The preview's frame in `container`; nil without one — the marker's
+    /// square then. Pure, for tests.
+    static func previewFrame(_ preview: UIView?, in container: UICoordinateSpace) -> CGRect? {
+        preview.map { $0.convert($0.bounds, to: container) }
+    }
+
+    /// Whether a flight carries the warm player live from take-off: only
+    /// from the featured preview, whose clip the viewer was watching, once
+    /// it has a picture. A still marker flies its still and the video starts
+    /// at the destination (#2610, the owner, 2026-11-29) — its touch-down
+    /// warm only starts it sooner. Pure, for tests.
+    static func fliesWarm(fromFeaturedPreview: Bool, hasPicture: Bool) -> Bool {
+        fromFeaturedPreview && hasPicture
     }
 }

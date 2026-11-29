@@ -29,6 +29,8 @@ import VoiceKitUI
 ///   timer — its words under it.
 ///   The voice's taps are its own; the rest of the bubble opens the post. It
 ///   stops when the bubble folds (the voice leaves the window).
+/// - **A media post has none (#2610)**: its marker grows instead and plays
+///   its clip or shows its picture (`MapFeaturedHalo`).
 /// - **A channel's showcase (#2216, behind `-channels`)** keeps the bubble
 ///   too: the shared embed card, full size, under the author's words —
 ///   Join, Request to Join, Open from the map. Only its action button takes
