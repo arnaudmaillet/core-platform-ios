@@ -5,7 +5,8 @@ import Foundation
 /// the one nearest the open part's centre, a moment after the rest.
 ///
 /// The featured post's (#2203, any post since #2610): text and media
-/// compete for one slot, so one post at a time is featured.
+/// compete for one slot, so one post at a time is featured. While the map
+/// moves slowly, `MapLivePick` picks instead, with a wider give (#2621).
 enum MapCentrePick {
     /// How much nearer another marker must be to take the pick from the one
     /// that has it, so two markers at almost the same distance do not take

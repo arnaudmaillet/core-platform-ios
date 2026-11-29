@@ -20,7 +20,8 @@ protocol MapMotionMarker: UIView {
 ///   the map moves — the featured marker's included.
 /// - **Only the featured post moves** (`MapsViewController+Featured`): its
 ///   preview unfolds out of its marker, and a video plays there, live — the
-///   only player on the map — while the map rests.
+///   only player on the map — while the map rests or moves slowly (#2621:
+///   the preview follows a slow map, `MapLivePick`).
 /// - **Reduce Motion** stills the same things, as before.
 /// - The hero flies the frame a marker shows and holds what was held
 ///   (`PinCardView.wornHolds`).
