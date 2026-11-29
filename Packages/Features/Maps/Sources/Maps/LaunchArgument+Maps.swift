@@ -14,6 +14,7 @@ extension LaunchArgument {
     static let mapsBandingLog = LaunchArgument("-maps-banding-log")
     static let mapsCameraLog = LaunchArgument("-maps-camera-log")
     static let mapsCountryRegion = LaunchArgument("-maps-country-region")
+    static let mapsDemoGrab = LaunchArgument("-maps-demo-grab")
     static let mapsFlagLog = LaunchArgument("-maps-flag-log")
     static let mapsFollowPlace = LaunchArgument("-maps-follow-place")
     static let mapsForceVideo = LaunchArgument("-maps-force-video")

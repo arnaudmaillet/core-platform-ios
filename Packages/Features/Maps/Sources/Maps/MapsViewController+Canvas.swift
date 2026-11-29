@@ -447,9 +447,8 @@ extension MapsViewController: MapCanvasDelegate {
     /// vertical dismissal onto a place page is only interesting once the
     /// viewer has moved off the post the cluster opened on.
     private static func debugScheduleDemoGrab(on transition: ZoomTransitionController) {
-        let arguments = ProcessInfo.processInfo.arguments
-        guard let position = arguments.firstIndex(of: "-maps-demo-grab") else { return }
-        let delay = position + 1 < arguments.count ? (Double(arguments[position + 1]) ?? 1.5) : 1.5
+        guard LaunchArgument.mapsDemoGrab.isPassed() else { return }
+        let delay = LaunchArgument.mapsDemoGrab.doubleValue() ?? 1.5
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak transition] in
             transition?.debugScriptedGrab()
         }
