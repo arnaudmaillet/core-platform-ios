@@ -1,16 +1,15 @@
-import MapKit
 import MediaCore
 import UIKit
 
 /// A marker on the calm map: a lone pin or a group, by the face it shows —
-/// both wear a `PinCardView`.
+/// both wear a `PinCardView`. A view, where the engine draws markers as views
+/// (MapKit's `MapAnnotationView`, `MapClusterAnnotationView`).
 @MainActor
-protocol MapMotionMarker: MKAnnotationView {
+protocol MapMotionMarker: UIView {
     var card: PinCardView { get }
+    /// Dresses its icon again for the device's motion policy.
+    func redressIcon()
 }
-
-extension MapAnnotationView: MapMotionMarker {}
-extension MapClusterAnnotationView: MapMotionMarker {}
 
 /// The calm map: the map's motion (#2599, the owner, 2026-11-28: the map
 /// made them seasick; #2610, 2026-11-29: one featured post of any type).
@@ -24,7 +23,7 @@ extension MapClusterAnnotationView: MapMotionMarker {}
 ///   only player on the map — while the map rests.
 /// - **Reduce Motion** stills the same things, as before.
 /// - The hero flies the frame a marker shows and holds what was held
-///   (`MKMapView.wornHolds(for:)`).
+///   (`MapCanvas.wornHolds(for:)`).
 @MainActor
 enum MapCalmMotion {
     /// Stills `card`: its preview sheet and its icon hold. A marker's card is
@@ -32,17 +31,6 @@ enum MapCalmMotion {
     static func still(_ card: PinCardView) {
         card.holdsPreview = true
         card.holdsIcon = true
-    }
-}
-
-// MARK: - Transitions
-
-extension MKMapView {
-    /// The calm map's holds on the marker for `annotation`, read with the
-    /// rest of what it wears: a transition card takes them, so a still flies
-    /// as a still and lands on one.
-    func wornHolds(for annotation: any MKAnnotation) -> (icon: Bool, preview: Bool)? {
-        (view(for: annotation) as? any MapMotionMarker).map { ($0.card.holdsIcon, $0.card.holdsPreview) }
     }
 }
 
@@ -54,7 +42,7 @@ extension PinCardView {
         return (preview.art, previewDisplayedFrame ?? preview.phase)
     }
 
-    /// Takes a marker's holds (`MKMapView.wornHolds(for:)`), before its icon
+    /// Takes a marker's holds (`MapCanvas.wornHolds(for:)`), before its icon
     /// and its preview are put on.
     func wearHolds(_ holds: (icon: Bool, preview: Bool)?) {
         holdsIcon = holds?.icon ?? false

@@ -1,5 +1,4 @@
 import CoreLocation
-import MapKit
 
 /// The deepest place band a viewer may reach on a map (#1907, the owner
 /// 2026-10-30), in the banding's own terms — not a zoom number.
@@ -54,9 +53,10 @@ enum MapDepthLimit {
     }
 }
 
-/// Keeps an `MKMapView`'s camera from closing past a ceiling (#1907):
-/// `cameraZoomRange`, so pinch, double tap, the one-finger zoom and every
-/// programmatic move stop at the limit with MapKit's own resistance. Pan and
+/// Keeps a map's camera from closing past a ceiling (#1907): the canvas's
+/// zoom bound (`MapCanvas.minimumCameraDistance`, MapKit's
+/// `cameraZoomRange`), so pinch, double tap, the one-finger zoom and every
+/// programmatic move stop at the limit with the engine's own resistance. Pan and
 /// rotation are free. Attach it to any map; the host sets the ceiling. It
 /// knows nothing about guests, locations or countries.
 ///
@@ -67,7 +67,7 @@ enum MapDepthLimit {
 /// region changes, which covers a rotation and a size change.
 @MainActor
 final class MapDepthClamp {
-    private weak var mapView: MKMapView?
+    private weak var canvas: (any MapCanvas)?
 
     var ceiling: MapDepthCeiling = .unlocked {
         didSet { if ceiling != oldValue { apply() } }
@@ -86,16 +86,16 @@ final class MapDepthClamp {
     private var metresPerDiagonalKm: Double?
     private var metresPerLongitudeDegree: Double?
 
-    init(mapView: MKMapView) {
-        self.mapView = mapView
+    init(canvas: any MapCanvas) {
+        self.canvas = canvas
     }
 
     /// Reads the camera's distance against the visible region. Call when the
     /// map settles (`regionDidChangeAnimated`).
     func calibrate() {
-        guard let mapView, mapView.bounds.width > 0, mapView.camera.pitch < 1 else { return }
-        let distance = mapView.camera.centerCoordinateDistance
-        let region = mapView.region
+        guard let canvas, canvas.view.bounds.width > 0, canvas.camera.pitch < 1 else { return }
+        let distance = canvas.camera.centerCoordinateDistance
+        let region = canvas.region
         guard distance > 0, region.span.longitudeDelta > 0, region.span.longitudeDelta < 180 else { return }
         let diagonal = Self.diagonalKm(of: region)
         guard diagonal > 0 else { return }
@@ -119,7 +119,7 @@ final class MapDepthClamp {
     }
 
     private func apply() {
-        guard let mapView else { return }
+        guard let canvas else { return }
         let limit = Self.minimumDistance(
             ceiling: ceiling, spans: spans,
             metresPerDiagonalKm: metresPerDiagonalKm, metresPerLongitudeDegree: metresPerLongitudeDegree
@@ -129,18 +129,18 @@ final class MapDepthClamp {
         if ceiling == .unlocked {
             guard minimumDistance != nil else { return }
             minimumDistance = nil
-            mapView.cameraZoomRange = nil
+            canvas.minimumCameraDistance = nil
             return
         }
         guard let limit else { return }
         if let current = minimumDistance, abs(current - limit) / max(limit, 1) < 0.01 { return }
         minimumDistance = limit
-        mapView.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: limit)
+        canvas.minimumCameraDistance = limit
     }
 
     /// A region's diagonal, in km — the banding's measure, one formula for
     /// both (`MapsViewController.currentViewportDiagonalKm`).
-    static func diagonalKm(of region: MKCoordinateRegion) -> Double {
+    static func diagonalKm(of region: MapRegion) -> Double {
         let latKm = region.span.latitudeDelta * 111.0
         let lngKm = region.span.longitudeDelta * 111.0 * max(0.01, cos(region.center.latitude * .pi / 180))
         return (latKm * latKm + lngKm * lngKm).squareRoot()

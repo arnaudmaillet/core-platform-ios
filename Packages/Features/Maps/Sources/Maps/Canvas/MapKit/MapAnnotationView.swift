@@ -491,3 +491,7 @@ final class MapAnnotationView: MKAnnotationView, MapVideoHost, MapMarkerDressing
         accessibilityHint = dress.isLocked ? "Locked country. Shows how to unlock it" : nil
     }
 }
+
+/// A lone pin's marker is the calm map's and the featured post's (#2599,
+/// #2610), through the canvas.
+extension MapAnnotationView: MapFeaturingMarker {}

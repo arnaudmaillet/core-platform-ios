@@ -4,7 +4,6 @@ import DesignSystem
 import FeedInterface
 import LaunchArguments
 import LocalStore
-import MapKit
 import MapsInterface
 import MediaCore
 import MediaPlayback
@@ -28,7 +27,7 @@ extension MapsViewController {
     }
 
     private func runQuery() {
-        let region = mapView.region
+        let region = canvas.region
         let viewport = MapViewport.make(
             centerLat: region.center.latitude,
             centerLng: region.center.longitude,
@@ -46,7 +45,7 @@ extension MapsViewController {
     /// what's on screen — updating a surviving marker in place, adding the new,
     /// removing the gone.
     ///
-    /// This replaces `MKMapView`'s own clustering, which degrades irreparably
+    /// This replaces MapKit's own clustering, which degrades irreparably
     /// across pan+zoom (see `MapClusterEngine`): the map is handed finished
     /// markers with no `clusteringIdentifier`, so MapKit never runs the pass
     /// that breaks — it just draws each one where we place it.
@@ -142,7 +141,7 @@ extension MapsViewController {
     private func reconcile(_ items: [MapClusterEngine.Item]) {
         var target = Set<String>()
         target.reserveCapacity(items.count)
-        var toAdd: [MKAnnotation] = []
+        var toAdd: [any MapMarker] = []
 
         // Singles: one pin, one identity — reuse or reclaim by post id.
         for item in items where !item.isCluster {
@@ -150,7 +149,7 @@ extension MapsViewController {
             target.insert(id)
             if let existing = displayed[id] {
                 update(existing, to: item)
-            } else if let reclaimed = popChoreographer.reclaim(id) {
+            } else if let reclaimed = canvas.reclaimMarker(id) {
                 update(reclaimed, to: item)
                 displayed[id] = reclaimed
             } else {
@@ -172,7 +171,7 @@ extension MapsViewController {
             candidates.append(.init(key: key, members: Set(cluster.memberIDs)))
             candidateIsDeparting[key] = false
         }
-        for (key, annotation) in popChoreographer.departingMarkers {
+        for (key, annotation) in canvas.departingMarkers {
             guard let cluster = annotation as? MapComputedCluster else { continue }
             candidates.append(.init(key: key, members: Set(cluster.memberIDs)))
             candidateIsDeparting[key] = true
@@ -189,7 +188,7 @@ extension MapsViewController {
         for (item, matchedKey) in zip(clusterItems, matches) {
             if let key = matchedKey {
                 target.insert(key)
-                if candidateIsDeparting[key] == true, let reclaimed = popChoreographer.reclaim(key) {
+                if candidateIsDeparting[key] == true, let reclaimed = canvas.reclaimMarker(key) {
                     update(reclaimed, to: item)
                     displayed[key] = reclaimed
                 } else if let existing = displayed[key] {
@@ -206,18 +205,12 @@ extension MapsViewController {
         }
 
         // Departures: the still-shown markers no target claimed. Hand them to
-        // the choreographer to scale-and-fade out (mirroring the arrival),
-        // which removes them from the map when the animation ends. They leave
-        // `displayed` now — the choreographer is their sole owner until then.
+        // the canvas, which sees them out (MapKit: a scale-and-fade mirroring
+        // the arrival) and removes them from the map. They leave `displayed`
+        // now — the canvas is their sole owner until then.
         let departing = displayed.filter { !target.contains($0.key) }
         for id in departing.keys { displayed[id] = nil }
-        // A marker that leaves before its view was ever realized is no longer
-        // an arrival, and its identifier would otherwise sit in the set for the
-        // life of the screen.
-        for annotation in departing.values {
-            pendingPopIn.remove(ObjectIdentifier(annotation as AnyObject))
-        }
-        popChoreographer.popOut(departing.map { (id: $0.key, annotation: $0.value) })
+        canvas.removeMarkers(departing.map { (id: $0.key, marker: $0.value) })
         featuredDeparted(Array(departing.values))
 
         #if DEBUG
@@ -225,8 +218,7 @@ extension MapsViewController {
         MapChurnCounters.departed += departing.count
         #endif
         if !toAdd.isEmpty {
-            pendingPopIn.formUnion(toAdd.map { ObjectIdentifier($0 as AnyObject) })
-            mapView.addAnnotations(toAdd)
+            canvas.addMarkers(toAdd)
         }
         refreshVideoPlayback()
     }
@@ -259,7 +251,7 @@ extension MapsViewController {
                 // drives the dynamic cell-span rule (`MapHierarchyBanding`)
                 // whenever the ladder carries H3 indexes.
                 zoomLevel: MapViewport.zoomLevel(
-                    forLongitudeSpan: mapView.region.span.longitudeDelta
+                    forLongitudeSpan: canvas.region.span.longitudeDelta
                 ),
                 viewportDiagonalKm: currentViewportDiagonalKm,
                 isOpen: { self.isInUnlockedCountry($0) },
@@ -273,33 +265,10 @@ extension MapsViewController {
     /// pin carrying its band's place when it is one (`hierarchyPlace`).
     /// Static so the tests build markers the way the map does, and route them
     /// through the same `hierarchyPlace(of:)` a tap asks.
-    static func makeAnnotation(for item: MapClusterEngine.Item) -> any MKAnnotation {
+    static func makeAnnotation(for item: MapClusterEngine.Item) -> any MapMarker {
         item.isCluster
             ? MapComputedCluster(item)
             : MapAnnotation(pin: item.representative, hierarchyPlace: item.hierarchyPlace)
-    }
-
-    /// Splits a batch of realized views into the ones that are ARRIVING and the
-    /// ones that are merely being drawn again.
-    ///
-    /// Pure and static for the same reason `stack(_:inserting:beneath:)` is:
-    /// the rule needs no live `MKMapView`, and getting it wrong is invisible in
-    /// a screenshot — it only shows up as a map that re-lands every time the
-    /// viewer comes back to it.
-    static func popPartition<View>(
-        _ views: [View], pending: Set<ObjectIdentifier>,
-        identity: (View) -> ObjectIdentifier?
-    ) -> (arriving: [View], settled: [View]) {
-        var arriving: [View] = []
-        var settled: [View] = []
-        for view in views {
-            if let id = identity(view), pending.contains(id) {
-                arriving.append(view)
-            } else {
-                settled.append(view)
-            }
-        }
-        return (arriving, settled)
     }
 
     /// The place page's way home: a closure producing a FRESH flight source
@@ -312,18 +281,15 @@ extension MapsViewController {
     /// own doc. Asked at STAGING, so it costs one render on the first frame of
     /// the gesture and nothing at all when the flight never happens.
     func makeMapReturnSource(
-        for annotation: any MKAnnotation
+        for annotation: any MapMarker
     ) -> (@escaping () -> UIImage?) -> (any ZoomTransitionSource)? {
         { [weak self, weak box = annotation as AnyObject] departureStill in
-            guard let self, let box, let annotation = box as? any MKAnnotation,
-                  self.mapView.annotations.contains(where: { ($0 as AnyObject) === box })
+            guard let self, let box, let annotation = box as? any MapMarker,
+                  self.canvas.holds(annotation)
             else { return nil }
-            let view = self.mapView.view(for: annotation)
-            let thumbnail = (view as? MapClusterAnnotationView)?.heroImage
-                ?? (view as? MapAnnotationView)?.heroImage
-            let cluster = annotation as? MapComputedCluster
+            let thumbnail = self.canvas.wornCover(for: annotation)
             return MapPinZoomSource(
-                mapView: self.mapView,
+                canvas: self.canvas,
                 annotation: annotation,
                 thumbnail: thumbnail,
                 face: Self.face(of: annotation),
@@ -355,11 +321,11 @@ extension MapsViewController {
     /// Asked at close time, so the marker's rect is where the map shows it
     /// now; nil once the marker is gone, which keeps the plain slide.
     func makeMarkerClose(
-        for annotation: any MKAnnotation
+        for annotation: any MapMarker
     ) -> (UIViewController) -> RevealGeometry? {
         { [weak self, weak box = annotation as AnyObject] page in
-            guard let self, let box, let annotation = box as? any MKAnnotation,
-                  self.mapView.annotations.contains(where: { ($0 as AnyObject) === box })
+            guard let self, let box, let annotation = box as? any MapMarker,
+                  self.canvas.holds(annotation)
             else { return nil }
             // No "will close" chrome work: unlike a feed, the place page
             // SHOWS the dock (`concealsAppTabBar == false`), so there is

@@ -66,8 +66,6 @@ struct FileSizeGuardTests {
         "Packages/Features/Feed/Sources/Feed/Snap/SnapMediaPageBarView.swift": 1445,
         "Packages/Features/Feed/Sources/Feed/Snap/Sound/SoundSheetViewController.swift": 2477,
         "Packages/Features/Maps/Sources/Maps/Countries/ShopStorefrontViewController.swift": 1566,
-        "Packages/Features/Maps/Sources/Maps/MapsViewController+MapViewDelegate.swift": 1005,
-        "Packages/Features/Maps/Sources/Maps/MapsViewController.swift": 1052,
         "Packages/Features/Maps/Sources/Maps/Views/MapSubFilterBarView.swift": 1032,
         "Packages/Features/Maps/Sources/Maps/Views/PinCardView.swift": 1868,
         "Packages/Features/Place/Sources/Place/PlaceProfileViewController.swift": 2577,

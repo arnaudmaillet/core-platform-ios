@@ -4,7 +4,6 @@ import DesignSystem
 import FeedInterface
 import LaunchArguments
 import LocalStore
-import MapKit
 import MapsInterface
 import MediaCore
 import MediaPlayback
@@ -13,17 +12,14 @@ import PostGrid
 import Transitions
 import UIKit
 
-// The map's delegate: markers, selection, regions, touch-down warm and
-// flights (#2388, out of the map's file).
+// The canvas's delegate: the map's moments, markers shown, selection,
+// touch-down warm and flights (#2388, out of the map's file; through the
+// canvas since #2611 — MapKit's own callbacks are `MapKitCanvas+Delegate`).
 
-// MARK: - MKMapViewDelegate
+// MARK: - MapCanvasDelegate
 
-extension MapsViewController: MKMapViewDelegate {
-    func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer {
-        countryLayer.renderer(for: overlay) ?? MKOverlayRenderer(overlay: overlay)
-    }
-
-    func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+extension MapsViewController: MapCanvasDelegate {
+    func canvasWillMove(_ canvas: any MapCanvas) {
         // A zoom/pan started: hold annotation mutations until it settles.
         isRegionTransitioning = true
         featuredRegionWillChange()
@@ -32,7 +28,7 @@ extension MapsViewController: MKMapViewDelegate {
         #endif
     }
 
-    func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+    func canvasDidRest(_ canvas: any MapCanvas) {
         // Settled. The zoom level changed, so re-lay-out the clusters now (with
         // the settled projection), fold in anything a mid-flight diff staged,
         // then request the next page.
@@ -48,97 +44,35 @@ extension MapsViewController: MKMapViewDelegate {
         featuredRegionSettled()
     }
 
-    func mapView(_ mapView: MKMapView, didAdd views: [MKAnnotationView]) {
-        // Land the ARRIVALS: scale-and-fade in, staggered across the batch.
-        // This still fires for pins panning into the rendered region, not only
-        // for a fresh query — which is what makes the map feel populated rather
-        // than stamped.
-        //
-        // ⚠️ BUT NOT FOR EVERY VIEW MapKit HANDS OVER. It realizes the whole
-        // visible set when the map comes back from a push, so popping the batch
-        // meant the entire map re-landed on every return with nothing having
-        // changed. The others are settled instead — explicitly, because a
-        // recycled view can still be carrying a cancelled pop's alpha.
-        let batch = Self.popPartition(views, pending: pendingPopIn) { view in
-            view.annotation.map { ObjectIdentifier($0 as AnyObject) }
-        }
-        for view in batch.arriving {
-            view.annotation.map { pendingPopIn.remove(ObjectIdentifier($0 as AnyObject)) }
-        }
-        // ⚠️ ONLY WHAT HAS SOMETHING TO SHOW LANDS. The map adds annotations
-        // first and fetches their pictures second, never awaited, so popping
-        // the whole batch lands bare squares that fill in afterwards. A marker
-        // that is not dressed yet is held at zero and let in by its own report
-        // — see `MapMarkerDressing` and `MapAnnotationPop.hold`.
-        let dressed = batch.arriving.filter { ($0 as? any MapMarkerDressing)?.isDressed ?? true }
-        let undressed = batch.arriving.filter { !(($0 as? any MapMarkerDressing)?.isDressed ?? true) }
-        popChoreographer.popIn(dressed)
-        popChoreographer.hold(undressed)
-        popChoreographer.settle(batch.settled)
-        // Annotation views now exist (clustering is current) → bind autoplay and
+    func canvas(_ canvas: any MapCanvas, didShow markers: [any MapMarker]) {
+        // Markers are drawn now (clustering is current) → bind autoplay and
         // warm the visible posts so a tap opens instantly.
         refreshVideoPlayback()
         prewarmVisiblePosts()
-        featuredViewsAdded(views)
+        featuredViewsAdded(markers)
         #if DEBUG
-        debugOpenFirstPinIfRequested(among: views)
-        debugOpenFirstClusterIfRequested(among: views)
+        debugOpenFirstPinIfRequested(among: markers)
+        debugOpenFirstClusterIfRequested(among: markers)
         #endif
     }
 
-    func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
-        #if DEBUG
-        MapChurnCounters.viewFor += 1
-        #endif
-        if let flag = annotation as? CountryFlagAnnotation {
-            return countryLayer.view(for: flag, in: mapView)
-        }
-        if let cluster = annotation as? MapComputedCluster {
-            let view = mapView.dequeueReusableAnnotationView(
-                withIdentifier: MapClusterAnnotationView.reuseIdentifier,
-                for: annotation
-            ) as? MapClusterAnnotationView
-            view?.configure(
-                with: cluster, dress: dress(for: cluster), imagePipeline: imagePipeline,
-                iconCatalog: iconCatalog, previewCatalog: previewCatalog
-            )
-            // Instant tap — bypasses MapKit's ~0.3s selection delay.
-            view?.onSelect = { [weak self, weak view] in
-                self?.noteInstantTap(on: cluster)
-                self?.openAnnotation(cluster, thumbnail: view?.heroImage)
-            }
-            view?.onDressed = { [weak self, weak view] in
-                guard let self, let view else { return }
-                popChoreographer.release(view)
-            }
-            // Back from a flight: reclaim the place a flag disc took while
-            // the marker was hidden (see `MapAnnotationView.onReappear`).
-            view?.onReappear = { [weak self] view in self?.countryLayer.giveWay(to: view.frame) }
-            return view
-        }
-        guard let pinAnnotation = annotation as? MapAnnotation else { return nil }
-        let view = mapView.dequeueReusableAnnotationView(
-            withIdentifier: MapAnnotationView.reuseIdentifier,
-            for: annotation
-        ) as? MapAnnotationView
-        view?.configure(
-            with: pinAnnotation.pin, dress: dress(for: pinAnnotation), imagePipeline: imagePipeline,
-            iconCatalog: iconCatalog, previewCatalog: previewCatalog
-        )
-        view?.onSelect = { [weak self, weak view] in
-            self?.noteInstantTap(on: pinAnnotation)
-            self?.openAnnotation(pinAnnotation, thumbnail: view?.heroImage)
-        }
-        view?.onTouchDown = { [weak self] in self?.beginPlaybackWarm(for: pinAnnotation) }
-        view?.onTouchEnd = { [weak self] cancelled in self?.touchEnded(on: pinAnnotation, cancelled: cancelled) }
-        view?.onDressed = { [weak self, weak view] in
-            guard let self, let view else { return }
-            popChoreographer.release(view)
-        }
-        view?.onReappear = { [weak self] view in self?.countryLayer.giveWay(to: view.frame) }
-        return view
+    func canvas(_ canvas: any MapCanvas, didTap marker: any MapMarker, picture: UIImage?) {
+        openAnnotation(marker, thumbnail: picture)
     }
 
+    func canvas(_ canvas: any MapCanvas, touchDownOn marker: any MapMarker) {
+        guard let annotation = marker as? MapAnnotation else { return }
+        beginPlaybackWarm(for: annotation)
+    }
+
+    func canvas(_ canvas: any MapCanvas, touchEndedOn marker: any MapMarker, cancelled: Bool) {
+        guard let annotation = marker as? MapAnnotation else { return }
+        touchEnded(on: annotation, cancelled: cancelled)
+    }
+
+    func canvas(_ canvas: any MapCanvas, dressFor marker: any MapMarker) -> MapMarkerDress {
+        dress(for: marker)
+    }
 
     /// Opens a tapped marker's post(s) with the hero transition — a single pin
     /// opens its post, a cluster opens all its members (their ids are already
@@ -169,27 +103,8 @@ extension MapsViewController: MKMapViewDelegate {
         return teaserCountry == offeredCountry ? .keep : .switchTo(teaserCountry)
     }
 
-    private func noteInstantTap(on annotation: any MKAnnotation) {
-        instantTap = (ObjectIdentifier(annotation as AnyObject), CACurrentMediaTime())
-    }
-
-    /// Whether `didSelect` for `annotation` is the echo of an instant tap
-    /// already handled. ⚠️ (#760) The echo used to reach `openAnnotation`
-    /// with the offer the tap had just opened, and CLOSE it: the map zoomed
-    /// in and straight back out.
-    private func isEchoOfInstantTap(_ annotation: any MKAnnotation) -> Bool {
-        guard let instantTap, instantTap.annotation == ObjectIdentifier(annotation as AnyObject) else { return false }
-        return Self.isSelectionEcho(tappedAt: instantTap.at, now: CACurrentMediaTime())
-    }
-
-    /// MapKit selects ~0.3 s after the touch; a second deliberate tap on the
-    /// same marker comes later than this. Pure, for tests.
-    static func isSelectionEcho(tappedAt: CFTimeInterval, now: CFTimeInterval) -> Bool {
-        now - tappedAt < 1.0
-    }
-
     /// The locked country `annotation` is a teaser for, if it is one.
-    private func lockedTeaserCountry(of annotation: any MKAnnotation) -> String? {
+    private func lockedTeaserCountry(of annotation: any MapMarker) -> String? {
         guard let pin = (annotation as? MapComputedCluster)?.representative ?? (annotation as? MapAnnotation)?.pin,
               case .offer(let code) = Self.markerTap(for: dress(for: annotation), countryCode: countryCode(of: pin))
         else { return nil }
@@ -227,7 +142,7 @@ extension MapsViewController: MKMapViewDelegate {
 
     /// The touch is over. A cancelled one (the map took it) lets go now; one
     /// that ended gives the tap its turn to open the post first.
-    private func touchEnded(on annotation: MapAnnotation, cancelled: Bool) {
+    func touchEnded(on annotation: MapAnnotation, cancelled: Bool) {
         guard let warm = playbackWarm, warm.postID == annotation.pin.postID else { return }
         guard !cancelled else { return endPlaybackWarm(opened: false) }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.warmOpenWindow) { [weak self] in
@@ -245,16 +160,16 @@ extension MapsViewController: MKMapViewDelegate {
     /// The clip time a warm for this marker should play from: the frame its
     /// sheet shows, plus the player's start-up.
     private func warmMediaTime(for annotation: MapAnnotation) -> TimeInterval? {
-        guard case .sheet(let sheet)? = mapView.wornPreview(for: annotation)?.art,
-              let frame = mapView.wornPreviewFrame(for: annotation) else { return nil }
+        guard case .sheet(let sheet)? = canvas.wornPreview(for: annotation)?.art,
+              let frame = canvas.wornPreviewFrame(for: annotation) else { return nil }
         return MapPinZoomSource.flightMediaTime(sheet: sheet, displayedFrame: frame,
                                                 lead: MapPinZoomSource.warmMediaLead)
     }
 
-    func openAnnotation(_ annotation: any MKAnnotation, thumbnail: UIImage?) {
+    func openAnnotation(_ annotation: any MapMarker, thumbnail: UIImage?) {
         // ⚠️ AN OPEN OFFER SWALLOWS THE TAP (#686), as a tap on the map does:
         // tapping away is "no thanks". Here, ahead of everything, so the
-        // instant tap, MapKit's `didSelect`, VoiceOver and the DEBUG hooks all
+        // instant tap, the engine's selection, VoiceOver and the DEBUG hooks all
         // meet it. A sheet already on its way down still swallows it — a fast
         // second tap must not open a post during the descent.
         if Self.markerTapClosesOffer(offerOpen: offerSheet != nil) {
@@ -353,29 +268,6 @@ extension MapsViewController: MKMapViewDelegate {
         }
     }
 
-    /// Whether MapKit's selection of `annotation` opens it: never a country's
-    /// flag disc, whose own recognizer took the tap (#760).
-    static func mapSelectionOpens(_ annotation: any MKAnnotation) -> Bool {
-        !(annotation is CountryFlagAnnotation)
-    }
-
-    func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
-        // Deselect immediately so the pin can be tapped again after dismissal.
-        // The instant-tap recognizer normally fires first; this is the fallback
-        // (and clears MapKit's own selection either way).
-        guard let annotation = view.annotation else { return }
-        mapView.deselectAnnotation(annotation, animated: false)
-        // ⚠️ A COUNTRY'S FLAG DISC HAS TAKEN ITS TAP ALREADY (#760): its own
-        // recognizer offered the country; MapKit's selection, landing a beat
-        // later, read as a tap under the open offer and CLOSED it — the zoom
-        // in and straight back out.
-        guard Self.mapSelectionOpens(annotation), !isEchoOfInstantTap(annotation) else { return }
-
-        let thumbnail = (view as? MapAnnotationView)?.heroImage
-            ?? (view as? MapClusterAnnotationView)?.heroImage
-        openAnnotation(annotation, thumbnail: thumbnail)
-    }
-
     /// Everything the tapped marker stands for, in the order the feed should
     /// page through it: one post for a lone pin, the WHOLE group for a cluster
     /// with its representative first.
@@ -390,7 +282,7 @@ extension MapsViewController: MKMapViewDelegate {
     /// `MKMapView`: dropping members here would be invisible on screen — the
     /// feed would simply end early — which is exactly the kind of silent
     /// truncation a test has to pin.
-    static func postIDs(of annotation: any MKAnnotation) -> [PostID] {
+    static func postIDs(of annotation: any MapMarker) -> [PostID] {
         switch annotation {
         case let pin as MapAnnotation: [pin.pin.postID]
         case let cluster as MapComputedCluster: cluster.memberIDs
@@ -405,14 +297,14 @@ extension MapsViewController: MKMapViewDelegate {
     /// marker opened as a reveal close the same way. The extra `dismissalDidEnd`
     /// is the close-out the hero's own `onSourceReturned` performs and a card
     /// close never reaches; the concealment is paid back by the animator.
-    func markerRevealOrigin(for annotation: any MKAnnotation) -> TextRevealOrigin {
+    func markerRevealOrigin(for annotation: any MapMarker) -> TextRevealOrigin {
         MapPinRevealSource.origin(
-            mapView: mapView,
+            canvas: canvas,
             annotation: annotation,
             face: Self.face(of: annotation),
             dress: dress(for: annotation),
-            concealMarker: { [weak mapView] concealed in
-                mapView?.view(for: annotation)?.isHidden = concealed
+            concealMarker: { [weak canvas] concealed in
+                canvas?.setMarkerHidden(concealed, for: annotation)
             },
             depthView: { [weak self] in self?.view },
             dismissalDidEnd: { [weak self] committed in
@@ -476,13 +368,13 @@ extension MapsViewController: MKMapViewDelegate {
     /// The face the tapped marker is wearing, so the flight card takes off as
     /// its twin — a symbol pin must not fly as an empty square.
     /// Internal (not private) only for the +QA hooks.
-    static func face(of annotation: any MKAnnotation) -> PinCardView.Face {
+    static func face(of annotation: any MapMarker) -> PinCardView.Face {
         let pin = (annotation as? MapAnnotation)?.pin
             ?? (annotation as? MapComputedCluster)?.representative
         return pin.map(PinCardView.Face.of) ?? .media
     }
 
-    private func presentSnapFeed(postIDs: [PostID], from annotation: any MKAnnotation, thumbnail: UIImage?) {
+    private func presentSnapFeed(postIDs: [PostID], from annotation: any MapMarker, thumbnail: UIImage?) {
         // The page about to open joins the player its touch-down started
         // (#646); any other post's warm has nothing to hand over. The
         // featured preview hands over its clip, playing (#2610): the card
@@ -524,7 +416,7 @@ extension MapsViewController: MKMapViewDelegate {
         let tappedID = (annotation as? MapAnnotation)?.pin.postID
         let coordinator = videoCoordinator
         let source = MapPinZoomSource(
-            mapView: mapView,
+            canvas: canvas,
             annotation: annotation,
             thumbnail: thumbnail,
             face: Self.face(of: annotation),

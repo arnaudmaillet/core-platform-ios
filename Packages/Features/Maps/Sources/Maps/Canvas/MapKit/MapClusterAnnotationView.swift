@@ -407,3 +407,6 @@ final class MapClusterAnnotationView: MKAnnotationView, MapVideoHost, MapMarkerD
     }
 }
 
+/// A group's marker is the calm map's and the featured post's (#2599,
+/// #2610), through the canvas.
+extension MapClusterAnnotationView: MapFeaturingMarker {}

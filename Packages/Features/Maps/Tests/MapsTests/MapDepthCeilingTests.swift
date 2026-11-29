@@ -1,4 +1,6 @@
 import MapKit
+import MediaCore
+import MediaCoreFixtures
 import Testing
 import UIKit
 @testable import Maps
@@ -46,10 +48,13 @@ struct MapDepthCeilingTests {
         #expect(abs(fallback - MapDepthLimit.smallestLongitudeSpan(for: .country) * 200_000) < 1)
     }
 
-    /// On a bare `MKMapView` — no `MapsViewController` — a ceiling sets the
+    /// On MapKit's canvas — no `MapsViewController` — a ceiling sets the
     /// camera's zoom range once the map has been read, and unlocked lifts it.
     @Test func theClampSetsAndLiftsTheMapsZoomRange() {
-        let map = MKMapView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let canvas = MapKitCanvas(imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
+                                  iconCatalog: nil, previewCatalog: nil)
+        let map = canvas.mapView
+        map.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         let window = UIWindow(frame: map.frame)
         window.addSubview(map)
         window.isHidden = false
@@ -60,7 +65,7 @@ struct MapDepthCeilingTests {
         ), animated: false)
         map.layoutIfNeeded()
         let unlimited = map.cameraZoomRange.minCenterCoordinateDistance
-        let clamp = MapDepthClamp(mapView: map)
+        let clamp = MapDepthClamp(canvas: canvas)
         clamp.ceiling = .country
         clamp.calibrate()
         let limit = clamp.minimumDistance
@@ -69,5 +74,34 @@ struct MapDepthCeilingTests {
         clamp.ceiling = .unlocked
         #expect(clamp.minimumDistance == nil)
         #expect(map.cameraZoomRange.minCenterCoordinateDistance == unlimited, "unlocked kept a limit")
+    }
+
+    /// Through the seam alone (#2611): the clamp reads the camera and the
+    /// region a canvas reports at rest, and bounds that canvas's camera —
+    /// no engine at all.
+    @Test func theClampBoundsAnyCanvasFromWhatItReportsAtRest() throws {
+        let canvas = FakeMapCanvas()
+        canvas.region = MapRegion(
+            center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
+            span: MapSpan(latitudeDelta: 40, longitudeDelta: 40)
+        )
+        canvas.camera.centerCoordinateDistance = 9_000_000
+        let clamp = MapDepthClamp(canvas: canvas)
+        clamp.ceiling = .country
+        #expect(canvas.minimumCameraDistance == nil, "a ceiling applied before the map was read")
+        clamp.calibrate()
+        let limit = try #require(canvas.minimumCameraDistance)
+        let expected = try #require(MapDepthClamp.minimumDistance(
+            ceiling: .country, spans: [:], metresPerDiagonalKm: 9_000_000 / MapDepthClamp.diagonalKm(of: canvas.region),
+            metresPerLongitudeDegree: 9_000_000 / 40
+        ))
+        #expect(abs(limit - expected) < 1)
+        // A tilted camera is not read: its distance is not the region's.
+        canvas.camera.pitch = 30
+        canvas.camera.centerCoordinateDistance = 1
+        clamp.calibrate()
+        #expect(canvas.minimumCameraDistance == limit)
+        clamp.ceiling = .unlocked
+        #expect(canvas.minimumCameraDistance == nil)
     }
 }

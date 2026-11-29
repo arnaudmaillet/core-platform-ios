@@ -155,7 +155,7 @@ struct CountryUnlockToolbarTests {
     /// zoom in and straight back out (#760).
     @Test func mapKitsSelectionOfAFlagDiscOpensNothing() throws {
         let spain = try #require(CountryAtlas.shared.country(code: "ES"))
-        #expect(!MapsViewController.mapSelectionOpens(CountryFlagAnnotation(country: spain, isLocked: true, rank: 4)))
-        #expect(MapsViewController.mapSelectionOpens(MKPointAnnotation()))
+        #expect(!MapKitCanvas.mapSelectionOpens(CountryFlagAnnotation(country: spain, isLocked: true, rank: 4)))
+        #expect(MapKitCanvas.mapSelectionOpens(MKPointAnnotation()))
     }
 }

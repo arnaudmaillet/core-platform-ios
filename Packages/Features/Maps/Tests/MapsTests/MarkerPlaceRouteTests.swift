@@ -49,7 +49,7 @@ struct MarkerPlaceRouteTests {
     /// The markers the map draws over `centers` at a band.
     private func markers(
         around centers: [(lat: Double, lng: Double)], diagonalKm: Double
-    ) async throws -> [any MKAnnotation] {
+    ) async throws -> [any MapMarker] {
         MapClusterEngine.cluster(
             try await pins(around: centers),
             zoomScale: 1, cellPoints: 64, viewportDiagonalKm: diagonalKm
@@ -59,14 +59,14 @@ struct MarkerPlaceRouteTests {
     /// The marker that speaks for `placeID`, if the map draws one.
     private func marker(
         _ placeID: String, around centers: [(lat: Double, lng: Double)], diagonalKm: Double
-    ) async throws -> (any MKAnnotation)? {
+    ) async throws -> (any MapMarker)? {
         try await markers(around: centers, diagonalKm: diagonalKm)
             .first { MapsViewController.hierarchyPlace(of: $0)?.id == placeID }
     }
 
     /// The route a hierarchy marker takes: it carries a place page, and a
     /// vertical dismissal aims at that page's card — never at the marker.
-    private func expectPlaceRoute(_ annotation: (any MKAnnotation)?, _ placeID: String) {
+    private func expectPlaceRoute(_ annotation: (any MapMarker)?, _ placeID: String) {
         guard let annotation else {
             Issue.record("\(placeID) has no marker of its own")
             return

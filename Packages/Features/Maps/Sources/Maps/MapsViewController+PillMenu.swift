@@ -4,7 +4,6 @@ import DesignSystem
 import FeedInterface
 import LaunchArguments
 import LocalStore
-import MapKit
 import MapsInterface
 import MediaCore
 import MediaPlayback
@@ -282,7 +281,7 @@ extension MapsViewController {
     /// The settle path's reconcile, throttled while the camera is purely panning.
     ///
     /// A pan at an unchanged span cannot change the layout: `MapClusterEngine`
-    /// grids on ABSOLUTE `MKMapPoint`s with `cell = cellPoints / zoomScale`, so
+    /// grids on ABSOLUTE map points (`MapPoint`) with `cell = cellPoints / zoomScale`, so
     /// the viewport centre is not one of its inputs. Measured under
     /// `-maps-nav-drag` (60 Hz stepped pan, the cadence a finger produces):
     /// **55.6 reconciles/s producing 0 arrivals and 0 rebinds, costing 65 ms/s

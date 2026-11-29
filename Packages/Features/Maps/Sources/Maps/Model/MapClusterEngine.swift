@@ -1,7 +1,7 @@
+import CoreLocation
 import CoreModels
 import Foundation
 import LaunchArguments
-import MapKit
 
 /// Client-side clustering, replacing `MKMapView`'s built-in pass.
 ///
@@ -406,10 +406,10 @@ enum MapClusterEngine {
             if faceA != faceB { return faceA < faceB }
             return a.key < b.key
         }
-        var shown: [MKMapPoint] = []
+        var shown: [MapPoint] = []
         var hiddenKeys = Set<String>()
         for entry in ranked {
-            let point = MKMapPoint(
+            let point = MapPoint(
                 CLLocationCoordinate2D(latitude: entry.item.latitude, longitude: entry.item.longitude)
             )
             // Chebyshev, as everywhere in this engine: the markers are squares.
@@ -433,7 +433,7 @@ enum MapClusterEngine {
     private static func proximityCluster(
         _ pins: [MapPin], zoomScale: Double, cellPoints: Double
     ) -> [Item] {
-        // Collision distance and grid cell, both in MKMapPoints.
+        // Collision distance and grid cell, both in map points (`MapPoint`).
         let cell = cellPoints / zoomScale
 
         // A group being assembled: its members and their running centroid in
@@ -449,7 +449,7 @@ enum MapClusterEngine {
         struct GridKey: Hashable { let gx: Int; let gy: Int }
         var buckets: [GridKey: Node] = [:]
         for pin in pins {
-            let point = MKMapPoint(
+            let point = MapPoint(
                 CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)
             )
             let key = GridKey(
@@ -506,7 +506,7 @@ enum MapClusterEngine {
             if node.members.count == 1 { return single(node.members[0]) }
             let ordered = node.members.sorted { $0.postID.rawValue < $1.postID.rawValue }
             let face = representative(of: ordered)
-            let center = MKMapPoint(x: node.x, y: node.y).coordinate
+            let center = MapPoint(x: node.x, y: node.y).coordinate
             return Item(
                 representative: face,
                 // The whole group, the tapped face first — see `memberIDs`.
@@ -570,7 +570,8 @@ enum MapClusterEngine {
     }
 }
 
-/// The `MKAnnotation` for an engine-computed group. Coordinate is KVO-observed
+/// The marker for an engine-computed group (an `MKAnnotation` on MapKit, in
+/// `MapKitMarkers`). Coordinate is KVO-observed
 /// so a centroid shift moves the marker without a remove/add cycle, and it
 /// carries its member ids so a tap opens the whole group with no round-trip.
 ///
@@ -580,7 +581,7 @@ enum MapClusterEngine {
 /// hashes annotations to track them, so a content-derived hash that changed
 /// under a live marker would corrupt the map's internal set. Object identity is
 /// stable for the marker's whole life on the map.
-final class MapComputedCluster: NSObject, MKAnnotation {
+final class MapComputedCluster: NSObject, MapMarker {
     @objc dynamic var coordinate: CLLocationCoordinate2D
     private(set) var representative: MapPin
     private(set) var memberIDs: [PostID]

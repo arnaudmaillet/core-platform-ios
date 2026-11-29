@@ -9,7 +9,7 @@ import UIKit
 /// Every country can therefore be found on the map: a country with posts by
 /// the marker of its busiest post (`MapClusterAnnotationView`, locked or not),
 /// a country without by this.
-final class CountryFlagAnnotation: NSObject, MKAnnotation {
+final class CountryFlagAnnotation: NSObject, MKAnnotation, MapMarker {
     let code: String
     let name: String
     let coordinate: CLLocationCoordinate2D

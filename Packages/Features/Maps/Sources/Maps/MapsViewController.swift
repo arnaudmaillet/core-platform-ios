@@ -1,10 +1,10 @@
+import CoreLocation
 import CoreModels
 import CoreNavigation
 import DesignSystem
 import FeedInterface
 import LaunchArguments
 import LocalStore
-import MapKit
 import MapsInterface
 import MediaCore
 import MediaPlayback
@@ -15,12 +15,14 @@ import Transitions
 import UIKit
 import WalletInterface
 
-/// The Explore tab's surface: a full-bleed `MKMapView` that re-queries
-/// lightweight pins whenever the user settles a pan/zoom, and applies the
-/// result as a minimal identity diff so untouched markers never flicker.
+/// The Explore tab's surface: a full-bleed map (`MapCanvas`, MapKit behind it
+/// today) that re-queries lightweight pins whenever the user settles a
+/// pan/zoom, and applies the result as a minimal identity diff so untouched
+/// markers never flicker.
 ///
-/// This VC is a thin MapKit dispatcher — the query, cancellation, and diffing
-/// live in `MapsViewModel`; the region→viewport math lives in `MapViewport`.
+/// This VC is a thin dispatcher — the query, cancellation, and diffing live
+/// in `MapsViewModel`; the region→viewport math lives in `MapViewport`; the
+/// engine lives behind the canvas (#2611).
 /// The pin-tap hero transition and the live-preview video pool arrive in Step B
 /// (the `didSelect` and annotation-view seams are marked below).
 final class MapsViewController: UIViewController {
@@ -195,10 +197,6 @@ final class MapsViewController: UIViewController {
     }
     /// Chooses which ≤3 visible video pins autoplay.
     let videoCoordinator: MapVideoPlaybackCoordinator
-    /// Runs the pins' staggered pop-in/pop-out and owns the in-flight
-    /// animators — including the marker-reclaim that keeps a fast filter
-    /// flip-flop from doubling a pin (see `MapAnnotationPopChoreographer`).
-    lazy var popChoreographer = MapAnnotationPopChoreographer(mapView: mapView)
     private let appObservers = NotificationTokens()
     #if DEBUG
     /// Internal (not private) only for the +QA hooks.
@@ -226,11 +224,13 @@ final class MapsViewController: UIViewController {
     var soakRetryScheduled = false
     #endif
 
+    /// The map engine, behind its seam (#2611): `MapKitCanvas` today.
     /// Internal (not private) only for the +QA hooks.
-    let mapView = MKMapView()
-    /// The world's country borders and the chosen one — see `CountryLayer`.
-    /// Internal (not private) only for the +QA hooks.
-    let countryLayer = CountryLayer()
+    let canvas: any MapCanvas
+    /// The engine's view, where the map's chrome and gestures meet it.
+    var mapView: UIView { canvas.view }
+    /// The world's country borders and the chosen one (`MapCountryLayer`).
+    var countryLayer: any MapCountryLayer { canvas.countries }
     /// Which countries this account has unlocked — only their posts are on
     /// the map. Nil: every country is open (the fleet, until the backend
     /// carries unlocks).
@@ -252,9 +252,6 @@ final class MapsViewController: UIViewController {
     /// A pick waiting to become a flight and an offer (`mapTapped`).
     var pendingOffer: DispatchWorkItem?
     /// The open offer, if any.
-    /// The marker the instant tap just opened, and when: MapKit's own
-    /// selection of it lands about 0.3 s later and must not open it twice (#760).
-    var instantTap: (annotation: ObjectIdentifier, at: CFTimeInterval)?
 
     weak var offerSheet: CountryUnlockSheetViewController?
     /// The open offer's camera bookkeeping — where the map was before it,
@@ -283,7 +280,7 @@ final class MapsViewController: UIViewController {
 
     /// The marker the bubble speaks for: the one nearest the map's centre
     /// opens a bubble round it (`MapsViewController+Featured`).
-    var featured: (any MKAnnotation)?
+    var featured: (any MapMarker)?
     /// The posts' words, as they arrive.
     var featuredPosts: [PostID: GalleryPost] = [:]
     /// The next pick, waiting for the map to rest a moment.
@@ -306,7 +303,7 @@ final class MapsViewController: UIViewController {
     /// the location card stays on top of it.
     /// The deepest band the viewer may reach (#1907): the country band for
     /// a guest without location, everything otherwise.
-    lazy var depthClamp = MapDepthClamp(mapView: mapView)
+    lazy var depthClamp = MapDepthClamp(canvas: canvas)
     /// The world view is framed once the map has a size: framed in
     /// `viewDidLoad`, before it has one, MapKit picks a continent instead.
     var needsWorldView = false
@@ -338,11 +335,12 @@ final class MapsViewController: UIViewController {
     /// `MapAnnotation` single keys off its post id (`p:<id>`), a
     /// `MapComputedCluster` off a synthetic id (`c:<n>`) it keeps for life so it
     /// survives representative churn (see `reconcileClusters`). Excludes markers
-    /// mid fade-out — those live in the pop choreographer until it retires them.
-    var displayed: [String: MKAnnotation] = [:]
+    /// mid fade-out — those live in the canvas until it retires them.
+    var displayed: [String: any MapMarker] = [:]
     /// Marker collision size in screen points — the pin footprint plus a hair
-    /// of margin, so two markers that would touch are grouped instead.
-    static let clusterCellPoints = MapAnnotationView.side + 8
+    /// of margin, so two markers that would touch are grouped instead. The
+    /// largest marker is a media pin's square (`MapAnnotationView.side`).
+    static let clusterCellPoints = PinCardView.Face.media.side + 8
     /// Mints stable, content-free identities for cluster markers. A cluster's
     /// natural id (its representative) churns as the Top-K set shifts; a marker
     /// keeps this synthetic id for its whole life on the map instead
@@ -385,21 +383,12 @@ final class MapsViewController: UIViewController {
     /// Cheap "did the corpus move" probe for the churn readout only.
     var lastReconciledPinFingerprint = 0
     #endif
-    /// The annotations THIS reconcile put on the map, awaiting their views.
-    ///
-    /// ⚠️ `didAdd` IS NOT "SOMETHING NEW HAPPENED". MapKit calls it for every
-    /// view it realizes — including the whole visible set when the map comes
-    /// back from a push — so popping in whatever it hands over meant the entire
-    /// map scale-and-faded in again on every return, with nothing having
-    /// changed. Only what this screen actually added is an arrival.
-    var pendingPopIn: Set<ObjectIdentifier> = []
-
     /// A sensible default until location permission / deep-linking lands: central
     /// Paris at neighbourhood zoom (also where the mock dataset seeds its pins).
     /// Internal (not private) only for the +QA hooks.
-    static let defaultRegion = MKCoordinateRegion(
+    static let defaultRegion = MapRegion(
         center: CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522),
-        span: MKCoordinateSpan(latitudeDelta: 0.09, longitudeDelta: 0.09)
+        span: MapSpan(latitudeDelta: 0.09, longitudeDelta: 0.09)
     )
 
     init(
@@ -458,6 +447,9 @@ final class MapsViewController: UIViewController {
         self.featuredPlayback = MapFeaturedPlayback(start: { id in prerollPlayback(id, nil) })
         self.openProfile = openProfile
         self.openConversation = openConversation
+        self.canvas = MapKitCanvas(
+            imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog
+        )
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -506,7 +498,7 @@ final class MapsViewController: UIViewController {
         restorePeople()
         loadFavorites()
         prefetchPeople()
-        mapView.setRegion(Self.defaultRegion, animated: false)
+        canvas.setRegion(Self.defaultRegion, animated: false)
         // The pins of the last viewports, on the first frame (#893): offline,
         // the map is not empty; online, the first query revalidates them in
         // place. Not under the locked guest veil, which shows no pins.
@@ -557,36 +549,6 @@ final class MapsViewController: UIViewController {
         barsBottomConstraint.constant = target
     }
 
-    /// Ends every animation left frozen at `speed == 0` on `view` and its
-    /// subviews, landing each on its model value.
-    ///
-    /// ⚠️ A FINGER-DRIVEN CLOSE LEFT THE WHOLE MAP DEAD TO TOUCH. A custom
-    /// interactive pop runs UIKit's coordinated changes (the tab bar coming
-    /// back, the safe area moving with it) inside a PAUSED animation context,
-    /// and MapKit answers the inset change by adding its own
-    /// `__mapkit_edgeInsetsSentinel` to the map's layer with those paused
-    /// settings. UIKit resumes the animations it tracks when the transition
-    /// finishes; this one it never resumes. A view with a UIKit animation in
-    /// flight is not hit-tested into, so every touch on the map stopped at
-    /// `MKMapView` itself and was never delivered — markers, pans, pinches,
-    /// all of it, until relaunch. The chevron's pop is not interactive, its
-    /// sentinel runs at speed 1 and is gone in 0.2 s, which is why only the
-    /// grab broke the map. Measured 2026-09-26: speed 0, `fillMode` both,
-    /// still attached seconds after `viewDidAppear`.
-    ///
-    /// Removing an animation reports it stopped to its delegate, which is what
-    /// hands the map its touches back. Every transition is over by
-    /// `viewDidAppear`, so nothing legitimately paused can be caught here.
-    private static func releaseFrozenAnimations(in view: UIView) {
-        let layer = view.layer
-        for key in layer.animationKeys() ?? [] where layer.animation(forKey: key)?.speed == 0 {
-            layer.removeAnimation(forKey: key)
-        }
-        for subview in view.subviews {
-            releaseFrozenAnimations(in: subview)
-        }
-    }
-
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         // A tab root always shows the bar (#769).
@@ -604,14 +566,16 @@ final class MapsViewController: UIViewController {
         // `viewDidAppear`, so a blanket un-hide can't flash under a flying
         // card; a hero return has already un-hidden its own marker and this
         // is a no-op there.
-        for annotation in mapView.annotations {
-            mapView.view(for: annotation)?.isHidden = false
+        for marker in canvas.markers {
+            canvas.setMarkerHidden(false, for: marker)
         }
         // The featured preview too, which a flight from it hides; and its
         // clip plays on — `viewWillAppear` ran before the map was in a window.
-        featured.flatMap { (mapView.view(for: $0) as? any MapFeaturingMarker)?.featuredMediaCard }?.isHidden = false
+        featured.flatMap { canvas.featuredView(for: $0)?.featuredMediaCard }?.isHidden = false
         refreshFeaturedPlayback()
-        Self.releaseFrozenAnimations(in: mapView)
+        // Whatever a transition left the engine holding (MapKit's frozen
+        // sentinel, `MapKitCanvas.hostDidAppear`).
+        canvas.hostDidAppear()
         // ⚠️ AND THE GATE, for the same reason and in the same place: every
         // transition is over by here. It is the backstop for endings nobody
         // wired — a place page popping home, a multi-pop, a cross-tab return —
@@ -803,7 +767,7 @@ final class MapsViewController: UIViewController {
         case .city(let latitude, let longitude, _, _):
             let centre = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
             // The map's own neighbourhood zoom, the one it opens at.
-            mapView.setRegion(MKCoordinateRegion(center: centre, span: Self.defaultRegion.span), animated: true)
+            canvas.setRegion(MapRegion(center: centre, span: Self.defaultRegion.span), animated: true)
         }
     }
 
@@ -832,18 +796,10 @@ final class MapsViewController: UIViewController {
     }
 
     private func configureMapView() {
-        mapView.delegate = self
-        // Once, and never again — see `MapBaseConfiguration`.
-        mapView.preferredConfiguration = MapBaseConfiguration.make()
-        mapView.showsCompass = true
-        mapView.register(
-            MapAnnotationView.self,
-            forAnnotationViewWithReuseIdentifier: MapAnnotationView.reuseIdentifier
-        )
-        mapView.register(
-            MapClusterAnnotationView.self,
-            forAnnotationViewWithReuseIdentifier: MapClusterAnnotationView.reuseIdentifier
-        )
+        // The engine's base configuration and marker views are its own
+        // (`MapKitCanvas.init`).
+        canvas.delegate = self
+        canvas.showsCompass = true
         mapView.pin(to: view)
         #if DEBUG
         installChromeTrace()
@@ -866,7 +822,7 @@ final class MapsViewController: UIViewController {
     /// tapped has not moved and is what they expect to fall back onto, so what
     /// adapts is the card's departure face, never its landing.
     func returnCover(
-        to annotation: any MKAnnotation, leaving feed: UIViewController?
+        to annotation: any MapMarker, leaving feed: UIViewController?
     ) -> MapReturnCover {
         let settled = feed as? any SnapFeedSettleReporting
         let departure = settled?.settledPostID
@@ -919,8 +875,7 @@ final class MapsViewController: UIViewController {
     /// under the finger.
     private func cachedPicture(for postID: PostID) -> UIImage? {
         if let annotation = displayed[Self.singleIdentity(postID)],
-           let view = mapView.view(for: annotation),
-           let image = (view as? MapAnnotationView)?.heroImage {
+           let image = canvas.wornCover(for: annotation) {
             return image
         }
         guard let url = pins[postID]?.thumbnailURL else { return nil }
@@ -936,7 +891,7 @@ final class MapsViewController: UIViewController {
     /// empty. Reports at most once, and only if it actually got a picture, so
     /// the flight's own `none` stands when this comes back with nothing.
     func awaitReturnCover(
-        to annotation: any MKAnnotation,
+        to annotation: any MapMarker,
         leaving feed: UIViewController?,
         then report: @escaping (MapReturnCover) -> Void
     ) {
@@ -952,41 +907,28 @@ final class MapsViewController: UIViewController {
     }
 
     /// Re-points and re-faces a marker already on the map for a recomputed item.
-    func update(_ annotation: any MKAnnotation, to item: MapClusterEngine.Item) {
+    func update(_ annotation: any MapMarker, to item: MapClusterEngine.Item) {
         if let cluster = annotation as? MapComputedCluster {
             cluster.apply(item)
-            (mapView.view(for: cluster) as? MapClusterAnnotationView)?
-                .configure(
-                    with: cluster, dress: dress(for: cluster), imagePipeline: imagePipeline,
-                    iconCatalog: iconCatalog, previewCatalog: previewCatalog
-                )
         } else if let single = annotation as? MapAnnotation {
             single.update(pin: item.representative)
             single.hierarchyPlace = item.hierarchyPlace
-            (mapView.view(for: single) as? MapAnnotationView)?
-                .configure(
-                    with: item.representative, dress: dress(for: single), imagePipeline: imagePipeline,
-                    iconCatalog: iconCatalog, previewCatalog: previewCatalog
-                )
         }
+        canvas.refreshMarker(annotation)
         featuredMarkerChanged(annotation)
     }
 
     /// Screen points per map point at the current region — the projection the
     /// engine grids in. Guarded so a zero-width rect (before first layout)
-    /// can't divide by zero.
-    var currentZoomScale: Double {
-        let mapWidth = mapView.visibleMapRect.size.width
-        guard mapWidth > 0 else { return 0 }
-        return Double(mapView.bounds.width) / mapWidth
-    }
+    /// can't divide by zero (`MapCanvas.zoomScale`).
+    var currentZoomScale: Double { canvas.zoomScale }
 
     /// The camera viewport's diagonal in km — what the dynamic hierarchy
     /// banding compares H3 cell spans against. Flat-earth arithmetic (111 km
     /// per degree, longitude scaled by the latitude's cosine) is exact
     /// enough at banding scales.
     var currentViewportDiagonalKm: Double {
-        MapDepthClamp.diagonalKm(of: mapView.region)
+        MapDepthClamp.diagonalKm(of: canvas.region)
     }
 }
 
@@ -1003,9 +945,8 @@ extension MapsViewController {
         guard iconCatalog != nil else { return }
         for token in AnimatedIconView.observePolicyChanges({ [weak self] in
             guard let self else { return }
-            for annotation in self.mapView.annotations {
-                (self.mapView.view(for: annotation) as? MapAnnotationView)?.redressIcon()
-                (self.mapView.view(for: annotation) as? MapClusterAnnotationView)?.redressIcon()
+            for marker in self.canvas.markers {
+                (self.canvas.markerView(for: marker) as? any MapMotionMarker)?.redressIcon()
             }
         }) {
             iconPolicyBag.add(token)
