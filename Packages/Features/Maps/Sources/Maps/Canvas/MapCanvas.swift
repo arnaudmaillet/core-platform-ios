@@ -82,8 +82,23 @@ protocol MapCanvas: AnyObject {
     /// (MapKit); nil otherwise, or while it has none.
     func markerView(for marker: any MapMarker) -> UIView?
     /// The card `marker` shows, as it shows it now — what a transition reads
-    /// to fly its twin (`MapCanvas+Worn`). MapKit: its view's card; an engine
-    /// drawing bitmaps keeps the card it drew from.
+    /// to fly its twin: its author (`textAvatar`), cover (`imageView.image`),
+    /// icon (`wornIcon`), dress, preview (`shownPreview`,
+    /// `previewDisplayedFrame`) and the calm map's holds (`wornHolds`).
+    /// MapKit: its view's card; an engine drawing bitmaps keeps the card it
+    /// drew from.
+    ///
+    /// Asked of the VIEW rather than of the model, and asked LATE — when the
+    /// transition builds its card, not when its source was made — because that
+    /// is the picture on screen: avatars, covers and icons load
+    /// asynchronously, and a transition must carry what the viewer sees.
+    ///
+    /// ⚠️ READ IT AT THE CALL SITE, NEVER THROUGH A HELPER IN AN
+    /// `extension MapCanvas`. Every such helper (`wornPreview`, then
+    /// `wornPreviewFrame`, `MapCanvas+Worn.swift`) crashed the Xcode 26.6
+    /// compiler in Release with the optimiser on, specialising it for
+    /// `MapKitCanvas` (OwnershipModelEliminator). Pull requests build Release
+    /// at -Onone, so only the develop run meets it.
     func markerCard(for marker: any MapMarker) -> PinCardView?
     /// Hides or shows `marker` — while its twin flies, or is open.
     func setMarkerHidden(_ hidden: Bool, for marker: any MapMarker)

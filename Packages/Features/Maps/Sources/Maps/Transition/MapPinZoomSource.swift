@@ -126,7 +126,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         } else if let pin = (annotation as? MapAnnotation)?.pin {
             face = PinCardView.Face.of(pin)
         }
-        if let worn = canvas?.wornDress(for: annotation) { dress = worn }
+        if let worn = canvas?.markerCard(for: annotation)?.dress { dress = worn }
 
         stagedCover = departureCover?() ?? .none
         guard case .none = stagedCover, let awaitDepartureCover else { return }
@@ -152,7 +152,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // ⚠️ READ NOW, like the picture below: the marker re-dresses on every
         // reconcile, and its furniture — flag border, badge — must leave the
         // map with the card rather than vanish with the hidden marker.
-        card.setDress((canvas?.wornDress(for: annotation) ?? dress).unlocked)
+        card.setDress((canvas?.markerCard(for: annotation)?.dress ?? dress).unlocked)
 
         // From the grown featured marker (#2610): its picture, live when it
         // plays — no sheet, no furniture; its frame is the grown card's, its
@@ -162,20 +162,21 @@ final class MapPinZoomSource: ZoomTransitionSource {
         if let shown = featuredPreview {
             card.setDress(.neutral)
             let frame = shown.videoRenderView.isHidden ? nil : shown.videoRenderView.currentStill
-            card.imageView.image = frame ?? shown.imageView.image ?? canvas?.wornCover(for: annotation) ?? thumbnail
+            let cover = canvas?.markerCard(for: annotation)?.imageView.image
+            card.imageView.image = frame ?? shown.imageView.image ?? cover ?? thumbnail
             return finish(card)
         }
         // ⚠️ READ NOW, for the reason the avatar and the icon below both give.
         // `thumbnail` is a snapshot taken at the TAP, and a marker's cover
         // arrives asynchronously — so a card built from it flies whatever the
         // marker had loaded a moment earlier, which for a slow pin is nothing.
-        card.imageView.image = canvas?.wornCover(for: annotation) ?? thumbnail
+        card.imageView.image = canvas?.markerCard(for: annotation)?.imageView.image ?? thumbnail
         // ⚠️ READ NOW, NOT AT INIT. A text marker wears its author, and that
         // face arrives asynchronously — a card built from an answer captured
         // when the source was constructed flies the fallback glyph while the
         // pin behind it shows the avatar. Same reason `zoomHeroFrame` re-reads
         // the annotation's rect instead of remembering one.
-        card.setTextAvatar(canvas?.wornAvatar(for: annotation))
+        card.setTextAvatar(canvas?.markerCard(for: annotation)?.textAvatar)
         // ⚠️ AND ITS ICON, read now for exactly the reason the avatar is. A
         // flying card built without it wore `.icon` — which hides the cover host
         // — with nothing to draw, so an icon marker's flight took off blank
@@ -282,7 +283,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// not a different pose of it. Nil without a sheet that knows its clip.
     var zoomFlightMediaTime: TimeInterval? {
         guard case .sheet(let sheet)? = canvas?.markerCard(for: annotation)?.shownPreview?.art,
-              let frame = canvas?.wornPreviewFrame(for: annotation) else { return nil }
+              let frame = canvas?.markerCard(for: annotation)?.previewDisplayedFrame else { return nil }
         return Self.flightMediaTime(sheet: sheet, displayedFrame: frame)
     }
 
