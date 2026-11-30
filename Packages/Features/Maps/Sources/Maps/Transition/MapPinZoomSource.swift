@@ -184,14 +184,14 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // under it.
         // The calm map's holds first (#2599): a held icon or preview flies
         // still, on the pose or frame the marker shows.
-        card.wearHolds(canvas?.wornHolds(for: annotation))
-        card.setIcon(canvas?.wornIcon(for: annotation))
+        card.wearHolds(canvas?.markerCard(for: annotation)?.wornHolds)
+        card.setIcon(canvas?.markerCard(for: annotation)?.wornIcon)
         // ⚠️ AND ITS PREVIEW SHEET — the layer that was MOVING. Without this the
         // card is a still of a marker the viewer just watched animate, and the
         // "exact twin" this file promises is one rung short. It also seats the
         // third rung: `setPreviewSheet` writes the sheet's own frame zero into
         // the cover, so the card falls to the same picture the marker does.
-        card.setPreviewSheet(canvas?.wornPreview(for: annotation))
+        card.setPreviewSheet(canvas?.markerCard(for: annotation)?.shownPreview)
         // The other end of the flight, when it is not this marker. Nil on every
         // present and on every dismissal that lands where it took off, which
         // leaves the card's blend channel inert.
@@ -281,7 +281,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// that takes over at the landing is then the same moment the card flew,
     /// not a different pose of it. Nil without a sheet that knows its clip.
     var zoomFlightMediaTime: TimeInterval? {
-        guard case .sheet(let sheet)? = canvas?.wornPreview(for: annotation)?.art,
+        guard case .sheet(let sheet)? = canvas?.markerCard(for: annotation)?.shownPreview?.art,
               let frame = canvas?.wornPreviewFrame(for: annotation) else { return nil }
         return Self.flightMediaTime(sheet: sheet, displayedFrame: frame)
     }

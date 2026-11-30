@@ -23,7 +23,7 @@ protocol MapMotionMarker: UIView {
 ///   only player on the map — while the map rests.
 /// - **Reduce Motion** stills the same things, as before.
 /// - The hero flies the frame a marker shows and holds what was held
-///   (`MapCanvas.wornHolds(for:)`).
+///   (`PinCardView.wornHolds`).
 @MainActor
 enum MapCalmMotion {
     /// Stills `card`: its preview sheet and its icon hold. A marker's card is
@@ -42,7 +42,12 @@ extension PinCardView {
         return (preview.art, previewDisplayedFrame ?? preview.phase)
     }
 
-    /// Takes a marker's holds (`MapCanvas.wornHolds(for:)`), before its icon
+    /// The calm map's holds on this card, read with the rest of what it
+    /// wears: a transition card takes them (`wearHolds`), so a still flies as
+    /// a still and lands on one.
+    var wornHolds: (icon: Bool, preview: Bool) { (holdsIcon, holdsPreview) }
+
+    /// Takes a marker's holds (`PinCardView.wornHolds`), before its icon
     /// and its preview are put on.
     func wearHolds(_ holds: (icon: Bool, preview: Bool)?) {
         holdsIcon = holds?.icon ?? false

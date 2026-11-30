@@ -160,7 +160,7 @@ extension MapsViewController: MapCanvasDelegate {
     /// The clip time a warm for this marker should play from: the frame its
     /// sheet shows, plus the player's start-up.
     private func warmMediaTime(for annotation: MapAnnotation) -> TimeInterval? {
-        guard case .sheet(let sheet)? = canvas.wornPreview(for: annotation)?.art,
+        guard case .sheet(let sheet)? = canvas.markerCard(for: annotation)?.shownPreview?.art,
               let frame = canvas.wornPreviewFrame(for: annotation) else { return nil }
         return MapPinZoomSource.flightMediaTime(sheet: sheet, displayedFrame: frame,
                                                 lead: MapPinZoomSource.warmMediaLead)

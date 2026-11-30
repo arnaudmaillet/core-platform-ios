@@ -97,9 +97,9 @@ enum MapPinRevealSource {
                     face: face, dress: canvas?.wornDress(for: annotation) ?? dress,
                     avatar: canvas?.wornAvatar(for: annotation),
                     cover: canvas?.wornCover(for: annotation),
-                    icon: canvas?.wornIcon(for: annotation),
-                    preview: canvas?.wornPreview(for: annotation),
-                    holds: canvas?.wornHolds(for: annotation)
+                    icon: canvas?.markerCard(for: annotation)?.wornIcon,
+                    preview: canvas?.markerCard(for: annotation)?.shownPreview,
+                    holds: canvas?.markerCard(for: annotation)?.wornHolds
                 )
             },
             makePresentStandIn: { [weak canvas] in
@@ -107,9 +107,9 @@ enum MapPinRevealSource {
                     face: face, dress: canvas?.wornDress(for: annotation) ?? dress,
                     avatar: canvas?.wornAvatar(for: annotation),
                     cover: canvas?.wornCover(for: annotation),
-                    icon: canvas?.wornIcon(for: annotation),
-                    preview: canvas?.wornPreview(for: annotation),
-                    holds: canvas?.wornHolds(for: annotation)
+                    icon: canvas?.markerCard(for: annotation)?.wornIcon,
+                    preview: canvas?.markerCard(for: annotation)?.shownPreview,
+                    holds: canvas?.markerCard(for: annotation)?.wornHolds
                 )
             },
             // Nothing to align to. The page holds still and the window opens
@@ -136,7 +136,7 @@ enum MapPinRevealSource {
             //
             // `nil` leaves the page its own ground, which fades out with the
             // page across the close, so the window has nothing left to hold.
-            fill: canvas.wornIcon(for: annotation) != nil && face == .icon
+            fill: canvas.markerCard(for: annotation)?.wornIcon != nil && face == .icon
                 ? nil : PinCardView.textRevealGround,
             setConcealed: concealMarker,
             dismissalDidEnd: dismissalDidEnd

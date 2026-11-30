@@ -4,6 +4,13 @@ import UIKit
 // What a marker is wearing NOW, read off the card it shows (`markerCard(for:)`)
 // — what the transitions fly (`MapPinZoomSource`, `MapPinRevealSource`). Read
 // through the canvas since #2611; they were `MKMapView` lookups before.
+//
+// ⚠️ NOTHING HERE RETURNS A TUPLE. The icon, the preview and the calm map's
+// holds are read off the card itself (`markerCard(for:)?.wornIcon`,
+// `?.shownPreview`, `?.wornHolds`): returned from this generic extension, the
+// optional labelled tuple crashed the Xcode 26.6 compiler in Release with the
+// optimiser on (OwnershipModelEliminator, specialising for `MapKitCanvas`),
+// which only the develop run builds — pull requests build Release at -Onone.
 extension MapCanvas {
     /// The author face the marker for `annotation` is currently wearing.
     ///
@@ -22,20 +29,6 @@ extension MapCanvas {
     /// the hero to fly.
     func wornCover(for annotation: any MapMarker) -> UIImage? {
         markerCard(for: annotation)?.imageView.image
-    }
-
-    /// The marker's ICON, read the same way and at the same moment as its author
-    /// and its cover, and for the same reason.
-    ///
-    /// ⚠️ Without this a stand-in for an icon marker was BLANK: these builders
-    /// make a fresh `PinCardView`, call `setFace(.icon)` — which hides the cover
-    /// host, because an icon's alpha is its shape — and then never put any icon
-    /// on it. The marker's own floor cannot help a card that was never told
-    /// about the artwork, so the transition had a hole the resting marker did
-    /// not. Now the stand-in carries the art when there is art, and falls to the
-    /// same disc as the marker when there is not.
-    func wornIcon(for annotation: any MapMarker) -> (art: AnimatedIconArt, phase: Int)? {
-        markerCard(for: annotation)?.wornIcon
     }
 
     /// What the marker wears around its face — flag border, badge, lock — read
@@ -57,17 +50,5 @@ extension MapCanvas {
     /// The frame the marker's preview sheet is showing right now (#625).
     func wornPreviewFrame(for annotation: any MapMarker) -> Int? {
         markerCard(for: annotation)?.previewDisplayedFrame
-    }
-
-    /// As it shows: held by the calm map, on the frame it stands on (#2599).
-    func wornPreview(for annotation: any MapMarker) -> (art: AnimatedIconArt, phase: Int)? {
-        markerCard(for: annotation)?.shownPreview
-    }
-
-    /// The calm map's holds on the marker for `annotation`, read with the
-    /// rest of what it wears: a transition card takes them, so a still flies
-    /// as a still and lands on one.
-    func wornHolds(for annotation: any MapMarker) -> (icon: Bool, preview: Bool)? {
-        markerCard(for: annotation).map { ($0.holdsIcon, $0.holdsPreview) }
     }
 }
