@@ -12,7 +12,7 @@ import UIKit
 /// - **a media post:** no bubble (the owner's device check, 2026-11-29: the
 ///   picture under a bubble was far too large) — the marker itself grows,
 ///   where it stands, into a rounded rect at its media's own shape
-///   (`grownSize`: the area of a 98 pt square), and its clip plays in it
+///   (`grownSize`: the area of a 168 pt square), and its clip plays in it
 ///   (`MapFeaturedPlayback`) or its whole picture shows.
 ///
 /// One for a single marker and a group alike: each view holds one and
@@ -25,11 +25,11 @@ final class MapFeaturedHalo {
 
     /// How much larger the featured marker stands.
     static let scale: CGFloat = 1.22
-    /// How much larger a featured MEDIA marker grows: 56 pt → 98 pt, the
+    /// How much larger a featured MEDIA marker grows: 56 pt → 168 pt, the
     /// side of the square whose area every grown shape keeps. Its corner, its
     /// ring and its shadow stay the marker's (the owner, 2026-11-29: a larger
     /// corner made a portrait card a capsule).
-    static let mediaScale: CGFloat = 1.75
+    static let mediaScale: CGFloat = 3.0
     /// How a grown marker moves (the owner, 2026-11-29: organic and fluid,
     /// a slight size reduction before it grows, and the reverse).
     ///
@@ -115,7 +115,7 @@ final class MapFeaturedHalo {
     /// A grown marker's size for a media `aspect` (width ÷ height, nil:
     /// not known yet → square), from a marker `side` wide at rest: the area
     /// of a square `mediaScale` larger, at the aspect, clamped to
-    /// `aspectRange`. 1:1 → 98 × 98, 16:9 → 131 × 74, 9:16 → 74 × 131. Pure.
+    /// `aspectRange`. 1:1 → 168 × 168, 16:9 → 224 × 126, 9:16 → 126 × 224. Pure.
     static func grownSize(aspect: CGFloat?, side: CGFloat) -> CGSize {
         let square = side * mediaScale
         let known = aspect.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 1
