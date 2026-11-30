@@ -287,7 +287,7 @@ extension MapsViewController {
             guard let self, let box, let annotation = box as? any MapMarker,
                   self.canvas.holds(annotation)
             else { return nil }
-            let thumbnail = self.canvas.wornCover(for: annotation)
+            let thumbnail = self.canvas.markerCard(for: annotation)?.imageView.image
             return MapPinZoomSource(
                 canvas: self.canvas,
                 annotation: annotation,

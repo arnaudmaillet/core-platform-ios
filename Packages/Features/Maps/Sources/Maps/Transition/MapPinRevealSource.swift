@@ -94,9 +94,9 @@ enum MapPinRevealSource {
             // viewer never saw on the pin.
             makeDismissStandIn: { [weak canvas] _ in
                 marker(
-                    face: face, dress: canvas?.wornDress(for: annotation) ?? dress,
-                    avatar: canvas?.wornAvatar(for: annotation),
-                    cover: canvas?.wornCover(for: annotation),
+                    face: face, dress: canvas?.markerCard(for: annotation)?.dress ?? dress,
+                    avatar: canvas?.markerCard(for: annotation)?.textAvatar,
+                    cover: canvas?.markerCard(for: annotation)?.imageView.image,
                     icon: canvas?.markerCard(for: annotation)?.wornIcon,
                     preview: canvas?.markerCard(for: annotation)?.shownPreview,
                     holds: canvas?.markerCard(for: annotation)?.wornHolds
@@ -104,9 +104,9 @@ enum MapPinRevealSource {
             },
             makePresentStandIn: { [weak canvas] in
                 marker(
-                    face: face, dress: canvas?.wornDress(for: annotation) ?? dress,
-                    avatar: canvas?.wornAvatar(for: annotation),
-                    cover: canvas?.wornCover(for: annotation),
+                    face: face, dress: canvas?.markerCard(for: annotation)?.dress ?? dress,
+                    avatar: canvas?.markerCard(for: annotation)?.textAvatar,
+                    cover: canvas?.markerCard(for: annotation)?.imageView.image,
                     icon: canvas?.markerCard(for: annotation)?.wornIcon,
                     preview: canvas?.markerCard(for: annotation)?.shownPreview,
                     holds: canvas?.markerCard(for: annotation)?.wornHolds

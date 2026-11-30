@@ -15,7 +15,7 @@ import UIKit
 /// default a country and a city wear the neutral ring with their badge.
 ///
 /// One value, resolved by the map and read back off the marker by every
-/// transition (`MapCanvas.wornDress(for:)`), so the card that flies or the
+/// transition (`MapCanvas.markerCard(for:)?.dress`), so the card that flies or the
 /// window that opens takes off wearing the marker's exact look.
 ///
 /// The face decides one thing on its own, and the card applies it: a DRESSED

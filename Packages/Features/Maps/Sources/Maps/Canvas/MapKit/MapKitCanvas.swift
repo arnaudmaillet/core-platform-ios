@@ -214,7 +214,13 @@ final class MapKitCanvas: NSObject, MapCanvas {
     }
 
     func markerCard(for marker: any MapMarker) -> PinCardView? {
-        (markerView(for: marker) as? any MapMotionMarker)?.card
+        // The concrete classes, as the `MKMapView` lookups before #2611 read
+        // them — not an `any MapMotionMarker` cast (see `MapCanvas.markerCard`).
+        switch markerView(for: marker) {
+        case let pin as MapAnnotationView: pin.card
+        case let cluster as MapClusterAnnotationView: cluster.card
+        default: nil
+        }
     }
 
     func setMarkerHidden(_ hidden: Bool, for marker: any MapMarker) {
