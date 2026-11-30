@@ -103,6 +103,8 @@ final class MapboxMarkerStore {
     // MARK: - Lookup
 
     var markers: [any MapMarker] { order.compactMap { entries[$0]?.marker } }
+    /// The markers whose feature is in the layer's source.
+    var drawnCount: Int { entries.values.count { $0.inSource } }
     func id(of marker: any MapMarker) -> String? { idsByObject[ObjectIdentifier(marker)] }
     func entry(_ id: String) -> Entry? { entries[id] }
     func entry(for marker: any MapMarker) -> Entry? { id(of: marker).flatMap { entries[$0] } }

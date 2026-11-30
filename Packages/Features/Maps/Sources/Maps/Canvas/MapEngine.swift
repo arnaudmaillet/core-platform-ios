@@ -7,9 +7,9 @@ import LaunchArguments
 ///
 /// - **Release is MapKit, always.** The Mapbox adapter is DEBUG code; Release
 ///   links the SDK and ships no Mapbox screen until the owner decides.
-/// - **No token, no Mapbox.** A build without the public token (CI until
-///   #2614, a checkout without `Config/Mapbox.local.xcconfig`) keeps MapKit
-///   with the flag on, and says so once on the console.
+/// - **No token, no Mapbox.** A build without the public token (CI, a
+///   checkout without `Config/Mapbox.local.xcconfig`) keeps MapKit with the
+///   flag on, and says so once on the console.
 /// - Read when the Maps tab is built: the flag applies to the next one.
 enum MapEngine: Equatable, Sendable {
     case mapKit

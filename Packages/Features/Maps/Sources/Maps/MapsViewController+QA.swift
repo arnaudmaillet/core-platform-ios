@@ -963,7 +963,12 @@ extension MapsViewController {
         hud.onPolicyChange = { [weak self] in
             guard let self else { return }
             for marker in self.canvas.markers {
-                (self.canvas.markerView(for: marker) as? any MapMotionMarker)?.redressIcon()
+                if let view = self.canvas.markerView(for: marker) as? any MapMotionMarker {
+                    view.redressIcon()
+                } else if self.canvas is MapboxCanvas {
+                    // A layer marker: its bitmap is drawn again (#2614).
+                    self.canvas.refreshMarker(marker)
+                }
             }
         }
         view.addSubview(hud)
@@ -983,6 +988,7 @@ extension MapsViewController: ArrivalInvariantReporting {
     /// Back on the map, no flight is held and no marker is still concealed.
     public func arrivalFacts() -> [(name: String, holds: Bool)] {
         let hidden = canvas.markers.compactMap { canvas.markerView(for: $0) }.filter(\.isHidden).count
+            + ((canvas as? MapboxCanvas)?.concealedIDs.count ?? 0)
         return [
             ("maps.activeTransition", activeTransition == nil),
             ("maps.hiddenMarkers=\(hidden)", hidden == 0),

@@ -21,6 +21,12 @@ extension LaunchArgument {
     /// `-mapbox-theme monochrome`: the Mapbox base in Standard's monochrome
     /// theme instead of faded, for the owner's comparison (#2612).
     static let mapboxTheme = LaunchArgument("-mapbox-theme")
+    /// `-maps-a11y-dump`: the Mapbox map builds its VoiceOver elements without
+    /// VoiceOver and prints them at every build, in reading order (#2614).
+    static let mapsA11yDump = LaunchArgument("-maps-a11y-dump")
+    /// `-maps-a11y-activate <n>`: with the dump, activates the n-th element
+    /// once, as a VoiceOver double tap does (#2614).
+    static let mapsA11yActivate = LaunchArgument("-maps-a11y-activate")
     static let mapsBandingLog = LaunchArgument("-maps-banding-log")
     static let mapsCameraLog = LaunchArgument("-maps-camera-log")
     static let mapsCountryRegion = LaunchArgument("-maps-country-region")

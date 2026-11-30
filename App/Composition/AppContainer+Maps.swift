@@ -14,7 +14,9 @@ import MapsInterface
 import MediaCore
 import MediaPlayback
 import MediaUI
+import OSLog
 import PlaceInterface
+import ProfileData
 import UIKit
 import Wallet
 
@@ -120,12 +122,28 @@ extension AppContainer {
             // A guest has no people: no favourites dock, no Friends / Following.
             isMember: { [unowned self] in self.memberGate.isMember },
             locator: currentCountry,
+            // Mapbox's telemetry follows it (#2614, DEBUG `-map-engine-mapbox`).
+            analyticsConsent: { [accountRepository] in await Self.analyticsConsent(from: accountRepository) },
             // The pins of the last viewports, so a cold start opens the map on
             // its markers (#893).
             localStore: localStore,
             // The map's own stores are the active profile's (#2376).
             storageScope: storageScope
         ))
+    }
+
+    /// Whether the account gave its analytics consent: false for a guest (no
+    /// account to read) and when the record cannot be read — no usage data
+    /// leaves without a yes.
+    nonisolated static func analyticsConsent(from account: any AccountConsentManaging) async -> Bool {
+        do {
+            return try await account.consents().analytics.isGiven
+        } catch {
+            let reason = String(describing: error)
+            Logger(subsystem: "cn.wynn.core-platform-ios", category: "maps")
+                .info("analytics consent not read, map telemetry off: \(reason, privacy: .public)")
+            return false
+        }
     }
 
     #if DEBUG

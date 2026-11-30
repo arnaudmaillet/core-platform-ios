@@ -179,6 +179,11 @@ final class MapboxCountryLayer: MapCountryLayer {
         map.triggerRepaint()
     }
 
+    /// `code`'s name — what VoiceOver says for its flag (`MapboxAccessibility`).
+    func countryName(_ code: String) -> String? {
+        atlas.country(code: code)?.name
+    }
+
     // MARK: - Taps
 
     /// A flag disc was tapped: a locked country is OFFERED, an open one shown.

@@ -3,6 +3,7 @@
 // which `Scripts/mapbox-token-xcconfig.sh` writes from
 // ~/.config/core-platform-ios/mapbox-token. Without it the setting is empty
 // and the flag falls back to MapKit. Only the app's Debug configuration reads
-// this; CI gets its secret in #2614.
+// this. CI has no token and needs none (#2614): every Mapbox test is headless
+// (no map view), and its builds keep MapKit.
 MAPBOX_ACCESS_TOKEN =
 #include? "Mapbox.local.xcconfig"

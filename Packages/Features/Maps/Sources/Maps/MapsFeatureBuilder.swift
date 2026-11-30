@@ -88,6 +88,10 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// Where the device is, for the locate button and the "See posts
         /// around you" card.
         public var locator: any CurrentCountryLocating
+        /// Whether the viewer gave the account's analytics consent (Settings →
+        /// Consents): Mapbox's telemetry follows it (#2614). False for a
+        /// guest, or when it cannot be read.
+        public var analyticsConsent: @Sendable () async -> Bool
         /// The device store (#893): the map opens on the pins of its last
         /// viewports at a cold start. Nil when the device store can't be
         /// opened: the map stays in memory only.
@@ -117,6 +121,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             profileItems: (any ProfileItemSelling)?,
             isMember: @escaping @MainActor () -> Bool,
             locator: any CurrentCountryLocating,
+            analyticsConsent: @escaping @Sendable () async -> Bool,
             localStore: LocalStore?,
             storageScope: StorageScope
         ) {
@@ -139,6 +144,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.profileItems = profileItems
             self.isMember = isMember
             self.locator = locator
+            self.analyticsConsent = analyticsConsent
             self.localStore = localStore
             self.storageScope = storageScope
         }
@@ -177,6 +183,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let stakePacks: (any StakePackSelling)?
     private let profileItems: (any ProfileItemSelling)?
     private let isMember: @MainActor () -> Bool
+    private let analyticsConsent: @Sendable () async -> Bool
     /// One for the app's lifetime: every map the builder makes reads and
     /// folds into the same stored pins.
     private let pinsCache: MapPinsLocalCache?
@@ -192,6 +199,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.pinsCache = localStore.map(MapPinsLocalCache.init(store:))
         self.peopleCache = localStore.map(MapPeopleLocalCache.init(store:))
         self.isMember = dependencies.isMember
+        self.analyticsConsent = dependencies.analyticsConsent
         self.locator = dependencies.locator
         self.countryAccess = dependencies.countryAccess
         self.stakePacks = dependencies.stakePacks
@@ -377,6 +385,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         map.peopleCache = peopleCache
         // Nothing plays on the map (`AvatarMotionPolicy`).
         map.traitOverrides.avatarMotionScreen = .map
+        map.applyAnalyticsConsent(analyticsConsent)
         return map
     }
 }

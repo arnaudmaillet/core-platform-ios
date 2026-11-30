@@ -24,6 +24,9 @@ final class MapboxFeaturedHost: UIView {
     /// What the canvas hides — never `isHidden`, which is Mapbox's.
     let content = UIView()
     private(set) var isHeld = false
+    /// VoiceOver's activation (`MapboxAccessibility`): the featured post's
+    /// tap.
+    var onAccessibilityActivate: (() -> Bool)?
 
     init(marker: any MapMotionMarker) {
         self.marker = marker
@@ -64,6 +67,10 @@ final class MapboxFeaturedHost: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard self.point(inside: point, with: event), isUserInteractionEnabled, !content.isHidden else { return nil }
         return marker.hitTest(convert(point, to: marker), with: event) ?? marker
+    }
+
+    override func accessibilityActivate() -> Bool {
+        onAccessibilityActivate?() ?? false
     }
 
     // MARK: - The held unfold

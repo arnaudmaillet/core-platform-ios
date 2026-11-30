@@ -22,6 +22,17 @@ import UIKit
 /// - **Countries** (`MapboxCountryLayer`, #2613): our borders as a GeoJSON
 ///   source with the locked shade by feature state, the selected country's
 ///   lift approximated, the empty countries' flags in a symbol layer.
+/// - **VoiceOver** (`MapboxAccessibility`, #2614): elements for the layer's
+///   markers and flags, read from the centre.
+/// - **Telemetry** (`MapboxTelemetry`, #2614): off until the viewer's
+///   analytics consent says otherwise.
+///
+/// ⚠️ **MAPBOXCOMMON RUNS A LOCATION MANAGER OF ITS OWN**, telemetry off or
+/// not (mapbox-maps-ios#2460, open; no public API stops it). Here it gets no
+/// more than the app's own set-up gives: nothing without the viewer's
+/// permission, when-in-use only, approximate unless the viewer chose precise
+/// (`NSLocationDefaultAccuracyReduced`), and no `location` background mode,
+/// so nothing once the app is in the background. Release makes no Mapbox map.
 @MainActor
 final class MapboxCanvas: NSObject, MapCanvas {
     let container = MapboxCanvasView()
@@ -55,6 +66,11 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The camera's motion each frame while it moves, and the fingers on the
     /// map (#2621).
     lazy var motionMeter = MapMotionMeter(canvas: self)
+    /// The elements VoiceOver reads for the layers (#2614).
+    lazy var accessibility = MapboxAccessibility(canvas: self)
+    /// The markers hidden while their twin flies (`setMarkerHidden`), by id:
+    /// what the arrival check counts on this engine.
+    var concealedIDs: Set<String> = []
 
     init(
         imagePipeline: ImagePipeline,
@@ -63,6 +79,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
         style: MapboxBaseStyle = .launch()
     ) {
         self.style = style
+        // ⚠️ BEFORE ANY MAPBOX OBJECT: the SDK starts its events service with
+        // the map view, and reads the opt-out then (#2614).
+        MapboxTelemetry.prepare()
         let options = MapInitOptions(
             cameraOptions: CameraOptions(center: CLLocationCoordinate2D(latitude: 20, longitude: 0), zoom: 1),
             styleURI: .standard
@@ -224,8 +243,10 @@ final class MapboxCanvas: NSObject, MapCanvas {
             if featuredID == id { featuredID = nil }
             handover.drop(id)
             standIns.removeValue(forKey: id)?.removeFromSuperview()
+            concealedIDs.remove(id)
         }
         store.remove(leaving.map(\.marker))
+        accessibility.setNeedsRebuild()
     }
 
     /// Nothing is ever on its way out: a feature leaves at once.
@@ -242,6 +263,15 @@ final class MapboxCanvas: NSObject, MapCanvas {
 
     /// Layer markers are no views.
     func markerView(for marker: any MapMarker) -> UIView? { nil }
+
+    /// The view a marker's bitmap is drawn from, off screen — what the icon
+    /// HUD reads on this engine (`-map-icon-hud`, #2614).
+    func modelView(for marker: any MapMarker) -> (any MapMotionMarker)? {
+        store.entry(for: marker)?.view
+    }
+
+    /// The markers drawn on the layer now.
+    var layerMarkerCount: Int { store.drawnCount }
 
     /// The card the marker's bitmap is drawn from — what a transition flies.
     func markerCard(for marker: any MapMarker) -> PinCardView? {

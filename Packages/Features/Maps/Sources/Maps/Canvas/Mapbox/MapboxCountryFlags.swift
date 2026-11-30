@@ -49,6 +49,8 @@ final class MapboxCountryFlags {
     private var ticker: CADisplayLink?
     private var isWarm = false
     private(set) var isInstalled = false
+    /// Every queued disc is drawn: what VoiceOver reads changed.
+    var onSettled: (() -> Void)?
     private var isDark = false
     /// The disc the pictures are drawn from.
     private lazy var model = CountryFlagAnnotationView(annotation: nil, reuseIdentifier: nil)
@@ -172,6 +174,7 @@ final class MapboxCountryFlags {
         ticker?.invalidate()
         ticker = nil
         cost.report(shown: drawn.count, images: images.count)
+        onSettled?()
     }
 
     /// `code`'s feature, its picture added first if it has none in its

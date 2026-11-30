@@ -247,7 +247,7 @@ final class MapIconDebugHUD: UIView {
 
     private func emit() {
         guard let canvas else { return }
-        let views = canvas.markers.compactMap { canvas.markerView(for: $0) }
+        let views = canvas.markers.compactMap(drawnView(for:))
         let pins = views.compactMap { $0 as? MapAnnotationView }
         let clusters = views.compactMap { $0 as? MapClusterAnnotationView }
         let recent = recent()
@@ -260,8 +260,14 @@ final class MapIconDebugHUD: UIView {
         let faces: String = Self.tally(pins.map(\.debugFaceName) + clusters.map(\.debugFaceName))
         let line: String = [
             "MAPICONHUD",
+            "engine=\(engineName)",
             "pins=\(pins.count)",
             "clusters=\(clusters.count)",
+            // The Mapbox engine (#2614): the markers drawn in its symbol
+            // layer, and the views standing on the map — the one featured
+            // post (two while one folds as the next unfolds).
+            "layer_markers=\(layerMarkers)",
+            "featured_views=\(featuredViews)",
             "icons=\(icons)",
             // What each marker is actually DRAWING. `icons=` counts art worn, so
             // it reads 0 both when no marker wants an icon and when every icon
@@ -312,6 +318,30 @@ final class MapIconDebugHUD: UIView {
         for name in names { counts[name, default: 0] += 1 }
         return counts.keys.sorted().map { (name: String) -> String in "\(name):\(counts[name] ?? 0)" }
             .joined(separator: ",")
+    }
+
+    // MARK: - The engine's markers (#2614)
+
+    /// The view a marker is drawn from: MapKit's marker view, or — the
+    /// Mapbox engine, whose markers are bitmaps in a layer — the model view
+    /// its bitmap is drawn from, off screen. What the counts above read.
+    private func drawnView(for marker: any MapMarker) -> UIView? {
+        if let view = canvas?.markerView(for: marker) { return view }
+        return (canvas as? MapboxCanvas)?.modelView(for: marker)
+    }
+
+    private var engineName: String { canvas is MapboxCanvas ? "mapbox" : "mapkit" }
+
+    /// The markers in the Mapbox layer; 0 on MapKit, whose markers are views.
+    private var layerMarkers: Int { (canvas as? MapboxCanvas)?.layerMarkerCount ?? 0 }
+
+    /// The featured post's views on the map: a bubble or a grown marker.
+    private var featuredViews: Int {
+        guard let canvas else { return 0 }
+        return canvas.markers.count { marker in
+            guard let featured = canvas.featuredView(for: marker) else { return false }
+            return featured.featuredHalo.bubbleView != nil || featured.featuredHalo.isGrown
+        }
     }
 
     /// Surfaces the pool reports as genuinely moving — not merely bound.
@@ -435,7 +465,7 @@ final class MapIconDebugHUD: UIView {
 
     private func refresh() {
         guard let canvas else { return }
-        let views = canvas.markers.compactMap { canvas.markerView(for: $0) }
+        let views = canvas.markers.compactMap(drawnView(for:))
         let pins = views.compactMap { $0 as? MapAnnotationView }
         let clusters = views.compactMap { $0 as? MapClusterAnnotationView }
         let iconPins = pins.count { $0.wearsAnimatedIcon }
@@ -451,6 +481,7 @@ final class MapIconDebugHUD: UIView {
         readout.text = """
         MARKERS \(pins.count) pins + \(clusters.count) clusters   \
         icons \(iconPins) + \(iconClusters) (\(iconsPlaying) playing)
+        \(engineName): \(layerMarkers) layer markers, \(featuredViews) featured view(s)
         catalogue \(resident)  \(harmonic)  \
         presented \(String(format: "%.1f", presentedFPS))fps
         main-thread frame  mean \(String(format: "%.2f", meanFrame))ms  \
