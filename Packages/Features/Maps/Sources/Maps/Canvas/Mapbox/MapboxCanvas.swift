@@ -19,14 +19,16 @@ import UIKit
 /// - **Camera and events** (`MapboxCanvas+Events`): `fly`/`ease`, the rest
 ///   signal from the gesture's end and the animation's completion (never
 ///   `onMapIdle`, which waits for tiles), double-tap zoom off, 120 Hz.
-/// - **Countries** (`MapboxCountryLayer`): nothing drawn until #2613.
+/// - **Countries** (`MapboxCountryLayer`, #2613): our borders as a GeoJSON
+///   source with the locked shade by feature state, the selected country's
+///   lift approximated, the empty countries' flags in a symbol layer.
 @MainActor
 final class MapboxCanvas: NSObject, MapCanvas {
     let container = MapboxCanvasView()
     let mapView: MapView
     weak var delegate: (any MapCanvasDelegate)?
     let style: MapboxBaseStyle
-    let countryLayer = MapboxCountryLayer()
+    let countryLayer: MapboxCountryLayer
     let layer: MapboxMarkerLayer
     let store: MapboxMarkerStore
     lazy var handover = MapFeaturedHandover(steps: self)
@@ -67,6 +69,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         )
         mapView = MapView(frame: .zero, mapInitOptions: options)
         layer = MapboxMarkerLayer(map: mapView.mapboxMap)
+        countryLayer = MapboxCountryLayer(map: mapView.mapboxMap)
         store = MapboxMarkerStore(
             layer: layer, imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog
         )

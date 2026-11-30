@@ -142,15 +142,8 @@ final class CountryLayer: NSObject {
     private var flags: [String: CountryFlagAnnotation] = [:]
     /// The countries a post marker currently stands for — no disc for those.
     private var countriesWithMarkers: Set<String> = []
-    /// Every country's place by population, for the discs' priority where
-    /// there is no standing (the fleet, or a country the backend has not
-    /// ranked).
-    private lazy var populationRanks: [String: Int] = Dictionary(
-        uniqueKeysWithValues: atlas.countries
-            .sorted { $0.population > $1.population }
-            .enumerated()
-            .map { ($1.code, $0 + 1) }
-    )
+    /// Who wears a disc, and its rank — the rule every engine shares.
+    private lazy var flagRules = CountryFlagRules(countries: atlas.countries)
     private var shapes: [String: CountryShape] = [:]
     private var renderers: [String: CountryRenderer] = [:]
     private var lifted: (shape: CountryShape, renderer: CountryRenderer?)?
@@ -253,21 +246,9 @@ final class CountryLayer: NSObject {
     }
 
     /// The disc a country wears, or nil when a post marker stands for it — or
-    /// when it HAS posts at all (`CountryAccess.hasPosts`).
-    ///
-    /// ⚠️ The disc says "nothing posted here", so it answers to the country's
-    /// posts, not to the map's current query: the world framing's query does
-    /// not bring every country's posts, and Brazil — posts and all — wore the
-    /// empty disc there. A country with posts and no marker in view shows
-    /// nothing until a marker stands for it.
-    func wantsFlag(for country: CountryAtlas.Country) -> (isLocked: Bool, rank: Int)? {
-        guard !countriesWithMarkers.contains(country.code) else { return nil }
-        if let access, access.hasPosts(in: country.code) { return nil }
-        let isLocked = access.map { !$0.isUnlocked(country.code) } ?? false
-        let rank = access?.standing(of: country.code)?.rank
-            ?? populationRanks[country.code]
-            ?? atlas.countries.count
-        return (isLocked, rank)
+    /// when it HAS posts at all (`CountryFlagRules`).
+    func wantsFlag(for country: CountryAtlas.Country) -> CountryFlagChoice? {
+        flagRules.flag(for: country, access: access, countriesWithMarkers: countriesWithMarkers)
     }
 
     /// Puts a flag disc on every country no post marker stands for, and takes
