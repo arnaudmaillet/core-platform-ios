@@ -1,0 +1,150 @@
+import Foundation
+
+// The packed markers' placement engine (epic #2607, step 8): which markers
+// show, at what size, and where. Engine-neutral and drawing-free: no UIKit,
+// no MapKit, no Mapbox. Step 9's renderer reads its output.
+
+/// A marker's size on screen. Ordered from the largest face to the dot, so
+/// a demotion is `rawValue + 1`.
+enum PlacementTier: Int, Sendable, CaseIterable, Comparable {
+    case large
+    case medium
+    case small
+    /// A hollow dot: the marker that did not fit as a face.
+    case dot
+
+    /// Whether this tier draws a face (as opposed to a dot).
+    var isFace: Bool { self != .dot }
+
+    /// The next tier down, nil past the dot.
+    var demoted: PlacementTier? { PlacementTier(rawValue: rawValue + 1) }
+
+    static func < (lhs: PlacementTier, rhs: PlacementTier) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+/// Who a marker is to the viewer, in priority order: friends first, then
+/// recent posts, then the rest. The featured post outranks all three; it is
+/// named per pass (`PlacementSnapshot.featuredID`), since the centre pick
+/// changes while the data does not.
+enum PlacementClass: Int, Sendable, CaseIterable, Comparable {
+    case friend
+    case recent
+    case rest
+
+    static func < (lhs: PlacementClass, rhs: PlacementClass) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+/// The placement's tunables. The defaults are the owner's (#2607, "The
+/// owner's choices"); every number is a value here so the debug dashboard can
+/// tune it before step 9 lands.
+struct PlacementConfig: Sendable, Equatable {
+    /// Each tier's diameter, in screen points: large 48, medium 32, small 24,
+    /// dot 8.
+    var largeDiameter: Double = 48
+    var mediumDiameter: Double = 32
+    var smallDiameter: Double = 24
+    var dotDiameter: Double = 8
+
+    /// The largest tier each class may take. All large by default: priority
+    /// alone decides who stays big, as in the reference video.
+    var friendCeiling: PlacementTier = .large
+    var recentCeiling: PlacementTier = .large
+    var restCeiling: PlacementTier = .large
+
+    /// The gap a NEW slot keeps from its neighbours, in points. A slot kept
+    /// from the last pass only needs no overlap (a touch is fine): the gap is
+    /// the hysteresis band that stops a pack at its limit from shimmering.
+    var spacing: Double = 2
+    /// The extra room a promotion needs, as a fraction of the bigger tier's
+    /// radius: a marker grows only with room to spare, so it does not grow
+    /// and shrink back on the next step.
+    var promotionMargin: Double = 0.2
+    /// How many displaced slots a candidate tries after its true point, on a
+    /// golden-angle spiral (at most `PlacementSpiral.directions.count`).
+    var displacedSlots: Int = 10
+    /// How far the farthest slot is from the true point, in radii of the tier
+    /// being tried.
+    var maxDisplacement: Double = 1
+
+    /// The most faces and the most dots one pass places, over its whole
+    /// region (the screen and its overscan). The densest frame of the
+    /// reference video shows about 150 faces and 300 dots on screen.
+    var maxFaces: Int = 300
+    var maxDots: Int = 600
+
+    /// The collision grid's cell, in points: about one small face. It only
+    /// changes how fast the pass runs, never what it places.
+    var collisionCell: Double = 24
+
+    /// How far past the screen a pass lays out, as a fraction of the visible
+    /// width or height on each side, before snapping (`PlacementRegion`). A pan
+    /// inside the region reuses the layout.
+    var overscan: Double = 0.25
+    /// The zoom step that reruns a pass while zooming.
+    var zoomBandStep: Double = 0.1
+    /// The shortest time between two passes while the globe turns: 10 Hz.
+    var globeInterval: TimeInterval = 0.1
+
+    static let `default` = PlacementConfig()
+
+    /// `tier`'s radius, in points.
+    func radius(of tier: PlacementTier) -> Double {
+        switch tier {
+        case .large: largeDiameter / 2
+        case .medium: mediumDiameter / 2
+        case .small: smallDiameter / 2
+        case .dot: dotDiameter / 2
+        }
+    }
+
+    /// The largest tier `rank` may take.
+    func ceiling(for rank: PlacementClass) -> PlacementTier {
+        switch rank {
+        case .friend: friendCeiling
+        case .recent: recentCeiling
+        case .rest: restCeiling
+        }
+    }
+
+    /// The largest radius any tier has: what the collision grid pads by.
+    var largestRadius: Double {
+        PlacementTier.allCases.map(radius(of:)).max() ?? 0
+    }
+}
+
+/// The directions of the displaced slots: golden-angle steps (137.5°),
+/// starting straight up, so consecutive tries fan out instead of circling.
+///
+/// ⚠️ LITERALS, NOT `cos`/`sin`. The math library may differ in the last bit
+/// between devices, and a slot exactly at a touch would then fit on one and
+/// not on another. Rounded to 1e-6; the engine itself uses no transcendental
+/// function, so the same snapshot places the same way everywhere.
+enum PlacementSpiral {
+    static let directions: [(dx: Double, dy: Double)] = [
+        (0.000000, -1.000000),
+        (0.675490, 0.737369),
+        (-0.996171, -0.087426),
+        (0.793601, -0.608439),
+        (-0.174182, 0.984713),
+        (-0.536728, -0.843755),
+        (0.965715, 0.259604),
+        (-0.887448, 0.460907),
+        (0.343039, -0.939321),
+        (0.381556, 0.924346),
+        (-0.905734, -0.423846),
+        (0.954164, -0.299284),
+    ]
+
+    /// The offsets a candidate of `radius` tries after its true point: from
+    /// 0.3 to `maxDisplacement` radii away, growing linearly.
+    static func offsets(radius: Double, count: Int, maxDisplacement: Double) -> [(dx: Double, dy: Double)] {
+        let slots = min(max(count, 0), directions.count)
+        guard slots > 0 else { return [] }
+        let reach = radius * maxDisplacement
+        return (0..<slots).map { slot in
+            let fraction = slots == 1 ? 1 : 0.3 + 0.7 * Double(slot) / Double(slots - 1)
+            let direction = directions[slot]
+            return (direction.dx * reach * fraction, direction.dy * reach * fraction)
+        }
+    }
+}

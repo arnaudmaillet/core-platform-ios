@@ -1,0 +1,224 @@
+import CoreGraphics
+import Foundation
+
+/// One pass's working state: the collision grid, the caps, the last layout
+/// by slot, and the entries placed so far (`PlacementEngine.layout`).
+///
+/// A candidate the last pass placed:
+/// 1. tries to grow in place, with `promotionMargin` to spare;
+/// 2. keeps its slot and tier while nothing overlaps it (a touch is fine);
+/// 3. otherwise is nudged off the marker it now overlaps, by just the overlap;
+/// 4. otherwise shrinks a tier where it stands and tries 2–3 again, down to
+///    the dot — a face that loses its place drops a tier, then becomes a dot,
+///    as in the reference video, instead of jumping to another slot;
+/// 5. only when not even a dot fits there does it search its tier's slots,
+///    nearest its old one first, then the tiers below.
+///
+/// A candidate the last pass hid (it stood in that pass's region) needs the
+/// promotion margin to come back, so it does not blink on every step. A new
+/// candidate searches from its ceiling: true point, spiral, tier down, hide.
+struct PlacementPass {
+    private let config: PlacementConfig
+    private let candidates: [PlacementCandidate]
+    private let featuredSlot: Int?
+    /// Each tier's spiral offsets, by `rawValue`: computed once per pass.
+    private let spirals: [[CGVector]]
+    private var grid: PlacementCollisionGrid
+    /// The last layout's tier per slot: -1 not placed, -2 hidden (it stood in
+    /// the last region and was not placed).
+    private var previousTier: [Int8]
+    private var previousOffset: [CGVector]
+    private(set) var entries: [PlacementEntry] = []
+    /// The exact circle tests this pass made (`PlacementEngine.measured`).
+    var circleTests: Int { grid.circleTests }
+    private var faces = 0
+    private var dots = 0
+
+    private static let notPlaced: Int8 = -1
+    private static let hidden: Int8 = -2
+
+    init(snapshot: PlacementSnapshot, points: [CGPoint]) {
+        let settings = snapshot.config
+        config = settings
+        candidates = snapshot.index.candidates
+        featuredSlot = snapshot.featuredID.flatMap { snapshot.index.slot(of: $0) }
+        spirals = PlacementTier.allCases.map { tier in
+            PlacementSpiral.offsets(
+                radius: settings.radius(of: tier), count: settings.displacedSlots,
+                maxDisplacement: settings.maxDisplacement
+            ).map { CGVector(dx: $0.dx, dy: $0.dy) }
+        }
+        let pad = settings.largestRadius * (1 + max(settings.maxDisplacement, 0)) + settings.spacing + 1
+        let xs = points.map(\.x)
+        let ys = points.map(\.y)
+        grid = PlacementCollisionGrid(
+            minX: (xs.min() ?? 0) - pad, minY: (ys.min() ?? 0) - pad,
+            maxX: (xs.max() ?? 0) + pad, maxY: (ys.max() ?? 0) + pad,
+            cell: settings.collisionCell
+        )
+        let last = Self.previous(snapshot)
+        previousTier = last.tiers
+        previousOffset = last.offsets
+        entries.reserveCapacity(min(points.count, settings.maxFaces + settings.maxDots))
+    }
+
+    /// The last layout, by slot.
+    private static func previous(_ snapshot: PlacementSnapshot) -> (tiers: [Int8], offsets: [CGVector]) {
+        let candidates = snapshot.index.candidates
+        var tiers = [Int8](repeating: notPlaced, count: candidates.count)
+        var offsets = [CGVector](repeating: .zero, count: candidates.count)
+        guard let previous = snapshot.previous else { return (tiers, offsets) }
+        for slot in snapshot.index.slots(in: previous.region) { tiers[slot] = hidden }
+        for entry in previous.entries {
+            guard let slot = snapshot.index.slot(of: entry.id) else { continue }
+            tiers[slot] = Int8(entry.tier.rawValue)
+            offsets[slot] = entry.offset
+        }
+        return (tiers, offsets)
+    }
+
+    mutating func place(slot: Int, at anchor: CGPoint) {
+        let isFeatured = slot == featuredSlot
+        let top = ceiling(of: slot)
+        let last = previousTier[slot]
+        if let kept = PlacementTier(rawValue: Int(last)),
+           placeKept(slot: slot, at: anchor, tier: max(kept, top)) {
+            return
+        }
+        let start = PlacementTier(rawValue: Int(last)).map { max($0, top) } ?? top
+        // A marker the last pass hid comes back only with room to spare at
+        // its full size, so dots do not blink in every gap a step opens.
+        let comeback = last == Self.hidden && !isFeatured ? config.promotionMargin * config.radius(of: top) : 0
+        var tier: PlacementTier? = start
+        while let current = tier {
+            if allows(current, isFeatured: isFeatured),
+               search(slot: slot, at: anchor, tier: current, clearance: config.spacing + comeback,
+                      near: previousOffset[slot]) {
+                return
+            }
+            tier = current.demoted
+        }
+    }
+
+    private func ceiling(of slot: Int) -> PlacementTier {
+        slot == featuredSlot ? .large : config.ceiling(for: candidates[slot].priority.rank)
+    }
+
+    /// Steps 1–3 for a marker the last pass placed at `tier`: grow in place,
+    /// else keep or nudge its slot, a tier smaller each time it cannot — a
+    /// marker that loses its place shrinks where it stands, down to the dot,
+    /// rather than jump elsewhere. False when not even a dot fits there.
+    private mutating func placeKept(slot: Int, at anchor: CGPoint, tier: PlacementTier) -> Bool {
+        let isFeatured = slot == featuredSlot
+        let offset = previousOffset[slot]
+        var bigger = ceiling(of: slot)
+        while bigger < tier {
+            let clearance = config.spacing + config.promotionMargin * config.radius(of: bigger)
+            if allows(bigger, isFeatured: isFeatured), reaches(offset, tier: bigger),
+               fits(anchor, offset, tier: bigger, clearance: clearance) {
+                commit(slot: slot, tier: bigger, offset: offset, anchor: anchor)
+                return true
+            }
+            guard let next = bigger.demoted else { break }
+            bigger = next
+        }
+        var current: PlacementTier? = tier
+        while let shrunk = current {
+            if allows(shrunk, isFeatured: isFeatured), let kept = keptOrNudged(offset, at: anchor, tier: shrunk) {
+                commit(slot: slot, tier: shrunk, offset: kept, anchor: anchor)
+                return true
+            }
+            current = shrunk.demoted
+        }
+        return false
+    }
+
+    /// `offset` when a `tier` marker there overlaps nothing (a touch is
+    /// fine); else the offset nudged straight away from the one marker it
+    /// overlaps, by the overlap and the spacing, when that is free and within
+    /// reach; else nil.
+    private func keptOrNudged(_ offset: CGVector, at anchor: CGPoint, tier: PlacementTier) -> CGVector? {
+        guard reaches(offset, tier: tier) else { return nil }
+        let radius = config.radius(of: tier)
+        let position = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
+        guard let blocker = grid.blocker(x: position.x, y: position.y, radius: radius, clearance: 0) else {
+            return offset
+        }
+        let awayX = position.x - blocker.x
+        let awayY = position.y - blocker.y
+        let distance = (awayX * awayX + awayY * awayY).squareRoot()
+        guard distance > 0 else { return nil }
+        let push = blocker.radius + radius + config.spacing - distance
+        let nudged = CGVector(dx: offset.dx + awayX / distance * push, dy: offset.dy + awayY / distance * push)
+        guard reaches(nudged, tier: tier), fits(anchor, nudged, tier: tier, clearance: 0) else { return nil }
+        return nudged
+    }
+
+    /// Tries the true point and the spiral's slots at `tier`, the one nearest
+    /// `near` first (the last offset; zero for a new marker, which keeps the
+    /// true point first). Commits the first that keeps `clearance`.
+    private mutating func search(
+        slot: Int, at anchor: CGPoint, tier: PlacementTier, clearance: Double, near: CGVector
+    ) -> Bool {
+        let radius = config.radius(of: tier)
+        // Every slot lies within `reach` of the anchor: a marker covering the
+        // anchor that deep blocks them all, so one query rules the tier out.
+        let reach = radius * max(config.maxDisplacement, 0) + 0.5
+        guard grid.isFree(x: anchor.x, y: anchor.y, radius: radius - reach, clearance: clearance) else {
+            return false
+        }
+        if near == .zero {
+            // A new marker: its true point, then the spiral in order.
+            if fits(anchor, .zero, tier: tier, clearance: clearance) {
+                commit(slot: slot, tier: tier, offset: .zero, anchor: anchor)
+                return true
+            }
+            for offset in spirals[tier.rawValue] where fits(anchor, offset, tier: tier, clearance: clearance) {
+                commit(slot: slot, tier: tier, offset: offset, anchor: anchor)
+                return true
+            }
+            return false
+        }
+        func distance(_ offset: CGVector) -> Double {
+            (offset.dx - near.dx) * (offset.dx - near.dx) + (offset.dy - near.dy) * (offset.dy - near.dy)
+        }
+        // Nearest the old offset first; equally near slots keep the spiral's
+        // order (the sort compares positions last, so it is stable).
+        let slots = ([CGVector.zero] + spirals[tier.rawValue]).enumerated().sorted { lhs, rhs in
+            let left = distance(lhs.element)
+            let right = distance(rhs.element)
+            return left != right ? left < right : lhs.offset < rhs.offset
+        }.map(\.element)
+        for offset in slots where fits(anchor, offset, tier: tier, clearance: clearance) {
+            commit(slot: slot, tier: tier, offset: offset, anchor: anchor)
+            return true
+        }
+        return false
+    }
+
+    private func fits(_ anchor: CGPoint, _ offset: CGVector, tier: PlacementTier, clearance: Double) -> Bool {
+        grid.isFree(
+            x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: config.radius(of: tier), clearance: clearance
+        )
+    }
+
+    /// Whether the caps leave room for one more of `tier`. The featured post
+    /// is never refused a face.
+    private func allows(_ tier: PlacementTier, isFeatured: Bool) -> Bool {
+        if tier.isFace { return isFeatured || faces < config.maxFaces }
+        return dots < config.maxDots
+    }
+
+    /// Whether `offset` is within `tier`'s displacement (a kept offset from a
+    /// bigger tier may not be).
+    private func reaches(_ offset: CGVector, tier: PlacementTier) -> Bool {
+        let reach = config.radius(of: tier) * max(config.maxDisplacement, 0) + 0.5
+        return offset.dx * offset.dx + offset.dy * offset.dy <= reach * reach
+    }
+
+    private mutating func commit(slot: Int, tier: PlacementTier, offset: CGVector, anchor: CGPoint) {
+        grid.insert(x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: config.radius(of: tier))
+        entries.append(PlacementEntry(id: candidates[slot].id, tier: tier, offset: offset))
+        if tier.isFace { faces += 1 } else { dots += 1 }
+    }
+}
