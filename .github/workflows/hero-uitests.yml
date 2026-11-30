@@ -8,6 +8,18 @@
 # fallback. A red night comes back to whoever last touched what it drives.
 # Trigger it by hand (or from a branch) when the transition stack or the
 # guest flow changes in ways only a finger can vouch for.
+#
+# ⚠️ ONE MEANING FOR "GREEN" (#2620, the owner's decision 2026-12-01):
+# - A dispatch with an EMPTY `suite` runs the nightly's three suites, so a
+#   dispatched run and the nightly mean the same thing. `suite: ALL` runs the
+#   whole target.
+# - THE BUDGET SUITES (`BUDGET_SUITES` below: presentation budget, interaction
+#   latency, carousel retention) measure time against ratchets set on the
+#   self-hosted Mac ("313 ms on a quiet host"). On a hosted runner they fail on
+#   any commit. So they run ONLY in `budget-uitests`, which always targets the
+#   self-hosted Mac, whatever MACOS_RUNNER says, and only when a dispatch asks
+#   for them (named, or `ALL`). If the Mac is off, that job waits in the queue;
+#   `hero-uitests` doesn't.
 name: hero-uitests
 on:
   schedule:
@@ -16,71 +28,68 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "Suites, space-separated (e.g. HeroMatrixUITests GuestModeUITests); empty runs every UI suite"
+        description: "Suites, space-separated (e.g. HeroMatrixUITests GuestModeUITests); empty runs the nightly smoke; ALL runs every UI suite (the budget suites on the self-hosted Mac)"
         required: false
         default: ""
 
+env:
+  NIGHTLY_SUITES: "GuestModeUITests HeroCardUITests HeroFallbackUITests"
+  BUDGET_SUITES: "PresentationBudgetUITests InteractionLatencyUITests CarouselRetentionUITests"
+
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      hero: ${{ steps.plan.outputs.hero }}
+      budget: ${{ steps.plan.outputs.budget }}
+    steps:
+      - name: Split the suites
+        id: plan
+        env:
+          ASKED: ${{ github.event_name == 'schedule' && '' || inputs.suite }}
+        run: |
+          set -euo pipefail
+          is_budget() { for b in $BUDGET_SUITES; do [ "$1" = "$b" ] && return 0; done; return 1; }
+          hero=""; budget=""
+          if [ -z "$ASKED" ]; then
+            hero="$NIGHTLY_SUITES"
+          elif [ "$ASKED" = "ALL" ]; then
+            hero="ALL"; budget="$BUDGET_SUITES"
+          else
+            for suite in $ASKED; do
+              if is_budget "$suite"; then budget="$budget $suite"; else hero="$hero $suite"; fi
+            done
+          fi
+          hero="${hero# }"; budget="${budget# }"
+          echo "hero=$hero" >> "$GITHUB_OUTPUT"
+          echo "budget=$budget" >> "$GITHUB_OUTPUT"
+          echo "hero-uitests: ${hero:-(none)}"
+          echo "budget-uitests (self-hosted Mac): ${budget:-(none)}"
+
   hero-uitests:
+    needs: plan
+    if: ${{ needs.plan.outputs.hero != '' }}
     # The self-hosted Mac (Xcode 27), like ci.yml's test lanes; the repository
     # variable MACOS_RUNNER=github sends it back to macos-latest (Xcode 26).
     runs-on: ${{ vars.MACOS_RUNNER == 'github' && 'macos-latest' || fromJSON('["self-hosted", "macOS", "ARM64", "xcode"]') }}
     timeout-minutes: 60
-    env:
-      SPM: ${{ github.workspace }}/.spm
     steps:
       - uses: actions/checkout@v4
-
-      # Same nondeterministic-runner dance as ci.yml: pick the newest Xcode 26.
-      - name: Select Xcode 26
-        if: ${{ runner.environment == 'github-hosted' }}
-        run: |
-          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XC" ]; then echo "no Xcode 26.x on this runner"; exit 1; fi
-          sudo xcode-select -s "$XC/Contents/Developer"
-
-      - name: Toolchain
-        run: xcodebuild -version
-
-      - name: Resolve packages
-        run: |
-          xcodebuild -resolvePackageDependencies -project core-platform-ios.xcodeproj \
-            -scheme core-platform-ios -clonedSourcePackagesDirPath "$SPM"
-
-      - name: Pick simulator
-        id: sim
-        run: |
-          DEST_ID=$(xcodebuild -project core-platform-ios.xcodeproj -scheme core-platform-ios \
-            -showdestinations 2>/dev/null \
-            | grep "platform:iOS Simulator" | grep "name:iPhone" \
-            | head -1 | sed -E 's/.*id:([A-F0-9-]+).*/\1/')
-          if [ -z "$DEST_ID" ]; then echo "no iPhone simulator destination"; exit 1; fi
-          echo "id=$DEST_ID" >> "$GITHUB_OUTPUT"
-
-      - name: Run Hero UI suites
-        run: |
-          # The nightly smoke when scheduled; the dispatch's suites otherwise.
-          SUITES="${{ inputs.suite }}"
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            SUITES="GuestModeUITests HeroCardUITests HeroFallbackUITests"
-          fi
-          ONLY=()
-          for suite in $SUITES; do ONLY+=("-only-testing:core-platform-iosUITests/$suite"); done
-          if [ ${#ONLY[@]} -eq 0 ]; then ONLY=("-only-testing:core-platform-iosUITests"); fi
-          xcodebuild test -project core-platform-ios.xcodeproj \
-            -scheme core-platform-ios \
-            -destination "id=${{ steps.sim.outputs.id }}" \
-            -clonedSourcePackagesDirPath "$SPM" -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            -skipMacroValidation \
-            CODE_SIGNING_ALLOWED=NO \
-            -resultBundlePath hero-uitests.xcresult \
-            -parallel-testing-enabled NO \
-            "${ONLY[@]}"
-
-      - name: Keep the evidence
-        if: always()
-        uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/ui-suites
         with:
-          name: hero-uitests-results
-          path: hero-uitests.xcresult
-          if-no-files-found: ignore
+          suites: ${{ needs.plan.outputs.hero }}
+          skip: ${{ env.BUDGET_SUITES }}
+          artifact: hero-uitests-results
+
+  budget-uitests:
+    needs: plan
+    if: ${{ needs.plan.outputs.budget != '' }}
+    # ALWAYS the self-hosted Mac: these ratchets were measured there (#2620).
+    runs-on: [self-hosted, macOS, ARM64, xcode]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ui-suites
+        with:
+          suites: ${{ needs.plan.outputs.budget }}
+          artifact: budget-uitests-results
