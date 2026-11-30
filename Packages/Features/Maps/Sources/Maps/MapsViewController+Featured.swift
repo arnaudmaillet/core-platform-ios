@@ -20,11 +20,16 @@ import UIKit
 ///   shows — a city's or a country's too (the owner, 2026-11-09), with the
 ///   same bubble. A locked country's media marker is a teaser, never
 ///   featured: its post is not the viewer's to watch.
-/// - **When.** Once the map RESTS, a moment after (`MapCentrePick`, the
-///   owner, 2026-11-09: no bubble opening and closing under a moving map) —
-///   and as markers arrive on a resting map. While it moves, the bubble that
-///   is open stays, riding with its marker, and its clip holds its frame
-///   (#2599: nothing moves while the map does).
+/// - **When.** While the map moves SLOWLY, live (#2621, the owner,
+///   2026-11-29: the preview follows the map): below a speed, or with a
+///   finger held on it a moment, the pick follows the map with a wider give
+///   and a short dwell, so neighbours do not take turns
+///   (`MapsViewController+LivePick`, `MapLivePick`). A fast pan, a fling or a
+///   pinch picks nothing new: the open preview stays, riding with its marker,
+///   its clip holding its frame, and folds only once its marker leaves the
+///   open part; a glide slowing down picks again as it crosses the speed.
+///   Once the map RESTS, a moment after (`MapCentrePick`, the owner,
+///   2026-11-09) — and as markers arrive on a resting map — as before.
 /// - **Its words.** From what the feed already holds, else asked for — the
 ///   featured post and its nearest neighbours together, so a small pan
 ///   lands on words in hand. The bubble opens once they are.
@@ -203,10 +208,11 @@ extension MapsViewController {
         featuredPlayback.onVideoSize = { [weak self] in self?.updateFeaturedAspect(animated: true) }
     }
 
-    /// The featured video's clip plays while the map rests, in sight and
-    /// free; it holds its frame while the map moves, and stops otherwise.
+    /// The featured video's clip plays while the map rests or moves slowly,
+    /// in sight and free; it holds its frame while the map moves fast
+    /// (`MapLivePick.isSlow`, #2621), and stops otherwise.
     func refreshFeaturedPlayback() {
-        guard !isRegionTransitioning else { return featuredPlayback.pause() }
+        guard !isRegionTransitioning || livePick.playsWhileMoving else { return featuredPlayback.pause() }
         guard let featured, let pin = Self.featuredPin(of: featured),
               let marker = canvas.featuredView(for: featured),
               let card = marker.featuredMediaCard, featuredPosts[pin.postID].map(Self.playsLive) == true,
@@ -227,7 +233,7 @@ extension MapsViewController {
 
     /// The featured post's nearest neighbours' words, asked for now, so a
     /// small pan lands on words in hand.
-    private func prefetchFeaturedPosts(
+    func prefetchFeaturedPosts(
         around centre: CGPoint, among candidates: [(annotation: any MapMarker, pin: MapPin, point: CGPoint)]
     ) {
         let missing = candidates
@@ -255,11 +261,12 @@ extension MapsViewController {
 
     // MARK: - The map's moments
 
-    /// The map starts to move: a pick still waiting is dropped, and the clip
-    /// holds its frame (#2599).
+    /// The map starts to move: a pick still waiting is dropped. The clip
+    /// plays on until the map's motion says it is fast (#2621; it held its
+    /// frame at once before, #2599).
     func featuredRegionWillChange() {
         featuredSettle.cancel()
-        featuredPlayback.pause()
+        livePick.begin()
     }
 
     /// The map rests: the pick runs again a moment later — unless the map

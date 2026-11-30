@@ -44,6 +44,9 @@ final class MapKitCanvas: NSObject, MapCanvas {
     /// The marker the instant tap just opened, and when: MapKit's own
     /// selection of it lands about 0.3 s later and must not open it twice (#760).
     var instantTap: (annotation: ObjectIdentifier, at: CFTimeInterval)?
+    /// The camera's motion each frame while the region changes, and the
+    /// fingers on the map (#2621).
+    lazy var motionMeter = MapMotionMeter(canvas: self)
 
     init(
         imagePipeline: ImagePipeline,
@@ -68,6 +71,7 @@ final class MapKitCanvas: NSObject, MapCanvas {
             MapClusterAnnotationView.self,
             forAnnotationViewWithReuseIdentifier: MapClusterAnnotationView.reuseIdentifier
         )
+        motionMeter.install(on: mapView)
     }
 
     var view: UIView { mapView }

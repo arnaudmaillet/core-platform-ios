@@ -17,8 +17,9 @@ import UIKit
 ///   rect and region.
 /// - **Camera:** read it, move it (`MapCameraMotion`), fit a rect, bound how
 ///   close it comes.
-/// - **Events** (`MapCanvasDelegate`): the map starts moving, comes to rest
-///   (calm motion's signal, #2599), shows markers, a marker is touched.
+/// - **Events** (`MapCanvasDelegate`): the map starts moving, moves (its
+///   speed and zoom each frame, `MapMotionMeter`, #2621), comes to rest (calm
+///   motion's signal, #2599), shows markers, a marker is touched.
 /// - **Markers:** the engine's markers in (`MapMarker`: an identity and a
 ///   coordinate), drawn from the feature's model and dress; a marker hidden
 ///   while its twin flies.
@@ -165,6 +166,10 @@ extension MapCanvas {
 protocol MapCanvasDelegate: AnyObject {
     /// The map starts moving: a gesture or a camera move began.
     func canvasWillMove(_ canvas: any MapCanvas)
+    /// The map moved over one frame, between `canvasWillMove` and
+    /// `canvasDidRest`: how fast, whether the zoom changes, the fingers on it
+    /// (#2621; every engine measures it the same way, `MapMotionMeter`).
+    func canvas(_ canvas: any MapCanvas, didMove motion: MapMotionSample)
     /// The map is at rest: the gesture ended and the camera's animation is
     /// over (calm motion's signal, #2599).
     func canvasDidRest(_ canvas: any MapCanvas)

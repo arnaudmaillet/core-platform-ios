@@ -39,8 +39,8 @@ extension PinCardView: MapFeaturedVideoHost {
 ///   preview hands the running player to the post (`handOff`): the hero
 ///   flies it live and the page joins it.
 /// - **Muted and looping**, as every pooled clip plays.
-/// - **Nothing plays while the map moves** (#2599): `pause()` holds the
-///   frame it shows — no jump when it plays on at the rest.
+/// - **Nothing plays while the map moves fast** (#2599; slow, it plays on,
+///   #2621): `pause()` holds the frame it shows — no jump when it plays on.
 /// - **One at a time:** another post's `play` stops the one before it.
 /// - **Independent of the marker's motion:** the pick and the map's moves
 ///   drive it; the grow, the shrink and their settles never start, pause or
@@ -164,8 +164,8 @@ final class MapFeaturedPlayback {
         }
     }
 
-    /// The map moves: the clip holds the frame it shows. One not showing yet
-    /// is let go — the rest starts it again.
+    /// The map moves fast: the clip holds the frame it shows. One not showing
+    /// yet is let go — a slow map or the rest starts it again.
     func pause() {
         retry?.cancel()
         retry = nil

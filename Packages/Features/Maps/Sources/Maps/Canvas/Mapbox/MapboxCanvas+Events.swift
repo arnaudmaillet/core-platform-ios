@@ -46,6 +46,7 @@ extension MapboxCanvas {
         mapView.ornaments.options = ornaments
         let touchDown = MapboxTouchDownRecognizer { [weak self] in self?.countryLayer.onTouchDown?() }
         mapView.addGestureRecognizer(touchDown)
+        motionMeter.install(on: mapView)
         container.onLayout = { [weak self] in self?.containerDidLayOut() }
         container.onAppearance = { [weak self] in self?.applyLight() }
         container.onWindow = { [weak self] inWindow in if inWindow { self?.map.triggerRepaint() } }
@@ -181,6 +182,8 @@ extension MapboxCanvas {
         movers += 1
         guard movers == 1 else { return }
         watchForLostRest()
+        // Measured every frame until the rest (#2621).
+        motionMeter.start()
         guard !instantRestPending else { return }
         delegate?.canvasWillMove(self)
     }
@@ -214,6 +217,7 @@ extension MapboxCanvas {
     func endMoving() {
         movers = max(0, movers - 1)
         guard movers == 0 else { return }
+        motionMeter.stop()
         applyDepthBound()
         delegate?.canvasDidRest(self)
     }

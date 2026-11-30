@@ -147,16 +147,16 @@ struct MapFeaturedPostTests {
         return view
     }
 
-    /// A grown marker keeps the area of a 98 pt square at its media's shape,
+    /// A grown marker keeps the area of a 168 pt square at its media's shape,
     /// clamped between 9:16 and 16:9; unknown is square.
     @Test func theGrownSizeKeepsTheSquaresAreaAtTheMediasShape() {
         typealias Halo = MapFeaturedHalo
-        #expect(Halo.grownSize(aspect: nil, side: 56) == CGSize(width: 98, height: 98))
-        #expect(Halo.grownSize(aspect: 1, side: 56) == CGSize(width: 98, height: 98))
-        #expect(Halo.grownSize(aspect: 16.0 / 9, side: 56) == CGSize(width: 131, height: 74))
-        #expect(Halo.grownSize(aspect: 9.0 / 16, side: 56) == CGSize(width: 74, height: 131))
-        #expect(Halo.grownSize(aspect: 3, side: 56) == CGSize(width: 131, height: 74), "an over-wide media was not clamped")
-        #expect(Halo.grownSize(aspect: 0.2, side: 56) == CGSize(width: 74, height: 131), "an over-tall media was not clamped")
+        #expect(Halo.grownSize(aspect: nil, side: 56) == CGSize(width: 168, height: 168))
+        #expect(Halo.grownSize(aspect: 1, side: 56) == CGSize(width: 168, height: 168))
+        #expect(Halo.grownSize(aspect: 16.0 / 9, side: 56) == CGSize(width: 224, height: 126))
+        #expect(Halo.grownSize(aspect: 9.0 / 16, side: 56) == CGSize(width: 126, height: 224))
+        #expect(Halo.grownSize(aspect: 3, side: 56) == CGSize(width: 224, height: 126), "an over-wide media was not clamped")
+        #expect(Halo.grownSize(aspect: 0.2, side: 56) == CGSize(width: 126, height: 224), "an over-tall media was not clamped")
     }
 
     /// The shape comes from the post, else the clip, else the picture; the
@@ -185,12 +185,12 @@ struct MapFeaturedPostTests {
         defer { window.isHidden = true }
         let view = grownMarker(in: window)
         let centre = view.card.center
-        #expect(view.card.bounds.size == CGSize(width: 98, height: 98), "\(view.card.bounds)")
+        #expect(view.card.bounds.size == CGSize(width: 168, height: 168), "\(view.card.bounds)")
         #expect(view.card.transform == .identity, "the grown card is a scaled bitmap")
         #expect(view.featuredHalo.bubbleView == nil, "a media post opened a bubble")
         #expect(view.featuredMediaCard === view.card)
         view.featuredHalo.setGrownAspect(16.0 / 9, in: view, animated: false)
-        #expect(view.card.bounds.size == CGSize(width: 131, height: 74), "it did not morph to its shape")
+        #expect(view.card.bounds.size == CGSize(width: 224, height: 126), "it did not morph to its shape")
         #expect(view.card.center == centre, "the card left its place")
         #expect(view.card.transform == .identity)
         #expect(view.featuredHalo.bubbleHitFrame == view.card.frame, "the grown card does not take the tap")
@@ -266,25 +266,25 @@ struct MapFeaturedPostTests {
         #expect(phases().count == 1, "a shape learnt mid-squeeze cut the squeeze")
         phases()[0].end(true)
         #expect(phases().map(\.phase).last == .spring(motion.grow))
-        #expect(phases()[1].size == CGSize(width: 74, height: 131))
+        #expect(phases()[1].size == CGSize(width: 126, height: 224))
         #expect(view.card.isReshaping)
         phases()[1].end(true)
         view.featuredHalo.setGrownAspect(1, in: view, animated: true)
         phases()[2].end(true)
-        #expect(view.card.bounds.size == CGSize(width: 98, height: 98))
+        #expect(view.card.bounds.size == CGSize(width: 168, height: 168))
         #expect(!view.card.isReshaping)
         #expect((surface.isHidden, surface.alpha) == shown, "the grow changed the clip's visibility")
 
         view.featuredHalo.setGrownAspect(16.0 / 9, in: view, animated: true)
         #expect(phases().last?.phase == .spring(motion.grow), "the late morph anticipated or took another spring")
-        #expect(phases().last?.size == CGSize(width: 131, height: 74))
+        #expect(phases().last?.size == CGSize(width: 224, height: 126))
         phases().last?.end(true)
         #expect((surface.isHidden, surface.alpha) == shown, "the morph changed the clip's visibility")
 
         let before = phases().count
         view.setFeatured(false, animated: true)
         #expect(phases()[before].phase == .anticipation(motion.swellDuration))
-        #expect(phases()[before].size == CGSize(width: 138, height: 78), "the card did not swell to 1.05×")
+        #expect(phases()[before].size == CGSize(width: 235, height: 132), "the card did not swell to 1.05×")
         phases()[before].end(true)
         #expect(phases().last?.phase == .spring(motion.shrink))
         #expect(phases().last?.size == CGSize(width: 56, height: 56))
@@ -306,12 +306,12 @@ struct MapFeaturedPostTests {
         let surface = view.card.videoRenderView
         view.setFeatured(true, animated: true)
         let squeeze = try #require(phases().first)
-        let square = CGSize(width: 98, height: 98)
+        let square = CGSize(width: 168, height: 168)
         #expect(squeeze.surfaceBounds.size == square, "the surface is not laid out at the grown size")
         let start = MapFeaturedHalo.liveScale(card: CGSize(width: 56, height: 56), framing: square)
         #expect(abs(squeeze.startTransform.a - start) < 0.001 && squeeze.startTransform.a == squeeze.startTransform.d,
                 "the surface does not start as the marker's aspect-fill")
-        #expect(abs(squeeze.endTransform.a - 50.0 / 98) < 0.001, "the surface did not follow the squeeze")
+        #expect(abs(squeeze.endTransform.a - 50.0 / 168) < 0.001, "the surface did not follow the squeeze")
         squeeze.end(true)
         let spring = try #require(phases().last)
         #expect(spring.surfaceBounds == squeeze.surfaceBounds, "the surface's bounds changed through the grow")
@@ -327,8 +327,8 @@ struct MapFeaturedPostTests {
         view.featuredHalo.setGrownAspect(9.0 / 16, in: view, animated: true)
         phases().last?.end(true)
         let tall = try #require(phases().last)
-        #expect(tall.surfaceBounds.size == CGSize(width: 74, height: 131))
-        let posed = MapFeaturedHalo.liveScale(card: CGSize(width: 50, height: 50), framing: CGSize(width: 74, height: 131))
+        #expect(tall.surfaceBounds.size == CGSize(width: 126, height: 224))
+        let posed = MapFeaturedHalo.liveScale(card: CGSize(width: 50, height: 50), framing: CGSize(width: 126, height: 224))
         #expect(abs(tall.startTransform.a - posed) < 0.001, "the re-laid surface jumped")
         #expect(tall.endTransform == .identity)
     }
@@ -529,7 +529,7 @@ struct MapFeaturedPostTests {
         #expect(surface.alpha == 1, "the live clip never came up")
     }
 
-    /// The flight leaves from the grown marker's real frame — 131 × 74 for
+    /// The flight leaves from the grown marker's real frame — 224 × 126 for
     /// a 16:9 clip, about its place — and lands on it; without one the
     /// marker's square stands.
     @Test func theHeroLeavesFromTheGrownMarkersFrame() throws {
@@ -537,7 +537,7 @@ struct MapFeaturedPostTests {
         let view = grownMarker(in: window)
         view.featuredHalo.setGrownAspect(16.0 / 9, in: view, animated: false)
         let card = try #require(view.featuredMediaCard)
-        #expect(MapPinZoomSource.previewFrame(card, in: window) == CGRect(x: 134.5, y: 363, width: 131, height: 74))
+        #expect(MapPinZoomSource.previewFrame(card, in: window) == CGRect(x: 88, y: 337, width: 224, height: 126))
         #expect(MapPinZoomSource.previewFrame(nil, in: window) == nil)
     }
 

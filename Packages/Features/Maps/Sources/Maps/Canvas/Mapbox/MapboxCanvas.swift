@@ -50,6 +50,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// layout (MapKit keeps a region set early the same way).
     var pendingCamera: (@MainActor () -> Void)?
     var isStyleLoaded = false
+    /// The camera's motion each frame while it moves, and the fingers on the
+    /// map (#2621).
+    lazy var motionMeter = MapMotionMeter(canvas: self)
 
     init(
         imagePipeline: ImagePipeline,

@@ -286,6 +286,8 @@ final class MapsViewController: UIViewController {
     var featuredPosts: [PostID: GalleryPost] = [:]
     /// The next pick, waiting for the map to rest a moment.
     let featuredSettle = MapRestPick()
+    /// The pick while the map moves slowly (#2621, `MapLivePick`).
+    lazy var livePick = MapLivePickDriver(host: self)
     /// The posts' words, asked for together; and one already in hand.
     let loadTextPosts: ([PostID]) async -> [PostID: GalleryPost]
     let heldTextPost: (PostID) -> GalleryPost?

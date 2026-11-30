@@ -11,13 +11,16 @@ extension MapKitCanvas: MKMapViewDelegate {
         countryLayer.renderer(for: overlay) ?? MKOverlayRenderer(overlay: overlay)
     }
 
-    /// A zoom or a pan started: the map starts moving.
+    /// A zoom or a pan started: the map starts moving, and its motion is
+    /// measured every frame until it rests (#2621).
     func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
         delegate?.canvasWillMove(self)
+        motionMeter.start()
     }
 
     /// Settled: the gesture is over and so is MapKit's animation — at rest.
     func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+        motionMeter.stop()
         delegate?.canvasDidRest(self)
     }
 

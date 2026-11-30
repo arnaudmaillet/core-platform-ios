@@ -328,11 +328,13 @@ final class MapIconDebugHUD: UIView {
         }.count { pool.isAdvancing(in: $0) }
     }
 
-    /// The featured marker (#2610): one with a bubble or a grown one.
+    /// The featured marker (#2610): one with a bubble or a grown one — read
+    /// through the canvas's featured view, so a Mapbox map, whose markers
+    /// are no views, reports it too (#2621).
     private var featuredMarker: (any MapFeaturingMarker)? {
         guard let canvas else { return nil }
         return canvas.markers.lazy.compactMap { annotation in
-            canvas.markerView(for: annotation) as? any MapFeaturingMarker
+            canvas.featuredView(for: annotation)
         }.first { $0.featuredHalo.bubbleView != nil || $0.featuredHalo.isGrown }
     }
 

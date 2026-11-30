@@ -28,11 +28,19 @@ extension MapsViewController: MapCanvasDelegate {
         #endif
     }
 
+    /// A frame of the map's motion: the featured post follows a slow map
+    /// (#2621).
+    func canvas(_ canvas: any MapCanvas, didMove motion: MapMotionSample) {
+        guard isRegionTransitioning else { return }
+        livePick.canvasMoved(motion)
+    }
+
     func canvasDidRest(_ canvas: any MapCanvas) {
         // Settled. The zoom level changed, so re-lay-out the clusters now (with
         // the settled projection), fold in anything a mid-flight diff staged,
         // then request the next page.
         isRegionTransitioning = false
+        livePick.end()
         #if DEBUG
         logSettledCamera()
         #endif
