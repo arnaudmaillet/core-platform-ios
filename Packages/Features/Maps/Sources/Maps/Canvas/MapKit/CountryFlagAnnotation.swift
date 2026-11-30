@@ -60,7 +60,7 @@ final class CountryFlagAnnotation: NSObject, MKAnnotation, MapMarker {
 final class CountryFlagAnnotationView: MKAnnotationView {
     static let reuseIdentifier = "CountryFlagAnnotationView"
     /// The empty room around the disc that another disc may not enter.
-    static let collisionMargin = CGSize(width: 14, height: 12)
+    nonisolated static let collisionMargin = CGSize(width: 14, height: 12)
     /// The disc's diameter: a little under a text marker's, so an empty
     /// country reads as lighter than a country with something to show. The
     /// flags are rendered for exactly this size (`Scripts/import-circle-flags.py`).
@@ -165,6 +165,10 @@ final class CountryFlagAnnotationView: MKAnnotationView {
     }
 
     #if DEBUG
+    /// The disc and its badge, under the pin's shadow: what the Mapbox engine
+    /// draws to a bitmap for its flags' layer (`MapboxCountryFlags`), so its
+    /// flags are this view's twins by construction.
+    var discBody: UIView { body }
     var debugIsDarkened: Bool { !veil.isHidden }
     var debugBadge: MapMarkerDress.Badge? { badge.badge }
     var debugFlagImage: UIImage? { flagView.image }

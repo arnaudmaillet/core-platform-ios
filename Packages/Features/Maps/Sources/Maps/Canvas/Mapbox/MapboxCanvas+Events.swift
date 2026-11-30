@@ -67,8 +67,8 @@ extension MapboxCanvas {
         installTaps()
     }
 
-    /// The base, the markers' layer — again after a style reload — and the
-    /// featured view's prewarm.
+    /// The base, the markers' layer and the countries under it — again after
+    /// a style reload — and the featured view's prewarm.
     private func styleDidLoad() {
         applyBaseStyle()
         do {
@@ -83,6 +83,7 @@ extension MapboxCanvas {
             print("[mapbox] marker layer not installed: \(error)")
         }
         if !wasInstalled, layer.isInstalled { store.reinstall() }
+        countryLayer.styleDidLoad(dark: container.traitCollection.userInterfaceStyle == .dark)
         applyDepthBound()
         if !isStyleLoaded {
             isStyleLoaded = true
@@ -107,6 +108,7 @@ extension MapboxCanvas {
         try? map.setStyleImportConfigProperty(
             for: MapboxBaseStyle.importID, config: "lightPreset", value: MapboxBaseStyle.lightPreset(dark: dark)
         )
+        countryLayer.setDark(dark)
     }
 
     private func containerDidLayOut() {
@@ -225,7 +227,9 @@ extension MapboxCanvas {
     // MARK: - Taps
 
     /// `TapInteraction` on the markers' layer (the featured view takes its
-    /// own, `wireTaps`), and on the map for the countries.
+    /// own, `wireTaps`), on the flags' and the countries' layers, and on the
+    /// map itself, at sea. Mapbox asks the topmost feature first — a marker,
+    /// then a flag, then the country — and the map last, when none took it.
     private func installTaps() {
         // Mapbox calls interactions on the main queue, from its gestures.
         let markerTap = TapInteraction(.layer(MapboxMarkerLayerSpec.layerID)) { [weak self] feature, context in
@@ -233,6 +237,7 @@ extension MapboxCanvas {
             return MainActor.assumeIsolated { self.layerMarkerTapped(id, at: context.point) }
         }
         AnyCancelable(map.addInteraction(markerTap)).store(in: &cancelables)
+        installCountryTaps()
         AnyCancelable(map.addInteraction(TapInteraction { [weak self] context in
             MainActor.assumeIsolated {
                 guard let self, !self.isOverFeatured(context.point) else { return }
@@ -249,6 +254,37 @@ extension MapboxCanvas {
         guard featuredHosts[id] == nil, !isOverFeatured(point), let entry = store.entry(id) else { return true }
         delegate?.canvas(self, didTap: entry.marker, picture: entry.view.card.imageView.image)
         return true
+    }
+}
+
+extension MapboxCanvas {
+    /// A flag disc's tap, and a country's (#2613). Over a featured view, the
+    /// view's own recogniser has the tap: the layers take it and do nothing.
+    func installCountryTaps() {
+        let flagTap = TapInteraction(.layer(MapboxCountryFlagSpec.layerID)) { [weak self] feature, context in
+            guard let self, let code = Self.countryCode(of: feature) else { return false }
+            return MainActor.assumeIsolated {
+                if !self.isOverFeatured(context.point) { self.countryLayer.flagTapped(code) }
+                return true
+            }
+        }
+        AnyCancelable(map.addInteraction(flagTap)).store(in: &cancelables)
+        let countryTap = TapInteraction(.layer(MapboxCountrySpec.fillLayerID)) { [weak self] feature, context in
+            guard let self else { return false }
+            let code = Self.countryCode(of: feature)
+            return MainActor.assumeIsolated {
+                guard !self.isOverFeatured(context.point) else { return true }
+                self.countryLayer.countryTapped(code, at: context.coordinate)
+                return true
+            }
+        }
+        AnyCancelable(map.addInteraction(countryTap)).store(in: &cancelables)
+    }
+
+    /// The ISO code a country's (or a flag's) feature carries.
+    nonisolated static func countryCode(of feature: FeaturesetFeature) -> String? {
+        guard case .string(let code)?? = feature.properties[MapboxCountrySpec.codeKey] else { return nil }
+        return code
     }
 }
 

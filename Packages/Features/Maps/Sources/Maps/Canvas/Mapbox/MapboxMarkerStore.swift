@@ -305,14 +305,14 @@ final class MapboxMarkerStore {
     }
 
     /// `view` drawn to a bitmap: its subviews (the card, its furniture) at
-    /// rest, under the shadow its own layer wears.
+    /// rest, under the shadow its own layer wears, with `pad` of room on every
+    /// side (a country's flag disc too, `MapboxCountryFlags`).
     ///
     /// ⚠️ THE SHADOW IS THE VIEW'S, NOT THE CARD'S — and `render(in:)` does not
     /// draw a layer's shadow. It is drawn round the whole picture, from the
     /// layer's own values (none under an icon with its art).
-    static func render(_ view: UIView) -> UIImage {
+    static func render(_ view: UIView, pad: CGFloat = shadowPad) -> UIImage {
         view.layoutIfNeeded()
-        let pad = shadowPad
         let size = CGSize(width: view.bounds.width + 2 * pad, height: view.bounds.height + 2 * pad)
         let format = UIGraphicsImageRendererFormat.preferred()
         format.opaque = false
