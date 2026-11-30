@@ -1,0 +1,94 @@
+import Foundation
+
+/// How much a marker matters: its class first, then its score within the
+/// class (higher first). Ties break on the marker's identity
+/// (`PlacementIndex`), so the order never depends on the input's.
+struct PlacementPriority: Sendable, Equatable {
+    let rank: PlacementClass
+    /// Higher places first within `rank`. A NaN reads as the lowest score.
+    let score: Double
+
+    init(rank: PlacementClass, score: Double = 0) {
+        self.rank = rank
+        self.score = score.isNaN ? -.infinity : score
+    }
+
+    /// How long a post counts as recent: two days.
+    static let recentWindowMs: Int64 = 48 * 60 * 60 * 1000
+
+    /// The priority the map's inputs give: a friend's post, then a post
+    /// published within `recentWindowMs` of `nowMs`, then the rest.
+    /// Friends and recent posts rank by recency, the rest by likes.
+    ///
+    /// The inputs are the client's: friendship from the session's social
+    /// graph against the post's author, recency from the post's publication
+    /// time. Today's `RadarPin` carries neither (see the PR's backend check),
+    /// so until it does a pin is `rest`, ranked by its likes.
+    static func of(
+        isFriend: Bool, publishedAtMs: Int64?, likeCount: Int64,
+        nowMs: Int64, recentWindowMs: Int64 = recentWindowMs
+    ) -> PlacementPriority {
+        if isFriend { return PlacementPriority(rank: .friend, score: Double(publishedAtMs ?? 0)) }
+        if let publishedAtMs, nowMs - publishedAtMs <= recentWindowMs {
+            return PlacementPriority(rank: .recent, score: Double(publishedAtMs))
+        }
+        return PlacementPriority(rank: .rest, score: Double(likeCount))
+    }
+}
+
+/// One marker the engine may place: a stable identity, where it stands on
+/// the Web Mercator world, and how much it matters.
+struct PlacementCandidate: Sendable, Equatable {
+    /// Stable across fetches and launches: a post's id, or a person's
+    /// prefixed with their kind. The engine keys its hysteresis on it.
+    let id: String
+    let anchor: MapPoint
+    let priority: PlacementPriority
+}
+
+/// The markers in priority order, with the KD-tree over their anchors.
+/// Rebuilt off the main thread when the data changes
+/// (`PlacementOffMain.index(_:)`); a pass then only reads it.
+struct PlacementIndex: Sendable {
+    /// Every candidate, highest priority first: a candidate's position here
+    /// (its slot) IS its rank, so a pass orders by sorting integers.
+    let candidates: [PlacementCandidate]
+    private let tree: PlacementKDTree
+    private let slotByID: [String: Int]
+
+    static let empty = PlacementIndex([])
+
+    /// Sorts `candidates` by priority (class, then score descending, then id
+    /// ascending) and indexes them. A repeated id keeps its highest-priority
+    /// entry.
+    init(_ candidates: [PlacementCandidate]) {
+        let sorted = candidates.sorted(by: Self.ranksAbove)
+        var unique: [PlacementCandidate] = []
+        unique.reserveCapacity(sorted.count)
+        var slotByID: [String: Int] = [:]
+        slotByID.reserveCapacity(sorted.count)
+        for candidate in sorted where slotByID[candidate.id] == nil {
+            slotByID[candidate.id] = unique.count
+            unique.append(candidate)
+        }
+        self.candidates = unique
+        self.slotByID = slotByID
+        tree = PlacementKDTree(points: unique.map(\.anchor))
+    }
+
+    /// The slot of the candidate called `id`, nil when it is not indexed.
+    func slot(of id: String) -> Int? { slotByID[id] }
+
+    /// The slots of the candidates standing in `region`, highest priority
+    /// first.
+    func slots(in region: MapRect) -> [Int] {
+        tree.items(in: region).map { Int($0) }.sorted()
+    }
+
+    /// The total order: class, then score (higher first), then identity.
+    static func ranksAbove(_ lhs: PlacementCandidate, _ rhs: PlacementCandidate) -> Bool {
+        if lhs.priority.rank != rhs.priority.rank { return lhs.priority.rank < rhs.priority.rank }
+        if lhs.priority.score != rhs.priority.score { return lhs.priority.score > rhs.priority.score }
+        return lhs.id < rhs.id
+    }
+}

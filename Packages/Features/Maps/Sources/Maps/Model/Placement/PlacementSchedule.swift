@@ -1,0 +1,120 @@
+import Foundation
+
+/// The region a pass lays out: the visible rect grown by the overscan on
+/// each side, then snapped outward to a block grid.
+///
+/// The snap is what makes a pan cheap and exact: within one zoom the block
+/// is fixed, so two cameras a short pan apart get the SAME region, hence the
+/// same candidates and the same layout, translated. A pan that keeps the
+/// screen inside the region needs no pass at all (`PlacementSchedule`).
+enum PlacementRegion {
+    /// The region for `visible` (Web Mercator), `overscan` a fraction of its
+    /// width and height on each side.
+    ///
+    /// The block is the largest power of two in map points not above half
+    /// the visible width, read from the double's exponent (no `log2`), so it
+    /// is exact and the same on every device.
+    static func covering(visible: MapRect, overscan: Double) -> MapRect {
+        guard visible.width > 0, visible.height > 0, visible.width.isFinite, visible.height.isFinite else {
+            return visible
+        }
+        let half = visible.width / 2
+        let block = Double(sign: .plus, exponent: half.exponent, significand: 1)
+        let grow = max(overscan, 0)
+        let minX = ((visible.minX - visible.width * grow) / block).rounded(.down) * block
+        let minY = ((visible.minY - visible.height * grow) / block).rounded(.down) * block
+        let maxX = ((visible.maxX + visible.width * grow) / block).rounded(.up) * block
+        let maxY = ((visible.maxY + visible.height * grow) / block).rounded(.up) * block
+        return MapRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+}
+
+/// Why a pass runs.
+enum PlacementTrigger: Sendable, Equatable {
+    /// No pass has run yet.
+    case firstPass
+    /// The markers changed: a fetch landed, a filter changed.
+    case dataChanged
+    /// The centre pick named another featured post.
+    case featuredChanged
+    /// The zoom crossed a band (`PlacementConfig.zoomBandStep`).
+    case zoomBandCrossed
+    /// The map switched between the globe and the flat map.
+    case projectionChanged
+    /// The screen left the laid-out region.
+    case leftRegion
+    /// The globe turns: distances change toward its rim, so the pass reruns
+    /// at most every `PlacementConfig.globeInterval`.
+    case globeTick
+    /// The camera came to rest after a pass made while it moved: one last
+    /// pass at the exact camera.
+    case atRest
+}
+
+/// What to do with the camera as it is now.
+enum PlacementDecision: Sendable, Equatable {
+    /// Keep the last layout: the renderer re-projects the anchors, the
+    /// offsets stay.
+    case reuse
+    case run(PlacementTrigger)
+}
+
+/// The camera, as the schedule reads it.
+struct PlacementCamera: Sendable, Equatable {
+    var zoom: Double
+    /// The Web Mercator rect the screen shows.
+    var visible: MapRect
+    var isGlobe: Bool
+    var isMoving: Bool
+    /// When this camera was read, in seconds on any monotonic clock.
+    var time: TimeInterval
+}
+
+/// What the last pass ran on.
+struct PlacementRun: Sendable, Equatable {
+    var camera: PlacementCamera
+    var region: MapRect
+    var dataVersion: Int
+    var featuredID: String?
+}
+
+/// When a pass runs (#2607, "When it runs"): on a data change, on a zoom-band
+/// crossing, and at rest — never on a pan of the flat map, where screen
+/// distances do not change and the last layout is reused, translated. On the
+/// globe, at most every `globeInterval` while it turns. Pure.
+enum PlacementSchedule {
+    /// The band `zoom` falls in.
+    static func zoomBand(_ zoom: Double, step: Double) -> Int {
+        guard zoom.isFinite, step > 0 else { return 0 }
+        return Int((zoom / step).rounded(.down))
+    }
+
+    static func decide(
+        last: PlacementRun?, camera: PlacementCamera, dataVersion: Int, featuredID: String?,
+        config: PlacementConfig = .default
+    ) -> PlacementDecision {
+        guard let last else { return .run(.firstPass) }
+        if dataVersion != last.dataVersion { return .run(.dataChanged) }
+        if featuredID != last.featuredID { return .run(.featuredChanged) }
+        if camera.isGlobe != last.camera.isGlobe { return .run(.projectionChanged) }
+        let step = config.zoomBandStep
+        if zoomBand(camera.zoom, step: step) != zoomBand(last.camera.zoom, step: step) {
+            return .run(.zoomBandCrossed)
+        }
+        if camera.isGlobe {
+            if camera.isMoving {
+                // A microsecond of slack: 10.1 − 10 is a hair under 0.1.
+                let due = camera.time - last.camera.time >= config.globeInterval - 1e-6
+                return due ? .run(.globeTick) : .reuse
+            }
+            return last.camera.isMoving ? .run(.atRest) : .reuse
+        }
+        if !encloses(last.region, camera.visible) { return .run(.leftRegion) }
+        if !camera.isMoving, last.camera.isMoving, camera.zoom != last.camera.zoom { return .run(.atRest) }
+        return .reuse
+    }
+
+    private static func encloses(_ outer: MapRect, _ inner: MapRect) -> Bool {
+        inner.minX >= outer.minX && inner.maxX <= outer.maxX && inner.minY >= outer.minY && inner.maxY <= outer.maxY
+    }
+}

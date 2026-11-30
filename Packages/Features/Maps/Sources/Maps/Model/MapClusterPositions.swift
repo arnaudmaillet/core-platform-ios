@@ -55,16 +55,23 @@ struct MapGlobeProjection: Sendable, Equatable {
 
     /// `coordinate` on the globe, in map points about the centre's own.
     func point(for coordinate: CLLocationCoordinate2D) -> MapPoint {
-        let origin = MapPoint(center)
         guard CLLocationCoordinate2DIsValid(coordinate) else { return MapPoint(coordinate) }
+        if let visible = visiblePoint(for: coordinate) { return visible }
+        let flat = MapPoint(coordinate)
+        return MapPoint(x: flat.x + Self.farSideOffset, y: flat.y + Self.farSideOffset)
+    }
+
+    /// `coordinate` on the globe, in map points about the centre's own; nil
+    /// past the horizon (and for an invalid coordinate) — what the packed
+    /// markers' placement culls (`PlacementProjection.globe`).
+    func visiblePoint(for coordinate: CLLocationCoordinate2D) -> MapPoint? {
+        let origin = MapPoint(center)
+        guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
         let phi = coordinate.latitude * .pi / 180
         let phi0 = center.latitude * .pi / 180
         let deltaLambda = (coordinate.longitude - center.longitude) * .pi / 180
         let cosC = sin(phi0) * sin(phi) + cos(phi0) * cos(phi) * cos(deltaLambda)
-        guard cosC > 0 else {
-            let flat = MapPoint(coordinate)
-            return MapPoint(x: flat.x + Self.farSideOffset, y: flat.y + Self.farSideOffset)
-        }
+        guard cosC > 0 else { return nil }
         // The flat map's local scale at the centre, in map points per radian
         // of arc: Mercator stretches by sec φ₀ there.
         let radius = WebMercator.worldSide / (2 * .pi) / max(cos(phi0), 0.01)
