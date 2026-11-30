@@ -109,18 +109,7 @@ final class MapKitCanvas: NSObject, MapCanvas {
     /// here instead: the scale that fits `rect` in the band, and the band's
     /// centre on the rect's.
     func fit(_ rect: MapRect, insets: UIEdgeInsets, motion: MapCameraMotion) {
-        let size = mapView.bounds.size
-        let band = CGSize(
-            width: max(size.width - insets.left - insets.right, 1),
-            height: max(size.height - insets.top - insets.bottom, 1)
-        )
-        let scale = max(rect.width / band.width, rect.height / band.height)
-        let visible = MapRect(
-            x: rect.midX - (insets.left + band.width / 2) * scale,
-            y: rect.midY - (insets.top + band.height / 2) * scale,
-            width: size.width * scale, height: size.height * scale
-        )
-        setVisibleRect(visible, motion: motion)
+        setVisibleRect(rect.fitting(in: mapView.bounds.size, insets: insets), motion: motion)
     }
 
     /// MapKit's own animation for `.standard`; a UIKit animation around an

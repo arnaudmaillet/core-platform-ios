@@ -255,6 +255,7 @@ extension MapsViewController {
                 ),
                 viewportDiagonalKm: currentViewportDiagonalKm,
                 isOpen: { self.isInUnlockedCountry($0) },
+                positions: canvas.clusterPositions,
                 occlusion: &bandOcclusion
             )
     }

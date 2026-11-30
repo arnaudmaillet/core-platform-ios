@@ -11,6 +11,12 @@ extension LaunchArgument {
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")
     static let mapVideoConcurrency = LaunchArgument("-map-video-concurrency")
+    /// `-mapbox-road-labels-off`: the Mapbox base without its road names, for
+    /// the owner to judge (#2612).
+    static let mapboxRoadLabelsOff = LaunchArgument("-mapbox-road-labels-off")
+    /// `-mapbox-theme monochrome`: the Mapbox base in Standard's monochrome
+    /// theme instead of faded, for the owner's comparison (#2612).
+    static let mapboxTheme = LaunchArgument("-mapbox-theme")
     static let mapsBandingLog = LaunchArgument("-maps-banding-log")
     static let mapsCameraLog = LaunchArgument("-maps-camera-log")
     static let mapsCountryRegion = LaunchArgument("-maps-country-region")

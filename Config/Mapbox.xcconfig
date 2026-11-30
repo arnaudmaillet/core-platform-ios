@@ -1,0 +1,8 @@
+// The Mapbox public token for the map's Mapbox engine (`-map-engine-mapbox`,
+// #2612). It comes from a git-ignored file, `Config/Mapbox.local.xcconfig`,
+// which `Scripts/mapbox-token-xcconfig.sh` writes from
+// ~/.config/core-platform-ios/mapbox-token. Without it the setting is empty
+// and the flag falls back to MapKit. Only the app's Debug configuration reads
+// this; CI gets its secret in #2614.
+MAPBOX_ACCESS_TOKEN =
+#include? "Mapbox.local.xcconfig"

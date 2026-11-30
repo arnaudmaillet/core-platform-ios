@@ -44,6 +44,9 @@ protocol MapCanvas: AnyObject {
     var region: MapRegion { get }
     /// The coordinate at the view's centre.
     var centerCoordinate: CLLocationCoordinate2D { get }
+    /// Where the clustering measures a pin: the flat world, or — an engine
+    /// drawing a globe at world zoom — the globe the screen shows (#2612).
+    var clusterPositions: MapClusterPositions { get }
 
     // MARK: Camera
 
@@ -144,6 +147,9 @@ extension MapCanvas {
     func shows(_ marker: any MapMarker) -> Bool {
         holds(marker) && visibleRect.contains(MapPoint(marker.coordinate))
     }
+
+    /// The flat world, by default: MapKit's map is flat at every zoom.
+    var clusterPositions: MapClusterPositions { .mercator }
 
     /// Screen points per map point — the projection the clustering grids
     /// in; 0 before the view has a size.

@@ -1,0 +1,68 @@
+#if DEBUG
+import Foundation
+import LaunchArguments
+
+/// What the Mapbox engine's base map looks like (#2612, epic #2607): Mapbox's
+/// Standard style, plainer — the spirit of MapKit's muted base (#2582).
+///
+/// - **Theme:** `faded` by default; `monochrome` with `-mapbox-theme
+///   monochrome`. The owner chooses between the two.
+/// - **Off:** points of interest, transit, and 3D objects (buildings,
+///   landmarks, trees). The map is about the posts on it.
+/// - **Road labels:** on, for the owner to judge; `-mapbox-road-labels-off`
+///   takes them away.
+/// - **Light:** `day`, or `night` in dark mode (`lightPreset`), switched on
+///   every trait change.
+///
+/// The globe at world zoom is the Standard style's own projection, stated by
+/// the adapter.
+struct MapboxBaseStyle: Equatable, Sendable {
+    enum Theme: String, Sendable {
+        case faded
+        case monochrome
+    }
+
+    /// One of the Standard style's configuration values.
+    enum Value: Equatable, Sendable {
+        case string(String)
+        case bool(Bool)
+
+        var any: Any {
+            switch self {
+            case .string(let text): text
+            case .bool(let flag): flag
+            }
+        }
+    }
+
+    /// The Standard style's import in every Mapbox style that uses it.
+    static let importID = "basemap"
+
+    var theme: Theme = .faded
+    var showsRoadLabels = true
+
+    /// The base this launch asked for. Pure over `arguments`, for tests.
+    static func launch(arguments: [String] = ProcessInfo.processInfo.arguments) -> MapboxBaseStyle {
+        MapboxBaseStyle(
+            theme: LaunchArgument.mapboxTheme.value(in: arguments).flatMap(Theme.init(rawValue:)) ?? .faded,
+            showsRoadLabels: !LaunchArgument.mapboxRoadLabelsOff.isPassed(in: arguments)
+        )
+    }
+
+    /// The light the map is lit by, light or dark.
+    static func lightPreset(dark: Bool) -> String { dark ? "night" : "day" }
+
+    /// Every configuration property the base sets, for the appearance.
+    func configuration(dark: Bool) -> [String: Value] {
+        [
+            "theme": .string(theme.rawValue),
+            "lightPreset": .string(Self.lightPreset(dark: dark)),
+            "showPointOfInterestLabels": .bool(false),
+            "showTransitLabels": .bool(false),
+            "show3dObjects": .bool(false),
+            "showRoadLabels": .bool(showsRoadLabels),
+            "showPlaceLabels": .bool(true),
+        ]
+    }
+}
+#endif

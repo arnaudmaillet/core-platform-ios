@@ -1,0 +1,303 @@
+#if DEBUG
+import CoreLocation
+@preconcurrency import MapboxMaps
+import MediaCore
+import UIKit
+
+/// The map engine on Mapbox (#2612, step 4 of the epic #2607), behind the
+/// DEBUG flag `-map-engine-mapbox` (`MapEngine`): a Mapbox `MapView` behind
+/// `MapCanvas`, drawing the model the owner approved in #2610.
+///
+/// - **The base** (`MapboxBaseStyle`): Standard, faded (or monochrome), no
+///   POI, transit or 3D, road labels for the owner to judge, the globe at
+///   world zoom, `lightPreset` following light and dark mode.
+/// - **Markers** (`MapboxMarkerStore`, `MapboxMarkerLayer`): still bitmaps of
+///   MapKit's own marker views in one symbol layer, always drawn, our
+///   clustering deciding what shows.
+/// - **The featured post** (`MapboxCanvas+Featured`): the one view, handed
+///   over from its layer marker in the spike's order.
+/// - **Camera and events** (`MapboxCanvas+Events`): `fly`/`ease`, the rest
+///   signal from the gesture's end and the animation's completion (never
+///   `onMapIdle`, which waits for tiles), double-tap zoom off, 120 Hz.
+/// - **Countries** (`MapboxCountryLayer`): nothing drawn until #2613.
+@MainActor
+final class MapboxCanvas: NSObject, MapCanvas {
+    let container = MapboxCanvasView()
+    let mapView: MapView
+    weak var delegate: (any MapCanvasDelegate)?
+    let style: MapboxBaseStyle
+    let countryLayer = MapboxCountryLayer()
+    let layer: MapboxMarkerLayer
+    let store: MapboxMarkerStore
+    lazy var handover = MapFeaturedHandover(steps: self)
+    var cancelables = Set<AnyCancelable>()
+
+    // MARK: State the extensions keep
+
+    /// The featured views by marker id — the featured one and any folding.
+    var featuredHosts: [String: (host: MapboxFeaturedHost, annotation: ViewAnnotation)] = [:]
+    /// The featured marker's id.
+    var featuredID: String?
+    /// Stand-ins holding a marker's place while the layer draws it back.
+    var standIns: [String: UIView] = [:]
+    /// Run after the map's next rendered frame.
+    var frameWaiters: [@MainActor () -> Void] = []
+    var frameWaitToken = 0
+    /// The camera moves under way: gestures and animations. At rest at zero.
+    var movers = 0
+    var instantRestPending = false
+    /// A camera asked for before the view had a size, applied at its first
+    /// layout (MapKit keeps a region set early the same way).
+    var pendingCamera: (@MainActor () -> Void)?
+    var isStyleLoaded = false
+
+    init(
+        imagePipeline: ImagePipeline,
+        iconCatalog: (any AnimatedIconProviding)?,
+        previewCatalog: AnimatedIconCatalog?,
+        style: MapboxBaseStyle = .launch()
+    ) {
+        self.style = style
+        let options = MapInitOptions(
+            cameraOptions: CameraOptions(center: CLLocationCoordinate2D(latitude: 20, longitude: 0), zoom: 1),
+            styleURI: .standard
+        )
+        mapView = MapView(frame: .zero, mapInitOptions: options)
+        layer = MapboxMarkerLayer(map: mapView.mapboxMap)
+        store = MapboxMarkerStore(
+            layer: layer, imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog
+        )
+        super.init()
+        store.host = self
+        container.addSubview(mapView)
+        mapView.frame = container.bounds
+        mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        configureMapView()
+        observeMap()
+    }
+
+    var view: UIView { container }
+    var countries: any MapCountryLayer { countryLayer }
+    var map: MapboxMap { mapView.mapboxMap }
+
+    // MARK: Projection
+
+    func point(for coordinate: CLLocationCoordinate2D) -> CGPoint {
+        mapView.convert(map.point(for: coordinate), to: container)
+    }
+
+    func coordinate(for point: CGPoint) -> CLLocationCoordinate2D {
+        map.coordinate(for: container.convert(point, to: mapView))
+    }
+
+    /// The map points the view shows at the centre's scale — where the globe
+    /// and the flat map agree, and what the clustering grids in.
+    var visibleRect: MapRect {
+        let state = map.cameraState
+        return MapboxCameraMath.visibleRect(center: state.center, zoom: state.zoom, size: container.bounds.size)
+    }
+
+    /// The viewport's region, from Mapbox's own bounds of the camera
+    /// (`coordinateBounds(for:)`, unwrapped across the antimeridian): what the
+    /// viewport query and the banding read.
+    var region: MapRegion {
+        let state = map.cameraState
+        guard container.bounds.width > 0 else {
+            return MapRegion(center: state.center, span: MapSpan(latitudeDelta: 0, longitudeDelta: 0))
+        }
+        let bounds = map.coordinateBoundsUnwrapped(for: CameraOptions(cameraState: state))
+        return MapRegion(
+            center: state.center,
+            span: MapSpan(
+                latitudeDelta: max(0, min(180, bounds.northeast.latitude - bounds.southwest.latitude)),
+                longitudeDelta: max(0, min(360, bounds.northeast.longitude - bounds.southwest.longitude))
+            )
+        )
+    }
+
+    var centerCoordinate: CLLocationCoordinate2D { map.cameraState.center }
+
+    /// The globe below zoom 6, as the screen shows it (`MapGlobeProjection`).
+    var clusterPositions: MapClusterPositions {
+        let state = map.cameraState
+        guard state.zoom < MapGlobeProjection.flatFromZoom else { return .mercator }
+        return MapClusterPositions(globe: MapGlobeProjection(center: state.center))
+    }
+
+    // MARK: Camera
+
+    var camera: MapCamera {
+        let state = map.cameraState
+        return MapCamera(
+            centerCoordinate: state.center,
+            centerCoordinateDistance: MapboxCameraMath.distance(
+                zoom: state.zoom, latitude: state.center.latitude, viewHeight: Double(container.bounds.height)
+            ),
+            pitch: Double(state.pitch), heading: state.bearing
+        )
+    }
+
+    func setCamera(_ camera: MapCamera, motion: MapCameraMotion) {
+        whenSized { [weak self] in
+            guard let self else { return }
+            let zoom = MapboxCameraMath.zoom(
+                distance: camera.centerCoordinateDistance, latitude: camera.centerCoordinate.latitude,
+                viewHeight: Double(container.bounds.height)
+            )
+            move(to: CameraOptions(
+                center: camera.centerCoordinate, zoom: zoom, bearing: camera.heading, pitch: camera.pitch
+            ), motion: motion)
+        }
+    }
+
+    func setRegion(_ region: MapRegion, motion: MapCameraMotion) {
+        whenSized { [weak self] in
+            guard let self else { return }
+            let zoom = MapboxCameraMath.zoom(fitting: region, in: container.bounds.size)
+            move(to: CameraOptions(center: region.center, zoom: zoom), motion: motion)
+        }
+    }
+
+    func setVisibleRect(_ rect: MapRect, motion: MapCameraMotion) {
+        whenSized { [weak self] in
+            guard let self else { return }
+            let zoom = MapboxCameraMath.zoom(fitting: rect, in: container.bounds.size)
+            let centre = MapPoint(x: rect.midX, y: rect.midY).coordinate
+            move(to: CameraOptions(center: centre, zoom: zoom), motion: motion)
+        }
+    }
+
+    func fit(_ rect: MapRect, insets: UIEdgeInsets, motion: MapCameraMotion) {
+        whenSized { [weak self] in
+            guard let self else { return }
+            setVisibleRect(rect.fitting(in: container.bounds.size, insets: insets), motion: motion)
+        }
+    }
+
+    /// The depth ceiling (#1907) as Mapbox's own bound: `CameraBoundsOptions`'
+    /// `maxZoom`, the zoom of that camera distance over the centre — re-read
+    /// at rest, as the latitude moves it.
+    var minimumCameraDistance: Double? {
+        didSet { applyDepthBound() }
+    }
+
+    var showsCompass: Bool = true {
+        didSet { mapView.ornaments.options.compass.visibility = showsCompass ? .adaptive : .hidden }
+    }
+
+    func applyDepthBound() {
+        let maxZoom = minimumCameraDistance.map {
+            MapboxCameraMath.zoom(
+                distance: $0, latitude: map.cameraState.center.latitude, viewHeight: Double(container.bounds.height)
+            )
+        } ?? MapboxCameraMath.zoomRange.upperBound
+        do {
+            try map.setCameraBounds(with: CameraBoundsOptions(maxZoom: CGFloat(maxZoom)))
+        } catch {
+            print("[mapbox] camera bounds not taken: \(error)")
+        }
+    }
+
+    // MARK: Markers
+
+    var markers: [any MapMarker] { store.markers }
+
+    func markers(in rect: MapRect) -> [any MapMarker] {
+        store.markers.filter { rect.contains(MapPoint($0.coordinate)) }
+    }
+
+    func addMarkers(_ markers: [any MapMarker]) {
+        store.add(markers)
+    }
+
+    /// Mapbox's own leaving: the features go at once, no pop-out (the owner).
+    /// A featured marker's view goes with it, no handover: its marker is gone.
+    func removeMarkers(_ leaving: [(id: String, marker: any MapMarker)]) {
+        for item in leaving {
+            guard let id = store.id(of: item.marker) else { continue }
+            if featuredID == id { featuredID = nil }
+            handover.drop(id)
+            standIns.removeValue(forKey: id)?.removeFromSuperview()
+        }
+        store.remove(leaving.map(\.marker))
+    }
+
+    /// Nothing is ever on its way out: a feature leaves at once.
+    var departingMarkers: [String: any MapMarker] { [:] }
+    func reclaimMarker(_ id: String) -> (any MapMarker)? { nil }
+
+    func refreshMarker(_ marker: any MapMarker) {
+        store.refresh(marker)
+        if let id = store.id(of: marker), let featured = featuredHosts[id] {
+            featured.annotation.annotatedFeature = .geometry(Point(marker.coordinate))
+            featured.annotation.setNeedsUpdateSize()
+        }
+    }
+
+    /// Layer markers are no views.
+    func markerView(for marker: any MapMarker) -> UIView? { nil }
+
+    /// The card the marker's bitmap is drawn from — what a transition flies.
+    func markerCard(for marker: any MapMarker) -> PinCardView? {
+        store.entry(for: marker)?.view.card
+    }
+
+    /// A tap, as the layer's would be.
+    func selectMarker(_ marker: any MapMarker) {
+        guard let entry = store.entry(for: marker) else { return }
+        delegate?.canvas(self, didTap: marker, picture: entry.view.card.imageView.image)
+    }
+
+    func dress(for marker: any MapMarker) -> MapMarkerDress {
+        delegate?.canvas(self, dressFor: marker) ?? .neutral
+    }
+
+    // MARK: Lifecycle
+
+    /// Back on top: the map draws its frame again — it renders nothing while
+    /// off-window. MapKit's frozen sentinel is MapKit's: the interactive pop
+    /// (cancelled, then committed) left this map idle and open on the
+    /// simulator, with nothing to release.
+    func hostDidAppear() {
+        map.triggerRepaint()
+    }
+
+    /// Runs `body` now if the view has a size, else at its first layout.
+    func whenSized(_ body: @escaping @MainActor () -> Void) {
+        guard container.bounds.width > 0, container.bounds.height > 0 else {
+            pendingCamera = body
+            return
+        }
+        body()
+    }
+}
+
+/// The Mapbox engine's view: the map, full-bleed, and the hooks the canvas
+/// needs from it — its first size, the window, the appearance.
+@MainActor
+final class MapboxCanvasView: UIView {
+    var onLayout: (() -> Void)?
+    var onWindow: ((Bool) -> Void)?
+    var onAppearance: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: MapboxCanvasView, _) in
+            view.onAppearance?()
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayout?()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        onWindow?(window != nil)
+    }
+}
+#endif

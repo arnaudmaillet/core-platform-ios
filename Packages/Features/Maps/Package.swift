@@ -29,7 +29,11 @@ let package = Package(
         .package(path: "../../Core/EmoteKit"),
         // The voice component (#2205): a voice pin's mark and the text
         // bubble's voice (#2208).
-        .package(path: "../../Core/VoiceKit")
+        .package(path: "../../Core/VoiceKit"),
+        // The map's Mapbox engine behind `-map-engine-mapbox` (#2612, epic
+        // #2607): DEBUG code alone imports it, so Release links the SDK but
+        // ships no Mapbox screen. Pinned: the spike (#2609) measured 11.36.0.
+        .package(url: "https://github.com/mapbox/mapbox-maps-ios.git", exact: "11.36.0")
     ],
     targets: [
         .target(
@@ -59,7 +63,8 @@ let package = Package(
                 "LocalStore",
                 // A text post's words on its Shop card, emotes animated (#1075).
                 "EmoteKit",
-                .product(name: "VoiceKitUI", package: "VoiceKit")
+                .product(name: "VoiceKitUI", package: "VoiceKit"),
+                .product(name: "MapboxMaps", package: "mapbox-maps-ios")
             ],
             // The world's borders (`CountryAtlas`), imported from Natural
             // Earth by `Scripts/import-country-borders.py`; the round flags
@@ -94,7 +99,10 @@ let package = Package(
                 "LocalStore",
                 "PostGrid",
                 .product(name: "VoiceKitUI", package: "VoiceKit"),
-                .product(name: "CoreNetworkingMocks", package: "CoreNetworking")
+                .product(name: "CoreNetworkingMocks", package: "CoreNetworking"),
+                // The Mapbox engine's layer encoding (#2612), tested without a
+                // map view or a token.
+                .product(name: "MapboxMaps", package: "mapbox-maps-ios")
             ]
         )
     ]

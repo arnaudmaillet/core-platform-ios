@@ -25,3 +25,6 @@ DerivedData/
 
 # Hero QA output (evidence bundles, recordings)
 hero-qa-out/
+
+# The Mapbox token (#2612): never committed.
+Config/*.local.xcconfig
