@@ -67,7 +67,10 @@ struct SharedInstanceGuardTests {
 
     /// `shared` instances allowed on purpose: a process-wide resource with no
     /// viewer state. Path → why it is shared.
-    static let processWide: [String: String] = [:]
+    static let processWide: [String: String] = [
+        "Packages/Features/Maps/Sources/Maps/Canvas/Mapbox/Faces/MapFacesShaders.swift":
+            "the packed faces' compiled Metal library and pipelines: a GPU compile cache, no viewer state (#2628)",
+    ]
 
     @Test func noNewSharedInstance() throws {
         let found = try Self.counts()

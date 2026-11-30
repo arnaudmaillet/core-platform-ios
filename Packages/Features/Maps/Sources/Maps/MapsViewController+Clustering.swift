@@ -94,7 +94,9 @@ extension MapsViewController {
         //
         // It is not a product mode and must never become one: without the merge
         // the map has no answer for a dense city.
-        let unclustered = LaunchArgument.mapsNoClustering.isPassed()
+        // The packed faces (#2628) take every pin on its own: their placement
+        // packs, shrinks and dots them, with no counts and no groups.
+        let unclustered = LaunchArgument.mapsNoClustering.isPassed() || (canvas as? MapboxCanvas)?.faces != nil
         #else
         let unclustered = false
         #endif

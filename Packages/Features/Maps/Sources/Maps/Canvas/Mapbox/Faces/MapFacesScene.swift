@@ -1,0 +1,481 @@
+#if DEBUG
+import CoreLocation
+@preconcurrency import MapboxMaps
+import UIKit
+
+/// What the faces scene asks of its canvas.
+@MainActor
+protocol MapFacesSceneHost: AnyObject {
+    /// The part of the world on screen (the placement's region).
+    var facesVisibleRect: MapRect { get }
+    /// Whether a gesture or a camera animation moves the map.
+    var facesCameraIsMoving: Bool { get }
+    /// The featured post's marker id: placed first, large, on its point.
+    var facesFeaturedID: String? { get }
+    /// A layout landed: what VoiceOver reads changed.
+    func facesDidLayOut()
+}
+
+/// The packed faces on Mapbox (#2628, epic #2607 step 9), behind
+/// `-map-packed-markers`: the marker store's surface, drawn in Metal by one
+/// custom layer above the labels.
+///
+/// - **The markers** come from the store (`MapboxMarkerSurface`): a feature
+///   adds or moves a face, a picture fills its atlas cell, a state flag hides
+///   it (the featured view, a transition's twin).
+/// - **The placement** is #2627's engine, fed by THIS layer's projection of
+///   the frame it draws (`MapFacesFrame`): the index rebuilt off the main
+///   thread when the markers change, a pass off the main thread when the
+///   schedule says (`PlacementSchedule`: data, zoom bands, rest, 10 Hz on a
+///   turning globe — never a flat pan).
+/// - **The springs** (`MapFacesModel`) are stepped in the frame, and the map
+///   is asked for frames (`triggerRepaint`) only while something moves.
+@MainActor
+final class MapFacesScene: MapboxMarkerSurface {
+    static let layerID = "map-faces-layer"
+
+    weak var host: (any MapFacesSceneHost)?
+    let renderer = MapFacesRenderer()
+    private(set) var model: MapFacesModel
+    private(set) var isInstalled = false
+    private weak var map: MapboxMap?
+    /// The last frame drawn: the projection the taps, VoiceOver and the hero
+    /// read while it matches the camera.
+    private(set) var lastFrame: MapFacesFrame?
+
+    // Placement.
+    private var index = PlacementIndex.empty
+    private var dataVersion = 0
+    private var indexVersion = -1
+    private var isIndexing = false
+    private var lastRun: PlacementRun?
+    private(set) var lastLayout: PlacementLayout?
+    private var isPlacing = false
+    /// The map's bearing at the last pass.
+    private var layoutBearing = 0.0
+
+    // Pictures.
+    private var pictures: [String: MapFacePicture] = [:]
+    private var pictureVersions: [String: Int] = [:]
+    private var badges: [String: MapFaceBadge] = [:]
+    /// The atlas key whose cell each face shows, and its newest picture's
+    /// (the old one shows until the new one is on the GPU: no blink).
+    private var shownKeys: [String: String] = [:]
+    private var wantedKeys: [String: String] = [:]
+    /// Each face picture's key, back to its face.
+    private var owners: [String: String] = [:]
+    private var atlasEpoch = 0
+    private var frameCount = 0
+
+    private var repaintLink: CADisplayLink?
+
+    init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
+        self.map = map
+        model = MapFacesModel(reduceMotion: reduceMotion)
+        renderer.prepare = { [weak self] frame in self?.prepare(frame) ?? .empty }
+        renderer.cellsLanded = { [weak self] cells in self?.cellsLanded(cells) }
+        renderer.atlas.onEvict = { [weak self] key in self?.evicted(key) }
+    }
+
+    // MARK: - MapboxMarkerSurface
+
+    /// The custom layer, ONCE: persistent, so a style reload keeps it, and
+    /// with no position — the very top, over the place labels (the
+    /// Standard style's `top` slot is still under them, #2624).
+    func install() throws {
+        guard let map, !isInstalled else { return }
+        try map.addPersistentCustomLayer(withId: Self.layerID, layerHost: renderer, layerPosition: nil)
+        isInstalled = true
+    }
+
+    func add(_ features: [Feature]) { take(features) }
+    func update(_ features: [Feature]) { take(features) }
+
+    func remove(_ ids: [String]) {
+        let now = CACurrentMediaTime()
+        for id in ids {
+            model.remove(id, at: now)
+            releasePictures(of: id)
+            pictures[id] = nil
+            pictureVersions[id] = nil
+            badges[id] = nil
+        }
+        dataChanged()
+    }
+
+    func setPicture(of entry: MapboxMarkerStore.Entry, render: () -> UIImage) throws {
+        let pin = MapsViewController.featuredPin(of: entry.marker)
+        let card = entry.view.card
+        pictures[entry.id] = MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
+        badges[entry.id] = pin.flatMap { MapFaceBadge.of(dress: card.dress, kind: $0.kind, hasVoice: $0.hasVoice) }
+        pictureVersions[entry.id, default: 0] += 1
+        requestPicture(entry.id)
+        setNeedsFrame()
+    }
+
+    func setState(_ key: String, _ on: Bool, for id: String, applied: (@MainActor () -> Void)?) {
+        switch key {
+        case MapboxMarkerLayerSpec.featuredKey: model.setFeatured(on, for: id)
+        case MapboxMarkerLayerSpec.concealedKey: model.setConcealed(on, for: id)
+        default: break
+        }
+        // The flag is in the model: the next drawn frame shows it, inside
+        // Mapbox's own frame — as a feature state would (#2626's handover).
+        setNeedsFrame()
+        applied?()
+    }
+
+    // MARK: - Markers
+
+    /// What a feature carries: its id, coordinate and order
+    /// (`MapboxMarkerLayerSpec.feature`).
+    nonisolated static func marker(
+        from feature: Feature
+    ) -> (id: String, coordinate: CLLocationCoordinate2D, rank: Double)? {
+        guard case .string(let id)? = feature.identifier, case .point(let point)? = feature.geometry else { return nil }
+        var rank = 0.0
+        if case .number(let value)?? = feature.properties?["rank"] { rank = value }
+        return (id, point.coordinates, rank)
+    }
+
+    private func take(_ features: [Feature]) {
+        var changed = false
+        for feature in features {
+            guard let marker = Self.marker(from: feature) else { continue }
+            // The layer's order (`MapboxMarkerLayerSpec.sortKey`): open over
+            // locked, then the most liked. `RadarPin` carries no friendship
+            // or date yet (#2627's backend check): every pin ranks as `rest`.
+            let isLocked = marker.rank < 1_000_000
+            model.upsert(
+                id: marker.id, coordinate: marker.coordinate,
+                priority: PlacementPriority(rank: .rest, score: marker.rank), isLocked: isLocked
+            )
+            changed = true
+        }
+        if changed { dataChanged() }
+    }
+
+    /// The words a face with no picture shows: its place's name.
+    private static func name(of entry: MapboxMarkerStore.Entry) -> String {
+        switch entry.marker {
+        case let single as MapAnnotation: (single.hierarchyPlace ?? single.pin.place)?.name ?? "Post"
+        case let group as MapComputedCluster: group.place?.name ?? "Posts"
+        default: "Post"
+        }
+    }
+
+    /// One synthetic face (`-map-faces-synthetic`): no marker behind it, a
+    /// swatch of its own for a picture.
+    func addSynthetic(id: String, coordinate: CLLocationCoordinate2D, likes: Double, number: Int) {
+        model.upsert(
+            id: id, coordinate: coordinate, priority: PlacementPriority(rank: .rest, score: likes), isLocked: false
+        )
+        pictures[id] = MapFacePicture(content: .swatch(hue: Double(number % 37) / 37, label: "\(number)"))
+        pictureVersions[id] = 1
+        dataChanged()
+    }
+
+    /// The rim follows the appearance: white in light mode, near-black in
+    /// dark mode.
+    func setDark(_ dark: Bool) {
+        let rim = MapFacesRenderer.rim(dark: dark)
+        guard renderer.rimColor != rim else { return }
+        renderer.rimColor = rim
+        setNeedsFrame()
+    }
+
+    func setHighlighted(_ id: String?) {
+        model.setHighlighted(id)
+        setNeedsFrame()
+    }
+
+    // MARK: - The frame
+
+    /// One drawn frame (inside the custom layer's `render`, main thread):
+    /// the placement's schedule, the springs, the instances.
+    private func prepare(_ frame: MapFacesFrame) -> MapFacesDrawList {
+        frameCount += 1
+        lastFrame = frame
+        let now = CACurrentMediaTime()
+        if atlasEpochChanged() { resetPictures() }
+        schedulePlacement(frame, now: now)
+        model.step(at: now)
+        let instances = model.instances()
+        for instance in instances {
+            if instance.cell != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.cell), frame: frameCount) }
+            if instance.badge != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.badge), frame: frameCount) }
+        }
+        updateRepaintLink()
+        return MapFacesDrawList(instances: instances)
+    }
+
+    /// Asks the map for a frame: an idle map draws none otherwise.
+    func setNeedsFrame() {
+        map?.triggerRepaint()
+        updateRepaintLink()
+    }
+
+    /// Whether something still moves: springs, pictures on their way, a
+    /// pass or an index under way.
+    var isAnimating: Bool {
+        !model.active.isEmpty || renderer.atlas.hasPending || isPlacing || isIndexing
+    }
+
+    private func updateRepaintLink() {
+        if isAnimating {
+            guard repaintLink == nil else { return }
+            let link = CADisplayLink(target: MapFacesLinkTarget(self), selector: #selector(MapFacesLinkTarget.tick(_:)))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
+            link.add(to: .main, forMode: .common)
+            repaintLink = link
+        } else {
+            repaintLink?.invalidate()
+            repaintLink = nil
+        }
+    }
+
+    fileprivate func tick() {
+        guard isAnimating else {
+            repaintLink?.invalidate()
+            repaintLink = nil
+            return
+        }
+        map?.triggerRepaint()
+    }
+
+    /// The faces' frames now, topmost first — the layout model the taps,
+    /// VoiceOver and the hero read. Nil while the last frame is stale.
+    func slots(camera: CameraState) -> [MapFaceSlot]? {
+        guard let frame = freshFrame(camera) else { return nil }
+        return model.slots { frame.screenPoint($0) }
+    }
+
+    /// The last frame, if it drew `camera`.
+    func freshFrame(_ camera: CameraState) -> MapFacesFrame? {
+        guard let frame = lastFrame, frame.matches(
+            latitude: camera.center.latitude, longitude: camera.center.longitude,
+            zoom: Double(camera.zoom), bearing: camera.bearing
+        ) else { return nil }
+        return frame
+    }
+
+}
+
+// MARK: - Placement
+
+extension MapFacesScene {
+    func dataChanged() {
+        dataVersion += 1
+        rebuildIndex()
+        setNeedsFrame()
+    }
+
+    private func rebuildIndex() {
+        guard !isIndexing else { return }
+        isIndexing = true
+        let version = dataVersion
+        let candidates = model.records.values.filter { !$0.isLeaving }.map {
+            PlacementCandidate(id: $0.id, anchor: MapPoint($0.coordinate), priority: $0.priority)
+        }
+        Task { [weak self] in
+            let built = await PlacementOffMain.index(candidates)
+            guard let self else { return }
+            index = built
+            indexVersion = version
+            isIndexing = false
+            if dataVersion != version { rebuildIndex() }
+            setNeedsFrame()
+        }
+    }
+
+    private func schedulePlacement(_ frame: MapFacesFrame, now: Double) {
+        guard indexVersion >= 0, !isPlacing, let host else { return }
+        let camera = PlacementCamera(
+            zoom: frame.zoom, visible: host.facesVisibleRect, isGlobe: frame.phase > 0,
+            isMoving: host.facesCameraIsMoving, time: now
+        )
+        let featuredID = host.facesFeaturedID
+        let decision = PlacementSchedule.decide(
+            last: lastRun, camera: camera, dataVersion: indexVersion, featuredID: featuredID, config: model.placement
+        )
+        guard case .run = decision else {
+            // ⚠️ A TURN OF THE MAP MOVES THE ANCHORS, NOT THE OFFSETS: two
+            // faces pushed apart side by side would meet once the map turns
+            // a quarter. The schedule knows no bearing: a turn reruns the
+            // pass here, at the globe's 10 Hz, and once at rest.
+            if Self.turned(from: layoutBearing, to: frame.bearing),
+               now - (lastRun?.camera.time ?? 0) >= model.placement.globeInterval {
+                run(frame, camera: camera, featuredID: featuredID)
+            }
+            return
+        }
+        run(frame, camera: camera, featuredID: featuredID)
+    }
+
+    /// Whether the map turned enough since the last pass to rerun it.
+    nonisolated static func turned(from before: Double, to after: Double) -> Bool {
+        let delta = abs((after - before).truncatingRemainder(dividingBy: 360))
+        return min(delta, 360 - delta) > 1
+    }
+
+    private func run(_ frame: MapFacesFrame, camera: PlacementCamera, featuredID: String?) {
+        let region = camera.isGlobe
+            ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
+        lastRun = PlacementRun(camera: camera, region: region, dataVersion: indexVersion, featuredID: featuredID)
+        layoutBearing = frame.bearing
+        // On the globe the region is the world: a face is placed only where
+        // the screen and its overscan see it, or the far edge of a zoomed
+        // globe would take the faces the screen shows.
+        let screen = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
+            .insetBy(dx: -frame.width * model.placement.overscan, dy: -frame.height * model.placement.overscan)
+        let isGlobe = camera.isGlobe
+        let snapshot = PlacementSnapshot(
+            index: index, region: region,
+            projection: PlacementProjection { anchor in
+                guard let point = frame.screenPoint(MapFaceAnchor(anchor.coordinate)) else { return nil }
+                return !isGlobe || screen.contains(point) ? point : nil
+            },
+            featuredID: featuredID, previous: Self.previous(lastLayout, without: featuredID), config: model.placement
+        )
+        isPlacing = true
+        Task { [weak self] in
+            let started = CACurrentMediaTime()
+            let layout = await PlacementOffMain.layout(snapshot)
+            guard let self else { return }
+            renderer.stats.recordPlacement((CACurrentMediaTime() - started) * 1000)
+            isPlacing = false
+            lastLayout = layout
+            model.apply(layout, at: CACurrentMediaTime())
+            requestPictures()
+            setNeedsFrame()
+            self.host?.facesDidLayOut()
+        }
+    }
+
+    /// The last layout without the featured post: it searches from its true
+    /// point, where its view stands (a view annotation sits on its anchor).
+    nonisolated static func previous(_ layout: PlacementLayout?, without featuredID: String?) -> PlacementLayout? {
+        guard let layout, let featuredID else { return layout }
+        return PlacementLayout(
+            entries: layout.entries.filter { $0.id != featuredID }, region: layout.region, considered: layout.considered
+        )
+    }
+
+}
+
+// MARK: - Pictures
+
+extension MapFacesScene {
+    /// Asks the atlas for every placed face's picture and badge it lacks.
+    private func requestPictures() {
+        for id in model.records.keys { requestPicture(id) }
+    }
+
+    /// Asks the atlas for `id`'s newest picture and its badge, if it is
+    /// placed as a face; shows what is on the GPU already.
+    private func requestPicture(_ id: String) {
+        guard let record = model.records[id], record.tier?.isFace == true, !record.isLeaving else { return }
+        let atlas = renderer.atlas
+        if let picture = pictures[id] {
+            let key = "face:\(id)#\(pictureVersions[id] ?? 0)"
+            if shownKeys[id] != key, wantedKeys[id] != key || atlas.existingCell(for: key) == nil {
+                wantedKeys[id] = key
+                owners[key] = id
+                _ = atlas.cell(for: key, frame: frameCount) { picture.draw() }
+            }
+            if shownKeys[id] != key, let cell = atlas.existingCell(for: key), atlas.ready.contains(cell) {
+                show(key, cell: cell, for: id)
+            }
+        }
+        if record.badge == MapFaceInstance.noCell, let badge = badges[id] {
+            if atlas.existingCell(for: badge.key) == nil {
+                let image = badge.picture().map(SendableImage.init)
+                _ = atlas.cell(for: badge.key, frame: frameCount) { image?.image }
+            }
+            if let cell = atlas.existingCell(for: badge.key), atlas.ready.contains(cell) {
+                model.setBadge(UInt32(cell), for: id)
+            }
+        }
+    }
+
+    /// `id` shows the picture under `key`; the one it showed is let go.
+    private func show(_ key: String, cell: Int, for id: String) {
+        model.setPicture(cell: UInt32(cell), for: id, at: CACurrentMediaTime())
+        if let old = shownKeys[id], old != key {
+            owners[old] = nil
+            renderer.atlas.release(old)
+        }
+        shownKeys[id] = key
+        if wantedKeys[id] == key { wantedKeys[id] = nil }
+    }
+
+    /// Cells reached the GPU: the faces waiting on them show their picture.
+    private func cellsLanded(_ cells: [Int]) {
+        for cell in cells {
+            guard let key = renderer.atlas.key(of: cell) else { continue }
+            if let id = owners[key], wantedKeys[id] == key {
+                show(key, cell: cell, for: id)
+            } else if key.hasPrefix("badge:") {
+                for (id, badge) in badges where badge.key == key { model.setBadge(UInt32(cell), for: id) }
+            }
+        }
+    }
+
+    private func releasePictures(of id: String) {
+        for key in [shownKeys.removeValue(forKey: id), wantedKeys.removeValue(forKey: id)].compactMap({ $0 }) {
+            owners[key] = nil
+            renderer.atlas.release(key)
+        }
+    }
+
+    /// A cell went to a newer picture: its face shows as a dot until its own
+    /// comes back, its badge goes.
+    private func evicted(_ key: String) {
+        if let id = owners.removeValue(forKey: key) {
+            if shownKeys[id] == key {
+                shownKeys[id] = nil
+                model.setPicture(cell: MapFaceInstance.noCell, for: id, at: CACurrentMediaTime())
+            }
+            if wantedKeys[id] == key { wantedKeys[id] = nil }
+        } else {
+            for (id, badge) in badges where badge.key == key { model.setBadge(MapFaceInstance.noCell, for: id) }
+        }
+    }
+
+    private func atlasEpochChanged() -> Bool {
+        let epoch = renderer.atlas.epoch
+        defer { atlasEpoch = epoch }
+        return epoch != atlasEpoch
+    }
+
+    /// The texture was made anew: every picture is drawn again into it.
+    private func resetPictures() {
+        let now = CACurrentMediaTime()
+        for id in model.records.keys {
+            model.setPicture(cell: MapFaceInstance.noCell, for: id, at: now)
+            model.setBadge(MapFaceInstance.noCell, for: id)
+        }
+        shownKeys.removeAll()
+        wantedKeys.removeAll()
+        owners.removeAll()
+        requestPictures()
+    }
+}
+
+/// A `CGImage` handed to the atlas's background queue.
+struct SendableImage: @unchecked Sendable {
+    let image: CGImage
+}
+
+/// The repaint link's target, holding the scene weakly (a display link
+/// retains its target).
+private final class MapFacesLinkTarget: NSObject {
+    weak var scene: MapFacesScene?
+    init(_ scene: MapFacesScene) { self.scene = scene }
+
+    @MainActor @objc func tick(_ link: CADisplayLink) {
+        guard let scene else { return link.invalidate() }
+        scene.tick()
+    }
+}
+#endif

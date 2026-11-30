@@ -11,11 +11,17 @@ import UIKit
 extension MapboxCanvas {
     // MARK: - MapCanvas: the featured view
 
+    /// Off under `-map-no-featured`.
+    static let showsFeatured = !DebugFlags.isOn("-map-no-featured")
+
     /// `marker` is featured now (nil: none is). The one before folds — the
     /// host calls its `setFeatured(false)` — and its view leaves once its
     /// marker is drawn again; the new one's view goes on its marker first,
     /// held, and unfolds once the marker under it is hidden.
     func setFeaturedMarker(_ marker: (any MapMarker)?) {
+        // `-map-no-featured`: no preview at all, every post stays a marker
+        // (the owner, to judge the faces without it, 2026-11-30).
+        guard Self.showsFeatured else { return }
         let id = marker.flatMap { store.id(of: $0) }
         guard id != featuredID else { return }
         if let before = featuredID { handover.fold(before) }
@@ -47,7 +53,9 @@ extension MapboxCanvas {
         if let featured = featuredHosts[id] {
             featured.host.content.isHidden = hidden
         }
-        if !hidden, featuredHosts[id] == nil { holdPlace(of: id) }
+        // The faces need no stand-in: the flag shows in the next frame, and
+        // the spike filmed no gap on the phone without one (#2626).
+        if !hidden, featuredHosts[id] == nil, faces == nil { holdPlace(of: id) }
         layer.setState(MapboxMarkerLayerSpec.concealedKey, hidden, for: id) { [weak self] in
             guard let self, !hidden else { return }
             // The frame after the state is taken draws the marker; the

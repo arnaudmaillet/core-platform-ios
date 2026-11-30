@@ -1,0 +1,11 @@
+MAPFACES sweep=zoom zoom=9.00 lng=2.4 phase=0.00 faces=38 dots=39 on_screen=77 overlaps=0 past_horizon_drawn=0
+MAPFACES sweep=zoom zoom=10.50 lng=2.4 phase=0.00 faces=188 dots=53 on_screen=151 overlaps=0 past_horizon_drawn=0
+MAPFACES sweep=zoom zoom=12.00 lng=2.4 phase=0.00 faces=97 dots=4 on_screen=36 overlaps=0 past_horizon_drawn=0
+MAPFACES sweep=zoom zoom=13.50 lng=2.4 phase=0.00 faces=14 dots=1 on_screen=3 overlaps=0 past_horizon_drawn=0
+MAPFACES sweep=zoom zoom=15.00 lng=2.4 phase=0.00 faces=1 dots=0 on_screen=1 overlaps=0 past_horizon_drawn=0
+MAPFACES sweep=globe zoom=1.60 lng=2.0 phase=1.00 faces=62 dots=13 on_screen=56 overlaps=0 past_horizon_drawn=0
+MAPFACES sweep=globe zoom=1.60 lng=60.0 phase=1.00 faces=61 dots=14 on_screen=52 overlaps=0 past_horizon_drawn=0
+MAPFACES sweep=globe zoom=1.60 lng=120.0 phase=1.00 faces=56 dots=3 on_screen=48 overlaps=0 past_horizon_drawn=0
+MAPFACES sweep=globe zoom=1.60 lng=-170.0 phase=1.00 faces=48 dots=4 on_screen=35 overlaps=0 past_horizon_drawn=0
+MAPFACES sweep=globe zoom=1.60 lng=-90.0 phase=1.00 faces=47 dots=1 on_screen=38 overlaps=0 past_horizon_drawn=0
+MAPFACES sweep done

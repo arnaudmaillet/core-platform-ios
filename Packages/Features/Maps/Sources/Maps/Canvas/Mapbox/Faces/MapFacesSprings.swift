@@ -1,0 +1,147 @@
+#if DEBUG
+import CoreGraphics
+import Foundation
+
+/// One analytic damped spring (#2628): its value is a closed form of the time
+/// since its last retarget, so it is frame-rate independent and costs nothing
+/// at rest — the same model as SwiftUI's `Spring(response:dampingRatio:)`.
+struct MapFaceSpring: Equatable {
+    private(set) var origin: Double
+    private(set) var velocity: Double = 0
+    private(set) var target: Double
+    private(set) var start: Double = 0
+    let omega: Double
+    let zeta: Double
+
+    init(response: Double, damping: Double, value: Double) {
+        omega = 2 * .pi / max(response, 0.001)
+        zeta = max(damping, 0)
+        origin = value
+        target = value
+    }
+
+    /// The value and velocity at `time`.
+    func evaluate(at time: Double) -> (value: Double, velocity: Double) {
+        let elapsed = max(0, time - start)
+        let distance = origin - target
+        guard zeta < 1 else {
+            // Critically damped (a cross-fade's shape).
+            let slope = velocity + omega * distance
+            let decay = exp(-omega * elapsed)
+            return (
+                target + (distance + slope * elapsed) * decay,
+                (slope - omega * (distance + slope * elapsed)) * decay
+            )
+        }
+        let damped = omega * (1 - zeta * zeta).squareRoot()
+        let slope = (velocity + zeta * omega * distance) / damped
+        let decay = exp(-zeta * omega * elapsed)
+        let cosine = cos(damped * elapsed)
+        let sine = sin(damped * elapsed)
+        let value = target + decay * (distance * cosine + slope * sine)
+        let speed = decay * ((slope * damped - zeta * omega * distance) * cosine
+            - (distance * damped + zeta * omega * slope) * sine)
+        return (value, speed)
+    }
+
+    /// Springs to `newTarget` from wherever it is at `time`, its velocity kept.
+    mutating func retarget(_ newTarget: Double, at time: Double) {
+        let now = evaluate(at: time)
+        origin = now.value
+        velocity = now.velocity
+        target = newTarget
+        start = time
+    }
+
+    /// Jumps to `value`, at rest.
+    mutating func snap(to value: Double, at time: Double) {
+        origin = value
+        velocity = 0
+        target = value
+        start = time
+    }
+
+    /// Whether it has come to rest within `tolerance` of its target.
+    func isSettled(at time: Double, tolerance: Double) -> Bool {
+        let now = evaluate(at: time)
+        return abs(now.value - target) < tolerance && abs(now.velocity) < tolerance * 10
+    }
+}
+
+/// The springs' tunables: the owner's starting values (#2607).
+struct MapFaceSpringConfig: Equatable {
+    var response: Double = 0.4
+    var damping: Double = 0.8
+    var scaleDamping: Double = 0.9
+    /// Opacity and the face ↔ dot cross-fade, critically damped.
+    var fadeResponse: Double = 0.25
+
+    static let `default` = MapFaceSpringConfig()
+}
+
+/// One identity's motion: its offset from its anchor (x, y, in points), its
+/// scale, its opacity and its dot-ness. The anchor itself is never sprung:
+/// it is the camera's projection every frame, which keeps the pack glued.
+struct MapFaceMotion: Equatable {
+    var x: MapFaceSpring
+    var y: MapFaceSpring
+    var scale: MapFaceSpring
+    var opacity: MapFaceSpring
+    var dot: MapFaceSpring
+
+    init(offset: CGVector, scale: Double, opacity: Double, dot: Double, config: MapFaceSpringConfig) {
+        x = MapFaceSpring(response: config.response, damping: config.damping, value: Double(offset.dx))
+        y = MapFaceSpring(response: config.response, damping: config.damping, value: Double(offset.dy))
+        self.scale = MapFaceSpring(response: config.response, damping: config.scaleDamping, value: scale)
+        self.opacity = MapFaceSpring(response: config.fadeResponse, damping: 1, value: opacity)
+        self.dot = MapFaceSpring(response: config.fadeResponse, damping: 1, value: dot)
+    }
+
+    /// What it shows at `time`.
+    struct Sample: Equatable {
+        var dx: Double
+        var dy: Double
+        var scale: Double
+        var opacity: Double
+        var dot: Double
+    }
+
+    func sample(at time: Double) -> Sample {
+        Sample(
+            dx: x.evaluate(at: time).value, dy: y.evaluate(at: time).value,
+            scale: max(0, scale.evaluate(at: time).value),
+            opacity: min(1, max(0, opacity.evaluate(at: time).value)),
+            dot: min(1, max(0, dot.evaluate(at: time).value))
+        )
+    }
+
+    /// The targets it springs to.
+    var target: Sample {
+        Sample(dx: x.target, dy: y.target, scale: scale.target, opacity: opacity.target, dot: dot.target)
+    }
+
+    mutating func retarget(_ goal: Sample, at time: Double) {
+        if x.target != goal.dx { x.retarget(goal.dx, at: time) }
+        if y.target != goal.dy { y.retarget(goal.dy, at: time) }
+        if scale.target != goal.scale { scale.retarget(goal.scale, at: time) }
+        if opacity.target != goal.opacity { opacity.retarget(goal.opacity, at: time) }
+        if dot.target != goal.dot { dot.retarget(goal.dot, at: time) }
+    }
+
+    mutating func snap(_ goal: Sample, at time: Double) {
+        x.snap(to: goal.dx, at: time)
+        y.snap(to: goal.dy, at: time)
+        scale.snap(to: goal.scale, at: time)
+        opacity.snap(to: goal.opacity, at: time)
+        dot.snap(to: goal.dot, at: time)
+    }
+
+    /// Whether every channel is at rest: a tenth of a point, a hundredth of a
+    /// scale or an opacity.
+    func isSettled(at time: Double) -> Bool {
+        x.isSettled(at: time, tolerance: 0.1) && y.isSettled(at: time, tolerance: 0.1)
+            && scale.isSettled(at: time, tolerance: 0.005) && opacity.isSettled(at: time, tolerance: 0.005)
+            && dot.isSettled(at: time, tolerance: 0.005)
+    }
+}
+#endif

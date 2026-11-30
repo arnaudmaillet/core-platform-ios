@@ -1,0 +1,30 @@
+[a11y] mapbox elements=30 markers=0 flags=0 featured=1 dots=26 ornaments=3
+[a11y] mapbox elements=17 markers=10 flags=0 featured=1 dots=3 ornaments=3
+[a11y] mapbox elements=17 markers=10 flags=0 featured=1 dots=3 ornaments=3
+[a11y] mapbox elements=41 markers=25 flags=0 featured=1 dots=12 ornaments=3
+[a11y] mapbox elements=69 markers=36 flags=0 featured=1 dots=29 ornaments=3
+[a11y] mapbox elements=12 markers=8 flags=0 featured=1 dots=0 ornaments=3
+[a11y] mapbox elements=4 markers=0 flags=0 featured=1 dots=0 ornaments=3
+[a11y] mapbox elements=4 markers=0 flags=0 featured=1 dots=0 ornaments=3
+[a11y] mapbox elements=4 markers=1 flags=0 featured=0 dots=0 ornaments=3
+[a11y] mapbox elements=48 markers=20 flags=14 featured=1 dots=10 ornaments=3
+[a11y] #0 dots MapboxAccessibilityElement label="2 more posts here" hint="Zooms in on them" value="" frame={{197, 456}, {70, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #1 featured MapboxFeaturedHost label="Photo post, France" hint="" value="" frame={{0, 0}, {56, 56}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #2 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{115, 459}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #3 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{283, 447}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #4 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{236, 261}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #5 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{14, 464}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #6 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{365, 430}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #7 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{203, 602}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #8 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{19, 307}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #9 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{324, 287}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #10 dots MapboxAccessibilityElement label="2 more posts here" hint="Zooms in on them" value="" frame={{367, 267}, {45, 58}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #11 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{325, 214}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #12 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{100, 654}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #13 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{325, 629}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #14 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{35, 188}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #15 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{59, 145}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #16 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{215, 720}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #17 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{10, 675}, {45, 45}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #18 dots MapboxAccessibilityElement label="2 more posts here" hint="Zooms in on them" value="" frame={{130, 721}, {45, 51}} ax={{0, 0}, {0, 0}} button=1
+[a11y] #19 dots MapboxAccessibilityElement label="1 more post here" hint="Zooms in on them" value="" frame={{218, 95}, {45, 45}} ax={{0, 0}, {0, 0}} button=1

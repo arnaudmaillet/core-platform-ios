@@ -42,4 +42,21 @@ enum MapEngine: Equatable, Sendable {
         return resolve(flagOn: flagOn, token: token, isDebugBuild: false)
         #endif
     }
+
+    /// Whether `engine` draws the packed faces: DEBUG, Mapbox, and the flag
+    /// on. MapKit, and Release, never do. Pure, for tests.
+    static func packedMarkers(flagOn: Bool, engine: MapEngine, isDebugBuild: Bool) -> Bool {
+        isDebugBuild && flagOn && engine == .mapbox
+    }
+
+    /// Whether this launch's Mapbox map draws the packed faces (the canvas
+    /// asks only once it is Mapbox's).
+    static func drawsPackedMarkers() -> Bool {
+        #if DEBUG
+        // `-map-packed-markers`: the faces drawn in Metal (#2628).
+        packedMarkers(flagOn: DebugFlags.isOn("-map-packed-markers"), engine: .mapbox, isDebugBuild: true)
+        #else
+        false
+        #endif
+    }
 }

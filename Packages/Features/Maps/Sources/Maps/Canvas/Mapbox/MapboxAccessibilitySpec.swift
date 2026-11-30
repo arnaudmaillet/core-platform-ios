@@ -29,6 +29,8 @@ enum MapboxAccessibilitySpec {
         case flag(String)
         /// The featured post's view, by its marker's store id.
         case featured(String)
+        /// Packed dots near each other, read as one (#2628), by store id.
+        case dots([String])
     }
 
     /// One thing VoiceOver reads on the map.

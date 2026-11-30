@@ -52,6 +52,12 @@ enum MapPinRevealSource {
                 // the same rule for the same reason. Nil sends the close to the
                 // centred fallback, which is honest.
                 guard let canvas, canvas.shows(annotation) else { return nil }
+                #if DEBUG
+                // The packed faces (#2628): the face where it is drawn.
+                if let face = (canvas as? MapboxCanvas)?.markerFrame(for: annotation) {
+                    return canvas.view.convert(face, to: space)
+                }
+                #endif
                 let point = canvas.point(for: annotation.coordinate)
                 let rect = CGRect(
                     x: point.x - side / 2, y: point.y - side / 2, width: side, height: side
