@@ -23,7 +23,7 @@ struct FileSizeGuardTests {
     static let baseline: [String: Int] = [
         "Packages/Core/CoreNavigation/Sources/Transitions/InteractiveSlideDismissal.swift": 1194,
         "Packages/Core/CoreNavigation/Sources/Transitions/RevealTransition.swift": 2011,
-        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomAnimator.swift": 1655,
+        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomAnimator.swift": 1644,
         "Packages/Core/CoreNavigation/Sources/Transitions/ZoomDismissInteractionController.swift": 1291,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockEngagementServices.swift": 1114,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialDataset.swift": 1189,

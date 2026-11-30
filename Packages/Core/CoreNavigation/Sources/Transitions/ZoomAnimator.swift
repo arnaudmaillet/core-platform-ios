@@ -647,22 +647,11 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                                  ZoomFlightProfiler.shared.elapsedMilliseconds))
                 }
                 #endif
-                for action in ZoomPresentSettlement.whenDestinationReady(
-                    cardHasLiveSurface: cover.zoomLiveMediaSurface != nil
-                ) {
-                    switch action {
-                    case .adoptSurfaceToDestination:
-                        if let surface = cover.zoomLiveMediaSurface {
-                            destination?.zoomAdoptLiveMediaView(surface)
-                        }
-                    case .dropCover:
-                        coverLease?.end(removingCard: false)
-                        cover.removeFromSuperview()
-                    default:
-                        break // the scheduled phase's business, above
-                    }
+                // Settled into the page's framing first when it arrived after
+                // take-off (a cold open, #2633), then handed over and dropped.
+                ZoomLandingCover.settle(flight, lease: coverLease, destination: destination) {
+                    withExtendedLifetime(coverToken) {}
                 }
-                withExtendedLifetime(coverToken) {}
             }
         }
         return animator
