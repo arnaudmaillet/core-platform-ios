@@ -18,4 +18,18 @@ extension MapsViewController {
         #endif
         return MapKitCanvas(imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog)
     }
+
+    /// Mapbox's telemetry follows the viewer's analytics consent (#2614):
+    /// off from the map view's creation (`MapboxTelemetry.prepare`), on once
+    /// the consent is read and given. MapKit sends nothing of ours: the
+    /// consent is not even read.
+    func applyAnalyticsConsent(_ consent: @escaping @Sendable () async -> Bool) {
+        #if DEBUG
+        guard canvas is MapboxCanvas else { return }
+        Task {
+            let given = await consent()
+            MapboxTelemetry.apply(consent: given)
+        }
+        #endif
+    }
 }

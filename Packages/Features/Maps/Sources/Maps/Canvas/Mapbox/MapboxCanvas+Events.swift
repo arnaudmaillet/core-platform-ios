@@ -47,6 +47,10 @@ extension MapboxCanvas {
         let touchDown = MapboxTouchDownRecognizer { [weak self] in self?.countryLayer.onTouchDown?() }
         mapView.addGestureRecognizer(touchDown)
         motionMeter.install(on: mapView)
+        // VoiceOver's elements (#2614): built now, so the logo is labelled and
+        // a VoiceOver turned on later is heard.
+        _ = accessibility
+        countryLayer.flags.onSettled = { [weak self] in self?.accessibility.setNeedsRebuild() }
         container.onLayout = { [weak self] in self?.containerDidLayOut() }
         container.onAppearance = { [weak self] in self?.applyLight() }
         container.onWindow = { [weak self] inWindow in if inWindow { self?.map.triggerRepaint() } }
@@ -176,6 +180,7 @@ extension MapboxCanvas {
                 instantRestPending = false
                 guard movers == 0 else { return }
                 delegate?.canvasDidRest(self)
+                accessibility.setNeedsRebuild()
             }
         }
     }
@@ -222,6 +227,7 @@ extension MapboxCanvas {
         motionMeter.stop()
         applyDepthBound()
         delegate?.canvasDidRest(self)
+        accessibility.setNeedsRebuild()
     }
 
     // MARK: - Taps

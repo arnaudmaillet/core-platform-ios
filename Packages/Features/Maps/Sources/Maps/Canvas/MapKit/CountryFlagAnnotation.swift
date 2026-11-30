@@ -154,8 +154,18 @@ final class CountryFlagAnnotationView: MKAnnotationView {
         veil.isHidden = !country.isLocked
         badge.setBadge(country.isLocked ? .lock : nil)
         displayPriority = Self.priority(forRank: country.rank)
-        accessibilityLabel = country.isLocked ? "\(country.name), locked" : country.name
-        accessibilityHint = country.isLocked ? "Shows how to unlock it" : "Shows the country"
+        accessibilityLabel = Self.accessibilityLabel(name: country.name, isLocked: country.isLocked)
+        accessibilityHint = Self.accessibilityHint(isLocked: country.isLocked)
+    }
+
+    /// What VoiceOver says for a disc — this view's, and the Mapbox flags'
+    /// elements (`MapboxAccessibilitySpec`).
+    nonisolated static func accessibilityLabel(name: String, isLocked: Bool) -> String {
+        isLocked ? "\(name), locked" : name
+    }
+
+    nonisolated static func accessibilityHint(isLocked: Bool) -> String {
+        isLocked ? "Shows how to unlock it" : "Shows the country"
     }
 
     /// Under `.defaultLow` (250) and falling with the rank, so post markers

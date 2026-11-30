@@ -43,6 +43,7 @@ extension MapboxCanvas {
     ///   landing card left a gap).
     func setMarkerHidden(_ hidden: Bool, for marker: any MapMarker) {
         guard let id = store.id(of: marker) else { return }
+        if hidden { concealedIDs.insert(id) } else { concealedIDs.remove(id) }
         if let featured = featuredHosts[id] {
             featured.host.content.isHidden = hidden
         }
@@ -140,6 +141,7 @@ extension MapboxCanvas: MapFeaturedHandoverSteps {
         mapView.viewAnnotations.add(annotation)
         featuredHosts[id] = (host, annotation)
         wireTaps(of: entry)
+        accessibility.setNeedsRebuild()
     }
 
     func isViewOnScreen(_ id: String) -> Bool {
@@ -164,6 +166,7 @@ extension MapboxCanvas: MapFeaturedHandoverSteps {
         marker.transform = .identity
         if let entry = store.entry(id) { unwireTaps(of: entry) }
         store.featuringEnded(id)
+        accessibility.setNeedsRebuild()
     }
 
     /// The halo's fold is over: the bubble's spring (0.5 s) or the grown
@@ -230,6 +233,7 @@ extension MapboxCanvas: MapboxMarkerStoreHost {
             }
         }
         delegate?.canvas(self, didShow: markers)
+        accessibility.setNeedsRebuild()
     }
 }
 #endif
