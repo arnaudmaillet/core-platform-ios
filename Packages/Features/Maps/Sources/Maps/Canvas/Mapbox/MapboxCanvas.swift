@@ -46,7 +46,12 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The packed faces (`-map-packed-markers`, #2628); nil: the symbol layer.
     let faces: MapFacesScene?
     let store: MapboxMarkerStore
+    /// The featured view's handover with a symbol-layer marker, by feature
+    /// state (flag off).
     lazy var handover = MapFeaturedHandover(steps: self)
+    /// The featured view's handover with a packed face, by instance flag
+    /// (`-map-packed-markers`, #2629).
+    lazy var facesHandover = MapFacesHandover(steps: self)
     var cancelables = Set<AnyCancelable>()
 
     // MARK: State the extensions keep
@@ -55,10 +60,17 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var featuredHosts: [String: (host: MapboxFeaturedHost, annotation: ViewAnnotation)] = [:]
     /// The featured marker's id.
     var featuredID: String?
+    /// The room each featured view took, by marker id, while featured: what
+    /// the faces make room for (#2629).
+    var featuredRooms: [String: CGSize] = [:]
+    /// The face each featured view wears while it stands as its face.
+    var faceTwins: [String: MapFaceTwinView] = [:]
     /// Stand-ins holding a marker's place while the layer draws it back.
     var standIns: [String: UIView] = [:]
-    /// Run after the map's next rendered frame.
-    var frameWaiters: [@MainActor () -> Void] = []
+    /// Run after the map's next rendered frame — with the faces, the first
+    /// frame finished whose drawing came after the wait began (`target`, the
+    /// faces' frame count).
+    var frameWaiters: [(target: Int, body: @MainActor () -> Void)] = []
     var frameWaitToken = 0
     /// The camera moves under way: gestures and animations. At rest at zero.
     var movers = 0
@@ -128,6 +140,16 @@ final class MapboxCanvas: NSObject, MapCanvas {
     func point(for coordinate: CLLocationCoordinate2D) -> CGPoint {
         if let drawn = facesPoint(for: coordinate) { return drawn }
         return mapView.convert(map.point(for: coordinate), to: container)
+    }
+
+    /// With the faces, the face where it is drawn (`MapFacesScene.pickCentre`):
+    /// a dot, or a post the layout left out, is never featured (#2629).
+    func pickPoint(for marker: any MapMarker) -> CGPoint? {
+        guard let faces else { return point(for: marker.coordinate) }
+        guard let id = store.id(of: marker), let centre = faces.pickCentre(of: id, camera: map.cameraState) else {
+            return nil
+        }
+        return mapView.convert(centre, to: container)
     }
 
     func coordinate(for point: CGPoint) -> CLLocationCoordinate2D {
@@ -260,7 +282,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         for item in leaving {
             guard let id = store.id(of: item.marker) else { continue }
             if featuredID == id { featuredID = nil }
-            handover.drop(id)
+            if faces == nil { handover.drop(id) } else { facesHandover.drop(id) }
             standIns.removeValue(forKey: id)?.removeFromSuperview()
             concealedIDs.remove(id)
         }

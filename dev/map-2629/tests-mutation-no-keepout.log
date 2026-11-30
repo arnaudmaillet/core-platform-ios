@@ -1,0 +1,13 @@
+✘ Test theNeighboursSpringOutOfTheRoomAndBack() recorded an issue at MapFacesFeaturedTests.swift:247:9: Expectation failed: during.allSatisfy { !area.contains($0.centre) }
+✘ Test theNeighboursSpringOutOfTheRoomAndBack() recorded an issue at MapFacesFeaturedTests.swift:252:9: Expectation failed: !madeRoom.isEmpty
+✘ Test theNeighboursSpringOutOfTheRoomAndBack() recorded an issue at MapFacesFeaturedTests.swift:257:9: Expectation failed: !movedIDs.isEmpty
+✘ Test theNeighboursGoBackToTheirSlotsOnceTheRoomGoes() recorded an issue at MapFacesFeaturedTests.swift:107:9: Expectation failed: !moved.isEmpty
+✘ Test noOtherCentreLiesInTheGrownViewsRoomAndNeighboursAreNudgedRatherThanHidden() recorded an issue at MapFacesFeaturedTests.swift:83:9: Expectation failed: inside.isEmpty
+✘ Test noOtherCentreLiesInTheGrownViewsRoomAndNeighboursAreNudgedRatherThanHidden() recorded an issue at MapFacesFeaturedTests.swift:92:9: Expectation failed: !nudged.isEmpty
+✘ Test theNeighboursGoBackToTheirSlotsOnceTheRoomGoes() failed after 0.041 seconds with 1 issue.
+✘ Test theNeighboursSpringOutOfTheRoomAndBack() recorded an issue at MapFacesFeaturedTests.swift:265:9: Expectation failed: !model.active.isEmpty
+✘ Test noOtherCentreLiesInTheGrownViewsRoomAndNeighboursAreNudgedRatherThanHidden() failed after 0.044 seconds with 2 issues.
+✘ Test theNeighboursSpringOutOfTheRoomAndBack() failed after 0.045 seconds with 4 issues.
+✘ Suite PlacementRoomTests failed after 0.045 seconds with 3 issues.
+✘ Suite MapFacesRoomSpringTests failed after 0.047 seconds with 4 issues.
+✘ Test run with 5 tests in 2 suites failed after 0.052 seconds with 7 issues.

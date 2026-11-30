@@ -601,10 +601,11 @@ final class PinCardView: UIView {
     }
 
     /// The face currently worn. Its `cornerRadius` is the card's RESTING radius
-    /// — read by the hero flight as the endpoint it sweeps to, so it has to be
-    /// a constant of the face and never derived from the card's live bounds
-    /// (mid-flight those are the page's).
+    /// — the hero's endpoint, so a constant of the face, never of the live bounds.
     private(set) var face: Face = .media
+    /// A resting corner in place of the face's: a packed face's circle (#2629).
+    /// It also keeps the tile's mask off; setting the corner is the caller's.
+    var restingCornerOverride: CGFloat? { didSet { applyRestingShape() } }
 
     /// Poses the card for `face`, including its resting shape. Sizing the card
     /// itself stays with the caller — an annotation view owns its own frame,
@@ -729,13 +730,12 @@ final class PinCardView: UIView {
         // its shape, and any ground behind it would be the square the product
         // asked not to see.
         backgroundColor = face == .media ? .black : .clear
-        // Hidden, not faded. The ring is a 2pt border on the card's rectangle;
-        // at radius 0 behind transparent artwork it draws a visible box.
+        // Hidden, not faded: the ring is a 2pt border, a visible box at radius 0 behind artwork.
         // A preview belongs to a MEDIA face and nothing else — a recycled card
         // that last wore one must take it off, or a text marker inherits
         // somebody's footage.
         if face != .media { setPreviewSheet(nil) }
-        setCornerRadius(face.cornerRadius)
+        setCornerRadius(restingCornerOverride ?? face.cornerRadius)
         // A recycled card changes face without a layout pass.
         applyRestingShape()
         positionBadge()
@@ -1290,7 +1290,7 @@ final class PinCardView: UIView {
     /// Text and icon faces keep theirs: a disc, and no shape at all.
     private func applyRestingShape() {
         let shaped: [UIView] = [contentView, ringView, flagBorder]
-        guard face == .media, !isTransitionCard, !isReshaping, bounds.width > 0, bounds.height > 0 else {
+        guard face == .media, !isTransitionCard, !isReshaping, restingCornerOverride == nil, !bounds.isEmpty else {
             for view in shaped where view.layer.mask != nil { view.layer.mask = nil }
             if face == .media { backgroundColor = .black }
             return
@@ -1546,7 +1546,7 @@ extension PinCardView: RevealStandInShaping {
 extension PinCardView: ZoomFlightCard {
     /// The face's radius, not the card's current one: mid-flight the card is
     /// page-shaped, and this is the endpoint the sweep runs back to.
-    var zoomRestingCornerRadius: CGFloat { face.cornerRadius }
+    var zoomRestingCornerRadius: CGFloat { restingCornerOverride ?? face.cornerRadius }
 
     /// The pin's furniture — ring, flag border and badge — which must not
     /// survive into the page pose.

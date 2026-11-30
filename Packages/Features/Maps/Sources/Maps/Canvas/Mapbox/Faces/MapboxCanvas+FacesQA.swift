@@ -32,14 +32,16 @@ extension MapboxCanvas {
             Task { @MainActor [weak self] in await self?.runFacesBudget() }
         } else if LaunchArgument.mapFacesSweep.isPassed() {
             Task { @MainActor [weak self] in await self?.runFacesSweep() }
+        } else if LaunchArgument.mapFacesFeaturedRun.isPassed() {
+            Task { @MainActor [weak self] in await self?.runFeaturedQA() }
         }
     }
 
-    private func pause(_ seconds: Double) async {
+    func pause(_ seconds: Double) async {
         try? await Task.sleep(for: .milliseconds(Int(seconds * 1000)))
     }
 
-    private func camera(_ centre: CLLocationCoordinate2D, zoom: Double, _ motion: MapCameraMotion) {
+    func camera(_ centre: CLLocationCoordinate2D, zoom: Double, _ motion: MapCameraMotion) {
         move(to: CameraOptions(center: centre, zoom: CGFloat(zoom), bearing: 0), motion: motion)
     }
 

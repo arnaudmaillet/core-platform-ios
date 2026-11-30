@@ -135,7 +135,9 @@ final class MapFeaturedHalo {
     /// it (a media post has no bubble to say so).
     var grownPostID: PostID?
 
-    private(set) var isFeatured = false
+    private(set) var isFeatured = false {
+        didSet { if isFeatured != oldValue { onFootprintChange?() } }
+    }
     private var bubble: MapTextBubbleView?
     /// What the bubble says: the same again (the map moving) changes nothing.
     private var bubbleContent: MapTextBubbleView.Content?
@@ -187,6 +189,64 @@ final class MapFeaturedHalo {
     /// The card's side at rest, before it grew.
     private var baseSide: CGFloat = 0
 
+    // MARK: - The packed faces' pose (#2629)
+
+    /// Set while the marker stands over a packed face (Mapbox's Metal faces):
+    /// at rest the card is that face — a circle `side` wide, no tile — and a
+    /// media post grows from it to what a 56 pt marker grows to, on the
+    /// marker's corner, and folds back to the circle. Nil: the marker's own
+    /// tile, as on MapKit.
+    struct FacePose: Equatable {
+        /// The face's diameter: the card's side at rest.
+        var side: CGFloat
+    }
+
+    /// The face the card stands for; a fold lands on its `side` as it is
+    /// when the fold starts (`MapFacesHandoverSteps.prepareFold`).
+    var facePose: FacePose?
+
+    /// Told when the room the featured view takes changes (`footprint`): the
+    /// faces make room for it (#2629).
+    var onFootprintChange: (() -> Void)?
+
+    /// How much larger than its rest the featured view stands at the peak of
+    /// its moves: the grow spring's overshoot (about 6.5 %), the fold's 1.05×
+    /// swell, the bubble's bounce. The faces make room for that much, or a
+    /// neighbour at the room's edge is covered for those frames (filmed).
+    static let motionPeak: CGFloat = 1.08
+
+    /// The room the featured view takes at rest, centred on its place: the
+    /// grown card's size, the bubble's, or the marker standing larger; nil
+    /// when it is not featured.
+    var footprint: CGSize? {
+        guard isFeatured else { return nil }
+        if isGrown { return Self.grownSize(aspect: grownAspect, side: grownFromSide) }
+        if let bubble { return bubble.bounds.size }
+        let side = (facePose?.side ?? baseSideAtRest) * Self.scale
+        return CGSize(width: side, height: side)
+    }
+
+    /// The side a grown marker's area comes from: a 56 pt media marker's
+    /// over a face, else the card's own at rest.
+    private var grownFromSide: CGFloat { facePose == nil ? baseSide : PinCardView.Face.media.side }
+
+    /// The card's side at rest when it has not grown: the bubble's marker.
+    private var baseSideAtRest: CGFloat { grownCard?.bounds.width ?? PinCardView.Face.text.side }
+
+    /// The card at rest over a face: grown, on the marker's tile (its mask);
+    /// back at the face, a circle — no tile. Nothing without a face.
+    private static func restingCorner(on card: PinCardView, pose: FacePose?, grown: Bool) {
+        guard let pose else { return }
+        card.restingCornerOverride = grown ? nil : pose.side / 2
+    }
+
+    /// The corner a move ends on, over a face: the marker's grown, the
+    /// circle at rest. Nil: the card's own corner, untouched.
+    private func faceCorner(grows: Bool, size: CGSize) -> CGFloat? {
+        guard facePose != nil else { return nil }
+        return grows ? PinCardView.cornerRadius : min(size.width, size.height) / 2
+    }
+
     /// A media marker grows — or shrinks back — about its centre, which is
     /// its place on the map: its BOUNDS animate, from the 56 pt tile to a
     /// rounded rect at the media's shape (`grownSize`) with the tile's own
@@ -212,13 +272,16 @@ final class MapFeaturedHalo {
             guard !isGrown else { return }
             isGrown = true
             grownCard = card
-            baseSide = card.bounds.width
+            baseSide = facePose?.side ?? card.bounds.width
         } else {
             guard isGrown else { return }
             isGrown = false
             grownPostID = nil
             grownAspect = nil
+            // Over a face, the fold lands on the face as it stands now.
+            if let facePose { baseSide = facePose.side }
         }
+        onFootprintChange?()
         reshape(card, in: host, animated: animated, anticipates: true)
     }
 
@@ -226,9 +289,11 @@ final class MapFeaturedHalo {
     /// late, it morphs to it.
     func setGrownAspect(_ aspect: CGFloat?, in host: UIView, animated: Bool) {
         guard isGrown, let card = grownCard, aspect != grownAspect else { return }
-        let before = Self.grownSize(aspect: grownAspect, side: baseSide)
+        let before = Self.grownSize(aspect: grownAspect, side: grownFromSide)
         grownAspect = aspect
-        guard Self.grownSize(aspect: aspect, side: baseSide) != before, !isAnticipating else { return }
+        guard Self.grownSize(aspect: aspect, side: grownFromSide) != before else { return }
+        onFootprintChange?()
+        guard !isAnticipating else { return }
         reshape(card, in: host, animated: animated, anticipates: false)
     }
 
@@ -236,7 +301,7 @@ final class MapFeaturedHalo {
     /// back at rest.
     /// Where a move ends: grown at the media's shape, or the marker.
     private func targetSize(grows: Bool) -> CGSize {
-        grows ? Self.grownSize(aspect: grownAspect, side: baseSide) : CGSize(width: baseSide, height: baseSide)
+        grows ? Self.grownSize(aspect: grownAspect, side: grownFromSide) : CGSize(width: baseSide, height: baseSide)
     }
 
     private func reshape(_ card: PinCardView, in host: UIView, animated: Bool, anticipates: Bool) {
@@ -253,6 +318,8 @@ final class MapFeaturedHalo {
                 card.layer.removeAllAnimations()
                 card.bounds = CGRect(origin: .zero, size: size)
                 card.isReshaping = false
+                if let corner = faceCorner(grows: grows, size: size) { card.setCornerRadius(corner) }
+                Self.restingCorner(on: card, pose: facePose, grown: grows)
                 card.layoutIfNeeded()
                 Self.restoreLive(on: card)
             }
@@ -282,8 +349,10 @@ final class MapFeaturedHalo {
             if grows, size != live.bounds.size {
                 UIView.performWithoutAnimation { Self.layOutLive(on: card, framing: size) }
             }
+            let corner = self.faceCorner(grows: grows, size: size)
             self.animate(.spring(grows ? motion.grow : motion.shrink), {
                 card.bounds = CGRect(origin: .zero, size: size)
+                if let corner { card.setCornerRadius(corner) }
                 card.layoutIfNeeded()
                 Self.poseLive(on: card, at: size)
             }, { [weak self, weak card] _ in
@@ -295,6 +364,7 @@ final class MapFeaturedHalo {
                 self.isMoving = false
                 UIView.performWithoutAnimation {
                     card.isReshaping = false
+                    Self.restingCorner(on: card, pose: self.facePose, grown: grows)
                     Self.restoreLive(on: card)
                 }
             })
@@ -309,8 +379,11 @@ final class MapFeaturedHalo {
         let factor = grows ? motion.squeeze : motion.swell
         let gathered = CGSize(width: (now.width * factor).rounded(), height: (now.height * factor).rounded())
         isAnticipating = true
+        // A face squeezes as a circle; a grown card swells on its corner.
+        let gatheredCorner = facePose != nil && grows ? min(gathered.width, gathered.height) / 2 : nil
         animate(.anticipation(grows ? motion.squeezeDuration : motion.swellDuration), {
             card.bounds = CGRect(origin: .zero, size: gathered)
+            if let gatheredCorner { card.setCornerRadius(gatheredCorner) }
             card.layoutIfNeeded()
             Self.poseLive(on: card, at: gathered)
         }, { _ in toRest() })
@@ -338,9 +411,11 @@ final class MapFeaturedHalo {
             bubbleContent = nil
             guard let leaving = bubble else { return }
             bubble = nil
+            onFootprintChange?()
             return fold(leaving, card: card, animated: moves)
         }
         if bubble != nil, content == bubbleContent { return }
+        defer { onFootprintChange?() }
         bubbleContent = content
         let shown = bubble ?? MapTextBubbleView()
         let isNew = bubble == nil

@@ -1,0 +1,26 @@
+MAPFACES featured-run step=rest frame=149
+MAPFACES handover step=place id=m110 frame=156 side=48.0
+MAPFACES handover step=hide-face id=m110 frame=157 side=0.0
+MAPFACES featured-room step=rest id=m110 room=175x188 faces=61 covered=0
+MAPFACES featured-run step=small-pan frame=203
+MAPFACES featured-room step=small-pan id=m110 room=175x188 faces=61 covered=0
+MAPFACES featured-run step=slow-pan frame=258
+MAPFACES handover step=show-face id=m110 frame=387 side=0.0
+MAPFACES handover step=remove id=m110 frame=388 side=0.0
+MAPFACES featured-room step=slow-pan id=none room=0x0 faces=53 covered=0
+MAPFACES featured-run step=quick-move frame=497
+MAPFACES handover step=place id=m289 frame=550 side=30.8
+MAPFACES handover step=hide-face id=m289 frame=551 side=0.0
+MAPFACES featured-room step=quick-move id=m289 room=136x242 faces=72 covered=0
+MAPFACES featured-run step=back frame=601
+MAPFACES handover step=show-face id=m289 frame=656 side=0.0
+MAPFACES handover step=remove id=m289 frame=657 side=0.0
+MAPFACES handover step=place id=m293 frame=690 side=26.2
+MAPFACES handover step=hide-face id=m293 frame=691 side=0.0
+MAPFACES featured-room step=back id=m293 room=175x188 faces=61 covered=0
+MAPFACES featured-run done
+frames logged: 380  by phase: {'placing': 4, 'hiding': 3, 'shown': 296, 'folding': 75, 'returning': 2}
+frames with no face at all, the face on screen: 0 []
+frames with neither, the face off screen (nothing to show): 49
+frames with the face and a non-twin view: 0 []
+shown frames: 296, with a face centre under the view: 0 (max 0)

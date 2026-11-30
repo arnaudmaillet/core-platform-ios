@@ -41,6 +41,12 @@ enum MapPinRevealSource {
         dismissalDidEnd: @escaping (Bool) -> Void = { _ in }
     ) -> TextRevealOrigin {
         let side = face.side
+        var corner = face.cornerRadius
+        #if DEBUG
+        // The packed faces (#2629): the window opens from and closes onto the
+        // face's circle — an icon's square or a 44 pt disc's corner is not it.
+        if let drawn = (canvas as? MapboxCanvas)?.markerFrame(for: annotation) { corner = drawn.width / 2 }
+        #endif
         return TextRevealOrigin(
             rowFrame: { [weak canvas] space in
                 // ⚠️ STILL HELD, not merely still in the viewport. A reconcile
@@ -122,7 +128,7 @@ enum MapPinRevealSource {
             // over it — see `TextRevealOrigin.alignsPageToSource`.
             alignsPageToSource: false,
             pageFit: .covering,
-            cornerRadius: face.cornerRadius,
+            cornerRadius: corner,
             // A disc's, and the media tile's matched corner: circular both.
             cornerCurve: PinCardView.cornerCurve,
             // ⚠️ THE WINDOW WEARS THE MARKER'S GROUND, AND A DRESSED ICON HAS

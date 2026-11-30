@@ -27,6 +27,12 @@ final class MapboxFeaturedHost: UIView {
     /// VoiceOver's activation (`MapboxAccessibility`): the featured post's
     /// tap.
     var onAccessibilityActivate: (() -> Bool)?
+    /// How far the marker stands from the annotation's point, in points: a
+    /// packed face's offset from its anchor (#2629), which the view follows
+    /// frame by frame. Zero for a layer marker, drawn on its point.
+    var markerOffset: CGVector = .zero {
+        didSet { if markerOffset != oldValue { centreMarker() } }
+    }
 
     init(marker: any MapMotionMarker) {
         self.marker = marker
@@ -38,7 +44,7 @@ final class MapboxFeaturedHost: UIView {
         content.clipsToBounds = false
         addSubview(content)
         content.addSubview(marker)
-        marker.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        centreMarker()
     }
 
     @available(*, unavailable)
@@ -54,7 +60,11 @@ final class MapboxFeaturedHost: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        marker.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        centreMarker()
+    }
+
+    private func centreMarker() {
+        marker.center = CGPoint(x: bounds.midX + markerOffset.dx, y: bounds.midY + markerOffset.dy)
     }
 
     /// The bubble and the grown card overflow the host: their taps are its.

@@ -19,8 +19,8 @@ extension MapsViewController: MapLivePickHost {
     /// The featured marker's point in the open part — the candidates' own
     /// test, so a marker under the bars or off screen is gone.
     var liveFeaturedIsVisible: Bool {
-        guard let featured, canvas.holds(featured) else { return false }
-        return featuredOpenRect.contains(canvas.point(for: featured.coordinate))
+        guard let featured, canvas.holds(featured), let point = canvas.pickPoint(for: featured) else { return false }
+        return featuredOpenRect.contains(point)
     }
 
     func liveCandidates() -> [MapLivePick<PostID>.Candidate] {

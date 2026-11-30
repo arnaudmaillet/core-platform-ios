@@ -17,10 +17,19 @@ import Foundation
 /// A candidate the last pass hid (it stood in that pass's region) needs the
 /// promotion margin to come back, so it does not blink on every step. A new
 /// candidate searches from its ceiling: true point, spiral, tier down, hide.
+///
+/// The featured view's room (#2629): once the featured post is placed (it
+/// is first), no later marker's centre may lie in the room round it — a kept
+/// one is nudged out to the room's nearest edge, by just that, when within
+/// reach; otherwise it goes on as for any blocker.
 struct PlacementPass {
     private let config: PlacementConfig
     private let candidates: [PlacementCandidate]
     private let featuredSlot: Int?
+    private let featuredRoom: CGSize?
+    /// The featured view's room once the featured post is placed, grown by
+    /// the spacing: no other centre lies in it.
+    private var keepOut: CGRect?
     /// Each tier's spiral offsets, by `rawValue`: computed once per pass.
     private let spirals: [[CGVector]]
     private var grid: PlacementCollisionGrid
@@ -42,6 +51,7 @@ struct PlacementPass {
         config = settings
         candidates = snapshot.index.candidates
         featuredSlot = snapshot.featuredID.flatMap { snapshot.index.slot(of: $0) }
+        featuredRoom = snapshot.featuredRoom
         spirals = PlacementTier.allCases.map { tier in
             PlacementSpiral.offsets(
                 radius: settings.radius(of: tier), count: settings.displacedSlots,
@@ -133,12 +143,13 @@ struct PlacementPass {
         return false
     }
 
-    /// `offset` when a `tier` marker there overlaps nothing (a touch is
-    /// fine); else the offset nudged straight away from the one marker it
-    /// overlaps, by the overlap and the spacing, when that is free and within
-    /// reach; else nil.
-    private func keptOrNudged(_ offset: CGVector, at anchor: CGPoint, tier: PlacementTier) -> CGVector? {
-        guard reaches(offset, tier: tier) else { return nil }
+    /// `kept` (first moved out of the featured view's room) when a `tier`
+    /// marker there overlaps nothing (a touch is fine); else the offset
+    /// nudged straight away from the one marker it overlaps, by the overlap
+    /// and the spacing, when that is free and within reach; else nil.
+    private func keptOrNudged(_ kept: CGVector, at anchor: CGPoint, tier: PlacementTier) -> CGVector? {
+        guard reaches(kept, tier: tier), let offset = outOfRoom(kept, at: anchor),
+              reaches(offset, tier: tier) else { return nil }
         let radius = config.radius(of: tier)
         let position = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
         guard let blocker = grid.blocker(x: position.x, y: position.y, radius: radius, clearance: 0) else {
@@ -197,9 +208,25 @@ struct PlacementPass {
     }
 
     private func fits(_ anchor: CGPoint, _ offset: CGVector, tier: PlacementTier, clearance: Double) -> Bool {
-        grid.isFree(
-            x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: config.radius(of: tier), clearance: clearance
-        )
+        let centre = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
+        if let keepOut, keepOut.contains(centre) { return false }
+        return grid.isFree(x: centre.x, y: centre.y, radius: config.radius(of: tier), clearance: clearance)
+    }
+
+    /// `offset`, or — its centre in the featured view's room — moved straight
+    /// out to the room's nearest edge (and a hair past it); nil if it sits
+    /// exactly on the room's centre, where no edge is nearest.
+    private func outOfRoom(_ offset: CGVector, at anchor: CGPoint) -> CGVector? {
+        let centre = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
+        guard let room = keepOut, room.contains(centre) else { return offset }
+        let hair = 1e-3
+        let moves = [
+            CGVector(dx: room.minX - hair - centre.x, dy: 0), CGVector(dx: room.maxX + hair - centre.x, dy: 0),
+            CGVector(dx: 0, dy: room.minY - hair - centre.y), CGVector(dx: 0, dy: room.maxY + hair - centre.y),
+        ]
+        guard centre != CGPoint(x: room.midX, y: room.midY),
+              let move = moves.min(by: { abs($0.dx) + abs($0.dy) < abs($1.dx) + abs($1.dy) }) else { return nil }
+        return CGVector(dx: offset.dx + move.dx, dy: offset.dy + move.dy)
     }
 
     /// Whether the caps leave room for one more of `tier`. The featured post
@@ -218,6 +245,12 @@ struct PlacementPass {
 
     private mutating func commit(slot: Int, tier: PlacementTier, offset: CGVector, anchor: CGPoint) {
         grid.insert(x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: config.radius(of: tier))
+        if slot == featuredSlot, let room = featuredRoom, room.width > 0, room.height > 0 {
+            keepOut = CGRect(
+                x: anchor.x + offset.dx - room.width / 2, y: anchor.y + offset.dy - room.height / 2,
+                width: room.width, height: room.height
+            ).insetBy(dx: -config.spacing, dy: -config.spacing)
+        }
         entries.append(PlacementEntry(id: candidates[slot].id, tier: tier, offset: offset))
         if tier.isFace { faces += 1 } else { dots += 1 }
     }
