@@ -1,0 +1,129 @@
+#if DEBUG
+import CoreGraphics
+import LaunchArguments
+@preconcurrency import MapboxMaps
+import MediaCore
+import UIKit
+
+// The top three on the faces (#2637, `-map-top-three`): the three most
+// popular faces in view, at their ranks' tiers, the videos among them
+// animating their sprite sheets in the shader. The canvas picks them at rest
+// (`MapboxCanvas+FacesTopThree`); the scene boosts them in the placement and
+// keeps their sheets on the GPU.
+
+extension MapFacesScene {
+    /// The faces the pick may take, where their resting slots stand in the
+    /// last frame: placed as faces in the resting layout (no boost), with
+    /// their picture (a face waiting for it is a dot), open (a locked
+    /// country's face is a teaser), staying. Nil while the last frame is
+    /// stale or no pass has run.
+    func topThreeCandidates(camera: CameraState) -> [PlacementTopThree.Candidate]? {
+        guard let frame = freshFrame(camera), let resting = restingLayout else { return nil }
+        return resting.entries.compactMap { entry in
+            guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
+                  record.hasPicture, let anchor = frame.screenPoint(record.anchor) else { return nil }
+            return PlacementTopThree.Candidate(
+                id: entry.id, priority: record.priority,
+                centre: CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy)
+            )
+        }
+    }
+
+    /// The three are `ids` now, by rank: the next frame's schedule runs a
+    /// pass that boosts them (`PlacementSchedule`, `topThreeChanged`).
+    /// True when they changed.
+    @discardableResult
+    func setTopThree(_ ids: [String]) -> Bool {
+        guard ids != topIDs else { return false }
+        topIDs = ids
+        refreshSheets()
+        setNeedsFrame()
+        return true
+    }
+
+    // MARK: - Sheets
+
+    /// Each top face that is a video animates its sheet once it is on the
+    /// GPU; any other face stands still. Under Reduce Motion, none moves.
+    func refreshSheets() {
+        let sheets = renderer.sheets
+        guard sheets.isEnabled else { return }
+        let members = Set(topIDs)
+        for (id, record) in model.records where record.sheet != MapFaceInstance.noCell {
+            if !members.contains(id) || record.tier?.isTop != true || model.reduceMotion {
+                setSheet(MapFaceInstance.noCell, rate: 0, for: id)
+            }
+        }
+        guard !model.reduceMotion else { return }
+        var changed = false
+        // QA (`-map-top-three-sheets-qa`): every top face wears a sheet, the
+        // first clip's when it has none, for the budget with three animating.
+        let stand = Self.forcesSheets ? sheetSources.values.min { $0.sheetID < $1.sheetID } : nil
+        for id in topIDs {
+            guard let source = sheetSources[id] ?? stand, let record = model.records[id], record.tier?.isTop == true
+            else { continue }
+            let key = Self.sheetKey(source.sheetID)
+            guard let slot = sheets.existingSlot(for: key) ?? requestSheet(key, id: source.sheetID) else { continue }
+            guard let ready = sheets.ready[slot] else { continue }
+            let code = MapFaceSheetCode.pack(slot: slot, frames: ready.frames, phase: source.phase)
+            if record.sheet != code {
+                setSheet(code, rate: ready.rate, for: id)
+                changed = true
+            }
+        }
+        if changed { setNeedsFrame() }
+    }
+
+    static func sheetKey(_ sheetID: String) -> String { "sheet:\(sheetID)" }
+
+    /// `-map-top-three-sheets-qa`: a photo or text post among the three
+    /// animates a clip's sheet too — the budget with three sheets, which
+    /// the mock's posts rarely give. Never a product behaviour.
+    static let forcesSheets = LaunchArgument.mapTopThreeSheetsQA.isPassed()
+
+    /// A slot for the sheet `sheetID`, drawn off the main thread from the
+    /// catalogue's art; fetched first when the catalogue does not hold it
+    /// (then nil, and the pick's sheets are refreshed once it lands).
+    private func requestSheet(_ key: String, id sheetID: String) -> Int? {
+        guard let catalog = previewCatalog else { return nil }
+        guard let art = catalog.cached(sheetID) else {
+            guard !sheetLoads.contains(sheetID) else { return nil }
+            sheetLoads.insert(sheetID)
+            Task { [weak self] in
+                _ = try? await catalog.art(for: sheetID)
+                guard let self else { return }
+                sheetLoads.remove(sheetID)
+                refreshSheets()
+            }
+            return nil
+        }
+        guard case .sheet(let sheet) = art else { return nil }
+        let slot = renderer.sheets.slot(for: key, frame: frameCount) { MapFacesSheets.pixels(of: sheet) }
+        setNeedsFrame()
+        return slot
+    }
+
+    // MARK: - Instruments
+
+    /// One of the three as the HUD and the `MAPFACES top3` lines read it.
+    struct TopThreeEntry {
+        let id: String
+        /// 1 the most popular.
+        let rank: Int
+        /// Its disc's diameter now, in points.
+        let diameter: Double
+        let animates: Bool
+    }
+
+    /// The three, by rank: each id, its diameter now and whether its sheet
+    /// animates.
+    var topThreeSummary: [TopThreeEntry] {
+        topIDs.enumerated().map { rank, id in
+            let record = model.records[id]
+            let diameter = (record?.current.scale ?? 0) * model.largestDiameter
+            let animates = record.map { $0.sheet != MapFaceInstance.noCell && $0.tier?.isTop == true } ?? false
+            return TopThreeEntry(id: id, rank: rank + 1, diameter: diameter, animates: animates)
+        }
+    }
+}
+#endif

@@ -23,13 +23,13 @@ enum MapFacesShaders {
         float2 mercHi; float2 mercLo; float4 ecef;
         float2 offset; float scale; float size;
         float alpha; float dot; uint cell; uint badge;
-        uint flags; float rim; float2 padding;
+        uint flags; float rim; uint sheet; float sheetRate;
     };
 
     struct FaceUniforms {
         float4 mBase; float4 mCol0; float4 mCol1;
         float4 gBase; float4 gCol0; float4 gCol1; float4 gCol2;
-        float4 eye; float4 centre; float4 ecCentre; float4 view; float4 misc; float4 rim;
+        float4 eye; float4 centre; float4 ecCentre; float4 view; float4 misc; float4 rim; float4 clock;
     };
 
     struct Projected { float4 clip; float visible; };
@@ -69,6 +69,8 @@ enum MapFacesShaders {
         uint flags [[flat]];
         uint cell [[flat]];
         uint badge [[flat]];
+        uint sheet [[flat]];
+        float sheetRate [[flat]];
     };
 
     // Room around the disc for the shadow and the badge, in radii.
@@ -95,6 +97,8 @@ enum MapFacesShaders {
         o.flags = f.flags;
         o.cell = f.cell;
         o.badge = f.badge;
+        o.sheet = f.sheet;
+        o.sheetRate = f.sheetRate;
         o.alpha = alpha;
         o.dotMix = f.dot;
         float radiusPt = f.size * 0.5 * f.scale;
@@ -121,8 +125,21 @@ enum MapFacesShaders {
     // One disc's coverage at signed distance `dpx` (pixels) from its edge.
     static float coverage(float dpx) { return clamp(0.5 - dpx, 0.0, 1.0); }
 
+    // A top face's sheet (#2637): the frame by time, from its slot's grid
+    // (`MapFaceSheetCode`, `MapFacesSheets`).
+    static float3 sheetFrame(uint sheet, float rate, float2 local, texture2d_array<float> sheets,
+                             sampler s, FaceUniforms u) {
+        uint count = max((sheet >> 8) & 0xFFu, 1u);
+        uint frame = (uint(floor(u.clock.x * rate)) + (sheet >> 16)) % count;
+        uint perRow = uint(u.clock.w);
+        float2 origin = float2(float(frame % perRow) * u.clock.y, float(frame / perRow) * u.clock.z);
+        float2 uv = origin + (local * 0.48 + 0.5) * u.clock.yz;
+        return sheets.sample(s, uv, sheet & 0xFFu).rgb;
+    }
+
     fragment float4 faceFragment(VOut in [[stage_in]],
                                  texture2d_array<float> atlas [[texture(0)]],
+                                 texture2d_array<float> sheets [[texture(1)]],
                                  sampler s [[sampler(0)]],
                                  constant FaceUniforms &u [[buffer(1)]]) {
         float r = length(in.local);
@@ -140,6 +157,9 @@ enum MapFacesShaders {
         if (in.cell != kNoCell) {
             float2 uv = in.uvOrigin + (in.local * 0.48 + 0.5) * u.misc.y;
             picture = atlas.sample(s, uv, in.page).rgb;
+        }
+        if (in.sheet != kNoCell) {
+            picture = sheetFrame(in.sheet, in.sheetRate, in.local, sheets, s, u);
         }
         if ((in.flags & 4u) != 0u) { picture *= 0.55; }
         float3 rim = (in.flags & 2u) != 0u ? float3(1.0) - u.rim.rgb : u.rim.rgb;

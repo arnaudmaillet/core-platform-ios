@@ -136,9 +136,30 @@ extension MapboxCanvas: MapFacesSceneHost {
     /// grown — from once its face is hidden until it is back (#2629).
     var facesFeaturedID: String? { facesHandover.roomID }
     var facesFeaturedRoom: CGSize? { facesRoom }
+    var facesSheetsMayPlay: Bool {
+        mapView.window != nil && UIApplication.shared.applicationState != .background
+    }
+
+    /// ⚠️ MAPBOX DRAWS ON AFTER A REPAINT: one asked for at a sheet's 12 Hz
+    /// had the map draw about 54 frames a second at rest on the simulator
+    /// (#2637). At the sheets' pace, the map's own display link slows to it;
+    /// anything else — a gesture, a camera move, a spring — takes the full
+    /// rate back first (`beginMoving`).
+    func facesPaceChanged(_ pace: MapFacesRepaintPace) {
+        guard Self.showsTopThree else { return }
+        if case .sheets(let rate) = pace, movers == 0 {
+            let fps = rate.rounded()
+            mapView.preferredFrameRateRange = CAFrameRateRange(minimum: fps, maximum: fps, preferred: fps)
+        } else {
+            mapView.preferredFrameRateRange = Self.mapFrameRateRange
+        }
+    }
 
     func facesDidLayOut() {
         accessibility.setNeedsRebuild()
+        // A pass at rest (markers arriving, a zoom's last pass): the three
+        // are picked again from it (#2637).
+        if movers == 0, !topThreeRest.isPending { scheduleTopThreePick() }
     }
 
     func facesDidStep() {

@@ -4,20 +4,46 @@ import Foundation
 // show, at what size, and where. Engine-neutral and drawing-free: no UIKit,
 // no MapKit, no Mapbox. Step 9's renderer reads its output.
 
-/// A marker's size on screen. Ordered from the largest face to the dot, so
-/// a demotion is `rawValue + 1`.
+/// A marker's size on screen. Ordered from the largest face to the dot.
+///
+/// The three top tiers are the three most popular faces in view (#2637,
+/// `-map-top-three`, `PlacementTopThree`): above the large face, by rank.
+/// Their raw values are negative so the others keep theirs (the golden
+/// fingerprint, `PlacementDeterminismTests`, reads them).
 enum PlacementTier: Int, Sendable, CaseIterable, Comparable {
-    case large
+    case topFirst = -3
+    case topSecond = -2
+    case topThird = -1
+    case large = 0
     case medium
     case small
     /// A hollow dot: the marker that did not fit as a face.
     case dot
 
+    /// The top tiers, by rank.
+    static let tops: [PlacementTier] = [.topFirst, .topSecond, .topThird]
+
     /// Whether this tier draws a face (as opposed to a dot).
     var isFace: Bool { self != .dot }
 
-    /// The next tier down, nil past the dot.
-    var demoted: PlacementTier? { PlacementTier(rawValue: rawValue + 1) }
+    /// Whether this is one of the three most popular faces' tiers.
+    var isTop: Bool { rawValue < PlacementTier.large.rawValue }
+
+    /// The tier's position in `allCases`, from 0: an array index.
+    var ordinal: Int { rawValue - PlacementTier.topFirst.rawValue }
+
+    /// The next tier down, nil past the dot. A top face that does not fit
+    /// at its rank's size is a large face, not the next rank's size: the
+    /// ranks stay graded.
+    var demoted: PlacementTier? {
+        switch self {
+        case .topFirst, .topSecond, .topThird: .large
+        case .large: .medium
+        case .medium: .small
+        case .small: .dot
+        case .dot: nil
+        }
+    }
 
     static func < (lhs: PlacementTier, rhs: PlacementTier) -> Bool { lhs.rawValue < rhs.rawValue }
 }
@@ -44,6 +70,8 @@ struct PlacementConfig: Sendable, Equatable {
     var mediumDiameter: Double = 32
     var smallDiameter: Double = 24
     var dotDiameter: Double = 8
+    /// The top three's diameters by rank (#2637): `PlacementTopThree`'s.
+    var topDiameters: [Double] = PlacementTopThree.diameters
 
     /// The largest tier each class may take. All large by default: priority
     /// alone decides who stays big, as in the reference video.
@@ -90,6 +118,7 @@ struct PlacementConfig: Sendable, Equatable {
     /// `tier`'s radius, in points.
     func radius(of tier: PlacementTier) -> Double {
         switch tier {
+        case .topFirst, .topSecond, .topThird: topDiameter(of: tier) / 2
         case .large: largeDiameter / 2
         case .medium: mediumDiameter / 2
         case .small: smallDiameter / 2
@@ -106,9 +135,21 @@ struct PlacementConfig: Sendable, Equatable {
         }
     }
 
-    /// The largest radius any tier has: what the collision grid pads by.
+    /// The largest radius a tier below the top three has: what the
+    /// collision grid pads by when no face is boosted.
     var largestRadius: Double {
+        PlacementTier.allCases.filter { !$0.isTop }.map(radius(of:)).max() ?? 0
+    }
+
+    /// The largest radius any tier has, the top three's included.
+    var largestTopRadius: Double {
         PlacementTier.allCases.map(radius(of:)).max() ?? 0
+    }
+
+    /// A top tier's diameter; the large face's when none is set for it.
+    private func topDiameter(of tier: PlacementTier) -> Double {
+        let rank = tier.ordinal
+        return rank < topDiameters.count ? topDiameters[rank] : largeDiameter
     }
 }
 

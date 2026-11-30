@@ -87,8 +87,15 @@ struct PlacementIndex: Sendable {
 
     /// The total order: class, then score (higher first), then identity.
     static func ranksAbove(_ lhs: PlacementCandidate, _ rhs: PlacementCandidate) -> Bool {
-        if lhs.priority.rank != rhs.priority.rank { return lhs.priority.rank < rhs.priority.rank }
-        if lhs.priority.score != rhs.priority.score { return lhs.priority.score > rhs.priority.score }
-        return lhs.id < rhs.id
+        ranksAbove(lhs.priority, lhs.id, rhs.priority, rhs.id)
+    }
+
+    /// The same order on a priority and an id (`PlacementTopThree`).
+    static func ranksAbove(
+        _ lhs: PlacementPriority, _ lhsID: String, _ rhs: PlacementPriority, _ rhsID: String
+    ) -> Bool {
+        if lhs.rank != rhs.rank { return lhs.rank < rhs.rank }
+        if lhs.score != rhs.score { return lhs.score > rhs.score }
+        return lhsID < rhsID
     }
 }

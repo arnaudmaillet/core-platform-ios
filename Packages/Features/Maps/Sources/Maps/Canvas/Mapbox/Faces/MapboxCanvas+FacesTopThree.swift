@@ -1,0 +1,153 @@
+#if DEBUG
+import CoreLocation
+import LaunchArguments
+@preconcurrency import MapboxMaps
+import UIKit
+
+// The top three on the canvas (#2637, `-map-top-three`, the owner's experiment
+// after #2607 step 10): the three most popular posts in view, picked when the
+// map rests, drawn as bigger graded discs by the faces (`MapFacesScene+
+// TopThree`), the videos among them animating their sprite sheets in the
+// shader. No featured view and no player while it is on (`showsFeatured`).
+// Taps, VoiceOver and the hero read the layout model, as for any face.
+
+extension MapboxCanvas {
+    /// `-map-top-three`, over the packed faces.
+    static let showsTopThree = MapEngine.drawsTopThree()
+
+    /// Where the pick looks: the map view inside its safe area — not under
+    /// the status bar, nor under the bars.
+    var topThreeViewport: CGRect {
+        mapView.bounds.inset(by: mapView.safeAreaInsets)
+    }
+
+    /// The three are picked again once the map has rested a moment
+    /// (`MapCentrePick.settleDelay`, the featured pick's).
+    func scheduleTopThreePick() {
+        guard Self.showsTopThree, faces != nil else { return }
+        topThreeRest.schedule { [weak self] in self?.pickTopThree() }
+    }
+
+    /// The pick (`PlacementTopThree.pick`) over the faces placed in view in
+    /// the resting layout — posts only (a synthetic face has no post).
+    func pickTopThree() {
+        guard let faces, movers == 0,
+              let candidates = faces.topThreeCandidates(camera: map.cameraState) else { return }
+        let posts = candidates.filter { store.entry($0.id) != nil }
+        let picked = PlacementTopThree.pick(posts, viewport: topThreeViewport, current: faces.topIDs)
+        guard faces.setTopThree(picked) else { return }
+        accessibility.setNeedsRebuild()
+        if Self.logsTopThree { print("MAPFACES top3 pick \(topThreeLine())") }
+    }
+
+    // MARK: - Instruments
+
+    /// Whether the top three's lines are printed.
+    static let logsTopThree = LaunchArgument.mapTopThreeRun.isPassed() || LaunchArgument.mapIconHudLog.isPassed()
+
+    /// The three as the HUD prints them: `id:post:rank:diameter:animates`.
+    func topThreeLine() -> String {
+        guard let faces else { return "none" }
+        let entries = faces.topThreeSummary.map { entry in
+            let post = store.entry(entry.id).flatMap { MapsViewController.featuredPin(of: $0.marker) }
+            return String(
+                format: "%@:%@:%d:%.0f:%d", entry.id, post?.postID.rawValue ?? "-", entry.rank, entry.diameter,
+                entry.animates ? 1 : 0
+            )
+        }
+        return entries.isEmpty ? "none" : entries.joined(separator: ",")
+    }
+
+    /// The HUD's top-three columns: the three, the frames a second drawn
+    /// only for their sheets, and those frames' GPU ms. Nil with the flag off.
+    var topThreeColumns: String? {
+        guard Self.showsTopThree, let faces else { return nil }
+        let stats = faces.renderer.stats.summary
+        return String(
+            format: "top3=%@ sheet_fps=%.1f sheet_gpu_ms=%.2f sheet_gpu_ms_p95=%.2f sheet_rows=%d",
+            topThreeLine(), stats.sheetFPS, stats.sheetGPUMean, stats.sheetGPUP95, faces.renderer.sheets.uploadedRows
+        )
+    }
+
+    /// `-map-top-three-run`: over the mock's Paris posts at zoom 13
+    /// (`-map-top-three-zoom`) — a rest
+    /// (the pick), a 12 pt pan (the three stay), a held rest (the sheets'
+    /// budget), a pan across posts (a new pick), back — each rest logged
+    /// with the three, the centres their discs cover, the sheets' frames a
+    /// second and GPU ms.
+    func runTopThreeQA() async {
+        await pause(6)
+        let given = LaunchArgument.mapFacesFeaturedAt.value()?.split(separator: ",").compactMap { Double($0) }
+        let start = given.flatMap { $0.count == 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil }
+            ?? CLLocationCoordinate2D(latitude: 48.857, longitude: 2.340)
+        let east = CLLocationCoordinate2D(latitude: 48.848, longitude: 2.372)
+        let steps: [(String, CLLocationCoordinate2D, MapCameraMotion, Double)] = [
+            ("rest", start, .instant, 5),
+            ("small-pan", CLLocationCoordinate2D(latitude: start.latitude, longitude: start.longitude + 0.0008),
+             .ease(duration: 0.4, curve: .easeInOut), 3),
+            ("budget", CLLocationCoordinate2D(latitude: start.latitude, longitude: start.longitude + 0.0008),
+             .instant, 6),
+            ("re-pick", east, .ease(duration: 1.5, curve: .easeInOut), 4),
+            ("back", start, .ease(duration: 1, curve: .easeInOut), 4),
+        ]
+        let zoom = LaunchArgument.mapTopThreeZoom.value().flatMap { Double($0) } ?? 13
+        for (name, centre, motion, hold) in steps {
+            print("MAPFACES top3-run step=\(name) frame=\(faces?.frameCount ?? 0)")
+            camera(centre, zoom: zoom, motion)
+            if name == "budget" {
+                await pause(1)
+                faces?.renderer.stats.reset()
+                await pause(hold - 1)
+            } else {
+                await pause(hold)
+            }
+            logTopThree(name)
+            let rank = LaunchArgument.mapTopThreeOpen.intValue() ?? 1
+            if name == "rest", LaunchArgument.mapTopThreeOpen.isPassed(), let tops = faces?.topIDs,
+               tops.indices.contains(rank - 1), let entry = store.entry(tops[rank - 1]) {
+                print("MAPFACES top3-run open id=\(entry.id) rank=\(rank) frame=\(faces?.frameCount ?? 0)")
+                selectMarker(entry.marker)
+                await pause(10)
+                break
+            }
+        }
+        print("MAPFACES top3-run done")
+    }
+
+    /// At a rest: the three, how many face centres their discs cover, the
+    /// faces drawn, and the sheets' numbers.
+    func logTopThree(_ step: String) {
+        guard let faces, let slots = faces.slots(camera: map.cameraState) else { return }
+        let tops = slots.filter { faces.topIDs.contains($0.id) }
+        var covered = 0
+        for top in tops {
+            covered += slots.count { $0.id != top.id && hypot($0.centre.x - top.centre.x, $0.centre.y - top.centre.y)
+                < top.radius }
+        }
+        let stats = faces.renderer.stats.summary
+        let format = "MAPFACES top3 step=%@ ids=%@ faces=%d covered=%d overlaps=%d sheet_fps=%.1f "
+            .appending("sheet_gpu_ms=%.2f sheet_gpu_ms_p95=%.2f frame_p95_ms=%.2f moving=%d")
+        print(String(
+            format: format, step, topThreeLine(), slots.count { !$0.isDot }, covered,
+            MapFacesQA.overlaps(slots.filter { !$0.isDot }), stats.sheetFPS, stats.sheetGPUMean, stats.sheetGPUP95,
+            stats.frameP95, faces.model.active.count
+        ))
+    }
+}
+
+extension LaunchArgument {
+    /// `-map-top-three-run`: the top three's scripted run (#2637) — rest,
+    /// small pan, the sheets' budget, a re-pick, back — `MAPFACES top3` at
+    /// each rest. `-map-faces-featured-at <lat>,<lng>` moves its start.
+    static let mapTopThreeRun = LaunchArgument("-map-top-three-run")
+    /// With `-map-top-three-run`: `[rank]`, after the first rest the post of
+    /// that rank (1, the biggest disc, by default) is opened (its hero).
+    /// Pair it with `-maps-demo-grab` for the way back.
+    static let mapTopThreeOpen = LaunchArgument("-map-top-three-open")
+    /// With `-map-top-three-run`: `<zoom>`, the run's zoom (13 by default).
+    static let mapTopThreeZoom = LaunchArgument("-map-top-three-zoom")
+    /// QA: every face among the three animates a sheet — a photo or a text
+    /// post a clip's — for the budget with three sheets (#2637).
+    static let mapTopThreeSheetsQA = LaunchArgument("-map-top-three-sheets-qa")
+}
+#endif

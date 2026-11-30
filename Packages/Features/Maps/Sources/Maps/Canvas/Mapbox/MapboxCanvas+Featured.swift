@@ -13,8 +13,9 @@ import UIKit
 extension MapboxCanvas {
     // MARK: - MapCanvas: the featured view
 
-    /// Off under `-map-no-featured`.
-    static let showsFeatured = !DebugFlags.isOn("-map-no-featured")
+    /// Off under `-map-no-featured`, and under `-map-top-three`, whose three
+    /// discs replace it (#2637).
+    static let showsFeatured = !DebugFlags.isOn("-map-no-featured") && !showsTopThree
 
     /// `marker` is featured now (nil: none is). The one before folds — the
     /// host calls its `setFeatured(false)` — and its view leaves once its

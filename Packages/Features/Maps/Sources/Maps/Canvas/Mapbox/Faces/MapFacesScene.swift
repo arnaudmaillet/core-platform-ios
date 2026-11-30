@@ -1,6 +1,7 @@
 #if DEBUG
 import CoreLocation
 @preconcurrency import MapboxMaps
+import MediaCore
 import UIKit
 
 /// What the faces scene asks of its canvas.
@@ -14,6 +15,12 @@ protocol MapFacesSceneHost: AnyObject {
     var facesFeaturedID: String? { get }
     /// The room its view takes, centred on its face (#2629); nil: none yet.
     var facesFeaturedRoom: CGSize? { get }
+    /// Whether the top three's sheets may ask for frames (#2637): the map is
+    /// on screen and the app active.
+    var facesSheetsMayPlay: Bool { get }
+    /// The pace frames are asked for at changed (#2637): at the sheets'
+    /// pace, the map's own display link may slow to it.
+    func facesPaceChanged(_ pace: MapFacesRepaintPace)
     /// A layout landed: what VoiceOver reads changed.
     func facesDidLayOut()
     /// The springs stepped for the frame being drawn: the featured view
@@ -34,7 +41,9 @@ protocol MapFacesSceneHost: AnyObject {
 ///   schedule says (`PlacementSchedule`: data, zoom bands, rest, 10 Hz on a
 ///   turning globe — never a flat pan).
 /// - **The springs** (`MapFacesModel`) are stepped in the frame, and the map
-///   is asked for frames (`triggerRepaint`) only while something moves.
+///   is asked for frames (`triggerRepaint`) only while something moves —
+///   or, with `-map-top-three` (#2637), at a sheet's frame rate while one of
+///   the top three animates its sprite sheet (`MapFacesScene+TopThree`).
 @MainActor
 final class MapFacesScene: MapboxMarkerSurface {
     static let layerID = "map-faces-layer"
@@ -83,12 +92,34 @@ final class MapFacesScene: MapboxMarkerSurface {
     private(set) var drawnIDs: Set<String> = []
 
     private var repaintLink: CADisplayLink?
+    /// The pace the repaint link asks for frames at.
+    private var repaintPace = MapFacesRepaintPace.none
+    /// The sheets' frame the last sheet-paced tick asked for.
+    private var lastSheetTick = -1
+    /// While the sheets animate, a frame asked for from outside (a press, a
+    /// flag, a rest) runs at the full pace until then: the map's own link
+    /// is slowed to the sheets' (`MapFacesSceneHost.facesPaceChanged`).
+    private var burstUntil: CFTimeInterval = 0
+    static let burst: CFTimeInterval = 0.25
+
+    // The top three (#2637, `MapFacesScene+TopThree`).
+    /// The three most popular faces in view, by rank; empty with the flag off.
+    var topIDs: [String] = []
+    /// The catalogue the sheets come from (the store's).
+    var previewCatalog: AnimatedIconCatalog?
+    /// Each video face's sheet and phase, read from its pin.
+    var sheetSources: [String: (sheetID: String, phase: Int)] = [:]
+    /// The sheets being fetched from the catalogue.
+    var sheetLoads: Set<String> = []
+    /// The frame rate the last frame's sheets animate at; 0: none.
+    private(set) var sheetPace: Float = 0
 
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
         model = MapFacesModel(reduceMotion: reduceMotion)
         renderer.prepare = { [weak self] frame in self?.prepare(frame) ?? .empty }
         renderer.cellsLanded = { [weak self] cells in self?.cellsLanded(cells) }
+        renderer.sheetLanded = { [weak self] _ in self?.refreshSheets() }
         renderer.atlas.onEvict = { [weak self] key in self?.evicted(key) }
     }
 
@@ -114,6 +145,7 @@ final class MapFacesScene: MapboxMarkerSurface {
             pictures[id] = nil
             pictureVersions[id] = nil
             badges[id] = nil
+            sheetSources[id] = nil
         }
         dataChanged()
     }
@@ -123,6 +155,11 @@ final class MapFacesScene: MapboxMarkerSurface {
         let card = entry.view.card
         pictures[entry.id] = MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
         badges[entry.id] = pin.flatMap { MapFaceBadge.of(dress: card.dress, kind: $0.kind, hasVoice: $0.hasVoice) }
+        if let pin, pin.hasPreviewSheet, let sheetID = pin.previewSheetID {
+            sheetSources[entry.id] = (sheetID, pin.iconPhase)
+        } else {
+            sheetSources[entry.id] = nil
+        }
         pictureVersions[entry.id, default: 0] += 1
         requestPicture(entry.id)
         setNeedsFrame()
@@ -214,6 +251,11 @@ final class MapFacesScene: MapboxMarkerSurface {
         setNeedsFrame()
     }
 
+    /// `id` animates the sheet `code` names (`MapFacesScene+TopThree`).
+    func setSheet(_ code: UInt32, rate: Float, for id: String) {
+        model.setSheet(code, rate: rate, for: id)
+    }
+
     // MARK: - The frame
 
     /// One drawn frame (inside the custom layer's `render`, main thread):
@@ -230,16 +272,24 @@ final class MapFacesScene: MapboxMarkerSurface {
         if recordsDrawnIDs {
             drawnIDs = Set(model.records.values.filter { model.isDrawn($0) }.map(\.id))
         }
+        var rate: Float = 0
         for instance in instances {
             if instance.cell != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.cell), frame: frameCount) }
             if instance.badge != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.badge), frame: frameCount) }
+            if instance.sheet != MapFaceInstance.noCell {
+                renderer.sheets.touch(MapFaceSheetCode.slot(instance.sheet), frame: frameCount)
+                rate = max(rate, instance.sheetRate)
+            }
         }
+        sheetPace = sheetsMayPlay ? rate : 0
+        let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()
-        return MapFacesDrawList(instances: instances)
+        return MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame)
     }
 
     /// Asks the map for a frame: an idle map draws none otherwise.
     func setNeedsFrame() {
+        burstUntil = CACurrentMediaTime() + Self.burst
         map?.triggerRepaint()
         updateRepaintLink()
     }
@@ -247,27 +297,53 @@ final class MapFacesScene: MapboxMarkerSurface {
     /// Whether something still moves: springs, pictures on their way, a
     /// pass or an index under way.
     var isAnimating: Bool {
-        !model.active.isEmpty || renderer.atlas.hasPending || isPlacing || isIndexing
+        !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
+    }
+
+    /// The pace frames are asked for at: every display frame while
+    /// something moves; the sheet's frame rate while only the top three's
+    /// sheets animate (#2637); none at rest.
+    var pace: MapFacesRepaintPace {
+        if isAnimating { return .full }
+        guard sheetPace > 0, sheetsMayPlay else { return .none }
+        return CACurrentMediaTime() < burstUntil ? .full : .sheets(sheetPace)
+    }
+
+    /// Whether the sheets may ask for frames: the map on screen, the app
+    /// active, no transition's twin in flight (the hero covers the map).
+    private var sheetsMayPlay: Bool {
+        host?.facesSheetsMayPlay == true && !model.records.values.contains { $0.isConcealed }
     }
 
     private func updateRepaintLink() {
-        if isAnimating {
-            guard repaintLink == nil else { return }
-            let link = CADisplayLink(target: MapFacesLinkTarget(self), selector: #selector(MapFacesLinkTarget.tick(_:)))
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
-            link.add(to: .main, forMode: .common)
-            repaintLink = link
-        } else {
-            repaintLink?.invalidate()
-            repaintLink = nil
-        }
+        let wanted = pace
+        guard wanted != repaintPace || (wanted != .none && repaintLink == nil) else { return }
+        repaintLink?.invalidate()
+        repaintLink = nil
+        if wanted != repaintPace { host?.facesPaceChanged(wanted) }
+        repaintPace = wanted
+        guard let range = wanted.frameRateRange else { return }
+        let link = CADisplayLink(target: MapFacesLinkTarget(self), selector: #selector(MapFacesLinkTarget.tick(_:)))
+        link.preferredFrameRateRange = range
+        link.add(to: .main, forMode: .common)
+        repaintLink = link
     }
 
     fileprivate func tick() {
-        guard isAnimating else {
+        guard pace != .none else {
             repaintLink?.invalidate()
             repaintLink = nil
+            if repaintPace != .none { host?.facesPaceChanged(.none) }
+            repaintPace = .none
             return
+        }
+        if pace != repaintPace { updateRepaintLink() }
+        // At the sheets' pace, a frame only when their frame changes: the
+        // link ticks at twice their rate or more (30 Hz on the simulator).
+        if case .sheets(let rate) = repaintPace {
+            let frame = Int((renderer.sheetClock(at: CACurrentMediaTime()) * rate).rounded(.down))
+            guard frame != lastSheetTick else { return }
+            lastSheetTick = frame
         }
         map?.triggerRepaint()
     }
@@ -339,7 +415,7 @@ extension MapFacesScene {
         let room = featuredID == nil ? nil : host.facesFeaturedRoom
         let decision = PlacementSchedule.decide(
             last: lastRun, camera: camera, dataVersion: indexVersion, featuredID: featuredID, featuredRoom: room,
-            config: model.placement
+            topIDs: topIDs, config: model.placement
         )
         guard case .run = decision else {
             // ⚠️ A TURN OF THE MAP MOVES THE ANCHORS, NOT THE OFFSETS: two
@@ -365,7 +441,8 @@ extension MapFacesScene {
         let region = camera.isGlobe
             ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
         lastRun = PlacementRun(
-            camera: camera, region: region, dataVersion: indexVersion, featuredID: featuredID, featuredRoom: room
+            camera: camera, region: region, dataVersion: indexVersion, featuredID: featuredID, featuredRoom: room,
+            topIDs: topIDs
         )
         layoutBearing = frame.bearing
         // On the globe the region is the world: a face is placed only where
@@ -380,9 +457,10 @@ extension MapFacesScene {
                 guard let point = frame.screenPoint(MapFaceAnchor(anchor.coordinate)) else { return nil }
                 return !isGlobe || screen.contains(point) ? point : nil
             },
-            // The featured face keeps its slot (its view stands there), and
-            // the passes chain from the resting layout, the room unmade.
-            featuredID: featuredID, featuredRoom: room, previous: restingLayout ?? lastLayout,
+            // The featured face keeps its slot (its view stands there), the
+            // top three are placed first at their ranks' sizes, and the
+            // passes chain from the resting layout, no room made.
+            featuredID: featuredID, featuredRoom: room, topIDs: topIDs, previous: restingLayout ?? lastLayout,
             config: model.placement
         )
         isPlacing = true
@@ -397,6 +475,7 @@ extension MapFacesScene {
             layoutCount += 1
             model.apply(layouts.shown, at: CACurrentMediaTime())
             requestPictures()
+            refreshSheets()
             setNeedsFrame()
             self.host?.facesDidLayOut()
         }
@@ -500,6 +579,28 @@ extension MapFacesScene {
         wantedKeys.removeAll()
         owners.removeAll()
         requestPictures()
+    }
+}
+
+/// How often the repaint link asks the map for frames.
+enum MapFacesRepaintPace: Equatable {
+    case none
+    /// Every display frame, up to 120 Hz: springs, uploads, passes.
+    case full
+    /// A sprite sheet's frame rate (#2637): only the top three's sheets move.
+    case sheets(Float)
+
+    /// The link's range; nil: no link. At the sheets' pace the link ticks
+    /// at twice their rate (24 Hz, a divisor of 120), and a tick asks for a
+    /// frame only when the sheets' frame changes (`tick`): one frame per
+    /// sheet frame, within half a frame of its change.
+    var frameRateRange: CAFrameRateRange? {
+        switch self {
+        case .none: nil
+        case .full: CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
+        case .sheets(let rate):
+            CAFrameRateRange(minimum: rate.rounded(), maximum: (rate * 2).rounded(), preferred: (rate * 2).rounded())
+        }
     }
 }
 
