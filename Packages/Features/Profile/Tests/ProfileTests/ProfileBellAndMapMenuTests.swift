@@ -4,6 +4,7 @@ import CoreStorage
 import DesignSystem
 import FeedInterface
 import Foundation
+import HeroPage
 import LaunchArguments
 import MapsInterface
 import MediaCore
@@ -460,80 +461,66 @@ struct ProfileBellAndMapMenuTests {
     }
 }
 
-// MARK: - The avatar's relation mark (#2014, #2050)
+// MARK: - The name's friends mark (#2603)
 
 extension ProfileBellAndMapMenuTests {
-    /// ONE MARK EVERYWHERE, PASSIVE (#2419, the owner 2026-11-13): the
-    /// avatar keeps Following and Friends only — no "+" and no clock; the
-    /// toolbar's Follow is the action. Nothing for someone blocked, the
-    /// viewer's own profile, one not followable, not followed or only asked;
-    /// the skeleton's badge for one not read yet (#2098), never on the
-    /// viewer's own.
-    @Test func theAvatarWearsOnlyFollowingAndFriends() {
+    /// FRIENDS ONLY, PASSIVE (#2603): the two people after a friend's name —
+    /// followed and following back — and nothing for anyone else: a one-way
+    /// follow, someone blocked, the viewer's own profile, one not followable,
+    /// not followed, only asked, or not read yet.
+    @Test func theNameWearsTheMarkForAFriendOnly() {
         typealias Header = ProfileHeaderView
-        #expect(Header.avatarMark(for: .follow, mutual: false, blocked: false, isOwnProfile: false) == PersonPill.Badge.none)
-        #expect(Header.avatarMark(for: .requested, mutual: false, blocked: false, isOwnProfile: false) == PersonPill.Badge.none)
-        #expect(Header.avatarMark(for: .following, mutual: false, blocked: false, isOwnProfile: false) == .following)
-        #expect(Header.avatarMark(for: .following, mutual: true, blocked: false, isOwnProfile: false) == .friends)
-        for state in [ProfileViewModel.FollowButton.follow, .requested, .following] {
-            #expect(Header.avatarMark(for: state, mutual: true, blocked: true, isOwnProfile: false) == PersonPill.Badge.none, "\(state)")
-            #expect(Header.avatarMark(for: state, mutual: false, blocked: false, isOwnProfile: false)
-                    == (Header.relationBadge(for: state, mutual: false) ?? .none), "the avatar left the one mapping")
+        #expect(Header.nameMark(for: .following, mutual: true, blocked: false, isOwnProfile: false) == .friends)
+        #expect(Header.nameMark(for: .following, mutual: false, blocked: false, isOwnProfile: false) == .none)
+        for state in [ProfileViewModel.FollowButton.follow, .requested, .following, .hidden, .edit, .unavailable] {
+            #expect(Header.nameMark(for: state, mutual: true, blocked: true, isOwnProfile: false) == .none, "\(state)")
+            #expect(Header.nameMark(for: state, mutual: true, blocked: false, isOwnProfile: true) == .none, "\(state)")
+            if state != .following {
+                #expect(Header.nameMark(for: state, mutual: true, blocked: false, isOwnProfile: false) == .none, "\(state)")
+            }
         }
-        for state in [ProfileViewModel.FollowButton.edit, .unavailable] {
-            #expect(Header.avatarMark(for: state, mutual: false, blocked: false, isOwnProfile: false) == PersonPill.Badge.none, "\(state)")
-        }
-        #expect(Header.avatarMark(for: .hidden, mutual: false, blocked: false, isOwnProfile: false) == .loading)
-        for state in [ProfileViewModel.FollowButton.hidden, .edit] {
-            #expect(Header.avatarMark(for: state, mutual: false, blocked: false, isOwnProfile: true) == PersonPill.Badge.none,
-                    "the viewer's own face wore a mark for \(state)")
-        }
-        #expect(Header.avatarMark(for: .hidden, mutual: false, blocked: true, isOwnProfile: false) == PersonPill.Badge.none)
     }
 
-    /// Friends on the avatar: the two people.
-    @Test func theProfilesAvatarWearsTheRelation() async throws {
+    /// A friend's profile: the two people after the name.
+    @Test func aFriendsProfileWearsTheMark() async throws {
         let (screen, _, _) = makeScreen(relationship: .other(isFollowing: true, isMutual: true, isBlocked: false))
         #expect(await settle { screen.headerView.relationMark == .friends })
+        #expect(await settle { screen.headerView.debugNameLabel.debugShowsGlyph })
+        #expect(!screen.headerView.debugAvatarIsMasked, "the avatar wears a mark")
     }
 
     /// The viewer's own profile: no mark, and no edge (#2082).
-    @Test func theViewersOwnAvatarWearsNoMark() async throws {
+    @Test func theViewersOwnProfileWearsNoMark() async throws {
         let (screen, _, _) = makeScreen(relationship: .me, own: true)
         try #require(await settle { screen.followButtonState == .edit })
         #expect(screen.headerView.relationMark == .none)
-        #expect(screen.headerView.debugRelationSymbol == nil)
+        #expect(!screen.headerView.debugNameLabel.debugShowsGlyph)
         #expect(screen.headerView.debugAvatarRingWidth == 0)
     }
 
-    /// NO "+" ON THE HEADER'S FACE (#2419): not followed, the avatar wears
-    /// nothing; the toolbar's Follow brings the check.
-    @Test func theToolbarsFollowBringsTheAvatarsCheck() async throws {
+    /// A one-way follow from the toolbar draws nothing after the name: only
+    /// a friend wears the mark.
+    @Test func aOneWayFollowFromTheToolbarWearsNoMark() async throws {
         let (screen, _, _) = makeScreen(relationship: .other(isFollowing: false, isBlocked: false))
         try #require(await settle { screen.followButtonState == .follow })
-        #expect(screen.headerView.relationMark == .none, "a + on the profile's avatar")
-        #expect(screen.headerView.debugRelationSymbol == nil)
+        #expect(screen.headerView.relationMark == .none)
         let follow = try #require(screen.relationToolbarItem(.follow)?.customView as? StretchedBarLabel)
         follow.debugTap()
         try #require(await settle { screen.followButtonState == .following }, "the toolbar did not follow")
-        #expect(screen.headerView.relationMark == .following, "the toolbar's Follow left the avatar behind")
+        #expect(screen.headerView.relationMark == .none, "a one-way follow wore the friends mark")
     }
 
-    /// The badge is passive: no mark takes a touch or calls the follow, and
-    /// VoiceOver reads it as its state, never a button.
-    @Test func theBadgeIsPassive() throws {
+    /// The mark is passive: it takes no touch, and VoiceOver reads it with
+    /// the name — "Ada, friend" — never as a button of its own.
+    @Test func theMarkIsPassive() throws {
         let header = ProfileHeaderView(imagePipeline: ImagePipeline(fetcher: SilentFetcher()))
-        let badge = try #require(header.debugRelationBadge)
-        for mark in [PersonPill.Badge.following, .friends, .loading, .none] {
-            header.setRelationMark(mark, animated: false)
-            #expect(!badge.isUserInteractionEnabled, "\(mark) takes touches")
-            #expect(!badge.accessibilityTraits.contains(.button), "\(mark) reads as a button")
-        }
-        #expect(badge.accessibilityLabel == nil && !badge.isAccessibilityElement, "none is read")
+        header.configure(with: HeroHeaderContent(title: "Ada", subtitle: "@ada", counterValues: ["1", "2", "3"]))
         header.setRelationMark(.friends, animated: false)
-        #expect(badge.accessibilityLabel == "Friends")
-        header.setRelationMark(.following, animated: false)
-        #expect(badge.accessibilityLabel == "Following")
+        let name = header.debugNameLabel
+        #expect(name.subviews.allSatisfy { !$0.isUserInteractionEnabled && !$0.isAccessibilityElement })
+        #expect(name.accessibilityLabel == "Ada, friend")
+        header.setRelationMark(.none, animated: false)
+        #expect(name.accessibilityLabel == "Ada")
     }
 }
 

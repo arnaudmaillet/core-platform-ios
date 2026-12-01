@@ -433,8 +433,8 @@ final class SnapCommentsCoordinator {
             model: model, imagePipeline: host.imagePipeline, safeAreaTop: host.view.safeAreaInsets.top,
             // What the warm already holds flies in as real rows (#2002).
             heldComments: host.viewModel.heldTopComments(for: id),
-            // The caption's face wears what the panel's will (#2300).
-            authorMark: host.followStore.badge(for: model.authorID)
+            // The caption's name wears what the panel's will (#2300, #2603).
+            authorMark: host.followStore.mark(for: model.authorID)
         )
         cell.commentsEngagement.installRestingPlaceholder(placeholder)
         deferredResting = (id, cell, placeholder)

@@ -280,7 +280,7 @@ struct CaptionRowFollowTests {
         }
         try #require(cell.debugAuthorFollowButton).debugTap()
         #expect(cell.authorFollowOffer == .following)
-        #expect(cell.authorMark == .following, "the optimistic flip missed the caption's face")
+        #expect(cell.authorMark == .none, "a one-way follow wore the friends mark")
         #expect(row.authorFollowOffer == .following, "the same author's list row did not update")
         await Self.settle { graph.follows == [ava] }
         #expect(graph.follows == [ava])

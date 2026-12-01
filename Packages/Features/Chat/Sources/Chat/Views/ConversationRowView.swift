@@ -19,20 +19,23 @@ import UIKit
 /// because that is its `backgroundView` and spans the accessory strip; the list
 /// cell keeps nothing at all.
 final class ConversationRowView: UIView {
-    /// The face, wearing the relation mark (#2049): the unread count left it
-    /// for the trailing column (`unreadPill`).
-    private let avatarView = RelationMarkedAvatarView()
+    /// The face, whole (#2603): the relation is the name's mark; the unread
+    /// count is the trailing column's (`unreadPill`, #2049).
+    private let avatarView = AvatarView(diameter: MonogramAvatarView.rowDiameter, size: .avatar)
     /// A group's picture over the face's place (#2233): its photo, its
     /// members' faces cut apart, or its initials — the shared component the
     /// thread's pill draws too. A sibling laid over the face rather than
-    /// inside it: the face draws nothing but its avatar and its badge.
+    /// inside it.
     private let groupAvatar = GroupAvatarView()
     private var avatarTask: Task<Void, Never>?
     /// The peer this row is currently showing. A reused row can outlive its own
     /// fetch, so the late result is checked against this before it draws —
     /// otherwise a slow avatar lands on whoever the row became.
     private var avatarPeerID: ProfileID?
-    private let titleLabel = UILabel()
+    /// The name, and the friends mark after it (#2603).
+    private let titleLabel = FriendsNameLabel()
+    /// What the row says after its name, for its accessibility label.
+    private var spokenDetails: [String] = []
     /// The last message's emotes animate (`EmoteLabel` marks plain `text`).
     private let previewLabel = EmoteLabel()
     private let timeLabel = UILabel()
@@ -59,9 +62,8 @@ final class ConversationRowView: UIView {
         avatarPeerID = nil
         avatarView.setPicture(nil, pipeline: nil)
         groupAvatar.setContent(nil, pipeline: nil)
-        // A reused row starts unknown for its next person, never wearing
-        // the previous one's mark (#2098).
-        avatarView.setMark(.loading, animated: false)
+        // A reused row never wears the previous person's mark.
+        titleLabel.setMark(.none, animated: false)
     }
 
     /// The row draws immediately from `model`; the picture, if there is one,
@@ -74,8 +76,8 @@ final class ConversationRowView: UIView {
     /// is the rendered state, and the picture is an enhancement that may never
     /// come.
     ///
-    /// `mark`: the relation the face wears (#2049) — `.none` for a group, a
-    /// relation not known yet, or a host with no graph.
+    /// `mark`: the friends mark after the name (#2049, #2603) — `.none` for
+    /// a group, a relation not known yet, or a host with no graph.
     ///
     /// Returns the row's accessibility label, which the host owns.
     @discardableResult
@@ -83,11 +85,9 @@ final class ConversationRowView: UIView {
         with model: ConversationDisplayModel,
         imagePipeline: ImagePipeline? = nil,
         avatars: (any PeerAvatarProviding)? = nil,
-        mark: PersonPill.Badge = .none
+        mark: PersonRelationMark = .none
     ) -> String {
         avatarView.setMonogram(model.monogram)
-        // A group keeps its initials, with no mark.
-        avatarView.setMark(model.peerID == nil ? .none : mark, animated: false)
         // A group wears its picture (#2233); the face's place stays laid
         // out under it, so nothing moves.
         let isGroup = model.groupAvatar != nil
@@ -104,6 +104,8 @@ final class ConversationRowView: UIView {
             loadAvatar(for: model, imagePipeline: imagePipeline, avatars: avatars)
         }
         titleLabel.text = model.title
+        // A group's name wears no mark.
+        titleLabel.setMark(model.peerID == nil ? .none : mark, animated: false)
         channelBadge.isHidden = !model.isChannel
         let preview = model.preview.isEmpty ? "No messages yet" : model.previewLine
         if let voice = Self.voicePreview(model.preview) {
@@ -120,7 +122,7 @@ final class ConversationRowView: UIView {
         // Unread rows play first in the Messages list's sequence
         // (`AvatarMotionPolicy`: unread first), a group's face included.
         let priority: AvatarMotionPriority = model.isUnread ? .raised : .normal
-        avatarView.avatar.motionPriority = priority
+        avatarView.motionPriority = priority
         groupAvatar.motionPriority = priority
         // The COUNT, not just presence — `chat.v1` still serves no
         // `unread_count`, so this is counted from the history tail the inbox
@@ -135,7 +137,6 @@ final class ConversationRowView: UIView {
         pinnedIcon.isHidden = !model.isPinned
 
         let states: [String?] = [
-            model.title,
             Self.channelWords(model),
             Self.unreadWords(model),
             model.isPinned ? "Pinned" : nil,
@@ -143,7 +144,14 @@ final class ConversationRowView: UIView {
             model.timeText,
             model.previewLine
         ]
-        return states.compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+        spokenDetails = states.compactMap(\.self).filter { !$0.isEmpty }
+        return spokenLabel
+    }
+
+    /// The row's accessibility label: the name — ", friend" after a
+    /// friend's (#2603) — then its states, its time and its preview.
+    var spokenLabel: String {
+        ([titleLabel.spokenName] + spokenDetails).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     /// "Channel", or "Channel, you run it" (#2230); nil for a DM or a group.
@@ -161,15 +169,18 @@ final class ConversationRowView: UIView {
         return ink == .primary ? "\(model.unreadCount) new unread" : "\(model.unreadCount) unread"
     }
 
-    /// The relation the face wears, animated on screen (#2419) — the row
-    /// draws first and the mark arrives, moving nothing (#2049). Passive:
-    /// no follow from a conversation row; it happens on the profile.
-    func setRelationMark(_ mark: PersonPill.Badge, animated: Bool) {
-        avatarView.setMark(mark, animated: animated)
+    /// The friends mark after the name, faded on screen (#2419, #2603) —
+    /// the row draws first and the mark arrives, only the name giving way.
+    /// Passive: no follow from a conversation row; it happens on the
+    /// profile. Returns the row's new accessibility label.
+    @discardableResult
+    func setRelationMark(_ mark: PersonRelationMark, animated: Bool) -> String {
+        titleLabel.setMark(mark, animated: animated)
+        return spokenLabel
     }
 
     /// The mark on show.
-    var relationMark: PersonPill.Badge { avatarView.mark }
+    var relationMark: PersonRelationMark { titleLabel.mark }
 
     /// The pin glyph alone; the band belongs to the host that has a background.
     func setPinnedIconHidden(_ isHidden: Bool) {
@@ -381,12 +392,12 @@ extension ConversationRowView {
     var debugTimeLabel: UILabel { timeLabel }
     /// The muted and pinned glyphs on show. Tests.
     var debugGlyphs: [UIImageView] { [mutedIcon, pinnedIcon].filter { !$0.isHidden } }
-    /// The face's badge. Tests.
-    var debugBadge: RelationBadgeView? { avatarView.badge }
+    /// The name, with its mark (#2603). Tests.
+    var debugTitleLabel: FriendsNameLabel { titleLabel }
     /// The face's rank in the Messages list's sequence (#2454). Tests.
-    var debugFacePriority: AvatarMotionPriority { avatarView.avatar.motionPriority }
-    /// Whether the face has the badge's cutout taken out. Tests.
-    var debugFaceIsCutOut: Bool { avatarView.faceIsCutOut }
+    var debugFacePriority: AvatarMotionPriority { avatarView.motionPriority }
+    /// Whether anything is drawn on the face: never (#2603). Tests.
+    var debugFaceIsMarked: Bool { avatarView.layer.mask != nil }
     /// The members' faces stacked, while a photoless group shows them. Tests.
     var debugStackedFaceCount: Int { groupAvatar.isHidden ? 0 : groupAvatar.drawnFaceCount }
     /// The group's picture, while the row shows a group (#2233). Tests.

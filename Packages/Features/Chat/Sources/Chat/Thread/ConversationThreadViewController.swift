@@ -292,8 +292,8 @@ final class ConversationThreadViewController: UIViewController {
 
     // MARK: The relation (#752)
 
-    /// The pill's relation glyph, as a vertical post's author pill draws it:
-    /// "+" (a tap follows), following, friends. Nil graphs draw none.
+    /// The pill's friends mark after the name, as a vertical post's author
+    /// pill draws it (#2603). Nil graphs draw none.
     private let socialGraph: (any SocialGraphWriting)?
     private let followRelations: (any SocialGraphReading)?
     /// Where the viewer stands with each person, the app's one copy
@@ -1150,7 +1150,7 @@ final class ConversationThreadViewController: UIViewController {
         navigationItem.titleView = nil
         navigationItem.title = nil
 
-        peerPill.setFollowBadge(.none)
+        peerPill.setRelationMark(.none)
         peerPill.setOverMedia(false)
         // A person beside content (#2145, #2594): a tap pushes the peer's
         // profile, as the header's other ways to it do. A group, or a peer
@@ -1855,7 +1855,7 @@ final class ConversationThreadViewController: UIViewController {
         }
         view.accessibilityLabel = "Group conversation, \(newGroup.name)"
         let settled = view.window != nil && transitionCoordinator == nil
-        peerPill.setFollowBadge(.none)
+        peerPill.setRelationMark(.none)
         // ⚠️ NEVER THE GROUP'S INITIALS ON A PERSON'S FACE (#2233): a
         // nameless group is named after its members, so "Sofía Reyes and Tom
         // Okafor" drew "SR" — read as Sofía's avatar. The group's picture
@@ -2635,7 +2635,7 @@ extension ConversationThreadViewController {
     private func startFromKnownRelation(of id: ProfileID?) {
         let known = id.flatMap { entities?.relation(to: $0) }
         peerRelation = known
-        peerPill.setFollowBadge(badge(for: known), animated: false)
+        peerPill.setRelationMark(mark(for: known), animated: false)
         peerObservation?.cancel()
         peerObservation = id.flatMap { id in
             entities?.observeProfile(id) { [weak self] _ in self?.knownRelationDidChange(for: id) }
@@ -2644,7 +2644,7 @@ extension ConversationThreadViewController {
 
     /// The store's relation for the correspondent moved — a follow, a
     /// request, an unfollow made elsewhere, or a viewer change. The pill's
-    /// badge is passive (#2419): the thread follows nobody itself.
+    /// mark is passive (#2419): the thread follows nobody itself.
     private func knownRelationDidChange(for id: ProfileID) {
         guard peer.id == id, let entities else { return }
         let known = entities.relation(to: id)
@@ -2653,7 +2653,7 @@ extension ConversationThreadViewController {
         setPeerRelation(known)
     }
 
-    /// The badge's symbol is replaced and nothing else moves (#925), as on a
+    /// The name's mark fades and nothing else moves (#925, #2603), as on a
     /// post. A value that LANDED (a read answering, a new peer) waits out a
     /// push or pop under way (#889).
     private func setPeerRelation(_ relation: FollowRelation?) {
@@ -2662,21 +2662,13 @@ extension ConversationThreadViewController {
         fitTrailingRun()
     }
 
-    /// The peer's mark: the skeleton's badge while a relation that will be
-    /// read is not known yet (#2098), never nothing; none where no read
-    /// comes (a group, no graph).
-    private func badge(for relation: FollowRelation?) -> SnapAuthorIdentityView.FollowBadge {
-        if let relation { return SnapAuthorIdentityView.FollowBadge(relation) }
-        return readsPeerRelation ? .loading : .none
+    /// The peer's mark (#2603): friends only; nothing while the relation is
+    /// not known, and nothing where no read comes (a group, no graph).
+    private func mark(for relation: FollowRelation?) -> PersonRelationMark {
+        relation.map { PersonRelationMark($0) } ?? .none
     }
 
-    /// Whether the correspondent's relation is read at all — what
-    /// `resolvePeerRelation` asks.
-    private var readsPeerRelation: Bool {
-        mode == .full && socialGraph != nil && followRelations != nil && peer.id != nil
-    }
-
-    /// Draws `peerRelation` on the pill's badge — once the push or pop under
+    /// Draws `peerRelation` after the pill's name — once the push or pop under
     /// way has landed (#889): the transition is UIKit's alone (owner,
     /// 2026-10-11), and a change drawn inside it is a change nobody sees.
     /// Off screen, or with no transition, at once.
@@ -2689,8 +2681,8 @@ extension ConversationThreadViewController {
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.landedRelationScheduled = false
-                    self.peerPill.setFollowBadge(
-                        self.badge(for: self.peerRelation), animated: self.view.window != nil
+                    self.peerPill.setRelationMark(
+                        self.mark(for: self.peerRelation), animated: self.view.window != nil
                     )
                 }
             }
@@ -2698,11 +2690,11 @@ extension ConversationThreadViewController {
             // The coordinator took nothing: never leave the flag stuck.
             landedRelationScheduled = false
         }
-        peerPill.setFollowBadge(badge(for: peerRelation), animated: view.window != nil)
+        peerPill.setRelationMark(mark(for: peerRelation), animated: view.window != nil)
     }
 
-    /// The pill's relation badge. Tests.
-    var debugPeerFollowBadge: SnapAuthorIdentityView.FollowBadge { peerPill.followBadge }
+    /// The pill's friends mark. Tests.
+    var debugPeerRelationMark: PersonRelationMark { peerPill.relationMark }
     #if DEBUG
     /// The name a message's row is signed with (#2214). Tests.
     func debugAuthorName(of messageID: String) -> String? {

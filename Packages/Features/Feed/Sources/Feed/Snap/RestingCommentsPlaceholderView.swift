@@ -44,7 +44,7 @@ final class RestingCommentsPlaceholderView: UIView {
 
     init(
         model: FeedItemDisplayModel, imagePipeline: ImagePipeline, safeAreaTop: CGFloat,
-        heldComments: [CommentEntry] = [], authorMark: PersonPill.Badge = .none
+        heldComments: [CommentEntry] = [], authorMark: PersonRelationMark = .none
     ) {
         knownComments = model.cardMetrics?.comments
         let now = Date()

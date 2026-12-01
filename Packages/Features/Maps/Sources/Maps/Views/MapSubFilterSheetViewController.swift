@@ -690,7 +690,7 @@ final class MapSubFilterRowCell: UICollectionViewListCell {
         // #2051: fixed light, whatever the appearance); the glyph is for a
         // person with no picture at all.
         let awaitsFace = avatar == nil && option.favorite?.avatarURL != nil
-        content.image = avatar ?? (awaitsFace ? Surface.groundDisc(diameter: 32) : UIImage(systemName: option.content.symbolName))
+        content.image = avatar ?? (awaitsFace ? Surface.groundDisc(diameter: 32) : UIImage.symbol(named: option.content.symbolName))
         content.imageProperties.tintColor = awaitsFace ? Surface.avatarGround : .label
         // Reserve the avatar's slot from the first layout so a late arrival
         // can't reflow the row.

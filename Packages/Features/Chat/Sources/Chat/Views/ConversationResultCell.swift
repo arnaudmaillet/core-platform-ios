@@ -40,12 +40,12 @@ final class ConversationResultCell: UICollectionViewListCell {
     private(set) var peerID: ProfileID?
 
     /// Same contract as the inbox rows: initials now, picture when it lands,
-    /// and the face's passive relation mark (#2049, #2419).
+    /// and the friends mark after the name (#2049, #2603).
     func configure(
         with model: ConversationDisplayModel,
         imagePipeline: ImagePipeline? = nil,
         avatars: (any PeerAvatarProviding)? = nil,
-        mark: PersonPill.Badge = .none
+        mark: PersonRelationMark = .none
     ) {
         peerID = model.peerID
         accessibilityLabel = rowView.configure(
@@ -58,8 +58,8 @@ final class ConversationResultCell: UICollectionViewListCell {
         accessories = []
     }
 
-    /// The face's relation, changed on screen (#2049).
-    func setRelationMark(_ mark: PersonPill.Badge, animated: Bool) {
-        rowView.setRelationMark(mark, animated: animated)
+    /// The friends mark after the name, changed on screen (#2049, #2603).
+    func setRelationMark(_ mark: PersonRelationMark, animated: Bool) {
+        accessibilityLabel = rowView.setRelationMark(mark, animated: animated)
     }
 }

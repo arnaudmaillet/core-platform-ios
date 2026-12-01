@@ -69,54 +69,53 @@ struct SnapAuthorFollowTests {
         try #require(try authorItem(feed).customView as? SnapAuthorIdentityView)
     }
 
-    /// An unknown relation is the skeleton's badge (#2098), under the slot's
-    /// one identifier.
-    @Test func anAuthorWhoseRelationIsUnknownWearsTheSkeleton() throws {
+    /// An unknown relation draws nothing and holds no room (#2603), under the
+    /// slot's one identifier.
+    @Test func anAuthorWhoseRelationIsUnknownWearsNothing() throws {
         let feed = Self.feed()
         feed.authorBar.showAuthor(Self.model(authorID: "prof-1"))
 
-        #expect(try Self.pill(feed).followBadge == .loading)
+        #expect(try Self.pill(feed).relationMark == .none)
+        #expect(try !Self.pill(feed).debugNameLabel.debugShowsGlyph)
         #expect(try Self.authorItem(feed).identifier == SnapToolbarComposer.authorItemIdentifier(for: nil))
     }
 
-    /// Each relation draws its badge: Following and Friends only.
+    /// Each relation draws its mark: friends only (#2603).
     @Test(arguments: [
-        (FollowRelation.notFollowing, SnapAuthorIdentityView.FollowBadge.none),
+        (FollowRelation.notFollowing, PersonRelationMark.none),
         (.followedBy, .none),
-        (.following, .following),
+        (.following, .none),
         (.mutual, .friends),
         (.viewer, .none),
         (.blocked, .none),
         (.requested, .none),
     ])
-    func eachRelationDrawsItsOwnBadge(
-        _ relation: FollowRelation, _ badge: SnapAuthorIdentityView.FollowBadge
+    func eachRelationDrawsItsOwnMark(
+        _ relation: FollowRelation, _ mark: PersonRelationMark
     ) throws {
         let feed = Self.feed()
         feed.followStore.setRelation(relation, for: ProfileID("prof-2"))
         feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
 
-        #expect(try Self.pill(feed).followBadge == badge)
-        #expect(try Self.pill(feed).drawnBadgeSymbol == badge.symbolName, "the avatar wears another symbol")
+        #expect(try Self.pill(feed).relationMark == mark)
+        #expect(try Self.pill(feed).debugNameLabel.debugShowsGlyph == mark.isFriends, "the name wears another mark")
         #expect(try Self.authorItem(feed).identifier == SnapToolbarComposer.authorItemIdentifier(for: nil))
     }
 
-    /// The badge's symbols are the owner's (#925): a check once followed, two
-    /// people for friends, and nothing otherwise.
-    @Test func eachBadgeWearsItsSymbol() {
-        typealias Badge = SnapAuthorIdentityView.FollowBadge
-        #expect(Badge.following.symbolName == "checkmark.circle.fill")
-        #expect(Badge.friends.symbolName == "person.2.fill")
-        #expect(Badge.none.symbolName == nil)
-        #expect(Badge.loading.symbolName == nil)
-        for name in [Badge.following, .friends].compactMap(\.symbolName) {
-            #expect(UIImage(systemName: name) != nil, "\(name) is not a system symbol")
-        }
+    /// The mark is the owner's two people (#2603), over media in the cyan.
+    @Test func theMarkIsTheOwnersGlyphInTheCyanOverMedia() throws {
+        let feed = Self.feed()
+        feed.followStore.setRelation(.mutual, for: ProfileID("prof-2"))
+        feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
+        let label = try Self.pill(feed).debugNameLabel
+        let glyph = try #require(label.debugGlyphImage)
+        #expect(glyph.size.width > 0 && glyph.size.height > 0)
+        #expect(label.markInk == Palette.friendsMarkOnMedia, "the full-screen post's pill is over media")
     }
 
-    /// The answer arriving for the author ON the pill re-draws its badge — in
+    /// The answer arriving for the author ON the pill re-draws its mark — in
     /// the same item, so the glass does not morph.
-    @Test func theGraphsAnswerDrawsTheBadgeInPlace() async throws {
+    @Test func theGraphsAnswerDrawsTheMarkInPlace() async throws {
         let graph = GatedFollowGraph()
         let feed = Self.feed(graph: graph)
         feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
@@ -125,30 +124,30 @@ struct SnapAuthorFollowTests {
         feed.followStore.resolve(for: ProfileID("prof-2"))
         await Self.settle { graph.pendingLookups == 1 }
         #expect(graph.lookups == [ProfileID("prof-2")])
-        graph.answerLookup(.following)
-        await Self.settle { (try? Self.pill(feed).followBadge) == .following }
+        graph.answerLookup(.mutual)
+        await Self.settle { (try? Self.pill(feed).relationMark) == .friends }
 
         let after = try Self.authorItem(feed)
-        #expect(after === before, "a new item for a badge: iOS 26 morphs the glass between them")
+        #expect(after === before, "a new item for a mark: iOS 26 morphs the glass between them")
         #expect(after.identifier == SnapToolbarComposer.authorItemIdentifier(for: nil))
-        #expect(try Self.pill(feed).followBadge == .following)
+        #expect(try Self.pill(feed).relationMark == .friends)
     }
 
-    /// Paging re-evaluates: the badge belongs to the author, not to the pill.
-    @Test func pagingToAnotherAuthorReEvaluatesTheBadge() throws {
+    /// Paging re-evaluates: the mark belongs to the author, not to the pill.
+    @Test func pagingToAnotherAuthorReEvaluatesTheMark() throws {
         let feed = Self.feed()
         feed.followStore.setRelation(.notFollowing, for: ProfileID("prof-2"))
-        feed.followStore.setRelation(.following, for: ProfileID("prof-1"))
+        feed.followStore.setRelation(.mutual, for: ProfileID("prof-1"))
 
         feed.authorBar.showAuthor(Self.model(id: "p1", authorID: "prof-2"))
-        #expect(try Self.pill(feed).followBadge == .none)
+        #expect(try Self.pill(feed).relationMark == .none)
         feed.authorBar.showAuthor(Self.model(id: "p2", authorID: "prof-1"))
-        #expect(try Self.pill(feed).followBadge == .following)
+        #expect(try Self.pill(feed).relationMark == .friends)
         feed.authorBar.showAuthor(Self.model(id: "p3", authorID: "prof-2"))
-        #expect(try Self.pill(feed).followBadge == .none)
+        #expect(try Self.pill(feed).relationMark == .none)
     }
 
-    /// A feed on screen in a window, wearing `relation`'s badge for "prof-2"
+    /// A feed on screen in a window, wearing `relation`'s mark for "prof-2"
     /// once the first author's own swap has landed.
     private static func onScreenFeed(
         graph: GatedFollowGraph, relation: FollowRelation
@@ -179,52 +178,49 @@ struct SnapAuthorFollowTests {
         return (feed, pill, window)
     }
 
-    /// ⚠️ NO BADGE → A BADGE IS ONE SYMBOL REPLACE (#925, #2419): a relation
-    /// that turns into a friendship on screen grows the badge in by the
-    /// symbol's replace, in the same item, the pill never blurred; and the
-    /// reverse shrinks it out by one more.
-    @Test func aBadgeArrivingOrLeavingIsOneReplace() async throws {
+    /// ⚠️ NO MARK → THE MARK IS ITS OWN FADE (#925, #2419, #2603): a
+    /// relation that turns into a friendship on screen fades the two people
+    /// in after the name, in the same item, the pill never blurred; and the
+    /// reverse fades them out.
+    @Test func aMarkArrivingOrLeavingFades() async throws {
         let graph = GatedFollowGraph()
         let (feed, pill, window) = try await Self.onScreenFeed(graph: graph, relation: .followedBy)
         defer { window.isHidden = true }
         #expect(pill.window != nil, "the pill is not on screen: nothing to prove")
-        #expect(pill.drawnBadgeSymbol == nil)
+        #expect(!pill.debugNameLabel.debugShowsGlyph)
         let item = try Self.authorItem(feed)
-        let replaces = pill.badgeReplaceCount
 
         feed.followStore.resolve(for: ProfileID("prof-2"), refresh: true)
         await Self.settle { graph.pendingLookups == 1 }
         graph.answerLookup(.mutual)
-        await Self.settle { pill.followBadge == .friends }
-        #expect(pill.drawnBadgeSymbol == "person.2.fill")
-        #expect(pill.badgeReplaceCount == replaces + 1, "the badge arrived without its symbol replace")
-        #expect(!pill.isRedrawingWholePill, "the badge's arrival blurred the whole pill")
+        await Self.settle { pill.relationMark == .friends }
+        await Self.settle { pill.debugNameLabel.debugShowsGlyph }
+        #expect(pill.debugNameLabel.debugShowsGlyph, "the mark did not arrive")
+        #expect(!pill.isRedrawingWholePill, "the mark's arrival blurred the whole pill")
         #expect(try Self.authorItem(feed) === item)
 
         feed.followStore.setRelation(.followedBy, for: ProfileID("prof-2"))
-        #expect(pill.followBadge == .none)
-        #expect(pill.badgeReplaceCount == replaces + 2, "the badge left without its symbol replace")
+        #expect(pill.relationMark == .none)
+        #expect(pill.debugNameLabel.debugIsFading, "the mark left without its fade")
         #expect(!pill.isRedrawingWholePill)
     }
 
-    /// PASSIVE (#2419): the badge takes no touch and no Follow is offered to
-    /// VoiceOver; the pill is ONE element (#1277) saying "Name, @handle,
-    /// Following".
-    @Test(arguments: [SnapAuthorIdentityView.FollowBadge.none, .following, .friends])
-    func theBadgeIsPassive(_ badge: SnapAuthorIdentityView.FollowBadge) throws {
+    /// PASSIVE (#2419): the mark takes no touch and no Follow is offered to
+    /// VoiceOver; the pill is ONE element (#1277) saying "Name, friend,
+    /// @handle" for a friend (#2603), "Name, @handle" otherwise.
+    @Test(arguments: [PersonRelationMark.none, .friends])
+    func theMarkIsPassive(_ mark: PersonRelationMark) throws {
         let host = SnapAuthorIdentityView()
         host.setPerson(id: ProfileID("prof-2"), name: "Ava Moreau", meta: "@ava", avatarURL: nil,
                        pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), animated: true)
-        host.setFollowBadge(badge)
-        let glyph = try #require(Self.badgeView(in: host))
+        host.setRelationMark(mark)
         let pill = try #require(Self.personPill(in: host))
 
-        #expect(glyph.isAccessibilityElement == false, "the badge is read with the pill")
-        #expect(glyph.isUserInteractionEnabled == false)
+        #expect(host.debugNameLabel.subviews.allSatisfy { !$0.isAccessibilityElement && !$0.isUserInteractionEnabled })
         #expect(pill.isAccessibilityElement)
-        let words = ["Ava Moreau", "@ava", badge.accessibilityLabel].compactMap { $0 }.joined(separator: ", ")
+        let words = mark.isFriends ? "Ava Moreau, friend, @ava" : "Ava Moreau, @ava"
         #expect(pill.accessibilityLabel == words)
-        #expect(pill.accessibilityCustomActions?.isEmpty ?? true, "the badge offers an action")
+        #expect(pill.accessibilityCustomActions?.isEmpty ?? true, "the mark offers an action")
     }
 
     private static func personPill(in view: UIView) -> PersonPill? {
@@ -235,50 +231,42 @@ struct SnapAuthorFollowTests {
         return nil
     }
 
-    private static func badgeView(in view: UIView) -> RelationBadgeView? {
-        for sub in view.subviews {
-            if let badge = sub as? RelationBadgeView { return badge }
-            if let found = badgeView(in: sub) { return found }
-        }
-        return nil
-    }
-
-    /// A follow accepted ELSEWHERE — on the author's own profile — draws the
-    /// check, and an unfollow elsewhere takes it away: the pill and the
-    /// profile's button never disagree.
+    /// A follow back accepted ELSEWHERE — on the author's own profile —
+    /// draws the friends mark, and an unfollow elsewhere takes it away: the
+    /// pill and the profile's button never disagree.
     @Test func aFollowOrUnfollowMadeElsewhereReachesThePill() async throws {
         let events = FollowGraphEvents()
         let feed = Self.feed(events: events)
-        feed.followStore.setRelation(.notFollowing, for: ProfileID("prof-2"))
+        feed.followStore.setRelation(.followedBy, for: ProfileID("prof-2"))
         feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
-        #expect(try Self.pill(feed).followBadge == .none)
+        #expect(try Self.pill(feed).relationMark == .none)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: true))
-        await Self.settle { (try? Self.pill(feed).followBadge) == .following }
-        #expect(try Self.pill(feed).followBadge == .following)
+        await Self.settle { (try? Self.pill(feed).relationMark) == .friends }
+        #expect(try Self.pill(feed).relationMark == .friends)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: false))
-        await Self.settle { (try? Self.pill(feed).followBadge) == SnapAuthorIdentityView.FollowBadge.none }
-        #expect(try Self.pill(feed).followBadge == .none)
+        await Self.settle { (try? Self.pill(feed).relationMark) == PersonRelationMark.none }
+        #expect(try Self.pill(feed).relationMark == .none)
     }
 
-    /// A friend unfollowed elsewhere still follows the viewer: the badge
+    /// A friend unfollowed elsewhere still follows the viewer: the mark
     /// goes, and following again from anywhere makes a friend again.
     @Test func aFriendUnfollowedElsewhereStillFollowsTheViewer() async throws {
         let events = FollowGraphEvents()
         let feed = Self.feed(events: events)
         feed.followStore.setRelation(.mutual, for: ProfileID("prof-2"))
         feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
-        #expect(try Self.pill(feed).followBadge == .friends)
+        #expect(try Self.pill(feed).relationMark == .friends)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: false))
-        await Self.settle { (try? Self.pill(feed).followBadge) == SnapAuthorIdentityView.FollowBadge.none }
-        #expect(try Self.pill(feed).followBadge == .none)
+        await Self.settle { (try? Self.pill(feed).relationMark) == PersonRelationMark.none }
+        #expect(try Self.pill(feed).relationMark == .none)
         #expect(feed.followStore.relation(for: ProfileID("prof-2")) == .followedBy)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: true))
-        await Self.settle { (try? Self.pill(feed).followBadge) == .friends }
-        #expect(try Self.pill(feed).followBadge == .friends)
+        await Self.settle { (try? Self.pill(feed).relationMark) == .friends }
+        #expect(try Self.pill(feed).relationMark == .friends)
     }
 
     /// An unfollow does not make the viewer themself, or someone they block,
@@ -302,12 +290,12 @@ struct SnapAuthorFollowTests {
     }
 
     /// Nothing to follow THROUGH, no relation drawn.
-    @Test func withoutAFollowSeamThereIsNoBadge() throws {
+    @Test func withoutAFollowSeamThereIsNoMark() throws {
         let feed = Self.feed(graph: nil)
-        feed.followStore.setRelation(.following, for: ProfileID("prof-2"))
+        feed.followStore.setRelation(.mutual, for: ProfileID("prof-2"))
         feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
 
-        #expect(try Self.pill(feed).followBadge == .none)
+        #expect(try Self.pill(feed).relationMark == .none)
     }
 }
 

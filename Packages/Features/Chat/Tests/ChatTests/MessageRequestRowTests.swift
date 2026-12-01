@@ -9,9 +9,10 @@ import Testing
 import UIKit
 @testable import Chat
 
-/// The request row, reworked (#2088, the owner 2026-11-03): the face wears
-/// the relation mark as an All row's does, the ✕ is a bare glyph; Accept and
-/// the ✕ sit on the row's midline, with no count (#2171).
+/// The request row, reworked (#2088, the owner 2026-11-03): a friend's name
+/// carries the owner's two people as an All row's does (#2603), the ✕ is a
+/// bare glyph; Accept and the ✕ sit on the row's midline, with no count
+/// (#2171).
 @MainActor
 @Suite(.serialized)
 struct MessageRequestRowTests {
@@ -72,7 +73,7 @@ struct MessageRequestRowTests {
     }
 
     private func laidOut(
-        _ model: ConversationDisplayModel, mark: PersonPill.Badge = .none
+        _ model: ConversationDisplayModel, mark: PersonRelationMark = .none
     ) -> MessageRequestCell {
         let cell = MessageRequestCell(style: .default, reuseIdentifier: nil)
         cell.configure(with: model, mark: mark)
@@ -90,26 +91,59 @@ struct MessageRequestRowTests {
         view.convert(view.bounds, to: cell.contentView)
     }
 
-    // MARK: - The face
+    // MARK: - The friends mark (#2603)
 
-    /// The face wears the mark it is given, every state, as an All row's.
-    @Test(arguments: [PersonPill.Badge.none, .loading, .following, .friends])
-    func theFaceWearsTheRelationMark(_ mark: PersonPill.Badge) {
-        let cell = laidOut(model(), mark: mark)
-        #expect(cell.relationMark == mark)
-        #expect(cell.debugBadge.drawn == mark)
+    /// A friend's name carries the glyph after it, read ", friend"; anyone
+    /// else's carries nothing. The face wears nothing.
+    @Test func aFriendsNameCarriesTheGlyph() {
+        let cell = laidOut(model(), mark: .friends)
+        #expect(cell.relationMark == .friends)
+        #expect(cell.debugNameLabel.debugShowsGlyph)
+        #expect(cell.debugFace.layer.mask == nil, "the face wears a mark")
+        #expect(cell.contentView.accessibilityLabel?.hasPrefix("Ava Moreau, friend, ") == true)
+        let other = laidOut(model(), mark: .none)
+        #expect(!other.debugNameLabel.debugShowsGlyph)
+        #expect(other.contentView.accessibilityLabel?.contains("friend") == false)
     }
 
-    /// THE BADGE IS PASSIVE (#2419): no touch on it, no Follow offered to
-    /// VoiceOver; the row keeps its own decisions.
-    @Test(arguments: [PersonPill.Badge.loading, .following, .friends])
-    func theBadgeIsPassive(_ mark: PersonPill.Badge) {
-        let cell = laidOut(model(), mark: mark)
-        let badge = cell.debugBadge
-        let centre = badge.convert(CGPoint(x: badge.bounds.midX, y: badge.bounds.midY), to: cell)
-        #expect(cell.hitTest(centre, with: nil) !== badge)
-        #expect(!badge.isUserInteractionEnabled)
-        #expect(cell.contentView.accessibilityCustomActions?.isEmpty ?? true)
+    /// A long name truncates before the time and the decision; the glyph
+    /// stays whole, at the largest text size.
+    @Test func aLongNameTruncatesAndTheGlyphStaysWhole() throws {
+        let long = String(String(repeating: "Alexandra Martin-Delacroix ", count: 3).prefix(60))
+        let model = ConversationDisplayModel(
+            conversation: Conversation(
+                id: ConversationID("r2"), title: long, lastMessage: "hi", lastActivityAt: Date(timeIntervalSince1970: 0),
+                otherMemberIDs: [ProfileID("peer-2")], lastMessageIsMine: false, lastMessageID: "r2-latest",
+                isUnread: false, unreadCount: 0
+            ),
+            now: Date(timeIntervalSince1970: 60), isUnread: false, unreadCount: 0
+        )
+        let cell = MessageRequestCell(style: .default, reuseIdentifier: nil)
+        cell.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        cell.configure(with: model, mark: .friends)
+        cell.frame = CGRect(x: 0, y: 0, width: 402, height: 160)
+        cell.setNeedsLayout()
+        cell.layoutIfNeeded()
+        let name = cell.debugNameLabel
+        #expect(name.debugNameIsTruncated)
+        let glyph = name.debugGlyphFrame
+        let image = try #require(name.debugGlyphImage)
+        #expect(abs(glyph.width - image.size.width) < 0.01 && glyph.maxX <= name.bounds.maxX + 0.5, "the glyph was cut")
+    }
+
+    /// The mark fades in on a shown row; a reused row never wears the
+    /// previous person's.
+    @Test func theMarkFadesAndAReusedRowForgetsIt() {
+        let cell = laidOut(model())
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
+        window.addSubview(cell)
+        defer { cell.removeFromSuperview(); window.isHidden = true }
+        cell.setRelationMark(.friends, animated: true)
+        #expect(cell.debugNameLabel.debugIsFading)
+        #expect(cell.contentView.accessibilityLabel?.hasPrefix("Ava Moreau, friend") == true)
+        cell.prepareForReuse()
+        #expect(cell.relationMark == .none)
+        #expect(!cell.debugNameLabel.debugShowsGlyph)
     }
 
     // MARK: - The ✕
@@ -183,11 +217,11 @@ struct MessageRequestRowTests {
 
     // MARK: - The screens
 
-    /// Both request screens get the relations: their rows' faces take the
+    /// Both request screens get the relations: their rows' names take the
     /// relation the graph answers.
     @Test(arguments: [InboxFolder.requests, .hiddenRequests])
     func theRequestScreensWearTheMark(_ folder: InboxFolder) async throws {
-        let graph = Graph(.following)
+        let graph = Graph(.mutual)
         let relations = InboxRelations(entities: EntityStore(), reader: graph, writer: graph)
         let catalog = InboxCatalog(repository: OneRequestPerFolder())
         let screen = MessageRequestsViewController(
@@ -205,6 +239,6 @@ struct MessageRequestRowTests {
             return table.visibleCells.compactMap { $0 as? MessageRequestCell }.first
         }
         try #require(await settle { firstCell() != nil }, "no request row")
-        try #require(await settle { firstCell()?.relationMark == .following }, "the face wears no mark")
+        try #require(await settle { firstCell()?.relationMark == .friends }, "the name wears no mark")
     }
 }

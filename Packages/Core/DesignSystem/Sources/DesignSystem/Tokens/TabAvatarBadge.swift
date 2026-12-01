@@ -12,13 +12,12 @@ import UIKit
 /// the avatar sits at the centre of a box padded to hold the dot, badged or
 /// not, so it never moves or resizes as the dot comes and goes.
 ///
-/// ⚠️ A TRUE CUTOUT, never a stroke in a guessed colour (#1912, the pill's
-/// relation badge): the bar's glass shows through the ring round the dot.
+/// ⚠️ A TRUE CUTOUT, never a stroke in a guessed colour (#1912): the bar's
+/// glass shows through the ring round the dot.
 public enum TabAvatarBadge {
     /// The avatar's side in the bar (`MainTabCoordinator.circularBarImage`).
     public static let avatarSide: CGFloat = 30
-    /// The clear ring round the dot — the relation mark's cutout gap
-    /// (`RelationMarkMetrics.cutoutGap`, #1912).
+    /// The clear ring round the dot (#1912).
     public static let cutoutGap: CGFloat = 1.5
 
     /// A glyph's dot: its diameter, and its centre's height from the glyph

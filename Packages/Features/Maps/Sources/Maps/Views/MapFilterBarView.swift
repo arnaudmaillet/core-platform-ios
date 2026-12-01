@@ -56,10 +56,12 @@ final class MapFilterBarView: UIView {
 
     /// The morphing icon primaries. "All" is not among them — it is the
     /// `nil` selection, not a pill.
-    private static let primaries: [(filter: MapFilter, content: MapPillButton.Content)] = [
+    static let primaries: [(filter: MapFilter, content: MapPillButton.Content)] = [
         (.friends, MapPillButton.Content(
             title: "Friends",
-            symbolName: "person.2", selectedSymbolName: "person.2.fill",
+            // The owner's two people (#2603): the friends glyph after a
+            // friend's name, outline at rest (derived), filled when selected.
+            symbolName: AppSymbol.friends.rawValue, selectedSymbolName: AppSymbol.friendsFill.rawValue,
             accessibilityLabel: "Friends",
             expandsWhenSelected: true
         )),

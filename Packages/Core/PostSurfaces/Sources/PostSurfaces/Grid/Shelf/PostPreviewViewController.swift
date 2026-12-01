@@ -94,7 +94,7 @@ final public class PostPreviewViewController: UIViewController {
     public init(
         post: GalleryPost, imagePipeline: ImagePipeline, width: CGFloat,
         videoPlayback: VideoPlaybackController? = nil, comments: [CommentEntry] = [],
-        authorMark: PersonPill.Badge = .none
+        authorMark: PersonRelationMark = .none
     ) {
         self.post = post
         self.authorMark = authorMark
@@ -115,7 +115,7 @@ final public class PostPreviewViewController: UIViewController {
     private var textCard: TextCardPreview?
     /// The author's relation mark as the card that lifted knew it (#2300):
     /// the band in small wears what the card's does.
-    private let authorMark: PersonPill.Badge
+    private let authorMark: PersonRelationMark
 
     @available(*, unavailable)
     required public init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -338,7 +338,7 @@ final class TextCardPreview {
     init(
         post: GalleryPost, comments: [CommentEntry], width: CGFloat, imagePipeline: ImagePipeline,
         showsVoice: Bool = VoicePosts.areDrawn, voiceHub: VoicePlaybackHub? = nil,
-        showsEmbed: Bool = PostEmbeds.areDrawn, authorMark: PersonPill.Badge = .none
+        showsEmbed: Bool = PostEmbeds.areDrawn, authorMark: PersonRelationMark = .none
     ) {
         let inset = Self.inset
         let inner = max(0, width - 2 * inset)

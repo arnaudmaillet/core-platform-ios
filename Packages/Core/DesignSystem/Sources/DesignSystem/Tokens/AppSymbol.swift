@@ -138,6 +138,16 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     /// A guest's Sign in bubble: the owner's door, an arrow coming in (#2434).
     case login = "core.login"
 
+    // Friends, the owner's two people (#2603, `dev/symbols/friends`): the
+    // mark after a friend's name (`FriendsNameLabel`) and the map's Friends
+    // filter. Where two people mean people in general (members, followers),
+    // the system's `person.2` stays.
+    /// A friend: the owner's two people, filled.
+    case friendsFill = "core.friends.fill"
+    /// The two people's outline, derived from the fill (the map's Friends
+    /// filter, unselected).
+    case friends = "core.friends"
+
     /// The glyph as a template image, sized by `configuration` (a text style
     /// for a glyph beside text, a point size for fixed chrome — see
     /// `textStyle(_:)` and `fixed(_:)`).
@@ -176,6 +186,7 @@ public enum AppSymbol: String, CaseIterable, Sendable {
         case .pause: "Pause"
         case .megaphone, .megaphoneFill: "Channel"
         case .login: "Sign in"
+        case .friends, .friendsFill: "Friends"
         }
     }
 

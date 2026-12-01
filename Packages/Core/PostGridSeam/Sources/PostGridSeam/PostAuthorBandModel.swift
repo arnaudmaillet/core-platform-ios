@@ -18,11 +18,11 @@ public struct PostAuthorBandModel: Equatable, Sendable {
     /// rather than derived at draw time: a compact age is a function of
     /// the clock, and the row and the prop that copies it must agree.
     public let age: String
-    /// The relation mark the face wears (#2300): the author's, as the
+    /// The friends mark after the name (#2300, #2603): the author's, as the
     /// host's binding drew it — `.none` from a post alone. Carried on the
     /// model so a reveal's prop, configured from the row's reading, wears
     /// the row's mark and nothing pops in at the landing.
-    public private(set) var relationMark: PersonRelationBadge = .none
+    public private(set) var relationMark: PersonRelationMark = .none
     /// The Follow beside the "…" (#2419): what the host's binding offered,
     /// `.none` from a post alone. Carried for the same reason as the mark:
     /// the reveal's stand-in draws the button exactly as the row does.
@@ -67,8 +67,8 @@ public struct PostAuthorBandModel: Equatable, Sendable {
     }
 
     /// The same band wearing `mark` (#2300) — nothing for a bare band,
-    /// which draws no face.
-    public func withRelationMark(_ mark: PersonRelationBadge) -> PostAuthorBandModel {
+    /// which draws no name.
+    public func withRelationMark(_ mark: PersonRelationMark) -> PostAuthorBandModel {
         var model = self
         model.relationMark = showsIdentity ? mark : .none
         return model

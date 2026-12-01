@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import MediaUI
 import PostGrid
 import PostSurfaces
@@ -14,12 +15,12 @@ extension SnapAuthorBar {
     /// The bar morphs only what changes around it: the Follow coming or
     /// going, the pill stretching. A transition owning the bar sees the new
     /// author drawn in one frame, unseen.
-    func showAuthorInPlace(_ model: FeedItemDisplayModel, badge: PersonPill.Badge) {
+    func showAuthorInPlace(_ model: FeedItemDisplayModel, mark: PersonRelationMark) {
         let canAnimate = host.view.window != nil && host.canAnimateBarItems
         authorIdentityView.setAuthor(
             model, pipeline: host.imagePipeline, secondLine: secondLine(for: model), animated: canAnimate
         )
-        authorIdentityView.setFollowBadge(badge, animated: canAnimate)
+        authorIdentityView.setRelationMark(mark, animated: canAnimate)
     }
 
     /// The pill's second line under v2: the post's sound while the pill
@@ -41,7 +42,7 @@ extension SnapAuthorBar {
 
     /// The binding's answer for the bar's pill (#2409): the Follow's face.
     func drawBarAuthorFollow(_ offer: AuthorFollowOffer, animated: Bool) {
-        guard host.layoutV2, let author = authorBadges.author(of: barAuthorBadge),
+        guard host.layoutV2, let author = authorMarkBinding.author(of: barAuthorMark),
               authorIdentityView.shownAuthor?.authorID == author else { return }
         let media = authorIdentityView.shownAuthor?.mediaURL != nil
         follow.show(offer, for: author, isViewer: media && host.followStore.isViewer(author), seen: animated)

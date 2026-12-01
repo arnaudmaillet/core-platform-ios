@@ -4,22 +4,13 @@ import UIKit
 @testable import MediaCore
 @testable import MediaUI
 
-/// The faces of a people row at its new 56 pt (#2420): the relation badge
-/// grows with the face, and a group's faces fill the larger square.
+/// The faces of a people row at its new 56 pt (#2420): a group's faces fill
+/// the larger square. No face wears a relation mark (#2603).
 @MainActor
 struct PersonRowFaceTests {
-    /// About 22 pt at 56, from about 20 at 48: `RelationMarkMetrics`
-    /// interpolates between the pill's face and the header's.
-    @Test func theBadgeGrowsWithTheFace() {
-        let row = RelationMarkMetrics(faceDiameter: MonogramAvatarView.rowDiameter)
-        let before = RelationMarkMetrics(faceDiameter: 48)
-        #expect(row.badgeDiameter == 22.5)
-        #expect(row.badgeDiameter > before.badgeDiameter)
-    }
-
-    /// The marked face and a group's picture default to the row's 56 pt.
+    /// A person row's avatar and a group's picture default to the row's 56 pt.
     @Test func theRowsFacesAre56ByDefault() {
-        #expect(RelationMarkedAvatarView().metrics.faceDiameter == 56)
+        #expect(MonogramAvatarView.rowDiameter == 56)
         #expect(GroupAvatarView().diameter == 56)
         #expect(GroupAvatarView().intrinsicContentSize == CGSize(width: 56, height: 56))
     }

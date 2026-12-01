@@ -163,11 +163,11 @@ final class PostDetailViewController: UIViewController {
         return max(known, held)
     }
 
-    /// THE CAPTION ROW'S AUTHOR FACE, bound by the screen hosting the panel
+    /// THE CAPTION ROW'S AUTHOR NAME, bound by the screen hosting the panel
     /// (#2300). A text page's author is its caption's row — the chrome's
-    /// author row shows only on a media page — so that face is one more of
-    /// the feed's `AuthorBadgeBinding` faces: its relation mark, its "+", its
-    /// tap and hold. Called with the caption's cell at every configure, and
+    /// author row shows only on a media page — so that name is one more of
+    /// the feed's `AuthorMarkBinding` names: its friends mark (#2603), its
+    /// Follow, its face's tap and hold. Called with the caption's cell at every configure, and
     /// at once for one already on screen. Nil (a media page's sheet, a pushed
     /// post): the face stays bare and its tap pushes the profile.
     var bindCaptionAuthor: ((CaptionBubbleCell) -> Void)? {

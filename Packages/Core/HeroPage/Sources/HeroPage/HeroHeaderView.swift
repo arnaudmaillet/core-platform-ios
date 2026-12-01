@@ -211,13 +211,9 @@ open class HeroHeaderView: UIView {
     private let avatar: AvatarView?
     /// A `.custom` disc's view (a place's flag), filling it.
     private let customAvatar: UIView?
-    /// The relation's badge on a person's disc (#2014), the author pill's at
-    /// the disc's size; nil on a `.custom` one. A sibling of the disc, never
-    /// inside it: the disc clips its own bounds.
-    private let relationBadge: RelationBadgeView?
-    /// The disc's mask while a badge is drawn: the badge's cutout.
-    private let avatarCutout = FaceCutout()
-    private let nameLabel = UILabel()
+    /// The name, and the friends mark after it (#2603): a `.person` header's
+    /// relation, the disc whole.
+    private let nameLabel = FriendsNameLabel()
     private let verifiedBadge = UIImageView(image: UIImage(systemName: "checkmark.seal.fill"))
     /// The content's `titleSymbol` after the name (a channel's megaphone,
     /// #2237); hidden with none.
@@ -637,6 +633,11 @@ open class HeroHeaderView: UIView {
             handleLabel.textColor = HeroInk.blend(
                 page: Self.pageHandleInk, picture: tone.secondary, onPicture: onPicture
             )
+            // The friends mark (#2603): the accent as text on the page, the
+            // cyan itself over the picture, as on media.
+            nameLabel.markInk = HeroInk.blend(
+                page: Palette.friendsMark, picture: Palette.friendsMarkOnMedia, onPicture: onPicture
+            )
             for label in [nameLabel, handleLabel] {
                 HeroInk.applyShadow(to: label, tone: tone, onPicture: onPicture)
             }
@@ -1030,11 +1031,9 @@ open class HeroHeaderView: UIView {
         case .person:
             avatar = AvatarView(diameter: Metrics.avatarSize, size: .px512)
             customAvatar = nil
-            relationBadge = RelationBadgeView(metrics: RelationMarkMetrics(faceDiameter: Metrics.avatarSize))
         case .custom(let view):
             avatar = nil
             customAvatar = view
-            relationBadge = nil
         }
         bannerView = HeroBannerView(imagePipeline: imagePipeline)
         super.init(frame: .zero)
@@ -1349,14 +1348,13 @@ open class HeroHeaderView: UIView {
             }
             areCountersRedacted = true
             bannerView.setRedacted(true)
-            // The skeleton wears the skeleton's badge (#2098).
+            // The skeleton wears no mark: it lands with the name.
             applyRelationMark(animated: false)
             return
         }
         areCountersRedacted = false
-        // The relation comes in with the content: the badge's replace,
-        // under the reveal.
-        applyRelationMark(animated: animated)
+        // The relation comes in with the content, under the name's reveal.
+        applyRelationMark(animated: false)
 
         // Alpha-only choreography: `configure(with:)` has already committed
         // the real content (and any structural truth like a hidden website
@@ -1458,40 +1456,28 @@ open class HeroHeaderView: UIView {
         avatar?.setPicture(url, pipeline: imagePipeline)
     }
 
-    // MARK: - The relation mark (#2014)
+    // MARK: - The friends mark (#2603)
 
     /// The relation the host asked for — what is drawn once the header is
     /// not a skeleton.
-    public private(set) var relationMark: PersonPill.Badge = .none
-    /// The relation drawn now: the skeleton's badge under the bones.
-    public private(set) var shownRelationMark: PersonPill.Badge = .none
+    public private(set) var relationMark: PersonRelationMark = .none
+    /// The mark drawn now after the name: none under the bones.
+    public var shownRelationMark: PersonRelationMark { nameLabel.mark }
 
-    /// The person's relation to the viewer, worn on the disc as the author
-    /// pill wears it (#2014): the badge on its rim at 45°, and no ring or
-    /// rim round the disc whatever the relation (#2082, the owner
-    /// 2026-11-03: the face alone, only the badge). `.none` draws nothing.
-    /// A `.custom` disc wears none. Passive (#2419): Following and Friends
-    /// only, no touch; the header's Follow is the action.
-    public func setRelationMark(_ mark: PersonPill.Badge, animated: Bool) {
+    /// The person's relation to the viewer, as the two people after their
+    /// name (#2603) — the disc stays whole whatever the relation (#2082).
+    /// A friend only; `.none` draws nothing. Passive: the header's Follow is
+    /// the action. A change on a shown header fades the mark in or out.
+    public func setRelationMark(_ mark: PersonRelationMark, animated: Bool) {
         relationMark = mark
         applyRelationMark(animated: animated)
     }
 
-    /// ⚠️ THE SKELETON WEARS THE SKELETON'S BADGE (#2098, reversing #2014's
-    /// "the skeleton wears no relation"): under the bones the badge is a
-    /// bone with its cutout, so the mark that lands with the reveal changes
-    /// only what the disc draws. A face that wears none for good (the
-    /// viewer's own, someone blocked) wears none under the bones either.
+    /// Under the bones the name wears no mark; it comes in with the name at
+    /// the reveal. A `.custom` header (a place, a group) names no person.
     private func applyRelationMark(animated: Bool) {
-        guard let relationBadge else { return }
-        let mark: PersonPill.Badge = isRedacted && relationMark != .none ? .loading : relationMark
-        guard mark != shownRelationMark else { return }
-        shownRelationMark = mark
-        let onScreen = animated && window != nil
-        relationBadge.show(mark, animated: onScreen)
-        let metrics = relationBadge.metrics
-        avatarCutout.wear(mark, on: avatarView.layer, centre: avatarCutoutCentre(), metrics: metrics, animated: onScreen)
-        applyAvatarCutout()
+        let mark: PersonRelationMark = isRedacted || avatar == nil ? .none : relationMark
+        nameLabel.setMark(mark, animated: animated && window != nil)
     }
 
     /// A tap on the name — or the chevron it then wears. Nil: the name is
@@ -1578,66 +1564,13 @@ open class HeroHeaderView: UIView {
     /// The name's tap, as a finger would.
     public func debugTapTitle() { onTitleTapped?() }
 
-    /// The badge's offsets from the disc's trailing and bottom edges.
-    private var relationBadgeOffsets: [NSLayoutConstraint] = []
-
-    /// On the disc's circle, 45° below its trailing side (#1793), above the
-    /// identity row: it reaches no further than the disc's own square at the
-    /// header's sizes (`cornerOffset` is about zero), so nothing beside it
-    /// moves.
-    private func installRelationBadge() {
-        guard let relationBadge else { return }
-        let offset = relationBadge.metrics.cornerOffset
-        // Edge to edge, never centre to trailing: only an edge offset mirrors
-        // under right-to-left.
-        let trailing = relationBadge.trailingAnchor.constraint(equalTo: avatarView.trailingAnchor, constant: offset)
-        let bottom = relationBadge.bottomAnchor.constraint(equalTo: avatarView.bottomAnchor, constant: offset)
-        relationBadge.constrain(in: self) { _ in
-            trailing
-            bottom
-        }
-        relationBadgeOffsets = [trailing, bottom]
-        relationBadge.speaksForItself = true
-    }
-
-    /// The mark follows the disc's resolved side (Dynamic Type, 96 to 110 pt).
-    private func sizeRelationMark(toSide side: CGFloat) {
-        guard let relationBadge else { return }
-        let metrics = RelationMarkMetrics(faceDiameter: side)
-        if metrics != relationBadge.metrics {
-            relationBadge.setMetrics(metrics)
-            for offset in relationBadgeOffsets { offset.constant = metrics.cornerOffset }
-        }
-        applyAvatarCutout()
-    }
-
-    /// The disc loses the badge's disc and its gap (#1912), as the pill's
-    /// face does: whatever is behind the header shows round the badge. Cut
-    /// from the disc's own side, never the badge's frame, which may not be
-    /// laid out yet.
-    private func applyAvatarCutout() {
-        guard let relationBadge, shownRelationMark.cutsTheFace, let centre = avatarCutoutCentre() else {
-            if !avatarCutout.isClosing { avatarCutout.close(avatarView.layer, animated: false) }
-            return
-        }
-        avatarCutout.cut(avatarView.layer, centre: centre, metrics: relationBadge.metrics)
-    }
-
-    private func avatarCutoutCentre() -> CGPoint? {
-        guard let relationBadge, avatarView.bounds.width > 0 else { return nil }
-        let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
-        return relationBadge.metrics.badgeCentre(inFaceOfSide: avatarView.bounds.width, rightToLeft: rightToLeft)
-    }
-
     #if DEBUG
-    /// The badge's symbol as drawn — nil for none. Tests.
-    public var debugRelationSymbol: String? { relationBadge?.drawn.symbolName }
-    /// The badge, for its frame. Tests.
-    public var debugRelationBadge: RelationBadgeView? { relationBadge }
     /// The disc's border width as drawn: zero, it has none (#2082).
     public var debugAvatarRingWidth: CGFloat { avatarView.layer.borderWidth }
-    /// Whether the disc has the badge's cutout taken out.
-    public var debugAvatarIsCutOut: Bool { avatarCutout.isCut(avatarView.layer) }
+    /// Whether anything is cut out of the disc: never (#2603).
+    public var debugAvatarIsMasked: Bool { avatarView.layer.mask != nil }
+    /// The name's label, with its mark (#2603). Tests.
+    public var debugNameLabel: FriendsNameLabel { nameLabel }
     #endif
 
     // MARK: - Layout
@@ -1651,8 +1584,8 @@ open class HeroHeaderView: UIView {
         // loaded. The avatar's fixed light ground (#2051), never the
         // appearance's.
         // ⚠️ NO EDGE (#2082, the owner 2026-11-03): the face alone, over the
-        // banner or the page — no grey rim (#1792) and no relation ring
-        // (#2014); the badge alone says the relation.
+        // banner or the page — no grey rim (#1792), no ring and no badge
+        // (#2603): the name's mark says the relation.
         // A `.custom` view draws its own ground — a place's flag fills the
         // disc, a group's faces stand on nothing as they do in its inbox row
         // (#2233) — so the person's light ground is a person's alone.
@@ -1688,9 +1621,6 @@ open class HeroHeaderView: UIView {
             guard let self, side > 0 else { return }
             // The disc (initials and face) follows the frame's side.
             self.avatar?.setDiameter(side)
-            // So does the relation mark (#2014), and its cutout is cut from
-            // the final side.
-            self.sizeRelationMark(toSide: side)
             // The disc's frame is final here — see `placeBannerFade`.
             self.placeBannerFade()
         }
@@ -1947,7 +1877,6 @@ open class HeroHeaderView: UIView {
             columnSpansAvatar,
             identityColumn.heightAnchor.constraint(greaterThanOrEqualTo: avatarView.heightAnchor)
         ])
-        installRelationBadge()
     }
 
     public override func layoutSubviews() {

@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import EntityStore
 import Foundation
 import MediaCore
@@ -9,11 +10,12 @@ import UIKit
 @testable import Feed
 @testable import PostSurfaces
 
-/// One relation binding for every author pill (#1972): the page's author on
-/// Shots wore no badge on its first pass — a page configured ahead of time
-/// never heard its author's answer, and a viewer change asked nobody again.
+/// One relation binding for every author name (#1972, #2603): the page's
+/// author on Shots wore no mark on its first pass — a page configured ahead
+/// of time never heard its author's answer, and a viewer change asked nobody
+/// again.
 @MainActor
-struct AuthorBadgeBindingTests {
+struct AuthorMarkBindingTests {
     private let ava = ProfileID("ava")
     private let bo = ProfileID("bo")
 
@@ -24,24 +26,24 @@ struct AuthorBadgeBindingTests {
         }
     }
 
-    /// An unknown relation draws the skeleton's badge (#2098) and is asked
-    /// for once; its answer redraws the pill — one not in any window
+    /// An unknown relation draws nothing and holds no room (#2603), and is
+    /// asked for once; its answer redraws the pill — one not in any window
     /// included.
-    @Test func anUnknownRelationDrawsTheSkeletonIsAskedOnceAndItsAnswerLands() async {
-        let graph = AnsweringGraph(answers: [ava: .following])
+    @Test func anUnknownRelationDrawsNothingIsAskedOnceAndItsAnswerLands() async {
+        let graph = AnsweringGraph(answers: [ava: .mutual])
         let store = SnapAuthorFollowStore(writer: graph, reader: graph, viewer: { nil })
-        let binding = AuthorBadgeBinding(store: store)
+        let binding = AuthorMarkBinding(store: store)
         store.onRelationChange = { binding.relationDidChange(for: $0) }
         let pill = Pill()
         let twin = Pill()
 
         binding.bind(pill, to: ava)
         binding.bind(twin, to: ava)
-        #expect(pill.drawn == [.loading], "an unknown relation is the skeleton's badge (#2098)")
-        await Self.settle { pill.drawn.last == .following }
+        #expect(pill.drawn == [PersonRelationMark.none], "an unknown relation drew a mark")
+        await Self.settle { pill.drawn.last == .friends }
         #expect(graph.lookups == [ava], "asked more than once")
-        #expect(pill.drawn.last == .following, "the answer did not reach a pill out of every window")
-        #expect(twin.drawn.last == .following, "a second pill by the same author missed it")
+        #expect(pill.drawn.last == .friends, "the answer did not reach a pill out of every window")
+        #expect(twin.drawn.last == .friends, "a second pill by the same author missed it")
         #expect(pill.animated.last == false, "a pill nobody sees was animated")
     }
 
@@ -49,18 +51,18 @@ struct AuthorBadgeBindingTests {
     @Test func aRebindStopsTheOldAuthorsUpdates() {
         let store = SnapAuthorFollowStore(writer: AnsweringGraph(answers: [:]), reader: AnsweringGraph(answers: [:]),
         viewer: { nil })
-        let binding = AuthorBadgeBinding(store: store)
+        let binding = AuthorMarkBinding(store: store)
         store.onRelationChange = { binding.relationDidChange(for: $0) }
         let pill = Pill()
         binding.bind(pill, to: ava)
         binding.bind(pill, to: bo)
-        store.setRelation(.following, for: ava)
-        #expect(pill.drawn.last == .loading, "a rebound pill drew the old author's answer")
+        store.setRelation(.mutual, for: ava)
+        #expect(pill.drawn.last == PersonRelationMark.none, "a rebound pill drew the old author's answer")
         store.setRelation(.mutual, for: bo)
         #expect(pill.drawn.last == .friends)
         binding.bind(pill, to: nil)
-        store.setRelation(.following, for: bo)
-        #expect(pill.drawn.last == PersonPill.Badge.none, "an unbound pill still heard its author")
+        store.setRelation(.mutual, for: bo)
+        #expect(pill.drawn.last == PersonRelationMark.none, "an unbound pill still heard its author")
     }
 
     /// A viewer change clears every relation: every pill is redrawn, and an
@@ -70,13 +72,13 @@ struct AuthorBadgeBindingTests {
         let entities = EntityStore()
         let graph = AnsweringGraph(answers: [ava: .following])
         let store = SnapAuthorFollowStore(writer: graph, reader: graph, entities: entities, viewer: { nil })
-        let binding = AuthorBadgeBinding(store: store)
+        let binding = AuthorMarkBinding(store: store)
         store.onRelationChange = { binding.relationDidChange(for: $0) }
         store.onEveryRelationChange = { binding.viewerDidChange() }
         let pill = Pill()
         binding.bind(pill, to: ava)
-        await Self.settle { pill.drawn.last == .following }
-        #expect(pill.drawn.last == .following)
+        await Self.settle { graph.lookups.count == 1 && store.relation(for: ava) == .following }
+        #expect(pill.drawn.last == PersonRelationMark.none, "a one-way follow drew a mark")
 
         graph.answers[ava] = .mutual
         entities.viewerDidChange()
@@ -89,23 +91,23 @@ struct AuthorBadgeBindingTests {
     @Test func reapplyDrawsWhatIsKnownNow() {
         let store = SnapAuthorFollowStore(writer: AnsweringGraph(answers: [:]), reader: AnsweringGraph(answers: [:]),
         viewer: { nil })
-        let binding = AuthorBadgeBinding(store: store)
+        let binding = AuthorMarkBinding(store: store)
         let pill = Pill()
         binding.bind(pill, to: ava)
-        store.setRelation(.following, for: ava)
+        store.setRelation(.mutual, for: ava)
         binding.reapply(pill)
-        #expect(pill.drawn.last == .following)
+        #expect(pill.drawn.last == .friends)
         #expect(pill.animated.last == false)
     }
 
-    /// THE FOLLOW BESIDE THE BADGE (#2419): a band bound with a Follow is
-    /// drawn its offer from the same answer as its badge — Follow for
-    /// someone not followed, and it never disagrees with the badge; one
+    /// THE FOLLOW BESIDE THE NAME (#2419): a band bound with a Follow is
+    /// drawn its offer from the same answer as its mark — Follow for
+    /// someone not followed, and it never disagrees with the mark; one
     /// bound without (a shelf's card) is told none.
     @Test func aBandBoundWithAFollowDrawsItsOffer() {
         let store = SnapAuthorFollowStore(writer: AnsweringGraph(answers: [:]), reader: AnsweringGraph(answers: [:]),
         viewer: { nil })
-        let binding = AuthorBadgeBinding(store: store)
+        let binding = AuthorMarkBinding(store: store)
         store.onRelationChange = { binding.relationDidChange(for: $0) }
         let row = FollowPill()
         let card = FollowPill()
@@ -114,16 +116,18 @@ struct AuthorBadgeBindingTests {
         #expect(row.offers == [.none], "a relation not known yet offered a Follow")
         store.setRelation(.notFollowing, for: ava)
         #expect(row.offers.last == .follow)
-        #expect(row.drawn.last == PersonPill.Badge.none, "not followed wore a badge")
+        #expect(row.drawn.last == PersonRelationMark.none, "not followed wore a mark")
         #expect(card.offers.allSatisfy { $0 == .none }, "a card was offered a Follow")
         row.onScreen = true
         store.setRelation(.following, for: ava)
         #expect(row.offers.last == .following)
-        #expect(row.drawn.last == .following)
+        #expect(row.drawn.last == PersonRelationMark.none, "a one-way follow wore a mark")
         #expect(row.followAnimated.last == true, "a follow seen on screen was not animated")
+        store.setRelation(.mutual, for: ava)
+        #expect(row.drawn.last == .friends)
         store.setRelation(.requested, for: ava)
         #expect(row.offers.last == .requested)
-        #expect(row.drawn.last == PersonPill.Badge.none, "a request wore a badge")
+        #expect(row.drawn.last == PersonRelationMark.none, "a request wore a mark")
         binding.bind(row, to: nil, offersFollow: true)
         #expect(row.offers.last == AuthorFollowOffer.none)
     }
@@ -133,44 +137,44 @@ struct AuthorBadgeBindingTests {
         let store = SnapAuthorFollowStore(writer: AnsweringGraph(answers: [:]), reader: AnsweringGraph(answers: [:]),
         viewer: { ProfileID("ava") })
         #expect(store.followOffer(for: ava) == .none)
-        #expect(store.badge(for: ava) == .none)
+        #expect(store.mark(for: ava) == .none)
         let noWriter = SnapAuthorFollowStore(writer: nil, reader: AnsweringGraph(answers: [:]), viewer: { nil })
         noWriter.setRelation(.notFollowing, for: ava)
         #expect(noWriter.followOffer(for: ava) == .none, "a Follow with no graph to follow through")
     }
 }
 
-/// A band that records its badge and its Follow.
+/// A band that records its mark and its Follow.
 @MainActor
 private final class FollowPill: AuthorFollowDrawing {
-    var drawn: [PersonPill.Badge] = []
+    var drawn: [PersonRelationMark] = []
     var offers: [AuthorFollowOffer] = []
     var followAnimated: [Bool] = []
     var onScreen = false
 
-    func drawAuthorBadge(_ badge: PersonPill.Badge, animated: Bool) { drawn.append(badge) }
+    func drawAuthorMark(_ mark: PersonRelationMark, animated: Bool) { drawn.append(mark) }
 
     func drawAuthorFollow(_ offer: AuthorFollowOffer, animated: Bool) {
         offers.append(offer)
         followAnimated.append(animated)
     }
 
-    var drawsAuthorBadgeOnScreen: Bool { onScreen }
+    var drawsAuthorMarkOnScreen: Bool { onScreen }
 }
 
 /// A pill that records what it was told to draw.
 @MainActor
-private final class Pill: AuthorBadgeDrawing {
-    var drawn: [PersonPill.Badge] = []
+private final class Pill: AuthorMarkDrawing {
+    var drawn: [PersonRelationMark] = []
     var animated: [Bool] = []
     var onScreen = false
 
-    func drawAuthorBadge(_ badge: PersonPill.Badge, animated: Bool) {
-        drawn.append(badge)
+    func drawAuthorMark(_ mark: PersonRelationMark, animated: Bool) {
+        drawn.append(mark)
         self.animated.append(animated)
     }
 
-    var drawsAuthorBadgeOnScreen: Bool { onScreen }
+    var drawsAuthorMarkOnScreen: Bool { onScreen }
 }
 
 /// A follow graph that answers at once from `answers`, recording each ask.

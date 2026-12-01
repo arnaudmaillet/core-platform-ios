@@ -1,28 +1,29 @@
 import CoreModels
 import CoreStorage
+import DesignSystem
 import EntityStore
 import PostGrid
 
 /// Where the viewer stands with each author a surface shows, and the shared
-/// follow: the state behind the badge (passive since #2419) and behind the
+/// follow: the state behind the friends mark after a name (#2603) and behind the
 /// Follow buttons that took over from the face's "+".
 ///
 /// The answers live in the app's `EntityStore` (#896), not here: every snap
 /// feed (For You's vertical feed, the Following feed, a pushed one) reads the
-/// same relation per author, so a follow on one is the badge of all of them,
+/// same relation per author, so a follow on one is the mark of all of them,
 /// and a viewer change forgets them all at once. This keeps what is the
 /// screen's own: the lookups and follows it has in flight.
 ///
-/// The screen keeps the drawing (the badge, by its symbol replace),
+/// The screen keeps the drawing (the mark, by its fade),
 /// the member gate, the failure toast and the graph-event subscription; it
 /// hears every change of answer through `onRelationChange`.
 ///
 /// Unit-tested without a screen (`SnapAuthorFollowStoreTests`).
 @MainActor
 final public class SnapAuthorFollowStore {
-    /// Follows an author from the pill's "+", and says what the pill's badge
-    /// draws. The pill draws one only when BOTH are wired and the reader has
-    /// answered for the author — see `badge(for:)`.
+    /// Follows an author, and says what the name's mark draws. A name wears
+    /// one only when BOTH are wired and the reader has answered for the
+    /// author — see `mark(for:)`.
     private let writer: (any SocialGraphWriting)?
     private let reader: (any SocialGraphReading)?
     /// Where the answers live: what the reader answered, per author, and
@@ -40,7 +41,7 @@ final public class SnapAuthorFollowStore {
     private(set) var followsInFlight: Set<ProfileID> = []
 
     /// Called after an author's answer changed — the screen re-draws the
-    /// badge and forgets what a pair of pages draws.
+    /// mark and forgets what a pair of pages draws.
     public var onRelationChange: ((ProfileID) -> Void)?
 
     /// Called after every relation was forgotten at once — a viewer change
@@ -48,9 +49,8 @@ final public class SnapAuthorFollowStore {
     /// reports nothing through `onRelationChange`, yet must be asked again.
     public var onEveryRelationChange: (() -> Void)?
 
-    /// The profile using the app: its own posts wear no badge from the first
-    /// frame, never the skeleton's first (#2098) — the reader's `.viewer`
-    /// answer would come a call later.
+    /// The profile using the app: its own posts wear no mark from the first
+    /// frame — the reader's `.viewer` answer would come a call later.
     private let viewer: @MainActor () -> ProfileID?
 
     public init(
@@ -67,7 +67,7 @@ final public class SnapAuthorFollowStore {
     }
 
     /// Where the viewer stands with `author`, as far as the store knows.
-    /// Nil: not known yet, which draws the skeleton's badge.
+    /// Nil: not known yet, which draws no mark.
     public func relation(for author: ProfileID) -> FollowRelation? {
         entities.relation(to: author)
     }
@@ -87,24 +87,21 @@ final public class SnapAuthorFollowStore {
         if case .everything = change { onEveryRelationChange?() }
     }
 
-    /// What the badge draws for `author`: the followed mark for a one-way
-    /// follow, the friends mark for a mutual one, and nothing for someone the
-    /// viewer doesn't follow or asked (#2419), the viewer's own posts, someone
-    /// blocked, or without a follow seam to act through.
+    /// The mark after `author`'s name (#2603): the two people for a friend
+    /// (a mutual follow), and nothing for anyone else — a one-way follow,
+    /// someone the viewer doesn't follow or asked, the viewer's own posts,
+    /// someone blocked — or without a follow seam.
     ///
-    /// Unknown is the SKELETON'S BADGE (#2098), never a guess: a mark drawn
-    /// and then withdrawn is worse than one that lands late. A read that
-    /// fails leaves it until a later one answers.
-    public func badge(for author: ProfileID?) -> SnapAuthorIdentityView.FollowBadge {
+    /// Unknown draws nothing and holds no room, never a guess: the mark
+    /// fades in when the answer lands. A read that fails leaves it until a
+    /// later one answers.
+    public func mark(for author: ProfileID?) -> PersonRelationMark {
         guard writer != nil, let author else { return .none }
         if author == viewer() { return .none }
         let known = relation(for: author)
         // Drawn from now on: a later change of answer is reported.
         if reported[author] == nil { reported[author] = .some(known) }
-        // No reader: no answer is coming, so nothing rather than a bone
-        // that never resolves.
-        guard let known else { return reader == nil ? .none : .loading }
-        return SnapAuthorIdentityView.FollowBadge(known)
+        return known.map { PersonRelationMark($0) } ?? .none
     }
 
     /// What a Follow button offers for `author` (#2419): Follow, Follow back,

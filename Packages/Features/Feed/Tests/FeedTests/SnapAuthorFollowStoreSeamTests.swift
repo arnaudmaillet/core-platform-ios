@@ -40,17 +40,17 @@ struct SnapAuthorFollowStoreSeamTests {
         return condition()
     }
 
-    /// What the graph answered goes to the store, and the badge reads it
+    /// What the graph answered goes to the store, and the mark reads it
     /// back from there.
     @Test func theGraphsAnswerIsWrittenToTheStore() async throws {
         let entities = SeamProfileEntities()
         let graph = Graph([Self.ava: .mutual])
         let store = SnapAuthorFollowStore(writer: graph, reader: graph, entities: entities, viewer: { nil })
-        #expect(store.badge(for: Self.ava) == .loading)
+        #expect(store.mark(for: Self.ava) == .none, "a mark before the answer")
 
         store.resolve(for: Self.ava)
         try #require(await Self.settle { entities.relationWrites[Self.ava] == .mutual }, "not written to the store")
-        #expect(store.badge(for: Self.ava) == .friends)
+        #expect(store.mark(for: Self.ava) == .friends)
     }
 
     /// Another surface's write reaches a drawn author: the screen re-draws
@@ -61,14 +61,14 @@ struct SnapAuthorFollowStoreSeamTests {
         let store = SnapAuthorFollowStore(writer: graph, reader: graph, entities: entities, viewer: { nil })
         var redrawn: [ProfileID] = []
         store.onRelationChange = { redrawn.append($0) }
-        _ = store.badge(for: Self.ava)
+        _ = store.mark(for: Self.ava)
 
-        entities.land(.following, for: Self.ava)
-        entities.land(.following, for: Self.bo)
+        entities.land(.mutual, for: Self.ava)
+        entities.land(.mutual, for: Self.bo)
         entities.emit(.some([Self.ava, Self.bo]))
 
         #expect(redrawn == [Self.ava])
-        #expect(store.badge(for: Self.ava) == .following)
+        #expect(store.mark(for: Self.ava) == .friends)
     }
 
     /// A viewer change (`.everything`) forgets every relation at once.

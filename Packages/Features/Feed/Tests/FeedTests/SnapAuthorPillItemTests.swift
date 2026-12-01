@@ -15,7 +15,7 @@ import UIKit
 /// The owner prefers UIKit's own item replacement to the hand-made blur
 /// (#627's, deleted): a new author is a fresh pill in a fresh item whose
 /// identifier is the author's, so iOS 26/27 transitions it. The same author
-/// keeps the pill and the item; a badge never re-mints it.
+/// keeps the pill and the item; a relation mark never re-mints it.
 @MainActor
 struct SnapAuthorPillItemTests {
     private static func feed() -> (nav: UINavigationController, feed: SnapFeedViewController) {
@@ -165,43 +165,29 @@ struct SnapAuthorPillItemTests {
         #expect(short < 100, "a two-letter name kept a wide pill: \(short)")
     }
 
-    /// ⚠️ THE BADGE IS ON THE AVATAR, NOT AT THE TRAILING END (#925): no
-    /// relation moves the pill's width. ⚠️ Since #1277 (the owner,
-    /// 2026-10-16) the badge is larger; since #1793 (2026-10-28) its CENTRE
-    /// sits on the face's rim at its bottom-trailing corner.
-    @Test func theBadgeRidesTheAvatarAndNeverMovesTheWidth() throws {
+    /// ⚠️ THE MARK IS AFTER THE NAME, NEVER ON THE FACE (#2603): the face
+    /// neither moves nor wears anything, the pill keeps its height, and the
+    /// two people stand after the name, inside the pill.
+    @Test func theMarkFollowsTheNameAndTheFaceStays() throws {
         let pill = SnapAuthorIdentityView()
         pill.setAuthor(Self.model(id: "p1", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada · 2h"),
                        pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), animated: false)
-        var widths: [CGFloat] = []
-        for badge in [SnapAuthorIdentityView.FollowBadge.none, .loading, .following, .friends] {
-            pill.setFollowBadge(badge)
-            pill.setNeedsLayout()
-            pill.layoutIfNeeded()
-            widths.append(pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width)
-        }
-        #expect(widths.allSatisfy { abs($0 - widths[0]) < 0.5 }, "the badge moved the pill's width: \(widths)")
-
         pill.frame.size = pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
         pill.layoutIfNeeded()
-        pill.setFollowBadge(.following)
-        let badge = try #require(Self.firstView(of: RelationBadgeView.self, in: pill))
         let avatar = try #require(Self.firstView(of: MonogramAvatarView.self, in: pill))
-        let badgeFrame = badge.convert(badge.bounds, to: pill)
         let face = avatar.convert(avatar.bounds, to: pill)
-        #expect(abs(badgeFrame.width - 20) < 0.5 && abs(badgeFrame.height - 20) < 0.5,
-                "not the larger badge: \(badgeFrame)")
-        // On the face's circle, 45° below its trailing side (#1793).
-        let radius = face.width / 2
-        #expect(abs(badgeFrame.midX - (face.midX + radius * cos(.pi / 4))) < 0.5,
-                "the badge's centre is not on the face's rim at 45°: \(badgeFrame) vs \(face)")
-        #expect(abs(badgeFrame.midY - (face.midY + radius * sin(.pi / 4))) < 0.5,
-                "the badge is not at the face's bottom-trailing corner: \(badgeFrame) vs \(face)")
-        let labels = Self.shownLabels(in: pill).map { $0.convert($0.bounds, to: pill) }
-        #expect(!labels.isEmpty)
-        #expect(labels.allSatisfy { $0.maxX <= pill.bounds.maxX + 0.5 }, "a label runs past the pill")
-        #expect(badgeFrame.maxX <= (labels.map(\.minX).min() ?? .infinity),
-                "the badge runs into the name: \(badgeFrame) vs \(labels)")
+        let height = pill.bounds.height
+
+        pill.setRelationMark(.friends)
+        pill.frame.size = pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        pill.layoutIfNeeded()
+        #expect(avatar.convert(avatar.bounds, to: pill) == face, "the face moved for the mark")
+        #expect(abs(pill.bounds.height - height) < 0.5, "the mark made the pill taller")
+        let name = pill.debugNameLabel
+        #expect(name.debugShowsGlyph)
+        let glyph = name.convert(name.debugGlyphFrame, to: pill)
+        #expect(glyph.minX >= face.maxX, "the glyph is on the face")
+        #expect(glyph.maxX <= pill.bounds.maxX + 0.5, "the glyph runs past the pill")
     }
 
     private static func firstView<T: UIView>(of type: T.Type, in view: UIView) -> T? {

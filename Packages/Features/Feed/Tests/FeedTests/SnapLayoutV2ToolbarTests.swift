@@ -20,7 +20,7 @@ import UIKit
 ///   requested:     [◉ Tessa / @tessa] ( Requested ) ——————— [⇄]
 /// ```
 ///
-/// The Follow reads the same answer as the badge (`AuthorBadgeBinding`), so
+/// The Follow reads the same answer as the badge (`AuthorMarkBinding`), so
 /// the two never disagree. The top bar keeps no author pill. The share sheet
 /// holds what ⋯ held, and Unfollow for an author the viewer follows. Flag off,
 /// the other suites hold the classic bar unchanged.
@@ -204,14 +204,14 @@ struct SnapLayoutV2ToolbarTests {
 
         feed.authorBar.followShownAuthor()
         #expect(feed.followStore.relation(for: ProfileID("tessa")) == .following, "the tap did not follow")
-        #expect(try Self.pill(feed).followBadge == .following)
+        #expect(try Self.pill(feed).relationMark == .none, "a one-way follow wore the friends mark")
         #expect(Self.followItem(feed)?.identifier == SnapToolbarFollow.confirmedID, "no ✓ Following")
         #expect(!(try Self.pill(feed).stretches), "the pill stretched before the confirmation")
 
         screen.clock.advance(AuthorFollowOffer.confirmationDuration)
         #expect(Self.followItem(feed) == nil, "the button did not fold")
         #expect(try Self.pill(feed).stretches)
-        #expect(try Self.pill(feed).followBadge == .following)
+        #expect(try Self.pill(feed).relationMark == .none)
         #expect(feed.authorBar.follow.offer == .following)
         await Self.settle { screen.graph.follows.count == 1 }
         #expect(screen.graph.follows == [ProfileID("tessa")])
@@ -228,7 +228,7 @@ struct SnapLayoutV2ToolbarTests {
         feed.authorBar.followShownAuthor()
         await Self.settle { feed.followStore.relation(for: ProfileID("tessa")) == .requested }
         #expect(Self.followItem(feed)?.identifier == SnapToolbarFollow.requestedID)
-        #expect(try Self.pill(feed).followBadge == .none)
+        #expect(try Self.pill(feed).relationMark == .none)
         withExtendedLifetime(screen.window) {}
     }
 

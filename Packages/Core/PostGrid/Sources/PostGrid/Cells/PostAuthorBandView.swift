@@ -25,7 +25,8 @@ import UIKit
 ///
 /// The trailing end is the "..." and, just left of it, the author's Follow
 /// (#2419) while the viewer doesn't follow them: `(◯) Name … (Follow) •••`.
-/// The face's badge is information only; following is this button's. Repost
+/// A friend's name carries the two people (#2603), information only;
+/// following is this button's. Repost
 /// and save used to sit beside the "..." in a capsule, which gave every card
 /// two clusters of controls — one at the top competing with the name, one at
 /// the bottom with the counts. They are in the row's closing line now, with
@@ -197,12 +198,11 @@ public final class PostAuthorBandView: UIView {
 
     /// The app's avatar (#943, #1750): the picture with its skeleton, the
     /// initials without one; an animated avatar plays by the rounds and
-    /// rests on its still (#1358, #1424) — wearing the relation mark
-    /// (#2300): the shared marked face, at the band's 40 pt, its badge from
-    /// `RelationMarkMetrics`. The badge is passive (#2419): the whole face
-    /// is the identity control's.
-    private let face = RelationMarkedAvatarView(diameter: PostAuthorBandView.avatarDiameter, size: .avatar)
-    private let nameLabel = UILabel()
+    /// rests on its still (#1358, #1424). Whole: the friends mark is the
+    /// name's (#2603). The whole face is the identity control's.
+    private let face = AvatarView(diameter: PostAuthorBandView.avatarDiameter, size: .avatar)
+    /// The name, and the friends mark after it (#2300, #2603).
+    private let nameLabel = FriendsNameLabel()
     private let handleLabel = UILabel()
     private let menuButton = PostActionPillView.makeGlyphControl(systemName: menuSymbol, label: "More actions")
     /// The author's Follow, just left of the "..." (#2419).
@@ -352,19 +352,19 @@ public final class PostAuthorBandView: UIView {
     @available(*, unavailable)
     public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    // MARK: - The relation mark (#2300)
+    // MARK: - The friends mark (#2300, #2603)
 
-    /// The mark the face wears: the author's relation, as the host's binding
+    /// The mark after the name: the author's relation, as the host's binding
     /// draws it. `.none` for a bare band, the viewer's own post, a blocked
-    /// author, an author not followed, or a host with no follow.
-    public var relationMark: PersonPill.Badge { face.mark }
+    /// author, anyone but a friend, or a host with no follow.
+    public var relationMark: PersonRelationMark { nameLabel.mark }
 
-    /// Wears `mark` on the face: animated when `animated` and on screen
-    /// (#2419), at once otherwise. A bare band draws no face, and no mark.
-    public func setRelationMark(_ mark: PersonPill.Badge, animated: Bool) {
+    /// Draws `mark` after the name: faded when `animated` and on screen
+    /// (#2419), at once otherwise. A bare band draws no name, and no mark.
+    public func setRelationMark(_ mark: PersonRelationMark, animated: Bool) {
         let shown = model?.showsIdentity == true ? mark : .none
         model = model?.withRelationMark(shown)
-        face.setMark(shown, animated: animated)
+        nameLabel.setMark(shown, animated: animated)
     }
 
     // MARK: - Follow (#2419)
@@ -393,10 +393,11 @@ public final class PostAuthorBandView: UIView {
     var debugNameIsTruncated: Bool {
         nameLabel.intrinsicContentSize.width > nameLabel.bounds.width + 0.5
     }
-    /// The face's badge. Tests.
-    var debugBadge: RelationBadgeView { face.badge }
-    /// Whether the face has the badge's cutout taken out. Tests.
-    var debugFaceIsCutOut: Bool { face.faceIsCutOut }
+    /// The name's label, with its mark. Tests.
+    var debugNameLabel: FriendsNameLabel { nameLabel }
+    /// Whether anything is drawn on the face — a badge, a mask: never
+    /// (#2603). Tests.
+    var debugFaceIsMarked: Bool { face.layer.mask != nil }
     /// The identity's tap. Tests.
     var debugOpening: PersonOpening { opening }
     #endif
@@ -426,7 +427,7 @@ public final class PostAuthorBandView: UIView {
         // The mark the model carries (#2300) — a prop copying the row's
         // reading wears the row's; a row from a post alone, none until its
         // host binds it.
-        face.setMark(showsIdentity ? model.relationMark : .none, animated: false)
+        nameLabel.setMark(showsIdentity ? model.relationMark : .none, animated: false)
         // The Follow the model carries (#2419), as the mark.
         followButton.personName = model.name
         followButton.show(showsIdentity ? model.followOffer : .none, animated: false)
@@ -474,6 +475,6 @@ public final class PostAuthorBandView: UIView {
 
     /// Drops any in-flight picture load. Called from the row's reuse.
     public func cancelPendingWork() {
-        face.avatar.reset()
+        face.reset()
     }
 }

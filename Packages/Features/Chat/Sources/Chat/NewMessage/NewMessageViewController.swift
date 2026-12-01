@@ -47,7 +47,6 @@ final class NewMessageViewController: UIViewController {
     static let nearEndRowCount = 5
 
     private let viewModel: NewMessageViewModel
-    private let relations: InboxRelations?
     private let faces: PersonRowFaces
 
     /// ✕: the host closes the sheet.
@@ -82,7 +81,6 @@ final class NewMessageViewController: UIViewController {
         relations: InboxRelations?
     ) {
         self.viewModel = viewModel
-        self.relations = relations
         // The faces the rows read are kept for the thread they open (#2049).
         faces = PersonRowFaces(avatars: relations?.recording(avatars) ?? avatars, imagePipeline: imagePipeline)
         super.init(nibName: nil, bundle: nil)
@@ -109,7 +107,6 @@ final class NewMessageViewController: UIViewController {
         configureList()
         configureStatusView()
         viewModel.onStateChange = { [weak self] state in self?.render(state) }
-        relations?.observe(by: self) { [weak self] peers in self?.applyRelations(of: peers) }
         render(viewModel.state)
         viewModel.start()
     }
@@ -136,11 +133,8 @@ final class NewMessageViewController: UIViewController {
 
         let personCell = UICollectionView.CellRegistration<PersonListCell, ProfileID> { [weak self] cell, _, id in
             guard let self, let person = self.viewModel.people[id] else { return }
-            // The marked face first: the slot holds one kind for the cell's life.
-            let face = cell.markedAvatar
+            // A shared person row: no friends mark (#2603, the owner's choice 3).
             cell.configure(with: person.rowContent)
-            // Passive, as on the inbox rows: the mark only says Following or Friends (#2419).
-            face.setMark(self.relations?.mark(for: id) ?? .none, animated: false)
             self.faces.lookUp(id, into: cell)
         }
         let actionCell = UICollectionView.CellRegistration<PersonListCell, NewMessageViewModel.Row> { cell, _, row in
@@ -311,20 +305,6 @@ final class NewMessageViewController: UIViewController {
         }
     }
 
-    // MARK: - The relation mark (#2049)
-
-    /// The rows on screen whose person's relation changed. `peers` nil:
-    /// every row (a viewer change).
-    private func applyRelations(of peers: Set<ProfileID>?) {
-        guard let relations else { return }
-        for indexPath in collectionView.indexPathsForVisibleItems {
-            guard case .row(.person(let id)) = dataSource.itemIdentifier(for: indexPath),
-                  peers?.contains(id) ?? true,
-                  let cell = collectionView.cellForItem(at: indexPath) as? PersonListCell else { continue }
-            cell.markedAvatar.setMark(relations.mark(for: id), animated: true)
-        }
-    }
-
     #if DEBUG
     /// The field's text, as typed (#2411). QA and tests.
     func debugType(_ text: String) {
@@ -355,10 +335,7 @@ extension NewMessageViewController: UICollectionViewDelegate {
     func collectionView(
         _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath
     ) {
-        guard case .row(.person(let id)) = dataSource.itemIdentifier(for: indexPath) else { return }
-        // Where the viewer stands with this person, for the face's mark
-        // (#2049). Asked once; the cache dedups.
-        relations?.resolve([id])
+        guard case .row(.person) = dataSource.itemIdentifier(for: indexPath) else { return }
         guard sectionKinds[safe: indexPath.section] == .content(.suggested),
               indexPath.item >= collectionView.numberOfItems(inSection: indexPath.section) - Self.nearEndRowCount
         else { return }

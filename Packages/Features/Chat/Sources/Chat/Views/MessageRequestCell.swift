@@ -8,11 +8,10 @@ import UIKit
 /// A pending message request, laid out as a standard two-line messaging row
 /// with its decision attached (#2088):
 ///
-///     [face+mark] [name · time ·············]
-///                 [message preview ·········] ⟷ [Accept] ✕
+///     [face] [name 👥 · time ·············]
+///            [message preview ·········] ⟷ [Accept] ✕
 ///
-/// The face wears the relation mark, as an All row's does (#2049): the "+"
-/// follows — it never accepts — and the rest of the row behaves as before.
+/// A friend's name carries the two people, as an All row's does (#2603).
 /// Accept and a bare ✕ are one line on the row's midline, the face's (the
 /// owner, 2026-11-07, #2171): no count — a new request reads as new by its
 /// bold preview, and the tab's badge counts requests, not their messages.
@@ -35,15 +34,18 @@ final class MessageRequestCell: UITableViewCell {
     var onAccept: (() -> Void)?
     var onDismiss: (() -> Void)?
 
-    /// The face, wearing the relation mark (#2088), as an All row's.
-    private let avatarView = RelationMarkedAvatarView()
+    /// The face, whole (#2603), as an All row's.
+    private let avatarView = AvatarView(diameter: MonogramAvatarView.rowDiameter, size: .avatar)
     /// A group's invitation wears the group's picture over the face's place
     /// (#2233), as its row will once accepted.
     private let groupAvatar = GroupAvatarView()
     private var avatarTask: Task<Void, Never>?
     /// Guards a late fetch against cell reuse — see `ConversationCell`.
     private var avatarPeerID: ProfileID?
-    private let nameLabel = UILabel()
+    /// The name, and the friends mark after it (#2603).
+    private let nameLabel = FriendsNameLabel()
+    /// What the row says after its name, for its accessibility label.
+    private var spokenDetails: [String] = []
     private let previewLabel = EmoteLabel()
     private let timeLabel = UILabel()
     /// The app's button, shared with every person row (#932), with its one
@@ -68,10 +70,10 @@ final class MessageRequestCell: UITableViewCell {
     var debugDismissButton: AppIconButton { dismissButton }
     /// The face. Internal for tests.
     var debugFace: UIView { avatarView }
-    /// The face's badge. Internal for tests.
-    var debugBadge: RelationBadgeView { avatarView.badge }
+    /// The name, with its mark (#2603). Internal for tests.
+    var debugNameLabel: FriendsNameLabel { nameLabel }
     /// The mark on show. Internal for tests.
-    var relationMark: PersonPill.Badge { avatarView.mark }
+    var relationMark: PersonRelationMark { nameLabel.mark }
     /// The group's picture, on an invitation (#2233). Internal for tests.
     var debugGroupAvatar: GroupAvatarView? { groupAvatar.isHidden ? nil : groupAvatar }
 
@@ -93,25 +95,23 @@ final class MessageRequestCell: UITableViewCell {
         peerID = nil
         avatarView.setPicture(nil, pipeline: nil)
         groupAvatar.setContent(nil, pipeline: nil)
-        // A reused row starts unknown for its next person, never wearing
-        // the previous one's mark (#2098).
-        avatarView.setMark(.loading, animated: false)
+        // A reused row never wears the previous person's mark.
+        nameLabel.setMark(.none, animated: false)
     }
 
     /// Same contract as `ConversationCell`: the row is complete on initials,
     /// and the picture streams in behind it if `profile.v1` has one.
     ///
-    /// `mark`: the face's relation, a passive badge (#2088, #2419), as an
-    /// All row's — `.none` for no badge, or a host with no graph.
+    /// `mark`: the friends mark after the name (#2603), as an All row's —
+    /// `.none` for anyone but a friend, a group, or a host with no graph.
     func configure(
         with model: ConversationDisplayModel,
         imagePipeline: ImagePipeline? = nil,
         avatars: (any PeerAvatarProviding)? = nil,
-        mark: PersonPill.Badge = .none
+        mark: PersonRelationMark = .none
     ) {
         peerID = model.peerID
         avatarView.setMonogram(model.monogram)
-        avatarView.setMark(model.peerID == nil ? .none : mark, animated: false)
         let isGroup = model.groupAvatar != nil
         groupAvatar.setContent(model.groupAvatar, pipeline: imagePipeline)
         groupAvatar.isHidden = !isGroup
@@ -127,6 +127,7 @@ final class MessageRequestCell: UITableViewCell {
         applyUnreadStyle(model.isUnread)
         setMotionPriority(unread: model.isUnread)
         nameLabel.text = model.title
+        nameLabel.setMark(model.peerID == nil ? .none : mark, animated: false)
         previewLabel.text = Self.previewText(for: model)
         // The separator belongs to the timestamp, so a conversation with no
         // activity collapses the whole thing rather than leaving a stray dot.
@@ -142,14 +143,23 @@ final class MessageRequestCell: UITableViewCell {
         accessibilityElements = [contentView, acceptButton, dismissButton]
         contentView.isAccessibilityElement = true
         // "New request", never a message count: the row shows none (#2171).
-        contentView.accessibilityLabel = [
-            model.title, model.isUnread ? Self.newWords : nil, model.timeText, Self.previewText(for: model)
-        ].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+        spokenDetails = [
+            model.isUnread ? Self.newWords : nil, model.timeText, Self.previewText(for: model)
+        ].compactMap(\.self).filter { !$0.isEmpty }
+        applySpokenLabel()
     }
 
-    /// The face's relation, changed on screen.
-    func setRelationMark(_ mark: PersonPill.Badge, animated: Bool) {
-        avatarView.setMark(mark, animated: animated)
+    /// The friends mark after the name, changed on screen (faded).
+    func setRelationMark(_ mark: PersonRelationMark, animated: Bool) {
+        nameLabel.setMark(mark, animated: animated)
+        applySpokenLabel()
+    }
+
+    /// The row's one sentence: the name — ", friend" after a friend's
+    /// (#2603) — then new, the time and the preview.
+    private func applySpokenLabel() {
+        contentView.accessibilityLabel = ([nameLabel.spokenName] + spokenDetails)
+            .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     /// What VoiceOver says of a request the viewer has not opened yet.
@@ -175,7 +185,7 @@ final class MessageRequestCell: UITableViewCell {
     /// (`AvatarMotionPolicy`: unread first): the face, or the group's.
     private func setMotionPriority(unread: Bool) {
         let priority: AvatarMotionPriority = unread ? .raised : .normal
-        avatarView.avatar.motionPriority = priority
+        avatarView.motionPriority = priority
         groupAvatar.motionPriority = priority
     }
 

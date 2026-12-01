@@ -766,7 +766,7 @@ final class TextPostComposerViewController: UIViewController {
         applyLeadingItems(animated: true)
 
         // Your own post: there is nobody to follow.
-        authorPill.setFollowBadge(.none)
+        authorPill.setRelationMark(.none)
         authorPill.setOverMedia(false)
         authorPill.setAuthor(model, pipeline: imagePipeline)
         // The viewer's own pill (#2145): a tap pushes their profile.

@@ -4,10 +4,11 @@ import DesignSystem
 import EntityStore
 import MediaCore
 import MediaUI
+import PostSurfaces
 import UIKit
 
-/// Where the viewer stands with each conversation's peer, for the rows'
-/// relation mark (#2049).
+/// Where the viewer stands with each conversation's peer, for the friends
+/// mark after the rows' names (#2049, #2603).
 ///
 /// ⚠️ ONE READ PER PEER. There is no batched relation read — not in
 /// `social_graph.v1`, and `profile.v1` carries no viewer relation — so the
@@ -73,11 +74,12 @@ public final class InboxRelations {
         observers.append(Observer(owner: owner, handler: handler))
     }
 
-    /// The mark a row wears for `peer`: none for a group (nil), a relation
-    /// not known yet, or no graph.
-    func mark(for peer: ProfileID?) -> PersonPill.Badge {
-        guard isEnabled, let peer else { return .none }
-        return PersonPill.Badge(relation: entities.relation(to: peer))
+    /// The mark a row's name wears for `peer`: the author pill's mapping
+    /// (`PersonRelationMark.init(_:)`), friends only; none for a group (nil),
+    /// a relation not known yet, or no graph.
+    func mark(for peer: ProfileID?) -> PersonRelationMark {
+        guard isEnabled, let peer, let relation = entities.relation(to: peer) else { return .none }
+        return PersonRelationMark(relation)
     }
 
     /// Asks for `peers` not known yet — or again with `refresh`, for answers
@@ -167,22 +169,5 @@ private struct StoreRecordingAvatars: PeerAvatarProviding {
 
     func handles(for ids: [ProfileID]) async -> [ProfileID: String] {
         await base.handles(for: ids)
-    }
-}
-
-extension PersonPill.Badge {
-    /// The mark for a relation (#2049): the author pill's mapping — the
-    /// check, friends (#2419: Following and Friends only), nothing for
-    /// someone not followed, a request, the viewer or someone blocked, and
-    /// the skeleton's badge for a relation not known yet (#2098), never
-    /// nothing. Stayed in Chat when the marked face moved to MediaCore
-    /// (#2300): MediaCore knows no `FollowRelation`.
-    init(relation: FollowRelation?) {
-        self = switch relation {
-        case .following: .following
-        case .mutual: .friends
-        case .notFollowing, .followedBy, .requested, .viewer, .blocked: .none
-        case nil: .loading
-        }
     }
 }

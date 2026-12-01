@@ -45,6 +45,7 @@ struct AppSymbolTests {
             (.send, .sendFill),
             (.camera, .cameraFill), (.gallery, .galleryFill),
             (.trash, .trashFill), (.mic, .micFill), (.bookmark, .bookmarkFill),
+            (.friends, .friendsFill),
         ] {
             let a = inked(try #require(outline.image(AppSymbol.fixed(20))))
             let b = inked(try #require(filled.image(AppSymbol.fixed(20))))
@@ -108,6 +109,7 @@ struct AppSymbolTests {
         [.send, .sendFill],
         [.camera, .cameraFill], [.gallery, .galleryFill],
         [.trash, .trashFill], [.mic, .micFill], [.bookmark, .bookmarkFill],
+        [.friends, .friendsFill],
     ])
     func aFamilySharesOneBox(_ family: [AppSymbol]) throws {
         let configuration = AppSymbol.fixed(17)
@@ -191,6 +193,7 @@ struct AppSymbolSizeTests {
         (.gallery, "photo.on.rectangle"), (.galleryFill, "photo.on.rectangle"),
         (.trash, "trash"), (.trashFill, "trash.fill"), (.mic, "mic"), (.micFill, "mic.fill"),
         (.bookmark, "pin"), (.bookmarkFill, "pin.fill"), (.bookmarkSlash, "pin.slash"),
+        (.friends, "person.2"), (.friendsFill, "person.2.fill"),
     ])
     func aGlyphIsAsTallAsTheSystemsOwn(_ pair: (AppSymbol, String)) throws {
         let configuration = AppSymbol.fixed(12, weight: .semibold)
