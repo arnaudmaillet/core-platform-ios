@@ -21,18 +21,19 @@ import UploadInterface
 /// coordinator only assembles them and holds them alive.
 ///
 /// Tabs are set via the modern `UITabBarController.tabs` API: three places
-/// (#2489, the owner 2026-11-18) in one centred bubble, `[ Explore · Messages
+/// (#2489, the owner 2026-11-18) in one centred bubble, `[ Home · Messages
 /// · Profile ]`, Profile no longer apart (#2579, the owner 2026-11-26) — see
-/// `ShellTabs`. For You left the bar with #2453, and the "+" with #2489: it
-/// is Explore's top bar item now (`CreateBarItem`).
+/// `ShellTabs`. Home was Explore until #2617, the same map. For You left the
+/// bar with #2453, and the "+" with #2489: it is the map's top bar item now
+/// (`CreateBarItem`).
 ///
 /// Profile is a root tab, carrying the viewer's own avatar as its icon
 /// (`ProfileTabCoordinator`) — it is the canonical entry point, so it is the one
 /// place the settings gear, the profile switcher and Log Out belong. It replaced
-/// the avatar button that used to sit in the map's nav bar (the Explore tab,
+/// the avatar button that used to sit in the map's nav bar (the Home tab,
 /// then called Maps); the map header now carries the notifications bell, the
 /// wallet and search. Its "+" left with #152 — making a post starts from the
-/// "+" beside Explore's search (`CreateBarItem`).
+/// "+" beside the map's search (`CreateBarItem`).
 ///
 /// **Every bar button is a tab.** For You (slot 1 from 2026-10, Feed and
 /// Shots) left the bar on 2026-11-15 (#2453): the app is the map's first.
@@ -178,7 +179,7 @@ final class MainTabCoordinator: NSObject, Coordinator {
             switcherTracking = nil
         }
     }
-    /// The "+" beside Explore's search, a menu of ways to make a post; a
+    /// The "+" beside the map's search, a menu of ways to make a post; a
     /// guest's Sign in in its place (#2489). See `CreateBarItem`.
     private lazy var createItem = CreateBarItem(
         // "New Channel" with the channels on (#2230).
@@ -222,7 +223,7 @@ final class MainTabCoordinator: NSObject, Coordinator {
         // The bar itself changes shape with the viewer (#626), in place.
         applyBar(animated: true)
         for (_, tab) in orderedTabs {
-            (tab as? ExploreTabCoordinator)?.viewerDidChange()
+            (tab as? HomeTabCoordinator)?.viewerDidChange()
         }
         profileHold.isEnabled = isMember
         loadAvatar()
@@ -276,7 +277,7 @@ final class MainTabCoordinator: NSObject, Coordinator {
         self.messagesTab = messagesTab
         // Bar order: the three places (`ShellTabs`), in one bubble.
         orderedTabs = [
-            (.explore, ExploreTabCoordinator(
+            (.home, HomeTabCoordinator(
                 container: container,
                 notificationsButtonItem: notificationsBell.makeItem(),
                 createItem: createItem
@@ -301,7 +302,7 @@ final class MainTabCoordinator: NSObject, Coordinator {
         for (_, tab) in orderedTabs { BottomEdgeBlurView.install(in: tab.navigationController) }
         applyBar(animated: false)
         // ⚠️ THE APP OPENS ON THE MAP (#2453, the owner 2026-11-15): For You
-        // and its Shots left the bar, so the first tab, Explore, is the
+        // and its Shots left the bar, so the first tab, Home, is the
         // launch's — it opened on Shots from #1765 until then.
         // `-select-tab N` still overrides it, later in the launch.
         LaunchTimeline.mark("shell")
@@ -378,7 +379,7 @@ final class MainTabCoordinator: NSObject, Coordinator {
             // the new profile.
             messagesTab?.show(member: true)
             for (_, tab) in orderedTabs {
-                (tab as? ExploreTabCoordinator)?.viewerDidChange()
+                (tab as? HomeTabCoordinator)?.viewerDidChange()
             }
             refreshUnreadBadge()
         }
@@ -468,9 +469,9 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
         alignMenuOverlays()
     }
 
-    /// The bar for this viewer (#626, #2489) — a member's: Explore, Messages
-    /// and Profile; a guest's: Explore and Settings, with Sign in in
-    /// Explore's top bar (`CreateBarItem`). Nothing in it is a dead end.
+    /// The bar for this viewer (#626, #2489) — a member's: Home, Messages
+    /// and Profile; a guest's: Home and Settings, with Sign in in the
+    /// map's top bar (`CreateBarItem`). Nothing in it is a dead end.
     ///
     /// ⚠️ MESSAGES LEAVES THE BAR, it is not greyed out. A disabled tab stood
     /// in a guest's bar doing nothing on tap (and iOS 27 would not even redraw
@@ -482,7 +483,7 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
     /// the switcher's anchor are keyed on it.
     ///
     /// A viewer standing on a tab that leaves (a member on Messages who logs
-    /// out) lands on Explore — set before the bar changes, so the bar never
+    /// out) lands on Home — set before the bar changes, so the bar never
     /// holds a selection it no longer has.
     /// The traits the bars' baked glyphs are drawn for — the tab icons and
     /// the badged bell: the window's, the app's appearance (#1501).
@@ -499,8 +500,8 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
             orderedTabs.first(where: { $0.0 == place })?.1.tab
         }
         if let selected = tabBarController.selectedTab, !wanted.contains(where: { $0 === selected }),
-           let explore = orderedTabs.first(where: { $0.0 == .explore })?.1.tab {
-            tabBarController.selectedTab = explore
+           let home = orderedTabs.first(where: { $0.0 == .home })?.1.tab {
+            tabBarController.selectedTab = home
         }
         let current = tabBarController.tabs
         guard current.count != wanted.count || zip(current, wanted).contains(where: { $0 !== $1 }) else { return }
@@ -544,7 +545,7 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
 
     /// ⚠️ iOS 27 DRAWS A TAB'S FIRST RENDERING WITHOUT ITS LABEL (#694). An
     /// item shows its title only once it has been UPDATED — a badge, an
-    /// avatar, a selection — so at launch the selected Explore tab, and a
+    /// avatar, a selection — so at launch the selected Home tab, and a
     /// guest's whole bar, were icons only until touched. The #547 cure, the
     /// update every item takes: its image (and title) sent round once, after
     /// the bar is in a window (keyed on that state, never on a delay) — at

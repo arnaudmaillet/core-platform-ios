@@ -31,8 +31,8 @@ extension MainTabCoordinator {
         }
 
         // Dev convenience: `-select-tab N` opens directly on a tab for testing,
-        // in bar order (0 = Explore, 1 = Messages, 2 = Profile; the "+" is in
-        // Explore's top bar, #2489). Every index is a plain selection now — 1 used to trigger
+        // in bar order (0 = Home, 1 = Messages, 2 = Profile; the "+" is in
+        // the map's top bar, #2489). Every index is a plain selection now — 1 used to trigger
         // the feed push instead, which it no longer does; use `-open-feed` for
         // the timeline.
         let arguments = ProcessInfo.processInfo.arguments

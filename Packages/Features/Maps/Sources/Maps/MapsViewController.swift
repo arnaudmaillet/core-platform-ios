@@ -15,7 +15,7 @@ import Transitions
 import UIKit
 import WalletInterface
 
-/// The Explore tab's surface: a full-bleed map (`MapCanvas`, MapKit behind it
+/// The Home tab's surface: a full-bleed map (`MapCanvas`, MapKit behind it
 /// today) that re-queries lightweight pins whenever the user settles a
 /// pan/zoom, and applies the result as a minimal identity diff so untouched
 /// markers never flicker.
@@ -472,7 +472,7 @@ final class MapsViewController: UIViewController {
         // No title, deliberately: the map is the tab's whole surface and
         // names itself; the header band belongs to its controls — the
         // compose "+", the wallet badge, the bell. (The tab bar still says
-        // "Explore"; that label lives on `UITab`, not here.)
+        // "Home"; that label lives on `UITab`, not here.)
         // ⚠️ THE BAR WEARS A TRANSPARENT APPEARANCE, STATED. Every other
         // screen keeps UIKit's default and is bare because its list hides the
         // top edge effect (`prefersClearTopEdge`). This screen has no scroll

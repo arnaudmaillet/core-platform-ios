@@ -26,8 +26,8 @@ final class BalanceWhereSpentUITests: XCTestCase {
                       "the Messages header has no bell")
         XCTAssertTrue(balance(in: app).waitForNonExistence(timeout: 8), "the Messages header wears the balance")
 
-        // Explore, the map: `[bell] … [search]`, no balance.
-        bar.buttons["Explore"].firstMatch.tap()
+        // Home, the map: `[bell] … [search]`, no balance.
+        bar.buttons["Home"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars.buttons["Search"].waitForExistence(timeout: 15),
                       "the map's header has no search")
         XCTAssertTrue(app.navigationBars.buttons["Notifications"].exists, "the map's header has no bell")

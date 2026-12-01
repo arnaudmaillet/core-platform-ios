@@ -588,7 +588,8 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
         // handoff surface.
         //
         // ⚠️ `-select-tab N` PUSHES NO FEED. It indexes `AppTab.allCases`
-        // (0 Explore, 1 Messages, 2 Profile since #2453) and selects a root.
+        // (0 Home, 1 Messages, 2 Profile since #2453; Home was Explore until
+        // #2617) and selects a root.
         // The default 3 s is only a delay; a feed to land above has to be
         // opened by something else (e.g. a `-snap-*` / `-maps-open-*` hook),
         // timed with the seconds knob.

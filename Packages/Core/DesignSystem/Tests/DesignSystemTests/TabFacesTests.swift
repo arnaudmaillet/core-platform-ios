@@ -26,9 +26,9 @@ struct TabFacesTests {
     /// The glyphs' size: the gear stands as tall as its neighbours.
     @Test func theGearStandsTheGlyphsSize() throws {
         let gear = try #require(TabFaces.app(outline: .settings, fill: .settingsFill))
-        let explore = try #require(TabGlyph.explore.symbol(selected: false, badged: false).image(TabGlyph.symbolConfiguration))
-        #expect(abs(gear.outline.size.height - explore.size.height) <= 3,
-                "gear \(gear.outline.size) beside the map \(explore.size)")
+        let home = try #require(TabGlyph.home.symbol(selected: false, badged: false).image(TabGlyph.symbolConfiguration))
+        #expect(abs(gear.outline.size.height - home.size.height) <= 3,
+                "gear \(gear.outline.size) beside the house \(home.size)")
     }
 
     /// The tab wears both: the outline as its image, the fill as its selected

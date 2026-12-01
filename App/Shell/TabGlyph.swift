@@ -73,7 +73,7 @@ extension TabGlyph {
     /// this an unread tab sounded the same as a read one. Nil: never unread.
     var unreadAccessibilityValue: String? {
         switch self {
-        case .explore: nil
+        case .home: nil
         case .messages: "New messages"
         }
     }
@@ -97,9 +97,10 @@ protocol GlyphTab: AnyObject {
     var onUnreadChange: (() -> Void)? { get set }
 }
 
-extension ExploreTabCoordinator: GlyphTab {
-    var glyph: TabGlyph { .explore }
-    /// Explore counts nothing.
+extension HomeTabCoordinator: GlyphTab {
+    var glyph: TabGlyph { .home }
+    /// Home counts nothing. Its glyph still has badge variants: the plain
+    /// house is drawn in the badge variant's box, so it never jumps.
     var hasUnread: Bool { false }
     var onUnreadChange: (() -> Void)? {
         get { nil }

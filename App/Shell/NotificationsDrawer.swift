@@ -18,7 +18,7 @@ import UIKit
 /// by an edge swipe: For You, Messages and Profile page between tabs, and
 /// pulling past the FIRST tab opens the drawer with that same gesture
 /// (`DrawerPull`, `LeadingPullTarget`) — the tabs' own pan, with their
-/// priority over the content. Explore (the map) opens it from the bell only.
+/// priority over the content. Home (the map) opens it from the bell only.
 ///
 /// And only on a tab ROOT at rest:
 /// - on a pushed screen the edge is the stack's own back swipe (see

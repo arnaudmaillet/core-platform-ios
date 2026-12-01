@@ -11,7 +11,7 @@ import UIKit
 public enum TabGlyph: CaseIterable, Sendable {
     /// For You's (`squarePlay`) left with its tab (#2453); its symbols stay in
     /// `AppSymbol` for its return.
-    case explore, messages
+    case home, messages
 
     /// The badge's colour: the accent pink.
     @MainActor public static var badgeTint: UIColor { Palette.tint }
@@ -30,10 +30,10 @@ public enum TabGlyph: CaseIterable, Sendable {
     /// The symbol for a tab's state.
     public func symbol(selected: Bool, badged: Bool) -> AppSymbol {
         switch (self, selected, badged) {
-        case (.explore, false, false): .map
-        case (.explore, true, false): .mapFill
-        case (.explore, false, true): .mapBadge
-        case (.explore, true, true): .mapBadgeFill
+        case (.home, false, false): .home
+        case (.home, true, false): .homeFill
+        case (.home, false, true): .homeBadge
+        case (.home, true, true): .homeBadgeFill
         case (.messages, false, false): .chats
         case (.messages, true, false): .chatsFill
         case (.messages, false, true): .chatsBadge

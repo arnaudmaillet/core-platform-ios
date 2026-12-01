@@ -76,7 +76,7 @@ final class PresentationBudgetUITests: XCTestCase {
         return true
     }
 
-    /// Opens the "+" menu from Explore's top bar (#2489) and picks the named
+    /// Opens the "+" menu from Home's top bar (#2489) and picks the named
     /// item.
     @MainActor private static func createMenu(_ item: String) -> @MainActor (XCUIApplication) -> Bool {
         barMenu("Create", item)

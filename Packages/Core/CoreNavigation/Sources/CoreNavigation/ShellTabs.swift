@@ -2,13 +2,17 @@ import Foundation
 import UIKit
 
 /// The shell's tab bar: three places in ONE CENTRED BUBBLE (#2579, the owner
-/// 2026-11-26). The "+" left the bar for Explore's top bar (`CreateBarItem`,
-/// #2489), and Profile no longer stands apart: the bubble is the only layout.
+/// 2026-11-26). The "+" left the bar for the map's top bar, Home's
+/// (`CreateBarItem`, #2489), and Profile no longer stands apart: the bubble is
+/// the only layout.
 ///
 /// ```
-/// a member    [ Explore · Messages · Profile ]
-/// a guest     [ Explore · Settings ]            (Settings is the Profile tab)
+/// a member    [ Home · Messages · Profile ]
+/// a guest     [ Home · Settings ]               (Settings is the Profile tab)
 /// ```
+///
+/// Home was Explore until #2617 (the owner 2026-11-29): the same map, a new
+/// name and the owner's house glyph.
 ///
 /// iOS 27 detaches the tab `prominentTabIdentifier` names, so the shell names
 /// none (`drawAsOneBubble`). iOS 26 has no such property and detaches only a

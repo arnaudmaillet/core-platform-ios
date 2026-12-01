@@ -1,8 +1,8 @@
 import DesignSystem
 import UIKit
 
-/// The "+" in Explore's top bar, just inboard of search (#2489, the owner
-/// 2026-11-18): `[bell] … [+][search]`. A guest's is "Sign in" in its place.
+/// The "+" in the map's top bar (the Home tab's), just inboard of search
+/// (#2489, the owner 2026-11-18): `[bell] … [+][search]`. A guest's is "Sign in" in its place.
 ///
 /// It was the tab bar's detached trailing item until then, a `UISearchTab`
 /// re-dressed as a "+" whose tap was refused and answered by a menu opened
@@ -21,10 +21,11 @@ import UIKit
 /// instance, so the bar redraws this item alone.
 @MainActor
 public final class CreateBarItem {
-    /// By function (R2): Explore's create item, a member's or a guest's.
+    /// By function (R2): the map's create item, a member's or a guest's. The
+    /// string kept the tab's old name (Explore, Home since #2617).
     public static let identifier = "explore.create"
 
-    /// The item. Explore's trailing group places it (`trailingGroup`).
+    /// The item. The map's trailing group places it (`trailingGroup`).
     public let item: UIBarButtonItem
     /// What the menu offers, in order.
     public let destinations: [CreateDestination]
@@ -51,7 +52,7 @@ public final class CreateBarItem {
         item = BarItems.icon(id: Self.identifier, image: Self.plusImage, label: Self.createLabel, menu: menu)
     }
 
-    /// Explore's trailing group: search at the screen edge (`[0]`), this item
+    /// The map's trailing group: search at the screen edge (`[0]`), this item
     /// just inboard of it.
     public func trailingGroup(search: UIBarButtonItem) -> [UIBarButtonItem] {
         [search, item]
