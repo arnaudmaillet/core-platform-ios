@@ -59,4 +59,21 @@ enum MapEngine: Equatable, Sendable {
         false
         #endif
     }
+
+    /// Whether the faces draw the top three (#2637): the flag on, over the
+    /// packed faces only. Pure, for tests.
+    static func topThree(flagOn: Bool, packedMarkers: Bool) -> Bool {
+        flagOn && packedMarkers
+    }
+
+    /// Whether this launch's faces draw the three most popular posts in
+    /// view as bigger discs, animated, instead of the featured preview.
+    static func drawsTopThree() -> Bool {
+        #if DEBUG
+        // `-map-top-three` (#2637).
+        topThree(flagOn: DebugFlags.isOn("-map-top-three"), packedMarkers: drawsPackedMarkers())
+        #else
+        false
+        #endif
+    }
 }

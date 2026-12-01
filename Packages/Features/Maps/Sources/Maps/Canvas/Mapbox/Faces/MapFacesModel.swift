@@ -15,6 +15,11 @@ struct MapFaceRecord {
     /// a face waits as a dot for its picture, as MapKit holds a bare marker.
     var cell: UInt32 = MapFaceInstance.noCell
     var badge: UInt32 = MapFaceInstance.noCell
+    /// Its sprite sheet on the GPU, packed (`MapFaceSheetCode`), and its
+    /// frames per second: drawn only while it is one of the top three
+    /// (#2637). `noCell`: none.
+    var sheet: UInt32 = MapFaceInstance.noCell
+    var sheetRate: Float = 0
     /// The featured view stands on it (the spike's handover).
     var isFeatured = false
     /// A transition's twin flies in its place.
@@ -129,6 +134,14 @@ struct MapFacesModel {
         records[id]?.badge = cell
     }
 
+    /// `id` animates the sprite sheet `code` names at `rate` frames per
+    /// second while it is a top face (`noCell`: it stands still).
+    mutating func setSheet(_ code: UInt32, rate: Float, for id: String) {
+        guard records[id] != nil else { return }
+        records[id]?.sheet = code
+        records[id]?.sheetRate = code == MapFaceInstance.noCell ? 0 : rate
+    }
+
     mutating func setFeatured(_ featured: Bool, for id: String) {
         records[id]?.isFeatured = featured
     }
@@ -148,18 +161,32 @@ struct MapFacesModel {
 
     /// A placement pass landed: every record springs to its new slot, tier or
     /// absence, and the draw order follows the layout's priority.
+    ///
+    /// A face joining or leaving the top three (#2637) starts its spring one
+    /// frame after the one before it (`topStagger`), the leavers first: never
+    /// two of them in the same frame.
     mutating func apply(_ layout: PlacementLayout, at time: Double) {
         var placed = Set<String>()
+        var before: [String: PlacementTier?] = [:]
         for entry in layout.entries {
             guard records[entry.id] != nil, records[entry.id]?.isLeaving == false else { continue }
             placed.insert(entry.id)
+            before.updateValue(records[entry.id]?.tier, forKey: entry.id)
             records[entry.id]?.tier = entry.tier
             records[entry.id]?.offset = entry.offset
         }
         for (id, record) in records where !placed.contains(id) && record.tier != nil {
+            before.updateValue(record.tier, forKey: id)
             records[id]?.tier = nil
         }
-        for id in records.keys { retarget(id, at: time) }
+        var after: [String: PlacementTier?] = [:]
+        for id in before.keys { after.updateValue(records[id]?.tier, forKey: id) }
+        let staggered = Self.topChanges(before: before, after: after)
+        for (step, id) in staggered.enumerated() {
+            retarget(id, at: time, startingAt: time + Double(step) * Self.topStagger)
+        }
+        let changed = Set(staggered)
+        for id in records.keys where !changed.contains(id) { retarget(id, at: time) }
         let laidOut = layout.entries.map(\.id).filter { placed.contains($0) }
         let rest = drawOrder.filter { !placed.contains($0) && records[$0] != nil }
         drawOrder = rest + laidOut.reversed()
@@ -181,7 +208,33 @@ struct MapFacesModel {
         )
     }
 
-    private mutating func retarget(_ id: String, at time: Double) {
+    /// A frame, for the top three's stagger (#2637): at 120 Hz, every other
+    /// frame.
+    static let topStagger = 1.0 / 60
+
+    /// The faces whose tier went into, out of or between the top tiers:
+    /// the leavers first, then the newcomers, each by rank. Pure.
+    static func topChanges(before: [String: PlacementTier?], after: [String: PlacementTier?]) -> [String] {
+        var leaving: [(String, PlacementTier)] = []
+        var joining: [(String, PlacementTier)] = []
+        for (id, old) in before {
+            let new = after[id].flatMap { $0 }
+            guard old != new, old?.isTop == true || new?.isTop == true else { continue }
+            if let new, new.isTop {
+                joining.append((id, new))
+            } else if let old {
+                leaving.append((id, old))
+            }
+        }
+        let order: ((String, PlacementTier), (String, PlacementTier)) -> Bool = {
+            $0.1 != $1.1 ? $0.1 < $1.1 : $0.0 < $1.0
+        }
+        return leaving.sorted(by: order).map(\.0) + joining.sorted(by: order).map(\.0)
+    }
+
+    /// Springs `id` to its goal; its spring starts at `start` (later than
+    /// `time` for a staggered top face: it holds until then).
+    private mutating func retarget(_ id: String, at time: Double, startingAt start: Double? = nil) {
         guard var record = records[id] else { return }
         let goal = goal(of: record)
         guard goal != record.motion.target || !record.motion.isSettled(at: time) else { return }
@@ -199,7 +252,7 @@ struct MapFacesModel {
             )
             record.motion.snap(jump, at: time)
         }
-        record.motion.retarget(goal, at: time)
+        record.motion.retarget(goal, at: max(time, start ?? time))
         record.current = record.motion.sample(at: time)
         records[id] = record
         active.insert(id)
@@ -260,11 +313,15 @@ struct MapFacesModel {
         if record.isHighlighted { flags |= MapFaceInstance.Flags.highlight }
         if record.isLocked { flags |= MapFaceInstance.Flags.locked }
         let rim = Float(now.dot) * dotRimWidth + Float(1 - now.dot) * rimWidth
+        // Only a top face animates its sheet: one that left the three stands
+        // still at once, whatever the scene has not let go yet.
+        let animates = record.sheet != MapFaceInstance.noCell && record.tier?.isTop == true
         return MapFaceInstance(
             mercHi: split.hi, mercLo: split.lo, ecef: SIMD4(Float(ecef.x), Float(ecef.y), Float(ecef.z), 0),
             offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale), size: size,
             alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell, badge: record.badge,
-            flags: flags, rim: rim
+            flags: flags, rim: rim, sheet: animates ? record.sheet : MapFaceInstance.noCell,
+            sheetRate: animates ? record.sheetRate : 0
         )
     }
 

@@ -8,6 +8,9 @@ import UIKit
 extension MapboxCanvas {
     // MARK: - Set-up
 
+    /// The map's frame rate: up to 120 Hz.
+    static let mapFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
+
     /// The map's options, once.
     ///
     /// - **Double-tap zoom off**: a marker tap otherwise waits for the double
@@ -32,7 +35,7 @@ extension MapboxCanvas {
         // Gulf of Guinea, and the globe could not be turned north.
         map.setConstrainMode(.none)
         mapView.gestures.delegate = self
-        mapView.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
+        mapView.preferredFrameRateRange = Self.mapFrameRateRange
         mapView.presentationTransactionMode = .sync
         var ornaments = mapView.ornaments.options
         ornaments.scaleBar.visibility = .hidden
@@ -193,6 +196,10 @@ extension MapboxCanvas {
         movers += 1
         guard movers == 1 else { return }
         watchForLostRest()
+        // The three keep their sizes while the map moves (#2637), and the
+        // map draws at its full rate again (`facesPaceChanged`).
+        topThreeRest.cancel()
+        if Self.showsTopThree { mapView.preferredFrameRateRange = Self.mapFrameRateRange }
         // Measured every frame until the rest (#2621).
         motionMeter.start()
         guard !instantRestPending else { return }
@@ -232,6 +239,7 @@ extension MapboxCanvas {
         applyDepthBound()
         // At rest: the faces' last pass runs at the exact camera (#2628).
         faces?.setNeedsFrame()
+        scheduleTopThreePick()
         delegate?.canvasDidRest(self)
         accessibility.setNeedsRebuild()
     }

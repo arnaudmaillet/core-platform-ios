@@ -270,6 +270,8 @@ final class MapIconDebugHUD: UIView {
             "featured_views=\(featuredViews)",
             // The packed faces (#2628): what they draw and what they cost.
             facesColumns ?? "faces=-",
+            // The top three (#2637): who, and their sheets' frames and GPU.
+            (canvas as? MapboxCanvas)?.topThreeColumns ?? "top3=-",
             "icons=\(icons)",
             // What each marker is actually DRAWING. `icons=` counts art worn, so
             // it reads 0 both when no marker wants an icon and when every icon
@@ -503,6 +505,7 @@ final class MapIconDebugHUD: UIView {
         icons \(iconPins) + \(iconClusters) (\(iconsPlaying) playing)
         \(engineName): \(layerMarkers) layer markers, \(featuredViews) featured view(s)
         \(facesColumns ?? "")
+        \((canvas as? MapboxCanvas)?.topThreeColumns ?? "")
         catalogue \(resident)  \(harmonic)  \
         presented \(String(format: "%.1f", presentedFPS))fps
         main-thread frame  mean \(String(format: "%.2f", meanFrame))ms  \

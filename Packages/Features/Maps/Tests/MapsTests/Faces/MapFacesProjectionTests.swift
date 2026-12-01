@@ -222,12 +222,16 @@ struct MapFacesGeometryTests {
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.cell) == 56)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.flags) == 64)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.rim) == 68)
+        // The top three's sheet (#2637), where the padding was.
+        #expect(MemoryLayout<MapFaceInstance>.offset(of: \.sheet) == 72)
+        #expect(MemoryLayout<MapFaceInstance>.offset(of: \.sheetRate) == 76)
     }
 
-    @Test func theUniformsAreTwelveFloat4s() {
-        #expect(MemoryLayout<MapFaceUniforms>.stride == 208)
+    @Test func theUniformsAreFourteenFloat4s() {
+        #expect(MemoryLayout<MapFaceUniforms>.stride == 224)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.misc) == 176)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.rim) == 192)
+        #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.clock) == 208)
     }
 
     @Test func hiPlusLoCarriesADoublesPrecision() {

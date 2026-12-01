@@ -90,6 +90,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The face under a finger, for its press (#2628).
     var pressedFaceID: String?
     let facesTapDelegate = MapFacesTapDelegate()
+    /// The top three's pick, waiting for the map to rest (#2637).
+    lazy var topThreeRest = MapRestPick()
 
     init(
         imagePipeline: ImagePipeline,
@@ -121,6 +123,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
         )
         super.init()
         store.host = self
+        // The top three's sheets come from the store's catalogue (#2637).
+        faces?.previewCatalog = previewCatalog
+        faces?.renderer.sheets.isEnabled = Self.showsTopThree
         container.addSubview(mapView)
         mapView.frame = container.bounds
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]

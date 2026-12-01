@@ -1,0 +1,34 @@
+MAPFACES dbg ticks=1 triggers=0 needs=3 prepares=0 pace=full anim=true active=0
+MAPFACES dbg ticks=43 triggers=43 needs=752 prepares=43 pace=full anim=true active=91
+MAPFACES dbg ticks=36 triggers=36 needs=83 prepares=60 pace=full anim=true active=5
+MAPFACES dbg ticks=45 triggers=36 needs=1 prepares=35 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=44 triggers=35 needs=80 prepares=34 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=31 triggers=12 needs=0 prepares=13 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=30 triggers=12 needs=0 prepares=12 pace=sheets(12.048193) anim=false active=0
+MAPFACES top3-run step=rest frame=200
+MAPFACES dbg ticks=50 triggers=45 needs=88 prepares=44 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=30 triggers=12 needs=0 prepares=12 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=31 triggers=12 needs=0 prepares=12 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=31 triggers=12 needs=0 prepares=13 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=30 triggers=13 needs=0 prepares=11 pace=sheets(12.048193) anim=false active=0
+MAPFACES top3-run step=small-pan frame=291
+MAPFACES dbg ticks=42 triggers=30 needs=66 prepares=52 pace=full anim=false active=0
+MAPFACES dbg ticks=38 triggers=25 needs=0 prepares=22 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=30 triggers=12 needs=0 prepares=9 pace=sheets(12.048193) anim=false active=0
+MAPFACES top3-run step=budget frame=375
+MAPFACES dbg ticks=49 triggers=40 needs=65 prepares=40 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=30 triggers=12 needs=0 prepares=12 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=31 triggers=13 needs=0 prepares=13 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=30 triggers=12 needs=0 prepares=12 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=31 triggers=12 needs=0 prepares=12 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=30 triggers=12 needs=0 prepares=12 pace=sheets(12.048193) anim=false active=0
+MAPFACES top3-run step=re-pick frame=478
+MAPFACES dbg ticks=30 triggers=12 needs=0 prepares=40 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=50 triggers=47 needs=27 prepares=58 pace=full anim=true active=5
+MAPFACES top3-run step=back frame=625
+MAPFACES dbg ticks=51 triggers=51 needs=34 prepares=85 pace=full anim=true active=17
+MAPFACES dbg ticks=59 triggers=59 needs=67 prepares=59 pace=full anim=true active=16
+MAPFACES dbg ticks=42 triggers=31 needs=0 prepares=31 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=30 triggers=12 needs=0 prepares=12 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=30 triggers=12 needs=0 prepares=12 pace=sheets(12.048193) anim=false active=0
+MAPFACES dbg ticks=31 triggers=12 needs=0 prepares=13 pace=sheets(12.048193) anim=false active=0

@@ -1,0 +1,18 @@
+Mutation: PlacementPass.placeTop commits each top disc at its last offset, without the collision grid.
+Test Suite 'Selected tests' started at 2026-12-01 12:45:30.143 AM.
+Test Suite 'MapsTests.xctest' started at 2026-12-01 12:45:30.144 AM.
+Test Suite 'MapsTests.xctest' passed at 2026-12-01 12:45:30.144 AM.
+Test Suite 'Selected tests' passed at 2026-12-01 12:45:30.144 AM.
+◇ Test run started.
+◇ Suite MapFacesTopThreeSpringTests started.
+◇ Suite PlacementTopThreeLayoutTests started.
+✘ Test aTopFaceBesideABiggerOneStaysGradedAndClear() recorded an issue at MapFacesTopThreeTests.swift:212:9: Expectation failed: distance >= config.radius(of: first.tier) + config.radius(of: second.tier) - 1e-6
+✘ Test noFaceCentreIsCoveredAndTheNeighboursMakeRoom() recorded an issue at MapFacesTopThreeTests.swift:135:9: Expectation failed: PlacementFixtures.worstOverlap(circles).depth < 1e-6
+✘ Test noFaceCentreIsCoveredAndTheNeighboursMakeRoom() recorded an issue at MapFacesTopThreeTests.swift:138:13: Expectation failed: under.isEmpty
+✘ Test noFaceCentreIsCoveredAndTheNeighboursMakeRoom() recorded an issue at MapFacesTopThreeTests.swift:138:13: Expectation failed: under.isEmpty
+✘ Test noFaceCentreIsCoveredAndTheNeighboursMakeRoom() recorded an issue at MapFacesTopThreeTests.swift:138:13: Expectation failed: under.isEmpty
+✘ Test aTopFaceBesideABiggerOneStaysGradedAndClear() failed with 1 issue.
+✘ Test noFaceCentreIsCoveredAndTheNeighboursMakeRoom() failed with 4 issues.
+✔ Suite MapFacesTopThreeSpringTests passed.
+✘ Suite PlacementTopThreeLayoutTests failed with 5 issues.
+✘ Test run with 11 tests in 2 suites failed with 5 issues.

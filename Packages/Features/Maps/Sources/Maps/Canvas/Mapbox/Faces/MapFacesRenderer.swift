@@ -7,6 +7,8 @@ import QuartzCore
 /// What one frame draws: the instances in draw order.
 struct MapFacesDrawList {
     var instances: [MapFaceInstance]
+    /// Drawn only for the top three's sheets (#2637): nothing else moves.
+    var isSheetFrame = false
     static let empty = MapFacesDrawList(instances: [])
 }
 
@@ -27,7 +29,18 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     var prepare: (@MainActor (MapFacesFrame) -> MapFacesDrawList)?
     /// The cells that landed on the GPU this frame (main).
     var cellsLanded: (@MainActor ([Int]) -> Void)?
+    /// A sheet's slot finished landing this frame (main, #2637).
+    var sheetLanded: (@MainActor (Int) -> Void)?
     let atlas = MapFacesAtlas()
+    /// The top three's sprite sheets (#2637), made only when enabled.
+    let sheets = MapFacesSheets()
+    /// The sheets' clock starts here.
+    private let epoch = CACurrentMediaTime()
+
+    /// The sheets' clock at `time`, as the shader reads it (`clock.x`).
+    func sheetClock(at time: CFTimeInterval) -> Float {
+        MapFacesSheets.clock(at: time, epoch: epoch)
+    }
     let stats = MapFacesStats()
     /// The faces' rim colour (`MapFaceUniforms.rim`), set on main by the
     /// scene when the appearance changes.
@@ -72,6 +85,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         sampler = metalDevice.makeSamplerState(descriptor: samplerDescriptor)
         makeBuffers(capacity: 1024)
         atlas.makeTexture(device: metalDevice)
+        sheets.makeTexture(device: metalDevice)
         pipelineSamples = 0
     }
 
@@ -86,10 +100,14 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             pixelsPerPoint = Double(pixels) / parameters.width
         }
         let landed = atlas.upload()
+        if sheets.isEnabled, sheets.texture == nil, let device { sheets.makeTexture(device: device) }
+        let sheetSlot = sheets.upload()
         let prepare = prepare
         let cellsLanded = cellsLanded
+        let sheetLanded = sheetLanded
         let list: MapFacesDrawList = MainActor.assumeIsolated {
             if !landed.isEmpty { cellsLanded?(landed) }
+            if let sheetSlot { sheetLanded?(sheetSlot) }
             return prepare?(frame) ?? .empty
         }
         if !list.instances.isEmpty {
@@ -98,13 +116,16 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
                 cellsPerRow: Float(MapFacesAtlas.cellsPerRow), cellsPerPage: Float(MapFacesAtlas.cellsPerPage)
             )
             uniforms.rim = rimColor
+            let grid = MapFacesSheets.gridUniforms
+            uniforms.clock = SIMD4(sheetClock(at: started), grid.x, grid.y, grid.z)
             encode(list.instances, uniforms: uniforms, frame: frame, commandBuffer: mtlCommandBuffer,
                    descriptor: mtlRenderPassDescriptor)
         }
-        stats.recordCPU((CACurrentMediaTime() - started) * 1000, at: started)
+        let isSheetFrame = list.isSheetFrame
+        stats.recordCPU((CACurrentMediaTime() - started) * 1000, at: started, sheetFrame: isSheetFrame)
         mtlCommandBuffer.addCompletedHandler { [stats] buffer in
             let gpu = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
-            if gpu > 0 { stats.recordGPU(gpu) }
+            if gpu > 0 { stats.recordGPU(gpu, sheetFrame: isSheetFrame) }
         }
     }
 
@@ -113,6 +134,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         buffers = []
         capacity = 0
         atlas.dropTexture()
+        sheets.dropTexture()
     }
 
     // MARK: Encoding
@@ -166,6 +188,9 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         encoder.setVertexBytes(&values, length: MemoryLayout<MapFaceUniforms>.stride, index: 1)
         encoder.setFragmentBytes(&values, length: MemoryLayout<MapFaceUniforms>.stride, index: 1)
         encoder.setFragmentTexture(texture, index: 0)
+        // No sheet texture (the flag off, or not made yet): the atlas stands
+        // in, never sampled — no instance names a sheet then.
+        encoder.setFragmentTexture(sheets.texture ?? texture, index: 1)
         if let sampler { encoder.setFragmentSamplerState(sampler, index: 0) }
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances.count)
         encoder.endEncoding()
@@ -210,26 +235,42 @@ final class MapFacesStats: @unchecked Sendable {
     private var intervals = RollingSamples()
     private var placement = RollingSamples()
     private var lastFrame: CFTimeInterval = 0
+    /// The frames drawn only for the top three's sheets (#2637): their GPU
+    /// time and when they were drawn.
+    private var sheetGPU = RollingSamples()
+    private var sheetFrameTimes: [CFTimeInterval] = []
+    private var lastWasSheetFrame = false
 
     /// Our CPU in `render`, and the interval since the last drawn frame
-    /// (a frame's time while the map draws continuously).
-    func recordCPU(_ milliseconds: Double, at time: CFTimeInterval) {
+    /// (a frame's time while the map draws continuously). A frame drawn
+    /// only for the top three's sheets (#2637) is counted apart: its 83 ms
+    /// beat is the sheet's frame rate, not a slow frame.
+    func recordCPU(_ milliseconds: Double, at time: CFTimeInterval, sheetFrame: Bool = false) {
         lock.lock()
         cpu.add(milliseconds)
         let interval = (time - lastFrame) * 1000
         // Only back-to-back frames: an idle map draws nothing, and the gap
         // since its last frame is no frame time.
-        if lastFrame > 0, interval < 100 { intervals.add(interval) }
+        if lastFrame > 0, interval < 100, !sheetFrame, !lastWasSheetFrame { intervals.add(interval) }
+        if sheetFrame {
+            sheetFrameTimes.append(time)
+            sheetFrameTimes.removeAll { time - $0 > Self.sheetWindow }
+        }
         lastFrame = time
+        lastWasSheetFrame = sheetFrame
         lock.unlock()
     }
 
     /// The map's whole frame on the GPU, our pass included.
-    func recordGPU(_ milliseconds: Double) {
+    func recordGPU(_ milliseconds: Double, sheetFrame: Bool = false) {
         lock.lock()
         gpu.add(milliseconds)
+        if sheetFrame { sheetGPU.add(milliseconds) }
         lock.unlock()
     }
+
+    /// The window the sheets' frame rate is counted over, in seconds.
+    static let sheetWindow = 2.0
 
     func recordPlacement(_ milliseconds: Double) {
         lock.lock()
@@ -246,14 +287,22 @@ final class MapFacesStats: @unchecked Sendable {
         var frames: Int
         var placementP95: Double
         var placementLast: Double
+        /// The frames a second drawn only for the sheets, over the last
+        /// `sheetWindow`; their GPU mean and p95 (#2637).
+        var sheetFPS: Double
+        var sheetGPUMean: Double
+        var sheetGPUP95: Double
     }
 
     var summary: Summary {
         lock.lock()
         defer { lock.unlock() }
+        let now = CACurrentMediaTime()
+        let recent = sheetFrameTimes.count { now - $0 <= Self.sheetWindow }
         return Summary(
             cpuP95: cpu.p95, cpuMean: cpu.mean, gpuP95: gpu.p95, gpuMean: gpu.mean, frameP95: intervals.p95,
-            frames: intervals.count, placementP95: placement.p95, placementLast: placement.last
+            frames: intervals.count, placementP95: placement.p95, placementLast: placement.last,
+            sheetFPS: Double(recent) / Self.sheetWindow, sheetGPUMean: sheetGPU.mean, sheetGPUP95: sheetGPU.p95
         )
     }
 
@@ -263,6 +312,9 @@ final class MapFacesStats: @unchecked Sendable {
         gpu = RollingSamples()
         intervals = RollingSamples()
         placement = RollingSamples()
+        sheetGPU = RollingSamples()
+        sheetFrameTimes.removeAll()
+        lastWasSheetFrame = false
         lastFrame = 0
         lock.unlock()
     }

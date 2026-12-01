@@ -34,6 +34,8 @@ extension MapboxCanvas {
             Task { @MainActor [weak self] in await self?.runFacesSweep() }
         } else if LaunchArgument.mapFacesFeaturedRun.isPassed() {
             Task { @MainActor [weak self] in await self?.runFeaturedQA() }
+        } else if LaunchArgument.mapTopThreeRun.isPassed() {
+            Task { @MainActor [weak self] in await self?.runTopThreeQA() }
         }
     }
 

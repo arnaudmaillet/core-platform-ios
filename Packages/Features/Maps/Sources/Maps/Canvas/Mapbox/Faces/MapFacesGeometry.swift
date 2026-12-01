@@ -31,7 +31,11 @@ struct MapFaceInstance: Equatable {
     var flags: UInt32
     /// The rim's width, in points (not scaled: a rim stays a hairline).
     var rim: Float
-    var padding = SIMD2<Float>()
+    /// A top face's sprite sheet (#2637), packed (`MapFaceSheetCode`):
+    /// the shader picks its frame by time. `noCell`: the still picture.
+    var sheet: UInt32 = MapFaceInstance.noCell
+    /// The sheet's frames per second.
+    var sheetRate: Float = 0
 
     static let noCell: UInt32 = 0xFFFF_FFFF
 
@@ -71,6 +75,33 @@ struct MapFaceUniforms: Equatable {
     /// stands out from the map either way; the pressed face takes the
     /// opposite (#2628, the owner on the device, 2026-11-30).
     var rim = SIMD4<Float>(1, 1, 1, 1)
+    /// The top three's sheets (#2637): x the clock in seconds (wrapped,
+    /// `MapFacesSheets.clock`), y and z a frame cell's UV width and height,
+    /// w the cells per row.
+    var clock = SIMD4<Float>()
+}
+
+/// A top face's sprite sheet in one `UInt32` (#2637): its slot in the
+/// sheets' texture (8 bits), its frame count (8 bits) and its phase (16
+/// bits) — markers showing one clip start on different frames, as on MapKit
+/// (`MapPin.iconPhase`). The MSL `faceFragment` unpacks it.
+enum MapFaceSheetCode {
+    static func pack(slot: Int, frames: Int, phase: Int) -> UInt32 {
+        let count = min(max(frames, 1), 255)
+        let start = ((phase % count) + count) % count
+        return UInt32(min(max(slot, 0), 254)) | UInt32(count) << 8 | UInt32(start) << 16
+    }
+
+    static func slot(_ code: UInt32) -> Int { Int(code & 0xFF) }
+    static func frames(_ code: UInt32) -> Int { Int((code >> 8) & 0xFF) }
+    static func phase(_ code: UInt32) -> Int { Int(code >> 16) }
+
+    /// The frame the shader shows at `clock` seconds, at `rate` frames a
+    /// second: its Swift twin, for the tests.
+    static func frame(_ code: UInt32, clock: Float, rate: Float) -> Int {
+        let count = max(frames(code), 1)
+        return (Int((clock * rate).rounded(.down)) + phase(code)) % count
+    }
 }
 
 /// Where an anchor stands, in the two spaces the shader projects from.

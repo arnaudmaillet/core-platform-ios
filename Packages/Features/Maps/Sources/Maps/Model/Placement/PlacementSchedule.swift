@@ -38,6 +38,8 @@ enum PlacementTrigger: Sendable, Equatable {
     case dataChanged
     /// The centre pick named another featured post.
     case featuredChanged
+    /// The top three changed (#2637): another face, or another rank.
+    case topThreeChanged
     /// The zoom crossed a band (`PlacementConfig.zoomBandStep`).
     case zoomBandCrossed
     /// The map switched between the globe and the flat map.
@@ -79,6 +81,8 @@ struct PlacementRun: Sendable, Equatable {
     var featuredID: String?
     /// The featured view's room it made (#2629).
     var featuredRoom: CGSize?
+    /// The top three it boosted, by rank (#2637).
+    var topIDs: [String] = []
 }
 
 /// When a pass runs (#2607, "When it runs"): on a data change, on a zoom-band
@@ -94,12 +98,13 @@ enum PlacementSchedule {
 
     static func decide(
         last: PlacementRun?, camera: PlacementCamera, dataVersion: Int, featuredID: String?,
-        featuredRoom: CGSize? = nil, config: PlacementConfig = .default
+        featuredRoom: CGSize? = nil, topIDs: [String] = [], config: PlacementConfig = .default
     ) -> PlacementDecision {
         guard let last else { return .run(.firstPass) }
         if dataVersion != last.dataVersion { return .run(.dataChanged) }
         // The featured view grew, took its shape or folded: its room moved.
         if featuredID != last.featuredID || featuredRoom != last.featuredRoom { return .run(.featuredChanged) }
+        if topIDs != last.topIDs { return .run(.topThreeChanged) }
         if camera.isGlobe != last.camera.isGlobe { return .run(.projectionChanged) }
         let step = config.zoomBandStep
         if zoomBand(camera.zoom, step: step) != zoomBand(last.camera.zoom, step: step) {
