@@ -1,0 +1,81 @@
+# Runs some of the app's UI suites (UITests/) on one simulator and keeps the
+# result bundle. Shared by hero-uitests.yml's two jobs (#2620).
+name: ui-suites
+description: Build the app's UI test target and run the given suites on an iPhone simulator.
+inputs:
+  suites:
+    description: "Suites, space-separated; 'ALL' runs the whole target"
+    required: true
+  skip:
+    description: "Suites to skip when running the whole target, space-separated"
+    required: false
+    default: ""
+  artifact:
+    description: "Name of the uploaded result bundle"
+    required: true
+runs:
+  using: composite
+  steps:
+    # Same nondeterministic-runner dance as ci.yml: pick the newest Xcode 26.
+    - name: Select Xcode 26
+      if: ${{ runner.environment == 'github-hosted' }}
+      shell: bash
+      run: |
+        XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+        if [ -z "$XC" ]; then echo "no Xcode 26.x on this runner"; exit 1; fi
+        sudo xcode-select -s "$XC/Contents/Developer"
+
+    - name: Toolchain
+      shell: bash
+      run: xcodebuild -version
+
+    - name: Resolve packages
+      shell: bash
+      run: |
+        xcodebuild -resolvePackageDependencies -project core-platform-ios.xcodeproj \
+          -scheme core-platform-ios -clonedSourcePackagesDirPath "$GITHUB_WORKSPACE/.spm"
+
+    - name: Pick simulator
+      id: sim
+      shell: bash
+      run: |
+        DEST_ID=$(xcodebuild -project core-platform-ios.xcodeproj -scheme core-platform-ios \
+          -showdestinations 2>/dev/null \
+          | grep "platform:iOS Simulator" | grep "name:iPhone" \
+          | head -1 | sed -E 's/.*id:([A-F0-9-]+).*/\1/')
+        if [ -z "$DEST_ID" ]; then echo "no iPhone simulator destination"; exit 1; fi
+        echo "id=$DEST_ID" >> "$GITHUB_OUTPUT"
+
+    - name: Run the suites
+      shell: bash
+      env:
+        SUITES: ${{ inputs.suites }}
+        SKIP: ${{ inputs.skip }}
+        DEST_ID: ${{ steps.sim.outputs.id }}
+        ARTIFACT: ${{ inputs.artifact }}
+      run: |
+        ONLY=()
+        if [ "$SUITES" = "ALL" ]; then
+          ONLY=("-only-testing:core-platform-iosUITests")
+          for suite in $SKIP; do ONLY+=("-skip-testing:core-platform-iosUITests/$suite"); done
+        else
+          for suite in $SUITES; do ONLY+=("-only-testing:core-platform-iosUITests/$suite"); done
+        fi
+        echo "xcodebuild arguments: ${ONLY[*]}"
+        xcodebuild test -project core-platform-ios.xcodeproj \
+          -scheme core-platform-ios \
+          -destination "id=$DEST_ID" \
+          -clonedSourcePackagesDirPath "$GITHUB_WORKSPACE/.spm" -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+          -skipMacroValidation \
+          CODE_SIGNING_ALLOWED=NO \
+          -resultBundlePath "$ARTIFACT.xcresult" \
+          -parallel-testing-enabled NO \
+          "${ONLY[@]}"
+
+    - name: Keep the evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ inputs.artifact }}.xcresult
+        if-no-files-found: ignore
