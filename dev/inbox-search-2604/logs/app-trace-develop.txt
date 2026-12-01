@@ -1,0 +1,26 @@
+# The app's own trace on develop (DEBUG instrumentation, removed): the tracked list and the field at each step.
+# bar = the search field's frame in the window; tracked = contentScrollView(for: .top).
+
+## before-launch
+[2604] viewDidLoad.end window=no tracked=nil list=nil off=nan inset=nan adj=nan bar=(0.0,116.0 402.0x0.0) alpha=1.00 hidden=no nav=(62.0 h54.0)
+[2604] willAppear window=no tracked=nil list=nil off=nan inset=nan adj=nan bar=(0.0,116.0 402.0x0.0) alpha=1.00 hidden=no nav=(62.0 h54.0)
+[2604] willLayout window=yes tracked=nil list=nil off=nan inset=nan adj=nan bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] didLayout window=yes tracked=nil list=nil off=nan inset=nan adj=nan bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] publish(before) window=yes tracked=nil list=UITableView off=0.0 inset=0.0 adj=0.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] publish(after) window=yes tracked=UITableView list=UITableView off=-170.0 inset=0.0 adj=170.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] willLayout window=yes tracked=UITableView list=UITableView off=-170.0 inset=0.0 adj=170.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] didLayout window=yes tracked=UITableView list=UITableView off=-170.0 inset=0.0 adj=170.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] frame1 window=yes tracked=UITableView list=UITableView off=-170.0 inset=0.0 adj=170.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] didAppear window=yes tracked=UITableView list=UITableView off=-170.0 inset=0.0 adj=170.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+
+## before-tap
+[2604] viewDidLoad.end window=no tracked=nil list=nil off=nan inset=nan adj=nan bar=(0.0,0.0 402.0x64.0) alpha=1.00 hidden=no nav=(10.0 h44.0)
+[2604] willAppear window=no tracked=nil list=nil off=nan inset=nan adj=nan bar=(0.0,0.0 402.0x64.0) alpha=1.00 hidden=no nav=(10.0 h44.0)
+[2604] willLayout window=yes tracked=nil list=nil off=nan inset=nan adj=nan bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] didLayout window=yes tracked=nil list=nil off=nan inset=nan adj=nan bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] publish(before) window=yes tracked=nil list=UITableView off=0.0 inset=0.0 adj=0.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] publish(after) window=yes tracked=UITableView list=UITableView off=-170.0 inset=0.0 adj=170.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] willLayout window=yes tracked=UITableView list=UITableView off=-170.0 inset=0.0 adj=170.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] didLayout window=yes tracked=UITableView list=UITableView off=-170.0 inset=0.0 adj=170.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] didAppear window=yes tracked=UITableView list=UITableView off=-170.0 inset=0.0 adj=170.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)
+[2604] frame1 window=yes tracked=UITableView list=UITableView off=-170.0 inset=0.0 adj=170.0 bar=(0.0,116.0 402.0x54.0) alpha=1.00 hidden=no nav=(62.0 h108.0)

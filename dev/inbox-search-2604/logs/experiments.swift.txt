@@ -1,0 +1,137 @@
+import CoreModels
+import CoreNavigation
+import DesignSystem
+import Foundation
+import Testing
+import TestSupport
+import UIKit
+@testable import Chat
+
+// TEMP experiments for #2604: which first-render condition leaves the field collapsed.
+@MainActor
+struct Experiment2604Tests {
+    final class Surface: UIViewController, InboxSurface, UITableViewDataSource {
+        let category: MessagesCategory
+        let chrome = InboxSurfaceChrome()
+        var onChromeChange: ((InboxSurfaceChrome) -> Void)?
+        let table = UITableView(frame: .zero, style: .plain)
+        var rows = 40
+        var hideTable = false
+        var listScrollView: UIScrollView? { table }
+        func surfaceDidBecomeActive() {}
+        init(_ category: MessagesCategory) { self.category = category; super.init(nibName: nil, bundle: nil) }
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            table.register(UITableViewCell.self, forCellReuseIdentifier: "row")
+            table.dataSource = self
+            table.rowHeight = 72
+            table.isHidden = hideTable
+            table.pin(to: view)
+        }
+        func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows }
+        func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+            tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath)
+        }
+    }
+
+    func make(_ configure: (Surface) -> Void) -> (MessagesInboxViewController, UINavigationController, Surface) {
+        let repository = ExpProvider()
+        let viewModel = InboxSearchViewModel(
+            catalog: InboxCatalog(repository: repository), viewer: repository, people: ExpPeople(), debounce: .zero)
+        let surfaces = [Surface(.all), Surface(.requests), Surface(.suggestions)]
+        configure(surfaces[0])
+        let screen = MessagesInboxViewController(surfaces: surfaces, searchResults: InboxSearchResultsViewController(viewModel: viewModel))
+        return (screen, UINavigationController(rootViewController: screen), surfaces[0])
+    }
+
+    func report(_ name: String, _ screen: MessagesInboxViewController, _ s: Surface, _ moment: String) {
+        let bar = screen.navigationItem.searchController!.searchBar
+        let f = bar.convert(bar.bounds, to: nil)
+        print("[exp2604] \(name) \(moment): fieldH=\(f.height) fieldY=\(f.minY) off=\(s.table.contentOffset.y) adj=\(s.table.adjustedContentInset.top) cs=\(s.table.contentSize.height) hidden=\(s.table.isHidden)")
+    }
+
+    func run(_ name: String, configure: (Surface) -> Void = { _ in },
+             beforeWindow: (MessagesInboxViewController, UINavigationController, Surface) -> Void = { _, _, _ in },
+             afterFirstLayout: (Surface) -> Void = { _ in }) async {
+        let (screen, nav, s) = make(configure)
+        beforeWindow(screen, nav, s)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
+        window.rootViewController = nav
+        window.isHidden = false
+        window.layoutIfNeeded()
+        report(name, screen, s, "firstLayout")
+        afterFirstLayout(s)
+        window.layoutIfNeeded()
+        _ = await settle(looks: 30) { false }
+        window.layoutIfNeeded()
+        report(name, screen, s, "settled")
+        window.isHidden = true
+    }
+
+    func runFlip(_ name: String, flipBeforeLayout: Bool = false,
+                 beforeWindow: (MessagesInboxViewController, UINavigationController, Surface) -> Void = { _, _, _ in }) async {
+        let (screen, nav, s) = make { _ in }
+        screen.loadViewIfNeeded()
+        screen.navigationItem.hidesSearchBarWhenScrolling = false
+        beforeWindow(screen, nav, s)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
+        window.rootViewController = nav
+        window.isHidden = false
+        if flipBeforeLayout { screen.navigationItem.hidesSearchBarWhenScrolling = true }
+        window.layoutIfNeeded()
+        report(name, screen, s, "firstLayout")
+        let rowY0 = s.table.cellForRow(at: IndexPath(row: 0, section: 0)).map { $0.convert($0.bounds, to: nil).minY } ?? -1
+        screen.navigationItem.hidesSearchBarWhenScrolling = true
+        window.layoutIfNeeded()
+        _ = await settle(looks: 30) { false }
+        window.layoutIfNeeded()
+        let rowY1 = s.table.cellForRow(at: IndexPath(row: 0, section: 0)).map { $0.convert($0.bounds, to: nil).minY } ?? -1
+        report(name, screen, s, "afterFlip rowY \(rowY0)->\(rowY1)")
+        s.table.setContentOffset(CGPoint(x: 0, y: 300), animated: false)
+        window.layoutIfNeeded()
+        _ = await settle(looks: 30) { false }
+        window.layoutIfNeeded()
+        report(name, screen, s, "scrolled")
+        s.table.setContentOffset(CGPoint(x: 0, y: -s.table.adjustedContentInset.top), animated: false)
+        window.layoutIfNeeded()
+        _ = await settle(looks: 30) { false }
+        window.layoutIfNeeded()
+        report(name, screen, s, "backToTop")
+        window.isHidden = true
+    }
+
+    @Test func experiments() async {
+        await run("plain")
+        await run("offWindowPreload", beforeWindow: { _, nav, _ in
+            nav.view.frame = CGRect(x: 0, y: 0, width: 440, height: 956); nav.view.layoutIfNeeded()
+        })
+        await run("trackedEarly", beforeWindow: { screen, _, s in
+            screen.loadViewIfNeeded(); screen.setContentScrollView(s.table, for: .top)
+        })
+        await runFlip("flipPlain")
+        await runFlip("flipBeforeLayout", flipBeforeLayout: true)
+        await runFlip("flipOffWindowPreload", beforeWindow: { _, nav, _ in
+            nav.view.frame = CGRect(x: 0, y: 0, width: 440, height: 956); nav.view.layoutIfNeeded()
+        })
+        await runFlip("flipTrackedEarly", beforeWindow: { screen, _, s in
+            screen.setContentScrollView(s.table, for: .top)
+        })
+    }
+}
+
+private actor ExpProvider: ChatProviding {
+    func viewerProfileID() async throws -> ProfileID { ProfileID("me") }
+    func loadConversations() async throws -> [Conversation] { [] }
+    func loadInbox(_ folder: InboxFolder, after pageToken: String?) async throws -> InboxPage { InboxPage(conversations: [], nextPageToken: nil) }
+    func loadMessages(in conversationID: ConversationID) async throws -> [ChatMessage] { [] }
+    func markRead(_ conversationID: ConversationID, upTo messageID: String) async throws {}
+    func send(_ body: String, to conversationID: ConversationID, replyingTo replyToID: String?) async throws -> ChatMessage {
+        ChatMessage(id: "m", senderID: ProfileID("me"), body: body, createdAt: Date(), isMine: true)
+    }
+    func directConversation(with profileID: ProfileID) async throws -> ConversationID { ConversationID("x") }
+}
+
+private actor ExpPeople: PeopleDirectoryProviding {
+    func searchPeople(matching query: String, limit: Int32) async throws -> [DirectoryPerson] { [] }
+}

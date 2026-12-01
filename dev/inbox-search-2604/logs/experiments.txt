@@ -1,0 +1,42 @@
+# Hosted-window experiments (ChatTests, iOS 27.2 simulator, 440x956), before the fix.
+# Run 1: when does the field start collapsed? Run 2: the hidesSearchBarWhenScrolling switch.
+
+## Run 1
+[exp2604] plain firstLayout: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] plain settled: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] hiddenThenShown firstLayout: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=true
+[exp2604] hiddenThenShown settled: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] emptyThenRows firstLayout: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=0.0 hidden=false
+[exp2604] emptyThenRows settled: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] hiddenEmptyThenRows firstLayout: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=0.0 hidden=true
+[exp2604] hiddenEmptyThenRows settled: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] offWindowPreload firstLayout: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] offWindowPreload settled: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] tablePreLaidOut firstLayout: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] tablePreLaidOut settled: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] trackedEarly firstLayout: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] trackedEarly settled: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
+
+## Run 2
+[exp2604] plain firstLayout: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] plain settled: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] offWindowPreload firstLayout: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] offWindowPreload settled: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] trackedEarly firstLayout: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] trackedEarly settled: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] flipPlain firstLayout: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] flipPlain afterFlip rowY 170.0->170.0: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] flipPlain scrolled: fieldH=0.0 fieldY=116.0 off=354.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] flipPlain backToTop: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] flipBeforeLayout firstLayout: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] flipBeforeLayout afterFlip rowY 170.0->170.0: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] flipBeforeLayout scrolled: fieldH=0.0 fieldY=116.0 off=354.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] flipBeforeLayout backToTop: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] flipOffWindowPreload firstLayout: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] flipOffWindowPreload afterFlip rowY 170.0->170.0: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] flipOffWindowPreload scrolled: fieldH=0.0 fieldY=116.0 off=354.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] flipOffWindowPreload backToTop: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] flipTrackedEarly firstLayout: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] flipTrackedEarly afterFlip rowY 170.0->170.0: fieldH=54.0 fieldY=116.0 off=-170.0 adj=170.0 cs=2880.0 hidden=false
+[exp2604] flipTrackedEarly scrolled: fieldH=0.0 fieldY=116.0 off=354.0 adj=116.0 cs=2880.0 hidden=false
+[exp2604] flipTrackedEarly backToTop: fieldH=0.0 fieldY=116.0 off=-116.0 adj=116.0 cs=2880.0 hidden=false
