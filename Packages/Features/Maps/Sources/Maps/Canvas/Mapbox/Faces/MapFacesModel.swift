@@ -20,8 +20,6 @@ struct MapFaceRecord {
     /// (#2637). `noCell`: none.
     var sheet: UInt32 = MapFaceInstance.noCell
     var sheetRate: Float = 0
-    /// The featured view stands on it (the spike's handover).
-    var isFeatured = false
     /// A transition's twin flies in its place.
     var isConcealed = false
     var isHighlighted = false
@@ -34,7 +32,7 @@ struct MapFaceRecord {
     /// What it shows now (stepped while it moves).
     var current: MapFaceMotion.Sample
 
-    var isHidden: Bool { isFeatured || isConcealed }
+    var isHidden: Bool { isConcealed }
     var hasPicture: Bool { cell != MapFaceInstance.noCell }
 }
 
@@ -140,10 +138,6 @@ struct MapFacesModel {
         guard records[id] != nil else { return }
         records[id]?.sheet = code
         records[id]?.sheetRate = code == MapFaceInstance.noCell ? 0 : rate
-    }
-
-    mutating func setFeatured(_ featured: Bool, for id: String) {
-        records[id]?.isFeatured = featured
     }
 
     mutating func setConcealed(_ concealed: Bool, for id: String) {
@@ -341,45 +335,6 @@ struct MapFacesModel {
             ))
         }
         return out
-    }
-
-    // MARK: - The featured post (#2629)
-
-    /// Where each face stands now, for the centre pick: every placed face —
-    /// the featured one too, though its view hides it — never a dot (a
-    /// face still waiting for its picture is one), a leaving face or one the
-    /// layout left out. `project` is the frame's projection.
-    func pickCentres(project: (MapFaceAnchor) -> CGPoint?) -> [String: CGPoint] {
-        var out: [String: CGPoint] = [:]
-        for (id, record) in records {
-            guard let tier = record.tier, tier.isFace, !record.isLeaving, record.current.dot < 0.5,
-                  record.current.scale * largestDiameter > 0.1, record.current.opacity > 0.002,
-                  let anchor = project(record.anchor) else { continue }
-            out[id] = CGPoint(x: anchor.x + record.current.dx, y: anchor.y + record.current.dy)
-        }
-        return out
-    }
-
-    /// Holds `id` where it stands now: its springs stop on their current
-    /// sample. The featured view's twin goes over the face at the face's
-    /// frame, so the face must not go on growing or moving under it — a pick
-    /// can land on a face still springing in (#2629).
-    mutating func freeze(_ id: String, at time: Double) {
-        guard var record = records[id] else { return }
-        let now = record.motion.sample(at: time)
-        record.motion.snap(now, at: time)
-        record.current = now
-        records[id] = record
-    }
-
-    /// What the featured view matches when it stands over `id`'s face: the
-    /// face's offset from its anchor now, its diameter now, and the diameter
-    /// its spring rests at — where a fold lands.
-    func pose(of id: String) -> (offset: CGVector, diameter: Double, restingDiameter: Double)? {
-        guard let record = records[id], record.tier != nil, !record.isLeaving else { return nil }
-        let now = record.current
-        return (CGVector(dx: now.dx, dy: now.dy), now.scale * largestDiameter,
-                record.motion.target.scale * largestDiameter)
     }
 
     /// The smallest radius a tap reaches, in points: a 44-point target.

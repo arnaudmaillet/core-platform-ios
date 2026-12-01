@@ -7,7 +7,8 @@ import Foundation
 /// A marker's size on screen. Ordered from the largest face to the dot.
 ///
 /// The three top tiers are the three most popular faces in view (#2637,
-/// `-map-top-three`, `PlacementTopThree`): above the large face, by rank.
+/// `PlacementTopThree`, the packed faces' default since #2645): above the
+/// large face, by rank.
 /// Their raw values are negative so the others keep theirs (the golden
 /// fingerprint, `PlacementDeterminismTests`, reads them).
 enum PlacementTier: Int, Sendable, CaseIterable, Comparable {

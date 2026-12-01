@@ -65,7 +65,6 @@ extension MapboxCanvas {
             self?.styleDidLoad()
         }.store(in: &cancelables)
         map.onRenderFrameFinished.observe { [weak self] _ in
-            self?.logFacesFrame()
             self?.renderedFrame()
         }.store(in: &cancelables)
         map.onMapLoadingError.observe { error in
@@ -199,7 +198,7 @@ extension MapboxCanvas {
         // The three keep their sizes while the map moves (#2637), and the
         // map draws at its full rate again (`facesPaceChanged`).
         topThreeRest.cancel()
-        if Self.showsTopThree { mapView.preferredFrameRateRange = Self.mapFrameRateRange }
+        if faces != nil { mapView.preferredFrameRateRange = Self.mapFrameRateRange }
         // Measured every frame until the rest (#2621).
         motionMeter.start()
         guard !instantRestPending else { return }

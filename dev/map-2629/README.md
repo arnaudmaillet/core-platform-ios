@@ -4,6 +4,12 @@ Captures and logs for the featured post with the packed faces (epic #2607, step 
 Everything here is from the iOS simulator (iPhone 18 Pro, iOS 27.2, 60 Hz), Debug build.
 The films stay out of the repository; the strips here are cut from them at 60 fps.
 
+> **Removed by #2645** (the owner, 2026-12-01): over the packed faces the top three (#2637) won over this featured
+> preview. The handover (`MapFacesHandover`, `MapboxCanvas+FacesFeatured`, `MapFaceTwinView`), the faces' featured
+> flag and pick, its QA switches (`-map-faces-featured-run`, `-open`, `-at`) and `MapFacesFeaturedTests` are gone.
+> What the top three reuses stays: the placement's room and its resting chain (`PlacementRoomTests`), the hero on
+> the face's circle, the springs. This page is the record of what was built.
+
 ## The scripts
 - `cap.sh`: simulator runs and films (`install`, `run <name> <secs> [args]`, `REC=1` films, `mp4`,
   `slow` for a 0.1× clip, `grid` for a strip).

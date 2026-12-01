@@ -43,13 +43,9 @@ public enum DebugFlags {
              detail: "The Explore map draws with Mapbox instead of MapKit, for the comparison (#2607). Needs the Mapbox token in the build",
              appliesAtLaunch: true),
         Flag(argument: "-map-packed-markers", title: "Map: packed faces",
-             detail: "Mapbox's markers become packed round faces and dots drawn in Metal, reflowing on springs (#2628). Needs the Mapbox engine",
-             appliesAtLaunch: true),
-        Flag(argument: "-map-no-featured", title: "Map: no featured preview",
-             detail: "Mapbox shows no featured post's preview: every post stays a marker, to judge the map without it (#2628). Needs the Mapbox engine",
-             appliesAtLaunch: true),
-        Flag(argument: "-map-top-three", title: "Map: top three",
-             detail: "The three most popular posts in view become bigger discs by rank, videos animated from their sheets; no featured preview (#2637). Needs the packed faces",
+             detail: "Mapbox's markers become packed round faces and dots drawn in Metal, reflowing on springs "
+                + "(#2628); the three most popular in view are bigger discs by rank, videos animated from their "
+                + "sheets, and no featured preview (#2637, #2645). Needs the Mapbox engine",
              appliesAtLaunch: true),
         Flag(argument: "-viewport-share", title: "Viewport share trace",
              detail: "Logs the half-the-display playback measure (#1914)", appliesAtLaunch: false),

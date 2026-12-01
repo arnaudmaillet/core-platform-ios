@@ -155,7 +155,8 @@ final class MapPinZoomSource: ZoomTransitionSource {
         if featuredPreview == nil, let drawn = (canvas as? MapboxCanvas)?.markerFrame(for: annotation) {
             card.restingCornerOverride = drawn.width / 2
         }
-        if MapboxCanvas.logsHandover {
+        // `-map-top-three-run`, `-map-icon-hud-log`: the hero's corner.
+        if MapboxCanvas.logsTopThree {
             print(String(
                 format: "MAPFACES hero card from=%@ resting_corner=%.1f", featuredPreview == nil ? "face" : "preview",
                 Double(card.restingCornerOverride ?? face.cornerRadius)

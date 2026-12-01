@@ -11,10 +11,6 @@ protocol MapFacesSceneHost: AnyObject {
     var facesVisibleRect: MapRect { get }
     /// Whether a gesture or a camera animation moves the map.
     var facesCameraIsMoving: Bool { get }
-    /// The featured post's marker id: placed first, large, in its slot.
-    var facesFeaturedID: String? { get }
-    /// The room its view takes, centred on its face (#2629); nil: none yet.
-    var facesFeaturedRoom: CGSize? { get }
     /// Whether the top three's sheets may ask for frames (#2637): the map is
     /// on screen and the app active.
     var facesSheetsMayPlay: Bool { get }
@@ -23,9 +19,6 @@ protocol MapFacesSceneHost: AnyObject {
     func facesPaceChanged(_ pace: MapFacesRepaintPace)
     /// A layout landed: what VoiceOver reads changed.
     func facesDidLayOut()
-    /// The springs stepped for the frame being drawn: the featured view
-    /// follows its face.
-    func facesDidStep()
 }
 
 /// The packed faces on Mapbox (#2628, epic #2607 step 9), behind
@@ -34,7 +27,8 @@ protocol MapFacesSceneHost: AnyObject {
 ///
 /// - **The markers** come from the store (`MapboxMarkerSurface`): a feature
 ///   adds or moves a face, a picture fills its atlas cell, a state flag hides
-///   it (the featured view, a transition's twin).
+///   it (a transition's twin). No featured view stands over the faces: the
+///   top three stand in its place (#2637, #2645).
 /// - **The placement** is #2627's engine, fed by THIS layer's projection of
 ///   the frame it draws (`MapFacesFrame`): the index rebuilt off the main
 ///   thread when the markers change, a pass off the main thread when the
@@ -42,8 +36,8 @@ protocol MapFacesSceneHost: AnyObject {
 ///   turning globe — never a flat pan).
 /// - **The springs** (`MapFacesModel`) are stepped in the frame, and the map
 ///   is asked for frames (`triggerRepaint`) only while something moves —
-///   or, with `-map-top-three` (#2637), at a sheet's frame rate while one of
-///   the top three animates its sprite sheet (`MapFacesScene+TopThree`).
+///   or at a sheet's frame rate while one of the top three (#2637) animates
+///   its sprite sheet (`MapFacesScene+TopThree`).
 @MainActor
 final class MapFacesScene: MapboxMarkerSurface {
     static let layerID = "map-faces-layer"
@@ -63,10 +57,11 @@ final class MapFacesScene: MapboxMarkerSurface {
     private var indexVersion = -1
     private var isIndexing = false
     private var lastRun: PlacementRun?
-    /// The layout drawn: with the featured view's room made.
+    /// The layout drawn: with the top three's discs (#2637).
     private(set) var lastLayout: PlacementLayout?
-    /// The same layout without the room: each pass's hysteresis, so the
-    /// faces that made room go back to their slots once it goes (#2629).
+    /// The same layout without them: each pass's hysteresis, so the faces
+    /// that made room go back to their slots once a face leaves the three
+    /// (#2629's room chain), and what the three's pick reads.
     private(set) var restingLayout: PlacementLayout?
     private var isPlacing = false
     /// The map's bearing at the last pass.
@@ -84,12 +79,6 @@ final class MapFacesScene: MapboxMarkerSurface {
     private var owners: [String: String] = [:]
     private var atlasEpoch = 0
     private(set) var frameCount = 0
-    /// The centre pick's faces, read once per drawn frame and layout.
-    private var pickCache: (key: Int, centres: [String: CGPoint])?
-    private var layoutCount = 0
-    /// QA (`-map-faces-featured-run`): the ids the last frame drew.
-    var recordsDrawnIDs = false
-    private(set) var drawnIDs: Set<String> = []
 
     private var repaintLink: CADisplayLink?
     /// The pace the repaint link asks for frames at.
@@ -103,7 +92,7 @@ final class MapFacesScene: MapboxMarkerSurface {
     static let burst: CFTimeInterval = 0.25
 
     // The top three (#2637, `MapFacesScene+TopThree`).
-    /// The three most popular faces in view, by rank; empty with the flag off.
+    /// The three most popular faces in view, by rank; empty until a pick.
     var topIDs: [String] = []
     /// The catalogue the sheets come from (the store's).
     var previewCatalog: AnimatedIconCatalog?
@@ -166,11 +155,9 @@ final class MapFacesScene: MapboxMarkerSurface {
     }
 
     func setState(_ key: String, _ on: Bool, for id: String, applied: (@MainActor () -> Void)?) {
-        switch key {
-        case MapboxMarkerLayerSpec.featuredKey: model.setFeatured(on, for: id)
-        case MapboxMarkerLayerSpec.concealedKey: model.setConcealed(on, for: id)
-        default: break
-        }
+        // A transition's twin only: no featured view stands over the faces
+        // (#2645).
+        if key == MapboxMarkerLayerSpec.concealedKey { model.setConcealed(on, for: id) }
         // The flag is in the model: the next drawn frame shows it, inside
         // Mapbox's own frame — as a feature state would (#2626's handover).
         setNeedsFrame()
@@ -236,16 +223,6 @@ final class MapFacesScene: MapboxMarkerSurface {
         setNeedsFrame()
     }
 
-    /// `id`'s face picture as the atlas holds it (`MapFacePicture.draw`).
-    func picture(of id: String) -> CGImage? {
-        pictures[id]?.draw()
-    }
-
-    /// Stops `id`'s springs where it stands (`MapFacesModel.freeze`).
-    func freeze(_ id: String) {
-        model.freeze(id, at: CACurrentMediaTime())
-    }
-
     func setHighlighted(_ id: String?) {
         model.setHighlighted(id)
         setNeedsFrame()
@@ -267,11 +244,7 @@ final class MapFacesScene: MapboxMarkerSurface {
         if atlasEpochChanged() { resetPictures() }
         schedulePlacement(frame, now: now)
         model.step(at: now)
-        host?.facesDidStep()
         let instances = model.instances()
-        if recordsDrawnIDs {
-            drawnIDs = Set(model.records.values.filter { model.isDrawn($0) }.map(\.id))
-        }
         var rate: Float = 0
         for instance in instances {
             if instance.cell != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.cell), frame: frameCount) }
@@ -355,18 +328,6 @@ final class MapFacesScene: MapboxMarkerSurface {
         return model.slots { frame.screenPoint($0) }
     }
 
-    /// Where the face `id` stands for the centre pick, in the map view (the
-    /// featured one too, under its view); nil for a dot, a face the layout
-    /// left out, or while the last frame is stale (#2629).
-    func pickCentre(of id: String, camera: CameraState) -> CGPoint? {
-        guard let frame = freshFrame(camera) else { return nil }
-        let key = frameCount &* 1_000_003 &+ layoutCount
-        if let pickCache, pickCache.key == key { return pickCache.centres[id] }
-        let centres = model.pickCentres { frame.screenPoint($0) }
-        pickCache = (key, centres)
-        return centres[id]
-    }
-
     /// The last frame, if it drew `camera`.
     func freshFrame(_ camera: CameraState) -> MapFacesFrame? {
         guard let frame = lastFrame, frame.matches(
@@ -411,11 +372,10 @@ extension MapFacesScene {
             zoom: frame.zoom, visible: host.facesVisibleRect, isGlobe: frame.phase > 0,
             isMoving: host.facesCameraIsMoving, time: now
         )
-        let featuredID = host.facesFeaturedID
-        let room = featuredID == nil ? nil : host.facesFeaturedRoom
+        // No featured post over the faces (#2645): the top three lead.
         let decision = PlacementSchedule.decide(
-            last: lastRun, camera: camera, dataVersion: indexVersion, featuredID: featuredID, featuredRoom: room,
-            topIDs: topIDs, config: model.placement
+            last: lastRun, camera: camera, dataVersion: indexVersion, featuredID: nil, topIDs: topIDs,
+            config: model.placement
         )
         guard case .run = decision else {
             // ⚠️ A TURN OF THE MAP MOVES THE ANCHORS, NOT THE OFFSETS: two
@@ -424,11 +384,11 @@ extension MapFacesScene {
             // pass here, at the globe's 10 Hz, and once at rest.
             if Self.turned(from: layoutBearing, to: frame.bearing),
                now - (lastRun?.camera.time ?? 0) >= model.placement.globeInterval {
-                run(frame, camera: camera, featuredID: featuredID, room: room)
+                run(frame, camera: camera)
             }
             return
         }
-        run(frame, camera: camera, featuredID: featuredID, room: room)
+        run(frame, camera: camera)
     }
 
     /// Whether the map turned enough since the last pass to rerun it.
@@ -437,13 +397,10 @@ extension MapFacesScene {
         return min(delta, 360 - delta) > 1
     }
 
-    private func run(_ frame: MapFacesFrame, camera: PlacementCamera, featuredID: String?, room: CGSize?) {
+    private func run(_ frame: MapFacesFrame, camera: PlacementCamera) {
         let region = camera.isGlobe
             ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
-        lastRun = PlacementRun(
-            camera: camera, region: region, dataVersion: indexVersion, featuredID: featuredID, featuredRoom: room,
-            topIDs: topIDs
-        )
+        lastRun = PlacementRun(camera: camera, region: region, dataVersion: indexVersion, topIDs: topIDs)
         layoutBearing = frame.bearing
         // On the globe the region is the world: a face is placed only where
         // the screen and its overscan see it, or the far edge of a zoomed
@@ -457,11 +414,9 @@ extension MapFacesScene {
                 guard let point = frame.screenPoint(MapFaceAnchor(anchor.coordinate)) else { return nil }
                 return !isGlobe || screen.contains(point) ? point : nil
             },
-            // The featured face keeps its slot (its view stands there), the
-            // top three are placed first at their ranks' sizes, and the
-            // passes chain from the resting layout, no room made.
-            featuredID: featuredID, featuredRoom: room, topIDs: topIDs, previous: restingLayout ?? lastLayout,
-            config: model.placement
+            // The top three are placed first at their ranks' sizes, and the
+            // passes chain from the resting layout, without the three.
+            topIDs: topIDs, previous: restingLayout ?? lastLayout, config: model.placement
         )
         isPlacing = true
         Task { [weak self] in
@@ -472,7 +427,6 @@ extension MapFacesScene {
             isPlacing = false
             lastLayout = layouts.shown
             restingLayout = layouts.resting
-            layoutCount += 1
             model.apply(layouts.shown, at: CACurrentMediaTime())
             requestPictures()
             refreshSheets()

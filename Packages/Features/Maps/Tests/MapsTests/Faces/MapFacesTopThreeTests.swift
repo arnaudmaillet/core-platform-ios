@@ -1,15 +1,14 @@
 import CoreGraphics
 import Foundation
-import LaunchArguments
 import MediaCore
 import Testing
 import UIKit
 @testable import Maps
 
-// The top three (#2637, `-map-top-three`): the three most popular faces in
-// view as bigger discs graded by rank, picked at rest with a give, placed
-// first with their neighbours making room, springing between tiers, their
-// sprite sheets animated in the shader.
+// The top three (#2637; the packed faces' default since #2645): the three
+// most popular faces in view as bigger discs graded by rank, picked at rest
+// with a give, placed first with their neighbours making room, springing
+// between tiers, their sprite sheets animated in the shader.
 
 /// A pick candidate at (`x`, `y`) on screen.
 private func spot(_ id: String, _ x: CGFloat, _ y: CGFloat, score: Double) -> PlacementTopThree.Candidate {
@@ -430,21 +429,9 @@ struct MapFacesSheetTests {
     }
 }
 
-/// The flag, and a tap on a big disc (#2637).
-struct MapFacesTopThreeFlagTests {
-    @Test func theTopThreeNeedThePackedFaces() {
-        #expect(MapEngine.topThree(flagOn: true, packedMarkers: true))
-        #expect(!MapEngine.topThree(flagOn: true, packedMarkers: false))
-        #expect(!MapEngine.topThree(flagOn: false, packedMarkers: true))
-    }
-
-    @Test func theFlagIsSwitchableFromTheDashboardAndOffByDefault() {
-        #expect(DebugFlags.all.contains { $0.argument == "-map-top-three" && $0.title == "Map: top three" })
-        let defaults = UserDefaults(suiteName: "MapFacesTopThreeFlagTests") ?? .standard
-        defaults.removePersistentDomain(forName: "MapFacesTopThreeFlagTests")
-        #expect(!DebugFlags.isOn("-map-top-three", arguments: [], defaults: defaults))
-    }
-
+/// A tap on a big disc (#2637). The top three have no flag of their own
+/// since #2645: the packed faces draw them.
+struct MapFacesTopThreeTapTests {
     @Test func aTapAnywhereOnABigDiscOpensIt() {
         let slots = [
             MapFaceSlot(id: "big", centre: CGPoint(x: 100, y: 100), radius: 44, isDot: false, tier: .topFirst),

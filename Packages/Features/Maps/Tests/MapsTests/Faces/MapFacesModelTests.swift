@@ -159,19 +159,18 @@ struct MapFacesModelTests {
         #expect(instances.count == layout.entries.count)
     }
 
-    @Test func theFeaturedFaceAndAFlyingOneAreFlaggedHidden() {
+    @Test func aFlyingFaceIsFlaggedHidden() {
         let candidates = Array(field.prefix(10))
         var model = model(candidates)
         model.apply(layout(candidates, camera: camera), at: 0)
         model.step(at: 3)
         guard let id = model.drawOrder.last else { return }
         let drawn = model.instances().count
-        model.setFeatured(true, for: id)
-        #expect(model.records[id].map { MapFacesModel.instance(of: $0, size: 48).flags & 1 } == 1)
-        #expect(model.instances().count == drawn - 1)
-        model.setFeatured(false, for: id)
         model.setConcealed(true, for: id)
         #expect(model.records[id].map { MapFacesModel.instance(of: $0, size: 48).flags & 1 } == 1)
+        #expect(model.instances().count == drawn - 1)
+        model.setConcealed(false, for: id)
+        #expect(model.instances().count == drawn)
     }
 
     @Test func aLockedFaceAndAPressedOneAreFlagged() {
