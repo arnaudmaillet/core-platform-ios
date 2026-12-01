@@ -24,9 +24,8 @@ import UIKit
 ///   loaderPillColors    FF4A8D · FF80AF · FFA3C5   (IC: the tint's IC value on all three)
 ///   brandGradient       7235FF 0 · 00E5F5 1   (IC: 7235FF · 009BA7, 3.01 on F2F2F7)
 ///   storyRingGradient   the signature, with its IC stops
-///   (theme.accent       009BA7     00E5F5     00838C     00E5F5     3.01 F2F2F7 · 13.53 black; no role but the badge's glyph)
-///   friendsBadgeDisc    48484A     3A3A3C     3A3A3C     3A3A3C     cyan glyph 5.88 · 7.31 · IC 7.31 · 7.31 (#2440, #2476)
-///   friendsBadgeGlyph   00E5F5     00E5F5     (the cyan as an ink, its one use, #2440)
+///   friendsMark         00838C     00E5F5     006F77     00E5F5     (theme.accentText; 4.54 white · 13.53 black, #2603)
+///   friendsMarkOnMedia  00E5F5     00E5F5     (the cyan itself, over a picture or a video)
 /// ```
 ///
 /// The rules the owner settled (#1124, #1169, #1178, #1190; #2062 on
@@ -55,10 +54,10 @@ import UIKit
 /// - **A filled button wears white** (`onPrimary`) in both appearances.
 /// - **The cyan is the brand's second colour, not a UI colour** (#2282
 ///   § 3; the cyan `00E5F5` since #2592, the mint before): the signature's
-///   end. The theme holds it (`accent`, with a deep cyan for light grounds)
-///   and one role reads it: the Friends badge's glyph on its dark grey disc
-///   (`friendsBadgeGlyph`, #2440), a passive mark, never a control or
-///   text. The icon and the launch picture still wear #2282's mint until
+///   end. The theme holds it (`accent`, `accentText`, with a deep cyan for
+///   light grounds) and one role reads it: the two people after a friend's
+///   name (`friendsMark`, `friendsMarkOnMedia`, #2603), a passive mark,
+///   never a control or a ground. The icon and the launch picture still wear #2282's mint until
 ///   the logo issue. The violet appears only inside the signature gradient
 ///   (#2071: the gems wear the crown's yellow — `gem`, `gemText`,
 ///   `gemGround`). Links, mentions and hashtags are a neutral grey
@@ -272,21 +271,18 @@ public enum Palette {
     public static let brandGradientStart = CGPoint(x: 0, y: 1)
     public static let brandGradientEnd = CGPoint(x: 1, y: 0)
 
-    // MARK: - The Friends badge (#2440)
+    // MARK: - Friends (#2603)
 
-    /// The Friends badge's disc (the owner, 2026-11-17, #2476): a dark grey,
-    /// `48484A`, in the light, reading as grey and well apart from the
-    /// Following badge's light grey; `3A3A3C` in the dark, a step lighter
-    /// than the black page so the disc keeps its outline there and over dark
-    /// photos. Increased Contrast takes the light one step darker
-    /// (`3A3A3C`) and leaves the dark alone.
-    public static let friendsBadgeDisc = dynamic(BrandNeutrals.friendsBadgeDisc)
-    /// The Friends badge's glyph: the cyan itself, `00E5F5`, in both
-    /// appearances (5.88:1 on the `48484A` disc, 7.31:1 on `3A3A3C`, #2592).
-    /// ⚠️ The cyan's one use as an ink (#2282 § 3 keeps it off the UI): a
-    /// passive mark on its own dark disc, never a control, a text or a
-    /// ground. It reads the theme's cyan (`accent`'s dark value).
-    public static let friendsBadgeGlyph = dynamic(light: theme.accent.dark, dark: theme.accent.dark)
+    /// The two people after a friend's name (`FriendsNameLabel`): the cyan
+    /// as text (`accentText`), a deep cyan on light grounds (4.54:1 on
+    /// white), the cyan `00E5F5` on dark ones, each with its Increased
+    /// Contrast value. ⚠️ The cyan's one use as an ink (#2282 § 3 keeps it
+    /// off the UI): a passive mark, never a control or a ground.
+    public static let friendsMark = dynamic(theme.accentText)
+    /// The same mark over a picture or a video (the full-screen post, the
+    /// pill over a clip): the cyan itself, `00E5F5`, whatever the
+    /// appearance.
+    public static let friendsMarkOnMedia = dynamic(light: theme.accent.dark, dark: theme.accent.dark)
 
     // MARK: - Avatar frames (#943)
 

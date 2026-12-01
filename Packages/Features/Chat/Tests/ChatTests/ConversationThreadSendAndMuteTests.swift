@@ -736,14 +736,14 @@ struct ConversationThreadSendAndMuteTests {
     /// already holds — the inbox row that opened the thread read it — is on
     /// the pill at once, before the read; the read then confirms it.
     @Test func thePillStartsFromTheKnownRelation() async {
-        let graph = Graph(.following)
+        let graph = Graph(.mutual)
         graph.holdsReads = true
         let entities = EntityStore()
-        entities.setRelation(.following, for: ProfileID("them"))
+        entities.setRelation(.mutual, for: ProfileID("them"))
         let (screen, driver, window) = makeScreen(graph: graph, entities: entities)
         defer { window.isHidden = true; graph.releaseReads() }
         driver.onPeerChange?(ConversationThreadPerson(id: ProfileID("them"), name: "Ava", avatarURL: nil))
-        #expect(screen.debugPeerFollowBadge == .following, "the pill waited for the read")
+        #expect(screen.debugPeerRelationMark == .friends, "the pill waited for the read")
     }
 
     /// KNOWN FIRST, WHOLE (#2049, the owner's device 2026-11-02): the
@@ -776,24 +776,24 @@ struct ConversationThreadSendAndMuteTests {
 
     /// ONE STATE PER PERSON (#2049): a follow made elsewhere — a profile
     /// card over the thread moves the app's store through the follow
-    /// channel — reaches the pill. Not followed draws no badge (#2419).
+    /// channel — reaches the pill. Anyone but a friend draws no mark (#2603).
     @Test func thePillFollowsTheAppsOneCopy() async {
-        let graph = Graph(.notFollowing)
+        let graph = Graph(.followedBy)
         let entities = EntityStore()
         let (screen, driver, window) = makeScreen(graph: graph, entities: entities)
         defer { window.isHidden = true }
         driver.onPeerChange?(ConversationThreadPerson(id: ProfileID("them"), name: "Ava", avatarURL: nil))
-        #expect(await settle { entities.relation(to: ProfileID("them")) == .notFollowing }, "the read was not written to the store")
-        #expect(screen.debugPeerFollowBadge == SnapAuthorIdentityView.FollowBadge.none)
+        #expect(await settle { entities.relation(to: ProfileID("them")) == .followedBy }, "the read was not written to the store")
+        #expect(screen.debugPeerRelationMark == PersonRelationMark.none)
         entities.applyFollowChange(FollowChange(profileID: ProfileID("them"), isFollowing: true))
-        #expect(await settle { screen.debugPeerFollowBadge == .following }, "a follow made elsewhere left the pill behind")
+        #expect(await settle { screen.debugPeerRelationMark == .friends }, "a follow back made elsewhere left the pill behind")
         entities.applyFollowChange(FollowChange(profileID: ProfileID("them"), isFollowing: false))
-        #expect(await settle { screen.debugPeerFollowBadge == SnapAuthorIdentityView.FollowBadge.none })
+        #expect(await settle { screen.debugPeerRelationMark == PersonRelationMark.none })
     }
 
-    /// THE PILL'S BADGE IS PASSIVE (#2419): someone who follows the viewer,
-    /// not followed back, wears no badge, and the pill follows nobody — no
-    /// follow from a conversation; it happens on the profile.
+    /// THE PILL'S MARK IS PASSIVE (#2419): someone who follows the viewer,
+    /// not followed back, wears no mark — nor while the read is under way —
+    /// and the pill follows nobody: no follow from a conversation.
     @Test func thePeerPillsBadgeIsPassive() async {
         let graph = Graph(.followedBy)
         graph.holdsReads = true
@@ -801,9 +801,9 @@ struct ConversationThreadSendAndMuteTests {
         defer { window.isHidden = true; graph.releaseReads() }
         driver.onPeerChange?(ConversationThreadPerson(id: ProfileID("them"), name: "Ava", avatarURL: nil))
         #expect(await settle { graph.hasHeldRead })
-        #expect(screen.debugPeerFollowBadge == .loading)
+        #expect(screen.debugPeerRelationMark == PersonRelationMark.none, "a mark before the read answered")
         graph.releaseReads()
-        #expect(await settle { screen.debugPeerFollowBadge == SnapAuthorIdentityView.FollowBadge.none })
+        #expect(await settle { screen.debugPeerRelationMark == PersonRelationMark.none })
         #expect(graph.follows.isEmpty)
     }
 
@@ -824,10 +824,10 @@ struct ConversationThreadSendAndMuteTests {
         #expect(driver.identityTaps == 1, "the pill's tap did not open the profile")
     }
 
-    /// ⚠️ A LATE RELATION CHANGES THE GLYPH IN PLACE (#889): the read answers
-    /// after the pill is on screen, and the toolbar keeps its items, the
-    /// item its pill — and the whole pill is never blurred out and back in
-    /// for it (it used to be, through the follow tap's swap).
+    /// ⚠️ A LATE RELATION FADES THE MARK IN, IN PLACE (#889, #2603): the read
+    /// answers after the pill is on screen, and the toolbar keeps its items,
+    /// the item its pill — and the whole pill is never blurred out and back
+    /// in for it.
     @Test func aLateRelationChangesTheGlyphInPlace() async throws {
         let graph = Graph(.mutual)
         graph.holdsReads = true
@@ -838,7 +838,7 @@ struct ConversationThreadSendAndMuteTests {
         let pill = try #require(peerPill(screen))
         #expect(pill.window != nil, "the pill is not on screen: nothing to prove")
         #expect(pill.bounds.width > 0)
-        #expect(screen.debugPeerFollowBadge == .loading, "the relation was already there, or no skeleton's badge (#2098)")
+        #expect(screen.debugPeerRelationMark == PersonRelationMark.none, "the relation was already there")
 
         // ⚠️ AT REST FIRST (#996). The screen's first appearance can redraw
         // the whole pill on its own (the person landing); on a starved runner
@@ -847,10 +847,9 @@ struct ConversationThreadSendAndMuteTests {
         // is held until the pill is still, then released.
         #expect(await settle { graph.hasHeldRead && !pill.isRedrawingWholePill })
         graph.releaseReads()
-        #expect(await settle { screen.debugPeerFollowBadge == .friends })
+        #expect(await settle { screen.debugPeerRelationMark == .friends })
         #expect(!pill.isRedrawingWholePill, "the whole pill was redrawn for the relation")
-        #expect(pill.drawnBadgeSymbol == "person.2.fill")
-        #expect(pill.badgeReplaceCount == 1, "the late relation did not land as a symbol replace")
+        #expect(pill.debugNameLabel.debugShowsGlyph, "the friends mark is not after the name")
         let after = try #require(screen.toolbarItems)
         #expect(after.count == items.count)
         #expect(zip(after, items).allSatisfy { $0 === $1 }, "the toolbar items were rebuilt")
@@ -880,15 +879,16 @@ struct ConversationThreadSendAndMuteTests {
         #expect(pill.isRedrawingWholePill, "someone else was swapped in without the cross-fade")
     }
 
-    /// The rule is the post pill's own: one mapping for both.
+    /// The rule is the post pill's own: one mapping for both — friends
+    /// only (#2603).
     @Test func theRelationMapsAsOnAPost() {
-        typealias Badge = SnapAuthorIdentityView.FollowBadge
-        #expect(Badge(.notFollowing) == .none)
-        #expect(Badge(.followedBy) == .none)
-        #expect(Badge(.following) == .following)
-        #expect(Badge(.mutual) == .friends)
-        #expect(Badge(.viewer) == .none)
-        #expect(Badge(.blocked) == .none)
-        #expect(Badge(.requested) == .none)
+        typealias Mark = PersonRelationMark
+        #expect(Mark(.notFollowing) == .none)
+        #expect(Mark(.followedBy) == .none)
+        #expect(Mark(.following) == .none)
+        #expect(Mark(.mutual) == .friends)
+        #expect(Mark(.viewer) == .none)
+        #expect(Mark(.blocked) == .none)
+        #expect(Mark(.requested) == .none)
     }
 }

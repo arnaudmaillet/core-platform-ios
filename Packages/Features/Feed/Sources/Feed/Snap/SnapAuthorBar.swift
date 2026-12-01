@@ -57,7 +57,7 @@ protocol SnapAuthorBarHost: UIViewController {
 
 /// The full-screen feed's author pill (#2387): the pill the toolbar's leading
 /// item wears, a fresh one per author (#1791), its install once the screen
-/// has landed, the follow its "+" makes and the badges bound to the author,
+/// has landed, the follow and the friends marks bound to the author,
 /// and the fixed widths both bars' pills are given — the author's and the
 /// comments' day under the header (#757), which the same arithmetic sizes.
 ///
@@ -72,7 +72,7 @@ protocol SnapAuthorBarHost: UIViewController {
 /// its own, as it did.
 @MainActor
 final class SnapAuthorBar {
-    /// Not private: `BarAuthorBadge` asks whether the pill is in a window,
+    /// Not private: `BarAuthorMark` asks whether the pill is in a window,
     /// and v2's half (`SnapAuthorBar+LayoutV2`) reads the screen.
     unowned let host: any SnapAuthorBarHost
 
@@ -119,7 +119,7 @@ final class SnapAuthorBar {
             guard let self else { return }
             host.viewModel.didTapAuthorPill(id, isViewer: host.followStore.relation(for: id) == .viewer)
         }
-        // The badge is passive (#2419). Under v2 the Follow is the bar's own
+        // The mark is passive (#2419, #2603). Under v2 the Follow is the bar's own
         // item (`follow`), and the sound line opens the sound (#2409).
         if host.layoutV2 { pill.onSecondLineTapped = { [weak self] in self?.host.presentSoundSheet() } }
         #if DEBUG
@@ -142,13 +142,13 @@ final class SnapAuthorBar {
     ///
     /// - A NEW AUTHOR is a fresh pill in a fresh item under the author's
     ///   identifier, handed to the toolbar animated: UIKit's own item
-    ///   replacement. The pill is drawn — face, name AND follow badge (#925) —
+    ///   replacement. The pill is drawn — face, name AND friends mark (#925) —
     ///   before it is handed over, so the new author and their relation land
     ///   in that one swap.
     /// - The SAME AUTHOR (paging between their posts, or better data for
     ///   them) changes in place, with no transition: the pill's meta line is
-    ///   the handle alone, so usually nothing moves at all; a badge change is
-    ///   its symbol replace alone.
+    ///   the handle alone, so usually nothing moves at all; a mark change is
+    ///   its fade alone.
     /// - ⚠️ NEVER DURING A PRESENTATION'S TRANSITION (`canAnimateBarItems`):
     ///   that transition owns the bar, and an item swap started under it lands
     ///   in its first frames. The author waits (`pendingAuthor`) and swaps
@@ -162,18 +162,18 @@ final class SnapAuthorBar {
     /// Internal, not private, so the item contract is testable without a
     /// populated feed.
     func showAuthor(_ model: FeedItemDisplayModel) {
-        let badge = host.followStore.badge(for: model.authorID)
+        let mark = host.followStore.mark(for: model.authorID)
         // The bar's pill follows this author's answers from now on (#1972);
         // drawn below with the pill's own swap rules — and under v2 its
         // Follow too, from the same answer (#2409), on a media page.
         let offersFollow = host.layoutV2 && model.mediaURL != nil
-        defer { authorBadges.bind(barAuthorBadge, to: model.authorID, offersFollow: offersFollow) }
-        if host.layoutV2 { return showAuthorInPlace(model, badge: badge) }
+        defer { authorMarkBinding.bind(barAuthorMark, to: model.authorID, offersFollow: offersFollow) }
+        if host.layoutV2 { return showAuthorInPlace(model, mark: mark) }
         let shown = authorIdentityView.shownAuthor?.authorID
         guard let shown, shown != model.authorID else {
             pendingAuthor = nil
             authorIdentityView.setAuthor(model, pipeline: host.imagePipeline, animated: false)
-            authorIdentityView.setFollowBadge(badge, animated: host.canAnimateBarItems)
+            authorIdentityView.setRelationMark(mark, animated: host.canAnimateBarItems)
             return
         }
         guard host.view.window == nil || host.canAnimateBarItems else {
@@ -184,7 +184,7 @@ final class SnapAuthorBar {
         pendingAuthor = nil
         let pill = SnapAuthorIdentityView(arrives: true)
         wireAuthorIdentityView(pill)
-        pill.setFollowBadge(badge)
+        pill.setRelationMark(mark)
         pill.setAuthor(model, pipeline: host.imagePipeline, animated: false)
         authorIdentityView = pill
         host.toolbarComposer.reinstallAuthorItem(animated: host.view.window != nil)
@@ -240,9 +240,8 @@ final class SnapAuthorBar {
             guard let self, self.host.view.window != nil else { return }
             self.host.toolbarComposer.reinstallAuthorItem()
             // A follow relation that arrived during the flight was left for
-            // this moment (`drawBarAuthorBadge`): its symbol replaces
-            // the badge's now.
-            self.authorBadges.reapply(self.barAuthorBadge)
+            // this moment (`drawBarAuthorMark`): its fade plays now.
+            self.authorMarkBinding.reapply(self.barAuthorMark)
             // An author the flight kept waiting swaps in now, natively (#1791).
             self.showPendingAuthor()
         }
@@ -252,28 +251,28 @@ final class SnapAuthorBar {
 
     /// Every pill that shows an author — the bar's and a text page's caption
     /// row — bound to it in one place (#1972).
-    private(set) lazy var authorBadges = AuthorBadgeBinding(store: host.followStore)
+    private(set) lazy var authorMarkBinding = AuthorMarkBinding(store: host.followStore)
 
     /// The bar's pill, as the binding sees it: whichever pill is shown now.
-    private(set) lazy var barAuthorBadge = BarAuthorBadge(owner: self)
+    private(set) lazy var barAuthorMark = BarAuthorMark(owner: self)
 
-    /// Re-draws the bar pill's badge — its symbol replaced, nothing else
-    /// (#925). During a presentation the landing install is armed and draws
-    /// it again — the badge changes once the screen has landed, where it can
+    /// Re-draws the bar pill's friends mark — its fade, nothing else (#925,
+    /// #2603). During a presentation the landing install is armed and draws
+    /// it again — the mark changes once the screen has landed, where it can
     /// be seen to change.
-    fileprivate func drawBarAuthorBadge(_ badge: PersonPill.Badge) {
+    fileprivate func drawBarAuthorMark(_ mark: PersonRelationMark) {
         // Bound to the author being shown — one a transition keeps waiting
         // (`pendingAuthor`) is drawn when its pill swaps in.
-        guard authorIdentityView.shownAuthor?.authorID == authorBadges.author(of: barAuthorBadge),
-              authorIdentityView.followBadge != badge else { return }
+        guard authorIdentityView.shownAuthor?.authorID == authorMarkBinding.author(of: barAuthorMark),
+              authorIdentityView.relationMark != mark else { return }
         if authorPillAwaitsLandingInstall, host.flight.isAwaitingAnyFlight || host.transitionCoordinator != nil { return }
-        authorIdentityView.setFollowBadge(badge, animated: host.canAnimateBarItems)
+        authorIdentityView.setRelationMark(mark, animated: host.canAnimateBarItems)
     }
 
-    /// A TEXT page's author face — its caption's row (#2300) — bound as the
-    /// bar's pill is: one more face of `authorBadges`, redrawn
+    /// A TEXT page's author name — its caption's row (#2300) — bound as the
+    /// bar's pill is: one more name of `authorMarkBinding`, redrawn
     /// on every answer for its author and on a viewer change, a page built
-    /// ahead included; the badge is passive (#2419); the face's tap is the
+    /// ahead included; the mark is passive (#2419); the face's tap is the
     /// card and its hold the profile, the author pill's routes (#2145).
     ///
     /// Its Follow (#2419, option A of 2026-11-28) stands left of the ♥ count,
@@ -289,7 +288,7 @@ final class SnapAuthorBar {
         let author = model?.authorID
         detail.bindCaptionAuthor = { [weak self] cell in
             guard let self else { return }
-            authorBadges.bind(cell, to: author, offersFollow: true)
+            authorMarkBinding.bind(cell, to: author, offersFollow: true)
             cell.onAuthorFollowTapped = nil
             cell.onAuthorCancelFollowRequest = nil
             guard let author else { return }
@@ -468,23 +467,23 @@ final class SnapAuthorBar {
 }
 
 /// The bar's author pill as the author binding draws it (#1972): whichever
-/// pill is shown now, through the bar's own rules (`drawBarAuthorBadge`).
+/// pill is shown now, through the bar's own rules (`drawBarAuthorMark`).
 @MainActor
-final class BarAuthorBadge: AuthorFollowDrawing {
+final class BarAuthorMark: AuthorFollowDrawing {
     private weak var owner: SnapAuthorBar?
 
     init(owner: SnapAuthorBar) {
         self.owner = owner
     }
 
-    func drawAuthorBadge(_ badge: PersonPill.Badge, animated: Bool) {
-        owner?.drawBarAuthorBadge(badge)
+    func drawAuthorMark(_ mark: PersonRelationMark, animated: Bool) {
+        owner?.drawBarAuthorMark(mark)
     }
 
-    /// v2's Follow, from the same answer as the badge (#2409).
+    /// v2's Follow, from the same answer as the mark (#2409).
     func drawAuthorFollow(_ offer: AuthorFollowOffer, animated: Bool) {
         owner?.drawBarAuthorFollow(offer, animated: animated)
     }
 
-    var drawsAuthorBadgeOnScreen: Bool { owner?.host.view.window != nil }
+    var drawsAuthorMarkOnScreen: Bool { owner?.host.view.window != nil }
 }

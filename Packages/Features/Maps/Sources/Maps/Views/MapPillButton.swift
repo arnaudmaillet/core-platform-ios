@@ -367,14 +367,17 @@ final class MapPillButton: UIButton {
                 // The avatar's fixed light ground (#2051).
                 .withTintColor(Surface.avatarGround, renderingMode: .alwaysOriginal)
             : nil
-        config.image = avatarImage ?? groundDisc ?? UIImage(
-            systemName: selected ? content.selectedSymbolName : content.symbolName
-        )?.withConfiguration(UIImage.SymbolConfiguration(
-            // Roughly a third of the circle — the proportion the 13pt glyph
-            // struck in the original 40pt pill, kept as the pill grows.
-            pointSize: isCircular ? round(height / 3) : 11,
-            weight: .semibold
-        ))
+        // By name, the app's own glyphs included (the owner's two people on
+        // Friends, #2603): `UIImage(systemName:)` finds no `core.*` symbol.
+        config.image = avatarImage ?? groundDisc ?? UIImage.symbol(
+            named: selected ? content.selectedSymbolName : content.symbolName,
+            configuration: UIImage.SymbolConfiguration(
+                // Roughly a third of the circle — the proportion the 13pt glyph
+                // struck in the original 40pt pill, kept as the pill grows.
+                pointSize: isCircular ? round(height / 3) : 11,
+                weight: .semibold
+            )
+        )?
             .withTintColor(contentColor, renderingMode: .alwaysOriginal)
         config.baseForegroundColor = contentColor
         // Circles get no insets — the constrained square frame centers the

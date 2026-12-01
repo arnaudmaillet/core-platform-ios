@@ -68,14 +68,14 @@ public struct BrandTheme: Sendable, Equatable {
 
     /// The brand's second colour, as a GLYPH: the cyan on dark grounds, a
     /// deep cyan on light ones, where the cyan itself is 1.39:1 on the
-    /// page. ⚠️ Not a UI colour by default (the owner, #2282 § 3): one
-    /// `Palette` role reads it, the Friends badge's glyph on its dark disc
-    /// (`friendsBadgeGlyph`). It is the signature gradient's end; a place
-    /// that wants it is a follow-up the owner names.
+    /// page. ⚠️ Not a UI colour by default (the owner, #2282 § 3): its
+    /// dark value is the friends mark over media (`friendsMarkOnMedia`).
+    /// It is the signature gradient's end; a place that wants it is a
+    /// follow-up the owner names.
     public let accent: Shade
     /// The cyan as TEXT: a deeper cyan in the light, for 4.5:1 on white.
-    /// Never white text on the cyan (1.55:1). Not a UI colour by default
-    /// either.
+    /// Never white text on the cyan (1.55:1). One role reads it: the two
+    /// people after a friend's name (`Palette.friendsMark`, #2603).
     public let accentText: Shade
 
     // MARK: - Marks
@@ -139,7 +139,7 @@ public struct BrandTheme: Sendable, Equatable {
     /// Pink (#2592, the owner 2026-11-28): the primary `FF4A8D` almost
     /// everywhere, deeper shades of its hue (H 338°) for text in the light
     /// and under Increased Contrast, the cyan `00E5F5` as the second colour
-    /// (the Friends badge's glyph, the signature's end), and the yellow for
+    /// (the friends mark after a name, the signature's end), and the yellow for
     /// the gems' crown (#2071). It replaced coral (#2282; history: the
     /// primary `FF1358` and the mint `16FFCB`), which the icon and the
     /// launch picture keep until the logo issue.
@@ -196,13 +196,6 @@ public enum BrandNeutrals {
     /// The grouped page's light grey (`systemGroupedBackground` in the
     /// light), where the brand's contrast is measured.
     public static let pageLight: UInt32 = 0xF2F2F7
-
-    /// The Friends badge's disc (#2440, dark grey since #2476): `48484A` in
-    /// the light (iOS's dark `systemGray3`), `3A3A3C` in the dark, a step
-    /// lighter than the black page so its outline shows. With Increased
-    /// Contrast, one step darker in the light (`3A3A3C`), the same in the
-    /// dark. Read by `Palette.friendsBadgeDisc`.
-    public static let friendsBadgeDisc = BrandTheme.Shade(0x48484A, 0x3A3A3C, ic: (0x3A3A3C, 0x3A3A3C))
 }
 
 /// The avatar frames' sweeps (#943): COSMETICS, not the theme — the same

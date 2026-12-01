@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import EntityStore
 import Foundation
 import PostGrid
@@ -32,25 +33,25 @@ struct SnapAuthorFollowStoreTests {
         }
     }
 
-    // MARK: - Badges
+    // MARK: - Marks
 
-    /// The badge keeps Following and Friends only (#2419); the Follow
-    /// buttons offer the rest: Follow, Follow back, Requested.
+    /// The name's mark is Friends only (#2603); the Follow buttons offer the
+    /// rest: Follow, Follow back, Requested.
     @Test(arguments: [
-        (FollowRelation.notFollowing, SnapAuthorIdentityView.FollowBadge.none, AuthorFollowOffer.follow),
+        (FollowRelation.notFollowing, PersonRelationMark.none, AuthorFollowOffer.follow),
         (.followedBy, .none, .followBack),
-        (.following, .following, .following),
+        (.following, .none, .following),
         (.mutual, .friends, .following),
         (.viewer, .none, .none),
         (.blocked, .none, .none),
         (.requested, .none, .requested),
     ])
-    func eachRelationDrawsItsBadgeAndOffer(
-        _ relation: FollowRelation, _ badge: SnapAuthorIdentityView.FollowBadge, _ offer: AuthorFollowOffer
+    func eachRelationDrawsItsMarkAndOffer(
+        _ relation: FollowRelation, _ mark: PersonRelationMark, _ offer: AuthorFollowOffer
     ) {
         let store = Self.store(GatedGraph())
         store.setRelation(relation, for: ava)
-        #expect(store.badge(for: ava) == badge)
+        #expect(store.mark(for: ava) == mark)
         #expect(store.followOffer(for: ava) == offer)
         #expect(store.offersFollow(to: ava) == relation.offersFollow)
     }
@@ -69,7 +70,8 @@ struct SnapAuthorFollowStoreTests {
         #expect(store.offersFollow(to: ava))
 
         events.publish(FollowChange(profileID: ava, isFollowing: true))
-        #expect(store.badge(for: ava) == .following)
+        #expect(store.followOffer(for: ava) == .following)
+        #expect(store.mark(for: ava) == .none, "a one-way follow wore a mark")
         #expect(!store.offersFollow(to: ava))
 
         events.publish(FollowChange(profileID: ava, isFollowing: false))
@@ -88,7 +90,7 @@ struct SnapAuthorFollowStoreTests {
         store.setRelation(.notFollowing, for: ava)
 
         events.publish(FollowRequestChange(profileID: ava, isPending: true))
-        #expect(store.badge(for: ava) == .none, "a request wore a badge (#2419)")
+        #expect(store.mark(for: ava) == .none, "a request wore a mark")
         #expect(store.followOffer(for: ava) == .requested)
         #expect(!store.offersFollow(to: ava))
 
@@ -97,25 +99,24 @@ struct SnapAuthorFollowStoreTests {
         withExtendedLifetime(subscription) {}
     }
 
-    /// ⚠️ AN UNKNOWN AUTHOR WEARS THE SKELETON'S BADGE (#2098), never
-    /// nothing and never a guess — a failed read leaves it there. The
-    /// viewer's own posts wear none from the first frame, and a store with
-    /// no reader, which will never know, draws none.
-    @Test func anUnknownAuthorWearsTheSkeletonsBadge() {
+    /// ⚠️ AN UNKNOWN AUTHOR WEARS NOTHING AND HOLDS NO ROOM (#2603), never
+    /// a guess: the mark fades in when the answer lands. The viewer's own
+    /// posts wear none, and a store with no reader draws none.
+    @Test func anUnknownAuthorWearsNoMark() {
         let graph = GatedGraph()
         let store = SnapAuthorFollowStore(writer: graph, reader: graph, viewer: { ProfileID("prof-viewer") })
-        #expect(store.badge(for: ava) == .loading)
+        #expect(store.mark(for: ava) == .none)
         #expect(!store.offersFollow(to: ava))
-        #expect(store.badge(for: nil) == .none)
-        #expect(store.badge(for: ProfileID("prof-viewer")) == .none, "the viewer's own post wore a mark")
+        #expect(store.mark(for: nil) == .none)
+        #expect(store.mark(for: ProfileID("prof-viewer")) == .none, "the viewer's own post wore a mark")
         let blind = SnapAuthorFollowStore(writer: graph, reader: nil, viewer: { nil })
-        #expect(blind.badge(for: ava) == .none, "a bone no read will ever resolve")
+        #expect(blind.mark(for: ava) == .none)
     }
 
     @Test func withoutAFollowSeamNothingIsOfferedOrAsked() {
         let store = SnapAuthorFollowStore(writer: nil, reader: GatedGraph(), viewer: { nil })
         store.setRelation(.notFollowing, for: ava)
-        #expect(store.badge(for: ava) == .none)
+        #expect(store.mark(for: ava) == .none)
         let sent = store.follow(ava, onRefused: {})
         #expect(sent == false)
         store.resolve(for: bo)
@@ -151,7 +152,7 @@ struct SnapAuthorFollowStoreTests {
 
         graph.answerLookup(.following)
         await Self.settle { store.relation(for: ava) == .following }
-        #expect(store.badge(for: ava) == .following)
+        #expect(store.followOffer(for: ava) == .following)
     }
 
     @Test func aTapOutranksALookupStillOut() async {
@@ -182,7 +183,7 @@ struct SnapAuthorFollowStoreTests {
 
         let sent = store.follow(ava, onRefused: { Issue.record("an accepted follow was refused") })
         #expect(sent)
-        #expect(store.badge(for: ava) == .following, "optimistic: before the graph answers")
+        #expect(store.followOffer(for: ava) == .following, "optimistic: before the graph answers")
         #expect(changed == [ava])
 
         await Self.settle { graph.pendingFollows == 1 }
@@ -202,13 +203,13 @@ struct SnapAuthorFollowStoreTests {
         store.setRelation(.notFollowing, for: ava)
         var refused = false
         store.follow(ava, onRefused: { refused = true })
-        #expect(store.badge(for: ava) == .following, "optimistic: the privacy is not known before")
+        #expect(store.followOffer(for: ava) == .following, "optimistic: the privacy is not known before")
 
         await Self.settle { graph.pendingFollows == 1 }
         graph.answerFollow(accepting: true)
         await Self.settle { store.followsInFlight.isEmpty }
         #expect(store.relation(for: ava) == .requested)
-        #expect(store.badge(for: ava) == .none)
+        #expect(store.mark(for: ava) == .none)
         #expect(store.followOffer(for: ava) == .requested)
         #expect(!store.offersFollow(to: ava))
         #expect(!refused, "a request is not a refusal")
@@ -219,7 +220,7 @@ struct SnapAuthorFollowStoreTests {
         let store = Self.store(graph)
         store.setRelation(.followedBy, for: ava)
         store.follow(ava, onRefused: {})
-        #expect(store.badge(for: ava) == .friends)
+        #expect(store.mark(for: ava) == .friends)
         await Self.settle { graph.pendingFollows == 1 }
         graph.answerFollow(accepting: true)
         await Self.settle { store.followsInFlight.isEmpty }
@@ -277,13 +278,13 @@ struct SnapAuthorFollowStoreTests {
         store.follow(ava, onRefused: {})
         await Self.settle { graph.pendingFollows == 1 }
         // The viewer pages to Bo, and back.
-        #expect(store.badge(for: bo) == .following)
-        #expect(store.badge(for: ava) == .following)
+        #expect(store.followOffer(for: bo) == .following)
+        #expect(store.followOffer(for: ava) == .following)
 
         graph.answerFollow(accepting: false)
         await Self.settle { store.followsInFlight.isEmpty }
         #expect(store.followOffer(for: ava) == .follow)
-        #expect(store.badge(for: bo) == .following)
+        #expect(store.followOffer(for: bo) == .following)
         #expect(changed == [ava, ava])
     }
 
@@ -322,7 +323,7 @@ struct SnapAuthorFollowStoreTests {
     /// Two snap feeds — For You's vertical feed and a pushed Following feed —
     /// read one `EntityStore`: the "+" tapped on one is the followed mark on
     /// the other, at once, and the other never asks the graph again.
-    @Test func aFollowOnOneFeedIsTheBadgeOfAnother() async {
+    @Test func aFollowOnOneFeedIsTheMarkOfAnother() async {
         let entities = EntityStore()
         let graph = GatedGraph()
         let forYou = SnapAuthorFollowStore(writer: graph, reader: graph, entities: entities, viewer: { nil })
@@ -334,7 +335,7 @@ struct SnapAuthorFollowStoreTests {
 
         forYou.follow(ava, onRefused: {})
 
-        #expect(following.badge(for: ava) == .friends, "the optimistic mark reaches the other feed")
+        #expect(following.mark(for: ava) == .friends, "the optimistic mark reaches the other feed")
         #expect(heard == [ava])
         await Self.settle { graph.pendingFollows == 1 }
         graph.answerFollow(accepting: true)
@@ -344,7 +345,7 @@ struct SnapAuthorFollowStoreTests {
     }
 
     /// A summary the store writes for an author (a list loaded them) is not a
-    /// change of answer: the badge is not re-drawn.
+    /// change of answer: the mark is not re-drawn.
     @Test func aProfileWriteThatKeepsTheAnswerIsNotReported() {
         let entities = EntityStore()
         let store = SnapAuthorFollowStore(writer: GatedGraph(), reader: GatedGraph(), entities: entities,
@@ -357,8 +358,8 @@ struct SnapAuthorFollowStoreTests {
     }
 
     /// Another account, or another profile: every answer was the previous
-    /// viewer's. Each drawn badge is re-drawn — empty until the new viewer's
-    /// answer is asked for.
+    /// viewer's. Each drawn mark is re-drawn — empty until the new viewer's
+    /// answer lands.
     @Test func aViewerChangeForgetsEveryAnswer() async {
         let entities = EntityStore()
         let graph = GatedGraph()
@@ -371,8 +372,8 @@ struct SnapAuthorFollowStoreTests {
         entities.viewerDidChange()
 
         #expect(changed == [ava, bo])
-        #expect(store.badge(for: ava) == .loading)
-        #expect(store.badge(for: bo) == .loading)
+        #expect(store.mark(for: ava) == .none)
+        #expect(store.mark(for: bo) == .none)
         store.resolve(for: ava)
         await Self.settle { graph.pendingLookups == 1 }
         #expect(graph.lookups == [ava], "the new viewer's answer is asked for")

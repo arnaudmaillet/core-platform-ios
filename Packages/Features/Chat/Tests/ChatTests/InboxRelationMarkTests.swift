@@ -10,8 +10,8 @@ import UIKit
 @testable import Chat
 
 /// The Messages inbox rows (#2049, the owner 2026-11-02): the unread count
-/// under the time, and the face wearing the relation mark — the "+" included,
-/// and live.
+/// under the time, and a friend's name carrying the owner's two people
+/// (#2603), live; the face whole.
 @MainActor
 @Suite(.serialized)
 struct InboxRelationMarkTests {
@@ -69,7 +69,7 @@ struct InboxRelationMarkTests {
     }
 
     private func laidOutRow(
-        _ model: ConversationDisplayModel, mark: PersonPill.Badge = .none
+        _ model: ConversationDisplayModel, mark: PersonRelationMark = .none
     ) -> (ConversationRowView, String) {
         let row = ConversationRowView()
         let label = row.configure(with: model, mark: mark)
@@ -144,84 +144,117 @@ struct InboxRelationMarkTests {
         #expect(!laidOutRow(model(unread: 0)).1.contains("unread"))
     }
 
-    // MARK: - The mark
+    // MARK: - The mark (#2603)
 
-    /// The mapping: the author pill's — Following and Friends only (#2419).
-    @Test func theMarkFollowsTheRelation() {
-        #expect(PersonPill.Badge(relation: .notFollowing) == .none)
-        #expect(PersonPill.Badge(relation: .followedBy) == .none)
-        #expect(PersonPill.Badge(relation: .requested) == .none)
-        #expect(PersonPill.Badge(relation: .following) == .following)
-        #expect(PersonPill.Badge(relation: .mutual) == .friends)
-        #expect(PersonPill.Badge(relation: .viewer) == .none)
-        #expect(PersonPill.Badge(relation: .blocked) == .none)
-        #expect(PersonPill.Badge(relation: nil) == .loading, "a relation not known yet is the skeleton's badge (#2098)")
+    /// The mapping: friends only — a one-way follow, a follower, a request,
+    /// the viewer, someone blocked and a relation not known yet draw
+    /// nothing.
+    @Test func theMarkIsFriendsOnly() {
+        let relations = InboxRelations(entities: EntityStore(), reader: Graph([:]), writer: Graph([:]))
+        #expect(relations.mark(for: Self.peer) == .none, "a relation not known yet drew a mark")
+        let expected: [(FollowRelation, PersonRelationMark)] = [
+            (.notFollowing, .none), (.followedBy, .none), (.requested, .none), (.following, .none),
+            (.mutual, .friends), (.viewer, .none), (.blocked, .none),
+        ]
+        for (relation, mark) in expected {
+            relations.debugSet(relation, for: Self.peer)
+            #expect(relations.mark(for: Self.peer) == mark, "\(relation)")
+        }
     }
 
-    /// NO RING ROUND THE FACE (#2082, the owner 2026-11-03), whatever the
-    /// relation: the badge alone, its cutout kept.
-    @Test(arguments: [PersonPill.Badge.none, .loading, .following, .friends])
-    func theFaceWearsNoRing(_ mark: PersonPill.Badge) {
-        let face = RelationMarkedAvatarView()
-        face.frame = CGRect(x: 0, y: 0, width: 48, height: 48)
-        face.setMark(mark, animated: false)
-        face.layoutIfNeeded()
-        #expect(!face.drawsRing, "an edge round the face for \(mark)")
-        #expect(face.faceIsCutOut == (mark != .none))
+    /// A friend's name carries the glyph after it, and VoiceOver reads
+    /// ", friend"; the face wears nothing.
+    @Test func aFriendsNameCarriesTheGlyph() {
+        let (row, label) = laidOutRow(model(), mark: .friends)
+        #expect(row.relationMark == .friends)
+        #expect(row.debugTitleLabel.debugShowsGlyph)
+        #expect(!row.debugFaceIsMarked, "the face wears a mark")
+        #expect(label.hasPrefix("Ava Moreau, friend, "), "\(label)")
+        let (other, otherLabel) = laidOutRow(model(), mark: .none)
+        #expect(!other.debugTitleLabel.debugShowsGlyph)
+        #expect(otherLabel.hasPrefix("Ava Moreau, ") && !otherLabel.contains("friend"), "\(otherLabel)")
     }
 
-    /// A group keeps its initials, with no mark.
+    /// A long name truncates before the time; the glyph stays whole, after
+    /// the name, at the largest text size.
+    @Test func aLongNameTruncatesAndTheGlyphStaysWhole() throws {
+        let long = String(String(repeating: "Alexandra Martin-Delacroix ", count: 3).prefix(60))
+        let model = ConversationDisplayModel(
+            conversation: Conversation(
+                id: ConversationID("c2"), title: long, lastMessage: "hi", lastActivityAt: Date(timeIntervalSince1970: 0),
+                otherMemberIDs: [Self.peer], lastMessageIsMine: false, lastMessageID: "c2-latest", isUnread: false, unreadCount: 0
+            ),
+            now: Date(timeIntervalSince1970: 60), isPinned: false, isMuted: false, isUnread: false, unreadCount: 0
+        )
+        let row = ConversationRowView()
+        row.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        row.configure(with: model, mark: .friends)
+        row.frame = CGRect(x: 0, y: 0, width: 402, height: 140)
+        row.setNeedsLayout()
+        row.layoutIfNeeded()
+        let title = row.debugTitleLabel
+        #expect(title.debugNameIsTruncated)
+        let glyph = title.debugGlyphFrame
+        let image = try #require(title.debugGlyphImage)
+        #expect(abs(glyph.width - image.size.width) < 0.01 && glyph.maxX <= title.bounds.maxX + 0.5, "the glyph was cut")
+        let time = row.debugTimeLabel
+        #expect(title.convert(glyph, to: row).maxX <= time.convert(time.bounds, to: row).minX + 0.5, "the glyph runs under the time")
+    }
+
+    /// A group's name wears no mark.
     @Test func aGroupWearsNoMark() {
-        let (row, _) = laidOutRow(model(peers: ["a", "b"]), mark: .following)
+        let (row, _) = laidOutRow(model(peers: ["a", "b"]), mark: .friends)
         #expect(row.relationMark == .none)
     }
 
-    /// Before its relation is known, a one-to-one row wears the skeleton's
-    /// badge, its cutout already out of the face (#2098) — never nothing.
-    @Test func theSkeletonsBadgeBeforeTheRelationIsKnown() {
-        let relations = InboxRelations(entities: EntityStore(), reader: Graph([:]), writer: Graph([:]))
-        #expect(relations.mark(for: Self.peer) == .loading)
-        let (row, _) = laidOutRow(model(), mark: relations.mark(for: Self.peer))
-        #expect(row.relationMark == .loading)
-        #expect(row.debugBadge?.showsBone == true)
-        #expect(row.debugFaceIsCutOut)
-    }
-
-    /// A reused row starts unknown for its next person (#2098): never the
-    /// previous person's mark, never an empty face.
-    @Test func aReusedRowStartsWithTheSkeletonsBadge() {
+    /// A reused row never wears the previous person's mark, and holds no
+    /// room for one.
+    @Test func aReusedRowForgetsTheMark() {
         let (row, _) = laidOutRow(model(), mark: .friends)
         row.prepareForReuse()
         row.layoutIfNeeded()
-        #expect(row.relationMark == .loading)
-        #expect(row.debugFaceIsCutOut)
+        #expect(row.relationMark == .none)
+        #expect(!row.debugTitleLabel.debugShowsGlyph)
     }
 
-    /// THE ROWS' BADGE IS PASSIVE (#2419): no mark takes a touch — the row
-    /// keeps it, its tap opens the conversation — and VoiceOver is offered
-    /// no Follow: following happens on the profile.
-    @Test(arguments: [PersonPill.Badge.loading, .following, .friends])
-    func theRowsBadgeIsPassive(_ mark: PersonPill.Badge) throws {
-        let (row, _) = laidOutRow(model(), mark: mark)
-        let badge = try #require(row.debugBadge)
-        let centre = badge.convert(CGPoint(x: badge.bounds.midX, y: badge.bounds.midY), to: row)
-        #expect(row.hitTest(centre, with: nil) !== badge, "\(mark) took the touch")
-        #expect(!badge.isUserInteractionEnabled)
+    /// A relation landing on a shown row fades the mark in; one configured
+    /// afresh draws it at once.
+    @Test func theMarkFadesOnAShownRow() {
+        let (row, _) = laidOutRow(model())
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
+        window.addSubview(row)
+        defer { row.removeFromSuperview(); window.isHidden = true }
+        let label = row.setRelationMark(.friends, animated: true)
+        #expect(row.debugTitleLabel.debugIsFading)
+        #expect(label.hasPrefix("Ava Moreau, friend"), "the row's label did not follow the mark: \(label)")
+        row.prepareForReuse()
+        row.configure(with: model(), mark: .friends)
+        #expect(!row.debugTitleLabel.debugIsFading, "a reused row faded")
+    }
+
+    /// THE MARK IS PASSIVE (#2419): the row keeps every touch — its tap
+    /// opens the conversation — and VoiceOver is offered no Follow.
+    @Test func theMarkIsPassive() {
+        let (row, _) = laidOutRow(model(), mark: .friends)
+        let title = row.debugTitleLabel
+        let glyph = title.debugGlyphFrame
+        let centre = title.convert(CGPoint(x: glyph.midX, y: glyph.midY), to: row)
+        let hit = row.hitTest(centre, with: nil)
+        #expect(!(hit is UIControl), "the mark took the touch")
         #expect(row.accessibilityCustomActions?.isEmpty ?? true)
     }
 
     // MARK: - The relations
 
-    /// Someone the viewer doesn't follow, or asked, wears no badge: the face
-    /// stays whole.
-    @Test func notFollowedOrRequestedWearsNoBadge() async throws {
-        let graph = Graph([Self.peer: .notFollowing])
+    /// Someone the viewer follows one way wears no mark (#2603).
+    @Test func aOneWayFollowWearsNoMark() async throws {
+        let graph = Graph([Self.peer: .following])
         let relations = InboxRelations(entities: EntityStore(), reader: graph, writer: graph)
         relations.resolve([Self.peer])
-        try #require(await settle { await relations.relation(for: Self.peer) == .notFollowing })
+        try #require(await settle { await relations.relation(for: Self.peer) == .following })
         #expect(relations.mark(for: Self.peer) == .none)
         let (row, _) = laidOutRow(model(), mark: relations.mark(for: Self.peer))
-        #expect(!row.debugFaceIsCutOut, "a cutout with no badge")
+        #expect(!row.debugTitleLabel.debugShowsGlyph)
     }
 
     /// A viewer change wipes the store's answers, and the rows are told —
@@ -243,16 +276,16 @@ struct InboxRelationMarkTests {
     /// — what the inbox read, a thread opened from it starts from; a follow
     /// made elsewhere (the follow channel moves the store) reaches the row.
     @Test func theAnswersAreTheAppsOneCopy() async throws {
-        let graph = Graph([Self.peer: .notFollowing])
+        let graph = Graph([Self.peer: .followedBy])
         let entities = EntityStore()
         let relations = InboxRelations(entities: entities, reader: graph, writer: graph)
         var told: Set<ProfileID> = []
         relations.observe(by: graph) { told.formUnion($0 ?? []) }
         relations.resolve([Self.peer])
-        try #require(await settle { await entities.relation(to: Self.peer) == .notFollowing }, "not written to the store")
+        try #require(await settle { await entities.relation(to: Self.peer) == .followedBy }, "not written to the store")
         entities.applyFollowChange(FollowChange(profileID: Self.peer, isFollowing: true))
         try #require(await settle { told.contains(Self.peer) })
-        #expect(relations.mark(for: Self.peer) == .following, "a follow made elsewhere did not reach the row")
+        #expect(relations.mark(for: Self.peer) == .friends, "a follow back made elsewhere did not reach the row")
     }
 
     /// Back on screen, the inbox asks again: a follow made elsewhere shows.

@@ -27,7 +27,7 @@ import VoiceKitUI
 /// What it does not share is a comment's affordances — see
 /// `CommentRowView.configureAsPostCaption`.
 public final class CaptionBubbleCell: UICollectionViewCell {
-    /// The post's author's face wears the relation mark (#2300).
+    /// The post's author's name wears the friends mark (#2300, #2603).
     private let row = CommentRowView(marksAuthor: true)
     /// A voice post's caption (#2207): the shared voice component, full size,
     /// under the author line — the caption's words under it. The neutral
@@ -55,11 +55,11 @@ public final class CaptionBubbleCell: UICollectionViewCell {
         set { row.onAvatarTap = newValue }
     }
 
-    /// The relation mark the author's face wears now.
-    public var authorMark: PersonPill.Badge { row.authorMark }
+    /// The friends mark after the author's name now.
+    public var authorMark: PersonRelationMark { row.authorMark }
 
-    /// Wears `mark` on the author's face — the screen's binding's answer.
-    public func setAuthorMark(_ mark: PersonPill.Badge, animated: Bool) {
+    /// Draws `mark` after the author's name — the screen's binding's answer.
+    public func setAuthorMark(_ mark: PersonRelationMark, animated: Bool) {
         row.setAuthorMark(mark, animated: animated)
     }
 
@@ -68,7 +68,7 @@ public final class CaptionBubbleCell: UICollectionViewCell {
     public var authorFollowOffer: AuthorFollowOffer { row.authorFollowOffer }
 
     /// Draws `offer` beside the name — the screen's binding's answer, from
-    /// the same answer as the face's mark.
+    /// the same answer as the name's mark.
     public func setAuthorFollowOffer(_ offer: AuthorFollowOffer, animated: Bool) {
         row.setAuthorFollowOffer(offer, animated: animated)
     }
@@ -86,12 +86,12 @@ public final class CaptionBubbleCell: UICollectionViewCell {
     }
 
     #if DEBUG
-    /// The author face's badge. Tests.
-    public var debugAuthorBadge: RelationBadgeView? { row.debugAuthorBadge }
+    /// Whether anything is drawn on the author's face: never (#2603). Tests.
+    public var debugAuthorFaceIsMarked: Bool { row.debugFaceIsMarked }
     /// The author's Follow on the name line. Tests.
     public var debugAuthorFollowButton: AuthorFollowButton? { row.debugAuthorFollowButton }
     /// The name line (`Name · time`). Tests.
-    public var debugHeaderLabel: UILabel { row.headerTextLabel }
+    public var debugHeaderLabel: FriendsNameLabel { row.debugHeaderLabel }
     /// The caption's words. Tests.
     public var debugBodyLabel: UILabel { row.bodyTextLabel }
     /// A tap on the author's face, as a finger's would land. Tests.

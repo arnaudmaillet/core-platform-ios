@@ -34,7 +34,7 @@ let package = Package(
         // comment rows, the composer, the frost and the footer toolbar.
         .package(path: "../../Core/ThreadKit"),
         // The conversation's peer pill is the post's author pill
-        // (`SnapAuthorIdentityView`, `FollowBadge`).
+        // (`SnapAuthorIdentityView`) and its relation mark (`PersonRelationMark.init(_:)`).
         .package(path: "../../Core/PostSurfaces"),
         // A group's and a channel's info screens are the profile's and the
         // place's page (#2237): the hero header, the lists behind its

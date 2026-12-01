@@ -47,12 +47,12 @@ extension PostGridListRowCell {
         authorBand.setFollowOffer(offer, animated: animated)
     }
 
-    /// The relation mark the band's face wears (#2300).
-    public var authorRelationMark: PersonPill.Badge { authorBand.relationMark }
+    /// The friends mark after the band's name (#2300, #2603).
+    public var authorRelationMark: PersonRelationMark { authorBand.relationMark }
 
-    /// Draws the author's relation mark on the band's face (#2300): what the
+    /// Draws the friends mark after the band's name (#2300, #2603): what the
     /// host's binding answers for the post's author. A bare band draws none.
-    public func setAuthorRelationMark(_ mark: PersonPill.Badge, animated: Bool) {
+    public func setAuthorRelationMark(_ mark: PersonRelationMark, animated: Bool) {
         authorBand.setRelationMark(mark, animated: animated)
     }
 
@@ -75,8 +75,10 @@ extension PostGridListRowCell {
     #if DEBUG
     /// Whether the band's "..." is drawn.
     public var debugShowsAuthorMenu: Bool { authorBand.debugShowsMenu }
-    /// The band face's badge (#2300). Tests.
-    public var debugAuthorBadge: RelationBadgeView { authorBand.debugBadge }
+    /// The band's name label, with its mark (#2603). Tests.
+    public var debugAuthorNameLabel: FriendsNameLabel { authorBand.debugNameLabel }
+    /// Whether anything is drawn on the band's face: never (#2603). Tests.
+    public var debugAuthorFaceIsMarked: Bool { authorBand.debugFaceIsMarked }
     /// The band's Follow (#2419). Tests.
     public var debugAuthorFollowButton: AuthorFollowButton { authorBand.debugFollowButton }
     /// A tap on the band's identity, as a finger's would land (#2145). Tests.

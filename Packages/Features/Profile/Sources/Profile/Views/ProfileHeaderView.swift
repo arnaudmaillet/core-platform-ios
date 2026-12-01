@@ -103,44 +103,27 @@ final class ProfileHeaderView: HeroHeaderView {
         }
     }
 
-    // MARK: - The relation mark (#2014)
+    // MARK: - The friends mark (#2603)
 
-    /// THE ONE MAPPING from the relationship to the badge, for the avatar
-    /// (#2014), on the profile: following, friends when mutual
-    /// (#2419: the badge keeps only those two, passive; no "+" and no clock,
-    /// the toolbar's Follow is the action). Nil for a profile with no badge
-    /// to show: not followed, asked, the viewer's own, one the viewer cannot
-    /// follow, one not read yet.
-    static func relationBadge(for state: ProfileViewModel.FollowButton, mutual: Bool) -> PersonPill.Badge? {
-        switch state {
-        case .following: mutual ? .friends : .following
-        default: nil
-        }
-    }
-
-    /// The avatar's mark (#2014, #2419): the one mapping, as the author pill
-    /// and the inbox wear it. Passive, never a control.
-    ///
-    /// None for good for the viewer's own profile (known at once, so it never
-    /// wears the skeleton's badge first), someone blocked, a profile the
-    /// viewer cannot follow, one not followed or only asked. A relation not
-    /// read yet wears the skeleton's badge (#2098), never nothing. Pure, for
-    /// tests.
-    static func avatarMark(
+    /// The name's mark (#2603): the two people for a friend — followed and
+    /// following back — and nothing for anyone else: a one-way follow, a
+    /// profile not followed or only asked, the viewer's own, someone
+    /// blocked, one the viewer cannot follow, one not read yet. Passive,
+    /// never a control. Pure, for tests.
+    static func nameMark(
         for state: ProfileViewModel.FollowButton, mutual: Bool, blocked: Bool, isOwnProfile: Bool
-    ) -> PersonPill.Badge {
-        guard !blocked, !isOwnProfile else { return .none }
-        if state == .hidden { return .loading }
-        return relationBadge(for: state, mutual: mutual) ?? .none
+    ) -> PersonRelationMark {
+        guard !blocked, !isOwnProfile, state == .following, mutual else { return .none }
+        return .friends
     }
 
-    /// Wears the relationship on the avatar — through the badge's replace
-    /// once on screen; the header never moves for it.
+    /// Wears the relationship after the name — faded in or out once on
+    /// screen; the header never moves for it.
     func configureRelationMark(
         _ state: ProfileViewModel.FollowButton, mutual: Bool, blocked: Bool, isOwnProfile: Bool
     ) {
         setRelationMark(
-            Self.avatarMark(for: state, mutual: mutual, blocked: blocked, isOwnProfile: isOwnProfile),
+            Self.nameMark(for: state, mutual: mutual, blocked: blocked, isOwnProfile: isOwnProfile),
             animated: window != nil
         )
     }

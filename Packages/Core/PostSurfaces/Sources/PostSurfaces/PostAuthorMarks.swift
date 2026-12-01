@@ -7,22 +7,22 @@ import MediaUI
 import PostGrid
 import UIKit
 
-/// THE RELATION MARK ON THE LISTS' AUTHOR BANDS (#2300): a text post's author
-/// is a list card's band — For You's flat rows (the profile's, the place
-/// page's and a post set's are the same page), a shelf's text card, For You's
-/// preview — and it wore a bare face while the same post's page, and every
-/// media post's author row, wore the badge (the owner's rule of 2026-11-02:
-/// one mark, the same on every avatar that carries one).
+/// THE FRIENDS MARK ON THE LISTS' AUTHOR BANDS (#2300, #2603): a text post's
+/// author is a list card's band — For You's flat rows (the profile's, the
+/// place page's and a post set's are the same page), a shelf's text card,
+/// For You's preview — and its name wears the same mark as the same post's
+/// page and every media post's author row (one mark, the same on every
+/// author name).
 ///
 /// PostGrid draws the mark and cannot see the follow, so the band's host
 /// binds it from here — the SAME source and rule as a feed page's author
 /// row, not a second one:
 /// - the relation: `SnapAuthorFollowStore`, over the app's `EntityStore`
-///   (#896), so a follow made on one surface is every surface's badge;
-/// - the binding: `AuthorBadgeBinding` (#1972) — the face known now on bind,
-///   every bound face redrawn on an answer (a card configured off screen
+///   (#896), so a follow made on one surface is every surface's mark;
+/// - the binding: `AuthorMarkBinding` (#1972) — the name known now on bind,
+///   every bound name redrawn on an answer (a card configured off screen
 ///   included) and on a viewer change;
-/// - the Follow beside the flat rows' "…" (#2419, the badge passive since):
+/// - the Follow beside the flat rows' "…" (#2419):
 ///   `SnapAuthorFollowStore.follow` behind the member gate — optimistic flip,
 ///   `.toggleOn`, failure put back and said — and Requested's withdrawal.
 ///
@@ -31,7 +31,7 @@ import UIKit
 @MainActor
 final public class PostAuthorMarks {
     public let store: SnapAuthorFollowStore
-    let binding: AuthorBadgeBinding
+    let binding: AuthorMarkBinding
     /// Follows from every other surface (a profile's Follow), heard here.
     private var followSubscription: FollowGraphSubscription?
 
@@ -41,7 +41,7 @@ final public class PostAuthorMarks {
         viewer: @escaping @MainActor () -> ProfileID?
     ) {
         store = SnapAuthorFollowStore(writer: writer, reader: reader, entities: entities, viewer: viewer)
-        binding = AuthorBadgeBinding(store: store)
+        binding = AuthorMarkBinding(store: store)
         store.onRelationChange = { [weak self] author in
             self?.binding.relationDidChange(for: author)
         }
@@ -53,11 +53,11 @@ final public class PostAuthorMarks {
         }
     }
 
-    /// Binds `face` to `author` — nil draws no mark (a bare band, a post
-    /// with no author). `offersFollow`: the face's host draws the author's
+    /// Binds `band` to `author` — nil draws no mark (a bare band, a post
+    /// with no author). `offersFollow`: the band draws the author's
     /// Follow too (the flat rows, #2419); a shelf's card is told none.
-    public func bind(_ face: any AuthorBadgeDrawing, to author: ProfileID?, offersFollow: Bool = false) {
-        binding.bind(face, to: author, offersFollow: offersFollow)
+    public func bind(_ band: any AuthorMarkDrawing, to author: ProfileID?, offersFollow: Bool = false) {
+        binding.bind(band, to: author, offersFollow: offersFollow)
     }
 
     /// The Follow for `author` as known now — for a still copy of a bound
@@ -66,10 +66,10 @@ final public class PostAuthorMarks {
         store.followOffer(for: author)
     }
 
-    /// The mark for `author` as known now — for a still copy of a bound face
+    /// The mark for `author` as known now — for a still copy of a bound band
     /// (a preview, a stand-in).
-    public func badge(for author: ProfileID?) -> PersonPill.Badge {
-        store.badge(for: author)
+    public func mark(for author: ProfileID?) -> PersonRelationMark {
+        store.mark(for: author)
     }
 
     /// Follow (#2419): follows `author` — the member gate first (a guest's

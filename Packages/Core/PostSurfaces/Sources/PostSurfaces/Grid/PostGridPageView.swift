@@ -2599,7 +2599,7 @@ final public class PostGridPageView: UIView {
             // The row's relation mark (#2300) and its Follow (#2419): a
             // badge or a button changing in the landing frame is the pop.
             authorMark: (cell(for: postID) as? PostGridListRowCell)?.authorRelationMark
-                ?? authorMarks?.badge(for: post.authorID) ?? .none,
+                ?? authorMarks?.mark(for: post.authorID) ?? .none,
             authorFollow: standInAuthorFollow(for: post)
         )
     }
@@ -4423,7 +4423,7 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         let comments = post.kind == .text ? topComments?(post.id) ?? [] : []
         // The band in small wears the card's relation mark (#2300).
         let authorMark = (collectionView.cellForItem(at: indexPath) as? PostGridListRowCell)?.authorRelationMark
-            ?? authorMarks?.badge(for: post.authorID) ?? .none
+            ?? authorMarks?.mark(for: post.authorID) ?? .none
         return UIContextMenuConfiguration(
             identifier: post.id.rawValue as NSString,
             previewProvider: {

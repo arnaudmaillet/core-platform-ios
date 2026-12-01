@@ -2,11 +2,12 @@ import DesignSystem
 import MediaCore
 import UIKit
 
-/// The app's ONE person pill (#1277): a face, a name over a handle, and an
-/// optional relation badge, drawn inside a bar item's glass.
+/// The app's ONE person pill (#1277): a face, a name over a handle, and the
+/// friends mark after a friend's name (#2603), drawn inside a bar item's
+/// glass.
 ///
 /// ```
-///   [ (MH)⊕ Marcus Holt   ]
+///   [ (MH) Marcus Holt 👥 ]
 ///          @marcus.holt
 /// ```
 ///
@@ -21,23 +22,15 @@ import UIKit
 /// - It takes its content's width, at most its cap (`setWidthBudget`): the
 ///   name truncates first, the handle only once the name has nothing left to
 ///   give (`BarIdentityStyle`).
-/// - The badge is OPTIONAL (`carriesBadge`): the profile has none. A pill
-///   that carries one keeps a constant gap past the face, so a relation that
-///   loads or changes never moves its width, and every change of it is an SF
-///   Symbols replace — never a blur of the pill.
+/// - The face is whole: no badge, no cutout (#2603). A friend's name carries
+///   the two people (`FriendsNameLabel`), which never truncate: the name
+///   gives way first, and the mark fades in or out when the relation lands
+///   or changes — never a blur of the pill.
 /// - Until a person is set it shows redaction bars, at a plausible floor
 ///   width (`coldWidth`), so the first person is a small glide, not a pop.
 public final class PersonPill: UIView {
     /// The bar's item wrapper height on iOS 26 — the box the face centres in.
     public static let wrapperHeight: CGFloat = 36
-    /// The relation mark's sizes on the pill's face (#2014): a 20 pt badge.
-    nonisolated static let markMetrics = RelationMarkMetrics(faceDiameter: RelationMarkMetrics.pillFace)
-
-    /// What the badge says about the viewer and the person: the relation
-    /// mark, which lives in DesignSystem so a model can carry it without
-    /// MediaCore (#2380).
-    public typealias Badge = PersonRelationBadge
-
     /// Called when the pill is tapped. Without one the pill takes no tap of
     /// its own: a host that fades it (a swap between people) keeps the tap
     /// on itself, where a faded pill cannot lose it.
@@ -57,13 +50,10 @@ public final class PersonPill: UIView {
     private var groupAvatar: GroupAvatarView?
     /// The bucket the face is decoded at, a group's faces included.
     private let faceSize: ImageBucket
-    private let nameLabel = UILabel()
+    private let nameLabel = FriendsNameLabel()
     private let handleLabel = UILabel()
     /// The handle's line, which may scroll (#2409): it hosts `handleLabel`.
     private lazy var handleLine = PersonPillScrollingLine(label: handleLabel)
-    /// The relation's mark, centred on the face's edge — nil when the pill
-    /// carries none (the profile).
-    private let statusBadge: RelationBadgeView?
     /// Redacted stand-ins shown where the labels will be until the first
     /// person is set — the system placeholder idiom.
     private let namePlaceholder = PersonPill.makeRedactionBar(width: 96, height: 12)
@@ -82,12 +72,10 @@ public final class PersonPill: UIView {
 
     /// - Parameters:
     ///   - height: the pill's height, under its bar's own wrapper (999).
-    ///   - carriesBadge: whether the pill has a relation badge at all.
     ///   - ceiling: the widest it ever is.
     ///   - coldWidth: its floor while no person is set.
     public init(
         height: CGFloat = PersonPill.wrapperHeight,
-        carriesBadge: Bool,
         ceiling: CGFloat = .greatestFiniteMagnitude,
         coldWidth: CGFloat? = nil,
         faceSize: ImageBucket = .avatar
@@ -96,7 +84,6 @@ public final class PersonPill: UIView {
         self.coldWidth = coldWidth
         self.faceSize = faceSize
         avatar = AvatarView(diameter: AvatarImageView.bubbleDiameter, size: faceSize)
-        statusBadge = carriesBadge ? RelationBadgeView(metrics: Self.markMetrics) : nil
         super.init(frame: .zero)
 
         // Clear: with no picture (yet) the initials behind show through.
@@ -124,16 +111,9 @@ public final class PersonPill: UIView {
 
         avatar.pin(to: faceSlot)
         let row = UIStackView(arrangedSubviews: [faceSlot, labelsStack])
-        faceRow = row
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = Spacing.sm
-        // A badge reaches half its width past the face (centred on its edge,
-        // #1277): the name starts clear of it, whatever the relation — a
-        // constant, so a badge arriving never moves the pill's width.
-        if statusBadge != nil {
-            row.setCustomSpacing(Self.markMetrics.overhang + Spacing.xs, after: faceSlot)
-        }
         // The face's leading inset matches its breathing in the wrapper, so it
         // sits evenly in the glass on three sides; the labels end the pill.
         let breathing = max(0, (Self.wrapperHeight - AvatarImageView.bubbleDiameter) / 2)
@@ -143,22 +123,6 @@ public final class PersonPill: UIView {
             row.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: breathing)
             rowTrailing
             row.centerYAnchor.constraint(equalTo: parent.centerYAnchor)
-        }
-
-        // ⚠️ ON THE FACE'S CIRCLE, 45° BELOW ITS TRAILING SIDE (the owner,
-        // 2026-10-28, #1793 — replacing #1277's "centred on the disc's edge,
-        // at its mid-height"): the badge's centre sits on the face's rim at
-        // its bottom-trailing corner, overlapping it the way an iOS status
-        // badge does. Its size is its own: nothing in the row is measured
-        // against it, and it reaches no further than the room the row keeps
-        // after the face (`overhang`). Edge to edge, never centre to trailing:
-        // only an edge offset mirrors under right-to-left.
-        if let statusBadge {
-            let offset = Self.markMetrics.cornerOffset
-            statusBadge.constrain(in: self) { _ in
-                statusBadge.trailingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: offset)
-                statusBadge.bottomAnchor.constraint(equalTo: avatar.bottomAnchor, constant: offset)
-            }
         }
 
         // 999, never required: the bar pins its wrapper with autoresizing
@@ -177,8 +141,7 @@ public final class PersonPill: UIView {
         }
         setRedacted(true)
 
-        // ONE element (#1277): "Name, @handle, Following". The badge is
-        // passive (#2419): no action of its own.
+        // ONE element (#1277): "Name, friend, @handle" (#2603).
         isAccessibilityElement = true
         accessibilityTraits = .button
         tapRecognizer.isEnabled = false
@@ -310,7 +273,7 @@ public final class PersonPill: UIView {
     /// gap past it and the pill's end, and room for a few letters. Squeezed
     /// below it, the row crushed the face into an oval.
     static var faceOnlyThreshold: CGFloat {
-        faceOnlyWidth + markMetrics.overhang + Spacing.xs + Spacing.md + 32
+        faceOnlyWidth + Spacing.sm + Spacing.md + 32
     }
 
     /// Whether the pill shows its face alone, its cap too narrow for a name.
@@ -339,7 +302,7 @@ public final class PersonPill: UIView {
     /// Draws a group's picture in the face's place (#2233) — its photo, its
     /// members' faces cut apart, or its initials (`GroupAvatarView`), the
     /// same component as its inbox row, so the two always agree. Nil gives
-    /// the face back to the person's avatar. A group wears no badge.
+    /// the face back to the person's avatar. A group's name wears no mark.
     ///
     /// The same content again changes nothing; new faces or a photo update
     /// the picture in place, the faces already drawn kept — no flash.
@@ -375,105 +338,39 @@ public final class PersonPill: UIView {
         return view
     }
 
-    // MARK: - Badge
+    // MARK: - The friends mark (#2603)
 
-    /// The badge drawn now; `.none` on a pill that carries none.
-    public private(set) var badge: Badge = .none
+    /// The mark after the name now.
+    public var relationMark: PersonRelationMark { nameLabel.mark }
 
-    /// Draws `badge`: through SF Symbols' replace when `animated`, the face's
-    /// cutout opening or closing with it (#2098, #2419), at once otherwise.
-    /// Nothing else on the pill moves. A pill that carries no badge ignores
-    /// it.
-    public func setBadge(_ badge: Badge, animated: Bool) {
-        guard let statusBadge else { return }
-        self.badge = badge
-        statusBadge.show(badge, animated: animated)
-        faceCutout.wear(
-            badge, on: avatar.layer, centre: cutoutCentre(in: avatar), metrics: Self.markMetrics,
-            animated: animated && window != nil
-        )
-        setNeedsLayout()
+    /// Draws `mark` after the name: faded in or out when `animated` and on
+    /// screen, at once otherwise. The face never wears it.
+    public func setRelationMark(_ mark: PersonRelationMark, animated: Bool) {
+        nameLabel.setMark(mark, animated: animated)
         updateAccessibility()
     }
 
-    // MARK: - The badge's cutout (#1912)
-
-    /// What the badge is cut out of: the face loses a disc the badge's
-    /// radius plus `cutoutGap`, so whatever is behind the
-    /// pill shows round the badge — the system's idiom for a status mark on
-    /// a face. A true cutout, never a stroke in a guessed colour: the pill
-    /// is glass over moving video.
-    public static let cutoutGap = RelationMarkMetrics.cutoutGap
-    private let faceCutout = FaceCutout()
-    /// The row holding the face, laid out before the cutout is measured.
-    private weak var faceRow: UIStackView?
-
-    public override func layoutSubviews() {
-        super.layoutSubviews()
-        // ⚠️ THE FACE IS THE ROW'S, laid out in the ROW's pass, which runs
-        // after this one returns: read now, its bounds can still be zero
-        // (the owner's device, 2026-10-30 — a mask cut from them showed a
-        // corner of the face and nothing else, until some later pass).
-        faceRow?.layoutIfNeeded()
-        applyBadgeCutout()
+    #if DEBUG
+    /// The name's label, with its mark. Tests.
+    public var debugNameLabel: FriendsNameLabel { nameLabel }
+    /// Whether anything is drawn on or round the face — a badge, a ring, a
+    /// mask: never (#2082, #2603). Tests.
+    public var drawsAnythingOnTheFace: Bool {
+        avatar.layer.borderWidth > 0 || avatar.layer.mask != nil || subviews.count > 1
     }
-
-    /// The badge's centre in `view`'s space — where its cutout is taken
-    /// out — nil with no badge drawn.
-    private func cutoutCentre(in view: UIView) -> CGPoint? {
-        guard let statusBadge, badge.cutsTheFace, !statusBadge.isHidden, statusBadge.bounds.width > 0 else { return nil }
-        return statusBadge.convert(CGPoint(x: statusBadge.bounds.midX, y: statusBadge.bounds.midY), to: view)
-    }
-
-    /// The face's mask. Everything the face draws is a layer's content or a
-    /// shape — its skeleton's bone included (`SkeletonBoneView.fill`) — so the
-    /// mask reaches all of it, loading or not.
-    private func applyBadgeCutout() {
-        guard let centre = cutoutCentre(in: avatar) else {
-            if !faceCutout.isClosing { faceCutout.close(avatar.layer, animated: false) }
-            return
-        }
-        faceCutout.cut(avatar.layer, centre: centre, metrics: Self.markMetrics)
-    }
-
-    /// Whether the face's mask lets `point` (in the face's space) show.
-    /// Tests.
-    public func faceShows(at point: CGPoint) -> Bool {
-        guard faceCutout.isCut(avatar.layer), let path = faceCutout.mask.path else { return true }
-        return path.contains(point, using: .evenOdd)
-    }
-
-    /// The badge's cutout as drawn on the face: its radius, nil without one.
-    /// Tests.
-    public var drawnCutoutRadius: CGFloat? {
-        guard faceCutout.isCut(avatar.layer), faceCutout.mask.path != nil else { return nil }
-        return Self.markMetrics.cutoutRadius
-    }
-
-    /// Whether anything is drawn round the face — a ring, a border: never
-    /// (#2082, the badge alone). Tests.
-    public var drawsAnythingRoundTheFace: Bool {
-        avatar.layer.borderWidth > 0 || subviews.contains { $0 !== faceRow && $0 !== statusBadge }
-    }
-
-    /// The symbol the badge draws now — nil for none. Tests.
-    public var drawnBadgeSymbol: String? { statusBadge?.drawn.symbolName }
-    /// How many badge changes were drawn through the symbol replace. Tests.
-    public var badgeReplaceCount: Int { statusBadge?.replaceCount ?? 0 }
-    /// The badge's glyph image as drawn now. Tests (#968).
-    public var drawnBadgeImage: UIImage? { statusBadge?.glyphImage }
-    /// Whether the badge shows the skeleton's bone. Tests (#2098).
-    public var debugBadgeShowsBone: Bool { statusBadge?.showsBone ?? false }
+    #endif
 
     // MARK: - Look
 
     /// The labels' SHADOW, for a pill floating over an arbitrary photo with
-    /// no background of its own. The colours are semantic and resolve from
-    /// the bar's theme.
+    /// no background of its own, and the friends mark's cyan over media
+    /// (`Palette.friendsMarkOnMedia`, #2603). The colours are semantic and
+    /// resolve from the bar's theme.
     public func setOverMedia(_ overMedia: Bool) {
         for label in [nameLabel, handleLabel] {
             label.layer.shadowOpacity = overMedia ? 0.5 : 0
         }
+        nameLabel.markInk = overMedia ? Palette.friendsMarkOnMedia : Palette.friendsMark
     }
 
     // MARK: - Interaction
@@ -481,8 +378,8 @@ public final class PersonPill: UIView {
     @objc private func tapped() { onTap?() }
 
     private func updateAccessibility() {
-        let lines = [nameLabel.text, handleLabel.text].compactMap { $0 }.filter { !$0.isEmpty }
-        accessibilityLabel = (lines + [badge.accessibilityLabel].compactMap { $0 }).joined(separator: ", ")
+        let lines = [nameLabel.text.map { _ in nameLabel.spokenName }, handleLabel.text].compactMap { $0 }.filter { !$0.isEmpty }
+        accessibilityLabel = lines.joined(separator: ", ")
     }
 
     private static func makeRedactionBar(width: CGFloat, height: CGFloat) -> UIView {
@@ -506,30 +403,10 @@ public final class PersonPill: UIView {
     }
     public var debugNameFont: UIFont { nameLabel.font }
     public var debugHandleFont: UIFont { handleLabel.font }
-    /// The face's, the badge's and the name's frames in the pill's space.
-    public var debugGeometry: (face: CGRect, badge: CGRect?, name: CGRect) {
+    /// The face's and the name's frames in the pill's space.
+    public var debugGeometry: (face: CGRect, name: CGRect) {
         layoutIfNeeded()
-        return (avatar.convert(avatar.bounds, to: self),
-                statusBadge.map { $0.convert($0.bounds, to: self) },
-                nameLabel.convert(nameLabel.bounds, to: self))
+        return (avatar.convert(avatar.bounds, to: self), nameLabel.convert(nameLabel.bounds, to: self))
     }
     #endif
-}
-
-/// The person pill badge's inks (#968, #1197): one value in either
-/// appearance, except Friends' disc, a dark grey that resolves per
-/// appearance (#2440, #2476).
-public enum PersonPillBadgeInks {
-    /// The tint's light value.
-    public static let accent = UIColor { traits in
-        Palette.tint.resolvedColor(with: traits.modifyingTraits { $0.userInterfaceStyle = .light })
-    }
-    /// A quiet grey disc: the avatar's own fixed ground (#2051), the one
-    /// grey a loading face and this disc share.
-    public static let quietDisc = Surface.avatarGround
-    /// Friends (#2440): a dark grey disc (#2476: `48484A`, `3A3A3C` in the
-    /// dark) under a cyan glyph (#2592) — no longer the pink disc that made both
-    /// relations wear the primary.
-    public static let friendsDisc = Palette.friendsBadgeDisc
-    public static let friendsGlyph = Palette.friendsBadgeGlyph
 }

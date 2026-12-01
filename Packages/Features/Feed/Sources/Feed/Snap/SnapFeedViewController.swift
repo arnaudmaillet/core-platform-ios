@@ -443,10 +443,10 @@ final class SnapFeedViewController: UIViewController {
         // Every pill showing an author — the page's rows and the bar's —
         // through one binding (#1972).
         followStore.onRelationChange = { [weak self] author in
-            self?.authorBar.authorBadges.relationDidChange(for: author)
+            self?.authorBar.authorMarkBinding.relationDidChange(for: author)
         }
         followStore.onEveryRelationChange = { [weak self] in
-            self?.authorBar.authorBadges.viewerDidChange()
+            self?.authorBar.authorMarkBinding.viewerDidChange()
         }
         followSubscription = followEvents?.subscribeOnMain { [weak self] change in
             self?.followStore.graphDidChange(change)

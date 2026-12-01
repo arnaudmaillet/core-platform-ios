@@ -11,7 +11,7 @@ import LaunchArguments
 /// flies beneath the real, static bar.
 ///
 /// THE DRAWING IS THE APP'S ONE PERSON PILL (`PersonPill`, MediaCore, #1277):
-/// the face, the two lines, the relation badge centred on the face's edge.
+/// the face, the two lines, the friends mark after a friend's name (#2603).
 /// What this view adds is the FEED's: who is shown (a post's author, a
 /// conversation's correspondent), the changes inside one person (blurred in
 /// place, `BarItemContentTransition`), and the bar remeasures a width change
@@ -23,12 +23,10 @@ import LaunchArguments
 /// new person re-negotiates the item's size through the blur
 /// (`BarItemRemeasure`).
 ///
-/// THE RELATION IS A BADGE ON THE AVATAR (#925): a relation that loads or
-/// changes never touches the pill's width, and every change of it is an SF
-/// Symbols replace — never the pill's blur.
+/// THE RELATION IS THE FRIENDS MARK AFTER THE NAME (#2603): a relation that
+/// loads or changes fades the two people in or out, the name giving way —
+/// never the pill's blur.
 final public class SnapAuthorIdentityView: UIView {
-    /// What the avatar's badge says about the viewer and the person.
-    public typealias FollowBadge = PersonPill.Badge
 
     /// Told when the pill joins a window — the moment UIKit has hosted the
     /// bottom bar's items, and so the moment their glass container exists
@@ -139,7 +137,7 @@ final public class SnapAuthorIdentityView: UIView {
     ///
     /// The face is decoded at the avatar bucket (`faceBucket`).
     private let pill = PersonPill(
-        height: SnapAuthorIdentityView.height, carriesBadge: true,
+        height: SnapAuthorIdentityView.height,
         ceiling: SnapAuthorIdentityView.maxWidth, coldWidth: SnapAuthorIdentityView.minWidth,
         faceSize: SnapAuthorIdentityView.faceBucket
     )
@@ -182,7 +180,7 @@ final public class SnapAuthorIdentityView: UIView {
         // The bar is transparent over arbitrary media; shadows keep the
         // identity legible without a background (`setOverMedia`).
         pill.setOverMedia(true)
-        pill.setBadge(followBadge, animated: false)
+        pill.setRelationMark(relationMark, animated: false)
         pill.pin(to: self)
         // The tap is the HOST's, not the pill's: a swap fades the pill to
         // nothing at its midpoint, and a faded view takes no touch. The
@@ -311,7 +309,7 @@ final public class SnapAuthorIdentityView: UIView {
     /// comes in is its first frame; only a change on a pill that is on
     /// screen and settled moves. Animated while a push brought the pill in,
     /// the bar item laid out under the glide: the name faded over the bars,
-    /// the @handle widened letter by letter, the badge slid down the face.
+    /// the @handle widened letter by letter.
     public func setPerson(
         id: ProfileID?, name: String, meta: String, avatarURL: URL?, pipeline: ImagePipeline, animated: Bool
     ) {
@@ -366,7 +364,7 @@ final public class SnapAuthorIdentityView: UIView {
     /// owner's device, 2026-11-02). A bar item whose content first lays out
     /// inside a push lays out UNDER the push's animation: the face slid in
     /// from the pill's corner, out of the glass, the name opened from its
-    /// centre, the badge slid down the face. Laid out at its own size first,
+    /// centre. Laid out at its own size first,
     /// the push only moves it and fades it in — the bar sets the same size,
     /// so nothing inside moves.
     public func settleLayout() {
@@ -406,31 +404,28 @@ final public class SnapAuthorIdentityView: UIView {
     /// The face `setPerson` last asked for — the arrival guard for its fetch.
     private var personAvatarURL: URL?
 
-    /// What the avatar's badge says: the viewer's relation to the author (the
-    /// snap feed) or to the correspondent (a conversation, #752), and none
-    /// for the viewer themself or while it does not know.
+    /// What the name's mark says (#2603): friends with the author (the snap
+    /// feed) or the correspondent (a conversation, #752); none for anyone
+    /// else, the viewer themself, or while it is not known.
     ///
-    /// ⚠️ EVERY CHANGE IS ONE SYMBOL REPLACING ANOTHER (#925) — a follow tap
-    /// turning the "+" into the followed mark and a relation read landing
-    /// late alike: `animated`, on screen, the badge's symbol changes through
-    /// SF Symbols' replace transition, and nothing else moves. The pill is
-    /// never blurred or faded for it (it used to be, through the author's own
-    /// swap, #889), and the bar item is never resized.
+    /// ⚠️ A CHANGE ON SCREEN IS THE MARK'S OWN FADE (#2419) — a relation
+    /// read landing late, an unfollow: `animated`, on screen, the two people
+    /// fade in or out and the name re-truncates; the pill is never blurred
+    /// for it (#889), and the bar item is never resized.
     ///
     /// A swap of the pill's WHOLE content already under way (a new author
-    /// blurring in) takes the badge with it instead: set in the same turn as
-    /// a new author, the badge lands in that one swap.
-    public func setFollowBadge(_ badge: FollowBadge, animated: Bool = false) {
-        guard badge != followBadge else { return }
-        followBadge = badge
+    /// blurring in) takes the mark with it instead: set in the same turn as
+    /// a new author, the mark lands in that one swap.
+    public func setRelationMark(_ mark: PersonRelationMark, animated: Bool = false) {
+        guard mark != relationMark else { return }
+        relationMark = mark
         // `afterSwap` runs the change at once, unless the pill's content is
         // being swapped: then at that swap's midpoint, under its blur, where
-        // a symbol transition would play unseen and its still would picture
-        // it half-drawn — so only a change made NOW animates.
+        // a fade would play unseen — so only a change made NOW animates.
         var now = true
         contentTransition.afterSwap { [weak self] in
             guard let self else { return }
-            self.pill.setBadge(self.followBadge, animated: now && animated && self.window != nil)
+            self.pill.setRelationMark(self.relationMark, animated: now && animated && self.window != nil)
         }
         now = false
     }
@@ -443,35 +438,22 @@ final public class SnapAuthorIdentityView: UIView {
     /// The person cross-fades under way (`setPerson`).
     private var personFades = 0
 
-    /// The badge drawn now (#2419: passive, Following and Friends only).
-    public private(set) var followBadge: FollowBadge = .none
+    /// The mark asked for now (#2603: friends only).
+    public private(set) var relationMark: PersonRelationMark = .none
 
-    /// The symbol the badge draws now — nil for none. Tests.
-    var drawnBadgeSymbol: String? { pill.drawnBadgeSymbol }
-
-    /// How many badge changes were drawn through the symbol replace. Tests.
-    var badgeReplaceCount: Int { pill.badgeReplaceCount }
-
-    /// The badge's disc and glyph images as drawn now. Tests (#968).
-    var drawnBadgeImages: (disc: UIImage?, glyph: UIImage?) { (nil, pill.drawnBadgeImage) }
-
-    /// The SHADOW only — the colours are semantic and resolve from the
-    /// bar's theme (`SnapChromeTheme`, applied to the navigation bar). A text
-    /// page's own ground makes it unnecessary.
+    /// The SHADOW, and the friends mark's cyan over media — the colours are
+    /// semantic and resolve from the bar's theme (`SnapChromeTheme`, applied
+    /// to the navigation bar). A text page's own ground makes it unnecessary.
     public func setOverMedia(_ overMedia: Bool) { pill.setOverMedia(overMedia) }
 }
 
-extension PersonPill.Badge {
-    /// What the badge draws for where the viewer stands — ONE rule for a
-    /// post's author and a conversation's correspondent (#752): Following
-    /// and Friends only (#2419). Not followed, a follower, a pending request,
-    /// the viewer and someone blocked draw nothing.
+extension PersonRelationMark {
+    /// What a name says for where the viewer stands — ONE rule for every
+    /// host (#752, #2603): friends (a mutual follow) only. A one-way follow,
+    /// a follower, a pending request, the viewer and someone blocked draw
+    /// nothing.
     public init(_ relation: FollowRelation) {
-        self = switch relation {
-        case .following: .following
-        case .mutual: .friends
-        case .notFollowing, .followedBy, .requested, .viewer, .blocked: .none
-        }
+        self = relation == .mutual ? .friends : .none
     }
 }
 
@@ -483,6 +465,8 @@ extension SnapAuthorIdentityView {
     var debugShownLines: [String] { pill.debugShownLines }
     var debugNameFont: UIFont { pill.debugNameFont }
     var debugHandleFont: UIFont { pill.debugHandleFont }
+    /// The name's label, with its mark (#2603).
+    public var debugNameLabel: FriendsNameLabel { pill.debugNameLabel }
 
     /// `-pill-probe`: what the pill's disc actually is at this instant — its
     /// frame in the window, its corner and mask, every transformed ancestor up

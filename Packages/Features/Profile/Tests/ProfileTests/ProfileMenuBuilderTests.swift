@@ -1,3 +1,4 @@
+import DesignSystem
 import MapsInterface
 import PostGrid
 import Testing
@@ -177,6 +178,9 @@ struct ProfileMenuBuilderTests {
         #expect(followed.map(\.title) == ["Map Dock", "Following Filter"])
         #expect(mutual.map(\.title) == ["Map Dock", "Following Filter", "Friends Filter"])
         #expect(mutual.allSatisfy { $0.attributes.contains(.keepsMenuPresented) })
+        // The owner's two people, as on the map's Friends filter (#2603).
+        #expect(mutual.last?.image?.isSymbolImage == true, "the Friends Filter row draws no glyph")
+        #expect(mutual.last?.image == AppSymbol.friends.image(), "the Friends Filter row is not the owner's glyph")
     }
 
     @Test func theRailsTheProfileIsOnAreTickedAndNamed() throws {

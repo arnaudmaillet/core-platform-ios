@@ -59,7 +59,7 @@ struct InboxRelationsSeamTests {
     @Test func theGraphsAnswerIsWrittenToTheStore() async throws {
         let store = FakeProfileEntities()
         let relations = InboxRelations(entities: store, reader: Graph([Self.peer: .mutual]), writer: Graph([:]))
-        #expect(relations.mark(for: Self.peer) == .loading)
+        #expect(relations.mark(for: Self.peer) == .none, "a relation not known yet drew a mark")
         relations.resolve([Self.peer])
         try #require(await settle { store.relationWrites == [Self.peer: .mutual] }, "not written to the store")
         #expect(relations.mark(for: Self.peer) == .friends)

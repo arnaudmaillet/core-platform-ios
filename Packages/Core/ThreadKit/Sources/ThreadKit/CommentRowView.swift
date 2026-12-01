@@ -78,12 +78,10 @@ public final class CommentRowView: UIView {
     /// the loading ladder — which cancels and identity-guards a recycled
     /// row's late picture by itself.
     private let avatarView: AvatarView
-    /// The POST's author's face, wearing the relation mark (#2300, the
-    /// owner's rule of 2026-11-02): a text page's author is the caption's row,
-    /// and it was the one author face without the badge. The shared marked
-    /// face (`RelationMarkedAvatarView`), its `avatar` being `avatarView`.
-    /// Nil on a comment's row: commenters stay bare, as on a media post.
-    private let markedFace: RelationMarkedAvatarView?
+    /// Whether this is a post's caption row (#2300): its header's name is the
+    /// post's author's and wears the friends mark its host binds (#2603).
+    /// A comment's row wears none: commenters stay bare, as on a media post.
+    private let marksAuthor: Bool
     /// The caption face's tap — a person beside content (#2145). Nil on a
     /// comment's row, whose avatar keeps its own tap.
     private let captionOpening: PersonOpening?
@@ -91,8 +89,6 @@ public final class CommentRowView: UIView {
     /// line, left of the ♥ count, at the line's own height. Nil on a comment's
     /// row. See `CommentRowView+AuthorFollow.swift`.
     let authorFollowButton: AuthorFollowButton?
-    /// What the row's avatar column holds: the marked face, or the avatar.
-    private var faceView: UIView { markedFace ?? avatarView }
     /// Whether this row is a reply — kept so a Dynamic Type change can restate
     /// the indent, which is sized from the same type as the avatar.
     private var isReplyRow = false
@@ -103,7 +99,9 @@ public final class CommentRowView: UIView {
     /// them off and a recycled row can put them back.
     private var rowTapRecognizer: UITapGestureRecognizer?
     private var contextMenu: UIContextMenuInteraction?
-    private let headerLabel = UILabel()
+    /// The name · time line. On a caption row the name carries the friends
+    /// mark, the time after it (`FriendsNameLabel.setName(_:suffix:)`).
+    private let headerLabel = FriendsNameLabel()
     /// Emotes in a comment animate in place (`EmoteLabel` marks plain
     /// `text` on the way in).
     private let bodyLabel = EmoteLabel()
@@ -115,8 +113,8 @@ public final class CommentRowView: UIView {
     /// under the rail.
     private let likeButton = UIButton(configuration: .plain())
 
-    /// Avatar tapped — push the author's profile. On the caption's marked
-    /// face it is `PersonOpening`'s tap (#2145, #2594).
+    /// Avatar tapped — push the author's profile. On the caption's face it
+    /// is `PersonOpening`'s tap (#2145, #2594).
     public var onAvatarTap: (() -> Void)? {
         didSet { captionOpening?.open = onAvatarTap }
     }
@@ -145,20 +143,12 @@ public final class CommentRowView: UIView {
     /// with it.
     ///
     /// `marksAuthor: true` is `CaptionBubbleCell`'s row (#2300): the post's
-    /// author's face, wearing the relation mark its host binds.
+    /// author's name, wearing the friends mark its host binds (#2603).
     public init(installsContextMenu: Bool = true, marksAuthor: Bool = false) {
-        if marksAuthor {
-            let face = RelationMarkedAvatarView(diameter: CommentRowView.avatarSize, size: .avatar)
-            markedFace = face
-            avatarView = face.avatar
-            captionOpening = PersonOpening(on: face)
-            authorFollowButton = AuthorFollowButton(size: .compact)
-        } else {
-            markedFace = nil
-            avatarView = AvatarView(diameter: CommentRowView.avatarSize, size: .avatar)
-            captionOpening = nil
-            authorFollowButton = nil
-        }
+        self.marksAuthor = marksAuthor
+        avatarView = AvatarView(diameter: CommentRowView.avatarSize, size: .avatar)
+        captionOpening = marksAuthor ? PersonOpening(on: avatarView) : nil
+        authorFollowButton = marksAuthor ? AuthorFollowButton(size: .compact) : nil
         super.init(frame: .zero)
         buildLayout()
         // The disc and the reply indent are sized from the type, so they are
@@ -169,9 +159,9 @@ public final class CommentRowView: UIView {
 
         // The avatar's tap outranks the row's (recognizers resolve to the
         // deepest view); everything else on the row is the reply trigger.
-        // The caption's marked face has the contract's tap and hold instead.
+        // The caption's face has the contract's tap and hold instead.
         avatarView.isUserInteractionEnabled = true
-        if markedFace == nil {
+        if !marksAuthor {
             avatarView.addGestureRecognizer(
                 UITapGestureRecognizer(target: self, action: #selector(avatarTapped))
             )
@@ -233,21 +223,25 @@ public final class CommentRowView: UIView {
     /// The avatar's picture on show, nil while the monogram shows. Tests.
     public var debugAvatarImage: UIImage? { avatarView.shownPicture }
 
-    // MARK: - The post's author's mark (#2300)
+    // MARK: - The post's author's mark (#2300, #2603)
 
-    /// The relation mark the caption's face wears — `.none` on a comment's
+    /// The friends mark after the caption's name — `.none` on a comment's
     /// row, which wears none.
-    public var authorMark: PersonPill.Badge { markedFace?.mark ?? .none }
+    public var authorMark: PersonRelationMark { marksAuthor ? headerLabel.mark : .none }
 
-    /// Wears `mark` on the caption's face, as the host's binding draws it.
-    /// A comment's row has no mark to wear.
-    public func setAuthorMark(_ mark: PersonPill.Badge, animated: Bool) {
-        markedFace?.setMark(mark, animated: animated)
+    /// Draws `mark` after the caption's name, as the host's binding draws
+    /// it. A comment's row has no mark to wear.
+    public func setAuthorMark(_ mark: PersonRelationMark, animated: Bool) {
+        guard marksAuthor else { return }
+        headerLabel.setMark(mark, animated: animated)
     }
 
     #if DEBUG
-    /// The caption face's badge, nil on a comment's row. Tests.
-    public var debugAuthorBadge: RelationBadgeView? { markedFace?.badge }
+    /// The name · time line, with the caption's mark. Tests.
+    public var debugHeaderLabel: FriendsNameLabel { headerLabel }
+    /// Whether anything is drawn on the face — a badge, a mask: never
+    /// (#2603). Tests.
+    public var debugFaceIsMarked: Bool { avatarView.layer.mask != nil }
     /// The caption face's tap, nil on a comment's row. Tests.
     public var debugCaptionOpening: PersonOpening? { captionOpening }
     #endif
@@ -352,8 +346,7 @@ public final class CommentRowView: UIView {
     /// reply's indent.
     private func refreshTypeDrivenGeometry() {
         let side = Self.avatarSize(for: traitCollection)
-        // The marked face restates its badge with the disc (#2300).
-        if let markedFace { markedFace.setDiameter(side) } else { avatarView.setDiameter(side) }
+        avatarView.setDiameter(side)
         // Decoded at the avatar's own size (it follows Dynamic Type), not at
         // 1200 px (#894).
         avatarView.pictureSize = ImageBucket(fitting: CGSize(width: side, height: side), scale: traitCollection.displayScale)
@@ -384,7 +377,8 @@ public final class CommentRowView: UIView {
         imagePipeline: ImagePipeline?
     ) {
         bodyLabel.textColor = .label
-        headerLabel.text = timestamp.isEmpty ? authorName : "\(authorName) · \(timestamp)"
+        // The name gives way, never the time or the mark after it (#2603).
+        headerLabel.setName(authorName, suffix: timestamp.isEmpty ? nil : " · \(timestamp)")
         authorFollowButton?.personName = authorName
         bodyLabel.text = caption
         // A voice post's caption may be its voice alone (#2207): no empty
@@ -437,7 +431,7 @@ public final class CommentRowView: UIView {
         avatarView.reset()
         // The previous post's author's mark never rides a recycled row: the
         // host binds the next one (#2300).
-        markedFace?.setMark(.none, animated: false)
+        headerLabel.setMark(.none, animated: false)
         resetAuthorFollow()
         setBodyAccessory(nil)
         setBodyFooter(nil)
@@ -1126,7 +1120,7 @@ public final class CommentRowView: UIView {
         textStack.axis = .vertical
         textStack.spacing = Metrics.lineSpacing
 
-        let row = UIStackView(arrangedSubviews: [faceView, textStack])
+        let row = UIStackView(arrangedSubviews: [avatarView, textStack])
         row.axis = .horizontal
         row.alignment = .top
         row.spacing = Metrics.avatarGap
@@ -1229,7 +1223,7 @@ extension CommentRowView: UIGestureRecognizerDelegate {
         if attachmentKeepsPress(at: touch.location(in: self)) { return false }
         var view = touch.view
         while let current = view, current !== self {
-            if current is UIControl || current === avatarView || current === markedFace
+            if current is UIControl || current === avatarView
                 || current === headerAccessory { return false }
             view = current.superview
         }

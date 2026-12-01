@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import Foundation
 import MediaCore
 import MediaUI
@@ -49,8 +50,9 @@ struct ConversationCellLayoutTests {
     private func glyphs(in cell: ConversationCell) -> [(view: UIImageView, frame: CGRect)] {
         var found: [(UIImageView, CGRect)] = []
         func walk(_ view: UIView) {
-            // The face (and its relation badge's glyph, #2049) is not a mark.
-            if view is RelationMarkedAvatarView { return }
+            // The face, and the friends mark after the name (#2603), are not
+            // the row's management marks.
+            if view is AvatarView || view is FriendsNameLabel { return }
             if let image = view as? UIImageView, !image.isHidden, image.image != nil,
                image.bounds.width > 0 {
                 found.append((image, image.convert(image.bounds, to: cell)))

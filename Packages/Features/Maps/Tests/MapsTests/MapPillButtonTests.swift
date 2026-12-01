@@ -1,3 +1,4 @@
+import DesignSystem
 import Testing
 import UIKit
 @testable import Maps
@@ -133,5 +134,21 @@ struct MapPillButtonTests {
                 == MapSubFilterBarView.pillHeight + MapSubFilterBarView.verticalPadding * 2
         )
         #expect(MapSubFilterBarView.barHeight > MapSubFilterBarView.pillHeight)
+    }
+}
+
+/// THE FRIENDS FILTER WEARS THE OWNER'S TWO PEOPLE (#2603): the glyph after
+/// a friend's name — its outline at rest (derived from the fill), the fill
+/// when selected — resolved by name, as `UIImage(systemName:)` would not.
+@MainActor
+struct MapFriendsFilterGlyphTests {
+    @Test func theFriendsFilterIsTheOwnersGlyph() throws {
+        let content = try #require(MapFilterBarView.primaries.first { $0.filter == .friends }?.content)
+        #expect(content.symbolName == AppSymbol.friends.rawValue)
+        #expect(content.selectedSymbolName == AppSymbol.friendsFill.rawValue)
+        let pill = MapPillButton(content: content, height: 36)
+        #expect(pill.configuration?.image != nil, "the Friends filter draws no glyph at rest")
+        pill.setSelectedAppearance(true)
+        #expect(pill.configuration?.image != nil, "the Friends filter draws no glyph when selected")
     }
 }

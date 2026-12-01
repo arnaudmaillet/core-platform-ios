@@ -209,12 +209,13 @@ enum ProfileMenuBuilder {
         // explains nothing about why. The view model refuses the write anyway
         // — this is the same rule, said in the place the viewer reads.
         if state.includesFriends {
-            rows.append((.friends, "Friends Filter", "person.2"))
+            // The owner's two people, as on the map's Friends filter (#2603).
+            rows.append((.friends, "Friends Filter", AppSymbol.friends.rawValue))
         }
         return rows.map { category, title, symbol in
             let action = UIAction(
                 title: title,
-                image: UIImage(systemName: symbol),
+                image: UIImage.symbol(named: symbol),
                 identifier: mapRowIdentifier(category),
                 state: current.contains(category) ? .on : .off
             ) { _ in

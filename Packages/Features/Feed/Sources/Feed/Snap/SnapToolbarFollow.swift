@@ -29,8 +29,8 @@ protocol SnapToolbarFollowHost: AnyObject {
 /// ```
 ///
 /// - **One source**: it draws `AuthorFollowOffer`, which the author binding
-///   hands the bar's pill from the SAME answer as its badge
-///   (`AuthorBadgeBinding`, `AuthorFollowDrawing`) — the badge and the
+///   hands the bar's pill from the SAME answer as its mark
+///   (`AuthorMarkBinding`, `AuthorFollowDrawing`) — the mark and the
 ///   button never disagree.
 /// - **The words and the confirmation are the list rows' (#2419)**:
 ///   `AuthorFollowOffer.buttonTitle`, `confirmsFollow`, `confirmationDuration`.

@@ -47,12 +47,12 @@ final class ConversationCell: UITableViewCell {
     /// The peer this cell shows, for a relation that changes (#2049).
     private(set) var peerID: ProfileID?
 
-    /// `mark`: the face's relation, a passive badge (#2049, #2419).
+    /// `mark`: the friends mark after the name (#2049, #2603).
     func configure(
         with model: ConversationDisplayModel,
         imagePipeline: ImagePipeline? = nil,
         avatars: (any PeerAvatarProviding)? = nil,
-        mark: PersonPill.Badge = .none
+        mark: PersonRelationMark = .none
     ) {
         peerID = model.peerID
         accessibilityLabel = rowView.configure(
@@ -72,13 +72,13 @@ final class ConversationCell: UITableViewCell {
         applyPinnedTint(model.isPinned, animated: false)
     }
 
-    /// The face's relation, changed on screen (#2049).
-    func setRelationMark(_ mark: PersonPill.Badge, animated: Bool) {
-        rowView.setRelationMark(mark, animated: animated)
+    /// The friends mark after the name, changed on screen (#2049, #2603).
+    func setRelationMark(_ mark: PersonRelationMark, animated: Bool) {
+        accessibilityLabel = rowView.setRelationMark(mark, animated: animated)
     }
 
     /// The mark on show. Tests.
-    var relationMark: PersonPill.Badge { rowView.relationMark }
+    var relationMark: PersonRelationMark { rowView.relationMark }
 
     /// Paints the pinned state on THIS cell, right now.
     ///

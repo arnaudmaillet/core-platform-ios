@@ -236,7 +236,7 @@ struct GroupAvatarTests {
     /// The pill shows a group's picture in the face's place, the person's
     /// avatar hidden under it — and gives the face back for a person.
     @Test func thePillDrawsTheGroupInTheFacesPlace() {
-        let pill = PersonPill(carriesBadge: true)
+        let pill = PersonPill()
         let content = GroupAvatarContent(name: "Sofía Reyes and Tom Okafor", faces: Self.faces(2), memberCount: 3)
         pill.setGroupAvatar(content, pipeline: nil)
         pill.layoutIfNeeded()
@@ -244,7 +244,7 @@ struct GroupAvatarTests {
         #expect(pill.avatar.isHidden)
         #expect(pill.debugGroupAvatar?.drawnFaceCount == 2)
         #expect(pill.debugGroupAvatar?.isAccessibilityElement == false, "the pill is the element")
-        #expect(!pill.drawsAnythingRoundTheFace)
+        #expect(!pill.drawsAnythingOnTheFace)
         pill.setGroupAvatar(nil, pipeline: nil)
         #expect(pill.groupAvatarContent == nil)
         #expect(!pill.avatar.isHidden)

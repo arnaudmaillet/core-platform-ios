@@ -191,7 +191,7 @@ struct PaletteTests {
         #expect(Self.hex(Palette.tint, Self.traits(.dark, high: true)) == 0xFF5795)
         #expect(Self.hex(Palette.primaryFill, Self.traits(.dark, high: true)) == 0xC4084E)
         #expect(theme.accent.dark == 0x00E5F5, "the cyan, on dark grounds")
-        #expect(Self.hex(Palette.friendsBadgeGlyph, Self.light) == 0x00E5F5, "the cyan as the badge's ink")
+        #expect(Self.hex(Palette.friendsMarkOnMedia, Self.light) == 0x00E5F5, "the cyan as the mark's ink over media")
         // The signature (#2592): violet → cyan, two stops, at 0 and 1.
         #expect(Palette.brandGradient.map { Self.hex($0, Self.light) } == [0x7235FF, 0x00E5F5])
         // The story ring (#2089) wears it, the deep cyan end under
@@ -329,19 +329,19 @@ struct PaletteTests {
         }
     }
 
-    /// The Friends badge's disc is a dark grey, not black (#2476): `48484A`
-    /// in the light, `3A3A3C` in the dark, one step darker in the light with
-    /// Increased Contrast; the cyan glyph keeps well past 3:1 on each —
-    /// 5.88:1 on the light disc, which #2592 leaves as it is, 7.31:1 on the
-    /// darker one.
-    @Test func theFriendsDiscIsADarkGrey() {
-        #expect(Self.hex(Palette.friendsBadgeDisc, Self.traits(.light)) == 0x48484A)
-        #expect(Self.hex(Palette.friendsBadgeDisc, Self.traits(.dark)) == 0x3A3A3C)
-        #expect(Self.hex(Palette.friendsBadgeDisc, Self.traits(.light, high: true)) == 0x3A3A3C)
-        #expect(Self.hex(Palette.friendsBadgeDisc, Self.traits(.dark, high: true)) == 0x3A3A3C)
-        #expect(Self.contrast(Palette.friendsBadgeGlyph, on: Palette.friendsBadgeDisc, Self.traits(.light)) >= 5.8)
-        for traits in [Self.traits(.dark), Self.traits(.light, high: true), Self.traits(.dark, high: true)] {
-            #expect(Self.contrast(Palette.friendsBadgeGlyph, on: Palette.friendsBadgeDisc, traits) >= 7)
+    /// The friends mark after a name (#2603, choice 1: the accent): the cyan
+    /// as text — the deep cyan on light grounds, the cyan on dark ones, each
+    /// with its Increased Contrast value, past 4.5:1 on the page — and the
+    /// cyan itself over media, in both appearances.
+    @Test func theFriendsMarkIsTheAccentAsText() {
+        #expect(Self.hex(Palette.friendsMark, Self.traits(.light)) == 0x00838C)
+        #expect(Self.hex(Palette.friendsMark, Self.traits(.dark)) == 0x00E5F5)
+        #expect(Self.hex(Palette.friendsMark, Self.traits(.light, high: true)) == 0x006F77)
+        #expect(Self.hex(Palette.friendsMark, Self.traits(.dark, high: true)) == 0x00E5F5)
+        #expect(Self.contrast(Palette.friendsMark, on: .white, Self.traits(.light)) >= 4.5)
+        #expect(Self.contrast(Palette.friendsMark, on: .black, Self.traits(.dark)) >= 4.5)
+        for traits in [Self.traits(.light), Self.traits(.dark), Self.traits(.light, high: true)] {
+            #expect(Self.hex(Palette.friendsMarkOnMedia, traits) == 0x00E5F5)
         }
     }
 }
