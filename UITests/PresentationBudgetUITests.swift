@@ -79,16 +79,32 @@ final class PresentationBudgetUITests: XCTestCase {
     /// Opens the "+" menu from Explore's top bar (#2489) and picks the named
     /// item.
     @MainActor private static func createMenu(_ item: String) -> @MainActor (XCUIApplication) -> Bool {
+        barMenu("Create", item)
+    }
+
+    /// Opens the menu of the top bar's button labelled `button` and picks the
+    /// named item.
+    @MainActor private static func barMenu(_ button: String, _ item: String) -> @MainActor (XCUIApplication) -> Bool {
         { app in
-            let plus = app.navigationBars.buttons["Create"]
-            guard plus.waitForExistence(timeout: 10) else { return false }
-            plus.tap()
+            let opener = app.navigationBars.buttons[button]
+            guard opener.waitForExistence(timeout: 10) else { return false }
+            opener.tap()
             let choice = app.buttons[item]
             guard choice.waitForExistence(timeout: 5) else { return false }
             choice.tap()
             sleep(3)
             return true
         }
+    }
+
+    /// Taps the profile header's Followers counter (a button labelled by its
+    /// caption), the relationships list's door.
+    @MainActor private static let followersCounter: @MainActor (XCUIApplication) -> Bool = { app in
+        let counter = app.buttons["Followers"].firstMatch
+        guard counter.waitForExistence(timeout: 20) else { return false }
+        counter.tap()
+        sleep(3)
+        return true
     }
 
     /// Ceilings are the 24 September 2026 sweep (debug build, iPhone 18 Pro
@@ -100,13 +116,23 @@ final class PresentationBudgetUITests: XCTestCase {
               ceilingMs: 950, trackedBy: "charter PR 5b (thread first layout)", drive: firstCellThenBack),
         Route("profile → post → back", ["-select-tab", "2"],
               ceilingMs: 550, trackedBy: "charter PR 5b (feed first layout)", drive: firstCellThenBack),
+        // ⚠️ TAPPED, NOT OPENED BY ARGUMENT (#2620). `-profile-relationships`
+        // and `-profile-share-demo` fire from timers the profile arms in its
+        // first `viewDidAppear`, inside the launch. On a slow host the route's
+        // turn came back to back with the launch's, with no quiet turn
+        // between, so the harness counted it as launch (exempt): the list or
+        // the sheet was on screen and the probe read 0 screen turns. A tap
+        // after the launch has settled is judged, and it is the user's way in.
         // PR 3 (#193, lazy pager pages): 3 lists rendered at push → 1.
         // Harness alone 212–334 ms on a loaded host; what remains is the one
         // page's skeleton rows and the accessory's settle.
-        Route("profile → relationships", ["-select-tab", "2", "-profile-relationships"],
-              ceilingMs: 550, trackedBy: "charter PR 3 (done); what remains is the page itself"),
-        Route("profile → share sheet", ["-select-tab", "2", "-profile-share-demo"],
-              ceilingMs: 350, trackedBy: "charter PR 7"),
+        Route("profile → relationships", ["-select-tab", "2"],
+              ceilingMs: 550, trackedBy: "charter PR 3 (done); what remains is the page itself",
+              drive: followersCounter),
+        // The own profile's QR Code is a row of its ⋯ (#2475): two screen
+        // turns, the menu's and the sheet's, so the menu alone is refused.
+        Route("profile → share sheet", ["-select-tab", "2"], expectedScreens: 2,
+              ceilingMs: 350, trackedBy: "charter PR 7", drive: barMenu("More actions", "QR Code")),
         // 313 ms on a quiet host, 737 ms with three builds running beside the
         // sweep: the ratchet is for regressions of the CODE, so the routes
         // the fix PRs have not reached carry ~2.5x head-room, not 1.6x.
