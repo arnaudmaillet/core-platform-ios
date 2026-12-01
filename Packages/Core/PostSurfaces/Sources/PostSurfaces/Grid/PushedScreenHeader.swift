@@ -38,7 +38,7 @@ import UIKit
 /// copies of the same controls. The balance's is the shell's own
 /// (`WalletBadgeInstaller.itemIdentifier` — spelled out again here because the
 /// App target cannot be imported); search's is `BarItems.SharedID.search`, the
-/// one the Explore root's search item carries (`ExploreTabCoordinator`).
+/// one the Home root's search item carries (`HomeTabCoordinator`).
 ///
 /// Native chrome is UIKit's (`TabBarRevealPolicy`): these screens hide the tab
 /// bar with `hidesBottomBarWhenPushed` and write nothing on any bar.

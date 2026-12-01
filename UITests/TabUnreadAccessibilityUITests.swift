@@ -24,11 +24,11 @@ final class TabUnreadAccessibilityUITests: XCTestCase {
         // Labels still drawn at launch (#694): the tab's title is its label.
         XCTAssertEqual(messages.label, "Messages")
 
-        // Explore never counts anything.
-        let explore = app.tabBars.buttons["Explore"]
-        XCTAssertTrue(explore.exists)
-        XCTAssertNotEqual(explore.value as? String, "New messages")
-        XCTAssertNotEqual(explore.value as? String, "New posts")
+        // Home never counts anything.
+        let home = app.tabBars.buttons["Home"]
+        XCTAssertTrue(home.exists)
+        XCTAssertNotEqual(home.value as? String, "New messages")
+        XCTAssertNotEqual(home.value as? String, "New posts")
         app.terminate()
     }
 }

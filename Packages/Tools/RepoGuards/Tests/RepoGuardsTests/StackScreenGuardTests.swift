@@ -16,7 +16,7 @@ struct StackScreenGuardTests {
     /// Class name → why it is never pushed.
     static let neverPushed: [String: String] = [
         // A tab's or the drawer's root.
-        "MapsViewController": "Explore's root",
+        "MapsViewController": "Home's root (the map)",
         "MessagesInboxViewController": "Messages' root",
         "GuestSignInViewController": "Messages' root for a guest",
         "NotificationsViewController": "the drawer's root",

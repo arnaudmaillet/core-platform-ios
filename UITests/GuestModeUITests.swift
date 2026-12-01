@@ -46,8 +46,8 @@ final class GuestModeUITests: XCTestCase {
         app.navigationBars["Log in or sign up"]
     }
 
-    /// The guest bar holds only what a guest can use (#626): Explore and
-    /// Settings — no Messages — with Sign in in Explore's top bar (#2489).
+    /// The guest bar holds only what a guest can use (#626): Home and
+    /// Settings — no Messages — with Sign in in Home's top bar (#2489).
     /// Settings is the tab's root, with the bar still under it. Signing in
     /// turns the bar back into the member's, and Sign in into the "+",
     /// without a tap.
@@ -57,7 +57,7 @@ final class GuestModeUITests: XCTestCase {
         XCTAssertTrue(bar.waitForExistence(timeout: 25), "no tab bar")
         let settings = bar.buttons["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: Self.step), "the guest bar has no Settings")
-        XCTAssertTrue(app.navigationBars.buttons["Sign in"].exists, "Explore's top bar has no Sign in")
+        XCTAssertTrue(app.navigationBars.buttons["Sign in"].exists, "Home's top bar has no Sign in")
         XCTAssertFalse(bar.buttons["Sign in"].exists, "Sign in is still in the tab bar")
         XCTAssertFalse(bar.buttons["Messages"].exists, "Messages is in the guest bar")
 
@@ -70,15 +70,15 @@ final class GuestModeUITests: XCTestCase {
         XCTAssertTrue(bar.buttons["Profile"].exists, "the member bar has no Profile")
         XCTAssertFalse(bar.buttons["Create"].exists, "the \"+\" is still in the tab bar")
         XCTAssertFalse(bar.buttons["Settings"].exists, "the guest's Settings tab outlived the sign-in")
-        bar.buttons["Explore"].firstMatch.tap()
+        bar.buttons["Home"].firstMatch.tap()
         let create = app.navigationBars.buttons["Create"]
         XCTAssertTrue(create.waitForExistence(timeout: Self.step),
-                      "Explore's top bar has no \"+\": \(app.navigationBars.buttons.allElementsBoundByIndex.map { $0.label })")
+                      "Home's top bar has no \"+\": \(app.navigationBars.buttons.allElementsBoundByIndex.map { $0.label })")
     }
 
     /// No bell, no balance and no Shop in a guest's bars (#1146, the owner
-    /// 2026-10-14) — Explore and Settings — and signing in brings them back
-    /// without a relaunch: the bell alone on Explore (the map wears no
+    /// 2026-10-14) — Home and Settings — and signing in brings them back
+    /// without a relaunch: the bell alone on Home (the map wears no
     /// balance, #2336), the balance on the own profile.
     func testAGuestSeesNoBellBalanceOrShopUntilTheySignIn() {
         let app = launch(["-guest-sign-in-after", "60"])
@@ -86,47 +86,47 @@ final class GuestModeUITests: XCTestCase {
         XCTAssertTrue(bar.waitForExistence(timeout: 25), "no tab bar")
         // The app opens on the map (#2453).
         let search = app.navigationBars.buttons["Search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 15), "Explore's header has no search")
-        assertNoMemberItems(in: app, on: "Explore")
+        XCTAssertTrue(search.waitForExistence(timeout: 15), "Home's header has no search")
+        assertNoMemberItems(in: app, on: "Home")
 
-        // Signed in (`-guest-sign-in-after`): Explore re-dressed in place,
+        // Signed in (`-guest-sign-in-after`): Home re-dressed in place,
         // and the own profile in the bar with its balance.
         XCTAssertTrue(bar.buttons["Profile"].waitForExistence(timeout: 90), "signing in did not bring Profile back")
-        bar.buttons["Explore"].firstMatch.tap()
+        bar.buttons["Home"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars.buttons["Notifications"].waitForExistence(timeout: Self.step),
-                      "signing in did not bring Explore's bell back")
+                      "signing in did not bring Home's bell back")
         XCTAssertFalse(balance(in: app).exists, "the member's map wears the balance (#2336)")
         bar.buttons["Profile"].firstMatch.tap()
         XCTAssertTrue(balance(in: app).waitForExistence(timeout: 15), "signing in did not bring the profile's balance")
     }
 
-    /// Signing out takes the bell, the balance and the Shop off Explore, in
-    /// place (#1146). The member's Explore wears the bell and no
+    /// Signing out takes the bell, the balance and the Shop off Home, in
+    /// place (#1146). The member's Home wears the bell and no
     /// balance (#2336), so the bell is what comes and goes there.
     func testSigningOutTakesTheMemberItemsAway() {
         let app = launch(["-guest-sign-in-after", "30", "-guest-sign-out-after", "60"])
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 25), "no tab bar")
         // The app opens on the map (#2453).
-        XCTAssertTrue(app.navigationBars.buttons["Search"].waitForExistence(timeout: 15), "Explore's header has no search")
+        XCTAssertTrue(app.navigationBars.buttons["Search"].waitForExistence(timeout: 15), "Home's header has no search")
         let bell = app.navigationBars.buttons["Notifications"]
-        XCTAssertTrue(bell.waitForExistence(timeout: 60), "the member's Explore never showed the bell")
+        XCTAssertTrue(bell.waitForExistence(timeout: 60), "the member's Home never showed the bell")
         XCTAssertFalse(balance(in: app).exists, "the member's map wears the balance (#2336)")
         // ⚠️ WAIT FOR THE SETTLED GUEST BAR, NOT FOR ONE ABSENCE OF THE BELL.
         // The sign-out re-dresses the tab bar (`setTabs(animated:)`) and swaps
-        // Explore's leading item in the same turn, both animated: one snapshot
+        // Home's leading item in the same turn, both animated: one snapshot
         // in between lacked the bell, the next had it again, still fading out,
         // and the absence check below read it (hero-uitests run 44723558388,
-        // PR #2510). The guest's markers first — Sign in in Explore's top bar
+        // PR #2510). The guest's markers first — Sign in in Home's top bar
         // (#2489), Profile out of the tab bar — then a fresh wait for the bell
         // to go, and a short window it has to stay gone through.
         XCTAssertTrue(app.navigationBars.buttons["Sign in"].waitForExistence(timeout: 90),
                       "signing out did not bring the guest's Sign in")
         XCTAssertTrue(bar.buttons["Profile"].waitForNonExistence(timeout: Self.step),
                       "signing out left Profile in the bar")
-        XCTAssertTrue(bell.waitForNonExistence(timeout: Self.step), "signing out left Explore's bell")
-        assertStaysAbsent(bell, for: 3, "Explore's bell came back after signing out")
-        assertNoMemberItems(in: app, on: "Explore after signing out")
+        XCTAssertTrue(bell.waitForNonExistence(timeout: Self.step), "signing out left Home's bell")
+        assertStaysAbsent(bell, for: 3, "Home's bell came back after signing out")
+        assertNoMemberItems(in: app, on: "Home after signing out")
     }
 
     /// `element` is absent now and through the next `duration` seconds:
@@ -166,12 +166,12 @@ final class GuestModeUITests: XCTestCase {
         XCTAssertFalse(bars.buttons["Shop"].exists, "\(screen) shows a guest the Shop", file: file, line: line)
     }
 
-    /// One tap on the guest's Sign in, in Explore's top bar (#2489), opens
+    /// One tap on the guest's Sign in, in Home's top bar (#2489), opens
     /// the login sheet — no create menu.
     func testTheSignInBubbleOpensTheSheetInOneTap() {
         let app = launch([])
         let signIn = app.navigationBars.buttons["Sign in"]
-        XCTAssertTrue(signIn.waitForExistence(timeout: 25), "Explore's top bar has no Sign in")
+        XCTAssertTrue(signIn.waitForExistence(timeout: 25), "Home's top bar has no Sign in")
         signIn.tap()
         let email = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS[c] 'with email'")).firstMatch

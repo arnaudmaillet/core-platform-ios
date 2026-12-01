@@ -99,7 +99,7 @@ extension AppContainer {
     /// The Shop opened on its Boosts — where the stake menu's "Get ×100
     /// cartridges in the Shop" goes, from the feed rail, the composer and
     /// every card (`ShellTabBarController`, `StakeShopOpening`). The SAME
-    /// screen the Wallet's gems card and the Explore header push, with the
+    /// screen the Wallet's gems card and the map's header push, with the
     /// same sellers; nil where they sell nothing (no shop door either).
     func makeStakeShopScreen() -> UIViewController? {
         guard let countryAccess, let stakePacks else { return nil }

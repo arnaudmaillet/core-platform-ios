@@ -24,30 +24,59 @@ struct TabGlyphTests {
         #expect(TabGlyph.badgeTint == Palette.tint)
     }
 
-    /// The owner's glyphs, by tab: Explore's is their map (#2413), in all
+    /// The owner's glyphs, by tab: Home's is their house (#2617), in all
     /// four states.
     @Test func eachTabWearsTheOwnersGlyph() {
-        #expect(TabGlyph.explore.symbol(selected: false, badged: false) == .map)
-        #expect(TabGlyph.explore.symbol(selected: true, badged: false) == .mapFill)
-        #expect(TabGlyph.explore.symbol(selected: false, badged: true) == .mapBadge)
-        #expect(TabGlyph.explore.symbol(selected: true, badged: true) == .mapBadgeFill)
+        #expect(TabGlyph.home.symbol(selected: false, badged: false) == .home)
+        #expect(TabGlyph.home.symbol(selected: true, badged: false) == .homeFill)
+        #expect(TabGlyph.home.symbol(selected: false, badged: true) == .homeBadge)
+        #expect(TabGlyph.home.symbol(selected: true, badged: true) == .homeBadgeFill)
         #expect(TabGlyph.messages.symbol(selected: false, badged: false) == .chats)
     }
 
-    /// The owner's map (#2413) stands as tall as the glyph beside it in the
-    /// bar, Messages', outlined and filled. Sized by ink alone (1.36 units a
-    /// drawing pixel) it stood 3 pt shorter in the bar, and the guest's gear
-    /// outgrew it (`TabFacesTests`). The badged states are left out: the
-    /// owner's "clear" placement pushes the badge past the map's box, so
-    /// their image is taller by the badge, not the map.
+    /// VoiceOver reads the tab's name on its glyph alone (#2617).
+    @Test func theHouseReadsAsHome() {
+        for symbol in [AppSymbol.home, .homeFill, .homeBadge, .homeBadgeFill] {
+            #expect(symbol.accessibilityLabel == "Home")
+        }
+    }
+
+    /// The owner's house (#2617) stands as tall as the glyph beside it in the
+    /// bar, Messages', outlined and filled, as their map did (#2413). The
+    /// badged states are left out: the "clear" placement pushes the badge
+    /// past the house's box, so their image is taller by the badge, not the
+    /// house.
     @Test(arguments: [(false, false), (true, false)])
-    func theMapIsAsTallAsTheMessagesGlyph(_ state: (Bool, Bool)) throws {
+    func theHouseIsAsTallAsTheMessagesGlyph(_ state: (Bool, Bool)) throws {
         let configuration = TabGlyph.symbolConfiguration
-        let map = try #require(TabGlyph.explore.symbol(selected: state.0, badged: state.1).image(configuration))
+        let home = try #require(TabGlyph.home.symbol(selected: state.0, badged: state.1).image(configuration))
         let chats = try #require(TabGlyph.messages.symbol(selected: state.0, badged: state.1).image(configuration))
-        print("[tab-glyph-size] \(state) map \(map.size) chats \(chats.size)")
-        #expect(abs(map.size.height - chats.size.height) <= chats.size.height * 0.08,
-                "the map is \(map.size.height) tall, Messages' glyph \(chats.size.height)")
+        print("[tab-glyph-size] \(state) home \(home.size) chats \(chats.size)")
+        #expect(abs(home.size.height - chats.size.height) <= chats.size.height * 0.08,
+                "the house is \(home.size.height) tall, Messages' glyph \(chats.size.height)")
+    }
+
+    /// ⚠️ ONE BOX FOR BOTH STATES (the owner, 2026-10-15): the shell draws a
+    /// tab's plain glyph into its badge variant's box, on the box's leading
+    /// edge and baseline (`TabFaces.template`), so the glyph never moves as
+    /// its badge comes and goes. That holds only while each badge variant
+    /// keeps the plain glyph where it is and grows up and to the right.
+    @Test(arguments: TabGlyph.allCases, [false, true])
+    func thePlainAndBadgedFacesShareABoxAndABaseline(_ glyph: TabGlyph, _ selected: Bool) throws {
+        let configuration = TabGlyph.symbolConfiguration
+        let plain = try #require(glyph.symbol(selected: selected, badged: false).image(configuration))
+        let badged = try #require(glyph.symbol(selected: selected, badged: true).image(configuration))
+        let baseline = badged.baselineOffsetFromBottom ?? 0
+        #expect(plain.size.width <= badged.size.width + 0.01 && plain.size.height <= badged.size.height + 0.01,
+                "\(glyph) plain \(plain.size) outgrows its badge variant \(badged.size)")
+        #expect(abs((plain.baselineOffsetFromBottom ?? 0) - baseline) <= 0.5)
+        let face = TabFaces.template(plain, inBox: badged.size, baseline: baseline)
+        #expect(face.size == badged.size)
+        #expect(face.baselineOffsetFromBottom == badged.baselineOffsetFromBottom)
+        // The glyph's ink stands on the same leading edge and floor in both.
+        let faceInk = SymbolInk(face), badgedInk = SymbolInk(badged)
+        #expect(abs(faceInk.box.minX - badgedInk.box.minX) <= 0.34 && abs(faceInk.box.maxY - badgedInk.box.maxY) <= 0.34,
+                "\(glyph) moves when its badge comes: \(faceInk.box) vs \(badgedInk.box)")
     }
 
     /// ⚠️ #1692: a tab's glyph keeps the system's size at every text size, as

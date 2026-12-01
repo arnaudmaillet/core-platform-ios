@@ -97,13 +97,14 @@ public enum AppSymbol: String, CaseIterable, Sendable {
 
     // The tab bar's own glyphs (#1191): each an outline, a fill (the
     // selected tab), and both with a badge layer (unread) — palette layer 0
-    // the glyph, layer 1 the badge. Explore's is the owner's folded map with
-    // its pin, traced from their drawings (#2413, `dev/symbols/tabs/map`);
-    // the other two are drawn from Phosphor.
-    case map = "core.map"
-    case mapFill = "core.map.fill"
-    case mapBadge = "core.map.badge"
-    case mapBadgeFill = "core.map.badge.fill"
+    // the glyph, layer 1 the badge. Home's is the owner's house crossed by a
+    // road and a side street, taken as drawn from their vectors (#2617,
+    // `dev/symbols/tabs/home`; their folded map, #2413, went with it); the
+    // other two are drawn from Phosphor.
+    case home = "core.home"
+    case homeFill = "core.home.fill"
+    case homeBadge = "core.home.badge"
+    case homeBadgeFill = "core.home.badge.fill"
     case squarePlay = "core.square.play"
     case squarePlayFill = "core.square.play.fill"
     case squarePlayBadge = "core.square.play.badge"
@@ -168,7 +169,7 @@ public enum AppSymbol: String, CaseIterable, Sendable {
         case .mic, .micFill: "Microphone"
         case .bookmark, .bookmarkFill: "Pin"
         case .bookmarkSlash: "Unpin"
-        case .map, .mapFill, .mapBadge, .mapBadgeFill: "Explore"
+        case .home, .homeFill, .homeBadge, .homeBadgeFill: "Home"
         case .squarePlay, .squarePlayFill, .squarePlayBadge, .squarePlayBadgeFill: "For You"
         case .chats, .chatsFill, .chatsBadge, .chatsBadgeFill: "Messages"
         case .play, .playCircle: "Play"

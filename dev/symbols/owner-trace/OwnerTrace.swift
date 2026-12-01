@@ -15,7 +15,7 @@
 //    outline, a 4-unit side margin, #1566; the box's middle on the cap
 //    height's middle, `dev/symbols/gen.swift`) and a 160 px thumbnail.
 //
-// The template writer is gen-map.swift's (#2413).
+// The template writer is gen-map.swift's (#2413; removed with the map glyph by #2617).
 import CoreGraphics
 import Foundation
 import ImageIO

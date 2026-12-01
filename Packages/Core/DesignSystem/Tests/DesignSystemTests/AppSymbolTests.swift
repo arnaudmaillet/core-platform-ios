@@ -181,7 +181,7 @@ struct AppSymbolSizeTests {
         (.play, "play.fill"), (.pause, "pause.fill"), (.playCircle, "play.circle.fill"),
         (.megaphoneFill, "megaphone.fill"), (.megaphone, "megaphone"),
         (.login, "person.crop.circle.badge.plus"),
-        (.map, "map"), (.mapFill, "map.fill"),
+        (.home, "house"), (.homeFill, "house.fill"),
         (.settings, "gearshape"), (.settingsFill, "gearshape.fill"),
         (.search, "magnifyingglass"),
         (.bell, "bell"), (.bellFill, "bell.fill"), (.bellSlash, "bell.slash"), (.bellSlashFill, "bell.slash.fill"),

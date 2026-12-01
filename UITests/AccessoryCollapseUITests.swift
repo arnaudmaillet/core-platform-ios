@@ -22,7 +22,7 @@ final class AccessoryCollapseUITests: XCTestCase {
 
     /// The tabs whose root screen hosts its selector in the accessory.
     /// Indices into `AppTab.allCases` — `-select-tab` takes an INDEX, and a
-    /// name is a silent no-op that lands on Explore and fakes a missing
+    /// name is a silent no-op that lands on Home and fakes a missing
     /// selector.
     ///
     /// ⚠️ NOT PROFILE (#1154). Its root puts a band up only with two

@@ -7,7 +7,7 @@ import UIKit
 /// Owns the Profile tab: the signed-in viewer's own profile as a root
 /// destination, on its own navigation stack.
 ///
-/// This replaced the avatar button in the map's navigation bar (the Explore
+/// This replaced the avatar button in the map's navigation bar (the Home
 /// tab, then called Maps), which pushed the same screen onto that stack.
 /// Being a *tab root* rather than a pushed screen changes two things that are
 /// easy to miss:
@@ -94,7 +94,7 @@ final class ProfileTabCoordinator: TabCoordinator {
             #endif
             // ⚠️ A GUEST'S TAB IS SETTINGS ITSELF (#626), not a sign-up page with
             // Settings behind a gear: a guest has no profile, and the Sign in
-            // beside Explore's search is the way in (#2489). The settings a guest can use —
+            // beside the map's search is the way in (#2489). The settings a guest can use —
             // preferences, help, legal — are the tab's root.
             showsGuestSettings = true
             tab.title = "Settings"

@@ -7,21 +7,21 @@ import UIKit
 @MainActor
 struct ShellTabsTests {
     @Test func aMembersBarHoldsTheThreePlacesInOrder() {
-        #expect(ShellTabs.tabs(isMember: true) == [.explore, .messages, .profile])
+        #expect(ShellTabs.tabs(isMember: true) == [.home, .messages, .profile])
     }
 
     /// Messages leaves a guest's bar; Profile stays, dressed as Settings.
-    @Test func aGuestsBarHoldsExploreAndTheProfileTab() {
-        #expect(ShellTabs.tabs(isMember: false) == [.explore, .profile])
+    @Test func aGuestsBarHoldsHomeAndTheProfileTab() {
+        #expect(ShellTabs.tabs(isMember: false) == [.home, .profile])
     }
 
     /// `-select-tab N` indexes `AppTab.allCases`, and the routes name the
     /// cases: the bar's order is theirs, so 0, 1 and 2 still land on
-    /// Explore, Messages and Profile.
+    /// Home, Messages and Profile.
     @Test func selectTabIndicesStillNameTheSamePlaces() {
-        #expect(AppTab.allCases == [.explore, .messages, .profile])
+        #expect(AppTab.allCases == [.home, .messages, .profile])
         #expect(ShellTabs.tabs(isMember: true) == AppTab.allCases)
-        #expect(AppTab.allCases.map(\.rawValue) == ["explore", "messages", "profile"])
+        #expect(AppTab.allCases.map(\.rawValue) == ["home", "messages", "profile"])
     }
 
     /// On iOS 27 the controller's `prominentTabIdentifier` names no tab once
