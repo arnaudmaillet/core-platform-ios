@@ -1,0 +1,28 @@
+MAPFACES top3 pick m12:post-0014:1:27:0:c,m11:post-0011:2:27:0:c,m10:post-0010:3:2:0:s
+MAPFACES top3 pick m12:post-0014:1:88:0:c,m19:post-0109:2:48:0:s
+MAPFACES top3 pick m12:post-0014:1:88:0:c,m40:post-0038:2:19:0:c,m55:post-0062:3:5:0:c
+MAPFACES top3 pick m73:post-0089:1:32:0:c,m86:post-0113:2:24:0:c,m12:post-0014:3:88:0:c
+MAPFACES top3 pick m73:post-0089:1:69:0:c,m28:post-0016:2:31:0:s,m86:post-0113:3:57:0:c
+MAPFACES sweep=zoom zoom=9.00 lng=2.4 phase=0.00 faces=24 dots=5 on_screen=29 overlaps=0 past_horizon_drawn=0 covered=0 shapes=c:13,s:11
+MAPFACES top3 pick m28:post-0016:1:72:1:s,m41:post-0040:2:48:0:s,m12:post-0014:3:48:0:c
+MAPFACES sweep=zoom zoom=10.50 lng=2.4 phase=0.00 faces=34 dots=6 on_screen=40 overlaps=0 past_horizon_drawn=0 covered=0 shapes=c:17,s:17
+MAPFACES top3 pick m12:post-0014:1:60:0:c,m11:post-0011:2:48:0:c,m10:post-0010:3:48:0:s
+MAPFACES sweep=zoom zoom=12.00 lng=2.4 phase=0.00 faces=9 dots=0 on_screen=9 overlaps=0 past_horizon_drawn=0 covered=0 shapes=c:4,s:5
+MAPFACES top3 pick m18:post-0104:1:48:0:c
+MAPFACES sweep=zoom zoom=13.50 lng=2.4 phase=0.00 faces=1 dots=0 on_screen=1 overlaps=0 past_horizon_drawn=0 covered=0 shapes=c:1,s:0
+MAPFACES sweep=zoom zoom=15.00 lng=2.4 phase=0.00 faces=1 dots=0 on_screen=1 overlaps=0 past_horizon_drawn=0 covered=0 shapes=c:1,s:0
+MAPFACES top3 pick none
+MAPFACES top3 pick m187:post-0089:1:24:0:c
+MAPFACES top3 pick m296:post-world-36:1:24:0:c,m311:post-world-54:2:14:0:s,m187:post-0089:3:88:0:c
+MAPFACES top3 pick m234:post-world-00:1:10:0:s,m247:post-world-102:2:6:0:s,m296:post-world-36:3:87:0:c
+MAPFACES top3 pick m266:post-world-13:1:48:0:s,m241:post-world-07:2:0:0:s,m247:post-world-102:3:72:1:s
+MAPFACES sweep=globe zoom=1.60 lng=2.0 phase=1.00 faces=36 dots=6 on_screen=32 overlaps=0 past_horizon_drawn=0 covered=0 shapes=c:9,s:27
+MAPFACES top3 pick m266:post-world-13:1:88:1:s,m247:post-world-102:2:60:1:s,m331:post-world-74:3:48:0:s
+MAPFACES sweep=globe zoom=1.60 lng=60.0 phase=1.00 faces=41 dots=11 on_screen=35 overlaps=0 past_horizon_drawn=0 covered=0 shapes=c:10,s:31
+MAPFACES top3 pick m290:post-world-27:1:48:0:s,m376:post-world-39:2:48:0:s,m331:post-world-74:3:60:1:s
+MAPFACES sweep=globe zoom=1.60 lng=120.0 phase=1.00 faces=22 dots=4 on_screen=20 overlaps=0 past_horizon_drawn=0 covered=0 shapes=c:5,s:17
+MAPFACES top3 pick m376:post-world-39:1:70:0:s,m371:post-world-142:2:48:0:s
+MAPFACES sweep=globe zoom=1.60 lng=-170.0 phase=1.00 faces=12 dots=0 on_screen=4 overlaps=0 past_horizon_drawn=0 covered=0 shapes=c:2,s:10
+MAPFACES top3 pick m283:post-world-20:1:48:0:s,m367:post-world-129:2:48:0:s,m287:post-world-24:3:48:0:s
+MAPFACES sweep=globe zoom=1.60 lng=-90.0 phase=1.00 faces=18 dots=3 on_screen=17 overlaps=0 past_horizon_drawn=0 covered=0 shapes=c:5,s:13
+MAPFACES sweep done

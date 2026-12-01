@@ -101,11 +101,11 @@ extension MapboxCanvas {
             format: """
             MAPFACES phase=%@ faces=%d dots=%d faces_peak=%d dots_peak=%d moving_peak=%d frames=%d \
             frame_p95_ms=%.2f cpu_ms_mean=%.3f cpu_ms_p95=%.3f gpu_ms_mean=%.2f gpu_ms_p95=%.2f \
-            placement_ms_p95=%.2f zoom=%.2f
+            placement_ms_p95=%.2f zoom=%.2f%@
             """,
             name, counts.faces, counts.dots, peakFaces, peakDots, peakMoving, stats.frames, stats.frameP95,
             stats.cpuMean, stats.cpuP95, stats.gpuMean, stats.gpuP95, stats.placementP95,
-            Double(map.cameraState.zoom)
+            Double(map.cameraState.zoom), facesShapesColumn.map { " " + $0 } ?? ""
         ))
     }
 
@@ -150,10 +150,11 @@ extension MapboxCanvas {
         print(String(
             format: """
             MAPFACES sweep=%@ zoom=%.2f lng=%.1f phase=%.2f faces=%d dots=%d on_screen=%d overlaps=%d \
-            past_horizon_drawn=%d
+            past_horizon_drawn=%d covered=%d%@
             """,
             kind, frame.zoom, frame.longitude, frame.phase, slots.count { !$0.isDot }, slots.count { $0.isDot },
-            onScreen.count, overlaps, pastHorizon
+            onScreen.count, overlaps, pastHorizon, MapFacesQA.coveredCentres(slots),
+            facesShapesColumn.map { " " + $0 } ?? ""
         ))
     }
 }
@@ -169,14 +170,29 @@ enum MapFacesQA {
         }
     }
 
-    /// How many pairs of faces overlap by more than a hundredth of a point.
+    /// How many pairs of faces overlap by more than a hundredth of a point:
+    /// as circles, or as rounded squares where shaped (#2648).
     static func overlaps(_ faces: [MapFaceSlot]) -> Int {
         var count = 0
         for (index, lhs) in faces.enumerated() {
             for rhs in faces[(index + 1)...] {
-                let distance = Double(hypot(lhs.centre.x - rhs.centre.x, lhs.centre.y - rhs.centre.y))
-                if distance < lhs.radius + rhs.radius - 0.01 { count += 1 }
+                if lhs.isCircle && rhs.isCircle {
+                    let distance = Double(hypot(lhs.centre.x - rhs.centre.x, lhs.centre.y - rhs.centre.y))
+                    if distance < lhs.radius + rhs.radius - 0.01 { count += 1 }
+                } else if lhs.overlap(with: rhs) > 0.01 {
+                    count += 1
+                }
             }
+        }
+        return count
+    }
+
+    /// How many face and dot centres lie inside another face's outline: the
+    /// placement's rule is none (#2629, #2637; squares as squares, #2648).
+    static func coveredCentres(_ slots: [MapFaceSlot]) -> Int {
+        var count = 0
+        for face in slots where !face.isDot {
+            count += slots.count { $0.id != face.id && face.contains($0.centre) }
         }
         return count
     }

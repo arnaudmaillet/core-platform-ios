@@ -1,0 +1,10 @@
+MAPFACES top3 pick m11:post-0011:1:0:0:c,m10:post-0010:2:1:0:s,m18:post-0104:3:0:0:c
+MAPFACES top3 pick m12:post-0014:1:31:0:c,m11:post-0011:2:60:0:c,m10:post-0010:3:51:1:s
+MAPFACES top3-run step=rest frame=147
+MAPFACES top3 pick m11:post-0011:1:72:0:c,m10:post-0010:2:60:1:s,m18:post-0104:3:48:0:c
+MAPFACES top3 step=rest ids=m11:post-0011:1:88:0:c,m10:post-0010:2:72:1:s,m18:post-0104:3:60:0:c faces=3 covered=0 covered_all=0 overlaps=0 sheet_fps=12.0 sheet_gpu_ms=0.37 sheet_gpu_ms_p95=0.60 frame_p95_ms=20.21 moving=0 shapes=c:2,s:1
+MAPFACES top3-run open id=m10 rank=2 frame=242
+MAPFACES hero card from=face resting_corner=28.8 frame=72.0x72.0
+MAPFACES hero card from=face resting_corner=28.8 frame=72.0x72.0
+MAPFACES hero card from=face resting_corner=28.8 frame=72.0x72.0
+MAPFACES top3-run done

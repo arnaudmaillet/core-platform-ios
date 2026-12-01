@@ -125,6 +125,17 @@ enum MapFacesShaders {
     // One disc's coverage at signed distance `dpx` (pixels) from its edge.
     static float coverage(float dpx) { return clamp(0.5 - dpx, 0.0, 1.0); }
 
+    // The signed distance to the face's outline, in its radii (#2648,
+    // `PlacementShape.roundedBoxDistance`): a square of side 2 with corners
+    // of `corner` radii. At 1 it is `length(p) - 1` to the bit: the circle.
+    static float outline(float2 p, float corner) {
+        float2 q = abs(p) - (1.0 - corner);
+        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
+    }
+
+    // The corner a face's flags carry (`MapFaceInstance.Flags.corner(of:)`).
+    static float faceCorner(uint flags) { return 1.0 - float(flags >> 16) / 65535.0; }
+
     // A top face's sheet (#2637): the frame by time, from its slot's grid
     // (`MapFaceSheetCode`, `MapFacesSheets`).
     static float3 sheetFrame(uint sheet, float rate, float2 local, texture2d_array<float> sheets,
@@ -142,17 +153,21 @@ enum MapFacesShaders {
                                  texture2d_array<float> sheets [[texture(1)]],
                                  sampler s [[sampler(0)]],
                                  constant FaceUniforms &u [[buffer(1)]]) {
+        // The face's outline: its circle, or its rounded square (#2648). The
+        // dot stays a circle (`dpx`).
+        float corner = faceCorner(in.flags);
         float r = length(in.local);
         float dpx = (r - 1.0) * in.radiusPx;
-        float aDisc = coverage(dpx);
-        // The soft shadow, 1.5 pt down.
+        float dpxFace = outline(in.local, corner) * in.radiusPx;
+        float aDisc = coverage(dpxFace);
+        // The soft shadow, 1.5 pt down, under the face's outline or the dot's.
         float2 sl = in.local - float2(0.0, 1.5 * u.view.z / max(in.radiusPx, 1.0));
-        float sd = max((length(sl) - 1.0) * in.radiusPx, 0.0);
+        float sd = max(mix(outline(sl, corner), length(sl) - 1.0, in.dotMix) * in.radiusPx, 0.0);
         float sigma = 2.5 * u.view.z;
         float aShadow = 0.30 * exp(-(sd * sd) / (2.0 * sigma * sigma));
 
         // The face: a rim, the picture inside it.
-        float inside = coverage(dpx + in.rimPx);
+        float inside = coverage(dpxFace + in.rimPx);
         float3 picture = float3(0.78, 0.78, 0.80);
         if (in.cell != kNoCell) {
             float2 uv = in.uvOrigin + (in.local * 0.48 + 0.5) * u.misc.y;
@@ -167,7 +182,7 @@ enum MapFacesShaders {
 
         // The hollow dot: a white ring with a dark hairline round it.
         float ringPx = max(in.rimPx, 1.0);
-        float outer = aDisc;
+        float outer = coverage(dpx);
         float hole = coverage(dpx + ringPx);
         float ringA = outer * (1.0 - hole);
         float edge = coverage(dpx - 0.5 * u.view.z) * (1.0 - outer);
@@ -177,9 +192,11 @@ enum MapFacesShaders {
         float4 shadow = float4(0.0, 0.0, 0.0, aShadow * (1.0 - in.dotMix * 0.6));
         float4 color = body + shadow * (1.0 - body.a);
 
-        // The badge, lower left, over the rim: a second atlas lookup.
+        // The badge, lower left, over the rim: a second atlas lookup — on a
+        // rounded square, on its lower-left corner's arc (the same point on
+        // the circle).
         if (in.badge != kNoCell && in.dotMix < 0.999) {
-            float2 bl = (in.local - kBadgeCentre) / kBadgeRadius;
+            float2 bl = (in.local - (float2(corner - 1.0, 1.0 - corner) + kBadgeCentre * corner)) / kBadgeRadius;
             float bpx = (length(bl) - 1.0) * in.radiusPx * kBadgeRadius;
             float aBadge = coverage(bpx) * (1.0 - in.dotMix);
             float bInside = coverage(bpx + 1.0 * u.view.z);

@@ -49,6 +49,24 @@ enum MapEngine: Equatable, Sendable {
         isDebugBuild && flagOn && engine == .mapbox
     }
 
+    /// Whether the packed faces' media faces are rounded squares (#2648, the
+    /// owner on the device, 2026-12-01): by default; `-map-face-circles`
+    /// brings back the circles-only faces. Pure, for tests.
+    static func facesAreSquares(circlesFlagOn: Bool) -> Bool {
+        !circlesFlagOn
+    }
+
+    /// Whether this launch's packed faces draw media posts as rounded
+    /// squares (the packed faces are DEBUG only).
+    static func drawsSquareFaces() -> Bool {
+        #if DEBUG
+        // `-map-face-circles`: every face a circle, as before #2648.
+        facesAreSquares(circlesFlagOn: DebugFlags.isOn("-map-face-circles"))
+        #else
+        false
+        #endif
+    }
+
     /// Whether this launch's Mapbox map draws the packed faces (the canvas
     /// asks only once it is Mapbox's).
     static func drawsPackedMarkers() -> Bool {

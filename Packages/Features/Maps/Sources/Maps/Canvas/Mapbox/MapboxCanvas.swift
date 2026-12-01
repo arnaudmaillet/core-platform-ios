@@ -103,7 +103,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         )
         mapView = MapView(frame: .zero, mapInitOptions: options)
         if packedMarkers {
-            let scene = MapFacesScene(map: mapView.mapboxMap)
+            let scene = MapFacesScene(map: mapView.mapboxMap, squares: MapEngine.drawsSquareFaces())
             faces = scene
             layer = scene
         } else {

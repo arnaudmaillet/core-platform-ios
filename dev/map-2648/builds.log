@@ -1,0 +1,3 @@
+Debug app, iOS Simulator (Xcode 27.2, locally): ** BUILD SUCCEEDED **
+Maps tests, build-for-testing: ** TEST BUILD SUCCEEDED **
+LaunchArguments tests, build-for-testing: ** TEST BUILD SUCCEEDED **; DebugFlagsTests: ✔ Test run with 3 tests in 1 suite passed after 36.333 seconds.

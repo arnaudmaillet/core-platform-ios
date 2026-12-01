@@ -48,6 +48,22 @@ struct MapFaceInstance: Equatable {
         static let highlight: UInt32 = 2
         /// A locked country's face: darkened.
         static let locked: UInt32 = 4
+
+        /// Bits 16–31 (#2648): how far a face's corner is
+        /// from its circle's, toward its rounded square's — 0 the circle, so a
+        /// circle's flags are what they always were and the instance stays 80
+        /// bytes. The shader reads the corner back (`corner(of:)`).
+        static let cornerShift: UInt32 = 16
+
+        /// The bits for a corner of `corner` radii (1 the circle).
+        static func cornerBits(_ corner: Double) -> UInt32 {
+            UInt32(((1 - min(max(corner, 0), 1)) * 65_535).rounded()) << cornerShift
+        }
+
+        /// The corner, in radii, `flags` carry: the MSL `faceFragment`'s twin.
+        static func corner(of flags: UInt32) -> Float {
+            1 - Float(flags >> cornerShift) / 65_535
+        }
     }
 }
 

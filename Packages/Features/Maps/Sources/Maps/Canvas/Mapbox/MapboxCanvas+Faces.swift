@@ -37,23 +37,45 @@ extension MapboxCanvas {
     }
 
     /// The face `marker` is drawn as, in the container: what the hero flies
-    /// from and lands on. Nil when it shows no face; Mapbox's projection with
-    /// the face's offset while the last frame is stale (the map draws nothing
+    /// from and lands on — its disc's square, or its rounded square (#2648).
+    /// Nil when it shows no face; Mapbox's projection with the
+    /// face's offset while the last frame is stale (the map draws nothing
     /// while the feed covers it).
     func markerFrame(for marker: any MapMarker) -> CGRect? {
+        markerOutline(for: marker)?.frame
+    }
+
+    /// The corner the face of `marker` is drawn with: its circle's (half its
+    /// side), or its rounded square's (#2648) — the hero card's resting
+    /// corner, both ways.
+    func markerCorner(for marker: any MapMarker) -> CGFloat? {
+        markerOutline(for: marker)?.corner
+    }
+
+    private func markerOutline(for marker: any MapMarker) -> (frame: CGRect, corner: CGFloat)? {
         guard let faces, let id = store.id(of: marker), let record = faces.model.records[id],
               record.tier != nil, !record.isLeaving else { return nil }
         let now = record.current
-        let radius = CGFloat(now.scale * faces.model.largestDiameter / 2)
+        let outline = faces.model.outline(of: now)
+        let radius = CGFloat(outline.radius)
         guard radius > 0.5 else { return nil }
         let anchor = facesPoint(for: record.coordinate)
             ?? mapView.convert(map.point(for: record.coordinate), to: container)
         let centre = CGPoint(x: anchor.x + now.dx, y: anchor.y + now.dy)
-        return CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2)
+        let frame = CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2)
+        return (frame, CGFloat(outline.corner))
     }
 
     /// The faces drawn now, as the HUD reads them.
     var facesCounts: (faces: Int, dots: Int, moving: Int)? { faces?.model.counts }
+
+    /// The faces drawn by shape (#2648), `shapes=c:…,s:…`; nil without the
+    /// packed faces.
+    var facesShapesColumn: String? {
+        guard let faces else { return nil }
+        let counts = faces.model.shapeCounts
+        return "shapes=" + MapFaceShape.allCases.map { "\($0.code):\(counts[$0] ?? 0)" }.joined(separator: ",")
+    }
 
     // MARK: - Taps
 

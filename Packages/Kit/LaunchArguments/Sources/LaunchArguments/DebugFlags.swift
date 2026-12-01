@@ -43,9 +43,14 @@ public enum DebugFlags {
              detail: "The Explore map draws with Mapbox instead of MapKit, for the comparison (#2607). Needs the Mapbox token in the build",
              appliesAtLaunch: true),
         Flag(argument: "-map-packed-markers", title: "Map: packed faces",
-             detail: "Mapbox's markers become packed round faces and dots drawn in Metal, reflowing on springs "
-                + "(#2628); the three most popular in view are bigger discs by rank, videos animated from their "
-                + "sheets, and no featured preview (#2637, #2645). Needs the Mapbox engine",
+             detail: "Mapbox's markers become packed faces and dots drawn in Metal, reflowing on springs "
+                + "(#2628); a media post's face a rounded square, the others round (#2648); the three most popular "
+                + "in view bigger by rank, videos animated from their sheets, and no featured preview (#2637, "
+                + "#2645). Needs the Mapbox engine",
+             appliesAtLaunch: true),
+        Flag(argument: "-map-face-circles", title: "Map: face circles",
+             detail: "The packed faces are all circles, as before #2648: no rounded square for a media post (the "
+                + "default). Needs the packed faces",
              appliesAtLaunch: true),
         Flag(argument: "-viewport-share", title: "Viewport share trace",
              detail: "Logs the half-the-display playback measure (#1914)", appliesAtLaunch: false),

@@ -20,6 +20,9 @@ struct MapFaceRecord {
     /// (#2637). `noCell`: none.
     var sheet: UInt32 = MapFaceInstance.noCell
     var sheetRate: Float = 0
+    /// Its outline (#2648): a media post's rounded square, from the model;
+    /// else (and with `-map-face-circles`) the circle.
+    var shape: MapFaceShape = .circle
     /// A transition's twin flies in its place.
     var isConcealed = false
     var isHighlighted = false
@@ -42,13 +45,47 @@ struct MapFaceSlot: Equatable {
     let id: String
     /// Its centre, in the map view's points.
     let centre: CGPoint
-    /// Its drawn radius, in points.
+    /// Its drawn radius, in points: half its side.
     let radius: Double
     let isDot: Bool
     let tier: PlacementTier
+    /// Its drawn corner, in points (#2648): its radius for a circle, less
+    /// for a rounded square.
+    let corner: Double
+
+    init(id: String, centre: CGPoint, radius: Double, isDot: Bool, tier: PlacementTier, corner: Double? = nil) {
+        self.id = id
+        self.centre = centre
+        self.radius = radius
+        self.isDot = isDot
+        self.tier = tier
+        self.corner = corner ?? radius
+    }
+
+    var isCircle: Bool { corner == radius }
 
     var frame: CGRect {
         CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2)
+    }
+
+    /// Whether its outline holds `point`: its disc, or its rounded square
+    /// (#2648).
+    func contains(_ point: CGPoint) -> Bool {
+        guard !isCircle else { return Double(hypot(centre.x - point.x, centre.y - point.y)) <= radius }
+        return PlacementShape.roundedBoxDistance(
+            dx: Double(point.x - centre.x), dy: Double(point.y - centre.y), half: radius, corner: corner
+        ) <= 0
+    }
+
+    /// How deep it and `other` overlap, in points (negative: the gap between
+    /// them) — as circles, or as rounded squares (#2648).
+    func overlap(with other: MapFaceSlot) -> Double {
+        let dx = Double(other.centre.x - centre.x)
+        let dy = Double(other.centre.y - centre.y)
+        guard !isCircle || !other.isCircle else { return radius + other.radius - Double(hypot(dx, dy)) }
+        return -PlacementShape.roundedBoxDistance(
+            dx: dx, dy: dy, half: radius + other.radius, corner: corner + other.corner
+        )
     }
 }
 
@@ -74,9 +111,10 @@ struct MapFacesModel {
     private(set) var drawOrder: [String] = []
     /// The records whose springs move.
     private(set) var active: Set<String> = []
-    /// The rim's width, in points: faces and dots.
-    static let rimWidth: Float = 2
-    static let dotRimWidth: Float = 1.5
+    /// The rim's width, in points: faces and dots — 1.5 and 1 since #2648
+    /// (the owner's thinner borders, squares or circles; 2 and 1.5 before).
+    static let rimWidth: Float = 1.5
+    static let dotRimWidth: Float = 1
 
     init(placement: PlacementConfig = .default, springs: MapFaceSpringConfig = .default, reduceMotion: Bool = false) {
         self.placement = placement
@@ -88,10 +126,12 @@ struct MapFacesModel {
 
     // MARK: - Markers in and out
 
-    /// Adds or moves `id`. True when it is new.
+    /// Adds or moves `id`, a face of `shape` when it is new (#2648; a later
+    /// change goes through `setShape`). True when it is new.
     @discardableResult
     mutating func upsert(
-        id: String, coordinate: CLLocationCoordinate2D, priority: PlacementPriority, isLocked: Bool
+        id: String, coordinate: CLLocationCoordinate2D, priority: PlacementPriority, isLocked: Bool,
+        shape: MapFaceShape = .circle
     ) -> Bool {
         if var record = records[id] {
             record.coordinate = coordinate
@@ -102,11 +142,12 @@ struct MapFacesModel {
             records[id] = record
             return false
         }
-        let hidden = MapFaceMotion.Sample(dx: 0, dy: 0, scale: 0, opacity: 0, dot: 1)
+        let corner = shape.outline.corner
+        let hidden = MapFaceMotion.Sample(dx: 0, dy: 0, scale: 0, opacity: 0, dot: 1, corner: corner)
         records[id] = MapFaceRecord(
             id: id, coordinate: coordinate, anchor: MapFaceAnchor(coordinate), priority: priority,
-            isLocked: isLocked, motion: MapFaceMotion(
-                offset: .zero, scale: 0, opacity: 0, dot: 1, config: springs
+            isLocked: isLocked, shape: shape, motion: MapFaceMotion(
+                offset: .zero, scale: 0, opacity: 0, dot: 1, corner: corner, config: springs
             ), current: hidden
         )
         drawOrder.insert(id, at: 0)
@@ -126,6 +167,23 @@ struct MapFacesModel {
         guard records[id]?.cell != cell else { return }
         records[id]?.cell = cell
         retarget(id, at: time)
+    }
+
+    /// `id` is a face of `shape` now (#2648: a group whose representative
+    /// changed kind): it springs to it — or, not drawn as a face (a dot, or
+    /// nothing), takes it at once, where no jump shows. True when it changed:
+    /// the placement's index then needs the new footprint.
+    @discardableResult
+    mutating func setShape(_ shape: MapFaceShape, for id: String, at time: Double) -> Bool {
+        guard var record = records[id], record.shape != shape else { return false }
+        record.shape = shape
+        if record.current.dot >= 0.999 || record.current.scale <= 0.001 {
+            record.motion.corner.snap(to: shape.outline.corner, at: time)
+            record.current = record.motion.sample(at: time)
+        }
+        records[id] = record
+        retarget(id, at: time)
+        return true
     }
 
     mutating func setBadge(_ cell: UInt32, for id: String) {
@@ -190,16 +248,17 @@ struct MapFacesModel {
     func goal(of record: MapFaceRecord) -> MapFaceMotion.Sample {
         guard !record.isLeaving, let tier = record.tier else {
             let now = record.current
-            return reduceMotion
+            return (reduceMotion
                 ? MapFaceMotion.Sample(dx: now.dx, dy: now.dy, scale: now.scale, opacity: 0, dot: now.dot)
                 : MapFaceMotion.Sample(dx: now.dx, dy: now.dy, scale: 0, opacity: 1, dot: now.dot)
+            ).cornered(now.corner)
         }
         let showsFace = tier.isFace && record.hasPicture
         let diameter = showsFace ? placement.radius(of: tier) * 2 : placement.dotDiameter
         return MapFaceMotion.Sample(
             dx: Double(record.offset.dx), dy: Double(record.offset.dy),
             scale: diameter / largestDiameter, opacity: 1, dot: showsFace ? 0 : 1
-        )
+        ).cornered(record.shape.outline.corner)
     }
 
     /// A frame, for the top three's stagger (#2637): at 120 Hz, every other
@@ -243,7 +302,7 @@ struct MapFacesModel {
             // A cross-fade: the place and size jump, the look fades.
             let jump = MapFaceMotion.Sample(
                 dx: goal.dx, dy: goal.dy, scale: goal.scale, opacity: record.current.opacity, dot: record.current.dot
-            )
+            ).cornered(goal.corner)
             record.motion.snap(jump, at: time)
         }
         record.motion.retarget(goal, at: max(time, start ?? time))
@@ -306,6 +365,8 @@ struct MapFacesModel {
         if record.isHidden { flags |= MapFaceInstance.Flags.hidden }
         if record.isHighlighted { flags |= MapFaceInstance.Flags.highlight }
         if record.isLocked { flags |= MapFaceInstance.Flags.locked }
+        // The corner rides in the flags' high bits (#2648): a circle's are 0.
+        flags |= MapFaceInstance.Flags.cornerBits(now.corner)
         let rim = Float(now.dot) * dotRimWidth + Float(1 - now.dot) * rimWidth
         // Only a top face animates its sheet: one that left the three stands
         // still at once, whatever the scene has not let go yet.
@@ -329,12 +390,22 @@ struct MapFacesModel {
             guard let record = records[id], let tier = record.tier, !record.isLeaving, isDrawn(record),
                   let anchor = project(record.anchor) else { continue }
             let now = record.current
+            let outline = outline(of: now)
             out.append(MapFaceSlot(
                 id: id, centre: CGPoint(x: anchor.x + now.dx, y: anchor.y + now.dy),
-                radius: now.scale * largestDiameter / 2, isDot: now.dot >= 0.5, tier: tier
+                radius: outline.radius, isDot: now.dot >= 0.5, tier: tier, corner: outline.corner
             ))
         }
         return out
+    }
+
+    /// What `sample` draws, in points: its radius (half its side) and its
+    /// corner — a rounded square's turning to the dot's circle as it fades
+    /// to one (#2648). A circle's corner is its radius.
+    func outline(of sample: MapFaceMotion.Sample) -> MapFaceOutline {
+        let radius = sample.scale * largestDiameter / 2
+        guard sample.corner != 1 else { return MapFaceOutline(radius: radius, corner: radius) }
+        return MapFaceOutline(radius: radius, corner: radius * (sample.corner * (1 - sample.dot) + sample.dot))
     }
 
     /// The smallest radius a tap reaches, in points: a 44-point target.
@@ -343,10 +414,11 @@ struct MapFacesModel {
     /// The face a tap at `point` lands on: the topmost face whose disc holds
     /// it; else the nearest face or dot within a 44-point target. A dot is a
     /// post with no room for its face: its tap opens the post as a face's
-    /// does (#2628, 2026-11-30), but a face beside it wins.
+    /// does (#2628, 2026-11-30), but a face beside it wins. A rounded square
+    /// (#2648) is hit anywhere inside it, its corners included.
     static func hitTest(_ point: CGPoint, in slots: [MapFaceSlot]) -> String? {
         let faces = slots.filter { !$0.isDot }
-        for slot in faces where distance(slot.centre, point) <= slot.radius {
+        for slot in faces where slot.contains(point) {
             return slot.id
         }
         var best: (id: String, distance: Double)?
@@ -366,6 +438,16 @@ struct MapFacesModel {
 
     private static func distance(_ lhs: CGPoint, _ rhs: CGPoint) -> Double {
         Double(hypot(lhs.x - rhs.x, lhs.y - rhs.y))
+    }
+
+    /// The faces drawn by shape (#2648), as the HUD and the logs print them:
+    /// `shapes=c:…,s:…` (circle, rounded square).
+    var shapeCounts: [MapFaceShape: Int] {
+        var counts: [MapFaceShape: Int] = [:]
+        for record in records.values where isDrawn(record) && record.tier != nil && record.current.dot < 0.5 {
+            counts[record.shape, default: 0] += 1
+        }
+        return counts
     }
 
     /// What the HUD counts: faces and dots drawn, and how many move.

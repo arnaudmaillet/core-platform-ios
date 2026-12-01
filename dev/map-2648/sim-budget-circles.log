@@ -1,0 +1,6 @@
+MAPFACES phase=rest faces=194 dots=25 faces_peak=194 dots_peak=25 moving_peak=0 frames=0 frame_p95_ms=0.00 cpu_ms_mean=3.139 cpu_ms_p95=3.971 gpu_ms_mean=0.42 gpu_ms_p95=0.62 placement_ms_p95=0.00 zoom=12.00
+MAPFACES phase=pan faces=212 dots=13 faces_peak=212 dots_peak=46 moving_peak=176 frames=268 frame_p95_ms=18.25 cpu_ms_mean=1.994 cpu_ms_p95=2.995 gpu_ms_mean=0.21 gpu_ms_p95=0.45 placement_ms_p95=9.05 zoom=12.00
+MAPFACES phase=zoom faces=232 dots=238 faces_peak=252 dots_peak=312 moving_peak=515 frames=381 frame_p95_ms=18.18 cpu_ms_mean=1.725 cpu_ms_p95=3.014 gpu_ms_mean=0.16 gpu_ms_p95=0.35 placement_ms_p95=16.63 zoom=11.50
+MAPFACES phase=globe faces=79 dots=18 faces_peak=90 dots_peak=20 moving_peak=73 frames=296 frame_p95_ms=19.16 cpu_ms_mean=1.187 cpu_ms_p95=1.902 gpu_ms_mean=0.27 gpu_ms_p95=0.49 placement_ms_p95=32.88 zoom=2.00
+MAPFACES phase=switch faces=10 dots=12 faces_peak=79 dots_peak=18 moving_peak=72 frames=290 frame_p95_ms=20.57 cpu_ms_mean=1.143 cpu_ms_p95=1.624 gpu_ms_mean=0.22 gpu_ms_p95=0.48 placement_ms_p95=27.50 zoom=8.00
+MAPFACES run done

@@ -9,12 +9,30 @@ import Foundation
 /// (squared distances), which makes the cell size a speed knob only: it never
 /// changes what fits. Cell indices are clamped into the grid, consistently
 /// for filing and reading, so a circle outside the bounds is still found.
+///
+/// A footprint may also be a rounded square (#2648, a media face on
+/// the packed faces), filed by the same bounding box: two of them, or one
+/// and a circle, collide by the exact distance to their Minkowski sum
+/// (`PlacementShape.roundedBoxDistance`, halves and corners added) — a square
+/// is a square, never its circumscribed circle.
 struct PlacementCollisionGrid {
-    /// A placed circle, in screen points.
+    /// A placed circle, or rounded square, in screen points: a circle when
+    /// its corner is its radius.
     struct Circle {
         let x: Double
         let y: Double
+        /// Half its side.
         let radius: Double
+        let corner: Double
+
+        init(x: Double, y: Double, radius: Double, corner: Double? = nil) {
+            self.x = x
+            self.y = y
+            self.radius = radius
+            self.corner = corner ?? radius
+        }
+
+        var isCircle: Bool { corner == radius }
     }
 
     /// One circle filed in one cell, chained to the cell's previous filing.
@@ -73,14 +91,16 @@ struct PlacementCollisionGrid {
     /// `radius + clearance` may be below zero: the question is then whether
     /// the point lies deep enough inside a placed circle, which is how a pass
     /// rules out a whole tier in one query (`PlacementPass`).
-    func isFree(x: Double, y: Double, radius: Double, clearance: Double) -> Bool {
-        blocker(x: x, y: y, radius: radius, clearance: clearance) == nil
+    ///
+    /// `corner` makes the candidate a rounded square (#2648); nil, a circle.
+    func isFree(x: Double, y: Double, radius: Double, corner: Double? = nil, clearance: Double) -> Bool {
+        blocker(x: x, y: y, radius: radius, corner: corner, clearance: clearance) == nil
     }
 
     /// The first placed circle (in a fixed order: by cell, then latest filed)
     /// closer to a circle of `radius` at (`x`, `y`) than `clearance`; nil when
     /// it is free.
-    func blocker(x: Double, y: Double, radius: Double, clearance: Double) -> Circle? {
+    func blocker(x: Double, y: Double, radius: Double, corner: Double? = nil, clearance: Double) -> Circle? {
         let reach = radius + clearance
         let span = max(reach, 0)
         let firstColumn = clampedCell((x - span - originX) / cell, limit: columns)
@@ -97,7 +117,10 @@ struct PlacementCollisionGrid {
                     let entry = filings[Int(filing)]
                     let circle = circles[Int(entry.circle)]
                     tally.circleTests += 1
-                    if overlaps(circle, x: x, y: y, reach: reach) { return circle }
+                    let hit = corner == nil && circle.isCircle
+                        ? overlaps(circle, x: x, y: y, reach: reach)
+                        : overlaps(circle, x: x, y: y, radius: radius, corner: corner ?? radius, clearance: clearance)
+                    if hit { return circle }
                     filing = entry.next
                 }
                 column += 1
@@ -118,10 +141,23 @@ struct PlacementCollisionGrid {
         return deltaX * deltaX + deltaY * deltaY < least * least - least * Self.slack
     }
 
-    /// Places a circle of `radius` at (`x`, `y`).
-    mutating func insert(x: Double, y: Double, radius: Double) {
+    /// A square against anything (#2648): the distance from the candidate's
+    /// centre to the two footprints' Minkowski sum against the clearance,
+    /// with the same millionth of slack. A circle of negative radius (a pass
+    /// ruling out a tier) adds a negative corner, which the distance carries.
+    private func overlaps(
+        _ placed: Circle, x: Double, y: Double, radius: Double, corner: Double, clearance: Double
+    ) -> Bool {
+        PlacementShape.roundedBoxDistance(
+            dx: x - placed.x, dy: y - placed.y, half: placed.radius + radius, corner: placed.corner + corner
+        ) < clearance - Self.slack / 2
+    }
+
+    /// Places a circle of `radius` at (`x`, `y`) — or a rounded square with
+    /// `corner` (#2648).
+    mutating func insert(x: Double, y: Double, radius: Double, corner: Double? = nil) {
         let circle = Int32(circles.count)
-        circles.append(Circle(x: x, y: y, radius: radius))
+        circles.append(Circle(x: x, y: y, radius: radius, corner: corner))
         let firstColumn = clampedCell((x - radius - originX) / cell, limit: columns)
         let lastColumn = clampedCell((x + radius - originX) / cell, limit: columns)
         var row = clampedCell((y - radius - originY) / cell, limit: rows)

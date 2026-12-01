@@ -1,0 +1,19 @@
+MAPFACES top3 pick m12:post-0014:1:21:0:c,m11:post-0011:2:5:0:c,m9:post-0009:3:1:0:s
+MAPFACES top3 pick m12:post-0014:1:74:0:c,m11:post-0011:2:57:0:c,m18:post-0104:3:46:0:c
+MAPFACES top3 pick m12:post-0014:1:87:0:c,m11:post-0011:2:71:0:c,m10:post-0010:3:32:0:s
+MAPFACES top3-run step=rest frame=160
+MAPFACES top3 pick m11:post-0011:1:72:0:c,m10:post-0010:2:60:1:s,m18:post-0104:3:48:0:c
+MAPFACES top3 step=rest ids=m11:post-0011:1:88:0:c,m10:post-0010:2:72:1:s,m18:post-0104:3:60:0:c faces=3 covered=0 covered_all=0 overlaps=0 sheet_fps=12.0 sheet_gpu_ms=0.47 sheet_gpu_ms_p95=0.65 frame_p95_ms=18.66 moving=0 shapes=c:2,s:1
+MAPFACES top3-run step=small-pan frame=251
+MAPFACES top3 step=small-pan ids=m11:post-0011:1:88:0:c,m10:post-0010:2:72:1:s,m18:post-0104:3:60:0:c faces=3 covered=0 covered_all=0 overlaps=0 sheet_fps=12.0 sheet_gpu_ms=0.48 sheet_gpu_ms_p95=0.65 frame_p95_ms=18.11 moving=0 shapes=c:2,s:1
+MAPFACES top3-run step=budget frame=338
+MAPFACES top3 step=budget ids=m11:post-0011:1:88:0:c,m10:post-0010:2:72:1:s,m18:post-0104:3:60:0:c faces=3 covered=0 covered_all=0 overlaps=0 sheet_fps=12.0 sheet_gpu_ms=0.44 sheet_gpu_ms_p95=0.65 frame_p95_ms=0.00 moving=0 shapes=c:2,s:1
+MAPFACES top3-run step=re-pick frame=433
+MAPFACES top3 pick none
+MAPFACES top3 pick m26:post-0014:1:31:0:c
+MAPFACES top3 step=re-pick ids=m26:post-0014:1:88:0:c faces=3 covered=0 covered_all=0 overlaps=0 sheet_fps=0.0 sheet_gpu_ms=0.44 sheet_gpu_ms_p95=0.65 frame_p95_ms=18.30 moving=0 shapes=c:1,s:2
+MAPFACES top3-run step=back frame=585
+MAPFACES top3 pick none
+MAPFACES top3 pick m41:post-0011:1:19:0:c,m40:post-0010:2:23:0:s,m42:post-0104:3:19:0:c
+MAPFACES top3 step=back ids=m41:post-0011:1:88:0:c,m40:post-0010:2:72:1:s,m42:post-0104:3:60:0:c faces=3 covered=0 covered_all=0 overlaps=0 sheet_fps=12.0 sheet_gpu_ms=0.43 sheet_gpu_ms_p95=0.64 frame_p95_ms=17.74 moving=0 shapes=c:2,s:1
+MAPFACES top3-run done
