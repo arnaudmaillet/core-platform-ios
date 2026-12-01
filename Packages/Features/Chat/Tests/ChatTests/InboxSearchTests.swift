@@ -516,7 +516,11 @@ struct InboxSystemSearchTests {
 
         let search = try #require(screen.navigationItem.searchController)
         #expect(screen.navigationItem.preferredSearchBarPlacement == .stacked)
-        // It collapses into the bar as the list scrolls (#1901).
+        // It collapses into the bar as the list scrolls (#1901), from the
+        // first appearance on: laid out open before that (#2604).
+        #expect(!screen.navigationItem.hidesSearchBarWhenScrolling)
+        screen.beginAppearanceTransition(true, animated: false)
+        screen.endAppearanceTransition()
         #expect(screen.navigationItem.hidesSearchBarWhenScrolling)
         #expect(search.searchResultsController is InboxSearchResultsViewController)
         // ⚠️ The placement item is NOT among the bar's items: iOS 26 throws

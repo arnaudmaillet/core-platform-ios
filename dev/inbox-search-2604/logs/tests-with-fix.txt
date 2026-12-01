@@ -1,0 +1,28 @@
+** TEST EXECUTE SUCCEEDED **
+​​✔ Test nothingMovesWhenTheInboxAppears(preloaded:) with 2 test cases passed after 1.221 seconds.
+​​✔ Test theBellAndTheSelectorAreInTheBar(size:) with 2 test cases passed after 0.466 seconds.
+​​✔ Test theFieldStillCollapsesAsTheListScrolls(preloaded:) with 2 test cases passed after 0.706 seconds.
+​✔ Suite InboxHeaderAccessoryTests passed after 0.941 seconds.
+​✔ Test theFieldIsOpenUnderTheBarAtTheFirstRender(preloaded:) with 2 test cases passed after 0.940 seconds.
+✔ Suite InboxReloadOnAppearTests passed after 0.942 seconds.
+✔ Suite InboxSearchFirstRenderTests passed after 1.222 seconds.
+✔ Suite InboxSelectorInBarTests passed after 0.941 seconds.
+✔ Suite InboxSystemSearchTests passed after 0.942 seconds.
+✔ Suite InboxTabReselectTests passed after 0.941 seconds.
+✔ Test aClosedSearchKeepsItsPlaceholder() passed after 0.940 seconds.
+✔ Test aListAtOrAboveItsTopIsLeftAlone() passed after 0.940 seconds.
+✔ Test aLoadedInboxPublishesItsTotalWithoutAppearing() passed after 0.940 seconds.
+✔ Test aScrolledListGoesBackToItsFirstRowUnderTheHeader() passed after 0.940 seconds.
+✔ Test aTrailingItemReplacesAndClears() passed after 0.940 seconds.
+✔ Test anUnchangedListIsNotReloaded() passed after 0.940 seconds.
+✔ Test noBottomAccessoryIsInstalled() passed after 0.941 seconds.
+✔ Test run with 20 tests in 6 suites passed after 1.226 seconds.
+✔ Test theLeadingGroupIsTheBellThenTheSelector() passed after 0.940 seconds.
+✔ Test thePagerAndTheSelectorStayInStep() passed after 0.940 seconds.
+✔ Test theSearchFieldSaysWhatItSearches() passed after 0.940 seconds.
+✔ Test theSearchIsTheSystemsStackedField() passed after 0.940 seconds.
+✔ Test theSearchStandsAloneWithNoBalanceAtRestOrOpen() passed after 0.940 seconds.
+✔ Test theSelectorTakesNoMoreThanTheBarLeaves() passed after 0.941 seconds.
+✔ Test theSelectorsIdentifierIsStableAcrossACount() passed after 0.940 seconds.
+✔ Test theShellsBellLeadsAndNothingTrails() passed after 0.931 seconds.
+✔ Test withoutSearchTheBarHoldsTheSelectorAlone() passed after 0.706 seconds.

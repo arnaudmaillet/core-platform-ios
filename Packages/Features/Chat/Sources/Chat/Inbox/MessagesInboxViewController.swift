@@ -287,6 +287,8 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // A return lays the bar out again: an open field must not collapse.
+        holdSearchFieldOpenForReturn()
         refitSelector()
         pagerView?.reassertActivePage()
         if let surface = activeSurface { apply(surface.chrome, from: surface) }
@@ -300,8 +302,15 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         if hasActivatedInitialSurface { activeSurface?.surfaceDidBecomeActive() }
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        searchFieldOpenOnLeave = isSearchFieldOpen
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // The field was laid out open; it collapses on scroll from now on.
+        letSearchFieldCollapse()
         // Once the bar has laid the group out: a sweep into a `•••` is
         // answered by a narrower selector (#2337).
         DispatchQueue.main.async { [weak self] in self?.recoverSelectorFromOverflow() }
@@ -470,15 +479,74 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
     /// From the search's `willPresent` to its `willDismiss`.
     private var isSearching = false
 
+    /// ⚠️ **THE FIELD OPENS BECAUSE IT DOES NOT COLLAPSE YET (#2604).** With
+    /// `hidesSearchBarWhenScrolling` on and no large title, UIKit starts the
+    /// stacked field COLLAPSED whenever it already tracks the list at the
+    /// bar's first layout. It rested open only by luck of timing: the pager
+    /// names its page's list from its own first layout, after the bar's. A
+    /// stack laid out before it is on screen, or a list tracked earlier
+    /// (measured: `setContentScrollView` before the first layout), starts
+    /// collapsed, and only a scroll revealed it. So the field cannot collapse
+    /// until the first `viewDidAppear` (`letSearchFieldCollapse`): the bar
+    /// lays it out open, then it collapses on scroll as before. The switch
+    /// changes neither the bar's height nor the list's offset.
     private func configureSearchAffordance() {
         if let searchController {
             // The results cover the inbox, not the tab bar controller.
             definesPresentationContext = true
             navigationItem.searchController = searchController
             navigationItem.preferredSearchBarPlacement = .stacked
-            navigationItem.hidesSearchBarWhenScrolling = true
+            navigationItem.hidesSearchBarWhenScrolling = false
         }
         applyRestingBar()
+    }
+
+    /// Whether the field was open when the inbox last went away (another
+    /// tab, a pushed conversation).
+    private var searchFieldOpenOnLeave = false
+
+    /// Whether the stacked field stands open under the bar's items.
+    private var isSearchFieldOpen: Bool {
+        guard let field = navigationItem.searchController?.searchBar, field.window != nil else { return false }
+        return field.bounds.height >= 1
+    }
+
+    /// ⚠️ **A RETURN IS A FIRST RENDER AGAIN (#2604, the owner's device,
+    /// 2026-12-01).** A tab switch takes the stack out of the window and
+    /// back, and the bar lays the field out again: with the collapse on,
+    /// UIKit starts it collapsed over a list at its top, and moves the list
+    /// up under the bar. So a field that was open when the inbox went away
+    /// cannot collapse until the return has laid it out, as at the first
+    /// render (`letSearchFieldCollapse`). A collapsed one (the
+    /// list scrolled) is left as it was.
+    private func holdSearchFieldOpenForReturn() {
+        guard searchFieldOpenOnLeave, navigationItem.searchController != nil else { return }
+        UIView.performWithoutAnimation {
+            navigationItem.hidesSearchBarWhenScrolling = false
+        }
+        // The next turn, once the stack is back in the window: the release
+        // lays the bar out (open) before it lets the field collapse.
+        // `viewDidAppear` would too, but a tab switch delivers it only at
+        // the end of its transition (and a hosted test window never does):
+        // until then a scroll would leave the field pinned open.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, viewIfLoaded?.window != nil else { return }
+            letSearchFieldCollapse()
+        }
+    }
+
+    /// The field collapses into the bar as the list scrolls, from now on:
+    /// after the first appearance and after every return that held it open.
+    ///
+    /// ⚠️ Once the bar has laid the field out OPEN: a first appearance that
+    /// comes before the first layout lays out first, or UIKit would make
+    /// its decision with the switch already on.
+    private func letSearchFieldCollapse() {
+        guard !navigationItem.hidesSearchBarWhenScrolling, navigationItem.searchController != nil else { return }
+        navigationController?.view.layoutIfNeeded()
+        UIView.performWithoutAnimation {
+            navigationItem.hidesSearchBarWhenScrolling = true
+        }
     }
 
     /// The shell's items: the notifications bell at the head of the leading

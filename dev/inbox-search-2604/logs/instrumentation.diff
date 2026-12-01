@@ -1,0 +1,88 @@
+diff --git a/Packages/Features/Chat/Sources/Chat/Inbox/MessagesInboxViewController.swift b/Packages/Features/Chat/Sources/Chat/Inbox/MessagesInboxViewController.swift
+index f90b9efaa..e49d2cf36 100644
+--- a/Packages/Features/Chat/Sources/Chat/Inbox/MessagesInboxViewController.swift
++++ b/Packages/Features/Chat/Sources/Chat/Inbox/MessagesInboxViewController.swift
+@@ -266,8 +266,11 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
+         // says so. No `.bottom` scroller: the tab bar never collapses here,
+         // as on For You (#758) — there is no band to dock (#2337).
+         pagerView.onActiveScrollViewChanged = { [weak self] scroller in
++            self?.trace2604("publish(before)", scroller: scroller)
+             self?.setContentScrollView(scroller, for: .top)
++            self?.trace2604("publish(after)")
+         }
++        trace2604("viewDidLoad.end")
+ 
+ 
+         for surface in surfaces {
+@@ -280,13 +283,21 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
+ 
+     /// The bar's width is known once the screen is laid out in it: the
+     /// selector re-fits to the room the bell leaves (#2337).
++    override func viewWillLayoutSubviews() {
++        super.viewWillLayoutSubviews()
++        trace2604("willLayout")
++    }
++
+     override func viewDidLayoutSubviews() {
+         super.viewDidLayoutSubviews()
++        trace2604("didLayout")
+         refitSelector()
+     }
+ 
+     override func viewWillAppear(_ animated: Bool) {
+         super.viewWillAppear(animated)
++        trace2604("willAppear")
++        startFrameTrace2604()
+         refitSelector()
+         pagerView?.reassertActivePage()
+         if let surface = activeSurface { apply(surface.chrome, from: surface) }
+@@ -302,6 +313,7 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
+ 
+     override func viewDidAppear(_ animated: Bool) {
+         super.viewDidAppear(animated)
++        trace2604("didAppear")
+         // Once the bar has laid the group out: a sweep into a `•••` is
+         // answered by a narrower selector (#2337).
+         DispatchQueue.main.async { [weak self] in self?.recoverSelectorFromOverflow() }
+@@ -793,3 +805,41 @@ extension MessagesInboxViewController: TabReselectScrolling {
+         list.setContentOffset(CGPoint(x: list.contentOffset.x, y: top), animated: animated)
+     }
+ }
++
++// TEMP #2604 instrumentation
++extension MessagesInboxViewController {
++    func trace2604(_ moment: String, scroller passed: UIScrollView? = nil) {
++        let tracked = contentScrollView(for: .top)
++        let list = passed ?? tracked
++        let bar = navigationItem.searchController?.searchBar
++        let barInWindow = bar.map { $0.convert($0.bounds, to: nil) } ?? .zero
++        let navBar = navigationController?.navigationBar
++        let navFrame = navBar?.frame ?? .zero
++        let line = String(
++            format: "[2604] %@ t=%.3f window=%@ tracked=%@ list=%@ off=%.1f inset=%.1f adj=%.1f bar=(%.1f,%.1f %.1fx%.1f) alpha=%.2f hidden=%@ nav=(%.1f h%.1f)",
++            moment, CACurrentMediaTime(), view.window == nil ? "no" : "yes",
++            tracked.map { String(describing: type(of: $0)) } ?? "nil",
++            list.map { String(describing: type(of: $0)) } ?? "nil",
++            list?.contentOffset.y ?? -999, list?.contentInset.top ?? -999, list?.adjustedContentInset.top ?? -999,
++            barInWindow.minX, barInWindow.minY, barInWindow.width, barInWindow.height,
++            bar?.alpha ?? -1, (bar?.isHidden ?? true) ? "yes" : "no", navFrame.minY, navFrame.height
++        )
++        print(line)
++    }
++
++    func startFrameTrace2604() {
++        var frames = 0
++        let link = CADisplayLink(target: FrameTrace2604 { [weak self] in
++            frames += 1
++            self?.trace2604("frame\(frames)")
++            return frames < 40
++        }, selector: #selector(FrameTrace2604.tick(_:)))
++        link.add(to: .main, forMode: .common)
++    }
++}
++
++@MainActor final class FrameTrace2604: NSObject {
++    let body: () -> Bool
++    init(_ body: @escaping () -> Bool) { self.body = body }
++    @objc func tick(_ link: CADisplayLink) { if !body() { link.invalidate() } }
++}
