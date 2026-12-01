@@ -148,6 +148,20 @@ final class MapPinZoomSource: ZoomTransitionSource {
         let card = PinCardView()
         // Counted, so a soak can see it disappear — see `markAsTransitionCard`.
         card.markAsTransitionCard()
+        #if DEBUG
+        // The packed faces (#2629): a plain face's card takes off from and
+        // lands on the face's circle, both ways — not the media tile's corner,
+        // which snapped to the circle in the landing's last frame.
+        if featuredPreview == nil, let drawn = (canvas as? MapboxCanvas)?.markerFrame(for: annotation) {
+            card.restingCornerOverride = drawn.width / 2
+        }
+        if MapboxCanvas.logsHandover {
+            print(String(
+                format: "MAPFACES hero card from=%@ resting_corner=%.1f", featuredPreview == nil ? "face" : "preview",
+                Double(card.restingCornerOverride ?? face.cornerRadius)
+            ))
+        }
+        #endif
         card.setFace(face)
         // ⚠️ READ NOW, like the picture below: the marker re-dresses on every
         // reconcile, and its furniture — flag border, badge — must leave the

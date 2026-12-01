@@ -35,23 +35,48 @@ struct PlacementSnapshot: Sendable {
     let index: PlacementIndex
     let region: MapRect
     let projection: PlacementProjection
-    /// The featured post (the centre pick): placed first, as a large face.
+    /// The featured post (the centre pick): placed first, as a large face,
+    /// in the slot it had (its view stands there).
     let featuredID: String?
+    /// The room its view takes once grown, in screen points, centred on the
+    /// featured face (#2629): no other marker's centre lies in it. Nil: none.
+    let featuredRoom: CGSize?
     /// The last layout, for the hysteresis. Nil places from scratch.
     let previous: PlacementLayout?
     let config: PlacementConfig
 
     init(
         index: PlacementIndex, region: MapRect, projection: PlacementProjection,
-        featuredID: String? = nil, previous: PlacementLayout? = nil, config: PlacementConfig = .default
+        featuredID: String? = nil, featuredRoom: CGSize? = nil, previous: PlacementLayout? = nil,
+        config: PlacementConfig = .default
     ) {
         self.index = index
         self.region = region
         self.projection = projection
         self.featuredID = featuredID
+        self.featuredRoom = featuredRoom
         self.previous = previous
         self.config = config
     }
+
+    /// The same pass with another room and last layout.
+    func with(room: CGSize?, previous: PlacementLayout?) -> PlacementSnapshot {
+        PlacementSnapshot(
+            index: index, region: region, projection: projection, featuredID: featuredID, featuredRoom: room,
+            previous: previous, config: config
+        )
+    }
+}
+
+/// A pass made with the featured view's room, and the same pass without it
+/// (#2629): what is drawn, and what the neighbours come back to.
+struct PlacementRoomLayouts: Sendable, Equatable {
+    /// The layout drawn: the neighbours out of the featured view's room.
+    let shown: PlacementLayout
+    /// The layout without the room: the next pass's hysteresis, so a
+    /// neighbour that made room goes back to its slot once the room goes,
+    /// and a zoom while featured chains from where the markers rest.
+    let resting: PlacementLayout
 }
 
 /// The placement pass: greedy, in priority order, in screen space.
@@ -69,6 +94,19 @@ struct PlacementSnapshot: Sendable {
 enum PlacementEngine {
     static func layout(_ snapshot: PlacementSnapshot) -> PlacementLayout {
         measured(snapshot).layout
+    }
+
+    /// The resting layout from `snapshot`'s last one, without the room; then,
+    /// when the featured view takes room, the shown layout from the resting
+    /// one: each neighbour keeps its resting slot unless the room covers its
+    /// centre, nudged out of it on its springs, else smaller, else hidden.
+    static func layouts(_ snapshot: PlacementSnapshot) -> PlacementRoomLayouts {
+        let resting = layout(snapshot.with(room: nil, previous: snapshot.previous))
+        guard snapshot.featuredRoom != nil, snapshot.featuredID != nil else {
+            return PlacementRoomLayouts(shown: resting, resting: resting)
+        }
+        let shown = layout(snapshot.with(room: snapshot.featuredRoom, previous: resting))
+        return PlacementRoomLayouts(shown: shown, resting: resting)
     }
 
     /// The layout, and the exact circle tests the pass made to reach it: the
@@ -118,5 +156,10 @@ enum PlacementOffMain {
     /// `snapshot`'s layout, computed on a background task.
     static func layout(_ snapshot: PlacementSnapshot) async -> PlacementLayout {
         await Task.detached(priority: .userInitiated) { PlacementEngine.layout(snapshot) }.value
+    }
+
+    /// `snapshot`'s shown and resting layouts (`PlacementEngine.layouts`).
+    static func layouts(_ snapshot: PlacementSnapshot) async -> PlacementRoomLayouts {
+        await Task.detached(priority: .userInitiated) { PlacementEngine.layouts(snapshot) }.value
     }
 }

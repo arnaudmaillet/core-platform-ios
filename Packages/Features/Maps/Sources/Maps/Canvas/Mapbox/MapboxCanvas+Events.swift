@@ -62,6 +62,7 @@ extension MapboxCanvas {
             self?.styleDidLoad()
         }.store(in: &cancelables)
         map.onRenderFrameFinished.observe { [weak self] _ in
+            self?.logFacesFrame()
             self?.renderedFrame()
         }.store(in: &cancelables)
         map.onMapLoadingError.observe { error in

@@ -108,6 +108,10 @@ protocol MapCanvas: AnyObject {
     func setMarkerHidden(_ hidden: Bool, for marker: any MapMarker)
     /// Selects `marker` as a tap would: the delegate hears `didTap`.
     func selectMarker(_ marker: any MapMarker)
+    /// Where `marker` stands for the featured pick, in `view`: its point; on
+    /// the packed faces, its face where it is drawn — nil for a dot or a post
+    /// the layout left out, which is never featured (#2629).
+    func pickPoint(for marker: any MapMarker) -> CGPoint?
 
     // MARK: The featured view
 

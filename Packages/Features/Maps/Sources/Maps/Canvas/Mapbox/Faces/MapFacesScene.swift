@@ -10,10 +10,15 @@ protocol MapFacesSceneHost: AnyObject {
     var facesVisibleRect: MapRect { get }
     /// Whether a gesture or a camera animation moves the map.
     var facesCameraIsMoving: Bool { get }
-    /// The featured post's marker id: placed first, large, on its point.
+    /// The featured post's marker id: placed first, large, in its slot.
     var facesFeaturedID: String? { get }
+    /// The room its view takes, centred on its face (#2629); nil: none yet.
+    var facesFeaturedRoom: CGSize? { get }
     /// A layout landed: what VoiceOver reads changed.
     func facesDidLayOut()
+    /// The springs stepped for the frame being drawn: the featured view
+    /// follows its face.
+    func facesDidStep()
 }
 
 /// The packed faces on Mapbox (#2628, epic #2607 step 9), behind
@@ -49,7 +54,11 @@ final class MapFacesScene: MapboxMarkerSurface {
     private var indexVersion = -1
     private var isIndexing = false
     private var lastRun: PlacementRun?
+    /// The layout drawn: with the featured view's room made.
     private(set) var lastLayout: PlacementLayout?
+    /// The same layout without the room: each pass's hysteresis, so the
+    /// faces that made room go back to their slots once it goes (#2629).
+    private(set) var restingLayout: PlacementLayout?
     private var isPlacing = false
     /// The map's bearing at the last pass.
     private var layoutBearing = 0.0
@@ -65,7 +74,13 @@ final class MapFacesScene: MapboxMarkerSurface {
     /// Each face picture's key, back to its face.
     private var owners: [String: String] = [:]
     private var atlasEpoch = 0
-    private var frameCount = 0
+    private(set) var frameCount = 0
+    /// The centre pick's faces, read once per drawn frame and layout.
+    private var pickCache: (key: Int, centres: [String: CGPoint])?
+    private var layoutCount = 0
+    /// QA (`-map-faces-featured-run`): the ids the last frame drew.
+    var recordsDrawnIDs = false
+    private(set) var drawnIDs: Set<String> = []
 
     private var repaintLink: CADisplayLink?
 
@@ -184,6 +199,16 @@ final class MapFacesScene: MapboxMarkerSurface {
         setNeedsFrame()
     }
 
+    /// `id`'s face picture as the atlas holds it (`MapFacePicture.draw`).
+    func picture(of id: String) -> CGImage? {
+        pictures[id]?.draw()
+    }
+
+    /// Stops `id`'s springs where it stands (`MapFacesModel.freeze`).
+    func freeze(_ id: String) {
+        model.freeze(id, at: CACurrentMediaTime())
+    }
+
     func setHighlighted(_ id: String?) {
         model.setHighlighted(id)
         setNeedsFrame()
@@ -200,7 +225,11 @@ final class MapFacesScene: MapboxMarkerSurface {
         if atlasEpochChanged() { resetPictures() }
         schedulePlacement(frame, now: now)
         model.step(at: now)
+        host?.facesDidStep()
         let instances = model.instances()
+        if recordsDrawnIDs {
+            drawnIDs = Set(model.records.values.filter { model.isDrawn($0) }.map(\.id))
+        }
         for instance in instances {
             if instance.cell != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.cell), frame: frameCount) }
             if instance.badge != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.badge), frame: frameCount) }
@@ -250,6 +279,18 @@ final class MapFacesScene: MapboxMarkerSurface {
         return model.slots { frame.screenPoint($0) }
     }
 
+    /// Where the face `id` stands for the centre pick, in the map view (the
+    /// featured one too, under its view); nil for a dot, a face the layout
+    /// left out, or while the last frame is stale (#2629).
+    func pickCentre(of id: String, camera: CameraState) -> CGPoint? {
+        guard let frame = freshFrame(camera) else { return nil }
+        let key = frameCount &* 1_000_003 &+ layoutCount
+        if let pickCache, pickCache.key == key { return pickCache.centres[id] }
+        let centres = model.pickCentres { frame.screenPoint($0) }
+        pickCache = (key, centres)
+        return centres[id]
+    }
+
     /// The last frame, if it drew `camera`.
     func freshFrame(_ camera: CameraState) -> MapFacesFrame? {
         guard let frame = lastFrame, frame.matches(
@@ -295,8 +336,10 @@ extension MapFacesScene {
             isMoving: host.facesCameraIsMoving, time: now
         )
         let featuredID = host.facesFeaturedID
+        let room = featuredID == nil ? nil : host.facesFeaturedRoom
         let decision = PlacementSchedule.decide(
-            last: lastRun, camera: camera, dataVersion: indexVersion, featuredID: featuredID, config: model.placement
+            last: lastRun, camera: camera, dataVersion: indexVersion, featuredID: featuredID, featuredRoom: room,
+            config: model.placement
         )
         guard case .run = decision else {
             // ⚠️ A TURN OF THE MAP MOVES THE ANCHORS, NOT THE OFFSETS: two
@@ -305,11 +348,11 @@ extension MapFacesScene {
             // pass here, at the globe's 10 Hz, and once at rest.
             if Self.turned(from: layoutBearing, to: frame.bearing),
                now - (lastRun?.camera.time ?? 0) >= model.placement.globeInterval {
-                run(frame, camera: camera, featuredID: featuredID)
+                run(frame, camera: camera, featuredID: featuredID, room: room)
             }
             return
         }
-        run(frame, camera: camera, featuredID: featuredID)
+        run(frame, camera: camera, featuredID: featuredID, room: room)
     }
 
     /// Whether the map turned enough since the last pass to rerun it.
@@ -318,10 +361,12 @@ extension MapFacesScene {
         return min(delta, 360 - delta) > 1
     }
 
-    private func run(_ frame: MapFacesFrame, camera: PlacementCamera, featuredID: String?) {
+    private func run(_ frame: MapFacesFrame, camera: PlacementCamera, featuredID: String?, room: CGSize?) {
         let region = camera.isGlobe
             ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
-        lastRun = PlacementRun(camera: camera, region: region, dataVersion: indexVersion, featuredID: featuredID)
+        lastRun = PlacementRun(
+            camera: camera, region: region, dataVersion: indexVersion, featuredID: featuredID, featuredRoom: room
+        )
         layoutBearing = frame.bearing
         // On the globe the region is the world: a face is placed only where
         // the screen and its overscan see it, or the far edge of a zoomed
@@ -335,30 +380,26 @@ extension MapFacesScene {
                 guard let point = frame.screenPoint(MapFaceAnchor(anchor.coordinate)) else { return nil }
                 return !isGlobe || screen.contains(point) ? point : nil
             },
-            featuredID: featuredID, previous: Self.previous(lastLayout, without: featuredID), config: model.placement
+            // The featured face keeps its slot (its view stands there), and
+            // the passes chain from the resting layout, the room unmade.
+            featuredID: featuredID, featuredRoom: room, previous: restingLayout ?? lastLayout,
+            config: model.placement
         )
         isPlacing = true
         Task { [weak self] in
             let started = CACurrentMediaTime()
-            let layout = await PlacementOffMain.layout(snapshot)
+            let layouts = await PlacementOffMain.layouts(snapshot)
             guard let self else { return }
             renderer.stats.recordPlacement((CACurrentMediaTime() - started) * 1000)
             isPlacing = false
-            lastLayout = layout
-            model.apply(layout, at: CACurrentMediaTime())
+            lastLayout = layouts.shown
+            restingLayout = layouts.resting
+            layoutCount += 1
+            model.apply(layouts.shown, at: CACurrentMediaTime())
             requestPictures()
             setNeedsFrame()
             self.host?.facesDidLayOut()
         }
-    }
-
-    /// The last layout without the featured post: it searches from its true
-    /// point, where its view stands (a view annotation sits on its anchor).
-    nonisolated static func previous(_ layout: PlacementLayout?, without featuredID: String?) -> PlacementLayout? {
-        guard let layout, let featuredID else { return layout }
-        return PlacementLayout(
-            entries: layout.entries.filter { $0.id != featuredID }, region: layout.region, considered: layout.considered
-        )
     }
 
 }

@@ -36,6 +36,10 @@ protocol MapFeaturedHandoverSteps: AnyObject {
 ///
 /// Featuring a post again while its view folds keeps the view and hides the
 /// marker again; a step a later call superseded does nothing.
+///
+/// The symbol layer's only (`-map-packed-markers` off): the packed faces
+/// hand over by instance flag (`MapFacesHandover`, #2629). It goes with the
+/// symbol layer once the faces are the map.
 @MainActor
 final class MapFeaturedHandover {
     enum Phase: Equatable {

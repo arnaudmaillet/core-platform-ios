@@ -16,6 +16,7 @@ extension MapboxCanvas {
         guard let faces else { return }
         MapFacesShaderCache.shared.prewarm()
         faces.host = self
+        faces.recordsDrawnIDs = Self.logsHandover
         faces.setDark(container.traitCollection.userInterfaceStyle == .dark)
         let tap = MapFacesTapRecognizer(target: self, action: #selector(facesTapped(_:)))
         tap.delegate = facesTapDelegate
@@ -131,10 +132,17 @@ extension MapboxCanvas {
 extension MapboxCanvas: MapFacesSceneHost {
     var facesVisibleRect: MapRect { visibleRect }
     var facesCameraIsMoving: Bool { movers > 0 }
-    var facesFeaturedID: String? { featuredID }
+    /// The face placed first, large, in its slot: the one whose view stands
+    /// grown — from once its face is hidden until it is back (#2629).
+    var facesFeaturedID: String? { facesHandover.roomID }
+    var facesFeaturedRoom: CGSize? { facesRoom }
 
     func facesDidLayOut() {
         accessibility.setNeedsRebuild()
+    }
+
+    func facesDidStep() {
+        followFaces()
     }
 }
 

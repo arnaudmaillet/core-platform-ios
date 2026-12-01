@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The region a pass lays out: the visible rect grown by the overscan on
@@ -76,6 +77,8 @@ struct PlacementRun: Sendable, Equatable {
     var region: MapRect
     var dataVersion: Int
     var featuredID: String?
+    /// The featured view's room it made (#2629).
+    var featuredRoom: CGSize?
 }
 
 /// When a pass runs (#2607, "When it runs"): on a data change, on a zoom-band
@@ -91,11 +94,12 @@ enum PlacementSchedule {
 
     static func decide(
         last: PlacementRun?, camera: PlacementCamera, dataVersion: Int, featuredID: String?,
-        config: PlacementConfig = .default
+        featuredRoom: CGSize? = nil, config: PlacementConfig = .default
     ) -> PlacementDecision {
         guard let last else { return .run(.firstPass) }
         if dataVersion != last.dataVersion { return .run(.dataChanged) }
-        if featuredID != last.featuredID { return .run(.featuredChanged) }
+        // The featured view grew, took its shape or folded: its room moved.
+        if featuredID != last.featuredID || featuredRoom != last.featuredRoom { return .run(.featuredChanged) }
         if camera.isGlobe != last.camera.isGlobe { return .run(.projectionChanged) }
         let step = config.zoomBandStep
         if zoomBand(camera.zoom, step: step) != zoomBand(last.camera.zoom, step: step) {

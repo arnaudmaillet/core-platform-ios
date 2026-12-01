@@ -61,7 +61,9 @@ extension MapsViewController {
         }
     }
 
-    /// The markers in the open part, with their post and where they stand.
+    /// The markers in the open part, with their post and where they stand —
+    /// on the packed faces, the faces where they are drawn, never a dot
+    /// (`MapCanvas.pickPoint`, #2629).
     ///
     /// ⚠️ ONLY THE MARKERS THE MAP KEEPS (`displayed`). A departing marker
     /// stays on the map for its pop-out, and the pick after a query took it
@@ -73,8 +75,8 @@ extension MapsViewController {
         return canvas.markers(in: canvas.visibleRect).compactMap { annotation in
             guard kept.contains(ObjectIdentifier(annotation)),
                   let pin = Self.featuredPin(of: annotation),
-                  pin.isText || isInUnlockedCountry(pin) else { return nil }
-            let point = canvas.point(for: annotation.coordinate)
+                  pin.isText || isInUnlockedCountry(pin),
+                  let point = canvas.pickPoint(for: annotation) else { return nil }
             return open.contains(point) ? (annotation, pin, point) : nil
         }
     }

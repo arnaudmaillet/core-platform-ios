@@ -306,13 +306,4 @@ struct MapFacesFlagTests {
         #expect(marker?.rank == 1_000_042)
         #expect(marker?.coordinate.latitude == 41.4)
     }
-
-    @Test func theFeaturedPostSearchesFromItsTruePoint() {
-        let layout = PlacementLayout(entries: [
-            PlacementEntry(id: "f", tier: .large, offset: CGVector(dx: 12, dy: 0)),
-            PlacementEntry(id: "o", tier: .small, offset: .zero),
-        ], region: .world, considered: 2)
-        #expect(MapFacesScene.previous(layout, without: "f")?.entries.map(\.id) == ["o"])
-        #expect(MapFacesScene.previous(layout, without: nil) == layout)
-    }
 }
