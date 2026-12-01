@@ -667,6 +667,8 @@ struct SnapCommentsPresentationTests {
         // is false for a stack root.
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
+        // The classic screen: these hold its bars (#2651 made the new layout the default).
+        feed.layout = .classic
         feed.loadViewIfNeeded()
         feed.beginAppearanceTransition(true, animated: false)
         feed.endAppearanceTransition()
@@ -839,6 +841,8 @@ struct SnapCommentsPresentationTests {
         )
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
+        // The classic screen: these hold its bars (#2651 made the new layout the default).
+        feed.layout = .classic
         feed.loadViewIfNeeded()
         feed.beginAppearanceTransition(true, animated: false)
         feed.endAppearanceTransition()

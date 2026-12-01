@@ -28,6 +28,8 @@ struct SnapAuthorPillItemTests {
         )
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
+        // The classic screen: these hold its bars (#2651 made the new layout the default).
+        feed.layout = .classic
         feed.loadViewIfNeeded()
         return (nav, feed)
     }

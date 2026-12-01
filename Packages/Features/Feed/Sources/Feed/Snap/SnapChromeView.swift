@@ -161,7 +161,7 @@ final class SnapChromeView: UIView {
     var interactionRoots: [UIView] {
         // The wheel's capsule (#1872): the wheel lets its touches through to it.
         [shortcutRail, shortcutRail.capsule.glass, boostButton, commentEmptyState, subtitleView, commentTicker,
-         soundBubble, captionLabel] + actionColumn.v2InteractionRoots
+         soundBubble, captionLabel] + actionColumn.layoutInteractionRoots
     }
 
     @objc private func captionTapped() {
@@ -917,7 +917,7 @@ final class SnapChromeView: UIView {
         // (a collapse on "none" is rarer than a jump on "some"), zero does
         // not. The bubbles fade into it when the streams land.
         let knownComments = model.cardMetrics?.comments
-        commentTicker.setReservesBand(hasMedia && (knownComments ?? 1) > 0)
+        commentTicker.setReservesBand(hasMedia && (knownComments ?? 1) > 0 && !commentSurfaces.hiddenForFooter)
         // The reactions rail is seeded for EVERY post — the shared action
         // column. Static chrome, so it loads here (not via
         // `updateCommentStreams`) and the flight replica shows it too; the

@@ -42,6 +42,21 @@ final class SnapChromeCommentSurfaces {
         self.host = host
     }
 
+    /// #2651's layout: the page draws its own footer (`SnapPageFooter`), so
+    /// the band, the zone and the empty state take no content and keep no
+    /// room — the caption and the strip alone stay.
+    private(set) var hiddenForFooter = false
+
+    func setHiddenForFooter(_ hidden: Bool) {
+        guard hidden != hiddenForFooter else { return }
+        hiddenForFooter = hidden
+        guard hidden else { return }
+        commentTicker.setComments([])
+        commentTicker.setReservesBand(false)
+        subtitleView.setCues([])
+        commentEmptyState.setVisible(false)
+    }
+
     /// Replaces both comment surfaces' content (the ticker's wrap-around
     /// queue and the subtitle zone's cue list). Live cells only — the flight
     /// replica must never receive this (moving/timed content cannot be
@@ -50,7 +65,8 @@ final class SnapChromeCommentSurfaces {
     /// content entirely (empty shell) — gated here, not at the callers, so
     /// every arrival path (dequeue pull, async push) hits the same wall.
     func updateCommentStreams(_ streams: FeedViewModel.CommentStreams) {
-        guard host.hasMedia else { return }
+        // #2651: none on a page with its own footer (`SnapPageFooter`).
+        guard host.hasMedia, !hiddenForFooter else { return }
         commentTicker.setComments(streams.reactions)
         // Loaded, the band follows the bubbles: none, it goes. A SEED (top
         // comments from the cache, not loaded) knows nearly as well — a seed

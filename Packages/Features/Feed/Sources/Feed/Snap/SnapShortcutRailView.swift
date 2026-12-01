@@ -753,6 +753,9 @@ final class SnapRailBoostButton: StakeMenuButton {
     private var undoableAmount = 0
     /// Shots left in the viewer's ×100 cartridge pack — the menu's loaded face.
     private var stakeShots = 0
+    /// The menu heads with the balance, "250 likes left" (#2651): the
+    /// layouts whose top bar no longer shows it (#2336).
+    var showsBalanceLine = false
 
     init() {
         super.init(frame: .zero)
@@ -821,7 +824,8 @@ final class SnapRailBoostButton: StakeMenuButton {
             openShop: StakeShop.openAction(from: self),
             // What the viewer has put on the post — the number this button
             // no longer wears (#668).
-            showsStake: true
+            showsStake: true,
+            showsBalance: showsBalanceLine
         )
     }
 

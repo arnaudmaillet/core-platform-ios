@@ -44,9 +44,13 @@ public final class AuthorFollowButton: AppButton {
 
     private var fold: LoadingTimer?
 
-    /// - Parameter size: `.row` for a band, `.compact` for a line of words.
-    public init(size: AppButton.Size = .row) {
-        super.init(aspect: .rowAction, size: size, content: .title(Self.title(for: .follow)))
+    /// - Parameters:
+    ///   - size: `.row` for a band, `.compact` for a line of words.
+    ///   - aspect: the row action's tinted ground; `.pill(.prominent)` where
+    ///     it is the page's one Follow (#2409) — the full-screen page's author
+    ///     line (#2651).
+    public init(size: AppButton.Size = .row, aspect: AppButton.Aspect = .rowAction) {
+        super.init(aspect: aspect, size: size, content: .title(Self.title(for: .follow)))
         // The trailing edge stays put through every morph: the "…" (the
         // band's) or the ♥ count (the caption row's) is there.
         morphAnchor = .trailing

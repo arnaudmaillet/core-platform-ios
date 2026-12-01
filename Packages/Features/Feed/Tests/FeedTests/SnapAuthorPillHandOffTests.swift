@@ -48,6 +48,8 @@ struct SnapAuthorPillHandOffTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
+        // The classic screen: these hold its bars (#2651 made the new layout the default).
+        controller.layout = .classic
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         // The first layout with a width is what starts the load.

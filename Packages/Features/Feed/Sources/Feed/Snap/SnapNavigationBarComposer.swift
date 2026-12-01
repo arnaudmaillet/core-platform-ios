@@ -24,6 +24,8 @@ protocol SnapNavigationBarComposerHost: UIViewController {
     var toolbarComposer: SnapToolbarComposer { get }
     var walletBadge: WalletBadgeButton { get }
     var makeWalletSheet: (@MainActor () -> UIViewController)? { get }
+    /// #2651's bars: no balance in the top bar over a media page.
+    var layoutBars: SnapLayoutBars { get }
     func presentWalletSheet()
     func refreshWalletBadge()
 }
@@ -59,7 +61,11 @@ final class SnapNavigationBarComposer {
     /// The nav bar's two trailing items, held so comment mode can add the
     /// sort selector beside the author pill and take it away again.
     private var sortItem = UIBarButtonItem()
-    private(set) var walletBadgeItem: UIBarButtonItem?
+    /// The balance's item, made once when the bar shows a balance.
+    private var badgeItem: UIBarButtonItem?
+    /// The balance in the bar: none under #2651's layouts over a media page,
+    /// whose balance is the stake menu's first line (#2336).
+    var walletBadgeItem: UIBarButtonItem? { host.layoutBars.wearsLayout ? nil : badgeItem }
     /// The wallet's changes, heard for this controller's lifetime.
     private var walletObservation: StoreObservation?
 
@@ -125,8 +131,16 @@ final class SnapNavigationBarComposer {
     /// pill with the badge to its left, spacer-separated so iOS 26 never
     /// fuses them into one platter.
     private func restingTrailingItems() -> [UIBarButtonItem] {
-        // The pill is the toolbar's (#671): the nav bar holds the points alone.
+        // The pill is the toolbar's (#671): the nav bar holds the points alone
+        // — nothing under #2651's layouts, whose balance is the stake menu's.
         return walletBadgeItem.map { [$0] } ?? []
+    }
+
+    /// #2651's bars changed (the page): both runs as the bars stand, each
+    /// handed over only when it changed.
+    func refreshLayoutRuns(animated: Bool) {
+        applyTrailingNavItems(engagedTrailingItems(), animated: animated)
+        applyLeadingNavItem(engaged: engagedChromeOnBar, hasMedia: engagedChromeHasMedia, animated: animated)
     }
 
     /// The leading slot's two faces:
@@ -267,17 +281,17 @@ final class SnapNavigationBarComposer {
                     for: .primaryActionTriggered
                 )
             }
-            if showsBalance { walletBadgeItem = BarItems.container(id: BarItems.SharedID.walletBalance, view: host.walletBadge) }
+            if showsBalance { badgeItem = BarItems.container(id: BarItems.SharedID.walletBalance, view: host.walletBadge) }
             // A grown count needs a re-measured wrapper, and the wrapper
             // belongs to the ITEM: re-adding the same item hands the bar
             // the same wrapper with the same frozen size (measured in-sim).
             // A FRESH item is the only thing the bar measures anew.
             host.walletBadge.onFittedWidthChange = { [weak self] in
-                guard let self, let old = self.walletBadgeItem,
+                guard let self, let old = self.badgeItem,
                       case var items = self.host.ownTrailingBarItems,
                       let index = items.firstIndex(of: old) else { return }
                 let fresh = BarItems.container(id: BarItems.SharedID.walletBalance, view: self.host.walletBadge)
-                self.walletBadgeItem = fresh
+                self.badgeItem = fresh
                 items[index] = fresh
                 // The badge is the run's PRIORITY member: when it grows,
                 // the author's width shrinks by the same points — before the
@@ -299,7 +313,6 @@ final class SnapNavigationBarComposer {
         // a custom view's size at hand-over (memory `bar-item-wrapper-drift`).
         host.authorBar.applyBarPillWidths()
         host.setOwnTrailingBarItems(restingTrailingItems(), animated: false)
-
 
         // Keep `title` (it feeds pushed screens' back labels) but suppress its
         // centered rendering — the bar's center stays empty by design.

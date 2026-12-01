@@ -33,6 +33,26 @@ struct StakeMenuTests {
         #expect(actions(elements)[1].attributes.contains(.disabled) == false)
     }
 
+    /// #2651: the balance heads the menu as a line that reads, above the
+    /// stake line, when the host asks; the choices under it are unchanged.
+    @Test func theBalanceLineHeadsTheMenuWhenAsked() throws {
+        let plain = StakeMenu.elements(for: state(staked: 3), stake: { _ in }, shoot: {}, undo: nil, showsStake: true)
+        let elements = StakeMenu.elements(
+            for: state(staked: 3), stake: { _ in }, shoot: {}, undo: nil, showsStake: true, showsBalance: true
+        )
+        #expect(titles(elements) == ["250 likes left"] + titles(plain))
+        let line = try #require(actions(elements).first)
+        #expect(line.attributes.contains(.disabled))
+        // Off by default: every card's chip keeps its menu.
+        #expect(!titles(plain).contains("250 likes left"))
+        // An unknown balance draws no line.
+        let unwired = StakeMenu.elements(
+            for: state(balance: .max), stake: { _ in }, shoot: {}, undo: nil, showsBalance: true
+        )
+        #expect(titles(unwired) == ["×100", "1 like"])
+        #expect(StakeMenu.balanceLine(1) == "1 like left")
+    }
+
     /// No pack, and a Shop to open: the row is the Shop's DOOR — enabled, and
     /// picking it opens the Shop, never a stake.
     @Test func withoutAPackTheRowOpensTheShop() throws {

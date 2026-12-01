@@ -23,6 +23,8 @@ struct SnapPushedPageChromeTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
+        // The classic screen: these hold its bars (#2651 made the new layout the default).
+        controller.layout = .classic
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         controller.seedProjection([SnapActionColumnLayoutTests.mediaModel(mediaURL: URL(string: "mock://media/1"))])

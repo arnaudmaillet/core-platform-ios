@@ -49,7 +49,7 @@ protocol SnapZoomDestinationHost: UIViewController {
     #endif
     func soundFace(for model: FeedItemDisplayModel) -> SnapSoundFace?
     func slotSharesPost(_ model: FeedItemDisplayModel) -> Bool
-    /// `-snap-layout-v2`'s column (#2408), on the replica as on the page.
+    /// The page layout's column and footer (#2651), on the replica as on the page.
     func applyColumnLayout(to chrome: SnapChromeView, for model: FeedItemDisplayModel)
     func applyPendingComments(animated: Bool)
     func applyGrounds()
@@ -652,7 +652,7 @@ final class SnapZoomDestination {
     func configureFlightChrome(_ chrome: SnapChromeView) {
         guard let model = flightModel else { return }
         // The page's column, so the replica flies the bubbles it lands on —
-        // and no wheel under v2 (#2408).
+        // the footer included, and no wheel on the default layout (#2651).
         host.applyColumnLayout(to: chrome, for: model)
         chrome.configure(with: model)
         chrome.setPostLikeCount(host.viewModel.visibleLikeCount(for: model))
