@@ -1,0 +1,180 @@
+#if DEBUG
+import CoreLocation
+import LaunchArguments
+@preconcurrency import MapboxMaps
+import UIKit
+import UIKit.UIGestureRecognizerSubclass
+
+// The packed faces on the canvas (#2628, `-map-packed-markers`): the layer
+// installed, our own tap on the layout model, the faces' frames for the hero
+// and VoiceOver, and the projection the drawing uses.
+
+extension MapboxCanvas {
+    /// Sets the faces up, once: the shader compile started off the main
+    /// thread, the scene's host, our tap.
+    func configureFaces() {
+        guard let faces else { return }
+        MapFacesShaderCache.shared.prewarm()
+        faces.host = self
+        faces.setDark(container.traitCollection.userInterfaceStyle == .dark)
+        let tap = MapFacesTapRecognizer(target: self, action: #selector(facesTapped(_:)))
+        tap.delegate = facesTapDelegate
+        tap.onDown = { [weak self] point in self?.facesTouchDown(at: point) }
+        tap.onReset = { [weak self] tapped in self?.facesTouchEnded(tapped: tapped) }
+        mapView.addGestureRecognizer(tap)
+        // Mapbox's own tap (the countries, the sea) waits for ours to fail:
+        // a face's tap is never also a country's. Ours fails at the touch's
+        // end when no face is under it, so the map's tap is not delayed.
+        mapView.gestures.singleTapGestureRecognizer.require(toFail: tap)
+        facesTapDelegate.canvas = self
+    }
+
+    /// Where `coordinate` is drawn, from the last frame's matrices while it
+    /// is the camera's (#2626: never `point(for:)` for a face).
+    func facesPoint(for coordinate: CLLocationCoordinate2D) -> CGPoint? {
+        guard let frame = faces?.freshFrame(map.cameraState) else { return nil }
+        return frame.project(MapFaceAnchor(coordinate)).point
+    }
+
+    /// The face `marker` is drawn as, in the container: what the hero flies
+    /// from and lands on. Nil when it shows no face; Mapbox's projection with
+    /// the face's offset while the last frame is stale (the map draws nothing
+    /// while the feed covers it).
+    func markerFrame(for marker: any MapMarker) -> CGRect? {
+        guard let faces, let id = store.id(of: marker), let record = faces.model.records[id],
+              record.tier != nil, !record.isLeaving else { return nil }
+        let now = record.current
+        let radius = CGFloat(now.scale * faces.model.largestDiameter / 2)
+        guard radius > 0.5 else { return nil }
+        let anchor = facesPoint(for: record.coordinate)
+            ?? mapView.convert(map.point(for: record.coordinate), to: container)
+        let centre = CGPoint(x: anchor.x + now.dx, y: anchor.y + now.dy)
+        return CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2)
+    }
+
+    /// The faces drawn now, as the HUD reads them.
+    var facesCounts: (faces: Int, dots: Int, moving: Int)? { faces?.model.counts }
+
+    // MARK: - Taps
+
+    /// The face under `point` (in the map view), unless the featured view
+    /// is there: its own recogniser has that tap.
+    func faceHit(at point: CGPoint) -> String? {
+        guard let faces, !isOverFeatured(point), let slots = faces.slots(camera: map.cameraState) else { return nil }
+        // Only a face with a post behind it takes the tap: a synthetic face
+        // (`-map-faces-synthetic`) leaves it to the map.
+        return MapFacesModel.hitTest(point, in: slots.filter { store.entry($0.id) != nil })
+    }
+
+    @objc func facesTapped(_ recognizer: MapFacesTapRecognizer) {
+        let point = recognizer.location(in: mapView)
+        guard let id = faceHit(at: point), let entry = store.entry(id) else { return }
+        recognizer.didTap = true
+        // The finger's lift to the handler: what a tap waits (#2628: < 50 ms).
+        let latency = (CACurrentMediaTime() - recognizer.touchUpTime) * 1000
+        delegate?.canvas(self, didTap: entry.marker, picture: entry.view.card.imageView.image)
+        if LaunchArgument.mapIconHudLog.isPassed() {
+            print(String(format: "MAPFACES tap id=%@ latency_ms=%.1f", id, latency))
+        }
+    }
+
+    private func facesTouchDown(at point: CGPoint) {
+        guard let id = faceHit(at: point), let entry = store.entry(id) else { return }
+        pressedFaceID = id
+        faces?.setHighlighted(id)
+        delegate?.canvas(self, touchDownOn: entry.marker)
+    }
+
+    private func facesTouchEnded(tapped: Bool) {
+        guard let id = pressedFaceID else { return }
+        pressedFaceID = nil
+        faces?.setHighlighted(nil)
+        guard let entry = store.entry(id) else { return }
+        delegate?.canvas(self, touchEndedOn: entry.marker, cancelled: !tapped)
+    }
+
+    // MARK: - VoiceOver
+
+    /// The placed faces and the dots, grouped by area, as VoiceOver reads
+    /// them (#2628), each framed where it is drawn.
+    func facesAccessibilityItems() -> [MapboxAccessibilitySpec.Item] {
+        guard let faces, let slots = faces.slots(camera: map.cameraState) else { return [] }
+        return MapFacesAccessibility.items(slots: slots) { [weak self] id in
+            guard let entry = self?.store.entry(id) else { return nil }
+            return (
+                MapboxAccessibilitySpec.markerLabel(for: entry.marker), entry.view.accessibilityHint,
+                entry.view.accessibilityValue
+            )
+        }
+    }
+
+    /// A group of dots, activated: the camera frames them, where they open
+    /// into faces.
+    func zoom(toDots ids: [String]) -> Bool {
+        let points = ids.compactMap { store.entry($0).map { MapPoint($0.marker.coordinate) } }
+        guard let first = points.first else { return false }
+        var rect = MapRect(x: first.x, y: first.y, width: 0, height: 0)
+        for point in points.dropFirst() {
+            let minX = min(rect.minX, point.x)
+            let minY = min(rect.minY, point.y)
+            rect = MapRect(
+                x: minX, y: minY, width: max(rect.maxX, point.x) - minX, height: max(rect.maxY, point.y) - minY
+            )
+        }
+        let pad = max(rect.width, rect.height, 2_000) * 0.6
+        fit(MapRect(x: rect.minX - pad, y: rect.minY - pad, width: rect.width + pad * 2, height: rect.height + pad * 2),
+            insets: .zero, motion: .standard)
+        return true
+    }
+}
+
+extension MapboxCanvas: MapFacesSceneHost {
+    var facesVisibleRect: MapRect { visibleRect }
+    var facesCameraIsMoving: Bool { movers > 0 }
+    var facesFeaturedID: String? { featuredID }
+
+    func facesDidLayOut() {
+        accessibility.setNeedsRebuild()
+    }
+}
+
+/// Our tap on the faces (#2628): a tap recogniser that begins only over a
+/// face (its delegate asks the layout model), reports the finger landing and
+/// lifting for the press's feedback, and keeps the touch's lift time — the
+/// tap's latency is measured from it.
+final class MapFacesTapRecognizer: UITapGestureRecognizer {
+    var onDown: ((CGPoint) -> Void)?
+    var onReset: ((Bool) -> Void)?
+    private(set) var touchUpTime: CFTimeInterval = 0
+    /// Set by the action: the reset reports a tap, not a cancel.
+    var didTap = false
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        if let touch = touches.first { onDown?(touch.location(in: view)) }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        touchUpTime = touches.first?.timestamp ?? CACurrentMediaTime()
+        super.touchesEnded(touches, with: event)
+    }
+
+    override func reset() {
+        super.reset()
+        let tapped = didTap
+        didTap = false
+        onReset?(tapped)
+    }
+}
+
+/// Lets our tap begin only on a face.
+@MainActor
+final class MapFacesTapDelegate: NSObject, UIGestureRecognizerDelegate {
+    weak var canvas: MapboxCanvas?
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let canvas else { return false }
+        return canvas.faceHit(at: gestureRecognizer.location(in: canvas.mapView)) != nil
+    }
+}
+#endif

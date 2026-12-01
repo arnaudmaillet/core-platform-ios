@@ -76,7 +76,8 @@ final class MapboxMarkerStore {
     static let shadowPad: CGFloat = 8
 
     weak var host: (any MapboxMarkerStoreHost)?
-    private let layer: MapboxMarkerLayer
+    /// The symbol layer, or the packed faces (`-map-packed-markers`, #2628).
+    private let layer: any MapboxMarkerSurface
     private let imagePipeline: ImagePipeline
     private let iconCatalog: (any AnimatedIconProviding)?
     private let previewCatalog: AnimatedIconCatalog?
@@ -91,7 +92,7 @@ final class MapboxMarkerStore {
     private var newlyDrawn: [any MapMarker] = []
 
     init(
-        layer: MapboxMarkerLayer, imagePipeline: ImagePipeline,
+        layer: any MapboxMarkerSurface, imagePipeline: ImagePipeline,
         iconCatalog: (any AnimatedIconProviding)?, previewCatalog: AnimatedIconCatalog?
     ) {
         self.layer = layer
@@ -169,7 +170,7 @@ final class MapboxMarkerStore {
     /// its first draw was drawn from the grown card.
     func redrawAtRest(_ id: String) {
         guard let entry = entries[id], entry.inSource, layer.isInstalled else { return }
-        try? layer.setImage(picture(of: entry), for: id)
+        try? layer.setPicture(of: entry) { picture(of: entry) }
     }
 
     // MARK: - Pictures
@@ -271,7 +272,7 @@ final class MapboxMarkerStore {
         let featuring = host?.isFeaturing(id) == true
         guard !featuring || !entry.inSource else { return }
         do {
-            try layer.setImage(picture(of: entry), for: id)
+            try layer.setPicture(of: entry) { picture(of: entry) }
         } catch {
             print("[mapbox] marker picture not taken: \(error)")
             return
@@ -281,7 +282,7 @@ final class MapboxMarkerStore {
             layer.add([feature(of: entry)])
             // Its state was set before it existed: set again, so the layer
             // never draws it under its own featured view.
-            if featuring { layer.setState(MapboxMarkerLayerSpec.featuredKey, true, for: id) }
+            if featuring { layer.setState(MapboxMarkerLayerSpec.featuredKey, true, for: id, applied: nil) }
             newlyDrawn.append(entry.marker)
         } else if entry.drawnSortKey != Self.sortKey(of: entry) {
             layer.update([feature(of: entry)])

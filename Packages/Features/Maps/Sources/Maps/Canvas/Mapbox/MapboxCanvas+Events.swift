@@ -47,6 +47,7 @@ extension MapboxCanvas {
         let touchDown = MapboxTouchDownRecognizer { [weak self] in self?.countryLayer.onTouchDown?() }
         mapView.addGestureRecognizer(touchDown)
         motionMeter.install(on: mapView)
+        configureFaces()
         // VoiceOver's elements (#2614): built now, so the logo is labelled and
         // a VoiceOver turned on later is heard.
         _ = accessibility
@@ -92,6 +93,7 @@ extension MapboxCanvas {
         if !isStyleLoaded {
             isStyleLoaded = true
             prewarmFeatured()
+            startFacesQAIfAsked()
         }
     }
 
@@ -113,6 +115,7 @@ extension MapboxCanvas {
             for: MapboxBaseStyle.importID, config: "lightPreset", value: MapboxBaseStyle.lightPreset(dark: dark)
         )
         countryLayer.setDark(dark)
+        faces?.setDark(dark)
     }
 
     private func containerDidLayOut() {
@@ -226,6 +229,8 @@ extension MapboxCanvas {
         guard movers == 0 else { return }
         motionMeter.stop()
         applyDepthBound()
+        // At rest: the faces' last pass runs at the exact camera (#2628).
+        faces?.setNeedsFrame()
         delegate?.canvasDidRest(self)
         accessibility.setNeedsRebuild()
     }
@@ -238,11 +243,8 @@ extension MapboxCanvas {
     /// then a flag, then the country — and the map last, when none took it.
     private func installTaps() {
         // Mapbox calls interactions on the main queue, from its gestures.
-        let markerTap = TapInteraction(.layer(MapboxMarkerLayerSpec.layerID)) { [weak self] feature, context in
-            guard let self, case .string(let id)?? = feature.properties["id"] else { return false }
-            return MainActor.assumeIsolated { self.layerMarkerTapped(id, at: context.point) }
-        }
-        AnyCancelable(map.addInteraction(markerTap)).store(in: &cancelables)
+        // The faces take their taps with our recogniser (`configureFaces`).
+        if faces == nil { installMarkerTap() }
         installCountryTaps()
         AnyCancelable(map.addInteraction(TapInteraction { [weak self] context in
             MainActor.assumeIsolated {
@@ -251,6 +253,14 @@ extension MapboxCanvas {
             }
             return false
         })).store(in: &cancelables)
+    }
+
+    private func installMarkerTap() {
+        let markerTap = TapInteraction(.layer(MapboxMarkerLayerSpec.layerID)) { [weak self] feature, context in
+            guard let self, case .string(let id)?? = feature.properties["id"] else { return false }
+            return MainActor.assumeIsolated { self.layerMarkerTapped(id, at: context.point) }
+        }
+        AnyCancelable(map.addInteraction(markerTap)).store(in: &cancelables)
     }
 
     /// A layer marker was tapped — unless the featured view stands on it, or

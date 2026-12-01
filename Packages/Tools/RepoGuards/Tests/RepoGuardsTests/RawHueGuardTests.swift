@@ -30,6 +30,7 @@ struct RawHueGuardTests {
         "AppButtonCatalogViewController.swift": "the DEBUG button catalog's colour trials for the prominent ground",
         "VoiceCatalogViewController.swift": "the DEBUG voice catalogue's coloured grounds behind its glass (#2205)",
         "MapIconDebugHUD.swift": "a DEBUG HUD",
+        "MapboxCanvas+FacesQA.swift": "the packed faces' DEBUG synthetic swatches (#2628)",
         "AppCoordinator.swift": "a DEBUG stand-in picture",
         "LensLab.swift": "the DEBUG lens bench's test backgrounds (#1748)",
         "SimulatedCaptureSource.swift": "the simulator camera's synthetic frames",

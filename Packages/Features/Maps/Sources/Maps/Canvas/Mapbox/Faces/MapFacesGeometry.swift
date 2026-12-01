@@ -1,0 +1,128 @@
+#if DEBUG
+import CoreLocation
+import simd
+
+// The packed faces' GPU values (#2628) and the geometry they are built from.
+// Pure: no Metal, no Mapbox. The vertex shader (`MapFacesShaders`) declares
+// the same two structs; `MapFacesGeometryTests` pins their layout.
+
+/// One face or dot on the GPU: 80 bytes, the MSL `FaceInstance`, field for
+/// field (a `float2` aligns on 8, a `float4` on 16, as Swift's SIMD types).
+struct MapFaceInstance: Equatable {
+    /// The anchor in Web Mercator [0, 1], split hi + lo: a float alone is
+    /// 12.8 pt off at zoom 19 (#2626).
+    var mercHi: SIMD2<Float>
+    var mercLo: SIMD2<Float>
+    /// The anchor on the globe, in Mapbox's ECEF units (radius 8192 / 2π).
+    var ecef: SIMD4<Float>
+    /// The billboard's offset from its projected anchor, in points.
+    var offset: SIMD2<Float>
+    /// The drawn size over `size`: a tier is a scale of the largest face.
+    var scale: Float
+    /// The largest face's diameter, in points.
+    var size: Float
+    var alpha: Float
+    /// 0 a face, 1 a hollow dot; between, the cross-fade.
+    var dot: Float
+    /// The picture's atlas cell (`noCell`: none yet).
+    var cell: UInt32
+    /// The badge's atlas cell (`noCell`: no badge).
+    var badge: UInt32
+    var flags: UInt32
+    /// The rim's width, in points (not scaled: a rim stays a hairline).
+    var rim: Float
+    var padding = SIMD2<Float>()
+
+    static let noCell: UInt32 = 0xFFFF_FFFF
+
+    /// The instance flags.
+    enum Flags {
+        /// Not drawn: the featured view stands on it, or a transition's twin
+        /// flies (the spike's handover, #2626).
+        static let hidden: UInt32 = 1
+        /// The white rim.
+        static let highlight: UInt32 = 2
+        /// A locked country's face: darkened.
+        static let locked: UInt32 = 4
+    }
+}
+
+/// One frame's uniforms (the MSL `FaceUniforms`): relative to the camera's
+/// centre, so no float ever carries a world coordinate.
+struct MapFaceUniforms: Equatable {
+    var mBase = SIMD4<Float>()
+    var mCol0 = SIMD4<Float>()
+    var mCol1 = SIMD4<Float>()
+    var gBase = SIMD4<Float>()
+    var gCol0 = SIMD4<Float>()
+    var gCol1 = SIMD4<Float>()
+    var gCol2 = SIMD4<Float>()
+    /// xyz: the eye's direction from the globe's centre; w: the horizon's cos.
+    var eye = SIMD4<Float>()
+    /// xy: the centre's Mercator hi; zw: lo.
+    var centre = SIMD4<Float>()
+    var ecCentre = SIMD4<Float>()
+    /// x, y: the view in points; z: pixels per point; w: the globe phase.
+    var view = SIMD4<Float>()
+    /// x: the horizon's fade band (in cos); y: a cell's UV side; z: cells per
+    /// row; w: cells per page.
+    var misc = SIMD4<Float>()
+    /// rgb: a face's rim, white in light mode, near-black in dark mode, so it
+    /// stands out from the map either way; the pressed face takes the
+    /// opposite (#2628, the owner on the device, 2026-11-30).
+    var rim = SIMD4<Float>(1, 1, 1, 1)
+}
+
+/// Where an anchor stands, in the two spaces the shader projects from.
+struct MapFaceAnchor: Equatable {
+    /// Web Mercator, [0, 1] (Mapbox's `latLngToMercatorXY`).
+    let mercator: SIMD2<Double>
+    /// Mapbox's ECEF (the custom-layer example's `latLngToECEF`).
+    let ecef: SIMD3<Double>
+
+    init(_ coordinate: CLLocationCoordinate2D) {
+        mercator = MapFacesGeo.mercator(coordinate)
+        ecef = MapFacesGeo.ecef(coordinate)
+    }
+}
+
+enum MapFacesGeo {
+    /// Mapbox's ECEF radius (`EXTENT / 2π`, the custom-layer example).
+    static let ecefRadius = 8192.0 / (2 * Double.pi)
+    /// The latitude Mapbox's Mercator stops at.
+    static let latitudeLimit = 85.051129
+
+    /// Web Mercator in [0, 1], as Mapbox's `Projection.latLngToMercatorXY`.
+    static func mercator(_ coordinate: CLLocationCoordinate2D) -> SIMD2<Double> {
+        let latitude = min(latitudeLimit, max(-latitudeLimit, coordinate.latitude)) * .pi / 180
+        let x = (coordinate.longitude + 180) / 360
+        let y = 0.5 - log(tan(.pi / 4 + latitude / 2)) / (2 * .pi)
+        return SIMD2(x, y)
+    }
+
+    /// The custom-layer example's `latLngToECEF`, in double.
+    static func ecef(_ coordinate: CLLocationCoordinate2D) -> SIMD3<Double> {
+        let latitude = coordinate.latitude * .pi / 180
+        let longitude = coordinate.longitude * .pi / 180
+        return SIMD3(
+            cos(latitude) * sin(longitude) * ecefRadius,
+            -sin(latitude) * ecefRadius,
+            cos(latitude) * cos(longitude) * ecefRadius
+        )
+    }
+
+    /// `value` as a float and the float's error: hi + lo carries a double's
+    /// precision through the GPU's floats.
+    static func split(_ value: SIMD2<Double>) -> (hi: SIMD2<Float>, lo: SIMD2<Float>) {
+        let hi = SIMD2<Float>(Float(value.x), Float(value.y))
+        let lo = SIMD2<Float>(Float(value.x - Double(hi.x)), Float(value.y - Double(hi.y)))
+        return (hi, lo)
+    }
+
+    /// A horizontal Mercator distance brought into [-0.5, 0.5]: the nearest
+    /// copy of the world, so a face across the antimeridian stays on screen.
+    static func wrapped(_ delta: Double) -> Double {
+        delta - delta.rounded()
+    }
+}
+#endif

@@ -1,0 +1,295 @@
+#if DEBUG
+import Foundation
+@preconcurrency import MapboxMaps
+import Metal
+import QuartzCore
+
+/// What one frame draws: the instances in draw order.
+struct MapFacesDrawList {
+    var instances: [MapFaceInstance]
+    static let empty = MapFacesDrawList(instances: [])
+}
+
+/// The faces' custom layer (#2628): ONE instanced draw call per frame, inside
+/// Mapbox's own render pass, added with the PUBLIC
+/// `addPersistentCustomLayer(withId:layerHost:layerPosition:)` — no
+/// `@_spi(Experimental)` (#2626).
+///
+/// Mapbox calls `render` on the main thread, from its display link, once per
+/// drawn frame. The scene (`prepare`) steps its springs there and hands back
+/// the instances; the atlas uploads at most 4 cells; the instances go into
+/// one of three buffers and the draw is encoded on Mapbox's command buffer.
+///
+/// ⚠️ ONE DRAW A FRAME: the custom layer is its own render pass, about 0.9 ms
+/// of GPU even for a few faces (#2626).
+final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
+    /// The frame's draw list, asked of the scene inside `render` (main).
+    var prepare: (@MainActor (MapFacesFrame) -> MapFacesDrawList)?
+    /// The cells that landed on the GPU this frame (main).
+    var cellsLanded: (@MainActor ([Int]) -> Void)?
+    let atlas = MapFacesAtlas()
+    let stats = MapFacesStats()
+    /// The faces' rim colour (`MapFaceUniforms.rim`), set on main by the
+    /// scene when the appearance changes.
+    var rimColor = MapFacesRenderer.rim(dark: false)
+    /// The drawable's pixels per point, read from each frame's attachment.
+    private(set) var pixelsPerPoint: Double = 3
+
+    private var device: MTLDevice?
+    private var colorFormat: MTLPixelFormat = .bgra8Unorm
+    private var depthFormat: MTLPixelFormat = .invalid
+    private var pipeline: MTLRenderPipelineState?
+    private var pipelineSamples = 0
+    private var depthState: MTLDepthStencilState?
+    private var sampler: MTLSamplerState?
+    private var buffers: [MTLBuffer] = []
+    private var capacity = 0
+    private var slot = 0
+    private let inFlight = DispatchSemaphore(value: 3)
+    private(set) var frameIndex = 0
+
+    /// White on the light map, near-black on the dark one.
+    static func rim(dark: Bool) -> SIMD4<Float> {
+        dark ? SIMD4(0.11, 0.11, 0.13, 1) : SIMD4(1, 1, 1, 1)
+    }
+
+    // MARK: CustomLayerHost
+
+    func renderingWillStart(_ metalDevice: MTLDevice, colorPixelFormat: UInt, depthStencilPixelFormat: UInt) {
+        device = metalDevice
+        colorFormat = MTLPixelFormat(rawValue: colorPixelFormat) ?? .bgra8Unorm
+        depthFormat = MTLPixelFormat(rawValue: depthStencilPixelFormat) ?? .invalid
+        let depth = MTLDepthStencilDescriptor()
+        depth.depthCompareFunction = .always
+        depth.isDepthWriteEnabled = false
+        depthState = metalDevice.makeDepthStencilState(descriptor: depth)
+        let samplerDescriptor = MTLSamplerDescriptor()
+        samplerDescriptor.minFilter = .linear
+        samplerDescriptor.magFilter = .linear
+        samplerDescriptor.mipFilter = .linear
+        samplerDescriptor.sAddressMode = .clampToEdge
+        samplerDescriptor.tAddressMode = .clampToEdge
+        sampler = metalDevice.makeSamplerState(descriptor: samplerDescriptor)
+        makeBuffers(capacity: 1024)
+        atlas.makeTexture(device: metalDevice)
+        pipelineSamples = 0
+    }
+
+    func render(
+        _ parameters: CustomLayerRenderParameters, mtlCommandBuffer: MTLCommandBuffer,
+        mtlRenderPassDescriptor: MTLRenderPassDescriptor
+    ) {
+        let started = CACurrentMediaTime()
+        frameIndex += 1
+        let frame = MapFacesFrame(parameters)
+        if let pixels = mtlRenderPassDescriptor.colorAttachments[0].texture?.width, parameters.width > 0 {
+            pixelsPerPoint = Double(pixels) / parameters.width
+        }
+        let landed = atlas.upload()
+        let prepare = prepare
+        let cellsLanded = cellsLanded
+        let list: MapFacesDrawList = MainActor.assumeIsolated {
+            if !landed.isEmpty { cellsLanded?(landed) }
+            return prepare?(frame) ?? .empty
+        }
+        if !list.instances.isEmpty {
+            var uniforms = frame.uniforms(
+                pixelsPerPoint: pixelsPerPoint, cellUV: MapFacesAtlas.cellUV,
+                cellsPerRow: Float(MapFacesAtlas.cellsPerRow), cellsPerPage: Float(MapFacesAtlas.cellsPerPage)
+            )
+            uniforms.rim = rimColor
+            encode(list.instances, uniforms: uniforms, frame: frame, commandBuffer: mtlCommandBuffer,
+                   descriptor: mtlRenderPassDescriptor)
+        }
+        stats.recordCPU((CACurrentMediaTime() - started) * 1000, at: started)
+        mtlCommandBuffer.addCompletedHandler { [stats] buffer in
+            let gpu = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
+            if gpu > 0 { stats.recordGPU(gpu) }
+        }
+    }
+
+    func renderingWillEnd() {
+        pipeline = nil
+        buffers = []
+        capacity = 0
+        atlas.dropTexture()
+    }
+
+    // MARK: Encoding
+
+    private func encode(
+        _ instances: [MapFaceInstance], uniforms: MapFaceUniforms, frame: MapFacesFrame,
+        commandBuffer: MTLCommandBuffer, descriptor: MTLRenderPassDescriptor
+    ) {
+        let samples = descriptor.colorAttachments[0].texture?.sampleCount ?? 1
+        if samples != pipelineSamples || pipeline == nil, let device {
+            pipeline = MapFacesShaderCache.shared.pipeline(
+                device: device, key: .init(color: colorFormat, depth: depthFormat, samples: samples)
+            )
+            pipelineSamples = samples
+        }
+        guard let pipeline, let texture = atlas.texture else { return }
+        if instances.count > capacity { makeBuffers(capacity: instances.count * 2) }
+        // ⚠️ NEVER A HUNG MAP: should a command buffer never complete, the
+        // frame draws from a fresh buffer instead of waiting for ever.
+        let acquired = inFlight.wait(timeout: .now() + .milliseconds(50)) == .success
+        let buffer: MTLBuffer
+        if acquired, buffers.count == 3 {
+            slot = (slot + 1) % 3
+            buffer = buffers[slot]
+        } else if let fresh = device?.makeBuffer(
+            length: MemoryLayout<MapFaceInstance>.stride * instances.count, options: .storageModeShared
+        ) {
+            buffer = fresh
+        } else {
+            if acquired { inFlight.signal() }
+            return
+        }
+        instances.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            buffer.contents().copyMemory(from: base, byteCount: MemoryLayout<MapFaceInstance>.stride * instances.count)
+        }
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else {
+            if acquired { inFlight.signal() }
+            return
+        }
+        encoder.label = "map-faces"
+        encoder.setViewport(MTLViewport(
+            originX: 0, originY: 0, width: frame.width * pixelsPerPoint, height: frame.height * pixelsPerPoint,
+            znear: 0, zfar: 1
+        ))
+        encoder.setRenderPipelineState(pipeline)
+        if let depthState { encoder.setDepthStencilState(depthState) }
+        encoder.setCullMode(.none)
+        encoder.setVertexBuffer(buffer, offset: 0, index: 0)
+        var values = uniforms
+        encoder.setVertexBytes(&values, length: MemoryLayout<MapFaceUniforms>.stride, index: 1)
+        encoder.setFragmentBytes(&values, length: MemoryLayout<MapFaceUniforms>.stride, index: 1)
+        encoder.setFragmentTexture(texture, index: 0)
+        if let sampler { encoder.setFragmentSamplerState(sampler, index: 0) }
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances.count)
+        encoder.endEncoding()
+        if acquired {
+            let semaphore = inFlight
+            commandBuffer.addCompletedHandler { _ in semaphore.signal() }
+        }
+    }
+
+    private func makeBuffers(capacity count: Int) {
+        guard let device else { return }
+        let length = MemoryLayout<MapFaceInstance>.stride * max(count, 1)
+        buffers = (0..<3).compactMap { _ in device.makeBuffer(length: length, options: .storageModeShared) }
+        capacity = buffers.count == 3 ? max(count, 1) : 0
+    }
+}
+
+extension MapFacesFrame {
+    /// The frame Mapbox is drawing: its projection matrix, and on the globe
+    /// its model and transition matrices and phase (Mapbox's custom-layer
+    /// example).
+    init(_ parameters: CustomLayerRenderParameters) {
+        let projection = parameters.projection
+        self.init(
+            width: parameters.width, height: parameters.height, zoom: parameters.zoom,
+            latitude: parameters.latitude, longitude: parameters.longitude, bearing: parameters.bearing,
+            projection: Self.matrix(parameters.projectionMatrix.map(\.doubleValue)),
+            transition: Self.matrix(projection.getTransitionMatrix().map(\.doubleValue)),
+            model: Self.matrix(projection.getModelMatrix().map(\.doubleValue)),
+            phase: Double(projection.getTransitionPhase()),
+            worldSize: Projection.worldSize(scale: pow(2, parameters.zoom))
+        )
+    }
+}
+
+/// The faces' numbers (#2628), recorded on the main thread (CPU, frames)
+/// and on Metal's completion thread (GPU), behind one lock.
+final class MapFacesStats: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cpu = RollingSamples()
+    private var gpu = RollingSamples()
+    private var intervals = RollingSamples()
+    private var placement = RollingSamples()
+    private var lastFrame: CFTimeInterval = 0
+
+    /// Our CPU in `render`, and the interval since the last drawn frame
+    /// (a frame's time while the map draws continuously).
+    func recordCPU(_ milliseconds: Double, at time: CFTimeInterval) {
+        lock.lock()
+        cpu.add(milliseconds)
+        let interval = (time - lastFrame) * 1000
+        // Only back-to-back frames: an idle map draws nothing, and the gap
+        // since its last frame is no frame time.
+        if lastFrame > 0, interval < 100 { intervals.add(interval) }
+        lastFrame = time
+        lock.unlock()
+    }
+
+    /// The map's whole frame on the GPU, our pass included.
+    func recordGPU(_ milliseconds: Double) {
+        lock.lock()
+        gpu.add(milliseconds)
+        lock.unlock()
+    }
+
+    func recordPlacement(_ milliseconds: Double) {
+        lock.lock()
+        placement.add(milliseconds)
+        lock.unlock()
+    }
+
+    struct Summary {
+        var cpuP95: Double
+        var cpuMean: Double
+        var gpuP95: Double
+        var gpuMean: Double
+        var frameP95: Double
+        var frames: Int
+        var placementP95: Double
+        var placementLast: Double
+    }
+
+    var summary: Summary {
+        lock.lock()
+        defer { lock.unlock() }
+        return Summary(
+            cpuP95: cpu.p95, cpuMean: cpu.mean, gpuP95: gpu.p95, gpuMean: gpu.mean, frameP95: intervals.p95,
+            frames: intervals.count, placementP95: placement.p95, placementLast: placement.last
+        )
+    }
+
+    func reset() {
+        lock.lock()
+        cpu = RollingSamples()
+        gpu = RollingSamples()
+        intervals = RollingSamples()
+        placement = RollingSamples()
+        lastFrame = 0
+        lock.unlock()
+    }
+}
+
+/// The last `limit` samples, with their mean and 95th percentile.
+struct RollingSamples {
+    private(set) var values: [Double] = []
+    let limit: Int
+
+    init(limit: Int = 600) {
+        self.limit = limit
+    }
+
+    var count: Int { values.count }
+    var last: Double { values.last ?? 0 }
+    var mean: Double { values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count) }
+
+    var p95: Double {
+        guard !values.isEmpty else { return 0 }
+        let sorted = values.sorted()
+        return sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.95))]
+    }
+
+    mutating func add(_ value: Double) {
+        values.append(value)
+        if values.count > limit { values.removeFirst(values.count - limit) }
+    }
+}
+#endif

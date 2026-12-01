@@ -13,7 +13,8 @@ import UIKit
 ///   world zoom, `lightPreset` following light and dark mode.
 /// - **Markers** (`MapboxMarkerStore`, `MapboxMarkerLayer`): still bitmaps of
 ///   MapKit's own marker views in one symbol layer, always drawn, our
-///   clustering deciding what shows.
+///   clustering deciding what shows. With `-map-packed-markers` (#2628), the
+///   packed faces in Metal instead (`MapFacesScene`, `MapboxCanvas+Faces`).
 /// - **The featured post** (`MapboxCanvas+Featured`): the one view, handed
 ///   over from its layer marker in the spike's order.
 /// - **Camera and events** (`MapboxCanvas+Events`): `fly`/`ease`, the rest
@@ -40,7 +41,10 @@ final class MapboxCanvas: NSObject, MapCanvas {
     weak var delegate: (any MapCanvasDelegate)?
     let style: MapboxBaseStyle
     let countryLayer: MapboxCountryLayer
-    let layer: MapboxMarkerLayer
+    /// Where the markers are drawn: the symbol layer, or the faces.
+    let layer: any MapboxMarkerSurface
+    /// The packed faces (`-map-packed-markers`, #2628); nil: the symbol layer.
+    let faces: MapFacesScene?
     let store: MapboxMarkerStore
     lazy var handover = MapFeaturedHandover(steps: self)
     var cancelables = Set<AnyCancelable>()
@@ -71,12 +75,16 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The markers hidden while their twin flies (`setMarkerHidden`), by id:
     /// what the arrival check counts on this engine.
     var concealedIDs: Set<String> = []
+    /// The face under a finger, for its press (#2628).
+    var pressedFaceID: String?
+    let facesTapDelegate = MapFacesTapDelegate()
 
     init(
         imagePipeline: ImagePipeline,
         iconCatalog: (any AnimatedIconProviding)?,
         previewCatalog: AnimatedIconCatalog?,
-        style: MapboxBaseStyle = .launch()
+        style: MapboxBaseStyle = .launch(),
+        packedMarkers: Bool = MapEngine.drawsPackedMarkers()
     ) {
         self.style = style
         // ⚠️ BEFORE ANY MAPBOX OBJECT: the SDK starts its events service with
@@ -87,7 +95,14 @@ final class MapboxCanvas: NSObject, MapCanvas {
             styleURI: .standard
         )
         mapView = MapView(frame: .zero, mapInitOptions: options)
-        layer = MapboxMarkerLayer(map: mapView.mapboxMap)
+        if packedMarkers {
+            let scene = MapFacesScene(map: mapView.mapboxMap)
+            faces = scene
+            layer = scene
+        } else {
+            faces = nil
+            layer = MapboxMarkerLayer(map: mapView.mapboxMap)
+        }
         countryLayer = MapboxCountryLayer(map: mapView.mapboxMap)
         store = MapboxMarkerStore(
             layer: layer, imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog
@@ -107,8 +122,12 @@ final class MapboxCanvas: NSObject, MapCanvas {
 
     // MARK: Projection
 
+    /// With the faces, the projection they are drawn with while the last
+    /// frame is the camera's (#2628): Mapbox's `point(for:)` is 16–28 pt off
+    /// during the globe ↔ Mercator switch (#2626).
     func point(for coordinate: CLLocationCoordinate2D) -> CGPoint {
-        mapView.convert(map.point(for: coordinate), to: container)
+        if let drawn = facesPoint(for: coordinate) { return drawn }
+        return mapView.convert(map.point(for: coordinate), to: container)
     }
 
     func coordinate(for point: CGPoint) -> CLLocationCoordinate2D {
@@ -270,8 +289,10 @@ final class MapboxCanvas: NSObject, MapCanvas {
         store.entry(for: marker)?.view
     }
 
-    /// The markers drawn on the layer now.
-    var layerMarkerCount: Int { store.drawnCount }
+    /// The markers drawn on the layer now (the faces' and dots', #2628).
+    var layerMarkerCount: Int {
+        facesCounts.map { $0.faces + $0.dots } ?? store.drawnCount
+    }
 
     /// The card the marker's bitmap is drawn from — what a transition flies.
     func markerCard(for marker: any MapMarker) -> PinCardView? {

@@ -80,8 +80,9 @@ final class MapboxCountryLayer: MapCountryLayer {
     /// under the labels, the lift and the flags under the markers.
     func styleDidLoad(dark: Bool) {
         guard let map else { return }
-        let underMarkers: LayerPosition? = map.layerExists(withId: MapboxMarkerLayerSpec.layerID)
-            ? .below(MapboxMarkerLayerSpec.layerID) : nil
+        // Under the markers' layer: the symbol layer, or the faces (#2628).
+        let markersID = [MapboxMarkerLayerSpec.layerID, MapFacesScene.layerID].first { map.layerExists(withId: $0) }
+        let underMarkers: LayerPosition? = markersID.map { .below($0) }
         do {
             if !map.sourceExists(withId: MapboxCountrySpec.sourceID) {
                 try map.addSource(MapboxCountrySpec.source())
