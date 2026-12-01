@@ -1,0 +1,29 @@
+old crossing 0.214 peak 1.0111047381284848
+best (0.016851264976977594, 0.9, 0.25, 0.35, 0.05, 1.0)
+f00 t=   0 old=0.000 new_travel=0.000 progress=0.000
+f01 t=  17 old=0.056 new_travel=0.072 progress=0.065
+f02 t=  33 old=0.173 new_travel=0.170 progress=0.153
+f03 t=  50 old=0.313 new_travel=0.303 progress=0.272
+f04 t=  67 old=0.454 new_travel=0.459 progress=0.413
+f05 t=  83 old=0.583 new_travel=0.598 progress=0.538
+f06 t= 100 old=0.694 new_travel=0.703 progress=0.632
+f07 t= 117 old=0.784 new_travel=0.782 progress=0.704
+f08 t= 133 old=0.855 new_travel=0.843 progress=0.759
+f09 t= 150 old=0.908 new_travel=0.892 progress=0.802
+f10 t= 167 old=0.947 new_travel=0.931 progress=0.838
+f11 t= 183 old=0.973 new_travel=0.964 progress=0.867
+f12 t= 200 old=0.991 new_travel=0.991 progress=0.892
+f13 t= 217 old=1.002 new_travel=1.000 progress=0.912
+f14 t= 233 old=1.008 new_travel=1.000 progress=0.930
+f15 t= 250 old=1.010 new_travel=1.000 progress=0.944
+f16 t= 267 old=1.011 new_travel=1.000 progress=0.957
+f17 t= 283 old=1.010 new_travel=1.000 progress=0.967
+f18 t= 300 old=1.009 new_travel=1.000 progress=0.975
+f19 t= 317 old=1.008 new_travel=1.000 progress=0.982
+f20 t= 333 old=1.006 new_travel=1.000 progress=0.988
+f21 t= 350 old=1.005 new_travel=1.000 progress=0.992
+f22 t= 367 old=1.003 new_travel=1.000 progress=0.996
+f23 t= 383 old=1.002 new_travel=1.000 progress=0.998
+f24 t= 400 old=1.002 new_travel=1.000 progress=0.999
+f25 t= 417 old=1.001 new_travel=1.000 progress=1.000
+f26 t= 433 old=1.001 new_travel=1.000 progress=1.000

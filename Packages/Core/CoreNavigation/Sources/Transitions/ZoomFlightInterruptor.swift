@@ -60,9 +60,10 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
     /// rail-only scrub.
     var flightCard: () -> (any ZoomFlightCard)? = { nil }
     /// The staged flight's endpoint rects in animation order, for recovering
-    /// the caught fraction from the card's presentation size. Same wiring and
-    /// same degradation as `flightCard`.
-    var flightEndpoints: () -> (start: CGRect, end: CGRect)? = { nil }
+    /// the caught fraction from the card's presentation size, and the progress
+    /// at which the card reaches `end` (`ZoomLandingBounce.arrival`). Same
+    /// wiring and same degradation as `flightCard`.
+    var flightEndpoints: () -> (start: CGRect, end: CGRect, arrival: CGFloat)? = { nil }
 
     /// The interruption's state machine and channel math — pure, so the
     /// transitions and the follow-the-finger arithmetic are unit-tested
@@ -163,12 +164,10 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
                     print(String(format: "[zoom-live] CATCH resume toward end from=%.2f", percentComplete))
                 }
                 #endif
-                // Resume on the shared spring from rest — the same physics
-                // every other leg lands with, minus the hand's velocity a
-                // motionless hold does not have.
-                timingCurve = UISpringTimingParameters(
-                    dampingRatio: ZoomFlight.springDamping, initialVelocity: .zero
-                )
+                // Resume on the curve this leg ends on — the landing's for a
+                // dismissal, the flight's spring for a present — minus the
+                // hand's velocity a motionless hold does not have.
+                timingCurve = continuationTiming(towardEnd: true, velocity: 0)
                 continueOverFullSpring(fromProgress: percentComplete, towardEnd: true)
                 finish()
             }
@@ -229,7 +228,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
             #endif
         case .changed:
             guard handoff.phase == .grabbing else { return }
-            update(handoff.fraction(forVerticalTranslation: translation.y))
+            update(min(handoff.fraction(forVerticalTranslation: translation.y), scrubCeiling))
             if let card = grabbedCard {
                 // Measured AFTER the update, so the delta includes the scrub
                 // this very event performed and the residual never
@@ -271,18 +270,33 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
             // moment of release. Hand it the shared spring instead, seeded
             // with the hand's velocity, so a caught flight lands the way a
             // grab-from-rest release does.
-            timingCurve = UISpringTimingParameters(
-                dampingRatio: ZoomFlight.springDamping,
-                initialVelocity: CGVector(dx: 0, dy: release.springVelocity)
-            )
+            timingCurve = continuationTiming(towardEnd: release.completes, velocity: release.springVelocity)
             continueOverFullSpring(
-                fromProgress: handoff.fraction(forVerticalTranslation: translation.y),
+                fromProgress: min(handoff.fraction(forVerticalTranslation: translation.y), scrubCeiling),
                 towardEnd: release.completes
             )
             release.completes ? finish() : cancel()
         default:
             break
         }
+    }
+
+    /// The curve a continuation runs on: a dismissal heading for its source
+    /// LANDS, on the landing's curve, its uniform bounce already in the
+    /// animation's keyframes (`ZoomLandingBounce`); every other way moves on
+    /// the flight's spring, seeded with `velocity`.
+    private func continuationTiming(towardEnd: Bool, velocity: CGFloat) -> any UITimingCurveProvider {
+        if advancesOnDownwardDrag && towardEnd { return ZoomLandingBounce.timing }
+        return UISpringTimingParameters(
+            dampingRatio: ZoomFlight.springDamping, initialVelocity: CGVector(dx: 0, dy: velocity)
+        )
+    }
+
+    /// How far a hand may scrub a dismissal: to the landing's arrival, where
+    /// the card is on its source. The progress past it is the bounce, which
+    /// belongs to the release — dragged into, it would dip under the finger.
+    private var scrubCeiling: CGFloat {
+        advancesOnDownwardDrag ? (flightEndpoints()?.arrival ?? 1) : 1
     }
 
     /// The card's scrubbed position — presentation-layer truth, so the rail
@@ -330,12 +344,15 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
         guard let card = flightCard(),
               let endpoints = flightEndpoints(),
               let presented = card.layer.presentation()?.bounds.size,
-              let fraction = ZoomFlightGrabHandoff.caughtFraction(
+              let travelled = ZoomFlightGrabHandoff.caughtFraction(
                   presented: presented,
                   start: endpoints.start.size,
                   end: endpoints.end.size
               )
         else { return nil }
+        // The size is home at the landing's arrival, not at 1. A catch during
+        // the bounce reads as the arrival: the dip lets go, at most its depth.
+        let fraction = travelled * endpoints.arrival
         update(fraction)
         aligned = fraction
         return fraction
@@ -417,9 +434,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
                 // Zero velocity, but the SAME spring a hand's release hands
                 // over — the scripted path must exercise the physics it
                 // stands in for.
-                self.timingCurve = UISpringTimingParameters(
-                    dampingRatio: ZoomFlight.springDamping, initialVelocity: .zero
-                )
+                self.timingCurve = self.continuationTiming(towardEnd: mode != "cancel", velocity: 0)
                 if mode == "cancel" { self.cancel() } else { self.finish() }
             }
         }
