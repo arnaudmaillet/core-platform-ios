@@ -200,18 +200,79 @@ struct SnapLayoutsTests {
 
     // MARK: - The bars, the danmaku, the band
 
-    /// The toolbar shows nothing over a media page, one invisible item
-    /// keeping its zone in the page's safe area; the top bar's trailing end
-    /// empty: no pill, no balance.
+    /// The toolbar has no items over a media page (#2667: not even an
+    /// invisible one); the top bar's trailing end empty: no pill, no balance.
     @Test func theToolbarHasNoItems() {
         let feed = Self.screen().feed
         Self.settle(feed, on: [Self.model()])
-        #expect(Self.toolbarIDs(feed) == [SnapLayoutBars.spacerID], "the toolbar holds \(Self.toolbarIDs(feed))")
-        let spacer = feed.toolbarItems?.first
-        #expect(spacer?.hidesSharedBackground == true, "the spacer wears the bar's glass")
-        #expect(spacer?.customView?.bounds.width ?? 0 <= 1, "the spacer takes room")
+        #expect(Self.toolbarIDs(feed).isEmpty, "the toolbar holds \(Self.toolbarIDs(feed))")
         #expect(feed.ownTrailingBarItems.isEmpty, "the top bar's trailing end holds \(feed.ownTrailingBarItems)")
         #expect(feed.walletBadgeItem == nil)
+    }
+
+    // MARK: - The bar only with items (#2667)
+
+    /// A media page arriving leaves the stack's bar hidden — even one another
+    /// screen left up — so a profile popped off it takes its bar with it; a
+    /// text page shows it, with its items.
+    @Test func onlyAPageWithItemsShowsTheBar() throws {
+        let media = Self.screen(onScreen: true)
+        let mediaStack = try #require(media.feed.navigationController)
+        Self.settle(media.feed, on: [Self.model()])
+        media.feed.toolbarComposer.presentToolbar()
+        #expect(mediaStack.isToolbarHidden, "the media page shows an empty bar")
+        mediaStack.setToolbarHidden(false, animated: false)
+        media.feed.toolbarComposer.presentToolbar()
+        #expect(mediaStack.isToolbarHidden, "the media page re-showed a bar left up over it")
+
+        let text = Self.screen(onScreen: true)
+        let textStack = try #require(text.feed.navigationController)
+        Self.settle(text.feed, on: [Self.model(media: false)])
+        text.feed.toolbarComposer.presentToolbar()
+        #expect(!textStack.isToolbarHidden, "the text page lost its bar")
+        #expect(!Self.toolbarIDs(text.feed).isEmpty)
+        withExtendedLifetime((media.window, text.window)) {}
+    }
+
+    /// Paging from a text page to a media page and back: the bar goes and
+    /// comes with the items, and the page's bottom safe area never moves —
+    /// the media page holds the bar's zone itself (`SnapToolbarZone`), so
+    /// the caption, the strip and the column stay put.
+    @Test func theBottomSafeAreaHoldsWithTheBarUpOrDown() throws {
+        let zone = SnapToolbarZone.height
+        defer { SnapToolbarZone.height = zone }
+        let screen = Self.screen(onScreen: true)
+        let feed = screen.feed
+        let stack = try #require(feed.navigationController)
+        let text = Self.model(id: "t", media: false)
+        let media = Self.model(id: "m")
+        feed.seedProjection([text, media])
+        feed.settledPageChrome.updateBarChrome(at: 0)
+        feed.toolbarComposer.presentToolbar()
+        stack.view.layoutIfNeeded()
+        let withBar = feed.view.safeAreaInsets.bottom
+        #expect(!stack.isToolbarHidden)
+        #expect(feed.additionalSafeAreaInsets.bottom == 0, "a text page holds a zone its bar gives")
+
+        feed.settledPageChrome.updateBarChrome(at: 1)
+        stack.view.layoutIfNeeded()
+        #expect(stack.isToolbarHidden, "the media page kept the bar")
+        #expect(feed.view.safeAreaInsets.bottom == withBar, "the media page's bottom moved")
+
+        feed.settledPageChrome.updateBarChrome(at: 0)
+        stack.view.layoutIfNeeded()
+        #expect(!stack.isToolbarHidden, "the text page did not get its bar back")
+        #expect(feed.view.safeAreaInsets.bottom == withBar, "the text page's bottom moved")
+        withExtendedLifetime(screen.window) {}
+    }
+
+    /// The zone's rule: the page adds only what UIKit leaves out.
+    @Test func theZoneAddsOnlyWhatTheBarDoesNotGive() {
+        let rule = SnapToolbarZone.extraInset
+        #expect(rule(true, 34, 34, 49) == 49, "the bar down: the zone")
+        #expect(rule(true, 83, 34, 49) == 0, "the bar up: nothing")
+        #expect(rule(false, 34, 34, 49) == 0, "a text page reserves nothing")
+        #expect(rule(true, 0, 0, 49) == 49, "no home indicator")
     }
 
     /// A text page keeps the classic bars: the pill back in the toolbar.

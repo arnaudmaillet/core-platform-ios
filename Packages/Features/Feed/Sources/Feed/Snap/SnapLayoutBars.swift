@@ -1,5 +1,4 @@
 import CoreModels
-import DesignSystem
 import EmoteKit
 import PostSurfaces
 import UIKit
@@ -30,7 +29,7 @@ protocol SnapLayoutBarsHost: UIViewController {
 ///
 /// ```
 ///   TOP     [‹] alone
-///   BOTTOM  nothing to see: `[input][emotes]` is the PAGE's
+///   BOTTOM  no bar: `[input][emotes]` is the PAGE's
 ///           (`SnapPageFooter`), ◉ the column's, below Share
 ///   text page: the classic bars
 /// ```
@@ -42,12 +41,13 @@ protocol SnapLayoutBarsHost: UIViewController {
 /// by the page, like the caption and the strip, they fly inside the card
 /// from the first frame and nothing is handed over.
 ///
-/// ⚠️ THE TOOLBAR KEEPS ONE INVISIBLE ITEM (`spacerItem`). With no items the
-/// floating toolbar takes its height out of the page's safe area (measured
-/// on the iOS 27.2 simulators): the caption and the strip dropped ~49 pt and
-/// the footer sat on the home indicator. A 1 pt clear item with no shared
-/// glass keeps the bar's zone — the page's geometry exactly as it was — and
-/// draws nothing; the push and pop bar transitions are untouched.
+/// ⚠️ NO ITEMS, AND NO BAR (#2667). The stack's toolbar is hidden over a
+/// media page (`SnapToolbarComposer.presentToolbar`). A hidden bar takes its
+/// height out of the page's safe area (measured on the iOS 27.2 simulator:
+/// 86 → 34 pt, the caption and the strip dropped, the footer sat on the home
+/// indicator), so the page holds the zone itself (`SnapToolbarZone`). #2651
+/// kept the bar up with one invisible item instead: a bar no one left, so a
+/// profile popped off the post kept its items over it to the pop's end.
 @MainActor
 final class SnapLayoutBars {
     private unowned let host: any SnapLayoutBarsHost
@@ -70,26 +70,11 @@ final class SnapLayoutBars {
     /// Over a media page, the footer is #2651's: no items.
     var ownsToolbar: Bool { wearsLayout }
 
-    /// The toolbar over a media page under the default layout — nothing to see, one
-    /// invisible item; nil otherwise.
+    /// The toolbar over a media page under the default layout: no items, so
+    /// no bar (#2667); nil otherwise.
     func toolbarItems() -> [UIBarButtonItem]? {
-        ownsToolbar ? [spacerItem] : nil
+        ownsToolbar ? [] : nil
     }
-
-    static let spacerID = "feed.snap.footer-spacer"
-
-    /// 1 pt, clear, no shared glass, nothing for VoiceOver.
-    private(set) lazy var spacerItem: UIBarButtonItem = {
-        let view = UIView()
-        view.isUserInteractionEnabled = false
-        view.accessibilityElementsHidden = true
-        view.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            view.widthAnchor.constraint(equalToConstant: 1),
-            view.heightAnchor.constraint(equalToConstant: 1),
-        ])
-        return BarItems.container(id: Self.spacerID, view: view, ownBackground: true)
-    }()
 
     /// The settled page (`SnapSettledPageChrome.updateBarChrome`).
     func settle(on model: FeedItemDisplayModel) {

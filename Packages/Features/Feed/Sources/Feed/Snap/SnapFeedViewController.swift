@@ -1098,9 +1098,8 @@ final class SnapFeedViewController: UIViewController {
     /// The system bars are the interaction zone's structural bounds: when
     /// they actually change (the toolbar presents/conceals with the push,
     /// rotation, Dynamic Island class changes), push the new thresholds
-    /// into every live cell. Page transitions never fire this — this view
-    /// does not move with them, which is precisely why its safe area is
-    /// the authority and the cells' ambient one is not.
+    /// into every live cell. Page transitions never fire this: this view's
+    /// safe area is the authority, the cells' ambient one is not.
     /// Begins only for a clearly RIGHTWARD, clearly HORIZONTAL drag.
     ///
     /// The comment list scrolls vertically underneath, and a reader's thumb is
@@ -1111,6 +1110,7 @@ final class SnapFeedViewController: UIViewController {
     /// cannot also scroll the list.
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
+        toolbarComposer.holdToolbarZone() // The bar's zone, held by the page (#2667).
         guard let collectionView else { return }
         for cell in collectionView.visibleCells {
             (cell as? SnapFeedCell)?.applyChromeInsets(view.safeAreaInsets)
