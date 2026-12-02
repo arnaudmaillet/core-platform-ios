@@ -216,9 +216,16 @@ final class SnapPageFooterView: UIView {
         super.layoutSubviews()
         // Emotes and their counts centred on the line, the field's centre.
         let stripHeight = SnapFooterEmoteStrip.height
-        emoteStrip.frame = CGRect(
+        let stripFrame = CGRect(
             x: 0, y: (rowCenterY - stripHeight / 2).rounded(), width: bounds.width, height: stripHeight
         )
+        // ⚠️ ONLY WHEN IT CHANGES (#2665, measured on the simulator): a
+        // scroll view's frame setter runs `_adjustContentOffsetIfNecessary`,
+        // which puts a rubber-banded offset back in range, at 0. The field
+        // following the overscroll changes its own frame every frame, which
+        // lays this view out every frame: the strip was sent back to 0
+        // between two pan updates and the pull stopped at ~10 pt.
+        if emoteStrip.frame != stripFrame { emoteStrip.frame = stripFrame }
         // The strip's content starts right of the field at rest.
         let expanded = (bounds.width * SnapFooterCommentInput.expandedShare).rounded()
         commentInput.expandedWidth = expanded

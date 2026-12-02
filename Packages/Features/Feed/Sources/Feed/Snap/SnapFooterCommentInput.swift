@@ -20,6 +20,8 @@ import UIKit
 /// - **The words** are the placeholder's (`SnapCommentPlaceholderView`), at a
 ///   fixed width, clipped by the capsule and faded out as it closes over
 ///   them (`wordsAlpha`); 💬 glides from its inset to the circle's centre.
+///   Wider than at rest (the strip's overscroll, #2665), the capsule alone
+///   grows: 💬 and the words keep their rest place, left-aligned.
 /// - A tap in any state opens the composer (`onTap`).
 /// - It owns the drags that begin on it (`HorizontalDragOwning`), as the
 ///   strip behind it does: no pager or back swipe takes them.
@@ -37,10 +39,12 @@ final class SnapFooterCommentInput: UIView, HorizontalDragOwning {
     static let fill = UIColor(white: 1, alpha: 0.13)
 
     /// The width the strip's offset leaves it: its rest width less the
-    /// distance slid, never under its height (the circle), never over its
-    /// rest width (a bounce back past the start leaves it at rest).
+    /// distance slid, never under its height (the circle). Pulled past the
+    /// start (the rubber band, a negative offset) it widens with no limit,
+    /// glued to the first emote's leading edge, and follows the bounce back
+    /// (#2665, the owner).
     static func width(expanded: CGFloat, height: CGFloat = SnapFooterCommentInput.height, offset: CGFloat) -> CGFloat {
-        min(expanded, max(height, expanded - offset))
+        max(height, expanded - offset)
     }
 
     /// The placeholder's drawing, at the rest width.
@@ -71,7 +75,7 @@ final class SnapFooterCommentInput: UIView, HorizontalDragOwning {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// How open it is: 1 at rest, 0 as a circle.
+    /// How open it is: 1 at rest (and wider), 0 as a circle.
     var openness: CGFloat {
         let range = expandedWidth - bounds.height
         guard range > 0 else { return 0 }

@@ -311,13 +311,43 @@ struct SnapLayoutsTests {
     // MARK: - The field
 
     /// Its width follows the strip's offset: the rest width, less the
-    /// distance slid, down to a circle, never over the rest width.
+    /// distance slid, down to a circle; pulled past the start (the rubber
+    /// band), wider with no limit (#2665).
     @Test func theFieldsWidthFollowsTheOffset() {
         let rest: CGFloat = 176
         #expect(SnapFooterCommentInput.width(expanded: rest, offset: 0) == rest)
         #expect(SnapFooterCommentInput.width(expanded: rest, offset: 60) == rest - 60)
         #expect(SnapFooterCommentInput.width(expanded: rest, offset: 500) == SnapFooterCommentInput.height)
-        #expect(SnapFooterCommentInput.width(expanded: rest, offset: -30) == rest, "a bounce widened the field")
+        #expect(SnapFooterCommentInput.width(expanded: rest, offset: -30) == rest + 30, "the overscroll left it behind")
+        #expect(SnapFooterCommentInput.width(expanded: rest, offset: -400) == rest + 400, "the overscroll is clamped")
+    }
+
+    /// Pulled past its start, the strip drags the field's trailing end with
+    /// its first emote, the gap kept; the field's 💬 and words stay where
+    /// they rest, left-aligned and whole (#2665).
+    @Test func theFieldFollowsTheStripsOverscroll() throws {
+        let feed = Self.screen().feed
+        let (_, footer) = try Self.page(feed)
+        let input = footer.commentInput
+        let strip = footer.emoteStrip
+        let restContent = input.content.frame
+        for offset in [CGFloat(-12), -60, -140, 0] {
+            strip.contentOffset = CGPoint(x: offset, y: 0)
+            let emote = try #require(strip.debugEmoteFrame(0))
+            let emoteX = strip.convert(emote, to: footer).minX
+            #expect(input.frame.width == input.expandedWidth - offset, "width \(input.frame.width) at \(offset)")
+            #expect(abs(emoteX - input.frame.maxX - SnapFooterEmoteStrip.iconGap) < 0.5, "unglued at \(offset)")
+            #expect(input.content.frame == restContent, "the words moved or stretched at \(offset)")
+            #expect(input.content.wordsAlpha == 1)
+        }
+        // ⚠️ A pull survives the footer's layout (the field's own frame
+        // change lays it out every frame): a scroll view's frame setter put
+        // the offset back to 0, and the pull stopped at ~10 pt.
+        strip.contentOffset = CGPoint(x: -220, y: 0)
+        footer.setNeedsLayout()
+        footer.layoutIfNeeded()
+        #expect(strip.contentOffset.x == -220, "the footer's layout cut the pull")
+        #expect(input.frame.width == input.expandedWidth + 220)
     }
 
     /// At rest the field is 45 % wide on the caption's edge, the strip's
@@ -433,6 +463,45 @@ struct SnapLayoutsTests {
         #expect(feed.layoutBars.debugReactions.count == 1, "the heart reacted")
         #expect(strip.debugCountText(for: Self.heart) == "1")
         #expect(strip.icons[heart].accessibilityLabel == "Like")
+    }
+
+    /// The whole slot is the emote's tap (#2665): its count, its edge, the
+    /// band's height — one pitch wide, so slots meet and never overlap; a tap
+    /// anywhere in it pops the emote and counts +1. The ❤️'s slot is its
+    /// stake-menu button whole, so its long press opens from the count too.
+    @Test func anEmotesWholeSlotIsItsTap() throws {
+        let feed = Self.screen().feed
+        let (_, footer) = try Self.page(feed, Self.model(likes: 0))
+        let strip = footer.emoteStrip
+        let index = try #require(strip.emotes.firstIndex { $0.id != Self.heart })
+        let id = strip.emotes[index].id
+        let emote = try #require(strip.debugEmoteFrame(index))
+        let slot = strip.icons[index].frame
+        let pitch = SnapFooterEmoteStrip.iconSide + SnapFooterEmoteStrip.iconGap
+        #expect(slot.width == pitch && slot.height == strip.bounds.height && abs(slot.midX - emote.midX) < 0.01)
+        #expect(emote.width == SnapFooterEmoteStrip.iconSide, "the emote stretched with its slot")
+        if strip.icons.indices.contains(index + 1) {
+            #expect(strip.icons[index + 1].frame.minX == slot.maxX, "the slots overlap or leave a gap")
+        }
+        let before = FakeEmoteCounts.count(for: strip.emotes[index], on: PostID("p1"))
+        let countCentre = CGPoint(
+            x: emote.midX, y: emote.maxY + SnapFooterEmoteStrip.countGap + SnapFooterEmoteStrip.countHeight / 2
+        )
+        for (taps, point) in [(1, countCentre), (2, CGPoint(x: slot.minX + 1, y: slot.midY))] {
+            let hit = try #require(strip.hitTest(point, with: nil))
+            let chain = sequence(first: hit, next: { $0.superview })
+            let button = try #require(chain.first { $0 is UIButton } as? UIButton)
+            #expect(button === strip.icons[index], "a tap at \(point) missed the emote")
+            button.sendActions(for: .primaryActionTriggered)
+            #expect(strip.debugCountText(for: id) == CountFormatter.compactString(for: before + taps))
+        }
+        #expect(feed.layoutBars.debugReactions == [id, id])
+        let heart = try #require(strip.emotes.firstIndex { $0.id == Self.heart })
+        let heartEmote = try #require(strip.debugEmoteFrame(heart))
+        let heartCount = CGPoint(x: heartEmote.midX, y: heartEmote.maxY + SnapFooterEmoteStrip.countGap + 4)
+        let hit = try #require(strip.hitTest(heartCount, with: nil))
+        #expect(sequence(first: hit, next: { $0.superview }).contains { $0 === strip.icons[heart] })
+        #expect(strip.icons[heart] is StakeMenuButton, "the ❤️'s slot is not its menu button")
     }
 
     /// The ❤️'s long press is the pill's stake menu, the balance on top; a
