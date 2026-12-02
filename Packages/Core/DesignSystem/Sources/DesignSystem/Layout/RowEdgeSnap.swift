@@ -110,16 +110,77 @@ public enum RowEdgeSnap {
         }
     }
 
-    /// The same edges, ONE STEP AT A TIME — the card carousel's variant.
+    /// The most items one flick moves a card's media carousel, counted from
+    /// where the drag began (`cappedTarget`). About 1.7 box widths at 2.3
+    /// items per box: a hard flick runs through a few pictures and a violent
+    /// one cannot skip the whole collection. The owner tunes it on the device
+    /// (3 to 5). ⚠️ NEVER BELOW 3: one drag carries the strip at most a box
+    /// width (2.3 items), and a smaller cap would pull it back behind where
+    /// the finger left it.
+    public static let maxItemsPerFling = 4
+
+    /// The same edges, where MOMENTUM DECIDES HOW FAR — WITHIN A CAP. A card's
+    /// media carousel (#2649): the strip coasts with UIKit's deceleration and
+    /// is bent onto the edge `target` picks from the projection, but never
+    /// more than `maxItems` items past where the drag BEGAN (`start`), so a
+    /// harder flick still lands that far away, on that item's edge — and at
+    /// least one item past `start`, so a short flick from a rest still moves.
     ///
-    /// ⚠️ MOMENTUM DECIDES HOW FAST, NEVER HOW FAR. A card's carousel has
-    /// always moved one picture per gesture ("if I slide hard I scroll
-    /// several photos at once" was a defect report, not a wish), so the
-    /// projection is ignored: the rest is decided from where the finger let
-    /// go (`live`), the item it left cropped coming all the way in — and at
-    /// least one item past where the drag BEGAN (`start`), so a short flick
-    /// from a rest still moves. A long slow drag is honoured: the finger
-    /// carried the strip there itself.
+    /// ⚠️ THE CAP COUNTS EDGES IN THE GESTURE'S DIRECTION, from `start`:
+    /// going forward the k-th trailing anchor past it, going back the k-th
+    /// leading anchor before it. At the start the first items are already
+    /// whole, so their trailing anchors clamp to the start and are not counted:
+    /// the first item counted is the one cropped on the right.
+    ///
+    /// - Parameters:
+    ///   - projected: where UIKit's deceleration would have stopped (where the
+    ///     finger let go, for a release with no speed).
+    ///   - start: where the drag began.
+    ///   - maxItems: the cap, `maxItemsPerFling` for a card's carousel; zero
+    ///     or less is no cap.
+    public static func cappedTarget(
+        projected: CGFloat,
+        start: CGFloat,
+        direction: Direction?,
+        maxItems: Int,
+        items: [ClosedRange<CGFloat>],
+        viewport: CGFloat,
+        margin: CGFloat,
+        offsets: ClosedRange<CGFloat>
+    ) -> CGFloat {
+        let leading = leadingAnchors(items: items, margin: margin, offsets: offsets)
+        let trailing = trailingAnchors(items: items, viewport: viewport, margin: margin, offsets: offsets)
+        let rest = clamp(projected, to: offsets)
+        let origin = clamp(start, to: offsets)
+        switch direction {
+        case .forward:
+            let free = trailing.filter { $0 >= max(rest - slack, origin + slack) }.min() ?? offsets.upperBound
+            // The end can repeat in this list (every item already flush with
+            // it), and is the end however it is counted.
+            let ahead = trailing.filter { $0 > origin + slack }.sorted()
+            guard maxItems > 0, ahead.count >= maxItems else { return free }
+            return min(free, ahead[maxItems - 1])
+        case .backward:
+            let free = leading.filter { $0 <= min(rest + slack, origin - slack) }.max() ?? offsets.lowerBound
+            let behind = leading.filter { $0 < origin - slack }.sorted(by: >)
+            guard maxItems > 0, behind.count >= maxItems else { return free }
+            return max(free, behind[maxItems - 1])
+        case nil:
+            return (leading + trailing).min { abs($0 - rest) < abs($1 - rest) } ?? rest
+        }
+    }
+
+    /// The same edges, ONE STEP AT A TIME — the shelves' text cards' variant
+    /// (`RowSnapper`, `stepped`), each about four fifths of the screen wide.
+    ///
+    /// ⚠️ MOMENTUM DECIDES HOW FAST, NEVER HOW FAR: a fling the projection
+    /// carried past two or three wide cards would read as the row running
+    /// away. The projection is ignored: the rest is decided from where the
+    /// finger let go (`live`), the item it left cropped coming all the way in
+    /// — and at least one item past where the drag BEGAN (`start`), so a
+    /// short flick from a rest still moves. A long slow drag is honoured: the
+    /// finger carried the row there itself. ⚠️ NOT a card's media carousel
+    /// any more: it scrolls freely within a cap (`cappedTarget`, #2649).
     public static func steppedTarget(
         live: CGFloat,
         start: CGFloat,
@@ -173,7 +234,7 @@ public struct RowEdgeDragTracker: Equatable, Sendable {
 
     public private(set) var lastMovement: RowEdgeSnap.Direction?
     /// Where the drag began — the offset `RowEdgeSnap.steppedTarget` measures
-    /// its one step from.
+    /// its one step from, and `cappedTarget` its cap.
     public let start: CGFloat
     private var runStart: CGFloat
     private var runDirection: RowEdgeSnap.Direction?

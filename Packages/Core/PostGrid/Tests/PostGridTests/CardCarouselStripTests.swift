@@ -8,23 +8,26 @@ import UIKit
 
 /// A card's carousel is a STRIP (2026-10-02): two whole 3:4 items and a third
 /// cropped by the box's edge, resting on an item's edge picked by the
-/// gesture's direction, one item per gesture — and the card it sits in about
-/// half as tall as when a page nearly filled the box with a pill-shaped
-/// sliver of the next beside it.
+/// gesture's direction, as far as the momentum carries it up to a cap
+/// (#2649) — and the card it sits in about half as tall as when a page nearly
+/// filled the box with a pill-shaped sliver of the next beside it.
 @MainActor
 struct CardCarouselStripTests {
     /// The box of a 402pt phone's card: 402 less the list's margins (16 × 2)
     /// less the card's media inset (12 × 2).
     private let box: CGFloat = 346
 
-    private func carousel(pages count: Int) -> MediaCarouselView {
+    private func carousel(pages count: Int, clips: Bool = false) -> MediaCarouselView {
         let height = MediaCarouselView.cardHeight(forBoxWidth: box, pageCount: count)
         let view = MediaCarouselView(
             style: .card, frame: CGRect(x: 0, y: 0, width: box, height: height)
         )
         view.configure(
             with: (0..<count).map {
-                GalleryPost.MediaPage(thumbnailURL: URL(string: "mock://t/\($0)"))
+                GalleryPost.MediaPage(
+                    thumbnailURL: URL(string: "mock://t/\($0)"),
+                    videoURL: clips ? URL(string: "mock://v/\($0)") : nil
+                )
             },
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher())
         )
@@ -153,35 +156,63 @@ struct CardCarouselStripTests {
         return target.x
     }
 
-    /// Forward lands the item that was cropped on the right flush with the
-    /// right edge — the next item, whole, and nothing cut on the right.
+    /// A short forward flick lands the item that was cropped on the right
+    /// flush with the right edge — the next item, whole, and nothing cut on
+    /// the right.
     @Test func aForwardSwipeBringsTheCroppedItemWholeToTheRightEdge() {
         let view = carousel(pages: 5)
-        let target = release(view, from: 0, at: 20, velocity: 1.5, projected: 120)
+        let target = release(view, from: 0, at: 20, velocity: 1.5, projected: 60)
         let item = view.pageViews[2].frame
 
         #expect(abs(target - (item.maxX - box)) < 0.5)
     }
 
-    /// ⚠️ ONE ITEM PER GESTURE, however hard the flick: momentum decides how
-    /// fast, never how far ("if I slide hard I scroll several photos at once"
-    /// was a defect report). The projection says the end of the run; the rest
-    /// is the item the finger left cropped.
-    @Test func aViolentFlickStillMovesOneItem() {
-        let view = carousel(pages: 8)
-        let farEnd = view.debugAnchors().trailing.max() ?? 0
-        let target = release(view, from: 0, at: 20, velocity: 9, projected: farEnd)
+    /// ⚠️ MOMENTUM DECIDES HOW FAR (#2649, reversing "one item per gesture"):
+    /// a medium flick runs through several items and rests on the edge of
+    /// the one its projection would have left cropped.
+    @Test func aMediumFlickMovesSeveralItems() {
+        let view = carousel(pages: 10)
+        let projected = view.pageViews[3].frame.maxX - box + 5
+        let target = release(view, from: 0, at: 20, velocity: 2, projected: projected)
 
-        #expect(abs(target - (view.pageViews[2].frame.maxX - box)) < 0.5)
+        #expect(abs(target - (view.pageViews[4].frame.maxX - box)) < 0.5)
     }
 
-    /// A long slow drag is the finger's own doing: the item it left cropped
-    /// comes in, wherever that is.
+    /// ⚠️ WITHIN A CAP: a violent flick projected to the end of a ten-item
+    /// collection lands `maxItemsPerFling` items on — items 2, 3, 4 and 5
+    /// counted from the start, where 0 and 1 were already whole — flush right
+    /// on the fourth.
+    @Test func aViolentFlickStopsAtTheCap() {
+        let view = carousel(pages: 10)
+        let farEnd = view.debugAnchors().trailing.max() ?? 0
+        let target = release(view, from: 0, at: 20, velocity: 9, projected: farEnd)
+        let fourth = 1 + RowEdgeSnap.maxItemsPerFling
+
+        #expect(abs(target - (view.pageViews[fourth].frame.maxX - box)) < 0.5)
+        #expect(target < farEnd)
+    }
+
+    /// The cap is counted from where the drag BEGAN, backwards too: from the
+    /// end, a violent flick back rests flush left on the fourth item counted.
+    @Test func aViolentFlickBackStopsAtTheCap() {
+        let view = carousel(pages: 10)
+        let end = view.debugAnchors().trailing.max() ?? 0
+        view.debugScroll(toOffsetX: end)
+        let target = release(view, from: end, at: end - 20, velocity: -9, projected: 0)
+        let behind = view.debugAnchors().leading.filter { $0 < end - 0.5 }.sorted(by: >)
+
+        #expect(target == behind[RowEdgeSnap.maxItemsPerFling - 1])
+        #expect(target > 0)
+    }
+
+    /// A long drag lifted with little speed left is the finger's own doing:
+    /// the projection is where it let go, and the item it left cropped comes
+    /// in, wherever that is.
     @Test func aLongDragIsHonoured() {
         let view = carousel(pages: 8)
         let stride = view.pageViews[1].frame.minX
         let live = stride * 2.5
-        let target = release(view, from: 0, at: live, velocity: 0.5, projected: live + 40)
+        let target = release(view, from: 0, at: live, velocity: 0.5, projected: live)
         let cropped = view.pageViews.firstIndex { $0.frame.maxX > live + box } ?? -1
 
         #expect(abs(target - (view.pageViews[cropped].frame.maxX - box)) < 0.5)
@@ -194,7 +225,7 @@ struct CardCarouselStripTests {
         view.setPage(3, animated: false)
         let rest = view.debugContentOffsetX
         let cropped = view.pageViews.lastIndex { $0.frame.minX < rest } ?? -1
-        let target = release(view, from: rest, at: rest - 15, velocity: -1.5, projected: 0)
+        let target = release(view, from: rest, at: rest - 15, velocity: -1.5, projected: rest - 40)
 
         #expect(cropped == 1)
         #expect(abs(target - view.pageViews[cropped].frame.minX) < 0.5)
@@ -206,6 +237,126 @@ struct CardCarouselStripTests {
         let target = release(view, from: 0, at: 0, velocity: 0, projected: 0)
 
         #expect(target == 0)
+    }
+
+    // MARK: - What plays while the strip moves
+
+    /// A clock the strip's speed is measured against, stepped a frame at a
+    /// time (120 Hz) so a speed is exact.
+    private final class FrameClock {
+        static let frame: CFTimeInterval = 1.0 / 120
+        var now: CFTimeInterval = 100
+    }
+
+    /// Moves the strip to `x` one frame after the previous move.
+    private func scroll(_ view: MediaCarouselView, to x: CGFloat, on clock: FrameClock) {
+        clock.now += FrameClock.frame
+        view.debugScroll(toOffsetX: x)
+    }
+
+    /// ⚠️ A FAST COAST STARTS NOTHING (#2649, the map's calm rule): while the
+    /// strip races off its rest its page is no clip, so the clip left pauses
+    /// and nothing starts as each item passes. At the rest the page in front
+    /// answers its clip, and the host is told once more so it can start it.
+    @Test func aFastCoastPlaysNothingUntilTheStripRests() {
+        let view = carousel(pages: 8, clips: true)
+        let clock = FrameClock()
+        view.cardMotion.clock = { clock.now }
+        var told: [Int] = []
+        view.onPageChanged = { told.append($0) }
+        let scrollView = UIScrollView()
+        view.scrollViewWillBeginDragging(scrollView)
+        #expect(view.currentPageVideoURL == URL(string: "mock://v/0"), "still on the page it rested on")
+
+        scroll(view, to: view.debugAnchors().trailing.sorted()[4], on: clock)
+        let arrived = view.currentPage
+        #expect(arrived != 0)
+        #expect(view.currentPageVideoURL == nil, "no clip while it races")
+
+        told.removeAll()
+        view.scrollViewDidEndDecelerating(scrollView)
+
+        #expect(view.currentPageVideoURL == URL(string: "mock://v/\(arrived)"))
+        #expect(told == [arrived], "told once more, page unchanged, at the rest")
+    }
+
+    /// ⚠️ A SLOW STRIP PLAYS THE PAGE IN FRONT (the owner's device check,
+    /// 2026-12-02): under `CardPlaybackSpeed.startBelow` for the hold, the
+    /// page answers its clip mid-move and the host is told ONCE, not on every
+    /// tick. Speeding up past `stopAbove` takes the clip away again, and the
+    /// host is told once more so it pauses it.
+    @Test func aSlowStripPlaysThePageInFrontUntilItSpeedsUp() {
+        let view = carousel(pages: 8, clips: true)
+        let clock = FrameClock()
+        view.cardMotion.clock = { clock.now }
+        var told: [Int] = []
+        view.onPageChanged = { told.append($0) }
+        view.scrollViewWillBeginDragging(UIScrollView())
+        var x = view.debugAnchors().trailing.sorted()[4]
+        scroll(view, to: x, on: clock)
+        #expect(view.currentPageVideoURL == nil, "fast: no clip")
+
+        // 0.5 pt a frame, 60 pt/s, for half a second.
+        told.removeAll()
+        var pageChanges = 0
+        for _ in 0..<60 {
+            let before = view.currentPage
+            x += 0.5
+            scroll(view, to: x, on: clock)
+            if view.currentPage != before { pageChanges += 1 }
+        }
+        #expect(view.currentPage != 0)
+        #expect(view.currentPageVideoURL == URL(string: "mock://v/\(view.currentPage)"), "slow: it plays")
+        #expect(told.count == pageChanges + 1, "told once as it became slow, then only on a page change")
+        #expect(told.last == view.currentPage)
+
+        told.removeAll()
+        x += 40
+        scroll(view, to: x, on: clock)
+
+        #expect(view.currentPageVideoURL == nil, "fast again: the clip pauses")
+        #expect(told.last == view.currentPage)
+    }
+
+    /// Back on the page it rested on, mid-coast, that page's clip is no new
+    /// start: it answers again.
+    @Test func backOnItsRestThePageKeepsItsClip() {
+        let view = carousel(pages: 8, clips: true)
+        view.scrollViewWillBeginDragging(UIScrollView())
+        view.debugScroll(toOffsetX: view.debugAnchors().trailing.sorted()[4])
+        view.debugScroll(toOffsetX: 0)
+
+        #expect(view.currentPage == 0)
+        #expect(view.currentPageVideoURL == URL(string: "mock://v/0"))
+    }
+
+    /// A drag let go with no speed and nowhere to snap to is a rest at once.
+    @Test func aReleaseInPlaceIsARest() {
+        let view = carousel(pages: 8, clips: true)
+        let scrollView = UIScrollView()
+        view.scrollViewWillBeginDragging(scrollView)
+        view.debugScroll(toOffsetX: view.debugAnchors().trailing.sorted()[4])
+        view.scrollViewDidEndDragging(scrollView, willDecelerate: false)
+
+        #expect(view.currentPageVideoURL != nil)
+    }
+
+    /// ⚠️ A TOUCH ON A STRIP STILL MOVING IS A STOP, NOT A TAP: it is read at
+    /// touch-down from the rest, and once the strip rests a touch is a tap
+    /// again.
+    @Test func aTouchOnAMovingStripIsAStop() throws {
+        let view = carousel(pages: 8)
+        let tap = try #require(view.tapRecognizer)
+        let scrollView = UIScrollView()
+        view.scrollViewWillBeginDragging(scrollView)
+        view.scrollViewDidEndDragging(scrollView, willDecelerate: true)
+
+        _ = view.gestureRecognizer(tap, shouldReceive: UITouch())
+        #expect(view.cardMotion.touchStoppedACoast)
+
+        view.scrollViewDidEndDecelerating(scrollView)
+        _ = view.gestureRecognizer(tap, shouldReceive: UITouch())
+        #expect(!view.cardMotion.touchStoppedACoast)
     }
 
     // MARK: - The current page
