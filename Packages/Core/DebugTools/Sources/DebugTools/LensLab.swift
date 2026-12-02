@@ -32,10 +32,10 @@ private final class LensLabTabBarController: UITabBarController {
         // A black page is a dark-mode page: the bars follow it, as in the app.
         if UserDefaults.standard.string(forKey: "lens-lab-bg") == "black" { overrideUserInterfaceStyle = .dark }
         let items: [(String, String)] = [("Home", "house"), ("For You", "play.square"),
-                                         ("Messages", "bubble.left.and.bubble.right"), ("Profile", "person.crop.circle")]
+                                         ("Messages", AppSymbol.message.rawValue), ("Profile", "person.crop.circle")]
         viewControllers = items.map { title, symbol in
             let page = LensLabPage()
-            page.tabBarItem = UITabBarItem(title: title, image: UIImage(systemName: symbol), selectedImage: nil)
+            page.tabBarItem = UITabBarItem(title: title, image: UIImage.symbol(named: symbol), selectedImage: nil)
             return page
         }
         selectedIndex = 2

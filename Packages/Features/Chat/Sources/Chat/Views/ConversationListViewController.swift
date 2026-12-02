@@ -444,7 +444,7 @@ final class ConversationListViewController: UIViewController {
             DispatchQueue.main.async { [weak self] in self?.resolveRelations() }
         case .empty:
             statusView.configure(
-                symbol: "bubble.left.and.bubble.right",
+                symbol: AppSymbol.message.rawValue,
                 title: "No conversations yet",
                 message: "Start one from someone's profile, or from search."
             )

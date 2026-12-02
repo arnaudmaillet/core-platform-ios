@@ -100,7 +100,7 @@ func face(_ glyph: String, selected: Bool, ink: NSColor) -> (NSImage, NSSize)? {
     guard let img = symbol(name, bar, ink: ink), let box = symbol(boxName, bar, ink: ink) else { return nil }
     return (img, box.size)
 }
-let tabs: [(String, String)] = [("Home", "core.home"), ("Messages", "core.chats"), ("Profile", "sys:person.crop.circle")]
+let tabs: [(String, String)] = [("Home", "core.home"), ("Messages", "core.message"), ("Profile", "sys:person.crop.circle")]
 for dark in [false, true] {
     for homeSelected in [true, false] {
         top -= 120

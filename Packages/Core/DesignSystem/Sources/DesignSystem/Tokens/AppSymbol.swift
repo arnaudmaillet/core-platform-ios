@@ -99,8 +99,10 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     // selected tab), and both with a badge layer (unread) — palette layer 0
     // the glyph, layer 1 the badge. Home's is the owner's house crossed by a
     // road and a side street, taken as drawn from their vectors (#2617,
-    // `dev/symbols/tabs/home`; their folded map, #2413, went with it); the
-    // other two are drawn from Phosphor.
+    // `dev/symbols/tabs/home`; their folded map, #2413, went with it).
+    // Messages' is the owner's speech bubble, taken as drawn the same way
+    // (#2643, `dev/symbols/tabs/message`; Phosphor's two bubbles, `core.chats`,
+    // went with it). For You's is the owner's play squircle (#2070).
     case home = "core.home"
     case homeFill = "core.home.fill"
     case homeBadge = "core.home.badge"
@@ -109,10 +111,14 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     case squarePlayFill = "core.square.play.fill"
     case squarePlayBadge = "core.square.play.badge"
     case squarePlayBadgeFill = "core.square.play.badge.fill"
-    case chats = "core.chats"
-    case chatsFill = "core.chats.fill"
-    case chatsBadge = "core.chats.badge"
-    case chatsBadgeFill = "core.chats.badge.fill"
+    /// Messages: the owner's speech bubble, a fold inside (#2643). The
+    /// Messages tab, and every glyph that means messages or a conversation
+    /// (the "Message" actions, the empty inbox and conversation). ⚠️ NOT a
+    /// post's comments: those keep `comment` (`PostActionSymbol.comments`).
+    case message = "core.message"
+    case messageFill = "core.message.fill"
+    case messageBadge = "core.message.badge"
+    case messageBadgeFill = "core.message.badge.fill"
 
     // Play and pause (#2276): the owner's two drawings, everywhere a play or
     // a pause is drawn — in ONE box, so a swap between them
@@ -181,7 +187,7 @@ public enum AppSymbol: String, CaseIterable, Sendable {
         case .bookmarkSlash: "Unpin"
         case .home, .homeFill, .homeBadge, .homeBadgeFill: "Home"
         case .squarePlay, .squarePlayFill, .squarePlayBadge, .squarePlayBadgeFill: "For You"
-        case .chats, .chatsFill, .chatsBadge, .chatsBadgeFill: "Messages"
+        case .message, .messageFill, .messageBadge, .messageBadgeFill: "Messages"
         case .play, .playCircle: "Play"
         case .pause: "Pause"
         case .megaphone, .megaphoneFill: "Channel"

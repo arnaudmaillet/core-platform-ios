@@ -157,7 +157,7 @@ struct MapSubFilterMenuTests {
     func glyphs() {
         let expected: [MapSubFilterMenuAction: String] = [
             .viewProfile: "person.crop.circle",
-            .sendMessage: "message",
+            .sendMessage: AppSymbol.message.rawValue,
             .toggleMute: AppSymbol.bellSlash.rawValue,
             .viewDetails: "info.circle",
             .share: PostActionSymbol.share,

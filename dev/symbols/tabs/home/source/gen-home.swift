@@ -12,67 +12,7 @@ let env = ProcessInfo.processInfo.environment
 
 // MARK: - The owner's paths
 
-/// An SVG path's `d` (M L H V C A Z, absolute or relative), arcs as cubics.
-func svgPath(_ d: String) -> CGPath {
-    var tokens: [String] = [], cur = ""
-    func flush() { if !cur.isEmpty { tokens.append(cur); cur = "" } }
-    for ch in d {
-        if ch.isLetter { flush(); tokens.append(String(ch)) }
-        else if ch == "," || ch == " " || ch == "\n" { flush() }
-        else if ch == "-" { flush(); cur.append(ch) }
-        else if ch == "." && cur.contains(".") { flush(); cur.append(ch) }
-        else { cur.append(ch) }
-    }
-    flush()
-    let path = CGMutablePath()
-    var i = 0, cmd: Character = "M", p = CGPoint.zero, start = CGPoint.zero
-    func num() -> CGFloat { defer { i += 1 }; return CGFloat(Double(tokens[i])!) }
-    while i < tokens.count {
-        if let c = tokens[i].first, c.isLetter { cmd = c; i += 1 }
-        let rel = cmd.isLowercase
-        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { rel ? CGPoint(x: p.x + x, y: p.y + y) : CGPoint(x: x, y: y) }
-        switch cmd.uppercased().first! {
-        case "M": p = at(num(), num()); start = p; path.move(to: p); cmd = rel ? "l" : "L"
-        case "L": p = at(num(), num()); path.addLine(to: p)
-        case "H": let x = num(); p = CGPoint(x: rel ? p.x + x : x, y: p.y); path.addLine(to: p)
-        case "V": let y = num(); p = CGPoint(x: p.x, y: rel ? p.y + y : y); path.addLine(to: p)
-        case "C":
-            let c1 = at(num(), num()), c2 = at(num(), num()), e = at(num(), num())
-            path.addCurve(to: e, control1: c1, control2: c2); p = e
-        case "A":
-            let r = num(); _ = num(); _ = num()
-            let large = num() != 0, sweep = num() != 0
-            let e = at(num(), num())
-            arc(from: p, to: e, radius: r, large: large, sweep: sweep, into: path); p = e
-        case "Z": path.closeSubpath(); p = start
-        default: fatalError("unsupported path command \(cmd)")
-        }
-    }
-    return path
-}
-
-/// A circular SVG arc (rx = ry, no rotation), y down.
-func arc(from a: CGPoint, to b: CGPoint, radius: CGFloat, large: Bool, sweep: Bool, into path: CGMutablePath) {
-    let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
-    let half = hypot(b.x - a.x, b.y - a.y) / 2
-    let r = max(radius, half)
-    let h = sqrt(max(0, r * r - half * half))
-    // The centre sits on the chord's normal; SVG's flags pick the side.
-    let n = CGPoint(x: -(b.y - a.y) / (2 * half), y: (b.x - a.x) / (2 * half))
-    let sign: CGFloat = large == sweep ? -1 : 1
-    let c = CGPoint(x: mid.x + sign * h * n.x, y: mid.y + sign * h * n.y)
-    let from = atan2(a.y - c.y, a.x - c.x), to = atan2(b.y - c.y, b.x - c.x)
-    // `sweep` is clockwise on screen (y down), which is CoreGraphics'
-    // counter-clockwise in these flipped coordinates.
-    path.addArc(center: c, radius: r, startAngle: from, endAngle: to, clockwise: !sweep)
-}
-
-/// The `d` attributes of an SVG file, in order.
-func paths(in file: String) -> [String] {
-    let s = try! String(contentsOfFile: file, encoding: .utf8)
-    let re = try! NSRegularExpression(pattern: " d=\"([^\"]+)\"")
-    return re.matches(in: s, range: NSRange(s.startIndex..., in: s)).map { String(s[Range($0.range(at: 1), in: s)!]) }
-}
+// `svgPath` and `paths(in:)` are the shared reader's (owner-trace).
 
 // accueil-route-rue.svg: [0] the house's centre line (stroke 5, round joins),
 // [1] the road and the side street (stroke 5, butt caps), [2] the fillets.

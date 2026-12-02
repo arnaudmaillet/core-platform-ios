@@ -295,7 +295,7 @@ extension SuggestionsViewController: UITableViewDelegate {
             guard let self else { return nil }
             let isFollowing = self.viewModel.isFollowing(id)
             let isRequested = self.viewModel.isRequested(id)
-            let message = UIAction(title: "Message", image: UIImage(systemName: "bubble.left")) {
+            let message = UIAction(title: "Message", image: AppSymbol.message.image()) {
                 [weak self] _ in self?.viewModel.message(id)
             }
             let follow = UIAction(

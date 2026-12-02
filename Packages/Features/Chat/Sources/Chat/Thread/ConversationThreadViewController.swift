@@ -2480,7 +2480,7 @@ final class ConversationThreadViewController: UIViewController {
     /// What an empty conversation says: one copy for the row and for its
     /// measurement.
     private static let emptyPageCopy = CommentsEmptyPageCopy(
-        symbol: "bubble.left.and.bubble.right",
+        symbol: AppSymbol.message.rawValue,
         title: "No messages yet",
         subtitle: "Say hi 👋"
     )

@@ -17,7 +17,7 @@ import Foundation
 ///
 /// NOT the DIRECT-MESSAGE glyphs (the Messages tab, "Message" actions, a DM
 /// thread's empty page): a message to a person is not a comment on a post,
-/// and they keep the `message` / `bubble.left.and.bubble.right` family.
+/// and they draw the owner's speech bubble, `AppSymbol.message` (#2643).
 public enum PostActionSymbol {
     /// Comments on a post: the card's count, the comment system's own mark.
     public static let comments = AppSymbol.comment.rawValue

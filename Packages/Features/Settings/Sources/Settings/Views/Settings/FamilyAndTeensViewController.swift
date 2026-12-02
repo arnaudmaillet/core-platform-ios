@@ -196,7 +196,7 @@ package final class FamilyAndTeensViewController: UIViewController, SettingsSect
             Protection(title: "Private Account", detail: "The profile starts private: only approved followers see posts.",
                        symbol: "lock", section: .privacy),
             Protection(title: "Messages and Mentions", detail: "Only followers can send messages or mention you.",
-                       symbol: "bubble.left.and.bubble.right", section: .privacy),
+                       symbol: AppSymbol.message.rawValue, section: .privacy),
             Protection(title: "Location", detail: "Hidden on the map. When shared, only mutual friends see the city.",
                        symbol: "location.slash", section: .privacy),
             Protection(title: "Sensitive Content", detail: "Always Less until 18.",
@@ -277,7 +277,8 @@ package final class FamilyAndTeensViewController: UIViewController, SettingsSect
             case .protection(let protection):
                 content.text = protection.title
                 content.secondaryText = protection.detail
-                content.image = UIImage(systemName: protection.symbol)
+                // By name through the app's catalog: Messages is ours (#2643).
+                content.image = UIImage.symbol(named: protection.symbol)
                 content.imageProperties.tintColor = .label
                 if teen == true, protection.section != nil, openSection != nil { cell.accessories = [.disclosureIndicator()] }
             case .supervision:
