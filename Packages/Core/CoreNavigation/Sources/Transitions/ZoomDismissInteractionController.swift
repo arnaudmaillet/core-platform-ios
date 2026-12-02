@@ -429,7 +429,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         // `flight == nil` and recorded not one frame, with no error and a log
         // that looked exactly like a passing one. The staging is what makes a
         // card exist, so the arming belongs where the card is assigned.
-        ZoomGeometrySampler.shared.start(card: flight.mediaCard, label: "grab")
+        ZoomGeometrySampler.shared.start(card: flight.mediaCard, flying: flight.card, label: "grab")
         // `-grab-frames`: the held stretch's and the release's frame pacing
         // (#1915) — what drawing the page at a scale costs.
         GrabFramePacer.shared.start()
@@ -878,43 +878,57 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         let springVelocity = ZoomTransitionGeometry.springVelocity(
             of: velocity, from: flight.card.center, to: target
         )
+        let bounce = commit && !landsOffScreen ? ZoomLandingBounce(
+            springVelocity: springVelocity, reducesMotion: HeroMotionPolicy.reducesMotion()
+        ) : .none
         #if DEBUG
         armReleaseProbe(card: flight.card)
         #endif
         let dim = dim
         let presentingView = presentingView
         let screenRadius = screenRadius
-        // The SAME spring as the tap-back dismissal (`ZoomFlight.spring*`), so a
-        // released swipe and a tap land with identical physics — commit and
-        // cancel alike. Only the initial velocity differs: it's the hand's
-        // release velocity (the card is caught mid-fling, not restarted), so a
-        // harder fling overshoots more, but the damping curve is one and the
-        // same.
-        UIView.animate(
-            withDuration: ZoomFlight.springDuration, delay: 0,
-            usingSpringWithDamping: ZoomFlight.springDamping,
-            initialSpringVelocity: springVelocity,
-            options: [.beginFromCurrentState, .allowUserInteraction]
-        ) {
-            // ⚠️ THE DESTINATION RIDES THIS BLOCK, it does not run a spring of
-            // its own.
-            //
-            // A destination that is more than its media has been tracking the
-            // card frame by frame, and the release is where a second animation
-            // would start drifting from the first. Told the OUTCOME's values
-            // from inside this block, every property it sets in answer — its
-            // window, its transform, its alpha — is interpolated by UIKit on
-            // exactly the spring the card is on. Cancel therefore carries the
-            // interface back to full screen with the card, and commit carries
-            // it onto the tile and to nothing, which is also the state its
-            // teardown expects: there is no frame where the two disagree.
-            self.destination?.setZoomDismissState(ZoomDismissState(
-                progress: commit ? 1 : 0,
-                card: commit ? landing : flight.pageFrame,
-                cornerRadius: commit ? flight.card.zoomRestingCornerRadius : screenRadius,
-                isSettling: true
-            ))
-            if commit {
+        // ⚠️ THE DESTINATION RIDES THE CARD'S ANIMATION, it does not run one of
+        // its own. A destination that is more than its media has been tracking
+        // the card frame by frame, and the release is where a second animation
+        // would start drifting from the first. Told the OUTCOME's values from
+        // inside the card's block — with the card's travel, on a commit —
+        // every property it sets in answer (its window, its transform, its
+        // alpha) is interpolated on exactly the card's curve: cancel carries
+        // the interface back to full screen with the card, commit onto the tile
+        // and to nothing, the state its teardown expects.
+        let state = ZoomDismissState(
+            progress: commit ? 1 : 0,
+            card: commit ? landing : flight.pageFrame,
+            cornerRadius: commit ? flight.card.zoomRestingCornerRadius : screenRadius,
+            isSettling: true
+        )
+        guard commit else {
+            // Back to the page on the flight's spring, seeded with the hand's
+            // release velocity (caught mid-fling, not restarted).
+            UIView.animate(
+                withDuration: ZoomFlight.springDuration, delay: 0,
+                usingSpringWithDamping: ZoomFlight.springDamping,
+                initialSpringVelocity: springVelocity,
+                options: [.beginFromCurrentState, .allowUserInteraction]
+            ) {
+                self.destination?.setZoomDismissState(state)
+                flight.poseAsPage(cornerRadius: screenRadius)
+                dim?.alpha = 1
+                presentingView?.transform = CGAffineTransform(
+                    scaleX: ZoomFlight.presenterDepthScale, y: ZoomFlight.presenterDepthScale
+                )
+            }
+            settleRelease(flight: flight, at: flight.pageFrame, commit: false, generation: generation)
+            return
+        }
+        // A commit LANDS like the tap-back: its curve, then the uniform bounce
+        // (`ZoomLandingBounce`), which the hand's release speed deepens.
+        let landingAnimator = UIViewPropertyAnimator(
+            duration: ZoomFlight.springDuration, timingParameters: ZoomLandingBounce.timing
+        )
+        landingAnimator.addAnimations {
+            flight.land(with: bounce) {
+                self.destination?.setZoomDismissState(state)
                 flight.poseAtSource(at: landing)
                 if landsOffScreen {
                     flight.card.alpha = 0
@@ -922,44 +936,26 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
                 }
                 dim?.alpha = 0
                 presentingView?.transform = .identity
-            } else {
-                flight.poseAsPage(cornerRadius: screenRadius)
-                dim?.alpha = 1
-                presentingView?.transform = CGAffineTransform(
-                    scaleX: ZoomFlight.presenterDepthScale, y: ZoomFlight.presenterDepthScale
-                )
             }
         }
-        // Teardown follows the ANIMATION, not the wall clock.
-        //
-        // This was a fixed `asyncAfter(springDuration + 0.04)`, on the
-        // reasoning that UIView completions inside an interactive nav
-        // transition's ambit can be deferred indefinitely — which is real, and
-        // is why the completion block is still not used here.
-        //
-        // But a delay and a spring are two clocks, and Slow Animations stretches
-        // only one of them. Measured: the card was retired 0.46s after release
-        // with its presentation frame still at 688pt of 831 — barely a sixth of
-        // the way home — so it vanished mid-flight and the tile appeared. That
-        // is what reads as an instant teleport on release.
-        //
-        // Nor can the factor simply be looked up: the simulator does not
-        // implement the slowdown as a layer speed, and the window reports 1.0
-        // either way (measured). So this watches the card's PRESENTATION
-        // instead, which is on whatever clock the animation is actually on, and
-        // keeps a wall-clock ceiling as the backstop the old timer was.
-        whenViewSettles(
-            flight.card,
-            settlingAt: commit ? landing : flight.pageFrame,
-            ceiling: viewSettleCeiling
-        ) {
+        landingAnimator.startAnimation()
+        settleRelease(flight: flight, at: landing, commit: true, generation: generation)
+    }
+
+    /// Tears the release down once the card has settled where it was going.
+    private func settleRelease(flight: ZoomFlight, at target: CGRect, commit: Bool, generation: Int) {
+        // Teardown follows the ANIMATION, not the wall clock: UIView completions
+        // inside an interactive nav transition's ambit can be deferred
+        // indefinitely, and a fixed delay is a second clock that Slow
+        // Animations does not stretch — measured as the card retired a sixth of
+        // the way home, an instant teleport on release (`whenViewSettles`).
+        // The watch reads the PRESENTED frame, transform included, so a
+        // landing settles only once its bounce is back to the landing rect.
+        whenViewSettles(flight.card, settlingAt: target, ceiling: viewSettleCeiling) {
             // Strong, as the reveal grab's (`RevealDismissInteractionController`):
-            // this is the only call that completes the transition and lifts
-            // the release shield, and the watcher's ceiling bounds the hold.
-            //
-            // Unless a re-grab caught this release (#2362): the card is in a
-            // hand again, and the release that will end it has a watch of its
-            // own.
+            // the only call that completes the transition and lifts the release
+            // shield; the watcher's ceiling bounds the hold. Unless a re-grab
+            // caught this release (#2362): its own release has its own watch.
             guard self.releaseGeneration == generation, !self.isInteracting else { return }
             if !commit {
                 self.isCancelSettling = false

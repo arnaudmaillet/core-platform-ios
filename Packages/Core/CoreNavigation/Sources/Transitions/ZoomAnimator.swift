@@ -61,12 +61,12 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     /// lifetime, and this seam only borrows it.
     private(set) weak var stagedFlightCard: (any ZoomFlightCard)?
 
-    /// The staged flight's two endpoint rects in ANIMATION order — `start` is
-    /// the pose the animator departs from (the tile on a present, the page on
-    /// a dismiss), `end` where it lands. A mid-air catch recovers the caught
-    /// fraction from the card's presentation size against these, because the
-    /// percent driver's synced fraction is time-based and wrong for a spring.
-    private(set) var stagedFlightEndpoints: (start: CGRect, end: CGRect)?
+    /// The staged flight's endpoint rects in ANIMATION order (`start` the tile
+    /// on a present, the page on a dismiss) and the progress at which the card
+    /// reaches `end` (`ZoomLandingBounce.arrival`). A mid-air catch recovers
+    /// its fraction from the card's presented size against these: the percent
+    /// driver's synced fraction is time-based and wrong for a spring.
+    private(set) var stagedFlightEndpoints: (start: CGRect, end: CGRect, arrival: CGFloat)?
 
     /// Rotation waits for this flight (`FlightOrientationLock`). Taken at
     /// staging, released with the rest of the flight's state; a landing hold
@@ -301,7 +301,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             pageFrame: pageFrame, presents: true
         )
         stagedFlightCard = flight.card
-        stagedFlightEndpoints = (start: sourceFrame, end: pageFrame)
+        stagedFlightEndpoints = (start: sourceFrame, end: pageFrame, arrival: 1)
         container.insertSubview(flight.card, belowSubview: toView)
         container.insertSubview(flight.shadow, belowSubview: flight.card)
         // Resolve the chrome replica's full-screen layout (safe areas, text
@@ -426,7 +426,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // surface it arrives on is posed by the block below from the start
         // (`ZoomFlight.reservedLiveMediaSurface`); only its contents are late.
         #if DEBUG
-        ZoomGeometrySampler.shared.start(card: flight.mediaCard, label: "present")
+        ZoomGeometrySampler.shared.start(card: flight.mediaCard, flying: flight.card, label: "present")
         animator.addCompletion { _ in
             MainActor.assumeIsolated { ZoomGeometrySampler.shared.stop() }
         }
@@ -1110,6 +1110,9 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // the screen — then vanish on the hold's last tick. It dissolves on the
         // way instead, and nothing is held over a landing that is not there.
         let landsOffScreen = !source.zoomSourceIsOnScreen
+        let bounce = landsOffScreen ? ZoomLandingBounce.none : ZoomLandingBounce(
+            springVelocity: ZoomFlight.springVelocity, reducesMotion: HeroMotionPolicy.reducesMotion()
+        )
 
         // Dim starts opaque (fully presented) and lifts to reveal the map as
         // the card shrinks.
@@ -1121,7 +1124,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             source: source, destination: destination, sourceFrame: sourceFrame, pageFrame: pageFrame
         )
         stagedFlightCard = flight.card
-        stagedFlightEndpoints = (start: pageFrame, end: sourceFrame)
+        stagedFlightEndpoints = (start: pageFrame, end: sourceFrame, arrival: ZoomLandingBounce.arrival)
         // The card now renders the destination's player. Hand that player over
         // to whoever plays the same asset next — the source it is flying home
         // to — so the landing adopts a running item instead of starting a fresh
@@ -1202,37 +1205,31 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             scaleX: ZoomFlight.presenterDepthScale, y: ZoomFlight.presenterDepthScale
         )
 
-        // The clip-morph home on one spring — card shrinks + rounds + regrows
-        // its ring and shadow, chrome fades, dim lifts, and the map returns, all
-        // settling onto the pin together. The same spring as the grab dismissal,
-        // so a tap-back and a released grab land with the same physics; a hair
-        // of overshoot reads as the card snapping into its pin socket.
-        // A property animator rather than `UIView.animate`, so the flight can be
-        // paused and scrubbed mid-air. Same spring — the damping ratio and the
-        // initial velocity are the shared constants — so an uninterrupted
-        // dismissal is physically what it was.
-        let spring = UISpringTimingParameters(
-            dampingRatio: ZoomFlight.springDamping,
-            initialVelocity: CGVector(dx: 0, dy: ZoomFlight.springVelocity)
-        )
-        let animator = UIViewPropertyAnimator(duration: duration, timingParameters: spring)
+        // The clip-morph home — card shrinks + rounds + regrows its ring and
+        // shadow, chrome fades, dim lifts, the map returns — arriving together,
+        // then the landed card snaps into its socket with a uniform dip
+        // (`ZoomLandingBounce`), the released grab's landing too. A property
+        // animator, so the flight can be paused and scrubbed mid-air. The
+        // flight's duration; its push-off is in the curve's departure.
+        let animator = UIViewPropertyAnimator(duration: duration, timingParameters: ZoomLandingBounce.timing)
         #if DEBUG
-        // The tap-back had no per-frame sampler while the present and the grab
-        // did, so its take-off — where a donated surface is likeliest to be
-        // drawn somewhere its card is not — went unmeasured.
-        ZoomGeometrySampler.shared.start(card: flight.mediaCard, label: "dismiss")
+        // Per frame like the present and the grab: the take-off (a donated
+        // surface drawn off its card) and the landing's shape (#2646).
+        ZoomGeometrySampler.shared.start(card: flight.mediaCard, flying: flight.card, label: "dismiss")
         animator.addCompletion { _ in
             MainActor.assumeIsolated { ZoomGeometrySampler.shared.stop() }
         }
         #endif
         animator.addAnimations {
-            flight.poseAtSource()
-            if landsOffScreen {
-                flight.card.alpha = 0
-                flight.shadow.alpha = 0
+            flight.land(with: bounce) {
+                flight.poseAtSource()
+                if landsOffScreen {
+                    flight.card.alpha = 0
+                    flight.shadow.alpha = 0
+                }
+                dim.alpha = 0
+                presentingView?.transform = .identity
             }
-            dim.alpha = 0
-            presentingView?.transform = .identity
         }
         animator.addCompletion { _ in
             let cancelled = context.transitionWasCancelled

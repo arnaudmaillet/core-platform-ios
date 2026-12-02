@@ -52,13 +52,17 @@ final class ZoomGeometrySampler {
 
     private var link: CADisplayLink?
     private weak var card: (any ZoomFlightCard)?
+    /// What the driver MOVES (`ZoomFlight.card`) — the page window around
+    /// `card` when the page fits, `card` itself otherwise.
+    private weak var flying: UIView?
     private var label = ""
     private var frame = 0
 
-    func start(card: any ZoomFlightCard, label: String) {
+    func start(card: any ZoomFlightCard, flying: UIView? = nil, label: String) {
         guard Self.isOn else { return }
         stop()
         self.card = card
+        self.flying = flying ?? card
         self.label = label
         frame = 0
         let link = CADisplayLink(target: self, selector: #selector(tick))
@@ -72,6 +76,7 @@ final class ZoomGeometrySampler {
         link?.invalidate()
         link = nil
         card = nil
+        flying = nil
     }
 
     /// Where a layer's PRESENTATION sits in screen points.
@@ -206,7 +211,21 @@ final class ZoomGeometrySampler {
               // feature and "proved" the media shrank twice as fast as the
               // card. With this, the film is aligned to the log by matching
               // this width sequence, and every crop is the card's own box.
-              + " cardRect=\(Self.presentedOrigin(of: card.layer).map { o in NSCoder.string(for: CGRect(origin: o, size: card.layer.presentation()?.bounds.size ?? .zero)) } ?? "-")")
+              + " cardRect=\(Self.presentedOrigin(of: card.layer).map { o in NSCoder.string(for: CGRect(origin: o, size: card.layer.presentation()?.bounds.size ?? .zero)) } ?? "-")"
+              + flightShape())
+    }
+
+    /// ⚠️ THE SHAPE THE VIEWER SEES LAND (#2646): the moving card's presented
+    /// bounds TIMES its presented scale, and the scale on its own. `cardRect`
+    /// is the picture's card and leaves the transform out, so it can say
+    /// neither what a page window lands as nor whether a landing bounce is
+    /// uniform. `s=` is the x and y scale: equal, or the bounce is not.
+    private func flightShape() -> String {
+        guard let flying, let presented = flying.layer.presentation() else { return " flight=-" }
+        let transform = presented.transform
+        let sx = hypot(transform.m11, transform.m12), sy = hypot(transform.m21, transform.m22)
+        return String(format: " flight=%.2fx%.2f s=%.4f,%.4f",
+                      presented.bounds.width * sx, presented.bounds.height * sy, sx, sy)
     }
 }
 #endif
@@ -315,18 +334,23 @@ struct ZoomFlight {
     /// is actually decided.
     nonisolated static let minimumGrabScale: CGFloat = 0.6
 
-    /// The single spring every FLIGHT lands on — the non-interactive present
-    /// and tap-back (`ZoomAnimator`) and the released grab
-    /// (`ZoomDismissInteractionController`) — so all three settle with identical
-    /// physics. Damping just under 1 gives a hair of overshoot ("placed", not
-    /// "switched to"); shared here so no driver can drift from the others.
+    /// The spring every flight moves on — the present (`ZoomAnimator`), and a
+    /// close that goes back to the page (a grab released short, a caught
+    /// flight reversed) — so they settle with identical physics. Damping just
+    /// under 1 gives a hair of overshoot ("placed", not "switched to"), which
+    /// on a present happens at the page end, past the screen's edges.
     ///
     /// A non-interactive leg starts with `springVelocity` (a lively push off
-    /// the mark); a grab feeds in the hand's release velocity instead, so a
-    /// hard fling overshoots more than a tap — but the CURVE is the same one.
+    /// the mark); a grab feeds in the hand's release velocity instead — but the
+    /// CURVE is the same one.
     static let springDamping: CGFloat = 0.82
     static let springDuration: TimeInterval = 0.42
-    static let springVelocity: CGFloat = 0.6
+    nonisolated static let springVelocity: CGFloat = 0.6
+    // ⚠️ A LANDING ON THE SOURCE IS NOT ON THIS SPRING (#2646): the tap-back,
+    // the released grab and a caught flight let go toward the source run
+    // `ZoomLandingBounce.timing` over `springDuration`, with a uniform bounce
+    // in place of the overshoot — an overshoot of the frame dips each axis by
+    // its own travel.
 
     /// Builds the card in page pose (so the chrome replica can resolve its
     /// full-screen layout before the first frame) plus its shadow stand-in.
