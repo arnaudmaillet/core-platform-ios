@@ -111,8 +111,8 @@ final class ProfileRelationActions {
     func applyToolbar(animated: Bool) {
         let items = toolbarItems
         toolbar.apply(
-            items, muteScopes: host.viewModel.muteScopes, bellEnabled: isMuteBellEnabled,
-            to: host, animated: animated
+            items, messageProminent: ProfileRelationToolbar.messageIsProminent(for: host.followButtonState),
+            muteScopes: host.viewModel.muteScopes, bellEnabled: isMuteBellEnabled, to: host, animated: animated
         )
         // A toolbar that emptied (a page for no one) or filled on a screen
         // at rest on top goes away or comes up with it; appearances are the
