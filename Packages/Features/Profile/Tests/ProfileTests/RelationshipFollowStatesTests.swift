@@ -242,7 +242,11 @@ struct RelationshipFollowStatesTests {
             follow: {}, message: {}, qrCode: {}, muteScopes: { .none }, toggleMute: { _ in }
         ))
         func apply(_ state: ProfileViewModel.FollowButton) {
-            toolbar.apply(ProfileRelationToolbar.items(for: state), muteScopes: .none, to: screen, animated: false)
+            toolbar.apply(
+                ProfileRelationToolbar.items(for: state),
+                messageProminent: ProfileRelationToolbar.messageIsProminent(for: state), muteScopes: .none,
+                to: screen, animated: false
+            )
         }
         apply(.unavailable)
         #expect(screen.relationToolbarItem(.follow) == nil, "an impossible follow is still offered")
