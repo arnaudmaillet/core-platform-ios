@@ -1856,13 +1856,8 @@ extension PinCardView: ZoomFlightCard {
         stillMediaHost.center = CGPoint(x: contentView.bounds.midX, y: contentView.bounds.midY)
     }
 
-    /// A pin lifts off the map, so its flight carries the same drop shadow.
-    ///
-    /// ⚠️ Its OWN face, not the `.media` default. A flying icon was getting the
-    /// media shadow — a box behind transparent artwork — because the argument
-    /// was simply never passed, and the default is the one face for which the
-    /// answer is always wrong.
-    func applyZoomRestingShadow(to layer: CALayer) {
-        Self.applyPinShadow(to: layer, face: face, hasArt: wornIcon != nil)
-    }
+    // No `applyZoomRestingShadow`: a pin's flight rests flat, the protocol's
+    // default (#2670, the owner, 2026-12-02). The map's faces lost their
+    // shadow, so a flight that kept one would land a shadow on a face that has
+    // none and drop it at the hand-over.
 }
