@@ -1,0 +1,16 @@
+✔ Test theFieldIsOpenUnderTheBarAtTheFirstRender(preloaded:) with 2 test cases passed after 0.942 seconds.
+​​✔ Test theFieldStillCollapsesAsTheListScrolls(preloaded:) with 2 test cases passed after 1.180 seconds.
+✔ Test aClosedSearchKeepsItsPlaceholder() passed after 1.191 seconds.
+✔ Test theSearchFieldSaysWhatItSearches() passed after 1.192 seconds.
+✔ Test theSearchIsTheSystemsStackedField() passed after 1.191 seconds.
+✔ Test theSearchStandsAloneWithNoBalanceAtRestOrOpen() passed after 1.192 seconds.
+​​✔ Test nothingMovesWhenTheInboxAppears(preloaded:) with 2 test cases passed after 1.476 seconds.
+✔ Test anOpenFieldStaysOpenOverAPageAtItsTop() passed after 1.808 seconds.
+✔ Test anOpenFieldComesBackOpen() passed after 2.161 seconds.
+✔ Test aCollapsedFieldStaysCollapsed() passed after 1.042 seconds.
+✔ Test anOpenFieldStaysOpenOverAScrolledPage() passed after 1.399 seconds.
+✔ Test aCollapsedFieldStaysCollapsed() passed after 0.818 seconds.
+✔ Test anOpenFieldOverAScrolledPageComesBackOpen() passed after 1.681 seconds.
+✔ Test aTravellingPageChangeKeepsTheField() passed after 2.703 seconds.
+✔ Test run with 14 tests in 4 suites passed after 8.422 seconds.
+** TEST EXECUTE SUCCEEDED **
