@@ -156,10 +156,20 @@ final class SnapChromeThemeLender {
         let changes = nav.navigationBar.overrideUserInterfaceStyle != style
             || nav.toolbar.overrideUserInterfaceStyle != style
             || (host.map { $0.overrideUserInterfaceStyle != style } ?? false)
+        // ⚠️ AND PUSHED DOWN NOW (#2655). An override reaches a view's
+        // subtree only at its next layout pass, and a bar is not laid out
+        // during a present until its own item transition begins: traced on
+        // iOS 27.2, the navigation bar's glass kept the presenter's LIGHT
+        // trait for 0.3–0.6 s after this ran at `viewWillAppear` — the map's
+        // `[🔔] [+ 🔍]` stayed light over the flying card and ‹ morphed out of
+        // them light. `updateTraitsIfNeeded` hands the style down at once.
         let apply = {
             nav.navigationBar.overrideUserInterfaceStyle = style
             nav.toolbar.overrideUserInterfaceStyle = style
             host?.overrideUserInterfaceStyle = style
+            nav.navigationBar.updateTraitsIfNeeded()
+            nav.toolbar.updateTraitsIfNeeded()
+            host?.updateTraitsIfNeeded()
         }
         if changes, self.host.canAnimateBarItems {
             // Both transitions ride the one change: they are added in this

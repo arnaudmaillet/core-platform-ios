@@ -12,13 +12,11 @@ extension SnapFeedViewController: SnapLayoutBarsHost {
     /// (`TextRevealInstaller`); one that arrives unknown turns its bars to its
     /// own theme at its settle.
     ///
-    /// ⚠️ NOT ENOUGH FOR THE GLASS (measured, iOS 27.2 simulator): with every
-    /// view from the toolbar's container down already dark, the bar items'
-    /// glass still flies in LIGHT over a light screen behind it (the map, the
-    /// launch screen) and darkens over the dark page within ~0.1–0.5 s —
-    /// classic and #2651's alike. Neither the container found
-    /// before hosting nor iOS 27's `UIBarAppearance.overrideUserInterfaceStyle`
-    /// changed a frame (recordings in `dev/snap-layouts-2651`).
+    /// ⚠️ LENT, AND PUSHED DOWN AT ONCE (#2655): an override reaches the
+    /// bars' glass only at their next layout, which a present gives them
+    /// 0.3–0.6 s in, so they flew in light until the lend pushed the trait
+    /// down itself (`SnapChromeThemeLender.applyChromeTheme`,
+    /// `dev/snap-bars-dark-2655`).
     var arrivalHasMedia: Bool { arrivalModel.map { $0.mediaURL != nil } ?? true }
 
     func refreshLayoutNavigationRuns(animated: Bool) {
