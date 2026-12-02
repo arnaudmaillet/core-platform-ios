@@ -35,6 +35,9 @@ import UIKit
 /// by the spring: filmed on the simulator, the travel arrived at 0.32 s instead
 /// of 0.21 and the bounce was squeezed into its last 60 ms. Under a cubic the
 /// keyframes ride the cubic, which is what `curve` and `arrival` are fitted to.
+///
+/// The text window's close lands the same way, on its own fit
+/// (`RevealLanding`, #2653).
 struct ZoomLandingBounce: Equatable, Sendable {
     /// ⚠️ THE ONE CONSTANT. How far a landing dips below its own size, at a tap:
     /// 0.92 of the landing, about 4 pt on a 48 pt face. Relative to the landing
@@ -82,13 +85,17 @@ struct ZoomLandingBounce: Equatable, Sendable {
     }
 
     /// The landing's timing parameters, for every driver that lands.
-    @MainActor static var timing: UICubicTimingParameters {
+    @MainActor static var timing: UICubicTimingParameters { timing(curve) }
+
+    /// Timing parameters for a landing curve: `curve`, or a transition's own
+    /// fit to its old spring (`RevealLanding.curve`, #2653).
+    @MainActor static func timing(_ curve: (CGPoint, CGPoint)) -> UICubicTimingParameters {
         UICubicTimingParameters(controlPoint1: curve.0, controlPoint2: curve.1)
     }
 
     /// `curve` at `time` (0…1 of the duration): the progress the keyframes
     /// are at. What the timing parameters draw, for the tests and the notes.
-    static func progress(atTime time: CGFloat) -> CGFloat {
+    static func progress(atTime time: CGFloat, curve: (CGPoint, CGPoint) = ZoomLandingBounce.curve) -> CGFloat {
         let (first, second) = curve
         func point(_ share: CGFloat, _ near: CGFloat, _ far: CGFloat) -> CGFloat {
             let rest = 1 - share
@@ -148,6 +155,25 @@ struct ZoomLandingBounce: Equatable, Sendable {
             )
         }
     }
+
+    /// The landing's keyframes, from inside its animation block: `travel` over
+    /// the first `arrival` of the progress, then `scale` handed each bounce
+    /// keyframe's uniform scale to draw. The zoom card (`ZoomFlight.land`) and
+    /// the text window (`RevealLanding.land`, #2653) both land through it.
+    @MainActor
+    func land(travel: @escaping () -> Void, scale apply: @escaping (CGFloat) -> Void) {
+        let keyframes = keyframes
+        UIView.animateKeyframes(withDuration: 0, delay: 0, options: [.calculationModeLinear]) {
+            UIView.addKeyframe(
+                withRelativeStartTime: 0, relativeDuration: Double(Self.arrival), animations: travel
+            )
+            for key in keyframes {
+                UIView.addKeyframe(withRelativeStartTime: key.start, relativeDuration: key.duration) {
+                    apply(key.scale)
+                }
+            }
+        }
+    }
 }
 
 extension ZoomFlight {
@@ -163,17 +189,10 @@ extension ZoomFlight {
     /// the card exactly at the landing rect.
     func land(with bounce: ZoomLandingBounce, travel: @escaping () -> Void) {
         let card = card, shadow = shadow
-        UIView.animateKeyframes(withDuration: 0, delay: 0, options: [.calculationModeLinear]) {
-            UIView.addKeyframe(
-                withRelativeStartTime: 0, relativeDuration: Double(ZoomLandingBounce.arrival), animations: travel
-            )
-            for key in bounce.keyframes {
-                UIView.addKeyframe(withRelativeStartTime: key.start, relativeDuration: key.duration) {
-                    let scale = CGAffineTransform(scaleX: key.scale, y: key.scale)
-                    card.transform = scale
-                    shadow.transform = scale
-                }
-            }
+        bounce.land(travel: travel) { scale in
+            let transform = CGAffineTransform(scaleX: scale, y: scale)
+            card.transform = transform
+            shadow.transform = transform
         }
     }
 }

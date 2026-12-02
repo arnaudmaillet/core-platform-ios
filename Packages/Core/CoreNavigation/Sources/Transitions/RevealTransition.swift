@@ -1637,67 +1637,6 @@ final class RevealPresentAnimator: NSObject, UIViewControllerAnimatedTransitioni
     }
 }
 
-#if DEBUG
-/// Samples a leg's PRESENTATION values every frame, for the one question a
-/// completion handler cannot answer.
-///
-/// ⚠️ Reading `layer.presentation()` when the transition completes proves
-/// nothing: the animation has just been removed, so presentation returns the
-/// model value and always equals the target. The question — does the window
-/// travel all the way, or is it cut off and the row swapped in — is about the
-/// frames BEFORE that, and only a display link sees them.
-///
-/// Prints one line per sample under `-text-reveal-log`, then a verdict: how far
-/// short of the target the last sampled frame was.
-@MainActor
-final class RevealTrajectoryProbe {
-    private var link: CADisplayLink?
-    private weak var tracked: UIView?
-    private let target: CGRect
-    private let leg: String
-    private let start = CACurrentMediaTime()
-    private var samples: [(t: CFTimeInterval, rect: CGRect)] = []
-
-    static func begin(_ leg: String, tracking view: UIView, to target: CGRect)
-        -> RevealTrajectoryProbe? {
-        guard LaunchArgument.textRevealLog.isPassed() else { return nil }
-        return RevealTrajectoryProbe(leg: leg, tracked: view, target: target)
-    }
-
-    private init(leg: String, tracked: UIView, target: CGRect) {
-        self.leg = leg
-        self.tracked = tracked
-        self.target = target
-        let link = CADisplayLink(target: self, selector: #selector(sample))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-    }
-
-    @objc private func sample() {
-        guard let rect = tracked?.layer.presentation()?.frame else { return }
-        samples.append((CACurrentMediaTime() - start, rect))
-    }
-
-    /// Call from the leg's completion, BEFORE anything is torn down.
-    func finish() {
-        link?.invalidate()
-        link = nil
-        guard let last = samples.last else {
-            print("[text-reveal] \(leg) trajectory: no samples")
-            return
-        }
-        for sample in samples {
-            print(String(format: "[text-reveal] %@ t=%.3f y=%.1f h=%.1f",
-                         leg, sample.t, sample.rect.minY, sample.rect.height))
-        }
-        print(String(format: "[text-reveal] %@ trajectory ended %.1fpt short in y,"
-                     + " %.1fpt short in height, over %d frames",
-                     leg, last.rect.minY - target.minY,
-                     last.rect.height - target.height, samples.count))
-    }
-}
-#endif
-
 // MARK: - Pop
 
 /// The window closes. Linear on purpose: this leg is what a finger scrubs, and
@@ -1735,11 +1674,12 @@ final class RevealPopAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     /// A `UIViewPropertyAnimator` splits them. While the driver scrubs
     /// `fractionComplete`, `scrubsLinearly` maps progress linearly, so the page
     /// still tracks the hand exactly. On `finish()` the driver continues the
-    /// animation and the animator reverts to its OWN timing — the spring
+    /// animation and the animator reverts to its OWN timing — the landing
     /// below. One object, both behaviours, no branch on `isInteractive`.
     ///
     /// The chevron pop starts the same animator with no driver attached, so it
-    /// wears the spring over its whole length.
+    /// wears the landing over its whole length: no spring on the frame since
+    /// #2653, which squashed the bubble on one axis (`RevealLanding`).
     func interruptibleAnimator(
         using context: any UIViewControllerContextTransitioning
     ) -> any UIViewImplicitlyAnimating {
@@ -1772,14 +1712,12 @@ final class RevealPopAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     private func makeAnimator(
         using context: any UIViewControllerContextTransitioning
     ) -> UIViewPropertyAnimator {
-        // The open's spring, worn by the close. Same damping, so both legs
-        // settle alike; the overshoot at 0.82 is a couple of points on a card
-        // this size, which is the life and not a wobble.
+        // The close LANDS (#2653): the travel on the reveal's landing curve,
+        // fitted to the open's spring, then a uniform dip of the whole window
+        // (`RevealLanding`), where a spring on the frame dipped each axis by
+        // its own travel and squashed the bubble.
         let animator = UIViewPropertyAnimator(
-            duration: transitionDuration(using: context),
-            timingParameters: UISpringTimingParameters(
-                dampingRatio: RevealStage.springDamping
-            )
+            duration: transitionDuration(using: context), timingParameters: RevealLanding.timing
         )
         // Defaulted true, but the whole design above rests on it — said out
         // loud so nobody "tidies" it away.
@@ -1815,7 +1753,11 @@ final class RevealPopAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         geometry.willStageDismissal()
         container.layoutIfNeeded()
         let anchor = geometry.anchorFrame(container)
-        let sourceRect = geometry.sourceFrame(container) ?? RevealStage.centredFallback(in: container)
+        let measuredSource = geometry.sourceFrame(container)
+        let sourceRect = measuredSource ?? RevealStage.centredFallback(in: container)
+        // A tap-back's dip; none onto the fallback rect, where nothing is there
+        // to land on, nor under Reduce Motion.
+        let bounce = measuredSource == nil ? ZoomLandingBounce.none : RevealLanding.bounce()
 
         let dim = ZoomFlight.makeDimView(frame: container.bounds)
         dim.alpha = 1
@@ -1937,27 +1879,32 @@ final class RevealPopAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                 shaping?.setContentOpacity(1)
             }
         }
+        let beside = RevealLanding.standInBeside(standIn, host: host)
         animator.addAnimations {
-            RevealStage.apply(closed, mask: mask, page: fromView, standIn: standIn)
-            // Back into the card's tone as the mask closes onto it, so the
-            // last frame of the close and the row underneath are one colour.
-            self.geometry.setDestinationGround(self.geometry.sourceFill)
-            // …and back to showing only what the card shows, so the mask never
-            // slices a sentence on its way home.
-            self.geometry.setDestinationVeilOpacity(1)
-            self.geometry.setDestinationAuthorBandOpacity(1)
-            dim.alpha = 0
-            presenting.transform = .identity
+            RevealLanding.land(with: bounce, host: host, onto: closed.mask, beside: beside) {
+                RevealStage.apply(closed, mask: mask, page: fromView, standIn: standIn)
+                // Back into the card's tone as the mask closes onto it, so the
+                // last frame of the close and the row underneath are one colour.
+                self.geometry.setDestinationGround(self.geometry.sourceFill)
+                // …and back to showing only what the card shows, so the mask
+                // never slices a sentence on its way home.
+                self.geometry.setDestinationVeilOpacity(1)
+                self.geometry.setDestinationAuthorBandOpacity(1)
+                dim.alpha = 0
+                presenting.transform = .identity
+            }
         }
         #if DEBUG
         // The WINDOW's own trajectory, sampled every frame — see
         // `RevealTrajectoryProbe` for why a reading taken at completion cannot
         // answer this.
-        let probe = RevealTrajectoryProbe.begin("pop", tracking: mask, to: closed.mask)
+        let probe = RevealTrajectoryProbe.begin("pop", tracking: mask, scaledBy: host, to: closed.mask)
         // And the STAND-IN's own, because that is the thing on screen: the
         // window can land perfectly while the card inside it does not.
         let cardProbe = standIn.flatMap {
-            RevealTrajectoryProbe.begin("pop-card", tracking: $0, to: closed.mask)
+            RevealTrajectoryProbe.begin(
+                "pop-card", tracking: $0, scaledBy: $0.superview === host ? host : nil, to: closed.mask
+            )
         }
         #endif
         animator.addCompletion { _ in

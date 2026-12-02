@@ -1,0 +1,36 @@
+omega 16.5 first contact 0.239 s (0.435 of 0.55) peak 1.0199
+best cubic (0.3, 0.475) (0.0, 1.0), max error 0.0264 of the travel before the contact
+f00 t=   0 old=0.000 new_travel=0.000 progress=0.000
+f01 t=  17 old=0.033 new_travel=0.057 progress=0.052
+f02 t=  33 old=0.113 new_travel=0.125 progress=0.113
+f03 t=  50 old=0.220 new_travel=0.208 progress=0.187
+f04 t=  67 old=0.337 new_travel=0.311 progress=0.280
+f05 t=  83 old=0.454 new_travel=0.438 progress=0.394
+f06 t= 100 old=0.563 new_travel=0.572 progress=0.515
+f07 t= 117 old=0.661 new_travel=0.683 progress=0.615
+f08 t= 133 old=0.745 new_travel=0.765 progress=0.689
+f09 t= 150 old=0.816 new_travel=0.826 progress=0.743
+f10 t= 167 old=0.873 new_travel=0.873 progress=0.786
+f11 t= 183 old=0.918 new_travel=0.910 progress=0.819
+f12 t= 200 old=0.953 new_travel=0.941 progress=0.847
+f13 t= 217 old=0.978 new_travel=0.966 progress=0.870
+f14 t= 233 old=0.996 new_travel=0.988 progress=0.889
+f15 t= 250 old=1.007 new_travel=1.000 progress=0.906
+f16 t= 267 old=1.015 new_travel=1.000 progress=0.920
+f17 t= 283 old=1.019 new_travel=1.000 progress=0.932
+f18 t= 300 old=1.020 new_travel=1.000 progress=0.943
+f19 t= 317 old=1.020 new_travel=1.000 progress=0.952
+f20 t= 333 old=1.018 new_travel=1.000 progress=0.961
+f21 t= 350 old=1.016 new_travel=1.000 progress=0.968
+f22 t= 367 old=1.014 new_travel=1.000 progress=0.974
+f23 t= 383 old=1.011 new_travel=1.000 progress=0.979
+f24 t= 400 old=1.009 new_travel=1.000 progress=0.984
+f25 t= 417 old=1.007 new_travel=1.000 progress=0.987
+f26 t= 433 old=1.005 new_travel=1.000 progress=0.991
+f27 t= 450 old=1.004 new_travel=1.000 progress=0.993
+f28 t= 467 old=1.003 new_travel=1.000 progress=0.995
+f29 t= 483 old=1.002 new_travel=1.000 progress=0.997
+f30 t= 500 old=1.001 new_travel=1.000 progress=0.998
+f31 t= 517 old=1.001 new_travel=1.000 progress=0.999
+f32 t= 533 old=1.000 new_travel=1.000 progress=1.000
+f33 t= 550 old=1.000 new_travel=1.000 progress=1.000
