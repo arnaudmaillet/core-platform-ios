@@ -4,37 +4,29 @@ import LaunchArguments
 import UIKit
 
 // The featured post on Mapbox (#2612): one view annotation on its marker,
-// handed over from the layer in the spike's order, and a marker hidden for a
-// transition. Over the symbol layer (flag off): by feature state
-// (`MapFeaturedHandover`), a stand-in holding the marker's place on the way
-// back. Over the packed faces (#2629): by instance flag
-// (`MapFacesHandover`, `MapboxCanvas+FacesFeatured`), no stand-in.
+// handed over from the symbol layer in the spike's order by feature state
+// (`MapFeaturedHandover`), and a marker hidden for a transition, a stand-in
+// holding its place on the way back. The packed faces show no featured view:
+// the top three stand in its place (#2637, #2645); a face hides for a
+// transition by its instance flag, with no stand-in.
 
 extension MapboxCanvas {
     // MARK: - MapCanvas: the featured view
-
-    /// Off under `-map-no-featured`, and under `-map-top-three`, whose three
-    /// discs replace it (#2637).
-    static let showsFeatured = !DebugFlags.isOn("-map-no-featured") && !showsTopThree
 
     /// `marker` is featured now (nil: none is). The one before folds — the
     /// host calls its `setFeatured(false)` — and its view leaves once its
     /// marker is drawn again; the new one's view goes on its marker first,
     /// held, and unfolds once the marker under it is hidden.
+    ///
+    /// Over the packed faces, nothing: no featured view and no player stand
+    /// on the map — the top three replace them (the owner, 2026-12-01,
+    /// #2645).
     func setFeaturedMarker(_ marker: (any MapMarker)?) {
-        // `-map-no-featured`: no preview at all, every post stays a marker
-        // (the owner, to judge the faces without it, 2026-11-30).
-        guard Self.showsFeatured else { return }
+        guard faces == nil else { return }
         let id = marker.flatMap { store.id(of: $0) }
         guard id != featuredID else { return }
-        let before = featuredID
+        if let before = featuredID { handover.fold(before) }
         featuredID = id
-        if faces != nil {
-            if let before { facesHandover.fold(before) }
-            if let id { facesHandover.unfold(id) }
-            return
-        }
-        if let before { handover.fold(before) }
         if let id { handover.unfold(id) }
     }
 
@@ -103,7 +95,8 @@ extension MapboxCanvas {
     /// the first featured post does not pay for them in its unfold (the
     /// spike: one 41–52 ms frame on the owner's phone).
     func prewarmFeatured() {
-        guard Self.showsFeatured else { return }
+        // The packed faces show no featured view (#2645).
+        guard faces == nil else { return }
         let bubble = MapTextBubbleView()
         bubble.markerSide = PinCardView.Face.text.side * MapFeaturedHalo.scale
         bubble.setGlass(true)
@@ -113,19 +106,6 @@ extension MapboxCanvas {
         let host = UIView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
         host.addSubview(bubble)
         bubble.frame = host.bounds
-        // Over the faces (#2629), a media post's unfold grows a card from the
-        // face's circle onto the tile: its first mask and layout, here.
-        if faces != nil {
-            let card = PinCardView(frame: CGRect(x: 0, y: 0, width: 48, height: 48))
-            card.setFace(.media)
-            card.restingCornerOverride = 24
-            card.bounds = CGRect(x: 0, y: 0, width: 168, height: 168)
-            card.restingCornerOverride = nil
-            card.alpha = 0.02
-            card.isUserInteractionEnabled = false
-            host.addSubview(card)
-            card.layoutIfNeeded()
-        }
         let annotation = ViewAnnotation(coordinate: map.cameraState.center, view: host)
         annotation.allowOverlap = true
         mapView.viewAnnotations.add(annotation)
@@ -141,35 +121,24 @@ extension MapboxCanvas {
     /// Runs `body` once the map has drawn its next frame — asking for one, as
     /// an idle map draws none, and giving up after 100 ms (a map off-window
     /// draws nothing), so no handover waits forever.
-    ///
-    /// ⚠️ WITH THE FACES, A FRAME DRAWN AFTER THE WAIT BEGAN. Mapbox's
-    /// "frame finished" can arrive after the main thread has run on: a flag
-    /// set in between was not in that frame, and a fold took its view away in
-    /// the very frame its face came back — none of the two drawn (filmed,
-    /// #2629). The faces count the frames they draw; a wait is due on the
-    /// first finish after one more of them.
     func afterNextFrame(_ body: @escaping @MainActor () -> Void) {
-        frameWaiters.append((target: (faces?.frameCount ?? -1) + 1, body: body))
+        frameWaiters.append(body)
         map.triggerRepaint()
         frameWaitToken += 1
         let token = frameWaitToken
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(100))
             guard let self, self.frameWaitToken == token, !self.frameWaiters.isEmpty else { return }
-            self.renderedFrame(force: true)
+            self.renderedFrame()
         }
     }
 
-    /// The map drew a frame: whatever waited for it runs — with the faces,
-    /// what waited for a frame they have drawn since (`force`: everything,
-    /// the map drawing none).
-    func renderedFrame(force: Bool = false) {
+    /// The map drew a frame: whatever waited for it runs.
+    func renderedFrame() {
         guard !frameWaiters.isEmpty else { return }
-        let drawn = faces?.frameCount ?? 0
-        let due = frameWaiters.filter { force || $0.target <= drawn }
-        guard !due.isEmpty else { return }
-        frameWaiters.removeAll { force || $0.target <= drawn }
-        due.forEach { $0.body() }
+        let waiting = frameWaiters
+        frameWaiters.removeAll()
+        waiting.forEach { $0() }
     }
 }
 
@@ -202,12 +171,6 @@ extension MapboxCanvas: MapFeaturedHandoverSteps {
 
     func releaseView(_ id: String) {
         featuredHosts[id]?.host.release()
-        // Over a face (#2629): the face it wore fades as the view grows.
-        if let twin = faceTwins[id] {
-            UIView.animate(withDuration: MapFaceTwinView.fade, delay: 0, options: [.beginFromCurrentState]) {
-                twin.alpha = 0
-            }
-        }
     }
 
     func removeView(_ id: String) {
@@ -234,7 +197,7 @@ extension MapboxCanvas: MapFeaturedHandoverSteps {
 
     /// The featured view's own taps (our recogniser, not the layer's): the
     /// model view's instant tap and touch-down, as on MapKit.
-    func wireTaps(of entry: MapboxMarkerStore.Entry) {
+    private func wireTaps(of entry: MapboxMarkerStore.Entry) {
         let marker = entry.marker
         let picture: () -> UIImage? = { [weak view = entry.view] in view?.card.imageView.image }
         let didTap: () -> Void = { [weak self] in
@@ -256,7 +219,7 @@ extension MapboxCanvas: MapFeaturedHandoverSteps {
         }
     }
 
-    func unwireTaps(of entry: MapboxMarkerStore.Entry) {
+    private func unwireTaps(of entry: MapboxMarkerStore.Entry) {
         if let view = entry.view as? MapAnnotationView {
             view.onSelect = nil
             view.onTouchDown = nil

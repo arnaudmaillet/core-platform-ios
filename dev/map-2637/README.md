@@ -5,6 +5,13 @@ posts in view drawn at 88 / 72 / 60 pt, their videos animating their sprite shee
 Everything here is from the iOS simulator (iPhone 18 Pro, iOS 27.2, 60 Hz), Debug build. Device numbers are the
 owner's iPhone's (below). The films stay out of the repository (`$S/cap2637/`, 640 px); the strips are cut from them.
 
+> **Since #2645** (the owner, 2026-12-01): the top three is the packed faces' own behaviour. `-map-top-three` and
+> `-map-no-featured` are gone, as is the featured preview over the faces (#2629): `-map-packed-markers` alone draws
+> the three, and no featured view or player stands over the faces. The instruments below are unchanged, except that
+> the run's start is now `-map-top-three-at <lat>,<lng>` (it was `-map-faces-featured-at`). `cap.sh` still passes
+> `-map-top-three`, which nothing reads any more; its `TOP=` flag-off runs and the "Flag off" sections below
+> describe a mode that no longer exists.
+
 ## The scripts and the instruments (DEBUG)
 - `cap.sh`: the simulator runs (`install`, `run <name> <secs> [args]`, `REC=1` films, `TOP=` runs with the flag
   off, `mp4`, `grid`). Every run passes `-mock-auto-login -select-tab 0 -idle-calm-off -map-engine-mapbox

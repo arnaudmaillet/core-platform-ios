@@ -2,8 +2,9 @@ import CoreGraphics
 import Foundation
 
 /// The three most popular posts in view, drawn as bigger discs graded by
-/// rank (#2637, the owner's experiment behind `-map-top-three`): the sizes,
-/// the pick and its give, in one place for the owner to tune on the device.
+/// rank (#2637, the owner's experiment; the packed faces' default since
+/// #2645): the sizes, the pick and its give, in one place for the owner to
+/// tune on the device.
 ///
 /// - **The sizes** are three placement tiers above the large face
 ///   (`PlacementTier.tops`): the engine places the three first, at their

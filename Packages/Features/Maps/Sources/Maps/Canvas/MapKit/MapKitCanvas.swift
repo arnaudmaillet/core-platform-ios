@@ -83,10 +83,6 @@ final class MapKitCanvas: NSObject, MapCanvas {
         mapView.convert(coordinate, toPointTo: mapView)
     }
 
-    func pickPoint(for marker: any MapMarker) -> CGPoint? {
-        point(for: marker.coordinate)
-    }
-
     func coordinate(for point: CGPoint) -> CLLocationCoordinate2D {
         mapView.convert(point, toCoordinateFrom: mapView)
     }

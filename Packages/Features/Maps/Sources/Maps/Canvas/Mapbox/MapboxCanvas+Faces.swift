@@ -16,7 +16,6 @@ extension MapboxCanvas {
         guard let faces else { return }
         MapFacesShaderCache.shared.prewarm()
         faces.host = self
-        faces.recordsDrawnIDs = Self.logsHandover
         faces.setDark(container.traitCollection.userInterfaceStyle == .dark)
         let tap = MapFacesTapRecognizer(target: self, action: #selector(facesTapped(_:)))
         tap.delegate = facesTapDelegate
@@ -58,10 +57,10 @@ extension MapboxCanvas {
 
     // MARK: - Taps
 
-    /// The face under `point` (in the map view), unless the featured view
-    /// is there: its own recogniser has that tap.
+    /// The face under `point` (in the map view). No featured view stands
+    /// over the faces (#2645): every tap on a face is the faces'.
     func faceHit(at point: CGPoint) -> String? {
-        guard let faces, !isOverFeatured(point), let slots = faces.slots(camera: map.cameraState) else { return nil }
+        guard let faces, let slots = faces.slots(camera: map.cameraState) else { return nil }
         // Only a face with a post behind it takes the tap: a synthetic face
         // (`-map-faces-synthetic`) leaves it to the map.
         return MapFacesModel.hitTest(point, in: slots.filter { store.entry($0.id) != nil })
@@ -132,10 +131,6 @@ extension MapboxCanvas {
 extension MapboxCanvas: MapFacesSceneHost {
     var facesVisibleRect: MapRect { visibleRect }
     var facesCameraIsMoving: Bool { movers > 0 }
-    /// The face placed first, large, in its slot: the one whose view stands
-    /// grown — from once its face is hidden until it is back (#2629).
-    var facesFeaturedID: String? { facesHandover.roomID }
-    var facesFeaturedRoom: CGSize? { facesRoom }
     var facesSheetsMayPlay: Bool {
         mapView.window != nil && UIApplication.shared.applicationState != .background
     }
@@ -146,7 +141,6 @@ extension MapboxCanvas: MapFacesSceneHost {
     /// anything else — a gesture, a camera move, a spring — takes the full
     /// rate back first (`beginMoving`).
     func facesPaceChanged(_ pace: MapFacesRepaintPace) {
-        guard Self.showsTopThree else { return }
         if case .sheets(let rate) = pace, movers == 0 {
             let fps = rate.rounded()
             mapView.preferredFrameRateRange = CAFrameRateRange(minimum: fps, maximum: fps, preferred: fps)
@@ -160,10 +154,6 @@ extension MapboxCanvas: MapFacesSceneHost {
         // A pass at rest (markers arriving, a zoom's last pass): the three
         // are picked again from it (#2637).
         if movers == 0, !topThreeRest.isPending { scheduleTopThreePick() }
-    }
-
-    func facesDidStep() {
-        followFaces()
     }
 }
 

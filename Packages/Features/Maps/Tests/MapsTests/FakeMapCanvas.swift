@@ -25,8 +25,6 @@ final class FakeMapCanvas: MapCanvas {
     var hidden: Set<ObjectIdentifier> = []
     private(set) var selected: [any MapMarker] = []
 
-    func pickPoint(for marker: any MapMarker) -> CGPoint? { point(for: marker.coordinate) }
-
     func point(for coordinate: CLLocationCoordinate2D) -> CGPoint {
         let point = MapPoint(coordinate)
         let scale = zoomScale

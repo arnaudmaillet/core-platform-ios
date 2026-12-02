@@ -41,8 +41,8 @@ struct MapFaceInstance: Equatable {
 
     /// The instance flags.
     enum Flags {
-        /// Not drawn: the featured view stands on it, or a transition's twin
-        /// flies (the spike's handover, #2626).
+        /// Not drawn: a transition's twin flies in its place (the spike's
+        /// handover, #2626).
         static let hidden: UInt32 = 1
         /// The white rim.
         static let highlight: UInt32 = 2

@@ -5,8 +5,8 @@ import LaunchArguments
 import MediaCore
 import UIKit
 
-// The top three on the faces (#2637, `-map-top-three`): the three most
-// popular faces in view, at their ranks' tiers, the videos among them
+// The top three on the faces (#2637; their default since #2645): the three
+// most popular faces in view, at their ranks' tiers, the videos among them
 // animating their sprite sheets in the shader. The canvas picks them at rest
 // (`MapboxCanvas+FacesTopThree`); the scene boosts them in the placement and
 // keeps their sheets on the GPU.

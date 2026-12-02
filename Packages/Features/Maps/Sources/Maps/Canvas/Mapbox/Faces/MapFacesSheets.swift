@@ -5,8 +5,8 @@ import MediaCore
 import Metal
 import QuartzCore
 
-/// The top three's sprite sheets on the GPU (#2637, `-map-top-three`): the
-/// same baked sheet a MapKit video marker plays (`previewSheetID`; an
+/// The top three's sprite sheets on the GPU (#2637; the faces' default since
+/// #2645): the same baked sheet a MapKit video marker plays (`previewSheetID`; an
 /// annotation never holds a player), its frames in a texture page the
 /// shader picks from by time (`MapFaceSheetCode`). No player, no view.
 ///
@@ -24,7 +24,8 @@ import QuartzCore
 ///   cells a frame** inside the custom layer's `render` — about the
 ///   atlas's four cells' bytes (`MapFacesAtlas.uploadsPerFrame`). A slot is
 ///   drawn by no instance until its last row is up.
-/// - **Made only when asked** (`isEnabled`): with the flag off, no texture.
+/// - **Made only when asked** (`isEnabled`, which the faces' canvas turns on):
+///   until then, no texture.
 final class MapFacesSheets: @unchecked Sendable {
     static let cell = 168
     static let columns = 6

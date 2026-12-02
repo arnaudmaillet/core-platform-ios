@@ -4,17 +4,15 @@ import LaunchArguments
 @preconcurrency import MapboxMaps
 import UIKit
 
-// The top three on the canvas (#2637, `-map-top-three`, the owner's experiment
-// after #2607 step 10): the three most popular posts in view, picked when the
-// map rests, drawn as bigger graded discs by the faces (`MapFacesScene+
-// TopThree`), the videos among them animating their sprite sheets in the
-// shader. No featured view and no player while it is on (`showsFeatured`).
-// Taps, VoiceOver and the hero read the layout model, as for any face.
+// The top three on the canvas (#2637, the owner's experiment after #2607 step
+// 10; the packed faces' own behaviour since #2645, the owner, 2026-12-01): the
+// three most popular posts in view, picked when the map rests, drawn as bigger
+// graded discs by the faces (`MapFacesScene+TopThree`), the videos among them
+// animating their sprite sheets in the shader. No featured view and no player
+// stand over the faces (`setFeaturedMarker`). Taps, VoiceOver and the hero
+// read the layout model, as for any face.
 
 extension MapboxCanvas {
-    /// `-map-top-three`, over the packed faces.
-    static let showsTopThree = MapEngine.drawsTopThree()
-
     /// Where the pick looks: the map view inside its safe area — not under
     /// the status bar, nor under the bars.
     var topThreeViewport: CGRect {
@@ -24,7 +22,7 @@ extension MapboxCanvas {
     /// The three are picked again once the map has rested a moment
     /// (`MapCentrePick.settleDelay`, the featured pick's).
     func scheduleTopThreePick() {
-        guard Self.showsTopThree, faces != nil else { return }
+        guard faces != nil else { return }
         topThreeRest.schedule { [weak self] in self?.pickTopThree() }
     }
 
@@ -59,9 +57,10 @@ extension MapboxCanvas {
     }
 
     /// The HUD's top-three columns: the three, the frames a second drawn
-    /// only for their sheets, and those frames' GPU ms. Nil with the flag off.
+    /// only for their sheets, and those frames' GPU ms. Nil without the
+    /// packed faces.
     var topThreeColumns: String? {
-        guard Self.showsTopThree, let faces else { return nil }
+        guard let faces else { return nil }
         let stats = faces.renderer.stats.summary
         return String(
             format: "top3=%@ sheet_fps=%.1f sheet_gpu_ms=%.2f sheet_gpu_ms_p95=%.2f sheet_rows=%d",
@@ -77,7 +76,7 @@ extension MapboxCanvas {
     /// second and GPU ms.
     func runTopThreeQA() async {
         await pause(6)
-        let given = LaunchArgument.mapFacesFeaturedAt.value()?.split(separator: ",").compactMap { Double($0) }
+        let given = LaunchArgument.mapTopThreeAt.value()?.split(separator: ",").compactMap { Double($0) }
         let start = given.flatMap { $0.count == 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil }
             ?? CLLocationCoordinate2D(latitude: 48.857, longitude: 2.340)
         let east = CLLocationCoordinate2D(latitude: 48.848, longitude: 2.372)
@@ -138,8 +137,11 @@ extension MapboxCanvas {
 extension LaunchArgument {
     /// `-map-top-three-run`: the top three's scripted run (#2637) — rest,
     /// small pan, the sheets' budget, a re-pick, back — `MAPFACES top3` at
-    /// each rest. `-map-faces-featured-at <lat>,<lng>` moves its start.
+    /// each rest. `-map-top-three-at <lat>,<lng>` moves its start.
     static let mapTopThreeRun = LaunchArgument("-map-top-three-run")
+    /// With `-map-top-three-run`: `<lat>,<lng>`, where the run starts instead
+    /// of the mock's Paris posts.
+    static let mapTopThreeAt = LaunchArgument("-map-top-three-at")
     /// With `-map-top-three-run`: `[rank]`, after the first rest the post of
     /// that rank (1, the biggest disc, by default) is opened (its hero).
     /// Pair it with `-maps-demo-grab` for the way back.

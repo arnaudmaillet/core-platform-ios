@@ -188,7 +188,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         encoder.setVertexBytes(&values, length: MemoryLayout<MapFaceUniforms>.stride, index: 1)
         encoder.setFragmentBytes(&values, length: MemoryLayout<MapFaceUniforms>.stride, index: 1)
         encoder.setFragmentTexture(texture, index: 0)
-        // No sheet texture (the flag off, or not made yet): the atlas stands
+        // No sheet texture (not asked for, or not made yet): the atlas stands
         // in, never sampled — no instance names a sheet then.
         encoder.setFragmentTexture(sheets.texture ?? texture, index: 1)
         if let sampler { encoder.setFragmentSamplerState(sampler, index: 0) }
