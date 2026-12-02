@@ -1,3 +1,6 @@
 Debug: ** BUILD SUCCEEDED **
 Release: ** BUILD SUCCEEDED **
 Chat tests: ** TEST BUILD SUCCEEDED **
+Page switch, the shared field (develop dfa3ff56d + the fix, 2026-12-02):
+Chat tests (build-for-testing): ** TEST BUILD SUCCEEDED **
+App Debug, generic iOS Simulator: ** BUILD SUCCEEDED **

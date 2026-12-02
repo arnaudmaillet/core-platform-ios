@@ -1,0 +1,57 @@
+# Hosted-window experiments for the page switch (ChatTests, iOS 27.2 simulator, 440x956, UITabBarController root), develop dfa3ff56d before the fix.
+# fieldH = the stacked field's height; pN off/adj = page N's contentOffset.y and adjustedContentInset.top; row0Y = its first row's y in the window.
+# sync = right after the selector's instant page change; laidOut = after window.layoutIfNeeded (the next frame); turn1/settled = later turns.
+
+[exp2604p] e1 start: fieldH=54.0 hides=true active=0 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e1 A scrolled: fieldH=0.0 hides=true active=0 | p0 off=284.0 adj=116.0 win=true
+[exp2604p] e1 switch→requests sync: fieldH=0.0 hides=true active=1 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true
+[exp2604p] e1 switch→requests laidOut: fieldH=0.0 hides=true active=1 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 switch→requests turn1: fieldH=0.0 hides=true active=1 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 switch→requests settled: fieldH=0.0 hides=true active=1 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 switch→all sync: fieldH=0.0 hides=true active=0 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 switch→all laidOut: fieldH=0.0 hides=true active=0 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 switch→all turn1: fieldH=0.0 hides=true active=0 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 switch→all settled: fieldH=0.0 hides=true active=0 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 switch→requests sync: fieldH=0.0 hides=true active=1 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 switch→requests laidOut: fieldH=0.0 hides=true active=1 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 switch→requests turn1: fieldH=0.0 hides=true active=1 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 switch→requests settled: fieldH=0.0 hides=true active=1 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 hold sync: fieldH=0.0 hides=false active=1 | p0 off=284.0 adj=116.0 win=true | p1 off=-116.0 adj=116.0 win=true row0Y=116.0
+[exp2604p] e1 hold laidOut: fieldH=54.0 hides=false active=1 | p0 off=230.0 adj=170.0 win=true | p1 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e1 release sync: fieldH=54.0 hides=true active=1 | p0 off=230.0 adj=170.0 win=true | p1 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e1 release laidOut: fieldH=54.0 hides=true active=1 | p0 off=230.0 adj=170.0 win=true | p1 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e1 release settled: fieldH=54.0 hides=true active=1 | p0 off=230.0 adj=170.0 win=true | p1 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e1 B scrolled after remedy: fieldH=0.0 hides=true active=1 | p0 off=284.0 adj=116.0 win=true | p1 off=284.0 adj=116.0 win=true
+[exp2604p] e3 start: fieldH=54.0 hides=true active=0 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e3 switch→requests sync: fieldH=54.0 hides=true active=1 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0 | p1 off=-170.0 adj=170.0 win=true
+[exp2604p] e3 switch→requests laidOut: fieldH=54.0 hides=true active=1 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0 | p1 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e3 switch→requests turn1: fieldH=54.0 hides=true active=1 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0 | p1 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e3 switch→requests settled: fieldH=54.0 hides=true active=1 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0 | p1 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e3 B scrolled: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=284.0 adj=116.0 win=true
+[exp2604p] e3 switch→all sync: fieldH=0.0 hides=true active=0 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=284.0 adj=116.0 win=true
+[exp2604p] e3 switch→all laidOut: fieldH=0.0 hides=true active=0 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=284.0 adj=116.0 win=true
+[exp2604p] e3 switch→all turn1: fieldH=0.0 hides=true active=0 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=284.0 adj=116.0 win=true
+[exp2604p] e3 switch→all settled: fieldH=0.0 hides=true active=0 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=284.0 adj=116.0 win=true
+[exp2604p] e3 A opened by remedy: fieldH=54.0 hides=true active=0 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0 | p1 off=230.0 adj=170.0 win=true
+[exp2604p] e3 switch→requests sync: fieldH=54.0 hides=true active=1 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0 | p1 off=284.0 adj=116.0 win=true
+[exp2604p] e3 switch→requests laidOut: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=284.0 adj=116.0 win=true
+[exp2604p] e3 switch→requests turn1: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=284.0 adj=116.0 win=true
+[exp2604p] e3 switch→requests settled: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=284.0 adj=116.0 win=true
+[exp2604p] e3 nudge+1 sync: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=285.0 adj=116.0 win=true
+[exp2604p] e3 nudge+1 laidOut: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=285.0 adj=116.0 win=true
+[exp2604p] e3 nudge+1 settled: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=285.0 adj=116.0 win=true
+[exp2604p] e3 nudge-1 settled: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=284.0 adj=116.0 win=true
+[exp2604p] e4 start: fieldH=54.0 hides=true active=0 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e4 switch→requests sync: fieldH=54.0 hides=true active=1 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0 | p1 off=-170.0 adj=170.0 win=true
+[exp2604p] e4 switch→requests laidOut: fieldH=54.0 hides=true active=1 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0 | p1 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e4 switch→requests turn1: fieldH=54.0 hides=true active=1 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0 | p1 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e4 switch→requests settled: fieldH=54.0 hides=true active=1 | p0 off=-170.0 adj=170.0 win=true row0Y=170.0 | p1 off=-170.0 adj=170.0 win=true row0Y=170.0
+[exp2604p] e4 B scrolled 30: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=-86.0 adj=116.0 win=true row0Y=86.0
+[exp2604p] e4 switch→all sync: fieldH=0.0 hides=true active=0 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=-86.0 adj=116.0 win=true row0Y=86.0
+[exp2604p] e4 switch→all laidOut: fieldH=0.0 hides=true active=0 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=-86.0 adj=116.0 win=true row0Y=86.0
+[exp2604p] e4 switch→all turn1: fieldH=0.0 hides=true active=0 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=-86.0 adj=116.0 win=true row0Y=86.0
+[exp2604p] e4 switch→all settled: fieldH=0.0 hides=true active=0 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=-86.0 adj=116.0 win=true row0Y=86.0
+[exp2604p] e4 switch→requests sync: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=-86.0 adj=116.0 win=true row0Y=86.0
+[exp2604p] e4 switch→requests laidOut: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=-86.0 adj=116.0 win=true row0Y=86.0
+[exp2604p] e4 switch→requests turn1: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=-86.0 adj=116.0 win=true row0Y=86.0
+[exp2604p] e4 switch→requests settled: fieldH=0.0 hides=true active=1 | p0 off=-116.0 adj=116.0 win=true row0Y=116.0 | p1 off=-86.0 adj=116.0 win=true row0Y=86.0

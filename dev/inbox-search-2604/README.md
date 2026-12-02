@@ -48,10 +48,10 @@ Slow animations were not used: the simulator's toggle lives in Simulator.app's m
 ## What is unchanged, and not what the issue expects
 
 The issue describes these two as today's behaviour. On `develop` they work differently, and the fix doesn't change them (filmed on both builds):
-- **A page switch carries the field's state.** From a collapsed field, Requests opens with the field collapsed even though its list is at its top. A page at its top doesn't show the field by itself.
+- **A page switch carries the field's state.** From a collapsed field, Requests opens with the field collapsed even though its list is at its top. A page at its top doesn't show the field by itself. *This became the owner's shared field, below.*
 - **A tap on the Messages tab scrolls the list to its first row, but the field stays collapsed.** `scrollToTopForTabReselect` scrolls to `-adjustedContentInset.top`, and a programmatic scroll never reveals the field (`logs/experiments.txt`, `backToTop`). A drag back to the top does reveal it.
 
-Either one needs its own change and the owner's go-ahead. They are left out of this fix.
+Either one needed its own change. The page switch has one now (below): the field is shared by the pages. The tab re-tap is still as it was.
 
 Also verified: back from a conversation, and leaving the tab and coming back, the list's position and the field's state are unchanged.
 
@@ -64,9 +64,46 @@ Also verified: back from a conversation, and leaving the tab and coming back, th
 
 Without the fix, the `preloaded` cases fail (`logs/tests-without-fix.txt`). With it, they pass (`logs/tests-with-fix.txt`). `InboxSystemSearchTests` now expects the switch off until the first appearance.
 
+## Page switches (the second piece): one field for every page
+
+**The owner's decision (device check of PR #2662, 2026-12-02):** the field is shared by the pages. If it is open on one page, it stays open on all of them; if it is collapsed, it stays collapsed. A page switch never changes the bar's height: only the pages slide. Scrolling a page collapses or reopens the field as before, and that state then holds for every page. This replaces the done-when's "the field follows the page in front".
+
+### The jump on the owner's device
+
+The first version opened the field over a page at its top. In the owner's film (iPhone 17 Pro Max, `v1`), the tap onto Requests at its top switches in one frame, field open. The owner then swipes back to Chats, which was scrolled. When the swipe lands, the pager hands Chats' list to UIKit, and UIKit collapses the field by itself: the bar shrinks by the field's height and the list moves with it, at the very end of the switch. That is UIKit's per-page decision, which the shared field has to neutralise.
+
+### What UIKit does at the hand-over
+
+The pager hands the tracked list over at each switch (`onActiveScrollViewChanged` → `setContentScrollView(_:for: .top)`). It was measured in a hosted window on `develop` (`logs/page-switch-experiments.txt`, source in `logs/page-switch-experiments.swift.txt`):
+- **Open field, scrolled page:** UIKit collapses the field in the layout pass after the hand-over (`e3 switch→requests`: 54 pt right after the switch, 0 pt after the layout). It does it again whenever `hidesSearchBarWhenScrolling` turns on over that list: releasing a hold right after the hand-over collapsed it the same way (first try of the shared model, 2026-12-02).
+- **Open field, page at its top:** UIKit keeps it open.
+- **Collapsed field, any page:** UIKit keeps it collapsed. A page at its top rests at its collapsed top (offset −116, inset 116), its first row under the bar.
+- Every page is inset by the bar, so the pages sit right under the current state without any help. A page at its top stays at its top as the inset changes, and a scrolled page keeps its distance from its top (`e1 hold laidOut`: Chats 284 → 230 as the inset grows 116 → 170).
+
+### The fix
+
+`MessagesInboxViewController.handOverTrackedList` runs at each hand-over:
+- **Collapsed field:** nothing to do.
+- **Open field, page at its top:** the collapse is held off across the hand-over, then released once the bar has laid the field out (`letSearchFieldCollapse`). UIKit keeps the field open.
+- **Open field, scrolled page:** the hold lasts until that page next scrolls (`holdSearchFieldOpen(over:)`, which watches the page's `contentOffset`). A scroll down releases it, and the field collapses as on any scroll, with UIKit's bar duration. A scroll that reaches the top releases it too, and the field stays open. A scroll up that stops short of the top keeps it held. A return (another tab, a conversation) keeps the hold.
+- The first render and the returns (#2640) are unchanged: before the first appearance the hand-over does nothing, and `letSearchFieldCollapse` never releases a hold that waits for a scroll.
+
+### Tests
+
+`Packages/Features/Chat/Tests/ChatTests/InboxSearchPageSwitchTests.swift` taps the selector (`debugSimulateTap`). It reads the frame the switch lays out, then the settled state, and expects the same bar, field and top row in both:
+- `anOpenFieldStaysOpenOverAPageAtItsTop`: open, Requests' first row right under the field, and Requests' first scroll collapses it.
+- `anOpenFieldStaysOpenOverAScrolledPage`: the switch UIKit collapsed on its own. The field stays open, Requests keeps its place, and its next scroll collapses the field.
+- `aCollapsedFieldStaysCollapsed`: onto a page at its top (first row under the bar) and back onto the scrolled page (in its place).
+- `anOpenFieldOverAScrolledPageComesBackOpen`: the hold survives another tab and back.
+- `aTravellingPageChangeKeepsTheField`: an animated page change (as a swipe lands) never dips the field.
+
+With the fix, these pass, and so do the first-render and return suites (`logs/tests-page-switch-with-fix.txt`). A film of the shared field is for the owner's next device check.
+
 ## Logs
 
 - `logs/app-trace-develop.txt`: the app's trace on `develop` (a temporary DEBUG instrumentation, `logs/instrumentation.diff`, removed). `nan` stands for no list.
 - `logs/experiments.txt`: the hosted-window experiments.
 - `logs/preload-hack.txt`: the temporary hook's line, which proves the off-screen layout ran in both films.
 - `logs/tests-*.txt`, `logs/builds.txt`: test runs and builds (app Debug and Release for the simulator, Chat tests).
+- `logs/page-switch-experiments.txt`: the hosted-window measurements of the page switch on `develop`.
+- `logs/tests-page-switch-with-fix.txt`: the page-switch test run.

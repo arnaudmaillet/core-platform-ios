@@ -263,10 +263,12 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         pagerView.onSettled = { [weak self] index in self?.didSettle(on: index) }
         // The stacked field collapses into the bar as the page in front
         // scrolls. The pager is what knows which page that is, and it is what
-        // says so. No `.bottom` scroller: the tab bar never collapses here,
-        // as on For You (#758) — there is no band to dock (#2337).
+        // says so. The field's state is shared by every page: a switch keeps
+        // it (`handOverTrackedList`). No `.bottom` scroller: the tab bar
+        // never collapses here, as on For You (#758) — there is no band to
+        // dock (#2337).
         pagerView.onActiveScrollViewChanged = { [weak self] scroller in
-            self?.setContentScrollView(scroller, for: .top)
+            self?.handOverTrackedList(scroller)
         }
 
 
@@ -542,11 +544,80 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
     /// comes before the first layout lays out first, or UIKit would make
     /// its decision with the switch already on.
     private func letSearchFieldCollapse() {
-        guard !navigationItem.hidesSearchBarWhenScrolling, navigationItem.searchController != nil else { return }
+        guard !navigationItem.hidesSearchBarWhenScrolling, navigationItem.searchController != nil,
+              fieldHoldOverPage == nil  // released by the page's own scroll
+        else { return }
         navigationController?.view.layoutIfNeeded()
         UIView.performWithoutAnimation {
             navigationItem.hidesSearchBarWhenScrolling = true
         }
+    }
+
+    /// ⚠️ **ONE FIELD FOR EVERY PAGE (#2604, the owner's device check,
+    /// 2026-12-02).** A page switch never changes the bar: the field keeps
+    /// the state it had, and only the pages slide. UIKit decides per page
+    /// instead. Handed a scrolled list under an open field, it collapses
+    /// the field in the next layout pass (measured: 54 pt → 0 pt), and it
+    /// does again whenever `hidesSearchBarWhenScrolling` turns on over that
+    /// list. At the end of a swipe, that was a 54 pt jump of the bar and
+    /// the list, filmed on the owner's device.
+    ///
+    /// So an open field is held open across the hand-over. Over a page at
+    /// its top it is released at once: UIKit keeps it open there. Over a
+    /// scrolled page it stays held until that page next scrolls
+    /// (`holdSearchFieldOpen(over:)`). A collapsed field needs nothing:
+    /// UIKit keeps it collapsed over any page. The pages already sit right
+    /// under either state: every page is inset by the bar, a page at its
+    /// top stays at its top as the inset changes, and a scrolled one keeps
+    /// its distance from it.
+    private func handOverTrackedList(_ list: UIScrollView) {
+        let keepsFieldOpen = isSearchFieldOpen
+            && (navigationItem.hidesSearchBarWhenScrolling || fieldHoldOverPage != nil)
+        fieldHoldOverPage = nil
+        if keepsFieldOpen {
+            UIView.performWithoutAnimation {
+                navigationItem.hidesSearchBarWhenScrolling = false
+            }
+        }
+        setContentScrollView(list, for: .top)
+        guard keepsFieldOpen else { return }
+        navigationController?.view.layoutIfNeeded()
+        if Self.isAtTop(list) {
+            letSearchFieldCollapse()
+        } else {
+            holdSearchFieldOpen(over: list)
+        }
+    }
+
+    /// Set while an open field stands over a scrolled page that UIKit
+    /// would collapse it over: the page's offset, watched.
+    private var fieldHoldOverPage: NSKeyValueObservation?
+
+    /// The open field stays over `list` until the list scrolls: down, and
+    /// the field collapses as on any scroll; back to its top, and UIKit
+    /// keeps it open from there. A scroll up that stops short of the top
+    /// keeps it held: the viewer is heading for the field.
+    private func holdSearchFieldOpen(over list: UIScrollView) {
+        fieldHoldOverPage = list.observe(\.contentOffset, options: [.old, .new]) { [weak self] list, change in
+            guard let old = change.oldValue?.y, let new = change.newValue?.y, new != old else { return }
+            MainActor.assumeIsolated {
+                guard new > old || Self.isAtTop(list) else { return }
+                self?.releaseSearchFieldHold()
+            }
+        }
+    }
+
+    private func releaseSearchFieldHold() {
+        guard fieldHoldOverPage != nil else { return }
+        fieldHoldOverPage = nil
+        UIView.animate(withDuration: UINavigationController.hideShowBarDuration) { [self] in
+            navigationItem.hidesSearchBarWhenScrolling = true
+            navigationController?.view.layoutIfNeeded()
+        }
+    }
+
+    private static func isAtTop(_ list: UIScrollView) -> Bool {
+        list.contentOffset.y <= -list.adjustedContentInset.top + 0.5
     }
 
     /// The shell's items: the notifications bell at the head of the leading

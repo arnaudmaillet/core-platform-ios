@@ -337,7 +337,9 @@ struct InboxSearchTabReturnTests {
 
 // MARK: - Stubs
 
-private actor FirstRenderChatProvider: ChatProviding {
+// An empty inbox and directory, shared with `InboxSearchPageSwitchTests`.
+
+actor FirstRenderChatProvider: ChatProviding {
     func viewerProfileID() async throws -> ProfileID { ProfileID("me") }
     func loadConversations() async throws -> [Conversation] { [] }
     func loadInbox(_ folder: InboxFolder, after pageToken: String?) async throws -> InboxPage {
@@ -355,6 +357,6 @@ private actor FirstRenderChatProvider: ChatProviding {
     }
 }
 
-private actor FirstRenderPeopleDirectory: PeopleDirectoryProviding {
+actor FirstRenderPeopleDirectory: PeopleDirectoryProviding {
     func searchPeople(matching query: String, limit: Int32) async throws -> [DirectoryPerson] { [] }
 }

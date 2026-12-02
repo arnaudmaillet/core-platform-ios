@@ -1,0 +1,198 @@
+import CoreModels
+import CoreNavigation
+import CoreNetworking
+import DesignSystem
+import Foundation
+import Testing
+import TestSupport
+import UIKit
+@testable import Chat
+
+// TEMPORARY experiment (#2604 page switch), not committed.
+@MainActor @Suite(.serialized)
+struct Exp2604PageSwitch {
+    private final class Table: UIViewController, InboxSurface, UITableViewDataSource {
+        let category: MessagesCategory
+        let chrome = InboxSurfaceChrome()
+        var onChromeChange: ((InboxSurfaceChrome) -> Void)?
+        let table = UITableView(frame: .zero, style: .plain)
+        var listScrollView: UIScrollView? { table }
+        func surfaceDidBecomeActive() {}
+        init(_ category: MessagesCategory) {
+            self.category = category
+            super.init(nibName: nil, bundle: nil)
+        }
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            table.register(UITableViewCell.self, forCellReuseIdentifier: "row")
+            table.dataSource = self
+            table.rowHeight = 72
+            table.pin(to: view)
+        }
+        func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 40 }
+        func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+            let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath)
+            cell.textLabel?.text = "Row \(indexPath.row)"
+            return cell
+        }
+    }
+
+    final class Box { var lines: [String] = [] }
+
+    @MainActor
+    private struct Rig {
+        let window: UIWindow
+        let screen: MessagesInboxViewController
+        let navigation: UINavigationController
+        let surfaces: [Table]
+        let name: String
+
+        func fieldH() -> CGFloat {
+            guard let field = screen.navigationItem.searchController?.searchBar, field.window != nil else { return -1 }
+            return field.bounds.height
+        }
+
+        func log(_ moment: String) {
+            var s = "[exp2604p] \(name) \(moment): fieldH=\(fieldH()) hides=\(screen.navigationItem.hidesSearchBarWhenScrolling) active=\(screen.debugActiveIndex)"
+            for (i, p) in surfaces.enumerated() where p.isViewLoaded {
+                let t = p.table
+                s += " | p\(i) off=\(t.contentOffset.y) adj=\(t.adjustedContentInset.top) win=\(t.window != nil)"
+                if let cell = t.visibleCells.first(where: { t.indexPath(for: $0)?.row == 0 }) {
+                    s += " row0Y=\(cell.convert(cell.bounds, to: window).minY)"
+                }
+            }
+            print(s)
+        }
+
+        func layOut() async {
+            _ = await settle(looks: 20) { false }
+            window.layoutIfNeeded()
+        }
+
+        func scroll(_ i: Int, by dy: CGFloat) async {
+            let t = surfaces[i].table
+            t.setContentOffset(CGPoint(x: 0, y: t.contentOffset.y + dy), animated: false)
+            _ = await settle(looks: 200) { window.layoutIfNeeded(); return false }
+        }
+
+        func switchTo(_ category: MessagesCategory, observing: Bool = true) async {
+            screen.setCategory(category, animated: false)
+            log("switch→\(category) sync")
+            window.layoutIfNeeded()
+            log("switch→\(category) laidOut")
+            await Task.yield()
+            window.layoutIfNeeded()
+            log("switch→\(category) turn1")
+            await layOut()
+            log("switch→\(category) settled")
+        }
+    }
+
+    private func rig(_ name: String) async -> Rig {
+        let repository = ExpChatProvider()
+        let viewModel = InboxSearchViewModel(
+            catalog: InboxCatalog(repository: repository), viewer: repository,
+            people: ExpPeople(), debounce: .zero
+        )
+        let surfaces = [Table(.all), Table(.requests), Table(.suggestions)]
+        let screen = MessagesInboxViewController(
+            surfaces: surfaces, searchResults: InboxSearchResultsViewController(viewModel: viewModel)
+        )
+        let navigation = UINavigationController(rootViewController: screen)
+        let tabs = UITabBarController()
+        tabs.viewControllers = [navigation, UINavigationController(rootViewController: UIViewController())]
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
+        window.rootViewController = tabs
+        window.isHidden = false
+        let rig = Rig(window: window, screen: screen, navigation: navigation, surfaces: surfaces, name: name)
+        await rig.layOut()
+        rig.log("start")
+        return rig
+    }
+
+    @Test func e1CollapsedToTop() async {
+        let r = await rig("e1")
+        defer { r.window.isHidden = true }
+        await r.scroll(0, by: 400)
+        r.log("A scrolled")
+        await r.switchTo(.requests)
+        await r.switchTo(.all)
+        await r.switchTo(.requests)
+        // Remedy: hold off, release.
+        r.screen.navigationItem.hidesSearchBarWhenScrolling = false
+        r.log("hold sync")
+        r.window.layoutIfNeeded()
+        r.log("hold laidOut")
+        r.navigation.view.layoutIfNeeded()
+        r.screen.navigationItem.hidesSearchBarWhenScrolling = true
+        r.log("release sync")
+        r.window.layoutIfNeeded()
+        r.log("release laidOut")
+        await r.layOut()
+        r.log("release settled")
+        await r.scroll(1, by: 400)
+        r.log("B scrolled after remedy")
+    }
+
+    @Test func e3OpenToScrolled() async {
+        let r = await rig("e3")
+        defer { r.window.isHidden = true }
+        await r.switchTo(.requests)
+        await r.scroll(1, by: 400)
+        r.log("B scrolled")
+        await r.switchTo(.all)
+        // Open it on A (remedy) to set up open → scrolled.
+        r.screen.navigationItem.hidesSearchBarWhenScrolling = false
+        r.window.layoutIfNeeded()
+        r.screen.navigationItem.hidesSearchBarWhenScrolling = true
+        await r.layOut()
+        r.log("A opened by remedy")
+        await r.switchTo(.requests)
+        // Nudge remedy.
+        let t = r.surfaces[1].table
+        t.setContentOffset(CGPoint(x: 0, y: t.contentOffset.y + 1), animated: false)
+        r.log("nudge+1 sync")
+        r.window.layoutIfNeeded()
+        r.log("nudge+1 laidOut")
+        await r.layOut()
+        r.log("nudge+1 settled")
+        t.setContentOffset(CGPoint(x: 0, y: t.contentOffset.y - 1), animated: false)
+        await r.layOut()
+        r.log("nudge-1 settled")
+    }
+
+    /// Open on A, B scrolled only slightly (less than the field's height).
+    @Test func e4OpenToSlightlyScrolled() async {
+        let r = await rig("e4")
+        defer { r.window.isHidden = true }
+        await r.switchTo(.requests)
+        await r.scroll(1, by: 30)
+        r.log("B scrolled 30")
+        await r.switchTo(.all)
+        await r.switchTo(.requests)
+    }
+}
+
+private actor ExpChatProvider: ChatProviding {
+    func viewerProfileID() async throws -> ProfileID { ProfileID("me") }
+    func loadConversations() async throws -> [Conversation] { [] }
+    func loadInbox(_ folder: InboxFolder, after pageToken: String?) async throws -> InboxPage {
+        InboxPage(conversations: [], nextPageToken: nil)
+    }
+    func loadMessages(in conversationID: ConversationID) async throws -> [ChatMessage] { [] }
+    func markRead(_ conversationID: ConversationID, upTo messageID: String) async throws {}
+    func send(
+        _ body: String, to conversationID: ConversationID, replyingTo replyToID: String?
+    ) async throws -> ChatMessage {
+        ChatMessage(id: "m", senderID: ProfileID("me"), body: body, createdAt: Date(), isMine: true)
+    }
+    func directConversation(with profileID: ProfileID) async throws -> ConversationID {
+        ConversationID("created-\(profileID.rawValue)")
+    }
+}
+
+private actor ExpPeople: PeopleDirectoryProviding {
+    func searchPeople(matching query: String, limit: Int32) async throws -> [DirectoryPerson] { [] }
+}
