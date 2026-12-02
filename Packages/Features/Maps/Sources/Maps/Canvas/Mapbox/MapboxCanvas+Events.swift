@@ -164,6 +164,8 @@ extension MapboxCanvas {
         case .fly(let duration):
             animate { mapView.camera.fly(to: target, duration: duration, completion: $0) }
         }
+        // The edge zoom's glide gives way (#2668).
+        edgeZoom?.interrupt()
     }
 
     /// One camera animation: moving from its start, at rest once it — and
@@ -334,6 +336,8 @@ extension MapboxCanvas: GestureManagerDelegate {
         MainActor.assumeIsolated {
             countryLayer.onMapGesture?()
             beginMoving()
+            // A pinch or a pan stops the edge zoom's glide (#2668).
+            edgeZoom?.interrupt()
         }
     }
 

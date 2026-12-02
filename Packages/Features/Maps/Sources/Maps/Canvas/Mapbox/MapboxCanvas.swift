@@ -17,6 +17,8 @@ import UIKit
 ///   packed faces in Metal instead (`MapFacesScene`, `MapboxCanvas+Faces`),
 ///   the three most popular in view drawn as bigger graded discs
 ///   (`MapboxCanvas+FacesTopThree`, #2637, #2645).
+/// - **The edge zoom** (`MapboxCanvas+EdgeZoom`, #2668): with
+///   `-map-edge-zoom`, a one-thumb zoom along either edge and its ruler.
 /// - **The featured post** (`MapboxCanvas+Featured`): over the symbol layer
 ///   only, the one view, handed over from its layer marker in the spike's
 ///   order. The packed faces show none: the top three stand in its place.
@@ -85,13 +87,20 @@ final class MapboxCanvas: NSObject, MapCanvas {
     let facesTapDelegate = MapFacesTapDelegate()
     /// The top three's pick, waiting for the map to rest (#2637).
     lazy var topThreeRest = MapRestPick()
+    /// The edge zoom (#2668, `-map-edge-zoom`, `MapboxCanvas+EdgeZoom`);
+    /// nil with the flag off.
+    var edgeZoom: MapEdgeZoomController?
+    /// Where the map screen's bottom chrome (the filter pills) starts, in
+    /// the container: the edge zoom's strips end above it.
+    var edgeZoomBottomChrome: (() -> CGFloat?)?
 
     init(
         imagePipeline: ImagePipeline,
         iconCatalog: (any AnimatedIconProviding)?,
         previewCatalog: AnimatedIconCatalog?,
         style: MapboxBaseStyle = .launch(),
-        packedMarkers: Bool = MapEngine.drawsPackedMarkers()
+        packedMarkers: Bool = MapEngine.drawsPackedMarkers(),
+        edgeZooms: Bool = MapEngine.drawsEdgeZoom()
     ) {
         self.style = style
         // ⚠️ BEFORE ANY MAPBOX OBJECT: the SDK starts its events service with
@@ -125,6 +134,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         configureMapView()
         observeMap()
+        if edgeZooms { installEdgeZoom() }
     }
 
     var view: UIView { container }

@@ -53,6 +53,10 @@ public enum DebugFlags {
              detail: "The packed faces are all circles, as before #2648: no rounded square for a media post (the "
                 + "default). Needs the packed faces",
              appliesAtLaunch: true),
+        Flag(argument: "-map-edge-zoom", title: "Map: edge zoom",
+             detail: "Slide up or down along either edge of the Mapbox map to zoom, a ruler of ticks and the level's "
+                + "name in a glass bubble while you slide (#2668). Needs the Mapbox engine",
+             appliesAtLaunch: true),
         Flag(argument: "-viewport-share", title: "Viewport share trace",
              detail: "Logs the half-the-display playback measure (#1914)", appliesAtLaunch: false),
         Flag(argument: "-pull-refresh-trace", title: "Pull to refresh trace",

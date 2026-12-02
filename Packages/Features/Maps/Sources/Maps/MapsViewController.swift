@@ -807,6 +807,7 @@ final class MapsViewController: UIViewController {
         #if DEBUG
         installChromeTrace()
         #endif
+        wireEdgeZoomChrome()
         configureFilterBar()
         configureCountries()
     }
