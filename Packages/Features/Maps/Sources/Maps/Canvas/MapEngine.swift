@@ -67,6 +67,23 @@ enum MapEngine: Equatable, Sendable {
         #endif
     }
 
+    /// Whether `engine` has the edge zoom (#2668): DEBUG, Mapbox, and the
+    /// flag on. MapKit, and Release, never do. Pure, for tests.
+    static func edgeZoom(flagOn: Bool, engine: MapEngine, isDebugBuild: Bool) -> Bool {
+        isDebugBuild && flagOn && engine == .mapbox
+    }
+
+    /// Whether this launch's Mapbox map has the edge zoom (the canvas asks
+    /// only once it is Mapbox's).
+    static func drawsEdgeZoom() -> Bool {
+        #if DEBUG
+        // `-map-edge-zoom`: a one-thumb zoom along either edge (#2668).
+        edgeZoom(flagOn: DebugFlags.isOn("-map-edge-zoom"), engine: .mapbox, isDebugBuild: true)
+        #else
+        false
+        #endif
+    }
+
     /// Whether this launch's Mapbox map draws the packed faces (the canvas
     /// asks only once it is Mapbox's).
     static func drawsPackedMarkers() -> Bool {

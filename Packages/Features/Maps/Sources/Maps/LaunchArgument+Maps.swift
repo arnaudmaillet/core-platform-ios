@@ -7,6 +7,11 @@ extension LaunchArgument {
     static let currentCountry = LaunchArgument("-current-country")
     static let focusPullSlow = LaunchArgument("-focus-pull-slow")
     static let grabLog = LaunchArgument("-grab-log")
+    /// `-map-edge-zoom-demo [out]`: with `-map-edge-zoom`, a scripted grab on
+    /// the right strip a few seconds after launch — up (or down) about four
+    /// levels, held 6 s, let go — logged as `[edge-zoom]` lines, for the
+    /// simulator's captures, where no touch can be injected (#2668).
+    static let mapEdgeZoomDemo = LaunchArgument("-map-edge-zoom-demo")
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")
