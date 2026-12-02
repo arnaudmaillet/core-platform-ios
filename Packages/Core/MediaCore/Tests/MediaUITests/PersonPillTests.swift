@@ -92,14 +92,15 @@ struct PersonPillTests {
         #expect(!pill.debugNameLabel.debugIsFading && pill.debugNameLabel.debugGlyphAlpha == 1)
     }
 
-    /// Over media the mark is the cyan itself; over a plain ground the
-    /// accent as text (choice 1 of #2603).
-    @Test func overMediaTheMarkIsTheCyan() {
+    /// Over media or a plain ground, the mark wears the name's own ink at
+    /// `markOpacity` (#2656): the pill never inks it.
+    @Test(arguments: [true, false])
+    func theMarkWearsTheNamesInk(overMedia: Bool) {
         let pill = Self.laidOut(PersonPill())
-        pill.setOverMedia(true)
-        #expect(pill.debugNameLabel.markInk == Palette.friendsMarkOnMedia)
-        pill.setOverMedia(false)
-        #expect(pill.debugNameLabel.markInk == Palette.friendsMark)
+        pill.setOverMedia(overMedia)
+        let label = pill.debugNameLabel
+        let name = label.textColor.resolvedColor(with: label.traitCollection)
+        #expect(label.debugGlyphInk == name.withAlphaComponent(name.cgColor.alpha * FriendsNameLabel.markOpacity))
     }
 
     /// The mark is information, never a control: no action for VoiceOver;

@@ -15,7 +15,7 @@ The app's colours are one **theme**: **pink** — the primary `FF4A8D`, used alm
   - the system controls, through the app's tint (`AccentColor` and the main window's `tintColor`);
   - the unseen-story ring, the hearts, and every unread mark.
 - **Every pill and badge is the solid primary** (`counter`), never a gradient, under a white count: the tab bar's badges, the bell's dot, the Messages selector's badges, the inbox's unread pills, the profile switcher's counts.
-- **The cyan is the brand's second colour, not a UI colour** (#2282 § 3, the owner's pick; the cyan `00E5F5` since #2592, the mint `16FFCB` before). It is the signature's end. The theme holds it (`accent`, `accentText`, with a deep cyan for light grounds, where the cyan itself is 1.39:1 on the page), and one role reads it: the owner's two people after a friend's name (`friendsMark`, the deep cyan on light grounds and the cyan on dark ones; `friendsMarkOnMedia`, the cyan itself over a picture or a video; #2603), a passive mark. A place that wants the cyan is a follow-up the owner names, with the deep cyan on light grounds. The icon and the launch picture keep the mint until the logo issue.
+- **The cyan is the brand's second colour, not a UI colour** (#2282 § 3, the owner's pick; the cyan `00E5F5` since #2592, the mint `16FFCB` before). It is the signature's end. The theme holds it (`accent`, `accentText`, with a deep cyan for light grounds, where the cyan itself is 1.39:1 on the page), and no UI role reads it: the owner's two people after a friend's name, its one use (#2603), wear the name's own ink since #2656 (black on a light page, white on a dark one and over media). A place that wants the cyan is a follow-up the owner names, with the deep cyan on light grounds. The icon and the launch picture keep the mint until the logo issue.
 - **The violet appears only inside the signature gradient**, never as a UI colour on its own.
 - **Links, `@mentions` and `#hashtags` are a neutral grey** (`entityInk`), set apart by the semibold.
 - **A filled button wears white** (`onPrimary`) in both appearances.
@@ -39,8 +39,8 @@ The app's colours are one **theme**: **pink** — the primary `FF4A8D`, used alm
 | `primaryPressed` | the pressed fill | `D63772` | `D63772` | `B20444` / `D63772` |
 | `primaryContainer` / `onPrimaryContainer` | soft selected grounds, the streak chip, tinted row actions | `FFE3ED` / `B20444` | `3D091C` / `FF80AF` | — |
 | `counter` | every unread mark, pill and badge | `FF4A8D` | `FF4A8D` | `C4084E` / `C4084E` |
-| `accent` | the cyan as a glyph; `friendsMarkOnMedia` reads its dark value in both appearances (§ 3) | `009BA7` | `00E5F5` | `00838C` / `00E5F5` |
-| `accentText` → `friendsMark` | the cyan as text: the friends mark after a name (#2603) | `00838C` | `00E5F5` | `006F77` / `00E5F5` |
+| `accent` | the cyan as a glyph; no UI role reads it (§ 3) | `009BA7` | `00E5F5` | `00838C` / `00E5F5` |
+| `accentText` | the cyan as text; no UI role reads it since #2656 (§ 3) | `00838C` | `00E5F5` | `006F77` / `00E5F5` |
 | `entityInk` | `@mentions`, `#hashtags`, links | `5E5E66` | `AEAEB4` | `48484F` / `C8C8CD` |
 | `likes` | the likes' heart, glyph and coin | `FF4A8D` | `FF4A8D` | `C4084E` / `FF5795` |
 | `gem` → `Palette.gem`, `GemSymbol.tint` | the gems' glyph, the crown | `F5C000` | `FFE600` | `A87C00` / `FFE600` |

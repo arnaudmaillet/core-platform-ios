@@ -35,7 +35,7 @@ struct FileSizeGuardTests {
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/PressFeedback.swift": 1019,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/SelectorLiquidLens.swift": 1167,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/ToastView.swift": 2138,
-        "Packages/Core/HeroPage/Sources/HeroPage/HeroHeaderView.swift": 1985,
+        "Packages/Core/HeroPage/Sources/HeroPage/HeroHeaderView.swift": 1980,
         "Packages/Core/MediaPlayback/Sources/MediaPlayback/VideoExporter.swift": 1194,
         "Packages/Core/MediaPlayback/Sources/MediaPlayback/VideoPlaybackController+Lookahead.swift": 1056,
         "Packages/Core/MediaPlayback/Sources/MediaPlayback/VideoPlaybackController.swift": 1746,

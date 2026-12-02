@@ -24,8 +24,6 @@ import UIKit
 ///   loaderPillColors    FF4A8D · FF80AF · FFA3C5   (IC: the tint's IC value on all three)
 ///   brandGradient       7235FF 0 · 00E5F5 1   (IC: 7235FF · 009BA7, 3.01 on F2F2F7)
 ///   storyRingGradient   the signature, with its IC stops
-///   friendsMark         00838C     00E5F5     006F77     00E5F5     (theme.accentText; 4.54 white · 13.53 black, #2603)
-///   friendsMarkOnMedia  00E5F5     00E5F5     (the cyan itself, over a picture or a video)
 /// ```
 ///
 /// The rules the owner settled (#1124, #1169, #1178, #1190; #2062 on
@@ -54,11 +52,11 @@ import UIKit
 /// - **A filled button wears white** (`onPrimary`) in both appearances.
 /// - **The cyan is the brand's second colour, not a UI colour** (#2282
 ///   § 3; the cyan `00E5F5` since #2592, the mint before): the signature's
-///   end. The theme holds it (`accent`, `accentText`, with a deep cyan for
-///   light grounds) and one role reads it: the two people after a friend's
-///   name (`friendsMark`, `friendsMarkOnMedia`, #2603), a passive mark,
-///   never a control or a ground. The icon and the launch picture still wear #2282's mint until
-///   the logo issue. The violet appears only inside the signature gradient
+///   end, and nothing else. The theme holds it (`accent`, `accentText`,
+///   with a deep cyan for light grounds), and no UI role reads it: the two
+///   people after a friend's name, its one use (#2603), wear the name's own
+///   ink since #2656. The icon and the launch picture still wear #2282's
+///   mint until the logo issue. The violet appears only inside the signature gradient
 ///   (#2071: the gems wear the crown's yellow — `gem`, `gemText`,
 ///   `gemGround`). Links, mentions and hashtags are a neutral grey
 ///   (`entityInk`).
@@ -270,19 +268,6 @@ public enum Palette {
     /// space.
     public static let brandGradientStart = CGPoint(x: 0, y: 1)
     public static let brandGradientEnd = CGPoint(x: 1, y: 0)
-
-    // MARK: - Friends (#2603)
-
-    /// The two people after a friend's name (`FriendsNameLabel`): the cyan
-    /// as text (`accentText`), a deep cyan on light grounds (4.54:1 on
-    /// white), the cyan `00E5F5` on dark ones, each with its Increased
-    /// Contrast value. ⚠️ The cyan's one use as an ink (#2282 § 3 keeps it
-    /// off the UI): a passive mark, never a control or a ground.
-    public static let friendsMark = dynamic(theme.accentText)
-    /// The same mark over a picture or a video (the full-screen post, the
-    /// pill over a clip): the cyan itself, `00E5F5`, whatever the
-    /// appearance.
-    public static let friendsMarkOnMedia = dynamic(light: theme.accent.dark, dark: theme.accent.dark)
 
     // MARK: - Avatar frames (#943)
 
