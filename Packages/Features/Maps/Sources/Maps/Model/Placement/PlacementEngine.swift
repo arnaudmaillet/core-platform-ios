@@ -131,18 +131,23 @@ enum PlacementEngine {
         let order = placementOrder(snapshot)
         var slots: [Int] = []
         var points: [CGPoint] = []
+        var scales: [Double] = []
         slots.reserveCapacity(order.count)
         points.reserveCapacity(order.count)
+        scales.reserveCapacity(order.count)
         for slot in order {
-            guard let point = snapshot.projection.screenPoint(snapshot.index.candidates[slot].anchor),
-                  point.x.isFinite, point.y.isFinite
+            guard let placed = snapshot.projection.placed(snapshot.index.candidates[slot].anchor),
+                  placed.point.x.isFinite, placed.point.y.isFinite
             else { continue }
             slots.append(slot)
-            points.append(point)
+            points.append(placed.point)
+            // A tilted camera's markers are smaller in the distance (#2668):
+            // never bigger than flat, never vanishing.
+            scales.append(placed.scale.isFinite ? min(max(placed.scale, 0.05), 1) : 1)
         }
         var pass = PlacementPass(snapshot: snapshot, points: points)
-        for (slot, point) in zip(slots, points) {
-            pass.place(slot: slot, at: point)
+        for index in slots.indices {
+            pass.place(slot: slots[index], at: points[index], scale: scales[index])
         }
         let layout = PlacementLayout(entries: pass.entries, region: snapshot.region, considered: slots.count)
         return (layout, pass.circleTests)

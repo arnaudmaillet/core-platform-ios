@@ -221,7 +221,10 @@ extension MapFacesFrame {
             transition: Self.matrix(projection.getTransitionMatrix().map(\.doubleValue)),
             model: Self.matrix(projection.getModelMatrix().map(\.doubleValue)),
             phase: Double(projection.getTransitionPhase()),
-            worldSize: Projection.worldSize(scale: pow(2, parameters.zoom))
+            // ⚠️ THE LAYER'S PITCH IS IN RADIANS (0.7853 at the camera's 45°,
+            // measured on the simulator, Mapbox 11.36), the camera state's in
+            // degrees: a frame compared in the wrong unit is always stale.
+            worldSize: Projection.worldSize(scale: pow(2, parameters.zoom)), pitch: parameters.pitch * 180 / .pi
         )
     }
 }

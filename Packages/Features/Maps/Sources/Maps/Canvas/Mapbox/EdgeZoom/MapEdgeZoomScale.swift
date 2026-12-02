@@ -19,9 +19,10 @@ import Foundation
 ///
 /// Neighbourhood and Street are the issue's own (part 2 tilts the map
 /// between them); the others are spaced about three levels apart, so the
-/// longer ticks pass under the thumb evenly.
+/// stops pass under the thumb evenly.
 enum MapEdgeZoomScale {
-    /// A named stop: a longer tick, a selection haptic, the label's word.
+    /// A named stop: a selection haptic and the label's word (its tick looks
+    /// like any other unless `markNamedStops`).
     struct Stop: Equatable, Sendable {
         let name: String
         let zoom: Double
@@ -41,6 +42,14 @@ enum MapEdgeZoomScale {
         var best = stops[0]
         for stop in stops where abs(stop.zoom - zoom) < abs(best.zoom - zoom) { best = stop }
         return best.name
+    }
+
+    /// The bubble's words at `zoom`: the level's name, and once the map tilts
+    /// (#2668, part 2) its angle in whole degrees — "Street 45°".
+    static func levelText(at zoom: Double, tilt: Double) -> String {
+        let name = levelName(at: zoom)
+        let degrees = Int(tilt.rounded())
+        return degrees >= 1 ? "\(name) \(degrees)°" : name
     }
 
     // MARK: - Ticks
@@ -103,15 +112,22 @@ enum MapEdgeZoomScale {
         let opacity: CGFloat
     }
 
-    static func look(_ kind: TickKind, magnification: CGFloat) -> TickLook {
-        let rest: TickLook = switch kind {
-        case .named: TickLook(length: 12, width: 2, opacity: 0.8)
-        case .whole: TickLook(length: 7, width: 1.5, opacity: 0.5)
-        case .half: TickLook(length: 4, width: 1.5, opacity: 0.32)
-        }
+    /// Every tick's look at rest (the owner on the device, part 2: uniform
+    /// ticks): half levels, whole levels and named stops alike — the stops
+    /// are carried by the glass label and the haptic. The magnifier is the
+    /// only variation.
+    static let restingTick = TickLook(length: 6, width: 1.5, opacity: 0.45)
+    /// A subtle marker on the named stops, off by default: the same length,
+    /// the ink this much darker when on.
+    static let markNamedStops = false
+    static let namedStopInk: CGFloat = 0.25
+
+    static func look(_ kind: TickKind, magnification: CGFloat, marksStops: Bool = markNamedStops) -> TickLook {
+        let rest = restingTick
+        let ink = rest.opacity + (marksStops && kind == .named ? namedStopInk : 0)
         return TickLook(
             length: rest.length + 16 * magnification, width: rest.width + 1.2 * magnification,
-            opacity: min(1, rest.opacity + 0.45 * magnification)
+            opacity: min(1, ink + 0.45 * magnification)
         )
     }
 }

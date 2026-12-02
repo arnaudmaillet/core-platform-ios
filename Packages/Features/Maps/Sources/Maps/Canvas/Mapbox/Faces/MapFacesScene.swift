@@ -347,14 +347,14 @@ final class MapFacesScene: MapboxMarkerSurface {
     /// VoiceOver and the hero read. Nil while the last frame is stale.
     func slots(camera: CameraState) -> [MapFaceSlot]? {
         guard let frame = freshFrame(camera) else { return nil }
-        return model.slots { frame.screenPoint($0) }
+        return model.slots(placing: { frame.placed($0) })
     }
 
     /// The last frame, if it drew `camera`.
     func freshFrame(_ camera: CameraState) -> MapFacesFrame? {
         guard let frame = lastFrame, frame.matches(
             latitude: camera.center.latitude, longitude: camera.center.longitude,
-            zoom: Double(camera.zoom), bearing: camera.bearing
+            zoom: Double(camera.zoom), bearing: camera.bearing, pitch: Double(camera.pitch)
         ) else { return nil }
         return frame
     }
@@ -393,8 +393,11 @@ extension MapFacesScene {
     private func schedulePlacement(_ frame: MapFacesFrame, now: Double) {
         guard indexVersion >= 0, !isPlacing, let host else { return }
         let camera = PlacementCamera(
-            zoom: frame.zoom, visible: host.facesVisibleRect, isGlobe: frame.phase > 0,
-            isMoving: host.facesCameraIsMoving, time: now
+            // A tilted camera shows more ground than the flat rect: up to
+            // the top's far edge (#2668).
+            zoom: frame.zoom, visible: frame.isPerspective ? frame.groundRect() ?? host.facesVisibleRect
+                : host.facesVisibleRect, isGlobe: frame.phase > 0,
+            isMoving: host.facesCameraIsMoving, time: now, isTilted: frame.isPerspective
         )
         // No featured post over the faces (#2645): the top three lead.
         let decision = PlacementSchedule.decide(
@@ -428,16 +431,21 @@ extension MapFacesScene {
         layoutBearing = frame.bearing
         // On the globe the region is the world: a face is placed only where
         // the screen and its overscan see it, or the far edge of a zoomed
-        // globe would take the faces the screen shows.
+        // globe would take the faces the screen shows. A tilted camera's
+        // region is the bounding box of a trapezoid (#2668): its corners off
+        // the screen must not take the faces' cap either.
         let screen = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
             .insetBy(dx: -frame.width * model.placement.overscan, dy: -frame.height * model.placement.overscan)
-        let isGlobe = camera.isGlobe
+        let culls = camera.isGlobe || camera.isTilted
         let snapshot = PlacementSnapshot(
             index: index, region: region,
-            projection: PlacementProjection { anchor in
-                guard let point = frame.screenPoint(MapFaceAnchor(anchor.coordinate)) else { return nil }
-                return !isGlobe || screen.contains(point) ? point : nil
-            },
+            // Each face at its size where it lands: smaller in the distance on
+            // a tilted camera (#2668), as the shader draws it.
+            projection: PlacementProjection(placing: { anchor in
+                guard let placed = frame.placed(MapFaceAnchor(anchor.coordinate)) else { return nil }
+                guard !culls || screen.contains(placed.point) else { return nil }
+                return PlacementProjection.Placed(point: placed.point, scale: placed.scale)
+            }),
             // The top three are placed first at their ranks' sizes, and the
             // passes chain from the resting layout, without the three.
             topIDs: topIDs, previous: restingLayout ?? lastLayout, config: model.placement

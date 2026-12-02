@@ -57,6 +57,10 @@ public enum DebugFlags {
              detail: "Slide up or down along either edge of the Mapbox map to zoom, a ruler of ticks and the level's "
                 + "name in a glass bubble while you slide (#2668). Needs the Mapbox engine",
              appliesAtLaunch: true),
+        Flag(argument: "-map-zoom-tilt", title: "Map: zoom tilt",
+             detail: "The Mapbox map tilts as you zoom in: flat to Neighbourhood, 45° at Street, the 3D buildings "
+                + "only while tilted; zooming out lays it flat (#2668). Needs the Mapbox engine",
+             appliesAtLaunch: true),
         Flag(argument: "-viewport-share", title: "Viewport share trace",
              detail: "Logs the half-the-display playback measure (#1914)", appliesAtLaunch: false),
         Flag(argument: "-pull-refresh-trace", title: "Pull to refresh trace",

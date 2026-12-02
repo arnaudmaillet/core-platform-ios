@@ -36,6 +36,12 @@ import Foundation
 /// reach, the spiral and the margins stay the tier's radius's. Without
 /// shapes every footprint is a circle and the arithmetic is #2627's, to the
 /// bit.
+///
+/// A tilted camera (#2668): each candidate comes with its scale where it
+/// lands (`PlacementProjection.Placed`), and its footprint, its reach, its
+/// spiral and its margins are its tier's times that scale — markers packed in
+/// the distance are smaller and pack as such, in screen space, with no
+/// overlap. At scale 1 every value is the flat one, to the bit.
 struct PlacementPass {
     private let config: PlacementConfig
     private let candidates: [PlacementCandidate]
@@ -58,6 +64,9 @@ struct PlacementPass {
     var circleTests: Int { grid.circleTests }
     private var faces = 0
     private var dots = 0
+    /// The candidate being placed: its size where it lands, over its size
+    /// flat (#2668). 1 on a flat camera.
+    private var scale = 1.0
 
     // Below every tier's raw value (the top tiers' are negative).
     private static let notPlaced: Int8 = .min
@@ -113,7 +122,8 @@ struct PlacementPass {
         return (tiers, offsets)
     }
 
-    mutating func place(slot: Int, at anchor: CGPoint) {
+    mutating func place(slot: Int, at anchor: CGPoint, scale: Double = 1) {
+        self.scale = scale
         if let boosted = topTiers[slot], placeTop(slot: slot, at: anchor, tier: boosted) { return }
         let privileged = isFirst(slot)
         let top = ceiling(of: slot)
@@ -125,7 +135,7 @@ struct PlacementPass {
         let start = PlacementTier(rawValue: Int(last)).map { max($0, top) } ?? top
         // A marker the last pass hid comes back only with room to spare at
         // its full size, so dots do not blink in every gap a step opens.
-        let comeback = last == Self.hidden && !privileged ? config.promotionMargin * config.radius(of: top) : 0
+        let comeback = last == Self.hidden && !privileged ? config.promotionMargin * scaledRadius(of: top) : 0
         var tier: PlacementTier? = start
         while let current = tier {
             if allows(current, privileged: privileged),
@@ -150,6 +160,18 @@ struct PlacementPass {
         return search(slot: slot, at: anchor, tier: tier, clearance: config.spacing, near: near)
     }
 
+    /// `tier`'s radius for the candidate being placed: at its scale.
+    private func scaledRadius(of tier: PlacementTier) -> Double {
+        config.radius(of: tier) * scale
+    }
+
+    /// `tier`'s displaced slots for the candidate being placed, at its scale.
+    private func spiral(of tier: PlacementTier) -> [CGVector] {
+        let offsets = spirals[tier.ordinal]
+        guard scale != 1 else { return offsets }
+        return offsets.map { CGVector(dx: $0.dx * scale, dy: $0.dy * scale) }
+    }
+
     /// The featured post and the top three: placed first, never refused a
     /// face by the caps, never kept back by the comeback margin.
     private func isFirst(_ slot: Int) -> Bool {
@@ -169,7 +191,7 @@ struct PlacementPass {
         let offset = previousOffset[slot]
         var bigger = ceiling(of: slot)
         while bigger < tier {
-            let clearance = config.spacing + config.promotionMargin * config.radius(of: bigger)
+            let clearance = config.spacing + config.promotionMargin * scaledRadius(of: bigger)
             if allows(bigger, privileged: privileged), reaches(offset, tier: bigger),
                fits(slot: slot, anchor, offset, tier: bigger, clearance: clearance) {
                 commit(slot: slot, tier: bigger, offset: offset, anchor: anchor)
@@ -199,7 +221,7 @@ struct PlacementPass {
     ) -> CGVector? {
         guard reaches(kept, tier: tier), let offset = outOfRoom(kept, at: anchor),
               reaches(offset, tier: tier) else { return nil }
-        let radius = config.radius(of: tier)
+        let radius = scaledRadius(of: tier)
         let corner = corner(slot: slot, tier: tier)
         let position = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
         guard let blocker = grid.blocker(x: position.x, y: position.y, radius: radius, corner: corner, clearance: 0)
@@ -234,7 +256,7 @@ struct PlacementPass {
     private mutating func search(
         slot: Int, at anchor: CGPoint, tier: PlacementTier, clearance: Double, near: CGVector
     ) -> Bool {
-        let radius = config.radius(of: tier)
+        let radius = scaledRadius(of: tier)
         // Every slot lies within `reach` of the anchor: a marker covering the
         // anchor that deep blocks them all, so one query rules the tier out.
         let reach = radius * max(config.maxDisplacement, 0) + 0.5
@@ -249,7 +271,7 @@ struct PlacementPass {
                 commit(slot: slot, tier: tier, offset: .zero, anchor: anchor)
                 return true
             }
-            for offset in spirals[tier.ordinal]
+            for offset in spiral(of: tier)
             where fits(slot: slot, anchor, offset, tier: tier, clearance: clearance) {
                 commit(slot: slot, tier: tier, offset: offset, anchor: anchor)
                 return true
@@ -261,7 +283,7 @@ struct PlacementPass {
         }
         // Nearest the old offset first; equally near slots keep the spiral's
         // order (the sort compares positions last, so it is stable).
-        let slots = ([CGVector.zero] + spirals[tier.ordinal]).enumerated().sorted { lhs, rhs in
+        let slots = ([CGVector.zero] + spiral(of: tier)).enumerated().sorted { lhs, rhs in
             let left = distance(lhs.element)
             let right = distance(rhs.element)
             return left != right ? left < right : lhs.offset < rhs.offset
@@ -279,7 +301,7 @@ struct PlacementPass {
         let centre = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
         if let keepOut, keepOut.contains(centre) { return false }
         return grid.isFree(
-            x: centre.x, y: centre.y, radius: config.radius(of: tier), corner: corner(slot: slot, tier: tier),
+            x: centre.x, y: centre.y, radius: scaledRadius(of: tier), corner: corner(slot: slot, tier: tier),
             clearance: clearance
         )
     }
@@ -290,7 +312,7 @@ struct PlacementPass {
     private func corner(slot: Int, tier: PlacementTier) -> Double? {
         let shape = candidates[slot].shape
         guard !shape.isCircle, tier.isFace else { return nil }
-        return config.radius(of: tier) * shape.corner
+        return scaledRadius(of: tier) * shape.corner
     }
 
     /// `offset`, or — its centre in the featured view's room — moved straight
@@ -319,13 +341,13 @@ struct PlacementPass {
     /// Whether `offset` is within `tier`'s displacement (a kept offset from a
     /// bigger tier may not be).
     private func reaches(_ offset: CGVector, tier: PlacementTier) -> Bool {
-        let reach = config.radius(of: tier) * max(config.maxDisplacement, 0) + 0.5
+        let reach = scaledRadius(of: tier) * max(config.maxDisplacement, 0) + 0.5
         return offset.dx * offset.dx + offset.dy * offset.dy <= reach * reach
     }
 
     private mutating func commit(slot: Int, tier: PlacementTier, offset: CGVector, anchor: CGPoint) {
         grid.insert(
-            x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: config.radius(of: tier),
+            x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: scaledRadius(of: tier),
             corner: corner(slot: slot, tier: tier)
         )
         if slot == featuredSlot, let room = featuredRoom, room.width > 0, room.height > 0 {

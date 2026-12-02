@@ -15,7 +15,9 @@ extension MapboxCanvas {
     ///
     /// - **Double-tap zoom off**: a marker tap otherwise waits for the double
     ///   tap to fail — 377 ms on the owner's phone, 21 ms without (the spike).
-    /// - **No pitch**: the map is flat, as MapKit's (3D is off).
+    /// - **No pitch by hand**: the map is flat, as MapKit's (3D is off) —
+    ///   unless `-map-zoom-tilt` (#2668) tilts it with the zoom; the viewer
+    ///   never tilts it with two fingers either way.
     /// - **120 Hz**: MapKit pans at 120 Hz on a ProMotion phone, and the owner
     ///   compares the two side by side; Mapbox draws only while the camera
     ///   moves, so a resting map costs nothing more, and the spike measured it
@@ -79,6 +81,8 @@ extension MapboxCanvas {
     /// a style reload — and the featured view's prewarm.
     private func styleDidLoad() {
         applyBaseStyle()
+        // The base's configuration has no 3D: the tilt's objects again.
+        zoomTilt?.styleReloaded()
         do {
             try map.setProjection(StyleProjection(name: .globe))
         } catch {
@@ -97,6 +101,7 @@ extension MapboxCanvas {
             isStyleLoaded = true
             prewarmFeatured()
             startFacesQAIfAsked()
+            startZoomTiltQAIfAsked()
         }
     }
 
@@ -141,6 +146,9 @@ extension MapboxCanvas {
     /// an engine-standard one eases when short and flies when it goes far
     /// (`MapboxCameraMath.isFlight`); timed ones are what they say.
     func move(to target: CameraOptions, motion: MapCameraMotion) {
+        // The tilt's rule (#2668): an instant move takes its zoom's pitch, an
+        // animation none — the rule tilts it frame by frame.
+        let target = tiltedTarget(target, instant: motion == .instant)
         switch motion {
         case .instant:
             map.setCamera(to: target)

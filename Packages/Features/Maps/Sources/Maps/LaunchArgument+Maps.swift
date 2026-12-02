@@ -12,6 +12,9 @@ extension LaunchArgument {
     /// levels, held 6 s, let go — logged as `[edge-zoom]` lines, for the
     /// simulator's captures, where no touch can be injected (#2668).
     static let mapEdgeZoomDemo = LaunchArgument("-map-edge-zoom-demo")
+    /// `-map-edge-zoom-reveal-log`: with the edge zoom, the rail's tick wave
+    /// as drawn, logged after each show and hide (`[edge-zoom] reveal`).
+    static let mapEdgeZoomRevealLog = LaunchArgument("-map-edge-zoom-reveal-log")
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")

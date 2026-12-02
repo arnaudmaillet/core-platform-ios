@@ -1,0 +1,18 @@
+[edge-zoom] reveal in t=0.06 centre=0.86/5.2pt step1=0.19/-pt step3=0.00/-pt ends=-/0.00 drawn=1
+[edge-zoom] reveal in t=0.09 centre=0.99/23.2pt step1=0.72/0.0pt step3=0.00/-pt ends=-/0.00 drawn=3
+[edge-zoom] reveal in t=0.11 centre=0.86/18.9pt step1=0.27/-pt step3=0.00/-pt ends=0.00/- drawn=3
+[edge-zoom] reveal in t=0.12 centre=0.94/22.1pt step1=0.56/0.0pt step3=0.00/-pt ends=0.00/- drawn=5
+[edge-zoom] reveal in t=0.17 centre=1.00/23.5pt step1=0.96/16.8pt step3=0.57/0.0pt ends=0.00/- drawn=9
+[edge-zoom] reveal in t=0.21 centre=1.00/22.4pt step1=1.00/18.9pt step3=0.89/6.9pt ends=0.45/- drawn=11
+[edge-zoom] reveal in t=0.26 centre=1.00/21.1pt step1=1.00/18.8pt step3=1.00/10.0pt ends=-/1.00 drawn=12
+[edge-zoom] reveal in t=0.31 centre=1.00/20.7pt step1=1.00/19.0pt step3=1.00/8.8pt ends=-/1.00 drawn=12
+[edge-zoom] demo held from=11.62 shown=14.99 camera=14.99 level=Neighbourhood bubble={{224, 256}, {122, 31}}
+[edge-zoom] reveal out t=0.04 centre=1.00/22.0pt step1=1.00/17.8pt step3=1.00/7.1pt ends=1.00/- drawn=12
+[edge-zoom] reveal out t=0.07 centre=1.00/22.0pt step1=1.00/17.8pt step3=1.00/7.1pt ends=1.00/- drawn=12
+[edge-zoom] reveal out t=0.09 centre=1.00/22.0pt step1=1.00/17.8pt step3=1.00/7.1pt ends=0.99/- drawn=12
+[edge-zoom] reveal out t=0.13 centre=1.00/22.0pt step1=1.00/17.8pt step3=1.00/7.2pt ends=0.92/- drawn=12
+[edge-zoom] reveal out t=0.17 centre=1.00/22.0pt step1=1.00/17.9pt step3=0.99/7.3pt ends=0.55/- drawn=12
+[edge-zoom] reveal out t=0.21 centre=1.00/22.4pt step1=1.00/18.3pt step3=0.92/7.1pt ends=0.03/- drawn=12
+[edge-zoom] reveal out t=0.26 centre=1.00/22.7pt step1=0.97/18.2pt step3=0.57/5.3pt ends=0.00/- drawn=11
+[edge-zoom] reveal out t=0.31 centre=0.89/21.5pt step1=0.75/15.8pt step3=0.00/0.5pt ends=0.00/- drawn=7
+[edge-zoom] demo settled camera=14.99 ruler_shown=0 moving=0

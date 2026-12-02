@@ -1,0 +1,6 @@
+MAPTILT step=city zoom=10.50 pitch=0.0000 expected=0.00 objects=off corrections=0 faces=47 dots=4 anchor_gap_max_pt=0.377 overlaps=0 covered=0 behind_drawn=0 scale_min=1.000 ground_top=1
+MAPFACES phase=zoom-in faces=83 dots=6 faces_peak=129 dots_peak=131 moving_peak=208 frames=262 frame_p95_ms=22.76 cpu_ms_mean=1.106 cpu_ms_p95=2.703 gpu_ms_mean=0.15 gpu_ms_p95=0.28 placement_ms_p95=32.38 zoom=16.50 shapes=c:43,s:40
+MAPTILT step=street zoom=16.50 pitch=44.9760 expected=45.00 objects=on corrections=85 faces=83 dots=6 anchor_gap_max_pt=0.000 overlaps=0 covered=0 behind_drawn=0 scale_min=0.850 ground_top=1
+MAPFACES phase=street-pan faces=90 dots=0 faces_peak=93 dots_peak=6 moving_peak=64 frames=265 frame_p95_ms=20.72 cpu_ms_mean=0.565 cpu_ms_p95=0.985 gpu_ms_mean=0.17 gpu_ms_p95=0.38 placement_ms_p95=4.38 zoom=16.50 shapes=c:48,s:42
+MAPTILT step=street-pan zoom=16.50 pitch=44.9760 expected=45.00 objects=on corrections=85 faces=90 dots=0 anchor_gap_max_pt=0.000 overlaps=0 covered=0 behind_drawn=0 scale_min=0.850 ground_top=1
+MAPFACES phase=street-rest faces=90 dots=0 faces_peak=90 dots_peak=0 moving_peak=1 frames=87 frame_p95_ms=34.36 cpu_ms_mean=0.546 cpu_ms_p95=0.837 gpu_ms_mean=0.29 gpu_ms_p95=0.63 placement_ms_p95=0.00 zoom=16.50 shapes=c:48,s:42

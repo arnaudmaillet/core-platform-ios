@@ -79,7 +79,7 @@ extension MapboxCanvas {
 
     /// One phase: the stats reset, `body` run, the phase held `seconds`,
     /// then one line with its numbers and the peaks sampled at 10 Hz.
-    private func phase(_ name: String, seconds: Double, _ body: @escaping @MainActor () async -> Void) async {
+    func phase(_ name: String, seconds: Double, _ body: @escaping @MainActor () async -> Void) async {
         guard let faces else { return }
         faces.renderer.stats.reset()
         var peakFaces = 0

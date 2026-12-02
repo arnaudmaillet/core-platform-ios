@@ -289,13 +289,13 @@ extension MapEdgeZoomController {
     /// `-map-edge-zoom-demo`: a grab mid-way down the right strip, a slide of
     /// 135 pt (about 3.4 levels) over 1.5 s, a 6 s hold, the release — what a
     /// thumb does, for the simulator's captures.
-    func playDemo(outward: Bool) async {
+    func playDemo(outward: Bool, points: CGFloat = 135) async {
         guard let host else { return }
         let band = host.edgeZoomBand
         let startY = (band.lowerBound + band.upperBound) / 2
         let from = host.edgeZoomCurrent
         begin(side: .right, atY: startY, time: CACurrentMediaTime())
-        for step in 1...45 {
+        for step in 1...max(1, Int(points / 3)) {
             try? await Task.sleep(for: .milliseconds(33))
             let travel = CGFloat(step) * 3
             move(toY: outward ? startY + travel : startY - travel, time: CACurrentMediaTime())
