@@ -250,12 +250,29 @@ final class ProfileRelationToolbar {
 
     /// Puts the stack's toolbar away as `screen` leaves, unless the screen
     /// taking over brings items of its own (it adopts the shared bar in its
-    /// own `viewWillAppear`).
+    /// own `viewWillAppear`) — the full-screen media post has none (#2667),
+    /// so the bar leaves with the pop instead of standing over the post.
+    ///
+    /// A back swipe let go brings the bar back as the screen slides back in
+    /// (filmed: not in one frame at the cancel's end). ⚠️ AND STAYS: after a
+    /// cancelled custom pop, UIKit puts the bar back to hidden as the
+    /// transition completes, after the screen's `viewWillAppear` showed it
+    /// (measured in `ProfilePopToolbarTests`); the completion shows it again.
     static func hide(leaving screen: UIViewController, animated: Bool) {
         guard let navigation = screen.navigationController,
               navigation.topViewController?.toolbarItems?.isEmpty ?? true
         else { return }
         navigation.setToolbarHidden(true, animated: animated)
+        guard let coordinator = screen.transitionCoordinator else { return }
+        coordinator.notifyWhenInteractionChanges { [weak navigation] context in
+            guard context.isCancelled else { return }
+            navigation?.setToolbarHidden(false, animated: true)
+        }
+        coordinator.animate(alongsideTransition: nil) { [weak navigation, weak screen] context in
+            guard context.isCancelled, let navigation, let screen, navigation.topViewController === screen,
+                  screen.toolbarItems?.isEmpty == false, navigation.isToolbarHidden else { return }
+            navigation.setToolbarHidden(false, animated: false)
+        }
     }
 
     #if DEBUG

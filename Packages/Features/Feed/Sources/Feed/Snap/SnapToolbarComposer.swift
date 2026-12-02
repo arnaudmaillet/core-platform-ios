@@ -263,19 +263,76 @@ final class SnapToolbarComposer {
         nav.toolbar.scrollEdgeAppearance = appearance
         nav.toolbar.tintColor = .white
 
-        guard nav.isToolbarHidden else { return }
+        // ⚠️ ONLY A PAGE WITH ITEMS SHOWS THE BAR (#2667): a media page has
+        // none (#2651) and leaves it hidden — the profile popped off it hid
+        // it alongside the pop, and showing it again here cancelled that hide,
+        // so the profile's items stayed over the post to the pop's end. The
+        // page keeps the bar's zone itself (`holdToolbarZone`).
+        let hidden = (host.toolbarItems ?? []).isEmpty
+        holdToolbarZone()
+        guard nav.isToolbarHidden != hidden else { return }
         #if DEBUG
         let safeBefore = host.view.safeAreaInsets.bottom
         #endif
-        nav.setToolbarHidden(false, animated: host.transitionCoordinator != nil)
+        nav.setToolbarHidden(hidden, animated: host.transitionCoordinator != nil)
         #if DEBUG
         if LaunchArgument.dockTrace.isPassed() {
             host.view.layoutIfNeeded()
-            print("[dock] feed toolbar shown animated=\(host.transitionCoordinator != nil)"
+            print("[dock] feed toolbar hidden=\(hidden) animated=\(host.transitionCoordinator != nil)"
                 + " safeB \(safeBefore) -> \(host.view.safeAreaInsets.bottom)"
                 + " alpha=\(nav.toolbar.alpha)")
         }
         #endif
+    }
+
+    /// The bar's presence for the page in front, once its items changed
+    /// (#2667): up over a text page, down over a media page, animated by
+    /// UIKit; the zone held either way, so nothing on the page moves.
+    ///
+    /// ⚠️ ALSO WHILE THE SCREEN ARRIVES: a text post opened cold is a media
+    /// page until its first settle (`arrivalHasMedia`), which lands inside
+    /// the opening — skipped there, the text page never got its bar. Only
+    /// while this screen is the stack's top: leaving, the bar is the next
+    /// screen's.
+    private func showToolbarIfItHasItems(animated: Bool) {
+        guard let nav = host.navigationController, nav.topViewController === host else { return }
+        let hidden = (host.toolbarItems ?? []).isEmpty
+        if nav.isToolbarHidden != hidden {
+            nav.setToolbarHidden(hidden, animated: animated && host.view.window != nil)
+        }
+        holdToolbarZone()
+    }
+
+    /// Keeps the bar's zone in the page's bottom safe area (`SnapToolbarZone`):
+    /// a media page's while the bar is down, and a text page's while its bar
+    /// is up but UIKit has not given the zone yet (a text post opened cold is
+    /// a media page until its settle, and the bar's inset lands a layout pass
+    /// after the bar: 86 → 34 → 86 pt, measured). The page's own inset is
+    /// what UIKit's leaves out. Called from every safe-area change, so a bar
+    /// shown or hidden by another screen is matched in the same layout pass.
+    func holdToolbarZone() {
+        guard let window = host.view.window else { return }
+        let own = host.additionalSafeAreaInsets.bottom
+        let provided = host.view.safeAreaInsets.bottom - own
+        let indicator = window.safeAreaInsets.bottom
+        let barUp = host.navigationController.map { !$0.isToolbarHidden } == true
+            && !(host.toolbarItems ?? []).isEmpty
+        if barUp, host.navigationController?.topViewController === host, host.transitionCoordinator == nil {
+            SnapToolbarZone.learn(provided: provided, indicator: indicator)
+        }
+        let extra = SnapToolbarZone.extraInset(
+            reserving: !defaultToolbarItems.isEmpty && (host.layoutBars.ownsToolbar || barUp),
+            provided: provided, indicator: indicator, zone: SnapToolbarZone.height
+        )
+        #if DEBUG
+        if LaunchArgument.dockTrace.isPassed() {
+            print("[zone] hidden=\(host.navigationController?.isToolbarHidden ?? true)"
+                + " items=\(host.toolbarItems?.count ?? 0) safeB=\(host.view.safeAreaInsets.bottom)"
+                + " provided=\(provided) extra \(own) -> \(extra) zone=\(SnapToolbarZone.height)")
+        }
+        #endif
+        guard abs(extra - own) > 0.5 else { return }
+        host.additionalSafeAreaInsets.bottom = extra
     }
 
     /// The exit leg: UIKit hides the toolbar, alongside whatever transition is
@@ -399,6 +456,7 @@ final class SnapToolbarComposer {
         }
         if presenceChanged { host.applyAuthorWidthBudget(bar: nil, sortOnBar: nil) }
         host.setToolbarItems(footerToolbarItems(), animated: animated && host.canAnimateBarItems)
+        showToolbarIfItHasItems(animated: animated)
     }
 
     /// The footer as it stands. On a text page (#1924, #2488):
@@ -429,6 +487,7 @@ final class SnapToolbarComposer {
         let items = footerToolbarItems()
         guard !(host.toolbarItems ?? []).elementsEqual(items, by: ===) else { return }
         host.setToolbarItems(items, animated: animated)
+        showToolbarIfItHasItems(animated: animated)
     }
 
     /// Whether a text page's like shares the star's platter (#2488, step 3),

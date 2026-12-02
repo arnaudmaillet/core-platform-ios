@@ -42,9 +42,11 @@ that far on every page, for the mid-collapse and collapsed shots.
   then 25, 27 and 33 pt in through a map present, scaled with the card),
   so the footer is the page's own view (`SnapPageFooter`). See
   `dev/BAR_CONTRACT.md`.
-- **Safe area**: a toolbar with no items takes its height out of the
-  page's safe area. One invisible 1 pt item keeps it
-  (`SnapLayoutBars.spacerItem`).
+- **Safe area**: a hidden toolbar (or one with no items) takes its height
+  out of the page's safe area. #2651 kept one invisible 1 pt item in the
+  bar; since #2667 the bar is hidden over a media page, so a profile popped
+  off it takes its bar with it, and the page holds the zone itself
+  (`SnapToolbarZone`, 52 pt measured on iOS 27.2).
 - **Flight**: the replica goes through the same `applyColumnLayout` as the
   page, so the strip is identical and at rest, and nothing moves at the
   landing.
