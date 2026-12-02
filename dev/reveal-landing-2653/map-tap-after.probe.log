@@ -1,0 +1,72 @@
+unrecognised property keyunrecognised property key[text-reveal] 134590.625 pop landing={{129.61565646999185, 489.04225439040988}, {44, 44}} anchor=nil travel=74
+[text-reveal] pop target x=129.6 y=489.0 w=44.00 h=44.00
+[text-reveal] pop f000 t=0.026 x=2.7 y=10.2 w=394.51 h=856.64 s=1.0000,1.0000
+[text-reveal] pop f001 t=0.044 x=11.3 y=42.7 w=370.76 h=801.58 s=1.0000,1.0000
+[text-reveal] pop f002 t=0.059 x=19.9 y=75.2 w=346.95 h=746.36 s=1.0000,1.0000
+[text-reveal] pop f003 t=0.095 x=45.5 y=171.5 w=276.44 h=582.89 s=1.0000,1.0000
+[text-reveal] pop f004 t=0.108 x=62.6 y=236.2 w=229.08 h=473.10 s=1.0000,1.0000
+[text-reveal] pop f005 t=0.125 x=79.4 y=299.5 w=182.72 h=365.61 s=1.0000,1.0000
+[text-reveal] pop f006 t=0.141 x=92.4 y=348.8 w=146.68 h=282.05 s=1.0000,1.0000
+[text-reveal] pop f007 t=0.158 x=102.0 y=384.9 w=120.21 h=220.70 s=1.0000,1.0000
+[text-reveal] pop f008 t=0.175 x=109.2 y=412.2 w=100.29 h=174.50 s=1.0000,1.0000
+[text-reveal] pop f009 t=0.192 x=114.9 y=433.4 w=84.72 h=138.41 s=1.0000,1.0000
+[text-reveal] pop f010 t=0.208 x=119.4 y=450.5 w=72.25 h=109.49 s=1.0000,1.0000
+[text-reveal] pop f011 t=0.225 x=123.1 y=464.6 w=61.92 h=85.54 s=1.0000,1.0000
+[text-reveal] pop f012 t=0.242 x=126.3 y=476.4 w=53.29 h=65.54 s=1.0000,1.0000
+[text-reveal] pop f013 t=0.258 x=128.9 y=486.4 w=45.97 h=48.56 s=1.0000,1.0000
+[text-reveal] pop f014 t=0.275 x=130.3 y=489.7 w=42.71 h=42.71 s=0.9707,0.9707
+[text-reveal] pop f015 t=0.291 x=130.9 y=490.4 w=41.37 h=41.37 s=0.9403,0.9403
+[text-reveal] pop f016 t=0.308 x=131.3 y=490.7 w=40.66 h=40.66 s=0.9241,0.9241
+[text-reveal] pop f017 t=0.325 x=131.4 y=490.8 w=40.52 h=40.52 s=0.9208,0.9208
+[text-reveal] pop f018 t=0.341 x=131.2 y=490.6 w=40.79 h=40.79 s=0.9271,0.9271
+[text-reveal] pop f019 t=0.358 x=130.9 y=490.4 w=41.34 h=41.34 s=0.9395,0.9395
+[text-reveal] pop f020 t=0.375 x=130.6 y=490.1 w=41.97 h=41.97 s=0.9540,0.9540
+[text-reveal] pop f021 t=0.392 x=130.3 y=489.8 w=42.53 h=42.53 s=0.9667,0.9667
+[text-reveal] pop f022 t=0.408 x=130.1 y=489.5 w=43.01 h=43.01 s=0.9776,0.9776
+[text-reveal] pop f023 t=0.425 x=129.9 y=489.4 w=43.34 h=43.34 s=0.9851,0.9851
+[text-reveal] pop f024 t=0.442 x=129.8 y=489.2 w=43.60 h=43.60 s=0.9909,0.9909
+[text-reveal] pop f025 t=0.458 x=129.7 y=489.2 w=43.78 h=43.78 s=0.9951,0.9951
+[text-reveal] pop f026 t=0.475 x=129.7 y=489.1 w=43.85 h=43.85 s=0.9965,0.9965
+[text-reveal] pop f027 t=0.491 x=129.7 y=489.1 w=43.90 h=43.90 s=0.9977,0.9977
+[text-reveal] pop f028 t=0.508 x=129.6 y=489.1 w=43.94 h=43.94 s=0.9986,0.9986
+[text-reveal] pop f029 t=0.527 x=129.6 y=489.1 w=43.97 h=43.97 s=0.9994,0.9994
+[text-reveal] pop f030 t=0.543 x=129.6 y=489.0 w=43.99 h=43.99 s=0.9998,0.9998
+[text-reveal] pop f031 t=0.558 x=129.6 y=489.0 w=44.00 h=44.00 s=1.0000,1.0000
+[text-reveal] pop f032 t=0.575 x=129.6 y=489.0 w=44.00 h=44.00 s=1.0000,1.0000
+[text-reveal] pop trajectory ended 0.0pt short in y, 0.0pt short in height, over 33 frames
+[text-reveal] pop-card target x=129.6 y=489.0 w=44.00 h=44.00
+[text-reveal] pop-card f000 t=0.026 x=2.7 y=10.2 w=394.51 h=856.64 s=1.0000,1.0000
+[text-reveal] pop-card f001 t=0.044 x=11.3 y=42.7 w=370.76 h=801.58 s=1.0000,1.0000
+[text-reveal] pop-card f002 t=0.059 x=19.9 y=75.2 w=346.95 h=746.36 s=1.0000,1.0000
+[text-reveal] pop-card f003 t=0.095 x=45.5 y=171.5 w=276.44 h=582.89 s=1.0000,1.0000
+[text-reveal] pop-card f004 t=0.108 x=62.6 y=236.2 w=229.08 h=473.10 s=1.0000,1.0000
+[text-reveal] pop-card f005 t=0.125 x=79.4 y=299.5 w=182.72 h=365.61 s=1.0000,1.0000
+[text-reveal] pop-card f006 t=0.141 x=92.4 y=348.8 w=146.68 h=282.05 s=1.0000,1.0000
+[text-reveal] pop-card f007 t=0.158 x=102.0 y=384.9 w=120.21 h=220.70 s=1.0000,1.0000
+[text-reveal] pop-card f008 t=0.175 x=109.2 y=412.2 w=100.29 h=174.50 s=1.0000,1.0000
+[text-reveal] pop-card f009 t=0.192 x=114.9 y=433.4 w=84.72 h=138.41 s=1.0000,1.0000
+[text-reveal] pop-card f010 t=0.208 x=119.4 y=450.5 w=72.25 h=109.49 s=1.0000,1.0000
+[text-reveal] pop-card f011 t=0.225 x=123.1 y=464.6 w=61.92 h=85.54 s=1.0000,1.0000
+[text-reveal] pop-card f012 t=0.241 x=126.3 y=476.4 w=53.29 h=65.54 s=1.0000,1.0000
+[text-reveal] pop-card f013 t=0.258 x=128.9 y=486.4 w=45.97 h=48.56 s=1.0000,1.0000
+[text-reveal] pop-card f014 t=0.275 x=130.3 y=489.7 w=42.71 h=42.71 s=1.0000,1.0000
+[text-reveal] pop-card f015 t=0.291 x=130.9 y=490.4 w=41.37 h=41.37 s=1.0000,1.0000
+[text-reveal] pop-card f016 t=0.308 x=131.3 y=490.7 w=40.66 h=40.66 s=1.0000,1.0000
+[text-reveal] pop-card f017 t=0.325 x=131.4 y=490.8 w=40.52 h=40.52 s=1.0000,1.0000
+[text-reveal] pop-card f018 t=0.341 x=131.2 y=490.6 w=40.79 h=40.79 s=1.0000,1.0000
+[text-reveal] pop-card f019 t=0.358 x=130.9 y=490.4 w=41.34 h=41.34 s=1.0000,1.0000
+[text-reveal] pop-card f020 t=0.375 x=130.6 y=490.1 w=41.97 h=41.97 s=1.0000,1.0000
+[text-reveal] pop-card f021 t=0.392 x=130.3 y=489.8 w=42.53 h=42.53 s=1.0000,1.0000
+[text-reveal] pop-card f022 t=0.408 x=130.1 y=489.5 w=43.01 h=43.01 s=1.0000,1.0000
+[text-reveal] pop-card f023 t=0.425 x=129.9 y=489.4 w=43.34 h=43.34 s=1.0000,1.0000
+[text-reveal] pop-card f024 t=0.442 x=129.8 y=489.2 w=43.60 h=43.60 s=1.0000,1.0000
+[text-reveal] pop-card f025 t=0.458 x=129.7 y=489.2 w=43.78 h=43.78 s=1.0000,1.0000
+[text-reveal] pop-card f026 t=0.475 x=129.7 y=489.1 w=43.85 h=43.85 s=1.0000,1.0000
+[text-reveal] pop-card f027 t=0.491 x=129.7 y=489.1 w=43.90 h=43.90 s=1.0000,1.0000
+[text-reveal] pop-card f028 t=0.508 x=129.6 y=489.1 w=43.94 h=43.94 s=1.0000,1.0000
+[text-reveal] pop-card f029 t=0.527 x=129.6 y=489.1 w=43.97 h=43.97 s=1.0000,1.0000
+[text-reveal] pop-card f030 t=0.543 x=129.6 y=489.0 w=43.99 h=43.99 s=1.0000,1.0000
+[text-reveal] pop-card f031 t=0.558 x=129.6 y=489.0 w=44.00 h=44.00 s=1.0000,1.0000
+[text-reveal] pop-card f032 t=0.575 x=129.6 y=489.0 w=44.00 h=44.00 s=1.0000,1.0000
+[text-reveal] pop-card trajectory ended 0.0pt short in y, 0.0pt short in height, over 33 frames
+[text-reveal] 134591.205 pop settled mask={{129.61565646999185, 489.04225439040988}, {44, 44}} target={{129.61565646999185, 489.04225439040988}, {44, 44}}

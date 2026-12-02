@@ -84,6 +84,12 @@ final class RevealDismissInteractionController: NSObject,
     private var standIn: UIView?
     /// The release's touch shield — see `release` (#786).
     private var releaseShield: UIView?
+    /// A committed release's landing (#2653): internal so a test can scrub it.
+    private(set) var landingAnimator: UIViewPropertyAnimator?
+    #if DEBUG
+    /// The released window, drawn, every frame (`-text-reveal-log`, #2653).
+    private var releaseProbe: RevealTrajectoryProbe?
+    #endif
 
     /// The row's rect in the container, read with the presenter momentarily at
     /// IDENTITY — which is the space the window's own mask lives in.
@@ -476,21 +482,15 @@ final class RevealDismissInteractionController: NSObject,
         #if DEBUG
         RevealStage.log("release", "commit=\(commit) progress=\(String(format: "%.2f", pose.progress))"
             + " from=\(NSCoder.string(for: held.pose.mask)) to=\(NSCoder.string(for: target.mask))")
+        releaseProbe = RevealTrajectoryProbe.begin(
+            "release", tracking: windowMask, scaledBy: host, to: target.mask
+        )
         #endif
 
         let dim = dim
         let presenting = presentingView
         let depth = ZoomFlight.presenterDepthScale
-        // The SAME spring the tap-back close now wears, so a released grab and
-        // a chevron land with identical physics; only the seeded velocity
-        // differs, which is what makes the window feel caught.
-        UIView.animate(
-            withDuration: RevealStage.springDuration, delay: 0,
-            usingSpringWithDamping: RevealStage.springDamping,
-            initialSpringVelocity: springVelocity,
-            // No `.allowUserInteraction`: the shield decides touches now (#786).
-            options: [.beginFromCurrentState]
-        ) {
+        let settle: () -> Void = {
             RevealStage.apply(target, mask: windowMask, page: page, standIn: self.standIn)
             // The release finishes whatever fraction the drag reached: a
             // committed grab lands on the card whole, an abandoned one hands
@@ -529,10 +529,36 @@ final class RevealDismissInteractionController: NSObject,
                 ? .identity
                 : CGAffineTransform(scaleX: depth, y: depth)
         }
+        if commit, let host {
+            // A commit LANDS like the tap-back (#2653): the same curve, then the
+            // uniform dip (`RevealLanding`), which the hand's release speed
+            // deepens. A spring on the frame dipped each axis by its own travel.
+            let landing = UIViewPropertyAnimator(
+                duration: RevealStage.springDuration, timingParameters: RevealLanding.timing
+            )
+            let bounce = RevealLanding.bounce(springVelocity: springVelocity)
+            let beside = RevealLanding.standInBeside(standIn, host: host)
+            landing.addAnimations {
+                RevealLanding.land(with: bounce, host: host, onto: target.mask, beside: beside, travel: settle)
+            }
+            landing.startAnimation()
+            landingAnimator = landing
+        } else {
+            // Back to the page on the reveal's spring, seeded with the hand's
+            // release velocity, which is what makes the window feel caught.
+            UIView.animate(
+                withDuration: RevealStage.springDuration, delay: 0,
+                usingSpringWithDamping: RevealStage.springDamping,
+                initialSpringVelocity: springVelocity,
+                // No `.allowUserInteraction`: the shield decides touches now (#786).
+                options: [.beginFromCurrentState], animations: settle
+            )
+        }
         // Teardown follows the ANIMATION, not the wall clock — see
-        // `whenViewSettles`.
+        // `whenViewSettles`. The window as DRAWN, through the host's bounce, so
+        // a landing settles once its dip is back on the source.
         whenViewSettles(
-            windowMask, settlingAt: target.mask, ceiling: viewSettleCeiling
+            windowMask, through: commit ? host : nil, settlingAt: target.mask, ceiling: viewSettleCeiling
         ) {
             // ⚠️ STRONG, deliberately. Once `releaseSwipe` drops its
             // reference, the only owner left is UIKit's private transition
@@ -549,6 +575,8 @@ final class RevealDismissInteractionController: NSObject,
     private func finish(cancelled: Bool) {
         #if DEBUG
         RevealStage.log("grab", "finish cancelled=\(cancelled)")
+        releaseProbe?.finish()
+        releaseProbe = nil
         #endif
         // FIRST, and the order is the whole of it: the row and the window are
         // identical at the landing rect, so swapping them inside one
@@ -577,6 +605,7 @@ final class RevealDismissInteractionController: NSObject,
         geometry.installDestinationAuthorBand(nil)
         geometry.dismissalDidEnd(!cancelled)
         context?.completeTransition(!cancelled)
+        landingAnimator = nil
         context = nil
         host = nil
         windowMask = nil

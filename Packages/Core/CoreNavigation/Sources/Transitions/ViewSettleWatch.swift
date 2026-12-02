@@ -40,15 +40,23 @@ import UIKit
 /// Asking where it is instead answers both cases with one rule. A view already
 /// at its target has settled by definition, however little it travelled to get
 /// there; a view still short of it has not, however still this frame looked.
+///
+/// `through`, when given, reads the view's frame as DRAWN through that view's
+/// presented transform (`RevealLanding.drawn`): a mask whose host bounces
+/// arrives on its frame before the bounce has even begun (#2653). Such a
+/// landing has ARRIVED within a tenth of a point, not a point: at a point, the
+/// bounce's slow tail handed a 44 pt marker over at 0.987 of its size, a
+/// visible snap at the hand-off (filmed).
 @MainActor
 func whenViewSettles(
     _ view: UIView,
+    through host: UIView? = nil,
     settlingAt target: CGRect,
     ceiling: CFTimeInterval,
     then work: @escaping () -> Void
 ) {
     let watcher = ViewSettleWatcher(
-        view: view, target: target,
+        view: view, host: host, target: target,
         deadline: CACurrentMediaTime() + ceiling, work: work
     )
     let link = CADisplayLink(target: watcher, selector: #selector(ViewSettleWatcher.tick))
@@ -63,6 +71,8 @@ let viewSettleCeiling: CFTimeInterval = 6
 @MainActor
 private final class ViewSettleWatcher: NSObject {
     private weak var view: UIView?
+    private weak var host: UIView?
+    private let tolerance: CGFloat
     private let deadline: CFTimeInterval
     private let work: () -> Void
     private let target: CGRect
@@ -73,10 +83,12 @@ private final class ViewSettleWatcher: NSObject {
     var link: CADisplayLink?
 
     init(
-        view: UIView, target: CGRect, deadline: CFTimeInterval,
+        view: UIView, host: UIView?, target: CGRect, deadline: CFTimeInterval,
         work: @escaping () -> Void
     ) {
         self.view = view
+        self.host = host
+        tolerance = host == nil ? 1 : 0.1
         self.target = target
         self.deadline = deadline
         self.work = work
@@ -84,7 +96,8 @@ private final class ViewSettleWatcher: NSObject {
 
     @objc func tick() {
         guard let view, CACurrentMediaTime() < deadline else { return finish() }
-        let frame = view.layer.presentation()?.frame ?? view.layer.frame
+        var frame = view.layer.presentation()?.frame ?? view.layer.frame
+        if let host { frame = RevealLanding.drawn(frame, through: host.layer.presentation() ?? host.layer) }
         defer { previous = frame }
         guard let previous else { return }
         let delta = max(abs(frame.origin.x - previous.origin.x),
@@ -95,18 +108,19 @@ private final class ViewSettleWatcher: NSObject {
         // Still AND arrived. A frame that has stopped short of the target is
         // an animation that has not started yet, or one this watch must keep
         // waiting on.
-        guard ViewSettleWatcher.isAt(target, frame) else { return }
+        guard ViewSettleWatcher.isAt(target, frame, within: tolerance) else { return }
         stillFrames += 1
         if stillFrames >= 2 { finish() }
     }
 
-    /// Within a point on every edge — the same tolerance stillness is judged
-    /// by, so a view cannot be "moving" and "arrived" at once.
-    private static func isAt(_ target: CGRect, _ frame: CGRect) -> Bool {
+    /// Within `tolerance` on every edge: a point, the same tolerance stillness
+    /// is judged by, so a view cannot be "moving" and "arrived" at once — or
+    /// less, for a bouncing landing (see `whenViewSettles`).
+    private static func isAt(_ target: CGRect, _ frame: CGRect, within tolerance: CGFloat) -> Bool {
         max(abs(frame.origin.x - target.origin.x),
             abs(frame.origin.y - target.origin.y),
             abs(frame.width - target.width),
-            abs(frame.height - target.height)) <= 1
+            abs(frame.height - target.height)) <= tolerance
     }
 
     private func finish() {

@@ -1,0 +1,36 @@
+unrecognised property keyunrecognised property keyunrecognised property keyunrecognised property key[text-reveal] 133832.177 grab staged landing={{129.61565646999185, 489.04225439040988}, {44, 44}} anchor=nil axis=horizontal
+[text-reveal] 133833.183 release commit=true progress=0.60 from={{151.61142857142858, 104.88}, {305.51999999999998, 664.24000000000001}} to={{129.61565646999185, 489.04225439040988}, {44, 44}}
+unrecognised property keyunrecognised property key[text-reveal] 133833.701 grab finish cancelled=false
+[text-reveal] release target x=129.6 y=489.0 w=44.00 h=44.00
+[text-reveal] release f000 t=0.003 x=151.6 y=104.9 w=305.52 h=664.24 s=1.0000,1.0000
+[text-reveal] release f001 t=0.019 x=151.2 y=111.8 w=300.80 h=653.04 s=1.0000,1.0000
+[text-reveal] release f002 t=0.042 x=149.5 y=141.8 w=280.38 h=604.61 s=1.0000,1.0000
+[text-reveal] release f003 t=0.068 x=144.9 y=222.5 w=225.42 h=474.26 s=1.0000,1.0000
+[text-reveal] release f004 t=0.085 x=142.3 y=268.0 w=194.50 h=400.94 s=1.0000,1.0000
+[text-reveal] release f005 t=0.101 x=139.8 y=311.1 w=165.13 h=331.28 s=1.0000,1.0000
+[text-reveal] release f006 t=0.118 x=137.6 y=350.2 w=138.54 h=268.21 s=1.0000,1.0000
+[text-reveal] release f007 t=0.135 x=135.6 y=384.2 w=115.40 h=213.34 s=1.0000,1.0000
+[text-reveal] release f008 t=0.151 x=134.0 y=412.7 w=95.97 h=167.26 s=1.0000,1.0000
+[text-reveal] release f009 t=0.168 x=132.7 y=435.9 w=80.16 h=129.76 s=1.0000,1.0000
+[text-reveal] release f010 t=0.185 x=131.6 y=454.3 w=67.63 h=100.04 s=1.0000,1.0000
+[text-reveal] release f011 t=0.201 x=130.8 y=468.4 w=58.04 h=77.31 s=1.0000,1.0000
+[text-reveal] release f012 t=0.218 x=130.2 y=478.8 w=50.95 h=60.48 s=1.0000,1.0000
+[text-reveal] release f013 t=0.235 x=129.8 y=486.2 w=45.92 h=48.56 s=1.0000,1.0000
+[text-reveal] release f014 t=0.251 x=129.5 y=491.2 w=42.54 h=40.53 s=1.0000,1.0000
+[text-reveal] release f015 t=0.268 x=129.3 y=494.3 w=40.43 h=35.52 s=1.0000,1.0000
+[text-reveal] release f016 t=0.285 x=129.2 y=496.0 w=39.28 h=32.80 s=1.0000,1.0000
+[text-reveal] release f017 t=0.301 x=129.2 y=496.6 w=38.83 h=31.73 s=1.0000,1.0000
+[text-reveal] release f018 t=0.318 x=129.2 y=496.6 w=38.85 h=31.79 s=1.0000,1.0000
+[text-reveal] release f019 t=0.335 x=129.2 y=496.1 w=39.19 h=32.59 s=1.0000,1.0000
+[text-reveal] release f020 t=0.351 x=129.3 y=495.4 w=39.70 h=33.81 s=1.0000,1.0000
+[text-reveal] release f021 t=0.368 x=129.3 y=494.5 w=40.30 h=35.23 s=1.0000,1.0000
+[text-reveal] release f022 t=0.385 x=129.4 y=493.6 w=40.92 h=36.70 s=1.0000,1.0000
+[text-reveal] release f023 t=0.401 x=129.4 y=492.7 w=41.51 h=38.11 s=1.0000,1.0000
+[text-reveal] release f024 t=0.418 x=129.5 y=491.9 w=42.05 h=39.38 s=1.0000,1.0000
+[text-reveal] release f025 t=0.435 x=129.5 y=491.2 w=42.52 h=40.50 s=1.0000,1.0000
+[text-reveal] release f026 t=0.451 x=129.5 y=490.6 w=42.92 h=41.44 s=1.0000,1.0000
+[text-reveal] release f027 t=0.468 x=129.6 y=490.2 w=43.24 h=42.21 s=1.0000,1.0000
+[text-reveal] release f028 t=0.485 x=129.6 y=489.8 w=43.50 h=42.82 s=1.0000,1.0000
+[text-reveal] release f029 t=0.501 x=129.6 y=489.5 w=43.70 h=43.29 s=1.0000,1.0000
+[text-reveal] release f030 t=0.518 x=129.6 y=489.3 w=43.85 h=43.63 s=1.0000,1.0000
+[text-reveal] release trajectory ended 0.2pt short in y, -0.4pt short in height, over 31 frames
