@@ -32,8 +32,11 @@ struct OwnedSymbolGuardTests {
         // The owner's megaphone, a channel's mark (#2415).
         "\"megaphone\"", "\"megaphone.fill\"",
         // The owner's speech bubble, every glyph that means messages (#2643).
-        // `bubble.left` is not banned: "Who Can Comment" is a comment's.
         "\"message\"", "\"message.fill\"", "\"bubble.left.and.bubble.right\"", "\"bubble.left.and.bubble.right.fill\"",
+        // The owner's lined bubble, every glyph that means comments (#2674):
+        // "Who Can Comment" was the last `bubble.left`. `text.bubble` is not
+        // banned: a conversation's "No posts yet" means posts.
+        "\"bubble.left\"", "\"bubble.left.fill\"",
         "\"arrow.trianglehead.2.clockwise.rotate.90\"",
     ]
 

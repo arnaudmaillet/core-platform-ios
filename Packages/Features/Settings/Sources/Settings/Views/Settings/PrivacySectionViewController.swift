@@ -223,7 +223,8 @@ package final class PrivacySectionViewController: UIViewController {
             content.text = "Who Can Comment"
             let current = audience(.comments) ?? viewModel.commentAudience
             content.secondaryText = current?.title
-            content.image = UIImage(systemName: "bubble.left")
+            // The app's comment glyph, the owner's lined bubble (#2674).
+            content.image = AppSymbol.comment.image()
             content.imageProperties.tintColor = .label
             cell.accessories = accessories(.popUpMenu(UIMenu(children: CommentAudience.allCases.map { audience in
                 UIAction(title: audience.title, state: audience == current ? .on : .off) { [weak self] _ in
