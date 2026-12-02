@@ -434,6 +434,12 @@ public final class FeedViewModel {
     /// via `willDisplayItem` and the collection view's prefetcher — so a
     /// page arrives with its band already populated instead of popping it in
     /// at settle. Idempotent and cheap on the cached path.
+    /// The footer's emote strip (#2651): the emote posted as a comment of its own.
+    public func react(_ text: String, to id: PostID) {
+        guard let commentsProvider else { return }
+        Task { _ = try? await commentsProvider.addComment(text, to: id, parentID: nil) }
+    }
+
     public func ensureCommentStreams(for id: PostID) {
         guard commentsProvider != nil else { return }
         if let cached = streamsByPost[id] {

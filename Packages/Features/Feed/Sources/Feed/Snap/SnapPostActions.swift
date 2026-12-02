@@ -26,7 +26,9 @@ protocol SnapPostActionsHost: UIViewController {
     var unavailablePostIDs: Set<PostID> { get }
     /// The relation the badge and the page's Follow read (#2409's Unfollow).
     var followStore: SnapAuthorFollowStore { get }
-    var layoutV2: Bool { get }
+    /// The screen's layout: the default one's Follow never undoes itself,
+    /// and its footer has no repost (#2651).
+    var layout: SnapPageLayout { get }
 }
 
 /// The full-screen feed's actions on a post (#2514): its share sheet — the
@@ -106,15 +108,17 @@ final class SnapPostActions {
     /// the sheet first.
     func shareSheetActions(for id: PostID) -> [ShareSheetAction] {
         // Repost on a text page, whose footer gave its place to the like
-        // (#1924); a media post's toolbar carries it (#1728, the owner).
+        // (#1924), and on the default layout's media page, whose footer is
+        // the page's (#2651); the classic toolbar carries it (#1728).
         var actions: [ShareSheetAction] = []
-        if host.toolbarComposer.footerLikeFace?.id == id {
+        let layoutDropsRepost = host.layout == .authorOnTop && host.modelsByID[id]?.mediaURL != nil
+        if host.toolbarComposer.footerLikeFace?.id == id || layoutDropsRepost {
             actions.append(ShareSheetAction(title: "Repost", symbol: PostActionSymbol.repost, dismissesSheet: false) {
                 [weak self] in self?.repostRequested()
             })
         }
         guard !host.unavailablePostIDs.contains(id) else { return actions }
-        // v2 (#2409): the page's Follow never undoes itself — Unfollow is
+        // The author line's Follow never undoes itself (#2651) — Unfollow is
         // here, and on the profile.
         if let unfollow = unfollowAction(for: id) { actions.append(unfollow) }
         actions.append(ShareSheetAction(title: "Not interested", symbol: "hand.thumbsdown") { [weak self] in
@@ -128,11 +132,11 @@ final class SnapPostActions {
         return actions
     }
 
-    /// Unfollow, for a media post whose author the viewer follows, under
-    /// `-snap-layout-v2` (#2409): the shared store's, optimistic, a refusal
-    /// put back and said.
+    /// Unfollow, for a media post whose author the viewer follows, under the
+    /// default layout (#2651): the shared
+    /// store's, optimistic, a refusal put back and said.
     private func unfollowAction(for id: PostID) -> ShareSheetAction? {
-        guard host.layoutV2, let model = host.modelsByID[id], model.mediaURL != nil,
+        guard host.layout.offersUnfollowInShareSheet, let model = host.modelsByID[id], model.mediaURL != nil,
               host.followStore.relation(for: model.authorID)?.isFollowing == true else { return nil }
         let author = model.authorID
         let handle = model.authorHandle

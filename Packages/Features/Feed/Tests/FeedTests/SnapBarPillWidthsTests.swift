@@ -174,6 +174,8 @@ struct SnapBarPillWidthsTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
+        // The classic screen: these hold its bars (#2651 made the new layout the default).
+        feed.layout = .classic
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 812))

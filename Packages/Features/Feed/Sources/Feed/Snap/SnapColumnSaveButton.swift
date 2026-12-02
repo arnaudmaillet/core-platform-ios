@@ -2,7 +2,7 @@ import DesignSystem
 import ThreadKit
 import UIKit
 
-/// The action column's save star under `-snap-layout-v2` (#2408): the
+/// The action column's save star (#2408, the default layout's since #2651): the
 /// toolbar's ☆ moved into the column, in a bubble of the column's size. The
 /// star is `SaveStar`'s, the one contract (#1190): an outline in the column's
 /// ink at rest, filled in the save gold once saved. No count.

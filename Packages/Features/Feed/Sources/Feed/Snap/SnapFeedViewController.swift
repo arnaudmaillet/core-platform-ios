@@ -62,10 +62,9 @@ final class SnapFeedViewController: UIViewController {
     /// `PostBookmarkStore` for what a client-owned list can and cannot claim.
     /// The app's one pile outside tests (#2376).
     let bookmarks: PostBookmarkStore
-    /// `-snap-layout-v2` (#2407): a media page's column is like, save, share
-    /// and sound, its toolbar the author, Follow and repost. Set before the
-    /// view loads (tests); off, the screen is unchanged.
-    var layoutV2 = DebugFlags.isOn("-snap-layout-v2")
+    /// The media page's layout (`SnapPageLayout`): #2651's by default, the
+    /// classic behind `-snap-layout-classic`. Set before the view loads (tests).
+    var layout = SnapPageLayout.fromFlags()
     /// The sounds the viewer saved, for the sound sheet (#2376).
     private let savedSounds: SavedSoundStore
     /// Keeps the save glyph on the saved fact of the post it draws (#1067):
@@ -340,6 +339,8 @@ final class SnapFeedViewController: UIViewController {
     /// the way out (`SnapChromeThemeLender`). Built on first use; building it
     /// does nothing else.
     private(set) lazy var chromeThemeLender = SnapChromeThemeLender(host: self)
+    /// #2651's bars: the top bar alone, an empty toolbar (`SnapLayoutBars`).
+    private(set) lazy var layoutBars = SnapLayoutBars(host: self)
     /// The sound sheet: its sections and tiles, what it covers and pauses,
     /// and the post a tile brings to the screen (`SnapSoundSheetPresenter`).
     /// Built on first use; building it does nothing else.
@@ -785,15 +786,14 @@ final class SnapFeedViewController: UIViewController {
         // the bars flew in LIGHT over a media post and turned dark after.
         // The seed says what arrives; a media page wears dark bars from the
         // push's first frame, a text page the page's.
-        if let model = arrivalModel {
-            applyChromeTheme(hasMedia: model.mediaURL != nil)
-            // Again inside the push, once UIKit has hosted the toolbar's
-            // items: their glass container did not exist a moment ago.
-            transitionCoordinator?.animate(alongsideTransition: { [weak self] _ in
-                guard let self, let model = self.arrivalModel else { return }
-                self.applyChromeTheme(hasMedia: model.mediaURL != nil)
-            })
-        }
+        // A page not known yet is a media post (`arrivalHasMedia`, #2651).
+        applyChromeTheme(hasMedia: arrivalHasMedia)
+        // Again inside the push, once UIKit has hosted the toolbar's
+        // items: their glass container did not exist a moment ago.
+        transitionCoordinator?.animate(alongsideTransition: { [weak self] _ in
+            guard let self else { return }
+            self.applyChromeTheme(hasMedia: self.arrivalHasMedia)
+        })
         // Returning from a pushed screen with engagement state:
         // `presentToolbar` just re-lit the shared bar, so the engagement's
         // claim on the footer band must be re-arbitrated — enforce or
@@ -865,7 +865,7 @@ final class SnapFeedViewController: UIViewController {
     /// — filmed, a media post's toolbar flew in light for 0.3s without this.
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
-        if let model = arrivalModel { applyChromeTheme(hasMedia: model.mediaURL != nil) }
+        applyChromeTheme(hasMedia: arrivalHasMedia)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -902,7 +902,7 @@ final class SnapFeedViewController: UIViewController {
         deviceAppearanceWatch.observeDeviceAppearance()
         // Again now that the toolbar's items are hosted: during a presentation
         // their glass container may not have existed yet (`toolbarGlassHost`).
-        if let model = arrivalModel { applyChromeTheme(hasMedia: model.mediaURL != nil) }
+        applyChromeTheme(hasMedia: arrivalHasMedia)
         // The willAppear reconciliation's landing half — by now the bar's
         // containers are in the window and the walk-up reaches them.
         syncEngagementAfterAppearance()
@@ -1328,7 +1328,7 @@ final class SnapFeedViewController: UIViewController {
                     guard let id = cell?.representedPostID else { return }
                     self?.commentsPanel(for: id)?.scrollToStart(animated: true)
                 }
-                // A text page's like in the footer (#1924); v2's column (#2408).
+                // A text page's like in the footer (#1924); the layout's column (#2651).
                 cell.setLikeInFooter(self.toolbarComposer.footerCarriesTextLike)
                 self.applyColumnLayout(to: cell.chrome, for: model)
                 // The sound bubble's Share (#1999).
@@ -1386,7 +1386,6 @@ final class SnapFeedViewController: UIViewController {
     var canAnimateBarItems: Bool {
         view.window != nil && transitionCoordinator == nil && !flight.isAwaitingAnyFlight
     }
-
 
     #if DEBUG
     /// The save glyph as drawn: its symbol and its spoken label.
@@ -2429,7 +2428,6 @@ extension SnapFeedViewController: ZoomTransitionDestination {
 
     var pendingCommentsID: PostID? { openingRequests.pendingCommentsID }
 
-
     /// **THE TEXT REVEAL**. Where the active TEXT page draws its
     /// caption bubble, in `space` — the anchor a clip-window reveal matches to
     /// the row it opened from.
@@ -2459,7 +2457,6 @@ extension SnapFeedViewController: ZoomTransitionDestination {
     }
 
     public func setRevealAuthorBandOpacity(_ alpha: CGFloat) { revealScenery.setRevealAuthorBandOpacity(alpha) }
-
 
     /// **THE TEXT REVEAL**. Lends the active page a ground for the
     /// length of a reveal — see `SnapFeedCell.setRevealGroundTint`.
@@ -2843,9 +2840,9 @@ extension SnapFeedViewController: ContentPopGating {
     /// then closes the list (the arbiter's panel). With the comments layout
     /// open the stack's full-surface back swipe began alongside it and
     /// closed the whole post — filmed on the simulator. The same rule the
-    /// grab follows (`isReadyForInteractiveDismissal`).
+    /// grab follows. Nor on a view owning its drags (the emote strip, #2651).
     public func allowsContentPop(beginningAt point: CGPoint, in view: UIView) -> Bool {
-        !(sideList?.isEngaged ?? false) && !(sideList?.isOpen ?? false)
+        !(sideList?.isEngaged ?? false) && !(sideList?.isOpen ?? false) && !SnapPageFooter.ownsDrag(at: point, in: view)
     }
 }
 

@@ -400,6 +400,8 @@ final class SnapSideListSession {
     /// finger and on the spring, both ways, rather than jumping at the end.
     /// `handOverPausedMark` settles who keeps it.
     func sideListPoseDidChange(progress: CGFloat) {
+        // The page foot fades and its strip narrows with the reveal (#2651).
+        if let chrome = host.settledSnapCell?.chrome { SnapFooterReveal.apply(progress, to: chrome) }
         guard let id = host.activePostID, let cell = host.settledSnapCell, let list = sideList?.listView else { return }
         if sideListMarkCarry != id {
             // Nothing paused, nothing to carry.

@@ -82,15 +82,29 @@ public enum StakeMenu {
     /// default: only the snap feed's controls ask for it — its like button
     /// stopped showing the viewer's spend as a number, and the menu is where
     /// that answer went. The cards' like chips never showed it and don't.
+    ///
+    /// `showsBalance` heads it, above everything, with what the viewer can
+    /// still spend ("250 likes left", #2651): the screen that asks has no
+    /// balance in its bars any more, and #2336 keeps the balance where likes
+    /// are spent. A row that reads, disabled. An unknown balance (`Int.max`,
+    /// an unwired host) draws none.
     public static func elements(
         for state: State,
         stake: @escaping @MainActor (Int) -> Void,
         shoot: @escaping @MainActor () -> Void,
         undo: (@MainActor () -> Void)?,
         openShop: (@MainActor () -> Void)? = nil,
-        showsStake: Bool = false
+        showsStake: Bool = false,
+        showsBalance: Bool = false
     ) -> [UIMenuElement] {
         var actions: [UIMenuElement] = []
+        if showsBalance, state.balance != .max {
+            actions.append(UIAction(
+                title: balanceLine(state.balance),
+                image: UIImage.symbol(named: LikesSymbol.glyph),
+                attributes: .disabled
+            ) { _ in })
+        }
         if showsStake, state.stakedOnTarget > 0 {
             // A row that reads, not one that acts: disabled.
             actions.append(UIAction(
@@ -157,6 +171,11 @@ public enum StakeMenu {
     /// "Get ×100 cartridges in the Shop" — the empty pack's row.
     public nonisolated static func shopSubtitle(_ shotAmount: Int) -> String {
         "Get \(shotName(shotAmount)) cartridges in the Shop"
+    }
+
+    /// "250 likes left" — what the viewer can still spend (#2651).
+    public nonisolated static func balanceLine(_ balance: Int) -> String {
+        "\(likes(max(0, balance))) left"
     }
 
     /// "You staked 37 likes" — the viewer's total on the post (#668).

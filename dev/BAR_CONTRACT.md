@@ -39,6 +39,7 @@ Measured on iOS 27 (iPhone 18 Pro simulator, 2026-10-24):
 - **Segmented controls** (wallet stakes, activity).
 - **Toasts** (`NavigationBarToasts`).
 - **Sound pill** (`SoundPillView`), **day pill** (`SnapBarDayPill`, a custom view only so it can truncate), **comment sort** (`SnapCommentSortButton`, glyph + title + menu).
+- ⚠️ **A custom view a bar hosts is placed by the bar, not by you** (#2651, measured on iOS 27.2): the bar hosts it at x 0 and moves it afterwards (25, 27, then 33 pt in through a map present) without re-laying it out, and a zoom present scales the bar with the card. Geometry read off the window during a present is therefore wrong until the bar is done, and an item drawn against it jumps at the landing — held back until the bar is done, it shows late. Layout 1's danmaku and "Add a comment…" were bar items for that reason and left the toolbar for the page (`SnapPageFooter`): content that must stand still through a present belongs to the page, not to a bar.
 
 ## Checklist for a new screen with a bar
 

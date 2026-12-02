@@ -19,6 +19,8 @@ protocol SnapSettledPageChromeHost: AnyObject {
     var toolbarComposer: SnapToolbarComposer { get }
     var activeSnapCell: SnapFeedCell? { get }
     var commentsContentVC: UIViewController? { get }
+    /// #2651's bars, told of the settled page around the toolbar's actions.
+    var layoutBars: SnapLayoutBars { get }
     func applyChromeTheme(hasMedia: Bool)
     func soundFace(for model: FeedItemDisplayModel) -> SnapSoundFace?
     func slotSharesPost(_ model: FeedItemDisplayModel) -> Bool
@@ -92,8 +94,10 @@ final class SnapSettledPageChrome {
         // come from the theme above.
         host.authorBar.authorOverMedia = overMedia
         host.authorIdentityView.setOverMedia(overMedia)
+        host.layoutBars.settle(on: model)
         host.toolbarComposer.refreshBookmarkGlyph(for: model.id)
         host.toolbarComposer.applyToolbarPostActions(for: model.id)
+        host.layoutBars.settleBars()
         // The page's sound bubble and the panel's rail slot (#671).
         host.activeSnapCell?.setSoundFace(host.soundFace(for: model))
         host.activeSnapCell?.setSlotSharesPost(host.slotSharesPost(model), holdArmsShare: host.slotSharesPost(model))

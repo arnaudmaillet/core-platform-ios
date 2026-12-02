@@ -31,11 +31,10 @@ protocol SnapToolbarComposerHost: UIViewController {
     var authorIdentityView: SnapAuthorIdentityView { get }
     /// On screen, and no transition or flight owns the bar's items.
     var canAnimateBarItems: Bool { get }
-    /// `-snap-layout-v2` (#2407): a media page's footer is the author and
-    /// repost, save and the sound being the column's (#2408).
-    var layoutV2: Bool { get }
-    /// v2's Follow beside the pill (#2409).
-    var toolbarFollow: SnapToolbarFollow { get }
+    /// The screen's layout (#2651).
+    var layout: SnapPageLayout { get }
+    /// #2651's bars: the default layout's footer.
+    var layoutBars: SnapLayoutBars { get }
     func soundFace(for model: FeedItemDisplayModel) -> SnapSoundFace?
     func presentSoundSheet()
     func presentShareSheet(for id: PostID)
@@ -117,9 +116,7 @@ final class SnapToolbarComposer {
 
     /// A fresh item wearing THE pill, under the slot's one identifier.
     func makeAuthorItem() -> UIBarButtonItem {
-        // v2: ONE item for the screen's life (#2409), its content blurred in
-        // place — the slot's own identifier, whoever is shown.
-        let author = host.layoutV2 ? nil : host.authorIdentityView.shownAuthor?.authorID
+        let author = host.authorIdentityView.shownAuthor?.authorID
         return BarItems.container(id: Self.authorItemIdentifier(for: author), view: host.authorIdentityView)
     }
 
@@ -202,7 +199,7 @@ final class SnapToolbarComposer {
 
     /// Optimistic local toggle (no backend seam yet — see the set's comment);
     /// the glyph flips immediately, scoped to the acted-on post — the bar's
-    /// star, and v2's column star (#2408).
+    /// star, and the column's (#2651).
     func toggleBookmark(for id: PostID) {
         guard !host.unavailablePostIDs.contains(id) else { return }
         MemberGates.perform(.save, from: host) { [weak self] in
@@ -414,8 +411,10 @@ final class SnapToolbarComposer {
         var items = defaultToolbarItems
         guard let like = footerLikeItem,
               let flexible = items.firstIndex(where: { $0 === footerFlexibleSpace }) else {
-            guard host.layoutV2, !items.isEmpty else { return items }
-            return v2MediaItems()
+            guard !items.isEmpty else { return items }
+            // The default layout's media footer (#2651): no items —
+            // `[input][emotes]` is the page's, ◉ the column's.
+            return host.layoutBars.toolbarItems() ?? items
         }
         items.removeAll { $0 === repostToolbarItem || $0 === footerSoundItem || $0 === shareSeparator }
         items.insert(contentsOf: footerMergesLike ? [like] : [like, footerLikeSeparator], at: flexible + 1)
@@ -423,35 +422,13 @@ final class SnapToolbarComposer {
         return items
     }
 
-    /// ⚠️ v2's media page (#2408, #2409): save and the sound moved to the
-    /// column; the repost stays, in its own bubble; the author's Follow
-    /// stands beside the pill, in a bubble of its own, until the pill
-    /// stretches to the repost:
-    /// `[author] (Follow) ——— [⇄]`, followed `[author ———————] [⇄]`.
-    private func v2MediaItems() -> [UIBarButtonItem] {
-        let follow = host.toolbarFollow
-        var items = [authorItem]
-        if let item = follow.item { items += [followSeparator, item] }
-        // Stretched, the pill runs up to the repost — in a bubble of its own:
-        // adjacent items share one platter.
-        items.append(follow.stretchesPill ? repostSeparator : footerFlexibleSpace)
-        if let repost = repostToolbarItem { items.append(repost) }
-        return items
-    }
-
-    /// The Follow's own bubble beside the pill, and the repost's beside a
-    /// stretched pill.
-    private let followSeparator = BarItems.separator()
-    private let repostSeparator = BarItems.separator()
-
-    /// v2's Follow changed face, or the pill its stretch (#2409): the media
-    /// footer handed over again — only when its list changed, the staying
-    /// items the same instances (R3), through the bar's own animation.
-    func refreshFollowItems() {
-        guard host.layoutV2, footerLikeItem == nil, !defaultToolbarItems.isEmpty else { return }
+    /// #2651's bars changed (the page): the footer
+    /// handed over again, only when its list changed (R3).
+    func refreshLayoutItems(animated: Bool) {
+        guard footerLikeItem == nil, !defaultToolbarItems.isEmpty else { return }
         let items = footerToolbarItems()
         guard !(host.toolbarItems ?? []).elementsEqual(items, by: ===) else { return }
-        host.setToolbarItems(items, animated: host.canAnimateBarItems)
+        host.setToolbarItems(items, animated: animated)
     }
 
     /// Whether a text page's like shares the star's platter (#2488, step 3),

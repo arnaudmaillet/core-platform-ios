@@ -500,6 +500,8 @@ struct BoostControlTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
+        // The classic screen: these hold its bars (#2651 made the new layout the default).
+        feed.layout = .classic
         feed.loadViewIfNeeded()
         #expect((feed.navigationItem.rightBarButtonItems ?? []).isEmpty)
     }
@@ -544,6 +546,8 @@ struct BoostControlTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
+        // The classic screen: these hold its bars (#2651 made the new layout the default).
+        feed.layout = .classic
         feed.loadViewIfNeeded()
         return (feed, wallet)
     }

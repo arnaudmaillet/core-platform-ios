@@ -20,6 +20,8 @@ import UIKit
 @MainActor
 protocol SnapAuthorBarHost: UIViewController {
     var arrivalModel: FeedItemDisplayModel? { get }
+    /// The arriving page wears media — a page not known yet does (#2651).
+    var arrivalHasMedia: Bool { get }
     var modelsByID: [PostID: FeedItemDisplayModel] { get }
     var viewModel: FeedViewModel { get }
     var imagePipeline: ImagePipeline { get }
@@ -40,11 +42,11 @@ protocol SnapAuthorBarHost: UIViewController {
     var commentTabs: CommentTabsSelector { get }
     var walletBadge: WalletBadgeButton { get }
     var walletBadgeItem: UIBarButtonItem? { get }
-    /// `-snap-layout-v2` (#2409): one pill in place, the Follow beside it.
-    var layoutV2: Bool { get }
+    /// The screen's layout.
+    var layout: SnapPageLayout { get }
+    /// #2651's bars: the danmaku's width, read off the bars.
+    var layoutBars: SnapLayoutBars { get }
     func presentSoundSheet()
-    /// The followed pill's second line: `♪ title · artist`, nil with no sound.
-    func pillSoundLine(for model: FeedItemDisplayModel) -> String?
     func isTextPage(_ id: PostID?) -> Bool
     func applyChromeTheme(hasMedia: Bool)
     /// The navigation bar's trailing run as the bars stand.
@@ -72,8 +74,7 @@ protocol SnapAuthorBarHost: UIViewController {
 /// its own, as it did.
 @MainActor
 final class SnapAuthorBar {
-    /// Not private: `BarAuthorMark` asks whether the pill is in a window,
-    /// and v2's half (`SnapAuthorBar+LayoutV2`) reads the screen.
+    /// Not private: `BarAuthorMark` asks whether the pill is in a window.
     unowned let host: any SnapAuthorBarHost
 
     init(host: any SnapAuthorBarHost) {
@@ -92,8 +93,6 @@ final class SnapAuthorBar {
     /// transition. The same author keeps the pill and the item, and changes
     /// in place (`showAuthor`).
     private(set) var authorIdentityView = SnapAuthorIdentityView()
-    /// The page's Follow under `-snap-layout-v2` (#2409).
-    private(set) lazy var follow = SnapToolbarFollow(host: self)
 
     // MARK: - Author pill
 
@@ -110,8 +109,8 @@ final class SnapAuthorBar {
         // post for its first frames (filmed by the owner) while a grid tile's
         // did not. Themed when the pill joins the window, whatever the path.
         pill.onDidMoveToWindow = { [weak self] in
-            guard let self, let model = self.host.arrivalModel, !self.host.isHandingChromeBack else { return }
-            self.host.applyChromeTheme(hasMedia: model.mediaURL != nil)
+            guard let self, !self.host.isHandingChromeBack else { return }
+            self.host.applyChromeTheme(hasMedia: self.host.arrivalHasMedia)
         }
         // A tap pushes the author's profile (#2594), on top of the post, as
         // the leftward swipe does; the viewer's own pill pushes theirs.
@@ -119,9 +118,7 @@ final class SnapAuthorBar {
             guard let self else { return }
             host.viewModel.didTapAuthorPill(id, isViewer: host.followStore.relation(for: id) == .viewer)
         }
-        // The mark is passive (#2419, #2603). Under v2 the Follow is the bar's own
-        // item (`follow`), and the sound line opens the sound (#2409).
-        if host.layoutV2 { pill.onSecondLineTapped = { [weak self] in self?.host.presentSoundSheet() } }
+        // The mark is passive (#2419, #2603).
         #if DEBUG
         pill.onContentSettled = { [weak self, weak pill] in
             guard let self, let pill else { return }
@@ -164,11 +161,8 @@ final class SnapAuthorBar {
     func showAuthor(_ model: FeedItemDisplayModel) {
         let mark = host.followStore.mark(for: model.authorID)
         // The bar's pill follows this author's answers from now on (#1972);
-        // drawn below with the pill's own swap rules — and under v2 its
-        // Follow too, from the same answer (#2409), on a media page.
-        let offersFollow = host.layoutV2 && model.mediaURL != nil
-        defer { authorMarkBinding.bind(barAuthorMark, to: model.authorID, offersFollow: offersFollow) }
-        if host.layoutV2 { return showAuthorInPlace(model, mark: mark) }
+        // drawn below with the pill's own swap rules.
+        defer { authorMarkBinding.bind(barAuthorMark, to: model.authorID) }
         let shown = authorIdentityView.shownAuthor?.authorID
         guard let shown, shown != model.authorID else {
             pendingAuthor = nil
@@ -355,7 +349,6 @@ final class SnapAuthorBar {
             toolbarLike: host.defaultToolbarItems.isEmpty ? nil : SnapFooterToolbar.likeBubbleWidth(for: host.traitCollection)
         )
         barPillWidths = widths
-        toolbarRoom = (toolbar, SnapBarPillWidths.toolbarIcon(for: host.traitCollection))
         // ⚠️ THE DAY GIVES WAY FIRST (#757): it takes what the run leaves —
         // bar margins, the back arrow and the sort on the left, the ✕ and the
         // points on the right — and truncates in it.
@@ -383,15 +376,13 @@ final class SnapAuthorBar {
     func applyAuthorWidthBudget(bar: CGFloat? = nil, sortOnBar: Bool? = nil) {
         guard let widths = barPillWidths else { return }
         let textPage = host.toolbarComposer.footerLikeItem != nil
-        authorWidthBudget = textPage ? widths.toolbarAuthorBesideLike : v2PillBudget() ?? widths.toolbarAuthor
+        authorWidthBudget = textPage ? widths.toolbarAuthorBesideLike : widths.toolbarAuthor
         authorIdentityView.setWidthBudget(authorWidthBudget)
         host.toolbarComposer.setFooterMergesLike(widths.textFooterMergesLike)
     }
 
     /// The widths `applyBarPillWidths` last gave the pills.
     private var barPillWidths: SnapBarPillWidths?
-    /// The toolbar's width and a glyph item's, as last read (v2's budget).
-    private(set) var toolbarRoom: (width: CGFloat, icon: CGFloat)?
 
     // MARK: - The day under the header (#757)
 
@@ -469,7 +460,7 @@ final class SnapAuthorBar {
 /// The bar's author pill as the author binding draws it (#1972): whichever
 /// pill is shown now, through the bar's own rules (`drawBarAuthorMark`).
 @MainActor
-final class BarAuthorMark: AuthorFollowDrawing {
+final class BarAuthorMark: AuthorMarkDrawing {
     private weak var owner: SnapAuthorBar?
 
     init(owner: SnapAuthorBar) {
@@ -478,11 +469,6 @@ final class BarAuthorMark: AuthorFollowDrawing {
 
     func drawAuthorMark(_ mark: PersonRelationMark, animated: Bool) {
         owner?.drawBarAuthorMark(mark)
-    }
-
-    /// v2's Follow, from the same answer as the mark (#2409).
-    func drawAuthorFollow(_ offer: AuthorFollowOffer, animated: Bool) {
-        owner?.drawBarAuthorFollow(offer, animated: animated)
     }
 
     var drawsAuthorMarkOnScreen: Bool { owner?.host.view.window != nil }

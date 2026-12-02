@@ -176,7 +176,7 @@ struct SnapSideListTests {
         )
     }
 
-    private func feed(sideList: Bool) -> SnapFeedViewController {
+    private func feed(sideList: Bool, layout: SnapPageLayout = .authorOnTop) -> SnapFeedViewController {
         let controller = SnapFeedViewController(
             viewModel: FeedViewModel(repository: SideListProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
@@ -186,6 +186,7 @@ struct SnapSideListTests {
             viewer: { nil }
         )
         controller.installsSideList = sideList
+        controller.layout = layout
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         controller.seedProjection([Self.photo("p1")])
@@ -222,9 +223,9 @@ struct SnapSideListTests {
     /// The post share sheet's own chips (#1710, #1712): the ⋯ menu's Not
     /// interested and Report — Report only with somewhere to file.
     @Test func theShareSheetOffersNotInterestedAndReport() {
-        // A pushed media post offers no Repost: its toolbar carries it
-        // (#1728).
-        let feed = feed(sideList: false)
+        // A pushed media post offers no Repost on the classic screen: its
+        // toolbar carries it (#1728). (#2651's page moves it to this sheet.)
+        let feed = feed(sideList: false, layout: .classic)
         #expect(feed.shareSheetActions(for: PostID("p1")).map(\.title) == ["Not interested", "Report"])
 
         let unfiled = SnapFeedViewController(
@@ -234,6 +235,7 @@ struct SnapSideListTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
+        unfiled.layout = .classic
         #expect(unfiled.shareSheetActions(for: PostID("p1")).map(\.title) == ["Not interested"],
                 "Report offered with nowhere to file it")
     }
@@ -458,7 +460,7 @@ struct SnapSideListTests {
     /// A feed of `ids`, the side list installed, its "similar posts" `others`.
     private func openableFeed(
         _ ids: [String], others: [String], text: Set<String> = [], carousels: Set<String> = [],
-        router: (any Router)? = nil, comments: (any CommentsProviding)? = nil
+        router: (any Router)? = nil, comments: (any CommentsProviding)? = nil, layout: SnapPageLayout = .authorOnTop
     ) async throws -> SnapFeedViewController {
         let controller = SnapFeedViewController(
             // Its first page IS the feed: a seed alone is replaced by the
@@ -474,6 +476,7 @@ struct SnapSideListTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
+        controller.layout = layout
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         controller.view.layoutIfNeeded()
@@ -714,7 +717,8 @@ struct SnapSideListTests {
             )
         }
         let feed = try await openableFeed(
-            ["p1", "p2", "p3"], others: ["m1", "m2"], comments: SideListComments(entries: comments)
+            // The page's own band: the classic screen's (#2651's page has none).
+            ["p1", "p2", "p3"], others: ["m1", "m2"], comments: SideListComments(entries: comments), layout: .classic
         )
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         window.rootViewController = feed
@@ -966,7 +970,9 @@ struct SnapSwipeChainTests {
         #expect(Self.isPanel(Self.stage(feed, for: .leftward, at: edge)), "a carousel's edge pushed the author")
         let shownChromes = feed.collectionView.visibleCells.compactMap { ($0 as? SnapFeedCell)?.debugChrome }
         let chrome = try #require(shownChromes.first, "guard: a page's chrome")
-        let boost = chrome.debugBoostButton
+        // The column's ☆: always up on the default layout (#2651's column
+        // has no like pill, and the sound's bubble waits for its face).
+        let boost = chrome.actionColumn.saveBubble
         let column = boost.convert(CGPoint(x: boost.bounds.minX + 3, y: boost.bounds.midY), to: feed.view)
         #expect(feed.isOnTrailingColumn(column))
         #expect(Self.isPanel(Self.stage(feed, for: .leftward, at: column)), "a carousel's column pushed the author")
@@ -991,7 +997,9 @@ struct SnapSwipeChainTests {
         let feed = try await tests.openableFeedForChain(["p1", "p2"], router: ProfileRouter())
         let shownChromes = feed.collectionView.visibleCells.compactMap { ($0 as? SnapFeedCell)?.debugChrome }
         let chrome = try #require(shownChromes.first, "guard: a page's chrome")
-        let boost = chrome.debugBoostButton
+        // The column's ☆: always up on the default layout (#2651's column
+        // has no like pill, and the sound's bubble waits for its face).
+        let boost = chrome.actionColumn.saveBubble
         // Its leading edge: inboard of the strip, still on the column.
         let point = boost.convert(CGPoint(x: boost.bounds.minX + 3, y: boost.bounds.midY), to: feed.view)
         #expect(!feed.isInTrailingEdge(point), "guard: the bubble's leading edge is inboard of the strip")

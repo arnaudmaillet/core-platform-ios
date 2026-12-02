@@ -33,9 +33,10 @@ public enum DebugFlags {
         Flag(argument: "-voice-posts", title: "Voice posts",
              detail: "A text post's caption can be a voice: drawn on every surface, recorded in the composer (#2204)",
              appliesAtLaunch: true),
-        Flag(argument: "-snap-layout-v2", title: "Full screen: layout v2",
-             detail: "A media post's page: the column is like, save, share and sound, no emote wheel; the author and Follow in the toolbar (#2407)",
-             appliesAtLaunch: true),
+        Flag(argument: "-snap-layout-classic", title: "Snap: classic layout",
+             detail: "A media post's full-screen page as it was before #2651: the like pill and the emote wheel in "
+                 + "the column, the danmaku on the page, the author and actions in the toolbar",
+             appliesAtLaunch: false),
         Flag(argument: "-map-emphasis-default", title: "Map: default emphasis",
              detail: "The map's base keeps MapKit's default colours instead of the muted ones, to compare (#2582)",
              appliesAtLaunch: true),
