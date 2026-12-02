@@ -23,12 +23,14 @@ struct TabFacesTests {
         #expect(faces.outline.pngData() != faces.fill.pngData(), "the two faces are the same drawing")
     }
 
-    /// The glyphs' size: the gear stands as tall as its neighbours.
-    @Test func theGearStandsTheGlyphsSize() throws {
+    /// The glyphs' size: the gear stands as tall as its neighbours, the house
+    /// (#2617) and the speech bubble (#2643).
+    @Test(arguments: TabGlyph.allCases)
+    func theGearStandsTheGlyphsSize(_ glyph: TabGlyph) throws {
         let gear = try #require(TabFaces.app(outline: .settings, fill: .settingsFill))
-        let home = try #require(TabGlyph.home.symbol(selected: false, badged: false).image(TabGlyph.symbolConfiguration))
-        #expect(abs(gear.outline.size.height - home.size.height) <= 3,
-                "gear \(gear.outline.size) beside the house \(home.size)")
+        let neighbour = try #require(glyph.symbol(selected: false, badged: false).image(TabGlyph.symbolConfiguration))
+        #expect(abs(gear.outline.size.height - neighbour.size.height) <= 3,
+                "gear \(gear.outline.size) beside \(glyph)'s glyph \(neighbour.size)")
     }
 
     /// The tab wears both: the outline as its image, the fill as its selected

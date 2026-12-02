@@ -102,7 +102,7 @@ package final class StorageSettingsViewController: UIViewController {
         case .images: "photo"
         case .videos: "play.rectangle"
         case .sounds: "music.note"
-        case .messages: "bubble.left.and.bubble.right"
+        case .messages: AppSymbol.message.rawValue
         case .other: "square.stack.3d.up"
         }
     }
@@ -239,7 +239,8 @@ package final class StorageSettingsViewController: UIViewController {
     private static func label(_ text: String, symbol: String) -> UIListContentConfiguration {
         var content = UIListContentConfiguration.valueCell()
         content.text = text
-        content.image = UIImage(systemName: symbol)
+        // By name through the app's catalog: Messages is ours (#2643).
+        content.image = UIImage.symbol(named: symbol)
         content.imageProperties.tintColor = .label
         return content
     }

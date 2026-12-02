@@ -19,7 +19,7 @@ import UIKit
 /// - **The relationship's control** is one rule (`ProfileRelationControl`):
 ///   Follow, Requested — the same item in two
 ///   states (#1668) — or the mute bell once followed (#2302).
-/// - **Message is our glyph beside Follow or Requested** (`core.chats`, #2475
+/// - **Message is our glyph beside Follow or Requested** (`core.message`, #2475
 ///   §5), Follow then the only word; the word again, across the free width,
 ///   once followed or when there is nothing to follow.
 ///
@@ -165,7 +165,7 @@ final class ProfileRelationToolbar {
             // other (R3), and Follow ↔ Requested leaves it alone.
             if messageGlyph {
                 return toolbarStore.item(id, variant: "glyph") {
-                    BarItems.icon(id: id, image: AppSymbol.chats.image(), label: "Message") { [actions] in
+                    BarItems.icon(id: id, image: AppSymbol.message.image(), label: "Message") { [actions] in
                         actions.message()
                     }
                 }

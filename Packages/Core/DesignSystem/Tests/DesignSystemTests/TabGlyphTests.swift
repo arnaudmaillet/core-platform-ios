@@ -24,36 +24,53 @@ struct TabGlyphTests {
         #expect(TabGlyph.badgeTint == Palette.tint)
     }
 
-    /// The owner's glyphs, by tab: Home's is their house (#2617), in all
-    /// four states.
+    /// The owner's glyphs, by tab, in all four states: Home's is their house
+    /// (#2617), Messages' their speech bubble (#2643).
     @Test func eachTabWearsTheOwnersGlyph() {
         #expect(TabGlyph.home.symbol(selected: false, badged: false) == .home)
         #expect(TabGlyph.home.symbol(selected: true, badged: false) == .homeFill)
         #expect(TabGlyph.home.symbol(selected: false, badged: true) == .homeBadge)
         #expect(TabGlyph.home.symbol(selected: true, badged: true) == .homeBadgeFill)
-        #expect(TabGlyph.messages.symbol(selected: false, badged: false) == .chats)
+        #expect(TabGlyph.messages.symbol(selected: false, badged: false) == .message)
+        #expect(TabGlyph.messages.symbol(selected: true, badged: false) == .messageFill)
+        #expect(TabGlyph.messages.symbol(selected: false, badged: true) == .messageBadge)
+        #expect(TabGlyph.messages.symbol(selected: true, badged: true) == .messageBadgeFill)
     }
 
-    /// VoiceOver reads the tab's name on its glyph alone (#2617).
-    @Test func theHouseReadsAsHome() {
+    /// VoiceOver reads the tab's name on its glyph alone (#2617, #2643).
+    @Test func eachTabsGlyphReadsAsItsTab() {
         for symbol in [AppSymbol.home, .homeFill, .homeBadge, .homeBadgeFill] {
             #expect(symbol.accessibilityLabel == "Home")
         }
+        for symbol in [AppSymbol.message, .messageFill, .messageBadge, .messageBadgeFill] {
+            #expect(symbol.accessibilityLabel == "Messages")
+        }
     }
 
-    /// The owner's house (#2617) stands as tall as the glyph beside it in the
-    /// bar, Messages', outlined and filled, as their map did (#2413). The
-    /// badged states are left out: the "clear" placement pushes the badge
-    /// past the house's box, so their image is taller by the badge, not the
-    /// house.
+    /// The owner's house (#2617) and speech bubble (#2643) stand as tall as
+    /// each other in the bar, outlined and filled. The badged states are left
+    /// out: the house's "clear" placement pushes its badge past the house's
+    /// box, so that image is taller by the badge, not the house.
     @Test(arguments: [(false, false), (true, false)])
     func theHouseIsAsTallAsTheMessagesGlyph(_ state: (Bool, Bool)) throws {
         let configuration = TabGlyph.symbolConfiguration
         let home = try #require(TabGlyph.home.symbol(selected: state.0, badged: state.1).image(configuration))
-        let chats = try #require(TabGlyph.messages.symbol(selected: state.0, badged: state.1).image(configuration))
-        print("[tab-glyph-size] \(state) home \(home.size) chats \(chats.size)")
-        #expect(abs(home.size.height - chats.size.height) <= chats.size.height * 0.08,
-                "the house is \(home.size.height) tall, Messages' glyph \(chats.size.height)")
+        let bubble = try #require(TabGlyph.messages.symbol(selected: state.0, badged: state.1).image(configuration))
+        print("[tab-glyph-size] \(state) home \(home.size) messages \(bubble.size)")
+        #expect(abs(home.size.height - bubble.size.height) <= bubble.size.height * 0.08,
+                "the house is \(home.size.height) tall, Messages' glyph \(bubble.size.height)")
+    }
+
+    /// The speech bubble's badge sits on its 45° point, inside the plain
+    /// bubble's box (the "set" placement, #2643): the badged image is the
+    /// plain one's size, so the glyph never moves as unread comes and goes.
+    @Test(arguments: [false, true])
+    func theBubblesBadgeStaysInItsBox(_ selected: Bool) throws {
+        let configuration = TabGlyph.symbolConfiguration
+        let plain = try #require(TabGlyph.messages.symbol(selected: selected, badged: false).image(configuration))
+        let badged = try #require(TabGlyph.messages.symbol(selected: selected, badged: true).image(configuration))
+        #expect(abs(plain.size.width - badged.size.width) <= 0.5 && abs(plain.size.height - badged.size.height) <= 0.5,
+                "plain \(plain.size), badged \(badged.size)")
     }
 
     /// ⚠️ ONE BOX FOR BOTH STATES (the owner, 2026-10-15): the shell draws a

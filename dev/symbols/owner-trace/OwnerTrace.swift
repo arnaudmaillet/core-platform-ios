@@ -614,3 +614,128 @@ extension Raster {
     }
 }
 func moved(_ p: CGPath, _ dx: CGFloat, _ dy: CGFloat) -> CGPath { transformed(p, CGAffineTransform(translationX: dx, y: dy)) }
+
+// MARK: - The owner's vectors
+
+// For the glyphs the owner drew as vectors, taken as drawn rather than traced:
+// the house (#2617) and the speech bubble (#2643).
+
+/// An SVG path's `d` (M L H V C A Z, absolute or relative), arcs as cubics.
+func svgPath(_ d: String) -> CGPath {
+    var tokens: [String] = [], cur = ""
+    func flush() { if !cur.isEmpty { tokens.append(cur); cur = "" } }
+    for ch in d {
+        if ch.isLetter { flush(); tokens.append(String(ch)) }
+        else if ch == "," || ch == " " || ch == "\n" { flush() }
+        else if ch == "-" { flush(); cur.append(ch) }
+        else if ch == "." && cur.contains(".") { flush(); cur.append(ch) }
+        else { cur.append(ch) }
+    }
+    flush()
+    let path = CGMutablePath()
+    var i = 0, cmd: Character = "M", p = CGPoint.zero, start = CGPoint.zero
+    func num() -> CGFloat { defer { i += 1 }; return CGFloat(Double(tokens[i])!) }
+    while i < tokens.count {
+        if let c = tokens[i].first, c.isLetter { cmd = c; i += 1 }
+        let rel = cmd.isLowercase
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { rel ? CGPoint(x: p.x + x, y: p.y + y) : CGPoint(x: x, y: y) }
+        switch cmd.uppercased().first! {
+        case "M": p = at(num(), num()); start = p; path.move(to: p); cmd = rel ? "l" : "L"
+        case "L": p = at(num(), num()); path.addLine(to: p)
+        case "H": let x = num(); p = CGPoint(x: rel ? p.x + x : x, y: p.y); path.addLine(to: p)
+        case "V": let y = num(); p = CGPoint(x: p.x, y: rel ? p.y + y : y); path.addLine(to: p)
+        case "C":
+            let c1 = at(num(), num()), c2 = at(num(), num()), e = at(num(), num())
+            path.addCurve(to: e, control1: c1, control2: c2); p = e
+        case "A":
+            let rx = num(), ry = num(), rotation = num()
+            precondition(rotation == 0, "a rotated arc")
+            let large = num() != 0, sweep = num() != 0
+            let e = at(num(), num())
+            arc(from: p, to: e, rx: rx, ry: ry, large: large, sweep: sweep, into: path); p = e
+        case "Z": path.closeSubpath(); p = start
+        default: fatalError("unsupported path command \(cmd)")
+        }
+    }
+    return path
+}
+
+/// An SVG arc without rotation, y down: an ellipse's is drawn as a circle's
+/// in a space squashed to rx = ry, then stretched back.
+func arc(from a: CGPoint, to b: CGPoint, rx: CGFloat, ry: CGFloat, large: Bool, sweep: Bool, into path: CGMutablePath) {
+    let k = rx / ry
+    let a = CGPoint(x: a.x, y: a.y * k), b = CGPoint(x: b.x, y: b.y * k)
+    let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+    let half = hypot(b.x - a.x, b.y - a.y) / 2
+    let r = max(rx, half)
+    let h = sqrt(max(0, r * r - half * half))
+    // The centre sits on the chord's normal; SVG's flags pick the side.
+    let n = CGPoint(x: -(b.y - a.y) / (2 * half), y: (b.x - a.x) / (2 * half))
+    let sign: CGFloat = large == sweep ? -1 : 1
+    let c = CGPoint(x: mid.x + sign * h * n.x, y: mid.y + sign * h * n.y)
+    let from = atan2(a.y - c.y, a.x - c.x), to = atan2(b.y - c.y, b.x - c.x)
+    // `sweep` is clockwise on screen (y down), which is CoreGraphics'
+    // counter-clockwise in these flipped coordinates.
+    path.addArc(center: c, radius: r, startAngle: from, endAngle: to, clockwise: !sweep,
+                transform: CGAffineTransform(scaleX: 1, y: 1 / k))
+}
+
+/// The `d` attributes of an SVG file, in order.
+func paths(in file: String) -> [String] {
+    let s = try! String(contentsOfFile: file, encoding: .utf8)
+    let re = try! NSRegularExpression(pattern: " d=\"([^\"]+)\"")
+    return re.matches(in: s, range: NSRange(s.startIndex..., in: s)).map { String(s[Range($0.range(at: 1), in: s)!]) }
+}
+
+/// Each curve split at its horizontal and vertical extremes, so no control
+/// point stands outside the ink. The symbol compiler sizes a glyph's image by
+/// its control points: an ellipse's arcs, cut anywhere by the booleans,
+/// reach past its edge and grow the image by a few points (#2643).
+func splitAtExtremes(_ p: CGPath) -> CGPath {
+    let out = CGMutablePath()
+    var last = CGPoint.zero
+    func lerp(_ a: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) }
+    /// The t in (0, 1) where one coordinate of the cubic turns.
+    func turns(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> [CGFloat] {
+        // The derivative's quadratic, divided by 3: qa t² + qb t + qc.
+        let qa = -a + 3 * b - 3 * c + d, qb = 2 * (a - 2 * b + c), qc = b - a
+        var roots: [CGFloat] = []
+        if abs(qa) < 1e-9 {
+            if abs(qb) > 1e-9 { roots = [-qc / qb] }
+        } else {
+            let disc = qb * qb - 4 * qa * qc
+            if disc >= 0 { roots = [(-qb + disc.squareRoot()) / (2 * qa), (-qb - disc.squareRoot()) / (2 * qa)] }
+        }
+        return roots.filter { $0 > 1e-4 && $0 < 1 - 1e-4 }
+    }
+    func cubic(_ p0: CGPoint, _ c1: CGPoint, _ c2: CGPoint, _ p3: CGPoint) {
+        let ts = (turns(p0.x, c1.x, c2.x, p3.x) + turns(p0.y, c1.y, c2.y, p3.y)).sorted()
+        var (a, b, c, d) = (p0, c1, c2, p3), done: CGFloat = 0
+        for t in ts {
+            // `t` on the whole curve is `u` on what is left of it.
+            let u = (t - done) / (1 - done)
+            guard u > 1e-4 && u < 1 - 1e-4 else { continue }
+            let ab = lerp(a, b, u), bc = lerp(b, c, u), cd = lerp(c, d, u)
+            let abc = lerp(ab, bc, u), bcd = lerp(bc, cd, u), m = lerp(abc, bcd, u)
+            out.addCurve(to: m, control1: ab, control2: abc)
+            (a, b, c) = (m, bcd, cd)
+            done = t
+        }
+        out.addCurve(to: d, control1: b, control2: c)
+    }
+    p.applyWithBlock { el in
+        let e = el.pointee
+        switch e.type {
+        case .moveToPoint: out.move(to: e.points[0]); last = e.points[0]
+        case .addLineToPoint: out.addLine(to: e.points[0]); last = e.points[0]
+        case .addQuadCurveToPoint:
+            let q = e.points[0], end = e.points[1]
+            cubic(last, lerp(last, q, 2.0 / 3), lerp(end, q, 2.0 / 3), end); last = end
+        case .addCurveToPoint:
+            cubic(last, e.points[0], e.points[1], e.points[2]); last = e.points[2]
+        case .closeSubpath: out.closeSubpath()
+        @unknown default: break
+        }
+    }
+    return out
+}

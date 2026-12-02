@@ -121,7 +121,7 @@ enum MapSubFilterMenuAction: String, CaseIterable {
     func symbolName(isMuted: Bool) -> String {
         switch self {
         case .viewProfile: "person.crop.circle"
-        case .sendMessage: "message"
+        case .sendMessage: AppSymbol.message.rawValue
         case .toggleMute: MuteMenu.symbol(muted: !isMuted).rawValue
         case .viewDetails: "info.circle"
         case .share: PostActionSymbol.share
