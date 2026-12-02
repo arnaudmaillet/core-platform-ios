@@ -45,7 +45,9 @@ enum MapPinRevealSource {
         #if DEBUG
         // The packed faces (#2629): the window opens from and closes onto the
         // face's circle — an icon's square or a 44 pt disc's corner is not it.
-        if let drawn = (canvas as? MapboxCanvas)?.markerFrame(for: annotation) { corner = drawn.width / 2 }
+        if let mapbox = canvas as? MapboxCanvas, let drawn = mapbox.markerFrame(for: annotation) {
+            corner = mapbox.markerCorner(for: annotation) ?? drawn.width / 2
+        }
         #endif
         return TextRevealOrigin(
             rowFrame: { [weak canvas] space in

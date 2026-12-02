@@ -28,6 +28,14 @@ import Foundation
 /// a large face when its tier cannot fit. Their discs are circles in the
 /// grid like any face's, so every later marker keeps clear of them: no
 /// centre is covered.
+///
+/// The shapes (#2648): a candidate whose face is a rounded square (a media
+/// face, `PlacementCandidate.shape`) is one in the grid at every face tier,
+/// its side the tier's diameter, and a circle as a dot. A kept square is
+/// nudged out along the same line as a circle, by just its overlap. The
+/// reach, the spiral and the margins stay the tier's radius's. Without
+/// shapes every footprint is a circle and the arithmetic is #2627's, to the
+/// bit.
 struct PlacementPass {
     private let config: PlacementConfig
     private let candidates: [PlacementCandidate]
@@ -135,7 +143,7 @@ struct PlacementPass {
     /// is then placed as a large face, as the featured post is.
     private mutating func placeTop(slot: Int, at anchor: CGPoint, tier: PlacementTier) -> Bool {
         let near = previousOffset[slot]
-        if let kept = keptOrNudged(near, at: anchor, tier: tier) {
+        if let kept = keptOrNudged(near, slot: slot, at: anchor, tier: tier) {
             commit(slot: slot, tier: tier, offset: kept, anchor: anchor)
             return true
         }
@@ -163,7 +171,7 @@ struct PlacementPass {
         while bigger < tier {
             let clearance = config.spacing + config.promotionMargin * config.radius(of: bigger)
             if allows(bigger, privileged: privileged), reaches(offset, tier: bigger),
-               fits(anchor, offset, tier: bigger, clearance: clearance) {
+               fits(slot: slot, anchor, offset, tier: bigger, clearance: clearance) {
                 commit(slot: slot, tier: bigger, offset: offset, anchor: anchor)
                 return true
             }
@@ -172,7 +180,8 @@ struct PlacementPass {
         }
         var current: PlacementTier? = tier
         while let shrunk = current {
-            if allows(shrunk, privileged: privileged), let kept = keptOrNudged(offset, at: anchor, tier: shrunk) {
+            if allows(shrunk, privileged: privileged),
+               let kept = keptOrNudged(offset, slot: slot, at: anchor, tier: shrunk) {
                 commit(slot: slot, tier: shrunk, offset: kept, anchor: anchor)
                 return true
             }
@@ -185,21 +194,37 @@ struct PlacementPass {
     /// marker there overlaps nothing (a touch is fine); else the offset
     /// nudged straight away from the one marker it overlaps, by the overlap
     /// and the spacing, when that is free and within reach; else nil.
-    private func keptOrNudged(_ kept: CGVector, at anchor: CGPoint, tier: PlacementTier) -> CGVector? {
+    private func keptOrNudged(
+        _ kept: CGVector, slot: Int, at anchor: CGPoint, tier: PlacementTier
+    ) -> CGVector? {
         guard reaches(kept, tier: tier), let offset = outOfRoom(kept, at: anchor),
               reaches(offset, tier: tier) else { return nil }
         let radius = config.radius(of: tier)
+        let corner = corner(slot: slot, tier: tier)
         let position = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
-        guard let blocker = grid.blocker(x: position.x, y: position.y, radius: radius, clearance: 0) else {
-            return offset
-        }
+        guard let blocker = grid.blocker(x: position.x, y: position.y, radius: radius, corner: corner, clearance: 0)
+        else { return offset }
         let awayX = position.x - blocker.x
         let awayY = position.y - blocker.y
         let distance = (awayX * awayX + awayY * awayY).squareRoot()
         guard distance > 0 else { return nil }
-        let push = blocker.radius + radius + config.spacing - distance
+        let push: Double
+        if corner == nil && blocker.isCircle {
+            push = blocker.radius + radius + config.spacing - distance
+        } else {
+            // A square (#2648): out of the two footprints' Minkowski sum,
+            // grown by the spacing, along the same line.
+            guard let exit = PlacementShape.exitDistance(
+                px: awayX, py: awayY, ux: awayX / distance, uy: awayY / distance,
+                half: blocker.radius + radius + config.spacing,
+                corner: blocker.corner + (corner ?? radius) + config.spacing
+            ) else { return nil }
+            push = exit
+        }
         let nudged = CGVector(dx: offset.dx + awayX / distance * push, dy: offset.dy + awayY / distance * push)
-        guard reaches(nudged, tier: tier), fits(anchor, nudged, tier: tier, clearance: 0) else { return nil }
+        guard reaches(nudged, tier: tier), fits(slot: slot, anchor, nudged, tier: tier, clearance: 0) else {
+            return nil
+        }
         return nudged
     }
 
@@ -213,16 +238,19 @@ struct PlacementPass {
         // Every slot lies within `reach` of the anchor: a marker covering the
         // anchor that deep blocks them all, so one query rules the tier out.
         let reach = radius * max(config.maxDisplacement, 0) + 0.5
-        guard grid.isFree(x: anchor.x, y: anchor.y, radius: radius - reach, clearance: clearance) else {
-            return false
-        }
+        // A square shrinks by the reach on its side and its corner alike: its
+        // distance moves by exactly that (#2648).
+        let corner = corner(slot: slot, tier: tier).map { $0 - reach }
+        guard grid.isFree(x: anchor.x, y: anchor.y, radius: radius - reach, corner: corner, clearance: clearance)
+        else { return false }
         if near == .zero {
             // A new marker: its true point, then the spiral in order.
-            if fits(anchor, .zero, tier: tier, clearance: clearance) {
+            if fits(slot: slot, anchor, .zero, tier: tier, clearance: clearance) {
                 commit(slot: slot, tier: tier, offset: .zero, anchor: anchor)
                 return true
             }
-            for offset in spirals[tier.ordinal] where fits(anchor, offset, tier: tier, clearance: clearance) {
+            for offset in spirals[tier.ordinal]
+            where fits(slot: slot, anchor, offset, tier: tier, clearance: clearance) {
                 commit(slot: slot, tier: tier, offset: offset, anchor: anchor)
                 return true
             }
@@ -238,17 +266,31 @@ struct PlacementPass {
             let right = distance(rhs.element)
             return left != right ? left < right : lhs.offset < rhs.offset
         }.map(\.element)
-        for offset in slots where fits(anchor, offset, tier: tier, clearance: clearance) {
+        for offset in slots where fits(slot: slot, anchor, offset, tier: tier, clearance: clearance) {
             commit(slot: slot, tier: tier, offset: offset, anchor: anchor)
             return true
         }
         return false
     }
 
-    private func fits(_ anchor: CGPoint, _ offset: CGVector, tier: PlacementTier, clearance: Double) -> Bool {
+    private func fits(
+        slot: Int, _ anchor: CGPoint, _ offset: CGVector, tier: PlacementTier, clearance: Double
+    ) -> Bool {
         let centre = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
         if let keepOut, keepOut.contains(centre) { return false }
-        return grid.isFree(x: centre.x, y: centre.y, radius: config.radius(of: tier), clearance: clearance)
+        return grid.isFree(
+            x: centre.x, y: centre.y, radius: config.radius(of: tier), corner: corner(slot: slot, tier: tier),
+            clearance: clearance
+        )
+    }
+
+    /// `slot`'s corner at `tier`, in points, when it is a rounded square
+    /// (#2648): a media face at a face tier. Nil: a circle (a dot, or no
+    /// shape).
+    private func corner(slot: Int, tier: PlacementTier) -> Double? {
+        let shape = candidates[slot].shape
+        guard !shape.isCircle, tier.isFace else { return nil }
+        return config.radius(of: tier) * shape.corner
     }
 
     /// `offset`, or — its centre in the featured view's room — moved straight
@@ -282,7 +324,10 @@ struct PlacementPass {
     }
 
     private mutating func commit(slot: Int, tier: PlacementTier, offset: CGVector, anchor: CGPoint) {
-        grid.insert(x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: config.radius(of: tier))
+        grid.insert(
+            x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: config.radius(of: tier),
+            corner: corner(slot: slot, tier: tier)
+        )
         if slot == featuredSlot, let room = featuredRoom, room.width > 0, room.height > 0 {
             keepOut = CGRect(
                 x: anchor.x + offset.dx - room.width / 2, y: anchor.y + offset.dy - room.height / 2,

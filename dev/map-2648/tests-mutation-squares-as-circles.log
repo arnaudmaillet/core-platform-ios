@@ -1,0 +1,11 @@
+✔ Suite MapFaceShapeChoiceTests passed after 0.007 seconds.
+✔ Suite PlacementShapeDistanceTests passed after 0.006 seconds.
+✔ Suite MapFacesShapeModelTests passed after 0.007 seconds.
+✘ Test squaresCollideInTheirCornersWhereCirclesWouldNot() recorded an issue at MapFacesShapeTests.swift:165:9: Expectation failed: second.map { $0.offset != .zero || $0.tier != .large } == true
+✘ Test aCircleMeetsASquaresCorner() recorded an issue at MapFacesShapeTests.swift:183:9: Expectation failed: circle.map { $0.offset != .zero || $0.tier != .large } == true
+✔ Suite MapFaceShapesFlagTests passed after 0.017 seconds.
+✘ Test theTopThreesMediaAreSquaresAtTheirRanksSides() recorded an issue at MapFacesShapeTests.swift:225:9: Expectation failed: MapFacesQA.overlaps(slots.filter { !$0.isDot }) == 0
+✘ Test squaresNeverOverlapAndNoCentreIsCovered() recorded an issue at MapFacesShapeTests.swift:127:9: Expectation failed: MapFacesQA.overlaps(faces) == 0
+✘ Test aZoomStepWithSquaresLandsWithoutOverlap() recorded an issue at MapFacesShapeTests.swift:151:13: Expectation failed: MapFacesQA.overlaps(placed.filter { !$0.isDot }) == 0
+✘ Suite PlacementShapeLayoutTests failed after 0.059 seconds with 5 issues.
+✘ Test run with 21 tests in 5 suites failed after 0.064 seconds with 5 issues.

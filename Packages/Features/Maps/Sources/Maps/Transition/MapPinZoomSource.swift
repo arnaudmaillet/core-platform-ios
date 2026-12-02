@@ -151,15 +151,19 @@ final class MapPinZoomSource: ZoomTransitionSource {
         #if DEBUG
         // The packed faces (#2629): a plain face's card takes off from and
         // lands on the face's circle, both ways — not the media tile's corner,
-        // which snapped to the circle in the landing's last frame.
-        if featuredPreview == nil, let drawn = (canvas as? MapboxCanvas)?.markerFrame(for: annotation) {
-            card.restingCornerOverride = drawn.width / 2
+        // which snapped to the circle in the landing's last frame. A shaped
+        // face (#2648): its rounded square's corner.
+        if featuredPreview == nil, let mapbox = canvas as? MapboxCanvas,
+           let drawn = mapbox.markerFrame(for: annotation) {
+            card.restingCornerOverride = mapbox.markerCorner(for: annotation) ?? drawn.width / 2
         }
         // `-map-top-three-run`, `-map-icon-hud-log`: the hero's corner.
         if MapboxCanvas.logsTopThree {
+            let drawn = (canvas as? MapboxCanvas)?.markerFrame(for: annotation) ?? .zero
             print(String(
-                format: "MAPFACES hero card from=%@ resting_corner=%.1f", featuredPreview == nil ? "face" : "preview",
-                Double(card.restingCornerOverride ?? face.cornerRadius)
+                format: "MAPFACES hero card from=%@ resting_corner=%.1f frame=%.1fx%.1f",
+                featuredPreview == nil ? "face" : "preview", Double(card.restingCornerOverride ?? face.cornerRadius),
+                Double(drawn.width), Double(drawn.height)
             ))
         }
         #endif

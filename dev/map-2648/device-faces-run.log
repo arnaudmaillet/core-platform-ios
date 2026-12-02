@@ -1,0 +1,12 @@
+[dock] 657923.602 selectTab home
+[mapbox] telemetry on (analytics consent given)
+MAPFACES phase=rest faces=232 dots=18 faces_peak=232 dots_peak=18 moving_peak=0 frames=0 frame_p95_ms=0.00 cpu_ms_mean=3.391 cpu_ms_p95=4.256 gpu_ms_mean=2.84 gpu_ms_p95=2.90 placement_ms_p95=0.00 zoom=12.00 shapes=c:152,s:80
+MAPFACES phase=pan faces=245 dots=13 faces_peak=247 dots_peak=53 moving_peak=189 frames=537 frame_p95_ms=9.29 cpu_ms_mean=1.733 cpu_ms_p95=2.300 gpu_ms_mean=3.82 gpu_ms_p95=5.73 placement_ms_p95=11.20 zoom=12.00 shapes=c:164,s:81
+MAPFACES phase=zoom faces=274 dots=223 faces_peak=283 dots_peak=314 moving_peak=537 frames=600 frame_p95_ms=10.79 cpu_ms_mean=1.152 cpu_ms_p95=2.089 gpu_ms_mean=3.01 gpu_ms_p95=9.52 placement_ms_p95=13.67 zoom=11.50 shapes=c:183,s:91
+MAPFACES phase=globe faces=80 dots=24 faces_peak=91 dots_peak=24 moving_peak=73 frames=600 frame_p95_ms=8.58 cpu_ms_mean=0.658 cpu_ms_p95=0.955 gpu_ms_mean=5.60 gpu_ms_p95=9.43 placement_ms_p95=20.68 zoom=2.00 shapes=c:7,s:73
+MAPFACES phase=switch faces=8 dots=14 faces_peak=80 dots_peak=25 moving_peak=90 frames=600 frame_p95_ms=9.06 cpu_ms_mean=0.711 cpu_ms_p95=1.762 gpu_ms_mean=3.94 gpu_ms_p95=9.46 placement_ms_p95=19.14 zoom=8.00 shapes=c:7,s:1
+MAPFACES run done
+Launched application with cn.wynn.core-platform-ios bundle identifier.
+Waiting for the application to terminate...
+WARNING: Failed to forward Continued: 19 to remote process: Failed to send signal 19 to process 27,402.
+App terminated due to signal 15.

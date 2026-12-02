@@ -44,6 +44,9 @@ struct PlacementCandidate: Sendable, Equatable {
     let id: String
     let anchor: MapPoint
     let priority: PlacementPriority
+    /// Its face's outline (#2648): a media face's rounded square collides as
+    /// a square. A circle by default; a dot is always one.
+    var shape: PlacementShape = .circle
 }
 
 /// The markers in priority order, with the KD-tree over their anchors.

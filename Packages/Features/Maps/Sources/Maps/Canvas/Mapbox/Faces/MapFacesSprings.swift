@@ -22,6 +22,10 @@ struct MapFaceSpring: Equatable {
 
     /// The value and velocity at `time`.
     func evaluate(at time: Double) -> (value: Double, velocity: Double) {
+        // At rest on its target: the closed form below gives exactly this,
+        // without its exponential and trigonometry (#2648: a face carries a
+        // corner spring, nearly always at rest).
+        if origin == target && velocity == 0 { return (target, 0) }
         let elapsed = max(0, time - start)
         let distance = origin - target
         guard zeta < 1 else {
@@ -80,21 +84,29 @@ struct MapFaceSpringConfig: Equatable {
 }
 
 /// One identity's motion: its offset from its anchor (x, y, in points), its
-/// scale, its opacity and its dot-ness. The anchor itself is never sprung:
-/// it is the camera's projection every frame, which keeps the pack glued.
+/// scale, its opacity, its dot-ness and its corner (#2648: over its radius,
+/// 1 the circle). The anchor itself is never sprung: it is the camera's
+/// projection every frame, which keeps the pack glued.
 struct MapFaceMotion: Equatable {
     var x: MapFaceSpring
     var y: MapFaceSpring
     var scale: MapFaceSpring
     var opacity: MapFaceSpring
     var dot: MapFaceSpring
+    /// A face turning from circle to square or back springs, as the scale
+    /// does: it never jumps.
+    var corner: MapFaceSpring
 
-    init(offset: CGVector, scale: Double, opacity: Double, dot: Double, config: MapFaceSpringConfig) {
+    init(
+        offset: CGVector, scale: Double, opacity: Double, dot: Double, corner: Double = 1,
+        config: MapFaceSpringConfig
+    ) {
         x = MapFaceSpring(response: config.response, damping: config.damping, value: Double(offset.dx))
         y = MapFaceSpring(response: config.response, damping: config.damping, value: Double(offset.dy))
         self.scale = MapFaceSpring(response: config.response, damping: config.scaleDamping, value: scale)
         self.opacity = MapFaceSpring(response: config.fadeResponse, damping: 1, value: opacity)
         self.dot = MapFaceSpring(response: config.fadeResponse, damping: 1, value: dot)
+        self.corner = MapFaceSpring(response: config.response, damping: config.scaleDamping, value: corner)
     }
 
     /// What it shows at `time`.
@@ -104,6 +116,15 @@ struct MapFaceMotion: Equatable {
         var scale: Double
         var opacity: Double
         var dot: Double
+        /// The corner over the radius (#2648): 1 the circle.
+        var corner: Double = 1
+
+        /// The same sample with `corner`.
+        func cornered(_ corner: Double) -> Sample {
+            var copy = self
+            copy.corner = corner
+            return copy
+        }
     }
 
     func sample(at time: Double) -> Sample {
@@ -111,13 +132,17 @@ struct MapFaceMotion: Equatable {
             dx: x.evaluate(at: time).value, dy: y.evaluate(at: time).value,
             scale: max(0, scale.evaluate(at: time).value),
             opacity: min(1, max(0, opacity.evaluate(at: time).value)),
-            dot: min(1, max(0, dot.evaluate(at: time).value))
+            dot: min(1, max(0, dot.evaluate(at: time).value)),
+            corner: min(1, max(0, corner.evaluate(at: time).value))
         )
     }
 
     /// The targets it springs to.
     var target: Sample {
-        Sample(dx: x.target, dy: y.target, scale: scale.target, opacity: opacity.target, dot: dot.target)
+        Sample(
+            dx: x.target, dy: y.target, scale: scale.target, opacity: opacity.target, dot: dot.target,
+            corner: corner.target
+        )
     }
 
     mutating func retarget(_ goal: Sample, at time: Double) {
@@ -126,6 +151,7 @@ struct MapFaceMotion: Equatable {
         if scale.target != goal.scale { scale.retarget(goal.scale, at: time) }
         if opacity.target != goal.opacity { opacity.retarget(goal.opacity, at: time) }
         if dot.target != goal.dot { dot.retarget(goal.dot, at: time) }
+        if corner.target != goal.corner { corner.retarget(goal.corner, at: time) }
     }
 
     mutating func snap(_ goal: Sample, at time: Double) {
@@ -134,14 +160,15 @@ struct MapFaceMotion: Equatable {
         scale.snap(to: goal.scale, at: time)
         opacity.snap(to: goal.opacity, at: time)
         dot.snap(to: goal.dot, at: time)
+        corner.snap(to: goal.corner, at: time)
     }
 
     /// Whether every channel is at rest: a tenth of a point, a hundredth of a
-    /// scale or an opacity.
+    /// scale, an opacity or a corner.
     func isSettled(at time: Double) -> Bool {
         x.isSettled(at: time, tolerance: 0.1) && y.isSettled(at: time, tolerance: 0.1)
             && scale.isSettled(at: time, tolerance: 0.005) && opacity.isSettled(at: time, tolerance: 0.005)
-            && dot.isSettled(at: time, tolerance: 0.005)
+            && dot.isSettled(at: time, tolerance: 0.005) && corner.isSettled(at: time, tolerance: 0.005)
     }
 }
 #endif

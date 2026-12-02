@@ -110,9 +110,11 @@ extension MapFacesScene {
         let id: String
         /// 1 the most popular.
         let rank: Int
-        /// Its disc's diameter now, in points.
+        /// Its disc's diameter now, in points: its square's side (#2648).
         let diameter: Double
         let animates: Bool
+        /// Its outline (#2648): a circle, or a media face's rounded square.
+        let shape: MapFaceShape
     }
 
     /// The three, by rank: each id, its diameter now and whether its sheet
@@ -122,7 +124,9 @@ extension MapFacesScene {
             let record = model.records[id]
             let diameter = (record?.current.scale ?? 0) * model.largestDiameter
             let animates = record.map { $0.sheet != MapFaceInstance.noCell && $0.tier?.isTop == true } ?? false
-            return TopThreeEntry(id: id, rank: rank + 1, diameter: diameter, animates: animates)
+            return TopThreeEntry(
+                id: id, rank: rank + 1, diameter: diameter, animates: animates, shape: record?.shape ?? .circle
+            )
         }
     }
 }

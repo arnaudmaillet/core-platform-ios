@@ -43,15 +43,17 @@ extension MapboxCanvas {
     /// Whether the top three's lines are printed.
     static let logsTopThree = LaunchArgument.mapTopThreeRun.isPassed() || LaunchArgument.mapIconHudLog.isPassed()
 
-    /// The three as the HUD prints them: `id:post:rank:diameter:animates`.
+    /// The three as the HUD prints them: `id:post:rank:diameter:animates`,
+    /// then its shape (#2648): `c` a circle, `s` a square.
     func topThreeLine() -> String {
         guard let faces else { return "none" }
         let entries = faces.topThreeSummary.map { entry in
             let post = store.entry(entry.id).flatMap { MapsViewController.featuredPin(of: $0.marker) }
-            return String(
+            let line = String(
                 format: "%@:%@:%d:%.0f:%d", entry.id, post?.postID.rawValue ?? "-", entry.rank, entry.diameter,
                 entry.animates ? 1 : 0
             )
+            return line + ":" + entry.shape.code
         }
         return entries.isEmpty ? "none" : entries.joined(separator: ",")
     }
@@ -120,16 +122,16 @@ extension MapboxCanvas {
         let tops = slots.filter { faces.topIDs.contains($0.id) }
         var covered = 0
         for top in tops {
-            covered += slots.count { $0.id != top.id && hypot($0.centre.x - top.centre.x, $0.centre.y - top.centre.y)
-                < top.radius }
+            // Inside its outline: a disc, or a rounded square (#2648).
+            covered += slots.count { $0.id != top.id && top.contains($0.centre) }
         }
         let stats = faces.renderer.stats.summary
-        let format = "MAPFACES top3 step=%@ ids=%@ faces=%d covered=%d overlaps=%d sheet_fps=%.1f "
-            .appending("sheet_gpu_ms=%.2f sheet_gpu_ms_p95=%.2f frame_p95_ms=%.2f moving=%d")
+        let format = "MAPFACES top3 step=%@ ids=%@ faces=%d covered=%d covered_all=%d overlaps=%d sheet_fps=%.1f "
+            .appending("sheet_gpu_ms=%.2f sheet_gpu_ms_p95=%.2f frame_p95_ms=%.2f moving=%d%@")
         print(String(
-            format: format, step, topThreeLine(), slots.count { !$0.isDot }, covered,
+            format: format, step, topThreeLine(), slots.count { !$0.isDot }, covered, MapFacesQA.coveredCentres(slots),
             MapFacesQA.overlaps(slots.filter { !$0.isDot }), stats.sheetFPS, stats.sheetGPUMean, stats.sheetGPUP95,
-            stats.frameP95, faces.model.active.count
+            stats.frameP95, faces.model.active.count, facesShapesColumn.map { " " + $0 } ?? ""
         ))
     }
 }

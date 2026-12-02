@@ -270,6 +270,8 @@ final class MapIconDebugHUD: UIView {
             "featured_views=\(featuredViews)",
             // The packed faces (#2628): what they draw and what they cost.
             facesColumns ?? "faces=-",
+            // Their shapes (#2648): the faces drawn by outline.
+            (canvas as? MapboxCanvas)?.facesShapesColumn ?? "shapes=-",
             // The top three (#2637): who, and their sheets' frames and GPU.
             (canvas as? MapboxCanvas)?.topThreeColumns ?? "top3=-",
             "icons=\(icons)",
@@ -504,7 +506,7 @@ final class MapIconDebugHUD: UIView {
         MARKERS \(pins.count) pins + \(clusters.count) clusters   \
         icons \(iconPins) + \(iconClusters) (\(iconsPlaying) playing)
         \(engineName): \(layerMarkers) layer markers, \(featuredViews) featured view(s)
-        \(facesColumns ?? "")
+        \(facesColumns ?? "") \((canvas as? MapboxCanvas)?.facesShapesColumn ?? "")
         \((canvas as? MapboxCanvas)?.topThreeColumns ?? "")
         catalogue \(resident)  \(harmonic)  \
         presented \(String(format: "%.1f", presentedFPS))fps

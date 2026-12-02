@@ -38,6 +38,9 @@ protocol MapFacesSceneHost: AnyObject {
 ///   is asked for frames (`triggerRepaint`) only while something moves —
 ///   or at a sheet's frame rate while one of the top three (#2637) animates
 ///   its sprite sheet (`MapFacesScene+TopThree`).
+/// - **The shapes** (#2648): a media post's face is a rounded square from
+///   the start, placed as one; every other face and every dot stays a
+///   circle. `-map-face-circles`: every face a circle, as before.
 @MainActor
 final class MapFacesScene: MapboxMarkerSurface {
     static let layerID = "map-faces-layer"
@@ -71,6 +74,12 @@ final class MapFacesScene: MapboxMarkerSurface {
     private var pictures: [String: MapFacePicture] = [:]
     private var pictureVersions: [String: Int] = [:]
     private var badges: [String: MapFaceBadge] = [:]
+    /// Each face's shape (#2648), from its marker's post: the store hands a
+    /// marker here (`setPicture`) before it adds its feature (`add`).
+    private var shapes: [String: MapFaceShape] = [:]
+    /// Whether media posts' faces are rounded squares (#2648): false with
+    /// `-map-face-circles`.
+    let squares: Bool
     /// The atlas key whose cell each face shows, and its newest picture's
     /// (the old one shows until the new one is on the GPU: no blink).
     private var shownKeys: [String: String] = [:]
@@ -103,8 +112,9 @@ final class MapFacesScene: MapboxMarkerSurface {
     /// The frame rate the last frame's sheets animate at; 0: none.
     private(set) var sheetPace: Float = 0
 
-    init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
+    init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled, squares: Bool = true) {
         self.map = map
+        self.squares = squares
         model = MapFacesModel(reduceMotion: reduceMotion)
         renderer.prepare = { [weak self] frame in self?.prepare(frame) ?? .empty }
         renderer.cellsLanded = { [weak self] cells in self?.cellsLanded(cells) }
@@ -135,6 +145,7 @@ final class MapFacesScene: MapboxMarkerSurface {
             pictureVersions[id] = nil
             badges[id] = nil
             sheetSources[id] = nil
+            shapes[id] = nil
         }
         dataChanged()
     }
@@ -142,6 +153,12 @@ final class MapFacesScene: MapboxMarkerSurface {
     func setPicture(of entry: MapboxMarkerStore.Entry, render: () -> UIImage) throws {
         let pin = MapsViewController.featuredPin(of: entry.marker)
         let card = entry.view.card
+        // The shape is the post's (#2648): a media post's square whether its
+        // cover has arrived or not. A group whose representative changed
+        // kind springs to its new one, and the placement takes its footprint.
+        let shape = MapFaceShape.of(isText: pin?.isText, squares: squares)
+        shapes[entry.id] = shape
+        if model.setShape(shape, for: entry.id, at: CACurrentMediaTime()) { dataChanged() }
         pictures[entry.id] = MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
         badges[entry.id] = pin.flatMap { MapFaceBadge.of(dress: card.dress, kind: $0.kind, hasVoice: $0.hasVoice) }
         if let pin, pin.hasPreviewSheet, let sheetID = pin.previewSheetID {
@@ -187,7 +204,8 @@ final class MapFacesScene: MapboxMarkerSurface {
             let isLocked = marker.rank < 1_000_000
             model.upsert(
                 id: marker.id, coordinate: marker.coordinate,
-                priority: PlacementPriority(rank: .rest, score: marker.rank), isLocked: isLocked
+                priority: PlacementPriority(rank: .rest, score: marker.rank), isLocked: isLocked,
+                shape: shapes[marker.id] ?? .circle
             )
             changed = true
         }
@@ -206,8 +224,12 @@ final class MapFacesScene: MapboxMarkerSurface {
     /// One synthetic face (`-map-faces-synthetic`): no marker behind it, a
     /// swatch of its own for a picture.
     func addSynthetic(id: String, coordinate: CLLocationCoordinate2D, likes: Double, number: Int) {
+        // Circles and squares (#2648), two by two — not by `number % 4`,
+        // which `addSynthetic` spends on Paris or the world.
+        let shape: MapFaceShape = squares && (number / 2) % 2 == 1 ? .square : .circle
         model.upsert(
-            id: id, coordinate: coordinate, priority: PlacementPriority(rank: .rest, score: likes), isLocked: false
+            id: id, coordinate: coordinate, priority: PlacementPriority(rank: .rest, score: likes), isLocked: false,
+            shape: shape
         )
         pictures[id] = MapFacePicture(content: .swatch(hue: Double(number % 37) / 37, label: "\(number)"))
         pictureVersions[id] = 1
@@ -353,7 +375,9 @@ extension MapFacesScene {
         isIndexing = true
         let version = dataVersion
         let candidates = model.records.values.filter { !$0.isLeaving }.map {
-            PlacementCandidate(id: $0.id, anchor: MapPoint($0.coordinate), priority: $0.priority)
+            PlacementCandidate(
+                id: $0.id, anchor: MapPoint($0.coordinate), priority: $0.priority, shape: $0.shape.outline
+            )
         }
         Task { [weak self] in
             let built = await PlacementOffMain.index(candidates)
