@@ -171,13 +171,13 @@ struct ComposerContractTests {
 
     // MARK: - The attachments, any number
 
-    /// A list of ANY length — none, one, the conversation's two, more — is
-    /// ONE glass capsule between the field and the own bubble (#2344): the
-    /// glyphs in the list's order, each a row-high square, side by side; the
-    /// field ends `sm` short of the capsule, the capsule `sm` short of the
-    /// own bubble. A draft folds the capsule into the own bubble — the
-    /// column's anchor alone — and the field takes its room, the own bubble
-    /// never moving. On a post's composer (with its column) as on a
+    /// A list of ANY length — none, one, the conversation's library, more —
+    /// is ONE glass capsule WITH the own bubble (#2677; #2344 had a capsule
+    /// of its own): the glyphs in the list's order, each a row-high square,
+    /// side by side, running on into the own bubble; the field ends `sm`
+    /// short of the capsule. A draft folds the entries into the own bubble —
+    /// the column's anchor alone — and the field takes their room, the own
+    /// bubble never moving. On a post's composer (with its column) as on a
     /// conversation's.
     @Test(arguments: [ComposerConfiguration.Column.post, .none])
     func anAttachmentListOfAnyLengthIsOneCapsuleThatFoldsWithADraft(column: ComposerConfiguration.Column) throws {
@@ -200,7 +200,7 @@ struct ComposerContractTests {
                 #expect(abs(frame.maxY - field.frame.maxY) < 0.5, "off the field's line")
                 leading = frame.maxX
             }
-            if count > 0 { leading += Spacing.sm }
+            // One capsule with the own bubble (#2677): no gap before it.
             #expect(abs(bubble.minX - leading) < 0.5, "\(count) of \(column): the own bubble \(bubble) vs \(leading)")
             #expect(bar.debugShowsAttachments == (count > 0))
             if count == 0 {
@@ -208,14 +208,16 @@ struct ComposerContractTests {
                 continue
             }
             let glass = try #require(bar.debugAttachmentColumn)
-            #expect(glass.debugShapes.count == 2, "\(count): not one capsule and the anchor")
+            let capsule = CGFloat(count + 1) * side
+            #expect(glass.debugShapes.map(\.width) == [capsule], "\(count): not one capsule with the own bubble")
+            #expect(bar.ownBubbleWearsColumnGlass, "\(count): the own bubble kept a glass of its own over the capsule")
 
             let fieldAtRest = field.frame.maxX
-            let room = CommentsInputBar.attachmentCapsuleWidth(count: count) + Spacing.sm
+            let room = CommentsInputBar.attachmentCapsuleWidth(count: count)
             bar.draftText = "Hello"
             SnapActionColumnLayoutTests.relayout(host, bar)
             #expect(!bar.debugShowsAttachments, "\(count): shown beside a draft")
-            #expect(glass.debugShapes.count == 1, "\(count): the capsule did not fold into the own bubble")
+            #expect(glass.debugShapes.map(\.width) == [side], "\(count): the entries did not fold into the own bubble")
             #expect(buttons.allSatisfy { !$0.isAccessibilityElement })
             #expect(abs(field.frame.maxX - (fieldAtRest + room)) < 0.5, "\(count): the field did not take their room")
             #expect(abs(bar.debugRowActionButton.frame.minX - bubble.minX) < 0.5, "\(count): the own bubble moved")
@@ -223,7 +225,7 @@ struct ComposerContractTests {
             bar.draftText = ""
             SnapActionColumnLayoutTests.relayout(host, bar)
             #expect(bar.debugShowsAttachments, "\(count): an emptied field did not give them back")
-            #expect(glass.debugShapes.count == 2)
+            #expect(glass.debugShapes.map(\.width) == [capsule])
             #expect(abs(field.frame.maxX - fieldAtRest) < 0.5)
         }
     }

@@ -189,7 +189,7 @@ public final class CommentsInputBar: UIView {
     private var hasLaidOutOnce = false
     /// The own bubble steps aside while a locked or paused take covers the
     /// field (it carries its own send): the field takes the row's width.
-    private var rowActionStepsAside = false
+    var rowActionStepsAside = false
 
     /// The own bubble steps aside or comes back as glass does (the owner,
     /// 2026-11-07): the field stretches over its place, or gives it back, in
@@ -231,7 +231,7 @@ public final class CommentsInputBar: UIView {
     /// How big the action bubble grows under a held finger — the bubble
     /// itself, not a disc laid over it (the owner, 2026-11-07).
     static let voiceHoldSide: CGFloat = 76
-    private var voiceHolding = false
+    var voiceHolding = false
     private var voiceHoldShift: CGFloat = 0
     private var voiceHoldSwell: CGFloat = 1
     private var voiceHoldTrash = false
@@ -392,7 +392,7 @@ public final class CommentsInputBar: UIView {
     /// centre from there (filmed, 2026-11-07). A button lays its image out
     /// only inside the shrink's animation, whatever is forced before it.
     private func applyVoiceHoldFace(replaces: Bool = true) {
-        var face: UIButton.Configuration = voiceHolding ? .prominentGlass() : .glass()
+        var face = ownBubbleBaseFace()
         face.cornerStyle = .capsule
         let quick = UISymbolContentTransition(.replace.offUp, options: .speed(2))
         if voiceHolding {
@@ -442,6 +442,7 @@ public final class CommentsInputBar: UIView {
             rowActionButton.tintColor = nil
         }
         rowActionButton.configuration = face
+        applyOwnBubbleCover()
     }
 
     /// The own bubble's room at the row's end: its side and the gap before
@@ -462,11 +463,11 @@ public final class CommentsInputBar: UIView {
     // MARK: The attachments (#2305, #2308, #2344)
 
     // What the reader can attach from the input row is the host's LIST
-    // (`ComposerConfiguration.attachments`), in the row's order: ONE glass
-    // capsule holding every entry's glyph (#2344, the owner 2026-11-12),
-    // BETWEEN THE FIELD AND THE OWN BUBBLE —
+    // (`ComposerConfiguration.attachments`), in the row's order, in ONE glass
+    // capsule WITH THE OWN BUBBLE (#2677, the owner 2026-12-02; #2344 had a
+    // capsule of its own) — `CommentsInputBar+SharedCapsule.swift`:
     //
-    //     [avatar][field][📷 🖼][☺]
+    //     [avatar][field][🖼 ☺]
     //
     // — never right of it: hiding it would make the own bubble jump. A host
     // that declares none (a post's comments) has no capsule and keeps its
@@ -477,11 +478,11 @@ public final class CommentsInputBar: UIView {
     // `SnapGlassColumn` — one `UIGlassContainerEffect`, the springs the lab
     // measured on a native toolbar at 60 Hz, stepped frame by frame — whose
     // anchor stands on the own bubble's resting place. While the reader
-    // writes the capsule FOLDS INTO IT, narrowing toward the own bubble and
-    // vanishing under it; done writing, it is born from it again. The frames
-    // are the composer's, so the capsule ends exactly `sm` short of the own
-    // bubble and the field exactly `sm` short of the capsule, every glyph a
-    // 45 pt square, the row's height.
+    // writes the entries FOLD INTO IT, narrowing toward the own bubble and
+    // vanishing under it; done writing, they are born from it again. The
+    // frames are the composer's, so the capsule ends on the own bubble and
+    // the field exactly `sm` short of the capsule, every glyph a 45 pt
+    // square, the row's height.
     //
     // ⚠️ ROUTE A (a standalone `UIToolbar`) WAS TRIED AND LEFT (filmed on
     // the iPhone 18 Pro simulator, 2026-11-12): its platter stood 48 pt tall
@@ -489,7 +490,7 @@ public final class CommentsInputBar: UIView {
     // end and a bubble's width short of the own bubble; and the toolbar
     // never let its anchor be read (its custom view stayed uninstalled), so
     // no correction could place it.
-    private var attachmentColumn: SnapGlassColumn?
+    var attachmentColumn: SnapGlassColumn?
     /// The entries' buttons, in the row's order: the column hosts each in
     /// the capsule's glass.
     private var attachmentButtons: [UIButton] = []
@@ -546,35 +547,15 @@ public final class CommentsInputBar: UIView {
         CGFloat(count) * Metrics.controlSize
     }
 
-    /// The column's width: the capsule, the gap, the own bubble's place.
+    /// The column's width: the entries and the own bubble's place, one run.
     static func attachmentColumnWidth(count: Int) -> CGFloat {
-        attachmentCapsuleWidth(count: count) + Spacing.sm + Metrics.controlSize
+        attachmentCapsuleWidth(count: count) + Metrics.controlSize
     }
 
-    /// The capsule's room at the field's end, while it shows: the capsule
-    /// and the gap before it.
+    /// The entries' room at the field's end, while they show: the capsule
+    /// runs on into the own bubble, so no gap of its own.
     private var attachmentsInset: CGFloat {
-        attachmentsShown ? Self.attachmentCapsuleWidth(count: attachmentButtons.count) + Spacing.sm : 0
-    }
-
-    /// The column's shapes for a state, in its bounds (`width` wide, `side`
-    /// tall): the anchor on the own bubble's place at the trailing end and,
-    /// while the capsule shows, the capsule `gap` before it, the entries in
-    /// the row's order. Pure, for tests.
-    static func attachmentShapes(
-        ids: [String], shows: Bool, width: CGFloat, side: CGFloat, gap: CGFloat, rightToLeft: Bool
-    ) -> [[SnapGlassColumn.Slot]] {
-        let anchor = SnapGlassColumn.Slot(
-            id: ownBubbleAnchorID, frame: CGRect(x: rightToLeft ? 0 : width - side, y: 0, width: side, height: side)
-        )
-        guard shows, !ids.isEmpty else { return [[anchor]] }
-        let count = CGFloat(ids.count)
-        let capsule = ids.enumerated().map { index, id in
-            let i = CGFloat(index)
-            let x = rightToLeft ? side + gap + (count - 1 - i) * side : width - side - gap - (count - i) * side
-            return SnapGlassColumn.Slot(id: id, frame: CGRect(x: x, y: 0, width: side, height: side))
-        }
-        return [capsule, [anchor]]
+        attachmentsShown ? Self.attachmentCapsuleWidth(count: attachmentButtons.count) : 0
     }
 
     /// One glass column for the list, on the row's line and riding the
@@ -588,6 +569,7 @@ public final class CommentsInputBar: UIView {
         let sources = configuration.attachments
         guard !sources.isEmpty else {
             attachmentsShown = false
+            applyVoiceHoldFace(replaces: false)
             return setNeedsLayout()
         }
         let column = SnapGlassColumn(frame: .zero)
@@ -611,7 +593,7 @@ public final class CommentsInputBar: UIView {
         column.layout = { [weak self] in
             guard let self else { return [] }
             return Self.attachmentShapes(
-                ids: ids, shows: attachmentsShown, width: width, side: Metrics.controlSize, gap: Spacing.sm,
+                ids: ids, shows: attachmentsShown, width: width, side: Metrics.controlSize,
                 rightToLeft: effectiveUserInterfaceLayoutDirection == .rightToLeft
             )
         }
@@ -619,9 +601,8 @@ public final class CommentsInputBar: UIView {
         // A new list lands in place: nothing to animate from.
         attachmentsShown = attachmentsWanted
         column.refresh(animated: false)
-        // The anchor's own bubble stays a point under the composer's own
-        // bubble, which draws its glass: the capsule folds into that point.
-        column.setCover(Self.ownBubbleAnchorID, amount: 1)
+        // The column now draws the own bubble's glass: its face goes plain.
+        applyVoiceHoldFace(replaces: false)
         for button in attachmentButtons { button.isAccessibilityElement = attachmentsShown }
         setNeedsLayout()
     }

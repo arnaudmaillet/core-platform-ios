@@ -102,18 +102,18 @@ struct ConversationRowAttachmentsTests {
         let column = try #require(bar.debugAttachmentColumn)
         let glyphs = bar.debugAttachmentButtons.map { $0.convert($0.bounds, to: bar) }
         let shapes = column.debugShapes.map { column.convert($0, to: bar) }
-        // The capsule is the shape holding the glyphs; the other is the
-        // anchor, on the own bubble's place.
+        // The capsule is the shape holding the glyphs — and, since #2677,
+        // the own bubble's place after them.
         let glass = try #require(shapes.first { shape in glyphs.allSatisfy { shape.insetBy(dx: -0.5, dy: -0.5).contains($0) } })
         return (glass, glyphs)
     }
 
-    /// `[avatar][field][📷 🖼][☺]`, hosted as the screen hosts it: ONE glass
-    /// capsule holding both glyphs — each a row-high square, a 45 pt target —
-    /// that stays clear of the field and of its text, and ends `sm` short of
-    /// the own bubble; the column's anchor stands on the own bubble, drawn as
-    /// a point under it.
-    @Test func theCameraAndTheLibraryShareOneCapsuleBeforeTheOwnBubble() throws {
+    /// `[avatar][field][🖼 ☺]` (#2677), hosted as the screen hosts it: ONE
+    /// glass capsule holding the library's glyph — a row-high square, a
+    /// 45 pt target — AND the own bubble, which wears no glass of its own
+    /// over it. It stays clear of the field and of its text; the camera is
+    /// gone.
+    @Test func theLibraryAndTheOwnBubbleShareOneCapsule() throws {
         let (screen, window) = makeScreen()
         defer { window.isHidden = true }
         let bar = screen.debugComposeBar
@@ -121,43 +121,39 @@ struct ConversationRowAttachmentsTests {
         bar.layoutIfNeeded()
         #expect(bar.debugShowsAttachments)
         let buttons = bar.debugAttachmentButtons
-        try #require(buttons.count == 2)
-        #expect(buttons.map(\.accessibilityLabel) == ["Camera", "Photo Library"])
+        try #require(buttons.count == 1)
+        #expect(buttons.map(\.accessibilityLabel) == ["Photo Library"])
         #expect(buttons.allSatisfy { $0.isAccessibilityElement && $0.window != nil })
         let column = try #require(bar.debugAttachmentColumn)
-        #expect(column.debugShapes.count == 2, "not one capsule and the anchor: \(column.debugShapes)")
+        #expect(column.debugShapes.count == 1, "not one capsule: \(column.debugShapes)")
 
         let (glass, glyphs) = try Self.capsule(of: bar)
         let side = CommentsInputBar.Metrics.controlSize
         let field = bar.inputRowView.frame
         let own = bar.debugRowActionButton.frame
-        for glyph in glyphs {
-            #expect(abs(glyph.width - side) < 0.5 && abs(glyph.height - side) < 0.5 && glyph.width >= 44, "\(glyph)")
-        }
-        #expect(abs(glyphs[1].minX - glyphs[0].maxX) < 0.5, "the glyphs are not one capsule's: \(glyphs)")
+        let glyph = try #require(glyphs.first)
+        #expect(abs(glyph.width - side) < 0.5 && abs(glyph.height - side) < 0.5 && glyph.width >= 44, "\(glyph)")
         #expect(abs(glass.width - 2 * side) < 0.5 && abs(glass.height - side) < 0.5, "the capsule \(glass)")
         // 1. Clear of the field.
         #expect(!glass.intersects(field.insetBy(dx: 0.5, dy: 0.5)), "the capsule \(glass) covers the field \(field)")
         #expect(abs(glass.minX - (field.maxX + Spacing.sm)) < 1, "the capsule \(glass), the field \(field)")
-        // 2. `sm` short of the own bubble, on its line.
-        #expect(abs(glass.maxX - (own.minX - Spacing.sm)) < 1, "the capsule \(glass), the own bubble \(own)")
+        // 2. The own bubble is the capsule's end, on its line, right after
+        // the library.
+        #expect(abs(glass.maxX - own.maxX) < 1 && abs(own.minX - glyph.maxX) < 1, "the capsule \(glass), the own bubble \(own)")
         #expect(abs(glass.midY - own.midY) < 1, "the capsule \(glass) off the own bubble's line \(own)")
         // 3. The field's text untouched.
         let text = bar.debugTextView.convert(bar.debugTextView.bounds, to: bar)
         #expect(!glass.intersects(text.insetBy(dx: 0.5, dy: 0.5)), "the capsule \(glass) covers the text \(text)")
-        // The anchor on the own bubble, drawn as a point inside it.
-        let anchor = try #require(column.debugShapes.map { column.convert($0, to: bar) }.first { $0 != glass })
-        #expect(abs(anchor.midX - own.midX) < 1 && abs(anchor.midY - own.midY) < 1, "the anchor \(anchor), the own bubble \(own)")
-        let drawn = column.debugDrawnShapes.map { column.convert($0, to: bar) }
-        #expect(drawn.contains { $0.width <= 2 && own.contains(CGPoint(x: $0.midX, y: $0.midY)) },
-                "the anchor's glass is not a point under the own bubble: \(drawn)")
-        #expect(abs(bar.debugFieldTrailingInset - (Self.step + 2 * side + Spacing.sm)) < 0.5)
+        // The column draws the own bubble's glass: the bubble's own face is
+        // plain, so no doubled glass.
+        #expect(bar.ownBubbleWearsColumnGlass)
+        #expect(abs(bar.debugFieldTrailingInset - (Self.step + side)) < 0.5)
     }
 
     /// A draft folds the capsule into the own bubble — the anchor alone —
     /// keyboard down or not, and the field takes its room; the own bubble
     /// never moves. Emptied, the capsule comes back out of it.
-    @Test func aDraftFoldsTheCapsuleIntoTheOwnBubble() throws {
+    @Test func aDraftFoldsTheCapsuleIntoTheOwnBubble() async throws {
         let (screen, window) = makeScreen()
         defer { window.isHidden = true }
         let bar = screen.debugComposeBar
@@ -171,19 +167,27 @@ struct ConversationRowAttachmentsTests {
         bar.draftText = "On my way"
         bar.layoutIfNeeded()
         #expect(!bar.debugShowsAttachments, "a draft narrowed the field")
-        #expect(column.debugShapes.count == 1, "writing left more than the own bubble's anchor: \(column.debugShapes)")
+        #expect(column.debugShapes.map(\.width) == [CommentsInputBar.Metrics.controlSize],
+                "writing left more than the own bubble's place: \(column.debugShapes)")
         #expect(bar.debugAttachmentButtons.allSatisfy { !$0.isAccessibilityElement }, "hidden, still VoiceOver elements")
         #expect(abs(bar.debugFieldTrailingInset - Self.step) < 0.5, "the field did not take their room")
         #expect(abs(bar.debugRowActionButton.frame.minX - bubble.minX) < 0.5, "the own bubble moved")
-        let tapPoint = CGPoint(x: rest.midX, y: rest.midY)
-        #expect(column.hitTest(bar.convert(tapPoint, to: column), with: nil) == nil, "the folded capsule took the field's touch")
+        // Where the library's glyph stood (the capsule's start): the own
+        // bubble's place, its end, still stands. ONE capsule now (#2677):
+        // it shrinks into the own bubble on the column's springs rather than
+        // dying at once, so its old start is free once the fold has run.
+        let tapPoint = bar.convert(CGPoint(x: rest.minX + CommentsInputBar.Metrics.controlSize / 2, y: rest.midY), to: column)
+        for _ in 0..<300 where column.hitTest(tapPoint, with: nil) != nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(column.hitTest(tapPoint, with: nil) == nil, "the folded capsule took the field's touch")
 
         bar.draftText = ""
         bar.layoutIfNeeded()
         #expect(bar.debugShowsAttachments, "an emptied field at rest did not give them back")
-        #expect(column.debugShapes.count == 2)
+        #expect(column.debugShapes.map(\.width) == [2 * CommentsInputBar.Metrics.controlSize])
         #expect(bar.debugAttachmentButtons.allSatisfy { $0.isAccessibilityElement })
-        #expect(abs(bar.debugFieldTrailingInset - (Self.step + 2 * CommentsInputBar.Metrics.controlSize + Spacing.sm)) < 0.5)
+        #expect(abs(bar.debugFieldTrailingInset - (Self.step + CommentsInputBar.Metrics.controlSize)) < 0.5)
         #expect(abs(bar.debugRowActionButton.frame.minX - bubble.minX) < 0.5, "the own bubble moved")
     }
 
@@ -214,34 +218,27 @@ struct ConversationRowAttachmentsTests {
         }
     }
 
-    /// The column's shapes per state: the capsule `sm` before the anchor and
-    /// the anchor on the own bubble's place at rest; the anchor alone while
-    /// writing or without sources; mirrored right to left.
+    /// The column's shapes per state (#2677): ONE run, the entries right
+    /// before the own bubble's place at rest; the own bubble's place alone
+    /// while writing or without sources; mirrored right to left.
     @Test func theCapsulesShapesPerState() {
         let side: CGFloat = 45
         let width = CommentsInputBar.attachmentColumnWidth(count: 2)
-        #expect(width == 2 * side + Spacing.sm + side)
-        let rest = CommentsInputBar.attachmentShapes(
-            ids: ["a", "b"], shows: true, width: width, side: side, gap: Spacing.sm, rightToLeft: false
-        )
-        #expect(rest.map { $0.map(\.id) } == [["a", "b"], [CommentsInputBar.ownBubbleAnchorID]])
+        #expect(width == 3 * side)
+        let anchorID = CommentsInputBar.ownBubbleAnchorID
+        let rest = CommentsInputBar.attachmentShapes(ids: ["a", "b"], shows: true, width: width, side: side, rightToLeft: false)
+        #expect(rest.map { $0.map(\.id) } == [["a", "b", anchorID]])
         #expect(rest[0].map(\.frame) == [
             CGRect(x: 0, y: 0, width: side, height: side), CGRect(x: side, y: 0, width: side, height: side),
+            CGRect(x: 2 * side, y: 0, width: side, height: side),
         ])
-        #expect(rest[1][0].frame == CGRect(x: width - side, y: 0, width: side, height: side))
-        let writing = CommentsInputBar.attachmentShapes(
-            ids: ["a", "b"], shows: false, width: width, side: side, gap: Spacing.sm, rightToLeft: false
-        )
-        #expect(writing.map { $0.map(\.id) } == [[CommentsInputBar.ownBubbleAnchorID]])
-        let none = CommentsInputBar.attachmentShapes(
-            ids: [], shows: true, width: width, side: side, gap: Spacing.sm, rightToLeft: false
-        )
-        #expect(none.count == 1)
-        let mirrored = CommentsInputBar.attachmentShapes(
-            ids: ["a", "b"], shows: true, width: width, side: side, gap: Spacing.sm, rightToLeft: true
-        )
-        #expect(mirrored[1][0].frame.minX == 0)
-        #expect(mirrored[0].map(\.frame.minX) == [side + Spacing.sm + side, side + Spacing.sm], "b is the own bubble's neighbour")
+        let writing = CommentsInputBar.attachmentShapes(ids: ["a", "b"], shows: false, width: width, side: side, rightToLeft: false)
+        #expect(writing.map { $0.map(\.id) } == [[anchorID]])
+        let none = CommentsInputBar.attachmentShapes(ids: [], shows: true, width: width, side: side, rightToLeft: false)
+        #expect(none.map { $0.map(\.id) } == [[anchorID]])
+        let mirrored = CommentsInputBar.attachmentShapes(ids: ["a", "b"], shows: true, width: width, side: side, rightToLeft: true)
+        #expect(mirrored[0].last?.frame.minX == 0, "the own bubble at the leading edge")
+        #expect(mirrored[0].dropLast().map(\.frame.minX) == [2 * side, side], "b is the own bubble's neighbour")
     }
 
     /// A voice take is the row's: they go while it shows, and come back
@@ -278,9 +275,8 @@ struct ConversationRowAttachmentsTests {
         let (screen, window) = makeScreen(driver)
         defer { window.isHidden = true }
         let buttons = screen.debugComposeBar.debugAttachmentButtons
-        buttons.last?.sendActions(for: .primaryActionTriggered)
         buttons.first?.sendActions(for: .primaryActionTriggered)
-        #expect(driver.picked == [.library, .camera])
+        #expect(driver.picked == [.library])
     }
 
     /// None where the footer offered none: a driver that sends no media, a
@@ -296,7 +292,7 @@ struct ConversationRowAttachmentsTests {
         driver.onGroupChange?(ConversationThreadGroup(
             name: "Daily light", photoURL: nil, subtitle: "12 members", members: [:], isChannel: false
         ))
-        #expect(screen.debugComposeBar.debugAttachmentButtons.count == 2, "a group's member lost the camera")
+        #expect(screen.debugComposeBar.debugAttachmentButtons.count == 1, "a group's member lost the library")
         driver.onGroupChange?(ConversationThreadGroup(
             name: "Daily light", photoURL: nil, subtitle: "12.4K subscribers", members: [:],
             isChannel: true, readerStanding: .subscribed
@@ -309,6 +305,7 @@ struct ConversationRowAttachmentsTests {
         let (screen, window) = makeScreen(mode: .preview)
         defer { window.isHidden = true }
         #expect(screen.toolbarItems?.isEmpty ?? true)
+        #expect(screen.debugBarItems.compactMap(\.identifier) == ["conversation.peer-pill"], "a preview wears the pill alone")
         #expect(!Self.contains(CommentsInputBar.self, in: screen.view))
     }
 
@@ -349,7 +346,7 @@ struct ConversationRowAttachmentsTests {
     // MARK: - The contract (#2308)
 
     /// A conversation builds the one composer from its contract: a message's
-    /// voice (five minutes) where its driver sends voice, `[camera, library]`,
+    /// voice (five minutes) where its driver sends voice, `[library]` (#2677),
     /// no column — and its recorder takes the declared limit.
     @Test func theConversationDeclaresItsVoiceAndItsAttachments() {
         let (screen, window) = makeScreen(Driver(sendsVoice: true))
@@ -358,7 +355,7 @@ struct ConversationRowAttachmentsTests {
         #expect(contract.voice == .message)
         #expect(contract.voice.limit == VoiceRecorder.maximumDuration)
         #expect(contract.voice.limit == 5 * 60)
-        #expect(contract.attachments.map(\.id) == [ConversationThreadViewController.cameraID, ConversationThreadViewController.libraryID])
+        #expect(contract.attachments.map(\.id) == [ConversationThreadViewController.libraryID])
         #expect(contract.column == .none)
         #expect(contract.emote == .emotes)
         #expect(screen.debugComposeBar.speaksFromField)
@@ -375,45 +372,43 @@ struct ConversationRowAttachmentsTests {
         #expect(quiet.debugComposeBar.debugPlaceholder != CommentsInputBar.speakOrWritePlaceholder)
     }
 
-    // MARK: - The footer
+    // MARK: - The top bar (#2677)
 
-    /// `[peer pill] … [pin · bell] [⋯]` (#2344): the pin and the bell are
+    /// `[‹] … [pill] [pin · bell]` (#2677, the owner 2026-12-02): the
+    /// footer's items came up and its ⋯ went. The pin and the bell are
     /// neighbours — no separator, so the bar makes one platter of them — and
-    /// ⋯ keeps its own bubble behind a separator; the top bar holds neither
-    /// the pin nor the bell.
-    @Test func thePinAndTheBellShareOnePlatterOnTheFooter() throws {
+    /// a separator keeps the pill its own. No toolbar items, no day bubble.
+    @Test func thePillThePinAndTheBellRideTheTopBar() throws {
         let (screen, window) = makeScreen()
         defer { window.isHidden = true }
-        let items = try #require(screen.toolbarItems)
+        let items = screen.debugBarItems
         #expect(items.compactMap(\.identifier) == [
-            "conversation.peer-pill", "conversation.pin", ConversationThreadViewController.bellID, SnapFooterToolbar.ID.more,
+            "conversation.peer-pill", "conversation.pin", ConversationThreadViewController.bellID,
         ])
+        let pill = try #require(items.firstIndex { $0.identifier == "conversation.peer-pill" })
         let pin = try #require(items.firstIndex { $0.identifier == "conversation.pin" })
         let bell = try #require(items.firstIndex { $0.identifier == ConversationThreadViewController.bellID })
-        let more = try #require(items.firstIndex { $0.identifier == SnapFooterToolbar.ID.more })
-        // No separator between the pin and the bell; one — no identifier, no
-        // view — before ⋯.
-        #expect(bell == pin + 1 && more == bell + 2, "\(items.map { $0.identifier ?? "·" })")
-        let gap = items[bell + 1]
+        // One separator — no identifier, no view — between the pill and the
+        // platter; none between the pin and the bell.
+        #expect(pin == pill + 2 && bell == pin + 1, "\(items.map { $0.identifier ?? "·" })")
+        let gap = items[pill + 1]
         #expect(gap.identifier == nil && gap.customView == nil && gap.primaryAction == nil)
         #expect(items[pin].image == AppSymbol.bookmark.image())
         #expect(items[bell].image == AppSymbol.bell.image())
         #expect(items[pin].accessibilityLabel == "Pin conversation")
         #expect(items[bell].accessibilityLabel == "Notifications")
-
-        let top = screen.navigationItem.rightBarButtonItems ?? []
-        #expect(!top.contains { $0.identifier == "conversation.pin" || $0.identifier == ConversationThreadViewController.bellID })
         #expect(screen.debugMuteItem === items[bell])
+        #expect(screen.toolbarItems?.isEmpty ?? true, "the footer kept items")
+        #expect(screen.navigationItem.leftBarButtonItems?.isEmpty ?? true, "a day bubble in the bar")
     }
 
     /// A draft conversation: the pin drawn, disabled; no bell until there is
     /// a conversation to mute.
-    @Test func aDraftsFooterHasAQuietPinAndNoBell() throws {
+    @Test func aDraftsBarHasAQuietPinAndNoBell() throws {
         let driver = Driver(pinned: nil, muted: nil)
         let (screen, window) = makeScreen(driver)
         defer { window.isHidden = true }
-        let items = try #require(screen.toolbarItems)
-        #expect(items.compactMap(\.identifier) == ["conversation.peer-pill", "conversation.pin", SnapFooterToolbar.ID.more])
+        #expect(screen.debugBarItems.compactMap(\.identifier) == ["conversation.peer-pill", "conversation.pin"])
         #expect(screen.debugPinItem.isEnabled == false)
         #expect(screen.debugMuteItem == nil)
 
@@ -423,13 +418,13 @@ struct ConversationRowAttachmentsTests {
         #expect(screen.debugMuteItem != nil, "the resolved conversation got no bell")
     }
 
-    /// Pin and Mute from the footer go to the same driver actions as from
-    /// the top bar; the glyphs follow — the bell's in place, one item.
-    @Test func pinAndMuteFromTheFooterCallTheDriver() throws {
+    /// Pin and Mute from the top bar call the driver; the glyphs follow — the
+    /// bell's in place, one item.
+    @Test func pinAndMuteFromTheTopBarCallTheDriver() throws {
         let driver = Driver()
         let (screen, window) = makeScreen(driver)
         defer { window.isHidden = true }
-        let items = try #require(screen.toolbarItems)
+        let items = screen.debugBarItems
         let pin = try #require(items.first { $0.identifier == "conversation.pin" })
         let bell = try #require(items.first { $0.identifier == ConversationThreadViewController.bellID })
 
@@ -440,7 +435,7 @@ struct ConversationRowAttachmentsTests {
 
         bell.primaryAction?.performWithSender(nil, target: nil)
         #expect(driver.mutes == [true])
-        let after = try #require(screen.toolbarItems?.first { $0.identifier == ConversationThreadViewController.bellID })
+        let after = try #require(screen.debugBarItems.first { $0.identifier == ConversationThreadViewController.bellID })
         #expect(after === bell, "a new item per state")
         #expect(after.image == AppSymbol.bellSlash.image())
         #expect(after.accessibilityValue == "Muted")

@@ -153,28 +153,6 @@ struct ConversationThreadViewControllerTests {
         return (screen, driver, accessory, window)
     }
 
-    /// ⚠️ ON THE CONDITION, NOT A FIXED SLEEP (#2092). The bar's day lands
-    /// a turn after `shown` — later still behind a transition — and a
-    /// starved runner lost a 50 ms sleep: wait for it.
-    private static func settleDay(_ screen: ConversationThreadViewController, inBar: Bool) async -> Bool {
-        await settle { screen.debugDayItem.inBar == inBar }
-    }
-
-    /// ⚠️ IN ITS WINDOW, ITS APPEARANCE OVER (#2092). Out of a window the
-    /// day is placed at once, unanimated: the navigation controller installs
-    /// the screen at the window's first layout, laid out here rather than
-    /// left to a later turn. During the appearance the day's placement waits
-    /// for its end, which a starved runner stretched.
-    private static func settleOnScreen(_ screen: ConversationThreadViewController, in window: UIWindow) async -> Bool {
-        window.layoutIfNeeded()
-        return await settle { screen.view.window != nil && screen.transitionCoordinator == nil }
-    }
-
-    /// What a day wait that gave up found.
-    private static func dayDiagnostic(_ screen: ConversationThreadViewController) -> String {
-        "\(screen.debugDayPlacement), holds tail: \(screen.debugHoldsTail), offset: \(screen.debugStreamOffset)"
-    }
-
     /// ⚠️ LOOKS, NOT A WALL-CLOCK DEADLINE: a starved main thread can spend
     /// a deadline's seconds with no look at all (the runs #2092 failed took
     /// 240–255 s). 6,000 looks is about a minute on a free main actor.
@@ -292,134 +270,6 @@ struct ConversationThreadViewControllerTests {
         let (screen, _, _, _) = makeScreen()
         let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
         #expect(stream.topEdgeEffect.isHidden, "a blur under the header")
-    }
-
-    /// ⚠️ THE DAY IS A BAR ITEM LEFT OF THE BELL (#750), and the flow keeps
-    /// its own day chips, NOT sticky (#755). The item says the day of the
-    /// last chip gone under the header — none at the conversation's start.
-    /// A tap scrolls to that day's chip. Each day is its own item under its
-    /// own identifier, so a change of day morphs.
-    @Test func theDayIsABarItemLeftOfTheBell() async throws {
-        let calendar = Calendar.current
-        let now = Date()
-        let today = calendar.startOfDay(for: now)
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
-        let messages = (0..<60).map { index -> ConversationThreadMessage in
-            let day = index < 30 ? yesterday : today
-            return ConversationThreadMessage(
-                id: "m\(index)", senderID: ProfileID(index.isMultiple(of: 2) ? "me" : "them"),
-                body: "Message \(index)", sentAt: day.addingTimeInterval(Double(index % 30) * 60),
-                isMine: index.isMultiple(of: 2), quote: nil
-            )
-        }
-        let (screen, _, _, window) = makeScreen(phase: .content(messages), now: now)
-        defer { window.isHidden = true }
-        screen.view.layoutIfNeeded()
-        let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
-
-        // At the tail: today, as a bar item.
-        let tail = screen.debugDayItem
-        #expect(tail.shown, "no day in the bar")
-        #expect(tail.title == "Today")
-        #expect(tail.item.identifier == ConversationThreadViewController.dayItemID(today))
-
-        // Yesterday's chip scrolled away with its day: not sticky.
-        let visibleTop = stream.contentOffset.y + stream.adjustedContentInset.top
-        let yesterdayChip = try #require(stream.layoutAttributesForSupplementaryElement(
-            ofKind: DayPillHeaderView.elementKind, at: IndexPath(item: 0, section: 0)
-        ))
-        #expect(yesterdayChip.frame.maxY < visibleTop, "the chip pinned to the top: \(yesterdayChip.frame)")
-
-        // A tap lands today's chip just below the bar.
-        screen.debugTapDayItem()
-        stream.setContentOffset(stream.contentOffset, animated: false)
-        stream.layoutIfNeeded()
-        let todayChip = try #require(stream.layoutAttributesForSupplementaryElement(
-            ofKind: DayPillHeaderView.elementKind, at: IndexPath(item: 0, section: 1)
-        ))
-        let landed = stream.convert(todayChip.frame, to: screen.view).minY - screen.view.safeAreaInsets.top
-        #expect(abs(landed - ConversationThreadViewController.dayStartLanding) < 2, "today's chip landed at \(landed)")
-
-        // Yesterday's chip under the header, today's still below: yesterday
-        // — a new item, a new identifier: the bar morphs, never retitles.
-        let barBottom = stream.convert(CGPoint(x: 0, y: screen.view.safeAreaInsets.top), from: screen.view).y
-            - stream.contentOffset.y
-        stream.setContentOffset(CGPoint(x: 0, y: yesterdayChip.frame.maxY + 40 - barBottom), animated: false)
-        stream.layoutIfNeeded()
-        screen.scrollViewDidScroll(stream)
-        let middle = screen.debugDayItem
-        #expect(middle.shown)
-        #expect(middle.title == "Yesterday")
-        #expect(middle.item !== tail.item, "the day was retitled in place: no morph")
-        #expect(middle.item.identifier == ConversationThreadViewController.dayItemID(yesterday))
-        #expect(middle.item.identifier != tail.item.identifier)
-        // ⚠️ In the bar a turn later (#756): placed from inside a diffable
-        // apply, it lost UIKit's appearance transition and morph.
-        #expect(await Self.settleDay(screen, inBar: true), "the day never reached the bar: \(Self.dayDiagnostic(screen))")
-        // Right of the back button (the owner, 2026-11-07).
-        #expect(screen.navigationItem.leftBarButtonItems?.first === middle.item, "the day is not right of the back button")
-        #expect(screen.navigationItem.leftItemsSupplementBackButton, "the day took the back button's place")
-        #expect(!(screen.navigationItem.leftBarButtonItems ?? []).contains { $0 === tail.item }, "both days in the bar")
-
-        // At the start of the conversation no chip has gone under: no item.
-        stream.setContentOffset(CGPoint(x: 0, y: -stream.adjustedContentInset.top), animated: false)
-        stream.layoutIfNeeded()
-        screen.scrollViewDidScroll(stream)
-        #expect(!screen.debugDayItem.shown, "a day in the bar before any chip went under the header")
-    }
-
-    /// ⚠️ ONE PLACEMENT PER TURN (#756). Opening on a long thread, the
-    /// tail pin's passes showed the day and changed it in one turn; two
-    /// `setRightBarButtonItems` back to back cut the first one's appearance
-    /// short, and the item popped in on the device.
-    @Test func theDayAppearsInOnePlacementEvenWhenItChangesInTheSameTurn() async throws {
-        let calendar = Calendar.current
-        let now = Date()
-        let today = calendar.startOfDay(for: now)
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
-        let messages = (0..<60).map { index -> ConversationThreadMessage in
-            ConversationThreadMessage(
-                id: "m\(index)", senderID: ProfileID(index.isMultiple(of: 2) ? "me" : "them"),
-                body: "Message \(index)",
-                sentAt: (index < 30 ? yesterday : today).addingTimeInterval(Double(index % 30) * 60),
-                isMine: index.isMultiple(of: 2), quote: nil
-            )
-        }
-        let (screen, _, _, window) = makeScreen(phase: .content(messages), now: now)
-        defer { window.isHidden = true }
-        screen.view.layoutIfNeeded()
-        try #require(await Self.settleOnScreen(screen, in: window), "the screen never arrived: \(Self.dayDiagnostic(screen))")
-        let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
-
-        // The start: no day. The reader's own scroll, begun as a finger
-        // begins it: until then the stream holds its tail for the arrival
-        // (until a turn after `viewDidAppear`, seconds late in a busy suite),
-        // and the rows sizing at the top took the scroll back down to today —
-        // the day never left the bar (#2092).
-        screen.scrollViewWillBeginDragging(stream)
-        stream.setContentOffset(CGPoint(x: 0, y: -stream.adjustedContentInset.top), animated: false)
-        screen.scrollViewDidScroll(stream)
-        #expect(await Self.settleDay(screen, inBar: false), "the day never left the bar: \(Self.dayDiagnostic(screen))")
-        let before = screen.debugAnimatedBarPlacements
-
-        // One turn: yesterday's chip under the header, then the tail.
-        let chip = try #require(stream.layoutAttributesForSupplementaryElement(
-            ofKind: DayPillHeaderView.elementKind, at: IndexPath(item: 0, section: 0)
-        ))
-        stream.setContentOffset(CGPoint(x: 0, y: chip.frame.maxY + 40 - screen.view.safeAreaInsets.top), animated: false)
-        screen.scrollViewDidScroll(stream)
-        #expect(screen.debugDayItem.title == "Yesterday", "guard: the day showed mid-turn")
-        // The tail as it is now: rows sized at the top since the open.
-        let insets = stream.adjustedContentInset
-        let tail = max(-insets.top, stream.contentSize.height + insets.bottom - stream.bounds.height)
-        stream.setContentOffset(CGPoint(x: 0, y: tail), animated: false)
-        screen.scrollViewDidScroll(stream)
-        #expect(screen.debugDayItem.title == "Today")
-        #expect(await Self.settleDay(screen, inBar: true), "the day never reached the bar: \(Self.dayDiagnostic(screen))")
-
-        #expect(screen.debugAnimatedBarPlacements - before == 1, "the appearance was placed again and cut short")
-        let days = screen.navigationItem.leftBarButtonItems?.filter { $0.identifier?.hasPrefix("conversation.day.") == true }
-        #expect(days?.count == 1)
     }
 
     /// ⚠️ NO FROSTED TOP (asked 2026-10-02). The thread drew its own 132pt
@@ -653,43 +503,24 @@ struct ConversationThreadViewControllerTests {
     }
 
     /// A conversation has nothing to like: no stake bubble over the pin. The
-    /// field rests on the toolbar, `glassGap` above its glass.
-    @Test func theComposerHasNoStakeAndItsFieldRestsOnTheToolbar() throws {
+    /// composer is the screen's bottom bar (#2677): no toolbar, and the input
+    /// row rests centred in the toolbar's zone over the home indicator, as
+    /// the media page's footer row (`composerRestingLift`).
+    @Test func theComposerHasNoStakeAndRestsWhereTheToolbarWas() throws {
         let (screen, _, _, window) = makeScreen()
         let composer = try ComposerProbes.composerColumn(in: screen.view, space: window)
         #expect(composer.stake == nil, "a like bubble over a conversation's pin")
         #expect(ComposerProbes.button(composer.bar, "Boost post")?.isHidden == true)
-        let footerLine = screen.view.convert(
+        #expect(screen.navigationController?.isToolbarHidden == true, "a toolbar under the composer")
+        let bottomLine = screen.view.convert(
             CGPoint(x: 0, y: screen.view.bounds.height - screen.view.safeAreaInsets.bottom), to: window
         ).y
-        #expect(abs(composer.field.maxY - (footerLine + SnapActionColumn.toolbarGlassDrop - SnapActionColumn.glassGap - SnapActionColumn.bottomBreath)) < 0.5,
-                "the field ends at \(composer.field.maxY), not glassGap above the toolbar's glass")
+        let lift = ConversationThreadViewController.composerRestingLift
+        #expect(abs(composer.field.maxY - (bottomLine - lift)) < 0.5,
+                "the field ends at \(composer.field.maxY), not \(lift) pt over the home indicator's line \(bottomLine)")
+        #expect(abs(lift - (SnapToolbarZone.height - CommentsInputBar.ownBubbleSide) / 2) < 0.01)
         #expect(composer.bar.debugRailButton.isHidden, "no column slot: the row's own bubble acts")
         #expect(composer.bar.debugShowsRowAction)
-    }
-
-    /// ⚠️ THE GAP ON SCREEN, against the real toolbar this screen shows: the
-    /// field's bottom to the ⋯ bubble's glass top — read off the glass UIKit
-    /// drew (`ComposerProbes.glassFrame`) — is `glassGap`, the
-    /// gap UIKit leaves between neighbouring bubbles of that bar.
-    @Test func theFieldStandsOneGlassGapAboveTheToolbar() async throws {
-        let (screen, _, _, window) = makeScreen()
-        screen.navigationController?.setToolbarHidden(false, animated: false)
-        // ⋯ is a stock item (#1679): its view is UIKit's.
-        var hosted: UIView?
-        for _ in 0..<30 where hosted == nil || hosted?.bounds.height == 0 {
-            screen.navigationController?.view.setNeedsLayout()
-            screen.navigationController?.view.layoutIfNeeded()
-            hosted = screen.toolbarItems?.last.flatMap(ComposerProbes.hostedView(of:))
-            if hosted == nil { try await Task.sleep(for: .milliseconds(10)) }
-        }
-        let more = try #require(hosted, "the bar never hosted ⋯")
-        let composer = try ComposerProbes.composerColumn(in: screen.view, space: window)
-        let glass = try #require(ComposerProbes.glassFrame(of: more, in: window))
-        let gap = glass.minY - composer.field.maxY
-        // `glassGap`, and the breath every composer stands on (#1722).
-        #expect(abs(gap - SnapActionColumn.glassGap - SnapActionColumn.bottomBreath) < 0.5,
-                "iOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion): the field stands \(gap)pt above the toolbar's glass (field \(composer.field.maxY), glass \(glass))")
     }
 
     /// The composer's own bubble ends the input row, the field's height,
@@ -746,7 +577,7 @@ struct ConversationThreadViewControllerTests {
         #expect(Self.firstView(UIRefreshControl.self, in: preview.view) == nil)
     }
 
-    /// The pin is the inbox's, on the footer (#2305): a tap goes to the
+    /// The pin is the inbox's, in the top bar (#2677): a tap goes to the
     /// driver, and what the driver reports — from here or from the inbox —
     /// is the glyph, filled when pinned. The bubble's send is never a pin.
     @Test func thePinPinsThroughTheDriverFromTheBar() throws {
@@ -756,12 +587,12 @@ struct ConversationThreadViewControllerTests {
         #expect(pin.accessibilityLabel == "Pin conversation")
         #expect(pin.image == AppSymbol.bookmark.image())
 
-        // Through the footer item's own action.
+        // Through the bar item's own action.
         pin.primaryAction?.performWithSender(nil, target: nil)
         #expect(driver.pinned == true)
         #expect(pin.accessibilityLabel == "Unpin conversation")
         #expect(pin.image == AppSymbol.bookmarkFill.image())
-        #expect(screen.toolbarItems?.first { $0.identifier == "conversation.pin" } === pin, "the pin left the footer")
+        #expect(screen.debugBarItems.first { $0.identifier == "conversation.pin" } === pin, "the pin left the top bar")
 
         bar.draftText = "On my way"
         bar.debugRowActionButton.sendActions(for: .primaryActionTriggered)
@@ -837,20 +668,17 @@ struct ConversationThreadViewControllerTests {
         #expect(driver.sent == ["One", "Two"], "the next text was held back")
     }
 
-    /// The footer: [peer pill] … [pin] [⋯] (#671, the layout since #680; the
-    /// pin since #2305) — no emote strip (the composer's emote button is the
-    /// way to emotes), and no peer pill, pin or bell left in the nav bar.
-    @Test func thePeerPillLeadsTheFooter() throws {
+    /// The top bar: [‹] … [peer pill] [pin] (#2677) — no footer, no ⋯, no
+    /// day bubble, no emote strip (the composer's emote button is the way to
+    /// emotes).
+    @Test func thePeerPillLeadsTheTopBarsRun() throws {
         let (screen, _, _, _) = makeScreen()
-        let items = try #require(screen.toolbarItems)
+        let items = screen.debugBarItems
         #expect(items.first?.customView is SnapAuthorIdentityView)
-        #expect(items.last?.accessibilityLabel == "More actions")
-        #expect(items.last?.customView == nil, "⋯ is not a stock bar item")
-        #expect(items.contains { $0 === screen.debugPinItem }, "the pin is not on the footer")
-        let nav = screen.navigationItem.rightBarButtonItems ?? []
-        #expect(!nav.contains { $0.customView is SnapAuthorIdentityView }, "the peer pill is still in the nav bar")
-        #expect(!nav.contains { $0 === screen.debugPinItem }, "the pin is still on the top bar")
-        #expect(nav.isEmpty, "the top bar's trailing side holds \(nav.compactMap(\.identifier))")
+        #expect(items.last === screen.debugPinItem || items.last === screen.debugMuteItem, "the run ends \(items.compactMap(\.identifier))")
+        #expect(!items.contains { $0.accessibilityLabel == "More actions" }, "⋯ is back")
+        #expect(screen.toolbarItems?.isEmpty ?? true, "the footer holds \(screen.toolbarItems?.compactMap(\.identifier) ?? [])")
+        #expect(screen.navigationItem.leftBarButtonItems?.isEmpty ?? true)
     }
 
     @Test func aPeekHasNoComposerNoFooterAndNoMenu() throws {
@@ -937,8 +765,8 @@ struct ConversationThreadViewControllerTests {
     }
 
     /// The composer has no column (#2308: the conversation's contract): its
-    /// own bubble is the emote button and the send, and the pin is the
-    /// footer's (#2305).
+    /// own bubble is the emote button and the send, and the pin is the top
+    /// bar's (#2677).
     @Test func theComposersOwnBubbleAndThePinInTheBar() throws {
         let (screen, driver, _, window) = makeScreen(phase: .content(Self.longTranscript))
         defer { window.isHidden = true }
@@ -946,11 +774,11 @@ struct ConversationThreadViewControllerTests {
         #expect(screen.debugRailFace == .noSlot)
         #expect(screen.debugComposeBar.configuration.column == .none)
         #expect(screen.debugComposeBar.debugShowsRowAction)
-        #expect(screen.toolbarItems?.contains { $0 === screen.debugPinItem } == true)
-        #expect(screen.navigationItem.rightBarButtonItems?.contains { $0 === screen.debugPinItem } != true)
+        #expect(screen.debugBarItems.contains { $0 === screen.debugPinItem })
+        #expect(screen.toolbarItems?.contains { $0 === screen.debugPinItem } != true)
         #expect(screen.debugPinItem.isEnabled)
         screen.debugTapPin()
-        #expect(driver.pinned == true, "the footer's pin did not pin the conversation")
+        #expect(driver.pinned == true, "the bar's pin did not pin the conversation")
     }
 
 }

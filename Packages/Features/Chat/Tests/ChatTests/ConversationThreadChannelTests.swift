@@ -158,88 +158,26 @@ struct ConversationThreadChannelTests {
         #expect(Bar.spec(for: .closed).isEmpty)
     }
 
-    /// #2236: the bell is the one mute, and the way out is the menu's — the
+    /// #2236: the bell is the one mute, and the way out is the info screen's (#2677) — the
     /// bar asks for neither.
     @Test func theBarHasNoMuteAndNoWayOut() {
         #expect(ConversationReaderBar.Action.allCases == [.join, .cancelRequest, .follow])
     }
 
-    // MARK: - The ⋯ menu (#2236)
+    // MARK: - The way out (#2677)
 
-    @Test func theMenuOffersTheWayOutPerStanding() {
-        #expect(ConversationReaderExit(standing: .subscribed) == .leaveChannel)
-        #expect(ConversationReaderExit(standing: .requested) == .cancelRequest)
-        #expect(ConversationReaderExit(standing: .following(isFull: false)) == .unfollow)
-        #expect(ConversationReaderExit(standing: .following(isFull: true)) == .unfollow)
-        #expect(ConversationReaderExit(standing: .canJoin) == nil)
-        #expect(ConversationReaderExit(standing: .canRequest) == nil)
-        #expect(ConversationReaderExit(standing: .unavailable) == nil)
-        #expect(ConversationReaderExit(standing: .canJoinOrFollow(isFull: false)) == nil)
-        #expect(ConversationReaderExit(standing: .closed) == nil)
-        #expect(ConversationReaderExit(standing: nil) == nil, "an owner or an admin is offered a way out")
-        #expect(ConversationReaderExit.leaveChannel.isDestructive)
-        #expect(ConversationReaderExit.unfollow.isDestructive)
-        #expect(ConversationReaderExit.leaveChannel.symbol == "rectangle.portrait.and.arrow.right")
-    }
-
-    @Test func aSubscribersMenuEndsWithLeaveChannel() async throws {
-        let (screen, _, window) = makeScreen(Self.channel(.subscribed))
-        defer { window.isHidden = true }
-        await settle { screen.debugReaderStanding != nil }
-        #expect(screen.debugOverflowMenuTitles == ["Channel Info", "Leave Channel"])
-        // The info first, the way out last, each a section of its own.
-        let menu = try #require(screen.debugOverflowMenu)
-        let sections = menu.children.compactMap { $0 as? UIMenu }
-        #expect(sections.count == 2)
-        #expect(sections.allSatisfy { $0.options.contains(.displayInline) })
-        let leave = try #require(sections.last?.children.first as? UIAction)
-        #expect(leave.attributes.contains(.destructive))
-    }
-
-    @Test func theOwnersMenuHasNoLeave() async {
-        let (screen, _, window) = makeScreen(Self.channel(nil))
-        defer { window.isHidden = true }
-        await settle { screen.debugAuthorName(of: "p1") == "Daily light" }
-        #expect(screen.debugOverflowMenuTitles == ["Channel Info"])
-    }
-
-    @Test func aPendingRequestsMenuOffersCancelRequest() async {
-        let (screen, _, window) = makeScreen(Self.channel(.requested))
-        defer { window.isHidden = true }
-        await settle { screen.debugReaderStanding != nil }
-        #expect(screen.debugOverflowMenuTitles == ["Channel Info", "Cancel Request"])
-        #expect(screen.debugShowsReaderBar, "Requested left the bar")
-    }
-
-    @Test func anOutsidersMenuIsTheInfoAlone() async {
-        let (screen, _, window) = makeScreen(Self.channel(.canJoin))
-        defer { window.isHidden = true }
-        await settle { screen.debugReaderStanding != nil }
-        #expect(screen.debugOverflowMenuTitles == ["Channel Info"])
-    }
-
-    @Test func theMenuFollowsTheStanding() async {
-        let (screen, driver, window) = makeScreen(Self.channel(.canJoin))
-        defer { window.isHidden = true }
-        await settle { screen.debugReaderStanding == .canJoin }
-        driver.change(to: Self.channel(.subscribed))
-        #expect(screen.debugOverflowMenuTitles == ["Channel Info", "Leave Channel"])
-        driver.change(to: Self.channel(.canJoin))
-        #expect(screen.debugOverflowMenuTitles == ["Channel Info"])
-    }
-
-    @Test func leaveAsksFirst() async {
+    /// No ⋯ any more (#2677): a subscriber leaves from the channel's info
+    /// screen, which the pill opens (`ChannelInfoViewController`'s Leave
+    /// Channel); a pending request is withdrawn from the reader bar's
+    /// Requested, asked first.
+    @Test func thePillOpensTheInfoWhereLeaveIs() async {
         let (screen, driver, window) = makeScreen(Self.channel(.subscribed))
         defer { window.isHidden = true }
         await settle { screen.debugReaderStanding != nil }
-        var asked: [ConversationThreadViewController.ReaderConfirmation] = []
-        screen.debugConfirmReader = { asked.append($0) }
-        screen.debugReaderExit(.leaveChannel)
-        #expect(asked.map(\.title) == ["Leave Daily light?"])
-        #expect(asked.first?.button == "Leave")
-        #expect(driver.leaves == 0, "left before the confirmation")
-        asked.first?.confirm()
-        #expect(driver.leaves == 1)
+        #expect(!screen.debugBarItems.contains { $0.menu != nil && $0.identifier != ConversationThreadViewController.bellID },
+                "a menu in the top bar")
+        screen.debugTapPill()
+        #expect(driver.infoOpens == 1)
     }
 
     @Test func cancelRequestAsksFirst() async {
@@ -248,14 +186,11 @@ struct ConversationThreadChannelTests {
         await settle { screen.debugReaderStanding != nil }
         var asked: [ConversationThreadViewController.ReaderConfirmation] = []
         screen.debugConfirmReader = { asked.append($0) }
-        screen.debugReaderExit(.cancelRequest)
+        screen.debugReaderAction(.cancelRequest)
         #expect(asked.map(\.title) == ["Withdraw your request?"])
         #expect(driver.withdrawals == 0)
         asked.first?.confirm()
         #expect(driver.withdrawals == 1)
-        // The bar's Requested asks the same.
-        screen.debugReaderAction(.cancelRequest)
-        #expect(asked.count == 2)
     }
 
     // MARK: - The bottom inset (#2236)

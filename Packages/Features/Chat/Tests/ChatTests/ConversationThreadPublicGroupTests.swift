@@ -49,7 +49,8 @@ struct ConversationThreadPublicGroupTests {
         func delete(_ messageID: String) {}
         func didTapIdentity() {}
         func togglePinned() {}
-        func didTapGroupInfo(from presenter: UIViewController) {}
+        private(set) var infoOpens = 0
+        func didTapGroupInfo(from presenter: UIViewController) { infoOpens += 1 }
         func join() { joins += 1 }
         func follow() { follows += 1 }
         func unfollow() { unfollows += 1 }
@@ -146,47 +147,19 @@ struct ConversationThreadPublicGroupTests {
         #expect(driver.joins == 1)
     }
 
-    // MARK: - The ⋯ menu (#2236)
+    // MARK: - The way out (#2677)
 
-    @Test func anOutsidersMenuIsTheGroupInfoAlone() async {
-        let (screen, _, window) = makeScreen(Self.group(.canJoinOrFollow(isFull: false)))
-        defer { window.isHidden = true }
-        await settle { screen.debugReaderStanding != nil }
-        #expect(screen.debugOverflowMenuTitles == ["Group Info"])
-    }
-
-    @Test func aFollowersMenuEndsWithUnfollow() async throws {
-        let (screen, _, window) = makeScreen(Self.group(.following(isFull: false)))
-        defer { window.isHidden = true }
-        await settle { screen.debugReaderStanding != nil }
-        #expect(screen.debugOverflowMenuTitles == ["Group Info", "Unfollow"])
-        let menu = try #require(screen.debugOverflowMenu)
-        let unfollow = try #require((menu.children.last as? UIMenu)?.children.first as? UIAction)
-        #expect(unfollow.attributes.contains(.destructive))
-    }
-
-    @Test func aMembersMenuHasNoWayOut() async {
-        let (screen, _, window) = makeScreen(Self.group(nil))
-        defer { window.isHidden = true }
-        await settle { screen.debugPillName == "Coastal cleanup" }
-        #expect(screen.debugOverflowMenuTitles == ["Group Info"], "a member leaves from the info screen")
-    }
-
-    @Test func unfollowAsksFirst() async {
+    /// No ⋯ any more (#2677): the top bar holds the pill, the pin and the
+    /// bell; a follower unfollows, and a member leaves, from the group's info
+    /// screen, which the pill opens (`GroupInfoViewController`).
+    @Test func theTopBarHasNoMenuAndThePillOpensTheInfo() async {
         let (screen, driver, window) = makeScreen(Self.group(.following(isFull: false)))
         defer { window.isHidden = true }
         await settle { screen.debugReaderStanding != nil }
-        var asked: [ConversationThreadViewController.ReaderConfirmation] = []
-        screen.debugConfirmReader = { asked.append($0) }
-        screen.debugReaderExit(.unfollow)
-        #expect(asked.map(\.title) == ["Unfollow Coastal cleanup?"])
-        #expect(asked.first?.button == "Unfollow")
-        #expect(driver.unfollows == 0, "unfollowed before the confirmation")
-        asked.first?.confirm()
-        #expect(driver.unfollows == 1)
-        // Unfollowed: the outsider's menu, with no way out.
-        driver.change(to: Self.group(.canJoinOrFollow(isFull: false)))
-        #expect(screen.debugOverflowMenuTitles == ["Group Info"])
+        #expect(!screen.debugBarItems.contains { $0.menu != nil && $0.identifier != ConversationThreadViewController.bellID },
+                "a menu in the top bar")
+        screen.debugTapPill()
+        #expect(driver.infoOpens == 1)
     }
 
     @Test func aMemberWritesAndAFollowerWhoJoinsGetsTheComposer() async {

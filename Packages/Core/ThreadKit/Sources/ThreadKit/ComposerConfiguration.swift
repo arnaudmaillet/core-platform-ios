@@ -15,8 +15,8 @@ import VoiceKitUI
 /// - **tap to type**, everywhere;
 /// - **hold to talk**, wherever `voice` records: the same mic, lock, pause,
 ///   listen back and send (#2102), with the host's limit;
-/// - **the attachments** stand between the field and the own bubble, one
-///   capsule that folds into the own bubble while the reader writes
+/// - **the attachments** stand before the own bubble, in ONE capsule with
+///   it (#2677), and fold into it while the reader writes
 ///   (`CommentsInputBar.showsAttachments`, #2344);
 /// - the keyboard ride, the growth with the text and the column staying
 ///   down, as before.
@@ -95,8 +95,8 @@ public struct ComposerConfiguration {
 
     public var voice: Voice
     /// The ORDERED list of what the reader can attach from the row: one
-    /// glyph per entry in one glass capsule (#2344), between the field and
-    /// the own bubble. The
+    /// glyph per entry, in one glass capsule with the own bubble (#2677),
+    /// after the field. The
     /// composer only calls an entry's `action`; what is picked travels as a
     /// value the host owns, and the host sends it — the composer never
     /// uploads.
@@ -112,7 +112,7 @@ public struct ComposerConfiguration {
     }
 
     /// A conversation: its voice (a message, where its driver sends voice)
-    /// and its attachments (`[camera, library]`, #2305), no column.
+    /// and its attachments (`[library]`, #2677; #2305 had the camera), no column.
     public static func conversation(voice: Voice, attachments: [ComposerAttachmentSource]) -> Self {
         Self(voice: voice, attachments: attachments, column: .none)
     }

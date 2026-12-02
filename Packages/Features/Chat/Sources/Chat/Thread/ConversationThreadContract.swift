@@ -24,9 +24,9 @@ enum ConversationThreadMode: Sendable {
     case preview
 }
 
-/// Where a photo or video to send comes from.
+/// Where a photo or video to send comes from: the library (the camera left
+/// the conversation with #2677).
 public enum ConversationThreadMediaSource: Equatable, Sendable {
-    case camera
     case library
 }
 
