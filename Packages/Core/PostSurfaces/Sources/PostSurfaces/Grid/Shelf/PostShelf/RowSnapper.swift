@@ -66,9 +66,9 @@ final class RowSnapper {
     /// Where `row` rests after a release — its items' extents, read from its
     /// layout, handed to `RowEdgeSnap`.
     ///
-    /// **A stepped row moves ONE CARD per gesture** (`steppedTarget`, the card
-    /// carousel's variant): a fling the projection carried past two or three
-    /// wide cards would read as the row running away, not as a page turned —
+    /// **A stepped row moves ONE CARD per gesture** (`steppedTarget`): a
+    /// fling the projection carried past two or three wide cards would read
+    /// as the row running away, not as a page turned —
     /// the momentum decides how fast, `start` (where the drag began) how far.
     /// Faces and media cards are small enough that a fling going several
     /// items is the point, so those rows take the projection (`target`).

@@ -7,8 +7,9 @@ import UIKit
 
 /// One gesture moves one page, and the dots stay small until touched.
 ///
-/// The full-screen carousel's rule, page by page. A card's strip moves one
-/// ITEM per gesture by the rows' edge rule instead — `CardCarouselStripTests`.
+/// The full-screen carousel's rule, page by page. A card's strip scrolls
+/// freely by the rows' edge rule instead, up to a cap per flick —
+/// `CardCarouselStripTests`.
 @MainActor
 struct CarouselPagingLimitTests {
     private func carousel(pages count: Int) -> MediaCarouselView {

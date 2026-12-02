@@ -24,7 +24,8 @@ import UIKit
 /// (`RowEdgeSnap`, the rows' rule): forward lands an item flush with the
 /// box's right edge, back one flush with its left; the start is the first
 /// item flush left and the end the last flush right, so the scroll never
-/// ends on a strip of empty box.
+/// ends on a strip of empty box. MOMENTUM DECIDES HOW FAR, within a cap
+/// (`RowEdgeSnap.maxItemsPerFling`, #2649): see `+CardSnap`.
 ///
 /// The "current page" — the one that plays, that a hero flies, that the dots
 /// show — is the most visible item, and among equally visible ones the one
@@ -36,8 +37,8 @@ import UIKit
 ///
 /// UIKit's paging steps by the scroll view's own width, which is the box — so
 /// every stop would be off by whatever of a neighbour shows. The snap is done
-/// in `scrollViewWillEndDragging`, with `decelerationRate = .fast` so a flick
-/// still feels decided rather than like a free scroll.
+/// in `scrollViewWillEndDragging`, with `decelerationRate = .fast` so a card's
+/// coast stays short and heavy and a flick still feels decided.
 ///
 /// ## Frames, not constraints
 ///
@@ -126,7 +127,7 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
 
     /// The recognizer behind `onTapped`, kept so the delegate below can tell it
     /// apart from the scroll view's own.
-    private weak var tapRecognizer: UITapGestureRecognizer?
+    weak var tapRecognizer: UITapGestureRecognizer?
 
     /// Where the box is BETWEEN pages, as a fraction: 2.37 is "a third of the
     /// way from page two to page three".
@@ -143,6 +144,9 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
     /// indicator that lives OUTSIDE this view — see `PostGridListRowCell`, where
     /// the chips and the indicator belong to the preview rather than to its
     /// contents and must not travel with them.
+    ///
+    /// On a card it fires again, page unchanged, when the page in front may
+    /// start playing: at the rest, or once the strip moves slowly (`+CardSnap`).
     public var onPageChanged: ((Int) -> Void)?
 
     /// The page the box is showing, resolved from the offset rather than
@@ -189,6 +193,8 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
         guard scrollView.isScrollEnabled != enabled else { return }
         if !enabled, scrollView.isDecelerating || scrollView.isDragging {
             scrollView.setContentOffset(scrollView.contentOffset, animated: false)
+            // Halted where it stands, which is now its rest.
+            cardMotion.reset()
         }
         scrollView.isScrollEnabled = enabled
     }
@@ -346,8 +352,13 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
     /// ⚠️ Not `GalleryPost.videoURL`, which answers for page one for ever. A
     /// mixed collection changes its answer as the viewer scrolls, and every
     /// caller that decides whether something plays has to ask here.
+    ///
+    /// ⚠️ NIL WHILE A CARD'S STRIP MOVES FAST OFF THE PAGE IT RESTED ON (#2649):
+    /// the clip left pauses where it is, and nothing starts as items race by.
+    /// Slow, or at rest, the page in front answers (`CardPlaybackSpeed`).
     public var currentPageVideoURL: URL? {
-        pages.indices.contains(currentPage) ? pages[currentPage].videoURL : nil
+        guard !holdsPlaybackForSpeed, pages.indices.contains(currentPage) else { return nil }
+        return pages[currentPage].videoURL
     }
 
     /// Puts a playback surface on a given page, sized to it.
@@ -548,6 +559,8 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
     }
 
     private let scrollView = EdgeYieldingScrollView()
+    /// The strip's scroll view, for `+CardSnap` (its class is this file's).
+    var scroller: UIScrollView { scrollView }
     /// The pages themselves, in order.
     ///
     /// Readable inside the package so a test can ask which PAGE is dimmed.
@@ -568,7 +581,7 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
     var loadedPages: Set<Int> {
         Set(pageViews.indices.filter { pageViews[$0].coverSlot.isLoading || pageViews[$0].coverSlot.image != nil })
     }
-    private let style: Style
+    let style: Style
 
     public init(style: Style = .card, frame: CGRect = .zero) {
         self.style = style
@@ -697,7 +710,7 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
         pageViews.indices.forEach(applyFraming(onPage:))
         currentPage = 0
         focusFollowsOffset = true
-        cardDrag = nil
+        cardMotion.reset()
         scrollView.setContentOffset(.zero, animated: false)
         setNeedsLayout()
         layoutIfNeeded()
@@ -752,6 +765,12 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
     /// departs from a whole picture rather than from a rect half outside it.
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         guard !isBringingIn else { return }
+        // ⚠️ A TAP THAT STOPPED A COAST OPENS NOTHING: it stopped the strip,
+        // which now rests on the nearest edge (#2649).
+        if style == .card, cardMotion.touchStoppedACoast {
+            restOnNearestEdge()
+            return
+        }
         if style == .card, let index = page(at: recognizer.location(in: scrollView)) {
             layoutIfNeeded()
             let target = offset(revealing: index)
@@ -891,13 +910,13 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
 
     /// Every offset the strip can rest at: from the first item flush left to
     /// the last one flush right.
-    private var offsetRange: ClosedRange<CGFloat> {
+    var offsetRange: ClosedRange<CGFloat> {
         0...max(scrollView.contentSize.width - bounds.width, 0)
     }
 
     /// Each item's horizontal extent in content space, in page order — what
     /// the snap's anchors are read from.
-    private var itemExtents: [ClosedRange<CGFloat>] {
+    var itemExtents: [ClosedRange<CGFloat>] {
         pageViews.map { $0.frame.minX...$0.frame.maxX }
     }
 
@@ -1039,9 +1058,8 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
     /// further in: momentum decides how fast a page arrives, never how many.
     private var dragAnchorPage: Int?
 
-    /// A card's drag in progress: where it began and which way it last moved
-    /// — what its release is read by (`RowEdgeSnap.steppedTarget`).
-    private var cardDrag: RowEdgeDragTracker?
+    /// A card's strip in motion: its drag, the page it rested on, its snap.
+    var cardMotion = CardStripMotion()
 
     /// Whether a card's current page follows the offset. True while the
     /// viewer moves the strip; false once a tap or a host has NAMED the page
@@ -1049,14 +1067,11 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
     /// was given rather than re-deciding it on the next layout tick — and an
     /// animated move to a named page does not wander through the pages it
     /// passes.
-    private var focusFollowsOffset = true
+    var focusFollowsOffset = true
 
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         dragAnchorPage = page(nearest: scrollView.contentOffset.x)
-        if style == .card {
-            cardDrag = RowEdgeDragTracker(offset: scrollView.contentOffset.x)
-            focusFollowsOffset = true
-        }
+        if style == .card { beginCardDrag(scrollView) }
     }
 
     public func scrollViewWillEndDragging(
@@ -1113,54 +1128,6 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
         #endif
     }
 
-    /// A card's strip comes to rest on an item's edge, the side picked by the
-    /// gesture's direction, ONE ITEM PER GESTURE — `RowEdgeSnap.steppedTarget`.
-    ///
-    /// ⚠️ A RELEASE WITH NO SPEED IS ANIMATED BY HAND, as the rows do. Handed
-    /// a new target with a zero velocity, UIScrollView jumps to it rather than
-    /// gliding, so a slow drag lifted from a standstill would teleport the
-    /// strip. There the strip is told to stay where it is and is then
-    /// animated to the snap.
-    private func snapCard(
-        _ scrollView: UIScrollView, velocity: CGFloat,
-        targetContentOffset: UnsafeMutablePointer<CGPoint>
-    ) {
-        let live = scrollView.contentOffset.x
-        let drag = cardDrag
-        cardDrag = nil
-        let direction = RowEdgeSnap.direction(velocity: velocity, lastMovement: drag?.lastMovement)
-        let target = RowEdgeSnap.steppedTarget(
-            live: live,
-            start: drag?.start ?? live,
-            direction: direction,
-            items: itemExtents,
-            viewport: bounds.width,
-            margin: 0,
-            offsets: offsetRange
-        )
-        #if DEBUG
-        if CarouselPlaybackAudit.isEnabled {
-            CarouselPlaybackAudit.trace(
-                String(format: "card snap start=%.1f live=%.1f -> %.1f v=%.2f",
-                       drag?.start ?? live, live, target, velocity)
-            )
-        }
-        #endif
-        guard abs(velocity) < RowEdgeSnap.flickVelocity, offsetRange.contains(live),
-              scrollView === self.scrollView else {
-            // Moving — or pulled past an end, where UIKit's own spring back is
-            // the motion wanted: the deceleration is bent onto the snap.
-            targetContentOffset.pointee.x = target
-            return
-        }
-        targetContentOffset.pointee.x = live
-        guard target != live else { return }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !self.scrollView.isTracking else { return }
-            self.scrollView.setContentOffset(CGPoint(x: target, y: 0), animated: true)
-        }
-    }
-
     /// Names a card's current page and brings it whole into the box —
     /// `offset(revealing:)`, which leaves a strip that already shows it whole
     /// exactly where it is.
@@ -1174,6 +1141,7 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
         }
         if !animated { scrollViewDidScroll(scrollView) }
         setCurrentPage(index)
+        if !scrollView.isDragging { markRested() }
     }
 
     /// Moves to a page. Returns false when there is no such page — the answer a
@@ -1248,7 +1216,7 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
 
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
         if style == .card, scrollView.isDragging {
-            cardDrag?.track(scrollView.contentOffset.x)
+            cardMotion.drag?.track(scrollView.contentOffset.x)
         }
         // Before the page-change guard below: a mark's page can leave the box
         // without the RESOLVED page changing again (the drag that carries it
@@ -1259,8 +1227,8 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
             // Items come into the box without the current page changing: the
             // one arriving at the edge must be fetched as it arrives.
             loadPagesAroundCurrent()
-            guard focusFollowsOffset else { return }
-            setCurrentPage(focusPage(atOffset: scrollView.contentOffset.x))
+            if focusFollowsOffset { setCurrentPage(focusPage(atOffset: scrollView.contentOffset.x)) }
+            trackCardSpeed(scrollView.contentOffset.x)
             return
         }
         setCurrentPage(page(nearest: scrollView.contentOffset.x))
