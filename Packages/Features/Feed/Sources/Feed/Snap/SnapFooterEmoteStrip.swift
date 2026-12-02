@@ -8,7 +8,8 @@ import UIKit
 /// in the page's footer, behind the "Add a comment…" field, a HORIZONTAL strip of the
 /// reaction emotes the removed vertical wheel showed
 /// (`SnapShortcutRailView.payload`, its order, its `EmoteTileView`s). A tap
-/// reacts at once (`onEmote`).
+/// reacts at once (`onEmote`) — anywhere in the emote's slot (#2665, the
+/// owner): the emote, its count and the band's height, one pitch wide.
 ///
 /// ```
 ///   ───── page strip ─────
@@ -60,6 +61,9 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
     static var height: CGFloat { blockHeight + 2 * ceil(iconSide * 0.2) }
 
     private(set) var emotes: [Emote] = []
+    /// One button per emote, as wide as its slot (the pitch) and as tall as
+    /// the strip: a tap on the count, or between two emotes, is the emote's
+    /// (#2665). The emote's tile sits in it, the count over it (no touches).
     private(set) var icons: [UIButton] = []
     private var tiles: [EmoteTileView] = []
     private var countLabels: [UILabel] = []
@@ -161,10 +165,7 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
                 let button = emote.id == Self.heartID ? makeHeartButton() : UIButton(type: .custom)
                 button.backgroundColor = .clear
                 button.accessibilityLabel = emote.id == Self.heartID ? "Like" : emote.name
-                let side = CGRect(x: 0, y: 0, width: Self.iconSide, height: Self.iconSide)
-                button.frame = side
-                tile.frame = side
-                tile.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                // Placed in `layoutSubviews`: the slot, the emote inside it.
                 tile.isUserInteractionEnabled = false
                 button.addSubview(tile)
                 button.addAction(UIAction { [weak self, weak button] _ in
@@ -253,7 +254,11 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
         let y = ((bounds.height - Self.blockHeight) / 2).rounded()
         for (index, icon) in icons.enumerated() {
             let x = leadingInset + CGFloat(index) * (side + Self.iconGap)
-            icon.frame = CGRect(x: x, y: y, width: side, height: side)
+            // The slot: the pitch wide, centred on the emote, the strip tall.
+            icon.frame = CGRect(x: x - Self.iconGap / 2, y: 0, width: side + Self.iconGap, height: bounds.height)
+            if tiles.indices.contains(index) {
+                tiles[index].frame = CGRect(x: Self.iconGap / 2, y: y, width: side, height: side)
+            }
             if countLabels.indices.contains(index) {
                 countLabels[index].frame = CGRect(
                     x: x - Self.iconGap / 2, y: y + side + Self.countGap,
@@ -275,14 +280,16 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
         }
     }
 
-    /// The reaction: the emote's tile pops, a tick, then the screen sends it.
+    /// The reaction: the emote's tile pops (the tile, not its slot, so it
+    /// pops in place), a tick, then the screen sends it.
     private func tapped(_ emote: Emote, button: UIButton) {
         Haptics.play(.tick)
         let pop = CAKeyframeAnimation(keyPath: "transform.scale")
         pop.values = [1, 1.35, 0.92, 1]
         pop.keyTimes = [0, 0.35, 0.7, 1]
         pop.duration = 0.32
-        button.layer.add(pop, forKey: "react")
+        let tile = icons.firstIndex(of: button).flatMap { tiles.indices.contains($0) ? tiles[$0] : nil }
+        (tile ?? button).layer.add(pop, forKey: "react")
         // The tap counts at once, here, for the page's life.
         counts[emote.id, default: 0] += 1
         if let index = emotes.firstIndex(of: emote) { showCount(at: index) }
@@ -412,6 +419,12 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
     func debugCountText(for id: String) -> String? {
         guard let index = emotes.firstIndex(where: { $0.id == id }), !countLabels[index].isHidden else { return nil }
         return countLabels[index].text
+    }
+
+    /// The `index`th emote's drawing, in this view's coordinates. Tests.
+    func debugEmoteFrame(_ index: Int) -> CGRect? {
+        guard tiles.indices.contains(index) else { return nil }
+        return tiles[index].convert(tiles[index].bounds, to: self)
     }
 
     /// A tap on the `index`th emote, as the button delivers it. Tests.
