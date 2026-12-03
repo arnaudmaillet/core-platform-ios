@@ -35,9 +35,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// pin/cluster into the shared snap feed without the composition root
         /// ordering the two features.
         public var feedFeature: () -> any FeedFeatureBuilding
-        /// Resolves the place page's builder lazily (#2381): the page a
-        /// hierarchy cluster's feed closes down onto, and a place link's.
-        public var placeFeature: () -> any PlaceFeatureBuilding
         /// Fires the app's profile destination for a person the map surfaces
         /// (the sub-filter sheet's Profile swipe). Injected rather than
         /// imported so Maps keeps knowing nothing about routes or the Profile
@@ -107,7 +104,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             imagePipeline: ImagePipeline,
             videoPlayback: VideoPlaybackController,
             feedFeature: @escaping () -> any FeedFeatureBuilding,
-            placeFeature: @escaping () -> any PlaceFeatureBuilding,
             openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
             openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
             seedsMockPlaces: Bool,
@@ -130,7 +126,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.imagePipeline = imagePipeline
             self.videoPlayback = videoPlayback
             self.feedFeature = feedFeature
-            self.placeFeature = placeFeature
             self.openProfile = openProfile
             self.openConversation = openConversation
             self.seedsMockPlaces = seedsMockPlaces
@@ -155,7 +150,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let imagePipeline: ImagePipeline
     private let videoPlayback: VideoPlaybackController
     private let feedFeature: () -> any FeedFeatureBuilding
-    private let placeFeature: () -> any PlaceFeatureBuilding
     private let openProfile: (ProfileID, ProfileIdentityStub?) -> Void
     private let openConversation: (ProfileID, ProfileIdentityStub?) -> Void
     /// Curating the people rail, shared with whatever else pins a profile —
@@ -211,7 +205,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.imagePipeline = dependencies.imagePipeline
         self.videoPlayback = dependencies.videoPlayback
         self.feedFeature = dependencies.feedFeature
-        self.placeFeature = dependencies.placeFeature
         self.openProfile = dependencies.openProfile
         self.openConversation = dependencies.openConversation
         self.pinService = MapProfilePinService(
@@ -295,7 +288,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
 
     public func makeMapViewController() -> UIViewController {
         let feedFeature = feedFeature
-        let placeFeature = placeFeature
         let placeFollows = placeFollows
         let dockedPlaces = dockedPlaces
         let map = MapsViewController(
@@ -338,30 +330,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             makeRevealGeometry: { feed, origin, onWillClose in
                 feedFeature().makeRevealGeometry(
                     dismissing: feed, origin: origin, onWillClose: onWillClose
-                )
-            },
-            // The place gallery a hierarchy cluster's feed dismisses into —
-            // built by the Place feature (#2381). `mapReturn` rides through so
-            // the page's own dismissal can fly home to the marker.
-            makeClusterGallery: { postIDs, place, countryCode, centre, feed, mapReturn, markerClose in
-                placeFeature().makeClusterGallery(
-                    postIDs: postIDs,
-                    title: place.galleryTitle,
-                    rank: place.rankBadge,
-                    identity: Self.placeIdentity(
-                        of: place, countryCode: countryCode, centre: centre, dockedPlaces: dockedPlaces
-                    ),
-                    // The header's follow toggle, bound to THIS place's
-                    // identity in the map's own store — which is also what
-                    // the Favorites sub-filter reads, so the button and the
-                    // filter agree by construction.
-                    following: ClusterGalleryFollowing(
-                        isFollowing: { placeFollows.isFollowed(place.id) },
-                        toggle: { placeFollows.toggle(place.id) }
-                    ),
-                    feed: feed,
-                    mapReturn: mapReturn,
-                    markerClose: markerClose
                 )
             },
             prewarm: { ids in await feedFeature().prewarmPosts(ids) },

@@ -11,8 +11,13 @@ import UIKit
 ///   locked    any of the above, its face darkened under a lock
 /// ```
 ///
-/// ⚠️ The flag-gradient borders are EXPERIMENTAL (`-maps-flag-borders`): by
-/// default a country and a city wear the neutral ring with their badge.
+/// ⚠️ NO MARKER IS A PLACE ANY MORE (#2689): the map resolves every marker's
+/// dress to the neutral ring and, for a locked country's, the lock
+/// (`MapsViewController.dress(for:)`). The place looks — a country's flag
+/// badge, a city's badge, the flag-gradient border (the `-maps-flag-borders`
+/// experiment) — had their one producer in the hierarchy band, gone with the
+/// clusters; `PinCardView` still draws them if handed one. A country's flag
+/// disc wears the lock badge (`CountryFlagDiscView`).
 ///
 /// One value, resolved by the map and read back off the marker by every
 /// transition (`MapCanvas.markerCard(for:)?.dress`), so the card that flies or the
@@ -50,52 +55,6 @@ struct MapMarkerDress: Equatable {
 
     /// A marker that speaks for no place: the neutral ring, no badge.
     static let neutral = MapMarkerDress()
-
-    // MARK: - Flag borders (experimental)
-
-    /// ⚠️ EXPERIMENTAL SINCE 2026-10-04: the flag-colour BORDER is behind this
-    /// launch argument. Off — the default, and always in Release — every
-    /// marker wears the neutral white ring, and only the corner badge says
-    /// where it speaks for (a city then names no country). The product call
-    /// was white by default, the flag colours kept to try.
-    static let flagBordersLaunchArgument = "-maps-flag-borders"
-
-    /// Whether `arguments` ask for flag borders. Release builds never do.
-    static func flagBordersEnabled(arguments: [String]) -> Bool {
-        #if DEBUG
-        arguments.contains(flagBordersLaunchArgument)
-        #else
-        false
-        #endif
-    }
-
-    /// Whether this process asked for flag borders — the DEFAULT `resolve`
-    /// takes; tests pass theirs per call instead (a process-wide switch would
-    /// leak across parallel suites).
-    static let flagBordersEnabled = flagBordersEnabled(arguments: ProcessInfo.processInfo.arguments)
-
-    /// The dress for a marker at hierarchy depth `kind` (nil: a proximity
-    /// cluster or a lone pin) whose posts are in `countryCode`.
-    ///
-    /// Without a country (a post on the open sea) a place marker falls back to
-    /// the neutral look rather than inventing a flag. Without `flagBorders`
-    /// (the default — see `flagBordersLaunchArgument`) it keeps its badge and
-    /// wears the neutral ring.
-    static func resolve(
-        kind: MapPlace.Kind?, countryCode: String?, isLocked: Bool,
-        flagBorders: Bool = flagBordersEnabled
-    ) -> MapMarkerDress {
-        guard let kind, let countryCode, !countryCode.isEmpty else {
-            return MapMarkerDress(isLocked: isLocked)
-        }
-        let border = flagBorders ? countryCode : nil
-        switch kind {
-        case .country:
-            return MapMarkerDress(badge: .flag(countryCode), borderFlag: border, isLocked: isLocked)
-        case .city:
-            return MapMarkerDress(badge: .city, borderFlag: border, isLocked: isLocked)
-        }
-    }
 
     /// The same look, openable — what a transition card wears. A locked marker
     /// never opens, so a card that somehow inherited the lock would be

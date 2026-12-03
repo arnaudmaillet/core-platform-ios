@@ -85,9 +85,8 @@ final class MapPinZoomSource: ZoomTransitionSource {
     ///
     /// Both halves are staging-time questions with stale answers at the tap.
     /// The MARKER's: a reconcile can have re-faced it, re-ringed it or replaced
-    /// it outright while the feed was open, and `makeMapReturnSource` already
-    /// rebuilds a whole source for exactly that reason — this brings the same
-    /// freshness to the source that has to survive the round trip. The
+    /// it outright while the feed was open, so the source that has to survive
+    /// the round trip reads it afresh. The
     /// VIEWER's: the feed is a pager, and which post they are leaving is
     /// decided entirely after this source was built.
     func zoomSourceWillStageDismissal() {

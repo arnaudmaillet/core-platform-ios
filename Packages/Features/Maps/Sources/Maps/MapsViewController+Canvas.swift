@@ -202,44 +202,9 @@ extension MapsViewController: MapCanvasDelegate {
             // which is exactly what this path is. The marker stays on the map
             // under the push.
             guard openGate.openBegan(.plainPush) else { return }
-            // A HIERARCHY marker always offers its place page, whatever face
-            // it wears (a city or country is a place before it is a
-            // photograph): the same builder the hero's Case B uses, handed
-            // through the seam so the DOWNWARD dismissal lands on it — the
-            // rightward one is the plain slide back to the map. Same
-            // criterion as the hero path — `isHierarchyMarker` — and a band's
-            // group of one is its place's marker too (`hierarchyPlace(of:)`).
-            let hierarchyPlace = Self.hierarchyPlace(of: annotation)
-            let placePage: ((UIViewController) -> UIViewController)? = hierarchyPlace.map { place in
-                let mapReturn = makeMapReturnSource(for: annotation)
-                let markerClose = makeMarkerClose(for: annotation)
-                let country = countryCode(of: annotation)
-                let centre = annotation.coordinate
-                return { [makeClusterGallery] feed in
-                    makeClusterGallery(postIDs, place, country, centre, feed, mapReturn, markerClose)
-                }
-            }
-            #if DEBUG
-            // `-maps-open-place`: pushes the place page ON ITS OWN.
-            //
-            // ⚠️ THIS SCREEN HAD NO SCRIPTED ROUTE AT ALL. It is inserted under
-            // the cluster feed and uncovered by a vertical dismissal — a gesture
-            // no harness can inject, and the nearest arguments all land
-            // somewhere else (`-snap-auto-dismiss` pops past it to the map, the
-            // vertical grab opens the comments). So its layout could only ever
-            // be judged by hand, and a change to it could only be verified by
-            // asking someone to go and look.
-            //
-            // Pushed directly here it is the same controller with the same
-            // content; what it does NOT exercise is the dismissal that normally
-            // uncovers it, which keeps its own arguments.
-            if LaunchArgument.mapsOpenPlace.isPassed(),
-               let placePage {
-                navigationController?.pushViewController(placePage(UIViewController()), animated: true)
-                return
-            }
-            #endif
-            pushPlainSnapFeed(postIDs, self, placePage)
+            // No place page under the feed: the map's markers are posts, and
+            // the hierarchy band's place route went with the clusters (#2689).
+            pushPlainSnapFeed(postIDs, self, nil)
         case .plainPush, .hero:
             // No stack to push onto: the window has nowhere to open, so the
             // feed is presented instead — the same concession the plain push
@@ -302,48 +267,6 @@ extension MapsViewController: MapCanvasDelegate {
         )
     }
 
-    /// Which screen a card close is aiming at.
-    ///
-    /// ⚠️ THE POP'S DESTINATION DECIDES, not the post. A vertical grab lands on
-    /// the place page and closes onto its Activity row; everything else — the
-    /// chevron, a horizontal grab, and both axes when there is no place page at all —
-    /// lands on the MAP, so it closes onto the marker whatever post the viewer
-    /// paged to. Aiming a card at a screen the pop is not going to is how a
-    /// close ends up with no animation at all.
-    enum MapCardCloseTarget: Equatable { case marker, placeCard }
-
-    static func closeTarget(axis: ZoomDismissAxis, hasLanding: Bool) -> MapCardCloseTarget {
-        // Down onto the place page; right and up (the end of the list,
-        // #761) onto the marker.
-        axis.landsBeneath && hasLanding ? .placeCard : .marker
-    }
-
-    /// Where a place page goes when a vertical dismissal commits: beneath the
-    /// feed it is landing from.
-    ///
-    /// Pure, and separate from the navigation call for the same reason
-    /// `postIDs(of:)` is: the rule needs no live map, and a wrong
-    /// answer here is invisible on screen until someone presses back.
-    /// Nil means "nothing to do" — already inserted, or no feed to insert under.
-    static func stack(
-        _ current: [UIViewController], inserting landing: UIViewController,
-        beneath feed: UIViewController
-    ) -> [UIViewController]? {
-        guard !current.contains(landing),
-              let index = current.firstIndex(of: feed) else { return nil }
-        var next = current
-        next.insert(landing, at: index)
-        return next
-    }
-
-    /// …and back out again when that dismissal is abandoned.
-    static func stack(
-        _ current: [UIViewController], removing landing: UIViewController
-    ) -> [UIViewController]? {
-        guard current.contains(landing) else { return nil }
-        return current.filter { $0 !== landing }
-    }
-
     /// The face the tapped marker is wearing, so the flight card takes off as
     /// its twin — a symbol pin must not fly as an empty square.
     /// Internal (not private) only for the +QA hooks.
@@ -357,11 +280,10 @@ extension MapsViewController: MapCanvasDelegate {
         barsStack.alpha = 1
         switch ending {
         case .toIntermediate:
-            // The gallery is the screen now, an ordinary one; the map's
-            // chrome settles silently beneath it (invisible until the
-            // gallery pops). The
-            // present flight hid the tapped marker, and nothing on the
-            // gallery path would ever restore it.
+            // A screen that leased the stack's slot is the screen now — none
+            // does on the map since its place page went (#2689); kept, as
+            // the session can end so. The present flight hid the tapped
+            // marker, and nothing on that path would ever restore it.
             openGate.dismissedToIntermediate()
             source.setZoomSourceHidden(false)
             return
@@ -386,7 +308,7 @@ extension MapsViewController: MapCanvasDelegate {
     }
 
     /// An interactive close the viewer abandoned: the feed is staying.
-    private func heroDismissalCancelled(removing gallery: UIViewController?, from nav: UINavigationController?) {
+    private func heroDismissalCancelled() {
         // The feed is STAYING, so the gate does not reopen — it goes back to
         // `.open`, which is what `committed: false` means.
         openGate.dismissalBegan()
@@ -394,31 +316,12 @@ extension MapsViewController: MapCanvasDelegate {
         // The feed is staying up: the filter bars go back down behind it.
         // The dock was never raised — it waits for a COMMITTED release.
         barsStack.alpha = 0
-        // ⚠️ THE UNDO IS NOW A REMOVAL, and it used to be an insertion.
-        //
-        // With the page off the stack at rest, an abandoned VERTICAL grab
-        // is a page that was spliced in and never landed on — so this takes
-        // it back out, and the back button and the horizontal close keep
-        // their map landing.
-        //
-        // Deferred one runloop turn, and that hop is load-bearing: this
-        // callback fires inside `completeTransition(false)`'s own call
-        // stack, and a `setViewControllers` issued there is silently
-        // swallowed by UIKit's post-cancel bookkeeping — measured in-sim.
-        DispatchQueue.main.async { [weak nav] in
-            guard let nav, let gallery,
-                  let plan = Self.stack(nav.viewControllers, removing: gallery)
-            else { return }
-            nav.setViewControllers(plan, animated: false)
-        }
     }
 
     #if DEBUG
     /// `-maps-demo-grab [delay]`: a scripted grab once the feed has landed.
     /// `[delay]`, for the reason its two siblings grew one: a run that PAGES
-    /// the feed first cannot be scripted against a hard-coded 1.5s, and the
-    /// vertical dismissal onto a place page is only interesting once the
-    /// viewer has moved off the post the cluster opened on.
+    /// the feed first cannot be scripted against a hard-coded 1.5s.
     private static func debugScheduleDemoGrab(on transition: ZoomTransitionController) {
         guard LaunchArgument.mapsDemoGrab.isPassed() else { return }
         let delay = LaunchArgument.mapsDemoGrab.doubleValue() ?? 1.5
@@ -495,69 +398,8 @@ extension MapsViewController: MapCanvasDelegate {
         let transition = session.controller
         activeSession = session
 
-        // CASE B (cluster-gallery milestone): a HIERARCHY marker — the active
-        // band's own city or country cluster — carries a place page beneath
-        // its feed. The page joins the stack invisibly in the same
-        // transaction as the feed (UIKit animates a stack whose last element
-        // is new exactly like a push, and never even loads the mid
-        // controller's view), and the VERTICAL grab closes the active post
-        // onto the page's Activity row instead of back to the pin — as the
-        // card close beside this flight (`attachCardCloseAlongsideFlight`),
-        // for EVERY post: the page refuses a hero (`zoomLandingAcceptsHero`),
-        // so the vertical flight driver below stays armed only to decline.
-        // ORDINARY clusters
-        // — proximity groups, even ones whose members happen to share a leaf
-        // place — and local single pins skip all of this: only a city or a
-        // country has a place page (product call, 2026-08-31). A band's group
-        // of ONE is a city or a country, and gets it (`hierarchyPlace(of:)`).
-        var gallery: UIViewController?
-        if let place = Self.hierarchyPlace(of: annotation) {
-            let built = makeClusterGallery(
-                postIDs, place, countryCode(of: annotation), annotation.coordinate, feedVC,
-                makeMapReturnSource(for: annotation),
-                makeMarkerClose(for: annotation)
-            )
-            gallery = built
-            if let gallerySource = built as? any ZoomTransitionSource {
-                transition.setDismissSource(gallerySource, for: built)
-                // ⚠️ NOT UPWARD (#761): the end of the list closes to the map,
-                // through the marker driver below.
-                transition.attachInteractiveDismissal(
-                    to: feedVC.view, axes: [.vertical], armsUpward: false, towards: gallerySource
-                ) { [built, weak nav, weak feedVC] in
-                    // ⚠️ THE PAGE JOINS THE STACK HERE, at the last moment
-                    // before the pop that lands on it — the mirror of the
-                    // reveal route's own splice. `built` is captured STRONGLY:
-                    // the dismiss target holds it weakly, so until this runs
-                    // this closure chain is the page's only owner.
-                    //
-                    // A plain stack transaction with nothing transitioning,
-                    // which is the one condition under which it is reliable.
-                    if let nav, let feedVC,
-                       let plan = Self.stack(
-                           nav.viewControllers, inserting: built, beneath: feedVC
-                       ) {
-                        nav.setViewControllers(plan, animated: false)
-                    }
-                    // Nothing about the dock here: this pop lands on the place
-                    // page, and the feed brings the bar back through UIKit once
-                    // the release commits. The filter bars are invisible under
-                    // the gallery either way.
-                    #if DEBUG
-                    if LaunchArgument.grabLog.isPassed() {
-                        print("[caseb] splice+pop delegate=\(nav?.delegate.map { "\(type(of: $0))" } ?? "nil")"
-                              + " stack=\(nav?.viewControllers.map { "\(type(of: $0))" } ?? [])")
-                    }
-                    #endif
-                    feedVC?.closeScreen(whenBusy: .drop)
-                }
-            }
-            // Its landing is the session's `.toIntermediate` ending (below).
-        }
-
         // ONE close-out per ending (`HeroPushSession.Ending`). The session has
-        // already ended its leases on the stack's delegate slot; a place page
-        // that leased it on top keeps it.
+        // already ended its leases on the stack's delegate slot.
         //
         // ⚠️ `.reversed` is the flight caught mid-air and thrown back, which
         // once had no handler here at all: the latch stayed set and every
@@ -581,46 +423,19 @@ extension MapsViewController: MapCanvasDelegate {
         // UIKit shows it once the close is committed (`viewWillAppear`'s
         // policy, and the feed's own close); this is the backstop. See
         // `TabBarRevealPolicy`.
-        // `gallery` is captured STRONGLY on purpose: between the splice and
-        // this cancel, this closure chain is the only thing keeping it alive.
-        transition.onDismissalCancelled = { [weak self, gallery, weak nav] in
-            self?.heroDismissalCancelled(removing: gallery, from: nav)
+        transition.onDismissalCancelled = { [weak self] in
+            self?.heroDismissalCancelled()
         }
         // Accessing `view` loads it so the grab-to-dismiss pan can attach.
-        if let clusterGallery = gallery {
-            // Case B's HORIZONTAL escape: straight back to the map.
-            //
-            // ⚠️ IT NO LONGER DROPS ANYTHING, because there is nothing on the
-            // stack to drop — the page is spliced in by the vertical grab
-            // alone. This used to reorder the stack first (a scrubbed multi-pop
-            // is not an option: UIKit commits a popTo's mutation at begin and a
-            // cancel does not restore it, see `InteractivePopToStackTests`), and
-            // keeping a now-redundant removal would hide a regression of the
-            // new invariant rather than expose it. What is left is the
-            // ordinary, fully cancellable single pop the pin grab has always
-            // been, landing on the map so the default (pin) source flies the
-            // card home. Axes stay disjoint with the gallery driver above:
-            // exactly one of the two ever claims a drag.
-            _ = clusterGallery
-            // Right, and up past the end of the list (#761): both to the map.
-            transition.attachInteractiveDismissal(to: feedVC.view, axes: [.horizontal, .upward]) {
-                [weak feedVC] in
-                // The bottom chrome comes back from `viewWillAppear`, which
-                // this pop runs — see the pin grab below.
-                feedVC?.closeScreen(whenBusy: .drop)
-            }
-        } else {
-            // Case A (single pin / generic cluster): both axes fly home to
-            // the pin.
-            transition.attachInteractiveDismissal(to: feedVC.view) { [weak feedVC] in
-                // ⚠️ NOTHING ABOUT THE DOCK AT GRAB-BEGIN any more. It used to
-                // put the bar's state back here at alpha 0 and show it at the
-                // landing. A grab is a question until it is released: the pop
-                // below runs this screen's `viewWillAppear`, which restores the
-                // filter bars and hands the dock to `TabBarRevealPolicy` —
-                // UIKit shows it when the release commits.
-                feedVC?.closeScreen(whenBusy: .drop)
-            }
+        // Both axes fly home to the marker.
+        transition.attachInteractiveDismissal(to: feedVC.view) { [weak feedVC] in
+            // ⚠️ NOTHING ABOUT THE DOCK AT GRAB-BEGIN any more. It used to
+            // put the bar's state back here at alpha 0 and show it at the
+            // landing. A grab is a question until it is released: the pop
+            // below runs this screen's `viewWillAppear`, which restores the
+            // filter bars and hands the dock to `TabBarRevealPolicy` —
+            // UIKit shows it when the release commits.
+            feedVC?.closeScreen(whenBusy: .drop)
         }
         // Tab bar managed by hand, NOT hidesBottomBarWhenPushed: that flag's
         // bottom-bar choreography doesn't scrub with a custom interactive pop
@@ -649,33 +464,15 @@ extension MapsViewController: MapCanvasDelegate {
         // The seam is left in place (`ZoomTransitionDestination`), because the
         // measurement that would justify calling it — a cold feed laid out off
         // the tap's critical path — is the thing to take before trying again.
-        // ⚠️ AN ORDINARY PUSH, WHATEVER CASE THIS IS — and the place page is
-        // NOT in it.
-        //
-        // It used to join the stack in the same transaction as the feed, on the
-        // reasoning that the gallery is never SEEN. True, and beside the point:
-        // a stack is not only what is drawn, it is what BACK means. With the
-        // page sitting under the feed, the chevron's single pop landed on a
-        // place page the viewer had never asked for and had no way to predict
-        // — filmed twice, from a country marker and from a city one.
-        //
-        // The reveal route reached this conclusion first and states it in its
-        // own words (`FeedFeatureBuilder.pushWithoutFlight`): the page is
-        // INSERTED for a committed vertical dismissal and taken out again if
-        // that dismissal is abandoned, "so the back button and the horizontal
-        // close keep their map landing". Two routes, one rule, and only one of
-        // them had it.
+        // An ordinary push.
         nav.pushViewController(feedVC, animated: true)
-        // ⚠️ UNCONDITIONALLY, INCLUDING CASE A. A single pin had no slide
-        // driver at all, so its chevron fell through to UIKit's native pop —
-        // the hero declines a `.card` close outright, and nothing else was
-        // listening. `arbitratesWithHeroGrab` keeps the two grabs disjoint and
-        // the `.hero` forward happens before any geometry is read, so a media
+        // ⚠️ UNCONDITIONALLY. A marker had no slide driver at all, so its
+        // chevron fell through to UIKit's native pop — the hero declines a
+        // `.card` close outright, and nothing else was listening.
+        // `arbitratesWithHeroGrab` keeps the two grabs disjoint and the
+        // `.hero` forward happens before any geometry is read, so a media
         // post's close is still the flight.
-        attachCardCloseAlongsideFlight(
-            feed: feedVC, gallery: gallery,
-            markerOrigin: markerRevealOrigin(for: annotation), on: nav
-        )
+        attachCardCloseAlongsideFlight(feed: feedVC, markerOrigin: markerRevealOrigin(for: annotation), on: nav)
     }
 
     /// A dismissal for the posts this flight cannot carry.
@@ -690,43 +487,23 @@ extension MapsViewController: MapCanvasDelegate {
     /// only way out.
     ///
     /// For You hit this first and answered it with exactly this driver
-    /// (`attachCardCloseAlongsideFlight`); Case B never received the
-    /// equivalent. `arbitratesWithHeroGrab` is what divides the work: each
-    /// side refuses the other's kind, so exactly one claims any grab.
+    /// (`attachCardCloseAlongsideFlight`). `arbitratesWithHeroGrab` is what
+    /// divides the work: each side refuses the other's kind, so exactly one
+    /// claims any grab. Every close lands on the MARKER: the place page that
+    /// a downward close once landed on went with the clusters (#2689).
     private func attachCardCloseAlongsideFlight(
-        feed: UIViewController, gallery: UIViewController?,
-        markerOrigin: TextRevealOrigin, on nav: UINavigationController
+        feed: UIViewController, markerOrigin: TextRevealOrigin, on nav: UINavigationController
     ) {
-        // Optional now: the MARKER landing needs no place page, so the driver
-        // must exist even when there is none to land on.
-        let landing = gallery as? any CardCloseLanding
         let slide = InteractiveSlideDismissal()
         cardClose = slide
         // It holds the stack's slot on the flight's behalf.
         activeSession?.registerForwarder(slide)
         #if DEBUG
-        print("[card-close] map armed placePage=\(landing != nil)")
+        print("[card-close] map armed")
         #endif
         // ⚠️ FIRST, because arming resets the driver — every setter below
         // (`fallbackSlideAxis` among them) has to land after it.
-        armCardClose(slide, feed: feed, landing: landing, markerOrigin: markerOrigin)
-        // ⚠️ DOWNWARD ONTO A PLACE PAGE, EVERY POST IS THIS DRIVER'S — media
-        // included. After the arming above, which resets it.
-        //
-        // The page's landing is its ACTIVITY row, with the post the viewer is
-        // on moved to the top (`PlaceProfileViewController.cardCloseGeometry`):
-        // the close a TEXT marker's feed has always had, and the one filmed as
-        // right (Paris). A media marker's feed used to hand a photograph's
-        // downward close to the hero instead, which flew it onto a DISCOVER
-        // tile — the tab chosen by the kind of post the marker wore (Lyon).
-        // The page now refuses a flight (`zoomLandingAcceptsHero`), and this
-        // asks that same answer, so the vertical hero grab and this driver
-        // cannot both decline — or both claim — one drag. Rightward, and with
-        // no page at all, the hero keeps every photograph it had.
-        let gallerySource = gallery as? any ZoomTransitionSource
-        slide.heroClaimsAxis = { [weak gallerySource] axis in
-            !axis.landsBeneath || gallerySource?.zoomLandingAcceptsHero != false
-        }
+        armCardClose(slide, feed: feed, markerOrigin: markerOrigin)
         // ⚠️ THE DEFAULT AXES, deliberately restored. Restricting the window
         // to `[.vertical]` made a horizontal grab a percent-driven SLIDE, and
         // the chevron a plain one — which is the fallback that was filmed. Both
@@ -738,49 +515,7 @@ extension MapsViewController: MapCanvasDelegate {
         // is committed (the feed's own close, and `viewWillAppear`'s policy),
         // with the marker origin's `dismissalDidEnd` as the landing's
         // backstop — exactly as the hero's own return does.
-        slide.onWillBeginPop = { [weak nav, weak feed, gallery] axis in
-            guard axis.landsBeneath, let gallery, let nav, let feed,
-                  let plan = Self.stack(
-                      nav.viewControllers, inserting: gallery, beneath: feed
-                  )
-            else { return }
-            nav.setViewControllers(plan, animated: false)
-            // ⚠️ AND OUT AGAIN FOR AN ABANDONED SWIPE — the removal the hero's
-            // own vertical grab has in `onDismissalCancelled`, which this
-            // driver now needs for every post rather than only text ones:
-            // left spliced, the back button that follows lands on a place page
-            // the viewer never asked for. Both hops are load-bearing, for the
-            // reasons `FeedFeatureBuilder.pushWithoutFlight` measured: the
-            // coordinator exists only once the pop has begun (next turn), and
-            // a `setViewControllers` inside `completeTransition(false)`'s call
-            // stack is silently swallowed.
-            DispatchQueue.main.async { [weak nav, weak feed] in
-                guard let coordinator = feed?.transitionCoordinator else { return }
-                coordinator.animate(alongsideTransition: nil) { context in
-                    guard context.isCancelled else { return }
-                    DispatchQueue.main.async { [weak nav, weak feed] in
-                        guard let nav, let feed, nav.topViewController === feed,
-                              let plan = Self.stack(nav.viewControllers, removing: gallery)
-                        else { return }
-                        nav.setViewControllers(plan, animated: false)
-                    }
-                }
-            }
-        }
-        // The backstop: whatever animated the close, no tile stays hidden. The
-        // staging above conceals one, and only the reveal's own completion
-        // pays that back — a pop finished by anything else would leave a hole
-        // in the mosaic for good.
-        slide.onFeedPopped = { [weak self, weak landing, weak nav, gallery] _ in
-            landing?.clearLandingConcealment()
-            // Idempotent, and only where there is a page: a card close that was
-            // armed and then abandoned leaves it spliced in, and the back
-            // button must still find the map. Case A never had one.
-            if let gallery, let nav,
-               let plan = Self.stack(nav.viewControllers, removing: gallery),
-               nav.topViewController !== gallery {
-                nav.setViewControllers(plan, animated: false)
-            }
+        slide.onFeedPopped = { [weak self] _ in
             self?.cardClose = nil
         }
         // AFTER the push, so the flight controller is what `install` captures
@@ -791,34 +526,22 @@ extension MapsViewController: MapCanvasDelegate {
         #endif
     }
 
-    /// The map's two landings, armed through the SHARED helper
+    /// The map's landing, armed through the SHARED helper
     /// (`armAsCardCloseAlongsideFlight`) — the close For You, a profile and
     /// the place page's own tiles make.
     ///
     /// What the helper brings is the shared rules: both axes, arbitrated
     /// against the hero grab, the reset, and a staging asked ONLY for a close
     /// that carries a card. What stays here is only the landing: the marker's
-    /// window, or the place page's card.
+    /// window.
     ///
-    /// ⚠️ RESTAGED ON EVERY ATTEMPT (`restagesOnEveryAttempt`), not once.
-    /// The helper's latch assumes one landing per presentation; this screen
-    /// has two, chosen by the AXIS. Latched, a vertical grab abandoned
-    /// half-way would leave the place card's geometry armed for the chevron
-    /// that follows, and the window would shrink onto a tile that is not on
-    /// screen. So each landing keeps its own rule inside the staging:
-    ///
-    /// * the MARKER is rebuilt at every ask — a pure build whose rect and
-    ///   stand-in are resolved at ask time (`MapPinRevealSource.origin`), so a
-    ///   recycled or moved marker view is found again on the next attempt;
-    /// * the PLACE CARD is staged once and remembered, because its staging
-    ///   ADOPTS a tile (a move that undoes itself if repeated) — and handed
-    ///   back on a later vertical attempt, even after a marker attempt
-    ///   replaced it in between.
+    /// ⚠️ RESTAGED ON EVERY ATTEMPT (`restagesOnEveryAttempt`), not once: the
+    /// marker is rebuilt at every ask — a pure build whose rect and stand-in
+    /// are resolved at ask time (`MapPinRevealSource.origin`), so a recycled
+    /// or moved marker view is found again on the next attempt.
     private func armCardClose(
-        _ slide: InteractiveSlideDismissal, feed: UIViewController,
-        landing: (any CardCloseLanding)?, markerOrigin: TextRevealOrigin
+        _ slide: InteractiveSlideDismissal, feed: UIViewController, markerOrigin: TextRevealOrigin
     ) {
-        var placeCardGeometry: RevealGeometry?
         // ⚠️ `slide` WEAKLY: the driver owns this closure and the closure
         // writes back through the driver, so a strong capture is a retain
         // cycle — every card close ever staged would keep its driver alive
@@ -828,19 +551,9 @@ extension MapsViewController: MapCanvasDelegate {
         // whether or not this controller still points at it.
         slide.armAsCardCloseAlongsideFlight(
             on: feed, restagesOnEveryAttempt: true
-        ) { [weak self, weak landing, weak slide] feed, axis in
+        ) { [weak self, weak slide] feed, axis in
             guard let self, let slide else { return false }
-            switch Self.closeTarget(axis: axis, hasLanding: landing != nil) {
-            case .marker:
-                slide.revealGeometry = self.makeRevealGeometry(feed, markerOrigin, nil)
-            case .placeCard:
-                if placeCardGeometry == nil {
-                    placeCardGeometry = landing?.cardCloseGeometry(dismissing: feed)
-                }
-                // Nil (no card to aim at yet) leaves the plain slide, and the
-                // next attempt asks again.
-                slide.revealGeometry = placeCardGeometry
-            }
+            slide.revealGeometry = self.makeRevealGeometry(feed, markerOrigin, nil)
             #if DEBUG
             if LaunchArgument.grabLog.isPassed() {
                 print("[card-close] stage axis=\(axis)"

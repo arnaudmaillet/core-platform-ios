@@ -210,7 +210,7 @@ final class MapFacesScene {
     /// The words a face with no picture shows: its place's name.
     private static func name(of entry: MapboxMarkerStore.Entry) -> String {
         switch entry.marker {
-        case let single as MapAnnotation: (single.hierarchyPlace ?? single.pin.place)?.name ?? "Post"
+        case let single as MapAnnotation: single.pin.place?.name ?? "Post"
         default: "Post"
         }
     }

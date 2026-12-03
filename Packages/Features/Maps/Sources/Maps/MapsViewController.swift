@@ -100,24 +100,6 @@ final class MapsViewController: UIViewController {
     /// never on Feed.
     let makeRevealGeometry:
         (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry
-    /// Builds the place gallery a HIERARCHY cluster's feed dismisses into
-    /// (`FeedFeatureBuilding.makeClusterGallery`): (member ids, the place
-    /// itself, the feed about to cover it, the map-return flight source) →
-    /// the gallery screen, which is the vertical close's landing
-    /// (`CardCloseLanding`) and the flight's registered intermediate
-    /// (`ZoomTransitionSource`, refusing any hero). The whole `MapPlace` travels (not
-    /// just its `galleryTitle`) so the builder can wire the header's follow
-    /// toggle to this place's identity; the country code (ISO alpha-2, "" at
-    /// sea) is the marker's — the one its flag border wears — for the page's
-    /// flag and subtitle; the marker's centre names a city to the server,
-    /// whose posts the page lists past the pins (#643); the last argument
-    /// stages the page's OWN dismissal back to the cluster marker
-    /// (`makeMapReturnSource`).
-    let makeClusterGallery: (
-        [PostID], MapPlace, String, CLLocationCoordinate2D, UIViewController,
-        @escaping (@escaping () -> UIImage?) -> (any ZoomTransitionSource)?,
-        ((UIViewController) -> RevealGeometry?)?
-    ) -> UIViewController
     /// Warms the given posts into the shared cache so a tap opens instantly.
     let prewarm: ([PostID]) async -> Void
     /// Opens someone's profile (the sub-filter sheet's Profile swipe). A
@@ -347,11 +329,6 @@ final class MapsViewController: UIViewController {
         pushPlainSnapFeed: @escaping ([PostID], UIViewController, ((UIViewController) -> UIViewController)?) -> Void,
         makeRevealGeometry: @escaping
             (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry,
-        makeClusterGallery: @escaping (
-            [PostID], MapPlace, String, CLLocationCoordinate2D, UIViewController,
-        @escaping (@escaping () -> UIImage?) -> (any ZoomTransitionSource)?,
-            ((UIViewController) -> RevealGeometry?)?
-        ) -> UIViewController,
         prewarm: @escaping ([PostID]) async -> Void,
         warmPlayback: @escaping (PostID, TimeInterval?) -> (any FeedPlaybackWarm)? = { _, _ in nil },
         openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
@@ -378,7 +355,6 @@ final class MapsViewController: UIViewController {
         self.makeSnapFeed = makeSnapFeed
         self.pushPlainSnapFeed = pushPlainSnapFeed
         self.makeRevealGeometry = makeRevealGeometry
-        self.makeClusterGallery = makeClusterGallery
         self.prewarm = prewarm
         self.warmPlayback = warmPlayback
         self.openProfile = openProfile

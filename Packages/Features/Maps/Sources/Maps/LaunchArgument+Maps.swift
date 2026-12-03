@@ -45,7 +45,6 @@ extension LaunchArgument {
     static let mapsOfferLog = LaunchArgument("-maps-offer-log")
     static let mapsOpenFirstPin = LaunchArgument("-maps-open-first-pin")
     static let mapsOpenFirstTextPin = LaunchArgument("-maps-open-first-text-pin")
-    static let mapsOpenPlace = LaunchArgument("-maps-open-place")
     static let mapsOpenPost = LaunchArgument("-maps-open-post")
     static let mapsOpenSubfilterSheet = LaunchArgument("-maps-open-subfilter-sheet")
     static let mapsPinFavorite = LaunchArgument("-maps-pin-favorite")
