@@ -121,7 +121,7 @@ public final class PullToGoBackIndicator: UIView {
     /// threshold it is all filled, its chevron turns to ‹, it jiggles, and
     /// one tick plays while the finger is down.
     public func setPull(_ lift: CGFloat, isTracking: Bool = true) {
-        let threshold = HeroPullToRefreshView.threshold
+        let threshold = PullRefreshRule.pullDistance
         progress = min(1, max(0, lift / threshold))
         feedback.update(pulled: lift, threshold: threshold, isTracking: isTracking)
         setShown(lift >= Self.appearLift)

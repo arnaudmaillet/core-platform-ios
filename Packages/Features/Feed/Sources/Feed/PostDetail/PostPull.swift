@@ -28,7 +28,7 @@ struct PostPullTarget: Equatable {
 ///   "Earlier comments" row, or the caption once all is in) → the previous.
 /// - **The measure** is the content's overscroll past that end — UIKit's own
 ///   rubber band, so the list and the pill say the same number — and the
-///   threshold is the app's one pull distance (`PullRefreshRule.threshold`):
+///   threshold is the app's pull distance (`PullRefreshRule.pullDistance`):
 ///   every pull in the app costs the same effort.
 /// - **Only a finger's pull counts:** a fling or a bounce that reaches the end
 ///   never shows the pill; a finger catching a bounce already past the
@@ -44,7 +44,7 @@ struct PostPullTarget: Equatable {
 /// Pure, for tests (`PostPullTests`).
 enum PostPullRule {
     /// The overscroll at which the pull arms.
-    static var threshold: CGFloat { PullRefreshRule.threshold }
+    static var threshold: CGFloat { PullRefreshRule.pullDistance }
     /// The overscroll at which the pill comes out of the edge.
     static let appearLift: CGFloat = 8
 

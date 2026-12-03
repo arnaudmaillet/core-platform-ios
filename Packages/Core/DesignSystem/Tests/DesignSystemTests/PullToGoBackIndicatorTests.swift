@@ -17,7 +17,7 @@ struct PullToGoBackIndicatorTests {
     @Test(arguments: [PullToGoBackIndicator.Direction.up, .down])
     func itPopsStretchesFillsAndTurns(_ direction: PullToGoBackIndicator.Direction) {
         let indicator = indicator(direction)
-        let threshold = HeroPullToRefreshView.threshold
+        let threshold = PullRefreshRule.pullDistance
         indicator.setPull(2)
         #expect(!indicator.debugShown, "the pill showed before the page left its rest")
 
@@ -59,7 +59,7 @@ struct PullToGoBackIndicatorTests {
 
     /// One tick per crossing under the finger, none on a bounce drifting past.
     @Test func itTicksOncePerCrossing() {
-        let threshold = HeroPullToRefreshView.threshold
+        let threshold = PullRefreshRule.pullDistance
         let previous = HapticPreference.defaults
         defer { HapticPreference.defaults = previous }
         HapticPreference.defaults = UserDefaults(suiteName: "haptics-\(UUID().uuidString)")!

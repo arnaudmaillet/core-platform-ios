@@ -158,7 +158,7 @@ public final class InteractiveSlideDismissal: NSObject {
     /// close is a PULL, not a scrubbed pop. No pop starts at the drag's begin;
     /// the screen lifts its own page (`VerticalPullClosing`) under a fixed bar
     /// — or, on a text page, lifts nothing and shows only its indicator
-    /// (#2187) — and a release past `HeroPullToRefreshView.threshold` of
+    /// (#2187) — and a release past `PullRefreshRule.pullDistance` of
     /// lift pops through the chevron's path — the page leaves to the right as
     /// it came in. A window or a flight keeps its grab: set by whoever pushes,
     /// on every opening (`resetForNewPresentation` clears it).
@@ -493,10 +493,10 @@ public final class InteractiveSlideDismissal: NSObject {
         nav.arbiter.close(feed, whenBusy: .drop)
     }
 
-    /// Whether a pull's visible lift closes: the app's pull distance, the
-    /// pull-to-refresh's (`HeroPullToRefreshView.threshold`), shared.
+    /// Whether a pull's visible lift closes: the app's pull distance
+    /// (`PullRefreshRule.pullDistance`), shared with the pull to go back.
     static func pullCommits(lift: CGFloat) -> Bool {
-        lift >= HeroPullToRefreshView.threshold
+        lift >= PullRefreshRule.pullDistance
     }
 
     private func beginSwipe() {

@@ -328,6 +328,7 @@ open class HeroPageViewController<Tab: Equatable>: UIViewController {
             #if DEBUG
             self.pullIndicator.tracedScrollView = self.heroPager.activePage?.scrollView
             #endif
+            self.pullIndicator.watchDrags(of: self.heroPager.activePage?.scrollView)
             self.followPull(offset: offset, isTracking: self.heroPager.activePage?.scrollView.isTracking ?? false)
         }
         // ⚠️ THE PULL FIRES UNDER THE FINGER, NOT ON THE RELEASE (#2235): the
@@ -693,9 +694,10 @@ open class HeroPageViewController<Tab: Equatable>: UIViewController {
     /// One reading of the active page's pull: the vertical `offset` the
     /// header rides, negative past the top — the overscroll past the page's
     /// top whatever the header's height, the same measure as the plain lists'
-    /// (`PullRefreshRule.pulled`).
+    /// (`PullRefreshRule.pulled`). Not clamped: a drag that begins down the
+    /// page is no pull from the top (#2686).
     private func followPull(offset: CGFloat, isTracking: Bool) {
-        pullIndicator.setPull(max(0, -offset), isTracking: isTracking)
+        pullIndicator.setPull(-offset, isTracking: isTracking)
     }
 
     #if DEBUG
