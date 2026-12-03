@@ -147,7 +147,7 @@ enum CaptureTimer: Int, CaseIterable, Sendable {
 
     var symbolName: String {
         switch self {
-        case .off: "timer"
+        case .off: "core.timer"
         case .three: "3.circle"
         case .ten: "10.circle"
         }

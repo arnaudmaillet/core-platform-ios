@@ -1,6 +1,7 @@
 #if DEBUG
 import CoreNavigation
 import DebugDashboard
+import DesignSystem
 import Instrumentation
 import LaunchArguments
 import UIKit
@@ -20,10 +21,10 @@ public enum LatencyBench {
     public static func makeRoot() -> UIViewController {
         let tabs = UITabBarController()
         tabs.tabs = [
-            UITab(title: "Bench", image: UIImage(systemName: "stopwatch"), identifier: "bench") { _ in
+            UITab(title: "Bench", image: UIImage.symbol(named: "stopwatch"), identifier: "bench") { _ in
                 UINavigationController(rootViewController: LatencyBenchViewController(title: "Bench"))
             },
-            UITab(title: "Other", image: UIImage(systemName: "square"), identifier: "other") { _ in
+            UITab(title: "Other", image: UIImage.symbol(named: "square"), identifier: "other") { _ in
                 UINavigationController(rootViewController: LatencyBenchViewController(title: "Other"))
             },
         ]

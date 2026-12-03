@@ -444,15 +444,15 @@ final class TextPostComposerViewController: UIViewController {
         UIMenu(title: "Who can see this post", children: [
             UIAction(
                 title: "Everyone", subtitle: "Anyone can see it",
-                image: UIImage(systemName: "globe"), state: .on
+                image: UIImage.symbol(named: "globe"), state: .on
             ) { _ in },
             UIAction(
                 title: "Followers", subtitle: "Coming soon",
-                image: UIImage(systemName: "person.2"), attributes: .disabled
+                image: UIImage.symbol(named: "person.2"), attributes: .disabled
             ) { _ in },
             UIAction(
                 title: "Friends", subtitle: "Coming soon",
-                image: UIImage(systemName: "person.2.circle"), attributes: .disabled
+                image: UIImage.symbol(named: "person.2.circle"), attributes: .disabled
             ) { _ in },
         ])
     }
@@ -758,7 +758,7 @@ final class TextPostComposerViewController: UIViewController {
     }
 
     private func showPublishedBars(_ model: FeedItemDisplayModel, author: AuthorSummary) {
-        closeItem = BarItems.icon(id: ItemID.close, image: UIImage(systemName: "xmark"), label: "Close") { [weak self] in
+        closeItem = BarItems.icon(id: ItemID.close, image: UIImage.symbol(named: "xmark"), label: "Close") { [weak self] in
             self?.close()
         }
         commentTabs.bind(to: panel)

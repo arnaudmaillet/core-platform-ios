@@ -32,7 +32,7 @@ final class ChannelLinkRowView: UIView {
             label.adjustsFontForContentSizeCategory = true
             label.numberOfLines = 0
         }
-        let chevron = UIImageView(image: UIImage(systemName: "chevron.forward"))
+        let chevron = UIImageView(image: UIImage.symbol(named: "chevron.forward"))
         chevron.tintColor = .tertiaryLabel
         chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .medium)
         chevron.setContentHuggingPriority(.required, for: .horizontal)
@@ -54,7 +54,7 @@ final class ChannelLinkRowView: UIView {
 
     /// `emphasised`: something waits — the disc in the tint, as a count would be.
     func configure(symbol: String, title: String, message: String, emphasised: Bool = false) {
-        symbolView.image = UIImage(systemName: symbol)
+        symbolView.image = UIImage.symbol(named: symbol)
         disc.backgroundColor = emphasised ? .tintColor : .secondarySystemFill
         symbolView.tintColor = emphasised ? .white : .label
         titleLabel.text = title

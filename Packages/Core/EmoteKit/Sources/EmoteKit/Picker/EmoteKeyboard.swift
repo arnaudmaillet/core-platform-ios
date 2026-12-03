@@ -177,10 +177,7 @@ public final class EmoteKeyboard: NSObject {
 
     private func updateToggle() {
         let panel = isShowingPanel
-        toggleButton.setImage(UIImage(
-            systemName: panel ? "keyboard" : "face.smiling",
-            withConfiguration: UIImage.SymbolConfiguration(weight: .medium)
-        ), for: .normal)
+        toggleButton.setImage(UIImage.symbol(named: panel ? "keyboard" : "core.emote", configuration: UIImage.SymbolConfiguration(weight: .medium)), for: .normal)
         toggleButton.accessibilityLabel = panel ? "Keyboard" : "Emotes"
     }
 

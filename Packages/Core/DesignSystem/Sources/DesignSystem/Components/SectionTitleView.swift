@@ -260,7 +260,7 @@ public final class SectionTitleView: UIView {
 
     private let titleLabel = UILabel()
     private let countLabel = UILabel()
-    private let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
+    private let chevron = UIImageView(image: UIImage.symbol(named: "chevron.right"))
     private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
     /// The title run as ONE element beside an interactive accessory, which a
     /// single-element bar would swallow.

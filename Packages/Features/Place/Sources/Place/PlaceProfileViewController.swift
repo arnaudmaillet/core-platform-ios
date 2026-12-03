@@ -150,7 +150,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         aspect: .pill(.quiet), size: .header, content: PlaceProfileViewController.dockPinContent(docked: false)
     )
     /// The place's share link as a QR code.
-    private let qrButton = AppIconButton(style: .bubble(.quiet), content: .symbol("qrcode"))
+    private let qrButton = AppIconButton(style: .bubble(.quiet), content: .symbol("core.qrcode"))
     /// The map dock's pin for this place; nil, no pin capsule.
     private let dockPin: ClusterGalleryFollowing?
     private var isDocked = false

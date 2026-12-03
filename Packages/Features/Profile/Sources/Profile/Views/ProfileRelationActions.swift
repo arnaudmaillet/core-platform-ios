@@ -276,7 +276,7 @@ final class ProfileRelationActions {
         // Notes paste empty.
         UIPasteboard.general.url = link
         UIPasteboard.general.string = link.absoluteString
-        Feedback.success("Link copied", symbol: "link", from: host)
+        Feedback.success("Link copied", symbol: "core.link", from: host)
     }
 
     /// Block is destructive and, here, one-way out of the screen — so it asks

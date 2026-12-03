@@ -371,10 +371,7 @@ public final class ShareSheetViewController: UIViewController {
         searchBar.isHidden = true
 
         cancelSearchButton.setImage(
-            UIImage(
-                systemName: "xmark",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
-            ),
+            UIImage.symbol(named: "xmark", configuration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)),
             for: .normal
         )
         cancelSearchButton.tintColor = .label
@@ -525,7 +522,7 @@ public final class ShareSheetViewController: UIViewController {
             ShareActionChip(
                 title: "Share", symbol: PostActionSymbol.share, prominent: true
             ) { [weak self] in self?.handOffToSystemShare() },
-            ShareActionChip(title: "Copy Link", symbol: "link", prominent: false) { [weak self] in
+            ShareActionChip(title: "Copy Link", symbol: "core.link", prominent: false) { [weak self] in
                 self?.copyLink()
             }
         ] + configuration.extraActions.map { extra in
@@ -949,7 +946,7 @@ public final class ShareSheetViewController: UIViewController {
         UIPasteboard.general.string = card.url.absoluteString
         // Stays put: copying is done, and the sheet is still useful (the QR is
         // right there). Only the actions that LEAVE dismiss first.
-        Feedback.success("Link copied", symbol: "link", from: self)
+        Feedback.success("Link copied", symbol: "core.link", from: self)
     }
 
     #if DEBUG

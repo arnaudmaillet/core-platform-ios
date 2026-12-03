@@ -7,7 +7,7 @@
 // house's were, #2617). Read at run time from this folder.
 // usage: ../../../owner-trace/run.sh gen-message.swift <template-head.svg> <Symbols.xcassets> <previews dir> [badge: set|clear]
 //   env SCALE (template units per drawing unit), RING (the ring's and the
-//   fold's weight in drawing units; the set's 6.4 template units when unset,
+//   fold's weight in drawing units; a tab bar glyph's 7.5 template units when unset,
 //   the owner's 5 for the board), NAME (the symbols' base name, core.message;
 //   the board renders the other placement and the owner's weight under other
 //   names)
@@ -44,10 +44,11 @@ print("the fill against the outline: outer edge \(fmt(area(svgPath(solid[0]).sym
 /// (AppSymbolSizeTests against the system's `message`, TabGlyphTests against
 /// Home, TabFacesTests against the gear).
 let scale: CGFloat = Double(env["SCALE"] ?? "") ?? 1.7
-/// The ring takes the set's 6.4 units (core.home, core.settings) unless the
+/// The ring takes 7.5 units, a main tab bar glyph's (the owner, 2026-12-03,
+/// #2693: the set's other glyphs are 6.4) unless the
 /// board asks for the owner's 5. The fold takes the ring's weight, as in the
 /// drawing.
-let ring: CGFloat = Double(env["RING"] ?? "") ?? 6.4 / scale
+let ring: CGFloat = Double(env["RING"] ?? "") ?? 7.5 / scale
 
 /// The fold at a weight: the owner's centre line, round caps.
 func foldFace(ring w: CGFloat) -> CGPath { stroked(foldLine, w) }

@@ -326,7 +326,7 @@ final class CaptureLockView: UIView {
         isUserInteractionEnabled = false
         glass.cornerConfiguration = .capsule()
         glass.pin(to: self)
-        icon.image = UIImage(systemName: "lock.open.fill")
+        icon.image = UIImage.symbol(named: "core.lock.open.fill")
         icon.tintColor = .white
         icon.contentMode = .center
         icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
@@ -356,7 +356,7 @@ final class CaptureLockView: UIView {
     }
 
     func setLocked(_ locked: Bool) {
-        icon.image = UIImage(systemName: locked ? "lock.fill" : "lock.open.fill")
+        icon.image = UIImage.symbol(named: locked ? "core.lock.fill" : "core.lock.open.fill")
         icon.tintColor = locked ? .systemYellow : .white
     }
 }

@@ -78,7 +78,7 @@ public enum HeroTray {
         config.baseBackgroundColor = fill
         config.baseForegroundColor = .label
         config.cornerStyle = .capsule
-        config.image = UIImage(systemName: systemImage)
+        config.image = UIImage.symbol(named: systemImage)
         config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .body)
         config.contentInsets = .zero
         return config

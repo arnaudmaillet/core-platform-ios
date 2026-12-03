@@ -124,7 +124,7 @@ package final class VerificationRequestViewController: UIViewController {
                 content = .cell()
                 content.text = "Add Link"
                 content.textProperties.color = .tintColor
-                content.image = UIImage(systemName: "plus.circle.fill")
+                content.image = UIImage.symbol(named: "plus.circle.fill")
             }
             cell.contentConfiguration = content
         }

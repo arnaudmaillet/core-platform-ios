@@ -214,7 +214,7 @@ open class HeroHeaderView: UIView {
     /// The name, and the friends mark after it (#2603): a `.person` header's
     /// relation, the disc whole.
     private let nameLabel = FriendsNameLabel()
-    private let verifiedBadge = UIImageView(image: UIImage(systemName: "checkmark.seal.fill"))
+    private let verifiedBadge = UIImageView(image: UIImage.symbol(named: "checkmark.seal.fill"))
     /// The content's `titleSymbol` after the name (a channel's megaphone,
     /// #2237); hidden with none.
     private let titleMark = UIImageView()
@@ -222,7 +222,7 @@ open class HeroHeaderView: UIView {
     /// The chevron after the name, shown while `onTitleTapped` is set: the
     /// name opens something of its own — the own profile's switcher (the
     /// owner, 2026-11-08).
-    private let titleChevron = UIImageView(image: UIImage(systemName: "chevron.down"))
+    private let titleChevron = UIImageView(image: UIImage.symbol(named: "chevron.down"))
     private var titleTap: UITapGestureRecognizer?
     private let handleLabel = UILabel()
     /// A bio's emotes animate (`EmoteLabel` marks plain `text`).
@@ -1776,7 +1776,7 @@ open class HeroHeaderView: UIView {
         #endif
 
         var websiteConfig = UIButton.Configuration.plain()
-        websiteConfig.image = UIImage(systemName: "link")
+        websiteConfig.image = UIImage.symbol(named: "core.link")
         websiteConfig.imagePadding = Spacing.xs
         websiteConfig.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .footnote)
         websiteConfig.baseForegroundColor = Palette.entityInk

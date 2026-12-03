@@ -181,7 +181,7 @@ package final class DecisionDetailViewController: UIViewController {
                 content.text = restriction.title
                 content.secondaryText = AccountStatusViewController.period(of: restriction)
                 content.secondaryTextProperties.color = .secondaryLabel
-                content.image = UIImage(systemName: "exclamationmark.triangle")
+                content.image = UIImage.symbol(named: "exclamationmark.triangle")
                 content.imageProperties.tintColor = Warning.glyphTint
                 cell.contentConfiguration = content
             case .detail(let title, let value):
@@ -205,7 +205,7 @@ package final class DecisionDetailViewController: UIViewController {
                 content.text = text.title
                 content.secondaryText = text.detail
                 content.secondaryTextProperties.color = .secondaryLabel
-                content.image = UIImage(systemName: appeal.status == .pending ? "clock" : "checkmark.circle")
+                content.image = UIImage.symbol(named: appeal.status == .pending ? "clock" : "checkmark.circle")
                 content.imageProperties.tintColor = appeal.status == .overturned ? .systemGreen : .secondaryLabel
                 cell.contentConfiguration = content
             case .retry:

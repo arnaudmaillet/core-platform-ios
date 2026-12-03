@@ -53,9 +53,9 @@ private final class TopFadeLabViewController: UIViewController {
         super.viewDidLoad()
         title = "Followers"
         view.backgroundColor = .systemBackground
-        navigationItem.leftBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "chevron.left"), style: .plain,
+        navigationItem.leftBarButtonItem = UIBarButtonItem(image: UIImage.symbol(named: "chevron.left"), style: .plain,
                                                            target: nil, action: nil)
-        navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), style: .plain,
+        navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage.symbol(named: "ellipsis"), style: .plain,
                                                             target: nil, action: nil)
         switch header {
         case "search":

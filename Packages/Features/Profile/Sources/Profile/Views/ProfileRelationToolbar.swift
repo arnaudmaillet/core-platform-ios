@@ -235,7 +235,7 @@ final class ProfileRelationToolbar {
             }
         case .qr:
             return toolbarStore.item(id) {
-                BarItems.icon(id: id, image: UIImage(systemName: "qrcode"), label: "QR Code") { [actions] in
+                BarItems.icon(id: id, image: UIImage.symbol(named: "core.qrcode"), label: "QR Code") { [actions] in
                     actions.qrCode()
                 }
             }

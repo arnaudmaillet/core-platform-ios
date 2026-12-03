@@ -298,7 +298,7 @@ final class ScreenTimeReminderViewController: UIViewController {
         view.backgroundColor = .systemBackground
         view.accessibilityViewIsModal = true
 
-        let icon = UIImageView(image: UIImage(systemName: "hourglass"))
+        let icon = UIImageView(image: UIImage.symbol(named: "hourglass"))
         icon.tintColor = .label
         icon.preferredSymbolConfiguration = .init(textStyle: .largeTitle, scale: .large)
 

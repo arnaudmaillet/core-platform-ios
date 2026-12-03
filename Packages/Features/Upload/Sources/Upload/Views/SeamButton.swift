@@ -1,3 +1,4 @@
+import DesignSystem
 import MediaPlayback
 import UIKit
 
@@ -70,7 +71,7 @@ final class SeamButton: UIButton {
     /// States what the cut carries: nothing yet, or a kind.
     func show(_ kind: VideoTransitionKind?) {
         showing = kind
-        glyph.image = UIImage(systemName: MediaTransitionCatalog.markGlyph(for: kind))
+        glyph.image = UIImage.symbol(named: MediaTransitionCatalog.markGlyph(for: kind))
         accessibilityLabel = kind.map { "Transition: \($0.spokenLabel)" } ?? "Add a transition"
     }
 

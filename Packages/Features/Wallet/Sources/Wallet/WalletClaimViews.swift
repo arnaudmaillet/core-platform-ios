@@ -418,10 +418,7 @@ class WalletStakeCell: UICollectionViewListCell {
             cover.reset()
             thumbnail.contentMode = .center
             let symbol = post != nil ? "text.quote" : failed ? "exclamationmark.triangle" : "circle.dotted"
-            thumbnail.image = UIImage(
-                systemName: symbol,
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
-            )
+            thumbnail.image = UIImage.symbol(named: symbol, configuration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
             return
         }
         thumbnail.contentMode = .scaleAspectFill

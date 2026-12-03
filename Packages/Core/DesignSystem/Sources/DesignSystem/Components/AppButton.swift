@@ -1319,7 +1319,7 @@ open class AppButton: AppControl {
     /// a circle, the rounded glyph a logo usually is — at the same
     /// configuration, so an image and a symbol stand the same size.
     static func imageIconSide(for font: UIFont) -> CGFloat {
-        let reference = UIImage(systemName: "circle", withConfiguration: symbolConfiguration(for: font))
+        let reference = UIImage.symbol(named: "circle", configuration: symbolConfiguration(for: font))
         return (reference?.size.height ?? font.lineHeight).rounded()
     }
 

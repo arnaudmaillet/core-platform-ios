@@ -1,3 +1,4 @@
+import DesignSystem
 import MediaCore
 import UIKit
 
@@ -64,10 +65,7 @@ final class MapMarkerBadgeView: UIView {
         switch badge {
         case .lock:
             disc.backgroundColor = Self.glyphGround
-            imageView.image = UIImage(
-                systemName: "lock.fill",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .bold)
-            )
+            imageView.image = UIImage.symbol(named: "core.lock.fill", configuration: UIImage.SymbolConfiguration(pointSize: 9, weight: .bold))
             imageView.tintColor = .white
             imageView.contentMode = .center
             imageView.frame = bounds

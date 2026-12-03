@@ -89,7 +89,7 @@ final class SoundSheetHeaderView: UICollectionReusableView {
             recordGlass.bottomAnchor.constraint(equalTo: record.bottomAnchor),
         ])
         // Under the picture, for a sound that has none.
-        let note = UIImageView(image: UIImage(systemName: "music.note"))
+        let note = UIImageView(image: UIImage.symbol(named: "music.note"))
         note.tintColor = .tertiaryLabel
         note.preferredSymbolConfiguration = .init(pointSize: 34, weight: .medium)
         note.translatesAutoresizingMaskIntoConstraints = false

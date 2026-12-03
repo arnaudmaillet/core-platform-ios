@@ -103,7 +103,7 @@ public enum ChannelEmbedCopy {
         switch availability {
         case .available: channelSymbol
         case .deleted: AppSymbol.trash.rawValue
-        case .private: "lock.fill"
+        case .private: "core.lock.fill"
         case .blocked: "nosign"
         }
     }

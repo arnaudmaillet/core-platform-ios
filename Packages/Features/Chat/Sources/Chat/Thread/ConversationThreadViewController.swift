@@ -116,9 +116,7 @@ final class ConversationThreadViewController: UIViewController {
     /// composer's end is its voice and send now.
     private let returnButton: UIButton = {
         var configuration = UIButton.Configuration.glass()
-        configuration.image = UIImage(
-            systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-        )
+        configuration.image = UIImage.symbol(named: "chevron.down", configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
         configuration.baseForegroundColor = .label
         configuration.cornerStyle = .capsule
         let button = UIButton(configuration: configuration)
@@ -1001,7 +999,7 @@ final class ConversationThreadViewController: UIViewController {
     /// menu that closes on nothing reads as a tap that missed. Internal for
     /// tests.
     func confirmCopied() {
-        Feedback.success("Copied", symbol: "doc.on.doc.fill", from: self)
+        Feedback.success("Copied", symbol: "core.copy.fill", from: self)
     }
 
     /// Mutes or unmutes through the driver, and says so (#729).
@@ -1815,14 +1813,14 @@ final class ConversationThreadViewController: UIViewController {
     private func menu(at indexPath: IndexPath) -> UIMenu? {
         guard case .message(let id) = dataSource.itemIdentifier(for: indexPath),
               let message = messagesByID[id] else { return nil }
-        let reply = UIAction(title: "Reply", image: UIImage(systemName: "arrowshape.turn.up.left")) {
+        let reply = UIAction(title: "Reply", image: UIImage.symbol(named: "arrowshape.turn.up.left")) {
             [weak self] _ in self?.driver.beginReply(to: id)
         }
-        let copy = UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+        let copy = UIAction(title: "Copy", image: UIImage.symbol(named: "core.copy")) { [weak self] _ in
             UIPasteboard.general.string = message.body
             self?.confirmCopied()
         }
-        let select = UIAction(title: "Select Text", image: UIImage(systemName: "text.magnifyingglass")) {
+        let select = UIAction(title: "Select Text", image: UIImage.symbol(named: "core.select.text")) {
             [weak self] _ in self?.selectText(of: id)
         }
         let forward = UIAction(title: "Forward", image: UIImage.symbol(named: PostActionSymbol.share)) {

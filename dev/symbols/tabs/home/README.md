@@ -24,7 +24,7 @@ The map's four symbolsets and `dev/symbols/tabs/map/` are gone. `TabGlyph` was t
 
 ## How it is drawn (`source/gen-home.swift`)
 1. **Nothing to trace.** The paths are read from the two SVGs at run time and taken as they are, as the magnifier's were (#2456).
-2. **The set's weight.** The wall is stroked at 6.4 template units, the weight of `core.chats` and `core.settings`: 3.88 drawing units at this scale, against the owner's 5.
+2. **The set's weight.** The wall is stroked at 7.5 template units, a main tab bar glyph's (the owner, 2026-12-03, #2693; the set's other glyphs are 6.4): 4.55 drawing units at this scale, against the owner's 5.
    - The road and the street keep the owner's ratio to the wall, which is **1**: the owner drew all three at 5 in `accueil-route-rue.svg`. #2617's body says 6 for the wall and 5 for the road (5 : 6). Those are the weights of the earlier `accueil-route.svg`, not of the source. `ROAD=0.833` regenerates at 5 : 6.
 3. **One contour.** The strokes are welded by a union, and the fillets are rebuilt at the new weight the way the owner built them: each an arc of r 3, tangent to a road's edge and to the **straight** line of the wall it meets (or to the other road).
    - Where the road meets a wall's rounded corner (bottom left, top right), the owner's arc stays tangent to the straight line, and the lower-left room keeps its pointed tip. A true fillet against the curve (a plain closing) would blunt it.

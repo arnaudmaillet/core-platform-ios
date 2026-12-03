@@ -453,7 +453,7 @@ public final class ProfileRelationshipsViewModel {
         let handle = "@" + relation.handle
         let action = UndoableAction(
             message: "Removed \(handle)",
-            symbol: "person.crop.circle.badge.minus",
+            symbol: "core.unfollow",
             commit: { [weak self] in
                 Task { @MainActor [weak self] in
                     do {

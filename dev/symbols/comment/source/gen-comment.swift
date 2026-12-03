@@ -42,7 +42,7 @@ print("the fill against the outline: outer edge \(fmt(area(svgPath(solid[0]).sym
 /// does (AppSymbolTests' size pairs), so a swap never grows the line it sits
 /// on.
 let scale: CGFloat = Double(env["SCALE"] ?? "") ?? 1.7
-/// The ring takes the set's 6.4 units (core.home, core.message), the
+/// The ring takes the set's 6.4 units (as the owner's family, #2693), the
 /// owner's choice (2026-12-02): thinner than the drawing's 5 at this scale.
 /// The lines take the ring's weight, as in the drawing.
 let ring: CGFloat = Double(env["RING"] ?? "") ?? 6.4 / scale

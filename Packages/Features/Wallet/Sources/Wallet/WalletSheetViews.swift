@@ -254,10 +254,7 @@ final class WalletHeaderView: UIView {
     /// today's claims against the day's cap.
     private func applyStreak(_ snapshot: WalletSnapshot) {
         let active = snapshot.streakDays > 0
-        streakIcon.image = UIImage(
-            systemName: active ? "flame.fill" : "flame",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
-        )?.withTintColor(active ? WalletWeekStrip.ink : .secondaryLabel, renderingMode: .alwaysOriginal)
+        streakIcon.image = UIImage.symbol(named: active ? "flame.fill" : "flame", configuration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))?.withTintColor(active ? WalletWeekStrip.ink : .secondaryLabel, renderingMode: .alwaysOriginal)
         streakLine.text = Self.streakText(for: snapshot)
         earnedLine.text = "\(snapshot.claimedToday) / \(snapshot.dailyClaimCap) today"
     }
@@ -352,7 +349,7 @@ final class WalletActionTile: UIControl {
     /// A door: its glyph over its word.
     func configure(symbol: String, title text: String) {
         top.attributedText = NSAttributedString(attachment: NSTextAttachment(
-            image: UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(font: Self.glyphFont))?
+            image: UIImage.symbol(named: symbol, configuration: UIImage.SymbolConfiguration(font: Self.glyphFont))?
                 .withTintColor(.label, renderingMode: .alwaysOriginal) ?? UIImage()
         ))
         title.text = text

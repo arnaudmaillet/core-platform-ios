@@ -145,7 +145,7 @@ package final class ActivityDiscoveryViewController: UIViewController {
         case .findableInSearch: AppSymbol.search.rawValue
         case .findableByPhone: "phone"
         case .findableByEmail: "envelope"
-        case .reachableByLink: "qrcode"
+        case .reachableByLink: "core.qrcode"
         case .inSuggestions: "person.2"
         }
     }
@@ -201,7 +201,7 @@ package final class ActivityDiscoveryViewController: UIViewController {
                 if resetting { cell.accessories = [.busy()] }
             case .findContacts:
                 content.text = Self.findContactsTitle
-                content.image = UIImage(systemName: "person.crop.circle.badge.plus")
+                content.image = UIImage.symbol(named: "person.crop.circle.badge.plus")
                 content.imageProperties.tintColor = .label
                 cell.accessories = [.disclosureIndicator()]
             case .loading:
@@ -333,7 +333,7 @@ package final class ActivityDiscoveryViewController: UIViewController {
                 guard let self else { return }
                 resetting = false
                 applySnapshot()
-                Feedback.success("New QR code and link ready", symbol: "qrcode", from: self)
+                Feedback.success("New QR code and link ready", symbol: "core.qrcode", from: self)
             } catch {
                 guard let self else { return }
                 resetting = false

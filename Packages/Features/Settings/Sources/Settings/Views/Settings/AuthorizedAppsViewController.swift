@@ -156,7 +156,7 @@ package final class AuthorizedAppsViewController: UIViewController {
     }
 
     /// An app with no icon of its own.
-    private static let iconGlyph = UIImage(systemName: "app.badge.checkmark")
+    private static let iconGlyph = UIImage.symbol(named: "app.badge.checkmark")
 
     /// The list's loading on the kit's timing (#1770). Injectable so a test
     /// steps it.

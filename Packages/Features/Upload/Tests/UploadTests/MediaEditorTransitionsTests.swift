@@ -245,7 +245,7 @@ struct MediaEditorTransitionsTests {
         let (screen, tools) = try await freshlyCut()
         let track = tools.track
         #expect(track.selectedPiece == 0, "guard: the left half is not held")
-        #expect(track.debugCapMarks == ["grip", "plus"], "the cut shows \(track.debugCapMarks)")
+        #expect(track.debugCapMarks == ["grip", "core.plus"], "the cut shows \(track.debugCapMarks)")
         #expect(track.debugSeamMarks.isEmpty)
         let expected = try rehearsal(of: track.debugTimeline, on: track)
 
@@ -281,7 +281,7 @@ struct MediaEditorTransitionsTests {
         #expect(!tools.transitions.isOpen && !track.isCompact)
         let trimmed = MediaTimelining.resolved(track.debugTimeline, withinSource: 10)
         #expect(abs(trimmed[0].end - 4.5) < 0.01, "the end is at \(trimmed[0].end)")
-        #expect(track.debugCapMarks == ["grip", "plus"])
+        #expect(track.debugCapMarks == ["grip", "core.plus"])
     }
 
     // MARK: - Choosing

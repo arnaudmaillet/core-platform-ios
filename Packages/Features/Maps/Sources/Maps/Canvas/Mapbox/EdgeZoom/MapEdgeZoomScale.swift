@@ -1,4 +1,5 @@
 import CoreGraphics
+import DesignSystem
 import Foundation
 
 /// The edge zoom's arithmetic (#2668, part 1, `-map-edge-zoom`): the named
@@ -25,16 +26,26 @@ enum MapEdgeZoomScale {
     struct Stop: Equatable, Sendable {
         let name: String
         let zoom: Double
+        /// The glyph the label shows left of the name (#2693, the owner's
+        /// family): nil for a depth the family has no drawing for (Region,
+        /// Neighbourhood), whose label is the name alone.
+        var symbol: AppSymbol?
     }
 
     static let stops: [Stop] = [
-        Stop(name: "World", zoom: 1.5),
-        Stop(name: "Country", zoom: 4.5),
+        Stop(name: "World", zoom: 1.5, symbol: AppSymbol.world),
+        Stop(name: "Country", zoom: 4.5, symbol: AppSymbol.country),
         Stop(name: "Region", zoom: 7),
-        Stop(name: "City", zoom: 10.5),
+        Stop(name: "City", zoom: 10.5, symbol: AppSymbol.city),
         Stop(name: "Neighbourhood", zoom: 13.5),
-        Stop(name: "Street", zoom: 16.5),
+        Stop(name: "Street", zoom: 16.5, symbol: AppSymbol.street),
     ]
+
+    /// The glyph of the level a label's words name ("Street 45°" is the
+    /// street's), or nil.
+    static func symbol(forText text: String) -> AppSymbol? {
+        stops.first { text == $0.name || text.hasPrefix($0.name + " ") }?.symbol
+    }
 
     /// The level's name at `zoom`: the nearest stop.
     static func levelName(at zoom: Double) -> String {

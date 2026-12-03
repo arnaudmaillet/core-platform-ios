@@ -91,7 +91,7 @@ package final class RecentlyDeletedViewController: UIViewController {
                 content.textProperties.numberOfLines = 2
                 content.secondaryText = RecentlyDeletedViewModel.remaining(deleted)
                 content.secondaryTextProperties.color = .secondaryLabel
-                let glyph = UIImage(systemName: deleted.post.kind == .text ? "text.alignleft" : "photo")
+                let glyph = UIImage.symbol(named: deleted.post.kind == .text ? "text.alignleft" : "photo")
                 // The thumbnail's place on the media ground while it loads
                 // (#1772); the glyph for a post with none, or one that will
                 // not come.

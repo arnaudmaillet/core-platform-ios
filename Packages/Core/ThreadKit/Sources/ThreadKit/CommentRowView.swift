@@ -613,9 +613,9 @@ public final class CommentRowView: UIView {
     /// menu — shared by the row's own menu and the stream's.
     public static func reviewActions(_ review: @escaping (_ approve: Bool) -> Void) -> UIMenu {
         UIMenu(options: .displayInline, children: [
-            UIAction(title: "Approve Comment", image: UIImage(systemName: "checkmark.circle")) { _ in review(true) },
+            UIAction(title: "Approve Comment", image: UIImage.symbol(named: "checkmark.circle")) { _ in review(true) },
             UIAction(
-                title: "Decline Comment", image: UIImage(systemName: "xmark.circle"), attributes: .destructive
+                title: "Decline Comment", image: UIImage.symbol(named: "xmark.circle"), attributes: .destructive
             ) { _ in review(false) },
         ])
     }
@@ -628,12 +628,12 @@ public final class CommentRowView: UIView {
         var children: [UIMenuElement] = []
         if let onBlock {
             children.append(UIAction(
-                title: "Block User", image: UIImage(systemName: "hand.raised"), attributes: .destructive
+                title: "Block User", image: UIImage.symbol(named: "hand.raised"), attributes: .destructive
             ) { _ in onBlock() })
         }
         if let onReport {
             children.append(UIAction(
-                title: "Report", image: UIImage(systemName: "flag"), attributes: .destructive
+                title: "Report", image: UIImage.symbol(named: "flag"), attributes: .destructive
             ) { _ in onReport() })
         }
         return children.isEmpty ? nil : UIMenu(options: .displayInline, children: children)
@@ -746,7 +746,7 @@ public final class CommentRowView: UIView {
     public weak var layoutHost: UIView?
 
     private let sendingSpinner = AppLoaderView(size: .medium)
-    private let failedMark = UIImageView(image: UIImage(systemName: "exclamationmark.circle.fill"))
+    private let failedMark = UIImageView(image: UIImage.symbol(named: "exclamationmark.circle.fill"))
 
     /// The spinner is drawn at the time's size, not a control's (#725).
     public static let spinnerScale = CGAffineTransform(scaleX: 0.6, y: 0.6)
@@ -1275,10 +1275,7 @@ public final class CommentThreadToggleRow: UIView {
         label.font = .appFont(forTextStyle: .footnote)
         label.adjustsFontForContentSizeCategory = true
         label.textColor = .secondaryLabel
-        let chevron = UIImageView(image: UIImage(
-            systemName: chevronName,
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
-        ))
+        let chevron = UIImageView(image: UIImage.symbol(named: chevronName, configuration: UIImage.SymbolConfiguration(pointSize: 10, weight: .semibold)))
         chevron.tintColor = .secondaryLabel
         chevron.contentMode = .center
 

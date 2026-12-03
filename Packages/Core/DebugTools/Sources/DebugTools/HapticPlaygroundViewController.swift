@@ -147,7 +147,7 @@ public final class HapticPlaygroundViewController: UIViewController, UIScrollVie
             play.addAction(UIAction { _ in Haptics.prepare(role) }, for: .touchDown)
             roleDetails[role] = play
             let menu = UIButton(configuration: .gray())
-            menu.configuration?.image = UIImage(systemName: "wand.and.stars")
+            menu.configuration?.image = UIImage.symbol(named: "wand.and.stars")
             menu.accessibilityLabel = "Try in the app"
             menu.showsMenuAsPrimaryAction = true
             roleMenus[role] = menu
@@ -468,7 +468,7 @@ public final class HapticPlaygroundViewController: UIViewController, UIScrollVie
 
     private func roleMenu(_ role: Haptic) -> [UIMenuElement] {
         var items: [UIMenuElement] = [UIAction(
-            title: "Try the selection in the app", subtitle: selection.summary, image: UIImage(systemName: "wand.and.stars")
+            title: "Try the selection in the app", subtitle: selection.summary, image: UIImage.symbol(named: "wand.and.stars")
         ) { [weak self] _ in
             guard let self else { return }
             overrides[role] = selection
@@ -476,7 +476,7 @@ public final class HapticPlaygroundViewController: UIViewController, UIScrollVie
         if overrides[role] != nil {
             items.append(UIAction(
                 title: "Back to today's", subtitle: role.recipe.summary,
-                image: UIImage(systemName: "arrow.uturn.backward"), attributes: .destructive
+                image: UIImage.symbol(named: "arrow.uturn.backward"), attributes: .destructive
             ) { [weak self] _ in
                 self?.overrides[role] = nil
             })

@@ -56,7 +56,7 @@ final class MediaEditorOverlayMode: MediaEditorMode {
     }()
 
     private lazy var stickerTools: MediaOverlayToolsView = {
-        let tools = MediaOverlayToolsView(addTitle: "Add sticker", addSymbol: "face.smiling")
+        let tools = MediaOverlayToolsView(addTitle: "Add sticker", addSymbol: "core.emote")
         tools.onAction = { [weak self] action in self?.toolsDid(action) }
         return tools
     }()

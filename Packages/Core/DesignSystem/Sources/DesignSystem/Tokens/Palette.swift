@@ -340,7 +340,7 @@ public enum Warning {
     public static func note(_ text: String, font: UIFont) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let configuration = UIImage.SymbolConfiguration(font: font, scale: .small)
-        if let glyph = UIImage(systemName: symbol, withConfiguration: configuration)?
+        if let glyph = UIImage.symbol(named: symbol, configuration: configuration)?
             .withTintColor(glyphTint, renderingMode: .alwaysOriginal) {
             result.append(NSAttributedString(attachment: NSTextAttachment(image: glyph)))
             result.append(NSAttributedString(string: " "))

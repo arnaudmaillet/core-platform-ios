@@ -72,7 +72,7 @@ extension PostDetailViewController {
     typealias EmptyPageCopy = CommentsEmptyPageCopy
 
     static let draftEmptyPageCopy = EmptyPageCopy(
-        symbol: "square.and.pencil",
+        symbol: "core.compose",
         title: "Start your post",
         subtitle: "Your first message becomes the post."
     )

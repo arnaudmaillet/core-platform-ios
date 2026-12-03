@@ -113,7 +113,7 @@ package final class SettingsLinksViewController: UIViewController {
         let registration = UICollectionView.CellRegistration<UICollectionViewListCell, Row> { cell, _, row in
             var content = UIListContentConfiguration.valueCell()
             content.text = row.title
-            content.image = UIImage(systemName: row.symbolName)
+            content.image = UIImage.symbol(named: row.symbolName)
             content.imageProperties.tintColor = row.isComingSoon ? .secondaryLabel : .label
             if row.isComingSoon {
                 content.textProperties.color = .secondaryLabel

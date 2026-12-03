@@ -121,15 +121,15 @@ public enum PostCardMenuAction {
         case .comment: PostActionSymbol.comments
         case .like(let isOn, _): isOn ? LikesSymbol.glyph : LikesSymbol.outlineGlyph
         case .share: PostActionSymbol.share
-        case .copyText: "doc.on.doc"
-        case .copyLink: "link"
-        case .selectText: "selection.pin.in.out"
-        case .edit: "pencil"
+        case .copyText: "core.copy"
+        case .copyLink: "core.link"
+        case .selectText: "core.select.text"
+        case .edit: "core.edit"
         case .delete: AppSymbol.trash.rawValue
-        case .removeFromHistory: "clock.badge.xmark"
+        case .removeFromHistory: "core.history.clear"
         case .viewProfile: "person.crop.circle"
         case .follow: "person.badge.plus"
-        case .unfollow: "person.badge.minus"
+        case .unfollow: "core.unfollow"
         case .hide: "eye.slash"
         case .mute: "speaker.slash"
         case .block: "hand.raised"
@@ -268,7 +268,7 @@ public enum PostCardMenu {
         if !authorRows.isEmpty {
             if let author, !author.handle.isEmpty {
                 sections.append(UIMenu(options: .displayInline, children: [
-                    UIMenu(title: "@" + author.handle, image: author.face ?? UIImage(systemName: "person.crop.circle"),
+                    UIMenu(title: "@" + author.handle, image: author.face ?? UIImage.symbol(named: "person.crop.circle"),
                            children: authorRows)
                 ]))
             } else {

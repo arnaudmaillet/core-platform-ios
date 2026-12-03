@@ -64,7 +64,7 @@ enum ProfileMenuBuilder {
         if state.isFollowing {
             groups.append(UIMenu(options: .displayInline, children: [UIAction(
                 title: "Unfollow",
-                image: UIImage(systemName: "person.badge.minus"),
+                image: UIImage.symbol(named: "core.unfollow"),
                 attributes: .destructive
             ) { _ in handlers.unfollow() }]))
         }
@@ -75,14 +75,14 @@ enum ProfileMenuBuilder {
                 UIAction(title: "Share", image: UIImage.symbol(named: PostActionSymbol.share)) { _ in
                     handlers.share()
                 },
-                UIAction(title: "Copy Link", image: UIImage(systemName: "link")) { _ in
+                UIAction(title: "Copy Link", image: UIImage.symbol(named: "core.link")) { _ in
                     handlers.copyLink()
                 }
             ]
             // The own profile's QR code (#2475): the header's bubble went
             // with its action row; the sheet is the share sheet's card.
             if state.showsQRCode {
-                rows.append(UIAction(title: "QR Code", image: UIImage(systemName: "qrcode")) { _ in handlers.qrCode() })
+                rows.append(UIAction(title: "QR Code", image: UIImage.symbol(named: "core.qrcode")) { _ in handlers.qrCode() })
             }
             groups.append(UIMenu(options: .displayInline, children: rows))
         }
@@ -92,7 +92,7 @@ enum ProfileMenuBuilder {
         if state.canClearHistory {
             groups.append(UIMenu(options: .displayInline, children: [UIAction(
                 title: "Clear History",
-                image: UIImage(systemName: "clock.badge.xmark"),
+                image: UIImage.symbol(named: "core.history.clear"),
                 attributes: .destructive
             ) { _ in handlers.clearHistory() }]))
         }
@@ -107,7 +107,7 @@ enum ProfileMenuBuilder {
 
         let report = UIAction(
             title: "Report",
-            image: UIImage(systemName: "flag"),
+            image: UIImage.symbol(named: "flag"),
             attributes: .destructive
         ) { _ in handlers.report() }
         // A guest can report (anyone may flag illegal content, DSA Art. 16)
@@ -125,7 +125,7 @@ enum ProfileMenuBuilder {
             // by them and you.
             groups.append(UIMenu(options: .displayInline, children: [UIAction(
                 title: restricted ? "Unrestrict" : "Restrict",
-                image: UIImage(systemName: restricted ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.minus")
+                image: UIImage.symbol(named: restricted ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.minus")
             ) { _ in handlers.toggleRestrict() }]))
         }
 
@@ -133,7 +133,7 @@ enum ProfileMenuBuilder {
         groups.append(UIMenu(options: .displayInline, children: [
             UIAction(
                 title: blocked ? "Unblock" : "Block",
-                image: UIImage(systemName: blocked ? "hand.raised.slash" : "hand.raised"),
+                image: UIImage.symbol(named: blocked ? "hand.raised.slash" : "hand.raised"),
                 // Unblocking is a restorative action, so it sheds the
                 // destructive red that blocking earns.
                 attributes: blocked ? [] : .destructive
@@ -185,7 +185,7 @@ enum ProfileMenuBuilder {
         return UIMenu(
             title: "Map",
             subtitle: mapFavoriteSubtitle(rows),
-            image: UIImage(systemName: state.isFavorited ? "mappin.circle.fill" : "mappin.circle"),
+            image: UIImage.symbol(named: state.isFavorited ? "mappin.circle.fill" : "mappin.circle"),
             identifier: mapMenuIdentifier,
             children: rows
         )

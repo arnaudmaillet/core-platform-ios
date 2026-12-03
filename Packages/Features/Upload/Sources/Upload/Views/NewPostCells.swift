@@ -241,7 +241,7 @@ final class NewPostMediaCell: UICollectionViewListCell {
                 // mark stays, because which tile is a clip is still worth
                 // saying — the picker's grid stamps a duration for the same
                 // reason.
-                let badge = UIImageView(image: UIImage(systemName: "video.fill"))
+                let badge = UIImageView(image: UIImage.symbol(named: "video.fill"))
                 badge.tintColor = .white
                 badge.translatesAutoresizingMaskIntoConstraints = false
                 picture.addSubview(badge)
@@ -855,7 +855,7 @@ final class NewPostButtonCell: UICollectionViewListCell {
     func configure(title: String, symbolName: String, menu: UIMenu, isEnabled: Bool) {
         var configuration = UIButton.Configuration.plain()
         configuration.title = title
-        configuration.image = UIImage(systemName: symbolName)
+        configuration.image = UIImage.symbol(named: symbolName)
         configuration.imagePadding = Spacing.sm
         configuration.contentInsets = .zero
         button.configuration = configuration

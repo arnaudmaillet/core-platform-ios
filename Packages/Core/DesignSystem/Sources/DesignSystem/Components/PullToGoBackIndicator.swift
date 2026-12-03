@@ -64,7 +64,7 @@ public final class PullToGoBackIndicator: UIView {
         pill.contentView.addSubview(fill)
         chevron.contentMode = .center
         chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 15, weight: .bold)
-        chevron.image = UIImage(systemName: direction == .up ? "chevron.up" : "chevron.down")
+        chevron.image = UIImage.symbol(named: direction == .up ? "chevron.up" : "chevron.down")
         label.font = .scaledFont(forTextStyle: .subheadline, weight: .semibold)
         label.adjustsFontForContentSizeCategory = true
         label.lineBreakMode = .byTruncatingTail

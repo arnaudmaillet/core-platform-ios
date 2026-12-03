@@ -61,7 +61,7 @@ package final class SafetySettingsViewController: UIViewController {
             switch item {
             case .destination(let index):
                 content.text = destinations[index].title
-                content.image = UIImage(systemName: destinations[index].symbolName)
+                content.image = UIImage.symbol(named: destinations[index].symbolName)
                 content.imageProperties.tintColor = .label
                 cell.accessories = [.disclosureIndicator()]
             case .planned(let title):

@@ -151,7 +151,7 @@ final class EditProfileViewController: UIViewController {
         let privacyRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, _ in
             var content = UIListContentConfiguration.valueCell()
             content.text = "Privacy"
-            content.image = UIImage(systemName: "lock")
+            content.image = UIImage.symbol(named: "core.lock")
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
         }
@@ -159,7 +159,7 @@ final class EditProfileViewController: UIViewController {
         let accountTypeRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, _ in
             var content = UIListContentConfiguration.valueCell()
             content.text = "Account Type"
-            content.image = UIImage(systemName: "briefcase")
+            content.image = UIImage.symbol(named: "briefcase")
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
         }
@@ -167,12 +167,12 @@ final class EditProfileViewController: UIViewController {
         let videoBannerRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, _ in
             var content = UIListContentConfiguration.valueCell()
             content.text = "Video Banner"
-            content.image = UIImage(systemName: "play.rectangle")
+            content.image = UIImage.symbol(named: "play.rectangle")
             switch self?.viewModel.videoBannerRow {
             case .locked(let price)?:
                 content.secondaryText = GemSymbol.amount(price)
                 cell.accessories = [.customView(configuration: .init(
-                    customView: UIImageView(image: UIImage(systemName: "lock.fill")), placement: .trailing()
+                    customView: UIImageView(image: UIImage.symbol(named: "core.lock.fill")), placement: .trailing()
                 )), .disclosureIndicator()]
             case .on?:
                 content.secondaryText = "On"
@@ -194,7 +194,7 @@ final class EditProfileViewController: UIViewController {
             var content = UIListContentConfiguration.valueCell()
             content.text = "Video Banner"
             content.secondaryText = "Off"
-            content.image = UIImage(systemName: "play.rectangle")
+            content.image = UIImage.symbol(named: "play.rectangle")
             cell.contentConfiguration = SkeletonRowConfiguration(redacting: content)
             cell.accessories = []
         }

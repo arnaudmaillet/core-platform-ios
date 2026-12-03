@@ -65,9 +65,7 @@ public final class SoundPillView: UIControl {
         disc.isUserInteractionEnabled = false
         disc.widthAnchor.constraint(equalToConstant: AvatarImageView.barDiameter).isActive = true
         disc.heightAnchor.constraint(equalToConstant: AvatarImageView.barDiameter).isActive = true
-        let plus = UIImageView(image: UIImage(
-            systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)
-        ))
+        let plus = UIImageView(image: UIImage.symbol(named: "core.plus", configuration: UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)))
         plus.tintColor = .label
         plus.translatesAutoresizingMaskIntoConstraints = false
         disc.addSubview(plus)

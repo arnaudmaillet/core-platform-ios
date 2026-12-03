@@ -362,7 +362,7 @@ public final class ShopStorefrontViewController: UIViewController {
             // A label, not an action: disabled in its own arguments, which is
             // what `EmptyActionGuardTests` reads (#801).
             let used = UIAction(
-                title: "Owned", image: UIImage(systemName: "checkmark.circle"), attributes: .disabled
+                title: "Owned", image: UIImage.symbol(named: "checkmark.circle"), attributes: .disabled
             ) { _ in }
             used.subtitle = item.whereToUse
             return UIMenu(title: item.shopTitle, children: [used])
@@ -938,7 +938,7 @@ final class ShopPriceLabel: UIStackView {
 final class ShopSeeAllRowView: ShopCardView {
     init(title: String) {
         super.init()
-        let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
+        let chevron = UIImageView(image: UIImage.symbol(named: "chevron.right"))
         chevron.preferredSymbolConfiguration = .init(textStyle: .title3, scale: .medium)
         chevron.tintColor = .secondaryLabel
         chevron.isUserInteractionEnabled = false
@@ -1158,7 +1158,7 @@ final class ShopCountryCardView: ShopCardView {
         let ink = UIColor.white.withAlphaComponent(0.85)
         let symbol = UIImage.SymbolConfiguration(font: font, scale: .small)
         let line = NSMutableAttributedString()
-        if let trophy = UIImage(systemName: "trophy.fill", withConfiguration: symbol)?
+        if let trophy = UIImage.symbol(named: "trophy.fill", configuration: symbol)?
             .withTintColor(.systemYellow, renderingMode: .alwaysOriginal) {
             line.append(NSAttributedString(attachment: NSTextAttachment(image: trophy)))
         }
@@ -1489,7 +1489,7 @@ final class ShopProfileItemCardView: ShopCardView {
         self.owned = owned
         super.init(menu: menu)
 
-        let symbol = UIImageView(image: UIImage(systemName: item.shopSymbol))
+        let symbol = UIImageView(image: UIImage.symbol(named: item.shopSymbol))
         symbol.preferredSymbolConfiguration = .init(textStyle: .title1, scale: .large)
         symbol.tintColor = .label
         symbol.contentMode = .left

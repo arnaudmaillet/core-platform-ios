@@ -316,7 +316,7 @@ package final class NotificationSettingsViewController: UIViewController {
                 }
             case .quietSwitch:
                 content.text = "Quiet Hours"
-                content.image = UIImage(systemName: "moon")
+                content.image = UIImage.symbol(named: "moon")
                 content.imageProperties.tintColor = .label
                 cell.accessories = switchAccessories(isOn: preferences?.quietHours != nil, for: .quietHours) { [weak self] isOn in
                     self?.apply(.quietHours(isOn ? QuietHours() : nil))

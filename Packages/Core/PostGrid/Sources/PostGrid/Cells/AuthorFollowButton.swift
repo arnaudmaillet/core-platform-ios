@@ -146,7 +146,7 @@ public final class AuthorFollowButton: AppButton {
             menu = nil
             return
         }
-        let cancel = UIAction(title: "Cancel Request", image: UIImage(systemName: "xmark"), attributes: .destructive) {
+        let cancel = UIAction(title: "Cancel Request", image: UIImage.symbol(named: "xmark"), attributes: .destructive) {
             [weak self] _ in self?.onCancelRequest?()
         }
         menu = UIMenu(children: [cancel])

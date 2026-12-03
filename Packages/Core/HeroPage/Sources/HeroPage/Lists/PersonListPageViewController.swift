@@ -78,7 +78,7 @@ final class PersonListPageViewController: UIViewController {
             guard let action = self?.listTab.leadingAction else { return }
             var content = cell.defaultContentConfiguration()
             content.text = action.title
-            content.image = UIImage(systemName: action.symbol)
+            content.image = UIImage.symbol(named: action.symbol)
             content.textProperties.color = .tintColor
             cell.contentConfiguration = content
             cell.accessibilityTraits = .button
@@ -207,13 +207,13 @@ final class PersonListPageViewController: UIViewController {
         switch shownPhase {
         case .empty:
             var empty = UIContentUnavailableConfiguration.empty()
-            empty.image = UIImage(systemName: listTab.empty.symbol)
+            empty.image = UIImage.symbol(named: listTab.empty.symbol)
             empty.text = listTab.empty.title
             empty.secondaryText = listTab.empty.message
             contentUnavailableConfiguration = empty
         case .failed(let message):
             var failed = UIContentUnavailableConfiguration.empty()
-            failed.image = UIImage(systemName: "exclamationmark.triangle")
+            failed.image = UIImage.symbol(named: "exclamationmark.triangle")
             failed.text = "Couldn't Load"
             failed.secondaryText = message
             var button = UIButton.Configuration.borderless()

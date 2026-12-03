@@ -135,7 +135,7 @@ package final class TwoStepViewController: UIViewController {
             case .status(let isOn):
                 content.text = "Two-Step Sign-In"
                 content.secondaryText = isOn ? "On" : "Off"
-                content.image = UIImage(systemName: isOn ? "checkmark.shield.fill" : "shield")
+                content.image = UIImage.symbol(named: isOn ? "checkmark.shield.fill" : "shield")
                 content.imageProperties.tintColor = isOn ? .systemGreen : .secondaryLabel
             case .turnOn:
                 content = .cell()
@@ -578,7 +578,6 @@ package final class TwoStepEnrollmentViewController: UIViewController {
         secretSlot.spacing = Spacing.md
         secretSlot.alignment = .fill
         stack.addArrangedSubview(secretSlot)
-
         stack.setCustomSpacing(Spacing.xl, after: secretSlot)
         stack.addArrangedSubview(Self.label("2. Enter the 6-digit code it shows", style: .headline))
         codeField.placeholder = "6-digit code"
@@ -588,6 +587,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
         codeField.font = .monospacedDigitSystemFont(ofSize: 22, weight: .semibold)
         codeField.borderStyle = .roundedRect
         codeField.accessibilityLabel = "Code from your authenticator app"
+        codeField.addPasteButton() // a code copied from the app, in one tap (#2693)
         codeField.addAction(UIAction { [weak self] _ in self?.codeChanged() }, for: .editingChanged)
         // The field sits at the bottom: keep it above the keyboard.
         codeField.addAction(UIAction { [weak self] _ in self?.revealCodeField() }, for: .editingDidBegin)
@@ -755,7 +755,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
     private func addToPasswordsButton() -> UIButton {
         var config = UIButton.Configuration.bordered()
         config.title = "Add to Passwords"
-        config.image = UIImage(systemName: "key.viewfinder")
+        config.image = UIImage.symbol(named: "key.viewfinder")
         config.imagePadding = 8
         return UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.openAuthenticator() })
     }
@@ -771,7 +771,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
             grouped,
             attributes: AttributeContainer([.font: UIFont.monospacedSystemFont(ofSize: 17, weight: .medium)])
         )
-        config.image = UIImage(systemName: "doc.on.doc")
+        config.image = UIImage.symbol(named: "core.copy")
         config.imagePlacement = .trailing
         config.imagePadding = 8
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.copyKey() })
@@ -865,7 +865,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
     private func copyKey() {
         guard let secret = enrollment?.secret else { return }
         UIPasteboard.general.string = secret
-        Feedback.success("Copied", symbol: "doc.on.doc.fill", from: self)
+        Feedback.success("Copied", symbol: "core.copy.fill", from: self)
     }
 
     package static let turnOnID = "settings.twoStep.turnOn"
@@ -971,7 +971,7 @@ package final class BackupCodesViewController: UIViewController {
                 content.textProperties.alignment = .center
             case .copy:
                 content.text = "Copy Codes"
-                content.image = UIImage(systemName: "doc.on.doc")
+                content.image = UIImage.symbol(named: "core.copy")
                 content.textProperties.color = .tintColor
             case .share:
                 content.text = "Share or Save…"
@@ -1006,7 +1006,7 @@ package final class BackupCodesViewController: UIViewController {
             case .copy:
                 copyToPasteboard(Self.plainText(codes))
                 // Said, not only felt (#803): nothing on screen shows a copy.
-                Feedback.success("Copied", symbol: "doc.on.doc.fill", from: self)
+                Feedback.success("Copied", symbol: "core.copy.fill", from: self)
             case .share:
                 let sheet = UIActivityViewController(activityItems: [Self.plainText(codes)], applicationActivities: nil)
                 sheet.popoverPresentationController?.sourceView = collectionView.cellForItem(at: indexPath)

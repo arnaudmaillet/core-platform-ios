@@ -483,7 +483,7 @@ extension MessageRequestsViewController: UITableViewDelegate {
     private func contextMenu(for id: ConversationID) -> UIMenu {
         let accept = UIAction(
             title: "Accept",
-            image: UIImage(systemName: "checkmark")
+            image: UIImage.symbol(named: "checkmark")
         ) { [weak self] _ in self?.viewModel.accept(id) }
         let decline = UIAction(
             title: "Delete",

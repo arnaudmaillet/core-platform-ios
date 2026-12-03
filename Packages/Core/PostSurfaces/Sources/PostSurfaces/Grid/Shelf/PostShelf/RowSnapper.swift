@@ -209,7 +209,7 @@ enum RowGeometry {
 
     /// The lead's "Open" row, first under every long-press preview.
     static func openAction(_ handler: @escaping () -> Void) -> UIAction {
-        UIAction(title: "Open", image: UIImage(systemName: "arrow.up.left.and.arrow.down.right")) { _ in
+        UIAction(title: "Open", image: UIImage.symbol(named: "arrow.up.left.and.arrow.down.right")) { _ in
             handler()
         }
     }

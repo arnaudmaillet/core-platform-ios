@@ -54,10 +54,7 @@ final class PostDetailWayBackBubble {
         shownDirection = wanted
         guard let down = wanted else { return animateOut(animated: animated) }
         let button = button ?? install()
-        button.configuration?.image = UIImage(
-            systemName: down ? "chevron.down" : "chevron.up",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-        )
+        button.configuration?.image = UIImage.symbol(named: down ? "chevron.down" : "chevron.up", configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
         button.accessibilityLabel = down ? "Scroll to latest comment" : "Back to top"
         if !wasShown { animateIn(button, animated: animated) }
     }

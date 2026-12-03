@@ -339,7 +339,7 @@ final class MediaEffectsToolsView: UIView {
         symbol: String, label: String, action: @escaping @MainActor () -> Void
     ) -> UIButton {
         var configuration = UIButton.Configuration.plain()
-        configuration.image = UIImage(systemName: symbol)
+        configuration.image = UIImage.symbol(named: symbol)
         configuration.baseForegroundColor = .label
         configuration.contentInsets = .zero
         let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })
@@ -636,10 +636,7 @@ private final class EffectsPill: UIControl {
         layer.cornerCurve = .continuous
 
         if let glyph {
-            iconView.image = UIImage(
-                systemName: glyph,
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: Metrics.glyph, weight: .semibold)
-            )
+            iconView.image = UIImage.symbol(named: glyph, configuration: UIImage.SymbolConfiguration(pointSize: Metrics.glyph, weight: .semibold))
             iconView.contentMode = .center
         } else {
             // A picture waits for its render on a plain disc, so the pill does

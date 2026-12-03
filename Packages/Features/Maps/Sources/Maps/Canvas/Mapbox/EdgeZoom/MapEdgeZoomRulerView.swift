@@ -55,6 +55,9 @@ final class MapEdgeZoomRulerView: UIView {
     private let glass = UIVisualEffectView(effect: nil)
     /// The name coming in, then those leaving.
     private var labels: [UILabel] = []
+    /// The words each label draws now, so a frame rebuilds a label's text
+    /// (its glyph included) only when its words change.
+    private var labelWords: [String] = []
     private let font = UIFont.scaledFont(forTextStyle: .footnote, weight: .semibold, maximumPointSize: 18)
     private let hint = UIView()
     private let reducesMotion: () -> Bool
@@ -317,8 +320,24 @@ final class MapEdgeZoomRulerView: UIView {
 
     private var bubbleHeightNow: CGFloat { max(Self.bubbleHeight, ceil(font.lineHeight) + 12) }
 
+    /// The label's width: its words, and its level's glyph with the gap
+    /// after it when it has one (#2693).
     private func textWidth(_ text: String) -> CGFloat {
-        ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        ceil(labelText(text).size().width)
+    }
+
+    /// The label as drawn: the level's glyph (the owner's family, #2693) left
+    /// of its words, at the words' size and colour, or the words alone. The
+    /// glyph swaps with the name, in the same crossfade, in one line.
+    private func labelText(_ text: String) -> NSAttributedString {
+        let words = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.label])
+        guard let symbol = MapEdgeZoomScale.symbol(forText: text),
+              let image = symbol.image(UIImage.SymbolConfiguration(font: font)) else { return words }
+        let line = NSMutableAttributedString(attachment: NSTextAttachment(image: image))
+        line.addAttributes([.font: font, .foregroundColor: UIColor.label], range: NSRange(location: 0, length: line.length))
+        line.append(NSAttributedString(string: "\u{2009}", attributes: [.font: font]))
+        line.append(words)
+        return line
     }
 
     // MARK: - The frame
@@ -506,6 +525,7 @@ final class MapEdgeZoomRulerView: UIView {
             label.textAlignment = .center
             glass.contentView.addSubview(label)
             labels.append(label)
+            labelWords.append("")
         }
         for (index, label) in labels.enumerated() {
             guard index < lines.count else {
@@ -514,7 +534,10 @@ final class MapEdgeZoomRulerView: UIView {
             }
             let line = lines[index]
             label.isHidden = false
-            if label.text != line.text { label.text = line.text }
+            if labelWords[index] != line.text {
+                labelWords[index] = line.text
+                label.attributedText = labelText(line.text)
+            }
             label.alpha = line.alpha
             label.frame = glass.contentView.bounds
         }

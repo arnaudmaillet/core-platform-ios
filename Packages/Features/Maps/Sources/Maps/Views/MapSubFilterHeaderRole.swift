@@ -72,7 +72,7 @@ enum MapSubFilterHeaderRole: Equatable {
         case .add:
             MapPillButton.Content(
                 title: nil,
-                symbolName: "plus", selectedSymbolName: "plus",
+                symbolName: "core.plus", selectedSymbolName: "core.plus",
                 accessibilityLabel: "Add people to this filter"
             )
         }

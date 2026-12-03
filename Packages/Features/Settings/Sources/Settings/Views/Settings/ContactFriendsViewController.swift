@@ -208,7 +208,7 @@ package final class ContactFriendsViewController: UIViewController {
         action: @escaping @MainActor () -> Void
     ) -> UIContentUnavailableConfiguration {
         var configuration = UIContentUnavailableConfiguration.empty()
-        configuration.image = UIImage(systemName: symbol)
+        configuration.image = UIImage.symbol(named: symbol)
         configuration.text = title
         configuration.secondaryText = message
         if let button {

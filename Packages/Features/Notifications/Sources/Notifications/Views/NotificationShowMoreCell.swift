@@ -6,7 +6,7 @@ import UIKit
 final class NotificationShowMoreCell: UICollectionViewListCell {
     private let capsule = CapsuleView()
     private let label = UILabel()
-    private let chevron = UIImageView(image: UIImage(systemName: "chevron.down"))
+    private let chevron = UIImageView(image: UIImage.symbol(named: "chevron.down"))
 
     override init(frame: CGRect) {
         super.init(frame: frame)

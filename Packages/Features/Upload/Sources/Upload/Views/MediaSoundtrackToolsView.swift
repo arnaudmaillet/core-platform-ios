@@ -259,10 +259,7 @@ final class MediaSoundtrackToolsView: UIView {
     // MARK: - Parts
 
     private func makeIcon(_ symbol: String) -> UIImageView {
-        let icon = UIImageView(image: UIImage(
-            systemName: symbol,
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: Metrics.symbol, weight: .semibold)
-        ))
+        let icon = UIImageView(image: UIImage.symbol(named: symbol, configuration: UIImage.SymbolConfiguration(pointSize: Metrics.symbol, weight: .semibold)))
         icon.tintColor = .secondaryLabel
         icon.contentMode = .scaleAspectFit
         icon.setContentHuggingPriority(.required, for: .horizontal)
@@ -274,10 +271,7 @@ final class MediaSoundtrackToolsView: UIView {
     /// an icon.
     private func makeChip(symbol: String, title: String, action: @escaping () -> Void) -> UIButton {
         var configuration = UIButton.Configuration.plain()
-        configuration.image = UIImage(
-            systemName: symbol,
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: Metrics.symbol - 1, weight: .semibold)
-        )
+        configuration.image = UIImage.symbol(named: symbol, configuration: UIImage.SymbolConfiguration(pointSize: Metrics.symbol - 1, weight: .semibold))
         configuration.imagePadding = Spacing.xs
         var attributes = AttributeContainer()
         attributes.font = UIFont.scaledSystemFont(

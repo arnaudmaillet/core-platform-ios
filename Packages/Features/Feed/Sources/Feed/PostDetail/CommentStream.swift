@@ -1284,8 +1284,8 @@ final class CommentStream: NSObject {
         var children: [UIMenuElement] = []
         if model.canReview { children.append(CommentRowView.reviewActions(review)) }
         if let text = model.copyableText {
-            children.append(UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in copy(text) })
-            children.append(UIAction(title: "Select Text", image: UIImage(systemName: "text.magnifyingglass")) { _ in
+            children.append(UIAction(title: "Copy", image: UIImage.symbol(named: "core.copy")) { _ in copy(text) })
+            children.append(UIAction(title: "Select Text", image: UIImage.symbol(named: "core.select.text")) { _ in
                 selectText()
             })
         }

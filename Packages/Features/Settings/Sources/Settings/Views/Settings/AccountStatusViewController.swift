@@ -102,7 +102,7 @@ package final class AccountStatusViewController: UIViewController {
                 let summary = Self.summary(for: phase)
                 var content = UIListContentConfiguration.cell()
                 content.text = summary.title
-                content.image = UIImage(systemName: summary.symbol)
+                content.image = UIImage.symbol(named: summary.symbol)
                 content.imageProperties.tintColor = summary.color
                 if case .loading = phase {
                     cell.contentConfiguration = SkeletonRowConfiguration(redacting: content)

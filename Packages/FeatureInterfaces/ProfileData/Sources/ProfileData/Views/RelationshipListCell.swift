@@ -237,10 +237,7 @@ public final class RelationshipListCell: UICollectionViewListCell {
         )
         if row.isVerified {
             let seal = NSTextAttachment()
-            seal.image = UIImage(
-                systemName: "checkmark.seal.fill",
-                withConfiguration: UIImage.SymbolConfiguration(font: font)
-            )?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
+            seal.image = UIImage.symbol(named: "checkmark.seal.fill", configuration: UIImage.SymbolConfiguration(font: font))?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
             name.append(NSAttributedString(string: "\u{00A0}"))
             name.append(NSAttributedString(attachment: seal))
         }

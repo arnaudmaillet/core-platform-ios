@@ -145,10 +145,7 @@ final class CommentStreamLinkCell: UICollectionViewCell {
         label.text = content.state == .failed ? Self.failedTitle : content.title
         airBelow?.constant = content.placement == .top ? -Self.threadAir : 0
         // The chevron at the words' size and weight, in their ink.
-        chevron.image = UIImage(
-            systemName: content.state == .failed ? "arrow.clockwise" : content.symbol,
-            withConfiguration: UIImage.SymbolConfiguration(font: label.font, scale: .small)
-        )
+        chevron.image = UIImage.symbol(named: content.state == .failed ? "arrow.clockwise" : content.symbol, configuration: UIImage.SymbolConfiguration(font: label.font, scale: .small))
         // Hidden by alpha, never `isHidden`: the stack keeps its place.
         chevron.alpha = content.state == .loading ? 0 : 1
         if content.state == .loading {

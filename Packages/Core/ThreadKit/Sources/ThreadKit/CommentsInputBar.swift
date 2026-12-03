@@ -1260,8 +1260,8 @@ public final class CommentsInputBar: UIView {
     /// The own bubble's faces. Send is the filled arrow in a disc —
     /// iMessage's own — in `sendTint`; at rest, the emote button's smile
     /// (the keyboard while the panel is up), in the row's quiet ink.
-    static let sendSymbol = "arrow.up.circle.fill"
-    static let emoteSymbol = "face.smiling"
+    static let sendSymbol = "core.send.message.fill"
+    static let emoteSymbol = "core.emote"
     static let keyboardSymbol = "keyboard"
     /// Every glyph in the row has a POINT SIZE of its own: one size at every
     /// text size, as a bar's.
@@ -1297,7 +1297,7 @@ public final class CommentsInputBar: UIView {
     /// replace — and the leaving glyph flashed blue (or the arriving one
     /// grey) in the frames between the two.
     static var sendImage: UIImage? {
-        UIImage(systemName: sendSymbol, withConfiguration: sendConfiguration)?
+        UIImage.symbol(named: sendSymbol, configuration: sendConfiguration)?
             .withTintColor(sendTint, renderingMode: .alwaysOriginal)
     }
 
@@ -1400,9 +1400,7 @@ public final class CommentsInputBar: UIView {
             ]
         )
 
-        visibilityButton.configuration?.image = UIImage(
-            systemName: "globe", withConfiguration: Self.glyphConfiguration
-        )
+        visibilityButton.configuration?.image = UIImage.symbol(named: "globe", configuration: Self.glyphConfiguration)
         visibilityButton.configuration?.cornerStyle = .capsule
         visibilityButton.accessibilityLabel = "Post visibility"
         visibilityButton.showsMenuAsPrimaryAction = true
@@ -2851,9 +2849,7 @@ public final class CommentsInputBar: UIView {
     /// the emote faces in the row's quiet ink. Pure, for tests.
     static func ownBubbleImage(sends: Bool, panelUp: Bool) -> UIImage? {
         guard !sends else { return sendImage }
-        return UIImage(
-            systemName: panelUp ? keyboardSymbol : emoteSymbol, withConfiguration: emoteToggleConfiguration
-        )?.withTintColor(restingTint, renderingMode: .alwaysOriginal)
+        return UIImage.symbol(named: panelUp ? keyboardSymbol : emoteSymbol, configuration: emoteToggleConfiguration)?.withTintColor(restingTint, renderingMode: .alwaysOriginal)
     }
 
     /// The symbol the own bubble wears at rest or over a draft.

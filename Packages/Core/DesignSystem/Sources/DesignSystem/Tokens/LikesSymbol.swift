@@ -33,7 +33,7 @@ public enum LikesSymbol {
     ) -> UIImage? {
         let palette = UIImage.SymbolConfiguration(paletteColors: [.white, tint.resolvedColor(with: traits)])
         let resolved = configuration.map { palette.applying($0) } ?? palette
-        guard let symbol = UIImage(systemName: coin, withConfiguration: resolved) else { return nil }
+        guard let symbol = UIImage.symbol(named: coin, configuration: resolved) else { return nil }
         let format = UIGraphicsImageRendererFormat(for: traits)
         format.opaque = false
         return UIGraphicsImageRenderer(size: symbol.size, format: format)

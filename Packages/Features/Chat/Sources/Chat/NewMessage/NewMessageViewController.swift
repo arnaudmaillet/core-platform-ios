@@ -98,7 +98,7 @@ final class NewMessageViewController: UIViewController {
         // field leaves the bar so little room that its items go into a `•••`.
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.leftBarButtonItem = BarItems.icon(
-            id: Self.closeItemID, image: UIImage(systemName: "xmark"), label: "Close"
+            id: Self.closeItemID, image: UIImage.symbol(named: "xmark"), label: "Close"
         ) { [weak self] in self?.onClose?() }
         definesPresentationContext = true
         navigationItem.searchController = searchController

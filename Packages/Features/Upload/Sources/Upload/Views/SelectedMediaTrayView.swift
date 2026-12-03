@@ -329,12 +329,9 @@ private final class TrayCell: UICollectionViewCell {
         // White glyph on a dark disc, stated rather than semantic: this sits on
         // top of a photograph, which has no appearance for a colour to adapt to.
         remove.setImage(
-            UIImage(
-                systemName: "xmark.circle.fill",
-                withConfiguration: UIImage.SymbolConfiguration(
+            UIImage.symbol(named: "xmark.circle.fill", configuration: UIImage.SymbolConfiguration(
                     paletteColors: [.white, UIColor.black.withAlphaComponent(0.55)]
-                )
-            ),
+                )),
             for: .normal
         )
         remove.accessibilityLabel = "Remove"

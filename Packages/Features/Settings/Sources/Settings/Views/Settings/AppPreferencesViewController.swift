@@ -325,7 +325,7 @@ package final class AppPreferencesViewController: UIViewController {
                 MotionPreference.appReducesMotion = isOn
             }]
         case .animatedEmojis:
-            cell.contentConfiguration = Self.label("Animate Emojis", symbol: "face.smiling")
+            cell.contentConfiguration = Self.label("Animate Emojis", symbol: "core.emote")
             cell.accessories = [switchAccessory(
                 isOn: EmoteAnimationPreference.animatesEmotes, isEnabled: !isSavingBattery
             ) { isOn in
@@ -451,7 +451,7 @@ package final class AppPreferencesViewController: UIViewController {
     private static func label(_ text: String, symbol: String) -> UIListContentConfiguration {
         var content = UIListContentConfiguration.valueCell()
         content.text = text
-        content.image = UIImage(systemName: symbol)
+        content.image = UIImage.symbol(named: symbol)
         content.imageProperties.tintColor = .label
         return content
     }
@@ -482,8 +482,8 @@ package final class AppPreferencesViewController: UIViewController {
         slider.minimumValue = Float(range.lowerBound)
         slider.maximumValue = Float(range.upperBound)
         slider.value = Float(value)
-        slider.minimumValueImage = UIImage(systemName: symbols.min)
-        slider.maximumValueImage = UIImage(systemName: symbols.max)
+        slider.minimumValueImage = UIImage.symbol(named: symbols.min)
+        slider.maximumValueImage = UIImage.symbol(named: symbols.max)
         slider.isEnabled = isEnabled
         slider.accessibilityLabel = title
         slider.addAction(UIAction { [weak self] action in

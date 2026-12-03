@@ -229,7 +229,7 @@ final class MediaCropToolsView: UIView {
     /// States which way the picture is laid, so the glyph offers the OTHER
     /// state — the rule the header's item used to carry.
     func showFit(symbol: String, label: String) {
-        fitGlyph.configuration?.image = UIImage(systemName: symbol)
+        fitGlyph.configuration?.image = UIImage.symbol(named: symbol)
         fitGlyph.accessibilityLabel = label
     }
 
@@ -249,7 +249,7 @@ final class MediaCropToolsView: UIView {
         symbol: String, label: String, action: @escaping () -> Void
     ) -> UIButton {
         var configuration = UIButton.Configuration.plain()
-        configuration.image = UIImage(systemName: symbol)
+        configuration.image = UIImage.symbol(named: symbol)
         configuration.baseForegroundColor = .label
         configuration.contentInsets = .zero
         let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })

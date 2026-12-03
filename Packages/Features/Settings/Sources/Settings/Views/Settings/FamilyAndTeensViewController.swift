@@ -194,7 +194,7 @@ package final class FamilyAndTeensViewController: UIViewController, SettingsSect
     package static func protections(dailyLimitMinutes: Int?) -> [Protection] {
         [
             Protection(title: "Private Account", detail: "The profile starts private: only approved followers see posts.",
-                       symbol: "lock", section: .privacy),
+                       symbol: "core.lock", section: .privacy),
             Protection(title: "Messages and Mentions", detail: "Only followers can send messages or mention you.",
                        symbol: AppSymbol.message.rawValue, section: .privacy),
             Protection(title: "Location", detail: "Hidden on the map. When shared, only mutual friends see the city.",
@@ -303,13 +303,13 @@ package final class FamilyAndTeensViewController: UIViewController, SettingsSect
             case .invite:
                 content = .cell()
                 content.text = SupervisionCopy.inviteRowTitle(teen: teen == true)
-                content.image = UIImage(systemName: "person.badge.plus")
+                content.image = UIImage.symbol(named: "person.badge.plus")
                 content.textProperties.color = .tintColor
                 cell.accessibilityTraits.insert(.button)
             case .enterCode:
                 content = .cell()
                 content.text = SupervisionCopy.enterCodeTitle
-                content.image = UIImage(systemName: "keyboard")
+                content.image = UIImage.symbol(named: "keyboard")
                 content.textProperties.color = .tintColor
                 cell.accessibilityTraits.insert(.button)
             case .link:

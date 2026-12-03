@@ -1098,7 +1098,7 @@ final class PostDetailViewController: UIViewController {
 
     /// A comment's Copy says so (#803). Internal for tests.
     func confirmCopied() {
-        Feedback.success("Copied", symbol: "doc.on.doc.fill", from: self)
+        Feedback.success("Copied", symbol: "core.copy.fill", from: self)
     }
 
     func presentCommentShare(_ model: CommentDisplayModel) {

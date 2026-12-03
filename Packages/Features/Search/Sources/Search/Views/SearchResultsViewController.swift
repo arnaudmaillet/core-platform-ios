@@ -866,7 +866,7 @@ final class SearchResultsViewController: UIViewController {
     /// 44pt touch target — the same circle the map's bell and magnifier wear.
     private lazy var barFilterItem: UIBarButtonItem = {
         let item = UIBarButtonItem(
-            image: UIImage(systemName: "line.3.horizontal.decrease"),
+            image: UIImage.symbol(named: "line.3.horizontal.decrease"),
             primaryAction: UIAction { [weak self] _ in self?.presentFilters() }
         )
         item.accessibilityLabel = "Filters"

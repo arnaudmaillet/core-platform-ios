@@ -148,7 +148,7 @@ package final class LocationSharingViewController: UIViewController {
             case .ghost:
                 content = .cell()
                 content.text = "Ghost Mode"
-                content.image = UIImage(systemName: "eye.slash")
+                content.image = UIImage.symbol(named: "eye.slash")
                 content.imageProperties.tintColor = .label
                 let toggle = UISwitch()
                 toggle.isOn = shown(.ghost, in: settings)

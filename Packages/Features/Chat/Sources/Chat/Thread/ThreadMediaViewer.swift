@@ -116,7 +116,7 @@ final class ThreadPhotoViewerController: UIViewController, UIScrollViewDelegate 
         failedState.pin(to: view)
 
         let close = UIButton(configuration: .glass())
-        close.configuration?.image = UIImage(systemName: "xmark")
+        close.configuration?.image = UIImage.symbol(named: "xmark")
         close.accessibilityLabel = "Close"
         close.addAction(UIAction { [weak self] _ in self?.closePresentation() }, for: .primaryActionTriggered)
         close.translatesAutoresizingMaskIntoConstraints = false

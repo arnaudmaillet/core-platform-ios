@@ -192,7 +192,7 @@ enum MapFaceBadge: Equatable, Hashable {
         // The owner's play glyph, as every play is (#2276); SF's for the rest.
         let symbol = (self == .video
             ? AppSymbol.play.image(configuration)
-            : UIImage(systemName: symbolName, withConfiguration: configuration)
+            : UIImage.symbol(named: symbolName, configuration: configuration)
         )?.withTintColor(.white, renderingMode: .alwaysOriginal)
         let glyph = symbol.flatMap { image in
             UIGraphicsImageRenderer(size: image.size).image { _ in image.draw(at: .zero) }.cgImage
@@ -209,7 +209,7 @@ enum MapFaceBadge: Equatable, Hashable {
 
     private var symbolName: String {
         switch self {
-        case .lock: "lock.fill"
+        case .lock: "core.lock.fill"
         case .video: "video.fill"
         case .voice: "waveform"
         }

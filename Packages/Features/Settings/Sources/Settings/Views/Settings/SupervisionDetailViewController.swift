@@ -232,7 +232,7 @@ package final class SupervisionDetailViewController: UIViewController {
                 content = .cell()
                 content.text = line.text
                 content.textProperties.numberOfLines = 0
-                content.image = UIImage(systemName: line.symbol)
+                content.image = UIImage.symbol(named: line.symbol)
                 content.imageProperties.tintColor = .secondaryLabel
             case .profile:
                 break
