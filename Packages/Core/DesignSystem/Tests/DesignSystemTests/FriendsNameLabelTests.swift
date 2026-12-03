@@ -3,8 +3,8 @@ import UIKit
 @testable import DesignSystem
 
 /// A FRIEND'S NAME AND THE TWO PEOPLE AFTER IT (#2603): the glyph after the
-/// name, on its baseline, never cut; the name gives way; arrivals and
-/// departures fade; VoiceOver reads ", friend".
+/// name, on its baseline, never cut, in the name's own ink (#2656); the name
+/// gives way; arrivals and departures fade; VoiceOver reads ", friend".
 @MainActor
 struct FriendsNameLabelTests {
     static let longName = String(String(repeating: "Alexandra Martin-Delacroix ", count: 3).prefix(60))
@@ -213,28 +213,88 @@ struct FriendsNameLabelTests {
 
     // MARK: - The ink
 
-    /// The accent as text by default (choice 1): its Increased Contrast value
-    /// under Increased Contrast.
-    @Test func theInkIsTheAccentWithItsContrastValue() {
+    /// The glyph's solid pixels (its densest alpha, the edges left out),
+    /// averaged and un-premultiplied (0–255 per channel), nil for none:
+    /// drawn into a bitmap of a known layout (RGBA, 8 bits).
+    private func averageInk(_ image: CGImage) -> (red: Int, green: Int, blue: Int, alpha: Int)? {
+        let (width, height) = (image.width, image.height)
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let data = context.data?.bindMemory(to: UInt8.self, capacity: width * height * 4) else { return nil }
+        let pixels = 0..<(width * height)
+        guard let solid = pixels.map({ Int(data[$0 * 4 + 3]) }).max(), solid > 0 else { return nil }
+        var sums = (0, 0, 0), count = 0
+        for index in pixels where Int(data[index * 4 + 3]) == solid {
+            sums = (sums.0 + Int(data[index * 4]), sums.1 + Int(data[index * 4 + 1]), sums.2 + Int(data[index * 4 + 2]))
+            count += 1
+        }
+        let unpremultiplied = { (sum: Int) in Int((Double(sum) / Double(count) * 255 / Double(solid)).rounded()) }
+        return (unpremultiplied(sums.0), unpremultiplied(sums.1), unpremultiplied(sums.2), solid)
+    }
+
+    /// Whether `image`'s solid pixels are `color` at `markOpacity`, to
+    /// within a rounding.
+    private func isInked(_ image: CGImage?, _ color: UIColor) -> Bool {
+        guard let image, let ink = averageInk(image) else { return false }
+        var (red, green, blue, alpha) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
+        guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return false }
+        let expected = [red, green, blue, alpha * FriendsNameLabel.markOpacity].map { Int(($0 * 255).rounded()) }
+        return zip([ink.red, ink.green, ink.blue, ink.alpha], expected).allSatisfy { abs($0 - $1) <= 4 }
+    }
+
+    /// The mark's ink for a name in `color`: the name's at `markOpacity`.
+    private func markInk(_ color: UIColor, _ label: FriendsNameLabel) -> UIColor {
+        let name = color.resolvedColor(with: label.traitCollection)
+        return name.withAlphaComponent(name.cgColor.alpha * FriendsNameLabel.markOpacity)
+    }
+
+    /// ⚠️ THE GLYPH WEARS THE NAME'S INK (#2656): the label's `textColor`,
+    /// resolved for its appearance and contrast — the default `label`
+    /// black on a light page, white on a dark one — at `markOpacity`, a
+    /// secondary mark (the owner's device check, 2026-12-02).
+    @Test func theInkIsTheNamesTextColor() {
         let label = makeLabel()
         label.traitOverrides.userInterfaceStyle = .light
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 100))
         window.addSubview(label)
         defer { label.removeFromSuperview(); window.isHidden = true }
         label.updateTraitsIfNeeded()
-        let regular = label.debugGlyphInk
+        label.layoutIfNeeded()
+        #expect(label.debugGlyphInk == markInk(label.textColor, label))
+        #expect(isInked(label.debugShownGlyph, .black), "the mark is not the name's black on a light page")
+        label.traitOverrides.userInterfaceStyle = .dark
+        label.updateTraitsIfNeeded()
+        label.layoutIfNeeded()
+        #expect(label.debugGlyphInk == markInk(label.textColor, label))
+        #expect(isInked(label.debugShownGlyph, .white), "the mark is not the name's white on a dark page")
         label.traitOverrides.accessibilityContrast = .high
         label.updateTraitsIfNeeded()
-        let high = label.debugGlyphInk
-        #expect(regular != high, "Increased Contrast left the ink as it was")
-        #expect(regular == Palette.friendsMark.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)))
+        #expect(label.debugGlyphInk == markInk(label.textColor, label))
+    }
+
+    /// A host that changes the name's ink (the hero header's blend, white
+    /// over media) carries the mark along: the bitmap shown is drawn again
+    /// in the new `textColor`, without the host touching the mark.
+    @Test func theInkFollowsAChangeOfTextColor() {
+        let label = makeLabel()
+        let first = UIColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1)
+        label.textColor = first
+        label.layoutIfNeeded()
+        #expect(isInked(label.debugShownGlyph, first), "the mark did not take the name's colour")
+        label.textColor = .white
+        label.layoutIfNeeded()
+        #expect(isInked(label.debugShownGlyph, .white), "the mark kept its old ink after the name's changed")
+        #expect(label.debugGlyphInk == markInk(.white, label))
     }
 
     /// ⚠️ THE INK IS BAKED (a bitmap, not a symbol), so no tint and no glass vibrancy
     /// reaches it: drawn with a red tint, the glyph's pixels are the ink's.
     @Test func theInkIsBakedIntoTheGlyph() throws {
         let label = makeLabel()
-        label.markInk = UIColor(red: 0, green: 0.9, blue: 0.96, alpha: 1)
+        label.textColor = UIColor(red: 0, green: 0.9, blue: 0.96, alpha: 1)
         label.layoutIfNeeded()
         let image = try #require(label.debugGlyphImage)
         let size = CGSize(width: ceil(image.size.width), height: ceil(image.size.height))
@@ -252,8 +312,11 @@ struct FriendsNameLabelTests {
         UIGraphicsPopContext()
         let data = try #require(context.data?.bindMemory(to: UInt8.self, capacity: Int(size.width * size.height) * 16))
         var cyan = 0, red = 0
-        for index in 0..<(Int(size.width) * Int(size.height) * 4) where data[index * 4 + 3] > 200 {
-            let (r, g, b) = (data[index * 4], data[index * 4 + 1], data[index * 4 + 2])
+        // The mark is at `markOpacity`: its solid pixels' alpha is about
+        // 140, their colour premultiplied by it.
+        for index in 0..<(Int(size.width) * Int(size.height) * 4) where data[index * 4 + 3] > 100 {
+            let alpha = Int(data[index * 4 + 3])
+            let (r, g, b) = (Int(data[index * 4]) * 255 / alpha, Int(data[index * 4 + 1]) * 255 / alpha, Int(data[index * 4 + 2]) * 255 / alpha)
             if r < 60 && g > 180 && b > 180 { cyan += 1 } else if r > 180 && g < 60 && b < 60 { red += 1 }
         }
         #expect(cyan > 0 && red == 0, "the glyph took the tint: \(cyan) cyan, \(red) red pixels")

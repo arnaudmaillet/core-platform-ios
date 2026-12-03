@@ -104,15 +104,20 @@ struct SnapAuthorFollowTests {
         #expect(try Self.authorItem(feed).identifier == SnapToolbarComposer.authorItemIdentifier(for: nil))
     }
 
-    /// The mark is the owner's two people (#2603), over media in the cyan.
-    @Test func theMarkIsTheOwnersGlyphInTheCyanOverMedia() throws {
+    /// The mark is the owner's two people (#2603), over media in the name's
+    /// own ink at `markOpacity`, a dimmed white beside the white name (#2656).
+    @Test func theMarkIsTheOwnersGlyphInTheNamesInkOverMedia() throws {
         let feed = Self.feed()
         feed.followStore.setRelation(.mutual, for: ProfileID("prof-2"))
         feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
         let label = try Self.pill(feed).debugNameLabel
         let glyph = try #require(label.debugGlyphImage)
         #expect(glyph.size.width > 0 && glyph.size.height > 0)
-        #expect(label.markInk == Palette.friendsMarkOnMedia, "the full-screen post's pill is over media")
+        let name = label.textColor.resolvedColor(with: label.traitCollection)
+        #expect(
+            label.debugGlyphInk == name.withAlphaComponent(name.cgColor.alpha * FriendsNameLabel.markOpacity),
+            "the mark is not the name's ink on the full-screen post's pill"
+        )
     }
 
     /// The answer arriving for the author ON the pill re-draws its mark — in

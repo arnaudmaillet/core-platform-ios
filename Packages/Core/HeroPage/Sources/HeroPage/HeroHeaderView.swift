@@ -633,11 +633,6 @@ open class HeroHeaderView: UIView {
             handleLabel.textColor = HeroInk.blend(
                 page: Self.pageHandleInk, picture: tone.secondary, onPicture: onPicture
             )
-            // The friends mark (#2603): the accent as text on the page, the
-            // cyan itself over the picture, as on media.
-            nameLabel.markInk = HeroInk.blend(
-                page: Palette.friendsMark, picture: Palette.friendsMarkOnMedia, onPicture: onPicture
-            )
             for label in [nameLabel, handleLabel] {
                 HeroInk.applyShadow(to: label, tone: tone, onPicture: onPicture)
             }

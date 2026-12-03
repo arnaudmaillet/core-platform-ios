@@ -363,14 +363,12 @@ public final class PersonPill: UIView {
     // MARK: - Look
 
     /// The labels' SHADOW, for a pill floating over an arbitrary photo with
-    /// no background of its own, and the friends mark's cyan over media
-    /// (`Palette.friendsMarkOnMedia`, #2603). The colours are semantic and
-    /// resolve from the bar's theme.
+    /// no background of its own. The colours are semantic and resolve from
+    /// the bar's theme; the friends mark wears the name's (#2656).
     public func setOverMedia(_ overMedia: Bool) {
         for label in [nameLabel, handleLabel] {
             label.layer.shadowOpacity = overMedia ? 0.5 : 0
         }
-        nameLabel.markInk = overMedia ? Palette.friendsMarkOnMedia : Palette.friendsMark
     }
 
     // MARK: - Interaction

@@ -68,14 +68,14 @@ public struct BrandTheme: Sendable, Equatable {
 
     /// The brand's second colour, as a GLYPH: the cyan on dark grounds, a
     /// deep cyan on light ones, where the cyan itself is 1.39:1 on the
-    /// page. ⚠️ Not a UI colour by default (the owner, #2282 § 3): its
-    /// dark value is the friends mark over media (`friendsMarkOnMedia`).
-    /// It is the signature gradient's end; a place that wants it is a
-    /// follow-up the owner names.
+    /// page. ⚠️ Not a UI colour (the owner, #2282 § 3): no role reads it
+    /// since the friends mark took the name's ink (#2656). It is the
+    /// signature gradient's end; a place that wants it is a follow-up the
+    /// owner names.
     public let accent: Shade
     /// The cyan as TEXT: a deeper cyan in the light, for 4.5:1 on white.
-    /// Never white text on the cyan (1.55:1). One role reads it: the two
-    /// people after a friend's name (`Palette.friendsMark`, #2603).
+    /// Never white text on the cyan (1.55:1). No role reads it since the
+    /// friends mark took the name's ink (#2656).
     public let accentText: Shade
 
     // MARK: - Marks

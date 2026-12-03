@@ -14,6 +14,8 @@ import UIKit
 ///   Type), on its baseline and a little below it (`opticalDrop`), drawn
 ///   from the name's own font (`SymbolConfiguration(font:)`): its ink about
 ///   the name's cap height. It never makes the line taller.
+/// - **In the name's own ink** (#2656): the label's `textColor`, followed
+///   through every change of it.
 /// - **Never cut**: the glyph's room is taken from the label's own width
 ///   (`textRect`), so the name gives way first and truncates at its tail
 ///   ("Alexandra Mart… 👥"); the label's intrinsic width includes it, so a
@@ -50,6 +52,15 @@ public final class FriendsNameLabel: UILabel {
     /// like the system's own symbols, which reach below the baseline. The
     /// owner chose it on the device.
     public static let opticalDrop: CGFloat = 0.08
+    /// ⚠️ **THE MARK IS SECONDARY (the owner's device check, 2026-12-02,
+    /// #2656)**: information within the name, never pulling the eye from
+    /// it. The glyph is the name's own ink at this opacity — about the
+    /// inbox preview's grey under a name (`secondaryLabel` is roughly
+    /// `label` at 60 %), a dimmed white over media, and it follows the hero
+    /// header's blend, which a fixed grey would not. Baked into the bitmap's
+    /// ink (`resolvedInk`), never the glyph view's alpha: the glyph's host
+    /// mirrors the label's own alpha and hiding.
+    public static let markOpacity: CGFloat = 0.55
 
     /// The mark asked for.
     public private(set) var mark: PersonRelationMark = .none
@@ -78,10 +89,18 @@ public final class FriendsNameLabel: UILabel {
     private var cachedGlyph: UIImage?
     private var explicitAccessibilityLabel: String?
 
-    /// The glyph's ink (choice 1 of #2603, the default): the accent as text
-    /// (`Palette.friendsMark`); over media, `Palette.friendsMarkOnMedia`.
-    public var markInk: UIColor = Palette.friendsMark {
-        didSet { setNeedsLayout() }
+    /// ⚠️ **THE GLYPH WEARS THE NAME'S OWN INK (#2656, the owner
+    /// 2026-12-02)**: the label's `textColor`, whatever it is — black on a
+    /// light page, white on a dark one and over media, the hero header's
+    /// blend from the page to the picture. Its shape says "friend"; its
+    /// colour does not have to (#1169). A host never inks the mark: it sets
+    /// the name's colour, and the mark follows, at `markOpacity`.
+    override public var textColor: UIColor! {
+        get { super.textColor }
+        set {
+            super.textColor = newValue
+            setNeedsLayout()
+        }
     }
 
     override public init(frame: CGRect) {
@@ -230,16 +249,16 @@ public final class FriendsNameLabel: UILabel {
         superview?.setNeedsLayout()
     }
 
-    /// The glyph at the name's font in the mark's ink, made once per font
+    /// The glyph at the name's font in the name's ink, made once per font
     /// and ink, with the symbol's baseline offset kept apart.
     ///
     /// A bitmap in the resolved ink, set as a plain layer's contents in the
     /// label's sibling (`glyphHost`), so nothing re-inks it: no tint, no
     /// vibrancy. The ink is resolved for the label's appearance and
-    /// contrast.
+    /// contrast; a new `textColor` or trait draws it again.
     private var glyph: UIImage? {
         guard let font else { return nil }
-        let ink = markInk.resolvedColor(with: traitCollection)
+        let ink = resolvedInk
         if font != glyphFont || ink != glyphInk {
             glyphFont = font
             glyphInk = ink
@@ -255,6 +274,13 @@ public final class FriendsNameLabel: UILabel {
             }
         }
         return cachedGlyph
+    }
+
+    /// The glyph's ink: the name's, resolved for the label's traits, at
+    /// `markOpacity` of its own alpha.
+    private var resolvedInk: UIColor {
+        let name = (textColor ?? .label).resolvedColor(with: traitCollection)
+        return name.withAlphaComponent(name.cgColor.alpha * Self.markOpacity)
     }
 
     /// The symbol's baseline offset, which its bitmap does not carry.
@@ -485,7 +511,14 @@ public final class FriendsNameLabel: UILabel {
         return glyphBaselineOffset
     }
     /// The glyph's ink, resolved for the label's traits. Tests.
-    public var debugGlyphInk: UIColor { markInk.resolvedColor(with: traitCollection) }
+    public var debugGlyphInk: UIColor { resolvedInk }
+    /// The bitmap the glyph shows now, as the last layout set it. Tests.
+    public var debugShownGlyph: CGImage? {
+        guard let contents = glyphView.layer.contents else { return nil }
+        guard CFGetTypeID(contents as CFTypeRef) == CGImage.typeID else { return nil }
+        // swiftlint:disable:next force_cast — the type id was checked just above
+        return (contents as! CGImage)
+    }
     /// The rect the name is drawn in. Tests.
     public var debugNameRect: CGRect {
         guard reserve > 0, let layout = markLayout(in: bounds) else {
