@@ -20,8 +20,8 @@ import Foundation
 ///   the bigger disc's radius and half its own (`minimumGap`) — leaves its
 ///   place in the three to the next: its disc could not grow there, so it
 ///   would be pushed far off its post, or not drawn at all.
-/// - **When**: at rest, `MapCentrePick.settleDelay` after (the featured
-///   pick's moment); while the map moves, the three keep their sizes.
+/// - **When**: at rest, `MapRestPick.settleDelay` after; while the map
+///   moves, the three keep their sizes.
 enum PlacementTopThree {
     /// The discs' diameters by rank, in points, the most popular first —
     /// against the 48 pt large face. The owner's starting values

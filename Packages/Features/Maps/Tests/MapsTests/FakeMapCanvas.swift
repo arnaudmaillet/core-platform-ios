@@ -66,16 +66,12 @@ final class FakeMapCanvas: MapCanvas {
         delegate?.canvas(self, didTap: marker, picture: nil)
     }
 
-    private(set) var featuredMarker: (any MapMarker)?
-    func setFeaturedMarker(_ marker: (any MapMarker)?) { featuredMarker = marker }
-    func featuredView(for marker: any MapMarker) -> (any MapFeaturingMarker)? { nil }
     let countries: any MapCountryLayer = FakeCountryLayer()
     func hostDidAppear() {}
 
     // MARK: Driving the events
 
     func startMoving() { delegate?.canvasWillMove(self) }
-    func move(_ motion: MapMotionSample) { delegate?.canvas(self, didMove: motion) }
     func rest() { delegate?.canvasDidRest(self) }
 }
 
@@ -102,14 +98,13 @@ final class FakeCountryLayer: MapCountryLayer {
 @MainActor
 final class RecordingCanvasDelegate: MapCanvasDelegate {
     enum Event: Equatable {
-        case willMove, didMove(MapMotionSample), didRest, didShow(Int), didTap(ObjectIdentifier), touchDown
+        case willMove, didRest, didShow(Int), didTap(ObjectIdentifier), touchDown
         case touchEnded(cancelled: Bool)
     }
 
     private(set) var events: [Event] = []
 
     func canvasWillMove(_ canvas: any MapCanvas) { events.append(.willMove) }
-    func canvas(_ canvas: any MapCanvas, didMove motion: MapMotionSample) { events.append(.didMove(motion)) }
     func canvasDidRest(_ canvas: any MapCanvas) { events.append(.didRest) }
     func canvas(_ canvas: any MapCanvas, didShow markers: [any MapMarker]) { events.append(.didShow(markers.count)) }
     func canvas(_ canvas: any MapCanvas, didTap marker: any MapMarker, picture: UIImage?) {

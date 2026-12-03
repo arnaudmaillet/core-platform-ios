@@ -165,14 +165,6 @@ final class PinCardView: UIView {
     /// every frame, so it never wears the resting mask (`applyRestingShape`).
     private(set) var isTransitionCard = false
 
-    /// A featured media marker changing size (#2610): on its circular corner
-    /// for the motion — a mask does not animate — and back on its tile's mask
-    /// at rest, at whatever size it rests. The two agree within a third of a
-    /// point, so neither hand-over shows.
-    var isReshaping = false {
-        didSet { if isReshaping != oldValue { applyRestingShape() } }
-    }
-
     /// Says this card is a flight's, not a marker's, so the census can watch it
     /// disappear — and so it flies on its corner alone. Idempotent.
     func markAsTransitionCard() {
@@ -1288,14 +1280,13 @@ final class PinCardView: UIView {
     /// Text and icon faces keep theirs: a disc, and no shape at all.
     private func applyRestingShape() {
         let shaped: [UIView] = [contentView, ringView, flagBorder]
-        guard face == .media, !isTransitionCard, !isReshaping, restingCornerOverride == nil, !bounds.isEmpty else {
+        guard face == .media, !isTransitionCard, restingCornerOverride == nil, !bounds.isEmpty else {
             for view in shaped where view.layer.mask != nil { view.layer.mask = nil }
             if face == .media { backgroundColor = .black }
             return
         }
         backgroundColor = .clear
-        // The tile's own corners at any size: a grown marker (#2610) is the
-        // same tile made larger at its media's shape, never a stretched one.
+        // The tile's own corners at any size, never a stretched one.
         let path = Self.mediaShape.path(in: bounds, cornerSide: Face.media.side).cgPath
         CATransaction.begin()
         CATransaction.setDisableActions(true)

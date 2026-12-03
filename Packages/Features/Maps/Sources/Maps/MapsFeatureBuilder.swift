@@ -366,7 +366,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             },
             prewarm: { ids in await feedFeature().prewarmPosts(ids) },
             warmPlayback: { id, seconds in feedFeature().warmPlayback(of: id, at: seconds) },
-            prerollPlayback: { id, seconds in feedFeature().prerollPlayback(of: id, at: seconds) },
             openProfile: openProfile,
             openConversation: openConversation,
             countryAccess: countryAccess,
@@ -376,10 +375,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             // Always: the locked guest map's card is its only way out, on
             // the fleet too, where there is no country access yet (#564).
             // Members there still see no location controls without it.
-            locator: locator,
-            // The featured post (#2203, #2610): its words, from the feed's store.
-            loadTextPosts: { ids in await feedFeature().galleryPosts(ids) },
-            heldTextPost: { id in feedFeature().heldGalleryPost(id) }
+            locator: locator
         )
         // The dock's and the rows' people open on their last list (#1776).
         map.peopleCache = peopleCache

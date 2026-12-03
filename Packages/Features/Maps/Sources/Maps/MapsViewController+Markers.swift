@@ -117,7 +117,6 @@ extension MapsViewController {
         let departing = displayed.filter { !target.contains($0.key) }
         for id in departing.keys { displayed[id] = nil }
         canvas.removeMarkers(departing.map { (id: $0.key, marker: $0.value) })
-        featuredDeparted(Array(departing.values))
 
         #if DEBUG
         MapChurnCounters.added += toAdd.count

@@ -55,9 +55,6 @@ final class MapboxCanvas: NSObject, MapCanvas {
 
     // MARK: State the extensions keep
 
-    /// Run after the map's next rendered frame.
-    var frameWaiters: [@MainActor () -> Void] = []
-    var frameWaitToken = 0
     /// The camera moves under way: gestures and animations. At rest at zero.
     var movers = 0
     var instantRestPending = false
@@ -65,9 +62,6 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// layout.
     var pendingCamera: (@MainActor () -> Void)?
     var isStyleLoaded = false
-    /// The camera's motion each frame while it moves, and the fingers on the
-    /// map (#2621).
-    lazy var motionMeter = MapMotionMeter(canvas: self)
     /// The elements VoiceOver reads for the layers (#2614).
     lazy var accessibility = MapboxAccessibility(canvas: self)
     /// The markers hidden while their twin flies (`setMarkerHidden`), by id:

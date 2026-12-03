@@ -8,8 +8,8 @@ import UIKit
 // three most popular posts in view, picked when the map rests, drawn as bigger
 // graded discs by the faces (`MapFacesScene+TopThree`), the videos among them
 // animating their sprite sheets in the shader. No featured view and no player
-// stand over the faces (`setFeaturedMarker`). Taps, VoiceOver and the hero
-// read the layout model, as for any face.
+// stand over the faces (#2645; the featured pick went with #2688). Taps,
+// VoiceOver and the hero read the layout model, as for any face.
 
 extension MapboxCanvas {
     /// Where the pick looks: the map view inside its safe area — not under
@@ -19,7 +19,7 @@ extension MapboxCanvas {
     }
 
     /// The three are picked again once the map has rested a moment
-    /// (`MapCentrePick.settleDelay`, the featured pick's).
+    /// (`MapRestPick.settleDelay`).
     func scheduleTopThreePick() {
         topThreeRest.schedule { [weak self] in self?.pickTopThree() }
     }
@@ -45,7 +45,7 @@ extension MapboxCanvas {
     /// then its shape (#2648): `c` a circle, `s` a square.
     func topThreeLine() -> String {
         let entries = faces.topThreeSummary.map { entry in
-            let post = store.entry(entry.id).flatMap { MapsViewController.featuredPin(of: $0.marker) }
+            let post = store.entry(entry.id).flatMap { ($0.marker as? MapAnnotation)?.pin }
             let line = String(
                 format: "%@:%@:%d:%.0f:%d", entry.id, post?.postID.rawValue ?? "-", entry.rank, entry.diameter,
                 entry.animates ? 1 : 0

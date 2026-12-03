@@ -19,9 +19,9 @@ extension MapboxCanvas {
     ///   never tilts it with two fingers either way.
     /// - **120 Hz** on a ProMotion phone: Mapbox draws only while the camera
     ///   moves, so a resting map costs nothing more.
-    /// - **`.sync` presentation**: the featured view rides its marker in the
-    ///   map's own frame (Mapbox's documented mode for views on the camera;
-    ///   the spike filmed no lag either way and no cost).
+    /// - **`.sync` presentation**: Mapbox's documented mode for views on the
+    ///   camera (#2612's featured view, gone since #2688); kept, as the spike
+    ///   filmed no lag either way and no cost.
     /// - **The logo and (i)** inside the map where the bars leave them
     ///   readable (Mapbox's terms): top left and top right, under the bar's
     ///   items — the bottom belongs to the tab bar and the filter pills.
@@ -48,7 +48,6 @@ extension MapboxCanvas {
         mapView.ornaments.options = ornaments
         let touchDown = MapboxTouchDownRecognizer { [weak self] in self?.countryLayer.onTouchDown?() }
         mapView.addGestureRecognizer(touchDown)
-        motionMeter.install(on: mapView)
         configureFaces()
         // VoiceOver's elements (#2614): built now, so the logo is labelled and
         // a VoiceOver turned on later is heard.
@@ -62,9 +61,6 @@ extension MapboxCanvas {
     func observeMap() {
         map.onStyleLoaded.observe { [weak self] _ in
             self?.styleDidLoad()
-        }.store(in: &cancelables)
-        map.onRenderFrameFinished.observe { [weak self] _ in
-            self?.renderedFrame()
         }.store(in: &cancelables)
         map.onMapLoadingError.observe { error in
             // ⚠️ NEVER THE TOKEN: a rejected one reads 401/403 here, and the
@@ -207,8 +203,6 @@ extension MapboxCanvas {
         // map draws at its full rate again (`facesPaceChanged`).
         topThreeRest.cancel()
         mapView.preferredFrameRateRange = Self.mapFrameRateRange
-        // Measured every frame until the rest (#2621).
-        motionMeter.start()
         guard !instantRestPending else { return }
         delegate?.canvasWillMove(self)
     }
@@ -242,7 +236,6 @@ extension MapboxCanvas {
     func endMoving() {
         movers = max(0, movers - 1)
         guard movers == 0 else { return }
-        motionMeter.stop()
         applyDepthBound()
         // At rest: the faces' last pass runs at the exact camera (#2628).
         faces.setNeedsFrame()

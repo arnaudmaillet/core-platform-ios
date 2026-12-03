@@ -4,7 +4,7 @@ import UIKit
 /// The map engine, as the map feature sees it (#2611, step 3 of the Mapbox
 /// epic #2607): what the Explore tab needs from whatever draws the map, and
 /// nothing more. The feature — the clustering, the banding, the viewport
-/// query, the open gate, the featured pick and the transitions — reads only
+/// query, the open gate and the transitions — reads only
 /// this; the engine sits behind it (`MapboxCanvas`, the only one since #2675).
 ///
 /// Engine-neutral values only (`MapGeometry`): no Mapbox type crosses it.
@@ -15,14 +15,11 @@ import UIKit
 ///   rect and region.
 /// - **Camera:** read it, move it (`MapCameraMotion`), fit a rect, bound how
 ///   close it comes.
-/// - **Events** (`MapCanvasDelegate`): the map starts moving, moves (its
-///   speed and zoom each frame, `MapMotionMeter`, #2621), comes to rest (calm
-///   motion's signal, #2599), shows markers, a marker is touched.
+/// - **Events** (`MapCanvasDelegate`): the map starts moving, comes to rest
+///   (calm motion's signal, #2599), shows markers, a marker is touched.
 /// - **Markers:** the engine's markers in (`MapMarker`: an identity and a
 ///   coordinate), drawn from the feature's model and dress; a marker hidden
 ///   while its twin flies.
-/// - **The featured view:** the one view that features a marker
-///   (`MapFeaturingMarker`).
 /// - **Overlays:** the countries and their taps (`MapCountryLayer`).
 @MainActor
 protocol MapCanvas: AnyObject {
@@ -100,17 +97,6 @@ protocol MapCanvas: AnyObject {
     /// Selects `marker` as a tap would: the delegate hears `didTap`.
     func selectMarker(_ marker: any MapMarker)
 
-    // MARK: The featured view
-
-    /// `marker` is the featured one now (nil: none is): the engine puts the
-    /// one featured view on its coordinate: it adds a view there and hides the
-    /// marker by its feature state — the view first, then the marker; and on
-    /// a fold, the marker back first, the view leaving a frame later (#2612).
-    func setFeaturedMarker(_ marker: (any MapMarker)?)
-    /// The view featuring `marker` — the bubble, or the grown preview — while
-    /// there is one. Its frame is where the featured post stands.
-    func featuredView(for marker: any MapMarker) -> (any MapFeaturingMarker)?
-
     // MARK: Overlays
 
     /// The countries' borders, their discs and their taps.
@@ -153,10 +139,6 @@ extension MapCanvas {
 protocol MapCanvasDelegate: AnyObject {
     /// The map starts moving: a gesture or a camera move began.
     func canvasWillMove(_ canvas: any MapCanvas)
-    /// The map moved over one frame, between `canvasWillMove` and
-    /// `canvasDidRest`: how fast, whether the zoom changes, the fingers on it
-    /// (#2621; every engine measures it the same way, `MapMotionMeter`).
-    func canvas(_ canvas: any MapCanvas, didMove motion: MapMotionSample)
     /// The map is at rest: the gesture ended and the camera's animation is
     /// over (calm motion's signal, #2599).
     func canvasDidRest(_ canvas: any MapCanvas)

@@ -255,11 +255,8 @@ final class MapIconDebugHUD: UIView {
             "MAPICONHUD",
             "engine=\(engineName)",
             "pins=\(pins.count)",
-            // The Mapbox engine (#2614): the markers drawn in its symbol
-            // layer, and the views standing on the map — the one featured
-            // post (two while one folds as the next unfolds).
+            // The Mapbox engine (#2614): the markers drawn in its layer.
             "layer_markers=\(layerMarkers)",
-            "featured_views=\(featuredViews)",
             // The packed faces (#2628): what they draw and what they cost.
             facesColumns ?? "faces=-",
             // Their shapes (#2648): the faces drawn by outline.
@@ -298,10 +295,6 @@ final class MapIconDebugHUD: UIView {
             // the calm map, at rest or moving (#2610) — both read 0.
             "playing=\(playing)",
             "icons_playing=\(iconsPlaying)",
-            // The featured post (#2610): a text bubble or a grown media
-            // marker, and whether its clip advances — the map's one player.
-            "featured=\(featuredKind)",
-            "featured_live=\(featuredLive)",
             "sheets_advancing=\(playing)",
             churnLine(),
             "sheets_resident=\(previews?.residentCount ?? 0)",
@@ -349,44 +342,12 @@ final class MapIconDebugHUD: UIView {
         )
     }
 
-    /// The featured post's views on the map: a bubble or a grown marker.
-    private var featuredViews: Int {
-        guard let canvas else { return 0 }
-        return canvas.markers.count { marker in
-            guard let featured = canvas.featuredView(for: marker) else { return false }
-            return featured.featuredHalo.bubbleView != nil || featured.featuredHalo.isGrown
-        }
-    }
-
     /// Surfaces the pool reports as genuinely moving — not merely bound.
     private var advancingSurfaces: Int {
         guard let canvas, let pool else { return 0 }
         return canvas.markers.compactMap { annotation -> VideoRenderView? in
             (drawnView(for: annotation) as? MapMarkerView)?.card.videoRenderView
         }.count { pool.isAdvancing(in: $0) }
-    }
-
-    /// The featured marker (#2610): one with a bubble or a grown one — read
-    /// through the canvas's featured view, so a Mapbox map, whose markers
-    /// are no views, reports it too (#2621).
-    private var featuredMarker: (any MapFeaturingMarker)? {
-        guard let canvas else { return nil }
-        return canvas.markers.lazy.compactMap { annotation in
-            canvas.featuredView(for: annotation)
-        }.first { $0.featuredHalo.bubbleView != nil || $0.featuredHalo.isGrown }
-    }
-
-    /// `text` (a bubble), `media` (a grown marker), or `none`.
-    private var featuredKind: String {
-        guard let marker = featuredMarker else { return "none" }
-        return marker.featuredHalo.isGrown ? "media" : "text"
-    }
-
-    /// 1 while the grown marker's clip advances, else 0. The clip lives in
-    /// the feed's pool; `isAdvancing` reads the player the surface draws.
-    private var featuredLive: Int {
-        guard let pool, let surface = featuredMarker?.featuredMediaCard?.videoRenderView else { return 0 }
-        return pool.isAdvancing(in: surface) ? 1 : 0
     }
 
     /// What the region changes actually did to the annotation set since the
@@ -484,14 +445,14 @@ final class MapIconDebugHUD: UIView {
         readout.text = """
         MARKERS \(pins.count) pins   \
         icons \(iconPins) (\(iconsPlaying) playing)
-        \(engineName): \(layerMarkers) layer markers, \(featuredViews) featured view(s)
+        \(engineName): \(layerMarkers) layer markers
         \(facesColumns ?? "") \((canvas as? MapboxCanvas)?.facesShapesColumn ?? "")
         \((canvas as? MapboxCanvas)?.topThreeColumns ?? "")
         catalogue \(resident)  \(harmonic)  \
         presented \(String(format: "%.1f", presentedFPS))fps
         main-thread frame  mean \(String(format: "%.2f", meanFrame))ms  \
         p95 \(String(format: "%.2f", p95Frame))ms   hitches \(hitchCount)
-        video \(pool?.activePlayerCount ?? 0) players / \(advancingSurfaces) advancing / featured \(featuredKind)   \
+        video \(pool?.activePlayerCount ?? 0) players / \(advancingSurfaces) advancing   \
         sheets \(playingSheets) bound / \(playing) playing / \(previews?.residentCount ?? 0) resident \
         \(String(format: "%.1f", Double(previews?.residentBytes ?? 0) / 1024 / 1024)) MB
         app CPU \(String(format: "%.0f", meanCPU))%   \

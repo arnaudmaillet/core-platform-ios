@@ -15,10 +15,7 @@ import UIKit
 /// - **The flags** from the flags' layer as Mapbox placed it
 ///   (`queryRenderedFeatures`): Mapbox's own collisions thin the discs, so
 ///   only the ones on screen are read.
-/// - **The featured post** stays its own view, a normal element, read in its
-///   place among them.
-/// - **Reading order from the centre**: the nearest first, as the featured
-///   post sits at the centre (calm motion's pick, #2599).
+/// - **Reading order from the centre**: the nearest first.
 enum MapboxAccessibilitySpec {
     /// What an element stands for.
     enum Target: Hashable {
@@ -26,8 +23,6 @@ enum MapboxAccessibilitySpec {
         case marker(String)
         /// A country's flag disc, by its ISO code.
         case flag(String)
-        /// The featured post's view, by its marker's store id.
-        case featured(String)
         /// Packed dots near each other, read as one (#2628), by store id.
         case dots([String])
     }
