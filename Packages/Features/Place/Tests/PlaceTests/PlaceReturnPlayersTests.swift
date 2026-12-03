@@ -66,10 +66,8 @@ struct PlaceReturnPlayersTests {
         let place = PlaceProfileViewController(
             postIDs: posts.map(\.id),
             placeName: "Paris • City Cluster",
-            rank: nil,
             imagePipeline: ImagePipeline(fetcher: SilentFetcher()),
             videoPlayback: Self.makePool(),
-            following: nil,
             wallet: nil,
             loadPosts: { posts },
             presence: SectionPresenceStore(scope: StorageScope()),
@@ -115,10 +113,8 @@ struct PlaceReturnPlayersTests {
         let place = PlaceProfileViewController(
             postIDs: posts.map(\.id),
             placeName: "Paris • City Cluster",
-            rank: nil,
             imagePipeline: ImagePipeline(fetcher: SilentFetcher()),
             videoPlayback: Self.makePool(),
-            following: nil,
             wallet: nil,
             loadPosts: { posts },
             presence: SectionPresenceStore(scope: StorageScope()),

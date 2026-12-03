@@ -10,8 +10,8 @@ import UIKit
 @testable import PostSurfaces
 
 /// The place page's pushed screens go back with a full-surface swipe too (the
-/// owner, 2026-10-16): the page holds the delegate slot with its way home to
-/// the map while it is top, and gives it up for a plain push.
+/// owner, 2026-10-16): UIKit refuses it while any navigation delegate is in
+/// the slot, and a push from the page leaves the slot empty.
 @MainActor
 struct PlacePushedBackSwipeTests {
     private struct SilentFetcher: ImageFetching {
@@ -47,8 +47,6 @@ struct PlacePushedBackSwipeTests {
             bookmarks: PostBookmarkStore(scope: StorageScope()),
             withheldPosts: UnavailablePosts(viewerEvents: ViewerEvents()), header: header(), openPost: nil)
         }
-        // The map's window close, as the map hands it over.
-        place.markerClose = { (_: UIViewController) -> RevealGeometry? in nil }
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(place, animated: false)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
@@ -57,9 +55,7 @@ struct PlacePushedBackSwipeTests {
         defer { window.isHidden = true }
         place.beginLoading()
         for _ in 0..<200 where place.renderedActivity.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
-        // Top: the page leases its way home, as `viewDidAppear` does.
         place.viewDidAppear(false)
-        try #require(nav.delegate != nil, "precondition: the page holds the slot while it is top")
 
         if title == "Popular" { place.debugTapPopularTitle() } else { place.debugTapRecentTitle() }
 

@@ -16,7 +16,7 @@ import UIKit
 /// and consumed through `PlaceFeatureBuilding` by Maps and the app shell.
 ///
 /// The place page opens posts in the feed's reader, and its posts are the
-/// feed's hydration (so every post the feed above holds is a cache hit):
+/// feed's hydration (so every post the app already holds is a cache hit):
 /// both come from the feed, through its interface and the closure the shell
 /// hands in. What a place IS stays the map's (`PlaceIdentity`).
 @MainActor
@@ -127,52 +127,21 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
         postOpenWarm = dependencies.postOpenWarm
     }
 
+    /// The place page a shared link opens (#985): alone, its posts from the
+    /// place's own pages.
     public func makePlacePage(title: String, identity: PlaceIdentity) -> UIViewController {
-        placeGallery(
-            postIDs: [], title: title, rank: nil, identity: identity, following: nil,
-            feed: nil, mapReturn: nil, markerClose: nil
-        )
-    }
-
-    public func makeClusterGallery(
-        postIDs: [PostID],
-        title: String,
-        rank: PlaceRankBadge?,
-        identity: PlaceIdentity?,
-        following: ClusterGalleryFollowing?,
-        feed: UIViewController,
-        mapReturn: @escaping (@escaping () -> UIImage?) -> (any ZoomTransitionSource)?,
-        markerClose: ((UIViewController) -> RevealGeometry?)?
-    ) -> UIViewController {
-        placeGallery(
-            postIDs: postIDs, title: title, rank: rank, identity: identity, following: following,
-            feed: feed, mapReturn: mapReturn, markerClose: markerClose
-        )
-    }
-
-    /// The place page, from the map (pins, the feed above it, a way home to
-    /// the marker) or alone (a link: none of those).
-    private func placeGallery(
-        postIDs: [PostID],
-        title: String,
-        rank: PlaceRankBadge?,
-        identity: PlaceIdentity?,
-        following: ClusterGalleryFollowing?,
-        feed feedPage: UIViewController?,
-        mapReturn: ((@escaping () -> UIImage?) -> (any ZoomTransitionSource)?)?,
-        markerClose: ((UIViewController) -> RevealGeometry?)?
-    ) -> UIViewController {
+        // No pins: the map no longer hands any (#2689, #2700). The page's
+        // pins path stays until it is removed on its own.
+        let postIDs: [PostID] = []
         let gallery = PlaceProfileViewController(
             postIDs: postIDs,
             placeName: title,
-            rank: rank,
             identity: identity,
             imagePipeline: imagePipeline,
             videoPlayback: videoPlayback,
-            following: following,
-            // The same balance the map's toolbar shows under this page, and
-            // the same sheet it opens — one wallet instance app-wide, because
-            // `WalletStore`'s change post is scoped to the instance.
+            // The same balance the map's toolbar shows, and the same sheet it
+            // opens — one wallet instance app-wide, because `WalletStore`'s
+            // change post is scoped to the instance.
             wallet: wallet,
             makeWalletSheet: makeWalletSheet,
             showsBalance: showsBalance(),
@@ -181,13 +150,13 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
             // (#1863) — all of them or none (`PlaceProfileViewController`).
             heldMembers: Self.allHeld(postIDs.map { feed.heldGalleryPost($0) }),
             loadPosts: { [hydrate] in
-                // The feed's hydration, so every member the feed above holds
-                // is a cache hit. Unranked: the profile applies its own
+                // The feed's hydration, so every member the app holds is a
+                // cache hit. Unranked: the profile applies its own
                 // popularity order (`PlaceProfileViewController.ranked`).
                 try await hydrate(postIDs)
             },
             // Past the pins (#643): the place's own pages, hydrated the same way.
-            loadMore: identity?.query.map { [placePosts, hydrate] query in
+            loadMore: identity.query.map { [placePosts, hydrate] query in
                 { token in
                     let page = try await placePosts.placePostIDs(query, after: token)
                     let posts = page.ids.isEmpty
@@ -206,17 +175,8 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
         // No `gallery.title`: the place's name lives on the BANNER, in its
         // identity row, and does not dock — a bar title set here would sit at
         // full strength over it.
-        gallery.activePostID = { [weak feedPage] in
-            (feedPage as? any SnapFeedSettleReporting)?.settledPostID
-        }
-        // Eager on purpose: the gallery lives its early life invisible under
-        // the feed (a mid-stack insertion never loads its view), and the
-        // first anyone sees of it is a dismissal LANDING on it.
+        // Loading starts with the page, before the push lands.
         gallery.beginLoading()
-        // The page's own way home — staged when it becomes top
-        // (`installMapReturnIfTop`): hero to the marker, slide as fallback.
-        gallery.mapReturn = mapReturn
-        gallery.markerClose = markerClose
         // A close down onto one of its text cards is the reader's own reveal.
         gallery.revealGeometry = { [feed] page, origin in
             feed.textRevealGeometry(closing: page, onto: origin)
@@ -252,8 +212,7 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
             pushed.postOpenWarm = postOpenWarm
             return pushed
         }
-        // A place's tiles, and a cluster's, warm their posts' first comments
-        // (#2002).
+        // A place's tiles warm their posts' first comments (#2002).
         gallery.postOpenWarm = postOpenWarm
         return gallery
     }

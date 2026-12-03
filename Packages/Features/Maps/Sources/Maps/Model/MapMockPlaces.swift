@@ -44,18 +44,13 @@ enum MapMockPlaces {
     /// governs the demo exactly as the wire will. Base cell 14 is a
     /// stand-in: the scale math never reads it, and the true Paris base
     /// cell needs the H3 kernel to compute.
-    // Each place's RANK is fictional (product ask, 25 September 2026: "fait
-    // un rank fictif dans le mock") — no wire carries one; see
-    // `MapPlace.rank`. Paris is #3 of the cities, as the ask put it.
     static let paris = MapPlace(
         id: "city:paris", name: "Paris", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 14),
-        rank: 3
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 14)
     )
     static let france = MapPlace(
         id: "country:france", name: "France", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 14),
-        rank: 2
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 14)
     )
 
     // The wider European roster (`MockGeoDiscoveryService.hierarchyAnchors`
@@ -66,58 +61,47 @@ enum MapMockPlaces {
     // (17 / 840 km) is what the dynamic rule reads.
     static let lyon = MapPlace(
         id: "city:lyon", name: "Lyon", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 14),
-        rank: 9
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 14)
     )
     static let marseille = MapPlace(
         id: "city:marseille", name: "Marseille", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 14),
-        rank: 12
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 14)
     )
     static let barcelona = MapPlace(
         id: "city:barcelona", name: "Barcelona", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 20),
-        rank: 2
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 20)
     )
     static let madrid = MapPlace(
         id: "city:madrid", name: "Madrid", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 20),
-        rank: 5
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 20)
     )
     static let berlin = MapPlace(
         id: "city:berlin", name: "Berlin", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 15),
-        rank: 6
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 15)
     )
     static let rome = MapPlace(
         id: "city:rome", name: "Rome", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 21),
-        rank: 4
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 21)
     )
     static let london = MapPlace(
         id: "city:london", name: "London", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 25),
-        rank: 1
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 25)
     )
     static let spain = MapPlace(
         id: "country:spain", name: "Spain", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 20),
-        rank: 4
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 20)
     )
     static let germany = MapPlace(
         id: "country:germany", name: "Germany", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 15),
-        rank: 5
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 15)
     )
     static let italy = MapPlace(
         id: "country:italy", name: "Italy", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 21),
-        rank: 3
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 21)
     )
     static let unitedKingdom = MapPlace(
         id: "country:uk", name: "United Kingdom", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 25),
-        rank: 1
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 25)
     )
 
     /// The place LADDER a pin belongs to, most specific first — genuinely
@@ -215,82 +199,81 @@ enum MapMockPlaces {
 
     // Cities res 5 and countries res 1 like the European roster (the
     // banding's span table is per KIND). Base cells are stand-ins, as above.
-    // Ranks are fictional, continuing the European ones.
     static let milan = MapPlace(
         id: "city:milan", name: "Milan", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 21), rank: 19
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 21)
     )
     static let newYork = MapPlace(
         id: "city:new-york", name: "New York", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 30), rank: 7
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 30)
     )
     static let losAngeles = MapPlace(
         id: "city:los-angeles", name: "Los Angeles", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 30), rank: 15
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 30)
     )
     static let tokyo = MapPlace(
         id: "city:tokyo", name: "Tokyo", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 40), rank: 8
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 40)
     )
     static let kyoto = MapPlace(
         id: "city:kyoto", name: "Kyoto", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 40), rank: 18
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 40)
     )
     static let rioDeJaneiro = MapPlace(
         id: "city:rio-de-janeiro", name: "Rio de Janeiro", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 80), rank: 11
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 80)
     )
     static let marrakech = MapPlace(
         id: "city:marrakech", name: "Marrakech", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 50), rank: 16
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 50)
     )
     static let sydney = MapPlace(
         id: "city:sydney", name: "Sydney", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 110), rank: 13
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 110)
     )
     static let montreal = MapPlace(
         id: "city:montreal", name: "Montreal", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 16), rank: 17
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 16)
     )
     static let mexicoCity = MapPlace(
         id: "city:mexico-city", name: "Mexico City", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 60), rank: 14
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 60)
     )
     static let seoul = MapPlace(
         id: "city:seoul", name: "Seoul", kind: .city,
-        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 41), rank: 10
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 41)
     )
     static let unitedStates = MapPlace(
         id: "country:us", name: "United States", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 30), rank: 6
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 30)
     )
     static let japan = MapPlace(
         id: "country:japan", name: "Japan", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 40), rank: 7
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 40)
     )
     static let brazil = MapPlace(
         id: "country:brazil", name: "Brazil", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 80), rank: 9
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 80)
     )
     static let morocco = MapPlace(
         id: "country:morocco", name: "Morocco", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 50), rank: 13
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 50)
     )
     static let australia = MapPlace(
         id: "country:australia", name: "Australia", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 110), rank: 10
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 110)
     )
     static let canada = MapPlace(
         id: "country:canada", name: "Canada", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 16), rank: 12
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 16)
     )
     static let mexico = MapPlace(
         id: "country:mexico", name: "Mexico", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 60), rank: 11
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 60)
     )
     static let southKorea = MapPlace(
         id: "country:south-korea", name: "South Korea", kind: .country,
-        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 41), rank: 8
+        h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: 41)
     )
 
     /// The world seed's city circles. Centers mirror `MockWorldSeed`'s
@@ -326,16 +309,16 @@ enum MapMockPlaces {
     /// built from this table, ids slugged from the names exactly as the seed
     /// slugs them (`MockWorldSeed.placeID`); centers mirror the seed's cities
     /// verbatim — the mock-parity contract, pinned post by post by
-    /// `MockWorldSeedTests`. Ranks continue the fictional ones above.
+    /// `MockWorldSeedTests`.
     static let onePostPlaces: [(code: String, center: (lat: Double, lng: Double), city: MapPlace, country: MapPlace)] =
         onePostTable.enumerated().map { index, row in
             let city = MapPlace(
                 id: placeID("city", row.city), name: row.city, kind: .city,
-                h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: index % 122), rank: 20 + index
+                h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: index % 122)
             )
             let country = MapPlace(
                 id: placeID("country", row.country), name: row.country, kind: .country,
-                h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: index % 122), rank: 14 + index
+                h3Index: H3CellGeometry.makeIndex(resolution: 1, baseCell: index % 122)
             )
             return (code: row.code, center: (lat: row.lat, lng: row.lng), city: city, country: country)
         }

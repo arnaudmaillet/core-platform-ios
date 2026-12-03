@@ -15,42 +15,34 @@ import PostSurfaces
 import ShareSheet
 import UIKit
 
-/// The PLACE PROFILE that sits BENEATH a semantic-cluster feed (Case B of the
-/// cluster-gallery milestone, redesigned to read like a profile page):
-/// tapping a City/Country/Region cluster on the map lands on the snap feed
-/// with this screen already on the stack under it, and a downward grab on the
-/// feed closes the active post onto the FIRST ROW of its Activity tab here —
-/// whatever kind of post the marker wore and whatever post is on screen.
+/// A PLACE's page, opened from a shared place link (#985).
 ///
 /// The page is a PROFILE's (the hero page, #1656 — the owner 2026-10-23):
 /// - a band card wearing the place's TOP media post (highest engagement — the
 ///   same ranking the Gallery leads with, so banner, pin face and first tile
 ///   are one post) — or, with none, exactly what a bannerless profile shows;
 /// - the flag where a profile's avatar stands, the name over its region, and
-///   two counters: the place's RANKING, when it has one, and its aggregated
-///   LIKES — likes, not views (product call, 2026-09-30). No bio, no edit —
-///   a place is not an account;
+///   its aggregated LIKES — likes, not views (product call, 2026-09-30). No
+///   bio, no edit — a place is not an account;
 /// - ONE page under the metrics, For You's own layout (the owner,
 ///   2026-10-16 — the Activity/Discover pair and its strip are gone): a
 ///   **Popular** row of cards (For You's Following row — the place's most
 ///   liked posts), then **Recent** (For You's list — cards with mosaic
 ///   stretches and their "View all", ordered by a light For You rule rather
 ///   than strictly by date: `recent`). Each title pushes its screen.
-/// Under the identity, the profile's tray: Pin (follow the place) and its QR
-/// code; the balance keeps the top-right slot.
+/// Under the identity, the profile's tray: "Add Pin to Map" (the map's dock)
+/// and its QR code; the balance keeps the top-right slot.
 ///
-/// It remains an ordinary navigation citizen — plain title ("Paris • City
-/// Cluster"), tab bar visible, native edge-pop back to the map — because
-/// every special behaviour of the flow lives in the TRANSITIONS, not in the
-/// screen: the two-VC stack insertion is the map's, the vertical close is
-/// the card close's, and this type only has to host its column and say where
-/// that close lands (`CardCloseLanding`).
-final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>, FeedBeneathLanding {
+/// An ordinary navigation citizen — tab bar visible, the native back swipe —
+/// that says where a post opened from one of its own tiles or cards closes
+/// (`CardCloseLanding`). The map's route that put it under a cluster's feed,
+/// with its flight home to the marker, went with #2689 and #2700.
+final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> {
     /// The page: For You's own list (`.discover` — cards and mosaic
     /// stretches) over the place's posts in the `recent` order, led by
-    /// `lead`, and the landing of every dismissal from the map. Not a
-    /// bespoke list: a place's activity is posts, and a viewer who reads them
-    /// as For You's cards must read them as the same cards here.
+    /// `lead`. Not a bespoke list: a place's activity is posts, and a viewer
+    /// who reads them as For You's cards must read them as the same cards
+    /// here.
     private let activityPage: PostGridPageView
     /// The page's warm of its visible posts' first comments (#2002).
     var postOpenWarm: PostOpenWarm? {
@@ -73,8 +65,8 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
     /// The place's flag, where a profile's avatar stands (`HeroHeaderAvatar
     /// .custom`) — a city's is its country's; a neutral disc without one.
     private let flagView: UIImageView
-    /// What the header shows: the name over the region, the Ranking and the
-    /// Likes, the banner's picture — re-applied whenever one of them moves.
+    /// What the header shows: the name over the region, the Likes, the
+    /// banner's picture — re-applied whenever one of them moves.
     private var headerContent: HeroHeaderContent
     /// The heart every tile of this page counts, summed — what the Likes
     /// column shows. It used to sit beside a "Views" total and be called
@@ -98,16 +90,12 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
     private let presence: SectionPresenceStore
     /// The page's presence key: the place's name, nil when it has none.
     private var presenceScreen: String? { placeName.isEmpty ? nil : "place.\(placeName)" }
-    private let rank: PlaceRankBadge?
     /// ⚠️ THE KIND LINE WAS DELETED, not hidden. "CITY CLUSTER" whispered
     /// above the name was a taxonomy label competing with the identity — and
     /// the map the viewer just came from had already said which kind of
     /// cluster this is. The SPLITTER stays: `placeName` still arrives as the
     /// gallery's "Paris • City Cluster", so stripping the kind is the only way
     /// to draw the name alone (`heroTitleComponents`).
-    /// The horizontal scrollers a grab froze — the posts' carousels and the
-    /// Popular shelf — with what each was before, to put back (#1595).
-    private var grabFrozenScrollers: [GrabFrozenScroller] = []
     /// The page the header rides: the only one (`heroPager`'s).
     private var hostedPages: [PostGridPageView] { [activityPage] }
     private let activeIndex = 0
@@ -150,28 +138,17 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
     /// (flight up, grab back to this very tile) with no new machinery.
     private let openPost: (UIViewController, SnapFeedHeroOrigin, [PostID]) -> Void
 
-    /// The post the OVERLYING feed is currently showing — the landing anchor
-    /// for a dismissal into this screen. Injected (weakly, by the builder)
-    /// so this screen never has to know what a feed is.
-    var activePostID: (() -> PostID?)?
-
-    /// The header's follow-this-place toggle, when the caller's subject has a
-    /// followable identity (`ClusterGalleryFollowing`); nil hides the button.
-    private let following: ClusterGalleryFollowing?
     /// The bar's one trailing item: the balance, when there is a wallet. The
     /// star and the QR code moved back under the identity (#1598).
     private var walletItem: UIBarButtonItem?
     // The row under the identity — the header's action row, the profile's
     // tray for a place (#1598, the owner 2026-10-22): `[Add Pin to Map]
-    // [star] [QR code]`, each shown only with its seam (`configureActionRow`).
+    // [QR code]`, each shown only with its seam (`configureActionRow`).
     /// Pins the place to the map's dock (`dockPin`): a pill there, a tap
     /// flies the map back here.
     private let dockPinButton = AppButton(
         aspect: .pill(.quiet), size: .header, content: PlaceProfileViewController.dockPinContent(docked: false)
     )
-    /// Follows the place — as the map's "pinned" filter reads it: the outline
-    /// star, filled in its gold (`SaveStar`) once followed.
-    private let starButton = AppIconButton(style: .bubble(.quiet), content: .symbol(SaveStar.symbol(saved: false)))
     /// The place's share link as a QR code.
     private let qrButton = AppIconButton(style: .bubble(.quiet), content: .symbol("qrcode"))
     /// The map dock's pin for this place; nil, no pin capsule.
@@ -193,14 +170,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
     /// The wallet's changes, heard for this screen's lifetime: the
     /// observation stops by itself when it goes (#2376).
     private var walletObservation: StoreObservation?
-    /// The follow state as last rendered, so the dock hand-over can redraw
-    /// the button without asking the caller's store again.
-    private var followState = false
-
-    /// The Activity row a dismissal from the map lands on. Starts at the
-    /// cluster's representative (the feed's first post) and re-points to the
-    /// post the viewer was on once a close stages it at the head of the list.
-    private var anchorID: PostID
     private var loadTask: Task<Void, Never>?
     /// A hydration is in flight — what coalesces a pull (`refresh`).
     private var isLoading = false
@@ -210,46 +179,14 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
     /// How many hydrations actually reached the page.
     private var renders = 0
 
-    // MARK: - The map return flight
-
-    /// Produces a FRESH flight source for the cluster marker this page
-    /// belongs to — assigned by the builder
-    /// (`FeedFeatureBuilding.makeClusterGallery`), resolved lazily because
-    /// the marker's face, ring and presence can all churn while this page is
-    /// buried under the feed. `nil` — or a `nil` answer — keeps the plain
-    /// slide: the fallback dismissal for a marker the map no longer shows.
-    /// The map's way home — see `FeedFeatureBuilding.makeClusterGallery`.
-    /// This page is the only screen that leaves for the map: a post opened
-    /// from it goes home to its own tile on both axes.
-    ///
-    /// Handed a closure that draws this page, so the flight can dissolve what
-    /// is on screen into the marker's face instead of cutting to it.
-    var mapReturn: ((@escaping () -> UIImage?) -> (any ZoomTransitionSource)?)?
-
-    /// The map's way home as a WINDOW onto the marker (Maps'
-    /// `makeMarkerClose`) — preferred over `mapReturn` whenever it is set.
-    ///
-    /// ⚠️ The hero return flew the MARKER's face: under a grab this page was
-    /// hidden and a marker-shaped sliver of it rode the finger over black.
-    /// The window keeps the page itself under the finger and closes onto the
-    /// marker with a crossfade — the close a text post opened from the same
-    /// marker already takes.
-    var markerClose: ((UIViewController) -> RevealGeometry?)?
+    // MARK: - The close home to this page
 
     /// The feed's reveal down onto one of this page's text cards: the
     /// reader's own (`FeedFeatureBuilding.textRevealGeometry`), handed in by
     /// the builder. Nil: such a close falls back to the plain slide.
     var revealGeometry: ((UIViewController, TextRevealOrigin) -> RevealGeometry?)?
-    /// The window close's driver — built once (its pan attaches to the view),
-    /// installed as the stack's delegate whenever this page is top.
-    private var markerCloseDriver: InteractiveSlideDismissal?
-
     /// Where a flight left THIS page from — nil whenever the open post did
-    /// not come from here (the map's Case B, where the viewer arrived from a
-    /// marker and has never seen this page).
-    ///
-    /// It is the whole of what distinguishes the card-shaped closes: one has
-    /// somewhere the viewer actually was, the other does not.
+    /// not come from here: such a close has nowhere on this page to land.
     private var departure: Departure?
 
     private enum Departure {
@@ -259,13 +196,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         /// described (`PostShelfOrigins.card`).
         case card(TextRevealOrigin)
     }
-
-
-    /// The page's own hero return to the map — created once, then installed
-    /// as the stack's delegate whenever this page is top, so BOTH the back
-    /// button and the horizontal grab fly home to the marker instead of
-    /// sliding. Retained here (the controller holds its destination weakly).
-    private var mapReturnTransition: ZoomTransitionController?
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
@@ -290,9 +220,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         // the air, and only the reveal's own completion pays it back. Every
         // other way off the pushed post — an unwind, a `popToRoot`, a
         // `setViewControllers` — leaves the row invisible for the rest of the
-        // session, and the driver's own `onFeedPopped` cannot cover it because
-        // this page takes the delegate slot back before `didShow` reaches it.
-        // Whatever happened above, nothing on THIS page may be hidden while it
+        // session. Whatever happened above, nothing on THIS page may be hidden while it
         // is the screen: the same blanket rule the map applies to its markers.
         clearLandingConcealment()
         // The tap's playback claim (`PostGridPageView.open` focuses the tapped
@@ -303,10 +231,8 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         shelf.endPlaybackHandoff()
         shelf.clearConcealments()
         // The flight that left here is over, whichever way it ended. A stale
-        // departure would answer for the NEXT close — including the map's Case
-        // B, whose whole point is that it has no departure on this page.
+        // departure would answer for the NEXT close.
         departure = nil
-        installMapReturnIfTop()
         syncAutoplay()
         #if DEBUG
         scheduleDebugPopIfRequested()
@@ -314,129 +240,17 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         #endif
     }
 
-    /// This screen shows the app's dock, so it says so itself.
-    ///
-    /// ⚠️ NOT REDUNDANT with the restores the feed above it runs, and the
-    /// reason is a collision between two things this page does. The feed's
-    /// dismissal driver puts the bar back from its `didShow` — and UIKit
-    /// delivers `didShow` AFTER the appearing screen's `viewDidAppear`, which
-    /// is exactly where `installMapReturnIfTop` below takes the navigation
-    /// delegate for this page's own return flight. So the driver that was
-    /// going to restore the dock is no longer the delegate when the news
-    /// arrives, and never hears that the feed left (measured with
-    /// `-grab-log`: one `didShow SnapFeedViewController` for the push, and
-    /// none at all for the landing).
-    ///
-    /// Rather than forbid the hand-over, or make the flight forward someone
-    /// else's bookkeeping, the screen that OWNS the bottom of the display
-    /// asserts it — the rule the map root and the profile already follow. In
-    /// `viewDidAppear`, never `viewWillAppear`: UIKit runs the latter at
-    /// interactive-pop BEGIN, so a restore there would raise the dock over a
-    /// feed still on screen and strand it there when the grab is released
-    /// short of the threshold.
+    /// This screen shows the app's dock, so it says so itself — the rule the
+    /// map root and the profile already follow. In `viewDidAppear`, never
+    /// `viewWillAppear`: UIKit runs the latter at interactive-pop BEGIN, so a
+    /// restore there would raise the dock over a feed still on screen and
+    /// strand it there when the grab is released short of the threshold.
     ///
     /// Through UIKit, on its animation, never an alpha (see
     /// `TabBarRevealPolicy`) — and normally a no-op: the feed's own close
     /// has shown the bar by the time this page appears.
     private func assertAppTabBar() {
         tabBarController?.showTabBarNatively()
-    }
-
-    /// Installs the hero return each time this page becomes the top screen.
-    /// The transition is built ONCE (its grab attaches a pan; a rebuild per
-    /// appearance would stack recognizers) from the first source `mapReturn`
-    /// yields; the DELEGATE install repeats, because every feed pushed above
-    /// takes the slot and hands back whatever it captured.
-    /// This page as one picture, for the flight home to dissolve into the
-    /// marker's face.
-    ///
-    /// ⚠️ A SNAPSHOT, which this codebase is otherwise wary of — a text hero
-    /// once tried photographing a page to impersonate it and the attempt is
-    /// recorded as a warning. This is the other use: not a stand-in pretending
-    /// to be a live screen, but one operand of a fade whose other half is a
-    /// 44pt icon. Nothing is impersonated and nothing outlives the transition.
-    ///
-    /// `afterScreenUpdates: false` on purpose: it must not force a layout pass
-    /// on the first frame of a gesture the finger is already driving, and what
-    /// is already on screen is exactly what the viewer is leaving.
-    private func departureStill() -> UIImage? {
-        guard view.bounds.width > 0, view.bounds.height > 0 else { return nil }
-        let renderer = UIGraphicsImageRenderer(bounds: view.bounds)
-        return renderer.image { _ in
-            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
-        }
-    }
-
-    private func installMapReturnIfTop() {
-        guard let nav = navigationController, nav.topViewController === self else { return }
-        // Reduce Motion: the page closes with the stack's own pop, neither a
-        // flight to the marker nor a window into it (`HeroMotionPolicy`).
-        guard !HeroMotionPolicy.prefersNativePush else { return }
-        if let markerClose {
-            installMarkerClose(markerClose, on: nav)
-            return
-        }
-        if mapReturnTransition == nil,
-           let source = mapReturn?({ [weak self] in self?.departureStill() }) {
-            // `presents: false`: this controller only ever flies the page HOME.
-            // Announcing a staging would tell the page a flight is arriving
-            // that never does (see `ZoomTransitionController.init`).
-            let transition = ZoomTransitionController(source: source, destination: self, presents: false)
-            transition.attachInteractiveDismissal(to: view, axes: [.horizontal]) { [weak self] in
-                self?.closeScreen(whenBusy: .drop)
-            }
-            transition.onSourceReturned = { [weak transition, weak nav] in
-                // Landed on the map: the flow is over, and its lease ends,
-                // uncovering whoever owned the stack before this page.
-                guard let transition, let nav else { return }
-                NavigationDelegateHub.existing(on: nav)?.release(transition)
-            }
-            mapReturnTransition = transition
-        }
-        guard let transition = mapReturnTransition else { return }
-        // Leased on top on every appearance. A flight landing here (a post
-        // opened from this page) stays leased beneath and still hears that it
-        // landed — the hub tells every lease, which is what the old
-        // `displacedDelegate` hand-off did for this one case by hand.
-        NavigationDelegateHub.of(nav).lease(transition)
-    }
-
-    /// Arms the window close: the rightward grab and the back button both
-    /// close this page as a window onto the map's marker.
-    private func installMarkerClose(
-        _ markerClose: @escaping (UIViewController) -> RevealGeometry?,
-        on nav: UINavigationController
-    ) {
-        if markerCloseDriver == nil {
-            let slide = InteractiveSlideDismissal()
-            slide.resetForNewPresentation()
-            slide.attach(to: self, axes: [.horizontal])
-            // The same territory the hero grab had — the first tab, the
-            // leading strip anywhere, and never a carousel's own drag — with
-            // nothing to set: every driver asks this screen's
-            // `zoomHorizontalDismissalPermitted` (`permitsDismissalGrab`).
-            // No marker to close onto (it left the map): the plain slide.
-            slide.fallbackSlideAxis = .horizontal
-            slide.prepareForDismissal = { [weak self, weak slide] _ in
-                guard let self, let slide else { return }
-                slide.revealGeometry = markerClose(self)
-            }
-            markerCloseDriver = slide
-            #if DEBUG
-            // `-place-grab-demo <peak>`: the window grab onto the marker, from
-            // a script — released short of the threshold for a peak under it
-            // (#1638). The simulator injects no drag.
-            let arguments = ProcessInfo.processInfo.arguments
-            if let peak = LaunchArgument.placeGrabDemo.doubleValue(in: arguments) {
-                Task { @MainActor [weak slide] in
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
-                    let driven = await slide?.debugPerformSwipe(peakProgress: CGFloat(peak), axis: .horizontal)
-                    print("[place-grab] peak=\(peak) driven=\(driven ?? false)")
-                }
-            }
-            #endif
-        }
-        markerCloseDriver?.install(on: nav)
     }
 
     #if DEBUG
@@ -668,11 +482,9 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
     init(
         postIDs: [PostID],
         placeName: String = "",
-        rank: PlaceRankBadge? = nil,
         identity: PlaceIdentity? = nil,
         imagePipeline: ImagePipeline,
         videoPlayback: VideoPlaybackController?,
-        following: ClusterGalleryFollowing? = nil,
         wallet: (any WalletStaking)? = nil,
         makeWalletSheet: (@MainActor () -> UIViewController)? = nil,
         showsBalance: Bool = true,
@@ -690,7 +502,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         self.heldMembers = heldMembers
         self.postIDs = postIDs
         self.placeName = placeName
-        self.rank = rank
         self.shareURL = identity?.shareURL
         self.dockPin = identity?.dockPin
         // The flag fills the disc a profile's avatar stands in — or, for a
@@ -699,22 +510,20 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         flag.contentMode = .scaleAspectFill
         flag.accessibilityIdentifier = "place.identity.flag"
         self.flagView = flag
-        // Ranking and Likes (the owner, 2026-10-23): no rank, no Ranking
-        // column; a dash for the likes until the posts arrive (`renderCorpus`).
+        // The Likes (the owner, 2026-10-23): a dash until the posts arrive
+        // (`renderCorpus`).
         // The banner's skeleton until the posts say which picture, if any
         // (the owner, 2026-10-26, #1752).
         headerContent = HeroHeaderContent(
             title: Self.heroTitleComponents(of: placeName).name, subtitle: identity?.subtitle ?? "",
-            counterValues: [rank?.positionText, "—"], bannerPending: true
+            counterValues: ["—"], bannerPending: true
         )
         self.imagePipeline = imagePipeline
-        self.following = following
         self.wallet = wallet
         self.makeWalletSheet = makeWalletSheet
         self.showsBalance = showsBalance
         self.loadPosts = loadPosts
         self.openPost = openPost
-        self.anchorID = postIDs.first ?? PostID("")
         let page = PostGridPageView(
             imagePipeline: imagePipeline, style: .discover, videoPlayback: videoPlayback,
             bookmarks: bookmarks, withheldPosts: withheldPosts
@@ -724,8 +533,8 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         self.shelf = shelf
         self.lead = GridLeadStack(sections: [shelf])
         // The profile's header with the place's identity (#1656): the flag in
-        // the disc, Ranking and Likes; the action row is `configureActionRow`'s.
-        let header = HeroHeaderView(imagePipeline: imagePipeline, counters: ["Ranking", "Likes"], avatar: .custom(flag))
+        // the disc and the Likes; the action row is `configureActionRow`'s.
+        let header = HeroHeaderView(imagePipeline: imagePipeline, counters: ["Likes"], avatar: .custom(flag))
         header.bannerVideoPool = videoPlayback
         // A place's band card rests COLLAPSED (the owner, 2026-10-23): the
         // height a profile's shrinks to, its flag just under the bar.
@@ -882,7 +691,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         else { return }
         let list = makePostList()
         list.render(.content(Self.popular(self.corpus, limit: nil)), newPosts: [])
-        pushLeavingTheBackSwipe(list, on: navigationController)
+        navigationController.pushViewController(list, animated: true)
     }
 
     /// "Recent" and every "View all": Discover's media gallery
@@ -895,22 +704,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         else { return }
         let gallery = makeGallery()
         gallery.render(.content(GalleryFilter.Format.media.filtering(activityPage.posts)))
-        pushLeavingTheBackSwipe(gallery, on: navigationController)
-    }
-
-    /// ⚠️ A PLAIN PUSH LEAVES THE DELEGATE SLOT EMPTY — the pushed screens'
-    /// full-surface back swipe (the owner, 2026-10-16: "only from the left
-    /// edge"; For You's own contract, #670 / `PushedListBackSwipeTests`).
-    /// UIKit refuses the iOS 26+ full-surface back swipe on a screen whose pop
-    /// brings the tab bar back while ANY navigation delegate is in the slot,
-    /// and this page holds it with its way home to the map (the marker's
-    /// window, or the hero return) whenever it is top. Released for the push;
-    /// `viewDidAppear` takes it back (`installMapReturnIfTop`).
-    private func pushLeavingTheBackSwipe(_ screen: UIViewController, on nav: UINavigationController) {
-        let hub = NavigationDelegateHub.existing(on: nav)
-        if let markerCloseDriver { hub?.release(markerCloseDriver) }
-        if let mapReturnTransition { hub?.release(mapReturnTransition) }
-        nav.pushViewController(screen, animated: true)
+        navigationController.pushViewController(gallery, animated: true)
     }
 
     /// A Popular card opens the way For You's Following cards did
@@ -937,17 +731,11 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
     /// covers half of it — the rule of every screen covered by another
     /// (`ViewportShare`) — and a drag abandoned before half never pauses them.
     ///
-    /// ⚠️ NOR AT ITS OWN GRAB'S (the owner 2026-10-31): the window close
-    /// carries this live page under the finger, and the slide too, so its
-    /// clips play while it holds half the viewport on its way out. Only the
-    /// hero return hides the page behind the marker's face, and stops them
-    /// at once, as before.
+    /// ⚠️ NOR AT ITS OWN BACK SWIPE'S (the owner 2026-10-31): the slide
+    /// carries this live page under the finger, so its clips play while it
+    /// holds half the viewport on its way out.
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        if isMovingFromParent, returnsBehindTheMarker {
-            viewportShare.report(0)
-            return
-        }
         // A post opened from here: off screen, this page holds no claim on
         // the shared player pool — the feed pushed above it is about to want
         // every loan. At once, as before.
@@ -970,12 +758,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         }
         return share
     }()
-
-    /// Whether this page's way home is the hero return, which flies the
-    /// marker's face over the hidden page (`setZoomContentHidden`).
-    private var returnsBehindTheMarker: Bool {
-        markerClose == nil && mapReturnTransition != nil
-    }
 
     private func stopAutoplay() {
         for hosted in hostedPages { hosted.setAutoplayActive(false) }
@@ -1066,8 +848,8 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
 
     // MARK: - The header (the hero page's, #1656)
 
-    /// Re-applies the header's content: the name and region, the Ranking and
-    /// the Likes, the banner's picture.
+    /// Re-applies the header's content: the name and region, the Likes, the
+    /// banner's picture.
     private func applyHeaderContent() {
         heroHeader.configure(with: headerContent)
     }
@@ -1083,12 +865,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
             dockPinButton.addAction(UIAction { [weak self] _ in self?.dockPinTapped() }, for: .primaryActionTriggered)
             actions.append(.capsule(dockPinButton))
             renderDockState(dockPin?.isFollowing() ?? false, animated: false)
-        }
-        if following != nil {
-            starButton.accessibilityIdentifier = "place.star"
-            starButton.addAction(UIAction { [weak self] _ in self?.starTapped() }, for: .primaryActionTriggered)
-            actions.append(.bubble(starButton))
-            renderFollowState(following?.isFollowing() ?? false, animated: false)
         }
         if shareURL != nil {
             qrButton.accessibilityIdentifier = "place.qrCode"
@@ -1267,11 +1043,8 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
     }
 
     /// Starts the one hydration this screen ever does. Called by the builder
-    /// at CREATION, not on first appearance: the profile spends its early
-    /// life invisible beneath the feed (the two-VC insertion never even loads
-    /// a mid-stack view), and the first thing anyone sees of it is the
-    /// landing of a dismissal — which must find tiles, not a skeleton.
-    /// Idempotent; re-entry is a no-op.
+    /// at CREATION, not on first appearance, so the first page is on its way
+    /// while the push runs. Idempotent; re-entry is a no-op.
     func beginLoading() {
         guard loadTask == nil else { return }
         loadViewIfNeeded()
@@ -1343,9 +1116,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
                 // them with an error over a pull would trade a stale page for
                 // an empty one.
                 guard renderedMembers == nil else { return }
-                // The members were already open in the feed above, so a failed
-                // hydration here is almost certainly transient — say so
-                // plainly rather than rendering a dead end.
+                // Say so plainly rather than rendering a dead end.
                 activityPage.render(.failed(message: "Couldn't load this place's posts."))
                 endBannerWait()
             }
@@ -1365,9 +1136,8 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
     ///
     /// ⚠️ THE SAME CORPUS AGAIN IS NO NEWS. Compared before anything is
     /// touched: re-rendering identical members would re-rank the Activity
-    /// list (undoing the post a close from the map moved to its head), reset
-    /// the counter and fetch and cross-dissolve the banner again — a
-    /// landing's worth of work for a refresh that changed nothing.
+    /// list, reset the counter and fetch and cross-dissolve the banner again
+    /// — a landing's worth of work for a refresh that changed nothing.
     private func render(_ members: [GalleryPost]) {
         guard members != renderedMembers else { return }
         // ⚠️ A REFRESH IS A RE-RANKED CORPUS, NOT A PAGE APPENDED. The grid
@@ -1412,12 +1182,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         // The last stretch of tiles is planned whole only once the place has
         // no page left (`MosaicChunkPlanner`).
         activityPage.setCorpusComplete(!hasMorePosts)
-        var recent = Self.recent(members) + extraPosts
-        // The post a close from the map put first stays first: a later page
-        // landing as the page appears must not take it back.
-        if let landedHead {
-            recent = [landedHead] + recent.filter { $0.id != landedHead.id }
-        }
+        let recent = Self.recent(members) + extraPosts
         // ⚠️ A PAGE OPENED ALONE HAS NO PINS (a shared link, #985): its first
         // posts are the place's first page, asked for now, behind the
         // skeleton — never the empty state before the server has answered.
@@ -1441,7 +1206,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         // A held corpus with a count the app does not know says a dash rather
         // than a total that would then jump (#1863).
         let likesKnown = !isShowingHeld || corpus.allSatisfy { $0.reactionCount != nil }
-        headerContent.counterValues = [rank?.positionText, likesKnown ? CountFormatter.compactString(for: likesTotal) : "—"]
+        headerContent.counterValues = [likesKnown ? CountFormatter.compactString(for: likesTotal) : "—"]
         applyHeaderContent()
     }
 
@@ -1589,10 +1354,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         ranked.first
     }
 
-    /// The post a close from the map put at the head of Recent
-    /// (`activityCardRevealOrigin`), kept there by every later render.
-    private var landedHead: GalleryPost?
-
     /// Everything loaded: the pins, then the pages read so far.
     private var corpus: [GalleryPost] { (renderedMembers ?? []) + extraPosts }
 
@@ -1730,24 +1491,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
         )
     }
 
-    /// The row's star: following a place pins it to the map's "pinned"
-    /// filter (the same store).
-    private func starTapped() {
-        MemberGates.perform(.followPlace, from: self) { [weak self] in
-            guard let self, let following = self.following else { return }
-            self.renderFollowState(following.toggle(), animated: true)
-        }
-    }
-
-    /// The star's two states: outline while the viewer does not follow the
-    /// place, filled in the save star's gold once they do (`SaveStar`).
-    private func renderFollowState(_ isFollowing: Bool, animated: Bool) {
-        followState = isFollowing
-        starButton.setContent(.symbol(SaveStar.symbol(saved: isFollowing)), animated: animated)
-        starButton.inkColor = isFollowing ? SaveStar.tint : nil
-        starButton.accessibilityLabel = isFollowing ? "Unfollow this place" : "Follow this place"
-    }
-
     // MARK: - Opening a tile
 
     private func openTile(
@@ -1783,11 +1526,10 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
             continuation: continuation
         )
         continuationGrid = grid
-        // Remembered for the CLOSE. A flight opened from this page has a tile
-        // to go home to, which is exactly what tells that close apart from the
-        // map's Case B — see `cardCloseGeometry`. Cleared when this page is the
-        // screen again (`viewDidAppear`), so a stale departure can never answer
-        // for a later flight that came from somewhere else.
+        // Remembered for the CLOSE: a flight opened from this page has a tile
+        // to go home to — see `cardCloseGeometry`. Cleared when this page is
+        // the screen again (`viewDidAppear`), so a stale departure can never
+        // answer for a later flight that came from somewhere else.
         departure = .list(tapped.id)
         openPost(self, origin, stream.map(\.id))
     }
@@ -1860,35 +1602,14 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab>,
     }
 }
 
-// MARK: - The close from the map's feed
+// MARK: - The close home to this page
 
-/// What a post closes onto when its feed was opened by a FLIGHT from the map.
-///
-/// ⚠️ THE PRESENTATION WAS CHOSEN AT THE TAP, and the feed is a pager: a
-/// media-faced marker opens with a hero, and the viewer may be on any post by
-/// the time they close. The map attaches a card-shaped driver alongside the
-/// flight (`attachCardCloseAlongsideFlight`) and asks this screen where to
-/// land it — and DOWNWARD it is that driver's close for every post, media
-/// included, because this page refuses a hero (`zoomLandingAcceptsHero`).
-///
-/// ⚠️ THE LANDING DOES NOT DEPEND ON THE MARKER'S KIND. It used to: a text
-/// marker's feed (a reveal, `FeedFeatureBuilder.pushWithoutFlight`) closed
-/// onto the Activity tab with the post on screen moved to its top, while a
-/// media marker's feed flew onto the FIRST DISCOVER TILE — two tabs for one
-/// gesture, chosen by what the marker happened to wear (filmed: Paris, a text
-/// marker, right; Lyon, a music clip, wrong). Both now go through
-/// `activityCardRevealOrigin(sizedTo:settled:)`.
-///
-/// ⚠️ THERE IS NO DEPARTURE ROW HERE, which is what makes the head of the
-/// list the honest landing. For You's version of this close departs FROM a
-/// row and lands back on it; this flight departed from a map marker onto a
-/// page that has never been seen, so there is nowhere on it the viewer was.
-/// The close puts what they were reading first and lands there.
+/// Where a post opened from THIS page closes: home to the tile or the card it
+/// left. `RowCardCloseLanding.cardCloseLanding` asks the presenter first, so
+/// this page answers for its own closes; a close with no departure here has
+/// nowhere to land, and `nil` selects the plain slide.
 extension PlaceProfileViewController: CardCloseLanding {
     func cardCloseGeometry(dismissing feed: UIViewController) -> RevealGeometry? {
-        // A flight that left THIS page has a tile to go back to. Answered
-        // first, because it is the case with somewhere the viewer actually was
-        // — everything below is for the flight that arrived from a marker.
         switch departure {
         case .list(let id):
             return tileCardCloseGeometry(dismissing: feed, departing: id)
@@ -1897,75 +1618,8 @@ extension PlaceProfileViewController: CardCloseLanding {
             // origin described.
             return revealGeometry?(feed, origin)
         case nil:
-            break
-        }
-        // Measured in the bounds the pop will run in: this page is off-stack
-        // and unsized when the driver asks, and the feed's own stack is the
-        // one it is about to join.
-        let bounds = feed.navigationController?.view.bounds ?? feed.view.bounds
-        // …under the feed's own chrome, which this page is about to wear.
-        stagingChromeTop = feed.navigationController?.navigationBar.frame.maxY ?? feed.view.safeAreaInsets.top
-        // ⚠️ HOME TO POPULAR'S FIRST CARD (#1596, the owner 2026-10-22): a
-        // flight that arrived from a MARKER lands on the page's FIRST section
-        // — the place's most popular post — and never re-plans Recent to put
-        // the post read at its head (the old rule, kept below as the fallback
-        // for a page with no Popular card).
-        guard let origin = markerFlightLandingOrigin(sizedTo: bounds, settled: activePostID?()) else { return nil }
-        return revealGeometry?(feed, origin)
-    }
-
-    /// Where a post opened from a MARKER lands when it closes down onto this
-    /// page — the one rule for every such close, a hero's (`cardCloseGeometry`)
-    /// and a text post's (the feed builder's reveal close): Popular's first
-    /// card of the post's kind (#1596), else, with no Popular card, the head
-    /// of Recent with the post put there.
-    ///
-    /// ⚠️ ONE RULE, TWO CALLERS (the owner, on device, 2026-10-23): #1596
-    /// changed only the hero's close, and a TEXT post opened from a text
-    /// marker still landed at the head of Recent — the other caller asked
-    /// `activityCardRevealOrigin` directly.
-    func markerFlightLandingOrigin(sizedTo bounds: CGRect, settled: PostID?) -> TextRevealOrigin? {
-        if let origin = popularLandingOrigin(sizedTo: bounds, closing: settled) {
-            debugLogLanding("landing on Popular's first card of the post's kind")
-            return origin
-        }
-        guard let settled else { return nil }
-        debugLogLanding("landing \(settled.rawValue) at the head of Recent")
-        return activityCardRevealOrigin(sizedTo: bounds, settled: settled)
-    }
-
-    /// The window onto Popular's first card OF THE CLOSING POST'S KIND, with
-    /// the page staged at its top so the shelf is on screen: the card's own
-    /// window — the one its flight left by (`PostShelfOrigins`), a media
-    /// card's or a text card's. Nil when the shelf has no card.
-    ///
-    /// ⚠️ BY KIND (the owner, 2026-10-22): a text post closes onto the first
-    /// card of Popular's TEXT row, a media post onto the first of its MEDIA
-    /// row — "le premier item de leur type de contenu dans la première
-    /// section". The shelf's first card alone sent a text post's close onto a
-    /// photograph. Any card when the shelf has none of that kind.
-    func popularLandingOrigin(sizedTo bounds: CGRect, closing closingID: PostID? = nil) -> TextRevealOrigin? {
-        loadViewIfNeeded()
-        let closingIsText = closingID.flatMap { id in corpus.first { $0.id == id } }.map { $0.kind == .text }
-        let sameKind = closingIsText.flatMap { isText in shelf.cards.first { ($0.kind == .text) == isText } }
-        guard let first = sameKind ?? shelf.cards.first else { return nil }
-        let stage: () -> Void = { [weak self] in
-            guard let self else { return }
-            if view.bounds.size != bounds.size, bounds.size != .zero { view.frame = bounds }
-            view.layoutIfNeeded()
-            activityPage.restAtTop()
-            view.layoutIfNeeded()
-        }
-        stage()
-        guard shelf.cardFrame(for: first.id, in: shelf) != nil else {
-            debugLogLanding("no realized Popular card for \(first.id.rawValue)")
             return nil
         }
-        return first.kind == .text
-            ? PostShelfOrigins.textCardReveal(for: first, shelf: shelf, page: activityPage, closeStaged: stage)
-            : PostShelfOrigins.cardReveal(
-                for: first, cover: shelf.cardCover(for: first.id), shelf: shelf, page: activityPage, closeStaged: stage
-            )
     }
 
     func clearLandingConcealment() {
@@ -1986,12 +1640,9 @@ extension PlaceProfileViewController: CardCloseLanding {
     /// The close for a flight this page itself opened: home to the very tile
     /// the viewer tapped, on the tab they tapped it on.
     ///
-    /// ⚠️ NO SUBSTITUTION, and that is the whole difference from the sibling
-    /// above. That one departed from a MAP MARKER onto a grid the viewer has
-    /// never seen, so it is free to pick the nearest landable tile — there is
-    /// no "where they were" to honour. Here there is one, they chose it, and
-    /// the product rule for this screen is that the arrival is always the post
-    /// the flight opened. A ranked list is also not free to be re-pointed into.
+    /// ⚠️ NO SUBSTITUTION: the viewer chose the tile, and the product rule for
+    /// this screen is that the arrival is always the post the flight opened.
+    /// A ranked list is also not free to be re-pointed into.
     ///
     /// ⚠️ THE FLIGHT'S CONCEALMENT COMES OFF FIRST, before anything is
     /// measured. The push hid the departure through the HERO channel
@@ -2013,7 +1664,7 @@ extension PlaceProfileViewController: CardCloseLanding {
     ) -> RevealGeometry? {
         let grid = activityPage
         grid.clearHeroConcealment()
-        stageActivityLanding(for: anchor, sizedTo: nil)
+        stageActivityLanding(for: anchor)
         guard let post = grid.post(for: anchor),
               grid.rowFrame(for: anchor, in: grid) != nil
         else {
@@ -2026,7 +1677,7 @@ extension PlaceProfileViewController: CardCloseLanding {
             // And again, for the same reason: the pass that SETS an offset
             // does not realize the cells at it.
             activityPage.clearHeroConcealment()
-            stageActivityLanding(for: anchor, sizedTo: nil)
+            stageActivityLanding(for: anchor)
         }
         let ended: (Bool) -> Void = { [weak self] committed in
             guard let self else { return }
@@ -2068,202 +1719,7 @@ extension PlaceProfileViewController: CardCloseLanding {
     }
 }
 
-// MARK: - The registered intermediate that refuses a flight
-
-/// ⚠️ A `ZoomTransitionSource` THAT NEVER RECEIVES A FLIGHT, and it is both on
-/// purpose.
-///
-/// The map registers this page as its flight's intermediate
-/// (`ZoomTransitionController.setDismissSource`), and that registration is how
-/// it hears a dismissal LANDED here rather than on the map
-/// (`onDismissedToIntermediate`: the lock released, the marker un-hidden). The
-/// registration takes a source, so this page is one.
-///
-/// It used to be a real one: a photograph's downward grab flew its card onto
-/// the first DISCOVER tile, so a media marker's feed closed onto a different
-/// tab from a text marker's (see `cardCloseGeometry`). Every downward close is
-/// now the card close onto the Activity row, and `zoomLandingAcceptsHero` is
-/// the refusal that makes it so — asked by the hero grab AND by the map's card
-/// driver (`heroClaimsAxis`), so exactly one of them claims the drag. The
-/// members below are the protocol's floor and nothing more: no grab begins
-/// against this source, so none of them is ever asked to draw.
-extension PlaceProfileViewController: ZoomTransitionSource {
-    var zoomLandingAcceptsHero: Bool { false }
-
-    func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect {
-        ZoomTransitionGeometry.centeredFallback(in: container.bounds, side: 96)
-    }
-
-    var zoomSourceIsOnScreen: Bool { false }
-
-    func makeZoomFlightCard() -> any ZoomFlightCard {
-        PostGridFlightCard(post: Self.placeholder(id: PostID("")), cover: nil, style: .tile)
-    }
-
-    func setZoomSourceHidden(_ hidden: Bool) {}
-
-    /// ⚠️ DECLARED, because both protocols default it and this page conforms
-    /// to both (the map return below makes it a DESTINATION): with two
-    /// defaults and no member, the conformance is ambiguous. Nothing to adopt
-    /// on either side — no flight lands here as a source, and as a destination
-    /// this page is never PRESENTED by a zoom (it is spliced into the stack),
-    /// which is the only leg that hands a destination the surface.
-    func zoomAdoptLiveMediaView(_ view: UIView) {}
-}
-
 extension PlaceProfileViewController {
-    // MARK: - The Activity card every downward close lands on
-
-    /// Where a cluster feed's DOWNWARD close goes home, whichever route opened
-    /// it (a text marker's reveal, a media marker's flight — see
-    /// `cardCloseGeometry`): the post's own CARD at the head of the Activity
-    /// tab, described as a reveal origin.
-    ///
-    /// ⚠️ A REVEAL, NOT A HERO FLIGHT, for a photograph too. The window carries
-    /// the whole page into the row (`RevealPageFit.covering`), which lands a
-    /// clip on its card exactly as it lands words on theirs; one close for
-    /// every post is what makes the page arrive the same way whatever the
-    /// marker wore. For a text post there was never a choice: the zoom stack
-    /// refuses it three separate ways — the hero grab
-    /// declines a `.card` dismissal outright, the slide forwards to a flight
-    /// delegate only for `.hero`, and the one flight card this feature owns
-    /// (`PostGridFlightCard`) has no style that can carry a caption, so it
-    /// would fly a blank rounded rect. That is precisely the
-    /// "hero animation about nothing" this codebase already rejected once for
-    /// the map's text markers. The reveal's stand-in is a REAL
-    /// `PostGridListRowCell` carrying this post's own words, author and age,
-    /// floating free under the finger — the card morph, with nothing
-    /// impersonated.
-    ///
-    /// Returns nil when the Activity tab has no card for the post, which is
-    /// what selects the plain-slide fallback.
-    ///
-    /// ⚠️ IT STAGES BEFORE IT MEASURES, and it has to. A `RevealGeometry`
-    /// takes the caption's cut, the caption's top and the author band as
-    /// VALUES — read the moment it is built — while only the rect is a
-    /// closure the transition re-asks later. This page is off-stack and
-    /// unsized when the driver asks, so its cards do not exist yet and every
-    /// one of those numbers would be zero. `sizedTo` is the bar the caller
-    /// measures in; giving the view that size and laying it out is what makes
-    /// the row real enough to describe.
-    func activityCardRevealOrigin(
-        sizedTo bounds: CGRect, settled: PostID? = nil
-    ) -> TextRevealOrigin? {
-        // ⚠️ THE FIRST ROW, whatever the viewer paged to: this list arrived
-        // from a MARKER, the viewer has never seen it, so there is nowhere on
-        // it they were — and a page put down scrolled to an arbitrary row
-        // hides everything above it.
-        //
-        // ⚠️ Settled BEFORE anything is measured, because every caption field
-        // below is read as a VALUE off this row.
-        // ⚠️ THE POST THE VIEWER IS ON BECOMES THE FIRST ONE, and the close
-        // lands there.
-        //
-        // This is the ONE landing that is allowed to move a list, and it is a
-        // product rule rather than a transition one: a post opened from the MAP
-        // has no row to go back to — the place page it lands in was never on
-        // screen — so the close puts what they were reading at the top of the
-        // list and returns it there. Everywhere else a close lands on the post
-        // that opened it and the order is untouched.
-        //
-        // Swapped when the list already holds it, inserted at the head when it
-        // does not. Either way the anchor is slot zero afterwards.
-        var anchor = activityPage.posts.first?.id ?? anchorID
-        guard activityPage.post(for: anchor) != nil else {
-            debugLogLanding("no post for \(anchor.rawValue)")
-            return nil
-        }
-        // ⚠️ A RE-RENDER, NOT A SWAP: the list is For You's (`.discover`),
-        // whose stretches are planned, and a post is never moved behind the
-        // planner's back. The page is under the feed and has never
-        // been seen, so it is re-planned with the post first — the one landing
-        // allowed to move the list.
-        if let settled, settled != anchor,
-           let model = activityPage.post(for: settled) ?? corpus.first(where: { $0.id == settled }) {
-            let reordered = [model] + activityPage.posts.filter { $0.id != settled }
-            landedHead = model
-            activityPage.invalidateIncrementalUpdates()
-            activityPage.render(.content(reordered))
-            anchor = settled
-        }
-        anchorID = anchor
-        stageActivityLanding(for: anchor, sizedTo: bounds)
-        // Nothing to describe — no cell for this post even after staging.
-        guard activityPage.rowFrame(for: anchor, in: activityPage) != nil else {
-            debugLogLanding("no realized row for \(anchor.rawValue)"
-                + " bounds=\(view.bounds.size) posts=\(activityPage.posts.count)")
-            return nil
-        }
-        debugLogLanding("staged \(anchor.rawValue)"
-            + " row=\(activityPage.rowFrame(for: anchor, in: activityPage).map(\.debugDescription) ?? "nil")")
-        // The head of Recent may be a mosaic TILE (or a paired card): it
-        // takes its own window, in its own shape and ground.
-        if activityPage.drawsAsTile(anchor), let post = activityPage.post(for: anchor) {
-            return activityPage.tileWindow(
-                for: post,
-                willStageDismissal: { [weak self] in self?.stageActivityLanding(for: anchor, sizedTo: nil) },
-                dismissalDidEnd: { [weak self] committed in
-                    guard let self else { return }
-                    activityPage.endHeroFreeze()
-                    if !committed { activityPage.clearRevealConcealment() }
-                }
-            )
-        }
-        return TextRevealOrigin(
-            rowFrame: { [weak self] space in
-                guard let self else { return nil }
-                // The text row's own rect, falling back to the whole row —
-                // the two-step For You's own close uses, because a row that
-                // carries media has no text rect to give.
-                return activityPage.textRowFrame(for: anchor, in: space)
-                    ?? activityPage.rowFrame(for: anchor, in: space)
-            },
-            captionEnd: activityPage.textRowCaptionEnd(for: anchor),
-            depthView: { [weak self] in self?.activityPage },
-            captionTop: activityPage.textRowCaptionTop(for: anchor),
-            authorBand: activityPage.textRowAuthorBand(for: anchor),
-            makeDismissStandIn: { [weak self] _ in
-                self?.activityPage.makeDismissStandIn(for: anchor)
-            },
-            // No cornerRadius and no fill: a ROW must take the card's own
-            // values (`TextRevealInstaller` reads them from PostGrid). Only a
-            // map marker, which is a disc in its own tint, overrides them.
-            // ⚠️ THE PAGE FILLS THE WINDOW — see `RevealPageFit.covering`.
-            //
-            // Held still it stayed at full size while the window shrank around
-            // it: a keyhole panning over a photograph, filmed on this screen.
-            // It fitted INSIDE the window for a while instead, which stopped
-            // the truncation and started the other half of it — on the release
-            // spring, where the window's aspect leaves the page's, the media
-            // sat letterboxed with the card's ground above and below it.
-            // Filmed too.
-            //
-            // The invariant every report has agreed on is the simple one: the
-            // media fills the transition window, always. That is covering, and
-            // it is what the marker has used all along.
-            pageFit: .covering,
-            setConcealed: { [weak self] concealed in
-                // The reveal's OWN channel, never `setHeroHidden` — the two
-                // conceal flags are deliberately separate.
-                self?.activityPage.setRevealConcealed(concealed, for: anchor)
-            },
-            // Re-asserted once the page is really on the stack and sized by
-            // the transition's own container: idempotent by construction, and
-            // the only chance to correct anything the off-stack staging got
-            // wrong about a width it had to be told.
-            willStageDismissal: { [weak self] _ in
-                self?.stageActivityLanding(for: anchor, sizedTo: nil)
-            },
-            dismissalDidEnd: { [weak self] committed in
-                guard let self else { return }
-                activityPage.endHeroFreeze()
-                // A cancelled close leaves the row concealed under a page that
-                // sprang back, and the viewer may then leave by the chevron.
-                if !committed { activityPage.clearRevealConcealment() }
-            }
-        )
-    }
-
     /// `-grab-log`: why a text close did or did not get its card. The two
     /// outcomes are indistinguishable on screen — a plain slide is what a
     /// refusal looks like, and it is also a perfectly good animation — so the
@@ -2276,16 +1732,10 @@ extension PlaceProfileViewController {
     }
 
     /// Puts this page on its Activity tab with `anchor`'s card on screen —
-    /// the landing a text close aims at.
-    ///
-    /// `sizedTo` is for the off-stack call, where the view has no bounds of
-    /// its own yet; pass nil once the transition's container owns the size.
-    /// Idempotent: it is run once to measure and again to land.
-    private func stageActivityLanding(for anchor: PostID, sizedTo bounds: CGRect?) {
+    /// the landing a close aims at. Idempotent: it is run once to measure and
+    /// again to land.
+    private func stageActivityLanding(for anchor: PostID) {
         loadViewIfNeeded()
-        if let bounds, view.bounds.size != bounds.size {
-            view.frame = bounds
-        }
         // ⚠️ LAY OUT BEFORE REVEALING, and this ordering is the whole of it.
         // `revealPost` asks the collection view for the landing row's layout
         // attributes; on a page that has only just been given a size those
@@ -2299,17 +1749,6 @@ extension PlaceProfileViewController {
         // And again: cells at the landed offset are realized by the pass
         // AFTER it is set, never by the one that set it.
         view.layoutIfNeeded()
-    }
-
-
-    /// A landing post the grid does not hold (hydration raced the grab, or
-    /// the feed paged past the members somehow) still needs a card to fly —
-    /// a plain dark square, which is what a missing cover renders as anyway.
-    private static func placeholder(id: PostID) -> GalleryPost {
-        GalleryPost(
-            id: id, kind: .photo, isRepost: false, thumbnailURL: nil,
-            caption: "", publishedAtMS: 0
-        )
     }
 }
 
@@ -2340,7 +1779,6 @@ extension PlaceProfileViewController {
     /// The bar's trailing items, rightmost first (#1304).
     var debugTrailingItems: [UIBarButtonItem] { ownTrailingBarItems }
     /// The row's controls, each nil when its seam is (#1598).
-    var debugStarButton: AppIconButton? { starButton.superview == nil ? nil : starButton }
     var debugQRButton: AppIconButton? { qrButton.superview == nil ? nil : qrButton }
     var debugDockPinButton: AppButton? { dockPinButton.superview == nil ? nil : dockPinButton }
     var debugActionRowFrame: CGRect { heroHeader.convert(heroHeader.debugTrayFrame, to: view) }
@@ -2358,17 +1796,6 @@ extension PlaceProfileViewController {
         heroHeader.convert(heroHeader.debugAvatarFrame.union(heroHeader.debugStatsFrame), to: view)
     }
     var debugMetricsFrame: CGRect { heroHeader.convert(heroHeader.debugStatsFrame, to: view) }
-    /// The Ranking as drawn — nil when it is not.
-    var debugRank: String? {
-        guard heroHeader.debugStatFrames.first.flatMap({ $0 }) != nil else { return nil }
-        return headerContent.counterValues.first ?? nil
-    }
-    /// Which Activity row a dismissal from the MAP is currently aimed at. The
-    /// rule it pins is a product one — always the head of the list, holding the
-    /// post the viewer was on — and its violation is a page that lands
-    /// scrolled to an arbitrary row, which looks like a scroll position rather
-    /// than like a bug.
-    var debugLandingAnchor: PostID { anchorID }
     /// Where the list rests, from its top (#1610).
     var debugActivityOffset: CGFloat { activityPage.verticalOffset }
     var debugLikes: Int64 { likesTotal }
@@ -2424,154 +1851,9 @@ enum PlaceProfileTab: Equatable {
     case posts
 }
 
-// MARK: - The map return flight's destination half
-//
-// This screen is BOTH sides of a zoom, deliberately: a SOURCE that refuses
-// every flight (the map's registered intermediate, after `cardCloseGeometry`),
-// and the DESTINATION of its own dismissal to the map — the whole page lifts
-// off and the marker's card (built by `MapPinZoomSource`, the marker's exact
-// twin) flies home to the cluster. The two conformances share one member,
-// `zoomAdoptLiveMediaView`, a no-op declared beside the source's floor.
-extension PlaceProfileViewController: ZoomTransitionDestination {
-    /// ⚠️ FALSE, and this is the member that exists BECAUSE of this screen.
-    ///
-    /// Conforming to this protocol used to be read across the shell as "a
-    /// full-bleed surface that covers the dock" — a question it never asked.
-    /// This page flies home to a map marker like a snap surface AND shows the
-    /// app's tab bar like the ordinary navigation citizen it is, which is
-    /// what made the two come apart: the day it gained this conformance, the
-    /// shell started hiding the dock underneath it and the restores that run
-    /// on the way back stopped firing.
-    var concealsAppTabBar: Bool { false }
-
-    /// The card lifts from the whole page.
-    func zoomTargetFrame(in container: UICoordinateSpace) -> CGRect {
-        view.convert(view.bounds, to: container)
-    }
-
-    /// The flying card is the MARKER's face — the source builds it; this
-    /// page has no per-post chrome to ride along.
-    func zoomFlightChrome() -> UIView? { nil }
-
-    func setZoomContentHidden(_ hidden: Bool) {
-        view.isHidden = hidden
-    }
-
-    func zoomTransitionDidEnd() {}
-
-    var isReadyForInteractiveDismissal: Bool { true }
-
-    /// TRUE ONLY WHILE THE HERO RETURN IS INSTALLED. The default (`true`,
-    /// "this screen owns its dismissal") tells `NativePopPolicy` to refuse
-    /// the native edge pop — correct when the grab below is armed, and
-    /// exactly wrong for the fallback case where `mapReturn` yielded nothing
-    /// and the native slide IS the dismissal.
-    var zoomOwnsInteractiveDismissal: Bool { mapReturnTransition != nil || markerCloseDriver != nil }
-
-    /// A WINDOW when the map handed one over (`markerClose`): the kind the
-    /// slide driver closes itself instead of forwarding to a hero.
-    var zoomDismissalKind: ZoomDismissalKind { markerClose != nil ? .card : .hero }
-
-    /// A rightward drag means "previous tab" everywhere but the first one —
-    /// the profile pager's own rule. The back button flies from any tab. And
-    /// on a card's carousel with a photograph to its left, the carousel is
-    /// the tenant and wins its own territory.
-    func zoomHorizontalDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool {
-        let point = self.view.convert(location, from: view)
-        let isPushed = navigationController.map { $0.viewControllers.first !== self } ?? false
-        // ⚠️ THE EDGE IS NOT THE FIRST TAB'S PRIVILEGE. This asked only "am I on
-        // the first tab" and refused everything else outright — including the
-        // leading strip, which `HorizontalPagerScrollView` had already yielded
-        // as the platform's own. Two surfaces both giving the drag up leaves it
-        // claimed by nobody: on the Activity tab a rightward swipe did nothing
-        // at all, from anywhere. Reported.
-        guard PagedScreenDismissalPolicy.allowsDismissal(
-            atX: point.x, activeIndex: activeIndex, isPushed: isPushed
-        ) else { return false }
-        // On the strip the answer is already yes — it is absolute, the way the
-        // pager treats it. Elsewhere the drag may still belong to a carousel
-        // under the finger.
-        //
-        // ⚠️ `-1`: the drag is RIGHTWARD and pages run the other way to the
-        // finger. Both rules ask the same question — what else could this
-        // drag be for — see `MediaCarouselTouchRouting`.
-        guard point.x > PagedScreenDismissalPolicy.edgeZone else { return true }
-        return MediaCarouselTouchRouting.dragPassesThroughCarousel(
-            at: point, in: self.view, towardsPageDelta: -1
-        )
-    }
-
-    /// Freeze the tab pager while a grab drives, so the drag that is flying
-    /// the page home cannot also page it sideways.
-    ///
-    /// RESTORED, not re-enabled: paging can be off for its own reasons (a
-    /// multi-selection in progress), and a grab ending must hand back the
-    /// state it found — the feed's `ScrollLock` rule.
-    ///
-    /// ⚠️ ONE DRAG, ONE OWNER (#1595, the owner 2026-10-22): there is no
-    /// pager, but there ARE horizontal scrollers under the finger — every
-    /// post's media carousel and the Popular shelf. A grab that began left
-    /// them live, so a drag the close had taken also paged a carousel, both
-    /// following the finger. The vertical feed freezes its carousels for
-    /// exactly this (`SnapFeedViewController.setContentScrollEnabled`); the
-    /// place page now does too.
-    ///
-    /// ⚠️ AND THE PAGE'S OWN LIST (the owner, on device, 2026-10-23): the
-    /// list was left live, and a grab whose finger drifted up or down
-    /// scrolled the page INSIDE the window that was flying it home. The
-    /// window holds a still page; every scroller under it freezes.
-    func setContentScrollEnabled(_ enabled: Bool) {
-        if enabled {
-            for entry in grabFrozenScrollers {
-                guard let scroller = entry.scroller else { continue }
-                if let carousel = scroller.superview as? MediaCarouselView {
-                    carousel.setScrollEnabled(entry.wasEnabled)
-                } else {
-                    scroller.isScrollEnabled = entry.wasEnabled
-                }
-            }
-            grabFrozenScrollers = []
-            return
-        }
-        // Re-entrant: a grab that reports its start twice must not record
-        // `false` as the state to restore.
-        guard grabFrozenScrollers.isEmpty else { return }
-        for scroller in Self.grabFrozenScrollers(in: view) {
-            grabFrozenScrollers.append(GrabFrozenScroller(scroller: scroller, wasEnabled: scroller.isScrollEnabled))
-            if let carousel = scroller.superview as? MediaCarouselView {
-                // Stops a glide too, so no page changes under the close.
-                carousel.setScrollEnabled(false)
-            } else {
-                scroller.setContentOffset(scroller.contentOffset, animated: false)
-                scroller.isScrollEnabled = false
-            }
-        }
-    }
-
-    /// Every scroll view under `root` — the page's list, the shelf, the
-    /// posts' carousels — that a grab freezes.
-    static func grabFrozenScrollers(in root: UIView) -> [UIScrollView] {
-        var found: [UIScrollView] = []
-        var stack: [UIView] = [root]
-        while let view = stack.popLast() {
-            if let scroller = view as? UIScrollView, scroller !== root {
-                found.append(scroller)
-            }
-            stack.append(contentsOf: view.subviews)
-        }
-        return found
-    }
-}
-
-/// A scroller a place-page grab froze, and what to put back (#1595).
-private struct GrabFrozenScroller {
-    weak var scroller: UIScrollView?
-    let wasEnabled: Bool
-}
-
 // MARK: - How it is left (#1144)
 
 extension PlaceProfileViewController: StackScreen {
-    /// Its return to the map, or its marker close, owns the way back; otherwise UIKit's.
-    var leaving: ScreenLeaving { zoomOwnsInteractiveDismissal ? .ownGesture : .nativeBack }
+    /// UIKit's back button and swipe: the page has no gesture of its own.
+    var leaving: ScreenLeaving { .nativeBack }
 }

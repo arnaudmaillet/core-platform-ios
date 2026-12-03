@@ -14,8 +14,8 @@ import UIKit
 @testable import Place
 
 /// The PLACE PROFILE: a hero page (#1656) — the profile's header with the
-/// place's flag in its disc, Ranking and Likes, a band card wearing the top
-/// media post or none, Popular over Recent, and the place's tray.
+/// place's flag in its disc and its Likes, a band card wearing the top media
+/// post or none, Popular over Recent, and the place's tray.
 @MainActor
 struct PlaceProfileTests {
     private func post(
@@ -36,18 +36,14 @@ struct PlaceProfileTests {
     }
 
     private func makeProfile(
-        following: ClusterGalleryFollowing? = nil,
         wallet: WalletStore? = nil,
-        posts: [GalleryPost] = [],
-        rank: PlaceRankBadge? = nil
+        posts: [GalleryPost] = []
     ) -> PlaceProfileViewController {
         let profile = PlaceProfileViewController(
             postIDs: posts.map(\.id),
             placeName: "Paris • City Cluster",
-            rank: rank,
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
             videoPlayback: nil,
-            following: following,
             wallet: wallet,
             loadPosts: { posts },
             presence: SectionPresenceStore(scope: StorageScope()),
@@ -66,15 +62,16 @@ struct PlaceProfileTests {
 
     // MARK: - The landing
 
-    /// ⚠️ NO FLIGHT LANDS HERE. A media marker's feed used to fly a photograph's
-    /// downward close onto a Discover tile, while a text marker's closed onto
-    /// the Activity row — two tabs for one gesture (filmed: Lyon wrong, Paris
-    /// right). The refusal is what hands every downward close to the card
-    /// close, and the map's driver asks this same answer
-    /// (`InteractiveSlideDismissal.heroClaimsAxis`).
-    @Test func thePageRefusesAHero() {
-        let profile = makeProfile(posts: [post("p1")])
-        #expect(profile.zoomLandingAcceptsHero == false)
+    /// A close with no departure on this page — a post this page did not open
+    /// — has nowhere here to land: nil, the plain slide (#2700, the map's
+    /// route under a cluster's feed is gone).
+    @Test func aCloseThatDidNotLeaveFromHereLandsNowhere() async {
+        let profile = makeProfile(posts: [post("p1", reactions: 3)])
+        laidOut(profile)
+        await loaded(profile)
+        let feed = UIViewController()
+        feed.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        #expect(profile.cardCloseGeometry(dismissing: feed) == nil)
     }
 
     // MARK: - The banner
@@ -164,22 +161,6 @@ struct PlaceProfileTests {
         #expect(profile.debugHeader.bandRestsCollapsed)
     }
 
-    /// ⚠️ A CLOSE FROM THE MAP STAGES THIS PAGE OFF SCREEN (#1656): the page
-    /// hangs in the hero pager's scroll view, placed only in the pager's own
-    /// layout pass, and the Popular row must still be sized for its first
-    /// card to be the landing — sized off the page's own width, it was not,
-    /// and every close fell back to Recent's head with the header docked.
-    @Test func aLandingStagedOffScreenFindsPopularsFirstCard() async {
-        let profile = makeProfile(posts: (1...6).map {
-            post("post-\($0)", reactions: Int64(100 - $0), thumbnail: "https://paris.example/\($0).jpg")
-        })
-        await loaded(profile)
-        #expect(profile.view.window == nil)
-        let origin = profile.popularLandingOrigin(sizedTo: CGRect(x: 0, y: 0, width: 402, height: 874))
-        #expect(origin != nil, "the landing fell back to Recent")
-        #expect(abs(profile.debugActivityOffset) < 1, "the page did not rest at its top")
-    }
-
     /// On the profile's column, as the profile's own identity row: the flag at
     /// the column's leading edge, the name beside it over the counters — on
     /// a bannerless page, once its posts have said there is no banner
@@ -197,24 +178,9 @@ struct PlaceProfileTests {
         #expect(profile.debugMetricsFrame.minX > identity.minX + 40, "the counters are not beside the flag")
     }
 
-    /// "#3" is the Ranking counter when the place has a rank…
-    @Test func aRankedPlaceWearsItsRankOnTheFlag() {
-        let profile = makeProfile(rank: PlaceRankBadge(position: 3, label: "City Rank"))
-        laidOut(profile)
-        #expect(profile.debugRank == "#3")
-    }
-
-    /// …and a place with none (every place on the fleet today) leaves its
-    /// cell empty.
-    @Test func anUnrankedPlaceDrawsNoRank() {
-        let profile = makeProfile()
-        laidOut(profile)
-        #expect(profile.debugRank == nil)
-    }
-
     /// The header wears the flag and the subtitle the map resolved, the name
-    /// without its kind, and the place's two counters, Ranking and Likes — no
-    /// flag without a country.
+    /// without its kind, and the place's one counter, its Likes — no flag
+    /// without a country.
     @Test func theHeaderWearsTheFlagAndSubtitleTheMapGave() {
         let flag = UIGraphicsImageRenderer(size: CGSize(width: 96, height: 96)).image { _ in }
         let profile = PlaceProfileViewController(
@@ -234,7 +200,7 @@ struct PlaceProfileTests {
         #expect(abs(shown.width - disc.width) < 0.5 && abs(shown.minY - disc.minY) < 0.5)
         #expect(profile.debugHeaderContent.title == "Paris")
         #expect(profile.debugHeaderContent.subtitle == "France")
-        #expect(profile.debugHeader.counters.map { $0.accessibilityLabel } == ["Ranking", "Likes"])
+        #expect(profile.debugHeader.counters.map { $0.accessibilityLabel } == ["Likes"])
 
         let bare = makeProfile()
         laidOut(bare)
@@ -409,88 +375,6 @@ struct PlaceProfileTests {
         #expect(profile.debugSectionTitles.list == "Recent")
     }
 
-    /// ⚠️ A DISMISSAL FROM THE MAP LANDS ON POPULAR'S FIRST CARD OF THE POST'S
-    /// KIND (#1596, the owner 2026-10-22) — the page's first section: its
-    /// media row's first card for a photograph or a clip, its text row's
-    /// first card for words — and Recent keeps its order.
-    ///
-    /// It used to put the post the viewer was on at the head of Recent and
-    /// land there. Pinned through the landing's one entry point
-    /// (`cardCloseGeometry`), for a photograph, a clip and words.
-    @Test(arguments: [GalleryPost.Kind.photo, .video, .text])
-    func aDismissalFromTheMapLandsOnPopularsFirstCard(kind: GalleryPost.Kind) async throws {
-        let profile = makeProfile(posts: [
-            post("post-1", kind: .photo, reactions: 50),
-            post("post-2", kind: .photo, reactions: 90),
-            post("post-3", kind: kind, reactions: 10),
-        ])
-        laidOut(profile)
-        profile.beginLoading()
-        for _ in 0..<50 where profile.renderedActivity.isEmpty { await Task.yield() }
-        let recentBefore = profile.renderedActivity.map(\.id)
-        #expect(profile.renderedPopular.first?.id == PostID("post-2"), "precondition: the most popular post leads the row")
-        // Words land on the text row's first card (the only text here, the
-        // post itself); a picture or a clip on the media row's first.
-        let first = kind == .text ? PostID("post-3") : PostID("post-2")
-
-        // The viewer paged on to the least popular post before closing.
-        profile.activePostID = { PostID("post-3") }
-        let feed = UIViewController()
-        feed.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        let geometry = try #require(profile.cardCloseGeometry(dismissing: feed), "no window to close through")
-        let landing = try #require(geometry.sourceFrame(profile.view), "the window measures nothing")
-        let card = try #require(profile.debugShelf.cardFrame(for: first, in: profile.view))
-        #expect(landing == card, "the window does not land on Popular's first \(kind) card")
-        #expect(profile.renderedActivity.map(\.id) == recentBefore, "Recent was re-planned for the landing")
-    }
-
-    /// Words close onto the text row's FIRST card — the most popular text, not
-    /// the post read — and a picture onto the media row's first.
-    @Test func aTextPostClosesOntoTheMostPopularTextCard() async throws {
-        let profile = makeProfile(posts: [
-            post("photo", kind: .photo, reactions: 90),
-            post("loud-words", kind: .text, reactions: 60),
-            post("quiet-words", kind: .text, reactions: 5),
-        ])
-        laidOut(profile)
-        profile.beginLoading()
-        for _ in 0..<50 where profile.renderedActivity.isEmpty { await Task.yield() }
-        let feed = UIViewController()
-        feed.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        for (closing, expected) in [("quiet-words", "loud-words"), ("photo", "photo")] {
-            profile.activePostID = { PostID(closing) }
-            let geometry = try #require(profile.cardCloseGeometry(dismissing: feed))
-            let landing = try #require(geometry.sourceFrame(profile.view))
-            let card = try #require(profile.debugShelf.cardFrame(for: PostID(expected), in: profile.view))
-            #expect(landing == card, "\(closing) did not close onto \(expected)")
-        }
-    }
-
-    /// ⚠️ THE TEXT POST'S OWN CLOSE TOO (the owner, on device, 2026-10-23):
-    /// a text post opened from a TEXT marker closes through the feed
-    /// builder's reveal, which asked for the head of Recent directly — and
-    /// landed there, not on Popular. Both closes now ask
-    /// `markerFlightLandingOrigin`, with no `activePostID` wired (the builder
-    /// passes the feed's settled post itself).
-    @Test func aTextPostsRevealCloseLandsOnPopularsTextCardNotOnRecent() async throws {
-        let profile = makeProfile(posts: [
-            post("photo", kind: .photo, reactions: 90),
-            post("loud-words", kind: .text, reactions: 60),
-            post("quiet-words", kind: .text, reactions: 5),
-        ])
-        laidOut(profile)
-        profile.beginLoading()
-        for _ in 0..<50 where profile.renderedActivity.isEmpty { await Task.yield() }
-        let recentBefore = profile.renderedActivity.map(\.id)
-        let origin = try #require(profile.markerFlightLandingOrigin(
-            sizedTo: CGRect(x: 0, y: 0, width: 402, height: 874), settled: PostID("quiet-words")
-        ))
-        let landing = try #require(origin.rowFrame(profile.view))
-        let card = try #require(profile.debugShelf.cardFrame(for: PostID("loud-words"), in: profile.view))
-        #expect(landing == card, "the text post did not close onto Popular's first text card")
-        #expect(profile.renderedActivity.map(\.id) == recentBefore, "Recent was re-planned for the landing")
-    }
-
     /// The gallery's rule, on its own: the ranking minus what a grid cannot
     /// draw, in that order.
     @Test func theGalleryIsTheRankingMinusWhatHasNoCover() {
@@ -515,40 +399,13 @@ struct PlaceProfileTests {
         for _ in 0..<50 where profile.renderedActivity.isEmpty { await Task.yield() }
         #expect(profile.debugLikes == 57)
         // Both posts' likes count, the text one's too.
-        #expect(profile.debugHeaderContent.counterValues == [nil, "57"])
+        #expect(profile.debugHeaderContent.counterValues == ["57"])
     }
 
-    // MARK: - The follow toggle
-
-    /// The bar's STAR mirrors the injected state and flips it (#1304: the
-    /// tray's Pin capsule became the bar's star) — outline → toggle → filled
-    /// in the save star's gold → toggle → outline — always reading the
-    /// caller's answer rather than caching its own.
-    @Test func theStarTogglesTheInjectedState() throws {
-        var followed = false
-        let profile = makeProfile(following: ClusterGalleryFollowing(
-            isFollowing: { followed },
-            toggle: { followed.toggle(); return followed }
-        ))
-        laidOut(profile)
-        let star = try #require(profile.debugStarButton)
-        #expect(star.content.symbol == SaveStar.symbol(saved: false))
-        #expect(star.inkColor == nil, "an outline star wears the control's ink")
-        #expect(star.accessibilityLabel == "Follow this place")
-
-        star.sendActions(for: .primaryActionTriggered)
-        #expect(followed, "the toggle reached the caller's store")
-        #expect(star.content.symbol == SaveStar.symbol(saved: true))
-        #expect(star.inkColor == SaveStar.tint, "a followed place's star is the save star's gold")
-        #expect(star.accessibilityLabel == "Unfollow this place")
-
-        star.sendActions(for: .primaryActionTriggered)
-        #expect(!followed)
-        #expect(star.content.symbol == SaveStar.symbol(saved: false))
-    }
+    // MARK: - The tray
 
     /// A guest's place page wears no balance (#1146): the bar is empty, the
-    /// QR code and the star stay in the row.
+    /// QR code stays in the row.
     @Test func aGuestsPlacePageHasNoBalance() throws {
         let profile = PlaceProfileViewController(
             postIDs: [], placeName: "Paris • City Cluster",
@@ -558,7 +415,6 @@ struct PlaceProfileTests {
             ),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
             videoPlayback: nil,
-            following: ClusterGalleryFollowing(isFollowing: { false }, toggle: { true }),
             wallet: WalletStore(defaults: Self.makeWalletDefaults(), scope: StorageScope()),
             showsBalance: false,
             loadPosts: { [] },
@@ -568,13 +424,14 @@ struct PlaceProfileTests {
         )
         laidOut(profile)
         #expect(profile.debugTrailingItems.isEmpty, "a guest's place page shows the balance")
-        #expect(profile.debugStarButton != nil && profile.debugQRButton != nil)
+        #expect(profile.debugQRButton != nil)
     }
 
-    /// ⚠️ THE STAR AND THE QR CODE LEFT THE BAR (#1598, the owner 2026-10-22):
-    /// the bar holds the balance alone, the row under the identity reads
-    /// `[Add Pin to Map] [star] [QR code]` — each only with its seam.
-    @Test func theRowHoldsThePinThenTheStarThenTheQRCode() async throws {
+    /// ⚠️ THE QR CODE LEFT THE BAR (#1598, the owner 2026-10-22): the bar
+    /// holds the balance alone, the row under the identity reads
+    /// `[Add Pin to Map] [QR code]` — each only with its seam (the star went
+    /// with the map's cluster route, #2700).
+    @Test func theRowHoldsThePinThenTheQRCode() async throws {
         let profile = PlaceProfileViewController(
             postIDs: [], placeName: "Paris • City Cluster",
             identity: PlaceIdentity(
@@ -585,7 +442,6 @@ struct PlaceProfileTests {
             ),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
             videoPlayback: nil,
-            following: ClusterGalleryFollowing(isFollowing: { false }, toggle: { true }),
             wallet: WalletStore(defaults: Self.makeWalletDefaults(), scope: StorageScope()),
             loadPosts: { [] },
             presence: SectionPresenceStore(scope: StorageScope()),
@@ -601,10 +457,9 @@ struct PlaceProfileTests {
         #expect(items[0].customView is WalletBadgeButton, "the balance left the corner")
 
         let pin = try #require(profile.debugDockPinButton)
-        let star = try #require(profile.debugStarButton)
         let qr = try #require(profile.debugQRButton)
-        let frames = [pin, star, qr].map { $0.convert($0.bounds, to: profile.view) }
-        #expect(frames[0].maxX <= frames[1].minX && frames[1].maxX <= frames[2].minX, "\(frames)")
+        let frames = [pin, qr].map { $0.convert($0.bounds, to: profile.view) }
+        #expect(frames[0].maxX <= frames[1].minX, "\(frames)")
         #expect(pin.content.title == "Add Pin to Map")
         #expect(qr.content.symbol == "qrcode")
         // The profile's tray: 44pt circles, the capsule takes the rest.
@@ -625,14 +480,10 @@ struct PlaceProfileTests {
         sheet.loadViewIfNeeded()
         #expect(!sheet.debugShowsTargetsRow, "a people row with nobody in it")
 
-        let starOnly = makeProfile(following: ClusterGalleryFollowing(isFollowing: { false }, toggle: { true }))
-        laidOut(starOnly)
-        #expect(starOnly.debugQRButton == nil, "a QR code with no link")
-        #expect(starOnly.debugDockPinButton == nil, "a pin with no dock")
-        #expect(starOnly.debugStarButton != nil)
-        let bare = makeProfile(following: nil)
+        let bare = makeProfile()
         laidOut(bare)
-        #expect(bare.debugStarButton == nil && bare.debugQRButton == nil && bare.debugDockPinButton == nil)
+        #expect(bare.debugQRButton == nil, "a QR code with no link")
+        #expect(bare.debugDockPinButton == nil, "a pin with no dock")
         // No row: the first post stands the profile's gap under the identity
         // itself.
         #expect(bare.debugHeaderBottom - bare.debugIdentityFrame.maxY < Spacing.xl * 3)
