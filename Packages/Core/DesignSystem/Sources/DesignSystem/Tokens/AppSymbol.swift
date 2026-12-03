@@ -34,7 +34,8 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     case like = "core.heart"
     /// Liked, and the Points glyph: the heart, filled.
     case liked = "core.heart.fill"
-    /// Comments on a post: a teardrop bubble with text.
+    /// Comments on a post: the owner's speech bubble with two lines inside
+    /// (#2674), every glyph that means comments.
     case comment = "core.comment"
     /// Comments, filled — a glyph on a coloured disc.
     case commentFilled = "core.comment.fill"

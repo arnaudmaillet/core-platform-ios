@@ -95,7 +95,8 @@ package enum SettingsSection: String, CaseIterable, Sendable {
         case .playback: "play.rectangle"
         case .display: "circle.lefthalf.filled"
         case .emojis: "face.smiling"
-        case .mediaComments: "text.bubble"
+        // The app's comment glyph (#2674): drawn by `UIImage.symbol(named:)`.
+        case .mediaComments: AppSymbol.comment.rawValue
         case .language: "globe"
         case .storage: "internaldrive"
         case .help: "questionmark.circle"
