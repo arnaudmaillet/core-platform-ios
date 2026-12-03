@@ -91,6 +91,9 @@ public final class BarSelectorItem {
     private var leadBudget: BarSelectorBudget?
     /// False once a correction tipped into a sweep under `leadBudget`.
     private var leadMayWiden = true
+    /// The loop `settle` runs now: a fresh `settle` supersedes the one before
+    /// it, so two loops never answer the same gap twice.
+    private var settleGeneration = 0
 
     public init(strip: PagedTabBar, id: String) {
         Self.dressForBar(strip)
@@ -216,9 +219,7 @@ public final class BarSelectorItem {
     @discardableResult
     public func balanceGaps(in bar: UIView, budget: BarSelectorBudget) -> Bool {
         guard budget.balancesGaps, let gaps = drawnGaps(in: bar) else { return false }
-        // Whole points, down: a platter a third of a point past UIKit's
-        // minimum sweeps the group (12pt drew, 11 swept).
-        var delta = (gaps.trailing - gaps.leading).rounded(.down)
+        var delta = Self.balanceStep(leading: gaps.leading, trailing: gaps.trailing)
         if !balanceMayWiden { delta = min(delta, 0) }
         guard delta != 0 else { return false }
         let previous = balance
@@ -299,6 +300,21 @@ public final class BarSelectorItem {
         leadCorrection = correction
     }
 
+    /// What a balance moves the ceiling by for the two gaps the bar drew:
+    /// whole points, down — a platter a third of a point past UIKit's minimum
+    /// sweeps the group (12pt drew, 11 swept) — and nothing under a point.
+    ///
+    /// ⚠️ **GAPS WITHIN A POINT ARE EQUAL** (the owner's device, 2026-12-03):
+    /// back from a conversation the bar drew 12.14 / 12.05pt, rounded down
+    /// to a −1pt "balance". The narrower strip re-divided its slots, so its
+    /// titles jumped 2.7pt once the bar had come to rest, and the selector
+    /// read as recomputing itself.
+    static func balanceStep(leading: CGFloat, trailing: CGFloat) -> CGFloat {
+        let difference = trailing - leading
+        guard abs(difference) >= 1 else { return 0 }
+        return difference.rounded(.down)
+    }
+
     /// The smallest move `correctLead` makes, in points.
     static let leadDeadBand: CGFloat = 2
 
@@ -334,6 +350,25 @@ public final class BarSelectorItem {
     /// UIKit's `•••` is called (`showsOverflow` reads "More", which the
     /// iOS 27.2 simulator's did not say: Select swept, nothing narrowed,
     /// #2475).
+    ///
+    /// ⚠️ **NOTHING IS MEASURED WHILE THE BAR'S ITEMS MOVE** (the owner's
+    /// device, 2026-12-03). Back from a conversation, the inbox's items grow
+    /// into place once the pop has ended: the bell drawn 35 → 43pt and the
+    /// selector's platter 43 → 51pt over a few tenths of a second, measured
+    /// on the iOS 27.2 iPhone 18 Pro Max simulator. Gaps read on platters
+    /// still growing about their centres are not the bar's: each round
+    /// "balanced" one (+1, +10, +8, +8pt) until the bar swept the bell, the
+    /// selector and the compose item into a `•••`, and the net brought them
+    /// back a moment later.
+    ///
+    /// The items do not grow together: the bell was drawn at 35pt while the
+    /// strip was already at its own size, and that one round's +1pt was
+    /// enough for UIKit to sweep the group (12pt drew, 11 swept).
+    ///
+    /// So a round waits while the strip or any control in the bar is drawn
+    /// at another size than its own (`itemsAreGrowing`), and while the stack
+    /// pushes, pops or presents (`inTransition`). It measures the bar at
+    /// rest.
     public func settle(
         in bar: UINavigationBar,
         balances: Bool = true,
@@ -342,10 +377,31 @@ public final class BarSelectorItem {
         isLive: @escaping @MainActor () -> Bool,
         rewriteLeading: @escaping @MainActor () -> Void,
         rewriteTrailing: @escaping @MainActor () -> Void,
+        inTransition: (@MainActor () -> Bool)? = nil,
         trace: @escaping @MainActor (String) -> Void = { _ in },
-        attempt: Int = 0
+        attempt: Int = 0,
+        generation: Int? = nil
     ) {
-        guard attempt < Self.settleRounds, isLive(), bar.window != nil, !bar.isHidden else { return }
+        if generation == nil { settleGeneration += 1 }
+        let generation = generation ?? settleGeneration
+        guard generation == settleGeneration, attempt < Self.settleRounds, isLive(), bar.window != nil,
+              !bar.isHidden
+        else { return }
+        let inTransition = inTransition ?? { [weak bar] in bar.map(Self.isInTransition) ?? false }
+        func nextRound() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak bar] in
+                guard let self, let bar else { return }
+                settle(
+                    in: bar, balances: balances, trailing: trailing, budget: budget, isLive: isLive,
+                    rewriteLeading: rewriteLeading, rewriteTrailing: rewriteTrailing,
+                    inTransition: inTransition, trace: trace, attempt: attempt + 1, generation: generation
+                )
+            }
+        }
+        if inTransition() || Self.itemsAreGrowing(around: strip, in: bar) {
+            trace("wait \(attempt)")
+            return nextRound()
+        }
         bar.layoutIfNeeded()
         trace("check \(attempt)")
         // The trailing group swept alone (#2411): the strip is hosted, the
@@ -371,14 +427,38 @@ public final class BarSelectorItem {
             // A swept group is measured again only when it is handed back.
             if trailingSwept { rewriteTrailing() }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak bar] in
-            guard let self, let bar else { return }
-            settle(
-                in: bar, balances: balances, trailing: trailing, budget: budget, isLive: isLive,
-                rewriteLeading: rewriteLeading,
-                rewriteTrailing: rewriteTrailing, trace: trace, attempt: attempt + 1
-            )
+        nextRound()
+    }
+
+    /// Whether the stack that owns `bar` is pushing, popping or presenting:
+    /// its items are still moving, and no gap drawn now is the bar's.
+    static func isInTransition(_ bar: UINavigationBar) -> Bool {
+        (bar.delegate as? UINavigationController)?.transitionCoordinator != nil
+    }
+
+    /// Whether `view`, in `bar`, is drawn at another size than its own: an
+    /// item growing into place (a scale on it or on its platter), so no gap
+    /// drawn now is the bar's. False for a view the bar does not host (a
+    /// swept strip is the overflow net's).
+    static func isDrawnScaled(_ view: UIView, in bar: UIView) -> Bool {
+        guard view.window != nil, view.isDescendant(of: bar) else { return false }
+        let drawn = view.convert(view.bounds, to: bar)
+        return abs(drawn.width - view.bounds.width) > 0.5 || abs(drawn.height - view.bounds.height) > 0.5
+    }
+
+    /// Whether the strip, or any control the bar shows (the bell, the
+    /// trailing items), is drawn at another size than its own.
+    static func itemsAreGrowing(around strip: UIView, in bar: UIView) -> Bool {
+        if isDrawnScaled(strip, in: bar) { return true }
+        func walk(_ view: UIView) -> Bool {
+            // The strip's own insides (a pressed segment) are not the bar's.
+            guard view.window != nil, !view.isHidden, view.alpha > 0.01, view !== strip else { return false }
+            if view is UIControl, !strip.isDescendant(of: view), isDrawnScaled(view, in: bar) {
+                return true
+            }
+            return view.subviews.contains(where: walk)
         }
+        return walk(bar)
     }
 
     /// The most rounds `settle` runs, 0.1 s apart: 30 trims of `trimStep`

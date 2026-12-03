@@ -100,6 +100,57 @@ public enum SelectorHosting: Sendable, Equatable {
     }
 }
 
+extension SelectorHosting {
+    /// Whether `view` is drawn in its window at another size than its own:
+    /// a bar item growing into place (a scale on it or on an ancestor), whose
+    /// glass is mid-flight too.
+    ///
+    /// ⚠️ **A RING READ THEN IS NOT THE RING** (the owner's device,
+    /// 2026-12-03): back from a conversation the inbox's selector grows into
+    /// place, and its platter read 2.3pt short while it did; the titles were
+    /// laid out on that ring, then jumped 2.7pt when the true one was read at
+    /// rest. A measured ring is kept until the view is drawn at its own size.
+    static func isDrawnScaled(_ view: UIView) -> Bool {
+        guard view.window != nil else { return false }
+        let drawn = view.convert(view.bounds, to: nil)
+        return abs(drawn.width - view.bounds.width) > 0.5 || abs(drawn.height - view.bounds.height) > 0.5
+    }
+
+    /// Whether the stack `view` lives in is pushing, popping or presenting.
+    ///
+    /// ⚠️ **THE SCALE ALONE MISSES A MOMENT**: the item's spring crosses its
+    /// own size on its way to the overshoot, and a ring read at that instant
+    /// was still 0.5pt short — a 0.7pt jump of the titles at rest. The
+    /// transition covers the whole flight.
+    static func isInTransition(_ view: UIView) -> Bool {
+        let stack = sequence(first: view.next, next: { $0?.next }).lazy
+            .compactMap { $0 as? UINavigationController }.first
+        return stack?.transitionCoordinator != nil
+    }
+
+    /// Whether a bar takes `measured` as its ring in place of `current`: a
+    /// new reading, and not one read while `view` grows into place or its
+    /// stack moves. Off a platter the ring goes at once, and
+    /// the first reading is taken whatever, so a bar never keeps the stated
+    /// number for want of a still moment.
+    ///
+    /// ⚠️ **NOT EVEN A MISSING READING**: mid-flight the glass is off-centre,
+    /// the measurement finds no platter (nil), and the bar fell back to the
+    /// stated 4pt for a ring of 4.5 — a 1pt wider strip, its titles shifted
+    /// until the true ring came back at rest.
+    ///
+    /// ⚠️ **NOR ONE TAKEN OFF SCREEN**: a strip that leaves its window (a
+    /// conversation pushed over the inbox) reads no platter, and dropping its
+    /// ring there made the reading on the way back a "first" one, taken
+    /// mid-flight. Off screen, the ring it had stands.
+    func takes(_ measured: CGSize?, over current: CGSize?, around view: UIView) -> Bool {
+        guard measured != current else { return false }
+        guard self == .platter, current != nil else { return true }
+        guard view.window != nil else { return false }
+        return !(Self.isDrawnScaled(view) || Self.isInTransition(view))
+    }
+}
+
 /// Re-asks a platter measurement a few times after it was first taken.
 ///
 /// ⚠️ **A BAR ITEM LAYS OUT MID-TRANSITION, AND NOTHING LAYS IT OUT AGAIN.** A

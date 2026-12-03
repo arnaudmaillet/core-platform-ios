@@ -2385,7 +2385,7 @@ public final class PagedTabBar: UIControl {
         } else {
             remeasure.reset()
         }
-        guard measured != platterOverhang else { return }
+        guard hosting.takes(measured, over: platterOverhang, around: self) else { return }
         platterOverhang = measured
         // A new ring is geometry, not a travel: the pill lands on it (#2601:
         // re-read through the bar's morph, the pill flexed off its title).
