@@ -69,8 +69,6 @@ enum MapboxAccessibilitySpec {
         switch marker {
         case let single as MapAnnotation:
             label(kind: single.pin.kind, posts: 1, place: single.hierarchyPlace ?? single.pin.place)
-        case let group as MapComputedCluster:
-            label(kind: group.representative.kind, posts: group.memberIDs.count, place: group.place)
         default:
             "Marker"
         }
@@ -103,14 +101,14 @@ enum MapboxAccessibilitySpec {
         return (code, locked)
     }
 
-    /// A flag disc's item: MapKit's disc's words (`CountryFlagAnnotationView`).
+    /// A flag disc's item: the disc's words (`CountryFlagDiscView`).
     @MainActor
     static func flagItem(code: String, name: String, isLocked: Bool, center: CGPoint) -> Item {
-        let side = CountryFlagAnnotationView.side
+        let side = CountryFlagDiscView.side
         return Item(
             target: .flag(code), center: center, size: CGSize(width: side, height: side),
-            label: CountryFlagAnnotationView.accessibilityLabel(name: name, isLocked: isLocked),
-            hint: CountryFlagAnnotationView.accessibilityHint(isLocked: isLocked)
+            label: CountryFlagDiscView.accessibilityLabel(name: name, isLocked: isLocked),
+            hint: CountryFlagDiscView.accessibilityHint(isLocked: isLocked)
         )
     }
 }

@@ -1,9 +1,8 @@
 import MediaCore
 import UIKit
 
-/// A marker on the calm map: a lone pin or a group, by the face it shows —
-/// both wear a `PinCardView`. A view, where the engine draws markers as views
-/// (MapKit's `MapAnnotationView`, `MapClusterAnnotationView`).
+/// A marker on the calm map, by the face it shows: its model view
+/// (`MapMarkerView`), which wears a `PinCardView`.
 @MainActor
 protocol MapMotionMarker: UIView {
     var card: PinCardView { get }

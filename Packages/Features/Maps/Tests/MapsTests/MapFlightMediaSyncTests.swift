@@ -6,9 +6,8 @@ import UIKit
 
 /// The marker's preview sheet and the page's live video, lined up (#625).
 ///
-/// Asserted through the static rules: this target never instantiates an
-/// `MKMapView` (see `MapAnnotationPopTests`), and the rules are where the
-/// numbers live.
+/// Asserted through the static rules: this target never builds a live map
+/// view, and the rules are where the numbers live.
 @MainActor
 struct MapFlightMediaSyncTests {
     /// 24 frames of 0.1 s cut from 1.0 s into the clip: a 2.4 s window.

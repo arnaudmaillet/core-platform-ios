@@ -56,7 +56,6 @@ extension MapsViewController {
     static func featuredPin(of annotation: any MapMarker) -> MapPin? {
         switch annotation {
         case let single as MapAnnotation: single.pin
-        case let group as MapComputedCluster: group.representative
         default: nil
         }
     }

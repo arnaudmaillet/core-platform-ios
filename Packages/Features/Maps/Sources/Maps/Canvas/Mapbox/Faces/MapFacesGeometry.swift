@@ -102,7 +102,7 @@ struct MapFaceUniforms: Equatable {
 
 /// A top face's sprite sheet in one `UInt32` (#2637): its slot in the
 /// sheets' texture (8 bits), its frame count (8 bits) and its phase (16
-/// bits) — markers showing one clip start on different frames, as on MapKit
+/// bits) — markers showing one clip start on different frames
 /// (`MapPin.iconPhase`). The MSL `faceFragment` unpacks it.
 enum MapFaceSheetCode {
     static func pack(slot: Int, frames: Int, phase: Int) -> UInt32 {

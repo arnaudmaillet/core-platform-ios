@@ -21,11 +21,4 @@ struct MarkerTapUnderOfferTests {
         #expect(MapsViewController.tapUnderOffer(teaserCountry: "NO", offeredCountry: "NO") == .keep)
         #expect(MapsViewController.tapUnderOffer(teaserCountry: nil, offeredCountry: "NO") == .close)
     }
-
-    /// MapKit's selection, ~0.3 s after the instant tap, is its echo, not a
-    /// second tap: it closed the offer the tap had just opened (#760).
-    @Test func mapKitsSelectionRightAfterTheInstantTapIsAnEcho() {
-        #expect(MapKitCanvas.isSelectionEcho(tappedAt: 10, now: 10.35))
-        #expect(!MapKitCanvas.isSelectionEcho(tappedAt: 10, now: 11.5))
-    }
 }

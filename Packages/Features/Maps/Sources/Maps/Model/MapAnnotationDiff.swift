@@ -1,8 +1,8 @@
 import CoreModels
 
-/// The minimal set of annotation mutations to apply to `MKMapView` for a new
-/// viewport result. The whole point is *not* to `removeAnnotations(all) +
-/// addAnnotations(all)` on every pan — that flickers, re-fades every marker,
+/// The minimal set of marker mutations to apply to the map for a new
+/// viewport result. The whole point is *not* to remove and re-add every
+/// marker on every pan — that flickers, re-fades every marker,
 /// and (in Step B) tears down any playing preview. Instead we diff by stable
 /// `post_id` identity and touch only what actually changed; a small pan that
 /// returns a mostly-overlapping set produces a tiny diff.
@@ -24,7 +24,7 @@ public struct MapAnnotationDiff: Equatable, Sendable {
     }
 }
 
-/// Pure identity diff over pin sets, keyed by `post_id`. Kept free of MapKit so
+/// Pure identity diff over pin sets, keyed by `post_id`. Kept free of the map so
 /// the anti-stutter logic is unit-tested without a live map view.
 public enum MapAnnotationDiffer {
     /// Diffs the currently-shown pins (`current`, keyed by id) against the new

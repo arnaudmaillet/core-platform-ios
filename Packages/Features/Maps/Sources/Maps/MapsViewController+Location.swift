@@ -170,8 +170,7 @@ extension MapsViewController {
     /// The country `annotation`'s marker speaks for (ISO alpha-2, "" at sea):
     /// its REPRESENTATIVE's — a city's is its country's, as its flag border.
     func countryCode(of annotation: any MapMarker) -> String {
-        let cluster = annotation as? MapComputedCluster
-        guard let pin = cluster?.representative ?? (annotation as? MapAnnotation)?.pin else { return "" }
+        guard let pin = (annotation as? MapAnnotation)?.pin else { return "" }
         return countryCode(of: pin)
     }
 
@@ -179,11 +178,10 @@ extension MapsViewController {
     /// badge of the place it speaks for, and the lock of a locked country —
     /// see `MapMarkerDress`. The country is the REPRESENTATIVE's: a city's
     /// border wears its country's flag, and every member of a locked marker is
-    /// locked (`reconcileClusters` never lays out open and locked posts
+    /// locked (`reconcileMarkers` never lays out open and locked posts
     /// together).
     func dress(for annotation: any MapMarker) -> MapMarkerDress {
-        let cluster = annotation as? MapComputedCluster
-        guard let pin = cluster?.representative ?? (annotation as? MapAnnotation)?.pin else { return .neutral }
+        guard let pin = (annotation as? MapAnnotation)?.pin else { return .neutral }
         let code = countryCode(of: pin)
         return MapMarkerDress.resolve(
             kind: Self.dressKind(of: annotation),
@@ -207,13 +205,12 @@ extension MapsViewController {
     /// a place page" and "does it wear a place's dress" can never disagree.
     ///
     /// ⚠️ A BAND'S GROUP OF ONE COUNTS. Both routes used to ask
-    /// `annotation as? MapComputedCluster` alone, so a country or city with a
+    /// for a band's cluster alone, so a country or city with a
     /// single post in view — dressed as its place, the mock world's ninety-four
     /// one-post countries among them — opened as a plain pin, and its vertical
     /// dismissal landed on the map where Paris's lands on its page.
     static func hierarchyPlace(of annotation: any MapMarker) -> MapPlace? {
         switch annotation {
-        case let cluster as MapComputedCluster: cluster.hierarchyPlace
         case let single as MapAnnotation: single.hierarchyPlace
         default: nil
         }

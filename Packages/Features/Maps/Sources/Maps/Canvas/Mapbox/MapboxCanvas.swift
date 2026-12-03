@@ -62,7 +62,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var movers = 0
     var instantRestPending = false
     /// A camera asked for before the view had a size, applied at its first
-    /// layout (MapKit keeps a region set early the same way).
+    /// layout.
     var pendingCamera: (@MainActor () -> Void)?
     var isStyleLoaded = false
     /// The camera's motion each frame while it moves, and the fingers on the
@@ -172,13 +172,6 @@ final class MapboxCanvas: NSObject, MapCanvas {
 
     var centerCoordinate: CLLocationCoordinate2D { map.cameraState.center }
 
-    /// The globe below zoom 6, as the screen shows it (`MapGlobeProjection`).
-    var clusterPositions: MapClusterPositions {
-        let state = map.cameraState
-        guard state.zoom < MapGlobeProjection.flatFromZoom else { return .mercator }
-        return MapClusterPositions(globe: MapGlobeProjection(center: state.center))
-    }
-
     // MARK: Camera
 
     var camera: MapCamera {
@@ -284,8 +277,6 @@ final class MapboxCanvas: NSObject, MapCanvas {
     }
 
     /// Layer markers are no views.
-    func markerView(for marker: any MapMarker) -> UIView? { nil }
-
     /// The view a marker's bitmap is drawn from, off screen — what the icon
     /// HUD reads on this engine (`-map-icon-hud`, #2614).
     func modelView(for marker: any MapMarker) -> (any MapMotionMarker)? {
@@ -315,9 +306,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     // MARK: Lifecycle
 
     /// Back on top: the map draws its frame again — it renders nothing while
-    /// off-window. MapKit's frozen sentinel is MapKit's: the interactive pop
-    /// (cancelled, then committed) left this map idle and open on the
-    /// simulator, with nothing to release.
+    /// off-window. The interactive pop (cancelled, then committed) left this
+    /// map idle and open on the simulator, with nothing to release.
     func hostDidAppear() {
         map.triggerRepaint()
     }

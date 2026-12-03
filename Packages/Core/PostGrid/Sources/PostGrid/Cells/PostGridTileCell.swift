@@ -147,7 +147,7 @@ public final class PostGridTileCell: UICollectionViewCell {
     }
 
     /// Called when the collection view recycles this cell, so whoever loaned it
-    /// a player takes it back. Mirrors `MapAnnotationView.onReuse`: a recycled
+    /// a player takes it back: a recycled
     /// cell that kept its player would render another post's video.
     public var onReuse: (() -> Void)?
 

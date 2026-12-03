@@ -167,18 +167,6 @@ struct MapLivePickFakeCanvasTests {
         #expect(recorder.events.isEmpty, "a motion was reported after the rest")
     }
 
-    /// MapKit's region callbacks start and stop the meter with the moments.
-    @Test func mapKitsRegionChangesStartAndStopTheMeter() {
-        let canvas = MapKitCanvas(
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), iconCatalog: nil, previewCatalog: nil
-        )
-        canvas.mapView(canvas.mapView, regionWillChangeAnimated: false)
-        #expect(canvas.motionMeter.isRunning)
-        canvas.mapView(canvas.mapView, regionDidChangeAnimated: false)
-        #expect(!canvas.motionMeter.isRunning, "the meter ran on at rest")
-        #expect(canvas.mapView.gestureRecognizers?.contains { $0 === canvas.motionMeter.fingers } == true)
-    }
-
     // MARK: - The canvas's motion reaches the pick
 
     /// A slow pan, then a fling, through a fake canvas, the meter and the

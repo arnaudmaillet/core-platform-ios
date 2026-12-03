@@ -53,7 +53,7 @@ public extension GeoDiscoveryProviding {
 }
 
 /// Reads map pins from `geo_discovery.v1` over the authenticated edge. Maps the
-/// generated `RadarPin` onto the MapKit-free `MapPin` projection.
+/// generated `RadarPin` onto the engine-free `MapPin` projection.
 public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
     private let geoClient: any GeoDiscovery_V1_GeoDiscoveryServiceClientInterface
     /// counter.v1, for the one engagement read the Radar path makes: each
@@ -97,7 +97,7 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
     }
 
     /// Stamps each pin with its counter.v1 LIKE projection, in one batch —
-    /// the popularity signal `MapClusterEngine.representative` competes on.
+    /// the popularity signal the faces' sort key reads.
     ///
     /// This is the one deliberate exception to "engagement is hydrated on
     /// tap": a cluster face has to be chosen BEFORE any tap, and one batch
@@ -208,8 +208,8 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
     ///
     /// This is what production does anyway: `RadarPin` carries no video URL, so
     /// nil was the only answer the wire could produce. But `-maps-force-video`
-    /// used to hand back the thumbnail here, and that is the single feeder of
-    /// `MapVideoPlaybackCoordinator.playing` — so the flag put a real `AVPlayer`
+    /// used to hand back the thumbnail here, and that fed the marker playback
+    /// path (removed in #2675) — so the flag put a real `AVPlayer`
     /// behind a marker, measured as `players=1` in the map HUD. It was reached
     /// for to exercise the marker-playback path; the path itself is the thing
     /// the product does not want, so exercising it was measuring a feature that

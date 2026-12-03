@@ -1,6 +1,5 @@
 import CoreLocation
 import Foundation
-import MapKit
 @preconcurrency import MapboxMaps
 import Testing
 @testable import Maps
@@ -104,7 +103,7 @@ struct MapboxCountrySpecTests {
         #expect(ids.count == countries.count)
     }
 
-    /// Over the roads, under the labels (MapKit's `.aboveRoads`), the shade
+    /// Over the roads, under the labels, the shade
     /// and the border read `locked` from the feature state, unlit by night.
     @Test func theBordersReadLockedFromTheFeatureStateInTheMiddleSlot() throws {
         let fill = try Encoded.json(MapboxCountrySpec.fillLayer())
@@ -120,7 +119,7 @@ struct MapboxCountrySpecTests {
         let linePaint = try #require(line["paint"] as? [String: Any])
         let lineColor = Encoded.text(linePaint["line-color"])
         #expect(lineColor.contains("feature-state") && lineColor.contains("locked"))
-        #expect(linePaint["line-width"] as? Double == 1 * MapboxCountrySpec.mapKitStrokeScale, "MapKit's 1, as drawn")
+        #expect(linePaint["line-width"] as? Double == 1 * MapboxCountrySpec.strokeScale, "the 1 pt border, as drawn")
         #expect(linePaint["line-emissive-strength"] as? Double == 1)
     }
 
@@ -215,7 +214,7 @@ struct MapboxCountryLiftTests {
     }
 
     /// The approximated shadow: a wide blurred dark line pushed down the
-    /// screen, under the fill and the white rim; MapKit's rim as it reads.
+    /// screen, under the fill and the white rim, the rim as it reads.
     @Test func theLiftsLayersAreABlurredShadowAFillAndARim() throws {
         let layers = MapboxCountryLiftSpec.layers(.first)
         #expect(layers.count == 3)
@@ -231,7 +230,7 @@ struct MapboxCountryLiftTests {
         let rim = try Encoded.json(try #require(layers[2] as? LineLayer))
         let rimPaint = try #require(rim["paint"] as? [String: Any])
         let rimWidth = rimPaint["line-width"] as? Double
-        #expect(rimWidth == 1.5 * MapboxCountrySpec.mapKitStrokeScale, "MapKit's 1.5, as drawn")
+        #expect(rimWidth == 1.5 * MapboxCountrySpec.strokeScale, "the 1.5 pt rim, as drawn")
         for layer in [shadow, fill, rim] {
             #expect(layer["slot"] == nil, "above the labels")
         }
@@ -262,10 +261,7 @@ struct MapboxCountryFlagSpecTests {
         let big = try ["DE", "ES", "IT"].map(key)
         let micro = try ["MC", "VA", "SM"].map(key)
         #expect(try #require(big.max()) < (try #require(micro.min())))
-        // MapKit's priority tied every rank past 239 at its floor; the sort
-        // key never ties.
-        let priority = CountryFlagAnnotationView.priority(forRank:)
-        #expect(priority(240) == priority(300))
+        // The sort key never ties.
         #expect(MapboxCountryFlagSpec.sortKey(rank: 240, populationRank: 1)
                 != MapboxCountryFlagSpec.sortKey(rank: 300, populationRank: 1))
     }
@@ -298,7 +294,7 @@ struct MapboxCountryFlagSpecTests {
         #expect(MapboxCountryFlagSpec.imageID(code: "JP", isLocked: true) == "country-flag-JP-locked")
     }
 
-    /// Mapbox's placement thins them by the key, with MapKit's room round each.
+    /// Mapbox's placement thins them by the key, with the disc's room round each.
     @Test func theFlagsCollideAndArePlacedByTheirKey() throws {
         let layer = try Encoded.json(MapboxCountryFlagSpec.layer())
         let layout = try #require(layer["layout"] as? [String: Any])

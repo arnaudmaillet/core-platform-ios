@@ -2,15 +2,12 @@ import CoreLocation
 import UIKit
 
 // The map's own geometry (#2611): the values the map feature and its engine
-// (`MapCanvas`) speak in, so no MapKit or Mapbox type crosses the seam. Each
-// mirrors the shape of the MapKit value it replaced, so the arithmetic that
-// reads them did not change.
+// (`MapCanvas`) speak in, so no engine type crosses the seam.
 
 /// A point on the flat Web Mercator world, in map points: the world is a
 /// square `WebMercator.worldSide` wide, x growing east from the antimeridian,
-/// y growing south from the top of the projection. The same units as
-/// MapKit's `MKMapPoint`, so every distance the clustering measures in them
-/// is unchanged.
+/// y growing south from the top of the projection: 2^28 map points across
+/// the world (`WebMercator.worldSide`).
 struct MapPoint: Equatable {
     var x: Double
     var y: Double
@@ -53,8 +50,8 @@ struct MapRect: Equatable {
     var midX: Double { x + width / 2 }
     var midY: Double { y + height / 2 }
 
-    /// Whether `point` lies inside, edges included — `MKMapRect.contains`'s
-    /// answer, which a negative size never satisfies.
+    /// Whether `point` lies inside, edges included; a negative size never
+    /// holds anything.
     func contains(_ point: MapPoint) -> Bool {
         point.x >= minX && point.x <= maxX && point.y >= minY && point.y <= maxY
     }
@@ -77,16 +74,15 @@ struct MapRect: Equatable {
     }
 }
 
-/// Spherical Web Mercator, the projection every map engine the app draws
-/// with uses (MapKit, Mapbox), in `MKMapPoint`'s units — so the map's
-/// geometry no longer needs MapKit to be computed. Matches `MKMapPoint`
-/// within 1e-6 map points (`WebMercatorTests`), including its two edges:
+/// Spherical Web Mercator, the projection the map engine draws with, in map
+/// points — computed by the app, so the map's geometry needs no engine to be
+/// computed (`WebMercatorTests`), including its two edges:
 /// latitudes are clamped to ±85° on the way in, and an invalid coordinate
 /// projects to (-1, -1).
 enum WebMercator {
-    /// The world's side, in map points: 2²⁸, `MKMapSize.world`.
+    /// The world's side, in map points: 2²⁸.
     static let worldSide: Double = 268_435_456
-    /// The farthest latitude MapKit projects; beyond it, the edge.
+    /// The farthest latitude projected; beyond it, the edge.
     static let latitudeLimit: Double = 85
 
     static func point(for coordinate: CLLocationCoordinate2D) -> MapPoint {
@@ -98,7 +94,7 @@ enum WebMercator {
     }
 
     /// The coordinate under `point`: the longitude wrapped into -180...180,
-    /// the latitude not clamped (as MapKit answers).
+    /// the latitude not clamped.
     static func coordinate(for point: MapPoint) -> CLLocationCoordinate2D {
         var longitude = point.x / worldSide * 360 - 180
         while longitude > 180 { longitude -= 360 }
@@ -146,8 +142,8 @@ struct MapCamera: Equatable {
 enum MapCameraMotion: Equatable {
     /// At once.
     case instant
-    /// The engine's own animation — MapKit's `animated: true`, the map's
-    /// motion everywhere today.
+    /// The engine's own short ease (`MapboxCameraMath.standardEaseDuration`),
+    /// the map's motion everywhere today.
     case standard
     /// Eased over `duration` on `curve`.
     case ease(duration: TimeInterval, curve: UIView.AnimationCurve)

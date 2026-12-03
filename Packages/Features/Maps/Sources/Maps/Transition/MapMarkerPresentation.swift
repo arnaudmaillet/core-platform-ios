@@ -24,7 +24,7 @@
 /// window (`makeRevealGeometry`) — a custom opening, a custom close.
 ///
 /// Pure and marker-shaped so the decision can be pinned by a test: the view
-/// controller needs a live `MKMapView` to exist at all, and the rule does not.
+/// controller needs a live map to exist at all, and the rule does not.
 enum MapMarkerPresentation: Equatable {
     /// The custom zoom flight, card and all.
     case hero
@@ -32,11 +32,8 @@ enum MapMarkerPresentation: Equatable {
     /// non-media marker (#2015), and every marker under Reduce Motion.
     case plainPush
 
-    /// Decided by the face the marker is WEARING — which, for a cluster, is its
-    /// representative's, and the representative is kind-neutral
-    /// (`MapClusterEngine.representative(of:)`). So a MIXED group can wear
-    /// either face and gets the presentation that matches it: text face → push,
-    /// media face → flight. That is not an approximation of the group's
+    /// Decided by the face the marker is WEARING: text face → push, media
+    /// face → flight. That is not an approximation of the group's
     /// contents, it is exact about the one post the feed opens on — the
     /// representative leads `memberIDs`, so the face, the transition and the
     /// landing page are the same post. The rest of the group (photos included)

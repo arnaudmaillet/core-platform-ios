@@ -2,8 +2,7 @@ import Foundation
 import LaunchArguments
 
 /// The Mapbox map's behaviour flags. Mapbox is the map's only engine since
-/// #2675 — `MapEngine`, its `-map-engine-mapbox` and its MapKit fallback
-/// went — and each flag keeps the meaning it had: a DEBUG flag that Release
+/// #2675, and each flag keeps the meaning it had: a DEBUG flag that Release
 /// never turns on. Whether one becomes the default is its own decision. The
 /// packed faces are no flag since #2676: they are the map's markers.
 enum MapFlags {

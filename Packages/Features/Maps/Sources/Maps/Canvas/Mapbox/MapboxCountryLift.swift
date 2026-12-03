@@ -2,15 +2,15 @@
 import UIKit
 
 /// The selected country's lift on Mapbox (#2613), approximated: the style
-/// spec has no drop shadow, so MapKit's (`CountryRenderer.draw`: offset 6,
-/// blur 18, black at 0.4, under a fill and a 1.5 pt white rim) becomes a
+/// spec has no drop shadow, so the lift's (offset 6, blur 18, black at 0.4,
+/// under a fill and a 1.5 pt white rim) becomes a
 /// wide, blurred dark line pushed down the screen, under a translucent white
 /// fill and the white rim — all above the basemap's labels, under the flags
 /// and the markers.
 ///
 /// ⚠️ **THE OWNER JUDGES IT ON THE DEVICE: EVERY VALUE IS HERE.** Widths,
 /// blur and offset are in screen points (Mapbox's "pixels"), constant at any
-/// zoom, as MapKit's shadow is (it divides by the zoom scale).
+/// zoom.
 enum MapboxCountryLift {
     // MARK: The shadow (a blurred dark line)
 
@@ -20,20 +20,20 @@ enum MapboxCountryLift {
     static let shadowBlur: Double = 14
     /// How dark it is at its core.
     static let shadowOpacity: Double = 0.3
-    /// How far it falls down the screen once risen (MapKit's offset, 6).
+    /// How far it falls down the screen once risen: 6.
     static let shadowDrop: Double = 6
 
     // MARK: The lifted country
 
-    /// The rim: MapKit's "a rim, not a marker stroke", 1.5, as it reads on
-    /// screen (`MapboxCountrySpec.mapKitStrokeScale`).
-    static let rimWidth: Double = 1.5 * MapboxCountrySpec.mapKitStrokeScale
+    /// The rim — "a rim, not a marker stroke" — 1.5, as it reads on
+    /// screen (`MapboxCountrySpec.strokeScale`).
+    static let rimWidth: Double = 1.5 * MapboxCountrySpec.strokeScale
     static let rimColor = UIColor.white
     /// The brighter fill over an open country, and over a locked one.
     static let openFill = UIColor.white.withAlphaComponent(0.12)
     static let lockedFill = UIColor.white.withAlphaComponent(0.2)
 
-    // MARK: The fade (MapKit's `LiftFade`)
+    // MARK: The fade
 
     /// A pick rises over this long; a lowered one falls faster.
     static let riseSeconds: TimeInterval = 0.24
@@ -45,11 +45,11 @@ enum MapboxCountryLift {
 /// ⚠️ **A LIFT IS A FILTER AND A LAYER-WIDE FADE, NOT A FEATURE STATE.**
 /// Mapbox transitions a paint property when its VALUE changes, never when a
 /// feature state changes what a data-driven expression evaluates to: a
-/// `selected` state would stamp the lift in, where MapKit fades it. So each
+/// `selected` state would stamp the lift in, where it fades. So each
 /// lift is a set of layers filtered to its one country, faded as a whole
 /// (`*-opacity`, `line-translate`) with Mapbox's own transitions. Two sets
 /// (`Slot`) let a lowered country fade out while the next one rises, as
-/// MapKit fades two lifted copies.
+/// two lifted copies fade.
 enum MapboxCountryLiftSpec {
     enum Slot: String, CaseIterable, Sendable {
         case first = "a"

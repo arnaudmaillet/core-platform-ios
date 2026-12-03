@@ -6,7 +6,7 @@ import Foundation
 /// high-frequency Radar path); author/caption/engagement are hydrated on tap
 /// via the Focus path (`GetGeoTimeline`, Step B).
 ///
-/// Deliberately free of MapKit/CoreLocation so the diffing engine and the
+/// Deliberately free of the map engine and CoreLocation so the diffing and the
 /// viewport math stay pure and unit-testable. `latitude`/`longitude` are raw
 /// WGS-84 degrees; the annotation layer wraps them in a `CLLocationCoordinate2D`.
 public struct MapPin: Sendable, Equatable, Identifiable {
@@ -43,8 +43,8 @@ public struct MapPin: Sendable, Equatable, Identifiable {
     /// (`RadarPin.preview_video_url`) the backend hasn't scoped yet. The video
     /// pool is fully built behind this and lights up when the URL arrives.
     public let previewVideoURL: URL?
-    /// counter.v1's LIKE projection for this post — the popularity signal a
-    /// cluster's face competes on (`MapClusterEngine.representative`).
+    /// counter.v1's LIKE projection for this post — the popularity signal the
+    /// faces' placement and sort key read (`MapboxMarkerFeature.sortKey`).
     /// Batch-hydrated by `GeoDiscoveryRepository` after the Radar query (the
     /// Radar wire itself carries no engagement), fail-open: a failed or
     /// missing counter read leaves 0, which only costs the marker its claim

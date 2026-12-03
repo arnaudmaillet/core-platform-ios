@@ -1,8 +1,5 @@
 import CoreLocation
 import CoreModels
-import MapKit
-import MediaCore
-import MediaCoreFixtures
 import Testing
 import UIKit
 @testable import Maps
@@ -17,39 +14,6 @@ struct MapCanvasEventTests {
             postID: PostID(id), latitude: latitude, longitude: longitude,
             thumbnailURL: URL(string: "mock://media/\(id)"), kind: .photo
         )
-    }
-
-    private func mapKitCanvas() -> MapKitCanvas {
-        MapKitCanvas(imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), iconCatalog: nil, previewCatalog: nil)
-    }
-
-    /// MapKit's region callbacks are the canvas's moments, one for one and in
-    /// order: a region about to change starts the motion, a changed one is at
-    /// rest — the gesture over and MapKit's animation with it.
-    @Test func mapKitsRegionChangesAreStartsMovingAndAtRest() {
-        let canvas = mapKitCanvas()
-        let recorder = RecordingCanvasDelegate()
-        canvas.delegate = recorder
-        canvas.mapView(canvas.mapView, regionWillChangeAnimated: true)
-        canvas.mapView(canvas.mapView, regionDidChangeAnimated: true)
-        canvas.mapView(canvas.mapView, regionWillChangeAnimated: false)
-        canvas.mapView(canvas.mapView, regionDidChangeAnimated: false)
-        #expect(recorder.events == [.willMove, .didRest, .willMove, .didRest])
-    }
-
-    /// MapKit's selection of a marker is one tap for the feature — and its
-    /// echo of a flag disc's own tap is none (#760).
-    @Test func mapKitsSelectionIsATapButNeverAFlagDiscs() throws {
-        let canvas = mapKitCanvas()
-        let recorder = RecordingCanvasDelegate()
-        canvas.delegate = recorder
-        let annotation = MapAnnotation(pin: pin("a"))
-        canvas.mapView(canvas.mapView, didSelect: MKAnnotationView(annotation: annotation, reuseIdentifier: nil))
-        #expect(recorder.events == [.didTap(ObjectIdentifier(annotation))])
-        let spain = try #require(CountryAtlas.shared.country(code: "ES"))
-        let flag = CountryFlagAnnotation(country: spain, isLocked: true, rank: 4)
-        canvas.mapView(canvas.mapView, didSelect: MKAnnotationView(annotation: flag, reuseIdentifier: nil))
-        #expect(recorder.events == [.didTap(ObjectIdentifier(annotation))])
     }
 
     /// A fake canvas drives the same two moments: whatever an engine's own
@@ -79,7 +43,7 @@ struct MapCanvasEventTests {
         #expect(!canvas.shows(inside), "a marker gone from the map was shown at its coordinate")
     }
 
-    /// The projection the clustering grids in: screen points per map point,
+    /// The canvas's projection: screen points per map point,
     /// and nothing before the canvas has a visible rect.
     @Test func theZoomScaleIsScreenPointsPerMapPoint() {
         let canvas = FakeMapCanvas()

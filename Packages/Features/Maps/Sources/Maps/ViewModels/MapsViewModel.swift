@@ -5,7 +5,7 @@ import LaunchArguments
 
 /// Owns the map's pin state and turns each settled viewport into the minimal
 /// annotation diff the view controller applies. The view controller stays a
-/// thin MapKit dispatcher: it reports viewport changes in and applies diffs out,
+/// thin map dispatcher: it reports viewport changes in and applies diffs out,
 /// holding no query or diffing logic of its own.
 ///
 /// Concurrency: a new viewport supersedes any in-flight query (a fast pan fires

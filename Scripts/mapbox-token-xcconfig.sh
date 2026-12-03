@@ -1,8 +1,8 @@
 #!/bin/zsh
 # Writes Config/Mapbox.local.xcconfig (git-ignored) from the owner's public
 # Mapbox token in ~/.config/core-platform-ios/mapbox-token (#2612): what the
-# Debug build's Info.plist reads for `-map-engine-mapbox`. The token is never
-# printed.
+# app's Info.plist reads for the map, Debug and Release (#2675). The token is
+# never printed.
 set -euo pipefail
 root=${0:A:h:h}
 token_file=${MAPBOX_TOKEN_FILE:-$HOME/.config/core-platform-ios/mapbox-token}

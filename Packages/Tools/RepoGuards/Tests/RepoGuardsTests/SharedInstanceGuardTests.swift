@@ -61,7 +61,6 @@ struct SharedInstanceGuardTests {
         "Packages/Core/VoiceKit/Sources/VoiceKitUI/VoicePlaybackHub.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/MediaPlaybackPolicy.swift": 1,
         "Packages/Features/Maps/Sources/Maps/Countries/CountryAtlas.swift": 1,
-        "Packages/Features/Maps/Sources/Maps/Canvas/MapKit/MKAnnotationView+InstantTap.swift": 1,
         "Packages/Features/Upload/Sources/Upload/Views/MediaPickerViewController.swift": 1,
     ]
 

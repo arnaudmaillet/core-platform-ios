@@ -45,13 +45,11 @@ struct MapShowcaseSurfaceTests {
 
     @Test func theMarkerWearsTheMarkAndSaysSo() {
         let pipeline = ImagePipeline(fetcher: PlaceholderImageFetcher())
-        let view = MapAnnotationView(annotation: nil, reuseIdentifier: MapAnnotationView.reuseIdentifier)
+        let view = MapMarkerView()
         view.configure(with: pin(), imagePipeline: pipeline, showsEmbed: true)
         #expect(view.debugWearsChannelMark)
         #expect(!view.debugWearsVoiceMark)
         #expect(view.accessibilityValue == "Channel Print room, 820 subscribers")
-        view.prepareForReuse()
-        #expect(!view.debugWearsChannelMark, "a recycled marker kept the mark")
         view.configure(with: pin(), imagePipeline: pipeline, showsEmbed: false)
         #expect(!view.debugWearsChannelMark, "the switch off drew a mark")
         #expect(view.accessibilityValue == nil)
@@ -61,7 +59,7 @@ struct MapShowcaseSurfaceTests {
         let voice = PostVoice(assetID: "v", url: URL(fileURLWithPath: "/tmp/v.m4a"), duration: 12,
                               waveform: Array(repeating: 10, count: 100))
         let pipeline = ImagePipeline(fetcher: PlaceholderImageFetcher())
-        let view = MapAnnotationView(annotation: nil, reuseIdentifier: MapAnnotationView.reuseIdentifier)
+        let view = MapMarkerView()
         view.configure(with: pin(voice: voice), imagePipeline: pipeline, showsVoice: true, showsEmbed: true)
         #expect(view.debugWearsChannelMark)
         #expect(!view.debugWearsVoiceMark, "one plate, two glyphs")

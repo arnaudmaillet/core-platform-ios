@@ -1,13 +1,13 @@
 import UIKit
 
 /// The blur behind the system status bar (clock, network, battery), on EVERY
-/// screen of the app. It is the SAME effect the Map draws under its status
-/// bar, not a copy of it: UIKit's own top scroll edge effect, hosted by an
+/// screen of the app. It is the SAME effect the MapKit map drew under its
+/// status bar (the Explore map until #2675), not a copy of it: UIKit's own top scroll edge effect, hosted by an
 /// empty scroll view that does nothing else — installed ONCE, in the window.
 ///
 /// ## Why an inert scroll view
 ///
-/// The Map's blur is not drawn by this app. `MKMapView` hosts a
+/// That map's blur was not drawn by this app. MapKit's map view hosted a
 /// `ScrollEdgeEffectView` of its own (style `.automatic`), and on a screen whose
 /// navigation bar carries only glass items and no title, UIKit resolves that
 /// style to a variable blur over the status band alone. Dumped on iOS 27
@@ -57,9 +57,7 @@ import UIKit
 ///   own: the notifications drawer (its soft edge, once scrolled) and the
 ///   Messages thread (a frosted top of its own). Kept on purpose: one more
 ///   backdrop over 62pt, and no rule about which screen is on top to get
-///   wrong mid-transition. (The Map: dumped on iOS 27 with the band in the
-///   window, no edge effect of MapKit's reached the band — the band is the
-///   only blur there.)
+///   wrong mid-transition. (The map: the band is the only blur there.)
 ///
 /// ## Light and dark
 ///

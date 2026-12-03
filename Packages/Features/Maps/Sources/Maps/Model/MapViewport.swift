@@ -4,9 +4,9 @@ import Foundation
 /// expects: an axis-aligned WGS-84 bounding box plus a 0–15 zoom level the
 /// server bands onto H3 resolutions.
 ///
-/// Kept UIKit/MapKit-free so the region→bbox conversion and the zoom mapping
-/// are unit-tested without a live `MKMapView`. The view controller builds one
-/// of these from `MKCoordinateRegion` via `make(center:span:)`.
+/// Kept UIKit- and engine-free so the region→bbox conversion and the zoom
+/// mapping are unit-tested without a live map. The view controller builds one
+/// of these from the canvas's `MapRegion` via `make(center:span:)`.
 public struct MapViewport: Sendable, Equatable {
     /// South-west (bottom-left) corner.
     public let swLat: Double
@@ -28,7 +28,7 @@ public struct MapViewport: Sendable, Equatable {
     /// Every coordinate on Earth, at the widest zoom.
     public static let world = MapViewport(swLat: -90, swLng: -180, neLat: 90, neLng: 180, zoomLevel: 0)
 
-    /// Builds a viewport from a MapKit region's center + span (all in degrees).
+    /// Builds a viewport from a region's center + span (all in degrees).
     /// The corners are the center offset by half the span on each axis; the zoom
     /// is derived from the longitude span (see `zoomLevel(forLongitudeSpan:)`).
     ///

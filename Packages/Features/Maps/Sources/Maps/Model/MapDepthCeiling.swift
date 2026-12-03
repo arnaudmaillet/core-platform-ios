@@ -54,15 +54,14 @@ enum MapDepthLimit {
 }
 
 /// Keeps a map's camera from closing past a ceiling (#1907): the canvas's
-/// zoom bound (`MapCanvas.minimumCameraDistance`, MapKit's
-/// `cameraZoomRange`), so pinch, double tap, the one-finger zoom and every
+/// zoom bound (`MapCanvas.minimumCameraDistance`), so pinch, double tap, the one-finger zoom and every
 /// programmatic move stop at the limit with the engine's own resistance. Pan and
 /// rotation are free. Attach it to any map; the host sets the ceiling. It
 /// knows nothing about guests, locations or countries.
 ///
 /// ⚠️ THE LIMIT IS A CAMERA DISTANCE, the banding's a viewport measure (a
 /// diagonal, or a longitude span for the fallback). The two are tied by the
-/// view's size and MapKit's camera, so the clamp reads their ratio off the
+/// view's size and the camera, so the clamp reads their ratio off the
 /// live map (`calibrate`), at rest, and converts — re-read whenever the
 /// region changes, which covers a rotation and a size change.
 @MainActor
@@ -73,7 +72,7 @@ final class MapDepthClamp {
         didSet { if ceiling != oldValue { apply() } }
     }
 
-    /// The corpus's spans per kind (`MapClusterEngine`); empty → fallback.
+    /// The corpus's spans per kind (`spansByKind(of:)`); empty → fallback.
     var spans: [MapPlace.Kind: Double] = [:] {
         didSet { if spans != oldValue { apply() } }
     }
@@ -138,8 +137,21 @@ final class MapDepthClamp {
         canvas.minimumCameraDistance = limit
     }
 
-    /// A region's diagonal, in km — the banding's measure, one formula for
-    /// both (`MapsViewController.currentViewportDiagonalKm`).
+    /// Each level's characteristic H3 span (km) over `pins` — the minimum
+    /// where places of one kind differ; empty when no rung carries an index.
+    /// The ceiling's input (#1907).
+    static func spansByKind(of pins: [MapPin]) -> [MapPlace.Kind: Double] {
+        var spans: [MapPlace.Kind: Double] = [:]
+        for pin in pins {
+            for place in pin.places {
+                guard let h3 = place.h3Index, let cell = H3CellGeometry(index: h3) else { continue }
+                spans[place.kind] = min(spans[place.kind] ?? .greatestFiniteMagnitude, cell.averageSpanKm)
+            }
+        }
+        return spans
+    }
+
+    /// A region's diagonal, in km — the banding's measure.
     static func diagonalKm(of region: MapRegion) -> Double {
         let latKm = region.span.latitudeDelta * 111.0
         let lngKm = region.span.longitudeDelta * 111.0 * max(0.01, cos(region.center.latitude * .pi / 180))

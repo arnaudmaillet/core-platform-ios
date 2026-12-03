@@ -42,12 +42,10 @@ struct MapVoicePostTests {
 
     @Test func theMarkerWearsTheMicAndSaysSo() {
         let pipeline = ImagePipeline(fetcher: PlaceholderImageFetcher())
-        let view = MapAnnotationView(annotation: nil, reuseIdentifier: MapAnnotationView.reuseIdentifier)
+        let view = MapMarkerView()
         view.configure(with: pin(), imagePipeline: pipeline, showsVoice: true)
         #expect(view.debugWearsVoiceMark)
         #expect(view.accessibilityValue == "Voice post, 13 seconds")
-        view.prepareForReuse()
-        #expect(!view.debugWearsVoiceMark, "a recycled marker kept the mic")
         view.configure(with: pin(), imagePipeline: pipeline, showsVoice: false)
         #expect(!view.debugWearsVoiceMark)
         #expect(view.accessibilityValue == nil)

@@ -6,7 +6,7 @@ import Foundation
 /// The pan/zoom cost survived every elimination: it is not the animation (the
 /// still arm measures marginally worse), and it is not the clustering
 /// arithmetic (rebuilding at `-O` moved nothing, though the same loop is 160x
-/// faster in isolation). What is left is MapKit's own region work — which
+/// faster in isolation). What is left is the engine's own region work — which
 /// nothing here can reach — and population churn, which nothing here could
 /// MEASURE. That is what this closes.
 ///
@@ -17,14 +17,12 @@ import Foundation
 /// of motion.
 @MainActor
 enum MapChurnCounters {
-    /// `reconcileClusters()` entries.
+    /// `reconcileMarkers()` entries.
     static var reconciles = 0
-    /// Annotations handed to `addAnnotations` — a real view realization each.
+    /// Markers handed to `addMarkers`.
     static var added = 0
-    /// Annotations that left `displayed` and were handed to the pop-out.
+    /// Markers that left `displayed` and were handed to `removeMarkers`.
     static var departed = 0
-    /// `viewFor` calls, i.e. MapKit asking for a view (dequeue + configure).
-    static var viewFor = 0
     /// `configure` calls that passed the idempotence guard and did real work.
     static var bound = 0
     /// `configure` calls that returned at the guard — free.
@@ -44,7 +42,7 @@ enum MapChurnCounters {
     /// ones a coalescer could actually drop for free.
     static var withUnchangedPins = 0
 
-    /// Total main-thread microseconds spent inside `reconcileClusters()`.
+    /// Total main-thread microseconds spent inside `reconcileMarkers()`.
     ///
     /// The count of reconciles says how often the main thread is interrupted;
     /// only the DURATION says whether that interruption is a dropped frame. A
@@ -61,13 +59,22 @@ enum MapChurnCounters {
 
     /// Deltas since the previous read, then rearms. The HUD samples ~1/s, so a
     /// reading is "per second", and the sweep fires a region change every 1.4s.
-    static func drain() -> (reconciles: Int, added: Int, departed: Int, viewFor: Int, bound: Int, skipped: Int) {
+    static func drain() -> Reading {
         defer {
-            reconciles = 0; added = 0; departed = 0; viewFor = 0; bound = 0; skipped = 0
+            reconciles = 0; added = 0; departed = 0; bound = 0; skipped = 0
             reconcileMicros = 0; reconcileWorstMicros = 0
             fromSettle = 0; fromDiff = 0; fromFlush = 0; withUnchangedPins = 0; settleThrottled = 0
         }
-        return (reconciles, added, departed, viewFor, bound, skipped)
+        return Reading(reconciles: reconciles, added: added, departed: departed, bound: bound, skipped: skipped)
+    }
+
+    /// One `drain()`: the counts since the previous read.
+    struct Reading {
+        let reconciles: Int
+        let added: Int
+        let departed: Int
+        let bound: Int
+        let skipped: Int
     }
 }
 #endif

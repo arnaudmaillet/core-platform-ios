@@ -3,7 +3,7 @@ import UIKit
 @testable import Maps
 
 /// A map engine with no engine (#2611): it holds what it is told and reports
-/// it back, so what reads the seam is tested without MapKit.
+/// it back, so what reads the seam is tested without an engine.
 @MainActor
 final class FakeMapCanvas: MapCanvas {
     let view = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
@@ -55,7 +55,6 @@ final class FakeMapCanvas: MapCanvas {
     var departingMarkers: [String: any MapMarker] { [:] }
     func reclaimMarker(_ id: String) -> (any MapMarker)? { nil }
     func refreshMarker(_ marker: any MapMarker) {}
-    func markerView(for marker: any MapMarker) -> UIView? { nil }
     func markerCard(for marker: any MapMarker) -> PinCardView? { nil }
 
     func setMarkerHidden(_ hidden: Bool, for marker: any MapMarker) {
@@ -70,7 +69,7 @@ final class FakeMapCanvas: MapCanvas {
     private(set) var featuredMarker: (any MapMarker)?
     func setFeaturedMarker(_ marker: (any MapMarker)?) { featuredMarker = marker }
     func featuredView(for marker: any MapMarker) -> (any MapFeaturingMarker)? { nil }
-    let countries: any MapCountryLayer = CountryLayer()
+    let countries: any MapCountryLayer = FakeCountryLayer()
     func hostDidAppear() {}
 
     // MARK: Driving the events
@@ -78,6 +77,25 @@ final class FakeMapCanvas: MapCanvas {
     func startMoving() { delegate?.canvasWillMove(self) }
     func move(_ motion: MapMotionSample) { delegate?.canvas(self, didMove: motion) }
     func rest() { delegate?.canvasDidRest(self) }
+}
+
+/// Countries with no map: it records what it is told.
+@MainActor
+final class FakeCountryLayer: MapCountryLayer {
+    var onMapTapped: ((CountryAtlas.Country?) -> Void)?
+    var onTouchDown: (() -> Void)?
+    var onMapGesture: (() -> Void)?
+    var onLockedCountryTapped: ((CountryAtlas.Country) -> Void)?
+    var onCountryTapped: ((CountryAtlas.Country) -> Void)?
+    var access: (any CountryAccess)?
+    private(set) var selectedCode: String?
+    private(set) var hasBorders = false
+    private(set) var countriesWithMarkers: Set<String> = []
+
+    func install() { hasBorders = true }
+    func setCountriesWithMarkers(_ codes: Set<String>) { countriesWithMarkers = codes }
+    func refreshStyles() {}
+    func select(_ code: String?, animated: Bool) { selectedCode = code }
 }
 
 /// Writes down what a canvas tells its delegate, in order.

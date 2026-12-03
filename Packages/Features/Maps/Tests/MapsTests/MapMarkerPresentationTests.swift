@@ -10,8 +10,8 @@ import Testing
 /// carrying a symbol the destination will never show. Text markers opened as
 /// a window growing out of the disc from #125, and with the platform's push
 /// again since #2015 (the owner). The view controller that applies the rule
-/// needs a live `MKMapView` to exist (see `MapAnnotationPopTests`), so the
-/// decision lives in a pure type and this asserts it there.
+/// needs a live map view to exist, so the decision lives in a pure type and
+/// this asserts it there.
 struct MapMarkerPresentationTests {
     /// ⚠️ EVERY NON-MEDIA FACE IS PUSHED (#2015): a text marker, an avatar,
     /// an emote, a GIF — every face but `.media`, so a face added later gets
@@ -45,37 +45,5 @@ struct MapMarkerPresentationTests {
     @Test("Every face resolves, and the two do not collide")
     func theRuleIsTotal() {
         #expect(MapMarkerPresentation(face: .text) != MapMarkerPresentation(face: .media))
-    }
-
-    /// A cluster's presentation follows its REPRESENTATIVE's face, and the
-    /// representative is kind-neutral — so a MIXED group goes either way,
-    /// decided by which post leads it, not by whether a photo is present.
-    /// Asserted through the engine rather than by restating its rule, since
-    /// that coupling is the thing that would break.
-    @Test("A mixed cluster is pushed or flown by whichever post leads it")
-    func aClusterFollowsItsRepresentative() {
-        let coincident = (lat: 48.8566, lng: 2.3522)
-        func pin(_ id: String, _ kind: MapPin.Kind) -> MapPin {
-            MapPin(
-                postID: PostID(id),
-                latitude: coincident.lat,
-                longitude: coincident.lng,
-                thumbnailURL: kind == .text ? nil : URL(string: "mock://media/\(id)"),
-                kind: kind
-            )
-        }
-        func presentation(of pins: [MapPin]) -> MapMarkerPresentation {
-            let items = MapClusterEngine.cluster(pins, zoomScale: 1, cellPoints: 64)
-            let representative = items[0].representative
-            return MapMarkerPresentation(face: representative.isText ? .text : .media)
-        }
-
-        // Mixed, text first → the push (#2015). This is the case the media
-        // preference made unreachable: any photo in the group forced a flight.
-        #expect(presentation(of: [pin("p-1", .text), pin("p-2", .photo)]) == .plainPush)
-        // Mixed, media first → flown.
-        #expect(presentation(of: [pin("p-1", .photo), pin("p-2", .text)]) == .hero)
-        #expect(presentation(of: [pin("p-1", .text), pin("p-2", .text)]) == .plainPush)
-        #expect(presentation(of: [pin("p-1", .photo), pin("p-2", .video)]) == .hero)
     }
 }

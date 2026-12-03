@@ -11,7 +11,7 @@ import UIKit
 /// the tap-to-feed hand-off is wired inside the feature.
 @MainActor
 public protocol MapsFeatureBuilding {
-    /// The map surface for the Explore tab: an `MKMapView` rendering post pins
+    /// The map surface for the Explore tab: a Mapbox map rendering post pins
     /// in the current viewport, re-queried on pan/zoom settle.
     func makeMapViewController() -> UIViewController
 

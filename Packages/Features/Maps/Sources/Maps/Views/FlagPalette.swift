@@ -31,7 +31,7 @@ import UIKit
 /// ⚠️ **WARMED OFF THE MAIN THREAD.** One flag is a few hundred microseconds,
 /// but the world zoom realises a disc for every country without posts at
 /// once, and two hundred loads in one turn is a hitch the viewer sees.
-/// `CountryLayer` warms every country on a background queue as soon as the
+/// `MapboxCountryFlags` warms every country on a background queue as soon as the
 /// atlas is decoded (`warm`), so the map only ever reads the cache. Thread-safe
 /// for that reason: `UIImage(named:in:compatibleWith:)`, UIKit's image renderer
 /// and string drawing are, and so is the cache.

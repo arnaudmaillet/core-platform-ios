@@ -1,6 +1,5 @@
 import CoreModels
 import Foundation
-import MapKit
 import MediaCore
 import MediaCoreFixtures
 import Testing
@@ -13,8 +12,8 @@ import UIKit
 /// moves, the featured marker's included. Only the featured post's preview
 /// moves (`MapFeaturedPostTests`).
 ///
-/// This target never stands up an `MKMapView`: the markers are real marker
-/// views, made the way the map screen makes them.
+/// The markers are real model views (`MapMarkerView`), made the way the
+/// marker store makes them.
 ///
 /// ⚠️ THE MOTION POLICY IS FORCED (`AnimatedIconView.forcedPolicy`) so the
 /// test host's idle calm or Low Power cannot still the previews, and the
@@ -47,12 +46,12 @@ struct MapCalmMotionTests {
 
     private let pipeline = ImagePipeline(fetcher: PlaceholderImageFetcher())
 
-    typealias Marker = (annotation: any MKAnnotation, view: any MapMotionMarker)
+    typealias Marker = (annotation: any MapMarker, view: any MapMotionMarker)
 
     /// A media marker wearing its preview sheet, at its own phase.
     private func mediaMarker(_ id: String, phase: Int = 0) -> Marker {
         let annotation = MapAnnotation(pin: pin(id))
-        let view = MapAnnotationView(annotation: annotation, reuseIdentifier: nil)
+        let view = MapMarkerView()
         view.configure(with: annotation.pin, imagePipeline: pipeline)
         view.card.setPreviewSheet((art(), phase))
         return (annotation, view)
@@ -61,22 +60,10 @@ struct MapCalmMotionTests {
     /// A text marker wearing its animated icon.
     private func iconMarker(_ id: String, phase: Int = 3) -> Marker {
         let annotation = MapAnnotation(pin: pin(id, kind: .text, icon: "icon-\(id)"))
-        let view = MapAnnotationView(annotation: annotation, reuseIdentifier: nil)
+        let view = MapMarkerView()
         view.configure(with: annotation.pin, imagePipeline: pipeline)
         view.applyIconArt((art(), phase))
         return (annotation, view)
-    }
-
-    /// A group led by a video post, wearing its preview sheet.
-    private func groupMarker(_ id: String, phase: Int = 2) -> Marker {
-        let group = MapComputedCluster(MapClusterEngine.Item(
-            representative: pin(id), memberIDs: [PostID(id), PostID("other")],
-            latitude: 48.85, longitude: 2.35, place: nil
-        ))
-        let view = MapClusterAnnotationView(annotation: group, reuseIdentifier: nil)
-        view.configure(with: group, imagePipeline: pipeline)
-        view.card.setPreviewSheet((art(), phase))
-        return (group, view)
     }
 
     private func preview(of marker: Marker) throws -> AnimatedIconView {
@@ -104,28 +91,26 @@ struct MapCalmMotionTests {
 
     // MARK: - No marker moves
 
-    /// At rest, every marker stands still: ten media markers, a group and the
-    /// featured text marker — the one nearest the centre included. The HUD's
-    /// `playing=` and `icons_playing=` read 0.
+    /// At rest, every marker stands still: ten media markers and a text
+    /// marker wearing its icon. The HUD's `playing=` and `icons_playing=`
+    /// read 0.
     @Test func atRestNoMarkerAdvances() throws {
         try underPolicy { () throws in
             let media = (0..<10).map { mediaMarker("m\($0)", phase: $0) }
-            let group = groupMarker("g")
-            let featured = iconMarker("t0")
-            (featured.view as? MapAnnotationView)?.setFeatured(true, animated: false)
-            for marker in media + [group] {
+            let icon = iconMarker("t0")
+            for marker in media {
                 #expect(try !preview(of: marker).isAnimating, "a preview sheet advances on the calm map")
             }
-            #expect(try !icon(of: featured).isAnimating, "the featured marker's icon moves")
+            #expect(try !self.icon(of: icon).isAnimating, "a marker's icon moves")
         }
     }
 
-    /// A recycled marker stays still: the stilling is the view's, made once.
-    @Test func aRecycledMarkerStaysStill() throws {
+    /// A marker configured for another post stays still: the stilling is the
+    /// view's, made once.
+    @Test func aReconfiguredMarkerStaysStill() throws {
         try underPolicy { () throws in
             let marker = mediaMarker("a", phase: 4)
-            (marker.view as? MKAnnotationView)?.prepareForReuse()
-            (marker.view as? MapAnnotationView)?.configure(with: pin("b"), imagePipeline: pipeline)
+            (marker.view as? MapMarkerView)?.configure(with: pin("b"), imagePipeline: pipeline)
             marker.view.card.setPreviewSheet((art(), 2))
             #expect(try !preview(of: marker).isAnimating, "a recycled marker plays its sheet")
             #expect(marker.view.card.holdsPreview && marker.view.card.holdsIcon)

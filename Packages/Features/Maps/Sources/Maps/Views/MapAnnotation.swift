@@ -1,20 +1,20 @@
 import CoreLocation
 import Foundation
 
-/// The marker around a `MapPin` (an `MKAnnotation` on MapKit, in
-/// `MapKitMarkers`). Identity is the `post_id`, so
-/// MapKit (and our own `[PostID: MapAnnotation]` bookkeeping) treats the same
-/// post as one stable marker across viewport updates — the key to touching only
-/// changed pins instead of rebuilding the whole set on every pan.
+/// The marker around a `MapPin`. Identity is the `post_id`, so the map's
+/// `[String: any MapMarker]` bookkeeping (`MapsViewController.displayed`)
+/// treats the same post as one stable marker across viewport updates — the key
+/// to touching only changed pins instead of rebuilding the whole set on every
+/// pan.
 final class MapAnnotation: NSObject, MapMarker {
-    /// KVO-observed by MapKit so an in-place coordinate change moves the marker
-    /// without a remove/add cycle.
-    @objc dynamic var coordinate: CLLocationCoordinate2D
+    /// Where the marker stands; an in-place change moves it on its next draw
+    /// (`MapCanvas.refreshMarker`).
+    private(set) var coordinate: CLLocationCoordinate2D
 
     private(set) var pin: MapPin
 
     /// The city or country this lone pin speaks for when it is a band's
-    /// group of one (`MapClusterEngine.Item.hierarchyPlace`) — so it wears
+    /// group of one — so it wears
     /// its place's dress AND opens its place page, like a band cluster — or
     /// nil for an ordinary local pin. Set by the map's reconcile on every
     /// layout.

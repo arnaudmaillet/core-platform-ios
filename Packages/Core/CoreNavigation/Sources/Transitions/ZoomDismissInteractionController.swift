@@ -351,9 +351,9 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         // handoff) and nothing re-applied it. Inheritance is not enough here.
         // The hide is an `isHidden` flag on one view instance, and this line is
         // the first thing that runs after the presenter has been put back in
-        // the window — which is exactly when MapKit re-realizes its annotation
-        // views (`prepareForReuse` resets `isHidden`) and when a settling
-        // region can mint a replacement marker. Either one leaves the twin
+        // the window — which is exactly when a map can redraw its markers
+        // (MapKit's view reuse reset `isHidden`) and when a settling region can
+        // mint a replacement marker. Either one leaves the twin
         // showing under the page for the whole drag.
         //
         // Idempotent everywhere it is not needed, and the same thing the reveal

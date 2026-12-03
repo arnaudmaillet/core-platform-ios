@@ -655,11 +655,9 @@ final class PinCardView: UIView {
     // MARK: - The marker's pictures on the media slot (#1505)
 
     /// A marker's loading timing: the media slot's, with NO minimum for the
-    /// bone. A marker is held at zero until it is dressed
-    /// (`MapAnnotationPopChoreographer.hold`), so a bone that came up meanwhile
-    /// was never seen, and holding the picture back for it would only delay
-    /// the pop; after the hold's deadline the picture dissolves in over the
-    /// bone, which never flashes.
+    /// bone. A marker is drawn only once it is dressed (`MapMarkerDressing`),
+    /// so a bone that came up meanwhile is never seen, and holding the picture
+    /// back for it would only delay the face.
     static let markerLoading = LoadingLadder.Policy(skeletonMinimum: 0)
 
     private var coverSlotIfBuilt: CoverSlot?
@@ -781,8 +779,8 @@ final class PinCardView: UIView {
     ///
     /// The fix is not to make the face follow the art. The face is read from
     /// outside (the flight's resting radius, the reveal origin, the cluster's
-    /// idempotence key) and, decisively, `MapClusterAnnotationView` gates the
-    /// icon FETCH on `face == .icon` — so a face derived from a cold cache would
+    /// idempotence key) and, decisively, a marker that gated the icon FETCH on
+    /// `face == .icon` — so a face derived from a cold cache would
     /// never ask for the artwork, store `.text` as its key, and compare equal
     /// forever after. The icon would never appear at all, and a cold cache is
     /// every first paint.

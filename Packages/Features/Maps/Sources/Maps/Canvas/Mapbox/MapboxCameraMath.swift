@@ -2,7 +2,7 @@ import CoreLocation
 import UIKit
 
 /// The arithmetic between the seam's camera (`MapCamera`, `MapRegion`,
-/// `MapRect`, in MapKit's terms) and Mapbox's (a zoom level), #2612. Pure, for
+/// `MapRect`, in map points and degrees) and Mapbox's (a zoom level), #2612. Pure, for
 /// tests.
 ///
 /// - **Zoom ↔ map points.** Mapbox draws the world `512 · 2^zoom` points wide
@@ -59,8 +59,8 @@ enum MapboxCameraMath {
         return MapRect(x: MapPoint(north).x, y: top, width: width, height: max(bottom - top, 0))
     }
 
-    /// The zoom that frames `region` in a view `size` wide, as MapKit's
-    /// `setRegion` fits a region: the whole span shows.
+    /// The zoom that frames `region` in a view `size` wide: the whole span
+    /// shows.
     static func zoom(fitting region: MapRegion, in size: CGSize) -> Double {
         zoom(fitting: rect(of: region), in: size)
     }
@@ -89,7 +89,7 @@ enum MapboxCameraMath {
         abs(toZoom - fromZoom) >= 2 || screens >= 2
     }
 
-    /// The ease of a short engine-standard move — MapKit's `animated: true`.
+    /// The ease of a short engine-standard move (`MapCameraMotion.standard`).
     static let standardEaseDuration: TimeInterval = 0.4
 
     static func clamp(_ zoom: Double) -> Double {

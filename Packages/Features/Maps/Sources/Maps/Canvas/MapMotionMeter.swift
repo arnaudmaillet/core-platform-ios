@@ -30,7 +30,7 @@ struct MapMotionSample: Equatable, Sendable {
 /// Measures the camera's motion every frame while the map moves, for any
 /// engine (#2621): it reads only the canvas's own projection — where the
 /// coordinate that stood at the view's centre a frame ago is drawn now, and
-/// the scale — so MapKit and Mapbox report alike. The engine says when it
+/// the scale — so every engine reports alike. The engine says when it
 /// starts moving (`start()`) and when it rests (`stop()`); in between, a
 /// display link samples, and the canvas's delegate hears each sample.
 ///

@@ -9,13 +9,12 @@ import UIKit
 
 /// The marker's resting geometry, which is now face-dependent: a media post is
 /// a 56pt rounded square, a text-only post a smaller 44pt circle. Three
-/// surfaces render that face — the pin, the cluster marker and the hero's
+/// surfaces render that face — the pin, its model view and the hero's
 /// flying card — and the whole point of routing all three through
 /// `PinCardView.Face` is that they cannot drift apart, so what these pin down
 /// is the face's arithmetic and that the views actually adopt it.
 ///
-/// No `MKMapView` is built here (see `MapAnnotationPopTests` for why); an
-/// `MKAnnotationView` on its own needs none.
+/// No map is built here; a marker view on its own needs none.
 @MainActor
 struct PinMarkerGeometryTests {
     private func pin(_ id: String, kind: MapPin.Kind) -> MapPin {
@@ -88,13 +87,12 @@ struct PinMarkerGeometryTests {
         #expect(marker.ringView.layer.mask == nil)
     }
 
-    /// The cluster grid's collision cell and the no-overlap guarantee are both
-    /// derived from `MapAnnotationView.side`, so it has to bound EVERY marker —
-    /// otherwise a face bigger than the cell could overlap its neighbour.
-    @Test("The collision size bounds every face")
-    func collisionSideBoundsEveryFace() {
-        #expect(MapAnnotationView.side == PinCardView.Face.media.side)
-        #expect(PinCardView.Face.text.side <= MapAnnotationView.side)
+    /// `MapMarkerView.side` is the worst case anything sizes against, so it
+    /// has to bound EVERY marker.
+    @Test("The marker's side bounds every face")
+    func markerSideBoundsEveryFace() {
+        #expect(MapMarkerView.side == PinCardView.Face.media.side)
+        #expect(PinCardView.Face.text.side <= MapMarkerView.side)
     }
 
     /// `zoomRestingCornerRadius` is read by the flight WHILE the card is
@@ -115,29 +113,24 @@ struct PinMarkerGeometryTests {
         #expect(card.zoomRestingCornerRadius == PinCardView.cornerRadius)
     }
 
-    @Test("A text pin sizes its annotation view to the circle")
-    func annotationViewAdoptsTheTextFace() {
-        let view = MapAnnotationView(annotation: nil, reuseIdentifier: nil)
+    @Test("A text pin sizes its marker view to the circle")
+    func markerViewAdoptsTheTextFace() {
+        let view = MapMarkerView()
         view.configure(with: pin("post-text", kind: .text), imagePipeline: makePipeline())
 
         #expect(view.bounds.width == PinCardView.Face.text.side)
         #expect(view.bounds.height == PinCardView.Face.text.side)
-        // Center-anchored on the coordinate, whatever the size.
-        #expect(view.centerOffset == .zero)
     }
 
-    /// Marker views are recycled, so the face has to come OFF again — a media
-    /// pin dequeuing a view that last showed a text post must get its 56pt
-    /// square back, not a 44pt circle with a photograph in it.
-    @Test("A recycled view drops the text face when a media pin takes it")
-    func annotationViewRestoresTheMediaFaceOnReuse() {
-        let view = MapAnnotationView(annotation: nil, reuseIdentifier: nil)
+    /// A marker view configured for another post takes that post's face — a
+    /// view that last showed a text post must get its 56pt square back, not a
+    /// 44pt circle with a photograph in it.
+    @Test("A view drops the text face when a media pin takes it")
+    func markerViewRestoresTheMediaFace() {
+        let view = MapMarkerView()
         let pipeline = makePipeline()
         view.configure(with: pin("post-text", kind: .text), imagePipeline: pipeline)
         #expect(view.bounds.width == PinCardView.Face.text.side)
-
-        view.prepareForReuse()
-        #expect(view.bounds.width == PinCardView.Face.media.side)
 
         view.configure(with: pin("post-media", kind: .photo), imagePipeline: pipeline)
         #expect(view.bounds.width == PinCardView.Face.media.side)
@@ -146,7 +139,7 @@ struct PinMarkerGeometryTests {
     /// A media pin must be untouched by any of this.
     @Test("A media pin keeps the 56pt square")
     func mediaPinKeepsItsSquare() {
-        let view = MapAnnotationView(annotation: nil, reuseIdentifier: nil)
+        let view = MapMarkerView()
         view.configure(with: pin("post-media", kind: .photo), imagePipeline: makePipeline())
         #expect(view.bounds.width == PinCardView.Face.media.side)
         #expect(view.bounds.height == PinCardView.Face.media.side)
@@ -241,7 +234,7 @@ struct PinTextFaceAvatarTests {
     /// The pin keeps its own shape: wearing a face does not make a text marker
     /// a media one.
     @Test func anAvatarDoesNotChangeTheMarkersShape() {
-        let view = MapAnnotationView(annotation: nil, reuseIdentifier: nil)
+        let view = MapMarkerView()
         view.configure(with: textPin(avatar: URL(string: "mock://avatar/1")), imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()))
         #expect(view.bounds.width == PinCardView.Face.text.side)
     }

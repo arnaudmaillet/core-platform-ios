@@ -1,7 +1,6 @@
 import CoreLocation
 import CoreModels
 import Foundation
-import LaunchArguments
 import Testing
 @testable import Maps
 
@@ -9,7 +8,7 @@ import Testing
 /// what no longer chooses it, the base it asks Mapbox for, and the camera
 /// arithmetic between the seam and Mapbox's zoom. None of it needs a map view
 /// or a token (a map view in the test host would start Mapbox's renderer).
-struct MapEngineTests {
+struct MapTokenTests {
     /// The token test reads the prefix alone: an unexpanded build setting or
     /// a secret token is no public token.
     @Test func onlyAPublicTokenCounts() {
@@ -18,11 +17,6 @@ struct MapEngineTests {
         #expect(!MapFlags.hasPublicToken(""))
         #expect(!MapFlags.hasPublicToken("$(MAPBOX_ACCESS_TOKEN)"))
         #expect(!MapFlags.hasPublicToken("sk.secret"))
-    }
-
-    /// The comparison flags went (#2675): nothing chooses the engine.
-    @Test func theEngineFlagsAreGone() {
-        #expect(!DebugFlags.all.contains { $0.argument == "-map-engine-mapbox" || $0.argument == "-map-emphasis-default" })
     }
 }
 
@@ -114,14 +108,9 @@ struct MapboxCameraMathTests {
     }
 }
 
-/// The globe the clustering measures on below zoom 6 (#2612).
-struct MapClusterPositionsTests {
+/// The globe Mapbox draws below zoom 6, in map points (#2612).
+struct MapGlobeProjectionTests {
     static let centre = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
-
-    @Test func theFlatWorldIsMercator() {
-        let coordinate = CLLocationCoordinate2D(latitude: 10, longitude: 20)
-        #expect(MapClusterPositions.mercator.point(for: coordinate) == MapPoint(coordinate))
-    }
 
     /// Near the centre the globe and the flat map agree: Mapbox keeps them
     /// continuous there.
@@ -153,24 +142,5 @@ struct MapClusterPositionsTests {
         let behind = globe.point(for: CLLocationCoordinate2D(latitude: 0, longitude: 179))
         #expect(behind.x > WebMercator.worldSide * 2)
         #expect(behind.y > WebMercator.worldSide * 2)
-    }
-
-    /// The engine on the globe: two pins near the rim that the flat map keeps
-    /// apart would stand on each other on screen, so they group — and the
-    /// group stands at their centroid on the map, not on the globe.
-    @Test func onTheGlobeTheEngineGroupsPinsTheRimForeshortens() {
-        let pins = [
-            MapPin(postID: PostID("a"), latitude: 0, longitude: 70, thumbnailURL: URL(string: "mock://a"), kind: .photo),
-            MapPin(postID: PostID("b"), latitude: 0, longitude: 88, thumbnailURL: URL(string: "mock://b"), kind: .photo),
-        ]
-        // A world zoom (the world 1448 points wide): a cell is 64 screen
-        // points; the pins are 72 points apart on the flat map, 14 on the globe.
-        let zoomScale = 512 * exp2(1.5) / WebMercator.worldSide
-        let flat = MapClusterEngine.cluster(pins, zoomScale: zoomScale, cellPoints: 64)
-        #expect(flat.count == 2)
-        let globe = MapClusterPositions(globe: MapGlobeProjection(center: CLLocationCoordinate2D(latitude: 0, longitude: 0)))
-        let curved = MapClusterEngine.cluster(pins, zoomScale: zoomScale, cellPoints: 64, positions: globe)
-        #expect(curved.count == 1)
-        #expect(abs((curved.first?.longitude ?? 0) - 79) < 1e-6)
     }
 }

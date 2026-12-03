@@ -22,7 +22,6 @@ extension LaunchArgument {
     /// follows the map (`MapLivePick.Constants`, 250 by default), for the
     /// owner to tune on the device (#2621).
     static let mapLivePickSpeed = LaunchArgument("-map-live-pick-speed")
-    static let mapVideoConcurrency = LaunchArgument("-map-video-concurrency")
     /// `-mapbox-road-labels-off`: the Mapbox base without its road names, for
     /// the owner to judge (#2612).
     static let mapboxRoadLabelsOff = LaunchArgument("-mapbox-road-labels-off")
@@ -35,7 +34,6 @@ extension LaunchArgument {
     /// `-maps-a11y-activate <n>`: with the dump, activates the n-th element
     /// once, as a VoiceOver double tap does (#2614).
     static let mapsA11yActivate = LaunchArgument("-maps-a11y-activate")
-    static let mapsBandingLog = LaunchArgument("-maps-banding-log")
     static let mapsCameraLog = LaunchArgument("-maps-camera-log")
     static let mapsCountryRegion = LaunchArgument("-maps-country-region")
     static let mapsDemoGrab = LaunchArgument("-maps-demo-grab")
@@ -47,21 +45,15 @@ extension LaunchArgument {
     static let mapsLongTitles = LaunchArgument("-maps-long-titles")
     static let mapsNavDrag = LaunchArgument("-maps-nav-drag")
     static let mapsNavSweep = LaunchArgument("-maps-nav-sweep")
-    static let mapsNoClustering = LaunchArgument("-maps-no-clustering")
     static let mapsOfferCountry = LaunchArgument("-maps-offer-country")
     static let mapsOfferLog = LaunchArgument("-maps-offer-log")
-    static let mapsOpenFirstCluster = LaunchArgument("-maps-open-first-cluster")
-    static let mapsOpenFirstMediaCluster = LaunchArgument("-maps-open-first-media-cluster")
     static let mapsOpenFirstPin = LaunchArgument("-maps-open-first-pin")
-    static let mapsOpenFirstTextCluster = LaunchArgument("-maps-open-first-text-cluster")
     static let mapsOpenFirstTextPin = LaunchArgument("-maps-open-first-text-pin")
-    static let mapsOpenHierarchyCluster = LaunchArgument("-maps-open-hierarchy-cluster")
     static let mapsOpenPlace = LaunchArgument("-maps-open-place")
     static let mapsOpenPost = LaunchArgument("-maps-open-post")
     static let mapsOpenSubfilterSheet = LaunchArgument("-maps-open-subfilter-sheet")
     static let mapsPinFavorite = LaunchArgument("-maps-pin-favorite")
     static let mapsQueryLog = LaunchArgument("-maps-query-log")
-    static let mapsReconcileThrottle = LaunchArgument("-maps-reconcile-throttle")
     static let mapsResetFavorites = LaunchArgument("-maps-reset-favorites")
     static let mapsResetFollowedPlaces = LaunchArgument("-maps-reset-followed-places")
     static let mapsSetRegion = LaunchArgument("-maps-set-region")

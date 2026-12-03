@@ -77,7 +77,7 @@ struct OfferCloseFlight: Equatable {
 
 #if DEBUG
 /// `-maps-offer-log`: the offer's close, timestamped — the request (a tap on
-/// the map, a finger letting go of the sheet), the flight back, and MapKit's
+/// the map, a finger letting go of the sheet), the flight back, and the map's
 /// first region change. The gap between the request and the region change is
 /// the latency the user sees.
 enum OfferLog {

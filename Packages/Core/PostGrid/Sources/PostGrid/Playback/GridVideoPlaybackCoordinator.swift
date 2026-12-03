@@ -6,8 +6,7 @@ import UIKit
 
 /// Decides which visible grid tiles autoplay, and at what quality.
 ///
-/// The grid analog of `MapVideoPlaybackCoordinator`, and it exists for the same
-/// reason: a mosaic can show a dozen video bricks at once, and one `AVPlayer`
+/// It exists because a mosaic can show a dozen video bricks at once, and one `AVPlayer`
 /// per brick is not affordable. At most `maxConcurrent` play, chosen by
 /// proximity to the viewport centre, through a shared pool.
 ///
