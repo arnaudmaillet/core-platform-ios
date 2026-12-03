@@ -22,17 +22,9 @@ extension MapsViewController: MapCanvasDelegate {
     func canvasWillMove(_ canvas: any MapCanvas) {
         // A zoom/pan started: hold annotation mutations until it settles.
         isRegionTransitioning = true
-        featuredRegionWillChange()
         #if DEBUG
         OfferLog.note("region will change")
         #endif
-    }
-
-    /// A frame of the map's motion: the featured post follows a slow map
-    /// (#2621).
-    func canvas(_ canvas: any MapCanvas, didMove motion: MapMotionSample) {
-        guard isRegionTransitioning else { return }
-        livePick.canvasMoved(motion)
     }
 
     func canvasDidRest(_ canvas: any MapCanvas) {
@@ -40,7 +32,6 @@ extension MapsViewController: MapCanvasDelegate {
         // the settled projection), fold in anything a mid-flight diff staged,
         // then request the next page.
         isRegionTransitioning = false
-        livePick.end()
         #if DEBUG
         logSettledCamera()
         #endif
@@ -49,14 +40,12 @@ extension MapsViewController: MapCanvasDelegate {
         reconcileMarkersForSettle()
         flushPendingDiffs()
         scheduleQuery()
-        featuredRegionSettled()
     }
 
     func canvas(_ canvas: any MapCanvas, didShow markers: [any MapMarker]) {
         // Markers are drawn now → warm the visible posts so a tap opens
         // instantly.
         prewarmVisiblePosts()
-        featuredViewsAdded(markers)
         #if DEBUG
         debugOpenFirstPinIfRequested(among: markers)
         #endif
@@ -123,25 +112,21 @@ extension MapsViewController: MapCanvasDelegate {
         // included. Whether there is a clip to warm is the POST's answer, and
         // the feed gives it (`FlightPlaybackWarm.warmableClip`).
         // No warm under an open offer: the tap will only close it (#686).
-        guard offerSheet == nil, openGate.canOpen, playbackWarm?.postID != annotation.pin.postID else { return }
-        // The featured clip is this post's page player already, playing: the
-        // open takes it (#2610).
-        guard !featuredPlayback.holds(annotation.pin.postID) else { return }
-        endPlaybackWarm(opened: false)
+        guard offerSheet == nil, openGate.canOpen, touchDownWarm.postID != annotation.pin.postID else { return }
         let time = warmMediaTime(for: annotation)
-        guard let warm = warmPlayback(annotation.pin.postID, time) else {
+        let id = annotation.pin.postID
+        guard touchDownWarm.begin(id, start: { warmPlayback(id, time) }) else {
             #if DEBUG
             if LaunchArgument.zoomLiveLog.isPassed() {
-                print("[zoom-live] touch-down warm: nothing to warm for \(annotation.pin.postID.rawValue)")
+                print("[zoom-live] touch-down warm: nothing to warm for \(id.rawValue)")
             }
             #endif
             return
         }
-        playbackWarm = (annotation.pin.postID, warm)
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
             print(String(format: "[zoom-live] %.3f touch-down warm %@ at %@", CACurrentMediaTime(),
-                         annotation.pin.postID.rawValue, time.map { String(format: "%.2fs", $0) } ?? "start"))
+                         id.rawValue, time.map { String(format: "%.2fs", $0) } ?? "start"))
         }
         #endif
     }
@@ -149,18 +134,7 @@ extension MapsViewController: MapCanvasDelegate {
     /// The touch is over. A cancelled one (the map took it) lets go now; one
     /// that ended gives the tap its turn to open the post first.
     func touchEnded(on annotation: MapAnnotation, cancelled: Bool) {
-        guard let warm = playbackWarm, warm.postID == annotation.pin.postID else { return }
-        guard !cancelled else { return endPlaybackWarm(opened: false) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.warmOpenWindow) { [weak self] in
-            guard let self, let current = playbackWarm, current.warm === warm.warm else { return }
-            endPlaybackWarm(opened: false)
-        }
-    }
-
-    private func endPlaybackWarm(opened: Bool) {
-        guard let warm = playbackWarm else { return }
-        playbackWarm = nil
-        warm.warm.end(opened: opened)
+        touchDownWarm.touchEnded(on: annotation.pin.postID, cancelled: cancelled)
     }
 
     /// The clip time a warm for this marker should play from: the frame its
@@ -223,10 +197,10 @@ extension MapsViewController: MapCanvasDelegate {
             // The map's own chrome is left alone on purpose: the filter bars
             // live in this view and slide out WITH it, where the flight has to
             // hide them because the map stays visible under the card. The tab
-            // bar is hidden and restored by the seam, and previews stop and
-            // resume through the ordinary appearance callbacks — all of which
-            // are keyed on `activeTransition == nil`, which is exactly what
-            // this path is. The marker stays on the map under the push.
+            // bar is hidden and restored by the seam, through the ordinary
+            // appearance callbacks — keyed on `activeTransition == nil`,
+            // which is exactly what this path is. The marker stays on the map
+            // under the push.
             guard openGate.openBegan(.plainPush) else { return }
             // A HIERARCHY marker always offers its place page, whatever face
             // it wears (a city or country is a place before it is a
@@ -385,7 +359,7 @@ extension MapsViewController: MapCanvasDelegate {
         case .toIntermediate:
             // The gallery is the screen now, an ordinary one; the map's
             // chrome settles silently beneath it (invisible until the
-            // gallery pops, when `viewWillAppear` resumes previews). The
+            // gallery pops). The
             // present flight hid the tapped marker, and nothing on the
             // gallery path would ever restore it.
             openGate.dismissedToIntermediate()
@@ -406,8 +380,6 @@ extension MapsViewController: MapCanvasDelegate {
             break // whoever ended it settled the gate
         }
         tabBarController?.showTabBarNativelyNextTurn()
-        // The featured clip plays again, the page's player let go.
-        refreshFeaturedPlayback()
         // The flight froze the bars' inset (`syncBarsPosition` stands down
         // while one is up); the screen is at rest again.
         syncBarsPosition()
@@ -456,12 +428,10 @@ extension MapsViewController: MapCanvasDelegate {
     }
     #endif
 
-    /// The flight's source: the tapped marker, or the featured preview while
-    /// it shows (#2610). A touch-down `warm` that flies (`warmFlies`) is
-    /// mirrored from take-off.
+    /// The flight's source: the tapped marker. It flies its still; the
+    /// touch-down warm only starts the page's video sooner (#2610).
     private func makePinZoomSource(
-        for annotation: any MapMarker, thumbnail: UIImage?, warm: (any FeedPlaybackWarm)?, warmFlies: Bool,
-        leaving feedVC: UIViewController
+        for annotation: any MapMarker, thumbnail: UIImage?, leaving feedVC: UIViewController
     ) -> MapPinZoomSource {
         MapPinZoomSource(
             canvas: canvas,
@@ -472,17 +442,6 @@ extension MapsViewController: MapCanvasDelegate {
             // is the tapped marker's twin down to its furniture — neutral for
             // anything that isn't the active band's own marker.
             dress: dress(for: annotation),
-            // The featured preview, while it shows: the flight leaves from it
-            // and comes back to it (#2610).
-            preview: { [weak self] in self?.featuredMediaCard(for: annotation) },
-            // A touch-down warm with a picture is the page's own player, live
-            // (#646): the card flies it from take-off — no sheet, no fade —
-            // and the page, told so, joins it rather than starting its own.
-            mirrorLive: warmFlies ? warm.map { warm in { renderView in warm.mirror(onto: renderView) } } : nil,
-            // Asked while this transition is being constructed — before the
-            // freeze below, which is what makes the answer hold for the whole
-            // flight.
-            isLivePreviewing: warmFlies ? { true } : nil,
             // Asked at DISMISSAL staging, so it reports where the viewer
             // actually stopped rather than where they started. The card lands
             // on this marker either way; only its departure face adapts.
@@ -507,22 +466,12 @@ extension MapsViewController: MapCanvasDelegate {
 
     private func presentSnapFeed(postIDs: [PostID], from annotation: any MapMarker, thumbnail: UIImage?) {
         // The page about to open joins the player its touch-down started
-        // (#646); any other post's warm has nothing to hand over. The
-        // featured preview hands over its clip, playing (#2610): the card
-        // flies it live and the page joins it. A still marker flies its still
-        // (`MapPinZoomSource.fliesWarm`): its warm starts the page sooner.
-        let preview = featuredMediaCard(for: annotation)
-        if playbackWarm == nil, preview != nil, let id = postIDs.first, let handed = featuredPlayback.handOff(id) {
-            playbackWarm = (id, handed)
-        }
-        let warm = playbackWarm.flatMap { postIDs.first == $0.postID ? $0.warm : nil }
-        let warmFlies = MapPinZoomSource.fliesWarm(
-            fromFeaturedPreview: preview != nil, hasPicture: warm?.hasPicture ?? false
-        )
-        endPlaybackWarm(opened: warm != nil)
+        // (#646); any other post's warm has nothing to hand over. The marker
+        // flies its still: its warm starts the page sooner.
+        let warm = touchDownWarm.takeForOpen(postIDs.first)
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
-            print("[zoom-live] open: warm=\(warm == nil ? "none" : (warmFlies ? "flies" : "no picture yet"))")
+            print("[zoom-live] open: warm=\(warm == nil ? "none" : "joins")")
         }
         #endif
         let feedVC = makeSnapFeed(postIDs)
@@ -535,9 +484,7 @@ extension MapsViewController: MapCanvasDelegate {
             presentFeedPlainly(feedVC)
             return
         }
-        let source = makePinZoomSource(
-            for: annotation, thumbnail: thumbnail, warm: warm, warmFlies: warmFlies, leaving: feedVC
-        )
+        let source = makePinZoomSource(for: annotation, thumbnail: thumbnail, leaving: feedVC)
         // A *push*, not a modal: the feed joins this tab's stack, so the one
         // navigation bar cross-fades the map's items into the feed's back item
         // + author capsule natively — no second bar to pop in over the first.
@@ -626,8 +573,6 @@ extension MapsViewController: MapCanvasDelegate {
             guard !didLand else { return }
             didLand = true
             self?.openGate.destinationShown()
-            // The preview's surface leaves the page's player (#2610).
-            self?.featuredPlayback.stop()
             #if DEBUG
             if let transition { Self.debugScheduleDemoGrab(on: transition) }
             #endif

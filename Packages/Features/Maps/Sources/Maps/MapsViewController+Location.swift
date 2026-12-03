@@ -88,7 +88,6 @@ extension MapsViewController {
         canvas.showsCompass = true
         // They filter posts the guest cannot see.
         filterBar.isHidden = locked
-        updateFeatured(animated: view.window != nil)
         if locked {
             subFilterBar.isHidden = true
             pendingQuery?.cancel()

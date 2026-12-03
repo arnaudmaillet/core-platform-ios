@@ -254,7 +254,7 @@ struct MapEdgeZoomGestureTests {
         #expect(start.verdict(at: CGPoint(x: 390, y: 408)) == .begin)
         #expect(start.verdict(at: CGPoint(x: 386, y: 400)) == .fail)
         #expect(start.verdict(at: CGPoint(x: 387, y: 396)) == .fail)
-        // Under 8 pt: still a tap, for the marker or the featured view.
+        // Under 8 pt: still a tap, for the marker.
         #expect(start.verdict(at: CGPoint(x: 392, y: 396)) == .undecided)
     }
 

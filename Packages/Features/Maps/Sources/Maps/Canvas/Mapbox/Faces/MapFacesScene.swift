@@ -146,7 +146,7 @@ final class MapFacesScene {
     }
 
     func setPicture(of entry: MapboxMarkerStore.Entry, render: () -> UIImage) throws {
-        let pin = MapsViewController.featuredPin(of: entry.marker)
+        let pin = (entry.marker as? MapAnnotation)?.pin
         let card = entry.view.card
         // The shape is the post's (#2648): a media post's square whether its
         // cover has arrived or not. A group whose representative changed

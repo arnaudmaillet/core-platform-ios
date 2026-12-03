@@ -1,6 +1,5 @@
 import CoreModels
 import Foundation
-import MediaPlayback
 import Testing
 @testable import Maps
 
@@ -14,33 +13,15 @@ import Testing
 /// beat of poster-then-black against a collision that cannot happen — the
 /// defect this rule exists to end.
 ///
-/// Asserted through the static rule rather than through a built source: this
-/// target never builds a live map view.
+/// No marker flies a player since the grown featured preview went (#2688):
+/// the touch-down warm only starts the page's video sooner, and the page
+/// joins it at the landing.
 @MainActor
 struct MapFlightPlayerCarriageTests {
-    @Test("A pin that is not previewing flies a sheet, and a sheet is nobody's player")
-    func aStillPinCarriesNothing() {
-        #expect(MapPinZoomSource.fliesLivePlayer(canMirror: true, isLivePreviewing: false) == false)
-    }
-
-    @Test("A pin previewing live flies the page's own player — the deferral's whole reason")
-    func aLivePinCarriesThePlayer() {
-        #expect(MapPinZoomSource.fliesLivePlayer(canMirror: true, isLivePreviewing: true))
-    }
-
-    @Test("A source that cannot mirror carries no player")
-    func aSourceThatCannotMirrorCarriesNothing() {
-        #expect(MapPinZoomSource.fliesLivePlayer(canMirror: false, isLivePreviewing: nil) == false)
-        // Even handed an answer, which it never is: no mirror, no carriage.
-        #expect(MapPinZoomSource.fliesLivePlayer(canMirror: false, isLivePreviewing: true) == false)
-    }
-
-    @Test("A source that can mirror but cannot be asked says the conservative thing")
-    func anUnaskableSourceDefersRatherThanGuesses() {
-        // The wiring that would produce this — a `mirrorLive` passed without
-        // its probe — is a mistake, and the failure it must not have is the
-        // page blanking a card mid-flight. Deferring costs a beat; guessing
-        // wrong costs the picture.
-        #expect(MapPinZoomSource.fliesLivePlayer(canMirror: true, isLivePreviewing: nil))
+    @Test("A marker flies its still or its sheet, and neither is anybody's player")
+    func aMarkerCarriesNoPlayer() {
+        let pin = MapPin(postID: PostID("p"), latitude: 0, longitude: 0, thumbnailURL: nil, kind: .video)
+        let source = MapPinZoomSource(canvas: FakeMapCanvas(), annotation: MapAnnotation(pin: pin), thumbnail: nil)
+        #expect(source.zoomFlightCarriesLivePlayer == false)
     }
 }

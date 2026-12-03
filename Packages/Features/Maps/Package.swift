@@ -27,8 +27,7 @@ let package = Package(
         .package(path: "../../Core/CacheKit"),
         .package(path: "../../Core/LocalStore"),
         .package(path: "../../Core/EmoteKit"),
-        // The voice component (#2205): a voice pin's mark and the text
-        // bubble's voice (#2208).
+        // The voice component (#2205): a voice pin's mark (#2208).
         .package(path: "../../Core/VoiceKit"),
         // The map's engine (#2612, epic #2607; the only one, Debug and
         // Release, since #2675). Pinned: the spike (#2609) measured 11.36.0.
@@ -53,7 +52,6 @@ let package = Package(
                 "MediaCore",
                 .product(name: "MediaUI", package: "MediaCore"),
                 "MediaPlayback",
-                // `GalleryPost`: the text bubble's words (the text bubble, #2203).
                 "PostGrid",
                 // The flag palette lives in the device cache's UI assets class
                 // (#971).
@@ -84,8 +82,6 @@ let package = Package(
                 "LaunchArguments",
                 "Maps",
                 "MapsInterface",
-                // The featured clip's player (#2610): the feed's warm and the
-                // pool's surface.
                 "FeedInterface",
                 "MediaPlayback",
                 "PlaceInterface",

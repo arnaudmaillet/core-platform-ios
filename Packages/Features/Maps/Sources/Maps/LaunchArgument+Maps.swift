@@ -18,10 +18,6 @@ extension LaunchArgument {
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")
-    /// `-map-live-pick-speed <pt/s>`: the speed under which the featured post
-    /// follows the map (`MapLivePick.Constants`, 250 by default), for the
-    /// owner to tune on the device (#2621).
-    static let mapLivePickSpeed = LaunchArgument("-map-live-pick-speed")
     /// `-mapbox-road-labels-off`: the Mapbox base without its road names, for
     /// the owner to judge (#2612).
     static let mapboxRoadLabelsOff = LaunchArgument("-mapbox-road-labels-off")

@@ -134,15 +134,8 @@ final class MapsViewController: UIViewController {
     /// Starts a post's page player at touch-down on its marker (#646).
     let warmPlayback: (PostID, TimeInterval?) -> (any FeedPlaybackWarm)?
     /// The player a finger on a marker started, until the post opens or the
-    /// touch gives up.
-    var playbackWarm: (postID: PostID, warm: any FeedPlaybackWarm)?
-    /// How long a touch that ended without opening keeps its warm player: the
-    /// tap is recognised on touch-up, in the same turn or the next.
-    static let warmOpenWindow: TimeInterval = 0.6
-    /// The featured video's clip, live in its preview: the post page's
-    /// player, the map's only one (#2610). It took the place of the idle
-    /// preroll (#654), whose player is now the one that plays.
-    let featuredPlayback: MapFeaturedPlayback
+    /// touch gives up (`MapTouchDownWarm`).
+    let touchDownWarm = MapTouchDownWarm()
     /// Runaway guard: cap the sweep of visible posts warmed at once.
     static let prewarmCap = 16
     /// The flight in progress, held for its life; its close-out is the
@@ -270,20 +263,6 @@ final class MapsViewController: UIViewController {
     /// around you" card while nothing is open (guest mode §3.1).
     let locationControls = MapLocationControlsView()
 
-    // MARK: The featured post (#2203; any post since #2610)
-
-    /// The marker the bubble speaks for: the one nearest the map's centre
-    /// opens a bubble round it (`MapsViewController+Featured`).
-    var featured: (any MapMarker)?
-    /// The posts' words, as they arrive.
-    var featuredPosts: [PostID: GalleryPost] = [:]
-    /// The next pick, waiting for the map to rest a moment.
-    let featuredSettle = MapRestPick()
-    /// The pick while the map moves slowly (#2621, `MapLivePick`).
-    lazy var livePick = MapLivePickDriver(host: self)
-    /// The posts' words, asked for together; and one already in hand.
-    let loadTextPosts: ([PostID]) async -> [PostID: GalleryPost]
-    let heldTextPost: (PostID) -> GalleryPost?
     /// A tap asked where the device is: fly to its country once it is known.
     var fliesToCurrentCountry = false
 
@@ -375,19 +354,14 @@ final class MapsViewController: UIViewController {
         ) -> UIViewController,
         prewarm: @escaping ([PostID]) async -> Void,
         warmPlayback: @escaping (PostID, TimeInterval?) -> (any FeedPlaybackWarm)? = { _, _ in nil },
-        prerollPlayback: @escaping (PostID, TimeInterval?) -> (any FeedPlaybackWarm)? = { _, _ in nil },
         openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         countryAccess: (any CountryAccess)? = nil,
         stakePacks: (any StakePackSelling)? = nil,
         profileItems: (any ProfileItemSelling)? = nil,
         isMember: @escaping @MainActor () -> Bool = { true },
-        locator: (any CurrentCountryLocating)? = nil,
-        loadTextPosts: @escaping ([PostID]) async -> [PostID: GalleryPost] = { _ in [:] },
-        heldTextPost: @escaping (PostID) -> GalleryPost? = { _ in nil }
+        locator: (any CurrentCountryLocating)? = nil
     ) {
-        self.loadTextPosts = loadTextPosts
-        self.heldTextPost = heldTextPost
         self.isMember = isMember
         self.locator = locator
         self.countryAccess = countryAccess
@@ -407,7 +381,6 @@ final class MapsViewController: UIViewController {
         self.makeClusterGallery = makeClusterGallery
         self.prewarm = prewarm
         self.warmPlayback = warmPlayback
-        self.featuredPlayback = MapFeaturedPlayback(start: { id in prerollPlayback(id, nil) })
         self.openProfile = openProfile
         self.openConversation = openConversation
         self.canvas = Self.makeCanvas(imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog)
@@ -419,7 +392,6 @@ final class MapsViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        wireFeaturedPlayback()
         #if DEBUG
         installIconDebugHUD()
         installNavigationSweep()
@@ -521,10 +493,6 @@ final class MapsViewController: UIViewController {
         for marker in canvas.markers {
             canvas.setMarkerHidden(false, for: marker)
         }
-        // The featured preview too, which a flight from it hides; and its
-        // clip plays on — `viewWillAppear` ran before the map was in a window.
-        featured.flatMap { canvas.featuredView(for: $0)?.featuredMediaCard }?.isHidden = false
-        refreshFeaturedPlayback()
         // Whatever a transition left the engine holding
         // (`MapboxCanvas.hostDidAppear`).
         canvas.hostDidAppear()
@@ -579,18 +547,14 @@ final class MapsViewController: UIViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        // Tab became frontmost: resume previews. NOT while a hero transition
-        // is alive — under a push, this fires the moment a pop *begins*, and
-        // an interactive grab can cancel; the completed return resumes via
-        // the transition's onSourceReturned instead.
         // ⚠️ THE GATE IS NOT RELEASED HERE, and it used to be. UIKit runs
         // `viewWillAppear` at interactive-pop BEGIN, so from the first
         // millimetre of a grab until it was cancelled the map believed nothing
         // was open — a tap in that window opened a second post over the first.
         // `viewDidAppear` is where every transition is genuinely over, and this
         // file already says so three comments below for the tab bar.
-        guard activeTransition == nil else {
-            // A return, though, owes the bottom chrome back.
+        if activeTransition != nil {
+            // A return owes the bottom chrome back.
             //
             // The FILTER BARS are this screen's own views, inside its view:
             // back at full opacity now, where the flight's dim veils them and
@@ -608,31 +572,7 @@ final class MapsViewController: UIViewController {
             revealBottomChromeWhenAllowed(returnsFromFullBleed: true) { [weak self] _ in
                 self?.tabBarController?.showTabBarNatively()
             }
-            return
         }
-        // ⚠️ NOT UNDER A FINGER (#1594): a grab of the screen over the map
-        // brings it back on the release that commits — see `MapPreviewResume`.
-        let coordinator = transitionCoordinator
-        MapPreviewResume.whenSettled(
-            isInteractive: coordinator?.isInteractive ?? false,
-            notifyWhenInteractionEnds: { ended in
-                coordinator?.notifyWhenInteractionChanges { context in ended(context.isCancelled) }
-            },
-            resume: { [weak self] in self?.resumePreviews() }
-        )
-    }
-
-    /// The map's previews back on: the featured clip playing on.
-    private func resumePreviews() {
-        refreshFeaturedPlayback()
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        // Tab hidden: stop previews. During a feed push this is a no-op —
-        // presentSnapFeed already covered the surface (keeping the donor).
-        guard activeTransition == nil else { return }
-        featuredPlayback.stop()
     }
 
     /// Re-reads the people rail whenever the pinned set changes — including
@@ -722,20 +662,11 @@ final class MapsViewController: UIViewController {
     private func observeAppLifecycle() {
         let center = NotificationCenter.default
         appObservers.add(center.addObserver(
-            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.featuredPlayback.stop()
-            }
-        })
-        appObservers.add(center.addObserver(
             forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 // Back from Settings with location allowed: unlocked (#564).
                 self?.updateGuestLock(animated: true)
-                guard let self, self.viewIfLoaded?.window != nil else { return }
-                self.refreshFeaturedPlayback()
             }
         })
     }
@@ -857,7 +788,6 @@ final class MapsViewController: UIViewController {
     func update(_ annotation: any MapMarker, to pin: MapPin) {
         (annotation as? MapAnnotation)?.update(pin: pin)
         canvas.refreshMarker(annotation)
-        featuredMarkerChanged(annotation)
     }
 
     /// Screen points per map point at the current region — the projection the

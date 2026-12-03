@@ -7,7 +7,7 @@ import UIKit
 /// `MapboxAccessibilitySpec` describes, handed to the map view.
 ///
 /// - **Rebuilt when the map changes under them**: at rest, when markers are
-///   drawn or leave, when the featured post changes, when the flags settle.
+///   drawn or leave, when the flags settle.
 ///   Batched, a quarter of a second after the last of them.
 /// - **Only while something reads them**: VoiceOver or Switch Control
 ///   running, or `-maps-a11y-dump`. Nobody else asks, and the flags' query is
@@ -73,8 +73,8 @@ final class MapboxAccessibility {
         canvas?.mapView.accessibilityElements = nil
     }
 
-    /// The flags Mapbox placed on screen; the markers and the featured post
-    /// come from the canvas once they are in.
+    /// The flags Mapbox placed on screen; the markers come from the canvas
+    /// once they are in.
     private func queryFlags() {
         guard let canvas else { return }
         query?.cancel()
@@ -126,9 +126,6 @@ final class MapboxAccessibility {
                 canvas.countryLayer.flagTapped(code)
                 return true
             }
-        case .featured:
-            // No featured view stands over the faces (#2645).
-            return nil
         case .dots(let ids):
             return MapboxAccessibilityElement(container: canvas.mapView, item: item) { [weak canvas] in
                 canvas?.zoom(toDots: ids) ?? false
@@ -146,7 +143,7 @@ final class MapboxAccessibility {
         let elements = mapView.accessibilityElements ?? []
         let counts = Dictionary(grouping: items, by: { Self.kind(of: $0.target) }).mapValues(\.count)
         print("[a11y] mapbox elements=\(elements.count) markers=\(counts["marker"] ?? 0) "
-            + "flags=\(counts["flag"] ?? 0) featured=\(counts["featured"] ?? 0) dots=\(counts["dots"] ?? 0) ornaments=3")
+            + "flags=\(counts["flag"] ?? 0) dots=\(counts["dots"] ?? 0) ornaments=3")
         for (index, element) in elements.enumerated() {
             guard let object = element as? NSObject else { continue }
             let kind = index < items.count ? Self.kind(of: items[index].target) : "ornament"
@@ -194,7 +191,6 @@ final class MapboxAccessibility {
         switch target {
         case .marker: "marker"
         case .flag: "flag"
-        case .featured: "featured"
         case .dots: "dots"
         }
     }

@@ -9,8 +9,7 @@ import UIKit
 
 /// The calm map, the map's motion (#2599; #2610): no marker moves — no
 /// preview sheet advances and no icon animates, at rest or while the map
-/// moves, the featured marker's included. Only the featured post's preview
-/// moves (`MapFeaturedPostTests`).
+/// moves.
 ///
 /// The markers are real model views (`MapMarkerView`), made the way the
 /// marker store makes them.
@@ -149,10 +148,9 @@ struct MapCalmMotionTests {
 
     // MARK: - The pick
 
-    /// The featured post's pick: its 18 pt give and its 0.15 s after the rest.
-    @Test func thePickKeepsItsGiveAndMoment() {
-        #expect(MapCentrePick.give == 18)
-        #expect(MapCentrePick.settleDelay == 0.15)
+    /// The rest pick's moment (the top three's, #2637): 0.15 s after the rest.
+    @Test func thePickKeepsItsMoment() {
+        #expect(MapRestPick.settleDelay == 0.15)
     }
 
     /// The pick waits for the rest: it runs 0.15 s after it is scheduled,
@@ -181,9 +179,9 @@ struct MapCalmMotionTests {
     @Test func reduceMotionStillsEverything() throws {
         try underPolicy(.still) { () throws in
             let media = (0..<4).map { mediaMarker("m\($0)", phase: $0) }
-            let featured = iconMarker("t0")
+            let iconic = iconMarker("t0")
             for marker in media { #expect(try !preview(of: marker).isAnimating, "a preview advanced under Reduce Motion") }
-            #expect(try !icon(of: featured).isAnimating, "an icon moved under Reduce Motion")
+            #expect(try !icon(of: iconic).isAnimating, "an icon moved under Reduce Motion")
         }
     }
 }
