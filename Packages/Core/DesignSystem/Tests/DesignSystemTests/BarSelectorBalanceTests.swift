@@ -189,4 +189,127 @@ struct BarSelectorBalanceTests {
         let wanted = BarSelectorBudget.margin(forBarWidth: size.width) + budget.trailingGap
         #expect(abs(end - wanted) <= 1, "\(label): the platter ends \(end)pt from the edge, \(wanted) wanted")
     }
+
+    /// The owner's device, 2026-12-03: back from a conversation, the inbox's
+    /// items grew into place after the pop, and the loop measured platters
+    /// still growing, "balanced" gaps that were only in motion and widened
+    /// the selector until the bar swept the whole group into a `•••`. While
+    /// the strip is drawn scaled, or the stack moves, a round measures
+    /// nothing and changes nothing; the bar at rest is measured. And a fresh
+    /// loop supersedes the one before it.
+    @Test func theLoopWaitsWhileTheItemsMoveAndAFreshOneSupersedesIt() async throws {
+        let strip = PagedTabBar(titles: ["Chats", "Requests", "Suggestions"], style: .navigationTitle)
+        strip.setBadge(44, at: 0)
+        let selector = BarSelectorItem(strip: strip, id: "test.selector")
+        let bell = BarItems.icon(id: "test.bell", image: UIImage(systemName: "bell"), label: "Bell", action: {})
+        bell.sharesBackground = false
+        let compose = BarItems.icon(
+            id: "test.compose", image: UIImage(systemName: "square.and.pencil"), label: "Compose", action: {}
+        )
+        let screen = Screen()
+        let navigation = UINavigationController(rootViewController: screen)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
+        window.rootViewController = navigation
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let bar = navigation.navigationBar
+        let budget = BarSelectorBudget(
+            barWidth: 440,
+            leadingWidths: [BarSelectorBudget.width(of: bell)],
+            trailingWidths: [BarSelectorBudget.width(of: compose)]
+        )
+        selector.fit(budget)
+        screen.navigationItem.rightBarButtonItems = [compose]
+        screen.navigationItem.leftBarButtonItems = selector.leadingGroup(after: bell)
+        window.layoutIfNeeded()
+        for _ in 0..<100 where !selector.isHosted {
+            try await Task.sleep(for: .milliseconds(50))
+            bar.layoutIfNeeded()
+        }
+        try #require(selector.isHosted, "the bar never hosted the strip")
+        let stated = strip.intrinsicContentSize.width
+
+        var moving = true
+        var log: [[String]] = [[], [], []]
+        func start(_ index: Int) {
+            selector.settle(
+                in: bar,
+                budget: { budget },
+                isLive: { true },
+                rewriteLeading: {},
+                rewriteTrailing: {},
+                inTransition: { moving },
+                trace: { log[index].append($0) }
+            )
+        }
+        func expectOnlyWaits(_ index: Int, _ why: String) {
+            #expect(!log[index].isEmpty && log[index].allSatisfy { $0.hasPrefix("wait") }, "\(why): \(log[index])")
+            #expect(selector.balance == 0 && selector.trim == 0, "\(why): a round acted")
+            #expect(abs(strip.intrinsicContentSize.width - stated) < 0.5, "\(why): the width moved")
+        }
+
+        // The stack moves.
+        start(0)
+        try await Task.sleep(for: .milliseconds(350))
+        expectOnlyWaits(0, "while the stack moved")
+
+        // The stack is still, the items still grow into place; a fresh loop
+        // (the screen's appearance) takes over and the first stops.
+        strip.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        moving = false
+        start(1)
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(Self.isScaled(strip, in: bar))
+        expectOnlyWaits(1, "while the strip grew")
+
+        // The strip at rest, the bell still growing: the bar is not at rest.
+        strip.transform = .identity
+        let bellButton = try #require(Self.firstControl(in: bar, leftOf: strip), "no bell drawn")
+        bellButton.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        start(1)
+        try await Task.sleep(for: .milliseconds(350))
+        expectOnlyWaits(1, "while the bell grew")
+
+        // At rest: measured.
+        bellButton.transform = .identity
+        start(2)
+        for _ in 0..<40 where !log[2].contains(where: { $0.hasPrefix("check") }) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(log[2].contains { $0.hasPrefix("check") }, "the bar at rest was never measured: \(log[2])")
+        #expect(!log[0].contains { $0.hasPrefix("check") } && !log[1].contains { $0.hasPrefix("check") },
+                "a superseded loop measured too: \(log[0]) \(log[1])")
+    }
+
+    /// The owner's device, 2026-12-03: 12.14 / 12.05pt read as a −1pt
+    /// balance, and the strip's titles jumped 2.7pt once the bar was at rest.
+    /// Gaps within a point are equal; past that, whole points, down.
+    @Test func gapsWithinAPointAreEqual() {
+        #expect(BarSelectorItem.balanceStep(leading: 12.14, trailing: 12.05) == 0)
+        #expect(BarSelectorItem.balanceStep(leading: 12, trailing: 12.9) == 0)
+        #expect(BarSelectorItem.balanceStep(leading: 12.5, trailing: 11.6) == 0)
+        #expect(BarSelectorItem.balanceStep(leading: 12, trailing: 13) == 1)
+        #expect(BarSelectorItem.balanceStep(leading: 12, trailing: 20) == 8)
+        #expect(BarSelectorItem.balanceStep(leading: 12, trailing: 14.7) == 2)
+        #expect(BarSelectorItem.balanceStep(leading: 13.5, trailing: 12) == -2)
+    }
+
+    private static func isScaled(_ view: UIView, in bar: UIView) -> Bool {
+        BarSelectorItem.isDrawnScaled(view, in: bar)
+    }
+
+    /// The outermost control drawn left of `strip` on its row: the bell.
+    private static func firstControl(in bar: UIView, leftOf strip: UIView) -> UIView? {
+        let selector = strip.convert(strip.bounds, to: bar)
+        func walk(_ view: UIView) -> UIView? {
+            guard view.window != nil, !view.isHidden, view !== strip else { return nil }
+            if view is UIControl, !strip.isDescendant(of: view) {
+                let frame = view.convert(view.bounds, to: bar)
+                if frame.maxX <= selector.minX, frame.minY < selector.midY, frame.maxY > selector.midY { return view }
+            }
+            for sub in view.subviews { if let found = walk(sub) { return found } }
+            return nil
+        }
+        return walk(bar)
+    }
 }
