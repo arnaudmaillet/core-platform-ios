@@ -147,8 +147,8 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
     ///
     /// Measured rather than estimated: the opening tile answers for
     /// `lat 48.8130..48.9124, lng 2.3072..2.3972` — 0.0994° of latitude over
-    /// 874pt and 0.0900° of longitude over 402pt. So `MapClusterEngine`'s 64pt
-    /// merge threshold is **0.0073° of latitude but 0.0143° of longitude**. Two
+    /// 874pt and 0.0900° of longitude over 402pt. So the map's cluster engine's
+    /// 64pt merge threshold (removed in #2675) was **0.0073° of latitude but 0.0143° of longitude**. Two
     /// addresses placed 0.012° from a venue were comfortably clear on latitude
     /// and inside one cell on longitude, so they merged into it and only one of
     /// three ever became its own marker — which reads exactly like the
@@ -182,8 +182,8 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         // A marker's face is its most-liked member, but the Radar path hydrates
         // counters only when the caller passes a counter client: without one
         // every pin arrives at likeCount 0 and the choice falls through to the
-        // members' id order (`MapClusterEngine.representative` keeps the first
-        // on ties). `post-00xx` sorts before `post-new-xx`, so the mixed venue's
+        // members' id order (the cluster engine, removed in #2675, kept the
+        // first on ties). `post-00xx` sorts before `post-new-xx`, so the mixed venue's
         // face was a text post for exactly one reason — one text post from the
         // corpus body sat in it while all its media came from the arrivals.
         //
@@ -382,8 +382,7 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         // `-maps-force-video` used to hand a video pin a PLAYABLE loop url so
         // the map's playback path could be exercised, and that put a real
         // `AVPlayer` behind a 44pt marker. In production it cannot happen —
-        // `previewVideoURL` returns nil, so `MapVideoPlaybackCoordinator` never
-        // gets a candidate — so the flag was the only thing that could ever
+        // `previewVideoURL` returns nil, so a marker never had a player — so the flag was the only thing that could ever
         // produce it, and what it produced was a picture of the product that
         // the product does not have. A marker's motion comes from a BAKED
         // SHEET; a player on one is a defect however it got there.
@@ -424,7 +423,8 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
     /// The corpus is ~100 posts spread over Paris, so a viewport holds five to
     /// thirteen markers — enough to prove a feature works and nowhere near
     /// enough to prove it scales. The map's real worst case is a SATURATED
-    /// marker lattice: `MapClusterEngine` keeps markers 64pt apart, so a
+    /// marker lattice: markers 64pt apart (the cluster engine's pitch until
+    /// #2675), so a
     /// 440x956pt screen tops out at 8 x 16 = 128, and in any populated city
     /// that is the ordinary count rather than a rare peak.
     ///
@@ -439,8 +439,8 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         guard let value = LaunchArgument.mapsMockPitch.doubleValue(in: arguments) else { return nil }
         // ⚠️ Floor of 16, not 64. The 64 was a guard against laying pins
         // closer than the cluster engine's merge threshold — sensible while
-        // clustering was on, and exactly wrong once `-maps-no-clustering`
-        // exists, because then a tighter pitch is the ONLY way to stand a
+        // clustering was on, and exactly wrong once it was off (#2675),
+        // because then a tighter pitch is the ONLY way to stand a
         // 128-marker field in front of the renderer. Clamping silently made
         // `-maps-mock-pitch 45` and `-maps-mock-pitch 32` identical to 64, and
         // the marker count did not move across three runs.
@@ -682,8 +682,8 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         // ⚠️ SPACED AT THE CLUSTER PITCH, not packed as tightly as possible.
         //
         // Two wrong versions preceded this one, and both produced FEWER markers
-        // by trying for more. `MapClusterEngine` merges anything closer than
-        // 64pt, so clones dropped on a fine grid collapse right back into a
+        // by trying for more. The cluster engine (until #2675) merged anything
+        // closer than 64pt, so clones dropped on a fine grid collapse right back into a
         // handful of clusters: a 15x15 lattice over a 440x956pt screen puts
         // markers 29pt apart and 200 pins came back as 13 markers.
         //
@@ -695,7 +695,7 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         // preceded it — each producing FEWER markers than the last.
         //
         // The trap is that the queried viewport is not the visible screen.
-        // `MKMapView.region` returns a region that CONTAINS the visible rect, so
+        // The map's region is a region that CONTAINS the visible rect, so
         // on a tall phone it overshoots vertically — measured here at roughly
         // 2.8x the screen's height. A grid laid out as "one row per 64pt of
         // viewport" therefore puts most of its rows off-screen: 14 rows arrived
@@ -722,11 +722,8 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         //
         // ⚠️ `-maps-mock-pitch <points>` widens it, and the reason is not
         // cosmetic. At 70pt the engine's CHAINING merge still folds the field
-        // into a handful of clusters — and a cluster never plays video, because
-        // `MapVideoPlaybackCoordinator.Candidate.view` is typed
-        // `MapAnnotationView`. So a video-playback experiment run at the default
-        // pitch measures nothing: every video pin lands inside a cluster and the
-        // path never runs. Widening the pitch is what produces LONE pins.
+        // into a handful of clusters (until #2675). Widening the pitch is what
+        // produces LONE pins.
         let pitch = Self.pitchOverride ?? 70.0
         let columns = max(1, Int((metresLng * pointsPerMetre / pitch).rounded(.down)))
         let rows = max(1, Int((metresLat * pointsPerMetre / pitch).rounded(.down)))

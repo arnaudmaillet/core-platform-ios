@@ -15,19 +15,16 @@ protocol MapboxMarkerStoreHost: AnyObject {
 /// The Mapbox engine's markers (#2612): one entry per marker on the map, each
 /// with the view its bitmap is drawn from, and the layer they are drawn on.
 ///
-/// ## A marker's picture is its MapKit view's
-/// Each marker keeps a MODEL VIEW: the very view MapKit draws it with
-/// (`MapAnnotationView`, `MapClusterAnnotationView`), used as a plain view
-/// off screen and configured the same way, from the feature's model and dress.
-/// So the layer's still is the MapKit marker's twin by construction — its
-/// card (`PinCardView`), cover or preview-sheet frame, author, icon, dress,
-/// voice and channel marks — and the hero, the reveal and the featured view
-/// read the same card (`markerCard(for:)`). The featured view IS that model
-/// view, lent to a view annotation (`MapboxFeaturedHost`).
+/// ## A marker's picture is its model view's
+/// Each marker keeps a MODEL VIEW (`MapMarkerView`), off screen, configured
+/// from the feature's model and dress: its card (`PinCardView`), cover or
+/// preview-sheet frame, author, icon, dress, voice and channel marks. The
+/// face drawn on the map is that view's picture, and the hero, the reveal and
+/// the top three read the same card (`markerCard(for:)`).
 ///
 /// ## Drawn when it has something to show, a few per frame
 /// - A marker joins the layer once it is dressed (`MapMarkerDressing`): a
-///   media marker with a picture, as MapKit holds a bare one back.
+///   media marker with a picture; a bare one is held back.
 /// - Its picture is watched (`Fingerprint`) for a while after each
 ///   configure: a cover, an author or a preview frame landing draws it again.
 /// - Every draw waits its turn in `MapMarkerRedrawQueue`: ≤ 3 per frame.
@@ -165,14 +162,9 @@ final class MapboxMarkerStore {
 
     private func configure(_ entry: Entry) {
         let dress = host?.dress(for: entry.marker) ?? .neutral
-        if let single = entry.marker as? MapAnnotation, let view = entry.view as? MapAnnotationView {
+        if let single = entry.marker as? MapAnnotation, let view = entry.view as? MapMarkerView {
             view.configure(
                 with: single.pin, dress: dress, imagePipeline: imagePipeline,
-                iconCatalog: iconCatalog, previewCatalog: previewCatalog
-            )
-        } else if let group = entry.marker as? MapComputedCluster, let view = entry.view as? MapClusterAnnotationView {
-            view.configure(
-                with: group, dress: dress, imagePipeline: imagePipeline,
                 iconCatalog: iconCatalog, previewCatalog: previewCatalog
             )
         }
@@ -191,7 +183,7 @@ final class MapboxMarkerStore {
     }
 
     private static func sortKey(of entry: Entry) -> Double {
-        let pin = (entry.marker as? MapAnnotation)?.pin ?? (entry.marker as? MapComputedCluster)?.representative
+        let pin = (entry.marker as? MapAnnotation)?.pin
         return MapboxMarkerFeature.sortKey(
             isLocked: entry.view.card.dress.isLocked, likes: Int(clamping: pin?.likeCount ?? 0)
         )
@@ -270,13 +262,9 @@ final class MapboxMarkerStore {
 
     // MARK: - Model views and their bitmaps
 
-    /// The view a marker is drawn from: MapKit's own marker view.
+    /// The view a marker is drawn from: a lone pin's `MapMarkerView`.
     static func makeView(for marker: any MapMarker) -> (any MapMotionMarker)? {
-        switch marker {
-        case is MapAnnotation: return MapAnnotationView(annotation: nil, reuseIdentifier: nil)
-        case is MapComputedCluster: return MapClusterAnnotationView(annotation: nil, reuseIdentifier: nil)
-        default: return nil
-        }
+        marker is MapAnnotation ? MapMarkerView() : nil
     }
 
     /// `view` drawn to a bitmap: its subviews (the card, its furniture) at

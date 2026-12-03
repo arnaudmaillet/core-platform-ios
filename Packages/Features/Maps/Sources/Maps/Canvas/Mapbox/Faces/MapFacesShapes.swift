@@ -9,8 +9,7 @@ import Foundation
 ///
 /// The square is DRAWN as the app's rounded tile (#2673, the owner,
 /// 2026-12-02): the super-ellipse `AvatarShape.roundedTile`, |x|^2.6 + |y|^2.6
-/// = 1, sides that bulge and no straight run, as MapKit's media markers and
-/// For You's faces wear it. It is PLACED and hit as the rounded square whose
+/// = 1, sides that bulge and no straight run, as the app's avatars wear it. It is PLACED and hit as the rounded square whose
 /// circular corner meets the tile on the diagonal (`PinCardView.cornerRadius`
 /// over its 56 pt side): that box holds the tile, at most 0.3 pt outside it at
 /// 56 pt, so the packing and the taps never changed. Pure.

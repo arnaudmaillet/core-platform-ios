@@ -7,7 +7,7 @@ import UIKit
 /// the screen's content WITHOUT the shield ("raw") and WITH it ("guarded":
 /// points the shield does not follow) (#562, #1145).
 ///
-///     [bar-touch] tab bar {{0, 791}, {402, 83}} 60 probes: content raw=34 guarded=0 (MKMapView…)
+///     [bar-touch] tab bar {{0, 791}, {402, 83}} 60 probes: content raw=34 guarded=0 (MapView…)
 ///
 /// "raw" > 0 is the leak #562 describes; "guarded" must be 0, the left edge
 /// included. Items stay reachable: a probe the bar itself answers is never

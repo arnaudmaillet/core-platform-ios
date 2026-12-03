@@ -10,7 +10,7 @@ struct CountryFlagChoice: Equatable, Sendable {
 }
 
 /// Which countries wear the empty country's disc, and how: one rule for every
-/// engine (`CountryLayer` on MapKit, `MapboxCountryFlags` on Mapbox, #2613).
+/// map (`MapboxCountryFlags`, #2613).
 struct CountryFlagRules {
     /// Every country's place by population, for the rank where there is no
     /// standing (the fleet, or a country the backend has not ranked).

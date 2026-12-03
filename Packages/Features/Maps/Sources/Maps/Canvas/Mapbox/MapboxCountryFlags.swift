@@ -4,22 +4,21 @@ import LaunchArguments
 import UIKit
 
 /// The empty countries' round flags on a live Mapbox map (#2613): who wears
-/// one (`CountryFlagRules`, the rule MapKit's `CountryLayer` follows), their
-/// pictures and their features (`MapboxCountryFlagSpec`).
+/// one (`CountryFlagRules`), their pictures and their features
+/// (`MapboxCountryFlagSpec`).
 ///
-/// ## A disc's picture is MapKit's disc
-/// One `CountryFlagAnnotationView`, used as a plain view off screen, is
-/// dressed for each country in turn and drawn to a bitmap
-/// (`MapboxMarkerStore.render`) — the round flag, its hairline, the locked
-/// veil and lock, the pin's shadow — so the two engines' discs are twins by
-/// construction, as the markers' bitmaps are their MapKit views'.
+/// ## A disc's picture is a view's
+/// One `CountryFlagDiscView`, off screen, is dressed for each country in
+/// turn and drawn to a bitmap (`MapboxMarkerStore.render`) — the round flag,
+/// its hairline, the locked veil and lock, the pin's shadow — as the markers'
+/// bitmaps are their model views'.
 ///
 /// ## Only the discs worn, a few per frame
 /// - **Only the flags needed are drawn**: the countries that wear a disc now,
 ///   each in the one variant it wears (open or locked) — not 237 × 2. A lock
 ///   change draws the other variant and drops the first.
-/// - **Decoded off the main thread first** (`FlagPalette.warm`, as MapKit's
-///   layer does): the main thread only dresses the view and draws it.
+/// - **Decoded off the main thread first** (`FlagPalette.warm`): the main
+///   thread only dresses the view and draws it.
 /// - **A few per frame, busiest first** (`MapMarkerRedrawQueue`): the world
 ///   zoom asks for over a hundred discs at once, and drawing them in one turn is
 ///   a stall the viewer sees. A disc joins the source once its picture is in,
@@ -52,7 +51,7 @@ final class MapboxCountryFlags {
     var onSettled: (() -> Void)?
     private var isDark = false
     /// The disc the pictures are drawn from.
-    private lazy var model = CountryFlagAnnotationView(annotation: nil, reuseIdentifier: nil)
+    private lazy var model = CountryFlagDiscView()
     private var cost = DrawCost()
 
     init(map: MapboxMap, atlas: CountryAtlas) {
@@ -198,12 +197,12 @@ final class MapboxCountryFlags {
         )
     }
 
-    /// MapKit's disc for `country`, drawn.
+    /// The disc for `country`, drawn.
     private func picture(of country: CountryAtlas.Country, choice: CountryFlagChoice) -> UIImage {
         model.overrideUserInterfaceStyle = isDark ? .dark : .light
-        model.annotation = CountryFlagAnnotation(country: country, isLocked: choice.isLocked, rank: choice.rank)
+        model.configure(code: country.code, isLocked: choice.isLocked)
         model.updateTraitsIfNeeded()
-        return MapboxMarkerStore.render(model.discBody, pad: MapboxCountryFlagSpec.imagePad)
+        return MapboxMarkerStore.render(model, pad: MapboxCountryFlagSpec.imagePad)
     }
 }
 

@@ -30,7 +30,7 @@ import Foundation
 ///
 /// ## Pure on purpose
 ///
-/// No `MKMapView`, no view controller, no UIKit. The truth table is the thing
+/// No map view, no view controller, no UIKit. The truth table is the thing
 /// worth pinning, and it is pinned headlessly — `MapsViewController` keeps one
 /// instance and applies its two answers. Same doctrine as
 /// `MapMarkerPresentation` and the place-page stack rules.
@@ -71,11 +71,10 @@ struct MapOpenGate: Equatable {
     /// Whether the map view must refuse touches.
     ///
     /// One answer, not four (`isScrollEnabled`, `isZoomEnabled`, …), because it
-    /// has to cover both halves at once: MapKit's own pan/pinch/rotate AND the
-    /// per-marker instant-tap recognizer, which is attached to the annotation
-    /// VIEW. Hit-testing never descends into a view that is not interactive, so
-    /// one write starves both. Scroll-only flags would leave the marker
-    /// recognizers live — which is exactly the second-post case.
+    /// has to cover both halves at once: the map's own pan/pinch/rotate AND the
+    /// faces' tap recognizer, both on the canvas's view. Hit-testing never
+    /// descends into a view that is not interactive, so one write starves both
+    /// — the second-post case.
     ///
     /// Programmatic `selectAnnotation` is unaffected, so the DEBUG openers and
     /// any future deep link still work.

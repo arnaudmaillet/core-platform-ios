@@ -5,13 +5,11 @@ import UIKit
 /// epic #2607): what the Explore tab needs from whatever draws the map, and
 /// nothing more. The feature — the clustering, the banding, the viewport
 /// query, the open gate, the featured pick and the transitions — reads only
-/// this; the engine sits behind it (`MapKitCanvas` today, a Mapbox adapter
-/// next, #2612).
+/// this; the engine sits behind it (`MapboxCanvas`, the only one since #2675).
 ///
-/// Engine-neutral values only (`MapGeometry`): no MapKit or Mapbox type
-/// crosses it. What one engine needs fixed for itself (MapKit's sentinel
-/// freeze, its instant tap, its collisions, its `edgePadding`) stays inside
-/// that engine's adapter, with its note.
+/// Engine-neutral values only (`MapGeometry`): no Mapbox type crosses it.
+/// What the engine needs fixed for itself stays inside its adapter, with its
+/// note.
 ///
 /// - **Projection:** coordinates to points in `view`, and back; the visible
 ///   rect and region.
@@ -24,7 +22,7 @@ import UIKit
 ///   coordinate), drawn from the feature's model and dress; a marker hidden
 ///   while its twin flies.
 /// - **The featured view:** the one view that features a marker
-///   (`MapFeaturingMarker`) — on MapKit the marker's own view, grown.
+///   (`MapFeaturingMarker`).
 /// - **Overlays:** the countries and their taps (`MapCountryLayer`).
 @MainActor
 protocol MapCanvas: AnyObject {
@@ -45,9 +43,6 @@ protocol MapCanvas: AnyObject {
     var region: MapRegion { get }
     /// The coordinate at the view's centre.
     var centerCoordinate: CLLocationCoordinate2D { get }
-    /// Where the clustering measures a pin: the flat world, or — an engine
-    /// drawing a globe at world zoom — the globe the screen shows (#2612).
-    var clusterPositions: MapClusterPositions { get }
 
     // MARK: Camera
 
@@ -69,7 +64,7 @@ protocol MapCanvas: AnyObject {
     var markers: [any MapMarker] { get }
     /// The markers inside `rect`.
     func markers(in rect: MapRect) -> [any MapMarker]
-    /// Markers arrive (MapKit pops them in once they have a picture).
+    /// Markers arrive (drawn once they have a picture).
     func addMarkers(_ markers: [any MapMarker])
     /// Markers leave, each under the identity it was kept by: the engine may
     /// see one out before it is gone (`departingMarkers`).
@@ -82,15 +77,11 @@ protocol MapCanvas: AnyObject {
     /// Draws `marker` again from its model and dress, after a reconcile
     /// changed them.
     func refreshMarker(_ marker: any MapMarker)
-    /// The view drawing `marker`, for an engine that draws markers as views
-    /// (MapKit); nil otherwise, or while it has none.
-    func markerView(for marker: any MapMarker) -> UIView?
     /// The card `marker` shows, as it shows it now — what a transition reads
     /// to fly its twin: its author (`textAvatar`), cover (`imageView.image`),
     /// icon (`wornIcon`), dress, preview (`shownPreview`,
     /// `previewDisplayedFrame`) and the calm map's holds (`wornHolds`).
-    /// MapKit: its view's card; an engine drawing bitmaps keeps the card it
-    /// drew from.
+    /// The engine draws bitmaps and keeps the card it drew from.
     ///
     /// Asked of the VIEW rather than of the model, and asked LATE — when the
     /// transition builds its card, not when its source was made — because that
@@ -100,8 +91,8 @@ protocol MapCanvas: AnyObject {
     /// ⚠️ READ IT AT THE CALL SITE, NEVER THROUGH A HELPER IN AN
     /// `extension MapCanvas`. Every such helper (`wornPreview`, then
     /// `wornPreviewFrame`, `MapCanvas+Worn.swift`) crashed the Xcode 26.6
-    /// compiler in Release with the optimiser on, specialising it for
-    /// `MapKitCanvas` (OwnershipModelEliminator). Pull requests build Release
+    /// compiler in Release with the optimiser on, specialising it for a
+    /// concrete canvas (OwnershipModelEliminator). Pull requests build Release
     /// at -Onone, so only the develop run meets it.
     func markerCard(for marker: any MapMarker) -> PinCardView?
     /// Hides or shows `marker` — while its twin flies, or is open.
@@ -112,8 +103,7 @@ protocol MapCanvas: AnyObject {
     // MARK: The featured view
 
     /// `marker` is the featured one now (nil: none is): the engine puts the
-    /// one featured view on its coordinate. MapKit: nothing to do, the
-    /// marker's own view is it. A layer engine adds a view there and hides the
+    /// one featured view on its coordinate: it adds a view there and hides the
     /// marker by its feature state — the view first, then the marker; and on
     /// a fold, the marker back first, the view leaving a frame later (#2612).
     func setFeaturedMarker(_ marker: (any MapMarker)?)
@@ -148,9 +138,6 @@ extension MapCanvas {
     func shows(_ marker: any MapMarker) -> Bool {
         holds(marker) && visibleRect.contains(MapPoint(marker.coordinate))
     }
-
-    /// The flat world, by default: MapKit's map is flat at every zoom.
-    var clusterPositions: MapClusterPositions { .mercator }
 
     /// Screen points per map point — the projection the clustering grids
     /// in; 0 before the view has a size.
@@ -187,13 +174,12 @@ protocol MapCanvasDelegate: AnyObject {
 }
 
 /// One of the engine's markers: an identity (the object) and where it
-/// stands — a lone pin (`MapAnnotation`), a group (`MapComputedCluster`), an
-/// empty country's disc.
+/// stands — a lone pin (`MapAnnotation`).
 protocol MapMarker: AnyObject {
     var coordinate: CLLocationCoordinate2D { get }
 }
 
-/// The countries on the map (`CountryLayer` on MapKit): every border, the
+/// The countries on the map (`MapboxCountryLayer`): every border, the
 /// chosen one lifted, a disc on each country no post marker stands for, and
 /// what a tap on them means — the host's.
 @MainActor

@@ -11,7 +11,7 @@ struct MapFaceRecord {
     var priority: PlacementPriority
     var isLocked: Bool
     /// The picture's atlas cell once it is on the GPU (`noCell` until then):
-    /// a face waits as a dot for its picture, as MapKit holds a bare marker.
+    /// a face waits as a dot for its picture.
     var cell: UInt32 = MapFaceInstance.noCell
     var badge: UInt32 = MapFaceInstance.noCell
     /// Its sprite sheet on the GPU, packed (`MapFaceSheetCode`), and its

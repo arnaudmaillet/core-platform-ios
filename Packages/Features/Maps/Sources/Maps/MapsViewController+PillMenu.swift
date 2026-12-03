@@ -274,106 +274,23 @@ extension MapsViewController {
             #if DEBUG
             MapChurnCounters.fromDiff += 1
             #endif
-            reconcileClusters()
+            reconcileMarkers()
         }
     }
 
-    /// The settle path's reconcile, throttled while the camera is purely panning.
-    ///
-    /// A pan at an unchanged span cannot change the layout: `MapClusterEngine`
-    /// grids on ABSOLUTE map points (`MapPoint`) with `cell = cellPoints / zoomScale`, so
-    /// the viewport centre is not one of its inputs. Measured under
-    /// `-maps-nav-drag` (60 Hz stepped pan, the cadence a finger produces):
-    /// **55.6 reconciles/s producing 0 arrivals and 0 rebinds, costing 65 ms/s
-    /// of main thread** — 6.5%, against 0.67% under `-maps-nav-sweep`, which
-    /// calls `setRegion(animated:)` and so fires this delegate once per gesture
-    /// instead of once per frame. The scripted sweep could not see this at all,
-    /// and the first version of this analysis concluded there was nothing here.
-    ///
-    /// ⚠️ It DEFERS, it never drops. The trailing item always runs, so the
-    /// layout converges even if the camera stops between two callbacks — a
-    /// throttle that skipped the last callback would leave the map permanently
-    /// wrong wherever the finger happened to lift.
-    ///
-    /// A zoom is never throttled. A changed span is exactly the case where the
-    /// layout does move, and it is also the case the user is watching.
-    func reconcileClustersForSettle() {
-        // The trailing item can land mid-flight, which the settle path never
-        // could — `regionDidChangeAnimated` has just cleared the flag when it
-        // calls in. Restacking mid-flight is exactly what `isRegionTransitioning`
-        // exists to prevent, so hand it to the settle the same way a mid-flight
-        // diff is handed over.
+    /// The settle path's reconcile.
+    func reconcileMarkersForSettle() {
+        // The settle can land mid-flight. Restacking mid-flight is exactly what
+        // `isRegionTransitioning` exists to prevent, so hand it to the settle
+        // the same way a mid-flight diff is handed over.
         if isRegionTransitioning {
             layoutPending = true
             return
         }
-        // ⚠️ OFF BY DEFAULT — it is a MEASURED REGRESSION, kept only so the
-        // experiment stays reproducible. `-maps-reconcile-throttle` enables it.
-        //
-        // It does exactly what it claims: 3 paired 60-second runs, fresh launch
-        // per arm, under `-maps-nav-drag`.
-        //
-        //            reconcile/s   ms/s    cpu    frame    p95   hitches
-        //   control       37.21   48.83  48.5%   21.13  38.58     20.87
-        //   throttled      7.82   13.30  46.4%   22.01  40.46     28.23
-        //
-        // 79% of reconciles and 73% of their main-thread time removed — tight
-        // across all three reps — and the frame, the p95 and the hitches all got
-        // WORSE, every throttled rep above the control's mean. Removing work
-        // from the main thread made the map stutter more.
-        //
-        // The likely mechanism is WHEN, not how much: the inline reconciles ran
-        // synchronously inside the region-change callback, a moment the frame
-        // had already conceded, while the trailing `asyncAfter` lands at an
-        // arbitrary point that can be mid-frame. At 1.3 ms a piece, scheduling
-        // dominates volume.
-        //
-        // ⚠️ A single earlier pair showed hitches 30.9 -> 17.2 and nearly shipped
-        // as a 44% win. The control arm alone swings 17.4-27.7 between runs.
-        // One pair could not have told these apart.
-        guard Self.reconcileThrottleEnabled else {
-            #if DEBUG
-            MapChurnCounters.fromSettle += 1
-            #endif
-            reconcileClusters()
-            return
-        }
-        let zoom = currentZoomScale
-        guard zoom > 0 else { reconcileClusters(); return }
-        let snapped = MapClusterEngine.snapZoom(zoom)
-        let now = CACurrentMediaTime()
-        let isPurePan = lastSettleSnappedZoom == snapped
-        if isPurePan, now - lastSettleReconcileAt < Self.panReconcileInterval {
-            #if DEBUG
-            MapChurnCounters.settleThrottled += 1
-            #endif
-            // ⚠️ ARM ONCE. Cancel-and-reschedule is a DEBOUNCE, and a debounce
-            // waits for quiet — under a 60 Hz pan the item is cancelled every
-            // 16 ms and never fires at all. The first version did exactly that
-            // and emptied the map: the opening reconcile ran before the first
-            // query returned, every later one was starved, and the readout said
-            // `markers 0.0` while every performance column improved. A throttle
-            // arms on the first deferred call and lets it land.
-            guard trailingSettleReconcile == nil else { return }
-            let work = DispatchWorkItem { [weak self] in
-                self?.trailingSettleReconcile = nil
-                self?.reconcileClustersForSettle()
-            }
-            trailingSettleReconcile = work
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + (Self.panReconcileInterval - (now - lastSettleReconcileAt)),
-                execute: work
-            )
-            return
-        }
-        trailingSettleReconcile?.cancel()
-        trailingSettleReconcile = nil
-        lastSettleSnappedZoom = snapped
-        lastSettleReconcileAt = now
         #if DEBUG
         MapChurnCounters.fromSettle += 1
         #endif
-        reconcileClusters()
+        reconcileMarkers()
     }
 
     func flushPendingDiffs() {
@@ -382,6 +299,6 @@ extension MapsViewController {
         #if DEBUG
         MapChurnCounters.fromFlush += 1
         #endif
-        reconcileClusters()
+        reconcileMarkers()
     }
 }

@@ -15,8 +15,7 @@ import Transitions
 import UIKit
 import WalletInterface
 
-/// The Home tab's surface: a full-bleed map (`MapCanvas`, MapKit behind it
-/// today) that re-queries lightweight pins whenever the user settles a
+/// The Home tab's surface: a full-bleed map (`MapCanvas`, Mapbox behind it) that re-queries lightweight pins whenever the user settles a
 /// pan/zoom, and applies the result as a minimal identity diff so untouched
 /// markers never flicker.
 ///
@@ -75,7 +74,6 @@ final class MapsViewController: UIViewController {
     /// for the rest of the session — the exact failure the setting exists to
     /// prevent. And it must RE-DRESS rather than "reinstall if not running",
     /// which can only promote a marker and never demote one.
-    private let iconPolicyBag = NotificationTokens()
     /// The player pool: the Shop's country cards play from it, and the debug
     /// readout tells DECODERS from surfaces with it (internal for +QA).
     var videoPool: VideoPlaybackController?
@@ -145,11 +143,8 @@ final class MapsViewController: UIViewController {
     /// player, the map's only one (#2610). It took the place of the idle
     /// preroll (#654), whose player is now the one that plays.
     let featuredPlayback: MapFeaturedPlayback
-    /// Runaway guard: clustering already bounds the visible set to a handful, but
-    /// cap the sweep in case it runs during a pre-cluster frame.
+    /// Runaway guard: cap the sweep of visible posts warmed at once.
     static let prewarmCap = 16
-    /// Read once: `reconcileClustersForSettle` runs on every settle, in release too.
-    static let reconcileThrottleEnabled = LaunchArgument.mapsReconcileThrottle.isPassed()
     /// The flight in progress, held for its life; its close-out is the
     /// session's (`HeroPushSession`).
     var activeSession: HeroPushSession?
@@ -164,7 +159,7 @@ final class MapsViewController: UIViewController {
     var cardClose: InteractiveSlideDismissal?
     /// True from the moment a plain push is fired until the map is back on
     /// screen. It does for that path exactly what `activeTransition` does for
-    /// the flight: the instant-tap recognizer and MapKit's own `didSelect` can
+    /// the flight: the faces' tap and a programmatic `selectMarker` can
     /// both fire for ONE tap, and without a guard the second one pushes a
     /// second copy of the feed.
     /// Whether the map may be touched, and whether a tap may open anything —
@@ -195,8 +190,6 @@ final class MapsViewController: UIViewController {
             #endif
         }
     }
-    /// Chooses which ≤3 visible video pins autoplay.
-    let videoCoordinator: MapVideoPlaybackCoordinator
     private let appObservers = NotificationTokens()
     #if DEBUG
     /// Internal (not private) only for the +QA hooks.
@@ -210,7 +203,7 @@ final class MapsViewController: UIViewController {
     /// round trip was therefore unmeasurable by construction, whatever the
     /// census said.
     ///
-    /// Deterministic order, by post id: MapKit's own annotation order is
+    /// Deterministic order, by post id: the canvas's own marker order is
     /// undefined, and a soak that opens a different sequence on every run
     /// compares two different runs.
     ///
@@ -308,7 +301,7 @@ final class MapsViewController: UIViewController {
     /// a guest without location, everything otherwise.
     lazy var depthClamp = MapDepthClamp(canvas: canvas)
     /// The world view is framed once the map has a size: framed in
-    /// `viewDidLoad`, before it has one, MapKit picks a continent instead.
+    /// `viewDidLoad`, before it has one, the map picks a continent instead.
     var needsWorldView = false
     /// The bars' offset from the view's raw bottom edge; see `syncBarsPosition`.
     var barsBottomConstraint: NSLayoutConstraint!
@@ -332,27 +325,12 @@ final class MapsViewController: UIViewController {
     var renderedSubFilterRow: MapSubFilterRowState?
     /// The raw pin model, updated from each diff. Clustering is computed from
     /// this: the map itself never holds raw pins, only the engine's markers, so
-    /// the query/diff layer stays a pure model feed with no MapKit coupling.
+    /// the query/diff layer stays a pure model feed with no engine coupling.
     var pins: [PostID: MapPin] = [:]
-    /// The engine's markers currently on the map, keyed by a stable identity: a
-    /// `MapAnnotation` single keys off its post id (`p:<id>`), a
-    /// `MapComputedCluster` off a synthetic id (`c:<n>`) it keeps for life so it
-    /// survives representative churn (see `reconcileClusters`). Excludes markers
-    /// mid fade-out — those live in the canvas until it retires them.
+    /// The markers currently on the map, keyed by a stable identity: a
+    /// `MapAnnotation` keys off its post id (`p:<id>`, see
+    /// `reconcileMarkers`). Excludes markers the canvas is still seeing out.
     var displayed: [String: any MapMarker] = [:]
-    /// Marker collision size in screen points — the pin footprint plus a hair
-    /// of margin, so two markers that would touch are grouped instead. The
-    /// largest marker is a media pin's square (`MapAnnotationView.side`).
-    static let clusterCellPoints = PinCardView.Face.media.side + 8
-    /// Mints stable, content-free identities for cluster markers. A cluster's
-    /// natural id (its representative) churns as the Top-K set shifts; a marker
-    /// keeps this synthetic id for its whole life on the map instead
-    /// (see `reconcileClusters` / `MapClusterTracker`).
-    var clusterMarkerSeq = 0
-    /// Which band markers the last layout hid behind a stronger neighbour —
-    /// the engine's hysteresis memory, handed back on every reconcile (see
-    /// `MapClusterEngine.Occlusion`).
-    var bandOcclusion = MapClusterEngine.Occlusion()
 
     /// Debounce so a continuous pan fires one query on settle, not per frame.
     var pendingQuery: DispatchWorkItem?
@@ -365,23 +343,6 @@ final class MapsViewController: UIViewController {
     /// A diff folded into the model during a transition still owes a layout;
     /// this asks the settle to run one.
     var layoutPending = false
-    /// The SNAPPED zoom the last settle-driven reconcile ran at, and when it
-    /// ran. Together they tell a pure pan from a zoom.
-    ///
-    /// ⚠️ Snapped zoom, not the region's span. `MKMapView` fits whatever span
-    /// you hand `setRegion` to the view's aspect ratio, so `region.span` is
-    /// never bit-identical to what was set and `==` on it is always false — the
-    /// first version of this throttle fired exactly zero times for that reason,
-    /// and read as "the optimisation does nothing" rather than "the predicate is
-    /// broken". Snapped zoom is also the engine's ACTUAL input, so this asks the
-    /// question that decides the layout instead of a proxy for it.
-    var lastSettleSnappedZoom: Double?
-    var lastSettleReconcileAt: CFTimeInterval = 0
-    var trailingSettleReconcile: DispatchWorkItem?
-    /// The floor between two settle-driven reconciles during a pure pan.
-    /// 100 ms bounds the staleness at six frames, and a pure pan cannot change
-    /// the layout anyway — see `reconcileClustersForSettle`.
-    static let panReconcileInterval: CFTimeInterval = 0.1
     #if DEBUG
     /// Cheap "did the corpus move" probe for the churn readout only.
     var lastReconciledPinFingerprint = 0
@@ -439,7 +400,6 @@ final class MapsViewController: UIViewController {
         self.imagePipeline = imagePipeline
         self.iconCatalog = iconCatalog
         self.previewCatalog = previewCatalog
-        self.videoCoordinator = MapVideoPlaybackCoordinator(pool: videoPlayback)
         self.videoPool = videoPlayback
         self.makeSnapFeed = makeSnapFeed
         self.pushPlainSnapFeed = pushPlainSnapFeed
@@ -459,7 +419,6 @@ final class MapsViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        installIconPolicyObserver()
         wireFeaturedPlayback()
         #if DEBUG
         installIconDebugHUD()
@@ -474,18 +433,10 @@ final class MapsViewController: UIViewController {
         // ⚠️ THE BAR WEARS A TRANSPARENT APPEARANCE, STATED. Every other
         // screen keeps UIKit's default and is bare because its list hides the
         // top edge effect (`prefersClearTopEdge`). This screen has no scroll
-        // view for the bar to track — measured with a probe: no `UIScrollView`
-        // under `MKMapView` on iOS 27, `contentScrollView(for: .top)` nil — and
+        // view for the bar to track (`contentScrollView(for: .top)` nil), and
         // with nothing to track UIKit fell back to the bar's own material: a
         // 116pt `_UIBarBackground` slab with a hard edge, the one header in
         // the app still wearing one. Stated transparent, the slab is gone.
-        //
-        // What remains under the status bar is MapKit's: `_MKMapContentView`
-        // hosts a `ScrollEdgeEffectView` of its own (402x156, soft), with no
-        // public switch — only private `_setScrollEdgeEffectViewInteraction…`
-        // selectors, which this app does not call. Hidden by a class-name walk
-        // in a probe it vanished, so that is the whole of the gradient; it is
-        // MapKit's to draw and stays.
         let bare = UINavigationBarAppearance()
         bare.configureWithTransparentBackground()
         navigationItem.standardAppearance = bare
@@ -574,8 +525,8 @@ final class MapsViewController: UIViewController {
         // clip plays on — `viewWillAppear` ran before the map was in a window.
         featured.flatMap { canvas.featuredView(for: $0)?.featuredMediaCard }?.isHidden = false
         refreshFeaturedPlayback()
-        // Whatever a transition left the engine holding (MapKit's frozen
-        // sentinel, `MapKitCanvas.hostDidAppear`).
+        // Whatever a transition left the engine holding
+        // (`MapboxCanvas.hostDidAppear`).
         canvas.hostDidAppear()
         // ⚠️ AND THE GATE, for the same reason and in the same place: every
         // transition is over by here. It is the backstop for endings nobody
@@ -671,11 +622,8 @@ final class MapsViewController: UIViewController {
         )
     }
 
-    /// The map's previews back on: the surface shown, playback refreshed, the
-    /// featured clip playing on.
+    /// The map's previews back on: the featured clip playing on.
     private func resumePreviews() {
-        videoCoordinator.setSurfaceVisible(true)
-        refreshVideoPlayback()
         refreshFeaturedPlayback()
     }
 
@@ -684,7 +632,6 @@ final class MapsViewController: UIViewController {
         // Tab hidden: stop previews. During a feed push this is a no-op —
         // presentSnapFeed already covered the surface (keeping the donor).
         guard activeTransition == nil else { return }
-        videoCoordinator.setSurfaceVisible(false)
         featuredPlayback.stop()
     }
 
@@ -778,7 +725,6 @@ final class MapsViewController: UIViewController {
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.videoCoordinator.setSurfaceVisible(false)
                 self?.featuredPlayback.stop()
             }
         })
@@ -789,16 +735,14 @@ final class MapsViewController: UIViewController {
                 // Back from Settings with location allowed: unlocked (#564).
                 self?.updateGuestLock(animated: true)
                 guard let self, self.viewIfLoaded?.window != nil else { return }
-                self.videoCoordinator.setSurfaceVisible(true)
-                self.refreshVideoPlayback()
                 self.refreshFeaturedPlayback()
             }
         })
     }
 
     private func configureMapView() {
-        // The engine's base configuration and marker views are its own
-        // (`MapKitCanvas.init`).
+        // The engine's base style and markers are its own
+        // (`MapboxCanvas.init`).
         canvas.delegate = self
         canvas.showsCompass = true
         mapView.pin(to: view)
@@ -908,14 +852,10 @@ final class MapsViewController: UIViewController {
         }
     }
 
-    /// Re-points and re-faces a marker already on the map for a recomputed item.
-    func update(_ annotation: any MapMarker, to item: MapClusterEngine.Item) {
-        if let cluster = annotation as? MapComputedCluster {
-            cluster.apply(item)
-        } else if let single = annotation as? MapAnnotation {
-            single.update(pin: item.representative)
-            single.hierarchyPlace = item.hierarchyPlace
-        }
+    /// Re-points and re-faces a marker already on the map for its pin's
+    /// latest content.
+    func update(_ annotation: any MapMarker, to pin: MapPin) {
+        (annotation as? MapAnnotation)?.update(pin: pin)
         canvas.refreshMarker(annotation)
         featuredMarkerChanged(annotation)
     }
@@ -924,36 +864,6 @@ final class MapsViewController: UIViewController {
     /// engine grids in. Guarded so a zero-width rect (before first layout)
     /// can't divide by zero (`MapCanvas.zoomScale`).
     var currentZoomScale: Double { canvas.zoomScale }
-
-    /// The camera viewport's diagonal in km — what the dynamic hierarchy
-    /// banding compares H3 cell spans against. Flat-earth arithmetic (111 km
-    /// per degree, longitude scaled by the latitude's cosine) is exact
-    /// enough at banding scales.
-    var currentViewportDiagonalKm: Double {
-        MapDepthClamp.diagonalKm(of: canvas.region)
-    }
-}
-
-extension MapsViewController {
-    /// Re-dresses every icon-bearing marker when the device changes its motion
-    /// policy — Low Power on or off, Reduce Motion on or off, thermal pressure.
-    ///
-    /// ⚠️ RE-CONFIGURES rather than reinstalling. A "reinstall if not already
-    /// running" guard can only ever PROMOTE a marker, so it silently ignores
-    /// every change INTO Low Power or Reduce Motion, which is the direction
-    /// that matters. Clearing `representedID` first is what makes `configure`
-    /// do its work instead of early-returning on an unchanged pin.
-    fileprivate func installIconPolicyObserver() {
-        guard iconCatalog != nil else { return }
-        for token in AnimatedIconView.observePolicyChanges({ [weak self] in
-            guard let self else { return }
-            for marker in self.canvas.markers {
-                (self.canvas.markerView(for: marker) as? any MapMotionMarker)?.redressIcon()
-            }
-        }) {
-            iconPolicyBag.add(token)
-        }
-    }
 }
 
 #if DEBUG

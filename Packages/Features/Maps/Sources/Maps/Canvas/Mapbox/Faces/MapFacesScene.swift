@@ -211,7 +211,6 @@ final class MapFacesScene {
     private static func name(of entry: MapboxMarkerStore.Entry) -> String {
         switch entry.marker {
         case let single as MapAnnotation: (single.hierarchyPlace ?? single.pin.place)?.name ?? "Post"
-        case let group as MapComputedCluster: group.place?.name ?? "Posts"
         default: "Post"
         }
     }

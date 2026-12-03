@@ -127,36 +127,6 @@ struct MapTextBubbleTests {
         #expect(card.transform == .identity, "the marker did not come home")
     }
 
-    /// A fast zoom re-faces a marker kept through a re-cluster: its picture
-    /// is re-placed under the transform that slides it to its bubble's
-    /// top-left — and keeps it there (the owner, 2026-11-09: the marker jumped
-    /// back to the middle of its bubble, over the words).
-    @Test func aNewFaceKeepsTheMarkerAtItsBubblesEnd() {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.isHidden = false
-        defer { window.isHidden = true }
-        let pipeline = ImagePipeline(fetcher: PlaceholderImageFetcher())
-        func pin(_ id: String, kind: MapPin.Kind) -> MapPin {
-            MapPin(postID: PostID(id), latitude: 48.85, longitude: 2.35,
-                   thumbnailURL: kind == .text ? nil : URL(string: "mock://media/\(id)"), kind: kind)
-        }
-        let view = MapAnnotationView(annotation: nil, reuseIdentifier: nil)
-        view.configure(with: pin("t", kind: .text), imagePipeline: pipeline)
-        view.center = CGPoint(x: 200, y: 400)
-        window.addSubview(view)
-        view.setFeatured(true, animated: false)
-        view.setBubble(Self.content(caption: "Golden hour at the pier"), animated: false)
-        let slid = view.card.transform
-        #expect(slid.tx < 0, "the marker did not slide to the bubble's top-left")
-        #expect(view.bubblePostID == PostID("a"))
-
-        view.configure(with: pin("p", kind: .photo), imagePipeline: pipeline)
-        #expect(view.card.transform == slid)
-        #expect(abs(view.card.center.x - view.bounds.midX) < 0.5 && abs(view.card.center.y - view.bounds.midY) < 0.5,
-                "the re-faced marker left its place: \(view.card.center) in \(view.bounds)")
-        #expect(view.card.bounds.size == view.bounds.size, "the re-faced picture is not the marker's size")
-    }
-
     /// The featured marker wears no ring: the bubble says which it is (the
     /// owner, 2026-11-09). Only the marker itself and its bubble are drawn.
     @Test func theFeaturedMarkerWearsNoRing() {

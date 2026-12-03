@@ -60,15 +60,6 @@ struct MapboxAccessibilityLabelTests {
         let single = MapAnnotation(pin: pin("p", kind: .photo), hierarchyPlace: spain)
         #expect(Spec.markerLabel(for: single) == "Photo post, Spain")
     }
-
-    @Test func aGroupSaysHowManyPostsItOpens() {
-        let paris = MapPlace(id: "city:paris", name: "Paris", kind: .city)
-        let group = MapComputedCluster(MapClusterEngine.Item(
-            representative: pin("v", kind: .video), memberIDs: [PostID("v"), PostID("t"), PostID("p")],
-            latitude: 48.85, longitude: 2.35, place: paris
-        ))
-        #expect(Spec.markerLabel(for: group) == "3 posts, Paris")
-    }
 }
 
 @MainActor
@@ -98,14 +89,12 @@ struct MapboxAccessibilityFlagTests {
         #expect(Spec.flag(from: feature) == nil)
     }
 
-    /// The Mapbox disc says what MapKit's disc says.
-    @Test func aFlagSaysWhatMapKitsDiscSays() throws {
+    /// A disc says its country, and whether it is locked.
+    @Test func aFlagSaysItsCountryAndItsLock() throws {
         let france = try #require(CountryAtlas.shared.country(code: "FR"))
-        let view = CountryFlagAnnotationView(annotation: nil, reuseIdentifier: nil)
-        view.annotation = CountryFlagAnnotation(country: france, isLocked: true, rank: 3)
         let item = Spec.flagItem(code: "FR", name: france.name, isLocked: true, center: CGPoint(x: 10, y: 10))
-        #expect(item.label == view.accessibilityLabel)
-        #expect(item.hint == view.accessibilityHint)
+        #expect(item.label == CountryFlagDiscView.accessibilityLabel(name: france.name, isLocked: true))
+        #expect(item.hint == CountryFlagDiscView.accessibilityHint(isLocked: true))
         #expect(item.label == "\(france.name), locked")
         #expect(item.target == .flag("FR"))
         let open = Spec.flagItem(code: "FR", name: france.name, isLocked: false, center: .zero)
@@ -145,7 +134,6 @@ struct MapboxAccessibilityElementTests {
         let element = MapboxAccessibilityElement(container: UIView(), item: item) { false }
         #expect(!element.accessibilityActivate())
     }
-
 }
 
 /// Mapbox's telemetry follows the analytics consent (#2614), and the (i)

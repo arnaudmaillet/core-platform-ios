@@ -1,5 +1,5 @@
+import CoreLocation
 import Testing
-import MapKit
 @testable import Maps
 
 /// The lightweight H3 decoder: index parsing per the public bit layout, the

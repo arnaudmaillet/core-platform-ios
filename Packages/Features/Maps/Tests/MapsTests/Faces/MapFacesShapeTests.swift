@@ -32,7 +32,7 @@ struct MapFaceShapeChoiceTests {
         #expect(MapFaceShape.of(isText: nil) == .circle, "a marker with no post")
     }
 
-    /// The corner is the MapKit media marker's ratio of the side: 19.2 pt on
+    /// The corner is the media marker's ratio of the side: 19.2 pt on
     /// a 48 pt square, 35.2 on the top three's 88.
     @Test func theCornerIsTheMarkersRatioOfTheSide() {
         let ratio = Double(PinCardView.cornerRadius / 56)

@@ -217,7 +217,7 @@ public final class HeroTransitionAudit {
                 count += 1
                 continue // a card's own subtree is the card's business
             }
-            let mapish = underMap || name.contains("Annotation") || name.contains("MKMap")
+            let mapish = underMap || name.contains("Annotation") || name.contains("MapView")
             stack.append(contentsOf: view.subviews.map { ($0, mapish) })
         }
         return count

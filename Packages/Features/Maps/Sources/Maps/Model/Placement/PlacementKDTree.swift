@@ -8,8 +8,7 @@ import Foundation
 ///
 /// Static on purpose: the markers change per fetch, never per frame, so a
 /// tree that cannot take inserts costs nothing and stays flat in memory.
-/// Answers the placement's first question, "who stands in this region",
-/// which `MapClusterEngine`'s grid answers for the MapKit map.
+/// Answers the placement's first question, "who stands in this region".
 struct PlacementKDTree: Sendable {
     /// The item each position holds: its index in the points the tree was
     /// built from.

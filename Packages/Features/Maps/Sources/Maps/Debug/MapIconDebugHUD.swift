@@ -11,20 +11,20 @@ import UIKit
 /// Reached with `-map-icon-hud`. It replaces the standalone bench screen, and
 /// the swap is the point: the bench measured a synthetic lattice of 128
 /// markers because the feature did not exist yet, and a synthetic lattice
-/// cannot tell you what MapKit, clustering, tile loading and the app's own
+/// cannot tell you what the map engine, tile loading and the app's own
 /// working set cost around it. This measures the shipping screen.
 ///
 /// ## Read the right number
 ///
 /// `footprint` is the WHOLE PROCESS and it is dominated by things that have
 /// nothing to do with icons — measured on the bench's own lattice, the floor
-/// was 84 MB before a single icon existed and MapKit added 13 more. `textures`
+/// was 84 MB before a single icon existed and the map added 13 more. `textures`
 /// is the feature's actual cost. Comparing the two is the only way to answer
 /// "is this expensive", and quoting `footprint` alone has been wrong every
 /// time it was tried.
 ///
 /// ⚠️ **It cannot see the render server.** Core Animation composites out of
-/// process, in `backboardd`, where MapKit's tiles live too. A perfect
+/// process, in `backboardd`. A perfect
 /// main-thread readout over a stuttering screen is the expected failure mode
 /// here, not a surprise — these numbers are blind to it BY CONSTRUCTION. Frame
 /// cost, composite rate and battery need Instruments on a device, and the
@@ -197,15 +197,9 @@ final class MapIconDebugHUD: UIView {
     /// is why the readout says so.
     private func probePresentedRate(at now: CFTimeInterval) {
         guard let canvas else { return }
-        // Pins AND clusters. At any zoom where the field is dense the engine
-        // folds everything into clusters, so a probe that only looked at pins
-        // reported 0 fps for a screen full of animating markers — which reads
-        // exactly like the animation being broken.
         let tick = canvas.markers.lazy
             .compactMap { annotation -> Double? in
-                let view = canvas.markerView(for: annotation)
-                return (view as? MapAnnotationView)?.presentedIconTick
-                    ?? (view as? MapClusterAnnotationView)?.presentedIconTick
+                (self.drawnView(for: annotation) as? MapMarkerView)?.presentedIconTick
             }
             .first
         guard let tick else { return }
@@ -248,21 +242,19 @@ final class MapIconDebugHUD: UIView {
     private func emit() {
         guard let canvas else { return }
         let views = canvas.markers.compactMap(drawnView(for:))
-        let pins = views.compactMap { $0 as? MapAnnotationView }
-        let clusters = views.compactMap { $0 as? MapClusterAnnotationView }
+        let pins = views.compactMap { $0 as? MapMarkerView }
         let recent = recent()
         // Every piece computed on its own, typed: one array literal mixing
         // counts, dictionaries and closures cost the Maps target about 2.5 s
         // of type-checking (#2369).
-        let icons: Int = pins.count { $0.wearsAnimatedIcon } + clusters.count { $0.wearsAnimatedIcon }
-        let sheetsBound: Int = pins.count { $0.wearsPreviewSheet } + clusters.count { $0.wearsPreviewSheet }
+        let icons: Int = pins.count { $0.wearsAnimatedIcon }
+        let sheetsBound: Int = pins.count { $0.wearsPreviewSheet }
         let kinds: String = Self.tally(pins.map(\.debugKindName))
-        let faces: String = Self.tally(pins.map(\.debugFaceName) + clusters.map(\.debugFaceName))
+        let faces: String = Self.tally(pins.map(\.debugFaceName))
         let line: String = [
             "MAPICONHUD",
             "engine=\(engineName)",
             "pins=\(pins.count)",
-            "clusters=\(clusters.count)",
             // The Mapbox engine (#2614): the markers drawn in its symbol
             // layer, and the views standing on the map — the one featured
             // post (two while one folds as the next unfolds).
@@ -328,17 +320,15 @@ final class MapIconDebugHUD: UIView {
 
     // MARK: - The engine's markers (#2614)
 
-    /// The view a marker is drawn from: MapKit's marker view, or — the
-    /// Mapbox engine, whose markers are bitmaps in a layer — the model view
-    /// its bitmap is drawn from, off screen. What the counts above read.
+    /// The view a marker is drawn from — its model view, off screen, whose
+    /// picture is the face. What the counts above read.
     private func drawnView(for marker: any MapMarker) -> UIView? {
-        if let view = canvas?.markerView(for: marker) { return view }
-        return (canvas as? MapboxCanvas)?.modelView(for: marker)
+        (canvas as? MapboxCanvas)?.modelView(for: marker)
     }
 
-    private var engineName: String { canvas is MapboxCanvas ? "mapbox" : "mapkit" }
+    private var engineName: String { "mapbox" }
 
-    /// The markers in the Mapbox layer; 0 on MapKit, whose markers are views.
+    /// The markers in the Mapbox layer.
     private var layerMarkers: Int { (canvas as? MapboxCanvas)?.layerMarkerCount ?? 0 }
 
     /// The packed faces (#2628, the map's markers): the faces and dots
@@ -371,14 +361,8 @@ final class MapIconDebugHUD: UIView {
     /// Surfaces the pool reports as genuinely moving — not merely bound.
     private var advancingSurfaces: Int {
         guard let canvas, let pool else { return 0 }
-        // Pins AND clusters — the readout has to follow the coordinator, and the
-        // coordinator now hosts on either. Counting only pins reported 1 of 3
-        // advancing while two cluster faces were playing, which reads as
-        // "playback is broken" rather than "the probe is narrow".
         return canvas.markers.compactMap { annotation -> VideoRenderView? in
-            let view = canvas.markerView(for: annotation)
-            return (view as? MapAnnotationView)?.videoRenderView
-                ?? (view as? MapClusterAnnotationView)?.videoRenderView
+            (drawnView(for: annotation) as? MapMarkerView)?.card.videoRenderView
         }.count { pool.isAdvancing(in: $0) }
     }
 
@@ -426,7 +410,6 @@ final class MapIconDebugHUD: UIView {
             "reconciles=\(c.reconciles)",
             "churn_add=\(c.added)",
             "churn_out=\(c.departed)",
-            "churn_viewfor=\(c.viewFor)",
             "churn_bound=\(c.bound)",
             "churn_skipped=\(c.skipped)",
             "r_settle=\(settle)", "r_diff=\(diff)", "r_flush=\(flush)", "r_samepins=\(samePins)", "r_throttled=\(throttled)",
@@ -459,7 +442,7 @@ final class MapIconDebugHUD: UIView {
         }
     }
 
-    /// Markers — pins and clusters — whose `tick` changed since `previous`.
+    /// Markers whose `tick` changed since `previous`.
     private func advancing(
         since previous: inout [ObjectIdentifier: Double], tick: (PinCardView) -> Double?
     ) -> Int {
@@ -467,7 +450,7 @@ final class MapIconDebugHUD: UIView {
         var moved = 0
         var seen: [ObjectIdentifier: Double] = [:]
         for annotation in canvas.markers {
-            guard let marker = canvas.markerView(for: annotation) as? any MapMotionMarker,
+            guard let marker = drawnView(for: annotation) as? any MapMotionMarker,
                   let value = tick(marker.card) else { continue }
             let key = ObjectIdentifier(marker)
             seen[key] = value
@@ -477,23 +460,19 @@ final class MapIconDebugHUD: UIView {
         return moved
     }
 
-    /// Markers playing a baked preview — pins and clusters alike.
+    /// Markers playing a baked preview.
     private var playingSheets: Int {
         guard let canvas else { return 0 }
         return canvas.markers.count { annotation in
-            let view = canvas.markerView(for: annotation)
-            return (view as? MapAnnotationView)?.isPlayingPreviewSheet == true
-                || (view as? MapClusterAnnotationView)?.isPlayingPreviewSheet == true
+            (drawnView(for: annotation) as? MapMarkerView)?.isPlayingPreviewSheet == true
         }
     }
 
     private func refresh() {
         guard let canvas else { return }
         let views = canvas.markers.compactMap(drawnView(for:))
-        let pins = views.compactMap { $0 as? MapAnnotationView }
-        let clusters = views.compactMap { $0 as? MapClusterAnnotationView }
+        let pins = views.compactMap { $0 as? MapMarkerView }
         let iconPins = pins.count { $0.wearsAnimatedIcon }
-        let iconClusters = clusters.count { $0.wearsAnimatedIcon }
 
         let resident = catalog.map {
             "\($0.residentCount) resident (\($0.residentDecomposed) decomposed)"
@@ -503,8 +482,8 @@ final class MapIconDebugHUD: UIView {
         let harmonic = catalog.map { $0.isHarmonic ? "harmonic" : "⚠︎ FRAGMENTED" } ?? "-"
 
         readout.text = """
-        MARKERS \(pins.count) pins + \(clusters.count) clusters   \
-        icons \(iconPins) + \(iconClusters) (\(iconsPlaying) playing)
+        MARKERS \(pins.count) pins   \
+        icons \(iconPins) (\(iconsPlaying) playing)
         \(engineName): \(layerMarkers) layer markers, \(featuredViews) featured view(s)
         \(facesColumns ?? "") \((canvas as? MapboxCanvas)?.facesShapesColumn ?? "")
         \((canvas as? MapboxCanvas)?.topThreeColumns ?? "")

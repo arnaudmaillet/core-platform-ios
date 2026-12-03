@@ -6,7 +6,7 @@ import UIKit
 /// borders and the locked shade (`MapboxCountrySpec`), the selected country's
 /// lift (`MapboxCountryLift`), the empty countries' flags
 /// (`MapboxCountryFlags`), and what a tap on them means — the host's, through
-/// the same callbacks as MapKit's `CountryLayer`.
+/// the `MapCountryLayer` callbacks.
 ///
 /// - **Layer order**, bottom to top: the borders in the basemap's `middle`
 ///   slot (over roads, under labels); then, above the labels, the two lift
@@ -212,7 +212,7 @@ final class MapboxCountryLayer: MapCountryLayer {
 enum MapboxCountryTap {
     /// The fill layer's feature names the country (`tappedCode`). No feature
     /// — the sea, or the outlines not parsed yet, or a coast Mapbox's tiles
-    /// simplified — asks the atlas, as MapKit's tap does: the country the
+    /// simplified — asks the atlas: the country the
     /// point is IN.
     ///
     /// ⚠️ **A TAP AT SEA IS THE SEA.** Never the offshore rule

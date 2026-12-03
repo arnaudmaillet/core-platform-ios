@@ -6,12 +6,11 @@ import UIKit
 /// `countries.json` (`CountryAtlas`) as a `GeoJSONSource` — so the worldview
 /// stays ours, not `mapbox.country-boundaries-v1` — drawn by a `FillLayer`
 /// and a `LineLayer` in the Standard style's `middle` slot: over the roads,
-/// under the labels, where MapKit draws them (`.aboveRoads`).
+/// under the labels.
 ///
 /// - **Locked** is a feature state (`lockedKey`), set per country from the
-///   account's access: shaded and rimmed in white, as `CountryRenderer` draws
-///   it. An open country is a faint dark border only.
-/// - **The same colours light and dark**, as on MapKit: the layers are
+///   account's access: shaded and rimmed in white. An open country is a faint dark border only.
+/// - **The same colours light and dark**: the layers are
 ///   emissive (`*-emissive-strength` 1), so the Standard style's night light
 ///   does not dim them.
 /// - **Feature ids are the ISO codes** (`promoteId` `code`): the feature
@@ -23,7 +22,7 @@ enum MapboxCountrySpec {
     static let codeKey = "code"
     static let lockedKey = "locked"
 
-    // MARK: MapKit's look (`CountryRenderer.applyStyle`)
+    // MARK: The look
 
     /// A locked country's shade: `UIColor(white: 0.05, alpha: 0.28)`.
     static let lockedFill = UIColor(white: 0.05, alpha: 0.28)
@@ -31,15 +30,12 @@ enum MapboxCountrySpec {
     static let lockedLine = UIColor.white.withAlphaComponent(0.55)
     /// An open country's border: black at 0.22.
     static let openLine = UIColor.black.withAlphaComponent(0.22)
-    /// How much wider MapKit draws an overlay's `lineWidth` on screen than
-    /// Mapbox draws the same number. Measured on the simulator's captures
-    /// (2026-11-30): the lift's 1.5 rim is about 4 pt wide on MapKit and
-    /// 1.5 pt on Mapbox, and its 1 pt borders read about 2.5 pt. Every width
-    /// taken from `CountryRenderer` is scaled by it, so the two maps match on
-    /// screen rather than in code.
-    static let mapKitStrokeScale: Double = 2.5
-    /// MapKit's border, 1, as it reads on screen.
-    static let lineWidth: Double = 1 * mapKitStrokeScale
+    /// The scale the borders' widths are drawn at: a 1 pt border reads about
+    /// 2.5 pt on screen, the weight the country outlines were designed at
+    /// (measured on the simulator's captures, 2026-11-30).
+    static let strokeScale: Double = 2.5
+    /// The border, 1, as it reads on screen.
+    static let lineWidth: Double = 1 * strokeScale
 
     // MARK: The source
 

@@ -14,7 +14,7 @@ import UIKit
 
 // The canvas's delegate: the map's moments, markers shown, selection,
 // touch-down warm and flights (#2388, out of the map's file; through the
-// canvas since #2611 — MapKit's own callbacks are `MapKitCanvas+Delegate`).
+// canvas since #2611).
 
 // MARK: - MapCanvasDelegate
 
@@ -46,21 +46,19 @@ extension MapsViewController: MapCanvasDelegate {
         #endif
         // The ceiling's camera distance, re-read at rest (#1907).
         depthClamp.calibrate()
-        reconcileClustersForSettle()
+        reconcileMarkersForSettle()
         flushPendingDiffs()
         scheduleQuery()
         featuredRegionSettled()
     }
 
     func canvas(_ canvas: any MapCanvas, didShow markers: [any MapMarker]) {
-        // Markers are drawn now (clustering is current) → bind autoplay and
-        // warm the visible posts so a tap opens instantly.
-        refreshVideoPlayback()
+        // Markers are drawn now → warm the visible posts so a tap opens
+        // instantly.
         prewarmVisiblePosts()
         featuredViewsAdded(markers)
         #if DEBUG
         debugOpenFirstPinIfRequested(among: markers)
-        debugOpenFirstClusterIfRequested(among: markers)
         #endif
     }
 
@@ -85,8 +83,8 @@ extension MapsViewController: MapCanvasDelegate {
     /// Opens a tapped marker's post(s) with the hero transition — a single pin
     /// opens its post, a cluster opens all its members (their ids are already
     /// held locally, no extra round-trip). The re-entrancy guard makes this
-    /// safe to call from both the instant tap recognizer and MapKit's own
-    /// `didSelect` (the fallback): whichever lands first wins, the other is a
+    /// safe to call from both the faces' tap and a programmatic
+    /// `selectMarker`: whichever lands first wins, the other is a
     /// no-op while the flight is alive.
     // MARK: - Touch-down warm (#646)
 
@@ -113,7 +111,7 @@ extension MapsViewController: MapCanvasDelegate {
 
     /// The locked country `annotation` is a teaser for, if it is one.
     private func lockedTeaserCountry(of annotation: any MapMarker) -> String? {
-        guard let pin = (annotation as? MapComputedCluster)?.representative ?? (annotation as? MapAnnotation)?.pin,
+        guard let pin = (annotation as? MapAnnotation)?.pin,
               case .offer(let code) = Self.markerTap(for: dress(for: annotation), countryCode: countryCode(of: pin))
         else { return nil }
         return code
@@ -198,7 +196,7 @@ extension MapsViewController: MapCanvasDelegate {
         guard !postIDs.isEmpty else { return }
         // A locked country's marker is a teaser, not a door: it offers the
         // country — what the old locked badge did — and opens nothing.
-        if let pin = (annotation as? MapComputedCluster)?.representative ?? (annotation as? MapAnnotation)?.pin,
+        if let pin = (annotation as? MapAnnotation)?.pin,
            case .offer(let code) = Self.markerTap(for: dress(for: annotation), countryCode: countryCode(of: pin)) {
             if let country = CountryAtlas.shared.country(code: code) { offer(country) }
             return
@@ -280,20 +278,19 @@ extension MapsViewController: MapCanvasDelegate {
     /// page through it: one post for a lone pin, the WHOLE group for a cluster
     /// with its representative first.
     ///
-    /// The same answer whatever the posts are. A cluster's members are already
-    /// held client-side (`MapClusterEngine` folded them), so a text post, a
+    /// The same answer whatever the posts are. A marker's posts are already
+    /// held client-side, so a text post, a
     /// photo and a video that happen to sit on the same corner all travel
     /// together into one swipeable feed — the presentation differs (see
     /// `MapMarkerPresentation`), never the corpus.
     ///
     /// Pure and static so the passthrough can be tested without a live
-    /// `MKMapView`: dropping members here would be invisible on screen — the
+    /// map: dropping members here would be invisible on screen — the
     /// feed would simply end early — which is exactly the kind of silent
     /// truncation a test has to pin.
     static func postIDs(of annotation: any MapMarker) -> [PostID] {
         switch annotation {
         case let pin as MapAnnotation: [pin.pin.postID]
-        case let cluster as MapComputedCluster: cluster.memberIDs
         default: []
         }
     }
@@ -351,7 +348,7 @@ extension MapsViewController: MapCanvasDelegate {
     /// feed it is landing from.
     ///
     /// Pure, and separate from the navigation call for the same reason
-    /// `postIDs(of:)` is: the rule needs no live `MKMapView`, and a wrong
+    /// `postIDs(of:)` is: the rule needs no live map, and a wrong
     /// answer here is invisible on screen until someone presses back.
     /// Nil means "nothing to do" — already inserted, or no feed to insert under.
     static func stack(
@@ -377,9 +374,7 @@ extension MapsViewController: MapCanvasDelegate {
     /// its twin — a symbol pin must not fly as an empty square.
     /// Internal (not private) only for the +QA hooks.
     static func face(of annotation: any MapMarker) -> PinCardView.Face {
-        let pin = (annotation as? MapAnnotation)?.pin
-            ?? (annotation as? MapComputedCluster)?.representative
-        return pin.map(PinCardView.Face.of) ?? .media
+        (annotation as? MapAnnotation).map { PinCardView.Face.of($0.pin) } ?? .media
     }
 
     /// The hero session's ONE close-out per ending (`HeroPushSession.Ending`).
@@ -411,8 +406,6 @@ extension MapsViewController: MapCanvasDelegate {
             break // whoever ended it settled the gate
         }
         tabBarController?.showTabBarNativelyNextTurn()
-        videoCoordinator.setSurfaceVisible(true)
-        refreshVideoPlayback()
         // The featured clip plays again, the page's player let go.
         refreshFeaturedPlayback()
         // The flight froze the bars' inset (`syncBarsPosition` stands down
@@ -465,13 +458,12 @@ extension MapsViewController: MapCanvasDelegate {
 
     /// The flight's source: the tapped marker, or the featured preview while
     /// it shows (#2610). A touch-down `warm` that flies (`warmFlies`) is
-    /// mirrored from take-off; otherwise a live preview of `tappedID` is.
+    /// mirrored from take-off.
     private func makePinZoomSource(
         for annotation: any MapMarker, thumbnail: UIImage?, warm: (any FeedPlaybackWarm)?, warmFlies: Bool,
-        tappedID: PostID?, leaving feedVC: UIViewController
+        leaving feedVC: UIViewController
     ) -> MapPinZoomSource {
-        let coordinator = videoCoordinator
-        return MapPinZoomSource(
+        MapPinZoomSource(
             canvas: canvas,
             annotation: annotation,
             thumbnail: thumbnail,
@@ -486,16 +478,11 @@ extension MapsViewController: MapCanvasDelegate {
             // A touch-down warm with a picture is the page's own player, live
             // (#646): the card flies it from take-off — no sheet, no fade —
             // and the page, told so, joins it rather than starting its own.
-            mirrorLive: warmFlies ? warm.map { warm in { renderView in warm.mirror(onto: renderView) } }
-                : tappedID.map { id in
-                { renderView in coordinator.mirrorLivePreview(of: id, to: renderView) }
-            },
+            mirrorLive: warmFlies ? warm.map { warm in { renderView in warm.mirror(onto: renderView) } } : nil,
             // Asked while this transition is being constructed — before the
             // freeze below, which is what makes the answer hold for the whole
             // flight.
-            isLivePreviewing: warmFlies ? { true } : tappedID.map { id in
-                { coordinator.isLivePreviewing(id) }
-            },
+            isLivePreviewing: warmFlies ? { true } : nil,
             // Asked at DISMISSAL staging, so it reports where the viewer
             // actually stopped rather than where they started. The card lands
             // on this marker either way; only its departure face adapts.
@@ -548,12 +535,8 @@ extension MapsViewController: MapCanvasDelegate {
             presentFeedPlainly(feedVC)
             return
         }
-        // A live-previewing pin flies live: its pooled player is mirrored onto
-        // the flight card's own render surface (same player → same frame), so
-        // the flight never freezes the preview mid-loop.
-        let tappedID = (annotation as? MapAnnotation)?.pin.postID
         let source = makePinZoomSource(
-            for: annotation, thumbnail: thumbnail, warm: warm, warmFlies: warmFlies, tappedID: tappedID, leaving: feedVC
+            for: annotation, thumbnail: thumbnail, warm: warm, warmFlies: warmFlies, leaving: feedVC
         )
         // A *push*, not a modal: the feed joins this tab's stack, so the one
         // navigation bar cross-fades the map's items into the feed's back item
@@ -643,7 +626,6 @@ extension MapsViewController: MapCanvasDelegate {
             guard !didLand else { return }
             didLand = true
             self?.openGate.destinationShown()
-            self?.videoCoordinator.stopAll()
             // The preview's surface leaves the page's player (#2610).
             self?.featuredPlayback.stop()
             #if DEBUG
@@ -695,11 +677,6 @@ extension MapsViewController: MapCanvasDelegate {
                 feedVC?.closeScreen(whenBusy: .drop)
             }
         }
-        // Map is covered by the feed → stop its previews, except the tapped
-        // pin's, which the flight card is still rendering. Set *before* the
-        // push so the map's viewWillDisappear sweep is a no-op that can't
-        // touch the donor.
-        videoCoordinator.setSurfaceVisible(false, keeping: tappedID)
         // Tab bar managed by hand, NOT hidesBottomBarWhenPushed: that flag's
         // bottom-bar choreography doesn't scrub with a custom interactive pop
         // (the bar snaps in at pop-begin and flashes over the feed when a grab

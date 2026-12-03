@@ -15,7 +15,7 @@ import UIKit
 /// cover is dropped onto that page and the picture jumps from the page's crop
 /// to the whole picture in one frame: filmed on the owner's iPhone from a
 /// marker, reproduced in the simulator with `-feed-cold-open` from the map
-/// (MapKit and Mapbox alike).
+/// (on both of the map's engines of the time).
 ///
 /// The flight's own animator cannot be retargeted mid-air: an animation added
 /// to a running property animator restarts the curve over the time left, and

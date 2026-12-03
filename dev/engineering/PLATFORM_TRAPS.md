@@ -1,6 +1,6 @@
 # Platform traps
 
-Behaviour of UIKit, Core Animation, AVFoundation, PhotoKit, MapKit and Swift concurrency that cost this repository a bug, measured on iOS 26 and 27. Each entry gives the symptom, the cause and what to do. Read the sections for the frameworks your change touches before you write the code. Test and CI traps are in [Test traps](TEST_TRAPS.md).
+Behaviour of UIKit, Core Animation, AVFoundation, PhotoKit and Swift concurrency that cost this repository a bug, measured on iOS 26 and 27. Each entry gives the symptom, the cause and what to do. Read the sections for the frameworks your change touches before you write the code. Test and CI traps are in [Test traps](TEST_TRAPS.md).
 
 Three rules come out of all of them:
 
@@ -113,15 +113,6 @@ Native chrome is shown, hidden and animated by UIKit only ([ADR 0005](decisions/
 - **Camera capture.** `AVCaptureDevice.RotationCoordinator(device:previewLayer: nil)` answers 0° for the preview; `movieOutput.isRecording` stays false until the first sample, so a stop guarded on it is dropped. Neither shows on the simulator.
 - **Closing Picture in Picture back into the app shows 2–3 black frames.** It is the system's hand-back of a sample-buffer window; the app's window is not involved. Closed without a fix (#2156).
 - **Lottie.** `loadAnimation(from:)` resets `loopMode` and `animationSpeed` to the file's manifest: set them after loading. A `LottieAnimationLayer` schedules a redraw on main when created; an off-main bake waits for that redraw and its commit before drawing. Snapshotting a frame with `layer.render(in:)` needs the main-thread engine; the Core Animation engine renders empty.
-
-## MapKit
-
-- **A custom `MKMultiPolygonRenderer` crashes on its first draw** with "unimplemented initializer 'init(overlay:)'": MapKit's initializer calls `init(overlay:)` on self. Override it, and test by building a renderer, since unit tests never draw.
-- **`setVisibleMapRect(_:edgePadding:)` with large insets zooms out far too much.** Compute the rect for the visible band yourself.
-- **Annotations with one flat `displayPriority` collide arbitrarily.** Rank them, under `.defaultLow`, so required markers always win.
-- **MapKit's built-in clustering degrades across pan and zoom.** The app clusters with `MapClusterEngine`; no annotation sets `clusteringIdentifier` ([ADR 0015](decisions/0015-map-clustering-computed-by-the-app.md)).
-- **The standard map stays flat with `.realistic` elevation.** Only hybrid or imagery configurations curve into a globe, and there is no public API for a standard globe. Reassigning `preferredConfiguration` rebuilds MapKit's internal view: set it once (`MapBaseConfiguration`).
-- **The map ignores touches after a custom interactive pop.** UIKit ran the coordinated changes in a paused context, MapKit's edge-insets animation stayed at speed 0, and a view with an animation in flight is not hit-tested into. `MapKitCanvas.releaseFrozenAnimations(in:)` removes speed-0 animations when the map's screen appears (`hostDidAppear`, from `viewDidAppear`). To diagnose, dump `animationKeys()` and each animation's `speed` up the hit view's ancestors.
 
 ## Text
 

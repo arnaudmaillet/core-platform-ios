@@ -24,7 +24,7 @@ enum MapHierarchyBanding {
     /// server's resolution rule.
     ///
     /// ⚠️ Calibrated against MEASURED viewport diagonals (`-maps-banding-log`
-    /// prints them), not against back-of-envelope span math — MapKit fits a
+    /// prints them), not against back-of-envelope span math — the map fits a
     /// requested region to the portrait aspect, so the measured diagonal can
     /// double a wide target's geographic diagonal. The framings and the
     /// window they leave, against the mock spans (city 17.1 /

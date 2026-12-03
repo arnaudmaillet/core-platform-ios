@@ -1097,7 +1097,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // ⚠️ ASSERTED, NOT INHERITED — the grab's rule
         // (`ZoomDismissInteractionController.startInteractiveTransition`),
         // which this leg lacked. The presenter has just been put back in the
-        // window, which is when MapKit re-realizes annotation views, and a
+        // window, which is when a map can redraw its markers, and a
         // reversed close earlier in this visit may have left the source
         // showing. The feed still covers the screen, so this cannot open a gap.
         source.setZoomSourceHidden(true)

@@ -4,17 +4,15 @@ import UIKit
 
 /// The empty countries' round flags on Mapbox (#2613): one `SymbolLayer` fed
 /// by a `GeoJSONSource`, one feature per country that wears a disc
-/// (`CountryFlagRules`), its picture the MapKit disc's twin
+/// (`CountryFlagRules`), its picture a `CountryFlagDiscView`'s
 /// (`MapboxCountryFlags`).
 ///
 /// - **Mapbox's own placement thins them**: no overlap, collided against
 ///   each other and the basemap's labels, with `collisionPadding` of room
-///   round each disc (MapKit's collision margin).
+///   round each disc (`CountryFlagDiscView.collisionMargin`).
 /// - **The busiest first** (`symbol-sort-key` = the rank, Mapbox places the
 ///   lowest key first): Germany, Spain and Italy keep their place next to
-///   Monaco and the Vatican. MapKit's priority tied every rank past 239 at its
-///   floor and kept whichever came first — `giveWay(to:)` and those ties are
-///   MapKit's alone.
+///   Monaco and the Vatican.
 /// - **Under the post markers, not yielding to them**: the markers' layer
 ///   sits above and ignores placement (#2612, option (a)), so a marker is
 ///   drawn over a flag rather than pushing it away. Making the markers block
@@ -31,10 +29,10 @@ enum MapboxCountryFlagSpec {
     /// 2 down) and the lock badge riding over its edge.
     static let imagePad: CGFloat = 10
 
-    /// The empty map Mapbox keeps round each disc's picture: MapKit's
+    /// The empty map Mapbox keeps round each disc's picture: the disc's
     /// collision margin (14 × 12 round the disc), less the bitmap's own pad.
     static var collisionPadding: Double {
-        let margin = CountryFlagAnnotationView.collisionMargin
+        let margin = CountryFlagDiscView.collisionMargin
         return Double((margin.width + margin.height) / 2 - imagePad)
     }
 

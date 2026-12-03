@@ -8,7 +8,7 @@ import Synchronization
 /// LocalStore: a cold start puts the markers back on the map before the first
 /// tile query answers, offline included, then the query revalidates them.
 ///
-/// ⚠️ PINS, NOT TILES. MapKit keeps its own tile cache, and the marker art has
+/// ⚠️ PINS, NOT TILES. The map engine keeps its own tile cache, and the marker art has
 /// its own (`IconBaker`, the image pipeline): this stores only what a marker
 /// is made of, as the wire sent it (`RadarPin` plus its like count). The DEBUG
 /// decorations (mock places, avatars, icons, preview sheets) are not stored:

@@ -2,7 +2,7 @@ import Foundation
 import LaunchArguments
 
 /// What the Mapbox engine's base map looks like (#2612, epic #2607): Mapbox's
-/// Standard style, plainer — the spirit of MapKit's muted base (#2582).
+/// Standard style, plainer — a muted base (#2582).
 ///
 /// - **Theme:** `faded` by default; `monochrome` with `-mapbox-theme
 ///   monochrome`. The owner chooses between the two.

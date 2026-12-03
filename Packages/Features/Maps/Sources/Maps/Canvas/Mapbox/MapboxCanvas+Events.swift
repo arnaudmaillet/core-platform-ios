@@ -14,13 +14,11 @@ extension MapboxCanvas {
     ///
     /// - **Double-tap zoom off**: a marker tap otherwise waits for the double
     ///   tap to fail — 377 ms on the owner's phone, 21 ms without (the spike).
-    /// - **No pitch by hand**: the map is flat, as MapKit's (3D is off) —
+    /// - **No pitch by hand**: the map is flat (3D is off) —
     ///   unless `-map-zoom-tilt` (#2668) tilts it with the zoom; the viewer
     ///   never tilts it with two fingers either way.
-    /// - **120 Hz**: MapKit pans at 120 Hz on a ProMotion phone, and the owner
-    ///   compares the two side by side; Mapbox draws only while the camera
-    ///   moves, so a resting map costs nothing more, and the spike measured it
-    ///   at half MapKit's CPU at 60 Hz, which leaves the room.
+    /// - **120 Hz** on a ProMotion phone: Mapbox draws only while the camera
+    ///   moves, so a resting map costs nothing more.
     /// - **`.sync` presentation**: the featured view rides its marker in the
     ///   map's own frame (Mapbox's documented mode for views on the camera;
     ///   the spike filmed no lag either way and no cost).

@@ -2,7 +2,7 @@ import Foundation
 
 // The packed markers' placement engine (epic #2607, step 8): which markers
 // show, at what size, and where. Engine-neutral and drawing-free: no UIKit,
-// no MapKit, no Mapbox. Step 9's renderer reads its output.
+// no Mapbox. Step 9's renderer reads its output.
 
 /// A marker's size on screen. Ordered from the largest face to the dot.
 ///

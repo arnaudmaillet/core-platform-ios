@@ -7,9 +7,8 @@ import Foundation
 /// the mock's Paris scatter are tagged with a nested place ladder
 /// (Paris ⊂ France), so both Case-B shapes — "Paris • City Cluster" and
 /// "France • Country Cluster" — are reachable in the sim, and each place
-/// has spread-out children for the hierarchical masking
-/// (`MapClusterEngine`'s semantic pre-pass) to absorb and release as the
-/// viewer zooms. (The REGION level between them was cut from the product
+/// has spread-out children, so the depth ceiling's bands (#1907) have a
+/// corpus to read. (The REGION level between them was cut from the product
 /// on 2026-08-31.)
 ///
 /// The DEFAULT mock experience since 2026-08-31 — no launch argument

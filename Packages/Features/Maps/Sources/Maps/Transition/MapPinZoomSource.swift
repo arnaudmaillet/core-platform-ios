@@ -121,9 +121,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         if let card = canvas?.markerCard(for: annotation) {
             thumbnail = card.imageView.image ?? thumbnail
         }
-        if let cluster = annotation as? MapComputedCluster {
-            face = PinCardView.Face.of(cluster.representative)
-        } else if let pin = (annotation as? MapAnnotation)?.pin {
+        if let pin = (annotation as? MapAnnotation)?.pin {
             face = PinCardView.Face.of(pin)
         }
         if let worn = canvas?.markerCard(for: annotation)?.dress { dress = worn }
@@ -341,7 +339,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
 
     /// The rule above, as arithmetic — pinnable without a live map engine, which
     /// this test target deliberately never builds (instantiating one contacts
-    /// MapKit's services, the render-server work the CI doctrine keeps out).
+    /// the engine's services, the render-server work the CI doctrine keeps out).
     ///
     /// - Parameters:
     ///   - canMirror: whether this source could mirror a player at all. A
@@ -379,12 +377,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
             return
         }
         // The featured preview hides itself; the marker hides through the
-        // canvas (a view on MapKit, its feature state on a layer engine).
+        // canvas (its face's state).
         if let preview = featuredPreview {
             concealed = preview
             preview.isHidden = true
         } else {
-            concealed = canvas?.markerView(for: annotation)
             canvas?.setMarkerHidden(true, for: annotation)
         }
     }

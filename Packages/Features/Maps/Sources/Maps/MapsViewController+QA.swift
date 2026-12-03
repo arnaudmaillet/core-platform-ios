@@ -25,7 +25,7 @@ import UIKit
 // Left in `MapsViewController.swift` because they read locals of the
 // production path they log: the `-maps-log-gate` trace in the gate's
 // `didSet`, the sub-filter row-update and dock-reload prints, the churn
-// counters, `-maps-no-clustering`, `-zoom-blend-log`, `-zoom-live-log`,
+// counters, `-zoom-blend-log`, `-zoom-live-log`,
 // `-maps-open-place`'s direct push, `-maps-demo-grab`, `-grab-log`, the
 // `[card-close]` line and the `OfferLog` notes. Stored DEBUG properties stay
 // with the type (an extension cannot hold them).
@@ -85,7 +85,7 @@ extension MapsViewController {
         // it at ~26 300 km (see `MapBaseConfiguration`). Applied after
         // `-maps-set-region`, so the two compose,
         // and a second after launch: written in `viewDidLoad`, before the map
-        // has a size, MapKit framed a continent instead. Logs what MapKit
+        // has a size, the map framed a continent instead. Logs what the map
         // kept. `-maps-camera-pitch <degrees>` tilts the same camera.
         if let value = Self.debugArgumentValue("-maps-camera-distance"),
            let distance = Double(value) {
@@ -309,7 +309,7 @@ extension MapsViewController {
     }
 
     /// `-maps-camera-log`: the settled camera — distance, pitch, how much of
-    /// the world's width is on screen, the region MapKit reports (and so the
+    /// the world's width is on screen, the region the map reports (and so the
     /// viewport the query is built from). Pairs with `-maps-zoom-sweep`.
     func logSettledCamera() {
         guard LaunchArgument.mapsCameraLog.isPassed() else { return }
@@ -388,22 +388,12 @@ extension MapsViewController {
         // it. Retrying on the conjunction covers both, and whatever the third
         // one turns out to be.
         guard openGate.canOpen, view.window != nil else { return scheduleSoakRetry() }
-        // ⚠️ HIERARCHY MARKERS FIRST, and the ordering is the only way to reach
-        // the place page at all. That page is carried beneath the feed of a
-        // CITY or COUNTRY cluster and nothing else, and it is uncovered by a
-        // vertical close — so a soak that takes markers in post-id order can
-        // run for eight cycles without ever meeting one, which is what the
-        // first three runs did. Post-id order still decides everything after,
-        // because MapKit's own annotation order is undefined.
+        // Post-id order: the canvas's own marker order is not a contract.
         let ordered = canvas.markers
             .compactMap { annotation -> (id: String, hierarchy: Bool, value: any MapMarker)? in
-                if let pin = annotation as? MapAnnotation {
-                    (pin.pin.postID.rawValue, false, annotation)
-                } else if let cluster = annotation as? MapComputedCluster {
-                    (cluster.representative.postID.rawValue, cluster.isHierarchyMarker, annotation)
-                } else { nil }
+                (annotation as? MapAnnotation).map { ($0.pin.postID.rawValue, false, annotation) }
             }
-            .sorted { ($0.hierarchy ? 0 : 1, $0.id) < ($1.hierarchy ? 0 : 1, $1.id) }
+            .sorted { $0.id < $1.id }
         // ⚠️ RETRY RATHER THAN DROP. The advance is edge-triggered on the gate,
         // so a map whose annotations have not been re-added yet — which is the
         // ordinary state one runloop turn after popping home — would lose that
@@ -583,8 +573,8 @@ extension MapsViewController {
         // `-maps-open-post <id>`: open THAT post, not whichever one happens to
         // be first.
         //
-        // ⚠️ `-maps-open-first-pin` picks by kind and then by MapKit's
-        // annotation order, which is undefined — so two runs open two different
+        // ⚠️ `-maps-open-first-pin` picks by kind and then by the canvas's
+        // marker order, which is undefined — so two runs open two different
         // posts, and a transition A/B across two builds compares two different
         // flights. Three such comparisons proved nothing before this existed.
         if let wanted = LaunchArgument.mapsOpenPost.value(in: arguments) {
@@ -613,8 +603,7 @@ extension MapsViewController {
             debugSelectMarker("-maps-open-place-id \(wanted)", { annotations in
                 annotations.first { Self.hierarchyPlace(of: $0)?.id == wanted }
             }, then: { tapped in
-                print("[maps] place tap → \(wanted) posts=\(Self.postIDs(of: tapped).count)"
-                    + " cluster=\(tapped is MapComputedCluster)")
+                print("[maps] place tap → \(wanted) posts=\(Self.postIDs(of: tapped).count)")
             })
             return
         }
@@ -660,8 +649,8 @@ extension MapsViewController {
         then willSelect: (@MainActor (any MapMarker) -> Void)? = nil
     ) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            // Picked among the markers that have a CARD — a view on MapKit,
-            // a drawn bitmap's model on Mapbox (#2612): what the old `didAdd`
+            // Picked among the markers that have a CARD — a drawn face's model
+            // view (#2612): what the old `didAdd`
             // batch was, and what a flight can leave from. Resolved in the
             // check and again in the action: the action runs in the same turn
             // the check passed, so both see the same map.
@@ -698,82 +687,6 @@ extension MapsViewController {
                 canvas.selectMarker(target)
             }
         }
-    }
-
-    /// `-maps-open-first-cluster`: taps the biggest CLUSTER on screen and
-    /// prints what it hands the feed. `-maps-open-first-text-cluster` picks the
-    /// biggest cluster wearing the TEXT face instead — the case that answers
-    /// "does tapping a text marker open more than one post".
-    ///
-    /// Clusters exist at the opening zoom now that the mock seeds venues
-    /// (`MockGeoDiscoveryService.venueAssignments`); `-maps-wide-region` still
-    /// makes the big ones, since a pinch cannot be injected in the sim.
-    ///
-    /// It prints, because "the whole group opens" is invisible to a screenshot:
-    /// the feed's first page looks the same whether it was handed one post or
-    /// nine, and the difference only shows up when a finger swipes. The line is
-    /// the corpus the tap actually passed on.
-    func debugOpenFirstClusterIfRequested(among views: [any MapMarker]) {
-        let arguments = ProcessInfo.processInfo.arguments
-        let wantsText = LaunchArgument.mapsOpenFirstTextCluster.isPassed(in: arguments)
-        // `-maps-open-first-media-cluster`: the biggest MEDIA-faced cluster —
-        // the hero-presented kind, which is also what the semantic-cluster
-        // gallery flow rides (places seed by default in mock mode).
-        let wantsMedia = LaunchArgument.mapsOpenFirstMediaCluster.isPassed(in: arguments)
-        guard !didDebugOpenPin,
-              wantsText || wantsMedia || LaunchArgument.mapsOpenFirstCluster.isPassed(in: arguments)
-        else { return }
-        // `-maps-open-place` only has an answer on a HIERARCHY marker: a city or
-        // a country is a place before it is a photograph, and only those carry a
-        // place page beneath their feed. Asking for the biggest cluster of any
-        // kind picked a proximity one, whose `placePage` is nil — and the flag
-        // then did nothing at all, silently.
-        // `-maps-open-hierarchy-cluster` asks for the same marker WITHOUT the
-        // direct push, so a run can take the real route: tap a city, get the
-        // feed, and dismiss vertically onto the place page beneath. That
-        // dismissal is the one landing this page has that nothing else
-        // exercises — and a vertical drag on a TEXT post opens its comments
-        // instead, which is why the media filter matters here too.
-        let wantsPlace = LaunchArgument.mapsOpenPlace.isPassed(in: arguments)
-            || LaunchArgument.mapsOpenHierarchyCluster.isPassed(in: arguments)
-        // The same pick at arm time (this batch) and at fire time (the whole
-        // map, see `debugSelectMarker`).
-        let pick: @MainActor ([MapComputedCluster]) -> MapComputedCluster? = { candidates in
-            candidates
-                .filter {
-                    $0.memberIDs.count > 1
-                        && (!wantsText || $0.representative.isText)
-                        && (!wantsMedia || !$0.representative.isText)
-                        && (!wantsPlace || $0.isHierarchyMarker)
-                }
-                .max(by: { $0.memberIDs.count < $1.memberIDs.count })
-        }
-        guard let cluster = pick(views.compactMap { $0 as? MapComputedCluster })
-        else {
-            if wantsPlace {
-                print("[maps] -maps-open-place found NO hierarchy marker on screen"
-                    + " — pass -maps-mock-semantic-clusters, and a region wide"
-                    + " enough for a city or country to form")
-            }
-            return
-        }
-        didDebugOpenPin = true
-        // The marker armed on is preferred while it is still on the map
-        // (clusters keep their identity through representative churn); a
-        // re-cluster that retired it gets the same pick over what is there.
-        // The line is printed at FIRE time, from the cluster actually tapped,
-        // so it stays "the corpus the tap passed on" even after a re-cluster.
-        debugSelectMarker("-maps-open-first-cluster", { annotations in
-            let clusters = annotations.compactMap { $0 as? MapComputedCluster }
-            return clusters.first { $0 === cluster } ?? pick(clusters)
-        }, then: { tapped in
-            guard let cluster = tapped as? MapComputedCluster else { return }
-            let ids = Self.postIDs(of: cluster)
-            let kind = cluster.representative.isText ? "text" : "media"
-            print("[maps] cluster tap → representative=\(cluster.representative.postID.rawValue) "
-                + "(\(kind), \(MapMarkerPresentation(face: Self.face(of: cluster)))) "
-                + "opening \(ids.count) posts: \(ids.map(\.rawValue).joined(separator: ","))")
-        })
     }
 
     /// `-text-swipe-demo`: drives the armed close from a script.
@@ -859,13 +772,13 @@ extension MapsViewController {
     }
 
     /// `-maps-zoom-sweep`: zooms the camera from a city out to the widest
-    /// view MapKit allows and back in, one animated step every 2.5s, each
+    /// view the map allows and back in, one animated step every 2.5s, each
     /// step a settle — the path a pinch takes, filmable in the sim where a
     /// pinch cannot be injected. Every settle runs the clustering, the query
     /// and the country badges at that distance.
     ///
     /// 40 000 km is past the standard map's ~26 300 km clamp on purpose: the
-    /// step asks for more than MapKit gives, as a finger pinching out keeps
+    /// step asks for more than the map gives, as a finger pinching out keeps
     /// doing. At the widest view the camera also crosses to the Pacific and
     /// back — a viewport across the antimeridian (`MapViewport.make`).
     func installZoomSweep() {
@@ -943,7 +856,7 @@ extension MapsViewController {
     /// The animated-icon instrument, over the real map — `-map-icon-hud`.
     ///
     /// It replaces the standalone bench screen, and the swap is the point: a
-    /// synthetic lattice could not tell you what MapKit, clustering, tile
+    /// synthetic lattice could not tell you what the map engine, tile
     /// loading and the app's own working set cost around the feature. Only the
     /// shipping screen can.
     func installIconDebugHUD() {
@@ -962,14 +875,8 @@ extension MapsViewController {
         hud.translatesAutoresizingMaskIntoConstraints = false
         hud.onPolicyChange = { [weak self] in
             guard let self else { return }
-            for marker in self.canvas.markers {
-                if let view = self.canvas.markerView(for: marker) as? any MapMotionMarker {
-                    view.redressIcon()
-                } else if self.canvas is MapboxCanvas {
-                    // A layer marker: its bitmap is drawn again (#2614).
-                    self.canvas.refreshMarker(marker)
-                }
-            }
+            // Each marker's bitmap is drawn again (#2614).
+            for marker in self.canvas.markers { self.canvas.refreshMarker(marker) }
         }
         view.addSubview(hud)
         NSLayoutConstraint.activate([
@@ -987,8 +894,7 @@ extension MapsViewController {
 extension MapsViewController: ArrivalInvariantReporting {
     /// Back on the map, no flight is held and no marker is still concealed.
     public func arrivalFacts() -> [(name: String, holds: Bool)] {
-        let hidden = canvas.markers.compactMap { canvas.markerView(for: $0) }.filter(\.isHidden).count
-            + ((canvas as? MapboxCanvas)?.concealedIDs.count ?? 0)
+        let hidden = (canvas as? MapboxCanvas)?.concealedIDs.count ?? 0
         return [
             ("maps.activeTransition", activeTransition == nil),
             ("maps.hiddenMarkers=\(hidden)", hidden == 0),

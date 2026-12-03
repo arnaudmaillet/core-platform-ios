@@ -1,4 +1,4 @@
-import MapKit
+import CoreLocation
 import MediaCore
 import MediaCoreFixtures
 import Testing
@@ -46,34 +46,6 @@ struct MapDepthCeilingTests {
             ceiling: .country, spans: [:], metresPerDiagonalKm: 2_000, metresPerLongitudeDegree: 200_000
         ))
         #expect(abs(fallback - MapDepthLimit.smallestLongitudeSpan(for: .country) * 200_000) < 1)
-    }
-
-    /// On MapKit's canvas — no `MapsViewController` — a ceiling sets the
-    /// camera's zoom range once the map has been read, and unlocked lifts it.
-    @Test func theClampSetsAndLiftsTheMapsZoomRange() {
-        let canvas = MapKitCanvas(imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-                                  iconCatalog: nil, previewCatalog: nil)
-        let map = canvas.mapView
-        map.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        let window = UIWindow(frame: map.frame)
-        window.addSubview(map)
-        window.isHidden = false
-        defer { window.isHidden = true }
-        map.setRegion(MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 46, longitude: 2),
-            span: MKCoordinateSpan(latitudeDelta: 40, longitudeDelta: 40)
-        ), animated: false)
-        map.layoutIfNeeded()
-        let unlimited = map.cameraZoomRange.minCenterCoordinateDistance
-        let clamp = MapDepthClamp(canvas: canvas)
-        clamp.ceiling = .country
-        clamp.calibrate()
-        let limit = clamp.minimumDistance
-        #expect(limit != nil, "a country ceiling set no limit")
-        #expect(map.cameraZoomRange.minCenterCoordinateDistance == limit ?? -1)
-        clamp.ceiling = .unlocked
-        #expect(clamp.minimumDistance == nil)
-        #expect(map.cameraZoomRange.minCenterCoordinateDistance == unlimited, "unlocked kept a limit")
     }
 
     /// Through the seam alone (#2611): the clamp reads the camera and the

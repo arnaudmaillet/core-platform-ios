@@ -1,5 +1,4 @@
 import DesignSystem
-import MapKit
 import MapsInterface
 import Testing
 import UIKit
@@ -148,14 +147,5 @@ struct CountryUnlockToolbarTests {
         #expect(!labels.contains { $0.contains("Spain") }, "the first country is still on show: \(labels)")
         #expect(sheet.unlockControl?.title == "Unlock · 50")
         #expect(sheet.toolbarItems?.first?.identifier == "countryUnlock.unlock")
-    }
-
-    /// A country's flag disc answers its own tap: MapKit's selection of it,
-    /// landing a beat later, must never reach the offer — it closed it, the
-    /// zoom in and straight back out (#760).
-    @Test func mapKitsSelectionOfAFlagDiscOpensNothing() throws {
-        let spain = try #require(CountryAtlas.shared.country(code: "ES"))
-        #expect(!MapKitCanvas.mapSelectionOpens(CountryFlagAnnotation(country: spain, isLocked: true, rank: 4)))
-        #expect(MapKitCanvas.mapSelectionOpens(MKPointAnnotation()))
     }
 }

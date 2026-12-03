@@ -1,7 +1,6 @@
 import CoreModels
 import FeedInterface
 import Foundation
-import MapKit
 import MediaCore
 import MediaCoreFixtures
 @testable import MediaPlayback
@@ -17,7 +16,7 @@ import UIKit
 /// — which holds while the map moves; the hero leaves from the grown marker
 /// live, and a still marker flies its still.
 ///
-/// This target never stands up an `MKMapView`: the pick, the bubble, the
+/// This target never stands up a map: the pick, the bubble, the
 /// clip and the hero's rules are asserted on their own pieces.
 @MainActor
 struct MapFeaturedPostTests {
@@ -106,11 +105,6 @@ struct MapFeaturedPostTests {
         #expect(Map.featuredPin(of: MapAnnotation(pin: pin("t", kind: .text)))?.postID == PostID("t"))
         #expect(Map.featuredPin(of: MapAnnotation(pin: pin("p", kind: .photo)))?.postID == PostID("p"))
         #expect(Map.featuredPin(of: MapAnnotation(pin: pin("v", kind: .video)))?.postID == PostID("v"))
-        let group = MapComputedCluster(MapClusterEngine.Item(
-            representative: pin("v", kind: .video), memberIDs: [PostID("v"), PostID("t")],
-            latitude: 48.85, longitude: 2.35, place: nil
-        ))
-        #expect(Map.featuredPin(of: group)?.postID == PostID("v"), "a group led by a video is not featured by its face")
         let centre = CGPoint(x: 200, y: 300)
         let text = (id: PostID("t"), point: CGPoint(x: 200, y: 340))
         let video = (id: PostID("v"), point: CGPoint(x: 210, y: 300))
@@ -138,15 +132,6 @@ struct MapFeaturedPostTests {
 
     // MARK: - The grown marker
 
-    private func grownMarker(_ kind: MapPin.Kind = .video, in window: UIWindow) -> MapAnnotationView {
-        let view = MapAnnotationView(annotation: nil, reuseIdentifier: nil)
-        view.configure(with: pin("v", kind: kind), imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()))
-        view.center = CGPoint(x: 200, y: 400)
-        window.addSubview(view)
-        view.setFeatured(true, animated: false)
-        return view
-    }
-
     /// A grown marker keeps the area of a 168 pt square at its media's shape,
     /// clamped between 9:16 and 16:9; unknown is square.
     @Test func theGrownSizeKeepsTheSquaresAreaAtTheMediasShape() {
@@ -172,257 +157,6 @@ struct MapFeaturedPostTests {
         #expect(Map.mediaAspect(post: unsaid, videoSize: CGSize(width: 720, height: 1280), imageSize: nil) == 0.5625)
         #expect(Map.mediaAspect(post: unsaid, videoSize: nil, imageSize: CGSize(width: 400, height: 300)) == 4.0 / 3)
         #expect(Map.mediaAspect(post: unsaid, videoSize: nil, imageSize: nil) == nil)
-    }
-
-    /// A media marker, featured, opens no bubble: it grows to its real size
-    /// (sharp: no transform), about its place, and its card is what a clip
-    /// plays in and the whole of it takes the tap. Square until its shape is
-    /// known, then it morphs to it; taken back, it is 56 pt again, on its
-    /// tile. A text marker keeps its bubble.
-    @Test func aFeaturedMediaMarkerGrowsThenMorphsToItsShape() throws {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.isHidden = false
-        defer { window.isHidden = true }
-        let view = grownMarker(in: window)
-        let centre = view.card.center
-        #expect(view.card.bounds.size == CGSize(width: 168, height: 168), "\(view.card.bounds)")
-        #expect(view.card.transform == .identity, "the grown card is a scaled bitmap")
-        #expect(view.featuredHalo.bubbleView == nil, "a media post opened a bubble")
-        #expect(view.featuredMediaCard === view.card)
-        view.featuredHalo.setGrownAspect(16.0 / 9, in: view, animated: false)
-        #expect(view.card.bounds.size == CGSize(width: 224, height: 126), "it did not morph to its shape")
-        #expect(view.card.center == centre, "the card left its place")
-        #expect(view.card.transform == .identity)
-        #expect(view.featuredHalo.bubbleHitFrame == view.card.frame, "the grown card does not take the tap")
-        view.setFeatured(false, animated: false)
-        #expect(view.card.bounds.size == CGSize(width: 56, height: 56) && !view.card.isReshaping)
-        #expect(view.featuredMediaCard == nil)
-
-        let text = MapAnnotationView(annotation: nil, reuseIdentifier: nil)
-        text.configure(with: pin("t", kind: .text), imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()))
-        window.addSubview(text)
-        text.setFeatured(true, animated: false)
-        #expect(text.featuredMediaCard == nil && text.card.bounds.width == 44, "a text marker grew")
-    }
-
-    /// A held-back phase of a move: what it is, the size it moves the card to,
-    /// and how to end it.
-    private struct Phase {
-        let phase: MapFeaturedHalo.Phase
-        let size: CGSize
-        let end: (Bool) -> Void
-        /// The clip's surface before and after the phase's changes.
-        var surfaceBounds: CGRect = .zero
-        var startTransform: CGAffineTransform = .identity
-        var endTransform: CGAffineTransform = .identity
-    }
-
-    /// A featured video marker whose moves run phase by phase, by hand.
-    private func steppedMarker(in window: UIWindow) -> (MapAnnotationView, () -> [Phase]) {
-        let view = MapAnnotationView(annotation: nil, reuseIdentifier: nil)
-        view.configure(with: pin("v", kind: .video), imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()))
-        view.center = CGPoint(x: 200, y: 400)
-        window.addSubview(view)
-        var phases: [Phase] = []
-        let card = view.card
-        view.featuredHalo.animate = { phase, animations, completion in
-            let before = card.videoRenderView.transform
-            animations()
-            var step = Phase(phase: phase, size: card.bounds.size, end: completion)
-            step.surfaceBounds = card.videoRenderView.bounds
-            step.startTransform = before
-            step.endTransform = card.videoRenderView.transform
-            phases.append(step)
-        }
-        return (view, { phases })
-    }
-
-    /// Marker → preview: a squeeze to 0.9×, then the grow spring out to the
-    /// grown size; preview → marker: a swell to 1.05×, then the softer spring
-    /// down. The late shape morph is the grow spring alone. The card is on
-    /// its corner through every phase and back on its tile at the final
-    /// settle — and the motion never touches the clip's visibility: no phase
-    /// and no settle hides or reveals the surface. Phases are ended by hand.
-    @Test func eachMoveAnticipatesThenSpringsAndLeavesTheClipAlone() throws {
-        let motion = MapFeaturedHalo.motion
-        #expect(motion == MapFeaturedHalo.Motion(
-            squeeze: 0.9, squeezeDuration: 0.12, swell: 1.05, swellDuration: 0.1,
-            grow: MapFeaturedHalo.Spring(damping: 0.65, duration: 0.45),
-            shrink: MapFeaturedHalo.Spring(damping: 0.8, duration: 0.4)
-        ))
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.isHidden = false
-        defer { window.isHidden = true }
-        let (view, phases) = steppedMarker(in: window)
-        let surface = view.card.videoRenderView
-
-        view.setFeatured(true, animated: true)
-        #expect(phases().map(\.phase) == [.anticipation(motion.squeezeDuration)])
-        #expect(phases()[0].size == CGSize(width: 50, height: 50), "the marker did not squeeze to 0.9×")
-        let shown = (surface.isHidden, surface.alpha)
-        #expect(view.card.isReshaping)
-        // A shape learnt during the squeeze is the spring's target, not a cut.
-        view.featuredHalo.setGrownAspect(9.0 / 16, in: view, animated: true)
-        #expect(phases().count == 1, "a shape learnt mid-squeeze cut the squeeze")
-        phases()[0].end(true)
-        #expect(phases().map(\.phase).last == .spring(motion.grow))
-        #expect(phases()[1].size == CGSize(width: 126, height: 224))
-        #expect(view.card.isReshaping)
-        phases()[1].end(true)
-        view.featuredHalo.setGrownAspect(1, in: view, animated: true)
-        phases()[2].end(true)
-        #expect(view.card.bounds.size == CGSize(width: 168, height: 168))
-        #expect(!view.card.isReshaping)
-        #expect((surface.isHidden, surface.alpha) == shown, "the grow changed the clip's visibility")
-
-        view.featuredHalo.setGrownAspect(16.0 / 9, in: view, animated: true)
-        #expect(phases().last?.phase == .spring(motion.grow), "the late morph anticipated or took another spring")
-        #expect(phases().last?.size == CGSize(width: 224, height: 126))
-        phases().last?.end(true)
-        #expect((surface.isHidden, surface.alpha) == shown, "the morph changed the clip's visibility")
-
-        let before = phases().count
-        view.setFeatured(false, animated: true)
-        #expect(phases()[before].phase == .anticipation(motion.swellDuration))
-        #expect(phases()[before].size == CGSize(width: 235, height: 132), "the card did not swell to 1.05×")
-        phases()[before].end(true)
-        #expect(phases().last?.phase == .spring(motion.shrink))
-        #expect(phases().last?.size == CGSize(width: 56, height: 56))
-        phases().last?.end(true)
-        #expect(!view.card.isReshaping && view.featuredHalo.isMoving == false)
-    }
-
-    /// The clip's surface renders through a grow: its bounds are laid out
-    /// once at the size it frames and never change through the move — only
-    /// its transform does, a uniform scale that starts as the marker's
-    /// aspect-fill of the 56 pt square and ends at 1; a shape learnt
-    /// mid-squeeze re-lays it once at the new size, posed to the card as it
-    /// is. At rest it fills the card the ordinary way again.
-    @Test func theClipsSurfaceOnlyTransformsThroughAGrow() throws {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.isHidden = false
-        defer { window.isHidden = true }
-        let (view, phases) = steppedMarker(in: window)
-        let surface = view.card.videoRenderView
-        view.setFeatured(true, animated: true)
-        let squeeze = try #require(phases().first)
-        let square = CGSize(width: 168, height: 168)
-        #expect(squeeze.surfaceBounds.size == square, "the surface is not laid out at the grown size")
-        let start = MapFeaturedHalo.liveScale(card: CGSize(width: 56, height: 56), framing: square)
-        #expect(abs(squeeze.startTransform.a - start) < 0.001 && squeeze.startTransform.a == squeeze.startTransform.d,
-                "the surface does not start as the marker's aspect-fill")
-        #expect(abs(squeeze.endTransform.a - 50.0 / 168) < 0.001, "the surface did not follow the squeeze")
-        squeeze.end(true)
-        let spring = try #require(phases().last)
-        #expect(spring.surfaceBounds == squeeze.surfaceBounds, "the surface's bounds changed through the grow")
-        #expect(spring.endTransform == .identity)
-        spring.end(true)
-        #expect(surface.transform == .identity && surface.frame == view.card.bounds,
-                "the surface does not fill the card at rest")
-
-        // A shape learnt mid-squeeze: laid out once at the new size, posed
-        // to the card as it is (50 pt), then the spring.
-        view.setFeatured(false, animated: false)
-        view.setFeatured(true, animated: true)
-        view.featuredHalo.setGrownAspect(9.0 / 16, in: view, animated: true)
-        phases().last?.end(true)
-        let tall = try #require(phases().last)
-        #expect(tall.surfaceBounds.size == CGSize(width: 126, height: 224))
-        let posed = MapFeaturedHalo.liveScale(card: CGSize(width: 50, height: 50), framing: CGSize(width: 126, height: 224))
-        #expect(abs(tall.startTransform.a - posed) < 0.001, "the re-laid surface jumped")
-        #expect(tall.endTransform == .identity)
-    }
-
-    /// Playback is the pick's and the map's, never the motion's: with a grow
-    /// that never settles, the clip still starts at the pick, shows once its
-    /// layer draws, and pauses on a map move; settling the grow afterwards
-    /// changes nothing about it.
-    @Test func playbackIsIndependentOfTheGrow() throws {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.isHidden = false
-        defer { window.isHidden = true }
-        let (view, phases) = steppedMarker(in: window)
-        let rig = Rig()
-        let surface = view.card.videoRenderView
-        view.setFeatured(true, animated: true)          // the grow starts, never settles
-        rig.playback.play(PostID("v"), on: view.card)   // the pick, meanwhile
-        let warm = try #require(rig.warms[PostID("v")])
-        #expect(warm.resumed == 1 && rig.playback.isPlaying, "the clip waited for the grow")
-        #expect(!surface.isHidden, "the surface waits for the grow, not for its layer")
-        surface.drawnFirstFrameOverride = true
-        surface.revealWhenDrawn()
-        #expect(surface.alpha == 1, "the drawn clip did not come up mid-grow")
-        rig.playback.pause()                             // the map moves
-        #expect(warm.paused == 1 && !rig.playback.isPlaying)
-        let state = (warm.resumed, warm.paused, warm.ended, rig.playback.isPlaying, surface.isHidden, surface.alpha)
-        for step in phases() { step.end(true) }
-        phases().last?.end(true)
-        #expect((warm.resumed, warm.paused, warm.ended, rig.playback.isPlaying, surface.isHidden, surface.alpha) == state,
-                "a settle changed the clip")
-    }
-
-    /// A move turned round halfway goes from where the card is: no
-    /// anticipation, straight onto the other spring; the superseded move's
-    /// later phases never run, and its settle does not end the new one.
-    @Test func aMoveTurnedRoundStartsFromTheCurrentSize() throws {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.isHidden = false
-        defer { window.isHidden = true }
-        let (view, phases) = steppedMarker(in: window)
-        view.setFeatured(true, animated: true)
-        phases()[0].end(true)                       // squeezed; the grow spring runs
-        #expect(phases().count == 2)
-        view.setFeatured(false, animated: true)     // turned round mid-spring
-        #expect(phases().count == 3)
-        #expect(phases()[2].phase == .spring(MapFeaturedHalo.motion.shrink), "the turn anticipated")
-        phases()[1].end(false)                       // the superseded grow ends
-        #expect(view.card.isReshaping, "the superseded move's settle ended the new one")
-        #expect(phases().count == 3, "the superseded move ran another phase")
-        phases()[2].end(true)
-        #expect(!view.card.isReshaping && view.card.bounds.size == CGSize(width: 56, height: 56))
-    }
-
-    /// At any grown size and shape the card is the marker made larger: the
-    /// marker's ring (its width, its corner) and the tile's own corners — the
-    /// same squircle at 1:1, 16:9 and 9:16, never a larger or stretched one —
-    /// with the media inset by the ring.
-    @Test func theGrownCardKeepsTheMarkersRingAndCorners() throws {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.isHidden = false
-        defer { window.isHidden = true }
-        // The tile's corner on its diagonal: 2^(-1/n) of the half side from
-        // the centre, n = 2.6.
-        let diagonal = 28 - 28 * pow(2, -1 / 2.6)
-        for aspect in [1, 16.0 / 9, 9.0 / 16] as [CGFloat] {
-            let view = grownMarker(in: window)
-            view.featuredHalo.setGrownAspect(aspect, in: view, animated: false)
-            let card = view.card
-            let ring = card.ringView
-            let content = card.debugContentView
-            #expect(card.bounds.size == MapFeaturedHalo.grownSize(aspect: aspect, side: 56))
-            #expect(ring.frame == card.bounds && content.frame == card.bounds)
-            #expect(ring.layer.borderWidth == PinCardView.ringWidth, "the ring is not the marker's at \(aspect)")
-            #expect(ring.layer.cornerRadius == PinCardView.Face.media.cornerRadius, "the ring's corner grew at \(aspect)")
-            let mask = try #require((content.layer.mask as? CAShapeLayer)?.path, "no tile mask at rest at \(aspect)")
-            #expect((ring.layer.mask as? CAShapeLayer)?.path == mask, "the ring is not on the tile at \(aspect)")
-            let size = card.bounds.size
-            // Every corner is the tile's: just inside its diagonal point is
-            // inside, just outside is out — whatever the card's size.
-            for corner in [CGPoint.zero, CGPoint(x: size.width, y: 0), CGPoint(x: 0, y: size.height),
-                           CGPoint(x: size.width, y: size.height)] {
-                let inward = CGPoint(x: corner.x == 0 ? 1 : -1, y: corner.y == 0 ? 1 : -1)
-                func at(_ distance: CGFloat) -> CGPoint {
-                    CGPoint(x: corner.x + inward.x * distance, y: corner.y + inward.y * distance)
-                }
-                #expect(mask.contains(at(diagonal + 0.4)), "the corner at \(corner) is not the tile's at \(aspect)")
-                #expect(!mask.contains(at(diagonal - 0.4)), "the corner at \(corner) is rounder than the tile's at \(aspect)")
-            }
-            // Straight along each side, at its edge.
-            #expect(mask.contains(CGPoint(x: size.width / 2, y: 0.5)) && mask.contains(CGPoint(x: 0.5, y: size.height / 2)))
-            let media = card.imageView.convert(card.imageView.bounds, to: card)
-            #expect(media == card.bounds, "the media does not run under the ring")
-            view.removeFromSuperview()
-        }
     }
 
     // MARK: - The clip
@@ -529,46 +263,6 @@ struct MapFeaturedPostTests {
         #expect(surface.alpha == 1, "the live clip never came up")
     }
 
-    /// The flight leaves from the grown marker's real frame — 224 × 126 for
-    /// a 16:9 clip, about its place — and lands on it; without one the
-    /// marker's square stands.
-    @Test func theHeroLeavesFromTheGrownMarkersFrame() throws {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        let view = grownMarker(in: window)
-        view.featuredHalo.setGrownAspect(16.0 / 9, in: view, animated: false)
-        let card = try #require(view.featuredMediaCard)
-        #expect(MapPinZoomSource.previewFrame(card, in: window) == CGRect(x: 88, y: 337, width: 224, height: 126))
-        #expect(MapPinZoomSource.previewFrame(nil, in: window) == nil)
-    }
-
     // MARK: - The HUD's counts
 
-    /// At rest, at most one player and no marker advancing: a field of
-    /// still markers beside the featured clip, through a swap of picks.
-    @Test func atRestOnePlayerAtMostAndNoMarkerAdvances() throws {
-        let forced = AnimatedIconView.forcedPolicy
-        AnimatedIconView.forcedPolicy = .full
-        defer { AnimatedIconView.forcedPolicy = forced }
-        let rig = Rig()
-        let pipeline = ImagePipeline(fetcher: PlaceholderImageFetcher())
-        let sheet = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 8)).image { context in
-            UIColor.systemTeal.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 64, height: 8))
-        }
-        let art = AnimatedIconArt.sheet(AnimatedIconSheet(sheet: sheet, frameCount: 8, columns: 8, frameDuration: 0.1))
-        let markers = (0..<6).map { index -> MapAnnotationView in
-            let view = MapAnnotationView(annotation: nil, reuseIdentifier: nil)
-            view.configure(with: pin("m\(index)", kind: .video), imagePipeline: pipeline)
-            view.card.setPreviewSheet((art, index))
-            return view
-        }
-        for id in ["a", "b", "c"] {
-            rig.playback.play(PostID(id), on: Host())
-            #expect(rig.live <= 1, "\(rig.live) players at rest")
-            let advancing = try markers.count { try #require(($0.card.debugPreviewSheetFace as? AnimatedIconView)).isAnimating }
-            #expect(advancing == 0, "\(advancing) markers advance at rest")
-        }
-        rig.playback.pause()
-        #expect(!rig.playback.isPlaying, "the clip played on under a moving map")
-    }
 }

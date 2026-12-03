@@ -98,7 +98,7 @@ extension MapsViewController {
             bottom: max(bottomInset, view.safeAreaInsets.bottom) + Spacing.xl, right: Spacing.xxl
         )
         // Fitted by the canvas, which knows its engine's padding traps
-        // (`MapKitCanvas.fit`: not MapKit's `edgePadding`).
+        // (`MapboxCanvas.fit`).
         canvas.fit(rect, insets: insets, motion: .standard)
     }
 
@@ -157,7 +157,7 @@ extension MapsViewController {
         // ⚠️ FROM ONE LOCKED COUNTRY STRAIGHT TO ANOTHER (#760): the open
         // offer takes the new country in place — outline, camera, sheet — and
         // the camera it left from stays the first one's, so closing returns
-        // home. It used to bail here, and MapKit's own selection then closed
+        // home. It used to bail here, and the map's own selection then closed
         // the first offer: the second tap only reached neutral.
         if let open = offerSheet, !open.isLeaving {
             switchOffer(open, to: country)
@@ -268,7 +268,7 @@ extension MapsViewController {
 
     @objc private func countryAccessChanged() {
         countryLayer.refreshStyles()
-        reconcileClusters()
+        reconcileMarkers()
         updateLocationControls()
     }
 }
