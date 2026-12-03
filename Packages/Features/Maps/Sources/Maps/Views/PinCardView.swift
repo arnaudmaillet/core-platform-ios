@@ -19,8 +19,7 @@ import UIKit
 /// Layer order (bottom → top): arrival cover image, DEPARTURE cover image,
 /// live video surface, text face, icon face, lock veil and lock — all inside
 /// `contentView`, which clips and rounds — then the CHROME: the border ring
-/// (neutral, or the flag gradient of `MapFlagBorderView`) and the corner
-/// badge, which is therefore always drawn over the lock. The chrome sits
+/// and the corner badge, which is therefore always drawn over the lock. The chrome sits
 /// OUTSIDE the clip, because on a text disc or an icon the badge overlaps the
 /// edge like an app icon's badge (a media card's sits inside its corner); the
 /// card's own layer is unclipped
@@ -44,11 +43,10 @@ final class PinCardView: UIView {
     /// 0.32pt outside at 56pt, which the resting mask trims. It was a
     /// continuous 12pt: a rounded square, not the tile.
     nonisolated static let cornerRadius: CGFloat = mediaShape.cornerRadius(side: 56)
-    /// The curve every media corner — card, content, ring, flag border — is
+    /// The curve every media corner — card, content, ring — is
     /// drawn on. Circular, because that is what `cornerRadius` is matched as.
     nonisolated static let cornerCurve: CALayerCornerCurve = mediaShape.cornerCurve
-    /// Every marker border's width: the neutral ring's, and the flag border's
-    /// too (`MapFlagBorderView.lineWidth`), which only changes the colours.
+    /// The neutral ring's width.
     ///
     /// `nonisolated` like `cornerRadius` above: a UIView subclass's statics are
     /// `@MainActor` by inference, and this one is read off the main actor too.
@@ -205,13 +203,11 @@ final class PinCardView: UIView {
     /// view takes the same radius and does the masking, and the two are
     /// written together in `setCornerRadius`.
     private let contentView = UIView()
-    /// The marker's furniture, unclipped: the neutral ring, the flag border and
-    /// the corner badge. It is the flight's `zoomRestingChrome`, so all three
-    /// fade together as the card leaves the marker.
+    /// The marker's furniture, unclipped: the neutral ring and the corner
+    /// badge. It is the flight's `zoomRestingChrome`, so both fade together as
+    /// the card leaves the marker.
     private let chromeView = UIView()
-    /// The border in the country's flag colours (`MapMarkerDress.borderFlag`).
-    private let flagBorder = MapFlagBorderView()
-    /// The flag, city or lock in the bottom-right corner.
+    /// The lock in the bottom-right corner.
     private let badgeView = MapMarkerBadgeView()
     /// A locked country's marker: the face darkened under a lock.
     private let lockVeil = UIView()
@@ -427,12 +423,6 @@ final class PinCardView: UIView {
         chromeView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(chromeView)
         chromeView.addSubview(ringView)
-        flagBorder.layer.anchorPoint = .zero
-        flagBorder.frame = bounds
-        flagBorder.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        flagBorder.setShape(radius: Self.cornerRadius, curve: Self.cornerCurve)
-        flagBorder.isHidden = true
-        chromeView.addSubview(flagBorder)
         // Kept at its distance from the card's bottom-right corner as the card
         // grows: the badge rides the corner of a flying card, at its own size.
         badgeView.autoresizingMask = [.flexibleLeftMargin, .flexibleTopMargin]
@@ -456,16 +446,13 @@ final class PinCardView: UIView {
     /// `MapMarkerDress`. Cheap to re-apply with an unchanged dress (a reconcile
     /// re-configures every surviving marker).
     ///
-    /// A place marker swaps the neutral ring for the flag border: the two are
-    /// alternatives, never a stack. Which one a DRESSED icon shows is neither
-    /// — an emote has no card to frame — and that rule stays with the face
-    /// (`applyFaceVisibility`).
+    /// A DRESSED icon wears no ring — an emote has no card to frame — and that
+    /// rule stays with the face (`applyFaceVisibility`).
     func setDress(_ dress: MapMarkerDress) {
         // A reconcile re-dresses every marker many times a second under a
         // pan; an unchanged dress must not even touch the faces' layout.
         guard dress != self.dress else { return }
         self.dress = dress
-        flagBorder.setFlag(dress.borderFlag)
         badgeView.setBadge(dress.badge)
         positionBadge()
         applyFaceVisibility()
@@ -518,7 +505,6 @@ final class PinCardView: UIView {
     /// The decorations, by name — see `debugTextFace` for why never by index.
     var debugContentView: UIView { contentView }
     var debugChromeView: UIView { chromeView }
-    var debugFlagBorder: MapFlagBorderView { flagBorder }
     var debugBadge: MapMarkerBadgeView { badgeView }
     var debugLockVeil: UIView { lockVeil }
     var debugLockGlyph: UIView { lockGlyph }
@@ -816,14 +802,12 @@ final class PinCardView: UIView {
         // face: a bare icon wearing the text floor should look like a text
         // marker, ring included.
         //
-        // A DRESSED icon — an emote, a GIF — wears no border of any kind, the
-        // flag's included: it is a mark on the map, with no card to frame. Its
-        // badge stays; that says where it is, not what it is.
+        // A DRESSED icon — an emote, a GIF — wears no border: it is a mark on
+        // the map, with no card to frame. Its badge stays; that says where it
+        // is, not what it is.
         // A bare emote face is not shown: no border either.
         let bordersSuppressed = face == .icon
-        let wearsFlagBorder = dress.borderFlag != nil && !bordersSuppressed
-        ringView.isHidden = bordersSuppressed || wearsFlagBorder
-        flagBorder.isHidden = !wearsFlagBorder
+        ringView.isHidden = bordersSuppressed
         // The lock: a veil over a face that has a ground, the mark itself
         // dimmed when it has none (`applyBlend`), and the glyph over either.
         lockGlyph.isHidden = !dress.isLocked
@@ -1260,7 +1244,7 @@ final class PinCardView: UIView {
     }
 
     /// A resting MEDIA marker is clipped to the tile itself (`mediaShape`):
-    /// the picture, the ring and the flag border each wear the tile as a mask.
+    /// the picture and the ring each wear the tile as a mask.
     /// The annotation's shadow is pathless, so it takes the same outline from
     /// the composited alpha.
     ///
@@ -1279,7 +1263,7 @@ final class PinCardView: UIView {
     ///
     /// Text and icon faces keep theirs: a disc, and no shape at all.
     private func applyRestingShape() {
-        let shaped: [UIView] = [contentView, ringView, flagBorder]
+        let shaped: [UIView] = [contentView, ringView]
         guard face == .media, !isTransitionCard, restingCornerOverride == nil, !bounds.isEmpty else {
             for view in shaped where view.layer.mask != nil { view.layer.mask = nil }
             if face == .media { backgroundColor = .black }
@@ -1290,8 +1274,8 @@ final class PinCardView: UIView {
         let path = Self.mediaShape.path(in: bounds, cornerSide: Face.media.side).cgPath
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        // All three are full-bleed and top-left anchored, so the card's
-        // bounds ARE their bounds.
+        // Both are full-bleed and top-left anchored, so the card's bounds ARE
+        // their bounds.
         for view in shaped {
             let mask = (view.layer.mask as? CAShapeLayer) ?? CAShapeLayer()
             guard mask.path != path || view.layer.mask !== mask else { continue }
@@ -1337,12 +1321,10 @@ final class PinCardView: UIView {
         lockGlyph.center = CGPoint(x: bounds.midX, y: bounds.midY)
     }
 
-    /// Every border takes the same shape: the neutral ring and the flag one
-    /// are alternatives, and whichever is showing must match the card.
+    /// The ring takes the card's shape.
     private func applyRingShape(radius: CGFloat, curve: CALayerCornerCurve) {
         ringView.layer.cornerRadius = radius
         ringView.layer.cornerCurve = curve
-        flagBorder.setShape(radius: radius, curve: curve)
     }
 
     func setCornerRadius(_ radius: CGFloat) {
@@ -1515,10 +1497,9 @@ extension PinCardView: RevealStandInShaping {
     /// to sit inside its corner and ride inside the window's mask.)
     var revealStandInOverhangsWindow: Bool { !badgeView.isHidden }
 
-    /// The flag border and the badge go with the ring: furniture of a marker,
-    /// an outline around the screen at full size.
+    /// The badge goes with the ring: furniture of a marker, an outline around
+    /// the screen at full size.
     private func setDecorationOpacity(_ alpha: CGFloat) {
-        flagBorder.alpha = alpha
         badgeView.alpha = alpha
     }
 
@@ -1537,7 +1518,7 @@ extension PinCardView: ZoomFlightCard {
     /// page-shaped, and this is the endpoint the sweep runs back to.
     var zoomRestingCornerRadius: CGFloat { restingCornerOverride ?? face.cornerRadius }
 
-    /// The pin's furniture — ring, flag border and badge — which must not
+    /// The pin's furniture — ring and badge — which must not
     /// survive into the page pose.
     var zoomRestingChrome: UIView? { chromeView }
     /// The replica rides the clipping content view (#539): the root lets the

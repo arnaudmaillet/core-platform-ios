@@ -1,165 +1,10 @@
 import MediaCore
 import UIKit
 
-// MARK: - Flag border
-
-/// A marker's border painted in its country's flag colours (`FlagPalette`):
-/// a gradient running the way the flag reads — France blue → white → red left
-/// to right, Germany black → red → gold top to bottom — under a hairline that
-/// keeps a white or black band visible on a map of the same tone.
-///
-/// ⚠️ **IT TRACKS THE CARD THROUGH A FLIGHT, AND THAT IS WHY IT IS BUILT THIS
-/// WAY.** The flying card animates its frame and corner radius inside UIKit
-/// animation blocks and its children follow by autoresizing, which applies
-/// synchronously from inside `setBounds` — so anything posed there sweeps on
-/// the card's own curve for free. The ring's MASK is not a subview and is never
-/// autoresized, so it is re-posed from this view's own `bounds` setter (inside
-/// the same block) rather than from `layoutSubviews`, which UIKit defers to
-/// the end of the turn and which would snap the ring to its landing size on
-/// the flight's first frame. The radius is written by the card's
-/// `setCornerRadius`, which the flight also calls inside its blocks.
-final class MapFlagBorderView: UIView {
-    /// EXACTLY the neutral ring's width (`PinCardView.ringWidth`), hairline
-    /// included: a place marker is told apart by its colours, never by a
-    /// heavier frame. It was a point heavier (3pt, after the hierarchy rings
-    /// it replaced) and read as a thick coloured frame around the picture.
-    ///
-    /// ```
-    ///   outer edge                      inner edge
-    ///   |<------ gradient 1.5 ------>|<- 0.5 ->|   = ringWidth (2)
-    ///                                 hairline
-    /// ```
-    nonisolated static let lineWidth: CGFloat = PinCardView.ringWidth
-    /// The innermost part of `lineWidth` given to the hairline rather than to
-    /// the gradient — inside the footprint, never beyond it. A device pixel
-    /// and a half on @3x: enough to edge a white or black band, and the
-    /// colours keep three quarters of the width.
-    nonisolated static let hairlineReach: CGFloat = 0.5
-    /// The coloured part of the border: the gradient's mask.
-    nonisolated static let gradientWidth: CGFloat = lineWidth - hairlineReach
-
-    private let hairline = UIView()
-    private let ring = GradientView()
-    /// The ring's mask: a border and nothing inside it.
-    private let ringShape = UIView()
-    private(set) var flagCode: String?
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isUserInteractionEnabled = false
-        for view in [hairline, ring] {
-            view.isUserInteractionEnabled = false
-            // Top-left anchored, like every full-bleed child of the card —
-            // see the register note in `PinCardView.init`.
-            view.layer.anchorPoint = .zero
-            view.frame = bounds
-            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            addSubview(view)
-        }
-        // The hairline spans the whole footprint UNDER the opaque gradient,
-        // so only its inner `hairlineReach` shows: the border's outer edge is
-        // the neutral ring's, to the point.
-        hairline.layer.borderWidth = Self.lineWidth
-        ringShape.backgroundColor = .clear
-        ringShape.layer.borderColor = UIColor.black.cgColor
-        ringShape.layer.borderWidth = Self.gradientWidth
-        ringShape.frame = bounds
-        ring.mask = ringShape
-        ring.onBoundsChange = { [weak self] bounds in self?.ringShape.frame = bounds }
-        applyHairlineColor()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
-            self.applyHairlineColor()
-        }
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    /// A dark hairline on the light map, a light one on the dark map: a white
-    /// band (Japan, France's middle) never melts into light tiles, nor a black
-    /// one (Germany) into dark ones.
-    static let hairlineColor = UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(white: 1, alpha: 0.3)
-            : UIColor(white: 0, alpha: 0.22)
-    }
-
-    private func applyHairlineColor() {
-        hairline.layer.borderColor = Self.hairlineColor.resolvedColor(with: traitCollection).cgColor
-    }
-
-    /// Paints the flag of `code`, or clears it.
-    func setFlag(_ code: String?) {
-        guard code != flagCode else { return }
-        flagCode = code
-        guard let code else {
-            ring.gradient.colors = nil
-            return
-        }
-        let entry = FlagPalette.entry(for: code)
-        // Each colour HOLDS for a stretch before it turns into the next, so
-        // the border reads as bands of the flag rather than as a wash.
-        let colors = entry.colors
-        let step = 1 / Double(colors.count)
-        var stops: [NSNumber] = []
-        var cgColors: [CGColor] = []
-        for (index, color) in colors.enumerated() {
-            let start = Double(index) * step
-            stops += [NSNumber(value: start + step * 0.2), NSNumber(value: start + step * 0.8)]
-            cgColors += [color.cgColor, color.cgColor]
-        }
-        ring.gradient.type = .axial
-        ring.gradient.colors = cgColors
-        ring.gradient.locations = stops
-        switch entry.axis {
-        case .horizontal:
-            ring.gradient.startPoint = CGPoint(x: 0, y: 0.5)
-            ring.gradient.endPoint = CGPoint(x: 1, y: 0.5)
-        case .vertical:
-            ring.gradient.startPoint = CGPoint(x: 0.5, y: 0)
-            ring.gradient.endPoint = CGPoint(x: 0.5, y: 1)
-        }
-    }
-
-    /// The ring's shape — the card's radius and curve, written alongside the
-    /// card's own (and inside the same animation, when there is one).
-    func setShape(radius: CGFloat, curve: CALayerCornerCurve) {
-        for layer in [hairline.layer, ringShape.layer] {
-            layer.cornerRadius = radius
-            layer.cornerCurve = curve
-        }
-    }
-
-    #if DEBUG
-    var debugGradientColors: [CGColor] { (ring.gradient.colors as? [CGColor]) ?? [] }
-    var debugGradientIsVertical: Bool { ring.gradient.startPoint.x == 0.5 }
-    var debugRingShape: UIView { ringShape }
-    var debugHairline: UIView { hairline }
-    /// How far in from the card's edge the border draws anything — the
-    /// hairline under the gradient, or the gradient, whichever reaches further.
-    var debugFootprint: CGFloat { max(hairline.layer.borderWidth, ringShape.layer.borderWidth) }
-    #endif
-
-    /// A view backed by its gradient, reporting its bounds the moment they
-    /// are set (see the type's note).
-    private final class GradientView: UIView {
-        override class var layerClass: AnyClass { CAGradientLayer.self }
-        var gradient: CAGradientLayer { layer as! CAGradientLayer }
-        var onBoundsChange: ((CGRect) -> Void)?
-        override var bounds: CGRect {
-            didSet { if bounds != oldValue { onBoundsChange?(bounds) } }
-        }
-        override var frame: CGRect {
-            didSet { onBoundsChange?(bounds) }
-        }
-    }
-}
-
 // MARK: - Corner badge
 
 /// The small disc in a marker's bottom-right corner — inside a square card,
-/// half over the edge of a disc like an app icon's badge (`center`): the
-/// country's round flag, a city's glyph, or a lock.
+/// half over the edge of a disc like an app icon's badge (`center`): a lock.
 ///
 /// Opaque, with its own small shadow on an explicit path — legible over any
 /// face and any map, and cheap under a field of animating markers.
@@ -187,8 +32,6 @@ final class MapMarkerBadgeView: UIView {
         disc.clipsToBounds = true
         addSubview(disc)
         imageView.contentMode = .scaleAspectFit
-        // The flag is rendered for the 40pt disc and drawn here at half that.
-        imageView.layer.minificationFilter = .trilinear
         disc.addSubview(imageView)
         applyRim()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
@@ -211,7 +54,7 @@ final class MapMarkerBadgeView: UIView {
     var debugImageFrame: CGRect { imageView.frame }
     #endif
 
-    /// The glyph's ink on a city or lock badge, and the disc it sits on.
+    /// The disc the lock's white glyph sits on.
     private static let glyphGround = UIColor(white: 0.16, alpha: 1)
 
     func setBadge(_ badge: MapMarkerDress.Badge?) {
@@ -219,33 +62,19 @@ final class MapMarkerBadgeView: UIView {
         self.badge = badge
         isHidden = badge == nil
         switch badge {
-        case .flag(let code):
-            let entry = FlagPalette.entry(for: code)
-            disc.backgroundColor = .systemBackground
-            imageView.image = entry.image
-            imageView.tintColor = nil
-            // The round flag IS the disc: edge to edge, the rim drawn over its
-            // edge (a layer's border composites above its sublayers). An
-            // emoji fallback is wider than tall, so it sits as a band across
-            // the middle, inside the rim.
-            imageView.frame = entry.isRound
-                ? bounds
-                : bounds.insetBy(dx: Self.rimWidth + 1.5, dy: Self.rimWidth + 1.5)
-        case .city, .lock:
+        case .lock:
             disc.backgroundColor = Self.glyphGround
-            let name = badge == .city ? "building.2.fill" : "lock.fill"
             imageView.image = UIImage(
-                systemName: name,
+                systemName: "lock.fill",
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .bold)
             )
             imageView.tintColor = .white
             imageView.contentMode = .center
             imageView.frame = bounds
-            return
         case nil:
             imageView.image = nil
+            imageView.contentMode = .scaleAspectFit
         }
-        imageView.contentMode = .scaleAspectFit
     }
 
     /// Where the badge's centre sits for a card of `size` and corner `radius`:

@@ -61,10 +61,10 @@ struct PinMarkerGeometryTests {
         marker.setFace(.media)
         marker.layoutIfNeeded()
         let tile = AvatarShape.roundedTile.path(in: marker.bounds).cgPath
-        // The picture, the ring and the flag border wear the tile; the card
+        // The picture and the ring wear the tile; the card
         // does not (its badge overhangs the edge), and its own ground — drawn
         // by a corner a hair outside the tile — is cleared.
-        for view in [marker.debugContentView, marker.ringView, marker.debugFlagBorder] as [UIView] {
+        for view in [marker.debugContentView, marker.ringView] as [UIView] {
             let mask = try #require(view.layer.mask as? CAShapeLayer, "\(view) is not masked")
             #expect(mask.path == tile)
         }
