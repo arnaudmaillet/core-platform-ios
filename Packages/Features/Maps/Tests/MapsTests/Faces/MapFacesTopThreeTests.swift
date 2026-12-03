@@ -112,7 +112,7 @@ struct PlacementTopThreeLayoutTests {
         let tops = pick(first, index: index, camera: camera)
         #expect(tops.count == 3)
         let layouts = PlacementEngine.layouts(camera.snapshot(index, previous: first).with(
-            room: nil, topIDs: tops, previous: first
+            topIDs: tops, previous: first
         ))
         #expect(layouts.shown.entries.prefix(3).map(\.id) == tops)
         #expect(layouts.shown.entries.prefix(3).map(\.tier) == PlacementTier.tops)
@@ -128,7 +128,7 @@ struct PlacementTopThreeLayoutTests {
         let first = PlacementEngine.layout(camera.snapshot(index))
         let tops = pick(first, index: index, camera: camera)
         let layouts = PlacementEngine.layouts(camera.snapshot(index, previous: first).with(
-            room: nil, topIDs: tops, previous: first
+            topIDs: tops, previous: first
         ))
         let circles = PlacementFixtures.circles(layouts.shown, index: index, projection: camera.projection)
         #expect(PlacementFixtures.worstOverlap(circles).depth < 1e-6)
@@ -151,7 +151,7 @@ struct PlacementTopThreeLayoutTests {
         let first = PlacementEngine.layout(camera.snapshot(index))
         let tops = pick(first, index: index, camera: camera)
         let made = PlacementEngine.layouts(camera.snapshot(index, previous: first).with(
-            room: nil, topIDs: tops, previous: first
+            topIDs: tops, previous: first
         ))
         let changed = made.resting.entries.filter { !made.shown.entries.contains($0) }.map(\.id)
         #expect(!changed.isEmpty)
@@ -172,11 +172,11 @@ struct PlacementTopThreeLayoutTests {
         let first = PlacementEngine.layout(camera.snapshot(index))
         let tops = pick(first, index: index, camera: camera)
         let made = PlacementEngine.layouts(camera.snapshot(index, previous: first).with(
-            room: nil, topIDs: tops, previous: first
+            topIDs: tops, previous: first
         ))
         let panned = camera.moved(by: pan)
         let after = PlacementEngine.layouts(panned.snapshot(index, previous: made.resting).with(
-            room: nil, topIDs: tops, previous: made.resting
+            topIDs: tops, previous: made.resting
         ))
         #expect(pick(after.resting, index: index, camera: panned, current: tops) == tops)
         #expect(after.shown.entries.prefix(3).map(\.tier) == PlacementTier.tops)
@@ -201,7 +201,7 @@ struct PlacementTopThreeLayoutTests {
         )
         let resting = PlacementEngine.layout(snapshot)
         #expect(resting.entries.map(\.tier) == [.large, .large])
-        let layout = PlacementEngine.layouts(snapshot.with(room: nil, topIDs: ["a", "b"], previous: resting)).shown
+        let layout = PlacementEngine.layouts(snapshot.with(topIDs: ["a", "b"], previous: resting)).shown
         let first = try #require(layout.entries.first { $0.id == "a" })
         let second = try #require(layout.entries.first { $0.id == "b" })
         #expect(first.tier == .topFirst && first.offset == .zero)
@@ -226,12 +226,9 @@ struct PlacementTopThreeLayoutTests {
 
     @Test func aNewThreeRerunsThePassAndTheSameThreeDoesNot() {
         let state = PlacementCamera(zoom: 14, visible: camera.visible, isGlobe: false, isMoving: false, time: 10)
-        let last = PlacementRun(
-            camera: state, region: camera.region(), dataVersion: 1, featuredID: nil, featuredRoom: nil,
-            topIDs: ["a", "b", "c"]
-        )
+        let last = PlacementRun(camera: state, region: camera.region(), dataVersion: 1, topIDs: ["a", "b", "c"])
         func decide(_ ids: [String]) -> PlacementDecision {
-            PlacementSchedule.decide(last: last, camera: state, dataVersion: 1, featuredID: nil, topIDs: ids)
+            PlacementSchedule.decide(last: last, camera: state, dataVersion: 1, topIDs: ids)
         }
         #expect(decide(["a", "b", "c"]) == .reuse)
         #expect(decide(["b", "a", "c"]) == .run(.topThreeChanged))
@@ -292,7 +289,7 @@ struct MapFacesTopThreeSpringTests {
         let resting = fixture.resting
         var model = fixture.model
         let boosted = PlacementEngine.layouts(camera.snapshot(index, previous: resting).with(
-            room: nil, topIDs: ["A", "B", "C"], previous: resting
+            topIDs: ["A", "B", "C"], previous: resting
         )).shown
         let start = 4.0
         model.apply(boosted, at: start)
@@ -340,7 +337,7 @@ struct MapFacesTopThreeSpringTests {
         model.setSheet(code, rate: 12, for: "A")
         #expect(model.instances().allSatisfy { $0.sheet == MapFaceInstance.noCell }, "a large face animated")
         let boosted = PlacementEngine.layouts(camera.snapshot(index, previous: resting).with(
-            room: nil, topIDs: ["A", "B", "C"], previous: resting
+            topIDs: ["A", "B", "C"], previous: resting
         )).shown
         model.apply(boosted, at: 4)
         let animated = model.instances().filter { $0.sheet != MapFaceInstance.noCell }

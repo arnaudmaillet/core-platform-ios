@@ -245,16 +245,16 @@ struct MapFacesTiltTests {
             zoom: 16, visible: visible, isGlobe: false, isMoving: true, time: config.globeInterval, isTilted: true
         )
         let rest = PlacementCamera(zoom: 16, visible: visible, isGlobe: false, isMoving: false, time: 1, isTilted: true)
-        #expect(PlacementSchedule.decide(last: last, camera: soon, dataVersion: 1, featuredID: nil) == .reuse)
-        #expect(PlacementSchedule.decide(last: last, camera: later, dataVersion: 1, featuredID: nil) == .run(.tiltTick))
-        #expect(PlacementSchedule.decide(last: last, camera: rest, dataVersion: 1, featuredID: nil) == .run(.atRest))
+        #expect(PlacementSchedule.decide(last: last, camera: soon, dataVersion: 1) == .reuse)
+        #expect(PlacementSchedule.decide(last: last, camera: later, dataVersion: 1) == .run(.tiltTick))
+        #expect(PlacementSchedule.decide(last: last, camera: rest, dataVersion: 1) == .run(.atRest))
         var flatLast = last
         flatLast.camera.isTilted = false
         var flatLater = later
         flatLater.isTilted = false
-        #expect(PlacementSchedule.decide(last: flatLast, camera: flatLater, dataVersion: 1, featuredID: nil) == .reuse)
+        #expect(PlacementSchedule.decide(last: flatLast, camera: flatLater, dataVersion: 1) == .reuse)
         #expect(
-            PlacementSchedule.decide(last: flatLast, camera: later, dataVersion: 1, featuredID: nil)
+            PlacementSchedule.decide(last: flatLast, camera: later, dataVersion: 1)
                 == .run(.projectionChanged)
         )
     }

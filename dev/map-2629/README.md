@@ -9,6 +9,10 @@ The films stay out of the repository; the strips here are cut from them at 60 fp
 > flag and pick, its QA switches (`-map-faces-featured-run`, `-open`, `-at`) and `MapFacesFeaturedTests` are gone.
 > What the top three reuses stays: the placement's room and its resting chain (`PlacementRoomTests`), the hero on
 > the face's circle, the springs. This page is the record of what was built.
+>
+> **#2695** then removed the featured room from the placement (`featuredID`, `featuredRoom`, the keep-out,
+> `featuredChanged`) and `PlacementRoomTests` with it. The resting chain stays, for the top three alone, and is
+> tested in `MapFacesTopThreeTests`.
 
 ## The scripts
 - `cap.sh`: simulator runs and films (`install`, `run <name> <secs> [args]`, `REC=1` films, `mp4`,

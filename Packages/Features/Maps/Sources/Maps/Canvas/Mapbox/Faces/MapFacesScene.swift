@@ -393,10 +393,9 @@ extension MapFacesScene {
                 : host.facesVisibleRect, isGlobe: frame.phase > 0,
             isMoving: host.facesCameraIsMoving, time: now, isTilted: frame.isPerspective
         )
-        // No featured post over the faces (#2645): the top three lead.
+        // The top three lead (#2645).
         let decision = PlacementSchedule.decide(
-            last: lastRun, camera: camera, dataVersion: indexVersion, featuredID: nil, topIDs: topIDs,
-            config: model.placement
+            last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: topIDs, config: model.placement
         )
         guard case .run = decision else {
             // ⚠️ A TURN OF THE MAP MOVES THE ANCHORS, NOT THE OFFSETS: two

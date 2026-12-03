@@ -50,8 +50,8 @@ enum PlacementTier: Int, Sendable, CaseIterable, Comparable {
 }
 
 /// Who a marker is to the viewer, in priority order: friends first, then
-/// recent posts, then the rest. The featured post outranks all three; it is
-/// named per pass (`PlacementSnapshot.featuredID`), since the centre pick
+/// recent posts, then the rest. The top three outrank all three classes;
+/// they are named per pass (`PlacementSnapshot.topIDs`), since the pick
 /// changes while the data does not.
 enum PlacementClass: Int, Sendable, CaseIterable, Comparable {
     case friend

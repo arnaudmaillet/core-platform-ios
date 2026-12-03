@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 
 /// The region a pass lays out: the visible rect grown by the overscan on
@@ -36,8 +35,6 @@ enum PlacementTrigger: Sendable, Equatable {
     case firstPass
     /// The markers changed: a fetch landed, a filter changed.
     case dataChanged
-    /// The centre pick named another featured post.
-    case featuredChanged
     /// The top three changed (#2637): another face, or another rank.
     case topThreeChanged
     /// The zoom crossed a band (`PlacementConfig.zoomBandStep`).
@@ -85,9 +82,6 @@ struct PlacementRun: Sendable, Equatable {
     var camera: PlacementCamera
     var region: MapRect
     var dataVersion: Int
-    var featuredID: String?
-    /// The featured view's room it made (#2629).
-    var featuredRoom: CGSize?
     /// The top three it boosted, by rank (#2637).
     var topIDs: [String] = []
 }
@@ -105,13 +99,11 @@ enum PlacementSchedule {
     }
 
     static func decide(
-        last: PlacementRun?, camera: PlacementCamera, dataVersion: Int, featuredID: String?,
-        featuredRoom: CGSize? = nil, topIDs: [String] = [], config: PlacementConfig = .default
+        last: PlacementRun?, camera: PlacementCamera, dataVersion: Int, topIDs: [String] = [],
+        config: PlacementConfig = .default
     ) -> PlacementDecision {
         guard let last else { return .run(.firstPass) }
         if dataVersion != last.dataVersion { return .run(.dataChanged) }
-        // The featured view grew, took its shape or folded: its room moved.
-        if featuredID != last.featuredID || featuredRoom != last.featuredRoom { return .run(.featuredChanged) }
         if topIDs != last.topIDs { return .run(.topThreeChanged) }
         if camera.isGlobe != last.camera.isGlobe || camera.isTilted != last.camera.isTilted {
             return .run(.projectionChanged)

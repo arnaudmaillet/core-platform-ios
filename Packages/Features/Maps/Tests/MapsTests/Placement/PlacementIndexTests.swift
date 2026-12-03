@@ -49,7 +49,7 @@ struct PlacementKDTreeTests {
     }
 }
 
-/// When a pass runs: data, the featured post, zoom bands, the globe's 10 Hz
+/// When a pass runs: data, zoom bands, the globe's 10 Hz
 /// and rest — never on a pan of the flat map.
 struct PlacementScheduleTests {
     private static let visible = MapRect(x: 1_000, y: 1_000, width: 100, height: 200)
@@ -62,19 +62,17 @@ struct PlacementScheduleTests {
     }
 
     private static func run(_ camera: PlacementCamera) -> PlacementRun {
-        PlacementRun(camera: camera, region: region, dataVersion: 3, featuredID: "f")
+        PlacementRun(camera: camera, region: region, dataVersion: 3)
     }
 
-    private static func decide(_ last: PlacementRun?, _ camera: PlacementCamera, data: Int = 3,
-                               featured: String? = "f") -> PlacementDecision {
-        PlacementSchedule.decide(last: last, camera: camera, dataVersion: data, featuredID: featured)
+    private static func decide(_ last: PlacementRun?, _ camera: PlacementCamera, data: Int = 3) -> PlacementDecision {
+        PlacementSchedule.decide(last: last, camera: camera, dataVersion: data)
     }
 
     @Test func theFirstPassAndEveryChangeOfInputRuns() {
         let last = Self.run(Self.camera())
         #expect(Self.decide(nil, Self.camera()) == .run(.firstPass))
         #expect(Self.decide(last, Self.camera(), data: 4) == .run(.dataChanged))
-        #expect(Self.decide(last, Self.camera(), featured: "g") == .run(.featuredChanged))
         #expect(Self.decide(last, Self.camera(globe: true)) == .run(.projectionChanged))
         #expect(Self.decide(last, Self.camera()) == .reuse)
     }

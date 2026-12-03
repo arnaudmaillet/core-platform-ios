@@ -49,20 +49,20 @@ struct PlacementPanTests {
             camera: PlacementCamera(
                 zoom: camera.zoom, visible: camera.visible, isGlobe: false, isMoving: false, time: 0
             ),
-            region: region, dataVersion: 1, featuredID: nil
+            region: region, dataVersion: 1
         )
         for pan in Self.pans {
             let panned = camera.moved(by: pan)
             let now = PlacementCamera(
                 zoom: panned.zoom, visible: panned.visible, isGlobe: false, isMoving: true, time: 1
             )
-            let decision = PlacementSchedule.decide(last: last, camera: now, dataVersion: 1, featuredID: nil)
+            let decision = PlacementSchedule.decide(last: last, camera: now, dataVersion: 1)
             #expect(decision == .reuse, "\(scene) pan \(pan)")
         }
         // Past the overscan, the screen leaves the region: a new pass.
         let far = camera.moved(by: CGVector(dx: PlacementTestCamera.screen.width * 2, dy: 0))
         let away = PlacementCamera(zoom: far.zoom, visible: far.visible, isGlobe: false, isMoving: true, time: 1)
-        let decision = PlacementSchedule.decide(last: last, camera: away, dataVersion: 1, featuredID: nil)
+        let decision = PlacementSchedule.decide(last: last, camera: away, dataVersion: 1)
         #expect(decision == .run(.leftRegion))
     }
 

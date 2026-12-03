@@ -15,13 +15,13 @@ struct PlacementRulesTests {
     }
 
     private static func layout(
-        _ candidates: [PlacementCandidate], scale: Double = 1, featuredID: String? = nil,
+        _ candidates: [PlacementCandidate], scale: Double = 1,
         previous: PlacementLayout? = nil, config: PlacementConfig = .default
     ) -> PlacementLayout {
         PlacementEngine.layout(PlacementSnapshot(
             index: PlacementIndex(candidates), region: region,
             projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: scale),
-            featuredID: featuredID, previous: previous, config: config
+            previous: previous, config: config
         ))
     }
 
