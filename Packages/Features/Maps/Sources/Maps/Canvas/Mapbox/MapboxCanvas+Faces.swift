@@ -59,11 +59,14 @@ extension MapboxCanvas {
         let outline = faces.model.outline(of: now)
         let radius = CGFloat(outline.radius)
         guard radius > 0.5 else { return nil }
-        let anchor = facesPoint(for: record.coordinate)
-            ?? mapView.convert(map.point(for: record.coordinate), to: container)
+        // Smaller in the distance on a tilted camera (#2668), as drawn.
+        let placed = faces.freshFrame(map.cameraState)?.placed(record.anchor)
+        let scale = CGFloat(placed?.scale ?? 1)
+        let anchor = placed?.point ?? mapView.convert(map.point(for: record.coordinate), to: container)
         let centre = CGPoint(x: anchor.x + now.dx, y: anchor.y + now.dy)
-        let frame = CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2)
-        return (frame, CGFloat(outline.corner))
+        let side = radius * scale
+        let frame = CGRect(x: centre.x - side, y: centre.y - side, width: side * 2, height: side * 2)
+        return (frame, CGFloat(outline.corner) * scale)
     }
 
     /// The faces drawn now, as the HUD reads them.

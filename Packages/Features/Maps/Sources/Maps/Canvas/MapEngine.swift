@@ -84,6 +84,23 @@ enum MapEngine: Equatable, Sendable {
         #endif
     }
 
+    /// Whether `engine` tilts with the zoom (#2668, part 2): DEBUG, Mapbox,
+    /// and the flag on. MapKit, and Release, never do. Pure, for tests.
+    static func zoomTilt(flagOn: Bool, engine: MapEngine, isDebugBuild: Bool) -> Bool {
+        isDebugBuild && flagOn && engine == .mapbox
+    }
+
+    /// Whether this launch's Mapbox map tilts with the zoom (the canvas asks
+    /// only once it is Mapbox's).
+    static func drawsZoomTilt() -> Bool {
+        #if DEBUG
+        // `-map-zoom-tilt`: flat to Neighbourhood, 45° at Street (#2668).
+        zoomTilt(flagOn: DebugFlags.isOn("-map-zoom-tilt"), engine: .mapbox, isDebugBuild: true)
+        #else
+        false
+        #endif
+    }
+
     /// Whether this launch's Mapbox map draws the packed faces (the canvas
     /// asks only once it is Mapbox's).
     static func drawsPackedMarkers() -> Bool {

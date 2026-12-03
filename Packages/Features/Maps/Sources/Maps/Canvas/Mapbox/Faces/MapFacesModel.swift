@@ -385,15 +385,22 @@ struct MapFacesModel {
     /// Every placed, drawn face and dot where it stands now, topmost first.
     /// `project` is the frame's projection (`MapFacesFrame.screenPoint`).
     func slots(project: (MapFaceAnchor) -> CGPoint?) -> [MapFaceSlot] {
+        slots(placing: { anchor in project(anchor).map { MapFacePlaced(point: $0, scale: 1) } })
+    }
+
+    /// The same, each face at its size where it lands: smaller in the
+    /// distance on a tilted camera (#2668), as the shader draws it.
+    func slots(placing: (MapFaceAnchor) -> MapFacePlaced?) -> [MapFaceSlot] {
         var out: [MapFaceSlot] = []
         for id in drawOrder.reversed() {
             guard let record = records[id], let tier = record.tier, !record.isLeaving, isDrawn(record),
-                  let anchor = project(record.anchor) else { continue }
+                  let anchor = placing(record.anchor) else { continue }
             let now = record.current
             let outline = outline(of: now)
             out.append(MapFaceSlot(
-                id: id, centre: CGPoint(x: anchor.x + now.dx, y: anchor.y + now.dy),
-                radius: outline.radius, isDot: now.dot >= 0.5, tier: tier, corner: outline.corner
+                id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
+                radius: outline.radius * anchor.scale, isDot: now.dot >= 0.5, tier: tier,
+                corner: outline.corner * anchor.scale
             ))
         }
         return out

@@ -21,6 +21,9 @@ extension MapboxCanvas {
         controller.host = self
         edgeZoom = controller
         let ruler = controller.ruler
+        // The bubble names the angle once the map tilts (#2668, part 2).
+        if zoomTilt != nil { ruler.tilt = { MapZoomTilt.pitch(atZoom: $0) } }
+        ruler.logsReveal = LaunchArgument.mapEdgeZoomRevealLog.isPassed()
         ruler.frame = container.bounds
         ruler.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         ruler.addSubview(controller.accessibilityElement)
@@ -93,7 +96,11 @@ extension MapboxCanvas: MapEdgeZoomHost {
         if movers == 0 { beginMoving() }
         let band = edgeZoomBand
         let anchor = CGPoint(x: container.bounds.midX, y: (band.lowerBound + band.upperBound) / 2)
-        map.setCamera(to: CameraOptions(anchor: mapView.convert(anchor, from: container), zoom: CGFloat(zoom)))
+        // With the zoom tilt (#2668), the zoom's pitch in the same set, about
+        // the same anchor: one camera change, nothing left to correct.
+        map.setCamera(to: CameraOptions(
+            anchor: mapView.convert(anchor, from: container), zoom: CGFloat(zoom), pitch: tiltPitch(forEdgeZoom: zoom)
+        ))
     }
 
     /// Moving, as for a pinch: calm motion (#2599) holds its pick, the

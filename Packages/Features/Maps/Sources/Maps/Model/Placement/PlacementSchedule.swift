@@ -49,6 +49,10 @@ enum PlacementTrigger: Sendable, Equatable {
     /// The globe turns: distances change toward its rim, so the pass reruns
     /// at most every `PlacementConfig.globeInterval`.
     case globeTick
+    /// A tilted camera moves (#2668): a pan is no translation any more —
+    /// screen distances shrink toward the horizon — so the pass reruns as on
+    /// the turning globe.
+    case tiltTick
     /// The camera came to rest after a pass made while it moved: one last
     /// pass at the exact camera.
     case atRest
@@ -71,6 +75,9 @@ struct PlacementCamera: Sendable, Equatable {
     var isMoving: Bool
     /// When this camera was read, in seconds on any monotonic clock.
     var time: TimeInterval
+    /// Whether the camera is tilted (#2668): its pans change screen
+    /// distances, as the globe's turns do.
+    var isTilted = false
 }
 
 /// What the last pass ran on.
@@ -88,7 +95,8 @@ struct PlacementRun: Sendable, Equatable {
 /// When a pass runs (#2607, "When it runs"): on a data change, on a zoom-band
 /// crossing, and at rest — never on a pan of the flat map, where screen
 /// distances do not change and the last layout is reused, translated. On the
-/// globe, at most every `globeInterval` while it turns. Pure.
+/// globe, at most every `globeInterval` while it turns; on a tilted camera
+/// (#2668) the same while it moves. Pure.
 enum PlacementSchedule {
     /// The band `zoom` falls in.
     static func zoomBand(_ zoom: Double, step: Double) -> Int {
@@ -105,16 +113,18 @@ enum PlacementSchedule {
         // The featured view grew, took its shape or folded: its room moved.
         if featuredID != last.featuredID || featuredRoom != last.featuredRoom { return .run(.featuredChanged) }
         if topIDs != last.topIDs { return .run(.topThreeChanged) }
-        if camera.isGlobe != last.camera.isGlobe { return .run(.projectionChanged) }
+        if camera.isGlobe != last.camera.isGlobe || camera.isTilted != last.camera.isTilted {
+            return .run(.projectionChanged)
+        }
         let step = config.zoomBandStep
         if zoomBand(camera.zoom, step: step) != zoomBand(last.camera.zoom, step: step) {
             return .run(.zoomBandCrossed)
         }
-        if camera.isGlobe {
+        if camera.isGlobe || camera.isTilted {
             if camera.isMoving {
                 // A microsecond of slack: 10.1 − 10 is a hair under 0.1.
                 let due = camera.time - last.camera.time >= config.globeInterval - 1e-6
-                return due ? .run(.globeTick) : .reuse
+                return due ? .run(camera.isGlobe ? .globeTick : .tiltTick) : .reuse
             }
             return last.camera.isMoving ? .run(.atRest) : .reuse
         }

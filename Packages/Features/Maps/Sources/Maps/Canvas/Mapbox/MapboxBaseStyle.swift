@@ -8,7 +8,9 @@ import LaunchArguments
 /// - **Theme:** `faded` by default; `monochrome` with `-mapbox-theme
 ///   monochrome`. The owner chooses between the two.
 /// - **Off:** points of interest, transit, and 3D objects (buildings,
-///   landmarks, trees). The map is about the posts on it.
+///   landmarks, trees). The map is about the posts on it. With the zoom tilt
+///   (#2668, `-map-zoom-tilt`), the buildings alone come up while the map is
+///   tilted (`objects(shown:)`), in the theme's own quiet greys.
 /// - **Road labels:** on, for the owner to judge; `-mapbox-road-labels-off`
 ///   takes them away.
 /// - **Light:** `day`, or `night` in dark mode (`lightPreset`), switched on
@@ -51,6 +53,23 @@ struct MapboxBaseStyle: Equatable, Sendable {
 
     /// The light the map is lit by, light or dark.
     static func lightPreset(dark: Bool) -> String { dark ? "night" : "day" }
+
+    /// The 3D objects while the map is tilted (#2668): the buildings, in the
+    /// theme's colours — faded or monochrome, lit by the day or the night
+    /// like the rest of the base. The trees, the landmarks' coloured models
+    /// and the facades stay off: the map stays quiet under the posts.
+    ///
+    /// Set apart from `configuration(dark:)`, key by key: a key the served
+    /// Standard does not know fails its own call, never the base's.
+    static func objects(shown: Bool) -> [String: Value] {
+        guard shown else { return ["show3dObjects": .bool(false)] }
+        return [
+            "show3dObjects": .bool(true),
+            "show3dTrees": .bool(false),
+            "show3dLandmarks": .bool(false),
+            "show3dFacades": .bool(false),
+        ]
+    }
 
     /// Every configuration property the base sets, for the appearance.
     func configuration(dark: Bool) -> [String: Value] {

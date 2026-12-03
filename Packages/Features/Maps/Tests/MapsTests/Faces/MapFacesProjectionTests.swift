@@ -194,6 +194,9 @@ struct MapFacesProjectionTests {
         #expect(frame.matches(latitude: 10, longitude: 20, zoom: 8, bearing: 0))
         #expect(!frame.matches(latitude: 10, longitude: 20.001, zoom: 8, bearing: 0))
         #expect(!frame.matches(latitude: 10, longitude: 20, zoom: 8.01, bearing: 0))
+        // A frame drawn flat is stale for a tilted camera (#2668).
+        #expect(frame.matches(latitude: 10, longitude: 20, zoom: 8, bearing: 0, pitch: 0))
+        #expect(!frame.matches(latitude: 10, longitude: 20, zoom: 8, bearing: 0, pitch: 12))
     }
 
     @Test func mercatorAndTheWorldsSizeAreMapboxs() {
@@ -227,11 +230,13 @@ struct MapFacesGeometryTests {
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.sheetRate) == 76)
     }
 
-    @Test func theUniformsAreFourteenFloat4s() {
-        #expect(MemoryLayout<MapFaceUniforms>.stride == 224)
+    @Test func theUniformsAreFifteenFloat4s() {
+        #expect(MemoryLayout<MapFaceUniforms>.stride == 240)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.misc) == 176)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.rim) == 192)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.clock) == 208)
+        // The tilt (#2668), last.
+        #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.tilt) == 224)
     }
 
     @Test func hiPlusLoCarriesADoublesPrecision() {

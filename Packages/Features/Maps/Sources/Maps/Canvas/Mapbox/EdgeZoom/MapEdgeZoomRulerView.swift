@@ -9,7 +9,8 @@ import UIKit
 /// inboard.
 ///
 /// - **The tape** (`MapEdgeZoomTape`): a tick every half level 40 pt apart,
-///   longer at the named stops, laid at touch-down with the zoom's tick under
+///   all alike (`MapEdgeZoomScale.restingTick`; the named stops are the
+///   label's and the haptic's), laid at touch-down with the zoom's tick under
 ///   the thumb; the thumb slides along it. Infinite: it runs on past the
 ///   camera's bounds, where the zoom stops and the tape stays still. Only a
 ///   window around the thumb shows, fading at its ends. Dark ink on a soft
@@ -20,12 +21,17 @@ import UIKit
 /// - **The bubble**: the name alone, about 30 pt tall, the control's only
 ///   glass, following the thumb on a short spring; a new name crossfades in
 ///   place over the old one and the bubble's width springs to it.
-/// - **In and out**: the tape opens from the thumb to its window and the
-///   bubble grows in; on the way out the tape closes toward the thumb and
-///   the bubble shrinks, both fading. A re-grab turns them round from where
-///   they are.
-/// - **Reduce Motion**: fades only — no opening, no scale, the bubble on the
-///   thumb.
+/// - **In and out**: tick by tick (the owner on the device, part 2): each
+///   tick fades in and grows its length on a soft spring (a small
+///   overshoot, one bounce), a little later the farther it is from the
+///   thumb — an accelerating wave from the finger out, each tick's timing
+///   slightly its own; leaving, the inverse — the ends first, the thumb's
+///   tick last, each stretching a hair then shrinking and fading, crisp
+///   (`MapEdgeZoomTickReveal`, every constant in `MapEdgeZoomMotion`). The bubble grows in and
+///   shrinks out on its own spring. A re-grab turns every tick and the bubble
+///   round from where they are.
+/// - **Reduce Motion**: fades only — no stagger, no length change, no scale,
+///   the bubble on the thumb.
 /// - **The first run's hint** (`playHint`): one glow along the right edge.
 ///
 /// Every timing is `MapEdgeZoomMotion`'s. One display link steps it all,
@@ -65,17 +71,30 @@ final class MapEdgeZoomRulerView: UIView {
 
     // MARK: Motion
 
-    /// 0 gone, 1 up: the tape's window and opacity, the bubble's scale and
-    /// opacity.
+    /// 0 gone, 1 up: the bubble's scale and opacity (each tick has its own,
+    /// `reveals`).
     private(set) var presence = MapEdgeZoomSpring(value: 0, response: MapEdgeZoomMotion.appearResponse)
     /// The bubble's centre height, on the thumb's heels.
     private(set) var labelY = MapEdgeZoomSpring(value: 0, response: MapEdgeZoomMotion.labelFollowResponse)
     private var width = MapEdgeZoomSpring(value: 0, response: MapEdgeZoomMotion.widthResponse)
     private(set) var nameSwap = MapEdgeZoomNameSwap(text: "")
+    /// The level named now: a new level crossfades, a new angle does not.
+    private var shownName = ""
+    /// The map's tilt at a zoom, for the bubble's angle (#2668, part 2);
+    /// 0 everywhere without the zoom tilt.
+    var tilt: (Double) -> Double = { _ in 0 }
     /// The scale the bubble grows from or shrinks to, eased between the two.
     private var scaleFloor = MapEdgeZoomMotion.appearScale
     /// Each tick's magnification as drawn, by half level.
     private var drawnMagnification: [Int: CGFloat] = [:]
+    /// Each tick's presence — its length's share and its opacity's — by half
+    /// level, staggered from the thumb (`MapEdgeZoomTickReveal`).
+    private(set) var reveals: [Int: MapEdgeZoomTickReveal] = [:]
+    /// `-map-edge-zoom-reveal-log`: the wave's progress as drawn, logged a
+    /// few times after each show and hide (the simulator's check).
+    var logsReveal = false
+    private var revealClock: TimeInterval?
+    private var revealSamples: [TimeInterval] = []
     private var link: CADisplayLink?
     private var lastFrame: CFTimeInterval?
 
@@ -130,14 +149,16 @@ final class MapEdgeZoomRulerView: UIView {
     /// leaving, turns round from where it is.
     func show(side: MapEdgeZoomSide, tape: MapEdgeZoomTape) {
         let wasGone = presence.value < 0.01 && !isShown
+        let isShownBefore = isShown
         self.side = side
         self.tape = tape
-        let name = MapEdgeZoomScale.levelName(at: tape.zoom)
         if wasGone {
             // From nothing: the bubble starts on the thumb, at its name's width.
-            nameSwap = MapEdgeZoomNameSwap(text: name)
+            let text = MapEdgeZoomScale.levelText(at: tape.zoom, tilt: tilt(tape.zoom))
+            shownName = MapEdgeZoomScale.levelName(at: tape.zoom)
+            nameSwap = MapEdgeZoomNameSwap(text: text)
             labelY.snap(to: Double(labelTarget(for: tape)))
-            width.snap(to: Double(textWidth(name) + 2 * Self.bubblePadding))
+            width.snap(to: Double(textWidth(text) + 2 * Self.bubblePadding))
             scaleFloor = MapEdgeZoomMotion.appearScale
             drawnMagnification = [:]
             glass.effect = UIGlassEffect()
@@ -149,6 +170,8 @@ final class MapEdgeZoomRulerView: UIView {
         // From where it is: a tape on its way out turns round.
         presence.response = MapEdgeZoomMotion.appearResponse
         presence.target = 1
+        if !isShownBefore { startRevealLog() }
+        updateReveals()
         render()
         kick()
     }
@@ -161,6 +184,7 @@ final class MapEdgeZoomRulerView: UIView {
         let moved = tape.moved(thumbY: thumbY, zoom: zoom)
         self.tape = moved
         follow(moved)
+        updateReveals()
         render()
         kick()
     }
@@ -171,7 +195,101 @@ final class MapEdgeZoomRulerView: UIView {
         isShown = false
         presence.response = MapEdgeZoomMotion.disappearResponse
         presence.target = 0
+        startRevealLog()
+        updateReveals()
         kick()
+    }
+
+    /// Each tick in the window heads in (shown) or out (leaving), waiting its
+    /// turn by its distance from the thumb (centre first coming in, the ends
+    /// first leaving: `MapEdgeZoomMotion.appearOrder` / `disappearOrder`). A tick
+    /// sliding into the window of a tape already up is there at once; a
+    /// tick already moving turns round from where it is. Reduce Motion: no
+    /// stagger (and no length change, `renderTicks`).
+    private func updateReveals() {
+        guard let tape else { return }
+        let still = reducesMotion()
+        let up = isShown && presence.target == 1 && presence.value > 0.95
+        var next: [Int: MapEdgeZoomTickReveal] = [:]
+        for mark in tape.marks() {
+            let key = Self.key(of: mark)
+            // Each tick its own, stable variation: its response, its delay.
+            let response = MapEdgeZoomMotion.tickSpringResponse
+                * (1 + MapEdgeZoomMotion.tickJitter * MapEdgeZoomMotion.jitter(key: key, salt: 1))
+            var reveal = reveals[key] ?? MapEdgeZoomTickReveal(value: up ? 1 : 0, response: response)
+            let step = Int((abs(mark.y - tape.thumbY) / (MapEdgeZoomTravel.pointsPerLevel / 2)).rounded())
+            let order = isShown ? MapEdgeZoomMotion.appearOrder : MapEdgeZoomMotion.disappearOrder
+            let span = isShown ? MapEdgeZoomMotion.tickAppearSpan : MapEdgeZoomMotion.tickDisappearSpan
+            let delay = MapEdgeZoomMotion.tickDelay(step: step, order: order, span: span)
+                * (1 + MapEdgeZoomMotion.tickJitter * MapEdgeZoomMotion.jitter(key: key, salt: 0))
+            reveal.head(to: isShown ? 1 : 0, after: still ? 0 : delay, still: still)
+            next[key] = reveal
+        }
+        reveals = next
+    }
+
+    /// The wave as drawn at 0.05, 0.1, 0.2 and 0.35 s after a show or a hide:
+    /// the thumb's tick and the window's ends.
+    private func logRevealIfAsked(_ step: TimeInterval) {
+        guard logsReveal, let clock = revealClock, let tape else { return }
+        let now = clock + step
+        revealClock = now
+        guard let due = revealSamples.first, now >= due else { return }
+        revealSamples.removeFirst()
+        let centre = Int((tape.valueUnderThumb * 2).rounded())
+        let steps = MapEdgeZoomMotion.windowSteps
+        func value(_ key: Int) -> String { reveals[key].map { String(format: "%.2f", $0.value) } ?? "-" }
+        // The drawn tick's length, pt: what the eye sees.
+        func drawn(_ key: Int) -> String {
+            guard let index = marks.firstIndex(where: { Self.key(of: $0) == key }), index < slots.count else { return "-" }
+            return String(format: "%.1f", slots[index].ink.frame.width)
+        }
+        print(String(
+            format: "[edge-zoom] reveal %@ t=%.2f centre=%@/%@pt step1=%@/%@pt step3=%@/%@pt ends=%@/%@ drawn=%d",
+            isShown ? "in" : "out", now, value(centre), drawn(centre), value(centre + 1), drawn(centre + 1),
+            value(centre + 3), drawn(centre + 3), value(centre - steps), value(centre + steps), marks.count
+        ))
+    }
+
+    private func startRevealLog() {
+        guard logsReveal else { return }
+        revealClock = 0
+        revealSamples = [0.03, 0.06, 0.09, 0.12, 0.16, 0.2, 0.25, 0.3]
+    }
+
+    /// A tick's drawn length at `stroke` (its reveal's length): up to 1 a
+    /// share of its whole length; past 1, the excess on its resting part —
+    /// coming in, the flick takes a 6 pt tick to ~9 pt with the magnifier's
+    /// extra on top, not past it — or on the whole tick (leaving's
+    /// anticipation). Pure, for tests.
+    static func strokeLength(_ full: CGFloat, stroke: CGFloat, wholeTick: Bool) -> CGFloat {
+        let share = max(stroke, 0)
+        guard share > 1 else { return full * share }
+        return full + (wholeTick ? full : MapEdgeZoomScale.restingTick.length) * (share - 1)
+    }
+
+    /// A tick's drawn width at `stroke` coming in: swelling a little with the
+    /// flick (`MapEdgeZoomMotion.tickRevealWidthBump` at its peak).
+    static func strokeWidth(_ full: CGFloat, stroke: CGFloat) -> CGFloat {
+        let over = max(Double(stroke) - 1, 0) / max(MapEdgeZoomMotion.tickAppearOvershoot - 1, 0.01)
+        return full * CGFloat(1 + MapEdgeZoomMotion.tickRevealWidthBump * min(over, 1))
+    }
+
+    /// A tick's key: its half level.
+    private static func key(of mark: MapEdgeZoomTape.Mark) -> Int {
+        Int((mark.tick.zoom * 2).rounded())
+    }
+
+    /// The tick drawn `index`th as drawn: its length and its opacity (tests).
+    func drawnTick(_ index: Int) -> (length: CGFloat, opacity: Float)? {
+        guard index < marks.count, index < slots.count else { return nil }
+        return (slots[index].ink.frame.width, slots[index].ink.opacity)
+    }
+
+    /// The presence of the tick drawn `index`th (tests).
+    func reveal(ofMark index: Int) -> MapEdgeZoomTickReveal? {
+        guard index < marks.count else { return nil }
+        return reveals[Self.key(of: marks[index])]
     }
 
     /// New targets for the bubble: the thumb's height, the zoom's name and
@@ -179,9 +297,16 @@ final class MapEdgeZoomRulerView: UIView {
     private func follow(_ tape: MapEdgeZoomTape) {
         labelY.target = Double(labelTarget(for: tape))
         let name = MapEdgeZoomScale.levelName(at: tape.zoom)
-        guard name != nameSwap.incoming.text else { return }
-        nameSwap.change(to: name)
-        width.target = Double(textWidth(name) + 2 * Self.bubblePadding)
+        let text = MapEdgeZoomScale.levelText(at: tape.zoom, tilt: tilt(tape.zoom))
+        guard text != nameSwap.incoming.text else { return }
+        if name != shownName {
+            shownName = name
+            nameSwap.change(to: text)
+        } else {
+            // Only the angle moved: in place, the width springs to it.
+            nameSwap.retitle(text)
+        }
+        width.target = Double(textWidth(text) + 2 * Self.bubblePadding)
     }
 
     private func labelTarget(for tape: MapEdgeZoomTape) -> CGFloat {
@@ -219,7 +344,12 @@ final class MapEdgeZoomRulerView: UIView {
             scaleFloor, toward: isShown ? MapEdgeZoomMotion.appearScale : MapEdgeZoomMotion.disappearScale,
             dt: step, constant: MapEdgeZoomMotion.tickSmoothing
         )
-        let ticksMoving = smoothTicks(step)
+        var ticksMoving = smoothTicks(step)
+        for key in reveals.keys {
+            reveals[key]?.step(step)
+            if reveals[key]?.isSettled == false { ticksMoving = true }
+        }
+        logRevealIfAsked(step)
         render()
         if !isShown, presence.isSettled {
             bubble.isHidden = true
@@ -315,33 +445,38 @@ final class MapEdgeZoomRulerView: UIView {
         renderBubble()
     }
 
-    /// The window's ticks: opened from the thumb by the presence (Reduce
-    /// Motion: whole at once, faded), each at its eased magnification.
+    /// The window's ticks, each at its own presence (`reveals`): its length
+    /// grown from 0 and its opacity (Reduce Motion: its opacity only), at its
+    /// eased magnification.
     private func renderTicks() {
         guard let tape, bounds.width > 0 else { return }
-        let shown = CGFloat(min(max(presence.value, 0), 1))
-        let window = reducesMotion() ? MapEdgeZoomTape.windowHalfHeight : MapEdgeZoomTape.windowHalfHeight * shown
-        marks = tape.marks().filter { abs($0.y - tape.thumbY) <= window }
+        let still = reducesMotion()
+        marks = tape.marks().filter { (reveals[Self.key(of: $0)]?.value ?? 0) > 0.001 }
         ensureSlots(marks.count)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (index, slot) in slots.enumerated() {
-            guard index < marks.count, shown > 0.001 else {
+            guard index < marks.count else {
                 slot.ink.isHidden = true
                 slot.halo.isHidden = true
                 continue
             }
             let mark = marks[index]
-            let key = Int((mark.tick.zoom * 2).rounded())
+            let key = Self.key(of: mark)
+            let reveal = CGFloat(reveals[key]?.opacity ?? 0)
+            let stroke = CGFloat(reveals[key]?.length ?? 0)
             let magnification = drawnMagnification[key] ?? mark.magnification
             let look = MapEdgeZoomScale.look(mark.tick.kind, magnification: magnification)
-            let fade = min(1, max(0, (window - abs(mark.y - tape.thumbY)) / MapEdgeZoomTape.edgeFade)) * shown
-            let x = side == .right ? bounds.maxX - Self.edgeInset - look.length : bounds.minX + Self.edgeInset
-            let frame = CGRect(x: x, y: mark.y - look.width / 2, width: look.length, height: look.width)
+            let fade = mark.fade * reveal
+            let whole = reveals[key]?.stretchesWholeTick ?? false
+            let length = still ? look.length : Self.strokeLength(look.length, stroke: stroke, wholeTick: whole)
+            let width = still || whole ? look.width : Self.strokeWidth(look.width, stroke: stroke)
+            let x = side == .right ? bounds.maxX - Self.edgeInset - length : bounds.minX + Self.edgeInset
+            let frame = CGRect(x: x, y: mark.y - width / 2, width: length, height: width)
             slot.ink.isHidden = false
             slot.halo.isHidden = false
             slot.ink.frame = frame
-            slot.ink.cornerRadius = look.width / 2
+            slot.ink.cornerRadius = width / 2
             slot.ink.opacity = Float(look.opacity * fade)
             let haloFrame = frame.insetBy(dx: -1.25, dy: -1.25)
             slot.halo.frame = haloFrame

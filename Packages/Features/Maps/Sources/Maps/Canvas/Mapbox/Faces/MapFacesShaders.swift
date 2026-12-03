@@ -30,6 +30,7 @@ enum MapFacesShaders {
         float4 mBase; float4 mCol0; float4 mCol1;
         float4 gBase; float4 gCol0; float4 gCol1; float4 gCol2;
         float4 eye; float4 centre; float4 ecCentre; float4 view; float4 misc; float4 rim; float4 clock;
+        float4 tilt;
     };
 
     struct Projected { float4 clip; float visible; };
@@ -101,7 +102,11 @@ enum MapFacesShaders {
         o.sheetRate = f.sheetRate;
         o.alpha = alpha;
         o.dotMix = f.dot;
-        float radiusPt = f.size * 0.5 * f.scale;
+        // A tilted camera (#2668): smaller in the distance, never bigger
+        // than flat (`MapFacesFrame.perspectiveScale`). The offset stays in
+        // points: the placement's room, which the face never outgrows.
+        float persp = (u.tilt.x > 0.5 && p.clip.w > 0.0) ? min(1.0, 0.5 + 0.5 * u.mBase.w / p.clip.w) : 1.0;
+        float radiusPt = f.size * 0.5 * f.scale * persp;
         o.radiusPx = radiusPt * u.view.z;
         o.rimPx = f.rim * u.view.z;
         uint perPage = uint(u.misc.w);

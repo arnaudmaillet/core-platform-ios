@@ -1,0 +1,11 @@
+MAPTILT step=city zoom=10.50 pitch=0.0000 expected=0.00 objects=none corrections=0 faces=38 dots=6 anchor_gap_max_pt=0.334 overlaps=0 covered=0 behind_drawn=0 scale_min=1.000 ground_top=1
+MAPFACES phase=zoom-in faces=51 dots=1 faces_peak=149 dots_peak=117 moving_peak=241 frames=294 frame_p95_ms=18.94 cpu_ms_mean=0.681 cpu_ms_p95=1.410 gpu_ms_mean=0.25 gpu_ms_p95=0.50 placement_ms_p95=13.08 zoom=16.50 shapes=c:26,s:25
+MAPTILT step=street zoom=16.50 pitch=0.0000 expected=0.00 objects=none corrections=0 faces=51 dots=1 anchor_gap_max_pt=0.000 overlaps=0 covered=0 behind_drawn=0 scale_min=1.000 ground_top=1
+MAPFACES phase=street-pan faces=53 dots=1 faces_peak=65 dots_peak=2 moving_peak=50 frames=270 frame_p95_ms=17.85 cpu_ms_mean=0.525 cpu_ms_p95=0.833 gpu_ms_mean=0.29 gpu_ms_p95=0.45 placement_ms_p95=1.40 zoom=16.50 shapes=c:27,s:26
+MAPTILT step=street-pan zoom=16.50 pitch=0.0000 expected=0.00 objects=none corrections=0 faces=53 dots=1 anchor_gap_max_pt=0.000 overlaps=0 covered=0 behind_drawn=0 scale_min=1.000 ground_top=1
+MAPFACES phase=street-rest faces=53 dots=1 faces_peak=53 dots_peak=1 moving_peak=0 frames=8 frame_p95_ms=17.84 cpu_ms_mean=0.468 cpu_ms_p95=0.664 gpu_ms_mean=0.36 gpu_ms_p95=0.46 placement_ms_p95=0.00 zoom=16.50 shapes=c:27,s:26
+MAPFACES phase=fly faces=0 dots=0 faces_peak=187 dots_peak=12 moving_peak=200 frames=207 frame_p95_ms=18.63 cpu_ms_mean=0.517 cpu_ms_p95=0.937 gpu_ms_mean=0.33 gpu_ms_p95=0.66 placement_ms_p95=5.36 zoom=16.50 shapes=c:0,s:0
+MAPTILT step=fly zoom=16.50 pitch=0.0000 expected=0.00 objects=none corrections=0 faces=0 dots=0 anchor_gap_max_pt=0.000 overlaps=0 covered=0 behind_drawn=0 scale_min=1.000 ground_top=1
+MAPFACES phase=zoom-out faces=15 dots=10 faces_peak=125 dots_peak=37 moving_peak=238 frames=200 frame_p95_ms=19.85 cpu_ms_mean=0.410 cpu_ms_p95=0.784 gpu_ms_mean=0.28 gpu_ms_p95=0.63 placement_ms_p95=4.79 zoom=12.00 shapes=c:9,s:6
+MAPTILT step=out zoom=12.00 pitch=0.0000 expected=0.00 objects=none corrections=0 faces=15 dots=10 anchor_gap_max_pt=0.380 overlaps=0 covered=0 behind_drawn=0 scale_min=1.000 ground_top=1
+MAPTILT run done

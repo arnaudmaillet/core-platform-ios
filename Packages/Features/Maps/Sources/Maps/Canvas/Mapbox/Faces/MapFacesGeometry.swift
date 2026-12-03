@@ -95,6 +95,10 @@ struct MapFaceUniforms: Equatable {
     /// `MapFacesSheets.clock`), y and z a frame cell's UV width and height,
     /// w the cells per row.
     var clock = SIMD4<Float>()
+    /// x: 1 when the camera is tilted on the flat map (#2668): a face's size
+    /// follows its depth against the centre's (`mBase.w`,
+    /// `MapFacesFrame.perspectiveScale`); 0 flat.
+    var tilt = SIMD4<Float>()
 }
 
 /// A top face's sprite sheet in one `UInt32` (#2637): its slot in the

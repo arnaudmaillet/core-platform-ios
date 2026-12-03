@@ -19,6 +19,9 @@ import UIKit
 ///   (`MapboxCanvas+FacesTopThree`, #2637, #2645).
 /// - **The edge zoom** (`MapboxCanvas+EdgeZoom`, #2668): with
 ///   `-map-edge-zoom`, a one-thumb zoom along either edge and its ruler.
+/// - **The zoom tilt** (`MapboxCanvas+ZoomTilt`, #2668): with
+///   `-map-zoom-tilt`, the pitch follows the zoom (`MapZoomTilt`), the 3D
+///   buildings with it; the faces stay upright through the tilted camera.
 /// - **The featured post** (`MapboxCanvas+Featured`): over the symbol layer
 ///   only, the one view, handed over from its layer marker in the spike's
 ///   order. The packed faces show none: the top three stand in its place.
@@ -93,6 +96,11 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// Where the map screen's bottom chrome (the filter pills) starts, in
     /// the container: the edge zoom's strips end above it.
     var edgeZoomBottomChrome: (() -> CGFloat?)?
+    /// The tilt that follows the zoom (#2668, `-map-zoom-tilt`,
+    /// `MapboxCanvas+ZoomTilt`); nil with the flag off: the map stays flat.
+    var zoomTilt: MapZoomTiltDriver?
+    /// Where the running quick zoom began: the point it zooms about.
+    var tiltQuickZoomAnchor: CGPoint?
 
     init(
         imagePipeline: ImagePipeline,
@@ -100,7 +108,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
         previewCatalog: AnimatedIconCatalog?,
         style: MapboxBaseStyle = .launch(),
         packedMarkers: Bool = MapEngine.drawsPackedMarkers(),
-        edgeZooms: Bool = MapEngine.drawsEdgeZoom()
+        edgeZooms: Bool = MapEngine.drawsEdgeZoom(),
+        zoomTilts: Bool = MapEngine.drawsZoomTilt()
     ) {
         self.style = style
         // ⚠️ BEFORE ANY MAPBOX OBJECT: the SDK starts its events service with
@@ -134,6 +143,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         configureMapView()
         observeMap()
+        if zoomTilts { installZoomTilt() }
         if edgeZooms { installEdgeZoom() }
     }
 
