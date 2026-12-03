@@ -26,7 +26,7 @@ import UIKit
 // production path they log: the `-maps-log-gate` trace in the gate's
 // `didSet`, the sub-filter row-update and dock-reload prints, the churn
 // counters, `-zoom-blend-log`, `-zoom-live-log`,
-// `-maps-open-place`'s direct push, `-maps-demo-grab`, `-grab-log`, the
+// `-maps-demo-grab`, `-grab-log`, the
 // `[card-close]` line and the `OfferLog` notes. Stored DEBUG properties stay
 // with the type (an extension cannot hold them).
 
@@ -586,25 +586,6 @@ extension MapsViewController {
                 annotations.compactMap { $0 as? MapAnnotation }
                     .first { $0.pin.postID.rawValue == wanted }
             }
-            return
-        }
-        // `-maps-open-place-id <placeID>` ("country:kenya", "city:barcelona"):
-        // taps the marker that IS that place, cluster or band single alike —
-        // the place-page route of one named city or country, where the
-        // cluster openers pick by size and never reach a one-post country.
-        // Pair with `-maps-set-region` to frame the band it shows at.
-        if let wanted = Self.debugArgumentValue("-maps-open-place-id") {
-            guard !didDebugOpenPin,
-                  views.contains(where: {
-                      Self.hierarchyPlace(of: $0)?.id == wanted
-                  })
-            else { return }
-            didDebugOpenPin = true
-            debugSelectMarker("-maps-open-place-id \(wanted)", { annotations in
-                annotations.first { Self.hierarchyPlace(of: $0)?.id == wanted }
-            }, then: { tapped in
-                print("[maps] place tap → \(wanted) posts=\(Self.postIDs(of: tapped).count)")
-            })
             return
         }
         let wantsText = LaunchArgument.mapsOpenFirstTextPin.isPassed(in: arguments)

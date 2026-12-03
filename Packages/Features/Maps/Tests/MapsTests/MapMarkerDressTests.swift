@@ -12,9 +12,8 @@ import UIKit
 /// and the lock — per kind (country / city / generic), per face (media / text
 /// / emote) and per state (open / locked).
 ///
-/// No map is built here: the
-/// dress is resolved by a pure function and worn by `PinCardView`, which an
-/// marker view hosts on its own.
+/// No map is built here: the dress is worn by `PinCardView`, which a marker
+/// view hosts on its own.
 @MainActor
 struct MapMarkerDressTests {
     private static let side: CGFloat = 56
@@ -33,66 +32,6 @@ struct MapMarkerDressTests {
             context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
         }
         return .sheet(AnimatedIconSheet(sheet: image, frameCount: 1, columns: 1, frameDuration: 0.1))
-    }
-
-    // MARK: - Resolving the dress
-
-    /// By DEFAULT a place marker wears the neutral white ring with its badge:
-    /// the flag-colour border is an experiment behind `-maps-flag-borders`,
-    /// never on in Release.
-    @Test func flagBordersAreOffByDefault() {
-        #expect(!MapMarkerDress.flagBordersEnabled(arguments: []))
-        #expect(MapMarkerDress.flagBordersEnabled(arguments: ["-mock-auto-login", "-maps-flag-borders"]))
-        // The test host is launched without it, so `resolve`'s default is off.
-        #expect(!MapMarkerDress.flagBordersEnabled)
-        let country = MapMarkerDress.resolve(kind: .country, countryCode: "FR", isLocked: false)
-        #expect(country.badge == .flag("FR"))
-        #expect(country.borderFlag == nil)
-        let city = MapMarkerDress.resolve(kind: .city, countryCode: "FR", isLocked: true)
-        #expect(city.badge == .city && city.isLocked)
-        #expect(city.borderFlag == nil)
-    }
-
-    /// Off, a dressed marker draws the WHITE ring — no flag border at all —
-    /// on both faces, its badge still in the corner.
-    @Test func withoutFlagBordersAMarkerWearsTheWhiteRing() {
-        for face in [PinCardView.Face.media, .text] {
-            let card = card(face, dress: .resolve(kind: .country, countryCode: "FR", isLocked: false))
-            #expect(card.debugFlagBorder.isHidden, "\(face)")
-            #expect(!card.ringView.isHidden, "\(face)")
-            #expect(!card.debugBadge.isHidden, "\(face)")
-        }
-    }
-
-    @Test func aCountryWearsItsFlagAsBadgeAndBorder() {
-        let dress = MapMarkerDress.flagged(kind: .country, countryCode: "FR", isLocked: false)
-        #expect(dress.badge == .flag("FR"))
-        #expect(dress.borderFlag == "FR")
-        #expect(!dress.isLocked)
-    }
-
-    /// A city says it is a city in its corner and which country it is in by
-    /// its border.
-    @Test func aCityWearsTheCityBadgeAndItsCountrysBorder() {
-        let dress = MapMarkerDress.flagged(kind: .city, countryCode: "FR", isLocked: false)
-        #expect(dress.badge == .city)
-        #expect(dress.borderFlag == "FR")
-    }
-
-    @Test func aGenericMarkerIsNeutral() {
-        #expect(MapMarkerDress.flagged(kind: nil, countryCode: "FR", isLocked: false) == .neutral)
-        // A place marker with no country (at sea) invents no flag.
-        #expect(MapMarkerDress.flagged(kind: .country, countryCode: "", isLocked: false) == .neutral)
-        #expect(MapMarkerDress.flagged(kind: .city, countryCode: nil, isLocked: false) == .neutral)
-    }
-
-    /// The lock rides every kind: a locked country's city, country AND lone
-    /// pins are all locked.
-    @Test func theLockRidesEveryKind() {
-        for kind in [MapPlace.Kind.country, .city, nil] {
-            #expect(MapMarkerDress.flagged(kind: kind, countryCode: "ES", isLocked: true).isLocked)
-        }
-        #expect(!MapMarkerDress.flagged(kind: .country, countryCode: "ES", isLocked: true).unlocked.isLocked)
     }
 
     // MARK: - Tapping
@@ -743,9 +682,15 @@ struct FlagPaletteTests {
 }
 
 private extension MapMarkerDress {
-    /// `resolve` with the flag-border experiment ON: everything above but the
-    /// default's own tests is about the flag look (`-maps-flag-borders`).
+    /// A place's look as `PinCardView` draws it: a country's flag badge, a
+    /// city's badge, both with the flag-gradient border. No marker is
+    /// dressed so since #2689 (the map's place dress went with the hierarchy
+    /// band), but the card still draws it, and these tests pin that drawing.
     static func flagged(kind: MapPlace.Kind?, countryCode: String?, isLocked: Bool) -> MapMarkerDress {
-        resolve(kind: kind, countryCode: countryCode, isLocked: isLocked, flagBorders: true)
+        guard let kind, let countryCode, !countryCode.isEmpty else { return MapMarkerDress(isLocked: isLocked) }
+        switch kind {
+        case .country: return MapMarkerDress(badge: .flag(countryCode), borderFlag: countryCode, isLocked: isLocked)
+        case .city: return MapMarkerDress(badge: .city, borderFlag: countryCode, isLocked: isLocked)
+        }
     }
 }

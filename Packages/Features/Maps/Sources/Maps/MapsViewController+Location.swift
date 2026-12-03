@@ -166,53 +166,13 @@ extension MapsViewController {
         return code
     }
 
-    /// The country `annotation`'s marker speaks for (ISO alpha-2, "" at sea):
-    /// its REPRESENTATIVE's — a city's is its country's, as its flag border.
-    func countryCode(of annotation: any MapMarker) -> String {
-        guard let pin = (annotation as? MapAnnotation)?.pin else { return "" }
-        return countryCode(of: pin)
-    }
-
-    /// What `annotation`'s marker wears around its face: the flag border and
-    /// badge of the place it speaks for, and the lock of a locked country —
-    /// see `MapMarkerDress`. The country is the REPRESENTATIVE's: a city's
-    /// border wears its country's flag, and every member of a locked marker is
-    /// locked (`reconcileMarkers` never lays out open and locked posts
-    /// together).
+    /// What `annotation`'s marker wears around its face: the lock of a
+    /// locked country — see `MapMarkerDress`. A marker is a post and speaks
+    /// for no place: the place dress (a city's or a country's flag border
+    /// and badge) went with the hierarchy band (#2689).
     func dress(for annotation: any MapMarker) -> MapMarkerDress {
         guard let pin = (annotation as? MapAnnotation)?.pin else { return .neutral }
-        let code = countryCode(of: pin)
-        return MapMarkerDress.resolve(
-            kind: Self.dressKind(of: annotation),
-            countryCode: code,
-            isLocked: !isInUnlockedCountry(pin)
-        )
-    }
-
-    /// The hierarchy depth `annotation`'s dress speaks for, or nil for a
-    /// local marker. A band's group of one (a lone `MapAnnotation`) speaks
-    /// for its place exactly like a band cluster: at a band, every marker
-    /// wears a place's dress — at the country band only countries, at the
-    /// city band only cities.
-    static func dressKind(of annotation: any MapMarker) -> MapPlace.Kind? {
-        hierarchyPlace(of: annotation)?.kind
-    }
-
-    /// The city or country `annotation`'s marker IS, or nil for a local one —
-    /// the ONE answer both presentations (`openAnnotation`'s reveal and
-    /// `presentSnapFeed`'s hero) and the dress ask, so "does this marker have
-    /// a place page" and "does it wear a place's dress" can never disagree.
-    ///
-    /// ⚠️ A BAND'S GROUP OF ONE COUNTS. Both routes used to ask
-    /// for a band's cluster alone, so a country or city with a
-    /// single post in view — dressed as its place, the mock world's ninety-four
-    /// one-post countries among them — opened as a plain pin, and its vertical
-    /// dismissal landed on the map where Paris's lands on its page.
-    static func hierarchyPlace(of annotation: any MapMarker) -> MapPlace? {
-        switch annotation {
-        case let single as MapAnnotation: single.hierarchyPlace
-        default: nil
-        }
+        return MapMarkerDress(isLocked: !isInUnlockedCountry(pin))
     }
 
     /// What a tap on a marker does: open its posts, or — for a locked

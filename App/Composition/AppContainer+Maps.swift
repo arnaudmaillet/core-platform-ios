@@ -68,7 +68,6 @@ extension AppContainer {
             imagePipeline: imagePipeline,
             videoPlayback: mapsVideoPlayback,
             feedFeature: { [unowned self] in self.feedFeature },
-            placeFeature: { [unowned self] in self.placeFeature },
             openProfile: { [unowned self] id, stub in
                 self.router.route(to: .profile(id, stub: stub))
             },

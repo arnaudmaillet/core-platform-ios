@@ -54,12 +54,6 @@ struct MapboxAccessibilityLabelTests {
         #expect(Spec.markerLabel(for: MapAnnotation(pin: pin("p", kind: .photo))) == "Photo post")
         #expect(Spec.markerLabel(for: MapAnnotation(pin: pin("t", kind: .text))) == "Text post")
     }
-
-    @Test func aBandsGroupOfOneSpeaksForItsPlace() {
-        let spain = MapPlace(id: "country:spain", name: "Spain", kind: .country)
-        let single = MapAnnotation(pin: pin("p", kind: .photo), hierarchyPlace: spain)
-        #expect(Spec.markerLabel(for: single) == "Photo post, Spain")
-    }
 }
 
 @MainActor

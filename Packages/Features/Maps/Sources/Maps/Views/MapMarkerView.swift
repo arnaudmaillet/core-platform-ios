@@ -268,9 +268,8 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
         accessibilityValue = ChannelEmbedCopy.accessibilityLabel(ChannelEmbedLocalState.applied(to: channel))
     }
 
-    /// A local lone pin speaks for no place, so all it wears beyond the
-    /// neutral ring is the lock; a band's group of one wears its place's
-    /// dress (`MapAnnotation.hierarchyKind`).
+    /// A lone pin speaks for no place, so all it wears beyond the neutral
+    /// ring is the lock.
     private func applyDress(_ dress: MapMarkerDress) {
         card.setDress(dress)
         accessibilityHint = dress.isLocked ? "Locked country. Shows how to unlock it" : nil

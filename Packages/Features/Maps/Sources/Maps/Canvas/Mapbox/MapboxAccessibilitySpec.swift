@@ -63,7 +63,7 @@ enum MapboxAccessibilitySpec {
     static func markerLabel(for marker: any MapMarker) -> String {
         switch marker {
         case let single as MapAnnotation:
-            label(kind: single.pin.kind, posts: 1, place: single.hierarchyPlace ?? single.pin.place)
+            label(kind: single.pin.kind, posts: 1, place: single.pin.place)
         default:
             "Marker"
         }
