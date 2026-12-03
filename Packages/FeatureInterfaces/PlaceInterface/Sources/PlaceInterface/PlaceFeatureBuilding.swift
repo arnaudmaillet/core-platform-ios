@@ -1,66 +1,14 @@
-import CoreModels
-import CoreNavigation
-import Transitions
 import UIKit
 
-/// Entry point contract for the Place feature (#2381): a place's page, from
-/// the map (pins, the feed above it, a way home to the marker) or alone (a
-/// shared place link). Maps and the app shell depend on this interface, never
-/// on the Place implementation.
+/// Entry point contract for the Place feature (#2381): a place's page, opened
+/// from a shared place link. Maps and the app shell depend on this
+/// interface, never on the Place implementation.
 @MainActor
 public protocol PlaceFeatureBuilding: AnyObject {
-    func makeClusterGallery(
-        postIDs: [PostID],
-        title: String,
-        rank: PlaceRankBadge?,
-        identity: PlaceIdentity?,
-        following: ClusterGalleryFollowing?,
-        feed: UIViewController,
-        mapReturn: @escaping (@escaping () -> UIImage?) -> (any ZoomTransitionSource)?,
-        markerClose: ((UIViewController) -> RevealGeometry?)?
-    ) -> UIViewController
-
     /// A place's page opened ALONE — a shared place link (#985): no map and
     /// no feed under it, no pins handed in. Its posts come page by page from
     /// `identity.query`; a plain push, closed by the back swipe.
     func makePlacePage(title: String, identity: PlaceIdentity) -> UIViewController
-}
-
-extension PlaceFeatureBuilding {
-    /// A place with no rank and no flag to show.
-    public func makeClusterGallery(
-        postIDs: [PostID],
-        title: String,
-        following: ClusterGalleryFollowing?,
-        feed: UIViewController,
-        mapReturn: @escaping (@escaping () -> UIImage?) -> (any ZoomTransitionSource)?
-    ) -> UIViewController {
-        makeClusterGallery(
-            postIDs: postIDs, title: title, rank: nil, identity: nil, following: following,
-            feed: feed, mapReturn: mapReturn, markerClose: nil
-        )
-    }
-}
-
-/// Where a place stands among places of its kind — "#3 City Rank" — shown as
-/// the first counter of its page.
-///
-/// ⚠️ **NO WIRE CARRIES THIS YET.** Mock mode supplies it from the place
-/// catalog (`MapMockPlaces`); production passes nil and the column is not
-/// drawn.
-public struct PlaceRankBadge: Equatable, Sendable {
-    /// 1-based.
-    public let position: Int
-    /// The caption: "City Rank", "Country Rank".
-    public let label: String
-
-    public init(position: Int, label: String) {
-        self.position = position
-        self.label = label
-    }
-
-    /// "#3".
-    public var positionText: String { "#\(position)" }
 }
 
 /// What the place page's identity row wears beside the name: the place's

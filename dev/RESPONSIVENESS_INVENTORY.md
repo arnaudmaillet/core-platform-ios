@@ -225,10 +225,9 @@ Reach with `-select-tab 0`, plus `-maps-wide-region`, `-maps-tight-region`, `-ma
 - map | profile button (people pins / favourites "View profile") | tap | push profile | `openProfile` `:1628` | `-maps-pin-favorite`
 - map | country shop | open | push CountryShopViewController | `presentCountryShop` `:875-889` | `-open-country-shop`
 - place | PlaceProfileViewController | tile / comments | tap | open feed | `PlaceProfileViewController.swift:769`, `:788` | `-open-place <CC>`, `-maps-open-place`, `-maps-open-place-id <id>`, `-maps-place-open-tile <i>`
-- place | PlaceProfileViewController | star (follow place) | tap | optimistic | `starTapped` `:1711-1716` | same
 - place | PlaceProfileViewController | dock pin | tap | optimistic + toast | `dockPinTapped` `:1092-1101` | same
 - place | PlaceProfileViewController | QR / share / wallet / "View all" / popular list | tap | sheet / push | `:1076` → `:1131-1139`, `:1665`, `:819-822` | same
-- place | PlaceProfileViewController | pull / down-grab | drag | refresh / dismiss to marker | – | `-place-pull-refresh`, `-place-grab-demo`, `-maps-place-pop-demo`, `-maps-place-tile-dismiss[-vertical]`
+- place | PlaceProfileViewController | pull / down-grab | drag | refresh | – | `-place-pull-refresh`, `-maps-place-pop-demo`, `-maps-place-tile-dismiss[-vertical]`
 
 ### Search / Explore (`F/Search/Sources/Search/…`)
 Reach with `-open-search` (and optionally `-select-tab N`).

@@ -67,10 +67,8 @@ struct PlaceShelfHostsTests {
         return PlaceProfileViewController(
             postIDs: posts.map(\.id),
             placeName: "Paris",
-            rank: nil,
             imagePipeline: ImagePipeline(fetcher: SilentFetcher()),
             videoPlayback: nil,
-            following: nil,
             wallet: nil,
             loadPosts: { posts },
             presence: store, bookmarks: PostBookmarkStore(scope: StorageScope()), withheldPosts: UnavailablePosts(viewerEvents: ViewerEvents()),

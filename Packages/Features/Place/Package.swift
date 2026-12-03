@@ -1,10 +1,10 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// The place page (#2381, epic #2366): a country's or a city's page, from the
-// map (inserted under the cluster feed, uncovered by its downward close) or
-// alone (a shared place link). It lived in Feed; it is a Maps screen built
-// on the post surfaces (`PostSurfaces`).
+// The place page (#2381, epic #2366): a country's or a city's page, opened
+// from a shared place link (the map's route under a cluster's feed went with
+// #2689 and #2700). It lived in Feed; it is a Maps screen built on the post
+// surfaces (`PostSurfaces`).
 //
 // It opens posts in the feed's reader through `FeedInterface`, never Feed;
 // Maps and the app shell reach it through `PlaceInterface`.

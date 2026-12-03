@@ -9,7 +9,6 @@ extension LaunchArgument {
     static let mapsPlaceScroll = LaunchArgument("-maps-place-scroll")
     static let mapsPlaceTileDismiss = LaunchArgument("-maps-place-tile-dismiss")
     static let mapsPlaceTileDismissVertical = LaunchArgument("-maps-place-tile-dismiss-vertical")
-    static let placeGrabDemo = LaunchArgument("-place-grab-demo")
     static let placeInkAudit = LaunchArgument("-place-ink-audit")
     static let placePullRefresh = LaunchArgument("-place-pull-refresh")
     static let placeScrollSweep = LaunchArgument("-place-scroll-sweep")
