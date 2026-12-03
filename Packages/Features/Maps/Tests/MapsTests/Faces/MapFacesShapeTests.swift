@@ -44,6 +44,86 @@ struct MapFaceShapeChoiceTests {
     }
 }
 
+/// The square is drawn as the app's rounded tile (#2673, the owner,
+/// 2026-12-02): the super-ellipse 2.6 of `AvatarShape.roundedTile`, not a
+/// square with circular corners. `MapFaceShape.outlineDistance` is the MSL
+/// `outline`'s twin.
+struct MapFaceTileOutlineTests {
+    let square = MapFaceShape.squareCorner
+
+    /// A point on the super-ellipse of exponent `n` at parameter `t`.
+    func tilePoint(_ t: Double, _ n: Double = 2.6) -> (x: Double, y: Double) {
+        let c = cos(t), s = sin(t)
+        return (copysign(pow(abs(c), 2 / n), c), copysign(pow(abs(s), 2 / n), s))
+    }
+
+    @Test func theExponentIsTheTilesAtTheSquareAndTheCirclesAtOne() {
+        #expect(MapFaceShape.tileExponent == 2.6)
+        #expect(abs(square - 0.799) < 0.001)
+        #expect(MapFaceShape.exponent(corner: 1) == 2)
+        #expect(abs(MapFaceShape.exponent(corner: square) - 2.6) < 1e-12)
+        #expect(MapFaceShape.exponent(corner: (1 + square) / 2) > 2, "a square turning into a dot")
+    }
+
+    /// At a corner of 1 the outline is the circle, to the bit: the text,
+    /// icon and dot faces did not change.
+    @Test func theCircleIsUnchanged() {
+        for (x, y) in [(0.0, 0.0), (0.3, 0.4), (1.2, -0.5), (-1.0, 0.0)] {
+            #expect(MapFaceShape.outlineDistance(x: x, y: y, corner: 1) == (x * x + y * y).squareRoot() - 1)
+        }
+    }
+
+    /// The square's outline is the curve itself: on it at the axes, the
+    /// diagonal and in between.
+    @Test func theSquaresOutlineIsTheSuperEllipse() {
+        for step in 0..<48 {
+            let p = tilePoint(Double(step) / 48 * 2 * .pi)
+            #expect(abs(MapFaceShape.outlineDistance(x: p.x, y: p.y, corner: square)) < 1e-9, "\(p)")
+        }
+        let diagonal = pow(2, -1 / 2.6)
+        #expect(abs(MapFaceShape.outlineDistance(x: diagonal, y: diagonal, corner: square)) < 1e-9)
+        #expect(abs(MapFaceShape.outlineDistance(x: 1, y: 0, corner: square)) < 1e-12)
+    }
+
+    /// No straight run: where the old rounded square ran flat (|y| up to 0.2
+    /// of the radius on each side), the tile already curves inward.
+    @Test func itsSidesBulgeWithNoStraightRun() {
+        for y in [0.05, 0.1, 0.2] {
+            #expect(MapFaceShape.outlineDistance(x: 1, y: y, corner: square) > 0, "x = 1 is outside at y = \(y)")
+            #expect(abs(PlacementShape.roundedBoxDistance(dx: 1, dy: y, half: 1, corner: square)) < 1e-12,
+                    "the old rounded square ran flat here")
+        }
+        // The side's x on the curve keeps falling as y grows: a bulge.
+        func sideX(_ y: Double) -> Double { pow(1 - pow(y, 2.6), 1 / 2.6) }
+        #expect(sideX(0.1) < sideX(0.05) && sideX(0.2) < sideX(0.1) && sideX(0.05) < 1)
+    }
+
+    /// The distance is divided by its gradient: a step out along the normal
+    /// reads as that step, so the rim is one width all round.
+    @Test func theRimIsOneWidthAllRound() {
+        let step = 0.03
+        #expect(abs(MapFaceShape.outlineDistance(x: 1 + step, y: 0, corner: square) - step) < 1e-3)
+        let d = pow(2, -1 / 2.6), out = step / 2.squareRoot()
+        #expect(abs(MapFaceShape.outlineDistance(x: d + out, y: d + out, corner: square) - step) < 2e-3)
+    }
+
+    /// The placement and the taps keep the rounded square: it holds the tile
+    /// (at most 0.012 pt outside it at 56 pt, on the diagonal) and stands at
+    /// most 0.32 pt beyond it, so the packing and the golden fingerprint
+    /// never moved.
+    @Test func thePlacementsSquareHoldsTheTile() {
+        var outside = -Double.infinity, beyond = Double.infinity
+        for step in 0..<720 {
+            let p = tilePoint(Double(step) / 720 * 2 * .pi)
+            let d = PlacementShape.roundedBoxDistance(dx: p.x, dy: p.y, half: 1, corner: square)
+            outside = max(outside, d)
+            beyond = min(beyond, d)
+        }
+        #expect(outside * 28 < 0.02)
+        #expect(-beyond * 28 < 0.33)
+    }
+}
+
 /// The rounded square's distance and the ray out of it: the placement's
 /// and the hit test's arithmetic.
 struct PlacementShapeDistanceTests {

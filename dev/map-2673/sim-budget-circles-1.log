@@ -1,0 +1,6 @@
+unrecognised property keyunrecognised property keyunrecognised property keyunrecognised property keyunrecognised property keyunrecognised property keyMAPFACES phase=rest faces=194 dots=25 faces_peak=194 dots_peak=25 moving_peak=0 frames=0 frame_p95_ms=0.00 cpu_ms_mean=2.837 cpu_ms_p95=3.974 gpu_ms_mean=0.40 gpu_ms_p95=0.65 placement_ms_p95=0.00 zoom=12.00 shapes=c:194,s:0
+MAPFACES phase=pan faces=212 dots=13 faces_peak=212 dots_peak=46 moving_peak=168 frames=269 frame_p95_ms=17.47 cpu_ms_mean=1.565 cpu_ms_p95=2.574 gpu_ms_mean=0.20 gpu_ms_p95=0.45 placement_ms_p95=8.65 zoom=12.00 shapes=c:212,s:0
+MAPFACES phase=zoom faces=239 dots=230 faces_peak=239 dots_peak=324 moving_peak=533 frames=385 frame_p95_ms=18.85 cpu_ms_mean=1.386 cpu_ms_p95=2.508 gpu_ms_mean=0.16 gpu_ms_p95=0.39 placement_ms_p95=13.06 zoom=11.50 shapes=c:239,s:0
+MAPFACES phase=globe faces=81 dots=16 faces_peak=89 dots_peak=19 moving_peak=72 frames=300 frame_p95_ms=18.31 cpu_ms_mean=1.040 cpu_ms_p95=1.863 gpu_ms_mean=0.29 gpu_ms_p95=0.53 placement_ms_p95=33.62 zoom=2.00 shapes=c:81,s:0
+MAPFACES phase=switch faces=10 dots=12 faces_peak=81 dots_peak=21 moving_peak=73 frames=291 frame_p95_ms=20.17 cpu_ms_mean=0.951 cpu_ms_p95=1.440 gpu_ms_mean=0.21 gpu_ms_p95=0.59 placement_ms_p95=25.84 zoom=8.00 shapes=c:10,s:0
+MAPFACES run done

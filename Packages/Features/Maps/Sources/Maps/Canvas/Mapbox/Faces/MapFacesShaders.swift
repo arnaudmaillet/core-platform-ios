@@ -131,12 +131,21 @@ enum MapFacesShaders {
     // One disc's coverage at signed distance `dpx` (pixels) from its edge.
     static float coverage(float dpx) { return clamp(0.5 - dpx, 0.0, 1.0); }
 
-    // The signed distance to the face's outline, in its radii (#2648,
-    // `PlacementShape.roundedBoxDistance`): a square of side 2 with corners
-    // of `corner` radii. At 1 it is `length(p) - 1` to the bit: the circle.
+    // The signed distance to the face's outline, in its radii: the app's
+    // rounded tile (#2673), the super-ellipse |x|^n + |y|^n = 1 whose
+    // exponent the corner sets (2, the circle, at a corner of 1; the tile's
+    // \(MapFaceShape.tileExponent) at the square's \(MapFaceShape.squareCorner)),
+    // divided by its gradient so the rim stays one width all round.
+    // `MapFaceShape.outlineDistance` is its Swift twin, line for line.
     static float outline(float2 p, float corner) {
-        float2 q = abs(p) - (1.0 - corner);
-        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
+        float t = clamp((1.0 - corner) / (1.0 - \(MapFaceShape.squareCorner)), 0.0, 1.0);
+        float n = 2.0 + (\(MapFaceShape.tileExponent) - 2.0) * t;
+        float2 a = abs(p);
+        if (n < 2.0001) { return length(p) - 1.0; }
+        float g = pow(pow(a.x, n) + pow(a.y, n), 1.0 / n);
+        if (g < 1e-4) { return -1.0; }
+        float2 grad = pow(a / g, float2(n - 1.0));
+        return (g - 1.0) / max(length(grad), 1e-4);
     }
 
     // The corner a face's flags carry (`MapFaceInstance.Flags.corner(of:)`).
