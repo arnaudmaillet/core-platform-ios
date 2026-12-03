@@ -74,7 +74,8 @@ enum MapFacesShaders {
         float sheetRate [[flat]];
     };
 
-    // Room around the disc for the shadow and the badge, in radii.
+    // Room around the disc for the badge, in radii. (It held a soft shadow
+    // too until #2670; the quad keeps its size, so nothing moves.)
     constant float kMargin = 1.45;
     constant float2 kBadgeCentre = float2(-0.72, 0.72);
     constant float kBadgeRadius = 0.36;
@@ -165,11 +166,8 @@ enum MapFacesShaders {
         float dpx = (r - 1.0) * in.radiusPx;
         float dpxFace = outline(in.local, corner) * in.radiusPx;
         float aDisc = coverage(dpxFace);
-        // The soft shadow, 1.5 pt down, under the face's outline or the dot's.
-        float2 sl = in.local - float2(0.0, 1.5 * u.view.z / max(in.radiusPx, 1.0));
-        float sd = max(mix(outline(sl, corner), length(sl) - 1.0, in.dotMix) * in.radiusPx, 0.0);
-        float sigma = 2.5 * u.view.z;
-        float aShadow = 0.30 * exp(-(sd * sd) / (2.0 * sigma * sigma));
+        // No shadow behind a face or a dot (#2670, the owner, 2026-12-02):
+        // the rim sets it off the map, and nothing is drawn outside it.
 
         // The face: a rim, the picture inside it.
         float inside = coverage(dpxFace + in.rimPx);
@@ -193,9 +191,7 @@ enum MapFacesShaders {
         float edge = coverage(dpx - 0.5 * u.view.z) * (1.0 - outer);
         float4 dotColor = float4(float3(1.0) * ringA, ringA) + float4(0.0, 0.0, 0.0, 0.35 * edge);
 
-        float4 body = mix(face, dotColor, in.dotMix);
-        float4 shadow = float4(0.0, 0.0, 0.0, aShadow * (1.0 - in.dotMix * 0.6));
-        float4 color = body + shadow * (1.0 - body.a);
+        float4 color = mix(face, dotColor, in.dotMix);
 
         // The badge, lower left, over the rim: a second atlas lookup — on a
         // rounded square, on its lower-left corner's arc (the same point on

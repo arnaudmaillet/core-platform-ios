@@ -176,21 +176,21 @@ struct PinCardIconFloorTests {
         #expect(bare.shadowOpacity == text.shadowOpacity, "and lifts by exactly as much")
     }
 
-    /// ⚠️ The flight used to take the `.media` default because the argument was
-    /// simply never passed — the one face for which that answer is always wrong.
-    @Test func aFlyingIconCarriesItsOwnFacesShadow() {
-        let dressed = PinCardView(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
-        dressed.setFace(.icon)
-        dressed.setIcon((art(), 0))
-        let dressedLayer = CALayer()
-        dressed.applyZoomRestingShadow(to: dressedLayer)
-        #expect(dressedLayer.shadowOpacity == 0, "transparent artwork must not fly over a box")
-
-        let bare = PinCardView(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
-        bare.setFace(.icon)
-        let bareLayer = CALayer()
-        bare.applyZoomRestingShadow(to: bareLayer)
-        #expect(bareLayer.shadowOpacity > 0, "the floor flies with its lift")
+    /// A pin's flight rests flat, whatever its face (#2670, the owner,
+    /// 2026-12-02): the map's faces have no shadow, so a flight that cast one
+    /// would land it on a face that has none and drop it at the hand-over.
+    /// It used to carry its face's own shadow (and once, wrongly, the media
+    /// one behind transparent artwork).
+    @Test func aPinsFlightRestsFlat() {
+        let faces: [(PinCardView.Face, Bool)] = [(.media, false), (.text, false), (.icon, true), (.icon, false)]
+        for (face, dressed) in faces {
+            let card = PinCardView(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
+            card.setFace(face)
+            if dressed { card.setIcon((art(), 0)) }
+            let layer = CALayer()
+            card.applyZoomRestingShadow(to: layer)
+            #expect(layer.shadowOpacity == 0, "\(face) (art: \(dressed)) flies with a shadow")
+        }
     }
 
     // MARK: - The blend, which is what a differing-post dismissal rides
