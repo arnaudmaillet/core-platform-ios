@@ -87,18 +87,17 @@ extension MapboxCanvas {
         } catch {
             print("[mapbox] globe projection not taken: \(error)")
         }
-        let wasInstalled = layer.isInstalled
+        let wasInstalled = faces.isInstalled
         do {
-            try layer.install()
+            try faces.install()
         } catch {
-            print("[mapbox] marker layer not installed: \(error)")
+            print("[mapbox] faces' layer not installed: \(error)")
         }
-        if !wasInstalled, layer.isInstalled { store.reinstall() }
+        if !wasInstalled, faces.isInstalled { store.reinstall() }
         countryLayer.styleDidLoad(dark: container.traitCollection.userInterfaceStyle == .dark)
         applyDepthBound()
         if !isStyleLoaded {
             isStyleLoaded = true
-            prewarmFeatured()
             #if DEBUG
             startFacesQAIfAsked()
             startZoomTiltQAIfAsked()
@@ -124,7 +123,7 @@ extension MapboxCanvas {
             for: MapboxBaseStyle.importID, config: "lightPreset", value: MapboxBaseStyle.lightPreset(dark: dark)
         )
         countryLayer.setDark(dark)
-        faces?.setDark(dark)
+        faces.setDark(dark)
     }
 
     private func containerDidLayOut() {
@@ -209,7 +208,7 @@ extension MapboxCanvas {
         // The three keep their sizes while the map moves (#2637), and the
         // map draws at its full rate again (`facesPaceChanged`).
         topThreeRest.cancel()
-        if faces != nil { mapView.preferredFrameRateRange = Self.mapFrameRateRange }
+        mapView.preferredFrameRateRange = Self.mapFrameRateRange
         // Measured every frame until the rest (#2621).
         motionMeter.start()
         guard !instantRestPending else { return }
@@ -248,7 +247,7 @@ extension MapboxCanvas {
         motionMeter.stop()
         applyDepthBound()
         // At rest: the faces' last pass runs at the exact camera (#2628).
-        faces?.setNeedsFrame()
+        faces.setNeedsFrame()
         scheduleTopThreePick()
         delegate?.canvasDidRest(self)
         accessibility.setNeedsRebuild()
@@ -256,39 +255,21 @@ extension MapboxCanvas {
 
     // MARK: - Taps
 
-    /// `TapInteraction` on the markers' layer (the featured view takes its
-    /// own, `wireTaps`), on the flags' and the countries' layers, and on the
-    /// map itself, at sea. Mapbox asks the topmost feature first — a marker,
-    /// then a flag, then the country — and the map last, when none took it.
+    /// `TapInteraction` on the flags' and the countries' layers, and on the
+    /// map itself, at sea (the faces take theirs with our recogniser). Mapbox
+    /// asks the topmost feature first — a flag, then the country — and the
+    /// map last, when none took it.
     private func installTaps() {
         // Mapbox calls interactions on the main queue, from its gestures.
         // The faces take their taps with our recogniser (`configureFaces`).
-        if faces == nil { installMarkerTap() }
         installCountryTaps()
         AnyCancelable(map.addInteraction(TapInteraction { [weak self] context in
             MainActor.assumeIsolated {
-                guard let self, !self.isOverFeatured(context.point) else { return }
+                guard let self else { return }
                 self.countryLayer.mapTapped(at: context.coordinate)
             }
             return false
         })).store(in: &cancelables)
-    }
-
-    private func installMarkerTap() {
-        let markerTap = TapInteraction(.layer(MapboxMarkerLayerSpec.layerID)) { [weak self] feature, context in
-            guard let self, case .string(let id)?? = feature.properties["id"] else { return false }
-            return MainActor.assumeIsolated { self.layerMarkerTapped(id, at: context.point) }
-        }
-        AnyCancelable(map.addInteraction(markerTap)).store(in: &cancelables)
-    }
-
-    /// A layer marker was tapped — unless the featured view stands on it, or
-    /// over the point (its bubble overflows onto other markers): the view's
-    /// own recogniser has that tap.
-    private func layerMarkerTapped(_ id: String, at point: CGPoint) -> Bool {
-        guard featuredHosts[id] == nil, !isOverFeatured(point), let entry = store.entry(id) else { return true }
-        delegate?.canvas(self, didTap: entry.marker, picture: entry.view.card.imageView.image)
-        return true
     }
 }
 
@@ -299,7 +280,7 @@ extension MapboxCanvas {
         let flagTap = TapInteraction(.layer(MapboxCountryFlagSpec.layerID)) { [weak self] feature, context in
             guard let self, let code = Self.countryCode(of: feature) else { return false }
             return MainActor.assumeIsolated {
-                if !self.isOverFeatured(context.point) { self.countryLayer.flagTapped(code) }
+                self.countryLayer.flagTapped(code)
                 return true
             }
         }
@@ -308,8 +289,7 @@ extension MapboxCanvas {
             guard let self else { return false }
             let code = Self.countryCode(of: feature)
             return MainActor.assumeIsolated {
-                guard !self.isOverFeatured(context.point) else { return true }
-                self.countryLayer.countryTapped(code, at: context.coordinate)
+                                self.countryLayer.countryTapped(code, at: context.coordinate)
                 return true
             }
         }
@@ -320,18 +300,6 @@ extension MapboxCanvas {
     nonisolated static func countryCode(of feature: FeaturesetFeature) -> String? {
         guard case .string(let code)?? = feature.properties[MapboxCountrySpec.codeKey] else { return nil }
         return code
-    }
-}
-
-extension MapboxCanvas {
-    /// Whether `point` (in the map view) is on a featured view: its own
-    /// recogniser takes that tap, and the map's must not take it too — a
-    /// marker under the bubble, a country under the post.
-    func isOverFeatured(_ point: CGPoint) -> Bool {
-        featuredHosts.values.contains { featured in
-            let host = featured.host
-            return host.window != nil && host.point(inside: mapView.convert(point, to: host), with: nil)
-        }
     }
 }
 

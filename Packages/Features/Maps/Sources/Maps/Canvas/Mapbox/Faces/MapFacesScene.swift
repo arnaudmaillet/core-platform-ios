@@ -20,11 +20,11 @@ protocol MapFacesSceneHost: AnyObject {
     func facesDidLayOut()
 }
 
-/// The packed faces on Mapbox (#2628, epic #2607 step 9), behind
-/// `-map-packed-markers`: the marker store's surface, drawn in Metal by one
-/// custom layer above the labels.
+/// The packed faces on Mapbox (#2628, epic #2607 step 9): the map's only
+/// markers since #2676, in Debug and Release, drawn in Metal by one custom
+/// layer above the labels.
 ///
-/// - **The markers** come from the store (`MapboxMarkerSurface`): a feature
+/// - **The markers** come from the store (`MapboxMarkerStore`): a feature
 ///   adds or moves a face, a picture fills its atlas cell, a state flag hides
 ///   it (a transition's twin). No featured view stands over the faces: the
 ///   top three stand in its place (#2637, #2645).
@@ -39,9 +39,9 @@ protocol MapFacesSceneHost: AnyObject {
 ///   its sprite sheet (`MapFacesScene+TopThree`).
 /// - **The shapes** (#2648): a media post's face is a rounded square from
 ///   the start, placed as one; every other face and every dot stays a
-///   circle. `-map-face-circles`: every face a circle, as before.
+///   circle. The only mode (#2676).
 @MainActor
-final class MapFacesScene: MapboxMarkerSurface {
+final class MapFacesScene {
     static let layerID = "map-faces-layer"
 
     weak var host: (any MapFacesSceneHost)?
@@ -76,9 +76,6 @@ final class MapFacesScene: MapboxMarkerSurface {
     /// Each face's shape (#2648), from its marker's post: the store hands a
     /// marker here (`setPicture`) before it adds its feature (`add`).
     private var shapes: [String: MapFaceShape] = [:]
-    /// Whether media posts' faces are rounded squares (#2648): false with
-    /// `-map-face-circles`.
-    let squares: Bool
     /// The atlas key whose cell each face shows, and its newest picture's
     /// (the old one shows until the new one is on the GPU: no blink).
     private var shownKeys: [String: String] = [:]
@@ -111,9 +108,8 @@ final class MapFacesScene: MapboxMarkerSurface {
     /// The frame rate the last frame's sheets animate at; 0: none.
     private(set) var sheetPace: Float = 0
 
-    init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled, squares: Bool = true) {
+    init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
-        self.squares = squares
         model = MapFacesModel(reduceMotion: reduceMotion)
         renderer.prepare = { [weak self] frame in self?.prepare(frame) ?? .empty }
         renderer.cellsLanded = { [weak self] cells in self?.cellsLanded(cells) }
@@ -121,7 +117,7 @@ final class MapFacesScene: MapboxMarkerSurface {
         renderer.atlas.onEvict = { [weak self] key in self?.evicted(key) }
     }
 
-    // MARK: - MapboxMarkerSurface
+    // MARK: - What the marker store calls
 
     /// The custom layer, ONCE: persistent, so a style reload keeps it, and
     /// with no position — the very top, over the place labels (the
@@ -155,7 +151,7 @@ final class MapFacesScene: MapboxMarkerSurface {
         // The shape is the post's (#2648): a media post's square whether its
         // cover has arrived or not. A group whose representative changed
         // kind springs to its new one, and the placement takes its footprint.
-        let shape = MapFaceShape.of(isText: pin?.isText, squares: squares)
+        let shape = MapFaceShape.of(isText: pin?.isText)
         shapes[entry.id] = shape
         if model.setShape(shape, for: entry.id, at: CACurrentMediaTime()) { dataChanged() }
         pictures[entry.id] = MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
@@ -173,7 +169,7 @@ final class MapFacesScene: MapboxMarkerSurface {
     func setState(_ key: String, _ on: Bool, for id: String, applied: (@MainActor () -> Void)?) {
         // A transition's twin only: no featured view stands over the faces
         // (#2645).
-        if key == MapboxMarkerLayerSpec.concealedKey { model.setConcealed(on, for: id) }
+        if key == MapboxMarkerFeature.concealedKey { model.setConcealed(on, for: id) }
         // The flag is in the model: the next drawn frame shows it, inside
         // Mapbox's own frame — as a feature state would (#2626's handover).
         setNeedsFrame()
@@ -183,7 +179,7 @@ final class MapFacesScene: MapboxMarkerSurface {
     // MARK: - Markers
 
     /// What a feature carries: its id, coordinate and order
-    /// (`MapboxMarkerLayerSpec.feature`).
+    /// (`MapboxMarkerFeature.feature`).
     nonisolated static func marker(
         from feature: Feature
     ) -> (id: String, coordinate: CLLocationCoordinate2D, rank: Double)? {
@@ -197,7 +193,7 @@ final class MapFacesScene: MapboxMarkerSurface {
         var changed = false
         for feature in features {
             guard let marker = Self.marker(from: feature) else { continue }
-            // The layer's order (`MapboxMarkerLayerSpec.sortKey`): open over
+            // The layer's order (`MapboxMarkerFeature.sortKey`): open over
             // locked, then the most liked. `RadarPin` carries no friendship
             // or date yet (#2627's backend check): every pin ranks as `rest`.
             let isLocked = marker.rank < 1_000_000
@@ -225,7 +221,7 @@ final class MapFacesScene: MapboxMarkerSurface {
     func addSynthetic(id: String, coordinate: CLLocationCoordinate2D, likes: Double, number: Int) {
         // Circles and squares (#2648), two by two — not by `number % 4`,
         // which `addSynthetic` spends on Paris or the world.
-        let shape: MapFaceShape = squares && (number / 2) % 2 == 1 ? .square : .circle
+        let shape: MapFaceShape = (number / 2) % 2 == 1 ? .square : .circle
         model.upsert(
             id: id, coordinate: coordinate, priority: PlacementPriority(rank: .rest, score: likes), isLocked: false,
             shape: shape

@@ -4,7 +4,7 @@ import LaunchArguments
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
-// The packed faces on the canvas (#2628, `-map-packed-markers`): the layer
+// The packed faces on the canvas (#2628; the map's only markers since #2676): the layer
 // installed, our own tap on the layout model, the faces' frames for the hero
 // and VoiceOver, and the projection the drawing uses.
 
@@ -12,7 +12,6 @@ extension MapboxCanvas {
     /// Sets the faces up, once: the shader compile started off the main
     /// thread, the scene's host, our tap.
     func configureFaces() {
-        guard let faces else { return }
         MapFacesShaderCache.shared.prewarm()
         faces.host = self
         faces.setDark(container.traitCollection.userInterfaceStyle == .dark)
@@ -31,7 +30,7 @@ extension MapboxCanvas {
     /// Where `coordinate` is drawn, from the last frame's matrices while it
     /// is the camera's (#2626: never `point(for:)` for a face).
     func facesPoint(for coordinate: CLLocationCoordinate2D) -> CGPoint? {
-        guard let frame = faces?.freshFrame(map.cameraState) else { return nil }
+        guard let frame = faces.freshFrame(map.cameraState) else { return nil }
         return frame.project(MapFaceAnchor(coordinate)).point
     }
 
@@ -52,7 +51,7 @@ extension MapboxCanvas {
     }
 
     private func markerOutline(for marker: any MapMarker) -> (frame: CGRect, corner: CGFloat)? {
-        guard let faces, let id = store.id(of: marker), let record = faces.model.records[id],
+        guard let id = store.id(of: marker), let record = faces.model.records[id],
               record.tier != nil, !record.isLeaving else { return nil }
         let now = record.current
         let outline = faces.model.outline(of: now)
@@ -69,12 +68,11 @@ extension MapboxCanvas {
     }
 
     /// The faces drawn now, as the HUD reads them.
-    var facesCounts: (faces: Int, dots: Int, moving: Int)? { faces?.model.counts }
+    var facesCounts: (faces: Int, dots: Int, moving: Int)? { faces.model.counts }
 
     /// The faces drawn by shape (#2648), `shapes=c:…,s:…`; nil without the
     /// packed faces.
     var facesShapesColumn: String? {
-        guard let faces else { return nil }
         let counts = faces.model.shapeCounts
         return "shapes=" + MapFaceShape.allCases.map { "\($0.code):\(counts[$0] ?? 0)" }.joined(separator: ",")
     }
@@ -84,7 +82,7 @@ extension MapboxCanvas {
     /// The face under `point` (in the map view). No featured view stands
     /// over the faces (#2645): every tap on a face is the faces'.
     func faceHit(at point: CGPoint) -> String? {
-        guard let faces, let slots = faces.slots(camera: map.cameraState) else { return nil }
+        guard let slots = faces.slots(camera: map.cameraState) else { return nil }
         // Only a face with a post behind it takes the tap: a synthetic face
         // (`-map-faces-synthetic`) leaves it to the map.
         return MapFacesModel.hitTest(point, in: slots.filter { store.entry($0.id) != nil })
@@ -105,14 +103,14 @@ extension MapboxCanvas {
     private func facesTouchDown(at point: CGPoint) {
         guard let id = faceHit(at: point), let entry = store.entry(id) else { return }
         pressedFaceID = id
-        faces?.setHighlighted(id)
+        faces.setHighlighted(id)
         delegate?.canvas(self, touchDownOn: entry.marker)
     }
 
     private func facesTouchEnded(tapped: Bool) {
         guard let id = pressedFaceID else { return }
         pressedFaceID = nil
-        faces?.setHighlighted(nil)
+        faces.setHighlighted(nil)
         guard let entry = store.entry(id) else { return }
         delegate?.canvas(self, touchEndedOn: entry.marker, cancelled: !tapped)
     }
@@ -122,7 +120,7 @@ extension MapboxCanvas {
     /// The placed faces and the dots, grouped by area, as VoiceOver reads
     /// them (#2628), each framed where it is drawn.
     func facesAccessibilityItems() -> [MapboxAccessibilitySpec.Item] {
-        guard let faces, let slots = faces.slots(camera: map.cameraState) else { return [] }
+        guard let slots = faces.slots(camera: map.cameraState) else { return [] }
         return MapFacesAccessibility.items(slots: slots) { [weak self] id in
             guard let entry = self?.store.entry(id) else { return nil }
             return (

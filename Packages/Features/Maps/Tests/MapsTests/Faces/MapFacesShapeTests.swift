@@ -9,7 +9,7 @@ import UIKit
 // The faces' shapes (#2648; the owner on the device, 2026-12-01: squares and
 // circles, squares by default): a media post's face is a rounded square, its
 // side the tier's diameter, placed as a square, hit inside it; text, icon
-// and dot faces stay circles; `-map-face-circles` makes every face a circle.
+// and dot faces stay circles; the only mode since #2676 (`-map-face-circles` went).
 // The rims are thinner in both.
 
 /// A candidate of `shape` standing at `point` on `camera`'s screen.
@@ -27,9 +27,9 @@ private func candidate(
 /// Which faces are squares, and the square's corner.
 struct MapFaceShapeChoiceTests {
     @Test func aMediaPostsFaceIsASquareAndEveryOtherACircle() {
-        #expect(MapFaceShape.of(isText: false, squares: true) == .square)
-        #expect(MapFaceShape.of(isText: true, squares: true) == .circle)
-        #expect(MapFaceShape.of(isText: nil, squares: true) == .circle, "a marker with no post")
+        #expect(MapFaceShape.of(isText: false) == .square)
+        #expect(MapFaceShape.of(isText: true) == .circle)
+        #expect(MapFaceShape.of(isText: nil) == .circle, "a marker with no post")
     }
 
     /// The corner is the MapKit media marker's ratio of the side: 19.2 pt on
@@ -452,50 +452,10 @@ struct MapFacesShapeModelTests {
     }
 }
 
-/// The circles-only switch (#2648): squares by default, every face a circle
-/// with `-map-face-circles`, the thin rims either way.
-struct MapFaceCirclesFlagTests {
-    @Test func mediaFacesAreSquaresByDefaultAndCirclesWithTheFlag() {
-        #expect(MapFlags.facesAreSquares(circlesFlagOn: false))
-        #expect(!MapFlags.facesAreSquares(circlesFlagOn: true))
-    }
-
-    @Test func theFlagIsSwitchableFromTheDashboardAndOffByDefault() {
-        #expect(DebugFlags.all.contains { $0.argument == "-map-face-circles" })
-        #expect(!DebugFlags.all.contains { $0.argument == "-map-face-shapes" })
-        let defaults = UserDefaults(suiteName: "MapFaceCirclesFlagTests") ?? .standard
-        defaults.removePersistentDomain(forName: "MapFaceCirclesFlagTests")
-        #expect(!DebugFlags.isOn("-map-face-circles", arguments: [], defaults: defaults))
-    }
-
-    /// With the flag every face is a circle — a media post's, a text post's,
-    /// a marker's with no post — drawn as before #2648 (a circle's flags,
-    /// the circle's corner), with the thin rims.
-    @Test func theCirclesFlagGivesCirclesEverywhereWithTheThinRims() throws {
-        let squares = MapFlags.facesAreSquares(circlesFlagOn: true)
-        var model = MapFacesModel()
-        for (number, isText) in [false, true, nil].enumerated() {
-            let id = "f\(number)"
-            let shape = MapFaceShape.of(isText: isText, squares: squares)
-            #expect(shape == .circle, "\(String(describing: isText))")
-            model.upsert(
-                id: id, coordinate: PlacementFixtures.paris.coordinate,
-                priority: .init(rank: .rest, score: Double(number)), isLocked: false, shape: shape
-            )
-            model.setPicture(cell: UInt32(number), for: id, at: 0)
-        }
-        model.apply(PlacementLayout(entries: [
-            PlacementEntry(id: "f0", tier: .large, offset: .zero),
-            PlacementEntry(id: "f1", tier: .large, offset: CGVector(dx: 60, dy: 0)),
-            PlacementEntry(id: "f2", tier: .dot, offset: CGVector(dx: -60, dy: 0)),
-        ], region: .world, considered: 3), at: 0)
-        model.step(at: 5)
-        let instances = model.instances()
-        #expect(instances.count == 3)
-        #expect(instances.allSatisfy { $0.flags == 0 && MapFaceInstance.Flags.corner(of: $0.flags) == 1 })
-        #expect(instances.map(\.rim).sorted() == [1, 1.5, 1.5])
-        let slots = model.slots { _ in CGPoint(x: 200, y: 200) }
-        let round = slots.allSatisfy { $0.isCircle }
-        #expect(round && slots.count == 3)
+/// The circles-only switch (#2648) went (#2676, the owner: not approved): the
+/// mix of squares and circles is the only mode.
+struct MapFaceCirclesFlagGoneTests {
+    @Test func theCirclesFlagIsGone() {
+        #expect(!DebugFlags.all.contains { $0.argument == "-map-face-circles" || $0.argument == "-map-packed-markers" })
     }
 }

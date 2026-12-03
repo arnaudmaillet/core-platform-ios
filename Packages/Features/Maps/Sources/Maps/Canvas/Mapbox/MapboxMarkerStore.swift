@@ -8,9 +8,6 @@ import UIKit
 protocol MapboxMarkerStoreHost: AnyObject {
     /// What the feature dresses `marker` in.
     func dress(for marker: any MapMarker) -> MapMarkerDress
-    /// Whether `id`'s marker has the featured view on it (its card is grown or
-    /// folding: not a picture of the marker at rest).
-    func isFeaturing(_ id: String) -> Bool
     /// `markers` are drawn on the layer for the first time.
     func didFirstDraw(_ markers: [any MapMarker])
 }
@@ -75,8 +72,9 @@ final class MapboxMarkerStore {
     static let shadowPad: CGFloat = 8
 
     weak var host: (any MapboxMarkerStoreHost)?
-    /// The symbol layer, or the packed faces (`-map-packed-markers`, #2628).
-    private let layer: any MapboxMarkerSurface
+    /// Where the markers are drawn: the packed faces (#2628), the only
+    /// markers since #2676.
+    private let layer: MapFacesScene
     private let imagePipeline: ImagePipeline
     private let iconCatalog: (any AnimatedIconProviding)?
     private let previewCatalog: AnimatedIconCatalog?
@@ -91,7 +89,7 @@ final class MapboxMarkerStore {
     private var newlyDrawn: [any MapMarker] = []
 
     init(
-        layer: any MapboxMarkerSurface, imagePipeline: ImagePipeline,
+        faces layer: MapFacesScene, imagePipeline: ImagePipeline,
         iconCatalog: (any AnimatedIconProviding)?, previewCatalog: AnimatedIconCatalog?
     ) {
         self.layer = layer
@@ -157,21 +155,6 @@ final class MapboxMarkerStore {
         startTicking()
     }
 
-    /// `id`'s featured view folded and left: its marker is drawn at rest again.
-    func featuringEnded(_ id: String) {
-        guard entries[id] != nil else { return }
-        queue.enqueue(id)
-        startTicking()
-    }
-
-    /// `id`'s featured view has folded back to the marker's look: its bitmap
-    /// is drawn now, before the marker shows again — a marker featured before
-    /// its first draw was drawn from the grown card.
-    func redrawAtRest(_ id: String) {
-        guard let entry = entries[id], entry.inSource, layer.isInstalled else { return }
-        try? layer.setPicture(of: entry) { picture(of: entry) }
-    }
-
     // MARK: - Pictures
 
     /// The bitmap `entry`'s marker shows: its model view drawn, shadow and
@@ -204,12 +187,12 @@ final class MapboxMarkerStore {
         let sortKey = Self.sortKey(of: entry)
         entry.drawnCoordinate = coordinate
         entry.drawnSortKey = sortKey
-        return MapboxMarkerLayerSpec.feature(id: entry.id, coordinate: coordinate, sortKey: sortKey)
+        return MapboxMarkerFeature.feature(id: entry.id, coordinate: coordinate, sortKey: sortKey)
     }
 
     private static func sortKey(of entry: Entry) -> Double {
         let pin = (entry.marker as? MapAnnotation)?.pin ?? (entry.marker as? MapComputedCluster)?.representative
-        return MapboxMarkerLayerSpec.sortKey(
+        return MapboxMarkerFeature.sortKey(
             isLocked: entry.view.card.dress.isLocked, likes: Int(clamping: pin?.likeCount ?? 0)
         )
     }
@@ -263,13 +246,6 @@ final class MapboxMarkerStore {
         // Before the style has loaded there is no layer: every marker is
         // queued again once it is (`reinstall`).
         guard let entry = entries[id], layer.isInstalled else { return }
-        // A featured card is grown or folding: drawn again once it is back at
-        // rest. ⚠️ BUT A MARKER FEATURED BEFORE ITS FIRST DRAW STILL JOINS THE
-        // LAYER (hidden under its view): featured at once on a restored map,
-        // it was never on the layer and never reported shown — and a tap or
-        // a QA opener could not find it.
-        let featuring = host?.isFeaturing(id) == true
-        guard !featuring || !entry.inSource else { return }
         do {
             try layer.setPicture(of: entry) { picture(of: entry) }
         } catch {
@@ -279,9 +255,6 @@ final class MapboxMarkerStore {
         if !entry.inSource {
             entry.inSource = true
             layer.add([feature(of: entry)])
-            // Its state was set before it existed: set again, so the layer
-            // never draws it under its own featured view.
-            if featuring { layer.setState(MapboxMarkerLayerSpec.featuredKey, true, for: id, applied: nil) }
             newlyDrawn.append(entry.marker)
         } else if entry.drawnSortKey != Self.sortKey(of: entry) {
             layer.update([feature(of: entry)])

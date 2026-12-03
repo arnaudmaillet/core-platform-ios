@@ -21,7 +21,7 @@ extension MapboxCanvas {
         guard LaunchArgument.mapZoomTiltRun.isPassed() else { return }
         // A street's crowd of synthetic faces round the run's spot: the mock's
         // posts and `-map-faces-synthetic` are a few per Street view.
-        if let faces {
+        do {
             var generator = MapFacesSeededGenerator(seed: 2668)
             for number in 0..<400 {
                 let coordinate = CLLocationCoordinate2D(
@@ -81,7 +81,7 @@ extension MapboxCanvas {
         let pitch = Double(state.pitch)
         let expected = zoomTilt == nil ? 0 : MapZoomTilt.pitch(atZoom: zoom)
         var facesColumns = ""
-        if let faces, let frame = faces.freshFrame(state) {
+        if let frame = faces.freshFrame(state) {
             let slots = faces.model.slots(placing: { frame.placed($0) })
             var gap = 0.0
             var behind = 0
@@ -101,7 +101,7 @@ extension MapboxCanvas {
                 MapFacesQA.overlaps(slots.filter { !$0.isDot }), MapFacesQA.coveredCentres(slots), behind, smallest,
                 frame.groundRect() != nil || !frame.isPerspective ? 1 : 0
             )
-        } else if let last = faces?.lastFrame {
+        } else if let last = faces.lastFrame {
             facesColumns = String(
                 format: " faces=stale frame_zoom=%.6f frame_pitch=%.6f frame_lat=%.8f",
                 last.zoom, last.pitch, last.latitude

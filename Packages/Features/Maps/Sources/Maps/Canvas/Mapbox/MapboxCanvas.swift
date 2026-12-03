@@ -10,11 +10,10 @@ import UIKit
 /// - **The base** (`MapboxBaseStyle`): Standard, faded (or monochrome), no
 ///   POI, transit or 3D, road labels for the owner to judge, the globe at
 ///   world zoom, `lightPreset` following light and dark mode.
-/// - **Markers** (`MapboxMarkerStore`, `MapboxMarkerLayer`): still bitmaps of
-///   MapKit's own marker views in one symbol layer, always drawn, our
-///   clustering deciding what shows. With `-map-packed-markers` (#2628), the
-///   packed faces in Metal instead (`MapFacesScene`, `MapboxCanvas+Faces`),
-///   the three most popular in view drawn as bigger graded discs
+/// - **Markers** (`MapboxMarkerStore`): the packed faces in Metal
+///   (`MapFacesScene`, `MapboxCanvas+Faces`, #2628), the only markers since
+///   #2676 — they pack and turn into dots, never cluster — the three most
+///   popular in view drawn as bigger graded discs
 ///   (`MapboxCanvas+FacesTopThree`, #2637, #2645).
 /// - **The edge zoom** (`MapboxCanvas+EdgeZoom`, #2668): with
 ///   `-map-edge-zoom`, a one-thumb zoom along either edge and its ruler.
@@ -48,24 +47,14 @@ final class MapboxCanvas: NSObject, MapCanvas {
     weak var delegate: (any MapCanvasDelegate)?
     let style: MapboxBaseStyle
     let countryLayer: MapboxCountryLayer
-    /// Where the markers are drawn: the symbol layer, or the faces.
-    let layer: any MapboxMarkerSurface
-    /// The packed faces (`-map-packed-markers`, #2628); nil: the symbol layer.
-    let faces: MapFacesScene?
+    /// The markers: the packed faces drawn in Metal (#2628), the map's only
+    /// markers since #2676 — no symbol layer, no flag.
+    let faces: MapFacesScene
     let store: MapboxMarkerStore
-    /// The featured view's handover with a symbol-layer marker, by feature
-    /// state (the packed faces show no featured view, #2645).
-    lazy var handover = MapFeaturedHandover(steps: self)
     var cancelables = Set<AnyCancelable>()
 
     // MARK: State the extensions keep
 
-    /// The featured views by marker id — the featured one and any folding.
-    var featuredHosts: [String: (host: MapboxFeaturedHost, annotation: ViewAnnotation)] = [:]
-    /// The featured marker's id.
-    var featuredID: String?
-    /// Stand-ins holding a marker's place while the layer draws it back.
-    var standIns: [String: UIView] = [:]
     /// Run after the map's next rendered frame.
     var frameWaiters: [@MainActor () -> Void] = []
     var frameWaitToken = 0
@@ -106,7 +95,6 @@ final class MapboxCanvas: NSObject, MapCanvas {
         iconCatalog: (any AnimatedIconProviding)?,
         previewCatalog: AnimatedIconCatalog?,
         style: MapboxBaseStyle = .launch(),
-        packedMarkers: Bool = MapFlags.drawsPackedMarkers(),
         edgeZooms: Bool = MapFlags.drawsEdgeZoom(),
         zoomTilts: Bool = MapFlags.drawsZoomTilt()
     ) {
@@ -119,24 +107,17 @@ final class MapboxCanvas: NSObject, MapCanvas {
             styleURI: .standard
         )
         mapView = MapView(frame: .zero, mapInitOptions: options)
-        if packedMarkers {
-            let scene = MapFacesScene(map: mapView.mapboxMap, squares: MapFlags.drawsSquareFaces())
-            faces = scene
-            layer = scene
-        } else {
-            faces = nil
-            layer = MapboxMarkerLayer(map: mapView.mapboxMap)
-        }
+        faces = MapFacesScene(map: mapView.mapboxMap)
         countryLayer = MapboxCountryLayer(map: mapView.mapboxMap)
         store = MapboxMarkerStore(
-            layer: layer, imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog
+            faces: faces, imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog
         )
         super.init()
         store.host = self
         // The top three's sheets come from the store's catalogue (#2637):
         // the faces always draw the three (#2645).
-        faces?.previewCatalog = previewCatalog
-        faces?.renderer.sheets.isEnabled = true
+        faces.previewCatalog = previewCatalog
+        faces.renderer.sheets.isEnabled = true
         container.addSubview(mapView)
         mapView.frame = container.bounds
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -285,13 +266,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
     }
 
     /// Mapbox's own leaving: the features go at once, no pop-out (the owner).
-    /// A featured marker's view goes with it, no handover: its marker is gone.
     func removeMarkers(_ leaving: [(id: String, marker: any MapMarker)]) {
         for item in leaving {
             guard let id = store.id(of: item.marker) else { continue }
-            if featuredID == id { featuredID = nil }
-            handover.drop(id)
-            standIns.removeValue(forKey: id)?.removeFromSuperview()
             concealedIDs.remove(id)
         }
         store.remove(leaving.map(\.marker))
@@ -304,10 +281,6 @@ final class MapboxCanvas: NSObject, MapCanvas {
 
     func refreshMarker(_ marker: any MapMarker) {
         store.refresh(marker)
-        if let id = store.id(of: marker), let featured = featuredHosts[id] {
-            featured.annotation.annotatedFeature = .geometry(Point(marker.coordinate))
-            featured.annotation.setNeedsUpdateSize()
-        }
     }
 
     /// Layer markers are no views.

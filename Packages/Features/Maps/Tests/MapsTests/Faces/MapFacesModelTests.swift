@@ -279,25 +279,12 @@ struct MapFacesCellTableTests {
     }
 }
 
-/// The faces' switch and the store's markers on them (#2628).
+/// The store's markers on the faces (#2628; no switch since #2676).
 struct MapFacesFlagTests {
-    @Test func thePackedFacesNeedTheMapboxEngineAndADebugBuild() {
-        #expect(MapFlags.packedMarkers(flagOn: true, isDebugBuild: true))
-        #expect(!MapFlags.packedMarkers(flagOn: false, isDebugBuild: true))
-        #expect(!MapFlags.packedMarkers(flagOn: true, isDebugBuild: false))
-    }
-
-    @Test func theFlagIsSwitchableFromTheDashboardAndOffByDefault() {
-        #expect(DebugFlags.all.contains { $0.argument == "-map-packed-markers" })
-        let defaults = UserDefaults(suiteName: "MapFacesFlagTests") ?? .standard
-        defaults.removePersistentDomain(forName: "MapFacesFlagTests")
-        #expect(!DebugFlags.isOn("-map-packed-markers", arguments: [], defaults: defaults))
-    }
-
     @Test func aStoreFeatureBecomesAFaceWithItsOrder() {
-        let feature = MapboxMarkerLayerSpec.feature(
+        let feature = MapboxMarkerFeature.feature(
             id: "m3", coordinate: CLLocationCoordinate2D(latitude: 41.4, longitude: 2.17),
-            sortKey: MapboxMarkerLayerSpec.sortKey(isLocked: false, likes: 42)
+            sortKey: MapboxMarkerFeature.sortKey(isLocked: false, likes: 42)
         )
         let marker = MapFacesScene.marker(from: feature)
         #expect(marker?.id == "m3")
