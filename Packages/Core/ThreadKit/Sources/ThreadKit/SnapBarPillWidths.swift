@@ -120,6 +120,17 @@ public struct SnapBarPillWidths: Equatable {
         textToolbarReserve(icon: icon, like: like) - 13 - 10
     }
 
+    /// Everything in a NAVIGATION bar but a trailing person pill (#2677, a
+    /// conversation's `[‹] … [pill] [pin · bell]`): the margins, the back
+    /// button's bubble, the glass round the pill, and — for `glyphs` stock
+    /// items in one platter after it — the 13pt gap and the platter (the
+    /// glyphs and 31 of its own, as the toolbar's `[☆ ⇄]` measured); the
+    /// slack. Zero glyphs: a preview's bar, the pill alone.
+    public static func navBarReserve(glyphs: Int, icon: CGFloat) -> CGFloat {
+        let platter = glyphs > 0 ? 13 + CGFloat(glyphs) * icon + 31 : 0
+        return 2 * navBarMargin + backButtonWidth + navItemPadding + navItemPadding + platter + slack
+    }
+
     /// A stock glyph item's width at `traits`' text size.
     @MainActor
     public static func toolbarIcon(for traits: UITraitCollection) -> CGFloat {

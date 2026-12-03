@@ -411,7 +411,7 @@ final class ConversationThreadViewController: UIViewController {
         observeContentSize()
         if mode == .full {
             configureComposer()
-            configureToolbar()
+            configureBars()
             contextMenu.install(on: collectionView)
             contextMenu.menuProvider = { [weak self] indexPath in self?.menu(at: indexPath) }
             // A leftward swipe pushes the peer's profile (#1525).
@@ -430,9 +430,9 @@ final class ConversationThreadViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         guard mode == .full else { return }
-        // The footer belongs to this screen only — the inbox behind it has
-        // none. Shown during the push so it slides in with the transition.
-        navigationController?.setToolbarHidden(false, animated: animated)
+        // No toolbar on this screen (#2677): the composer is its bottom bar,
+        // and a screen behind that shows one (a profile) takes it back.
+        navigationController?.setToolbarHidden(true, animated: animated)
         // Before the bars first lay it out, not only after: a budget that
         // arrives late is a bar that has already collapsed into a `•••`.
         fitTrailingRun()
@@ -539,7 +539,6 @@ final class ConversationThreadViewController: UIViewController {
             // keyboard down owns the offset; the bounce back puts it where it
             // rests.
             self.syncBottomAnchor(movesOffset: !self.collectionView.isTracking)
-            self.syncDayItem()
             // After the clearance, in the same pass: see `pinToTail`.
             if self.owesTailPin { self.pinToTail() }
             // Every pass while it is held: the footer's return moves the
@@ -549,162 +548,10 @@ final class ConversationThreadViewController: UIViewController {
         if transitionCoordinator != nil { UIView.performWithoutAnimation(layOut) } else { layOut() }
     }
 
-    /// Where a day's first message rests after a tap on the bar's day,
-    /// below the bar's bottom: the stream's own top breath (#750).
-    static var dayStartLanding: CGFloat { SnapCommentsLayout.streamTopBreath }
-
-    /// The day on screen, as a bar item right of the back button (#750): a system
-    /// glass bubble, interactive. A tap scrolls to that day's first message,
-    /// as a search section's pill does. The flow keeps its own day chips,
-    /// unpinned (#755).
-    ///
-    /// ⚠️ ONE ITEM PER DAY, EACH WITH ITS OWN IDENTIFIER (#755), as the bell
-    /// (#729): a title edited in place swaps in a frame; a new item under a
-    /// new identifier gets the native Liquid Glass morph.
-    private var dayItem = UIBarButtonItem()
-    private var dayItemShown = false
-    private var dayShown: Date?
-
-    /// The day of the last chip gone under the header; none before one has.
-    private func syncDayItem() {
-        guard mode == .full else { return }
-        guard hasRenderedContent, let day = dayOnScreen() else { return showDayItem(false) }
-        if day != dayShown {
-            dayShown = day
-            dayItem = makeDayItem(day)
-            // A change of day while it shows morphs, glass to glass.
-            if dayItemShown { scheduleDayPlacement() }
-        }
-        showDayItem(true)
-    }
-
-    /// Puts the bar's day where the state says, ONCE, on the next turn
-    /// (#756):
-    /// - the next turn: this runs from scrolls and layouts that a diffable
-    ///   `apply(animatingDifferences: false)` drives inside
-    ///   `performWithoutAnimation`, which swallowed the transition;
-    /// - once: opening on a long thread, the item appears and changes day in
-    ///   the same turn, and a second `setRightBarButtonItems` cut the first
-    ///   one's appearance short — the item popped in on the device.
-    private func scheduleDayPlacement() {
-        guard view.window != nil else { return placeDayItem(animated: false) }
-        guard !dayPlacementScheduled else { return }
-        dayPlacementScheduled = true
-        DispatchQueue.main.async { [weak self] in
-            self?.placeDayAfterTransition()
-        }
-    }
-
-    /// ⚠️ NOT DURING A PUSH (#756): items set while the bar is in its push
-    /// transition land with it, unanimated, when it ends — the day popped in
-    /// on the device just after the push. A placement due mid-transition
-    /// waits for its end, then animates.
-    private func placeDayAfterTransition() {
-        // A coordinator that does not queue the completion (`false`) would
-        // leave the placement pending for good — every later day change
-        // returning early: place it now instead.
-        if let coordinator = transitionCoordinator,
-           coordinator.animate(alongsideTransition: nil, completion: { [weak self] _ in
-               // Off the completion's turn, which still belongs to the transition.
-               DispatchQueue.main.async { self?.placeDayAfterTransition() }
-           }) {
-            debugDayPlacementWaits += 1
-            return
-        }
-        dayPlacementScheduled = false
-        placeDayItem(animated: true)
-    }
-
-    private var dayPlacementScheduled = false
-
-    /// A day placement on its way, how many transitions it waited for, and
-    /// whether one runs now. Tests.
-    var debugDayPlacement: (scheduled: Bool, waits: Int, inTransition: Bool) {
-        (dayPlacementScheduled, debugDayPlacementWaits, transitionCoordinator != nil)
-    }
-    private var debugDayPlacementWaits = 0
-
-    private func makeDayItem(_ day: Date) -> UIBarButtonItem {
-        let title = DayTitleFormatter.title(for: day, now: dayClock())
-        let item = UIBarButtonItem(
-            title: title, image: nil,
-            primaryAction: UIAction { [weak self] _ in self?.scrollToDayStart() }
-        )
-        item.identifier = Self.dayItemID(day)
-        item.tintColor = .label
-        item.accessibilityLabel = title
-        item.accessibilityHint = "Scrolls to the first message of the day"
-        return item
-    }
-
     /// What "now" is for the day titles — the clock, unless a test fixes it.
     /// ⚠️ A run crossing midnight read the clock twice, the seed's day and the
     /// title's on either side of it: "October 8" where "Yesterday" was due.
     var dayClock: () -> Date = Date.init
-
-    static func dayItemID(_ day: Date) -> String {
-        "conversation.day.\(Int(day.timeIntervalSince1970))"
-    }
-
-    /// ⚠️ THE DAY OF THE LAST CHIP THAT WENT UNDER THE HEADER (#755, the
-    /// owner's call 2026-10-09), not the day of the first message: the bar
-    /// takes over a chip once it has scrolled away. At the start of the
-    /// conversation no chip has gone under yet, so there is no item; on a
-    /// long conversation opened at its tail, it is the current day's.
-    private func dayOnScreen() -> Date? {
-        let line = view.safeAreaInsets.top
-        let probe = collectionView.convert(CGPoint(x: collectionView.bounds.midX, y: line), from: view)
-        let sections = dataSource.snapshot().sectionIdentifiers
-        var passed: Date?
-        for (index, section) in sections.enumerated() {
-            guard case .day(let day) = section,
-                  let chip = collectionView.layoutAttributesForSupplementaryElement(
-                      ofKind: DayPillHeaderView.elementKind, at: IndexPath(item: 0, section: index)
-                  )?.frame
-            else { continue }
-            // Under the header once its middle is past the bar's bottom.
-            guard chip.midY <= probe.y else { break }
-            passed = day
-        }
-        return passed
-    }
-
-    private func showDayItem(_ shown: Bool) {
-        guard shown != dayItemShown else { return }
-        dayItemShown = shown
-        // UIKit's own bar-item appearance, not a pop (#755, #756).
-        scheduleDayPlacement()
-    }
-
-    /// Scrolls to the start of the bar's day — its chip in the flow, then
-    /// its first message — landing just below the bar (#750, #755).
-    private func scrollToDayStart() {
-        holdsTail = false
-        guard let day = dayShown,
-              let section = dataSource.snapshot().sectionIdentifiers.firstIndex(of: .day(day)),
-              collectionView.numberOfItems(inSection: section) > 0
-        else { return }
-        let start = IndexPath(item: 0, section: section)
-        let chip = collectionView.layoutAttributesForSupplementaryElement(
-            ofKind: DayPillHeaderView.elementKind, at: start
-        )?.frame
-        guard let frame = chip ?? collectionView.layoutAttributesForItem(at: start)?.frame else { return }
-        let landing = view.safeAreaInsets.top + Self.dayStartLanding
-        let insets = collectionView.adjustedContentInset
-        let maxOffset = max(-insets.top, collectionView.contentSize.height + insets.bottom - collectionView.bounds.height)
-        let offset = min(max(frame.minY - landing, -insets.top), maxOffset)
-        collectionView.setContentOffset(CGPoint(x: 0, y: offset), animated: true)
-    }
-
-    /// Whether the bar's day shows, and what it says. Tests.
-    /// `inBar`: whether the bar holds it yet — a turn after `shown`.
-    var debugDayItem: (shown: Bool, title: String?, item: UIBarButtonItem, inBar: Bool) {
-        let inBar = navigationItem.leftBarButtonItems?.contains { $0 === dayItem } ?? false
-        return (dayItemShown, dayItem.title, dayItem, inBar)
-    }
-
-    /// What a tap on the bar's day does. Tests.
-    func debugTapDayItem() { scrollToDayStart() }
 
     // MARK: - Setup
 
@@ -890,23 +737,21 @@ final class ConversationThreadViewController: UIViewController {
         view.addSubview(composeBar)
         returnButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(returnButton)
-        // The BAR rests on the safe area, which the footer toolbar inflates,
-        // and never moves: at rest the input row sits `glassGap` above the
-        // toolbar's glass and the bar lifts its own column
-        // (`SnapActionColumn`). The keyboard guide, measured from the screen's
-        // edge, lifts the input row alone the moment the keyboard rises past
-        // it (`riseWithKeyboard`), its own action bubble with it.
+        // THE COMPOSER IS THE SCREEN'S BOTTOM BAR (#2677): no toolbar, so
+        // the input row rests centred in the toolbar's zone over the home
+        // indicator (`SnapToolbarZone`), where the bar's glass stood — the
+        // media page's footer line (#2651). The keyboard guide, measured from
+        // the screen's edge, lifts the input row alone the moment the keyboard
+        // rises past it (`riseWithKeyboard`), its own action bubble with it.
         view.keyboardLayoutGuide.usesBottomSafeArea = false
         NSLayoutConstraint.activate([
             composeBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.lg),
             composeBar.trailingAnchor.constraint(
                 equalTo: view.trailingAnchor, constant: -SnapActionColumn.trailingInset
             ),
-            // One breath over the toolbar, as a post's composer rests (#1722):
-            // the pin keeps the feed's sound bubble's place.
             composeBar.bottomAnchor.constraint(
                 equalTo: view.safeAreaLayoutGuide.bottomAnchor,
-                constant: -(SnapActionColumn.inputRestingGap + SnapActionColumn.bottomBreath)
+                constant: -Self.composerRestingLift
             ),
             composerBackdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             composerBackdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -940,6 +785,12 @@ final class ConversationThreadViewController: UIViewController {
         composeBar.riseWithKeyboard(of: view.keyboardLayoutGuide)
     }
 
+    /// The input row's bottom over the home indicator's inset: centred in the
+    /// toolbar's zone, as the media page's footer row (#2651, #2677).
+    @MainActor static var composerRestingLift: CGFloat {
+        (SnapToolbarZone.height - CommentsInputBar.ownBubbleSide) / 2
+    }
+
     /// The band's top and the way back's foot, on the composer's input row
     /// (which the reader bar stands in for)…
     private var composerFoot: [NSLayoutConstraint] = []
@@ -967,126 +818,66 @@ final class ConversationThreadViewController: UIViewController {
         }
     }
 
-    /// The post's footer, with the peer's pill where the post's author pill
-    /// is (#671): `[peer pill] … [pin · bell] [⋯]` (#2305, #2344). The emote strip
-    /// that held the slot is gone — the composer's own emote button is the
-    /// way to emotes — and the camera and the library left for the
-    /// composer's row (`attachmentSources`), the pin and the bell coming
-    /// down from the top bar into their place.
-    ///
-    /// What the footer holds follows the kind of conversation, and so do
-    /// the composer's attachments (a channel's reader sends nothing): both
-    /// are set here.
-    private func configureToolbar() {
-        let more = SnapFooterToolbar.makeMoreItem(menu: overflowMenu())
-        moreItem = more
-        toolbarItems = footerItems()
+    /// The top bar's trailing run and the composer's attachments follow the
+    /// kind of conversation (a channel's reader sends nothing): both are set
+    /// here.
+    private func configureBars() {
+        navigationItem.rightBarButtonItems = barItems()
         composeBar.configuration = composerConfiguration()
-        toolbarShape = ToolbarShape(
+        barShape = BarShape(
             isChannel: group?.isChannel == true, isGroup: group != nil, canPost: group?.canPost != false
         )
     }
 
-    /// The peer pill's item, made once: the footer rebuilt for the bell
-    /// keeps it.
+    /// The peer pill's item, made once: the run rebuilt for the bell keeps
+    /// it.
     private lazy var peerPillItem = BarItems.container(id: "conversation.peer-pill", view: peerPill)
 
-    /// `[peer pill] … [pin · bell] [⋯]` (#2344, the owner 2026-11-12): the
-    /// pin and the bell share ONE platter — neighbouring items, which the
-    /// bar joins by itself — and ⋯ keeps its own bubble behind the
-    /// separator. (Reverses #2305's bubble each, 2026-11-07.) The pin
-    /// always (disabled on a draft), the bell once there is a conversation
-    /// to mute: the platter grows or shrinks for it by the bar's own
-    /// animation (`placeFooterItems`). A channel's reader keeps both, in
-    /// the same platter.
-    private func footerItems() -> [UIBarButtonItem] {
-        var actions = [pinItem]
-        if muted != nil { actions.append(muteItem) }
-        return [peerPillItem] + SnapFooterToolbar.trailingItems(actions: actions, more: moreItem)
+    /// `[‹] … [pill] [pin · bell]` (#2677, the owner 2026-12-02: the
+    /// footer's items came up, its ⋯ went — the pill opens the profile or the
+    /// group's info, where Leave is). `rightBarButtonItems` run from the
+    /// trailing edge, so the bell comes first. The pin and the bell share ONE
+    /// platter (#2344: neighbouring items, which the bar joins by itself) and
+    /// the separator keeps the pill its own. The pin always (disabled on a
+    /// draft), the bell once there is a conversation to mute: the platter
+    /// grows or shrinks for it by the bar's own animation (`placeBarItems`).
+    /// A preview wears the pill alone.
+    private func barItems() -> [UIBarButtonItem] {
+        guard mode == .full else { return [peerPillItem] }
+        var items: [UIBarButtonItem] = muted != nil ? [muteItem] : []
+        items += [pinItem, BarItems.separator(), peerPillItem]
+        return items
     }
 
-    /// The footer again — the bell come or gone. Rebuilt and handed to the
-    /// bar, which animates the change (R3); nothing when its items are the
-    /// same, which would restart a transition already running (#756).
-    private func placeFooterItems() {
-        guard mode == .full, moreItem != nil else { return }
-        let items = footerItems()
-        let current = toolbarItems ?? []
+    /// The run again — the bell come or gone. Rebuilt and handed to the bar,
+    /// which animates the change; nothing when its items are the same, which
+    /// would restart a transition already running (#756).
+    private func placeBarItems() {
+        guard mode == .full else { return }
+        let items = barItems()
+        let current = navigationItem.rightBarButtonItems ?? []
         guard items.compactMap(\.identifier) != current.compactMap(\.identifier) else { return }
-        let animated = view.window != nil && transitionCoordinator == nil
-        setToolbarItems(items, animated: animated)
+        navigationItem.setRightBarButtonItems(items, animated: view.window != nil && transitionCoordinator == nil)
     }
 
-    /// The footer's ⋯, kept so its menu follows the standing in place
-    /// (#2236): rebuilding the toolbar for a new entry would re-lay its
-    /// glass.
-    private var moreItem: UIBarButtonItem?
-
-    /// The ⋯ menu: the conversation's info first; then, for a reader, the
-    /// way out (#2236) — a section of its own, last.
-    ///
-    /// ⚠️ THE WAY OUT IS THE MENU'S, NOT THE BAR'S (#2236, the owner
-    /// 2026-11-10): a destructive, rarely used action doesn't sit under the
-    /// thumb on every read (Telegram, WhatsApp and Instagram all leave a
-    /// channel from its menu or its details). Each still asks first
-    /// (`confirmReader`). An owner or an admin posts, so they have no
-    /// standing and no Leave here: an owner hands the channel over first,
-    /// from the info screen.
-    private func overflowMenu() -> UIMenu {
-        let info: UIAction
-        if group?.isChannel == true {
-            // A channel's menu opens its info (#2215).
-            info = UIAction(title: "Channel Info", image: UIImage(systemName: "info.circle")) { [weak self] _ in
-                guard let self else { return }
-                self.driver.didTapGroupInfo(from: self)
-            }
-        } else if group != nil {
-            // A group has no one profile to open: its info (#2236).
-            info = UIAction(title: "Group Info", image: UIImage(systemName: "info.circle")) { [weak self] _ in
-                guard let self else { return }
-                self.driver.didTapGroupInfo(from: self)
-            }
-        } else {
-            info = UIAction(title: "View Profile", image: UIImage(systemName: "person.crop.circle")) { [weak self] _ in
-                self?.driver.didTapIdentity()
-            }
-        }
-        guard let exit = ConversationReaderExit(standing: readerStanding) else { return UIMenu(children: [info]) }
-        let leave = UIAction(
-            title: exit.title, image: UIImage(systemName: exit.symbol),
-            attributes: exit.isDestructive ? .destructive : []
-        ) { [weak self] _ in
-            self?.performReaderExit(exit)
-        }
-        return UIMenu(children: [
-            UIMenu(options: .displayInline, children: [info]),
-            UIMenu(options: .displayInline, children: [leave]),
-        ])
-    }
-
-    /// The ⋯ menu again, for a new standing or a new kind of conversation.
-    private func refreshOverflowMenu() {
-        moreItem?.menu = overflowMenu()
-    }
-
-    /// What the footer was last built for (#2215): rebuilt only when a
-    /// channel's descriptor changes what it holds.
-    private struct ToolbarShape: Equatable {
+    /// What the bars were last built for (#2215): rebuilt only when a
+    /// channel's descriptor changes what they hold.
+    private struct BarShape: Equatable {
         var isChannel = false
         var isGroup = false
         var canPost = true
     }
-    private var toolbarShape = ToolbarShape()
+    private var barShape = BarShape()
 
-    /// The camera and the library (#681), in the composer's row since #2305:
-    /// `[avatar][field][📷 🖼][☺]` — one capsule, folded into the own bubble
-    /// while the reader writes (#2344) — for a
-    /// thread whose driver sends media. A list of sources, not a pair of
-    /// buttons: the conversation's declared attachments (#2308).
+    /// The library (#681), in the composer's row: `[avatar][field][🖼 ☺]` —
+    /// one capsule with the own bubble, the library folding into it while
+    /// the reader writes (#2677; the camera left with it) — for a thread
+    /// whose driver sends media. A list of sources, not a button: the
+    /// conversation's declared attachments (#2308).
     /// The conversation's composer contract (#2308): what differs from a
     /// post's comments, and nothing else — a message's voice (five minutes)
     /// where the screen is the full conversation and its driver sends voice,
-    /// the camera and the library (#2305), no column.
+    /// the library (#2677), no column.
     func composerConfiguration() -> ComposerConfiguration {
         .conversation(voice: recordsVoice ? .message : .none, attachments: attachmentSources())
     }
@@ -1098,9 +889,6 @@ final class ConversationThreadViewController: UIViewController {
         // A channel's reader sends nothing (#2215).
         guard mode == .full, driver.sendsMedia, group?.canPost != false else { return [] }
         return [
-            ComposerAttachmentSource(id: Self.cameraID, symbol: AppSymbol.camera.rawValue, accessibilityLabel: "Camera") { [weak self] in
-                self?.pickMedia(.camera)
-            },
             ComposerAttachmentSource(
                 id: Self.libraryID, symbol: AppSymbol.gallery.rawValue, accessibilityLabel: "Photo Library"
             ) { [weak self] in
@@ -1109,7 +897,6 @@ final class ConversationThreadViewController: UIViewController {
         ]
     }
 
-    static let cameraID = "conversation.camera"
     static let libraryID = "conversation.library"
 
     private func pickMedia(_ source: ConversationThreadMediaSource) {
@@ -1144,9 +931,8 @@ final class ConversationThreadViewController: UIViewController {
         navigationItem.scrollEdgeAppearance = appearance
         navigationItem.compactAppearance = appearance
         // ⚠️ NO TITLE SHOWN IN THE CENTRE (#750, the owner's call 2026-10-09,
-        // over #738): the correspondent is the toolbar's pill; the bar
-        // carries the back button and the day — the pin and the bell went
-        // down to the footer (#2305), so the top bar is calm.
+        // over #738): the correspondent is the pill, at the bar's trailing
+        // end with the pin and the bell (#2677); the day bubble went.
         navigationItem.titleView = nil
         navigationItem.title = nil
 
@@ -1156,30 +942,9 @@ final class ConversationThreadViewController: UIViewController {
         // profile, as the header's other ways to it do. A group, or a peer
         // still resolving, takes none (the pill shows no author then).
         peerPill.onAuthorTapped = { [weak self] _ in self?.driver.didTapIdentity() }
-        // The pill is the toolbar's (#671); a preview (no toolbar) keeps it
-        // in the bar. No points badge on a conversation (#738), and no pin
-        // or bell either: both are the footer's (#2305).
-        navigationItem.rightBarButtonItems = pillRidesToolbar ? [] : [peerPillItem]
-        // The day stands right of the back button (the owner, 2026-11-07).
-        navigationItem.leftItemsSupplementBackButton = true
-    }
-
-    /// How many animated placements the bar took. Tests.
-    private(set) var debugAnimatedBarPlacements = 0
-
-    /// The day, right of the back button (the owner, 2026-11-07; it stood
-    /// left of the bell). A placement on its way, unanimated (`scheduled`),
-    /// leaves the day as it stands rather than popping it in.
-    private func placeDayItem(animated: Bool) {
-        guard mode == .full else { return }
-        let current = navigationItem.leftBarButtonItems ?? []
-        if dayPlacementScheduled, !animated { return }
-        let items = dayItemShown ? [dayItem] : []
-        // The same items again would restart — and cut short — a transition
-        // already running (#756).
-        guard items.count != current.count || zip(items, current).contains(where: { $0 !== $1 }) else { return }
-        if animated { debugAnimatedBarPlacements += 1 }
-        navigationItem.setLeftBarButtonItems(items, animated: animated)
+        // The pill, the pin and the bell (#2677); a preview, the pill alone.
+        // No points badge on a conversation (#738).
+        navigationItem.rightBarButtonItems = barItems()
     }
 
     /// The bell: a tap toggles the mute it shows when tapped, a long press
@@ -1299,7 +1064,7 @@ final class ConversationThreadViewController: UIViewController {
         guard let muted else {
             if was != nil {
                 fitTrailingRun()
-                placeFooterItems()
+                placeBarItems()
             }
             return
         }
@@ -1308,15 +1073,19 @@ final class ConversationThreadViewController: UIViewController {
         applyBellLook(muted: muted, animated: was != nil)
         if was == nil {
             fitTrailingRun()
-            placeFooterItems()
+            placeBarItems()
         }
     }
 
     #if DEBUG
-    /// The bell on the footer, nil while there is none. Tests.
+    /// The bell in the top bar, nil while there is none. Tests.
     var debugMuteItem: UIBarButtonItem? {
-        toolbarItems?.first { $0 === muteItem }
+        navigationItem.rightBarButtonItems?.first { $0 === muteItem }
     }
+
+    /// The top bar's trailing run, leading to trailing: `[pill, ·, pin,
+    /// bell]`. Tests.
+    var debugBarItems: [UIBarButtonItem] { (navigationItem.rightBarButtonItems ?? []).reversed() }
 
     /// What a tap on the bell does. Tests.
     func debugTapBell() {
@@ -1849,7 +1618,7 @@ final class ConversationThreadViewController: UIViewController {
         guard let newGroup else {
             peerPill.onGroupTapped = nil
             applyReaderStanding(nil)
-            if mode == .full, toolbarShape != ToolbarShape() { configureToolbar() }
+            if mode == .full, barShape != BarShape() { configureBars() }
             if wasGroup { adoptPeer(peer) }
             return
         }
@@ -1873,8 +1642,8 @@ final class ConversationThreadViewController: UIViewController {
         if newGroup.isChannel { view.accessibilityLabel = "Channel, \(newGroup.name)" }
         applyReaderStanding(newGroup.readerStanding)
         if mode == .full,
-           toolbarShape != ToolbarShape(isChannel: newGroup.isChannel, isGroup: true, canPost: newGroup.canPost) {
-            configureToolbar()
+           barShape != BarShape(isChannel: newGroup.isChannel, isGroup: true, canPost: newGroup.canPost) {
+            configureBars()
         }
         fitTrailingRun()
         if hasRenderedContent { applySnapshot(animated: false) }
@@ -1913,7 +1682,6 @@ final class ConversationThreadViewController: UIViewController {
             readerBar?.setWorking(false)
             readerBarShown = false
         }
-        refreshOverflowMenu()
         let footerChanged = barWasShown != readerBarShown || composerWasShown == composeBar.isHidden
         placeFooterFoot()
         let animated = footerChanged && view.window != nil && transitionCoordinator == nil && hasRenderedContent
@@ -1984,36 +1752,8 @@ final class ConversationThreadViewController: UIViewController {
         }
     }
 
-    /// The ⋯ menu's ways out (#2236), each confirmed as the bar's were.
-    private func performReaderExit(_ exit: ConversationReaderExit) {
-        switch exit {
-        case .leaveChannel:
-            let name = group?.name ?? "this channel"
-            confirmReader(
-                title: "Leave \(name)?", message: "You won't see its posts any more.", button: "Leave"
-            ) { [weak self] in
-                // No in-flight hold: an owner's refusal (a notice) brings no
-                // new standing to release it.
-                guard let self else { return }
-                self.driver.leave(from: self)
-            }
-        case .cancelRequest:
-            withdrawRequest()
-        case .unfollow:
-            let name = group?.name ?? "this group"
-            confirmReader(
-                title: "Unfollow \(name)?", message: "It leaves your inbox. You can still read it while it's public.",
-                button: "Unfollow"
-            ) { [weak self] in
-                guard let self, !self.readerActionInFlight else { return }
-                self.readerActionInFlight = true
-                self.driver.unfollow()
-            }
-        }
-    }
-
-    /// Requested's tap, or the menu's Cancel Request: asked first, then the
-    /// bar's Requested shows the withdrawal on its way.
+    /// Requested's tap: asked first, then the bar's Requested shows the
+    /// withdrawal on its way.
     private func withdrawRequest() {
         confirmReader(
             title: "Withdraw your request?", message: "You can ask again later.", button: "Withdraw"
@@ -2447,32 +2187,18 @@ final class ConversationThreadViewController: UIViewController {
 
     // MARK: - Bars
 
-    /// The peer pill's share of its bar: on the footer, what the pin, the
-    /// bell and ⋯ leave; in a preview's nav bar, the bar less its margins
-    /// and the back button. Measured, and applied before the bar first lays
-    /// the run out (see `viewWillAppear`).
-    /// Whether the peer pill is the toolbar's leading item (#671): on the full
-    /// thread, which has a toolbar; a preview keeps it in the bar.
-    private var pillRidesToolbar: Bool { mode == .full }
-
+    /// The peer pill's share of the top bar (#2677): what the margins, the
+    /// back button and — on the full thread — the pin and the bell's platter
+    /// leave (the pin alone before there is a conversation to mute), at this
+    /// text size (#1679). A long name truncates in the pill; nothing folds
+    /// into UIKit's `•••`. Applied before the bar first lays the run out
+    /// (see `viewWillAppear`).
     private func fitTrailingRun() {
         let bar = navigationController?.navigationBar.bounds.width ?? view.bounds.width
         guard bar > 0 else { return }
-        let itemPadding: CGFloat = 18
-        if pillRidesToolbar {
-            // The toolbar's leading slot (#671): what the footer's stock items
-            // leave — the pin and the bell in one platter (#2344), as the
-            // post's [☆ ⇄]; the pin alone on a draft — and ⋯, as the post's
-            // footer measures them, at this text size (#1679). A long name
-            // truncates in the pill; the bubbles never fold into `•••`.
-            let icon = SnapBarPillWidths.toolbarIcon(for: traitCollection)
-            let reserve = muted == nil
-                ? SnapBarPillWidths.toolbarReserve(icon: icon, lone: 1)
-                : SnapBarPillWidths.toolbarReserve(icon: icon)
-            peerPill.setWidthBudget(bar - reserve)
-            return
-        }
-        peerPill.setWidthBudget(bar - 16 * 2 - (36 + itemPadding) - itemPadding)
+        let glyphs = mode == .full ? (muted == nil ? 1 : 2) : 0
+        let icon = SnapBarPillWidths.toolbarIcon(for: traitCollection)
+        peerPill.setWidthBudget(bar - SnapBarPillWidths.navBarReserve(glyphs: glyphs, icon: icon))
     }
 
     // MARK: - Misc
@@ -2568,7 +2294,6 @@ extension ConversationThreadViewController: UICollectionViewDelegate {
     /// the screen's programmatic moves (the tail pin, a quote jump) never do —
     /// and never in a peek.
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        syncDayItem()
         // Only the reader's own scroll shows the way back; any move hides it
         // once the newest message is near again (#1929).
         syncScrollAway(userScroll: scrollView.isTracking || scrollView.isDecelerating)
@@ -2725,18 +2450,6 @@ extension ConversationThreadViewController {
     var debugBottomInset: CGFloat { collectionView.contentInset.bottom }
     /// A reader bar tap, as the bar sends it (#2217). Tests.
     func debugReaderAction(_ action: ConversationReaderBar.Action) { performReaderAction(action) }
-    /// The ⋯ menu's way out, picked (#2236). Tests.
-    func debugReaderExit(_ exit: ConversationReaderExit) { performReaderExit(exit) }
-    /// The footer's ⋯ menu (#2236). Tests.
-    var debugOverflowMenu: UIMenu? { moreItem?.menu }
-    /// The ⋯ menu's titles, flattened (#2236). Tests.
-    var debugOverflowMenuTitles: [String] {
-        func titles(_ element: UIMenuElement) -> [String] {
-            if let menu = element as? UIMenu { return menu.children.flatMap(titles) }
-            return [element.title]
-        }
-        return debugOverflowMenu.map(titles) ?? []
-    }
     /// Taps the header pill (#2214). Tests.
     func debugTapPill() { peerPill.debugTap() }
     #endif

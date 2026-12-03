@@ -7,6 +7,7 @@ import MediaCore
 import MediaCoreFixtures
 import PostGrid
 import Testing
+import ThreadKit
 import UIKit
 @testable import Feed
 @testable import PostSurfaces

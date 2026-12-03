@@ -78,11 +78,6 @@ struct ConversationThreadMediaTests {
         return (screen, driver, window)
     }
 
-    /// The footer's actions: stock bar items (#1679), the leading pill left out.
-    private func toolbarActions(_ screen: UIViewController) -> [UIBarButtonItem] {
-        (screen.toolbarItems ?? []).filter { $0.customView == nil && $0.accessibilityLabel != nil }
-    }
-
     private func mediaView(_ screen: UIViewController, item: Int = 0) throws -> ThreadMediaView {
         let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
         stream.layoutIfNeeded()
@@ -101,28 +96,26 @@ struct ConversationThreadMediaTests {
 
     // MARK: - The composer's row (#2305)
 
-    /// `[avatar][field][📷 🖼][☺]`: the camera and the library are the
-    /// composer's, one capsule (#2344), labelled, in the row's order, and
-    /// each hands its source to the driver. The footer is `[peer pill] …
-    /// [pin] [⋯]` — no camera or library left on it.
-    @Test func theRowOffersTheCameraAndTheLibrary() throws {
+    /// `[avatar][field][🖼 ☺]` (#2677): the library is the composer's, in
+    /// one capsule with the own bubble, labelled, and hands its source to the
+    /// driver; the camera left the conversation. The top bar is `[pill] …
+    /// [pin]` — no camera or library there.
+    @Test func theRowOffersTheLibrary() throws {
         let (screen, driver, window) = screen()
         defer { window.isHidden = true }
         let bar = screen.debugComposeBar
         let sources = bar.debugAttachmentButtons
-        #expect(sources.map(\.accessibilityLabel) == ["Camera", "Photo Library"])
-        #expect(sources.map(\.accessibilityIdentifier) == [
-            ConversationThreadViewController.cameraID, ConversationThreadViewController.libraryID,
-        ])
+        #expect(sources.map(\.accessibilityLabel) == ["Photo Library"])
+        #expect(sources.map(\.accessibilityIdentifier) == [ConversationThreadViewController.libraryID])
         #expect(bar.debugShowsAttachments, "an empty field at rest hides its attachments")
 
         for button in sources { button.sendActions(for: .primaryActionTriggered) }
-        #expect(driver.picked == [.camera, .library])
+        #expect(driver.picked == [.library])
 
-        let items = try #require(screen.toolbarItems)
+        let items = screen.debugBarItems
         #expect(items.first?.customView is SnapAuthorIdentityView)
-        let labels = toolbarActions(screen).compactMap(\.accessibilityLabel)
-        #expect(labels == ["Pin conversation", "More actions"], "the footer reads \(labels)")
+        let labels = items.filter { $0.customView == nil }.compactMap(\.accessibilityLabel)
+        #expect(labels == ["Pin conversation"], "the top bar reads \(labels)")
     }
 
     /// A driver that sends text only: no attachments in the row.
@@ -131,7 +124,7 @@ struct ConversationThreadMediaTests {
         defer { window.isHidden = true }
         #expect(screen.debugComposeBar.debugAttachmentButtons.isEmpty)
         #expect(!screen.debugComposeBar.debugShowsAttachments)
-        #expect(toolbarActions(screen).compactMap(\.accessibilityLabel) == ["Pin conversation", "More actions"])
+        #expect(screen.debugBarItems.filter { $0.customView == nil }.compactMap(\.accessibilityLabel) == ["Pin conversation"])
     }
 
     // MARK: - The bubble

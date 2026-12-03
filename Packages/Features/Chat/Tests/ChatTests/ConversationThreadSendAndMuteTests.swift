@@ -112,9 +112,9 @@ struct ConversationThreadSendAndMuteTests {
         return (screen, driver, window)
     }
 
-    /// The bell, on the footer since #2305.
+    /// The bell, in the top bar since #2677.
     private func bell(_ screen: ConversationThreadViewController) -> UIBarButtonItem? {
-        screen.toolbarItems?.first { $0.accessibilityLabel == "Notifications" }
+        screen.debugBarItems.first { $0.accessibilityLabel == "Notifications" }
     }
 
     private func cells(in view: UIView) -> [ThreadRowCell] {
@@ -156,11 +156,10 @@ struct ConversationThreadSendAndMuteTests {
     @Test func theBellMutesThroughTheDriver() throws {
         let (screen, driver, window) = makeScreen(phase: .content([Self.message("m1", mine: false, minutes: 1)]))
         defer { window.isHidden = true }
-        let item = try #require(bell(screen), "no bell on the footer")
-        let ids = (screen.toolbarItems ?? []).compactMap(\.identifier)
-        #expect(ids.suffix(2) == [ConversationThreadViewController.bellID, SnapFooterToolbar.ID.more],
-                "the bell is not just before ⋯: \(ids)")
-        #expect(!(screen.navigationItem.rightBarButtonItems ?? []).contains { $0 === item }, "the bell is still on the top bar")
+        let item = try #require(bell(screen), "no bell in the top bar")
+        let ids = screen.debugBarItems.compactMap(\.identifier)
+        #expect(ids.last == ConversationThreadViewController.bellID, "the bell does not end the run: \(ids)")
+        #expect(!(screen.toolbarItems ?? []).contains { $0 === item }, "the bell is still on the footer")
         #expect(item.image == AppSymbol.bell.image())
         #expect(item.accessibilityValue == "On")
 
@@ -178,17 +177,18 @@ struct ConversationThreadSendAndMuteTests {
 
     // MARK: - The header (#738)
 
-    /// No points badge: the bell (and its spacer) is all that trails.
+    /// No points badge: the pill, the pin and the bell are all that trails
+    /// (#2677) — the pill the one custom view.
     @Test func theHeaderHasNoPointsBadge() {
         let (screen, _, window) = makeScreen(phase: .content([Self.message("m1", mine: false, minutes: 1)]))
         defer { window.isHidden = true }
         let customViews = (screen.navigationItem.rightBarButtonItems ?? []).compactMap(\.customView)
         #expect(!customViews.contains { $0 is WalletBadgeButton }, "the points badge is still in the bar")
-        #expect(screen.navigationItem.rightBarButtonItems?.filter { $0.customView != nil }.isEmpty == true)
+        #expect(customViews.count == 1 && customViews.first is SnapAuthorIdentityView, "the bar holds \(customViews)")
     }
 
     /// No title in the centre (#750, over #738): the correspondent is the
-    /// toolbar's pill. The screen keeps their name for VoiceOver.
+    /// top bar's pill (#2677). The screen keeps their name for VoiceOver.
     @Test func theHeaderShowsNoTitle() {
         let (screen, driver, window) = makeScreen(phase: .content([Self.message("m1", mine: false, minutes: 1)]))
         defer { window.isHidden = true }
@@ -269,17 +269,17 @@ struct ConversationThreadSendAndMuteTests {
     @Test func undoingTheMuteBringsBackExactlyTheBarsItems() throws {
         let (screen, driver, window) = makeScreen(phase: .content([Self.message("m1", mine: false, minutes: 1)]))
         defer { window.isHidden = true }
-        let before = (screen.toolbarItems ?? []).map(\.identifier)
+        let before = screen.debugBarItems.map(\.identifier)
         screen.debugTapBell()
         driver.answerMute(true)
         let isToast: (UIBarButtonItem) -> Bool = { $0.customView is ToastView }
-        #expect(!(screen.toolbarItems ?? []).contains(where: isToast), "a toast took the bar")
+        #expect(!screen.debugBarItems.contains(where: isToast), "a toast took the bar")
         #expect(!(screen.navigationItem.rightBarButtonItems ?? []).contains(where: isToast), "a toast took the bar")
         let toast = try #require(Self.firstToast(in: screen.view), "no toast confirmed the mute")
         // Its Undo, through the toast's own action path.
         toast.debugTapAction()
         driver.answerMute(true)
-        let after = screen.toolbarItems ?? []
+        let after = screen.debugBarItems
         #expect(after.map(\.identifier) == before, "the bar did not get back the items it had: \(after.map(\.identifier))")
         #expect(bell(screen)?.image == AppSymbol.bell.image(), "Undo did not turn the notifications back on")
     }
@@ -321,7 +321,7 @@ struct ConversationThreadSendAndMuteTests {
         #expect(driver.mutes.count == 1, "a second tap went out while the first was on its way")
 
         driver.answerMute(true)
-        let shown = screen.toolbarItems ?? []
+        let shown = screen.debugBarItems
         #expect(!shown.contains { $0.customView is ToastView }, "a toast took the bell's place")
         #expect(bell(screen)?.image == AppSymbol.bellSlash.image(), "the bell left with its toast")
         let toast = try #require(Self.firstToast(in: screen.view), "no toast confirmed the mute")
@@ -357,10 +357,8 @@ struct ConversationThreadSendAndMuteTests {
         driver.onMutedChange?(false)
         #expect(bell(screen) != nil, "the resolved conversation got no bell")
         #expect(screen.debugMuteItem === bell(screen))
-        let ids = (screen.toolbarItems ?? []).compactMap(\.identifier)
-        #expect(ids == [
-            "conversation.peer-pill", "conversation.pin", ConversationThreadViewController.bellID, SnapFooterToolbar.ID.more,
-        ], "the footer reads \(ids)")
+        let ids = screen.debugBarItems.compactMap(\.identifier)
+        #expect(ids == ["conversation.peer-pill", "conversation.pin", ConversationThreadViewController.bellID], "the top bar reads \(ids)")
     }
 
     // MARK: - Sending
@@ -810,7 +808,7 @@ struct ConversationThreadSendAndMuteTests {
     // MARK: - The pill is drawn once (#889)
 
     private func peerPill(_ screen: ConversationThreadViewController) -> SnapAuthorIdentityView? {
-        screen.toolbarItems?.first?.customView as? SnapAuthorIdentityView
+        screen.debugBarItems.first?.customView as? SnapAuthorIdentityView
     }
 
     /// A person beside content (#2145, #2594): a tap on the correspondent's
@@ -825,7 +823,7 @@ struct ConversationThreadSendAndMuteTests {
     }
 
     /// ⚠️ A LATE RELATION FADES THE MARK IN, IN PLACE (#889, #2603): the read
-    /// answers after the pill is on screen, and the toolbar keeps its items,
+    /// answers after the pill is on screen, and the bar keeps its items,
     /// the item its pill — and the whole pill is never blurred out and back
     /// in for it.
     @Test func aLateRelationChangesTheGlyphInPlace() async throws {
@@ -834,7 +832,7 @@ struct ConversationThreadSendAndMuteTests {
         let (screen, _, window) = makeScreen(graph: graph)
         defer { window.isHidden = true }
         window.layoutIfNeeded()
-        let items = try #require(screen.toolbarItems)
+        let items = screen.debugBarItems
         let pill = try #require(peerPill(screen))
         #expect(pill.window != nil, "the pill is not on screen: nothing to prove")
         #expect(pill.bounds.width > 0)
@@ -850,9 +848,9 @@ struct ConversationThreadSendAndMuteTests {
         #expect(await settle { screen.debugPeerRelationMark == .friends })
         #expect(!pill.isRedrawingWholePill, "the whole pill was redrawn for the relation")
         #expect(pill.debugNameLabel.debugShowsGlyph, "the friends mark is not after the name")
-        let after = try #require(screen.toolbarItems)
+        let after = screen.debugBarItems
         #expect(after.count == items.count)
-        #expect(zip(after, items).allSatisfy { $0 === $1 }, "the toolbar items were rebuilt")
+        #expect(zip(after, items).allSatisfy { $0 === $1 }, "the bar's items were rebuilt")
         #expect(after.first?.customView === pill, "the pill was replaced")
     }
 
