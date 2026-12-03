@@ -20,8 +20,8 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// without this the flight card would take off as an empty square from a
     /// marker the viewer just saw showing a symbol.
     private var face: PinCardView.Face
-    /// What the tapped marker wears around its face — its flag border and
-    /// corner badge (`MapMarkerDress`) — so the flying card takes off as the
+    /// What the tapped marker wears around its face — its ring and corner
+    /// badge (`MapMarkerDress`) — so the flying card takes off as the
     /// marker's exact twin, furniture included. Re-read off the marker at
     /// staging and at card build, like its picture.
     private var dress: MapMarkerDress
@@ -137,7 +137,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         #endif
         card.setFace(face)
         // ⚠️ READ NOW, like the picture below: the marker re-dresses on every
-        // reconcile, and its furniture — flag border, badge — must leave the
+        // reconcile, and its furniture — ring, badge — must leave the
         // map with the card rather than vanish with the hidden marker.
         card.setDress((canvas?.markerCard(for: annotation)?.dress ?? dress).unlocked)
 

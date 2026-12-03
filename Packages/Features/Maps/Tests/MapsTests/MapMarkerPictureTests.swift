@@ -13,7 +13,8 @@ import UIKit
 ///
 /// When they moved off MapKit's annotation views, eleven of these pictures —
 /// text and photo faces, neutral, locked and flagged, light and dark, and four
-/// discs — came out pixel-identical, compared by a SHA-256 of their pixels on
+/// discs — came out pixel-identical (the flagged ones went with the place
+/// dress, #2699), compared by a SHA-256 of their pixels on
 /// the iOS 27.2 simulator (the PR has the table). The digests are not pinned
 /// here: they depend on the simulator's fonts and renderer, and CI's differ.
 /// What does not depend on them is pinned instead: each picture's size, and
@@ -58,12 +59,12 @@ struct MapMarkerPictureTests {
         #expect(disc("FR", locked: false).size == CGSize(width: discSide, height: discSide))
     }
 
-    /// The variants a viewer tells apart are drawn apart: the lock, the flag
-    /// border, the dark appearance, another country.
+    /// The variants a viewer tells apart are drawn apart: the lock, the
+    /// corner badge, the dark appearance, another country.
     @Test func theVariantsAreDrawnApart() {
         let plain = pixels(marker(text))
         #expect(plain != pixels(marker(text, dress: MapMarkerDress(isLocked: true))), "the lock drew nothing")
-        #expect(plain != pixels(marker(text, dress: MapMarkerDress(borderFlag: "🇫🇷"))), "the flag border drew nothing")
+        #expect(plain != pixels(marker(text, dress: MapMarkerDress(badge: .lock))), "the corner badge drew nothing")
         #expect(plain != pixels(marker(text, dark: true)), "the dark face is the light one")
         let france = pixels(disc("FR", locked: false))
         #expect(france != pixels(disc("FR", locked: true)), "the locked disc is the open one")

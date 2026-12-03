@@ -195,7 +195,7 @@ enum MapPinRevealSource {
         // marker must carry the moving picture the viewer was looking at, and
         // fall to the same frame it does.
         card.setPreviewSheet(preview)
-        // The marker's furniture — flag border, corner badge — so the window
+        // The marker's furniture — ring, corner badge — so the window
         // opens out of, and closes onto, the marker the viewer sees.
         card.setDress(dress.unlocked)
         card.isUserInteractionEnabled = false

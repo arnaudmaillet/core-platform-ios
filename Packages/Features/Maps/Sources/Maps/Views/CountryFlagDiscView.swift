@@ -15,10 +15,8 @@ import UIKit
 ///
 /// The disc IS the flag (`FlagPalette`'s round flag, edge to edge), under a
 /// hairline that keeps a white flag (Japan) from melting into light tiles and
-/// a dark one into dark tiles — the flag-gradient border a post marker wears
-/// would only repeat the flag around itself. Locked, the flag darkens and the
-/// lock takes the corner a post marker gives its flag — the flag is already
-/// the face. A code without a round flag (none in the atlas) shows its emoji
+/// a dark one into dark tiles. Locked, the flag darkens and the lock takes
+/// the badge's corner — the flag is already the face. A code without a round flag (none in the atlas) shows its emoji
 /// on the map's ground instead.
 ///
 /// The view is the disc and its badge, under the pin's shadow: what is drawn.
@@ -69,8 +67,17 @@ final class CountryFlagDiscView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    /// A dark hairline on the light map, a light one on the dark map: a white
+    /// flag (Japan) never melts into light tiles, nor a dark one into dark
+    /// tiles.
+    static let hairlineColor = UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 1, alpha: 0.3)
+            : UIColor(white: 0, alpha: 0.22)
+    }
+
     private func applyHairline() {
-        disc.layer.borderColor = MapFlagBorderView.hairlineColor.resolvedColor(with: traitCollection).cgColor
+        disc.layer.borderColor = Self.hairlineColor.resolvedColor(with: traitCollection).cgColor
     }
 
     /// Wears `code`'s round flag, darkened under a lock when `isLocked`.

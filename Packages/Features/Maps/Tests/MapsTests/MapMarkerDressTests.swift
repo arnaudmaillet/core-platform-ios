@@ -8,15 +8,19 @@ import Testing
 import UIKit
 @testable import Maps
 
-/// What a marker wears around its face — the flag border, the corner badge
-/// and the lock — per kind (country / city / generic), per face (media / text
-/// / emote) and per state (open / locked).
+/// What a marker wears around its face — the neutral ring, the corner badge
+/// and the lock — per face (media / text / emote) and per state (open /
+/// locked). The place looks (a flag or city badge, the flag-gradient border)
+/// went with their producer (#2689) and their drawing (#2699).
 ///
 /// No map is built here: the dress is worn by `PinCardView`, which a marker
 /// view hosts on its own.
 @MainActor
 struct MapMarkerDressTests {
     private static let side: CGFloat = 56
+
+    /// A card wearing the lock in its corner: the badge the card still draws.
+    private static let badged = MapMarkerDress(badge: .lock)
 
     private func card(_ face: PinCardView.Face, dress: MapMarkerDress) -> PinCardView {
         let card = PinCardView(frame: CGRect(x: 0, y: 0, width: face.side, height: face.side))
@@ -38,78 +42,51 @@ struct MapMarkerDressTests {
 
     /// A locked marker OFFERS its country; an open one opens its posts.
     @Test func aLockedMarkerOffersItsCountry() {
-        let locked = MapMarkerDress.flagged(kind: .country, countryCode: "ES", isLocked: true)
+        let locked = MapMarkerDress(isLocked: true)
         #expect(MapsViewController.markerTap(for: locked, countryCode: "ES") == .offer(countryCode: "ES"))
-        let lockedPin = MapMarkerDress.flagged(kind: nil, countryCode: "ES", isLocked: true)
-        #expect(MapsViewController.markerTap(for: lockedPin, countryCode: "ES") == .offer(countryCode: "ES"))
-        let open = MapMarkerDress.flagged(kind: .country, countryCode: "FR", isLocked: false)
+        #expect(MapsViewController.markerTap(for: locked, countryCode: "") == .open, "no country to offer")
+        let open = MapMarkerDress(isLocked: false)
         #expect(MapsViewController.markerTap(for: open, countryCode: "FR") == .open)
     }
 
     // MARK: - Wearing it
 
-    @Test func aCountryCardWearsTheFlagBorderAndBadge() {
-        let card = card(.media, dress: .flagged(kind: .country, countryCode: "FR", isLocked: false))
-        #expect(!card.debugFlagBorder.isHidden)
-        #expect(card.ringView.isHidden, "the flag border replaces the neutral ring, never stacks on it")
-        #expect(card.debugFlagBorder.flagCode == "FR")
-        #expect(card.debugFlagBorder.debugGradientColors.count >= 4, "two or more colours, each held as a band")
-        #expect(!card.debugBadge.isHidden)
-        #expect(card.debugBadge.badge == .flag("FR"))
-        #expect(card.debugLockVeil.isHidden && card.debugLockGlyph.isHidden)
-    }
-
-    @Test func aCityCardWearsTheCityBadgeAndItsCountrysFlagBorder() {
-        let card = card(.media, dress: .flagged(kind: .city, countryCode: "DE", isLocked: false))
-        #expect(card.debugBadge.badge == .city)
-        #expect(!card.debugFlagBorder.isHidden)
-        #expect(card.debugFlagBorder.flagCode == "DE")
-        #expect(card.debugFlagBorder.debugGradientIsVertical, "Germany's bands run top to bottom")
-    }
-
     @Test func aGenericCardKeepsTheNeutralRingAndNoBadge() {
         let card = card(.media, dress: .neutral)
         #expect(!card.ringView.isHidden)
-        #expect(card.debugFlagBorder.isHidden)
         #expect(card.debugBadge.isHidden)
+        #expect(card.debugLockVeil.isHidden && card.debugLockGlyph.isHidden)
     }
 
-    /// A text face is a framed disc like a photograph: it wears the border.
-    @Test func aTextFaceWearsTheBorderOnItsDisc() {
-        let card = card(.text, dress: .flagged(kind: .country, countryCode: "JP", isLocked: false))
-        #expect(!card.debugFlagBorder.isHidden)
-        #expect(card.debugBadge.badge == .flag("JP"))
+    /// A text face is a framed disc like a photograph: it wears the ring.
+    @Test func aTextFaceWearsTheRingOnItsDisc() {
+        let card = card(.text, dress: .neutral)
+        #expect(!card.ringView.isHidden)
     }
 
-    /// An EMOTE has no card to frame: the flag in its corner, no border of
-    /// any kind.
+    /// An EMOTE has no card to frame: no border of any kind, its badge kept.
     @Test func anEmoteWearsOnlyTheBadge() {
-        let card = card(.icon, dress: .flagged(kind: .country, countryCode: "FR", isLocked: false))
+        let card = card(.icon, dress: Self.badged)
         card.setIcon((emote(), 0))
-        #expect(card.debugFlagBorder.isHidden, "no flag border around an emote")
-        #expect(card.ringView.isHidden, "nor the neutral one")
+        #expect(card.ringView.isHidden, "no ring around an emote")
         #expect(!card.debugBadge.isHidden)
-        #expect(card.debugBadge.badge == .flag("FR"))
+        #expect(card.debugBadge.badge == .lock)
     }
 
-    /// The badge is the country's ROUND flag, edge to edge in its disc — not
-    /// the emoji sitting as a band inside it.
-    @Test func theFlagBadgeIsTheRoundFlag() throws {
-        let card = card(.media, dress: .flagged(kind: .country, countryCode: "FR", isLocked: false))
-        let round = try #require(FlagPalette.roundFlag(for: "FR"))
+    /// The lock badge is a white padlock on a dark disc, centred in it.
+    @Test func theLockBadgeIsAPadlockFillingItsDisc() throws {
+        let card = card(.media, dress: Self.badged)
         let shown = try #require(card.debugBadge.debugImage)
-        #expect(shown.pngData() == round.pngData(), "the catalog's round flag, not the emoji")
-        #expect(card.debugBadge.debugImageFrame == card.debugBadge.bounds, "the flag fills the badge's disc")
+        #expect(shown.isSymbolImage)
+        #expect(card.debugBadge.debugImageFrame == card.debugBadge.bounds)
     }
 
     /// On a TILE card (a media marker) the badge straddles the tile's own
     /// outline on the corner's diagonal — level with a round marker's — and
-    /// nothing clips it: the tile's mask is on the picture, the ring and the
-    /// flag border, never on the card.
+    /// nothing clips it: the tile's mask is on the picture and the ring,
+    /// never on the card.
     @Test func onATileCardTheBadgeStraddlesTheOutline() {
-        for dress in [MapMarkerDress.flagged(kind: .country, countryCode: "FR", isLocked: false),
-                      .flagged(kind: .city, countryCode: "FR", isLocked: false),
-                      .flagged(kind: .country, countryCode: "MX", isLocked: true)] {
+        for dress in [Self.badged, MapMarkerDress(badge: .lock, isLocked: true)] {
             let card = card(.media, dress: dress)
             card.layoutIfNeeded()
             let center = card.debugBadge.center
@@ -118,7 +95,7 @@ struct MapMarkerDressTests {
             let half = card.bounds.width / 2
             let outline = half + half * pow(2, -1 / 2.6)
             #expect(abs(center.x - outline) < 0.05 && abs(center.y - outline) < 0.05,
-                    "\(String(describing: dress.badge)): \(center), outline at \(outline)")
+                    "\(dress): \(center), outline at \(outline)")
             #expect(card.layer.mask == nil, "the card itself is unmasked")
             #expect(card.debugChromeView.layer.mask == nil)
             #expect(card.debugContentView.layer.mask != nil, "the picture is the tile")
@@ -131,8 +108,8 @@ struct MapMarkerDressTests {
     /// both — `radius · (1 - 1/√2)` — the tile's matched corner landing within
     /// a quarter point of a 44pt disc's.
     @Test func aTilesBadgeIsLevelWithADiscs() {
-        let tile = card(.media, dress: .flagged(kind: .country, countryCode: "FR", isLocked: false))
-        let disc = card(.text, dress: .flagged(kind: .country, countryCode: "FR", isLocked: false))
+        let tile = card(.media, dress: Self.badged)
+        let disc = card(.text, dress: Self.badged)
         let tileInset = tile.bounds.maxX - tile.debugBadge.center.x
         let discInset = disc.bounds.maxX - disc.debugBadge.center.x
         #expect(abs(tileInset - PinCardView.cornerRadius * (1 - 1 / 2.squareRoot())) < 0.01)
@@ -143,7 +120,7 @@ struct MapMarkerDressTests {
     /// edge — half outside the card — so the card must not clip it, while the
     /// pictures stay clipped to the card's shape.
     @Test func onADiscTheBadgeOverlapsTheEdgeOutsideTheClip() {
-        let card = card(.text, dress: .flagged(kind: .country, countryCode: "FR", isLocked: false))
+        let card = card(.text, dress: Self.badged)
         let badge = card.debugBadge.frame
         #expect(badge.maxX > card.bounds.maxX && badge.maxY > card.bounds.maxY)
         #expect(badge.minX < card.bounds.maxX && badge.minY < card.bounds.maxY)
@@ -154,23 +131,29 @@ struct MapMarkerDressTests {
         #expect(card.revealStandInOverhangsWindow, "a window must not clip the overhang off")
     }
 
-    /// The badge and the flag border are the flight's resting chrome, so they
-    /// fade with the ring as the card leaves the marker; the reveal's content
-    /// channel fades them too.
+    /// A card with nothing in its corner overhangs nothing: a window may clip
+    /// it.
+    @Test func aCardWithoutABadgeOverhangsNothing() {
+        #expect(!card(.media, dress: .neutral).revealStandInOverhangsWindow)
+        #expect(!card(.text, dress: MapMarkerDress(isLocked: true)).revealStandInOverhangsWindow)
+    }
+
+    /// The badge and the ring are the flight's resting chrome, so they fade
+    /// with the card as it leaves the marker; the reveal's content channel
+    /// fades the badge too.
     @Test func theFurnitureLeavesWithTheRing() {
-        let card = card(.media, dress: .flagged(kind: .country, countryCode: "FR", isLocked: false))
+        let card = card(.media, dress: Self.badged)
         let chrome = try? #require(card.zoomRestingChrome)
         #expect(chrome === card.debugChromeView)
         #expect(card.debugBadge.isDescendant(of: card.debugChromeView))
-        #expect(card.debugFlagBorder.isDescendant(of: card.debugChromeView))
+        #expect(card.ringView.isDescendant(of: card.debugChromeView))
         card.setContentOpacity(0.5)
         #expect(abs(card.debugBadge.alpha - 0.5) < 0.001)
-        #expect(abs(card.debugFlagBorder.alpha - 0.5) < 0.001)
     }
 
     /// The badge keeps its corner as the card grows into a flight.
     @Test func theBadgeRidesTheCornerAsTheCardGrows() {
-        let card = card(.media, dress: .flagged(kind: .country, countryCode: "FR", isLocked: false))
+        let card = card(.media, dress: Self.badged)
         let before = card.bounds.maxX - card.debugBadge.center.x
         card.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
         #expect(abs((card.bounds.maxX - card.debugBadge.center.x) - before) < 0.5, // autoresizing rounds to the pixel
@@ -178,128 +161,17 @@ struct MapMarkerDressTests {
         #expect(card.debugBadge.bounds.width == MapMarkerBadgeView.side, "its own size, not the card's")
     }
 
-    // MARK: - The border's width
-
-    /// Every bordered kind a place marker comes in: a square media card and a
-    /// text disc, as a country and as a city, open and locked.
-    static let borderedDresses: [(PinCardView.Face, MapMarkerDress)] = [
-        (.media, .flagged(kind: .country, countryCode: "FR", isLocked: false)),
-        (.media, .flagged(kind: .city, countryCode: "DE", isLocked: false)),
-        (.media, .flagged(kind: .country, countryCode: "MX", isLocked: true)),
-        (.text, .flagged(kind: .country, countryCode: "JP", isLocked: false)),
-        (.text, .flagged(kind: .city, countryCode: "FR", isLocked: false)),
-    ]
-
-    /// Asserts the flag border of `card` draws exactly where the neutral ring
-    /// of `neutral` does: same outer edge, same shape, same width — hairline
-    /// included, inside that width rather than beyond it.
-    private func expectSameFootprint(
-        _ card: PinCardView, as neutral: PinCardView, _ label: String,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) {
-        let border = card.debugFlagBorder
-        let ring = neutral.ringView
-        #expect(!border.isHidden && card.ringView.isHidden, "\(label): wears the flag border",
-                sourceLocation: sourceLocation)
-        #expect(border.debugFootprint == ring.layer.borderWidth,
-                "\(label): flag border \(border.debugFootprint)pt, neutral ring \(ring.layer.borderWidth)pt",
-                sourceLocation: sourceLocation)
-        // Both the hairline and the gradient are borders of views that fill
-        // the card, so their outer edge is the card's — the ring's.
-        let inCard = border.convert(border.bounds, to: card)
-        #expect(inCard == card.bounds, "\(label): \(inCard) vs \(card.bounds)", sourceLocation: sourceLocation)
-        #expect(border.debugHairline.frame == border.bounds && border.debugRingShape.frame == border.bounds,
-                "\(label): hairline \(border.debugHairline.frame) mask \(border.debugRingShape.frame) in \(border.bounds)",
-                sourceLocation: sourceLocation)
-        #expect(ring.frame == neutral.bounds, sourceLocation: sourceLocation)
-        for layer in [border.debugHairline.layer, border.debugRingShape.layer] {
-            #expect(layer.cornerRadius == card.ringView.layer.cornerRadius, "\(label): same shape",
-                    sourceLocation: sourceLocation)
-        }
-    }
-
-    /// The flag border is EXACTLY the neutral ring's width on every kind —
-    /// it was a point heavier (3pt, plus a 0.75pt hairline beyond it) and read
-    /// as a thick coloured frame.
-    @Test func theFlagBorderIsTheNeutralRingsWidth() {
-        #expect(MapFlagBorderView.lineWidth == PinCardView.ringWidth)
-        for (face, dress) in Self.borderedDresses {
-            let label = "\(face) \(String(describing: dress.badge))"
-            let neutral = card(face, dress: .neutral)
-            #expect(neutral.ringView.layer.borderWidth == PinCardView.ringWidth)
-            expectSameFootprint(card(face, dress: dress), as: neutral, label)
-        }
-    }
-
-    /// The hairline that edges a white or black band survives — inside the
-    /// width: the gradient gives up its innermost half point to it.
-    @Test func theHairlineFitsInsideTheWidth() {
-        let border = card(.media, dress: .flagged(kind: .country, countryCode: "JP", isLocked: false)).debugFlagBorder
-        let gradient = border.debugRingShape.layer.borderWidth
-        let hairline = border.debugHairline.layer.borderWidth
-        #expect(hairline == PinCardView.ringWidth, "the hairline spans the footprint, under the gradient")
-        #expect(gradient == MapFlagBorderView.gradientWidth)
-        #expect(gradient > 0 && gradient < hairline, "some of the width is left to the hairline")
-        #expect(abs((hairline - gradient) - MapFlagBorderView.hairlineReach) < 0.0001)
-        #expect(gradient >= PinCardView.ringWidth * 0.75, "the colours keep most of the width: \(gradient)")
-        // Light AND dark: the hairline shows on both maps.
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            let color = MapFlagBorderView.hairlineColor.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
-            var alpha: CGFloat = 0
-            color.getWhite(nil, alpha: &alpha)
-            #expect(alpha > 0.1, "\(style.rawValue): \(color)")
-        }
-    }
-
-    /// A flight card and a reveal stand-in are this card, dressed as the
-    /// marker (`MapPinZoomSource.makeZoomFlightCard`, `MapPinRevealSource
-    /// .marker`: the dress `unlocked`) and grown to a page or a window: the
-    /// border keeps the neutral ring's width at every size the card passes
-    /// through, so the chrome that takes off is the marker's.
-    @Test func flightAndRevealCardsWearTheSameWidth() {
-        for (face, dress) in Self.borderedDresses {
-            let label = "\(face) \(String(describing: dress.badge))"
-            // The hero's card: built bare, posed by the animator.
-            let flying = PinCardView()
-            flying.setFace(face)
-            flying.setDress(dress.unlocked)
-            let neutralFlying = PinCardView()
-            neutralFlying.setFace(face)
-            // The reveal's stand-in: built at the marker's size.
-            let standIn = card(face, dress: dress.unlocked)
-            let neutralStandIn = card(face, dress: .neutral)
-            let poses: [(CGRect, CGFloat)] = [
-                (CGRect(x: 0, y: 0, width: face.side, height: face.side), face.cornerRadius),
-                (CGRect(x: 0, y: 0, width: 200, height: 360), 24),
-                (CGRect(x: 0, y: 0, width: 402, height: 874), 55),
-            ]
-            for (frame, radius) in poses {
-                for (card, neutral) in [(flying, neutralFlying), (standIn, neutralStandIn)] {
-                    for view in [card, neutral] {
-                        view.frame = frame
-                        view.setCornerRadius(radius)
-                        view.layoutIfNeeded()
-                    }
-                    expectSameFootprint(card, as: neutral, "\(label) at \(frame.size)")
-                }
-            }
-            #expect(flying.zoomRestingChrome === flying.debugChromeView)
-            #expect(flying.debugFlagBorder.isDescendant(of: flying.debugChromeView),
-                    "the border leaves with the flight's resting chrome")
-        }
-    }
-
     /// An emote's badge hugs the MARK — on the arc of the disc its square
     /// inscribes, overlapping it like a text disc's — not the square's empty
     /// corner, where it sat apart from the face (Morocco, on the simulator).
     @Test func anEmotesBadgeHugsTheMark() {
-        let card = card(.icon, dress: .flagged(kind: .country, countryCode: "MA", isLocked: false))
+        let card = card(.icon, dress: Self.badged)
         card.setIcon((emote(), 0))
         let side = PinCardView.Face.icon.side
         let arc = side / 2 * (1 + 1 / 2.squareRoot())
         #expect(abs(card.debugBadge.center.x - arc) < 0.5 && abs(card.debugBadge.center.y - arc) < 0.5,
                 "badge centre \(card.debugBadge.center), arc point \(arc)")
-        let text = self.card(.text, dress: .flagged(kind: .country, countryCode: "MA", isLocked: false))
+        let text = self.card(.text, dress: Self.badged)
         #expect(abs(card.debugBadge.center.x - text.debugBadge.center.x) < 0.5,
                 "the same seat as a text marker's disc of the same side")
         #expect(card.revealStandInOverhangsWindow)
@@ -317,7 +189,7 @@ struct MapMarkerDressTests {
         let art = AnimatedIconArt.sheet(AnimatedIconSheet(sheet: image, frameCount: 1, columns: 1, frameDuration: 0.1))
         #expect(MapIconMarkBounds.unitBounds(of: art).insetBy(dx: -0.02, dy: -0.02)
             .contains(CGRect(x: 0.3, y: 0.3, width: 0.4, height: 0.4)))
-        let card = card(.icon, dress: .flagged(kind: .country, countryCode: "MA", isLocked: false))
+        let card = card(.icon, dress: Self.badged)
         card.setIcon((art, 0))
         let side = PinCardView.Face.icon.side
         let mark = CGRect(x: 0.3 * side, y: 0.3 * side, width: 0.4 * side, height: 0.4 * side)
@@ -331,13 +203,13 @@ struct MapMarkerDressTests {
     /// An OPEN emote is drawn at full strength: no dimming, no veil, no lock —
     /// including one whose country was just unlocked.
     @Test func anOpenEmoteIsNotWashedOut() {
-        let card = card(.icon, dress: .flagged(kind: .country, countryCode: "MA", isLocked: true))
+        let card = card(.icon, dress: MapMarkerDress(isLocked: true))
         card.setIcon((emote(), 0))
-        card.setDress(.flagged(kind: .country, countryCode: "MA", isLocked: false))
+        card.setDress(MapMarkerDress(isLocked: false))
         #expect(card.debugIconFaceAlpha == 1)
         #expect(card.debugLockVeil.isHidden && card.debugLockGlyph.isHidden)
         #expect(card.alpha == 1)
-        let fresh = self.card(.icon, dress: .flagged(kind: .country, countryCode: "MA", isLocked: false))
+        let fresh = self.card(.icon, dress: .neutral)
         fresh.setIcon((emote(), 0))
         #expect(fresh.debugIconFaceAlpha == 1)
         #expect(fresh.debugLockVeil.isHidden && fresh.debugLockGlyph.isHidden)
@@ -346,22 +218,22 @@ struct MapMarkerDressTests {
     // MARK: - Locked
 
     @Test func aLockedMediaCardIsDarkenedUnderALock() {
-        let card = card(.media, dress: .flagged(kind: .country, countryCode: "ES", isLocked: true))
+        let card = card(.media, dress: MapMarkerDress(isLocked: true))
         #expect(!card.debugLockVeil.isHidden)
         #expect(!card.debugLockGlyph.isHidden)
-        #expect(card.debugBadge.badge == .flag("ES"), "the flag stays in the corner")
-        #expect(!card.debugFlagBorder.isHidden)
+        #expect(!card.ringView.isHidden, "the ring stays")
+        #expect(card.debugBadge.isHidden, "the lock is the face's, not the corner's")
     }
 
     /// A locked emote has no ground to darken: the mark dims, the lock sits
     /// over it, and there is still no border.
     @Test func aLockedEmoteDimsTheMark() {
-        let card = card(.icon, dress: .flagged(kind: .country, countryCode: "ES", isLocked: true))
+        let card = card(.icon, dress: MapMarkerDress(isLocked: true))
         card.setIcon((emote(), 0))
         #expect(card.debugLockVeil.isHidden, "a veil would draw the square the emote has no right to")
         #expect(!card.debugLockGlyph.isHidden)
         #expect(card.debugIconFaceAlpha < 1)
-        #expect(card.debugFlagBorder.isHidden)
+        #expect(card.ringView.isHidden)
     }
 
     /// The lock sits at the exact centre of the card — on a square card
@@ -369,12 +241,12 @@ struct MapMarkerDressTests {
     /// there, which read as off-centre) — whatever the corner holds.
     @Test(arguments: [PinCardView.Face.media, .text])
     func theLockIsCentred(face: PinCardView.Face) {
-        for kind: MapPlace.Kind? in [.country, .city, nil] {
-            let card = card(face, dress: .flagged(kind: kind, countryCode: "MX", isLocked: true))
+        for dress in [MapMarkerDress(isLocked: true), MapMarkerDress(badge: .lock, isLocked: true)] {
+            let card = card(face, dress: dress)
             card.layoutIfNeeded()
             let lock = card.debugLockGlyph.center
             #expect(lock == CGPoint(x: card.bounds.midX, y: card.bounds.midY),
-                    "\(face) \(String(describing: kind)): lock at \(lock) in \(card.bounds)")
+                    "\(face) \(dress): lock at \(lock) in \(card.bounds)")
         }
     }
 
@@ -382,7 +254,7 @@ struct MapMarkerDressTests {
     /// the card's content rect. Only the content view is rendered — the badge
     /// is chrome, drawn above it (the next test).
     @Test func theLocksPixelsAreCentredInTheSquare() throws {
-        let card = card(.media, dress: .flagged(kind: .country, countryCode: "AT", isLocked: true))
+        let card = card(.media, dress: MapMarkerDress(isLocked: true))
         card.layoutIfNeeded()
         let content = card.debugContentView
         let scale: CGFloat = 3
@@ -421,7 +293,7 @@ struct MapMarkerDressTests {
     /// clipped content, the badge in the chrome drawn over it — so where the
     /// two meet, the badge is on top.
     @Test func theBadgeIsDrawnOverTheLock() {
-        let card = card(.media, dress: .flagged(kind: .country, countryCode: "MX", isLocked: true))
+        let card = card(.media, dress: MapMarkerDress(badge: .lock, isLocked: true))
         let content = card.debugContentView, chrome = card.debugChromeView
         #expect(card.debugLockGlyph.superview === content && card.debugLockVeil.superview === content)
         #expect(card.debugBadge.superview === chrome)
@@ -431,8 +303,8 @@ struct MapMarkerDressTests {
     }
 
     @Test func unlockingTakesTheLockOff() {
-        let card = card(.media, dress: .flagged(kind: .country, countryCode: "ES", isLocked: true))
-        card.setDress(.flagged(kind: .country, countryCode: "ES", isLocked: false))
+        let card = card(.media, dress: MapMarkerDress(isLocked: true))
+        card.setDress(MapMarkerDress(isLocked: false))
         #expect(card.debugLockVeil.isHidden && card.debugLockGlyph.isHidden)
     }
 
@@ -451,15 +323,9 @@ struct MapMarkerDressTests {
     /// opens — the dress is re-applied above the idempotence guard.
     @Test func aLockedMarkerUnlocks() {
         let view = MapMarkerView()
-        view.configure(
-            with: pin("v", kind: .video), dress: .flagged(kind: nil, countryCode: "ES", isLocked: true),
-            imagePipeline: pipeline()
-        )
+        view.configure(with: pin("v", kind: .video), dress: MapMarkerDress(isLocked: true), imagePipeline: pipeline())
         #expect(view.card.dress.isLocked)
-        view.configure(
-            with: pin("v", kind: .video), dress: .flagged(kind: nil, countryCode: "ES", isLocked: false),
-            imagePipeline: pipeline()
-        )
+        view.configure(with: pin("v", kind: .video), dress: MapMarkerDress(isLocked: false), imagePipeline: pipeline())
         #expect(!view.card.dress.isLocked, "the dress is re-applied above the idempotence guard")
     }
 
@@ -480,17 +346,14 @@ struct MapMarkerDressTests {
         return found
     }
 
-    /// A media marker shows its picture and its place, never a play glyph in
-    /// its corner — video or photo, placed or not. The corner is the badge's.
+    /// A media marker shows its picture, never a play glyph in its corner —
+    /// video or photo. The corner is the badge's.
     @Test(arguments: [MapPin.Kind.video, .photo])
     func aMediaMarkerWearsNoPlayGlyph(kind: MapPin.Kind) {
-        for dress in [MapMarkerDress.neutral, .flagged(kind: .country, countryCode: "FR", isLocked: false)] {
-            let view = MapMarkerView()
-            view.configure(with: pin("m-\(kind)", kind: kind), dress: dress, imagePipeline: pipeline())
-            #expect(view.subviews == [view.card], "the card is all a pin draws")
-            #expect(visibleSymbols(in: view).isEmpty,
-                    "\(kind) \(dress): \(visibleSymbols(in: view).map(\.image))")
-        }
+        let view = MapMarkerView()
+        view.configure(with: pin("m-\(kind)", kind: kind), dress: .neutral, imagePipeline: pipeline())
+        #expect(view.subviews == [view.card], "the card is all a pin draws")
+        #expect(visibleSymbols(in: view).isEmpty, "\(kind): \(visibleSymbols(in: view).map(\.image))")
     }
 }
 
@@ -536,20 +399,16 @@ struct MapEmoteFaceTests {
 
     private func pipeline() -> ImagePipeline { ImagePipeline(fetcher: PlaceholderImageFetcher()) }
 
-    /// Poland's country marker, in hand: the face is drawn from the first
-    /// frame, the text disc never shows, and the flag badge stays.
-    @Test func aCountryMarkerWearsItsEmoteFromTheFirstFrame() {
+    /// A marker whose art is in hand: the face is drawn from the first frame,
+    /// and the text disc never shows.
+    @Test func aMarkerWearsItsEmoteFromTheFirstFrame() {
         let icons = StubIcons()
         icons.art["lol"] = face()
         let view = MapMarkerView()
-        view.configure(
-            with: emotePin(), dress: .flagged(kind: .country, countryCode: "PL", isLocked: false),
-            imagePipeline: pipeline(), iconCatalog: icons
-        )
+        view.configure(with: emotePin(), dress: .neutral, imagePipeline: pipeline(), iconCatalog: icons)
         #expect(view.debugFaceName == "icon")
         #expect(!view.card.debugTextFaceIsVisible, "no disc under a face that has its art")
         #expect(view.card.debugIconFaceIsVisible)
-        #expect(view.card.dress.badge == .flag("PL"))
     }
 
     /// Resolved later: the disc stands in until the face lands, then goes.
@@ -558,10 +417,7 @@ struct MapEmoteFaceTests {
         icons.art["lol"] = face()
         icons.warm = false
         let view = MapMarkerView()
-        view.configure(
-            with: emotePin(), dress: .flagged(kind: .country, countryCode: "PL", isLocked: false),
-            imagePipeline: pipeline(), iconCatalog: icons
-        )
+        view.configure(with: emotePin(), dress: .neutral, imagePipeline: pipeline(), iconCatalog: icons)
         #expect(view.debugFaceName == "icon-BARE")
         for _ in 0..<100 where view.debugFaceName != "icon" {
             try? await Task.sleep(for: .milliseconds(10))
@@ -572,50 +428,15 @@ struct MapEmoteFaceTests {
     }
 }
 
-/// The flag colours, read off the round flag itself (the emoji for a code the
-/// catalog lacks).
+/// The flag pictures: the round flag (the emoji for a code the catalog
+/// lacks), rendered once and kept as a UI asset.
 @MainActor
 struct FlagPaletteTests {
-    private func hsb(_ color: UIColor) -> (h: CGFloat, s: CGFloat, b: CGFloat) {
-        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0
-        color.getHue(&h, saturation: &s, brightness: &b, alpha: nil)
-        return (h, s, b)
-    }
-
-    private func isWhite(_ c: UIColor) -> Bool { let v = hsb(c); return v.s < 0.15 && v.b > 0.85 }
-    private func isRed(_ c: UIColor) -> Bool { let v = hsb(c); return (v.h < 0.05 || v.h > 0.93) && v.s > 0.5 }
-    private func isBlue(_ c: UIColor) -> Bool { let v = hsb(c); return v.h > 0.55 && v.h < 0.72 && v.s > 0.4 }
-
     @Test(arguments: ["FR", "JP", "DE", "US", "BR", "CH"])
-    func aFlagGivesTwoOrMoreColours(_ code: String) {
+    func aFlagIsItsRoundPicture(_ code: String) {
         let entry = FlagPalette.entry(for: code)
-        #expect(entry.colors.count >= 2, "\(code) gave \(entry.colors.count)")
-        #expect(entry.colors.count <= 3)
         #expect(entry.image != nil)
-        #expect(entry.isRound, "read off the round flag, not the emoji")
-    }
-
-    /// France reads as it flies: blue, white, red, left to right.
-    @Test func franceReadsBlueWhiteRedLeftToRight() {
-        let entry = FlagPalette.entry(for: "FR")
-        #expect(entry.axis == .horizontal)
-        #expect(entry.colors.count == 3)
-        guard entry.colors.count == 3 else { return }
-        #expect(isBlue(entry.colors[0]))
-        #expect(isWhite(entry.colors[1]))
-        #expect(isRed(entry.colors[2]))
-    }
-
-    /// Japan is a low-saturation flag — mostly white — and still gives its
-    /// red, and keeps its white (the hairline makes it visible on the map).
-    @Test func japanKeepsItsWhiteAndItsRed() {
-        let colors = FlagPalette.colors(for: "JP")
-        #expect(colors.contains(where: isWhite))
-        #expect(colors.contains(where: isRed))
-    }
-
-    @Test func germanyRunsTopToBottom() {
-        #expect(FlagPalette.entry(for: "DE").axis == .vertical)
+        #expect(entry.isRound, "the round flag, not the emoji")
     }
 
     /// Rendered once per country.
@@ -640,14 +461,13 @@ struct FlagPaletteTests {
         #expect(cache.limits.bytes >= 237 * 120 * 120 * 4)
     }
 
-    /// Every country the atlas draws gets a border of at least two colours
-    /// and its ROUND flag from the catalog — no atlas country falls back to
-    /// the emoji (`Scripts/import-circle-flags.py` imports exactly the atlas).
-    @Test func everyCountryHasARoundFlagAndAPalette() {
+    /// Every country the atlas draws gets its ROUND flag from the catalog —
+    /// no atlas country falls back to the emoji
+    /// (`Scripts/import-circle-flags.py` imports exactly the atlas).
+    @Test func everyCountryHasARoundFlag() {
         #expect(CountryAtlas.shared.countries.count == 237)
         for country in CountryAtlas.shared.countries {
             let entry = FlagPalette.entry(for: country.code)
-            #expect(entry.colors.count >= 2, "\(country.code)")
             #expect(entry.image != nil, "\(country.code)")
             #expect(entry.isRound, "\(country.code) has no round flag in Flags.xcassets")
             if let image = entry.image {
@@ -659,38 +479,11 @@ struct FlagPaletteTests {
     }
 
     /// A code the catalog has no round flag for (Bonaire is not in the
-    /// atlas) still wears its flag: the emoji, drawn and trimmed, with its
-    /// colours read off it.
+    /// atlas) still wears its flag: the emoji, drawn and trimmed.
     @Test func aCodeWithoutARoundFlagFallsBackToTheEmoji() {
         #expect(FlagPalette.roundFlag(for: "BQ") == nil)
         let entry = FlagPalette.entry(for: "BQ")
         #expect(!entry.isRound)
         #expect(entry.image != nil)
-        #expect(entry.colors.count >= 2)
-    }
-
-    /// The round flags are flat artwork: France's white is the flag's own
-    /// near-white, not an emoji's shaded grey, and its bands run in order.
-    @Test func roundFlagColoursAreTheArtworks() throws {
-        let entry = FlagPalette.entry(for: "FR")
-        #expect(entry.isRound)
-        try #require(entry.colors.count == 3)
-        var white: CGFloat = 0
-        entry.colors[1].getWhite(&white, alpha: nil)
-        #expect(white > 0.9, "white \(white)")
-    }
-}
-
-private extension MapMarkerDress {
-    /// A place's look as `PinCardView` draws it: a country's flag badge, a
-    /// city's badge, both with the flag-gradient border. No marker is
-    /// dressed so since #2689 (the map's place dress went with the hierarchy
-    /// band), but the card still draws it, and these tests pin that drawing.
-    static func flagged(kind: MapPlace.Kind?, countryCode: String?, isLocked: Bool) -> MapMarkerDress {
-        guard let kind, let countryCode, !countryCode.isEmpty else { return MapMarkerDress(isLocked: isLocked) }
-        switch kind {
-        case .country: return MapMarkerDress(badge: .flag(countryCode), borderFlag: countryCode, isLocked: isLocked)
-        case .city: return MapMarkerDress(badge: .city, borderFlag: countryCode, isLocked: isLocked)
-        }
     }
 }

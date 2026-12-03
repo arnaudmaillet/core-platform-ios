@@ -156,19 +156,15 @@ struct MapFacePicture: @unchecked Sendable {
 }
 
 /// The small sticker at a face's lower left (#2628): the marker's own badge
-/// (its country's flag, a city, a lock), else what the post is — a clip, a
-/// voice. Each is one shared atlas cell.
+/// (a lock), else what the post is — a clip, a voice. Each is one shared
+/// atlas cell.
 enum MapFaceBadge: Equatable, Hashable {
-    case flag(String)
-    case city
     case lock
     case video
     case voice
 
     var key: String {
         switch self {
-        case .flag(let code): "badge:flag:\(code)"
-        case .city: "badge:city"
         case .lock: "badge:lock"
         case .video: "badge:video"
         case .voice: "badge:voice"
@@ -178,8 +174,6 @@ enum MapFaceBadge: Equatable, Hashable {
     /// The badge for a marker dressed in `dress`, showing a post of `kind`.
     static func of(dress: MapMarkerDress, kind: MapPin.Kind, hasVoice: Bool) -> MapFaceBadge? {
         switch dress.badge {
-        case .flag(let code): return .flag(code)
-        case .city: return .city
         case .lock: return .lock
         case nil: break
         }
@@ -191,19 +185,9 @@ enum MapFaceBadge: Equatable, Hashable {
     /// The glyph ground (the card's badge's, `MapMarkerDecorations`).
     static let glyphGround = CGColor(srgbRed: 0.16, green: 0.16, blue: 0.16, alpha: 1)
 
-    /// The badge's picture, square. Main thread: symbols and flags are
-    /// UIKit's.
+    /// The badge's picture, square. Main thread: symbols are UIKit's.
     @MainActor
     func picture(side: Int = MapFacesAtlas.cell) -> CGImage? {
-        if case .flag(let code) = self, let flag = FlagPalette.entry(for: code).image?.cgImage {
-            return MapFacePicture.square(side: side) { context, rect in
-                context.setFillColor(CGColor(gray: 1, alpha: 1))
-                context.fill(rect)
-                // A round flag fills the disc, a little past its edge.
-                let bleed = rect.insetBy(dx: -rect.width / 8, dy: -rect.height / 8)
-                context.draw(flag, in: MapFacePicture.aspectFit(flag, in: bleed))
-            }
-        }
         let configuration = UIImage.SymbolConfiguration(pointSize: CGFloat(side) * 0.3, weight: .bold)
         // The owner's play glyph, as every play is (#2276); SF's for the rest.
         let symbol = (self == .video
@@ -225,8 +209,6 @@ enum MapFaceBadge: Equatable, Hashable {
 
     private var symbolName: String {
         switch self {
-        case .flag: "flag.fill"
-        case .city: "building.2.fill"
         case .lock: "lock.fill"
         case .video: "video.fill"
         case .voice: "waveform"

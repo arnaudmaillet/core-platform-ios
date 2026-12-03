@@ -169,7 +169,8 @@ extension MapsViewController {
     /// What `annotation`'s marker wears around its face: the lock of a
     /// locked country — see `MapMarkerDress`. A marker is a post and speaks
     /// for no place: the place dress (a city's or a country's flag border
-    /// and badge) went with the hierarchy band (#2689).
+    /// and badge) went with the hierarchy band (#2689), and its drawing
+    /// after it (#2699).
     func dress(for annotation: any MapMarker) -> MapMarkerDress {
         guard let pin = (annotation as? MapAnnotation)?.pin else { return .neutral }
         return MapMarkerDress(isLocked: !isInUnlockedCountry(pin))

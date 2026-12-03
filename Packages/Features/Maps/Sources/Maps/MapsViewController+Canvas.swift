@@ -341,9 +341,8 @@ extension MapsViewController: MapCanvasDelegate {
             annotation: annotation,
             thumbnail: thumbnail,
             face: Self.face(of: annotation),
-            // The marker's flag border and badge ride the flight, so the card
-            // is the tapped marker's twin down to its furniture — neutral for
-            // anything that isn't the active band's own marker.
+            // The marker's ring and badge ride the flight, so the card is the
+            // tapped marker's twin down to its furniture.
             dress: dress(for: annotation),
             // Asked at DISMISSAL staging, so it reports where the viewer
             // actually stopped rather than where they started. The card lands
