@@ -38,7 +38,7 @@ struct PostPullTests {
         #expect(PostPullRule.progress(pulled: threshold / 2) == 0.5)
         #expect(PostPullRule.progress(pulled: threshold) == 1)
         #expect(PostPullRule.progress(pulled: threshold * 2) == 1)
-        #expect(threshold == PullRefreshRule.threshold, "the app's one pull distance")
+        #expect(threshold == PullRefreshRule.pullDistance, "the app's pull distance")
     }
 
     // MARK: - The finger, the fling

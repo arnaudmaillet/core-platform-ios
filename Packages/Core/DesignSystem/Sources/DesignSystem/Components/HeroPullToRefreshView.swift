@@ -40,8 +40,8 @@ import UIKit
 /// started a spinner nothing ever stopped (no host answered it). One
 /// indicator, one threshold, for every page that floats a header.
 public final class HeroPullToRefreshView: UIView {
-    /// The app's one pull distance, `PullRefreshRule.threshold` (#2235) —
-    /// read here too by the pull to close and the pull to go back.
+    /// The refresh's distance, `PullRefreshRule.threshold` (#2235, 160pt
+    /// since #2686). The other pulls use `PullRefreshRule.pullDistance`.
     public static let threshold: CGFloat = PullRefreshRule.threshold
 
     /// A finger's pull reached the threshold (`PullRefreshRule`): the
@@ -76,7 +76,8 @@ public final class HeroPullToRefreshView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// Tracks an in-progress pull. `distance` is how far the list is past its
-    /// top, in points.
+    /// top, in points — negative down the list, so a drag that begins there is
+    /// told from a pull from the top (#2686).
     ///
     /// `isTracking` says a finger is on the list: only then can reaching the
     /// threshold tick (#1354) and refresh (#2235) — a fling, a bounce-back or
@@ -94,8 +95,10 @@ public final class HeroPullToRefreshView: UIView {
             guard distance <= 0 || isTracking else { return }
             isSettling = false
         }
-        // The mark is drawn out by the pull, rather than waiting to appear.
-        loader.setProgress(PullRefreshRule.progress(pulled: distance))
+        // The mark is drawn out by a pull from the top (#2686), rather than
+        // waiting to appear.
+        trigger.note(pulled: distance, isTracking: isTracking)
+        loader.setProgress(trigger.progress(pulled: distance))
         guard trigger.update(pulled: distance, isTracking: isTracking, isRefreshing: isRefreshing) else { return }
         #if DEBUG
         trace.mark(.tick, pulled: distance, isTracking: isTracking, scrollView: tracedScrollView)
@@ -103,6 +106,12 @@ public final class HeroPullToRefreshView: UIView {
         #endif
         beginRefreshing()
         onRefresh?()
+    }
+
+    /// The list being pulled, whose pan tells each new drag (#2686): the host
+    /// names its active page's list.
+    public func watchDrags(of scrollView: UIScrollView?) {
+        trigger.watchDrags(of: scrollView)
     }
 
     public func beginRefreshing() {

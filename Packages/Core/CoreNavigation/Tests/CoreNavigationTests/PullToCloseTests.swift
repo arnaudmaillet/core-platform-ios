@@ -46,7 +46,7 @@ struct PullToCloseTests {
         defer { window.isHidden = true }
         var hooks: [ZoomDismissAxis] = []
         slide.onWillBeginPop = { hooks.append($0) }
-        let threshold = HeroPullToRefreshView.threshold
+        let threshold = PullRefreshRule.pullDistance
         let pulled = slide.debugPerformPull(travel: threshold + 1, axis: axis) {
             #expect(nav.transitionCoordinator == nil, "a pop started at the drag's begin")
             #expect(hooks.isEmpty, "the landing was staged before the release")
@@ -64,7 +64,7 @@ struct PullToCloseTests {
         defer { window.isHidden = true }
         var hooks = 0
         slide.onWillBeginPop = { _ in hooks += 1 }
-        #expect(slide.debugPerformPull(travel: HeroPullToRefreshView.threshold - 1, axis: axis))
+        #expect(slide.debugPerformPull(travel: PullRefreshRule.pullDistance - 1, axis: axis))
         #expect(feed.ends == [false])
         #expect(hooks == 0, "a pull let go short staged a landing")
         #expect(nav.topViewController === feed)
@@ -83,7 +83,7 @@ struct PullToCloseTests {
 
     /// The threshold is the app's pull distance, at ±1 pt.
     @Test func theThresholdIsThePullToRefreshs() {
-        let threshold = HeroPullToRefreshView.threshold
+        let threshold = PullRefreshRule.pullDistance
         #expect(InteractiveSlideDismissal.pullCommits(lift: threshold))
         #expect(!InteractiveSlideDismissal.pullCommits(lift: threshold - 1))
         #expect(InteractiveSlideDismissal.pullCommits(lift: threshold + 1))

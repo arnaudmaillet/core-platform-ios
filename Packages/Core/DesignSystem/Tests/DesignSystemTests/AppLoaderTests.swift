@@ -298,11 +298,11 @@ struct AppLoaderTests {
         indicator.minimumShown = 0
         loader.reducesMotion = { false }
 
-        indicator.setPull(HeroPullToRefreshView.threshold / 2)
+        indicator.setPull(PullRefreshRule.pulled(forProgress: 0.5), isTracking: true)
         #expect(!loader.isHidden)
         #expect(isClose(loader.debugModelFrame, AppLoaderTimeline.pull(0.5)), "the pull did not draw its frame")
 
-        indicator.setPull(HeroPullToRefreshView.threshold * 2)
+        indicator.setPull(HeroPullToRefreshView.threshold * 2, isTracking: true)
         indicator.beginRefreshing()
         #expect(loader.isAnimating && loader.debugIsLooping, "a full pull did not play on from where it was")
 
@@ -328,7 +328,9 @@ struct AppLoaderTests {
 
         #expect(control.tintColor == .clear, "the stock spinner still draws")
         #expect(loader.isHidden)
-        list.contentOffset.y = -list.adjustedContentInset.top - HeroPullToRefreshView.threshold / 2
+        list.contentOffset.y = -list.adjustedContentInset.top - PullRefreshRule.pulled(forProgress: 0.5)
+        // Under a finger: a bounce, the finger up, never fills the ring (#2686).
+        control.debugFollow(list, isTracking: true)
         #expect(!loader.isHidden, "the pull did not draw the mark")
 
         control.beginRefreshing()
@@ -419,7 +421,7 @@ struct AppLoaderTests {
             #expect(loader.isHidden, "the fold-back drew the loader at \(distance)")
         }
         // A new drag mid-fold-back scrubs again.
-        indicator.setPull(HeroPullToRefreshView.threshold / 2, isTracking: true)
+        indicator.setPull(PullRefreshRule.pulled(forProgress: 0.5), isTracking: true)
         #expect(!loader.isHidden, "a new pull drew nothing")
     }
 
@@ -448,8 +450,8 @@ struct AppLoaderTests {
         }
         list.contentOffset.y = -top
         control.debugFollow(list)
-        list.contentOffset.y = -top - HeroPullToRefreshView.threshold / 2
-        control.debugFollow(list)
+        list.contentOffset.y = -top - PullRefreshRule.pulled(forProgress: 0.5)
+        control.debugFollow(list, isTracking: true)
         #expect(!loader.isHidden, "a pull from rest drew nothing")
     }
 

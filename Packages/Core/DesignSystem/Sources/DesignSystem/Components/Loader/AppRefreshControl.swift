@@ -79,25 +79,67 @@ public final class AppRefreshControl: UIRefreshControl {
         bringSubviewToFront(loader)
     }
 
+    /// ⚠️ **THE LIST IT FOLLOWS IS ITS OWNER, NOT ITS SUPERVIEW** (#2686). Once
+    /// the list is a navigation bar's tracked scroll view
+    /// (`setContentScrollView`, every inbox page since #2662), UIKit hosts the
+    /// control outside it, by the bar — measured: `UITableView`, nil, then a
+    /// plain `UIView`. Following `superview` followed nothing from there: the
+    /// loader never drew, and UIKit's own trigger left the list held open
+    /// with nobody to cancel it. So the scroll view whose `refreshControl`
+    /// this is stays the one followed, wherever UIKit puts the control.
     public override func didMoveToSuperview() {
         super.didMoveToSuperview()
-        let scrollView = superview as? UIScrollView
-        restingTopInset = scrollView?.adjustedContentInset.top ?? 0
-        offsetObservation = scrollView?.observe(\.contentOffset, options: [.new]) { [weak self] scrollView, _ in
-            MainActor.assumeIsolated { self?.follow(scrollView) }
+        let owner = (superview as? UIScrollView) ?? followedList.flatMap { $0.refreshControl === self ? $0 : nil }
+        guard owner !== followedList || offsetObservation == nil else { return }
+        followedList = owner
+        restingTopInset = owner?.adjustedContentInset.top ?? 0
+        widestTopInset = restingTopInset
+        trigger.watchDrags(of: owner)
+        offsetObservation = owner?.observe(\.contentOffset, options: [.new]) { [weak self] scrollView, _ in
+            MainActor.assumeIsolated { self?.listMoved(scrollView) }
         }
     }
+
+    /// The list this control belongs to and follows (see `didMoveToSuperview`).
+    private weak var followedList: UIScrollView?
+    /// The widest top inset the followed list has stood at, not refreshing:
+    /// the list fully open, its collapsible pieces out (#2686).
+    private var widestTopInset: CGFloat = 0
 
     /// The pull, as far past the list's resting top as the shared rule reads.
     private func follow(_ scrollView: UIScrollView) {
         follow(scrollView, isTracking: scrollView.isTracking)
     }
 
+    /// An offset of the followed list. A list that gave the control up
+    /// (`refreshControl = nil`: the profile's pages hand the pull to their
+    /// header) is not followed any more, even where UIKit leaves the control
+    /// hosted — or both would refresh.
+    private func listMoved(_ scrollView: UIScrollView) {
+        guard scrollView.refreshControl === self else {
+            offsetObservation = nil
+            followedList = nil
+            return
+        }
+        #if DEBUG
+        debugListReadings += 1
+        #endif
+        follow(scrollView)
+    }
+
     private func follow(_ scrollView: UIScrollView, isTracking: Bool) {
         // UIKit moving the list as the control begins is not a reading.
         guard !isBeginningForTheRule else { return }
         // Not while UIKit holds the list open: its hold is not the list's top.
-        if !isRefreshing { restingTopInset = scrollView.adjustedContentInset.top }
+        if !isRefreshing {
+            restingTopInset = scrollView.adjustedContentInset.top
+            widestTopInset = max(widestTopInset, restingTopInset)
+        }
+        // ⚠️ THE TOP IS THE LIST FULLY OPEN (#2686): the inbox's search field
+        // folds away as its pages scroll, and the list's top inset with it, so
+        // a page just under the field read as at its top. A pull counts from
+        // the widest top the list has stood at only.
+        trigger.listIsFullyOpen = restingTopInset >= widestTopInset - PullRefreshRule.topTolerance
         let pulled = PullRefreshRule.pulled(contentOffsetY: scrollView.contentOffset.y, topInset: restingTopInset)
         #if DEBUG
         trace.follow(
@@ -118,7 +160,8 @@ public final class AppRefreshControl: UIRefreshControl {
             guard pulled <= 0 || isTracking else { return }
             isSettling = false
         }
-        loader.setProgress(PullRefreshRule.progress(pulled: pulled))
+        trigger.note(pulled: pulled, isTracking: isTracking)
+        loader.setProgress(trigger.progress(pulled: pulled))
         // UIKit's held refresh is not a refresh yet: the pull still decides.
         let isRefreshUnderWay: Bool = isRefreshing && !isNativeRefreshPending
         let fires = trigger.update(pulled: pulled, isTracking: isTracking, isRefreshing: isRefreshUnderWay)
@@ -227,13 +270,17 @@ public final class AppRefreshControl: UIRefreshControl {
     private lazy var trace = PullRefreshTrace(view: self)
 
     private func traceMoment(_ moment: PullRefreshTrace.Moment, note: String = "") {
-        guard PullRefreshTrace.isEnabled, let scrollView = superview as? UIScrollView else { return }
+        guard PullRefreshTrace.isEnabled, let scrollView = followedList else { return }
         let pulled = PullRefreshRule.pulled(contentOffsetY: scrollView.contentOffset.y, topInset: restingTopInset)
         trace.mark(moment, pulled: pulled, isTracking: scrollView.isTracking, scrollView: scrollView, note: note)
     }
 
     /// The loader this control drives — what a test reads.
     var debugLoader: AppLoaderView { loader }
+    /// The list's offsets this control has read (#2686). Tests.
+    private(set) var debugListReadings = 0
+    /// The last drag began at the list's top, fully open (#2686). Tests.
+    var debugPullBeganAtTop: Bool { trigger.pullBeganAtTop }
     var debugThresholdFeedback: PullThresholdFeedback { trigger.feedback }
     /// UIKit's own trigger fired and the pull has not decided yet (#2235).
     public var debugIsNativeRefreshPending: Bool { isNativeRefreshPending }
