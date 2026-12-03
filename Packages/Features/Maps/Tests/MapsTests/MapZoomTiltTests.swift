@@ -215,10 +215,9 @@ struct MapZoomTiltFlagTests {
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         defer { defaults.removePersistentDomain(forName: suite) }
         #expect(!DebugFlags.isOn("-map-zoom-tilt", arguments: [], defaults: defaults))
-        #expect(MapEngine.zoomTilt(flagOn: true, engine: .mapbox, isDebugBuild: true))
-        #expect(!MapEngine.zoomTilt(flagOn: true, engine: .mapKit, isDebugBuild: true))
-        #expect(!MapEngine.zoomTilt(flagOn: false, engine: .mapbox, isDebugBuild: true))
-        #expect(!MapEngine.zoomTilt(flagOn: true, engine: .mapbox, isDebugBuild: false))
+        #expect(MapFlags.zoomTilt(flagOn: true, isDebugBuild: true))
+        #expect(!MapFlags.zoomTilt(flagOn: false, isDebugBuild: true))
+        #expect(!MapFlags.zoomTilt(flagOn: true, isDebugBuild: false))
     }
 
     /// The flag off, the base is what it was: no 3D, flat.

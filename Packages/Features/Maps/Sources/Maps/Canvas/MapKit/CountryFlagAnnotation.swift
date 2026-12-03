@@ -174,11 +174,13 @@ final class CountryFlagAnnotationView: MKAnnotationView {
         MKFeatureDisplayPriority(rawValue: Float(max(10, 249 - rank)))
     }
 
-    #if DEBUG
     /// The disc and its badge, under the pin's shadow: what the Mapbox engine
     /// draws to a bitmap for its flags' layer (`MapboxCountryFlags`), so its
-    /// flags are this view's twins by construction.
+    /// flags are this view's twins by construction. Every build: Mapbox is
+    /// the map's engine (#2675).
     var discBody: UIView { body }
+
+    #if DEBUG
     var debugIsDarkened: Bool { !veil.isHidden }
     var debugBadge: MapMarkerDress.Badge? { badge.badge }
     var debugFlagImage: UIImage? { flagView.image }

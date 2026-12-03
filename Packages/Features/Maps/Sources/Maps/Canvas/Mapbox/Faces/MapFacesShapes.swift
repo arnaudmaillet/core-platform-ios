@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 import DesignSystem
 import Foundation
@@ -89,4 +88,3 @@ struct MapFaceOutline: Equatable {
 
     static let none = MapFaceOutline(radius: 0, corner: 0)
 }
-#endif

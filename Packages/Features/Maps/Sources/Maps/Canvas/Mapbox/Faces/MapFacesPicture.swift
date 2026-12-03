@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 import CoreText
 import DesignSystem
@@ -70,7 +69,13 @@ struct MapFacePicture: @unchecked Sendable {
                 Self.write(name, in: rect, context: context)
             }
         case .swatch(let hue, let label):
+            // A synthetic face (`-map-faces-synthetic`): Debug only.
+            #if DEBUG
             return MapFacesQA.swatch(hue: hue, label: label, side: side)
+            #else
+            _ = (hue, label)
+            return nil
+            #endif
         }
     }
 
@@ -228,4 +233,3 @@ enum MapFaceBadge: Equatable, Hashable {
         }
     }
 }
-#endif

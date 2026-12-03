@@ -456,8 +456,8 @@ struct MapFacesShapeModelTests {
 /// with `-map-face-circles`, the thin rims either way.
 struct MapFaceCirclesFlagTests {
     @Test func mediaFacesAreSquaresByDefaultAndCirclesWithTheFlag() {
-        #expect(MapEngine.facesAreSquares(circlesFlagOn: false))
-        #expect(!MapEngine.facesAreSquares(circlesFlagOn: true))
+        #expect(MapFlags.facesAreSquares(circlesFlagOn: false))
+        #expect(!MapFlags.facesAreSquares(circlesFlagOn: true))
     }
 
     @Test func theFlagIsSwitchableFromTheDashboardAndOffByDefault() {
@@ -472,7 +472,7 @@ struct MapFaceCirclesFlagTests {
     /// a marker's with no post — drawn as before #2648 (a circle's flags,
     /// the circle's corner), with the thin rims.
     @Test func theCirclesFlagGivesCirclesEverywhereWithTheThinRims() throws {
-        let squares = MapEngine.facesAreSquares(circlesFlagOn: true)
+        let squares = MapFlags.facesAreSquares(circlesFlagOn: true)
         var model = MapFacesModel()
         for (number, isText) in [false, true, nil].enumerated() {
             let id = "f\(number)"

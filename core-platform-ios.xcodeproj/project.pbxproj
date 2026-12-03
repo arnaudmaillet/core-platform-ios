@@ -657,6 +657,7 @@
 		};
 		51A1B7872FFBCAB8005918BC /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5F0000000000000026090001 /* Mapbox.xcconfig */;
 			buildSettings = {
 				APP_ATTEST_ENVIRONMENT = production;
 				APS_ENVIRONMENT = production;

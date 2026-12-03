@@ -1,4 +1,3 @@
-#if DEBUG
 import Foundation
 import LaunchArguments
 
@@ -84,4 +83,3 @@ struct MapboxBaseStyle: Equatable, Sendable {
         ]
     }
 }
-#endif

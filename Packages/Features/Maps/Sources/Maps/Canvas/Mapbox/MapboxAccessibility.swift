@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreModels
 import LaunchArguments
 @preconcurrency import MapboxMaps
@@ -255,4 +254,3 @@ extension MapboxCanvas {
         return item
     }
 }
-#endif

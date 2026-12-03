@@ -1,4 +1,3 @@
-#if DEBUG
 import LaunchArguments
 @preconcurrency import MapboxMaps
 import UIKit
@@ -112,4 +111,3 @@ extension MapboxCanvas: MapEdgeZoomHost {
         endMoving()
     }
 }
-#endif

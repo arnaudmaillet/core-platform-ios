@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 import CoreLocation
 import simd
@@ -291,4 +290,3 @@ enum MapFacesShaderMath {
         return (CGPoint(x: CGFloat(x), y: CGFloat(y)), visible)
     }
 }
-#endif

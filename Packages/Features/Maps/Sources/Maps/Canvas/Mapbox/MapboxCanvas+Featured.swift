@@ -1,4 +1,3 @@
-#if DEBUG
 import LaunchArguments
 @preconcurrency import MapboxMaps
 import UIKit
@@ -251,4 +250,3 @@ extension MapboxCanvas: MapboxMarkerStoreHost {
         accessibility.setNeedsRebuild()
     }
 }
-#endif

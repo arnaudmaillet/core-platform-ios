@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreLocation
 @preconcurrency import MapboxMaps
 import UIKit
@@ -84,4 +83,3 @@ enum MapboxCountryFlagSpec {
         return layer
     }
 }
-#endif

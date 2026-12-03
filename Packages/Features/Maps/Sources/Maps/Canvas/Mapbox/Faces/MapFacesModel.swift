@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 import CoreLocation
 import simd
@@ -467,4 +466,3 @@ struct MapFacesModel {
         return (faces, dots, active.count)
     }
 }
-#endif

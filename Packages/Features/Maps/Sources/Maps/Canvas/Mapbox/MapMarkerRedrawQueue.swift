@@ -1,4 +1,3 @@
-#if DEBUG
 /// The markers whose bitmap must be drawn again, drawn a few per frame
 /// (#2612): never a batch.
 ///
@@ -39,4 +38,3 @@ struct MapMarkerRedrawQueue: Equatable {
         return batch
     }
 }
-#endif

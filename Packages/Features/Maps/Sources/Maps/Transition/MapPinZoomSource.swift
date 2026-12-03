@@ -148,7 +148,6 @@ final class MapPinZoomSource: ZoomTransitionSource {
         let card = PinCardView()
         // Counted, so a soak can see it disappear — see `markAsTransitionCard`.
         card.markAsTransitionCard()
-        #if DEBUG
         // The packed faces (#2629): a plain face's card takes off from and
         // lands on the face's circle, both ways — not the media tile's corner,
         // which snapped to the circle in the landing's last frame. A shaped
@@ -157,6 +156,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
            let drawn = mapbox.markerFrame(for: annotation) {
             card.restingCornerOverride = mapbox.markerCorner(for: annotation) ?? drawn.width / 2
         }
+        #if DEBUG
         // `-map-top-three-run`, `-map-icon-hud-log`: the hero's corner.
         if MapboxCanvas.logsTopThree {
             let drawn = (canvas as? MapboxCanvas)?.markerFrame(for: annotation) ?? .zero
@@ -255,13 +255,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
         guard let canvas, zoomSourceIsOnScreen else {
             return ZoomTransitionGeometry.centeredFallback(in: container.bounds, side: side)
         }
-        #if DEBUG
         // The packed faces (#2628): the face where it is drawn, its offset
         // from the anchor and its size included.
         if let face = (canvas as? MapboxCanvas)?.markerFrame(for: annotation) {
             return canvas.view.convert(face, to: container)
         }
-        #endif
         let point = canvas.point(for: annotation.coordinate)
         let rect = CGRect(x: point.x - side / 2, y: point.y - side / 2, width: side, height: side)
         return canvas.view.convert(rect, to: container)

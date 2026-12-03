@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreLocation
 @preconcurrency import MapboxMaps
 import UIKit
@@ -122,4 +121,3 @@ enum MapboxCountrySpec {
         wanted.filter { applied[$0.key] != $0.value }
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 import Foundation
 
@@ -112,4 +111,3 @@ final class MapZoomTiltDriver {
         cameraChanged()
     }
 }
-#endif

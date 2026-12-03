@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 import Foundation
 
@@ -171,4 +170,3 @@ struct MapFaceMotion: Equatable {
             && dot.isSettled(at: time, tolerance: 0.005) && corner.isSettled(at: time, tolerance: 0.005)
     }
 }
-#endif

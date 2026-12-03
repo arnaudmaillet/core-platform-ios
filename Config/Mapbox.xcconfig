@@ -1,9 +1,12 @@
-// The Mapbox public token for the map's Mapbox engine (`-map-engine-mapbox`,
-// #2612). It comes from a git-ignored file, `Config/Mapbox.local.xcconfig`,
-// which `Scripts/mapbox-token-xcconfig.sh` writes from
-// ~/.config/core-platform-ios/mapbox-token. Without it the setting is empty
-// and the flag falls back to MapKit. Only the app's Debug configuration reads
-// this. CI has no token and needs none (#2614): every Mapbox test is headless
-// (no map view), and its builds keep MapKit.
+// The Mapbox public token: the map's only engine since #2675, in Debug and
+// Release alike. It comes from a git-ignored file,
+// `Config/Mapbox.local.xcconfig`, which `Scripts/mapbox-token-xcconfig.sh`
+// writes from ~/.config/core-platform-ios/mapbox-token: a PUBLIC `pk.` token
+// with URL restrictions, never a secret one. The app's Debug and Release
+// configurations both read this, so an archive (TestFlight) built on a
+// machine with the file carries the token. Without it the setting is empty:
+// the map is Mapbox's empty canvas and the console says so once
+// (`MapsViewController.makeCanvas`). CI has no token and needs none (#2614):
+// every Mapbox test is headless (no map view).
 MAPBOX_ACCESS_TOKEN =
 #include? "Mapbox.local.xcconfig"

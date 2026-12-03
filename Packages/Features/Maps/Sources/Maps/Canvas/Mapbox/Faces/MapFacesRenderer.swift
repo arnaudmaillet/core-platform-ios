@@ -1,4 +1,3 @@
-#if DEBUG
 import Foundation
 @preconcurrency import MapboxMaps
 import Metal
@@ -347,4 +346,3 @@ struct RollingSamples {
         if values.count > limit { values.removeFirst(values.count - limit) }
     }
 }
-#endif

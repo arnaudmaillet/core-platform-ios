@@ -1,4 +1,3 @@
-#if DEBUG
 import UIKit
 
 /// The ONE view on the Mapbox map (#2612, epic #2607's model): the featured
@@ -95,4 +94,3 @@ final class MapboxFeaturedHost: UIView {
         layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - paused
     }
 }
-#endif

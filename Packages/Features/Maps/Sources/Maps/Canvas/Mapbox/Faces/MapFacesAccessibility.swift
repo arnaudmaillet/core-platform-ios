@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 
 /// What VoiceOver reads of the packed faces (#2628): one element per placed
@@ -69,4 +68,3 @@ enum MapFacesAccessibility {
         }
     }
 }
-#endif

@@ -305,10 +305,9 @@ struct MapEdgeZoomGestureTests {
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         defer { defaults.removePersistentDomain(forName: suite) }
         #expect(!DebugFlags.isOn("-map-edge-zoom", arguments: [], defaults: defaults))
-        #expect(MapEngine.edgeZoom(flagOn: true, engine: .mapbox, isDebugBuild: true))
-        #expect(!MapEngine.edgeZoom(flagOn: true, engine: .mapKit, isDebugBuild: true))
-        #expect(!MapEngine.edgeZoom(flagOn: false, engine: .mapbox, isDebugBuild: true))
-        #expect(!MapEngine.edgeZoom(flagOn: true, engine: .mapbox, isDebugBuild: false))
+        #expect(MapFlags.edgeZoom(flagOn: true, isDebugBuild: true))
+        #expect(!MapFlags.edgeZoom(flagOn: false, isDebugBuild: true))
+        #expect(!MapFlags.edgeZoom(flagOn: true, isDebugBuild: false))
     }
 
     @Test func theFirstRunsHintIsOwedOnce() {

@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreLocation
 @preconcurrency import MapboxMaps
 import UIKit
@@ -139,4 +138,3 @@ final class MapboxAccessibilityElement: UIAccessibilityElement {
         MainActor.assumeIsolated { onActivate() }
     }
 }
-#endif

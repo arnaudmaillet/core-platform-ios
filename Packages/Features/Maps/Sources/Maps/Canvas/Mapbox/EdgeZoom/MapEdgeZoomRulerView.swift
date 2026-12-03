@@ -1,4 +1,3 @@
-#if DEBUG
 import DesignSystem
 import UIKit
 
@@ -591,4 +590,3 @@ private final class MapEdgeZoomRulerTicker: NSObject {
         view.tick(link)
     }
 }
-#endif

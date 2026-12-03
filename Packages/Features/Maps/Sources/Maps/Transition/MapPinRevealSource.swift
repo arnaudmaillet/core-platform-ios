@@ -42,13 +42,11 @@ enum MapPinRevealSource {
     ) -> TextRevealOrigin {
         let side = face.side
         var corner = face.cornerRadius
-        #if DEBUG
         // The packed faces (#2629): the window opens from and closes onto the
         // face's circle — an icon's square or a 44 pt disc's corner is not it.
         if let mapbox = canvas as? MapboxCanvas, let drawn = mapbox.markerFrame(for: annotation) {
             corner = mapbox.markerCorner(for: annotation) ?? drawn.width / 2
         }
-        #endif
         return TextRevealOrigin(
             rowFrame: { [weak canvas] space in
                 // ⚠️ STILL HELD, not merely still in the viewport. A reconcile
@@ -60,12 +58,10 @@ enum MapPinRevealSource {
                 // the same rule for the same reason. Nil sends the close to the
                 // centred fallback, which is honest.
                 guard let canvas, canvas.shows(annotation) else { return nil }
-                #if DEBUG
                 // The packed faces (#2628): the face where it is drawn.
                 if let face = (canvas as? MapboxCanvas)?.markerFrame(for: annotation) {
                     return canvas.view.convert(face, to: space)
                 }
-                #endif
                 let point = canvas.point(for: annotation.coordinate)
                 let rect = CGRect(
                     x: point.x - side / 2, y: point.y - side / 2, width: side, height: side

@@ -1,4 +1,3 @@
-#if DEBUG
 @preconcurrency import MapboxMaps
 import UIKit
 
@@ -100,8 +99,10 @@ extension MapboxCanvas {
         if !isStyleLoaded {
             isStyleLoaded = true
             prewarmFeatured()
+            #if DEBUG
             startFacesQAIfAsked()
             startZoomTiltQAIfAsked()
+            #endif
         }
     }
 
@@ -380,4 +381,3 @@ final class MapboxTouchDownRecognizer: UIGestureRecognizer {
         state = .failed
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreLocation
 import LaunchArguments
 @preconcurrency import MapboxMaps
@@ -221,4 +220,3 @@ final class MapFacesTapDelegate: NSObject, UIGestureRecognizerDelegate {
         return canvas.faceHit(at: gestureRecognizer.location(in: canvas.mapView)) != nil
     }
 }
-#endif

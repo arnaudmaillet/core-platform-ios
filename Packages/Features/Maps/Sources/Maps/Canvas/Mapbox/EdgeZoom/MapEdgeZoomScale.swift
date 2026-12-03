@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 import Foundation
 
@@ -303,4 +302,3 @@ struct MapEdgeZoomDetents: Equatable {
         return moments
     }
 }
-#endif
