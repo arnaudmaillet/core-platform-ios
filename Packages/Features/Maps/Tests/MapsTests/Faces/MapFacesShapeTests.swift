@@ -292,7 +292,7 @@ struct PlacementShapeLayoutTests {
         let index = PlacementIndex(candidates)
         let resting = PlacementEngine.layout(camera.snapshot(index))
         let layouts = PlacementEngine.layouts(camera.snapshot(index, previous: resting).with(
-            room: nil, topIDs: ["one", "two", "three"], previous: resting
+            topIDs: ["one", "two", "three"], previous: resting
         ))
         #expect(layouts.shown.entries.prefix(3).map(\.tier) == PlacementTier.tops)
         let slots = slots(candidates, layouts.shown)

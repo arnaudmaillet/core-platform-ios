@@ -49,12 +49,12 @@ struct PlacementTestCamera {
     }
 
     func snapshot(
-        _ index: PlacementIndex, featuredID: String? = nil, previous: PlacementLayout? = nil,
+        _ index: PlacementIndex, previous: PlacementLayout? = nil,
         config: PlacementConfig = .default
     ) -> PlacementSnapshot {
         PlacementSnapshot(
             index: index, region: region(config), projection: projection,
-            featuredID: featuredID, previous: previous, config: config
+            previous: previous, config: config
         )
     }
 

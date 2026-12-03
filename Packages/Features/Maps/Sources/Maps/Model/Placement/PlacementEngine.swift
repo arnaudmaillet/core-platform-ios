@@ -29,18 +29,12 @@ struct PlacementLayout: Sendable, Equatable {
 }
 
 /// Everything one pass reads, frozen: the index, the region, the camera's
-/// projection, the featured post and the last layout. A value, so it crosses
-/// to a background task (`PlacementOffMain`).
+/// projection, the top three and the last layout. A value, so it crosses to
+/// a background task (`PlacementOffMain`).
 struct PlacementSnapshot: Sendable {
     let index: PlacementIndex
     let region: MapRect
     let projection: PlacementProjection
-    /// The featured post (the centre pick): placed first, as a large face,
-    /// in the slot it had (its view stands there).
-    let featuredID: String?
-    /// The room its view takes once grown, in screen points, centred on the
-    /// featured face (#2629): no other marker's centre lies in it. Nil: none.
-    let featuredRoom: CGSize?
     /// The top three by rank (#2637, `PlacementTopThree`): placed first, each
     /// at its rank's top tier. Empty: none.
     let topIDs: [String]
@@ -49,45 +43,34 @@ struct PlacementSnapshot: Sendable {
     let config: PlacementConfig
 
     init(
-        index: PlacementIndex, region: MapRect, projection: PlacementProjection,
-        featuredID: String? = nil, featuredRoom: CGSize? = nil, topIDs: [String] = [],
+        index: PlacementIndex, region: MapRect, projection: PlacementProjection, topIDs: [String] = [],
         previous: PlacementLayout? = nil, config: PlacementConfig = .default
     ) {
         self.index = index
         self.region = region
         self.projection = projection
-        self.featuredID = featuredID
-        self.featuredRoom = featuredRoom
         self.topIDs = topIDs
         self.previous = previous
         self.config = config
     }
 
-    /// The same pass with another room and last layout.
-    func with(room: CGSize?, previous: PlacementLayout?) -> PlacementSnapshot {
-        with(room: room, topIDs: topIDs, previous: previous)
-    }
-
-    /// The same pass with another room, top three and last layout.
-    func with(room: CGSize?, topIDs: [String], previous: PlacementLayout?) -> PlacementSnapshot {
+    /// The same pass with another top three and last layout.
+    func with(topIDs: [String], previous: PlacementLayout?) -> PlacementSnapshot {
         PlacementSnapshot(
-            index: index, region: region, projection: projection, featuredID: featuredID, featuredRoom: room,
-            topIDs: topIDs, previous: previous, config: config
+            index: index, region: region, projection: projection, topIDs: topIDs, previous: previous, config: config
         )
     }
 }
 
-/// A pass made with the featured view's room or the top three's discs, and
-/// the same pass without them (#2629, #2637): what is drawn, and what the
-/// neighbours come back to.
+/// A pass made with the top three's discs, and the same pass without them
+/// (#2637): what is drawn, and what the neighbours come back to.
 struct PlacementRoomLayouts: Sendable, Equatable {
-    /// The layout drawn: the neighbours out of the featured view's room and
-    /// clear of the top three's discs.
+    /// The layout drawn: the neighbours clear of the top three's discs.
     let shown: PlacementLayout
-    /// The layout without the room or the discs: the next pass's
-    /// hysteresis, so a neighbour that made room goes back to its slot once
-    /// the room goes (or a face leaves the three), and a zoom while featured
-    /// chains from where the markers rest. What the top three's pick reads.
+    /// The layout without the discs: the next pass's hysteresis, so a
+    /// neighbour that made room goes back to its slot once a face leaves the
+    /// three, and a zoom chains from where the markers rest. What the top
+    /// three's pick reads.
     let resting: PlacementLayout
 }
 
@@ -108,20 +91,16 @@ enum PlacementEngine {
         measured(snapshot).layout
     }
 
-    /// The resting layout from `snapshot`'s last one, without the room or
-    /// the top three; then, when the featured view takes room or three faces
-    /// are boosted, the shown layout from the resting one: each neighbour
-    /// keeps its resting slot unless the room or a disc covers it, nudged out
-    /// on its springs, else smaller, else hidden.
+    /// The resting layout from `snapshot`'s last one, without the top three;
+    /// then, when three faces are boosted, the shown layout from the resting
+    /// one: each neighbour keeps its resting slot unless a disc covers it,
+    /// nudged out on its springs, else smaller, else hidden.
     static func layouts(_ snapshot: PlacementSnapshot) -> PlacementRoomLayouts {
-        let resting = layout(snapshot.with(room: nil, topIDs: [], previous: snapshot.previous))
-        let makesRoom = snapshot.featuredRoom != nil && snapshot.featuredID != nil
-        guard makesRoom || !snapshot.topIDs.isEmpty else {
+        let resting = layout(snapshot.with(topIDs: [], previous: snapshot.previous))
+        guard !snapshot.topIDs.isEmpty else {
             return PlacementRoomLayouts(shown: resting, resting: resting)
         }
-        let shown = layout(snapshot.with(
-            room: makesRoom ? snapshot.featuredRoom : nil, topIDs: snapshot.topIDs, previous: resting
-        ))
+        let shown = layout(snapshot.with(topIDs: snapshot.topIDs, previous: resting))
         return PlacementRoomLayouts(shown: shown, resting: resting)
     }
 
@@ -154,13 +133,11 @@ enum PlacementEngine {
     }
 
     /// The candidates standing in the region: the top three by rank, then
-    /// the featured post, then the rest by priority. A top face or a
-    /// featured post outside the region is not placed.
+    /// the rest by priority. A top face outside the region is not placed.
     private static func placementOrder(_ snapshot: PlacementSnapshot) -> [Int] {
         var order = snapshot.index.slots(in: snapshot.region)
         var first: [Int] = []
-        let leading = Array(snapshot.topIDs.prefix(PlacementTier.tops.count)) + [snapshot.featuredID].compactMap { $0 }
-        for id in leading {
+        for id in snapshot.topIDs.prefix(PlacementTier.tops.count) {
             guard let slot = snapshot.index.slot(of: id), !first.contains(slot),
                   let position = order.firstIndex(of: slot) else { continue }
             order.remove(at: position)

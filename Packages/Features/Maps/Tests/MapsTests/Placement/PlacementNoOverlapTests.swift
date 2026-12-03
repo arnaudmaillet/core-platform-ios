@@ -16,7 +16,6 @@ struct PlacementNoOverlapTests {
     private struct Trial {
         let index: PlacementIndex
         let camera: PlacementTestCamera
-        let featuredID: String?
     }
 
     private static func trial(seed: UInt64) -> Trial {
@@ -30,8 +29,7 @@ struct PlacementNoOverlapTests {
         let candidates = PlacementFixtures.field(
             count: count, centre: camera.centre, spread: spread, hotspots: 1 + Int(random.next() % 20), seed: seed
         )
-        let featuredID = random.next() % 2 == 0 ? candidates[Int(random.next() % UInt64(count))].id : nil
-        return Trial(index: PlacementIndex(candidates), camera: camera, featuredID: featuredID)
+        return Trial(index: PlacementIndex(candidates), camera: camera)
     }
 
     private static func check(_ layout: PlacementLayout, _ trial: Trial, camera: PlacementTestCamera, seed: UInt64) {
@@ -51,7 +49,7 @@ struct PlacementNoOverlapTests {
     @Test(arguments: Array(UInt64(1)...UInt64(24)))
     func noTwoPlacedMarkersOverlapOnARandomFieldFromScratch(seed: UInt64) {
         let trial = Self.trial(seed: seed)
-        let layout = PlacementEngine.layout(trial.camera.snapshot(trial.index, featuredID: trial.featuredID))
+        let layout = PlacementEngine.layout(trial.camera.snapshot(trial.index))
         #expect(!layout.entries.isEmpty, "seed \(seed): nothing placed")
         Self.check(layout, trial, camera: trial.camera, seed: seed)
     }
@@ -60,30 +58,13 @@ struct PlacementNoOverlapTests {
     func noTwoPlacedMarkersOverlapWhenTheLastLayoutIsKeptAcrossAZoom(seed: UInt64) {
         let trial = Self.trial(seed: seed)
         var random = PlacementSeededGenerator(seed: seed &* 31)
-        let first = PlacementEngine.layout(trial.camera.snapshot(trial.index, featuredID: trial.featuredID))
+        let first = PlacementEngine.layout(trial.camera.snapshot(trial.index))
         // Out or in by up to a whole zoom: kept slots now stand closer
         // together, or farther apart, than when they were placed.
         let step = (random.unit() * 2 - 1)
         let camera = trial.camera.zoomed(by: step)
-        let second = PlacementEngine.layout(
-            camera.snapshot(trial.index, featuredID: trial.featuredID, previous: first)
-        )
+        let second = PlacementEngine.layout(camera.snapshot(trial.index, previous: first))
         Self.check(second, trial, camera: camera, seed: seed)
-    }
-
-    @Test func theFeaturedPostIsALargeFaceOnItsTruePointEvenInACrowd() throws {
-        let camera = PlacementTestCamera(centre: PlacementFixtures.paris, zoom: 14)
-        let candidates = PlacementFixtures.field(
-            count: 800, centre: camera.centre, spread: camera.visible.width * 0.3, hotspots: 2, seed: 7
-        )
-        let index = PlacementIndex(candidates)
-        // The lowest-priority marker, so only the featured rule can put it first.
-        let featured = try #require(index.candidates.last)
-        let layout = PlacementEngine.layout(camera.snapshot(index, featuredID: featured.id))
-        let entry = try #require(layout.entries.first)
-        #expect(entry.id == featured.id)
-        #expect(entry.tier == .large)
-        #expect(entry.offset == .zero)
     }
 
     @Test func nothingPastTheGlobesHorizonIsPlaced() {

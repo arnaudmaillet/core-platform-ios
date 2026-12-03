@@ -18,11 +18,6 @@ import Foundation
 /// promotion margin to come back, so it does not blink on every step. A new
 /// candidate searches from its ceiling: true point, spiral, tier down, hide.
 ///
-/// The featured view's room (#2629): once the featured post is placed (it
-/// is first), no later marker's centre may lie in the room round it — a kept
-/// one is nudged out to the room's nearest edge, by just that, when within
-/// reach; otherwise it goes on as for any blocker.
-///
 /// The top three (#2637): placed first, by rank, each at its rank's top tier
 /// — in its last slot, nudged off a bigger one, else on its spiral — and as
 /// a large face when its tier cannot fit. Their discs are circles in the
@@ -45,13 +40,8 @@ import Foundation
 struct PlacementPass {
     private let config: PlacementConfig
     private let candidates: [PlacementCandidate]
-    private let featuredSlot: Int?
-    private let featuredRoom: CGSize?
     /// The top three's tiers, by slot.
     private let topTiers: [Int: PlacementTier]
-    /// The featured view's room once the featured post is placed, grown by
-    /// the spacing: no other centre lies in it.
-    private var keepOut: CGRect?
     /// Each tier's spiral offsets, by `rawValue`: computed once per pass.
     private let spirals: [[CGVector]]
     private var grid: PlacementCollisionGrid
@@ -76,8 +66,6 @@ struct PlacementPass {
         let settings = snapshot.config
         config = settings
         candidates = snapshot.index.candidates
-        featuredSlot = snapshot.featuredID.flatMap { snapshot.index.slot(of: $0) }
-        featuredRoom = snapshot.featuredRoom
         var tops: [Int: PlacementTier] = [:]
         for (rank, id) in snapshot.topIDs.enumerated() {
             guard let tier = PlacementTopThree.tier(rank: rank), let slot = snapshot.index.slot(of: id),
@@ -150,7 +138,7 @@ struct PlacementPass {
     /// A top face, at `tier`: its last slot (or its anchor) unless a bigger
     /// disc overlaps it, nudged off it by the overlap, else the tier's
     /// spiral nearest its last slot. False when the tier does not fit: it
-    /// is then placed as a large face, as the featured post is.
+    /// is then placed as a large face.
     private mutating func placeTop(slot: Int, at anchor: CGPoint, tier: PlacementTier) -> Bool {
         let near = previousOffset[slot]
         if let kept = keptOrNudged(near, slot: slot, at: anchor, tier: tier) {
@@ -172,10 +160,10 @@ struct PlacementPass {
         return offsets.map { CGVector(dx: $0.dx * scale, dy: $0.dy * scale) }
     }
 
-    /// The featured post and the top three: placed first, never refused a
-    /// face by the caps, never kept back by the comeback margin.
+    /// The top three: placed first, never refused a face by the caps, never
+    /// kept back by the comeback margin.
     private func isFirst(_ slot: Int) -> Bool {
-        slot == featuredSlot || topTiers[slot] != nil
+        topTiers[slot] != nil
     }
 
     private func ceiling(of slot: Int) -> PlacementTier {
@@ -212,15 +200,14 @@ struct PlacementPass {
         return false
     }
 
-    /// `kept` (first moved out of the featured view's room) when a `tier`
-    /// marker there overlaps nothing (a touch is fine); else the offset
-    /// nudged straight away from the one marker it overlaps, by the overlap
-    /// and the spacing, when that is free and within reach; else nil.
+    /// `offset` when a `tier` marker there overlaps nothing (a touch is
+    /// fine); else the offset nudged straight away from the one marker it
+    /// overlaps, by the overlap and the spacing, when that is free and within
+    /// reach; else nil.
     private func keptOrNudged(
-        _ kept: CGVector, slot: Int, at anchor: CGPoint, tier: PlacementTier
+        _ offset: CGVector, slot: Int, at anchor: CGPoint, tier: PlacementTier
     ) -> CGVector? {
-        guard reaches(kept, tier: tier), let offset = outOfRoom(kept, at: anchor),
-              reaches(offset, tier: tier) else { return nil }
+        guard reaches(offset, tier: tier) else { return nil }
         let radius = scaledRadius(of: tier)
         let corner = corner(slot: slot, tier: tier)
         let position = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
@@ -299,7 +286,6 @@ struct PlacementPass {
         slot: Int, _ anchor: CGPoint, _ offset: CGVector, tier: PlacementTier, clearance: Double
     ) -> Bool {
         let centre = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
-        if let keepOut, keepOut.contains(centre) { return false }
         return grid.isFree(
             x: centre.x, y: centre.y, radius: scaledRadius(of: tier), corner: corner(slot: slot, tier: tier),
             clearance: clearance
@@ -315,24 +301,8 @@ struct PlacementPass {
         return scaledRadius(of: tier) * shape.corner
     }
 
-    /// `offset`, or — its centre in the featured view's room — moved straight
-    /// out to the room's nearest edge (and a hair past it); nil if it sits
-    /// exactly on the room's centre, where no edge is nearest.
-    private func outOfRoom(_ offset: CGVector, at anchor: CGPoint) -> CGVector? {
-        let centre = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
-        guard let room = keepOut, room.contains(centre) else { return offset }
-        let hair = 1e-3
-        let moves = [
-            CGVector(dx: room.minX - hair - centre.x, dy: 0), CGVector(dx: room.maxX + hair - centre.x, dy: 0),
-            CGVector(dx: 0, dy: room.minY - hair - centre.y), CGVector(dx: 0, dy: room.maxY + hair - centre.y),
-        ]
-        guard centre != CGPoint(x: room.midX, y: room.midY),
-              let move = moves.min(by: { abs($0.dx) + abs($0.dy) < abs($1.dx) + abs($1.dy) }) else { return nil }
-        return CGVector(dx: offset.dx + move.dx, dy: offset.dy + move.dy)
-    }
-
-    /// Whether the caps leave room for one more of `tier`. The featured post
-    /// and the top three are never refused a face.
+    /// Whether the caps leave room for one more of `tier`. The top three are
+    /// never refused a face.
     private func allows(_ tier: PlacementTier, privileged: Bool) -> Bool {
         if tier.isFace { return privileged || faces < config.maxFaces }
         return dots < config.maxDots
@@ -350,12 +320,6 @@ struct PlacementPass {
             x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: scaledRadius(of: tier),
             corner: corner(slot: slot, tier: tier)
         )
-        if slot == featuredSlot, let room = featuredRoom, room.width > 0, room.height > 0 {
-            keepOut = CGRect(
-                x: anchor.x + offset.dx - room.width / 2, y: anchor.y + offset.dy - room.height / 2,
-                width: room.width, height: room.height
-            ).insetBy(dx: -config.spacing, dy: -config.spacing)
-        }
         entries.append(PlacementEntry(id: candidates[slot].id, tier: tier, offset: offset))
         if tier.isFace { faces += 1 } else { dots += 1 }
     }
