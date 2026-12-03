@@ -92,7 +92,7 @@ struct MapboxAccessibilityFlagTests {
     }
 
     @Test func aFeatureWithoutACodeIsNoFlag() {
-        let feature = MapboxMarkerLayerSpec.feature(
+        let feature = MapboxMarkerFeature.feature(
             id: "m1", coordinate: CLLocationCoordinate2D(latitude: 1, longitude: 2), sortKey: 1
         )
         #expect(Spec.flag(from: feature) == nil)
@@ -146,19 +146,6 @@ struct MapboxAccessibilityElementTests {
         #expect(!element.accessibilityActivate())
     }
 
-    /// The featured post's view takes VoiceOver's activation as its tap.
-    @Test func theFeaturedViewIsActivatedAsItsTap() {
-        let marker = MapAnnotationView(annotation: nil, reuseIdentifier: nil)
-        let host = MapboxFeaturedHost(marker: marker)
-        #expect(!host.accessibilityActivate(), "no tap wired yet")
-        var taps = 0
-        host.onAccessibilityActivate = {
-            taps += 1
-            return true
-        }
-        #expect(host.accessibilityActivate())
-        #expect(taps == 1)
-    }
 }
 
 /// Mapbox's telemetry follows the analytics consent (#2614), and the (i)

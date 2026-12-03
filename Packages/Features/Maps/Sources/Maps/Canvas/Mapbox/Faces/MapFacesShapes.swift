@@ -5,8 +5,7 @@ import Foundation
 /// A face's outline (#2648; the owner on the device, 2026-12-01: squares and
 /// circles only, squares by default): a media post's face is a rounded
 /// square, its side the tier's diameter; a text post's face (its icon, its
-/// author, its name) and every dot stay circles. `-map-face-circles` makes
-/// every face a circle, as before.
+/// author, its name) and every dot stay circles.
 ///
 /// The square is DRAWN as the app's rounded tile (#2673, the owner,
 /// 2026-12-02): the super-ellipse `AvatarShape.roundedTile`, |x|^2.6 + |y|^2.6
@@ -24,10 +23,10 @@ enum MapFaceShape: Sendable, Equatable, Hashable, CaseIterable {
 
     /// The shape of a face showing a post: a media post's a square, from
     /// the model (its pin's kind), whether its cover has arrived or not; a
-    /// text post's, or a marker with no post, a circle. Without squares
-    /// (`-map-face-circles`), always the circle.
-    static func of(isText: Bool?, squares: Bool) -> MapFaceShape {
-        squares && isText == false ? .square : .circle
+    /// text post's, or a marker with no post, a circle. The only mode since
+    /// #2676: `-map-face-circles` (circles everywhere) went, not approved.
+    static func of(isText: Bool?) -> MapFaceShape {
+        isText == false ? .square : .circle
     }
 
     /// The outline over the tier's radius, as the placement and the shader

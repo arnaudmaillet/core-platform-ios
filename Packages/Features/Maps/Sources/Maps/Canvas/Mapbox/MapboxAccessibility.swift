@@ -126,9 +126,9 @@ final class MapboxAccessibility {
                 canvas.countryLayer.flagTapped(code)
                 return true
             }
-        case .featured(let id):
-            // The featured post is a view: it is its own element.
-            return canvas.featuredHosts[id]?.host
+        case .featured:
+            // No featured view stands over the faces (#2645).
+            return nil
         case .dots(let ids):
             return MapboxAccessibilityElement(container: canvas.mapView, item: item) { [weak canvas] in
                 canvas?.zoom(toDots: ids) ?? false
@@ -201,56 +201,9 @@ final class MapboxAccessibility {
 }
 
 extension MapboxCanvas {
-    /// The markers on the layer and the featured post, as VoiceOver reads
-    /// them: from the store the layer is fed from, each where it is drawn.
+    /// The faces, as VoiceOver reads them (#2628): the map's only markers
+    /// since #2676, with no featured view over them.
     func accessibilityMarkerItems() -> [MapboxAccessibilitySpec.Item] {
-        if faces != nil { return facesAccessibilityItems() + featuredItems() }
-        var items: [MapboxAccessibilitySpec.Item] = []
-        for id in store.order {
-            guard let entry = store.entry(id), entry.inSource else { continue }
-            // The featured post's view once it stands on the map; until then
-            // its layer marker.
-            if let host = featuredHosts[id]?.host, host.window != nil {
-                items.append(featuredItem(id, host: host, entry: entry))
-                continue
-            }
-            items.append(MapboxAccessibilitySpec.Item(
-                target: .marker(id), center: map.point(for: entry.marker.coordinate), size: entry.view.bounds.size,
-                label: MapboxAccessibilitySpec.markerLabel(for: entry.marker),
-                // The model view's own: the lock, a voice, a channel.
-                hint: entry.view.accessibilityHint, value: entry.view.accessibilityValue
-            ))
-        }
-        return items
-    }
-
-    /// The featured posts' views standing on the map (the faces, #2628).
-    private func featuredItems() -> [MapboxAccessibilitySpec.Item] {
-        store.order.compactMap { id in
-            guard let host = featuredHosts[id]?.host, host.window != nil, let entry = store.entry(id) else { return nil }
-            return featuredItem(id, host: host, entry: entry)
-        }
-    }
-
-    /// The featured post's view, labelled as its marker, activated as its tap.
-    private func featuredItem(
-        _ id: String, host: MapboxFeaturedHost, entry: MapboxMarkerStore.Entry
-    ) -> MapboxAccessibilitySpec.Item {
-        let item = MapboxAccessibilitySpec.Item(
-            target: .featured(id), center: host.convert(CGPoint(x: host.bounds.midX, y: host.bounds.midY), to: mapView),
-            size: host.bounds.size, label: MapboxAccessibilitySpec.markerLabel(for: entry.marker),
-            hint: entry.view.accessibilityHint, value: entry.view.accessibilityValue
-        )
-        host.isAccessibilityElement = true
-        host.accessibilityLabel = item.label
-        host.accessibilityHint = item.hint
-        host.accessibilityValue = item.value
-        host.accessibilityTraits = .button
-        host.onAccessibilityActivate = { [weak self] in
-            guard let self, let entry = store.entry(id) else { return false }
-            selectMarker(entry.marker)
-            return true
-        }
-        return item
+        facesAccessibilityItems()
     }
 }

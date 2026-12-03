@@ -24,7 +24,6 @@ extension MapboxCanvas {
     static let facesParis = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
 
     func startFacesQAIfAsked() {
-        guard let faces else { return }
         if let count = LaunchArgument.mapFacesSynthetic.intValue(), count > 0 {
             faces.addSynthetic(count: count, around: Self.facesParis)
         }
@@ -80,7 +79,6 @@ extension MapboxCanvas {
     /// One phase: the stats reset, `body` run, the phase held `seconds`,
     /// then one line with its numbers and the peaks sampled at 10 Hz.
     func phase(_ name: String, seconds: Double, _ body: @escaping @MainActor () async -> Void) async {
-        guard let faces else { return }
         faces.renderer.stats.reset()
         var peakFaces = 0
         var peakDots = 0
@@ -136,7 +134,7 @@ extension MapboxCanvas {
     /// One hold: the faces drawn, the pairs of faces that overlap (from the
     /// layout model), and the faces drawn past the horizon.
     private func logSweep(_ kind: String) {
-        guard let faces, let frame = faces.freshFrame(map.cameraState) else {
+        guard let frame = faces.freshFrame(map.cameraState) else {
             print("MAPFACES sweep=\(kind) stale")
             return
         }

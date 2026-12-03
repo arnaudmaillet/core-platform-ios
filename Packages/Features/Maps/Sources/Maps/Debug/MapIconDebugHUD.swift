@@ -341,13 +341,13 @@ final class MapIconDebugHUD: UIView {
     /// The markers in the Mapbox layer; 0 on MapKit, whose markers are views.
     private var layerMarkers: Int { (canvas as? MapboxCanvas)?.layerMarkerCount ?? 0 }
 
-    /// The packed faces (`-map-packed-markers`, #2628): the faces and dots
+    /// The packed faces (#2628, the map's markers): the faces and dots
     /// drawn, how many move, the placement's last and p95 ms, our CPU in the
     /// custom layer's `render`, the map's whole GPU frame, and the p95 of the
     /// frames drawn back to back. Nil without the faces.
     private var facesColumns: String? {
-        guard let mapbox = canvas as? MapboxCanvas, let counts = mapbox.facesCounts,
-              let stats = mapbox.faces?.renderer.stats.summary else { return nil }
+        guard let mapbox = canvas as? MapboxCanvas, let counts = mapbox.facesCounts else { return nil }
+        let stats = mapbox.faces.renderer.stats.summary
         return String(
             format: """
             faces=%d dots=%d moving=%d placement_ms=%.2f placement_ms_p95=%.2f \

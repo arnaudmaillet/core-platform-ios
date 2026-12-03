@@ -20,7 +20,7 @@ struct MapFaceRecord {
     var sheet: UInt32 = MapFaceInstance.noCell
     var sheetRate: Float = 0
     /// Its outline (#2648): a media post's rounded square, from the model;
-    /// else (and with `-map-face-circles`) the circle.
+    /// else the circle.
     var shape: MapFaceShape = .circle
     /// A transition's twin flies in its place.
     var isConcealed = false

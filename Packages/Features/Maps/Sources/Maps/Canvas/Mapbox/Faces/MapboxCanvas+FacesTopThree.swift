@@ -21,14 +21,13 @@ extension MapboxCanvas {
     /// The three are picked again once the map has rested a moment
     /// (`MapCentrePick.settleDelay`, the featured pick's).
     func scheduleTopThreePick() {
-        guard faces != nil else { return }
         topThreeRest.schedule { [weak self] in self?.pickTopThree() }
     }
 
     /// The pick (`PlacementTopThree.pick`) over the faces placed in view in
     /// the resting layout — posts only (a synthetic face has no post).
     func pickTopThree() {
-        guard let faces, movers == 0,
+        guard movers == 0,
               let candidates = faces.topThreeCandidates(camera: map.cameraState) else { return }
         let posts = candidates.filter { store.entry($0.id) != nil }
         let picked = PlacementTopThree.pick(posts, viewport: topThreeViewport, current: faces.topIDs)
@@ -45,7 +44,6 @@ extension MapboxCanvas {
     /// The three as the HUD prints them: `id:post:rank:diameter:animates`,
     /// then its shape (#2648): `c` a circle, `s` a square.
     func topThreeLine() -> String {
-        guard let faces else { return "none" }
         let entries = faces.topThreeSummary.map { entry in
             let post = store.entry(entry.id).flatMap { MapsViewController.featuredPin(of: $0.marker) }
             let line = String(
@@ -61,7 +59,6 @@ extension MapboxCanvas {
     /// only for their sheets, and those frames' GPU ms. Nil without the
     /// packed faces.
     var topThreeColumns: String? {
-        guard let faces else { return nil }
         let stats = faces.renderer.stats.summary
         return String(
             format: "top3=%@ sheet_fps=%.1f sheet_gpu_ms=%.2f sheet_gpu_ms_p95=%.2f sheet_rows=%d",
@@ -96,20 +93,20 @@ extension MapboxCanvas {
         ]
         let zoom = LaunchArgument.mapTopThreeZoom.value().flatMap { Double($0) } ?? 13
         for (name, centre, motion, hold) in steps {
-            print("MAPFACES top3-run step=\(name) frame=\(faces?.frameCount ?? 0)")
+            print("MAPFACES top3-run step=\(name) frame=\(faces.frameCount)")
             camera(centre, zoom: zoom, motion)
             if name == "budget" {
                 await pause(1)
-                faces?.renderer.stats.reset()
+                faces.renderer.stats.reset()
                 await pause(hold - 1)
             } else {
                 await pause(hold)
             }
             logTopThree(name)
             let rank = LaunchArgument.mapTopThreeOpen.intValue() ?? 1
-            if name == "rest", LaunchArgument.mapTopThreeOpen.isPassed(), let tops = faces?.topIDs,
+            if name == "rest", LaunchArgument.mapTopThreeOpen.isPassed(), case let tops = faces.topIDs,
                tops.indices.contains(rank - 1), let entry = store.entry(tops[rank - 1]) {
-                print("MAPFACES top3-run open id=\(entry.id) rank=\(rank) frame=\(faces?.frameCount ?? 0)")
+                print("MAPFACES top3-run open id=\(entry.id) rank=\(rank) frame=\(faces.frameCount)")
                 selectMarker(entry.marker)
                 await pause(10)
                 break
@@ -121,7 +118,7 @@ extension MapboxCanvas {
     /// At a rest: the three, how many face centres their discs cover, the
     /// faces drawn, and the sheets' numbers.
     func logTopThree(_ step: String) {
-        guard let faces, let slots = faces.slots(camera: map.cameraState) else { return }
+        guard let slots = faces.slots(camera: map.cameraState) else { return }
         let tops = slots.filter { faces.topIDs.contains($0.id) }
         var covered = 0
         for top in tops {

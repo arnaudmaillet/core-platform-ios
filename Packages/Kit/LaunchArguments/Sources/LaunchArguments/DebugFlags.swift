@@ -37,16 +37,6 @@ public enum DebugFlags {
              detail: "A media post's full-screen page as it was before #2651: the like pill and the emote wheel in "
                  + "the column, the danmaku on the page, the author and actions in the toolbar",
              appliesAtLaunch: false),
-        Flag(argument: "-map-packed-markers", title: "Map: packed faces",
-             detail: "Mapbox's markers become packed faces and dots drawn in Metal, reflowing on springs "
-                + "(#2628); a media post's face a rounded square, the others round (#2648); the three most popular "
-                + "in view bigger by rank, videos animated from their sheets, and no featured preview (#2637, "
-                + "#2645)",
-             appliesAtLaunch: true),
-        Flag(argument: "-map-face-circles", title: "Map: face circles",
-             detail: "The packed faces are all circles, as before #2648: no rounded square for a media post (the "
-                + "default). Needs the packed faces",
-             appliesAtLaunch: true),
         Flag(argument: "-map-edge-zoom", title: "Map: edge zoom",
              detail: "Slide up or down along either edge of the Mapbox map to zoom, a ruler of ticks and the level's "
                 + "name in a glass bubble while you slide (#2668)",
