@@ -1,36 +1,28 @@
 import CoreLocation
 import CoreModels
 import Foundation
+import LaunchArguments
 import Testing
 @testable import Maps
 
-/// The Mapbox engine behind `-map-engine-mapbox` (#2612): which engine a
-/// build gets, the base it asks Mapbox for, and the camera arithmetic between
-/// the seam and Mapbox's zoom. None of it needs a map view or a token.
-struct MapEngineSelectionTests {
-    @Test func theFlagOffKeepsMapKit() {
-        #expect(MapEngine.resolve(flagOn: false, token: "pk.test", isDebugBuild: true) == .mapKit)
+/// The map's engine (#2612; the only one, Debug and Release, since #2675):
+/// what no longer chooses it, the base it asks Mapbox for, and the camera
+/// arithmetic between the seam and Mapbox's zoom. None of it needs a map view
+/// or a token (a map view in the test host would start Mapbox's renderer).
+struct MapEngineTests {
+    /// The token test reads the prefix alone: an unexpanded build setting or
+    /// a secret token is no public token.
+    @Test func onlyAPublicTokenCounts() {
+        #expect(MapFlags.hasPublicToken("pk.test"))
+        #expect(!MapFlags.hasPublicToken(nil))
+        #expect(!MapFlags.hasPublicToken(""))
+        #expect(!MapFlags.hasPublicToken("$(MAPBOX_ACCESS_TOKEN)"))
+        #expect(!MapFlags.hasPublicToken("sk.secret"))
     }
 
-    @Test func theFlagOnWithAPublicTokenDrawsWithMapbox() {
-        #expect(MapEngine.resolve(flagOn: true, token: "pk.test", isDebugBuild: true) == .mapbox)
-    }
-
-    @Test func theFlagOnWithoutATokenFallsBackToMapKitQuietly() {
-        #expect(MapEngine.resolve(flagOn: true, token: nil, isDebugBuild: true) == .mapKit)
-        #expect(MapEngine.resolve(flagOn: true, token: "", isDebugBuild: true) == .mapKit)
-        // An unexpanded build setting, or a secret token, is no public token.
-        #expect(MapEngine.resolve(flagOn: true, token: "$(MAPBOX_ACCESS_TOKEN)", isDebugBuild: true) == .mapKit)
-        #expect(MapEngine.resolve(flagOn: true, token: "sk.secret", isDebugBuild: true) == .mapKit)
-    }
-
-    @Test func aReleaseBuildIsMapKitWhateverTheFlagSays() {
-        #expect(MapEngine.resolve(flagOn: true, token: "pk.test", isDebugBuild: false) == .mapKit)
-    }
-
-    /// The test host carries no token: the suites never meet Mapbox.
-    @Test func theTestHostDrawsWithMapKit() {
-        #expect(MapEngine.current() == .mapKit)
+    /// The comparison flags went (#2675): nothing chooses the engine.
+    @Test func theEngineFlagsAreGone() {
+        #expect(!DebugFlags.all.contains { $0.argument == "-map-engine-mapbox" || $0.argument == "-map-emphasis-default" })
     }
 }
 

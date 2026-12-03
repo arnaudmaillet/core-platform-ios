@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 import Foundation
 import MediaCore
@@ -247,4 +246,3 @@ final class MapFacesSheets: @unchecked Sendable {
         Float((time - epoch).truncatingRemainder(dividingBy: clockPeriod))
     }
 }
-#endif

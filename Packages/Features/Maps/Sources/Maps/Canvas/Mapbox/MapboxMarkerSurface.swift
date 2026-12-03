@@ -1,4 +1,3 @@
-#if DEBUG
 @preconcurrency import MapboxMaps
 import UIKit
 
@@ -31,4 +30,3 @@ extension MapboxMarkerLayer: MapboxMarkerSurface {
         try setImage(render(), for: entry.id)
     }
 }
-#endif

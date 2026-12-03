@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreLocation
 import LaunchArguments
 @preconcurrency import MapboxMaps
@@ -70,6 +69,10 @@ extension MapboxCanvas {
         )
     }
 
+    #if DEBUG
+    // The scripted run and its lines: QA instruments (`MapboxCanvas+FacesQA`
+    // starts the run), Debug only.
+
     /// `-map-top-three-run`: over the mock's Paris posts at zoom 13
     /// (`-map-top-three-zoom`) — a rest
     /// (the pick), a 12 pt pan (the three stay), a held rest (the sheets'
@@ -134,6 +137,7 @@ extension MapboxCanvas {
             stats.frameP95, faces.model.active.count, facesShapesColumn.map { " " + $0 } ?? ""
         ))
     }
+    #endif
 }
 
 extension LaunchArgument {
@@ -154,4 +158,3 @@ extension LaunchArgument {
     /// post a clip's — for the budget with three sheets (#2637).
     static let mapTopThreeSheetsQA = LaunchArgument("-map-top-three-sheets-qa")
 }
-#endif

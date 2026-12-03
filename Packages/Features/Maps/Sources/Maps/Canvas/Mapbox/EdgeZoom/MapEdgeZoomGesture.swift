@@ -1,4 +1,3 @@
-#if DEBUG
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
@@ -169,4 +168,3 @@ final class MapEdgeZoomRecognizer: UIGestureRecognizer {
         side = nil
     }
 }
-#endif

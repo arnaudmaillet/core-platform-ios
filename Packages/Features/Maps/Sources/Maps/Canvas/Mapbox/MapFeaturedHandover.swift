@@ -1,4 +1,3 @@
-#if DEBUG
 /// What the handover asks of the engine (`MapboxCanvas`), one step at a time.
 @MainActor
 protocol MapFeaturedHandoverSteps: AnyObject {
@@ -149,4 +148,3 @@ final class MapFeaturedHandover {
         generations[id] == generation
     }
 }
-#endif

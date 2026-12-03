@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreLocation
 import simd
 
@@ -176,4 +175,3 @@ enum MapFacesGeo {
         delta - delta.rounded()
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreLocation
 @preconcurrency import MapboxMaps
 import UIKit
@@ -141,4 +140,3 @@ final class MapboxMarkerLayer {
         map.triggerRepaint()
     }
 }
-#endif

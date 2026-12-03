@@ -282,10 +282,9 @@ struct MapFacesCellTableTests {
 /// The faces' switch and the store's markers on them (#2628).
 struct MapFacesFlagTests {
     @Test func thePackedFacesNeedTheMapboxEngineAndADebugBuild() {
-        #expect(MapEngine.packedMarkers(flagOn: true, engine: .mapbox, isDebugBuild: true))
-        #expect(!MapEngine.packedMarkers(flagOn: false, engine: .mapbox, isDebugBuild: true))
-        #expect(!MapEngine.packedMarkers(flagOn: true, engine: .mapKit, isDebugBuild: true))
-        #expect(!MapEngine.packedMarkers(flagOn: true, engine: .mapbox, isDebugBuild: false))
+        #expect(MapFlags.packedMarkers(flagOn: true, isDebugBuild: true))
+        #expect(!MapFlags.packedMarkers(flagOn: false, isDebugBuild: true))
+        #expect(!MapFlags.packedMarkers(flagOn: true, isDebugBuild: false))
     }
 
     @Test func theFlagIsSwitchableFromTheDashboardAndOffByDefault() {

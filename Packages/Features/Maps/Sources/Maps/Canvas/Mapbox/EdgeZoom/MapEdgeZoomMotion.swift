@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 import Foundation
 
@@ -428,4 +427,3 @@ struct MapEdgeZoomNameSwap: Equatable {
         leaving.removeAll { $0.progress >= 1 }
     }
 }
-#endif

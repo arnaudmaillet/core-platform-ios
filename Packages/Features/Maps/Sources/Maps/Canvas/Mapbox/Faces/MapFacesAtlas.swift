@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 import Foundation
 import Metal
@@ -259,4 +258,3 @@ final class MapFacesAtlas: @unchecked Sendable {
         )
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreLocation
 @preconcurrency import MapboxMaps
 import UIKit
@@ -226,4 +225,3 @@ enum MapboxCountryTap {
         return atlas.country(containing: coordinate)
     }
 }
-#endif

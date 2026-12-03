@@ -37,17 +37,11 @@ public enum DebugFlags {
              detail: "A media post's full-screen page as it was before #2651: the like pill and the emote wheel in "
                  + "the column, the danmaku on the page, the author and actions in the toolbar",
              appliesAtLaunch: false),
-        Flag(argument: "-map-emphasis-default", title: "Map: default emphasis",
-             detail: "The map's base keeps MapKit's default colours instead of the muted ones, to compare (#2582)",
-             appliesAtLaunch: true),
-        Flag(argument: "-map-engine-mapbox", title: "Map: Mapbox engine",
-             detail: "The Explore map draws with Mapbox instead of MapKit, for the comparison (#2607). Needs the Mapbox token in the build",
-             appliesAtLaunch: true),
         Flag(argument: "-map-packed-markers", title: "Map: packed faces",
              detail: "Mapbox's markers become packed faces and dots drawn in Metal, reflowing on springs "
                 + "(#2628); a media post's face a rounded square, the others round (#2648); the three most popular "
                 + "in view bigger by rank, videos animated from their sheets, and no featured preview (#2637, "
-                + "#2645). Needs the Mapbox engine",
+                + "#2645)",
              appliesAtLaunch: true),
         Flag(argument: "-map-face-circles", title: "Map: face circles",
              detail: "The packed faces are all circles, as before #2648: no rounded square for a media post (the "
@@ -55,11 +49,11 @@ public enum DebugFlags {
              appliesAtLaunch: true),
         Flag(argument: "-map-edge-zoom", title: "Map: edge zoom",
              detail: "Slide up or down along either edge of the Mapbox map to zoom, a ruler of ticks and the level's "
-                + "name in a glass bubble while you slide (#2668). Needs the Mapbox engine",
+                + "name in a glass bubble while you slide (#2668)",
              appliesAtLaunch: true),
         Flag(argument: "-map-zoom-tilt", title: "Map: zoom tilt",
              detail: "The Mapbox map tilts as you zoom in: flat to Neighbourhood, 45° at Street, the 3D buildings "
-                + "only while tilted; zooming out lays it flat (#2668). Needs the Mapbox engine",
+                + "only while tilted; zooming out lays it flat (#2668)",
              appliesAtLaunch: true),
         Flag(argument: "-viewport-share", title: "Viewport share trace",
              detail: "Logs the half-the-display playback measure (#1914)", appliesAtLaunch: false),

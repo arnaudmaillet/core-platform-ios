@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreLocation
 import LaunchArguments
 @preconcurrency import MapboxMaps
@@ -247,4 +246,3 @@ private final class MapboxFlagTicker: NSObject {
         flags.step()
     }
 }
-#endif

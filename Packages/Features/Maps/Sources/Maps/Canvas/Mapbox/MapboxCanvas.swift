@@ -1,12 +1,11 @@
-#if DEBUG
 import CoreLocation
 @preconcurrency import MapboxMaps
 import MediaCore
 import UIKit
 
-/// The map engine on Mapbox (#2612, step 4 of the epic #2607), behind the
-/// DEBUG flag `-map-engine-mapbox` (`MapEngine`): a Mapbox `MapView` behind
-/// `MapCanvas`, drawing the model the owner approved in #2610.
+/// The map's engine (#2612, step 4 of the epic #2607; the only one, in Debug
+/// and Release, since #2675): a Mapbox `MapView` behind `MapCanvas`, drawing
+/// the model the owner approved in #2610.
 ///
 /// - **The base** (`MapboxBaseStyle`): Standard, faded (or monochrome), no
 ///   POI, transit or 3D, road labels for the owner to judge, the globe at
@@ -107,9 +106,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
         iconCatalog: (any AnimatedIconProviding)?,
         previewCatalog: AnimatedIconCatalog?,
         style: MapboxBaseStyle = .launch(),
-        packedMarkers: Bool = MapEngine.drawsPackedMarkers(),
-        edgeZooms: Bool = MapEngine.drawsEdgeZoom(),
-        zoomTilts: Bool = MapEngine.drawsZoomTilt()
+        packedMarkers: Bool = MapFlags.drawsPackedMarkers(),
+        edgeZooms: Bool = MapFlags.drawsEdgeZoom(),
+        zoomTilts: Bool = MapFlags.drawsZoomTilt()
     ) {
         self.style = style
         // ⚠️ BEFORE ANY MAPBOX OBJECT: the SDK starts its events service with
@@ -121,7 +120,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         )
         mapView = MapView(frame: .zero, mapInitOptions: options)
         if packedMarkers {
-            let scene = MapFacesScene(map: mapView.mapboxMap, squares: MapEngine.drawsSquareFaces())
+            let scene = MapFacesScene(map: mapView.mapboxMap, squares: MapFlags.drawsSquareFaces())
             faces = scene
             layer = scene
         } else {
@@ -388,4 +387,3 @@ final class MapboxCanvasView: UIView {
         onWindow?(window != nil)
     }
 }
-#endif

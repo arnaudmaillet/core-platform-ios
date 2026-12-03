@@ -1,4 +1,3 @@
-#if DEBUG
 import DesignSystem
 import UIKit
 
@@ -419,4 +418,3 @@ enum MapEdgeZoomHint {
         return true
     }
 }
-#endif

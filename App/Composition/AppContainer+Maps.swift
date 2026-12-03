@@ -122,7 +122,7 @@ extension AppContainer {
             // A guest has no people: no favourites dock, no Friends / Following.
             isMember: { [unowned self] in self.memberGate.isMember },
             locator: currentCountry,
-            // Mapbox's telemetry follows it (#2614, DEBUG `-map-engine-mapbox`).
+            // Mapbox's telemetry follows it (#2614).
             analyticsConsent: { [accountRepository] in await Self.analyticsConsent(from: accountRepository) },
             // The pins of the last viewports, so a cold start opens the map on
             // its markers (#893).

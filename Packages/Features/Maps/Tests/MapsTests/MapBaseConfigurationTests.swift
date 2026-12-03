@@ -28,26 +28,10 @@ struct MapBaseConfigurationTests {
         #expect(map.showsTraffic == false)
     }
 
-    /// `-map-emphasis-default` (DEBUG) keeps MapKit's default emphasis, to
-    /// compare; everything else stays: flat, no POIs, no traffic.
-    @Test func theComparisonFlagKeepsTheDefaultEmphasisAndNothingElse() throws {
-        let map = try #require(MapBaseConfiguration.make(keepsDefaultEmphasis: true) as? MKStandardMapConfiguration)
-        #expect(map.emphasisStyle == .default)
-        #expect(map.elevationStyle == .flat)
-        #expect(map.pointOfInterestFilter?.includes(.restaurant) == false)
-        #expect(map.showsTraffic == false)
-    }
-
-    /// The map the screen builds follows the launch-time switch: muted
-    /// unless `-map-emphasis-default` is on.
-    @Test func theScreensMapFollowsTheLaunchSwitch() throws {
+    /// The map is muted, always: the comparison flag went with #2675.
+    @Test func theScreensMapIsMuted() throws {
         let map = try #require(MapBaseConfiguration.make() as? MKStandardMapConfiguration)
-        #expect(map.emphasisStyle == (MapBaseConfiguration.keepsDefaultEmphasis ? .default : .muted))
-    }
-
-    /// The comparison switch is a listed DEBUG flag, so the debug dashboard
-    /// can turn it on for good.
-    @Test func theComparisonFlagIsListed() {
-        #expect(DebugFlags.all.contains { $0.argument == "-map-emphasis-default" && $0.appliesAtLaunch })
+        #expect(!MapBaseConfiguration.keepsDefaultEmphasis)
+        #expect(map.emphasisStyle == .muted)
     }
 }

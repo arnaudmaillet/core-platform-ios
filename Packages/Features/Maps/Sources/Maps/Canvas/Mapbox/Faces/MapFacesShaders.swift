@@ -1,4 +1,3 @@
-#if DEBUG
 import Foundation
 import Metal
 import QuartzCore
@@ -334,4 +333,3 @@ final class MapFacesShaderCache: @unchecked Sendable {
         return descriptor
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 import Foundation
 
 /// Mapbox's telemetry, tied to the viewer's analytics consent (#2614).
@@ -73,4 +72,3 @@ enum MapboxTelemetry {
         defaults.set(enabled, forKey: appliedKey)
     }
 }
-#endif

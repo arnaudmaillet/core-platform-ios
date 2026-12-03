@@ -1,4 +1,3 @@
-#if DEBUG
 @preconcurrency import MapboxMaps
 import UIKit
 
@@ -105,4 +104,3 @@ extension MapboxCanvas: MapZoomTiltCamera {
         }
     }
 }
-#endif

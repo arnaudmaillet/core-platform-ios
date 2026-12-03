@@ -1,4 +1,3 @@
-#if DEBUG
 @preconcurrency import MapboxMaps
 import UIKit
 
@@ -183,4 +182,3 @@ struct MapboxLiftSlots: Equatable {
         return select(current.code)
     }
 }
-#endif

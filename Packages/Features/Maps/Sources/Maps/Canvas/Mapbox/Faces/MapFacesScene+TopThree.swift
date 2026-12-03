@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 import LaunchArguments
 @preconcurrency import MapboxMaps
@@ -130,4 +129,3 @@ extension MapFacesScene {
         }
     }
 }
-#endif

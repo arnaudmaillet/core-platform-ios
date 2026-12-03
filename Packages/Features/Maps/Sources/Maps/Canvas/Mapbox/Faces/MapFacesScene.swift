@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreLocation
 @preconcurrency import MapboxMaps
 import MediaCore
@@ -606,4 +605,3 @@ private final class MapFacesLinkTarget: NSObject {
         scene.tick()
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreLocation
 import UIKit
 
@@ -98,4 +97,3 @@ enum MapboxCameraMath {
         return min(max(zoom, zoomRange.lowerBound), zoomRange.upperBound)
     }
 }
-#endif

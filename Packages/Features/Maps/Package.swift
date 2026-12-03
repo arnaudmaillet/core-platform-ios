@@ -30,9 +30,8 @@ let package = Package(
         // The voice component (#2205): a voice pin's mark and the text
         // bubble's voice (#2208).
         .package(path: "../../Core/VoiceKit"),
-        // The map's Mapbox engine behind `-map-engine-mapbox` (#2612, epic
-        // #2607): DEBUG code alone imports it, so Release links the SDK but
-        // ships no Mapbox screen. Pinned: the spike (#2609) measured 11.36.0.
+        // The map's engine (#2612, epic #2607; the only one, Debug and
+        // Release, since #2675). Pinned: the spike (#2609) measured 11.36.0.
         .package(url: "https://github.com/mapbox/mapbox-maps-ios.git", exact: "11.36.0")
     ],
     targets: [

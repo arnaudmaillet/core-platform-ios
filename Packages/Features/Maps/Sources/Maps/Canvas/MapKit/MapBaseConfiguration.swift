@@ -37,22 +37,15 @@ import MapKit
 /// markers competed with the map under them. `.muted` is MapKit's own
 /// toned-down style, light and dark, so what sits on the map reads first.
 /// It is part of the one configuration, never switched mid-session.
-/// DEBUG `-map-emphasis-default` keeps MapKit's default emphasis, to compare
-/// the two on a device; read once, at launch.
+/// (`-map-emphasis-default`, the comparison, went with #2675: MapKit no
+/// longer draws the map.)
 ///
 /// ⚠️ The configuration carries its OWN point-of-interest filter: assigning
 /// one without it brings back the POIs this map excludes. Traffic is stated
 /// off for the same reason: no MapKit default may bring it back.
 enum MapBaseConfiguration {
-    /// Whether the map keeps MapKit's default emphasis instead of the muted
-    /// one (DEBUG `-map-emphasis-default`): read once, at launch.
-    static let keepsDefaultEmphasis: Bool = {
-        #if DEBUG
-        DebugFlags.isOn("-map-emphasis-default")
-        #else
-        false
-        #endif
-    }()
+    /// Whether the map keeps MapKit's default emphasis: never since #2675.
+    static let keepsDefaultEmphasis = false
 
     @MainActor
     static func make(keepsDefaultEmphasis: Bool = MapBaseConfiguration.keepsDefaultEmphasis) -> MKMapConfiguration {

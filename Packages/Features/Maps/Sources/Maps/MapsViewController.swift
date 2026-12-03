@@ -224,8 +224,8 @@ final class MapsViewController: UIViewController {
     var soakRetryScheduled = false
     #endif
 
-    /// The map engine, behind its seam (#2611): `MapKitCanvas`, or Mapbox's
-    /// behind `-map-engine-mapbox` (#2612, `MapEngine`).
+    /// The map engine, behind its seam (#2611): Mapbox's, in every build
+    /// since #2675 (`makeCanvas`).
     /// Internal (not private) only for the +QA hooks.
     let canvas: any MapCanvas
     /// The engine's view, where the map's chrome and gestures meet it.
@@ -450,9 +450,7 @@ final class MapsViewController: UIViewController {
         self.featuredPlayback = MapFeaturedPlayback(start: { id in prerollPlayback(id, nil) })
         self.openProfile = openProfile
         self.openConversation = openConversation
-        self.canvas = Self.makeCanvas(
-            engine: .current(), imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog
-        )
+        self.canvas = Self.makeCanvas(imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog)
         super.init(nibName: nil, bundle: nil)
     }
 

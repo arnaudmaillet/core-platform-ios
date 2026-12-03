@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreGraphics
 
 /// A face's outline (#2648; the owner on the device, 2026-12-01: squares and
@@ -50,4 +49,3 @@ struct MapFaceOutline: Equatable {
 
     static let none = MapFaceOutline(radius: 0, corner: 0)
 }
-#endif
