@@ -61,7 +61,8 @@ extension AppContainer {
         MapStandIns(
             authorAvatars: Self.mockAuthorAvatars(in: mockBackend),
             animatedIcons: Self.mockAnimatedIcons(in: mockBackend),
-            previewSheets: Self.mockPreviewSheets(in: mockBackend, catalogue: Self.mapPreviewCatalog)
+            previewSheets: Self.mockPreviewSheets(in: mockBackend, catalogue: Self.mapPreviewCatalog),
+            authorPosts: MockMapAuthorPosts(backend: mockBackend)
         )
     }
 
@@ -113,6 +114,41 @@ extension AppContainer {
         backend.dataset.authorAvatarURLsByPostID().reduce(into: [:]) { result, entry in
             guard let url = URL(string: entry.value) else { return }
             result[PostID(entry.key)] = url
+        }
+    }
+}
+
+/// Where each person's posts stand, by author (#2703): every post of the
+/// mock corpus where the tiles place it (`MockGeoDiscoveryService.placements`)
+/// and when it was published — the stand-in for the endpoint asked of the
+/// backend in arnaudmaillet/core-platform-backend#999. Read once, at
+/// composition: plain values from then on.
+struct MockMapAuthorPosts: MapAuthorPostLocating {
+    private let byAuthor: [ProfileID: [MapAuthorPost]]
+
+    init(backend: MockBackend) {
+        let places = Dictionary(
+            backend.geoDiscovery.placements().map { ($0.postID, ($0.latitude, $0.longitude)) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var byAuthor: [ProfileID: [MapAuthorPost]] = [:]
+        for post in backend.dataset.posts {
+            guard let place = places[post.postID] else { continue }
+            byAuthor[ProfileID(post.authorProfileID), default: []].append(MapAuthorPost(
+                latitude: place.0, longitude: place.1,
+                publishedAt: Date(timeIntervalSince1970: TimeInterval(post.publishedAtMS) / 1000)
+            ))
+        }
+        self.byAuthor = byAuthor
+    }
+
+    func posts(by author: ProfileID) async -> [MapAuthorPost] {
+        byAuthor[author] ?? []
+    }
+
+    func latestPosts(by authors: [ProfileID]) async -> [ProfileID: Date] {
+        authors.reduce(into: [:]) { result, author in
+            result[author] = byAuthor[author]?.map(\.publishedAt).max()
         }
     }
 }

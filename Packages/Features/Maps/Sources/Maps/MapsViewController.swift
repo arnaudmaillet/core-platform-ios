@@ -112,6 +112,12 @@ final class MapsViewController: UIViewController {
     /// Opens a favourite place's page (the row's long press, the sheet's):
     /// the app's `.place` route, injected like `openProfile`.
     let openPlace: (PlaceLink) -> Void
+    /// Where a person's posts stand across the whole map (#2703, the mock's
+    /// until backend#999): the flight and the row's order.
+    let authorPosts: any MapAuthorPostLocating
+    /// What the map does with the row's selection: the filter, the flight,
+    /// the no-post toast (`MapSelectionFollower`).
+    lazy var selectionFollower = makeSelectionFollower()
     /// The current viewport's prefetch, cancelled when the map settles elsewhere.
     var prewarmTask: Task<Void, Never>?
     /// Starts a post's page player at touch-down on its marker (#646).
@@ -315,6 +321,7 @@ final class MapsViewController: UIViewController {
         openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         openPlace: @escaping (PlaceLink) -> Void = { _ in },
+        authorPosts: any MapAuthorPostLocating = MapAuthorPostsUnavailable(),
         countryAccess: (any CountryAccess)? = nil,
         stakePacks: (any StakePackSelling)? = nil,
         profileItems: (any ProfileItemSelling)? = nil,
@@ -341,6 +348,7 @@ final class MapsViewController: UIViewController {
         self.openProfile = openProfile
         self.openConversation = openConversation
         self.openPlace = openPlace
+        self.authorPosts = authorPosts
         self.canvas = Self.makeCanvas(imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog)
         super.init(nibName: nil, bundle: nil)
     }
@@ -547,8 +555,10 @@ final class MapsViewController: UIViewController {
 
     // MARK: - Favourite places (#1598, #2703)
 
-    /// Flies to a favourite place: a country framed as the shop frames it (its
-    /// offer when locked), a city centred at the city band.
+    /// Flies to a favourite place (#2703): a city centred at the street in
+    /// the band the chrome leaves, in the selection's one ease; a country
+    /// framed as the shop frames it (its offer when locked) — a street of a
+    /// country is no place.
     func fly(to place: MapFavoritePlace) {
         guard let url = URL(string: place.url), let link = PlaceLink(url: url) else { return }
         switch link {
@@ -556,9 +566,46 @@ final class MapsViewController: UIViewController {
             showCountry(code)
         case .city(let latitude, let longitude, _, _):
             let centre = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
-            // The map's own neighbourhood zoom, the one it opens at.
-            canvas.setRegion(MapRegion(center: centre, span: Self.defaultRegion.span), animated: true)
+            canvas.setVisibleRect(
+                MapAuthorFlight.frame(place: centre, size: view.bounds.size, insets: chromeInsets),
+                motion: MapSelectionFollower.flight
+            )
         }
+    }
+
+    /// The room the chrome takes over the map: the top bar, the row (and the
+    /// locate row above it) with the tab bar under it, and the side margins.
+    /// What a flight frames inside, and what counts as "in view".
+    var chromeInsets: UIEdgeInsets {
+        let rowTop = barsStack.frame.minY > 0 ? barsStack.frame.minY : view.bounds.height - view.safeAreaInsets.bottom
+        return UIEdgeInsets(
+            top: view.safeAreaInsets.top + Spacing.sm,
+            left: Spacing.lg,
+            bottom: max(view.bounds.height - rowTop, view.safeAreaInsets.bottom) + Spacing.sm,
+            right: Spacing.lg
+        )
+    }
+
+    private func makeSelectionFollower() -> MapSelectionFollower {
+        MapSelectionFollower(
+            authorPosts: authorPosts,
+            viewport: { [weak self] in
+                guard let self else { return .init(visible: .world, size: .zero, insets: .zero) }
+                return .init(visible: canvas.visibleRect, size: view.bounds.size, insets: chromeInsets)
+            },
+            applyFilter: { [weak self] filter in self?.viewModel.filterChanged(filter) },
+            move: { [weak self] rect, motion in self?.canvas.setVisibleRect(rect, motion: motion) },
+            flyToPlace: { [weak self] url in
+                guard let self, let place = filterBar.content.place(url) else { return }
+                fly(to: place)
+            },
+            // The row shows what the map follows again: no selection applied.
+            revert: { [weak self] selection in self?.filterBar.setSelection(selection) },
+            toast: { [weak self] message in
+                guard let self else { return }
+                Feedback.info(message, from: self, id: "map.noPosts")
+            }
+        )
     }
 
     private func observeAppLifecycle() {

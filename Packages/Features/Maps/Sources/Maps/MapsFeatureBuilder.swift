@@ -48,6 +48,11 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// press, the 🔍 sheet's, #2703). Injected for the same reason as
         /// `openProfile`.
         public var openPlace: (PlaceLink) -> Void
+        /// Where a person's posts stand across the whole map (#2703): the
+        /// flight to their most active group and the row's order. The
+        /// mock's placements by author until backend#999; on the fleet,
+        /// `MapAuthorPostsUnavailable`.
+        public var authorPosts: any MapAuthorPostLocating
         /// Whether tile responses are decorated with the DEBUG place catalog
         /// (`MapMockPlaces`) — the semantic city/country clusters. The
         /// composition root passes its one `seedsMapPlaces` decision here AND
@@ -111,6 +116,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
             openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
             openPlace: @escaping (PlaceLink) -> Void,
+            authorPosts: any MapAuthorPostLocating,
             seedsMockPlaces: Bool,
             mockAuthorAvatars: [PostID: URL],
             mockAnimatedIcons: [PostID: String],
@@ -134,6 +140,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.openProfile = openProfile
             self.openConversation = openConversation
             self.openPlace = openPlace
+            self.authorPosts = authorPosts
             self.seedsMockPlaces = seedsMockPlaces
             self.mockAuthorAvatars = mockAuthorAvatars
             self.mockAnimatedIcons = mockAnimatedIcons
@@ -159,6 +166,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let openProfile: (ProfileID, ProfileIdentityStub?) -> Void
     private let openConversation: (ProfileID, ProfileIdentityStub?) -> Void
     private let openPlace: (PlaceLink) -> Void
+    private let authorPosts: any MapAuthorPostLocating
     /// The map's favourites (#2703), people and places in one list, shared
     /// with whatever else adds to it — a profile's menu, a place page. Built
     /// here (not injected) because the state it owns is the map's own: no
@@ -203,6 +211,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.openProfile = dependencies.openProfile
         self.openConversation = dependencies.openConversation
         self.openPlace = dependencies.openPlace
+        self.authorPosts = dependencies.authorPosts
         self.favorites = MapFavoritesStore(scope: storageScope)
         #if DEBUG
         favorites.resetIfAsked()
@@ -330,6 +339,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             openProfile: openProfile,
             openConversation: openConversation,
             openPlace: openPlace,
+            authorPosts: authorPosts,
             countryAccess: countryAccess,
             stakePacks: stakePacks,
             profileItems: profileItems,

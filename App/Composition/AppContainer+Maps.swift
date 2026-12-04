@@ -77,6 +77,10 @@ extension AppContainer {
             openPlace: { [unowned self] link in
                 self.router.route(to: .place(link))
             },
+            // Where a person's posts stand across the whole map (#2703): no
+            // endpoint answers it yet (arnaudmaillet/core-platform-backend#999),
+            // so the mock's placements by author, and nothing on the fleet.
+            authorPosts: standIns.authorPosts,
             // Mock mode only: fleet pins are real posts and must never wear the
             // stand-in place catalog, however the flag reads.
             seedsMockPlaces: environment.isMock && Self.seedsMapPlaces,
@@ -265,4 +269,6 @@ struct MapStandIns {
     var animatedIcons: [PostID: String] = [:]
     /// A media post's baked preview sheet.
     var previewSheets: [PostID: String] = [:]
+    /// Where each person's posts stand (#2703, backend#999).
+    var authorPosts: any MapAuthorPostLocating = MapAuthorPostsUnavailable()
 }
