@@ -44,7 +44,6 @@ struct StackScreenGuardTests {
         "ToastMessageSheet": "a sheet",
         "CountryUnlockSheetViewController": "a sheet",
         "SoundSheetViewController": "a sheet",
-        "MapRowSheetViewController": "a sheet",
         "SearchFilterSheetViewController": "a sheet",
         "AppealComposerViewController": "a sheet",
         "TextPostComposerViewController": "a sheet",

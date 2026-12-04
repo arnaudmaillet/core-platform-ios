@@ -1,16 +1,17 @@
 import CoreModels
 import Foundation
 
-/// What the map's one row holds (#2703, the owner 2026-12-03/04):
+/// What the map's one row shows, item by item (#2703, #2712):
 ///
 /// ```
-/// [🔍] [◉ fav] [▢ fav place] [◉ fav] │ [◉ friend·👥] [◉ follow] [◉ follow] …
+/// [◉ new follow] [◉ fav] [▢ fav place] [◉ friend·👥] [◉ follow] …
 /// ```
 ///
-/// The search first, then the favourites in the viewer's order (people round,
-/// places square — the map's own rule: squares for media, circles for the
-/// rest), a thin separator, then everyone else the viewer follows. Pure, so
-/// the order is pinned without a window (`MapRowContentTests`).
+/// People round, places square (the map's own rule: squares for media,
+/// circles for the rest), each in its own glass bubble, in the order
+/// `MapRowRoster` derives (`MapRowOrder`). No search and no separator any
+/// more (#2712, the owner 2026-12-04: the 🔍 sheet goes, the row is
+/// navigation only). Each person appears once.
 struct MapRowContent: Equatable {
     /// One person in the row.
     struct Person: Equatable {
@@ -18,109 +19,49 @@ struct MapRowContent: Equatable {
         /// A mutual follow: wears the friends glyph on the avatar's corner
         /// (`core.friends.fill`, #2603). A one-way follow wears nothing.
         let isFriend: Bool
+        /// A map favourite: the long press offers "Remove from Favourites".
+        let isFavorite: Bool
         var id: ProfileID { favorite.profileID }
     }
 
-    /// One favourite: a person or a place.
-    enum Favorite: Equatable {
+    /// One seat of the row: a person or a favourite place.
+    enum Entry: Equatable {
         case person(Person)
         case place(MapFavoritePlace)
+
+        var item: Item {
+            switch self {
+            case .person(let person): .person(person.id)
+            case .place(let place): .place(place.url)
+            }
+        }
     }
 
     /// One cell of the row, as the collection view keys it.
     enum Item: Hashable {
-        case search
-        case favoritePerson(ProfileID)
-        case favoritePlace(String)
-        case separator
         case person(ProfileID)
+        case place(String)
     }
 
-    var favorites: [Favorite] = []
-    var everyone: [Person] = []
+    var entries: [Entry] = []
 
     static let empty = MapRowContent()
 
-    /// The row, cell by cell. The separator stands only between two
-    /// non-empty groups: alone, it would separate nothing.
-    var items: [Item] {
-        var items: [Item] = [.search]
-        items += favorites.map {
-            switch $0 {
-            case .person(let person): .favoritePerson(person.id)
-            case .place(let place): .favoritePlace(place.url)
-            }
-        }
-        if !favorites.isEmpty, !everyone.isEmpty { items.append(.separator) }
-        items += everyone.map { .person($0.id) }
-        return items
-    }
-
-    /// The row from what the map knows:
-    /// - `favorites`: the viewer's list, in order (`MapFavoritesStore`);
-    /// - `profiles`: the favourite people's identities, as hydrated — a
-    ///   favourite whose profile could not be read is left out rather than
-    ///   drawn faceless;
-    /// - `following` and `friends`: the graph (`MapFavoritesProviding`); a
-    ///   friend is someone followed who follows back, so a friend the
-    ///   following list does not carry is still in the row;
-    /// - `lastActive`: each person's latest geotagged post, when known
-    ///   (`MapAuthorPostLocating`): the most active on the map come first,
-    ///   then everyone else in alphabetical order.
-    static func build(
-        favorites: [MapFavoriteItem],
-        profiles: [MapFavorite],
-        following: [MapFavorite],
-        friends: [MapFavorite],
-        lastActive: [ProfileID: Date] = [:]
-    ) -> MapRowContent {
-        let friendIDs = Set(friends.map(\.profileID))
-        var known: [ProfileID: MapFavorite] = [:]
-        for person in friends + following + profiles { known[person.profileID] = person }
-
-        let favoriteRows: [Favorite] = MapFavoriteItem.unique(favorites).compactMap { item in
-            switch item {
-            case .person(let id):
-                return known[id].map { .person(Person(favorite: $0, isFriend: friendIDs.contains(id))) }
-            case .place(let place):
-                return .place(place)
-            }
-        }
-        let favoriteIDs = Set(favorites.compactMap(\.profileID))
-        var seen = Set<ProfileID>()
-        let others = (following + friends).filter {
-            !favoriteIDs.contains($0.profileID) && seen.insert($0.profileID).inserted
-        }
-        let everyone = ordered(others, lastActive: lastActive)
-            .map { Person(favorite: $0, isFriend: friendIDs.contains($0.profileID)) }
-        return MapRowContent(favorites: favoriteRows, everyone: everyone)
-    }
-
-    /// The most recently active on the map first (latest geotagged post),
-    /// then the rest alphabetically — a tie on the date too.
-    static func ordered(_ people: [MapFavorite], lastActive: [ProfileID: Date]) -> [MapFavorite] {
-        people.sorted { lhs, rhs in
-            switch (lastActive[lhs.profileID], lastActive[rhs.profileID]) {
-            case let (left?, right?) where left != right: return left > right
-            case (.some, nil): return true
-            case (nil, .some): return false
-            default: return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
-            }
-        }
-    }
+    /// The row, cell by cell.
+    var items: [Item] { entries.map(\.item) }
 
     // MARK: - Lookups
 
     func person(_ id: ProfileID) -> Person? {
-        for favorite in favorites {
-            if case .person(let person) = favorite, person.id == id { return person }
+        for entry in entries {
+            if case .person(let person) = entry, person.id == id { return person }
         }
-        return everyone.first { $0.id == id }
+        return nil
     }
 
     func place(_ url: String) -> MapFavoritePlace? {
-        for favorite in favorites {
-            if case .place(let place) = favorite, place.url == url { return place }
+        for entry in entries {
+            if case .place(let place) = entry, place.url == url { return place }
         }
         return nil
     }
@@ -145,6 +86,22 @@ enum MapRowSelection: Hashable, Sendable {
     /// on the item already selected — nothing, which is everyone again.
     static func afterTap(_ tapped: MapRowSelection, current: MapRowSelection?) -> MapRowSelection? {
         tapped == current ? nil : tapped
+    }
+
+    /// The selection a row item stands for.
+    init(_ item: MapRowContent.Item) {
+        switch item {
+        case .person(let id): self = .person(id)
+        case .place(let url): self = .place(url)
+        }
+    }
+
+    /// The row item it points at.
+    var item: MapRowContent.Item {
+        switch self {
+        case .person(let id): .person(id)
+        case .place(let url): .place(url)
+        }
     }
 
     /// The filter the map's query carries for this selection. A person's

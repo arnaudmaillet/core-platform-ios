@@ -2,47 +2,51 @@ import CoreContracts
 import CoreModels
 import Foundation
 
-/// Sources the filter bar's people lists; implemented by
-/// `MapFavoritesRepository`, faked in tests. All methods fail open by
-/// contract: an empty list is normal (the bar simply hides the section)
-/// and must never block the map.
-public protocol MapFavoritesProviding: Sendable {
-    /// Hydrates a curated id list (the pinned-favorites store) into
-    /// displayable people, preserving order; unresolvable ids are dropped.
-    func profiles(for ids: [ProfileID]) async -> [MapFavorite]
-    /// The viewer's friends (mutual follows) — the sub-filter row under
-    /// the Friends primary.
-    func friends() async -> [MapFavorite]
-    /// The profiles the viewer follows — the sub-filter row under the
-    /// Following primary, and the favorites fallback before any curation.
-    func following() async -> [MapFavorite]
-    /// The same, or nil when the list could not be read (#1767): a host that
-    /// already shows people keeps them rather than reading a failure as "you
-    /// follow no one".
-    func followingIfReachable() async -> [MapFavorite]?
+/// The viewer's follow graph, as ids: everyone they follow, in the graph's
+/// order, and everyone who follows them back among the rest (#2712).
+public struct MapFollowGraph: Equatable, Sendable {
+    public let following: [ProfileID]
+    public let followers: Set<ProfileID>
+
+    public init(following: [ProfileID], followers: Set<ProfileID>) {
+        self.following = following
+        self.followers = followers
+    }
 }
 
-public extension MapFavoritesProviding {
-    func followingIfReachable() async -> [MapFavorite]? { await following() }
+/// Reads the people the map's row is made of; implemented by
+/// `MapFavoritesRepository`, faked in tests.
+public protocol MapFavoritesProviding: Sendable {
+    /// Hydrates ids into displayable people, preserving order; unresolvable
+    /// ids are dropped. Exactly the ids asked: the row asks a page at a time
+    /// (`MapRowPeopleOverGraph`) and the favourites, which the viewer curates.
+    func profiles(for ids: [ProfileID]) async -> [MapFavorite]
+    /// The whole follow graph as ids — cheap, no profile read — or nil when
+    /// it could not be read (#1767): a host already showing people keeps them
+    /// rather than reading a failure as "you follow no one".
+    func followGraph() async -> MapFollowGraph?
 }
 
 /// Reads the viewer's people lists from `social_graph.v1` and hydrates names
-/// via `profile.v1.GetProfileById`. Phase-1 semantics: favorites = the
-/// followed profiles; friends = following ∩ followers (the implicit "mutual"
-/// state — `social_graph.v1` has no mutual-list RPC).
+/// via `profile.v1.GetProfileById`. Phase-1 semantics: friends = following ∩
+/// followers (the implicit "mutual" state — `social_graph.v1` has no
+/// mutual-list RPC).
 ///
 /// Fleet caveat: both edge lists need the viewer's profile id, which the Maps
 /// feature has no resolver for yet — requests go out with an empty
 /// follower/followee id, so on the fleet everything resolves empty and the
-/// sections stay hidden (consistent with the filter header being
+/// row shows the favourites alone (consistent with the filter header being
 /// fleet-ignored, see `MapFilter`). The mock ignores the ids and serves the
 /// seeded graph.
 public actor MapFavoritesRepository: MapFavoritesProviding {
     private let socialGraphClient: any SocialGraph_V1_SocialGraphServiceClientInterface
     private let profileClient: any Profile_V1_ProfileServiceClientInterface
 
-    /// Rail cap: one-row carousels, not full graph lists.
-    private static let limit = 12
+    /// One edge page: the mock's ceiling.
+    private static let edgePage: Int32 = 50
+    /// Pages read at most per list: 2,000 people. Every follow is in the row
+    /// (#2712), but a runaway cursor must not spin forever.
+    private static let maxEdgePages = 40
 
     public init(
         socialGraphClient: any SocialGraph_V1_SocialGraphServiceClientInterface,
@@ -56,46 +60,54 @@ public actor MapFavoritesRepository: MapFavoritesProviding {
         await hydrate(ids: ids.map(\.rawValue))
     }
 
-    public func following() async -> [MapFavorite] {
-        await hydrate(ids: followingIDs())
-    }
-
-    public func followingIfReachable() async -> [MapFavorite]? {
-        guard let ids = await readFollowingIDs() else { return nil }
-        return await hydrate(ids: ids)
-    }
-
-    public func friends() async -> [MapFavorite] {
+    public func followGraph() async -> MapFollowGraph? {
         // Both edge lists in flight together — the intersection needs both
         // anyway, so serializing them would just sum their latencies.
-        async let followers = followerIDs()
-        async let following = followingIDs()
-        // Following order is preserved; the follower set just gates it.
-        let mutuals = await following.filter(await followers.contains)
-        return await hydrate(ids: mutuals)
+        async let following = readFollowingIDs()
+        async let followers = readFollowerIDs()
+        guard let following = await following else { return nil }
+        return MapFollowGraph(
+            following: following.map { ProfileID($0) },
+            followers: Set((await followers ?? []).map { ProfileID($0) })
+        )
     }
 
     // MARK: - Edges
 
-    private func followingIDs() async -> [String] {
-        await readFollowingIDs() ?? []
-    }
-
-    /// Nil when the list could not be read.
+    /// Every page of who the viewer follows, in the graph's order; nil when
+    /// the first page could not be read. A later page that fails ends the
+    /// list where it stands.
     private func readFollowingIDs() async -> [String]? {
-        var request = SocialGraph_V1_ListFollowingRequest()
-        request.limit = Int32(Self.limit)
-        let response = await socialGraphClient.listFollowing(request: request, headers: [:])
-        guard case .success(let body) = response.result else { return nil }
-        return body.following.map(\.profileID).filter { !$0.isEmpty }
+        var ids: [String] = []
+        var token = ""
+        for page in 0..<Self.maxEdgePages {
+            var request = SocialGraph_V1_ListFollowingRequest()
+            request.limit = Self.edgePage
+            request.pageToken = token
+            let response = await socialGraphClient.listFollowing(request: request, headers: [:])
+            guard case .success(let body) = response.result else { return page == 0 ? nil : ids }
+            ids += body.following.map(\.profileID).filter { !$0.isEmpty }
+            token = body.nextPageToken
+            if token.isEmpty { break }
+        }
+        return ids
     }
 
-    private func followerIDs() async -> Set<String> {
-        var request = SocialGraph_V1_ListFollowersRequest()
-        request.limit = Int32(Self.limit)
-        let response = await socialGraphClient.listFollowers(request: request, headers: [:])
-        guard case .success(let body) = response.result else { return [] }
-        return Set(body.followers.map(\.profileID))
+    /// Every page of who follows the viewer; nil when unread.
+    private func readFollowerIDs() async -> [String]? {
+        var ids: [String] = []
+        var token = ""
+        for page in 0..<Self.maxEdgePages {
+            var request = SocialGraph_V1_ListFollowersRequest()
+            request.limit = Self.edgePage
+            request.pageToken = token
+            let response = await socialGraphClient.listFollowers(request: request, headers: [:])
+            guard case .success(let body) = response.result else { return page == 0 ? nil : ids }
+            ids += body.followers.map(\.profileID)
+            token = body.nextPageToken
+            if token.isEmpty { break }
+        }
+        return ids
     }
 
     // MARK: - Hydration
@@ -103,13 +115,13 @@ public actor MapFavoritesRepository: MapFavoritesProviding {
     /// All profile lookups in flight concurrently (a serial per-id chain sums
     /// N round trips — the original sub-filter-row lag). Input order is
     /// preserved; a profile that fails to hydrate is dropped, not a blocker.
+    /// No cap any more (#2712): the callers ask a page, or the favourites.
     private func hydrate(ids: [String]) async -> [MapFavorite] {
-        let capped = Array(ids.prefix(Self.limit))
-        return await withTaskGroup(of: (Int, MapFavorite?).self) { group in
-            for (index, id) in capped.enumerated() {
+        await withTaskGroup(of: (Int, MapFavorite?).self) { group in
+            for (index, id) in ids.enumerated() {
                 group.addTask { (index, await self.fetchProfile(id)) }
             }
-            var slots: [MapFavorite?] = Array(repeating: nil, count: capped.count)
+            var slots: [MapFavorite?] = Array(repeating: nil, count: ids.count)
             for await (index, favorite) in group { slots[index] = favorite }
             return slots.compactMap(\.self)
         }

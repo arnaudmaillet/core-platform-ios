@@ -29,6 +29,8 @@ let package = Package(
         .package(path: "../../Core/EmoteKit"),
         // The voice component (#2205): a voice pin's mark (#2208).
         .package(path: "../../Core/VoiceKit"),
+        // `settle`: the row's tests wait on a follow heard (#2712).
+        .package(path: "../../Tools/TestSupport"),
         // The map's engine (#2612, epic #2607; the only one, Debug and
         // Release, since #2675). Pinned: the spike (#2609) measured 11.36.0.
         .package(url: "https://github.com/mapbox/mapbox-maps-ios.git", exact: "11.36.0")
@@ -95,6 +97,7 @@ let package = Package(
                 "PostGrid",
                 .product(name: "VoiceKitUI", package: "VoiceKit"),
                 .product(name: "CoreNetworkingMocks", package: "CoreNetworking"),
+                "TestSupport",
                 // The Mapbox engine's layer encoding (#2612), tested without a
                 // map view or a token.
                 .product(name: "MapboxMaps", package: "mapbox-maps-ios")

@@ -25,8 +25,13 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     public struct Dependencies {
         /// The tiles' pins and clusters.
         public var repository: any GeoDiscoveryProviding
-        /// The filter bar's favorites section and the people rail's pins.
-        public var favoritesRepository: any MapFavoritesProviding
+        /// Where the row reads its people, a page at a time (#2712): the
+        /// follow graph paged on the device (`MapRowPeopleOverGraph`) until
+        /// arnaudmaillet/core-platform-backend#1000.
+        public var rowPeople: any MapRowPeopleSource
+        /// The app's one follow channel: a follow made anywhere shows in the
+        /// row at once, an unfollow takes the person out (#2712).
+        public var followEvents: FollowGraphEvents
         public var imagePipeline: ImagePipeline
         /// A Maps-dedicated player pool (separate from the feed's) for the
         /// live pin previews, so the two surfaces never contend.
@@ -45,7 +50,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// `openProfile`.
         public var openConversation: (ProfileID, ProfileIdentityStub?) -> Void
         /// Fires the app's place page for a favourite place (the row's long
-        /// press, the 🔍 sheet's, #2703). Injected for the same reason as
+        /// press, #2703). Injected for the same reason as
         /// `openProfile`.
         public var openPlace: (PlaceLink) -> Void
         /// Where a person's posts stand across the whole map (#2703): the
@@ -109,7 +114,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
 
         public init(
             repository: any GeoDiscoveryProviding,
-            favoritesRepository: any MapFavoritesProviding,
+            rowPeople: any MapRowPeopleSource,
+            followEvents: FollowGraphEvents,
             imagePipeline: ImagePipeline,
             videoPlayback: VideoPlaybackController,
             feedFeature: @escaping () -> any FeedFeatureBuilding,
@@ -133,7 +139,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             storageScope: StorageScope
         ) {
             self.repository = repository
-            self.favoritesRepository = favoritesRepository
+            self.rowPeople = rowPeople
+            self.followEvents = followEvents
             self.imagePipeline = imagePipeline
             self.videoPlayback = videoPlayback
             self.feedFeature = feedFeature
@@ -159,7 +166,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     }
 
     private let repository: any GeoDiscoveryProviding
-    private let favoritesRepository: any MapFavoritesProviding
+    private let rowPeople: any MapRowPeopleSource
+    private let followEvents: FollowGraphEvents
     private let imagePipeline: ImagePipeline
     private let videoPlayback: VideoPlaybackController
     private let feedFeature: () -> any FeedFeatureBuilding
@@ -192,7 +200,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     public init(dependencies: Dependencies) {
         let storageScope = dependencies.storageScope
         let localStore = dependencies.localStore
-        let favoritesRepository = dependencies.favoritesRepository
         self.pinsCache = localStore.map(MapPinsLocalCache.init(store:))
         self.peopleCache = localStore.map(MapPeopleLocalCache.init(store:))
         self.isMember = dependencies.isMember
@@ -204,7 +211,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.iconCatalog = dependencies.iconCatalog
         self.previewCatalog = dependencies.previewCatalog
         self.repository = dependencies.repository
-        self.favoritesRepository = favoritesRepository
+        self.rowPeople = dependencies.rowPeople
+        self.followEvents = dependencies.followEvents
         self.imagePipeline = dependencies.imagePipeline
         self.videoPlayback = dependencies.videoPlayback
         self.feedFeature = dependencies.feedFeature
@@ -300,7 +308,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
                 decorate: placeDecoration,
                 localCache: pinsCache
             ),
-            favoritesRepository: favoritesRepository,
+            rowPeople: rowPeople,
+            followEvents: followEvents,
             favorites: favorites,
             imagePipeline: imagePipeline,
             iconCatalog: iconCatalog,

@@ -63,6 +63,27 @@ struct MapsViewModelTests {
         #expect(viewModel.activeFilter == .profile(ProfileID("prof-3")))
     }
 
+    /// The map changes at the tap (#2712, the owner 2026-12-04): selecting a
+    /// person keeps only the pins on their posts before the query answers;
+    /// deselecting puts everyone's back at once.
+    @Test func aSelectionShowsItsPostsAtOnceAndADeselectionPutsEveryoneBack() async {
+        let provider = FakeGeoProvider()
+        provider.stubbedPins = [
+            MapPin(postID: PostID("a"), latitude: 48.85, longitude: 2.35, thumbnailURL: nil, kind: .photo),
+            MapPin(postID: PostID("b"), latitude: 48.86, longitude: 2.36, thumbnailURL: nil, kind: .photo),
+        ]
+        let viewModel = MapsViewModel(repository: provider)
+        viewModel.viewportChanged(Self.paris)
+        await waitUntil { viewModel.pinCount == 2 }
+
+        let ada = MapAuthorPost(latitude: 48.85, longitude: 2.35, publishedAt: Date())
+        viewModel.filterChanged(.profile(ProfileID("ada")), showing: [ada])
+        #expect(viewModel.pinCount == 1, "the selection waited for the query")
+
+        viewModel.filterChanged(nil)
+        #expect(viewModel.pinCount == 2, "the deselection waited for the query")
+    }
+
     /// The row's ONE selection (#2703): a person, then another — each query
     /// carries exactly the person selected, never a merge of the two.
     @Test func switchingPeopleSendsOnlyTheNewOne() async {

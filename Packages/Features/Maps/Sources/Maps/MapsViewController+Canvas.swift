@@ -32,6 +32,7 @@ extension MapsViewController: MapCanvasDelegate {
         // the settled projection), fold in anything a mid-flight diff staged,
         // then request the next page.
         isRegionTransitioning = false
+        selectionLayoutDue = false
         #if DEBUG
         logSettledCamera()
         #endif

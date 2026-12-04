@@ -39,11 +39,13 @@ extension MapsViewController {
     /// Folds a diff into the raw model, then re-lays-out the markers — unless a
     /// region change is animating, in which case the layout waits for the
     /// settle (`regionDidChange`), so markers are never restacked mid-flight.
+    /// A selection's diffs are the exception: the map shows the person's
+    /// posts, or everyone again, at the tap (`selectionLayoutDue`, #2712).
     private func handleDiff(_ diff: MapAnnotationDiff) {
         for pin in diff.removed { pins[pin.postID] = nil }
         for pin in diff.added { pins[pin.postID] = pin }
         for pin in diff.updated { pins[pin.postID] = pin }
-        if isRegionTransitioning {
+        if isRegionTransitioning, !selectionLayoutDue {
             layoutPending = true
         } else {
             #if DEBUG

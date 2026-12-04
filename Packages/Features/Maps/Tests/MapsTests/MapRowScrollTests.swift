@@ -67,16 +67,19 @@ struct MapRowScrollTests {
         #expect(scroller.animatedTargets == [116], "the release snaps home")
     }
 
-    private static func person(_ id: String) -> MapFavorite {
-        MapFavorite(profileID: ProfileID(id), title: id.capitalized, handle: id)
+    private static func row(friend: Int? = nil) -> MapRowContent {
+        MapRowContent(entries: (0..<20).map { index in
+            .person(MapRowContent.Person(
+                favorite: MapFavorite(profileID: ProfileID("p\(index)"), title: "P\(index)", handle: "p\(index)"),
+                isFriend: index == friend, isFavorite: false
+            ))
+        })
     }
-
-    private static let people = (0..<20).map { person("p\($0)") }
 
     private func makeBar() -> MapFilterBarView {
         let bar = MapFilterBarView()
         bar.frame = CGRect(x: 0, y: 0, width: 300, height: MapFilterBarView.barHeight)
-        bar.setContent(MapRowContent.build(favorites: [], profiles: [], following: Self.people, friends: []))
+        bar.setContent(Self.row())
         bar.layoutIfNeeded()
         return bar
     }
@@ -87,13 +90,12 @@ struct MapRowScrollTests {
         let bar = makeBar()
         let scroller = bar.debugScrollView
         scroller.setContentOffset(CGPoint(x: 120, y: 0), animated: false)
-        bar.setContent(MapRowContent.build(
-            favorites: [], profiles: [], following: Self.people, friends: [Self.people[3]]
-        ))
+        bar.setContent(Self.row(friend: 3))
         bar.layoutIfNeeded()
         #expect(scroller.contentOffset.x == 120, "a content update keeps the offset")
-        // p5 sits at 44 × 6 = 264 in the content (after the 🔍): on screen.
-        bar.setSelection(.person(ProfileID("p5")), animated: false)
+        // p4 sits at 52 × 4 = 208 in the content (bubbles 44 pt, 8 apart):
+        // on screen.
+        bar.setSelection(.person(ProfileID("p4")), animated: false)
         bar.setSelection(nil, animated: false)
         #expect(scroller.contentOffset.x == 120, "a selection on screen keeps the offset")
     }

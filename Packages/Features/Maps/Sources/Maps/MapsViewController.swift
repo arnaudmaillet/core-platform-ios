@@ -31,17 +31,15 @@ final class MapsViewController: UIViewController {
     #endif
     /// Internal (not private) only for the +QA hooks.
     let viewModel: MapsViewModel
-    /// Sources the row's people: the favourites' identities and everyone the
-    /// viewer follows (fail-open: a failed read keeps the row on show).
-    let favoritesRepository: any MapFavoritesProviding
-    /// The row's read in flight, superseded by the next (`loadRow`).
-    var rowTask: Task<Void, Never>?
-    /// Failed row reads in a row (`loadRow`'s retries).
-    var rowRetries = 0
-    /// Each person's latest geotagged post, when known: the row's order
-    /// (#2703, "most active on the map first"); empty, alphabetical.
-    var rowLastActive: [ProfileID: Date] = [:]
-    /// The people muted from the row or its sheet, for the session.
+    /// Where the row reads its people, a page at a time (#2712; the follow
+    /// graph on the device until backend#1000).
+    let rowPeople: any MapRowPeopleSource
+    /// The app's follow channel: a follow made anywhere shows in the row at
+    /// once (#2712).
+    let followEvents: FollowGraphEvents?
+    /// Keeps the row filled and in step (#2712).
+    lazy var rowFeed = makeRowFeed()
+    /// The people muted from the row, for the session.
     var mutedPeople = MapMutedPeople()
     /// The favourites (#2703): people and places in one list, the builder's
     /// one store, shared with a profile's menu and a place page so they
@@ -292,6 +290,10 @@ final class MapsViewController: UIViewController {
     /// A diff folded into the model during a transition still owes a layout;
     /// this asks the settle to run one.
     var layoutPending = false
+    /// A selection changed the filter: its diffs lay out at once, even
+    /// mid-flight, until the camera rests (#2712, the owner: the sort
+    /// waited for the flight's end).
+    var selectionLayoutDue = false
     #if DEBUG
     /// Cheap "did the corpus move" probe for the churn readout only.
     var lastReconciledPinFingerprint = 0
@@ -306,7 +308,8 @@ final class MapsViewController: UIViewController {
 
     init(
         viewModel: MapsViewModel,
-        favoritesRepository: any MapFavoritesProviding,
+        rowPeople: any MapRowPeopleSource,
+        followEvents: FollowGraphEvents?,
         favorites: MapFavoritesStore,
         imagePipeline: ImagePipeline,
         iconCatalog: (any AnimatedIconProviding)? = nil,
@@ -334,7 +337,8 @@ final class MapsViewController: UIViewController {
         self.stakePacks = stakePacks
         self.profileItems = profileItems
         self.viewModel = viewModel
-        self.favoritesRepository = favoritesRepository
+        self.rowPeople = rowPeople
+        self.followEvents = followEvents
         self.favorites = favorites
         self.imagePipeline = imagePipeline
         self.iconCatalog = iconCatalog
@@ -511,6 +515,9 @@ final class MapsViewController: UIViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // A follow older than 24 h drops to its group as the map comes back
+        // (#2712).
+        rowFeed.refreshClock()
         // ⚠️ THE GATE IS NOT RELEASED HERE, and it used to be. UIKit runs
         // `viewWillAppear` at interactive-pop BEGIN, so from the first
         // millimetre of a grab until it was cancelled the map believed nothing
@@ -539,17 +546,18 @@ final class MapsViewController: UIViewController {
         }
     }
 
-    /// Re-reads the favourites whenever the list changes — including when it
+    /// Follows the favourites whenever the list changes — including when it
     /// changed on ANOTHER screen. A profile's menu and a place page write the
     /// same store, and this map may already be loaded behind them: without
     /// this the row would keep yesterday's list until the tab was rebuilt,
-    /// which reads as the button having done nothing.
+    /// which reads as the button having done nothing. The item moves in
+    /// place, no reload (#2712).
     private func observeFavoriteChanges() {
         appObservers.add(NotificationCenter.default.addObserver(
             forName: MapFavoritesStore.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             // The row refuses an update that would not change it.
-            MainActor.assumeIsolated { self?.loadRow() }
+            MainActor.assumeIsolated { _ = self?.rowFeed.favoritesChanged() }
         })
     }
 
@@ -587,14 +595,19 @@ final class MapsViewController: UIViewController {
     }
 
     private func makeSelectionFollower() -> MapSelectionFollower {
-        MapSelectionFollower(
-            authorPosts: authorPosts,
+        MapSelectionFollower(authorPosts: authorPosts, actions: .init(
             viewport: { [weak self] in
                 guard let self else { return .init(visible: .world, size: .zero, insets: .zero) }
                 return .init(visible: canvas.visibleRect, size: view.bounds.size, insets: chromeInsets)
             },
-            applyFilter: { [weak self] filter in self?.viewModel.filterChanged(filter) },
+            camera: { [canvas] in canvas.camera },
+            applyFilter: { [weak self] filter, posts in
+                self?.selectionLayoutDue = true
+                self?.viewModel.filterChanged(filter, showing: posts)
+            },
             move: { [weak self] rect, motion in self?.canvas.setVisibleRect(rect, motion: motion) },
+            // Back to the camera from before the selection (#2712 §4).
+            restore: { [weak self] camera, motion in self?.canvas.setCamera(camera, motion: motion) },
             flyToPlace: { [weak self] url in
                 guard let self, let place = filterBar.content.place(url) else { return }
                 fly(to: place)
@@ -605,7 +618,7 @@ final class MapsViewController: UIViewController {
                 guard let self else { return }
                 Feedback.info(message, from: self, id: "map.noPosts")
             }
-        )
+        ))
     }
 
     private func observeAppLifecycle() {
@@ -769,6 +782,6 @@ extension MapsViewController: MapViewerRefreshing {
     func viewerDidChange() {
         // A guest who signed up while locked: unlocked at once (#564).
         updateGuestLock(animated: true)
-        loadRow()
+        rowFeed.viewerChanged()
     }
 }
