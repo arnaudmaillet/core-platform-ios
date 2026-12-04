@@ -213,12 +213,12 @@ final class MapFilterBarView: UIView {
     // MARK: - Docked places (#1598)
 
     /// A docked place's pill was tapped: fly the map there.
-    var onPlaceTapped: ((MapDockedPlacesStore.Entry) -> Void)?
-    private var placesByURL: [String: MapDockedPlacesStore.Entry] = [:]
-    private(set) var renderedPlaces: [MapDockedPlacesStore.Entry] = []
+    var onPlaceTapped: ((MapFavoritePlace) -> Void)?
+    private var placesByURL: [String: MapFavoritePlace] = [:]
+    private(set) var renderedPlaces: [MapFavoritePlace] = []
 
     /// The docked places, in pin order — a diff, a no-op when unchanged.
-    func setDockedPlaces(_ places: [MapDockedPlacesStore.Entry]) {
+    func setDockedPlaces(_ places: [MapFavoritePlace]) {
         // One pill per place: a diffable snapshot traps on a repeated item.
         var seen = Set<String>()
         let unique = places.filter { seen.insert($0.url).inserted }

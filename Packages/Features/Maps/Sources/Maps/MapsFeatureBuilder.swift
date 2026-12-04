@@ -152,25 +152,21 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let feedFeature: () -> any FeedFeatureBuilding
     private let openProfile: (ProfileID, ProfileIdentityStub?) -> Void
     private let openConversation: (ProfileID, ProfileIdentityStub?) -> Void
-    /// Curating the people rail, shared with whatever else pins a profile —
-    /// today the profile screen's pin button. Built here (not injected)
-    /// because the state it owns is the map's own: no service vends a
-    /// favorites list, so the device is the only place it has ever lived.
-    /// Handed OUT through `profilePinning` so the composition root can give
-    /// the same instance to another feature.
-    private let pinService: MapProfilePinService
-    /// The followed PLACES, built here for the same reason as `pinService`:
+    /// The map's favourites (#2703), people and places in one list, shared
+    /// with whatever else adds to it — a profile's menu, a place page. Built
+    /// here (not injected) because the state it owns is the map's own: no
+    /// service vends a favourites list, so the device is the only place it
+    /// has ever lived. Handed OUT through `profileFavorites` so the
+    /// composition root can give the same instance to another feature.
+    private let favorites: MapFavoritesStore
+    /// The followed PLACES, built here for the same reason as `favorites`:
     /// no service vends them, so the device is where they live. One instance
     /// feeds both consumers — the gallery header's toggle and the map's
     /// Favorites sub-filter — which is what makes the toggle show up on the
     /// map at all.
     private let placeFollows: MapPlaceFollowStore
-    /// The places pinned to the dock (#1598), for every map this builder
-    /// makes and every place page's "Add Pin to Map".
-    private let dockedPlaces: MapDockedPlacesStore
-
     /// The interface-typed seam the composition root hands to other features.
-    public var profilePinning: any MapProfilePinning { pinService }
+    public var profileFavorites: any MapProfileFavoriting { favorites }
 
     private let countryAccess: (any CountryAccess)?
     private let locator: any CurrentCountryLocating
@@ -189,7 +185,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         let localStore = dependencies.localStore
         let favoritesRepository = dependencies.favoritesRepository
         self.placeFollows = MapPlaceFollowStore(scope: storageScope)
-        self.dockedPlaces = MapDockedPlacesStore(scope: storageScope)
         self.pinsCache = localStore.map(MapPinsLocalCache.init(store:))
         self.peopleCache = localStore.map(MapPeopleLocalCache.init(store:))
         self.isMember = dependencies.isMember
@@ -207,9 +202,10 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.feedFeature = dependencies.feedFeature
         self.openProfile = dependencies.openProfile
         self.openConversation = dependencies.openConversation
-        self.pinService = MapProfilePinService(
-            store: MapFavoritesStore(scope: storageScope), favorites: favoritesRepository
-        )
+        self.favorites = MapFavoritesStore(scope: storageScope)
+        #if DEBUG
+        favorites.resetIfAsked()
+        #endif
         #if DEBUG
         // ⚠️ ONE DECORATION, TWO STAND-INS, and both are the same shape of
         // absence: `RadarPin` carries neither a place (`BACKEND_GAPS` §18) nor
@@ -289,7 +285,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     public func makeMapViewController() -> UIViewController {
         let feedFeature = feedFeature
         let placeFollows = placeFollows
-        let dockedPlaces = dockedPlaces
         let map = MapsViewController(
             viewModel: MapsViewModel(
                 repository: repository,
@@ -298,8 +293,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
                 localCache: pinsCache
             ),
             favoritesRepository: favoritesRepository,
-            pinService: pinService,
-            dockedPlaces: dockedPlaces,
+            favorites: favorites,
             imagePipeline: imagePipeline,
             iconCatalog: iconCatalog,
             previewCatalog: previewCatalog,
@@ -361,7 +355,7 @@ extension MapsFeatureBuilder {
     /// place in no country (at sea) — and its share link, for its QR code.
     static func placeIdentity(
         of place: MapPlace, countryCode: String, centre: CLLocationCoordinate2D? = nil,
-        dockedPlaces: MapDockedPlacesStore
+        favorites: MapFavoritesStore
     ) -> PlaceIdentity? {
         let country = CountryAtlas.shared.country(code: countryCode)
         let link = shareURL(of: place, countryCode: countryCode, centre: centre)
@@ -371,19 +365,20 @@ extension MapsFeatureBuilder {
             shareURL: link,
             query: placeQuery(of: place, countryCode: countryCode, centre: centre),
             dockPin: link.map {
-                dockPin(for: MapDockedPlacesStore.Entry(url: $0.absoluteString, name: place.name), store: dockedPlaces)
+                dockPin(for: MapFavoritePlace(url: $0.absoluteString, name: place.name), store: favorites)
             }
         )
     }
 
-    /// The place page's "Add Pin to Map" (#1598), bound to the map's dock:
-    /// the place by its public link, the one identity every route agrees on.
+    /// The place page's "Add to Map Favourites" (#1598, #2703), bound to the
+    /// map's favourites: the place by its public link, the one identity every
+    /// route agrees on.
     static func dockPin(
-        for entry: MapDockedPlacesStore.Entry, store: MapDockedPlacesStore
+        for place: MapFavoritePlace, store: MapFavoritesStore
     ) -> ClusterGalleryFollowing {
         return ClusterGalleryFollowing(
-            isFollowing: { store.isDocked(entry.url) },
-            toggle: { store.toggle(entry) }
+            isFollowing: { store.contains(.place(place)) },
+            toggle: { store.toggle(.place(place)) }
         )
     }
 
@@ -423,8 +418,8 @@ extension MapsFeatureBuilder {
     /// server page by page, its identity from the atlas — a country's name,
     /// flag and continent; a city's name, its country's flag and name. Nil
     /// for a country the atlas does not know.
-    /// `storageScope`: the app's one (#2376), whose profile's dock the page's
-    /// "Add Pin to Map" writes.
+    /// `storageScope`: the app's one (#2376), whose profile's favourites the
+    /// page's "Add to Map Favourites" writes.
     public static func placePage(
         for link: PlaceLink, place placeFeature: any PlaceFeatureBuilding, storageScope: StorageScope
     ) -> UIViewController? {
@@ -444,7 +439,7 @@ extension MapsFeatureBuilder {
         }
         guard let identity = placeIdentity(
             of: place, countryCode: countryCode, centre: centre,
-            dockedPlaces: MapDockedPlacesStore(scope: storageScope)
+            favorites: MapFavoritesStore(scope: storageScope)
         ) else { return nil }
         return placeFeature.makePlacePage(title: place.galleryTitle, identity: identity)
     }

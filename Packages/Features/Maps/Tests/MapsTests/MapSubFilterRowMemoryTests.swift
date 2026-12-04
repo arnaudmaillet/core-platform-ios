@@ -104,12 +104,12 @@ struct MapSubFilterRowMemoryTests {
 
     // MARK: - Primaries
 
-    @Test("Only Friends and Following curate a rail")
-    func railCategories() {
-        #expect(MapSubFilterRowMemory.railCategory(for: .friends) == .friends)
-        #expect(MapSubFilterRowMemory.railCategory(for: .following) == .following)
-        #expect(MapSubFilterRowMemory.railCategory(for: .pinned) == nil)
-        #expect(MapSubFilterRowMemory.railCategory(for: .profile(ProfileID("ada"))) == nil)
+    @Test("Only Friends and Following are rows of people")
+    func peopleRows() {
+        #expect(MapSubFilterRowMemory.isPeopleRow(.friends))
+        #expect(MapSubFilterRowMemory.isPeopleRow(.following))
+        #expect(!MapSubFilterRowMemory.isPeopleRow(.pinned))
+        #expect(!MapSubFilterRowMemory.isPeopleRow(.profile(ProfileID("ada"))))
     }
 
     @Test("The sheet's title names the primary, and All or a favorite gets no sheet")

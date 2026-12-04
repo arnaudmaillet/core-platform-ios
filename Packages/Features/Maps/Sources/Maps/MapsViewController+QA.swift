@@ -133,24 +133,14 @@ extension MapsViewController {
             }
         }
         // `-maps-toggle-subfilter <profileID>`: adds or removes that profile
-        // from the ACTIVE primary's rail ~5s in, while the map is on screen —
-        // the edit the profile's star makes from another screen, which is the
-        // one path that has to animate rather than flash. Pair with
-        // `-maps-select-filter friends|following`.
+        // from the favourites ~5s in, while the map is on screen — the edit a
+        // profile's menu makes from another screen, which is the one path
+        // that has to animate rather than flash (#2703: one list).
         if let id = Self.debugArgumentValue("-maps-toggle-subfilter") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
-                guard let self,
-                      let primary = filterBar.selectedFilter,
-                      let category = MapSubFilterRowMemory.railCategory(for: primary) else { return }
-                let profile = ProfileID(id)
-                let pinService = pinService
-                Task {
-                    var categories = await pinService.categories(for: profile)
-                    let wasOn = categories.contains(category)
-                    categories.formSymmetricDifference([category])
-                    print("[maps] sub-filter toggle: \(id) \(wasOn ? "leaves" : "joins") \(category)")
-                    await pinService.setCategories(categories, for: profile)
-                }
+                guard let self else { return }
+                let isFavorite = favorites.toggle(.person(ProfileID(id)))
+                print("[maps] favourite toggle: \(id) \(isFavorite ? "joins" : "leaves") the favourites")
             }
         }
         // `-maps-subfilter-remove <profileID>`: fires that pill's context-menu

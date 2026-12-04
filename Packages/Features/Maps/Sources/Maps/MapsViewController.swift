@@ -25,8 +25,6 @@ import WalletInterface
 /// The pin-tap hero transition and the live-preview video pool arrive in Step B
 /// (the `didSelect` and annotation-view seams are marked below).
 final class MapsViewController: UIViewController {
-    /// The places pinned to the dock (#1598): the builder's one store.
-    private let dockedPlaces: MapDockedPlacesStore
     #if DEBUG
     /// `-maps-offer-country` ran (#1600).
     var didDebugOfferCountry = false
@@ -37,11 +35,10 @@ final class MapsViewController: UIViewController {
     /// empty just hides the section).
     let favoritesRepository: any MapFavoritesProviding
     var favoritesTask: Task<Void, Never>?
-    /// Reads and writes the pinned set behind the favorites section — the one
-    /// place the never-curated fallback is resolved, shared with the profile
-    /// screen's pin button so the two cannot disagree about what a pin means.
-    /// Internal (not private) only for the +QA hooks.
-    let pinService: MapProfilePinService
+    /// The favourites (#2703): people and places in one list, the builder's
+    /// one store, shared with a profile's menu and a place page so they
+    /// cannot disagree about who is one. Internal for the extensions.
+    let favorites: MapFavoritesStore
     /// What the favorites section currently shows — the seed material when a
     /// first pin/unpin materializes the store from the fallback.
     var currentFavorites: [MapFavorite] = []
@@ -319,8 +316,7 @@ final class MapsViewController: UIViewController {
     init(
         viewModel: MapsViewModel,
         favoritesRepository: any MapFavoritesProviding,
-        pinService: MapProfilePinService,
-        dockedPlaces: MapDockedPlacesStore,
+        favorites: MapFavoritesStore,
         imagePipeline: ImagePipeline,
         iconCatalog: (any AnimatedIconProviding)? = nil,
         previewCatalog: AnimatedIconCatalog? = nil,
@@ -346,8 +342,7 @@ final class MapsViewController: UIViewController {
         self.profileItems = profileItems
         self.viewModel = viewModel
         self.favoritesRepository = favoritesRepository
-        self.pinService = pinService
-        self.dockedPlaces = dockedPlaces
+        self.favorites = favorites
         self.imagePipeline = imagePipeline
         self.iconCatalog = iconCatalog
         self.previewCatalog = previewCatalog
@@ -551,43 +546,19 @@ final class MapsViewController: UIViewController {
         }
     }
 
-    /// Re-reads the people rail whenever the pinned set changes — including
-    /// when it changed on ANOTHER screen. A profile's pin button writes the
-    /// same store, and this map may already be loaded behind it: without this
-    /// the rail would keep yesterday's list until the tab was rebuilt, which
-    /// reads as the button having done nothing.
+    /// Re-reads the favourites whenever the list changes — including when it
+    /// changed on ANOTHER screen. A profile's menu and a place page write the
+    /// same store, and this map may already be loaded behind them: without
+    /// this the row would keep yesterday's list until the tab was rebuilt,
+    /// which reads as the button having done nothing.
     private func observeFavoriteChanges() {
         appObservers.add(NotificationCenter.default.addObserver(
             forName: MapFavoritesStore.didChangeNotification, object: nil, queue: .main
-        ) { [weak self] notification in
-            // Read the category HERE, off the notification, rather than
-            // carrying the notification across the isolation hop: a
-            // `Notification` is not `Sendable`, its category is.
-            let changed = MapFavoritesStore.changedCategory(in: notification)
-            // ⚠️ ONLY the surface that shows the rail that changed.
-            //
-            // The dock's carousel and the sub-filter row are different lists
-            // in different bars, and waking both on every write meant editing
-            // one rebuilt the other — a carousel that flashed because someone
-            // was removed from a row it does not show.
+        ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                switch changed {
-                case .dock:
-                    self.loadFavorites()
-                case .friends, .following:
-                    // ...and only when that rail is the one on screen.
-                    guard let primary = self.filterBar.selectedFilter,
-                          MapSubFilterRowMemory.railCategory(for: primary) == changed else { return }
-                    self.updateSubFilterBar(for: primary)
-                case nil:
-                    // Not one of ours (or a post carrying no category):
-                    // refresh both rather than guess wrong. Both surfaces
-                    // refuse an update that would not change them, so the
-                    // cost of being cautious here is a comparison.
-                    self.loadFavorites()
-                    self.filterBar.selectedFilter.map { self.updateSubFilterBar(for: $0) }
-                }
+                // Both refuse an update that would not change them.
+                self?.loadFavorites()
+                self?.loadDockedPlaces()
             }
         })
         // Followed PLACES are a different store with one consumer here: the
@@ -602,29 +573,24 @@ final class MapsViewController: UIViewController {
         })
     }
 
-    // MARK: - Docked places (#1598)
+    // MARK: - Favourite places (#1598, #2703)
 
-    /// The places pinned from their page, in the dock after the people.
+    /// The favourite places, in the dock after the people.
     private func loadDockedPlaces() {
-        filterBar.setDockedPlaces(isMember() ? dockedPlaces.entries : [])
+        filterBar.setDockedPlaces(isMember() ? favorites.places : [])
     }
 
-    /// Any screen's pin (the place page's row) re-reads the dock; a tap on
-    /// a docked place flies the map there.
+    /// A tap on a favourite place flies the map there; the list itself is
+    /// re-read with the people's (`observeFavoriteChanges`).
     private func observeDockedPlaces() {
-        filterBar.onPlaceTapped = { [weak self] entry in self?.fly(to: entry) }
+        filterBar.onPlaceTapped = { [weak self] place in self?.fly(to: place) }
         loadDockedPlaces()
-        appObservers.add(NotificationCenter.default.addObserver(
-            forName: MapDockedPlacesStore.didChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.loadDockedPlaces() }
-        })
     }
 
-    /// Flies to a docked place: a country framed as the shop frames it (its
+    /// Flies to a favourite place: a country framed as the shop frames it (its
     /// offer when locked), a city centred at the city band.
-    private func fly(to entry: MapDockedPlacesStore.Entry) {
-        guard let url = URL(string: entry.url), let link = PlaceLink(url: url) else { return }
+    private func fly(to place: MapFavoritePlace) {
+        guard let url = URL(string: place.url), let link = PlaceLink(url: url) else { return }
         switch link {
         case .country(let code):
             showCountry(code)

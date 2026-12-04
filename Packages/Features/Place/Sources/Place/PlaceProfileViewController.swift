@@ -30,7 +30,7 @@ import UIKit
 ///   liked posts), then **Recent** (For You's list — cards with mosaic
 ///   stretches and their "View all", ordered by a light For You rule rather
 ///   than strictly by date: `recent`). Each title pushes its screen.
-/// Under the identity, the profile's tray: "Add Pin to Map" (the map's dock)
+/// Under the identity, the profile's tray: "Add to Map Favourites" (#2703)
 /// and its QR code; the balance keeps the top-right slot.
 ///
 /// An ordinary navigation citizen — tab bar visible, the native back swipe —
@@ -142,10 +142,10 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
     /// star and the QR code moved back under the identity (#1598).
     private var walletItem: UIBarButtonItem?
     // The row under the identity — the header's action row, the profile's
-    // tray for a place (#1598, the owner 2026-10-22): `[Add Pin to Map]
+    // tray for a place (#1598, the owner 2026-10-22): `[Add to Map Favourites]
     // [QR code]`, each shown only with its seam (`configureActionRow`).
-    /// Pins the place to the map's dock (`dockPin`): a pill there, a tap
-    /// flies the map back here.
+    /// Adds the place to the map's favourites (`dockPin`, #2703): a tile in
+    /// the map's row, a tap flies the map back here.
     private let dockPinButton = AppButton(
         aspect: .pill(.quiet), size: .header, content: PlaceProfileViewController.dockPinContent(docked: false)
     )
@@ -878,11 +878,11 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         heroHeader.showsActionTray = !actions.isEmpty
     }
 
-    /// The pin's two states: an offer, then the fact.
+    /// The pin's two states: an offer, then the fact (#2703's words).
     static func dockPinContent(docked: Bool) -> AppButton.Content {
         docked
-            ? AppButton.Content(title: "Pinned to Map", symbol: "mappin.circle.fill")
-            : AppButton.Content(title: "Add Pin to Map", symbol: "mappin")
+            ? AppButton.Content(title: "In Map Favourites", symbol: "mappin.circle.fill")
+            : AppButton.Content(title: "Add to Map Favourites", symbol: "mappin")
     }
 
     private func dockPinTapped() {
@@ -907,13 +907,13 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
 
     /// The toast confirming a pin or an unpin.
     static func dockToast(docked: Bool) -> String {
-        docked ? "Pinned to the map's dock" : "Removed from the map's dock"
+        docked ? "Added to Map Favourites" : "Removed from Map Favourites"
     }
 
     private func renderDockState(_ docked: Bool, animated: Bool) {
         isDocked = docked
         dockPinButton.setContent(Self.dockPinContent(docked: docked), animated: animated)
-        dockPinButton.accessibilityLabel = docked ? "Unpin from Map" : "Add Pin to Map"
+        dockPinButton.accessibilityLabel = docked ? "Remove from Map Favourites" : "Add to Map Favourites"
     }
 
     /// The place's share sheet — the PROFILE'S OWN (`ShareSheet`, shared):

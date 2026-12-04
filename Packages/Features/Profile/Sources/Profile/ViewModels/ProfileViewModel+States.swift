@@ -48,43 +48,23 @@ extension ProfileViewModel {
         }
     }
 
-    /// The map-favorite pin (the "Map" submenu).
+    /// The map favourite (the "…" menu's "Add to Map Favourites" row).
     ///
-    /// Carries the RAILS the profile is on rather than a bare on/off, because
-    /// a mutual can be on Friends, on Following, on both, or on neither, and
-    /// the menu that edits that has to show which. `hidden` is a third state
-    /// on purpose: "no button" and "an unfavorited button" are different
-    /// products — the pin is offered ONLY for a profile the viewer follows
-    /// (the map's people rails are a shortcut through the people you already
-    /// keep up with), and only when the app was wired with somewhere to keep
-    /// them.
+    /// `hidden` is a third state on purpose: "no row" and "not a favourite"
+    /// are different products — the row is offered ONLY for a profile the
+    /// viewer follows (the map's favourites are a shortcut through the people
+    /// you already keep up with), and only when the app was wired with
+    /// somewhere to keep them. One list since #2703: a favourite or not.
     public nonisolated enum MapPinButton: Equatable, Sendable {
         /// Not offered: own profile, a stranger, an unresolved relationship,
-        /// or no pinning service.
+        /// or no favourites to keep them in.
         case hidden
-        /// Offered. `categories` is what the map currently shows (empty = on
-        /// no rail); `includesFriends` is true for a MUTUAL, the only viewer
-        /// for whom the Friends row exists at all.
-        ///
-        /// The pin always opens the checklist now: with three rails, even
-        /// someone merely followed has two of them (the dock and the Following
-        /// row), and a single toggle could not say which.
-        case shown(categories: Set<MapFavoriteCategory>, includesFriends: Bool)
+        /// Offered: in the map's favourites, or not.
+        case shown(isFavorite: Bool)
 
-        /// Whether the pin reads as filled — on ANY rail counts.
+        /// Whether the profile is one of the map's favourites.
         public var isFavorited: Bool {
-            if case .shown(let categories, _) = self { return !categories.isEmpty }
-            return false
-        }
-
-        public var categories: Set<MapFavoriteCategory> {
-            if case .shown(let categories, _) = self { return categories }
-            return []
-        }
-
-        /// Whether the Friends row belongs in this profile's checklist.
-        public var includesFriends: Bool {
-            if case .shown(_, let includesFriends) = self { return includesFriends }
+            if case .shown(let isFavorite) = self { return isFavorite }
             return false
         }
     }

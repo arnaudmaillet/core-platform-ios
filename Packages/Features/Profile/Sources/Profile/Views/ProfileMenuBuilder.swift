@@ -5,7 +5,7 @@ import ProfileData
 import UIKit
 
 /// Builds the profile screen's menus from plain inputs (#846): the see-more
-/// menu, its Map submenu and rows, the mute bell's menu, and a gallery card's
+/// menu, its map favourite row, the mute bell's menu, and a gallery card's
 /// "..." rows.
 ///
 /// Every input is a value the controller reads off the view model at OPEN time
@@ -45,7 +45,7 @@ enum ProfileMenuBuilder {
     struct MoreMenuHandlers {
         var share: () -> Void
         var copyLink: () -> Void
-        var toggleMapCategory: (MapFavoriteCategory) -> Void
+        var toggleMapFavorite: () -> Void
         var report: () -> Void
         var toggleRestrict: () -> Void
         var unblock: () -> Void
@@ -96,8 +96,9 @@ enum ProfileMenuBuilder {
                 attributes: .destructive
             ) { _ in handlers.clearHistory() }]))
         }
-        // The map's rails (#689), where the star beside Message used to be.
-        if let map = mapFavoriteSubmenu(state.mapPin, onToggle: handlers.toggleMapCategory) {
+        // The map's favourites (#689, #2703), where the star beside Message
+        // used to be.
+        if let map = mapFavoriteAction(state.mapPin, onToggle: handlers.toggleMapFavorite) {
             groups.append(UIMenu(options: .displayInline, children: [map]))
         }
         // Own profile (and the pre-relationship window) offers no moderation:
@@ -151,125 +152,43 @@ enum ProfileMenuBuilder {
         return groups
     }
 
-    // MARK: - Map rails
+    // MARK: - Map favourites
 
-    /// The mutual's rail menu: a two-row CHECKLIST, Friends and Following,
-    /// each an independent toggle showing whether the profile is on that rail.
+    /// The map favourite's row: "Add to Map Favourites", or "Remove from Map
+    /// Favourites" for a profile that is one.
     ///
-    /// Two rows, not three. Two rails have four states, and two checkmarks
-    /// show all four and reach any of them in a tap — including "both", which
-    /// an explicit Both row used to spell a second time. That row also had to
-    /// mean two different things depending on state it could not itself show
-    /// (add both, or clear both), which is exactly the ambiguity a checkmark
-    /// does not have.
+    /// ⚠️ ONE ROW, NOT A SUBMENU (#2703, my call for the owner to confirm,
+    /// 2026-12-04): the "Map" submenu's checklist (Map Dock, Following Filter,
+    /// Friends Filter) chose among the map's three people rails, and the rails
+    /// merged into one favourites list. With nothing to choose from, the row
+    /// says what it does and closes the menu like any other action.
     ///
-    /// `.keepsMenuPresented` because a checklist that closes after one tick
-    /// makes setting both rails a two-open chore. The marks are read when
-    /// the menu opens: the ⋯ is a bar item since #2475, and
-    /// a bar item's open menu cannot be edited in place.
+    /// ⚠️ A PIN, NOT A STAR (#1129): the star is the app's Save glyph (#1128),
+    /// and keeping a profile on the map is a different verb. An SF Symbol,
+    /// not one of the custom set: it is not a signature verb.
     ///
-    /// ⚠️ A SUBMENU OF SEE-MORE, NOT A HEADER BUTTON (#689, the owner's call
-    /// 2026-10-08): the star left the header's row. Same rows, same rule —
-    /// only a followed profile, Friends only for a mutual, only when the app
-    /// wired a pinning service (`ProfileViewModel.MapPinButton`).
-    ///
-    /// ⚠️ A PIN, NOT A STAR (#1129): the star is the app's Save glyph
-    /// (#1128), and pinning a profile to the map is a different verb. An SF
-    /// Symbol, not one of the custom set: pinning is not a signature verb.
-    static func mapFavoriteSubmenu(
+    /// ⚠️ IN SEE-MORE, NOT A HEADER BUTTON (#689, the owner's call
+    /// 2026-10-08): only a followed profile, only when the app wired the
+    /// favourites (`ProfileViewModel.MapPinButton`).
+    static func mapFavoriteAction(
         _ state: ProfileViewModel.MapPinButton,
-        onToggle: @escaping (MapFavoriteCategory) -> Void
-    ) -> UIMenu? {
-        guard state != .hidden else { return nil }
-        let rows = mapFavoriteMenuActions(state, onToggle: onToggle)
-        return UIMenu(
-            title: "Map",
-            subtitle: mapFavoriteSubtitle(rows),
-            image: UIImage.symbol(named: state.isFavorited ? "mappin.circle.fill" : "mappin.circle"),
-            identifier: mapMenuIdentifier,
-            children: rows
-        )
+        onToggle: @escaping () -> Void
+    ) -> UIAction? {
+        guard case .shown(let isFavorite) = state else { return nil }
+        return UIAction(
+            title: mapFavoriteTitle(isFavorite: isFavorite),
+            image: UIImage.symbol(named: isFavorite ? "mappin.slash.circle" : "mappin.circle"),
+            identifier: mapFavoriteIdentifier
+        ) { _ in onToggle() }
     }
 
-    /// The checklist's rows for the CURRENT state, apart from the menu that
-    /// hosts them — the same split `moreMenuElements` uses, and for the same
-    /// reason: a `UIMenu` opens on a tap, the simulator has none, and this is
-    /// what `-profile-map-pin-audit` prints instead of guessing.
-    static func mapFavoriteMenuActions(
-        _ state: ProfileViewModel.MapPinButton,
-        onToggle: @escaping (MapFavoriteCategory) -> Void
-    ) -> [UIAction] {
-        let current = state.categories
-        var rows: [(MapFavoriteCategory, String, String)] = [
-            (.dock, "Map Dock", "pin"),
-            (.following, "Following Filter", "person.badge.plus")
-        ]
-        // Friends is OMITTED for someone who is not a mutual, not shown
-        // disabled: a greyed row invites a tap that can never work and
-        // explains nothing about why. The view model refuses the write anyway
-        // — this is the same rule, said in the place the viewer reads.
-        if state.includesFriends {
-            // The owner's two people, as on the map's Friends filter (#2603).
-            rows.append((.friends, "Friends Filter", AppSymbol.friends.rawValue))
-        }
-        return rows.map { category, title, symbol in
-            let action = UIAction(
-                title: title,
-                image: UIImage.symbol(named: symbol),
-                identifier: mapRowIdentifier(category),
-                state: current.contains(category) ? .on : .off
-            ) { _ in
-                onToggle(category)
-            }
-            action.attributes = .keepsMenuPresented
-            return action
-        }
+    /// The row's two titles: an offer, then the way back out.
+    static func mapFavoriteTitle(isFavorite: Bool) -> String {
+        isFavorite ? "Remove from Map Favourites" : "Add to Map Favourites"
     }
 
-    /// Ticks the rail rows of an open menu to `current`: a row keeps the menu
-    /// open, and its mark must follow.
-    ///
-    /// ⚠️ THE CONTROLLER'S BLOCK RUNS ONCE PER MENU ON SCREEN — the root, then
-    /// the open Map submenu (simulator, 2026-10-09). Rebuilding the root's
-    /// children in it put the whole see-more menu inside the Map submenu, so
-    /// each run only re-ticks the rail rows it holds, by identifier, on copies.
-    static func retickingMapRows(in menu: UIMenu, to current: Set<MapFavoriteCategory>) -> UIMenu {
-        let reticked = menu.replacingChildren(menu.children.map { child in
-            if let submenu = child as? UIMenu { return retickingMapRows(in: submenu, to: current) }
-            guard let action = child as? UIAction,
-                  let category = mapCategory(for: action.identifier),
-                  let copy = action.copy() as? UIAction else { return child }
-            copy.state = current.contains(category) ? .on : .off
-            return copy
-        })
-        // The Map submenu's subtitle lists the rails it is on.
-        if menu.identifier == mapMenuIdentifier {
-            reticked.subtitle = mapFavoriteSubtitle(reticked.children.compactMap { $0 as? UIAction })
-        }
-        return reticked
-    }
-
-    static let mapMenuIdentifier = UIMenu.Identifier("profile.map")
-
-    /// "Map Dock, Following Filter" — the ticked rows, or nothing.
-    private static func mapFavoriteSubtitle(_ rows: [UIAction]) -> String? {
-        let on = rows.filter { $0.state == .on }.map(\.title)
-        return on.isEmpty ? nil : on.joined(separator: ", ")
-    }
-
-    /// Stable identities for the rail rows: how an open menu's rows are
-    /// found again to re-tick them.
-    private static func mapRowIdentifier(_ category: MapFavoriteCategory) -> UIAction.Identifier {
-        switch category {
-        case .dock: UIAction.Identifier("profile.map.dock")
-        case .following: UIAction.Identifier("profile.map.following")
-        case .friends: UIAction.Identifier("profile.map.friends")
-        }
-    }
-
-    private static func mapCategory(for identifier: UIAction.Identifier) -> MapFavoriteCategory? {
-        [MapFavoriteCategory.dock, .following, .friends].first { mapRowIdentifier($0) == identifier }
-    }
+    /// The row's identity, so a test or an audit finds it in the menu.
+    static let mapFavoriteIdentifier = UIAction.Identifier("profile.map.favorite")
 
     // MARK: - Mute bell
 

@@ -64,15 +64,9 @@ extension MapsViewController {
         if let primary = filterBar.selectedFilter {
             // Its order, and what is in the catalogue but not in the row
             // (see `MapSubFilterRowMemory.adopt`).
+            // A session preference again (#2703): the rows' own curated lists
+            // merged into the one favourites list, which the dock shows.
             subFilterMemory.adopt(options, for: primary)
-            // ...and for a PEOPLE row the arrangement is now curation, not a
-            // session preference: the same list the profile's star writes.
-            // Persisting it here is what makes "+ → add → Done" survive the
-            // next launch, and what keeps the two editors from disagreeing.
-            if let category = MapSubFilterRowMemory.railCategory(for: primary) {
-                let ids = options.compactMap(\.favorite?.profileID)
-                pinService.setCuratedList(ids, in: category)
-            }
         }
         // A refinement can't outlive its pill: any applied refinement whose
         // row left the bar is dropped from the selection.
@@ -97,32 +91,17 @@ extension MapsViewController {
         // (or at worst a `.diff`), and the removal is the only thing that
         // moves.
         renderedSubFilterRow = filterBar.selectedFilter.flatMap { primary in
-            MapSubFilterRowMemory.railCategory(for: primary) == nil
+            !MapSubFilterRowMemory.isPeopleRow(primary)
                 ? nil // Places: not a people row, so it has no state to compare
                 : subFilterMemory.rowState(primary: primary, people: options.compactMap(\.favorite))
         }
     }
 
-    /// Pin/unpin a person pill. The rule — including materializing the
-    /// never-curated fallback on the first write — belongs to
-    /// `MapProfilePinService`, which the profile screen's pin button shares;
-    /// the rail then refreshes off the store's change notification rather than
-    /// here, so a pin made anywhere lands the same way.
+    /// Adds a person to the favourites or takes them out (#2703: one list);
+    /// the dock then refreshes off the store's change notification rather
+    /// than here, so a change made anywhere lands the same way.
     func togglePinnedFavorite(_ favorite: MapFavorite) {
-        let pinService = pinService
-        let id = favorite.profileID
-        // These pills ARE the dock, so that is the rail this toggles — the
-        // sub-filter rows are edited from the row itself (and from a profile's
-        // star), not from here.
-        Task {
-            var categories = await pinService.categories(for: id)
-            if categories.contains(.dock) {
-                categories.remove(.dock)
-            } else {
-                categories.insert(.dock)
-            }
-            await pinService.setCategories(categories, for: id)
-        }
+        favorites.toggle(.person(favorite.profileID))
     }
 
     /// Pure cross-dissolve show/hide. Structure (`isHidden`, stack layout)
@@ -157,9 +136,9 @@ extension MapsViewController {
     }
 
     /// Loads the DOCK: the carousel of people pills in the main bar, visible
-    /// whatever primary is selected. The curated `.dock` list when there is
-    /// one, else the followed profiles — what this carousel has always shown.
-    /// Fail-open: an empty result leaves the bar with just its primaries.
+    /// whatever primary is selected — the favourite people (#2703), none on
+    /// a fresh install. Fail-open: an empty result leaves the bar with just
+    /// its primaries.
     ///
     /// Deliberately NOT scoped to the active primary. The dock is the
     /// top-level filter, and a top-level filter that changes contents when you
@@ -188,14 +167,10 @@ extension MapsViewController {
             return
         }
         let repository = favoritesRepository
-        let curated = pinService.curatedProfileIDs(in: .dock)
+        let ids = favorites.profileIDs
         let writer = peopleCache?.viewer
         favoritesTask = Task { [weak self] in
-            let people = if let curated {
-                await repository.profiles(for: curated)
-            } else {
-                await repository.followingIfReachable()
-            }
+            let people: [MapFavorite]? = ids.isEmpty ? [] : await repository.profiles(for: ids)
             guard let self, !Task.isCancelled else { return }
             // ⚠️ A FAILURE IS NOT "NO ONE" (#1767): it read as an empty dock,
             // the pills gone. The pills on show stay, and the dock asks again
@@ -217,25 +192,12 @@ extension MapsViewController {
         }
     }
 
-    /// The people a primary's sub-filter row shows: the viewer's curated list
-    /// for that row when they have one, else the graph behind it.
-    ///
-    /// The Friends row additionally INTERSECTS with the live mutual set, so
-    /// someone who stops following back leaves the row even though the viewer
-    /// once put them there — the row means "friends", and it keeps meaning
-    /// that. Their dock pill and their Following row entry are untouched, and
-    /// they come back here if they follow back again (the stored list is never
-    /// edited for this — see `MapProfilePinService`).
+    /// The people a primary's sub-filter row shows: the graph behind it. The
+    /// rows' curated lists merged into the favourites (#2703), which the dock
+    /// shows; the viewer's arrangement of a row lasts the session.
     func people(for primary: MapFilter) async -> [MapFavorite] {
         let repository = favoritesRepository
-        guard let curated = pinService.curatedProfileIDs(in: primary == .friends ? .friends : .following)
-        else {
-            return primary == .friends ? await repository.friends() : await repository.following()
-        }
-        let people = await repository.profiles(for: curated)
-        guard primary == .friends else { return people }
-        let mutuals = Set(await repository.friends().map(\.profileID))
-        return people.filter { mutuals.contains($0.profileID) }
+        return primary == .friends ? await repository.friends() : await repository.following()
     }
 
     /// Fades both filter bars with the tab bar around the snap-feed flight:

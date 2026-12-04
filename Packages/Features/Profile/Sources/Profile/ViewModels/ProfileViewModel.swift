@@ -37,10 +37,10 @@ public final class ProfileViewModel {
     public var onDismissRequested: (() -> Void)?
 
     private let repository: any ProfileProviding
-    /// Curates the map's people rail. Nil in tests and in any app that did not
-    /// wire Maps — the button is then simply not offered, which is the honest
-    /// state rather than a button that cannot do anything.
-    private let mapPinning: (any MapProfilePinning)?
+    /// The map's favourites (#2703). Nil in tests and in any app that did not
+    /// wire Maps — the row is then simply not offered, which is the honest
+    /// state rather than a row that cannot do anything.
+    private let mapFavorites: (any MapProfileFavoriting)?
     private let reporting: (any ContentReporting)?
     private let gallery: (any ProfileGalleryProviding)?
     /// The global gallery-filter preference. nil (tests, minimal setups)
@@ -139,7 +139,7 @@ public final class ProfileViewModel {
 
     public init(
         repository: any ProfileProviding,
-        mapPinning: (any MapProfilePinning)? = nil,
+        mapFavorites: (any MapProfileFavoriting)? = nil,
         reporting: (any ContentReporting)? = nil,
         gallery: (any ProfileGalleryProviding)? = nil,
         galleryPreferences: GalleryPreferences? = nil,
@@ -158,7 +158,7 @@ public final class ProfileViewModel {
         self.postDeleted = postDeleted
         if case .lookup(let reference) = source { self.reference = reference } else { self.reference = nil }
         self.shareLinks = shareLinks
-        self.mapPinning = mapPinning
+        self.mapFavorites = mapFavorites
         self.reporting = reporting
         self.gallery = gallery
         self.galleryPreferences = galleryPreferences
@@ -477,12 +477,12 @@ public final class ProfileViewModel {
 
     // MARK: - Map pin
 
-    /// The map-favorite pin (`ProfileMapPin`, #2522).
-    private(set) lazy var mapPin = ProfileMapPin(host: self, mapPinning: mapPinning)
+    /// The map favourite (`ProfileMapPin`, #2522, #2703).
+    private(set) lazy var mapPin = ProfileMapPin(host: self, mapFavorites: mapFavorites)
 
     public var mapPinButton: MapPinButton { mapPin.mapPinButton }
-    public func toggleMapCategory(_ category: MapFavoriteCategory) { mapPin.toggleMapCategory(category) }
-    public func setMapCategories(_ categories: Set<MapFavoriteCategory>) { mapPin.setMapCategories(categories) }
+    public func toggleMapFavorite() { mapPin.toggleMapFavorite() }
+    public func setMapFavorite(_ favorite: Bool) { mapPin.setMapFavorite(favorite) }
     public var isMapPinSettled: Bool { mapPin.isMapPinSettled }
     func refreshMapPinButton() { mapPin.refreshMapPinButton() }
     func loadMapPinState() { mapPin.loadMapPinState() }

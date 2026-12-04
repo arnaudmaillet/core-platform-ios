@@ -4,108 +4,209 @@ import Foundation
 import LaunchArguments
 import MapsInterface
 
-/// Client-side persistence for the filter bar's favorites — the profiles the
-/// viewer keeps on the map's people rails. No backend contract for favorites
-/// exists, so this is the source of truth.
+/// The map's favourites (#2703): ONE ordered list of people and places, the
+/// row's first items, in the viewer's order. No backend contract for
+/// favourites exists, so the device is the source of truth, per profile
+/// (`StorageScope`).
 ///
-/// **One list per rail** (`MapFavoriteCategory`) — the dock's carousel and the
-/// two sub-filter rows — because they are different places on screen and a
-/// favorite has to say which it wants. They are stored, read and materialized
-/// independently: docking someone must not put them in a row, and taking them
-/// out of a row must not undock them.
+/// ⚠️ ONE LIST WHERE THERE WERE FOUR. The people were kept per rail — the
+/// dock, the Friends row, the Following row (`MapFavoriteCategory`, gone) —
+/// and the dock's places in a store of their own (`MapDockedPlacesStore`,
+/// #1598, gone). The rows they filled went with #2703, so the lists merged
+/// here, once (`migrated(dockPeople:dockPlaces:friends:following:)`).
 ///
-/// Tri-state by design, per list: `nil` means the viewer has NEVER curated
-/// that rail — it then falls back to the graph behind it (mutuals for Friends,
-/// follows for Following and for the dock), so fresh installs still show a
-/// lively bar. The first pin/unpin materializes whatever was on screen into a
-/// real list and appends the change; from then on the stored list is
-/// authoritative — subject, for Friends, to the mutuality rule
-/// `MapProfilePinService` applies on the way out.
-public final class MapFavoritesStore: @unchecked Sendable {
-    /// The DOCK's key is the ORIGINAL one, unversioned and unrenamed: the
-    /// carousel is what that list has always filled, and every existing
-    /// install wrote there. Changing it would silently empty the dock of
-    /// anyone who had curated it. The two sub-filter rows are new lists, so
-    /// they get new keys.
-    private static func baseKey(for category: MapFavoriteCategory) -> String {
-        switch category {
-        case .dock: "maps.pinnedFavoriteProfileIDs"
-        case .following: "maps.pinnedFavoriteProfileIDs.following"
-        case .friends: "maps.pinnedFavoriteProfileIDs.friends"
-        }
+/// ⚠️ NO FALLBACK ANY MORE. A rail never curated (`nil`) used to show the
+/// graph behind it, so a fresh install read as having favourites. The row
+/// shows everyone the viewer follows after the favourites now, so nothing is
+/// lost by starting empty: a fresh install has no favourites, and a list the
+/// viewer never curated adds nobody when it is migrated.
+///
+/// It is also what another feature reaches through `MapProfileFavoriting`
+/// (the profile's "Add to Map Favourites"): one list, one opinion.
+public final class MapFavoritesStore: MapProfileFavoriting, @unchecked Sendable {
+    /// The list's key, before the scope's suffix.
+    static let baseKey = "maps.favorites"
+
+    /// The keys the four old lists lived under (#2703's migration reads them
+    /// once per profile, and never again): the dock's people under the
+    /// original unversioned key, the two rows' people beside it, the dock's
+    /// places as JSON.
+    enum LegacyKey {
+        static let dockPeople = "maps.pinnedFavoriteProfileIDs"
+        static let friends = "maps.pinnedFavoriteProfileIDs.friends"
+        static let following = "maps.pinnedFavoriteProfileIDs.following"
+        static let dockPlaces = "maps.dockedPlaces"
+        static let all = [dockPeople, friends, following, dockPlaces]
     }
 
     private let defaults: UserDefaults
     private let lock = NSLock()
-    /// Whose rails: the active profile's (`StorageScope`). The unscoped dock
-    /// key an install curated is adopted by the first member profile, so no
-    /// one's dock empties on upgrade.
+    /// Whose list: the active profile's (`StorageScope`). The unscoped keys an
+    /// install wrote are adopted by the first member profile that reads them.
     private let scope: StorageScope
+    private var scopeObservation: StoreObservation?
 
-    private func key(for category: MapFavoriteCategory) -> String {
-        scope.profileKey(Self.baseKey(for: category), adoptingLegacyIn: defaults)
-    }
+    private var key: String { scope.profileKey(Self.baseKey, adoptingLegacyIn: defaults) }
 
     public init(defaults: UserDefaults = .standard, scope: StorageScope) {
         self.defaults = defaults
         self.scope = scope
-        #if DEBUG
-        // `-maps-reset-favorites`: deterministic QA — wipe the curated lists
-        // so a scripted launch always starts from the graph fallback.
-        if LaunchArgument.mapsResetFavorites.isPassed() {
-            for category in MapFavoriteCategory.allCases {
-                defaults.removeObject(forKey: key(for: category))
+        // ⚠️ THE LIST IS THE PROFILE'S, AND THE PROFILE ARRIVES LATE: the map
+        // reads its row as it loads, before the active profile is known. A
+        // new owner is a new list — announced as one (`MapDockedPlacesStore`'s
+        // rule, #1598).
+        scopeObservation = scope.ownerChanges.observe { [weak self] in
+            guard let self else { return }
+            NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
+        }
+    }
+
+    #if DEBUG
+    /// `-maps-reset-favorites`: deterministic QA — no favourites, and no old
+    /// list left to migrate into them. Run once, by the builder: a place page
+    /// opened from a link builds a store of its own and must not wipe again.
+    func resetIfAsked() {
+        guard LaunchArgument.mapsResetFavorites.isPassed() else { return }
+        lock.withLock {
+            for base in [Self.baseKey] + LegacyKey.all {
+                defaults.removeObject(forKey: scope.profileKey(base, adoptingLegacyIn: defaults))
             }
         }
-        #endif
     }
+    #endif
 
-    /// Posted after every write, so a map already on screen re-reads its rails
-    /// instead of showing yesterday's list.
-    ///
-    /// On the store rather than on `MapProfilePinService` deliberately: what
-    /// changed is the storage, and an observer must not be able to miss a
-    /// write because it arrived through a different door. Today the other door
-    /// is the profile's star button; tomorrow it might be a settings screen or
-    /// a restore.
+    /// Posted after every write, whatever screen made it (the map's row, its
+    /// sheet, a profile's menu, a place page), and when the owner changes:
+    /// the map re-reads its row. `object` is the store — the app has one and
+    /// observes with `nil`; tests run suites in parallel against their own
+    /// stores, and an unscoped post would make each count the others' writes.
     public static let didChangeNotification = Notification.Name("maps.favorites.didChange")
-    /// `userInfo` key naming the rail that changed, so an observer can refresh
-    /// the ONE surface that shows it. Without it every write woke every
-    /// surface: editing a sub-filter row rebuilt the dock's carousel, which is
-    /// a different list that had not moved.
-    public static let changedCategoryKey = "category"
 
-    /// The rail a change notification is about, or nil if it is not one of
-    /// ours. Read through this rather than by reaching into `userInfo`, so the
-    /// key and its encoding stay in one place.
-    public static func changedCategory(in notification: Notification) -> MapFavoriteCategory? {
-        (notification.userInfo?[changedCategoryKey] as? String).flatMap(MapFavoriteCategory.init)
+    // MARK: - Reading
+
+    /// The favourites, in the viewer's order.
+    public var items: [MapFavoriteItem] {
+        lock.withLock { read() }
     }
 
-    /// The curated list for one rail, in pin order; `nil` when never curated.
-    public func pinnedProfileIDs(in category: MapFavoriteCategory) -> [ProfileID]? {
-        lock.withLock {
-            (defaults.array(forKey: key(for: category)) as? [String])
-                .map { $0.map { ProfileID($0) } }
+    /// The favourite people, in the list's order.
+    public var profileIDs: [ProfileID] { items.compactMap(\.profileID) }
+
+    /// The favourite places, in the list's order.
+    public var places: [MapFavoritePlace] { items.compactMap(\.place) }
+
+    public func contains(_ item: MapFavoriteItem) -> Bool {
+        lock.withLock { read().contains { $0.key == item.key } }
+    }
+
+    // MARK: - Writing
+
+    /// Puts `item` in the list (at the end) or takes it out. Writes nothing
+    /// when the list is already that way.
+    public func setFavorite(_ favorite: Bool, _ item: MapFavoriteItem) {
+        let changed: Bool = lock.withLock {
+            var list = read()
+            let index = list.firstIndex { $0.key == item.key }
+            switch (favorite, index) {
+            case (true, nil): list.append(item)
+            case (false, .some(let index)): list.remove(at: index)
+            default: return false
+            }
+            write(list)
+            return true
         }
+        if changed { postChange() }
     }
 
-    /// Replaces one rail's curated list (used to materialize the on-screen
-    /// fallback before the first mutation).
-    public func setPinned(_ ids: [ProfileID], in category: MapFavoriteCategory) {
-        lock.withLock { defaults.set(ids.map(\.rawValue), forKey: key(for: category)) }
-        // Outside the lock: an observer that re-entered this store while it
-        // was held would deadlock on a non-recursive lock, and posting is not
-        // part of the write.
-        //
-        // `object` is the store that changed. The app has one and observes
-        // with `nil` (every change is its change); tests run suites in
-        // PARALLEL against their own stores, and an unscoped post makes each
-        // of them count the others' writes.
-        NotificationCenter.default.post(
-            name: Self.didChangeNotification,
-            object: self,
-            userInfo: [Self.changedCategoryKey: category.rawValue]
+    /// Adds `item` when it is not a favourite, removes it when it is.
+    /// - Returns: the NEW state — what a toggling button renders.
+    @discardableResult
+    public func toggle(_ item: MapFavoriteItem) -> Bool {
+        let isFavorite = !contains(item)
+        setFavorite(isFavorite, item)
+        return isFavorite
+    }
+
+    /// Replaces the whole list — the sheet's reorder. Repeats are dropped.
+    public func setItems(_ items: [MapFavoriteItem]) {
+        let changed: Bool = lock.withLock {
+            let unique = MapFavoriteItem.unique(items)
+            guard unique != read() else { return false }
+            write(unique)
+            return true
+        }
+        if changed { postChange() }
+    }
+
+    // MARK: - MapProfileFavoriting
+
+    public func isFavorite(_ id: ProfileID) async -> Bool {
+        contains(.person(id))
+    }
+
+    public func setFavorite(_ favorite: Bool, for id: ProfileID) async {
+        setFavorite(favorite, .person(id))
+    }
+
+    // MARK: - Storage
+
+    /// Outside the lock: an observer re-entering the store must not deadlock
+    /// on a non-recursive lock, and posting is not part of the write.
+    private func postChange() {
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
+    }
+
+    /// The stored list, or — the first time this profile reads it — the old
+    /// lists merged and written (`migrated`). Called with the lock held.
+    private func read() -> [MapFavoriteItem] {
+        let key = key
+        if let data = defaults.data(forKey: key) {
+            let records = (try? JSONDecoder().decode([MapFavoriteItem.Record].self, from: data)) ?? []
+            return MapFavoriteItem.unique(records.compactMap(\.item))
+        }
+        let merged = Self.migrated(
+            dockPeople: legacyIDs(LegacyKey.dockPeople),
+            dockPlaces: legacyPlaces(),
+            friends: legacyIDs(LegacyKey.friends),
+            following: legacyIDs(LegacyKey.following)
+        )
+        // Written even when empty: the migration is done for this profile,
+        // and the old keys are never read again. They are left in place,
+        // untouched, so a build from before #2703 still finds its lists.
+        write(merged)
+        return merged
+    }
+
+    private func write(_ list: [MapFavoriteItem]) {
+        defaults.set(try? JSONEncoder().encode(list.map(MapFavoriteItem.Record.init)), forKey: key)
+    }
+
+    private func legacyIDs(_ base: String) -> [ProfileID]? {
+        (defaults.array(forKey: scope.profileKey(base, adoptingLegacyIn: defaults)) as? [String])
+            .map { $0.map { ProfileID($0) } }
+    }
+
+    private func legacyPlaces() -> [MapFavoritePlace] {
+        guard let data = defaults.data(forKey: scope.profileKey(LegacyKey.dockPlaces, adoptingLegacyIn: defaults))
+        else { return [] }
+        // `MapDockedPlacesStore.Entry` was `{url, name}`, the same shape.
+        return (try? JSONDecoder().decode([MapFavoritePlace].self, from: data)) ?? []
+    }
+
+    /// The one-time merge of the old lists (#2703 §6), with nothing lost: the
+    /// dock's people, then its places (the order the dock showed them in),
+    /// then the Friends row, then the Following row; a repeat keeps its first
+    /// seat. A list never curated (`nil`) adds nothing — its fallback was the
+    /// graph, which the row now shows after the favourites anyway.
+    static func migrated(
+        dockPeople: [ProfileID]?,
+        dockPlaces: [MapFavoritePlace],
+        friends: [ProfileID]?,
+        following: [ProfileID]?
+    ) -> [MapFavoriteItem] {
+        let people = { (ids: [ProfileID]?) in (ids ?? []).map(MapFavoriteItem.person) }
+        return MapFavoriteItem.unique(
+            people(dockPeople) + dockPlaces.map(MapFavoriteItem.place) + people(friends) + people(following)
         )
     }
 }

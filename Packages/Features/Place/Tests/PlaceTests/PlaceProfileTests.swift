@@ -429,8 +429,8 @@ struct PlaceProfileTests {
 
     /// ⚠️ THE QR CODE LEFT THE BAR (#1598, the owner 2026-10-22): the bar
     /// holds the balance alone, the row under the identity reads
-    /// `[Add Pin to Map] [QR code]` — each only with its seam (the star went
-    /// with the map's cluster route, #2700).
+    /// `[Add to Map Favourites] [QR code]` — each only with its seam (the star
+    /// went with the map's cluster route, #2700; the words are #2703's).
     @Test func theRowHoldsThePinThenTheQRCode() async throws {
         let profile = PlaceProfileViewController(
             postIDs: [], placeName: "Paris • City Cluster",
@@ -460,7 +460,7 @@ struct PlaceProfileTests {
         let qr = try #require(profile.debugQRButton)
         let frames = [pin, qr].map { $0.convert($0.bounds, to: profile.view) }
         #expect(frames[0].maxX <= frames[1].minX, "\(frames)")
-        #expect(pin.content.title == "Add Pin to Map")
+        #expect(pin.content.title == "Add to Map Favourites")
         #expect(qr.content.symbol == "core.qrcode")
         // The profile's tray: 44pt circles, the capsule takes the rest.
         for bubble in frames.dropFirst() {
@@ -489,8 +489,8 @@ struct PlaceProfileTests {
         #expect(bare.debugHeaderBottom - bare.debugIdentityFrame.maxY < Spacing.xl * 3)
     }
 
-    /// The pin toggles the map dock's store, says which state it is in, and
-    /// confirms each change with a toast.
+    /// The button toggles the place in the map's favourites (#2703), says
+    /// which state it is in, and confirms each change with a toast.
     @Test func thePinTogglesTheDock() throws {
         var docked = false
         let profile = PlaceProfileViewController(
@@ -515,13 +515,17 @@ struct PlaceProfileTests {
         #expect(docked, "the toggle reached the dock's store")
         #expect(profile.debugIsDocked)
         #expect(pin.content == PlaceProfileViewController.dockPinContent(docked: true))
-        #expect(pin.accessibilityLabel == "Unpin from Map")
+        #expect(pin.content.title == "In Map Favourites")
+        #expect(pin.content.symbol == "mappin.circle.fill")
+        #expect(pin.accessibilityLabel == "Remove from Map Favourites")
         pin.sendActions(for: .primaryActionTriggered)
         #expect(!docked)
-        #expect(pin.content.title == "Add Pin to Map")
+        #expect(pin.content.title == "Add to Map Favourites")
+        #expect(pin.content.symbol == "mappin")
+        #expect(pin.accessibilityLabel == "Add to Map Favourites")
         // A toast confirms each change (#1447's order: the content control
         // first, its toast beside it).
-        #expect(toasts == ["Pinned to the map's dock", "Removed from the map's dock"])
+        #expect(toasts == ["Added to Map Favourites", "Removed from Map Favourites"])
     }
 
     /// ⚠️ THE HAND-OVER TEST IS GONE BECAUSE THE HAND-OVER IS. There were two

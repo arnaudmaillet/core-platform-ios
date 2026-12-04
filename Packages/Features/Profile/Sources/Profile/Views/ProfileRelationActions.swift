@@ -36,7 +36,7 @@ protocol ProfileRelationActionsHost: UIViewController {
 /// The profile's relation actions and what they do, out of
 /// `ProfileViewController` (#2522): the relationship's bottom toolbar
 /// (`ProfileRelationToolbar`, #2475) and its
-/// bell's Mute menu, the "…" menu and the map rails' rows, share, copy link,
+/// bell's Mute menu, the "…" menu and the map favourite's row, share, copy link,
 /// block, report, the gallery rows' menus, the outcome of each command, the
 /// Undo toast, and leaving after a block.
 @MainActor
@@ -67,11 +67,11 @@ final class ProfileRelationActions {
     private(set) weak var debugLastUndoToast: ToastView?
     #endif
 
-    /// The map rails' rows for the current state (`ProfileMenuBuilder`).
+    /// The map favourite's row for the current state (`ProfileMenuBuilder`).
     func mapFavoriteMenuActions() -> [UIAction] {
-        ProfileMenuBuilder.mapFavoriteMenuActions(host.viewModel.mapPinButton) { [weak self] category in
-            self?.host.viewModel.toggleMapCategory(category)
-        }
+        [ProfileMenuBuilder.mapFavoriteAction(host.viewModel.mapPinButton) { [weak self] in
+            self?.host.viewModel.toggleMapFavorite()
+        }].compactMap { $0 }
     }
 
     /// Whether the bell stands — in the toolbar, where Follow was, since
@@ -192,7 +192,7 @@ final class ProfileRelationActions {
             handlers: ProfileMenuBuilder.MoreMenuHandlers(
                 share: { [weak self] in self?.presentShareSheet() },
                 copyLink: { [weak self] in self?.copyProfileLink() },
-                toggleMapCategory: { [weak self] category in self?.host.viewModel.toggleMapCategory(category) },
+                toggleMapFavorite: { [weak self] in self?.host.viewModel.toggleMapFavorite() },
                 report: { [weak self] in self?.presentReportReasons() },
                 toggleRestrict: { [weak self] in self?.host.viewModel.toggleRestrict() },
                 unblock: { [weak self] in self?.host.viewModel.unblock() },

@@ -12,14 +12,14 @@ import UIKit
 @MainActor
 private final class Taps {
     var fired: [String] = []
-    var toggledCategories: [MapFavoriteCategory] = []
+    var mapToggles = 0
     var toggledScopes: [MuteScope] = []
 
     var handlers: ProfileMenuBuilder.MoreMenuHandlers {
         ProfileMenuBuilder.MoreMenuHandlers(
             share: { self.fired.append("share") },
             copyLink: { self.fired.append("copyLink") },
-            toggleMapCategory: { self.toggledCategories.append($0) },
+            toggleMapFavorite: { self.mapToggles += 1 },
             report: { self.fired.append("report") },
             toggleRestrict: { self.fired.append("toggleRestrict") },
             unblock: { self.fired.append("unblock") },
@@ -146,9 +146,11 @@ struct ProfileMenuBuilderTests {
     @Test func unfollowLeadsTheMenuOnlyOnceFollowed() {
         let taps = Taps()
         let followed = ProfileMenuBuilder.moreMenuElements(
-            state(mapPin: .shown(categories: [], includesFriends: false), isFollowing: true), handlers: taps.handlers
+            state(mapPin: .shown(isFavorite: false), isFollowing: true), handlers: taps.handlers
         )
-        #expect(groups(followed) == [["Unfollow"], ["Share", "Copy Link"], ["Map"], ["Restrict"], ["Block", "Report"]])
+        #expect(groups(followed) == [
+            ["Unfollow"], ["Share", "Copy Link"], ["Add to Map Favourites"], ["Restrict"], ["Block", "Report"]
+        ])
         let unfollow = try? #require(action("Unfollow", in: followed))
         #expect(unfollow?.attributes == .destructive, "Unfollow is not red")
         #expect(unfollow?.image?.pngData() == AppSymbol.unfollow.image()?.pngData(), "Unfollow is not the owner's glyph (#2693)")
@@ -159,68 +161,42 @@ struct ProfileMenuBuilderTests {
         #expect(action("Unfollow", in: stranger) == nil, "Unfollow on a profile the viewer does not follow")
     }
 
-    @Test func aFollowedProfileGetsAMapSubmenuBeforeModeration() {
+    @Test func aFollowedProfileGetsTheMapRowBeforeModeration() {
         let menu = ProfileMenuBuilder.moreMenuElements(
-            state(mapPin: .shown(categories: [], includesFriends: false)), handlers: Taps().handlers
+            state(mapPin: .shown(isFavorite: false)), handlers: Taps().handlers
         )
-        #expect(groups(menu) == [["Share", "Copy Link"], ["Map"], ["Restrict"], ["Block", "Report"]])
+        #expect(groups(menu) == [["Share", "Copy Link"], ["Add to Map Favourites"], ["Restrict"], ["Block", "Report"]])
     }
 
-    // MARK: Map rails
+    // MARK: Map favourite (#2703: one row, no submenu)
 
-    @Test func noMapSubmenuWhileTheStarIsNotOffered() {
-        #expect(ProfileMenuBuilder.mapFavoriteSubmenu(.hidden) { _ in } == nil)
+    @Test func noMapRowWhileItIsNotOffered() {
+        #expect(ProfileMenuBuilder.mapFavoriteAction(.hidden) {} == nil)
+        let menu = ProfileMenuBuilder.moreMenuElements(state(), handlers: Taps().handlers)
+        #expect(groups(menu) == [["Share", "Copy Link"], ["Restrict"], ["Block", "Report"]])
     }
 
-    @Test func friendsIsOfferedToAMutualOnly() {
-        let followed = ProfileMenuBuilder.mapFavoriteMenuActions(.shown(categories: [], includesFriends: false)) { _ in }
-        let mutual = ProfileMenuBuilder.mapFavoriteMenuActions(.shown(categories: [], includesFriends: true)) { _ in }
-        #expect(followed.map(\.title) == ["Map Dock", "Following Filter"])
-        #expect(mutual.map(\.title) == ["Map Dock", "Following Filter", "Friends Filter"])
-        #expect(mutual.allSatisfy { $0.attributes.contains(.keepsMenuPresented) })
-        // The owner's two people, as on the map's Friends filter (#2603).
-        #expect(mutual.last?.image?.isSymbolImage == true, "the Friends Filter row draws no glyph")
-        #expect(mutual.last?.image == AppSymbol.friends.image(), "the Friends Filter row is not the owner's glyph")
+    /// ONE ROW: an offer, then the way back out — never a checklist of rails.
+    @Test func theMapRowAddsThenRemoves() throws {
+        let add = try #require(ProfileMenuBuilder.mapFavoriteAction(.shown(isFavorite: false)) {})
+        #expect(add.title == "Add to Map Favourites")
+        #expect(add.image == UIImage(systemName: "mappin.circle"))
+        #expect(!add.attributes.contains(.keepsMenuPresented), "a single row closes the menu")
+        let remove = try #require(ProfileMenuBuilder.mapFavoriteAction(.shown(isFavorite: true)) {})
+        #expect(remove.title == "Remove from Map Favourites")
+        #expect(remove.image == UIImage(systemName: "mappin.slash.circle"))
+        #expect(remove.attributes.isEmpty, "removing a favourite is not destructive")
     }
 
-    @Test func theRailsTheProfileIsOnAreTickedAndNamed() throws {
-        let submenu = try #require(ProfileMenuBuilder.mapFavoriteSubmenu(
-            .shown(categories: [.dock, .following], includesFriends: true)
-        ) { _ in })
-        let rows = submenu.children.compactMap { $0 as? UIAction }
-        #expect(rows.map(\.state) == [.on, .on, .off])
-        #expect(submenu.subtitle == "Map Dock, Following Filter")
-        #expect(submenu.image == UIImage(systemName: "mappin.circle.fill"))
-    }
-
-    @Test func anUnfavoritedProfileWearsTheOutlineStarAndNoSubtitle() throws {
-        let submenu = try #require(ProfileMenuBuilder.mapFavoriteSubmenu(
-            .shown(categories: [], includesFriends: false)
-        ) { _ in })
-        #expect(submenu.subtitle == nil)
-        #expect(submenu.image == UIImage(systemName: "mappin.circle"))
-    }
-
-    @Test func aRailRowTogglesItsOwnCategory() {
+    @Test func theMapRowFiresTheToggle() throws {
         let taps = Taps()
-        let rows = ProfileMenuBuilder.mapFavoriteMenuActions(.shown(categories: [], includesFriends: true)) {
-            taps.toggledCategories.append($0)
-        }
-        rows.forEach { $0.performWithSender(nil, target: nil) }
-        #expect(taps.toggledCategories == [.dock, .following, .friends])
-    }
-
-    @Test func reTickingAnOpenMenuFollowsTheNewRailsAndKeepsTheRest() throws {
-        let root = UIMenu(children: ProfileMenuBuilder.moreMenuElements(
-            state(mapPin: .shown(categories: [], includesFriends: false)), handlers: Taps().handlers
-        ))
-        let reticked = ProfileMenuBuilder.retickingMapRows(in: root, to: [.following])
-        #expect(groups(reticked.children) == groups(root.children))
-        #expect(action("Following Filter", in: reticked.children)?.state == .on)
-        #expect(action("Map Dock", in: reticked.children)?.state == .off)
-        let submenus = reticked.children.compactMap { ($0 as? UIMenu)?.children.first as? UIMenu }
-        let map = try #require(submenus.first)
-        #expect(map.subtitle == "Following Filter")
+        let menu = ProfileMenuBuilder.moreMenuElements(
+            state(mapPin: .shown(isFavorite: true)), handlers: taps.handlers
+        )
+        let row = try #require(action("Remove from Map Favourites", in: menu))
+        row.performWithSender(nil, target: nil)
+        #expect(taps.mapToggles == 1)
+        #expect(taps.fired.isEmpty)
     }
 
     // MARK: Mute bell

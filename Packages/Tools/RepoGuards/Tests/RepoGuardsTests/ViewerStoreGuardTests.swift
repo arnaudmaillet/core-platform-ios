@@ -33,7 +33,6 @@ struct ViewerStoreGuardTests {
         "LikeOutbox",
         "PostDraftStore",
         "SavedSoundStore",
-        "MapDockedPlacesStore",
         "MapFavoritesStore",
         "MapPlaceFollowStore",
     ]
