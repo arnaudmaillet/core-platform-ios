@@ -1,6 +1,7 @@
 import CoreLocation
 import CoreModels
 import Foundation
+import MapsInterface
 
 /// One of a person's geotagged posts, as the camera needs it: where, and
 /// when (#2703 §3).
@@ -34,6 +35,16 @@ public protocol MapAuthorPostLocating: Sendable {
     func posts(by author: ProfileID) async -> [MapAuthorPost]
     /// Each person's latest geotagged post: the row's order.
     func latestPosts(by authors: [ProfileID]) async -> [ProfileID: Date]
+}
+
+/// The map's presence check over its author locator (#2713): a person has
+/// posts on the map when the locator knows one.
+struct MapPresenceOverAuthorPosts: MapPresenceChecking {
+    let authorPosts: any MapAuthorPostLocating
+
+    func hasPostsOnMap(_ person: ProfileID) async -> Bool {
+        await !authorPosts.posts(by: person).isEmpty
+    }
 }
 
 /// The fleet's answer until backend#999: nothing known.

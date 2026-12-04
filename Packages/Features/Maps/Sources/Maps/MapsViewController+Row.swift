@@ -61,7 +61,8 @@ extension MapsViewController {
         selectionFollower.follow(selection)
     }
 
-    /// Selects as a tap would, with the callback: QA.
+    /// Selects as a tap would, with the callback: the search's "View on
+    /// map" (#2713, `focusOnMap`) and QA.
     func selectInRow(_ selection: MapRowSelection?) {
         filterBar.setSelection(selection)
         rowSelectionChanged(selection)
@@ -89,5 +90,13 @@ extension MapsViewController {
         ProfileIdentityStub(
             handle: favorite.handle, displayName: favorite.title, isFollowing: true, avatarURL: favorite.avatarURL
         )
+    }
+}
+
+// The search's "View on map" (#2713): what a tap on the person in the row
+// does. One outside the row is followed all the same, nothing lit in it.
+extension MapsViewController: MapPersonFocusing {
+    func focusOnMap(_ person: ProfileID) {
+        selectInRow(.person(person))
     }
 }

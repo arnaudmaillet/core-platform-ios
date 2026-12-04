@@ -2,6 +2,7 @@ import CoreModels
 import CoreNavigation
 import CoreStorage
 import LocalStore
+import MapsInterface
 import MediaCore
 import SearchInterface
 import UIKit
@@ -50,6 +51,9 @@ public struct SearchFeatureBuilder: SearchFeatureBuilding {
         /// The app's viewer channel (#2376): a search screen asks again for
         /// whoever is here now.
         public var viewerEvents: ViewerEvents
+        /// Whether a person has posts on the map: "View on map" asks before
+        /// it leaves (#2713). The map's own answer, vended by Maps.
+        public var mapPresence: any MapPresenceChecking
 
         public init(
             repository: any SearchProviding,
@@ -65,7 +69,8 @@ public struct SearchFeatureBuilder: SearchFeatureBuilding {
             localStore: LocalStore?,
             followEvents: FollowGraphEvents,
             presence: SectionPresenceStore,
-            viewerEvents: ViewerEvents
+            viewerEvents: ViewerEvents,
+            mapPresence: any MapPresenceChecking
         ) {
             self.repository = repository
             self.recentSearches = recentSearches
@@ -81,6 +86,7 @@ public struct SearchFeatureBuilder: SearchFeatureBuilding {
             self.followEvents = followEvents
             self.presence = presence
             self.viewerEvents = viewerEvents
+            self.mapPresence = mapPresence
         }
     }
 
@@ -100,6 +106,7 @@ public struct SearchFeatureBuilder: SearchFeatureBuilding {
     private let followEvents: FollowGraphEvents
     private let presence: SectionPresenceStore
     private let viewerEvents: ViewerEvents
+    private let mapPresence: any MapPresenceChecking
 
     public init(dependencies: Dependencies) {
         repository = dependencies.repository
@@ -116,6 +123,7 @@ public struct SearchFeatureBuilder: SearchFeatureBuilding {
         followEvents = dependencies.followEvents
         presence = dependencies.presence
         viewerEvents = dependencies.viewerEvents
+        mapPresence = dependencies.mapPresence
     }
 
     public func makeSearchViewController() -> UIViewController {
@@ -135,7 +143,9 @@ public struct SearchFeatureBuilder: SearchFeatureBuilding {
             postSurfaces: postSurfaces,
             wallet: wallet,
             makeWalletSheet: makeWalletSheet,
-            showsBalance: showsBalance
+            showsBalance: showsBalance,
+            // One per search: the screen and the results it pushes share it.
+            mapAction: SearchMapAction(presence: mapPresence, router: router)
         )
     }
 

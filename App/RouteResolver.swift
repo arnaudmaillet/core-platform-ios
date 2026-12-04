@@ -4,6 +4,7 @@ import CoreNavigation
 import Transitions
 import DesignSystem
 import FeedInterface
+import MapsInterface
 import OSLog
 import ProfileInterface
 import UIKit
@@ -191,6 +192,17 @@ final class RouteResolver: Router {
             // root under the user.
             (navigator.activeNavigationController?.viewControllers.first as? MessagesInboxCategorySelecting)?
                 .setCategory(category, animated: false)
+
+        case .personOnMap(let person):
+            // The search's "View on map" (#2713): the map is the Home tab's
+            // root, and it follows the person once it is the top screen again
+            // — a flight started under a sliding screen would land unseen.
+            navigator.selectTab(.home)
+            guard let navigation = navigator.activeNavigationController else { return }
+            navigation.popToRootViewController(animated: true)
+            navigation.whenAtRest { [weak navigation] in
+                (navigation?.viewControllers.first as? any MapPersonFocusing)?.focusOnMap(person)
+            }
 
         case .profile(let profileID, let stub):
             // Your own profile is a different screen, not a differently

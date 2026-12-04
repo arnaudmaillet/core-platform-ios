@@ -80,6 +80,12 @@ public enum AppRoute: Equatable, Sendable {
     /// a country, or a city by its point and name. Opened alone, with no
     /// map under it: its posts come page by page from the server.
     case place(PlaceLink)
+    /// The map, on one person's posts (#2713): the main search's "View on
+    /// map". The Home tab, back to the map at its root, and the map follows
+    /// the person as its row's tap does — their posts only, the camera on
+    /// their most active group. The origin has checked they have posts on
+    /// the map: one with none says so where they are, and never leaves.
+    case personOnMap(ProfileID)
     /// Settings → Family and Teens, on the supervision with this account (the
     /// other side) when it still exists — a supervision notification's tap
     /// (#1106). A link that has ended opens the page alone.

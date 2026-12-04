@@ -1,5 +1,6 @@
 import CoreModels
 import Foundation
+import MapsInterface
 import UIKit
 
 /// What the map does when the row's selection changes (#2703 §2, §3): the
@@ -45,8 +46,8 @@ final class MapSelectionFollower {
         var toast: (String) -> Void
     }
 
-    /// The toast's words.
-    static let noPostsMessage = "No posts on the map yet"
+    /// The toast's words: the search's too (#2713).
+    static let noPostsMessage = MapPresenceMessage.noPosts
     /// The flight: one ease, which a gesture interrupts.
     static let flight = MapCameraMotion.ease(duration: 0.8, curve: .easeInOut)
 

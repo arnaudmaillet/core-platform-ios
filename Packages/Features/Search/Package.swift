@@ -10,6 +10,8 @@ let package = Package(
     dependencies: [
         .package(path: "../../FeatureInterfaces/AuthInterface"),
         .package(path: "../../FeatureInterfaces/SearchInterface"),
+        // "View on map" asks the map whether a person has posts there (#2713).
+        .package(path: "../../FeatureInterfaces/MapsInterface"),
         .package(path: "../../Kit/CoreContracts"),
         .package(path: "../../Kit/CoreModels"),
         // Its launch arguments, declared (#2374).
@@ -30,6 +32,7 @@ let package = Package(
                 // viewer's, and drops on a viewer change (#892).
                 "AuthInterface",
                 "SearchInterface",
+                "MapsInterface",
                 "CoreContracts",
                 "CoreModels",
                 "LaunchArguments",
@@ -52,6 +55,7 @@ let package = Package(
                 .product(name: "MediaCoreFixtures", package: "MediaCore"),
                 "Search",
                 "AuthInterface",
+                "MapsInterface",
                 "CoreNavigation",
                 "CoreNetworking",
                 "CoreStorage",

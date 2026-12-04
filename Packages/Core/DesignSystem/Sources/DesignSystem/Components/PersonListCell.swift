@@ -92,14 +92,14 @@ public final class PersonListCell: UICollectionViewListCell {
         return name + handle
     }
 
-    /// Fires when the trailing ✕ is tapped. Passed to `configure` rather than
-    /// assigned afterwards: whether the row HAS a ✕ is decided while its
-    /// accessories are being built, and a handler set a line later would arrive
-    /// after that decision had already been made without it.
-    private var onDelete: (() -> Void)?
+    /// Fires when the trailing button is tapped. Passed to `configure` rather
+    /// than assigned afterwards: whether the row HAS a button is decided while
+    /// its accessories are being built, and a handler set a line later would
+    /// arrive after that decision had already been made without it.
+    private var onTrailingTap: (() -> Void)?
 
-    /// Frame-based host for the ✕, sized by a constant rather than by the
-    /// button inside it.
+    /// Frame-based host for the trailing button (the ✕, "View on map"), sized
+    /// by a constant rather than by the button inside it.
     ///
     /// ⚠️ **A bare `UIButton` as the accessory looks right and is not
     /// tappable.** It shipped that way once and was caught in the simulator:
@@ -108,7 +108,7 @@ public final class PersonListCell: UICollectionViewListCell {
     /// on assignment, so when the accessory reserves `.actual` width at
     /// install time the button still reports no intrinsic size — a zero-width
     /// slot, and hit-testing misses a control the eye can plainly see.
-    private final class DeleteAccessoryView: UIView {
+    private final class TrailingButtonView: UIView {
         /// A 44pt square: the art is a small glyph, and the tappable area
         /// should be the standard target rather than the size of the drawing.
         static let side: CGFloat = 44
@@ -122,11 +122,16 @@ public final class PersonListCell: UICollectionViewListCell {
         init() {
             super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
             var configuration = UIButton.Configuration.plain()
-            configuration.image = UIImage.symbol(named: "xmark")
-            configuration.baseForegroundColor = .tertiaryLabel
             configuration.contentInsets = .zero
             button.configuration = configuration
             button.pin(to: self)
+        }
+
+        func apply(_ action: PersonRowTrailingAction) {
+            button.configuration?.image = action.image
+            button.configuration?.baseForegroundColor = action.tint
+            button.configuration?.showsActivityIndicator = action.isBusy
+            button.accessibilityLabel = action.accessibilityLabel
         }
 
         @available(*, unavailable)
@@ -239,10 +244,10 @@ public final class PersonListCell: UICollectionViewListCell {
         static let lineSpacing: CGFloat = 2
     }
 
-    private lazy var deleteHost: DeleteAccessoryView = {
-        let host = DeleteAccessoryView()
+    private lazy var trailingHost: TrailingButtonView = {
+        let host = TrailingButtonView()
         host.button.addAction(
-            UIAction { [weak self] _ in self?.onDelete?() }, for: .primaryActionTriggered
+            UIAction { [weak self] _ in self?.onTrailingTap?() }, for: .primaryActionTriggered
         )
         return host
     }()
@@ -252,7 +257,7 @@ public final class PersonListCell: UICollectionViewListCell {
         // A recycled row must not wear the previous person's face for the
         // moment before its own picture arrives — or forever, if it has none.
         avatarHost.reset()
-        onDelete = nil
+        onTrailingTap = nil
     }
 
     /// The picture for this row, once its caller has one. Rows without an
@@ -284,10 +289,15 @@ public final class PersonListCell: UICollectionViewListCell {
         set { if let newValue { avatarHost.install(newValue) } }
     }
 
-    /// `onDelete` non-nil is what puts a ✕ on the row; every host but the
-    /// search history leaves it out and gets a row with no trailing affordance.
+    /// `onDelete` non-nil is what puts a ✕ on the row: the search history's.
     public func configure(with model: PersonRowContent, onDelete: (() -> Void)? = nil) {
-        self.onDelete = onDelete
+        configure(with: model, trailing: onDelete.map { .remove(model.displayName, handler: $0) })
+    }
+
+    /// The row with one trailing button, or none: the history's ✕, the
+    /// search results' "View on map" (#2713).
+    public func configure(with model: PersonRowContent, trailing: PersonRowTrailingAction?) {
+        onTrailingTap = trailing?.handler
         switch model.subject {
         case .person: avatarHost.setMonogram(model.monogram)
         case .symbol(let systemName): avatarHost.setSymbol(systemName)
@@ -315,15 +325,15 @@ public final class PersonListCell: UICollectionViewListCell {
         topPin?.constant = margin
         bottomPin?.constant = margin
 
-        // The disc, and a ✕ only where the host asked for one. A row that
-        // needs a whole action COLUMN is not this row — see
+        // The disc, and a button only where the host asked for one. A row
+        // that needs a whole action COLUMN is not this row — see
         // `RelationshipListCell`, which is this anatomy with a follow button
         // and stays its own type because of it.
-        deleteHost.button.accessibilityLabel = "Remove \(model.displayName)"
-        accessories = onDelete == nil ? [avatarHost.leadingAccessory] : [
+        if let trailing { trailingHost.apply(trailing) }
+        accessories = trailing == nil ? [avatarHost.leadingAccessory] : [
             avatarHost.leadingAccessory,
             .customView(configuration: .init(
-                customView: deleteHost,
+                customView: trailingHost,
                 placement: .trailing(displayed: .always),
                 reservedLayoutWidth: .actual
             ))
@@ -362,5 +372,36 @@ public final class PersonListCell: UICollectionViewListCell {
 private final class SteadyStackView: UIStackView {
     override func layoutSubviews() {
         UIView.performWithoutAnimation { super.layoutSubviews() }
+    }
+}
+
+/// A person row's one trailing button (#2713): the search history's ✕, the
+/// search results' "View on map". One at most: a row that needs a column of
+/// actions is `RelationshipListCell`.
+public struct PersonRowTrailingAction {
+    public var image: UIImage?
+    public var tint: UIColor
+    public var accessibilityLabel: String
+    /// A spinner in the glyph's place while the tap's answer is on its way.
+    public var isBusy: Bool
+    public var handler: () -> Void
+
+    public init(
+        image: UIImage?, tint: UIColor, accessibilityLabel: String, isBusy: Bool = false,
+        handler: @escaping () -> Void
+    ) {
+        self.image = image
+        self.tint = tint
+        self.accessibilityLabel = accessibilityLabel
+        self.isBusy = isBusy
+        self.handler = handler
+    }
+
+    /// The search history's ✕: forget this person.
+    public static func remove(_ displayName: String, handler: @escaping () -> Void) -> Self {
+        Self(
+            image: UIImage.symbol(named: "xmark"), tint: .tertiaryLabel,
+            accessibilityLabel: "Remove \(displayName)", handler: handler
+        )
     }
 }
