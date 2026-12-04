@@ -5,10 +5,10 @@ import Testing
 @testable import Profile
 @testable import ProfileData
 
-/// THE PIN BUTTON'S TWO RULES.
+/// THE MAP FAVOURITE'S TWO RULES (#2703: one list, a favourite or not).
 ///
-/// Who may be pinned (only someone the viewer follows) and what the button
-/// then shows. Both are decided in `ProfileViewModel`, deliberately: the rule
+/// Who may be a map favourite (only someone the viewer follows) and what the
+/// row then says. Both are decided in `ProfileViewModel`, deliberately: the rule
 /// is a product decision about relationships, not a drawing concern, and a
 /// header that re-derived it from `FollowButton` would be a second copy of it
 /// to keep in step.
@@ -61,32 +61,30 @@ private actor StubProvider: ProfileProviding {
 @MainActor
 struct ProfileMapPinTests {
     /// Records what it was asked and what it was told, so a test can assert on
-    /// the WRITE rather than only on the button that caused it.
-    private actor StubPinning: MapProfilePinning {
-        private var rails: [ProfileID: Set<MapFavoriteCategory>]
-        private(set) var writes: [(categories: Set<MapFavoriteCategory>, id: ProfileID)] = []
+    /// the WRITE rather than only on the row that caused it.
+    private actor StubFavorites: MapProfileFavoriting {
+        private var favorites: Set<ProfileID>
+        private(set) var writes: [(favorite: Bool, id: ProfileID)] = []
 
-        init(rails: [ProfileID: Set<MapFavoriteCategory>] = [:]) {
-            self.rails = rails
+        init(favorites: Set<ProfileID> = []) {
+            self.favorites = favorites
         }
 
-        func categories(for id: ProfileID) async -> Set<MapFavoriteCategory> {
-            rails[id] ?? []
-        }
+        func isFavorite(_ id: ProfileID) async -> Bool { favorites.contains(id) }
 
-        func setCategories(_ categories: Set<MapFavoriteCategory>, for id: ProfileID) async {
-            writes.append((categories, id))
-            rails[id] = categories
+        func setFavorite(_ favorite: Bool, for id: ProfileID) async {
+            writes.append((favorite, id))
+            if favorite { favorites.insert(id) } else { favorites.remove(id) }
         }
     }
 
     private func makeViewModel(
         relationship: ProfileRelationship,
-        pinning: (any MapProfilePinning)?
+        favorites: (any MapProfileFavoriting)?
     ) -> ProfileViewModel {
         ProfileViewModel(
             repository: StubProvider(relationship: relationship),
-            mapPinning: pinning,
+            mapFavorites: favorites,
             source: .profile(subject.id)
         )
     }
@@ -107,27 +105,27 @@ struct ProfileMapPinTests {
         }
     }
 
-    // MARK: - Who gets the button
+    // MARK: - Who gets the row
 
-    @Test("A followed profile can be favorited")
-    func followedProfileOffersTheStar() async {
+    @Test("A followed profile can be a map favourite")
+    func followedProfileOffersTheRow() async {
         let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isBlocked: false), pinning: StubPinning()
+            relationship: .other(isFollowing: true, isBlocked: false), favorites: StubFavorites()
         )
         viewModel.viewDidLoad()
         await settle { viewModel.mapPinButton != .hidden }
 
-        #expect(viewModel.mapPinButton == .shown(categories: [], includesFriends: false))
+        #expect(viewModel.mapPinButton == .shown(isFavorite: false))
         #expect(viewModel.mapPinButton.isFavorited == false)
     }
 
-    /// The rule the feature exists to enforce: the map's people rails are a
+    /// The rule the feature exists to enforce: the map's favourites are a
     /// shortcut through the people you keep up with, so a stranger's profile
-    /// offers no star at all.
+    /// offers no row at all.
     @Test("A profile the viewer does not follow offers nothing")
-    func unfollowedProfileHidesTheStar() async {
+    func unfollowedProfileHidesTheRow() async {
         let viewModel = makeViewModel(
-            relationship: .other(isFollowing: false, isBlocked: false), pinning: StubPinning()
+            relationship: .other(isFollowing: false, isBlocked: false), favorites: StubFavorites()
         )
         viewModel.viewDidLoad()
         await settle()
@@ -136,19 +134,19 @@ struct ProfileMapPinTests {
     }
 
     @Test("Your own profile offers nothing — you cannot follow yourself")
-    func ownProfileHidesTheStar() async {
-        let viewModel = makeViewModel(relationship: .me, pinning: StubPinning())
+    func ownProfileHidesTheRow() async {
+        let viewModel = makeViewModel(relationship: .me, favorites: StubFavorites())
         viewModel.viewDidLoad()
         await settle()
 
         #expect(viewModel.mapPinButton == .hidden)
     }
 
-    /// An app wired without Maps must not show a button that cannot act.
-    @Test("No pinning service, no button")
-    func noServiceMeansNoButton() async {
+    /// An app wired without Maps must not show a row that cannot act.
+    @Test("No favourites, no row")
+    func noServiceMeansNoRow() async {
         let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isBlocked: false), pinning: nil
+            relationship: .other(isFollowing: true, isBlocked: false), favorites: nil
         )
         viewModel.viewDidLoad()
         await settle()
@@ -156,198 +154,76 @@ struct ProfileMapPinTests {
         #expect(viewModel.mapPinButton == .hidden)
     }
 
-    /// The button must not arrive wearing a guess: resolving the map's
-    /// never-curated fallbacks can take a round trip, and an outline star that
-    /// silently fills in is a worse first frame than one that appears late.
+    /// The row must not arrive wearing a guess.
     @Test("Nothing is shown before the answer is known")
-    func theButtonWaitsForItsState() {
+    func theRowWaitsForItsState() {
         let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isBlocked: false), pinning: StubPinning()
+            relationship: .other(isFollowing: true, isBlocked: false), favorites: StubFavorites()
         )
         #expect(viewModel.mapPinButton == .hidden)
     }
 
-    // MARK: - Which rows the checklist offers
+    // MARK: - Adding and removing
 
-    /// A follower gets the two rails open to anyone the viewer follows — the
-    /// dock and the Following row — but no Friends row.
-    @Test("A follower's checklist has no Friends row")
-    func aFollowerHasNoFriendsRow() async {
+    /// One row, one toggle: added, then removed, each written once.
+    @Test("The row adds, then removes")
+    func theRowTogglesTheFavourite() async {
+        let favorites = StubFavorites()
         let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isBlocked: false), pinning: StubPinning()
+            relationship: .other(isFollowing: true, isMutual: true, isBlocked: false), favorites: favorites
         )
         viewModel.viewDidLoad()
         await settle { viewModel.mapPinButton != .hidden }
 
-        #expect(viewModel.mapPinButton.includesFriends == false)
+        viewModel.toggleMapFavorite()
+        #expect(viewModel.mapPinButton == .shown(isFavorite: true))
+        viewModel.toggleMapFavorite()
+        #expect(viewModel.mapPinButton == .shown(isFavorite: false))
+
+        await settle(untilAsync: { await favorites.writes.count == 2 })
+        #expect(await favorites.writes.map(\.favorite) == [true, false])
+        #expect(await favorites.writes.allSatisfy { $0.id == subject.id })
     }
 
-    /// A follower is not a friend, and asking for the Friends rail must not
-    /// put them on it — whatever a caller (or a stale menu) says. The dock and
-    /// Following parts of the same request still land.
-    @Test("A follower cannot be put on the Friends rail")
-    func aFollowerCannotBeAFriend() async {
-        let pinning = StubPinning()
+    /// A favourite reads as one when the screen opens.
+    @Test("A favourite reads as one")
+    func aFavouriteReadsAsOne() async {
         let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isBlocked: false), pinning: pinning
+            relationship: .other(isFollowing: true, isBlocked: false),
+            favorites: StubFavorites(favorites: [subject.id])
         )
         viewModel.viewDidLoad()
         await settle { viewModel.mapPinButton != .hidden }
 
-        viewModel.setMapCategories([.friends, .following, .dock])
-        await settle(untilAsync: { await pinning.writes.count == 1 })
-
-        #expect(viewModel.mapPinButton.categories == [.following, .dock])
-        #expect(await pinning.writes.first?.categories == [.following, .dock])
+        #expect(viewModel.mapPinButton == .shown(isFavorite: true))
     }
 
-    @Test("A mutual's checklist includes the Friends row")
-    func aMutualHasTheFriendsRow() async {
-        let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isMutual: true, isBlocked: false),
-            pinning: StubPinning()
-        )
-        viewModel.viewDidLoad()
-        await settle { viewModel.mapPinButton != .hidden }
-
-        #expect(viewModel.mapPinButton.includesFriends)
-    }
-
-    /// THE CHECKLIST. Each row is an independent toggle, so ticking several is
-    /// how a combination is reached and unticking all is how the profile
-    /// leaves the map entirely — no preset row spelling any of that again.
-    @Test("Ticking rows combines rails; unticking them all clears the map")
-    func theChecklistReachesEveryState() async {
-        let pinning = StubPinning()
-        let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isMutual: true, isBlocked: false),
-            pinning: pinning
-        )
-        viewModel.viewDidLoad()
-        await settle { viewModel.mapPinButton != .hidden }
-        #expect(viewModel.mapPinButton.categories.isEmpty, "precondition: on neither rail")
-
-        viewModel.toggleMapCategory(.dock)
-        #expect(viewModel.mapPinButton.categories == [.dock])
-
-        viewModel.toggleMapCategory(.friends)
-        #expect(viewModel.mapPinButton.categories == [.dock, .friends])
-
-        viewModel.toggleMapCategory(.following)
-        #expect(viewModel.mapPinButton.categories == [.dock, .friends, .following], "all three")
-
-        viewModel.toggleMapCategory(.dock)
-        viewModel.toggleMapCategory(.friends)
-        viewModel.toggleMapCategory(.following)
-        #expect(viewModel.mapPinButton.categories.isEmpty, "unticking every row left the map")
-
-        await settle(untilAsync: { await pinning.writes.count == 6 })
-        #expect(await pinning.writes.last?.categories.isEmpty == true)
-    }
-
-    /// The rows must not disturb each other — the whole point of a checklist
-    /// over presets. Ticking Friends on a profile already on Following leaves
-    /// Following exactly where it was.
-    @Test("Each row moves its own rail and no other")
-    func theRowsAreIndependent() async {
-        let pinning = StubPinning(rails: [subject.id: [.following, .dock]])
-        let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isMutual: true, isBlocked: false),
-            pinning: pinning
-        )
-        viewModel.viewDidLoad()
-        await settle { viewModel.mapPinButton.isFavorited }
-
-        viewModel.toggleMapCategory(.friends)
-
-        #expect(viewModel.mapPinButton.categories == [.friends, .following, .dock])
-        await settle(untilAsync: { await pinning.writes.count == 1 })
-        #expect(await pinning.categories(for: subject.id) == [.friends, .following, .dock],
-                "ticking Friends disturbed another rail")
-    }
-
-    /// Toggling a rail off is the same act as toggling it on — the row is one
-    /// control, not an "add" that needs a different gesture to undo.
-    @Test("A row toggles off as readily as on")
-    func aRowTogglesOff() async {
-        let pinning = StubPinning(rails: [subject.id: [.friends, .following, .dock]])
-        let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isMutual: true, isBlocked: false),
-            pinning: pinning
-        )
-        viewModel.viewDidLoad()
-        await settle { viewModel.mapPinButton.isFavorited }
-
-        viewModel.toggleMapCategory(.following)
-
-        #expect(viewModel.mapPinButton.categories == [.friends, .dock])
-        await settle(untilAsync: { await pinning.writes.count == 1 })
-        #expect(await pinning.categories(for: subject.id) == [.friends, .dock])
-    }
-
-    /// A row tapped on a profile that offers no choice — a plain follower's
-    /// Friends, say — must not write. The rule lives in the view model, so a
-    /// stale menu cannot smuggle a friendship in.
-    @Test("A follower's Friends row writes nothing")
-    func aFollowerCannotTickFriends() async {
-        let pinning = StubPinning()
-        let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isBlocked: false), pinning: pinning
-        )
-        viewModel.viewDidLoad()
-        await settle { viewModel.mapPinButton != .hidden }
-
-        viewModel.toggleMapCategory(.friends)
-        await settle(untilAsync: { await pinning.writes.count == 1 })
-
-        #expect(viewModel.mapPinButton.categories.isEmpty)
-        #expect(await pinning.writes.first?.categories.isEmpty == true)
-        #expect(viewModel.mapPinButton.includesFriends == false, "and no row offered it")
-    }
-
-    /// A mutual already on a rail reads as favorited, and the star fills for
-    /// ANY rail rather than only for both.
-    @Test("The star fills for any rail")
-    func theStarFillsForAnyRail() async {
-        let pinning = StubPinning(rails: [subject.id: [.friends]])
-        let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isMutual: true, isBlocked: false),
-            pinning: pinning
-        )
-        viewModel.viewDidLoad()
-        await settle { viewModel.mapPinButton != .hidden }
-
-        #expect(viewModel.mapPinButton.isFavorited)
-        #expect(viewModel.mapPinButton.categories == [.friends])
-    }
-
-    /// A hidden button is not a silent one waiting to be pressed.
-    @Test("A tap with no button writes nothing")
+    /// A hidden row is not a silent one waiting to be pressed.
+    @Test("A tap with no row writes nothing")
     func tappingWhileHiddenIsANoOp() async {
-        let pinning = StubPinning()
+        let favorites = StubFavorites()
         let viewModel = makeViewModel(
-            relationship: .other(isFollowing: false, isBlocked: false), pinning: pinning
+            relationship: .other(isFollowing: false, isBlocked: false), favorites: favorites
         )
         viewModel.viewDidLoad()
         await settle()
 
-        viewModel.toggleMapCategory(.dock)
-        viewModel.setMapCategories([.following])
+        viewModel.toggleMapFavorite()
+        viewModel.setMapFavorite(true)
         await settle()
 
-        #expect(await pinning.writes.isEmpty)
+        #expect(await favorites.writes.isEmpty)
         #expect(viewModel.mapPinButton == .hidden)
     }
 
     // MARK: - Following and unfollowing
 
-    /// Following someone reveals the star without a reload — the relationship
-    /// and the button move together, including through the optimistic flip.
-    @Test("Following reveals the star; unfollowing hides it again")
-    func theButtonFollowsTheRelationship() async {
-        let pinning = StubPinning()
+    /// Following someone reveals the row without a reload — the relationship
+    /// and the row move together, including through the optimistic flip.
+    @Test("Following reveals the row; unfollowing hides it again")
+    func theRowFollowsTheRelationship() async {
         let viewModel = makeViewModel(
-            relationship: .other(isFollowing: false, isBlocked: false), pinning: pinning
+            relationship: .other(isFollowing: false, isBlocked: false), favorites: StubFavorites()
         )
         viewModel.viewDidLoad()
         await settle()
@@ -355,21 +231,21 @@ struct ProfileMapPinTests {
 
         viewModel.toggleFollow()
         await settle { viewModel.mapPinButton != .hidden }
-        #expect(viewModel.mapPinButton.categories.isEmpty)
+        #expect(viewModel.mapPinButton == .shown(isFavorite: false))
 
         viewModel.toggleFollow()
         await settle { viewModel.mapPinButton == .hidden }
         #expect(viewModel.mapPinButton == .hidden)
     }
 
-    /// ⚠️ Unfollowing hides the button; it must NOT clear the rails. The
-    /// curated lists are the viewer's, and quietly editing them because a
-    /// relationship changed is the kind of loss nobody can explain afterwards.
-    @Test("Unfollowing does not unfavorite")
-    func unfollowingLeavesTheRailsAlone() async {
-        let pinning = StubPinning(rails: [subject.id: [.following]])
+    /// ⚠️ Unfollowing hides the row; it must NOT unfavourite. The list is the
+    /// viewer's, and quietly editing it because a relationship changed is the
+    /// kind of loss nobody can explain afterwards.
+    @Test("Unfollowing does not unfavourite")
+    func unfollowingLeavesTheFavouriteAlone() async {
+        let favorites = StubFavorites(favorites: [subject.id])
         let viewModel = makeViewModel(
-            relationship: .other(isFollowing: true, isBlocked: false), pinning: pinning
+            relationship: .other(isFollowing: true, isBlocked: false), favorites: favorites
         )
         viewModel.viewDidLoad()
         await settle { viewModel.mapPinButton.isFavorited }
@@ -377,7 +253,7 @@ struct ProfileMapPinTests {
         viewModel.toggleFollow()
         await settle { viewModel.mapPinButton == .hidden }
 
-        #expect(await pinning.writes.isEmpty, "an unfollow wrote to the rails")
-        #expect(await pinning.categories(for: subject.id) == [.following], "a rail was cleared")
+        #expect(await favorites.writes.isEmpty, "an unfollow wrote to the favourites")
+        #expect(await favorites.isFavorite(subject.id), "the favourite was removed")
     }
 }

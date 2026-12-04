@@ -434,11 +434,11 @@ public final class AppButtonCatalogViewController: UIViewController {
     // MARK: - Place
 
     private func buildPlace() {
-        section("Place page", source: "PlaceProfileViewController — Add Pin to Map · star · QR")
+        section("Place page", source: "PlaceProfileViewController — Add to Map Favourites · QR")
         func pinContent(_ docked: Bool) -> AppButton.Content {
             docked
-                ? AppButton.Content(title: "Pinned to Map", symbol: "mappin.circle.fill")
-                : AppButton.Content(title: "Add Pin to Map", symbol: "mappin")
+                ? AppButton.Content(title: "In Map Favourites", symbol: "mappin.circle.fill")
+                : AppButton.Content(title: "Add to Map Favourites", symbol: "mappin")
         }
         let pin = track(AppButton(aspect: .pill(.quiet), size: .header, content: pinContent(false)))
         pin.setContentHuggingPriority(UILayoutPriority(1), for: .horizontal)

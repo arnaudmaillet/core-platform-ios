@@ -161,7 +161,7 @@ extension AppContainer {
             // Pinning a profile onto the map's people rail, from the profile
             // screen. The SAME service the map itself writes through, so the rail
             // and the button cannot hold different opinions about who is pinned.
-            mapPinning: mapsFeature.profilePinning,
+            mapFavorites: mapsFeature.profileFavorites,
             // The switcher's counts and the Profile tab's dot (#2034): each
             // profile's unread notifications, from the feature that holds them.
             unreadNotifications: { [unowned self] id in

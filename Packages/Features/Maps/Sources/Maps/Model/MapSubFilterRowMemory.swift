@@ -36,14 +36,10 @@ struct MapSubFilterRowMemory {
 
     // MARK: - Primaries
 
-    /// The rail a people primary curates. Places have no rail — their
-    /// refinements are a fixed client-side vocabulary, not a list of accounts.
-    static func railCategory(for primary: MapFilter) -> MapFavoriteCategory? {
-        switch primary {
-        case .friends: .friends
-        case .following: .following
-        default: nil
-        }
+    /// Whether a primary's row is a row of people. Places' refinements are a
+    /// fixed client-side vocabulary, not a list of accounts.
+    static func isPeopleRow(_ primary: MapFilter) -> Bool {
+        primary == .friends || primary == .following
     }
 
     /// The primary's display name — the sheet's title, and the test for

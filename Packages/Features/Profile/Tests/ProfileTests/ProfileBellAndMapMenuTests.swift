@@ -41,7 +41,7 @@ struct ProfileBellAndMapMenuTests {
         let repository = StubProfiles(relationship: relationship)
         let viewModel = ProfileViewModel(
             repository: muting ? repository : StubProfilesWithoutMute(base: repository),
-            mapPinning: pinning ? StubPinning() : nil,
+            mapFavorites: pinning ? StubFavorites() : nil,
             source: own ? .currentUser : .profile(subject.id)
         )
         let screen = ProfileViewController(
@@ -76,11 +76,13 @@ struct ProfileBellAndMapMenuTests {
         }
     }
 
-    private func mapSubmenu(_ screen: ProfileViewController) -> UIMenu? {
-        func find(_ elements: [UIMenuElement]) -> UIMenu? {
-            for case let menu as UIMenu in elements {
-                if menu.title == "Map" { return menu }
-                if let found = find(menu.children) { return found }
+    /// The map favourite's one row (#2703), wherever the menu holds it.
+    private func mapRow(_ screen: ProfileViewController) -> UIAction? {
+        func find(_ elements: [UIMenuElement]) -> UIAction? {
+            for element in elements {
+                if let action = element as? UIAction,
+                   action.identifier == ProfileMenuBuilder.mapFavoriteIdentifier { return action }
+                if let menu = element as? UIMenu, let found = find(menu.children) { return found }
             }
             return nil
         }
@@ -285,15 +287,15 @@ struct ProfileBellAndMapMenuTests {
     }
 
     /// Not followed: NO bell (the owner, 2026-10-15 — nothing of theirs to
-    /// mute yet; the toolbar's Follow stands in its place), and ⋯ has no Map
-    /// submenu and no Unfollow.
+    /// mute yet; the toolbar's Follow stands in its place), and ⋯ has no map
+    /// favourite row and no Unfollow.
     @Test func anUnfollowedProfileHasNoBellAndNoMapSubmenu() async throws {
         let (screen, _, _) = makeScreen(relationship: .other(isFollowing: false, isBlocked: false))
         try #require(await settle { screen.followButtonState == .follow })
         #expect(screen.debugMuteBell == nil, "a bell on a profile the viewer does not follow")
         #expect(screen.debugToolbarKinds == [.follow, .message, .qr])
         #expect(screen.debugTrailingIDs == [ProfileNavigationBarComposer.moreItemID])
-        #expect(mapSubmenu(screen) == nil)
+        #expect(mapRow(screen) == nil)
         #expect(!titles(screen.debugMoreMenuElements()).contains("Unfollow"))
     }
 
@@ -388,36 +390,27 @@ struct ProfileBellAndMapMenuTests {
         #expect(all.contains("Report"))
     }
 
-    /// Followed: Map Dock and Following Filter, toggling as the star did and
-    /// keeping the menu open. Mutual: Friends Filter too.
+    /// Followed, mutual or not: ONE row (#2703), "Add to Map Favourites",
+    /// then "Remove from Map Favourites" once added.
     @Test(arguments: [false, true])
-    func aFollowedProfileHasTheMapSubmenu(mutual: Bool) async throws {
+    func aFollowedProfileHasTheMapRow(mutual: Bool) async throws {
         let (screen, viewModel, _) = makeScreen(
             relationship: .other(isFollowing: true, isMutual: mutual, isBlocked: false)
         )
         try #require(await settle { viewModel.mapPinButton != .hidden })
-        let map = try #require(mapSubmenu(screen))
-        let rows = map.children.compactMap { $0 as? UIAction }
-        #expect(rows.map(\.title) == (mutual
-            ? ["Map Dock", "Following Filter", "Friends Filter"]
-            : ["Map Dock", "Following Filter"]))
-        #expect(rows.allSatisfy { $0.attributes.contains(.keepsMenuPresented) })
-        #expect(rows.allSatisfy { $0.state == .off })
-        #expect(map.subtitle == nil)
+        let row = try #require(mapRow(screen))
+        #expect(row.title == "Add to Map Favourites")
 
-        viewModel.toggleMapCategory(.dock)
-        try #require(await settle { viewModel.mapPinButton.categories == [.dock] })
-        let after = try #require(mapSubmenu(screen))
-        #expect(after.children.compactMap { $0 as? UIAction }.first?.state == .on)
-        #expect(after.subtitle == "Map Dock")
-        #expect(after.image == UIImage(systemName: "mappin.circle.fill"))
+        viewModel.toggleMapFavorite()
+        try #require(await settle { viewModel.mapPinButton.isFavorited })
+        #expect(mapRow(screen)?.title == "Remove from Map Favourites")
     }
 
-    /// No pinning service wired: no Map submenu even on a followed profile.
-    @Test func noPinningNoMapSubmenu() async throws {
+    /// No favourites wired: no map row even on a followed profile.
+    @Test func noFavoritesNoMapRow() async throws {
         let (screen, viewModel, _) = makeScreen(relationship: .other(isFollowing: true, isBlocked: false), pinning: false)
         try #require(await settle { viewModel.canModerate })
-        #expect(mapSubmenu(screen) == nil)
+        #expect(mapRow(screen) == nil)
     }
 
     // MARK: - The toolbar per relation (#2302, #2475)
@@ -610,11 +603,11 @@ private struct StubProfilesWithoutMute: ProfileProviding {
     func changeHandle(_ newHandle: String) async throws -> UserProfile { subject }
 }
 
-private actor StubPinning: MapProfilePinning {
-    private var rails: [ProfileID: Set<MapFavoriteCategory>] = [:]
+private actor StubFavorites: MapProfileFavoriting {
+    private var favorites: Set<ProfileID> = []
 
-    func categories(for id: ProfileID) async -> Set<MapFavoriteCategory> { rails[id] ?? [] }
-    func setCategories(_ categories: Set<MapFavoriteCategory>, for id: ProfileID) async {
-        rails[id] = categories
+    func isFavorite(_ id: ProfileID) async -> Bool { favorites.contains(id) }
+    func setFavorite(_ favorite: Bool, for id: ProfileID) async {
+        if favorite { favorites.insert(id) } else { favorites.remove(id) }
     }
 }

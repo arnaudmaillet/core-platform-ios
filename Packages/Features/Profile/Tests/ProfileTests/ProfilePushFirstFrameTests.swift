@@ -237,8 +237,8 @@ struct ProfilePushFirstFrameTests {
 
     // MARK: - The map star is part of the settled tray
 
-    /// Rails that answer only when told to.
-    private actor GatedPinning: MapProfilePinning {
+    /// Favourites that answer only when told to.
+    private actor GatedFavorites: MapProfileFavoriting {
         private var waiters: [CheckedContinuation<Void, Never>] = []
         private var isOpen = false
         func open() {
@@ -246,20 +246,20 @@ struct ProfilePushFirstFrameTests {
             for waiter in waiters { waiter.resume() }
             waiters = []
         }
-        func categories(for id: ProfileID) async -> Set<MapFavoriteCategory> {
+        func isFavorite(_ id: ProfileID) async -> Bool {
             if !isOpen { await withCheckedContinuation { waiters.append($0) } }
-            return [.dock]
+            return true
         }
-        func setCategories(_ categories: Set<MapFavoriteCategory>, for id: ProfileID) async {}
+        func setFavorite(_ favorite: Bool, for id: ProfileID) async {}
     }
 
     /// The star lands in place: the page is up without it, and its rails fill
     /// the tray when they answer — nothing waits on them.
     @Test func aFollowedProfilesMapStarLandsInPlace() async {
-        let pinning = GatedPinning()
+        let pinning = GatedFavorites()
         let viewModel = ProfileViewModel(
             repository: Profiles(relationship: .other(isFollowing: true, isBlocked: false)),
-            mapPinning: pinning,
+            mapFavorites: pinning,
             source: .profile(ProfileID("prof-kenji"))
         )
         let screen = ProfileViewController(

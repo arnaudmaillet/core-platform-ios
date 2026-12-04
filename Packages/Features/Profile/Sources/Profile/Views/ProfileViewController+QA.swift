@@ -81,43 +81,34 @@ extension ProfileViewController {
         }
         print("[profile] map-pin demo: state was \(viewModel.mapPinButton)")
         printMapFavoriteMenu(stage: "before")
-        // A value after the flag drives the MUTUAL's path — the menu rows,
-        // which a simulator cannot open (no taps, and `UIMenu` needs one).
-        // Bare, it is the plain follower's tap.
+        // `on` / `off` after the flag sets the state; bare, it is the menu
+        // row's tap (#2703: one favourites list, one row).
         let choice = LaunchArgument.profileMapPinDemo.value()
-            .flatMap { value -> Set<MapFavoriteCategory>? in
+            .flatMap { value -> Bool? in
                 switch value {
-                case "dock": [.dock]
-                case "following": [.following]
-                case "friends": [.friends]
-                case "all": [.dock, .following, .friends]
-                case "none": []
+                case "on": true
+                case "off": false
                 default: nil // the next launch flag, not a value
                 }
             }
         if let choice {
-            viewModel.setMapCategories(choice)
+            viewModel.setMapFavorite(choice)
         } else {
-            // Bare: the dock is the rail every followed profile has and the
-            // one visible without selecting a primary.
-            viewModel.toggleMapCategory(.dock)
+            viewModel.toggleMapFavorite()
         }
         print("[profile] map-pin demo: state now \(viewModel.mapPinButton)")
         printMapFavoriteMenu(stage: "after")
     }
 
-    /// Prints the checklist the CURRENT state resolves to — the rows and their
-    /// checkmarks. The menu opens on a tap and the simulator has none, so this
-    /// is the only way a scripted run can tell a ticked row from an unticked
-    /// one; the alternative is asserting the rows exist and hoping the marks
-    /// followed. Same instrument as `-profile-menu-audit` for the "..." menu.
+    /// Prints the row the CURRENT state resolves to. The menu opens on a tap
+    /// and the simulator has none, so this is how a scripted run reads it.
+    /// Same instrument as `-profile-menu-audit` for the "..." menu.
     private func printMapFavoriteMenu(stage: String) {
         guard viewModel.mapPinButton != .hidden else {
-            print("[profile] map-pin menu (\(stage)): none — no Map submenu on this profile")
+            print("[profile] map-pin menu (\(stage)): none — no map favourite row on this profile")
             return
         }
-        let rows = debugMapFavoriteMenuActions()
-            .map { "\($0.title)=\($0.state == .on ? "on" : "off")" }
+        let rows = debugMapFavoriteMenuActions().map(\.title)
         print("[profile] map-pin menu (\(stage)): \(rows.joined(separator: " "))")
     }
 

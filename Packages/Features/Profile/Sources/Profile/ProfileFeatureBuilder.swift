@@ -63,9 +63,9 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         /// The shared player pool, so profile video autoplays on the same
         /// terms as every other surface.
         public var videoPlayback: VideoPlaybackController
-        /// Curates the map's pinned people, for the header's pin button: the
-        /// SAME service the map writes through.
-        public var mapPinning: any MapProfilePinning
+        /// The map's favourites, for the "…" menu's "Add to Map Favourites"
+        /// row: the SAME list the map's row reads (#2703).
+        public var mapFavorites: any MapProfileFavoriting
         /// One profile of the account's unread notifications (#2034), for
         /// the switcher's rows and the Profile tab's dot.
         public var unreadNotifications: @MainActor @Sendable (ProfileID) async -> Int?
@@ -118,7 +118,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             bookmarks: PostBookmarkStore,
             viewHistory: PostViewHistoryStore,
             videoPlayback: VideoPlaybackController,
-            mapPinning: any MapProfilePinning,
+            mapFavorites: any MapProfileFavoriting,
             unreadNotifications: @escaping @MainActor @Sendable (ProfileID) async -> Int?,
             openFeedHero: @escaping ([PostID], UIViewController, SnapFeedHeroOrigin) -> Void,
             makePostGridPage: @escaping (_ style: PostGridPageStyle, _ savesPosts: Bool) -> any PostGridPage,
@@ -146,7 +146,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             self.bookmarks = bookmarks
             self.viewHistory = viewHistory
             self.videoPlayback = videoPlayback
-            self.mapPinning = mapPinning
+            self.mapFavorites = mapFavorites
             self.unreadNotifications = unreadNotifications
             self.openFeedHero = openFeedHero
             self.makePostGridPage = makePostGridPage
@@ -201,8 +201,8 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
     /// The shared player pool, so profile video autoplays on the same terms
     /// as every other surface.
     private let videoPlayback: VideoPlaybackController
-    /// Curates the map's pinned people, for the header's pin button.
-    private let mapPinning: any MapProfilePinning
+    /// The map's favourites, for the "…" menu's row (#2703).
+    private let mapFavorites: any MapProfileFavoriting
     /// One profile of the account's unread notifications (#2034), for the
     /// switcher's rows and the Profile tab's dot.
     private let unreadNotifications: @MainActor @Sendable (ProfileID) async -> Int?
@@ -256,7 +256,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         settings = dependencies.settings
         profileItems = dependencies.profileItems
         videoPlayback = dependencies.videoPlayback
-        mapPinning = dependencies.mapPinning
+        mapFavorites = dependencies.mapFavorites
         unreadNotifications = dependencies.unreadNotifications
         openFeedHero = dependencies.openFeedHero
         gridPageFactory = dependencies.makePostGridPage
@@ -314,7 +314,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
                 // Harmless here: the pin is never offered on your own profile
                 // (you cannot follow yourself), so this is wired for symmetry
                 // rather than for a button that could appear.
-                mapPinning: mapPinning,
+                mapFavorites: mapFavorites,
                 reporting: reporting,
                 gallery: gallery,
                 galleryPreferences: galleryPreferences,
@@ -418,7 +418,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         let known = identity(of: source, stub: identityStub)
         let viewModel = ProfileViewModel(
             repository: repository,
-            mapPinning: mapPinning,
+            mapFavorites: mapFavorites,
             reporting: reporting,
             gallery: gallery,
             galleryPreferences: galleryPreferences,
