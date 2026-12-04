@@ -156,7 +156,7 @@ package final class HiddenWordsViewController: UIViewController {
             switch item {
             case .offensive:
                 content.text = "Hide Offensive Comments"
-                content.image = UIImage(systemName: "eye.slash")
+                content.image = UIImage.symbol(named: "eye.slash")
                 content.imageProperties.tintColor = .label
                 let toggle = UISwitch()
                 if let filters = shown { toggle.isOn = filters.filtersOffensive }

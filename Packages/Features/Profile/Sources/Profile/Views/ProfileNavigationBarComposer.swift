@@ -136,7 +136,7 @@ final class ProfileNavigationBarComposer {
     /// corner word, not to ✎).
     private var editItem: UIBarButtonItem {
         trailingStore.item(Self.editItemID) {
-            let item = BarItems.icon(id: Self.editItemID, image: UIImage(systemName: "pencil"), label: "Edit Profile") {
+            let item = BarItems.icon(id: Self.editItemID, image: UIImage.symbol(named: "core.edit"), label: "Edit Profile") {
                 [weak self] in self?.host.pushEditProfile()
             }
             // The page's ink, over the banner or the page.
@@ -151,7 +151,7 @@ final class ProfileNavigationBarComposer {
     private var moreItem: UIBarButtonItem {
         trailingStore.item(Self.moreItemID) {
             let item = BarItems.icon(
-                id: Self.moreItemID, image: UIImage(systemName: "ellipsis"), label: "More actions", menu: host.makeMoreMenu()
+                id: Self.moreItemID, image: UIImage.symbol(named: "ellipsis"), label: "More actions", menu: host.makeMoreMenu()
             )
             item.tintColor = .label
             return item

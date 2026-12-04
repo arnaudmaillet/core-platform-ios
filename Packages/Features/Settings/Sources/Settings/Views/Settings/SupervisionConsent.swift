@@ -94,7 +94,7 @@ package final class SupervisionConsentView: UIView {
         titleLabel.text = title
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for line in lines {
-            let icon = UIImageView(image: UIImage(systemName: line.symbol))
+            let icon = UIImageView(image: UIImage.symbol(named: line.symbol))
             icon.tintColor = .secondaryLabel
             icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .subheadline)
             icon.contentMode = .scaleAspectFit

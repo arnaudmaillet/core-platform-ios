@@ -557,7 +557,7 @@ extension ConversationListViewController: UITableViewDelegate {
             // next launch, its posts still arriving. Said, and confirmed.
             delete = UIAction(
                 title: "Leave Channel",
-                image: UIImage(systemName: "rectangle.portrait.and.arrow.right"),
+                image: UIImage.symbol(named: "rectangle.portrait.and.arrow.right"),
                 attributes: .destructive
             ) { [weak self] _ in self?.confirmLeave(model) }
         } else {

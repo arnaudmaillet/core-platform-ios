@@ -76,7 +76,7 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
     /// bar contract, R1). One instance for the screen's life (R3).
     private(set) lazy var composeItem: UIBarButtonItem = {
         let item = BarItems.icon(
-            id: Self.composeItemID, image: UIImage(systemName: "square.and.pencil"),
+            id: Self.composeItemID, image: UIImage.symbol(named: "core.compose"),
             label: Self.composeLabel
         ) { [weak self] in self?.composeTapped() }
         item.style = .prominent

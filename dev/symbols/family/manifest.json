@@ -1,0 +1,353 @@
+{
+  "about": "The owner's icon family (#2693): every file of the Desktop folder icones-famille, the symbol it is in the set, and where its copy lives (dev/symbols/<folder>/source). gen-family.swift builds the glyphs from this list; IconFamilyGuardTests (RepoGuards) holds the set and the app to it.",
+  "glyphs": [
+    {
+      "file": "cloche-c-fisheye",
+      "folder": "bell",
+      "symbol": "core.bell",
+      "height": 82.224,
+      "files": [
+        "cloche-c-fisheye.svg",
+        "cloche-c-fisheye-plein.svg"
+      ]
+    },
+    {
+      "file": "galerie-c-fisheye",
+      "folder": "gallery",
+      "symbol": "core.gallery",
+      "height": 81.653,
+      "files": [
+        "galerie-c-fisheye.svg",
+        "galerie-c-fisheye-plein.svg"
+      ]
+    },
+    {
+      "file": "punaise-c-fisheye",
+      "folder": "bookmark",
+      "symbol": "core.bookmark",
+      "height": 87.54,
+      "files": [
+        "punaise-c-fisheye.svg",
+        "punaise-c-fisheye-plein.svg"
+      ]
+    },
+    {
+      "file": "etoile",
+      "folder": "star",
+      "symbol": "core.star",
+      "height": 79.917,
+      "files": [
+        "etoile.svg",
+        "etoile-plein.svg"
+      ]
+    },
+    {
+      "file": "partage-avion",
+      "folder": "send",
+      "symbol": "core.send",
+      "height": 74.907,
+      "files": [
+        "partage-avion.svg",
+        "partage-avion-plein.svg"
+      ]
+    },
+    {
+      "file": "parametres",
+      "folder": "settings",
+      "symbol": "core.settings",
+      "height": 78.885,
+      "files": [
+        "parametres.svg",
+        "parametres-plein.svg"
+      ]
+    },
+    {
+      "file": "poubelle",
+      "folder": "trash",
+      "symbol": "core.trash",
+      "height": 89.589,
+      "files": [
+        "poubelle.svg",
+        "poubelle-plein.svg"
+      ]
+    },
+    {
+      "file": "recherche-loupe",
+      "folder": "search",
+      "symbol": "core.search",
+      "height": 76.601,
+      "files": [
+        "recherche-loupe.svg",
+        "recherche-loupe-plein.svg"
+      ]
+    },
+    {
+      "file": "repost",
+      "folder": "repost",
+      "symbol": "core.repost",
+      "height": 75.254,
+      "files": [
+        "repost.svg",
+        "repost-plein.svg"
+      ]
+    },
+    {
+      "file": "cadenas",
+      "folder": "lock",
+      "symbol": "core.lock",
+      "height": 77.77,
+      "files": [
+        "cadenas.svg",
+        "cadenas-plein.svg"
+      ]
+    },
+    {
+      "file": "cadenas-ouvert",
+      "folder": "lock-open",
+      "symbol": "core.lock.open",
+      "height": 77.77,
+      "files": [
+        "cadenas-ouvert.svg",
+        "cadenas-ouvert-plein.svg"
+      ]
+    },
+    {
+      "file": "copier",
+      "folder": "copy",
+      "symbol": "core.copy",
+      "height": 95.72,
+      "files": [
+        "copier.svg",
+        "copier-plein.svg"
+      ]
+    },
+    {
+      "file": "coller",
+      "folder": "paste",
+      "symbol": "core.paste",
+      "height": 95.72,
+      "files": [
+        "coller.svg",
+        "coller-plein.svg"
+      ]
+    },
+    {
+      "file": "copier-lien",
+      "folder": "link",
+      "symbol": "core.link",
+      "height": 87.08,
+      "files": [
+        "copier-lien.svg",
+        "copier-lien-plein.svg"
+      ]
+    },
+    {
+      "file": "edition",
+      "folder": "edit",
+      "symbol": "core.edit",
+      "height": 68.47,
+      "files": [
+        "edition.svg",
+        "edition-plein.svg"
+      ]
+    },
+    {
+      "file": "nouveau-message-b-crayon",
+      "folder": "compose",
+      "symbol": "core.compose",
+      "height": 83.09,
+      "files": [
+        "nouveau-message-b-crayon.svg",
+        "nouveau-message-b-crayon-plein.svg"
+      ]
+    },
+    {
+      "file": "envoi",
+      "folder": "send-message",
+      "symbol": "core.send.message",
+      "height": 79.77,
+      "files": [
+        "envoi.svg",
+        "envoi-plein.svg"
+      ]
+    },
+    {
+      "file": "emote-sticker",
+      "folder": "emote",
+      "symbol": "core.emote",
+      "height": 79.77,
+      "files": [
+        "emote-sticker.svg",
+        "emote-sticker-plein.svg"
+      ]
+    },
+    {
+      "file": "nouveau-post",
+      "folder": "plus",
+      "symbol": "core.plus",
+      "height": 67.14,
+      "files": [
+        "nouveau-post.svg",
+        "nouveau-post-plein.svg"
+      ]
+    },
+    {
+      "file": "qrcode",
+      "folder": "qrcode",
+      "symbol": "core.qrcode",
+      "height": 73.79,
+      "files": [
+        "qrcode.svg",
+        "qrcode-plein.svg"
+      ]
+    },
+    {
+      "file": "selection-texte",
+      "folder": "select-text",
+      "symbol": "core.select.text",
+      "height": 77.77,
+      "files": [
+        "selection-texte.svg",
+        "selection-texte-plein.svg"
+      ]
+    },
+    {
+      "file": "temps-chronometre",
+      "folder": "timer",
+      "symbol": "core.timer",
+      "height": 79.77,
+      "files": [
+        "temps-chronometre.svg",
+        "temps-chronometre-plein.svg"
+      ]
+    },
+    {
+      "file": "effacer-historique",
+      "folder": "history-clear",
+      "symbol": "core.history.clear",
+      "height": 84.42,
+      "files": [
+        "effacer-historique.svg",
+        "effacer-historique-plein.svg"
+      ]
+    },
+    {
+      "file": "unfollow",
+      "folder": "unfollow",
+      "symbol": "core.unfollow",
+      "height": 88.41,
+      "files": [
+        "unfollow.svg",
+        "unfollow-plein.svg"
+      ]
+    },
+    {
+      "file": "pays-a-drapeau",
+      "folder": "country",
+      "symbol": "core.country",
+      "height": 79.77,
+      "files": [
+        "pays-a-drapeau.svg",
+        "pays-a-drapeau-plein.svg"
+      ]
+    },
+    {
+      "file": "ville-c-immeuble-l",
+      "folder": "city",
+      "symbol": "core.city",
+      "height": 79.77,
+      "files": [
+        "ville-c-immeuble-l.svg",
+        "ville-c-immeuble-l-plein.svg"
+      ]
+    },
+    {
+      "file": "planete-a-anneau",
+      "folder": "world",
+      "symbol": "core.world",
+      "height": 79.77,
+      "files": [
+        "planete-a-anneau.svg",
+        "planete-a-anneau-plein.svg"
+      ]
+    },
+    {
+      "file": "rue-a-route",
+      "folder": "street",
+      "symbol": "core.street",
+      "height": 79.77,
+      "files": [
+        "rue-a-route.svg",
+        "rue-a-route-plein.svg"
+      ]
+    }
+  ],
+  "builtElsewhere": [
+    {
+      "file": "accueil-route-rue",
+      "folder": "tabs/home",
+      "symbol": "core.home",
+      "files": [
+        "accueil-route-rue.svg",
+        "accueil-route-rue-plein.svg"
+      ],
+      "recipe": "tabs/home/source/gen-home.swift"
+    },
+    {
+      "file": "message-trait-pli",
+      "folder": "tabs/message",
+      "symbol": "core.message",
+      "files": [
+        "message-trait-pli.svg",
+        "message-trait-pli-contour.svg"
+      ],
+      "recipe": "tabs/message/source/gen-message.swift"
+    },
+    {
+      "file": "commentaire-a-lignes",
+      "folder": "comment",
+      "symbol": "core.comment",
+      "files": [
+        "commentaire-a-lignes.svg",
+        "commentaire-a-lignes-plein.svg"
+      ],
+      "recipe": "comment/source/gen-comment.swift"
+    }
+  ],
+  "pending": [
+    {
+      "file": "chevron",
+      "symbol": "core.chevron.right",
+      "until": "#2693's second pull request: the chevrons and the system back button"
+    },
+    {
+      "file": "chevron-gauche",
+      "symbol": "core.chevron.left",
+      "until": "#2693's second pull request: the chevrons and the system back button"
+    },
+    {
+      "file": "chevron-haut",
+      "symbol": "core.chevron.up",
+      "until": "#2693's second pull request: the chevrons and the system back button"
+    },
+    {
+      "file": "chevron-bas",
+      "symbol": "core.chevron.down",
+      "until": "#2693's second pull request: the chevrons and the system back button"
+    }
+  ],
+  "setAside": [
+    {
+      "file": "nouveau-message-a-bulle-plus",
+      "why": "the owner chose variant b, the square with the pencil (2026-12-03)"
+    },
+    {
+      "file": "rue-d-voiture-profil",
+      "why": "the owner chose the road, not the car (2026-12-03)"
+    },
+    {
+      "file": "explorations/",
+      "why": "discarded variants"
+    }
+  ]
+}

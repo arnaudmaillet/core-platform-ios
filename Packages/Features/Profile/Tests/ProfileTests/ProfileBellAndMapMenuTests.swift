@@ -361,7 +361,7 @@ struct ProfileBellAndMapMenuTests {
         let first = try #require((elements.first as? UIMenu)?.children.first as? UIAction, "no row at the head")
         #expect(first.title == "Unfollow")
         #expect(first.attributes.contains(.destructive), "Unfollow is not red")
-        #expect(first.image == UIImage(systemName: "person.badge.minus"))
+        #expect(first.image?.pngData() == AppSymbol.unfollow.image()?.pngData(), "Unfollow is not the owner's glyph (#2693)")
 
         first.performWithSender(nil, target: nil)
         #expect(screen.followButtonState == .follow, "Unfollow did not unfollow")

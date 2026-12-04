@@ -4,8 +4,11 @@ import Testing
 /// ⚠️ A REPO-WIDE GUARD (#1128), like `ScaledFontTests` for fonts: a verb or
 /// currency the app draws as its OWN glyph (`AppSymbol`) is never spelled as
 /// a system symbol name at a call site — the heart, the bookmark / save, the
-/// gem, the comment and repost marks. Spelled, it draws the system's glyph
-/// beside the app's, or nothing at all.
+/// gem, the comment and repost marks, and since #2693 every system glyph a
+/// symbol of the owner's icon family replaces (lock, copy, link, edit,
+/// compose, send, emote, create, QR code, select text, timer, clear history,
+/// unfollow). Spelled, it draws the system's glyph beside the app's, or
+/// nothing at all.
 ///
 /// A repository guard (`RepoGuards`, #2371): every pull request runs it.
 struct OwnedSymbolGuardTests {
@@ -13,6 +16,7 @@ struct OwnedSymbolGuardTests {
     static let allowed: [String: String] = [
         "EmoteComposing.swift": "the emote picker's \"symbols\" category tab, not the like verb",
         "MapSubFilterBarView.swift": "the map's Favorite places filter, not the like verb",
+        "CaptureViewController+Script.swift": "the capture script's command words (\"lock\", \"timer\"), not glyphs",
     ]
 
     static let names = [
@@ -38,6 +42,16 @@ struct OwnedSymbolGuardTests {
         // banned: a conversation's "No posts yet" means posts.
         "\"bubble.left\"", "\"bubble.left.fill\"",
         "\"arrow.trianglehead.2.clockwise.rotate.90\"",
+        // The owner's icon family, part 2 (#2693): each system glyph its
+        // symbol replaces. `globe` (Public, the app's language), Report's
+        // `flag` and the system's edit menu are not the family's and stay.
+        // `person.crop.circle.badge.minus` stays for Restrict and Muted
+        // Accounts; Unfollow and Remove Follower are `core.unfollow`.
+        "\"lock\"", "\"lock.fill\"", "\"lock.open\"", "\"lock.open.fill\"",
+        "\"doc.on.doc\"", "\"doc.on.doc.fill\"", "\"doc.on.clipboard\"", "\"doc.on.clipboard.fill\"",
+        "\"link\"", "\"pencil\"", "\"square.and.pencil\"", "\"arrow.up.circle.fill\"", "\"face.smiling\"",
+        "\"plus\"", "\"qrcode\"", "\"selection.pin.in.out\"", "\"text.magnifyingglass\"", "\"timer\"",
+        "\"clock.badge.xmark\"", "\"person.badge.minus\"",
     ]
 
     private static var root: URL {

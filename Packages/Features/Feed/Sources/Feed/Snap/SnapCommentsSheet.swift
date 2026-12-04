@@ -1707,7 +1707,7 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
     /// The bar's ✕.
     var onClose: (() -> Void)?
     private lazy var closeItem = BarItems.icon(
-        id: Self.closeItemID, image: UIImage(systemName: "xmark"), label: "Close comments"
+        id: Self.closeItemID, image: UIImage.symbol(named: "xmark"), label: "Close comments"
     ) { [weak self] in self?.onClose?() }
     private let keyboardObservers = NotificationTokens()
     /// Whether a keyboard is up (or coming up) over the sheet.

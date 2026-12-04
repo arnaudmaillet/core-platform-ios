@@ -120,7 +120,7 @@ package final class PasskeysViewController: UIViewController {
                 content.text = passkey.name
                 content.secondaryText = Self.subtitle(for: passkey)
                 content.secondaryTextProperties.color = .secondaryLabel
-                content.image = UIImage(systemName: passkey.staff ? "person.badge.shield.checkmark" : "person.badge.key")
+                content.image = UIImage.symbol(named: passkey.staff ? "person.badge.shield.checkmark" : "person.badge.key")
                 content.imageProperties.tintColor = .label
             case .add:
                 content.text = "Add a Passkey"
@@ -191,6 +191,8 @@ package final class PasskeysViewController: UIViewController {
             field.autocorrectionType = .no
             field.autocapitalizationType = .none
             field.textContentType = .oneTimeCode
+            // The code is handed out to paste (#2693): the owner's Paste.
+            field.addPasteButton()
         }
         let register = UIAlertAction(title: "Continue", style: .default) { [weak self, weak alert] _ in
             let grant = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

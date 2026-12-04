@@ -461,7 +461,7 @@ struct PlaceProfileTests {
         let frames = [pin, qr].map { $0.convert($0.bounds, to: profile.view) }
         #expect(frames[0].maxX <= frames[1].minX, "\(frames)")
         #expect(pin.content.title == "Add Pin to Map")
-        #expect(qr.content.symbol == "qrcode")
+        #expect(qr.content.symbol == "core.qrcode")
         // The profile's tray: 44pt circles, the capsule takes the rest.
         for bubble in frames.dropFirst() {
             #expect(abs(bubble.width - 44) < 0.5 && abs(bubble.height - 44) < 0.5, "\(bubble)")

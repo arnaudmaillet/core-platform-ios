@@ -122,7 +122,7 @@ final class HomeTabCoordinator: TabCoordinator {
     /// Settings once denied.
     private func allowLocationItem(for offering: (any GuestLocationOffering)?) -> UIBarButtonItem {
         let (item, label) = BarItems.labeled(
-            id: Self.allowLocationItemID, title: "Allow location", image: UIImage(systemName: "location.fill")
+            id: Self.allowLocationItemID, title: "Allow location", image: UIImage.symbol(named: "location.fill")
         ) { [weak offering] in offering?.allowGuestLocation() }
         label.accessibilityHint = "Shows posts around you"
         return item

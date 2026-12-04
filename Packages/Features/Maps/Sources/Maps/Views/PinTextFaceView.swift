@@ -102,7 +102,7 @@ final class PinTextFaceView: UIView {
         disc.isUserInteractionEnabled = false
         addSubview(disc)
 
-        glyph.image = UIImage(systemName: PinCardView.textSymbolName)?
+        glyph.image = UIImage.symbol(named: PinCardView.textSymbolName)?
             .withConfiguration(UIImage.SymbolConfiguration(
                 pointSize: PinCardView.textSymbolPointSize, weight: .semibold
             ))

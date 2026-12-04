@@ -56,7 +56,7 @@ package final class AppearancePickerView: UIControl {
         for (option, button) in zip(options, columns) {
             let isSelected = option == selection
             var configuration = UIButton.Configuration.plain()
-            configuration.image = UIImage(systemName: option.symbolName)
+            configuration.image = UIImage.symbol(named: option.symbolName)
             configuration.preferredSymbolConfigurationForImage = .init(pointSize: 28)
             configuration.imagePlacement = .top
             configuration.imagePadding = 8
@@ -91,7 +91,7 @@ package final class AppearancePickerView: UIControl {
             ])
             return view
         }()
-        mark.image = UIImage(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+        mark.image = UIImage.symbol(named: isSelected ? "checkmark.circle.fill" : "circle")
         mark.tintColor = isSelected ? .tintColor : .tertiaryLabel
         button.configuration?.contentInsets.bottom = 34
     }

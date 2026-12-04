@@ -100,5 +100,5 @@ public final class CreateBarItem {
     static let createLabel = "Create"
     static let signInLabel = "Sign in"
     /// The "+" the tab wore.
-    static var plusImage: UIImage? { UIImage(systemName: "plus") }
+    static var plusImage: UIImage? { UIImage.symbol(named: "core.plus") }
 }

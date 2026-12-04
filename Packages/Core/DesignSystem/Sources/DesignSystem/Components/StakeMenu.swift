@@ -125,7 +125,7 @@ public enum StakeMenu {
         if state.undoable > 0, let undo {
             actions.append(UIAction(
                 title: "Undo stakes (\(state.undoable))",
-                image: UIImage(systemName: "arrow.uturn.backward"),
+                image: UIImage.symbol(named: "arrow.uturn.backward"),
                 attributes: .destructive
             ) { _ in undo() })
         }
@@ -146,14 +146,14 @@ public enum StakeMenu {
     ) -> UIAction {
         let name = shotName(state.shotAmount)
         guard state.shotsLeft > 0 else {
-            let action = UIAction(title: name, image: UIImage(systemName: shotGlyph)) { _ in openShop?() }
+            let action = UIAction(title: name, image: UIImage.symbol(named: shotGlyph)) { _ in openShop?() }
             action.subtitle = shopSubtitle(state.shotAmount)
             if openShop == nil { action.attributes = .disabled }
             return action
         }
         let action = UIAction(
             title: "\(name) — \(state.shotsLeft) left",
-            image: UIImage(systemName: shotGlyph)
+            image: UIImage.symbol(named: shotGlyph)
         ) { _ in shoot() }
         if state.remaining < state.shotAmount {
             action.subtitle = state.remaining == 0

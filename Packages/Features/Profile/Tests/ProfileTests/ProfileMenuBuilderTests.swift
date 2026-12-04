@@ -151,7 +151,7 @@ struct ProfileMenuBuilderTests {
         #expect(groups(followed) == [["Unfollow"], ["Share", "Copy Link"], ["Map"], ["Restrict"], ["Block", "Report"]])
         let unfollow = try? #require(action("Unfollow", in: followed))
         #expect(unfollow?.attributes == .destructive, "Unfollow is not red")
-        #expect(unfollow?.image == UIImage(systemName: "person.badge.minus"))
+        #expect(unfollow?.image?.pngData() == AppSymbol.unfollow.image()?.pngData(), "Unfollow is not the owner's glyph (#2693)")
         unfollow?.performWithSender(nil, target: nil)
         #expect(taps.fired == ["unfollow"])
 

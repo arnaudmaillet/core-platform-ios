@@ -770,7 +770,7 @@ final class SnapFeedViewController: UIViewController {
         // presentation relationship is known only here, not at viewDidLoad.
         if isClosable, backItem == nil {
             backItem = BarItems.icon(
-                id: Self.backItemIdentifier, image: UIImage(systemName: "chevron.backward"), label: "Back"
+                id: Self.backItemIdentifier, image: UIImage.symbol(named: "chevron.backward"), label: "Back"
             ) { [weak self] in self?.closeFeed() }
         }
         // Install through the same resolver the engagement uses, so

@@ -263,7 +263,7 @@ final class ChannelInfoViewModel {
             case .requests: state.requestCount
             }
             let lead: PersonListTab.LeadingAction? = switch list {
-            case .subscribers where state.canEdit: PersonListTab.LeadingAction(title: "Invite People", symbol: "link")
+            case .subscribers where state.canEdit: PersonListTab.LeadingAction(title: "Invite People", symbol: "core.link")
             case .admins where state.canManageAdmins: PersonListTab.LeadingAction(title: "Add Admin", symbol: "person.badge.plus")
             default: nil
             }

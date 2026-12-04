@@ -121,7 +121,7 @@ final class SnapCommentsPreview: UIView {
         pausedMark.translatesAutoresizingMaskIntoConstraints = false
         clip.insertSubview(pausedMark, belowSubview: stashVeil)
         var expand = UIButton.Configuration.plain()
-        expand.image = UIImage(systemName: "arrow.up.left.and.arrow.down.right")
+        expand.image = UIImage.symbol(named: "arrow.up.left.and.arrow.down.right")
         expand.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .caption1, scale: .medium)
         expand.baseForegroundColor = .white
         expand.background.backgroundColor = UIColor.black.withAlphaComponent(0.45)
@@ -171,7 +171,7 @@ final class SnapCommentsPreview: UIView {
     /// (leading: true for the left), or none: nil.
     func showStash(leading: Bool?) {
         if let leading {
-            stashChevron.image = UIImage(systemName: leading ? "chevron.right" : "chevron.left")
+            stashChevron.image = UIImage.symbol(named: leading ? "chevron.right" : "chevron.left")
             // The chevron in the tab left on the screen.
             // The one let go first: both at once would fight the width.
             (leading ? stashChevronLeading : stashChevronTrailing)?.isActive = false

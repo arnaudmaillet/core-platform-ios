@@ -206,7 +206,7 @@ package final class YourActivityViewController: UIViewController {
         var content = UIListContentConfiguration.valueCell()
         content.text = text
         content.secondaryText = value
-        content.image = UIImage(systemName: symbol)
+        content.image = UIImage.symbol(named: symbol)
         content.imageProperties.tintColor = .label
         return content
     }

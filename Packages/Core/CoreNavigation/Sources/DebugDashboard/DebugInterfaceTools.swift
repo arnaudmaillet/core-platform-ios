@@ -97,7 +97,7 @@ final class DebugReportViewController: UIViewController {
         width.isActive = true
         navigationItem.rightBarButtonItems = [
             UIBarButtonItem(title: "Send", primaryAction: UIAction { [weak self] _ in self?.send() }),
-            UIBarButtonItem(image: UIImage(systemName: "pencil.tip.crop.circle"), menu: penMenu()),
+            UIBarButtonItem(image: UIImage.symbol(named: "pencil.tip.crop.circle"), menu: penMenu()),
         ]
     }
 
@@ -105,13 +105,13 @@ final class DebugReportViewController: UIViewController {
     /// replaces the canvas's. Two pens and a clear are all a report needs.
     private func penMenu() -> UIMenu {
         UIMenu(children: [
-            UIAction(title: "Circle (Red Pen)", image: UIImage(systemName: "pencil.tip")) { [weak self] _ in
+            UIAction(title: "Circle (Red Pen)", image: UIImage.symbol(named: "pencil.tip")) { [weak self] _ in
                 self?.canvas.tool = Self.circle
             },
-            UIAction(title: "Hide (Black Marker)", image: UIImage(systemName: "highlighter")) { [weak self] _ in
+            UIAction(title: "Hide (Black Marker)", image: UIImage.symbol(named: "highlighter")) { [weak self] _ in
                 self?.canvas.tool = Self.blackOut
             },
-            UIAction(title: "Copy Issue Draft", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+            UIAction(title: "Copy Issue Draft", image: UIImage.symbol(named: "core.copy")) { [weak self] _ in
                 self?.copyDraft()
             },
             UIAction(title: "Clear Drawing", image: AppSymbol.trash.image(), attributes: .destructive) { [weak self] _ in

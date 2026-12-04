@@ -10,7 +10,8 @@
 //    interpolation), smooths it lightly and joins it by Catmull-Rom cubics
 //    (`trace`). Nothing is upscaled: the curve comes from the 64 px samples.
 // 3. Builds the rest from CoreGraphics' path booleans: the stroke set to the
-//    set's 6.4 units (`setStroke`), silhouettes, gaps and cut-outs.
+//    recipe's weight (`setStroke`; the set's 6.4 units), silhouettes, gaps
+//    and cut-outs.
 // 4. Writes each symbol as the set's template (head, three masters with one
 //    outline, a 4-unit side margin, #1566; the box's middle on the cap
 //    height's middle, `dev/symbols/gen.swift`) and a 160 px thumbnail.
@@ -620,7 +621,7 @@ func moved(_ p: CGPath, _ dx: CGFloat, _ dy: CGFloat) -> CGPath { transformed(p,
 // For the glyphs the owner drew as vectors, taken as drawn rather than traced:
 // the house (#2617) and the speech bubble (#2643).
 
-/// An SVG path's `d` (M L H V C A Z, absolute or relative), arcs as cubics.
+/// An SVG path's `d` (M L H V C Q A Z, absolute or relative), arcs as cubics.
 func svgPath(_ d: String) -> CGPath {
     var tokens: [String] = [], cur = ""
     func flush() { if !cur.isEmpty { tokens.append(cur); cur = "" } }
@@ -647,6 +648,9 @@ func svgPath(_ d: String) -> CGPath {
         case "C":
             let c1 = at(num(), num()), c2 = at(num(), num()), e = at(num(), num())
             path.addCurve(to: e, control1: c1, control2: c2); p = e
+        case "Q":
+            let c = at(num(), num()), e = at(num(), num())
+            path.addQuadCurve(to: e, control: c); p = e
         case "A":
             let rx = num(), ry = num(), rotation = num()
             precondition(rotation == 0, "a rotated arc")
@@ -738,4 +742,154 @@ func splitAtExtremes(_ p: CGPath) -> CGPath {
         }
     }
     return out
+}
+
+// MARK: - An SVG drawing's ink (#2693)
+
+// The owner's icon family (`icones-famille`, #2693) is drawn as SVG strokes,
+// fills and masks on a 64 grid. `ink(of:weight:)` turns a file into the one
+// path it paints, with CoreGraphics' booleans, as a browser would draw it:
+// each element in order, black ink added and white painted over, a mask
+// keeping its element where the mask is white, a group's transform applied.
+
+/// One element's attributes, as written.
+struct SVGElement {
+    let name: String
+    let attributes: [String: String]
+    func number(_ key: String, _ fallback: CGFloat = 0) -> CGFloat {
+        attributes[key].flatMap { Double($0) }.map { CGFloat($0) } ?? fallback
+    }
+}
+
+/// An SVG `transform` list (translate, rotate, scale, matrix), applied left
+/// to right as SVG composes it.
+func svgTransform(_ s: String) -> CGAffineTransform {
+    let re = try! NSRegularExpression(pattern: "(translate|rotate|scale|matrix)\\(([^)]*)\\)")
+    var t = CGAffineTransform.identity
+    for m in re.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
+        let kind = String(s[Range(m.range(at: 1), in: s)!])
+        let v = s[Range(m.range(at: 2), in: s)!].split(whereSeparator: { $0 == " " || $0 == "," }).compactMap { Double($0) }.map { CGFloat($0) }
+        let step: CGAffineTransform
+        switch kind {
+        case "translate": step = CGAffineTransform(translationX: v[0], y: v.count > 1 ? v[1] : 0)
+        case "scale": step = CGAffineTransform(scaleX: v[0], y: v.count > 1 ? v[1] : v[0])
+        case "rotate":
+            let a = v[0] * .pi / 180
+            if v.count == 3 {
+                step = CGAffineTransform(translationX: v[1], y: v[2]).rotated(by: a).translatedBy(x: -v[1], y: -v[2])
+            } else {
+                step = CGAffineTransform(rotationAngle: a)
+            }
+        default: step = CGAffineTransform(a: v[0], b: v[1], c: v[2], d: v[3], tx: v[4], ty: v[5])
+        }
+        // SVG's list applies its last item first: t = t ∘ step.
+        t = step.concatenating(t)
+    }
+    return t
+}
+
+/// The ink an SVG file paints, its strokes at `weight` times the drawn
+/// width (1: as drawn). Fills keep their geometry, except the owner's
+/// corner fillets: small solid patches (no stroke, every piece under 6 units)
+/// that round an inner corner between two strokes. Drawn for the 5-unit
+/// stroke, they would stick out of a thinner one, so at another weight they
+/// are rebuilt: the strokes' inner corners rounded where the patches were, at
+/// the drawn radius times `weight` (a closing: grown, then shrunk).
+func ink(of file: String, weight: CGFloat = 1) -> CGPath {
+    var s = try! String(contentsOfFile: file, encoding: .utf8)
+    // Masks first, by id, then taken out of the drawing.
+    var masks: [String: CGPath] = [:]
+    let maskRE = try! NSRegularExpression(pattern: "<mask id=\"([^\"]+)\"[^>]*>(.*?)</mask>", options: [.dotMatchesLineSeparators])
+    for m in maskRE.matches(in: s, range: NSRange(s.startIndex..., in: s)).reversed() {
+        let id = String(s[Range(m.range(at: 1), in: s)!]), body = String(s[Range(m.range(at: 2), in: s)!])
+        masks[id] = paint(body, weight: weight, masks: [:], white: true)
+        s.removeSubrange(Range(m.range, in: s)!)
+    }
+    var fillets: [CGPath] = []
+    let drawing = paint(s, weight: weight, masks: masks, white: false, fillets: &fillets, collects: weight != 1)
+    guard !fillets.isEmpty else { return drawing }
+    let zone = fillets.map { offset(CGPath(rect: $0.boundingBoxOfPath, transform: nil), 1.5) }.reduce(CGPath(rect: .zero, transform: nil) as CGPath) { $0.union($1) }
+    let radius = 2 * weight
+    let closed = offset(offset(drawing, radius), -radius)
+    return drawing.union(closed.intersection(zone))
+}
+
+/// Paints `markup`'s elements in order. `white` (a mask's body): white ink
+/// is what counts and black paints it out; otherwise the reverse.
+func paint(_ markup: String, weight: CGFloat, masks: [String: CGPath], white: Bool) -> CGPath {
+    var none: [CGPath] = []
+    return paint(markup, weight: weight, masks: masks, white: white, fillets: &none, collects: false)
+}
+
+/// The same, setting aside the corner fillets (`ink(of:weight:)`) in
+/// `fillets` when `collects`.
+func paint(_ markup: String, weight: CGFloat, masks: [String: CGPath], white: Bool,
+           fillets: inout [CGPath], collects: Bool) -> CGPath {
+    var region = CGPath(rect: .zero, transform: nil) as CGPath
+    var groups: [CGAffineTransform] = [.identity]
+    let tagRE = try! NSRegularExpression(pattern: "<(/?)(g|path|circle|ellipse|rect|line)\\b([^>]*?)(/?)>")
+    let attrRE = try! NSRegularExpression(pattern: "([a-zA-Z-]+)=\"([^\"]*)\"")
+    for m in tagRE.matches(in: markup, range: NSRange(markup.startIndex..., in: markup)) {
+        let closing = !m.range(at: 1).isEmptyRange(in: markup)
+        let name = String(markup[Range(m.range(at: 2), in: markup)!])
+        let body = String(markup[Range(m.range(at: 3), in: markup)!])
+        var attributes: [String: String] = [:]
+        for a in attrRE.matches(in: body, range: NSRange(body.startIndex..., in: body)) {
+            attributes[String(body[Range(a.range(at: 1), in: body)!])] = String(body[Range(a.range(at: 2), in: body)!])
+        }
+        if name == "g" {
+            if closing { groups.removeLast() } else {
+                let t = attributes["transform"].map(svgTransform) ?? .identity
+                groups.append(t.concatenating(groups.last!))
+                if !m.range(at: 4).isEmptyRange(in: markup) { groups.removeLast() }
+            }
+            continue
+        }
+        let e = SVGElement(name: name, attributes: attributes)
+        var shape: CGPath
+        switch name {
+        case "path": shape = svgPath(attributes["d"] ?? "")
+        case "circle": shape = circle(pt(e.number("cx"), e.number("cy")), e.number("r"))
+        case "ellipse":
+            let rx = e.number("rx"), ry = e.number("ry")
+            shape = CGPath(ellipseIn: CGRect(x: e.number("cx") - rx, y: e.number("cy") - ry, width: 2 * rx, height: 2 * ry), transform: nil)
+        case "rect":
+            let r = CGRect(x: e.number("x"), y: e.number("y"), width: e.number("width"), height: e.number("height"))
+            let rx = e.number("rx", e.number("ry"))
+            shape = rx > 0 ? CGPath(roundedRect: r, cornerWidth: rx, cornerHeight: rx, transform: nil) : CGPath(rect: r, transform: nil)
+        default: shape = line(pt(e.number("x1"), e.number("y1")), pt(e.number("x2"), e.number("y2")))
+        }
+        if let t = attributes["transform"] { shape = transformed(shape, svgTransform(t)) }
+        shape = transformed(shape, groups.last!)
+        let fill = attributes["fill"] ?? "#000", stroke = attributes["stroke"] ?? "none"
+        if collects, name == "path", stroke == "none", fill != "none", attributes["mask"] == nil,
+           subpaths(shape).allSatisfy({ max($0.boundingBoxOfPath.width, $0.boundingBoxOfPath.height) < 6 }) {
+            fillets.append(shape)
+            continue
+        }
+        var painted: [(CGPath, String)] = []
+        if fill != "none" {
+            let rule: CGPathFillRule = attributes["fill-rule"] == "evenodd" ? .evenOdd : .winding
+            painted.append((shape.normalized(using: rule), fill))
+        }
+        if stroke != "none" {
+            let cap: CGLineCap = attributes["stroke-linecap"] == "round" ? .round : attributes["stroke-linecap"] == "square" ? .square : .butt
+            let join: CGLineJoin = attributes["stroke-linejoin"] == "round" ? .round : attributes["stroke-linejoin"] == "bevel" ? .bevel : .miter
+            let w = e.number("stroke-width", 1) * weight
+            painted.append((shape.copy(strokingWithWidth: w, lineCap: cap, lineJoin: join, miterLimit: 4), stroke))
+        }
+        for (var area, color) in painted {
+            if let id = attributes["mask"]?.replacingOccurrences(of: "url(#", with: "").replacingOccurrences(of: ")", with: ""),
+               let mask = masks[id] {
+                area = area.intersection(mask)
+            }
+            let isWhite = ["#fff", "#ffffff", "white"].contains(color.lowercased())
+            region = isWhite == white ? region.union(area) : region.subtracting(area)
+        }
+    }
+    return region
+}
+
+extension NSRange {
+    func isEmptyRange(in s: String) -> Bool { location == NSNotFound || length == 0 }
 }

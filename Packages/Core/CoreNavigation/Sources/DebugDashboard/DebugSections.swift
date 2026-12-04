@@ -227,7 +227,7 @@ final class DebugLogViewController: UITableViewController, UISearchResultsUpdati
         navigationItem.rightBarButtonItems = [
             UIBarButtonItem(systemItem: .action, primaryAction: UIAction { [weak self] _ in self?.export() }),
             UIBarButtonItem(systemItem: .refresh, primaryAction: UIAction { [weak self] _ in self?.load() }),
-            UIBarButtonItem(image: UIImage(systemName: "line.3.horizontal.decrease.circle"), menu: filterMenu()),
+            UIBarButtonItem(image: UIImage.symbol(named: "line.3.horizontal.decrease.circle"), menu: filterMenu()),
         ]
         load()
     }

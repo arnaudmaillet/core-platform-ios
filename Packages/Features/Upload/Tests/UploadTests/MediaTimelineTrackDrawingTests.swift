@@ -514,7 +514,7 @@ struct MediaTimelineTrackDrawingTests {
             tapped.select(1)
             tapped.layoutIfNeeded()
         }
-        #expect(tapped.debugCapMarks == ["plus", "plus"])
+        #expect(tapped.debugCapMarks == ["core.plus", "core.plus"])
         #expect(tapped.debugFrameAnimations.isEmpty, "the frame grew in: \(tapped.debugFrameAnimations)")
         tapped.removeFromSuperview()
 
@@ -530,7 +530,7 @@ struct MediaTimelineTrackDrawingTests {
         try #require(carried.debugCarrying == 0)
         try #require(carried.debugCapMarks == ["grip", "grip"], "guard: a + was drawn before the drop")
         carried.debugDrop()
-        #expect(carried.debugCapMarks == ["grip", "plus"], "got \(carried.debugCapMarks)")
+        #expect(carried.debugCapMarks == ["grip", "core.plus"], "got \(carried.debugCapMarks)")
         #expect(carried.debugCapGlyphAnimations.isEmpty, "the + animated in: \(carried.debugCapGlyphAnimations)")
     }
 

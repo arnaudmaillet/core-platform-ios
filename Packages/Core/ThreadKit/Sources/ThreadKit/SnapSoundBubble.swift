@@ -69,7 +69,7 @@ public struct SnapSoundFace: Equatable {
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
             UIColor.darkGray.setFill()
             context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            let glyph = UIImage(systemName: noSoundSymbol)?
+            let glyph = UIImage.symbol(named: noSoundSymbol)?
                 .withConfiguration(UIImage.SymbolConfiguration(pointSize: 26, weight: .semibold))
                 .withTintColor(.lightGray, renderingMode: .alwaysOriginal)
             if let glyph {
@@ -92,7 +92,7 @@ public struct SnapSoundFace: Equatable {
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
             UIColor.darkGray.setFill()
             context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            let glyph = UIImage(systemName: "music.note")?
+            let glyph = UIImage.symbol(named: "music.note")?
                 .withConfiguration(UIImage.SymbolConfiguration(pointSize: 26, weight: .semibold))
                 .withTintColor(.white, renderingMode: .alwaysOriginal)
             if let glyph {

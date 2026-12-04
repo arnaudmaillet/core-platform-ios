@@ -124,10 +124,7 @@ final class BandChoiceRowView<Choice: Equatable>: UIView {
         glass.clipsToBounds = true
         glass.cornerConfiguration = .capsule()
         closeButton.setImage(
-            UIImage(
-                systemName: MediaTransitionCatalog.closeGlyph,
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
-            ),
+            UIImage.symbol(named: MediaTransitionCatalog.closeGlyph, configuration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)),
             for: .normal
         )
         closeButton.tintColor = .white
@@ -318,10 +315,7 @@ final class BandChoiceRowView<Choice: Equatable>: UIView {
             self.face = face
             super.init(frame: .zero)
             if let symbol = face.glyph {
-                glyph.image = UIImage(
-                    systemName: symbol,
-                    withConfiguration: UIImage.SymbolConfiguration(pointSize: Metrics.glyph, weight: .semibold)
-                )
+                glyph.image = UIImage.symbol(named: symbol, configuration: UIImage.SymbolConfiguration(pointSize: Metrics.glyph, weight: .semibold))
             } else {
                 picture.contentMode = .scaleAspectFill
                 picture.clipsToBounds = true

@@ -300,11 +300,11 @@ extension SuggestionsViewController: UITableViewDelegate {
             }
             let follow = UIAction(
                 title: isRequested ? "Withdraw Request" : isFollowing ? "Unfollow" : "Follow",
-                image: UIImage(systemName: isRequested || isFollowing ? "person.badge.minus" : "person.badge.plus")
+                image: UIImage.symbol(named: isRequested || isFollowing ? "core.unfollow" : "person.badge.plus")
             ) { [weak self] _ in self?.toggleFollow(id) }
             let hide = UIAction(
                 title: "Not interested",
-                image: UIImage(systemName: "hand.thumbsdown"),
+                image: UIImage.symbol(named: "hand.thumbsdown"),
                 attributes: .destructive
             ) { [weak self] _ in self?.dismiss(id) }
             return UIMenu(children: [message, follow, UIMenu(options: .displayInline, children: [hide])])

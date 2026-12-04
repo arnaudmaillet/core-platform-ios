@@ -306,9 +306,9 @@ final class MediaTextStyleBar: UIView {
             button.layer.borderWidth = isChosen ? 3 : 1
             button.accessibilityTraits = isChosen ? [.button, .selected] : .button
         }
-        backgroundButton.setImage(UIImage(systemName: Self.symbol(for: style.background)), for: .normal)
+        backgroundButton.setImage(UIImage.symbol(named: Self.symbol(for: style.background)), for: .normal)
         backgroundButton.accessibilityLabel = "Background, \(Self.name(for: style.background))"
-        alignmentButton.setImage(UIImage(systemName: Self.symbol(for: style.alignment)), for: .normal)
+        alignmentButton.setImage(UIImage.symbol(named: Self.symbol(for: style.alignment)), for: .normal)
         alignmentButton.accessibilityLabel = "Alignment, \(Self.name(for: style.alignment))"
     }
 

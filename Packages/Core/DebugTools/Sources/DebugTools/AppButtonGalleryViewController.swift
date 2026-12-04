@@ -163,7 +163,7 @@ public final class AppButtonGalleryViewController: UIViewController {
             row([make(.pill(.material), size, sample)], over: true)
         }
         header("Bubble")
-        let qr = AppIconButton.Content.symbol("qrcode")
+        let qr = AppIconButton.Content.symbol("core.qrcode")
         row([makeIcon(.bubble(.prominent), qr), makeIcon(.bubble(.quiet), qr), makeIcon(.bubble(.tinted), qr)])
         row([makeIcon(.bubble(.material), qr), makeIcon(.glyph, qr)], over: true)
         header("Glyph")

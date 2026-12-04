@@ -22,7 +22,7 @@ The owner's vectors are taken as they are, with the shared SVG reader (`../owner
 1. **The scale:** 1.7 template units per drawing unit. The bubble then stands as tall as the system's `ellipsis.message` at 12 pt semibold, as Phosphor's glyph did (`AppSymbolTests`' size pairs). A swap never grows the line it sits on.
    - `size-check.swift` gives 14.00 against 14.00 pt at 12 pt for both faces, and −1.7 % (outline) and −0.9 % (fill) at 100 pt.
 2. **The set's weight (the owner's choice, 2026-12-02):**
-   - **The ring:** 6.4 template units, the weight of `core.heart`, `core.home` and `core.message`. That is 3.76 drawing units at this scale, where the owner's 5 would be 8.5 units, heavier than its neighbours.
+   - **The ring:** 6.4 template units, the weight of `core.heart` and the owner's icon family (#2693; the owner's choice of 2026-12-02). That is 3.76 drawing units at this scale, where the owner's 5 would be 8.5 units.
    - **The outer edge stays the owner's.** The inner edge is the owner's inner squircle, grown all round by the difference (5 − 3.76), so the ring is even everywhere.
    - **The tail stays solid ink, as in the drawing:** the inner edge never enters it. The owner asked for exactly this, after a render of both weights.
    - **The lines take the ring's weight**, as in the drawing (both 5 there): the owner's centre lines, round caps.

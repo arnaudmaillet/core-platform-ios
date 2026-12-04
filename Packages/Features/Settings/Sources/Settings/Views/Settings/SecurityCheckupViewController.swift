@@ -93,7 +93,7 @@ package enum SecurityCheckup {
             detail: appLockOn
                 ? "\(method) is needed to open the app on this iPhone."
                 : "Require \(method) to open the app, so someone holding your phone can't.",
-            symbolName: "lock",
+            symbolName: "core.lock",
             state: appLockOn ? .done : (lockMethod == nil ? .unavailable : .recommended)
         ))
         items.append(SecurityCheckupItem(
@@ -170,11 +170,11 @@ package final class SecurityCheckupViewController: UIViewController {
             content.secondaryText = item.detail
             content.secondaryTextProperties.color = .secondaryLabel
             content.secondaryTextProperties.numberOfLines = 0
-            content.image = UIImage(systemName: item.symbolName)
+            content.image = UIImage.symbol(named: item.symbolName)
             content.imageProperties.tintColor = item.state == .unavailable ? .secondaryLabel : .label
             if item.state == .unavailable { content.textProperties.color = .secondaryLabel }
             cell.contentConfiguration = content
-            let badge = UIImageView(image: UIImage(systemName: Self.badgeSymbol(item.state)))
+            let badge = UIImageView(image: UIImage.symbol(named: Self.badgeSymbol(item.state)))
             badge.tintColor = Self.badgeColor(item.state)
             cell.accessories = [.customView(configuration: .init(customView: badge, placement: .trailing(displayed: .always)))]
         }

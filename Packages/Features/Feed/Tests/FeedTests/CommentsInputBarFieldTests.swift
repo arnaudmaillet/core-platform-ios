@@ -127,11 +127,22 @@ struct CommentsInputBarFieldTests {
     /// strong red channel well above the blue.
     /// A pixel of the app's tint, in either appearance — measured against
     /// `Palette.tint` itself, so the test follows the palette (#1169).
+    ///
+    /// Compared by HUE (each colour over its brightest channel): the owner's
+    /// send glyph (#2693) rasterises its edges in darker shades of the same
+    /// ink, which a brightness-exact match read as another colour. The hue is
+    /// what tells the tint from the grey, which is what this guards.
     private static func isTint(_ pixel: (CGFloat, CGFloat, CGFloat)) -> Bool {
-        [UIUserInterfaceStyle.light, .dark].contains { style in
+        func hue(_ c: (CGFloat, CGFloat, CGFloat)) -> (CGFloat, CGFloat, CGFloat) {
+            let top = max(c.0, c.1, c.2, 0.001)
+            return (c.0 / top, c.1 / top, c.2 / top)
+        }
+        let drawn = hue(pixel)
+        return [UIUserInterfaceStyle.light, .dark].contains { style in
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             Palette.tint.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&r, green: &g, blue: &b, alpha: &a)
-            return abs(pixel.0 - r) < 0.12 && abs(pixel.1 - g) < 0.12 && abs(pixel.2 - b) < 0.12
+            let tint = hue((r, g, b))
+            return abs(drawn.0 - tint.0) < 0.12 && abs(drawn.1 - tint.1) < 0.12 && abs(drawn.2 - tint.2) < 0.12
         }
     }
 
@@ -156,7 +167,7 @@ struct CommentsInputBarFieldTests {
         for style in [UIUserInterfaceStyle.light, .dark] {
             let sendInk = try Self.ink(of: send, style)
             try #require(!sendInk.isEmpty)
-            #expect(sendInk.allSatisfy(Self.isTint), "\(style.rawValue): send drawn \(sendInk.prefix(3))")
+            #expect(sendInk.allSatisfy(Self.isTint), "\(style.rawValue): send drawn \(sendInk.filter { !Self.isTint($0) }.prefix(5)) of \(sendInk.count)")
             let emoteInk = try Self.ink(of: emote, style)
             try #require(!emoteInk.isEmpty)
             #expect(emoteInk.allSatisfy(Self.isGrey), "\(style.rawValue): emote face drawn \(emoteInk.prefix(3))")

@@ -122,7 +122,7 @@ public final class PersonListCell: UICollectionViewListCell {
         init() {
             super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
             var configuration = UIButton.Configuration.plain()
-            configuration.image = UIImage(systemName: "xmark")
+            configuration.image = UIImage.symbol(named: "xmark")
             configuration.baseForegroundColor = .tertiaryLabel
             configuration.contentInsets = .zero
             button.configuration = configuration
@@ -350,10 +350,7 @@ public final class PersonListCell: UICollectionViewListCell {
         guard model.isVerified else { return name }
 
         let seal = NSTextAttachment()
-        seal.image = UIImage(
-            systemName: "checkmark.seal.fill",
-            withConfiguration: UIImage.SymbolConfiguration(font: font)
-        )?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
+        seal.image = UIImage.symbol(named: "checkmark.seal.fill", configuration: UIImage.SymbolConfiguration(font: font))?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
         name.append(NSAttributedString(string: "\u{00A0}"))
         name.append(NSAttributedString(attachment: seal))
         return name

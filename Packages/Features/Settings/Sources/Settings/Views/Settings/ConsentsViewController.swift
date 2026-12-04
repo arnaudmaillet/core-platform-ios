@@ -240,7 +240,7 @@ package final class ConsentsViewController: UIViewController {
         content.text = text
         content.secondaryText = detail
         content.secondaryTextProperties.color = .secondaryLabel
-        content.image = UIImage(systemName: symbol)
+        content.image = UIImage.symbol(named: symbol)
         content.imageProperties.tintColor = .label
         return content
     }

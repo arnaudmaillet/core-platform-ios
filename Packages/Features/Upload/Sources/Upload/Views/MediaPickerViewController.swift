@@ -616,7 +616,7 @@ private extension MediaPickerViewController {
         }
         guard access == .granted || access == .limited else {
             showEmptyState(
-                symbolName: "lock.fill",
+                symbolName: "core.lock.fill",
                 title: "No access to your photos",
                 subtitle: "Allow photo access in Settings to pick something to post.",
                 actionTitle: "Open Settings"

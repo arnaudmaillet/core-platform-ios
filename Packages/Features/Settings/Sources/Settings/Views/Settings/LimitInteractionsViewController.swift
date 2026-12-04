@@ -179,7 +179,7 @@ package final class LimitInteractionsViewController: UIViewController {
             switch item {
             case .limitSwitch:
                 content.text = "Limit Interactions"
-                content.image = UIImage(systemName: "hand.raised")
+                content.image = UIImage.symbol(named: "hand.raised")
                 content.imageProperties.tintColor = .label
                 let control = switchAccessory(isOn: state?.limit != nil, isSaving: limitSaves.isSaving(.limit)) { [weak self] isOn in
                     self?.setLimitOn(isOn)
@@ -204,7 +204,7 @@ package final class LimitInteractionsViewController: UIViewController {
                 cell.accessories = travels ? [.busy(), menu] : [menu]
             case .soundReuse:
                 content.text = "Others Can Use Your Sounds"
-                content.image = UIImage(systemName: "music.note")
+                content.image = UIImage.symbol(named: "music.note")
                 content.imageProperties.tintColor = .label
                 let control = switchAccessory(isOn: state?.allowsSoundReuse ?? true, isSaving: soundSaves.isSaving(.sounds)) { [weak self] isOn in
                     self?.setSoundReuse(isOn)

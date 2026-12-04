@@ -34,8 +34,9 @@ let filletR: CGFloat = 3
 /// (AppSymbolSizeTests against the system's `house`, TabGlyphTests against
 /// Messages, TabFacesTests against the gear).
 let scale: CGFloat = Double(env["SCALE"] ?? "") ?? 1.65
-/// The wall takes the set's 6.4 units (core.chats, core.settings).
-let sw: CGFloat = 6.4 / scale
+/// The wall takes 7.5 units, a main tab bar glyph's (the owner, 2026-12-03,
+/// #2693: the set's other glyphs are 6.4).
+let sw: CGFloat = 7.5 / scale
 /// The road and the street keep the owner's ratio to the wall: 1 (both
 /// drawn at 5 in accueil-route-rue.svg).
 let roadRatio: CGFloat = Double(env["ROAD"] ?? "") ?? 1

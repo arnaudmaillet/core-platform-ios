@@ -19,6 +19,18 @@ private let band: ClosedRange<CGFloat> = 120...680
 private let bounds: ClosedRange<Double> = 0...22
 
 struct MapEdgeZoomScaleTests {
+    /// The label's glyph (#2693, the owner's family): World, Country, City
+    /// and Street have theirs, the tilt's degrees included; Region and
+    /// Neighbourhood show the name alone.
+    @Test func theNamedDepthsWearTheOwnersGlyphs() {
+        #expect(MapEdgeZoomScale.symbol(forText: "World") == .world)
+        #expect(MapEdgeZoomScale.symbol(forText: "Country") == .country)
+        #expect(MapEdgeZoomScale.symbol(forText: "City") == .city)
+        #expect(MapEdgeZoomScale.symbol(forText: "Street 45°") == .street)
+        #expect(MapEdgeZoomScale.symbol(forText: "Region") == nil)
+        #expect(MapEdgeZoomScale.symbol(forText: "Neighbourhood 12°") == nil)
+    }
+
     @Test func theNamedStopsSitAtTheirMapboxZoomsInOrder() {
         #expect(MapEdgeZoomScale.stops.map(\.name) == ["World", "Country", "Region", "City", "Neighbourhood", "Street"])
         #expect(MapEdgeZoomScale.stops.map(\.zoom) == [1.5, 4.5, 7, 10.5, 13.5, 16.5])

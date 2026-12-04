@@ -140,7 +140,7 @@ final class SnapPostActions {
               host.followStore.relation(for: model.authorID)?.isFollowing == true else { return nil }
         let author = model.authorID
         let handle = model.authorHandle
-        return ShareSheetAction(title: "Unfollow", symbol: "person.badge.minus") { [weak self] in
+        return ShareSheetAction(title: "Unfollow", symbol: "core.unfollow") { [weak self] in
             guard let self else { return }
             host.followStore.unfollow(author, handle: handle, from: host)
         }

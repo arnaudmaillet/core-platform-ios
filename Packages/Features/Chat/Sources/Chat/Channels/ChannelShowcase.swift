@@ -39,5 +39,5 @@ enum ChannelShowcase {
 
     /// The row and the button's words.
     static let shareTitle = "Share as a Post"
-    static let shareSymbol = "square.and.pencil"
+    static let shareSymbol = "core.compose"
 }

@@ -25,8 +25,8 @@ enum ProfileChannelsCopy {
 
     static let createTitle = "Create a Channel"
     static let createSubtitle = "Broadcast to the people who follow you."
-    static let createSymbol = "plus"
-    static let lockSymbol = "lock.fill"
+    static let createSymbol = "core.plus"
+    static let lockSymbol = "core.lock.fill"
 
     /// What VoiceOver reads for a row: "Channel Harbour notes, private, 10
     /// subscribers, Boats in, boats out." — the button is its own element.
@@ -149,7 +149,7 @@ final class ProfileChannelCell: UICollectionViewCell {
         glyph.image = AppSymbol.megaphoneFill.image()
         glyph.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .caption1, scale: .small)
         glyph.tintColor = Palette.tint
-        lock.image = UIImage(systemName: ProfileChannelsCopy.lockSymbol)
+        lock.image = UIImage.symbol(named: ProfileChannelsCopy.lockSymbol)
         lock.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .caption1, scale: .small)
         lock.tintColor = .secondaryLabel
         for mark in [glyph, lock] {
@@ -239,7 +239,7 @@ final class ProfileChannelCreateCell: UICollectionViewCell {
         disc.layer.cornerRadius = side / 2
         disc.layer.cornerCurve = .circular
         disc.translatesAutoresizingMaskIntoConstraints = false
-        plus.image = UIImage(systemName: ProfileChannelsCopy.createSymbol)
+        plus.image = UIImage.symbol(named: ProfileChannelsCopy.createSymbol)
         plus.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title3, scale: .medium)
         plus.tintColor = Palette.onPrimaryContainer
         plus.translatesAutoresizingMaskIntoConstraints = false

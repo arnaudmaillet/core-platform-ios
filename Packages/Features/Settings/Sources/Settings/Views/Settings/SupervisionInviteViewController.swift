@@ -233,7 +233,7 @@ package final class SupervisionInviteViewController: UIViewController {
     package func copyCode() {
         guard let invite else { return }
         copyToPasteboard(invite.code)
-        Feedback.success("Code copied", symbol: "doc.on.doc", from: self)
+        Feedback.success("Code copied", symbol: "core.copy", from: self)
     }
 }
 

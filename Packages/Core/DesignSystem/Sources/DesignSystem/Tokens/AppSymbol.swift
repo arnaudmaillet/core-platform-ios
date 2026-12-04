@@ -39,8 +39,11 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     case comment = "core.comment"
     /// Comments, filled — a glyph on a coloured disc.
     case commentFilled = "core.comment.fill"
-    /// Reposting, and the reposts a post has.
+    /// Reposting, and the reposts a post has: the owner's two arrows round a
+    /// loop (#2693). The fill, the arrows heavier, has no site yet (a
+    /// reposted state).
     case repost = "core.repost"
+    case repostFill = "core.repost.fill"
     /// Save: the star, outline.
     case save = "core.star"
     /// Saved: the star, filled (drawn gold, `Palette.saveGold`).
@@ -50,15 +53,16 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     /// Gems, filled — the glyph beside an amount (`GemSymbol.glyph`).
     case crownFilled = "core.crown.fill"
 
-    // The app's chrome, the owner's own glyphs, traced from their drawings
-    // (`dev/symbols/<name>`, `dev/symbols/owner-trace`): one gear, one
-    // magnifier and one bell everywhere, the system's never drawn.
-    /// Settings: the owner's gear, six rounded lobes round a ring (#2433).
+    // The app's chrome, the owner's own glyphs (`dev/symbols/<name>`; their
+    // icon family since #2693, `dev/symbols/family`): one gear, one magnifier
+    // and one bell everywhere, the system's never drawn.
+    /// Settings: the owner's gear, rounded lobes round a ring (#2433, #2693).
     case settings = "core.settings"
     case settingsFill = "core.settings.fill"
-    /// Search: the owner's magnifier (Lucide's "search", #2456), search
-    /// fields included (`SearchFieldStyle`).
+    /// Search: the owner's magnifier (#2456, redrawn #2693), search fields
+    /// included (`SearchFieldStyle`). The fill, a solid lens, has no site yet.
     case search = "core.search"
+    case searchFill = "core.search.fill"
     /// Notifications: the owner's bell (#2457); slashed when muted, and a
     /// badge for unread (layer 0 the badge, layer 1 the bell, as the
     /// system's `bell.badge`, for `NotificationsBell`'s palette).
@@ -69,28 +73,29 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     case bellBadge = "core.bell.badge"
 
     // What a viewer does to content, the owner's own glyphs (#2416, #2458,
-    // #2459), traced from their drawings the same way.
+    // #2459; their icon family since #2693).
     /// Share and forward, everywhere: the owner's send glyph (#2416), read
     /// through `PostActionSymbol.share`.
     case send = "core.send"
     case sendFill = "core.send.fill"
     /// The camera and the gallery (#2458): a body with a centred hump, a
-    /// lens and a flash; two stacked photos. The gallery's fill has no site
-    /// yet (a selected or prominent state).
+    /// lens and a flash; a photo, a hill and a sun in a soft square (#2693).
+    /// The gallery's fill has no site yet (a selected or prominent state).
     case camera = "core.camera"
     case cameraFill = "core.camera.fill"
     case gallery = "core.gallery"
     case galleryFill = "core.gallery.fill"
-    /// The bin (#2459): delete, clear, discard. Its fill is derived (the
-    /// lid and tub solid, the slots cut out, the handle an open arch).
+    /// The bin (#2459): delete, clear, discard. A lid with a handle over a
+    /// tub with one slot; the fill is the owner's, the slot cut out (#2693).
     case trash = "core.trash"
     case trashFill = "core.trash.fill"
     /// The microphone (#2459): a capsule with three slots on a cradle, no
     /// stand. The outline is derived from the drawn fill.
     case mic = "core.mic"
     case micFill = "core.mic.fill"
-    /// A conversation's pin (#2459): the owner's bookmark. ⚠️ CONVERSATIONS
-    /// ONLY — the map's pins (favourite places and profiles) stay `pin`.
+    /// A conversation's pin (#2459): the owner's push pin (#2693).
+    /// ⚠️ CONVERSATIONS ONLY — the map's pins (favourite places and
+    /// profiles) stay `pin`.
     case bookmark = "core.bookmark"
     case bookmarkFill = "core.bookmark.fill"
     /// Unpin: the bookmark crossed by the bell's slash (`core.bell.slash`).
@@ -155,6 +160,69 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     /// filter, unselected).
     case friends = "core.friends"
 
+    // The owner's icon family, part 2 (#2693, `dev/symbols/family`): each
+    // takes the place of the system glyph named beside it, everywhere the
+    // app draws that action (the guard `OwnedSymbolGuardTests` keeps the
+    // system's name out of call sites). Outline where the site drew the
+    // outline, fill where it drew `.fill`.
+    /// A lock (`lock`): private, locked, the voice composer's hold.
+    case lock = "core.lock"
+    case lockFill = "core.lock.fill"
+    /// An open lock (`lock.open`): unlocked, hands free.
+    case lockOpen = "core.lock.open"
+    case lockOpenFill = "core.lock.open.fill"
+    /// Copy (`doc.on.doc`).
+    case copy = "core.copy"
+    case copyFill = "core.copy.fill"
+    /// Paste (`doc.on.clipboard`), where the app draws Paste itself.
+    case paste = "core.paste"
+    case pasteFill = "core.paste.fill"
+    /// Copy Link (`link`): a link, a profile's website.
+    case link = "core.link"
+    case linkFill = "core.link.fill"
+    /// Edit (`pencil`): a post's Edit, the profile's edit.
+    case edit = "core.edit"
+    case editFill = "core.edit.fill"
+    /// Compose (`square.and.pencil`): a new message, a new post.
+    case compose = "core.compose"
+    case composeFill = "core.compose.fill"
+    /// Send a message or a comment (`arrow.up.circle.fill`): the composers'
+    /// send button.
+    case sendMessage = "core.send.message"
+    case sendMessageFill = "core.send.message.fill"
+    /// Emotes and stickers (`face.smiling`).
+    case emote = "core.emote"
+    case emoteFill = "core.emote.fill"
+    /// Create (`plus`): a new post, the create menu.
+    case plus = "core.plus"
+    case plusFill = "core.plus.fill"
+    /// A QR code (`qrcode`): a profile's, a place's, a channel's.
+    case qrcode = "core.qrcode"
+    case qrcodeFill = "core.qrcode.fill"
+    /// Select Text (`text.magnifyingglass`, `selection.pin.in.out`).
+    case selectText = "core.select.text"
+    case selectTextFill = "core.select.text.fill"
+    /// A timer (`timer`): the capture timer, a timed mute.
+    case timer = "core.timer"
+    case timerFill = "core.timer.fill"
+    /// Clear or remove from History (`clock.badge.xmark`).
+    case historyClear = "core.history.clear"
+    case historyClearFill = "core.history.clear.fill"
+    /// Unfollow and Remove Follower (`person.badge.minus`,
+    /// `person.crop.circle.badge.minus`).
+    case unfollow = "core.unfollow"
+    case unfollowFill = "core.unfollow.fill"
+    /// The map's depths on the edge zoom ruler's label (#2668): the world, a
+    /// country, a city, a street.
+    case world = "core.world"
+    case worldFill = "core.world.fill"
+    case country = "core.country"
+    case countryFill = "core.country.fill"
+    case city = "core.city"
+    case cityFill = "core.city.fill"
+    case street = "core.street"
+    case streetFill = "core.street.fill"
+
     /// The glyph as a template image, sized by `configuration` (a text style
     /// for a glyph beside text, a point size for fixed chrome — see
     /// `textStyle(_:)` and `fixed(_:)`).
@@ -171,12 +239,12 @@ public enum AppSymbol: String, CaseIterable, Sendable {
         case .like: "Like"
         case .liked: "Liked"
         case .comment, .commentFilled: "Comments"
-        case .repost: "Repost"
+        case .repost, .repostFill: "Repost"
         case .save: "Save"
         case .saved: "Saved"
         case .crown, .crownFilled: GemSymbol.name
         case .settings, .settingsFill: "Settings"
-        case .search: "Search"
+        case .search, .searchFill: "Search"
         case .bell, .bellFill, .bellBadge: "Notifications"
         case .bellSlash, .bellSlashFill: "Notifications muted"
         case .send, .sendFill: "Share"
@@ -194,6 +262,25 @@ public enum AppSymbol: String, CaseIterable, Sendable {
         case .megaphone, .megaphoneFill: "Channel"
         case .login: "Sign in"
         case .friends, .friendsFill: "Friends"
+        case .lock, .lockFill: "Locked"
+        case .lockOpen, .lockOpenFill: "Unlocked"
+        case .copy, .copyFill: "Copy"
+        case .paste, .pasteFill: "Paste"
+        case .link, .linkFill: "Link"
+        case .edit, .editFill: "Edit"
+        case .compose, .composeFill: "Compose"
+        case .sendMessage, .sendMessageFill: "Send"
+        case .emote, .emoteFill: "Emotes"
+        case .plus, .plusFill: "Create"
+        case .qrcode, .qrcodeFill: "QR Code"
+        case .selectText, .selectTextFill: "Select Text"
+        case .timer, .timerFill: "Timer"
+        case .historyClear, .historyClearFill: "Clear History"
+        case .unfollow, .unfollowFill: "Unfollow"
+        case .world, .worldFill: "World"
+        case .country, .countryFill: "Country"
+        case .city, .cityFill: "City"
+        case .street, .streetFill: "Street"
         }
     }
 

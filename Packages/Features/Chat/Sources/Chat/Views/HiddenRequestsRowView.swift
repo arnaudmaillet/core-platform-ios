@@ -22,7 +22,7 @@ final class HiddenRequestsRowView: UIControl {
         disc.layer.cornerRadius = MonogramAvatarView.rowDiameter / 2
         disc.layer.cornerCurve = .circular
         disc.isUserInteractionEnabled = false
-        symbolView.image = UIImage(systemName: "eye.slash")
+        symbolView.image = UIImage.symbol(named: "eye.slash")
         symbolView.tintColor = .secondaryLabel
         symbolView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body)
         symbolView.constrain(in: disc) { parent in
@@ -45,7 +45,7 @@ final class HiddenRequestsRowView: UIControl {
             label.numberOfLines = 0
         }
 
-        chevronView.image = UIImage(systemName: "chevron.forward")
+        chevronView.image = UIImage.symbol(named: "chevron.forward")
         chevronView.tintColor = .tertiaryLabel
         chevronView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .medium)
         chevronView.setContentHuggingPriority(.required, for: .horizontal)

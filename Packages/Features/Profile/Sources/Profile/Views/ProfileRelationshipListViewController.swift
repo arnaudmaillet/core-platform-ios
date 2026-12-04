@@ -239,7 +239,7 @@ final class ProfileRelationshipListViewController: UIViewController {
         switch phase {
         case .loading where tookLonger:
             var waiting = UIContentUnavailableConfiguration.empty()
-            waiting.image = UIImage(systemName: TakingLongerCopy.symbol)
+            waiting.image = UIImage.symbol(named: TakingLongerCopy.symbol)
             waiting.text = TakingLongerCopy.title
             waiting.secondaryText = "The people are still on their way."
             var button = UIButton.Configuration.borderless()
@@ -259,21 +259,21 @@ final class ProfileRelationshipListViewController: UIViewController {
 
         case .empty(let title, let message):
             var empty = UIContentUnavailableConfiguration.empty()
-            empty.image = UIImage(systemName: "person.2")
+            empty.image = UIImage.symbol(named: "person.2")
             empty.text = title
             empty.secondaryText = message
             configuration = empty
 
         case .restricted(let title, let message):
             var restricted = UIContentUnavailableConfiguration.empty()
-            restricted.image = UIImage(systemName: "lock")
+            restricted.image = UIImage.symbol(named: "core.lock")
             restricted.text = title
             restricted.secondaryText = message
             configuration = restricted
 
         case .failed(let message):
             var failed = UIContentUnavailableConfiguration.empty()
-            failed.image = UIImage(systemName: "exclamationmark.triangle")
+            failed.image = UIImage.symbol(named: "exclamationmark.triangle")
             failed.text = "Couldn't Load"
             failed.secondaryText = message
             var button = UIButton.Configuration.borderless()

@@ -356,7 +356,7 @@ struct MediaTimelineCompactTests {
         track.onSeam = { seams.append($0) }
         track.select(1)
         track.layoutIfNeeded()
-        try #require(track.debugCapMarks == ["plus", "plus"])
+        try #require(track.debugCapMarks == ["core.plus", "core.plus"])
         let wasEnd = track.debugEndGrip.midX
 
         track.setCompact(true, animated: false)

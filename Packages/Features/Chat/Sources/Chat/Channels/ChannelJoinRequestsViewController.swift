@@ -48,10 +48,10 @@ final class ChannelJoinRequestsViewController: UIViewController {
 
     private func allMenu() -> UIMenu {
         UIMenu(children: [
-            UIAction(title: "Approve All", image: UIImage(systemName: "checkmark.circle")) { [weak self] _ in
+            UIAction(title: "Approve All", image: UIImage.symbol(named: "checkmark.circle")) { [weak self] _ in
                 self?.confirmAll(approve: true)
             },
-            UIAction(title: "Decline All", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in
+            UIAction(title: "Decline All", image: UIImage.symbol(named: "xmark.circle"), attributes: .destructive) { [weak self] _ in
                 self?.confirmAll(approve: false)
             },
         ])

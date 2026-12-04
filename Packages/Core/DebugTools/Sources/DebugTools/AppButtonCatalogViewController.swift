@@ -309,7 +309,7 @@ public final class AppButtonCatalogViewController: UIViewController {
     private func buildIcons() {
         section("Icon buttons", source: "AppIconButton — a 44pt bubble on a ground, or a bare glyph with its count")
         let bubbles = [AppControl.Ground.quiet, .prominent, .tinted].map { ground in
-            track(AppIconButton(style: .bubble(ground), content: .symbol("qrcode")))
+            track(AppIconButton(style: .bubble(ground), content: .symbol("core.qrcode")))
         }
         let more = track(AppIconButton(style: .bubble(.quiet), content: .symbol("ellipsis")))
         more.menu = UIMenu(children: [UIAction(title: "Report", attributes: .destructive) { _ in print("[catalog] Report") }])
@@ -357,11 +357,11 @@ public final class AppButtonCatalogViewController: UIViewController {
         follow.isToggle = true
         follow.reservedContents = [.title("Follow"), .title("Following"), .title("Requested")]
         let message = track(AppButton(aspect: .pill(.quiet), size: .header, content: .title("Message")))
-        let qr = track(AppIconButton(style: .bubble(.quiet), content: .symbol("qrcode")))
+        let qr = track(AppIconButton(style: .bubble(.quiet), content: .symbol("core.qrcode")))
         let more = track(AppIconButton(style: .bubble(.quiet), content: .symbol("ellipsis")))
         more.menu = UIMenu(children: [
             UIAction(title: "Share Profile", image: UIImage.symbol(named: PostActionSymbol.share)) { _ in print("[catalog] Share Profile") },
-            UIAction(title: "Report", image: UIImage(systemName: "flag"), attributes: .destructive) { _ in print("[catalog] Report") },
+            UIAction(title: "Report", image: UIImage.symbol(named: "flag"), attributes: .destructive) { _ in print("[catalog] Report") },
         ])
         more.showsMenuAsPrimaryAction = true
         let tray = row([follow, message, qr, more], fills: true)
@@ -420,7 +420,7 @@ public final class AppButtonCatalogViewController: UIViewController {
         section("Profile · yours", source: "ProfileHeaderView — Edit Profile · QR · ⋯")
         let edit = track(AppButton(aspect: .pill(.quiet), size: .header, content: .title("Edit Profile")))
         edit.setContentHuggingPriority(UILayoutPriority(1), for: .horizontal)
-        let qr = track(AppIconButton(style: .bubble(.quiet), content: .symbol("qrcode")))
+        let qr = track(AppIconButton(style: .bubble(.quiet), content: .symbol("core.qrcode")))
         let more = track(AppIconButton(style: .bubble(.quiet), content: .symbol("ellipsis")))
         row([edit, qr, more], fills: true)
         for bubble in [qr, more] {
@@ -444,7 +444,7 @@ public final class AppButtonCatalogViewController: UIViewController {
         pin.setContentHuggingPriority(UILayoutPriority(1), for: .horizontal)
         pin.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let star = track(AppIconButton(style: .bubble(.quiet), content: .symbol(SaveStar.symbol(saved: false))))
-        let qr = track(AppIconButton(style: .bubble(.quiet), content: .symbol("qrcode")))
+        let qr = track(AppIconButton(style: .bubble(.quiet), content: .symbol("core.qrcode")))
         row([pin, star, qr], fills: true)
         for bubble in [star, qr] {
             NSLayoutConstraint.activate([
@@ -637,7 +637,7 @@ public final class AppButtonCatalogViewController: UIViewController {
     private func buildShop() {
         section("Shop", source: "CountryShopViewController — the price: tinted pill, crown, its menu")
         let price = track(AppButton(aspect: .pill(.tinted), size: .row, content: AppButton.Content(title: 40.formatted(), symbol: GemSymbol.glyph)))
-        price.menu = UIMenu(children: [UIAction(title: "Unlock for \(GemSymbol.amount(40))", image: UIImage(systemName: "lock.open")) { _ in print("[catalog] Unlock") }])
+        price.menu = UIMenu(children: [UIAction(title: "Unlock for \(GemSymbol.amount(40))", image: UIImage.symbol(named: "core.lock.open")) { _ in print("[catalog] Unlock") }])
         price.showsMenuAsPrimaryAction = true
         let disabled = track(AppButton(aspect: .pill(.tinted), size: .row, content: AppButton.Content(title: 2_500.formatted(), symbol: GemSymbol.glyph)))
         disabled.isEnabled = false

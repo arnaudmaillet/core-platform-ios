@@ -74,7 +74,7 @@ public struct PostMenuRows {
             rows.append(.copyText { [weak anchor] in
                 copyToPasteboard(caption)
                 if let screen = anchor.flatMap(Self.screen(of:)) {
-                    Feedback.success("Text copied", symbol: "doc.on.doc", from: screen)
+                    Feedback.success("Text copied", symbol: "core.copy", from: screen)
                 }
             })
         }

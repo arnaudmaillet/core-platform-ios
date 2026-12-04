@@ -102,7 +102,7 @@ public final class DiscoverViewAllFooterView: UICollectionReusableView {
     private func applyConfiguration(font: UIFont, top: CGFloat) {
         applied = (font.pointSize, top)
         var configuration = UIButton.Configuration.plain()
-        configuration.image = UIImage(systemName: "chevron.right")
+        configuration.image = UIImage.symbol(named: "chevron.right")
         configuration.preferredSymbolConfigurationForImage = .init(pointSize: 12, weight: .bold)
         configuration.imagePlacement = .trailing
         configuration.imagePadding = Spacing.xs + 2

@@ -519,12 +519,12 @@ final class MapSubFilterSheetViewController: UIViewController {
         return UIMenu(children: [
             UIAction(
                 title: "Profile",
-                image: UIImage(systemName: "person.crop.circle"),
+                image: UIImage.symbol(named: "person.crop.circle"),
                 handler: { [weak self] _ in self?.openProfile(favorite) }
             ),
             UIAction(
                 title: muted ? "Unmute" : "Mute",
-                image: UIImage(systemName: muted ? "speaker.wave.2" : "speaker.slash"),
+                image: UIImage.symbol(named: muted ? "speaker.wave.2" : "speaker.slash"),
                 handler: { [weak self] _ in self?.toggleMute(favorite) }
             )
         ])
@@ -736,7 +736,7 @@ final class MapSubFilterRowCell: UICollectionViewListCell {
     /// speaker in secondary ink), not a badge that competes with the
     /// checkmark for meaning.
     private static func muteBadge() -> UICellAccessory.CustomViewConfiguration {
-        let glyph = UIImageView(image: UIImage(systemName: "speaker.slash.fill"))
+        let glyph = UIImageView(image: UIImage.symbol(named: "speaker.slash.fill"))
         glyph.tintColor = .secondaryLabel
         glyph.contentMode = .scaleAspectFit
         return UICellAccessory.CustomViewConfiguration(

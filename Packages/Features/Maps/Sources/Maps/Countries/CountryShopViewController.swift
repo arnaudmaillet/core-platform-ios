@@ -373,7 +373,7 @@ public final class CountryShopViewController: UIViewController {
                 label.textColor = .secondaryLabel
             } else {
                 let text = NSMutableAttributedString(attachment: NSTextAttachment(
-                    image: UIImage(systemName: "checkmark.circle.fill")!
+                    image: UIImage.symbol(named: "checkmark.circle.fill")!
                         .withTintColor(.systemGreen, renderingMode: .alwaysOriginal)
                 ))
                 text.append(NSAttributedString(string: " Unlocked"))
@@ -903,7 +903,7 @@ final class StakePackRowCell: UICollectionViewListCell {
         super.init(frame: frame)
         // The points' red disc with a white bolt — the shot is a STAKE of
         // points, so it wears their colour (`LikesSymbol`), not the gems'.
-        badge.image = UIImage(systemName: StakeMenu.shotGlyph)?
+        badge.image = UIImage.symbol(named: StakeMenu.shotGlyph)?
             .applyingSymbolConfiguration(.init(pointSize: 15, weight: .bold))?
             .withTintColor(.white, renderingMode: .alwaysOriginal)
         badge.contentMode = .center

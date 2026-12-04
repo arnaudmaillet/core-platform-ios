@@ -510,9 +510,7 @@ private final class TileBadge: UIView {
         let label = UILabel()
         let font = UIFont.scaledFont(forTextStyle: .caption2, weight: .semibold)
         let title = NSMutableAttributedString()
-        if let symbol, let glyph = UIImage(
-            systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small)
-        )?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+        if let symbol, let glyph = UIImage.symbol(named: symbol, configuration: UIImage.SymbolConfiguration(font: font, scale: .small))?.withTintColor(.white, renderingMode: .alwaysOriginal) {
             title.append(NSAttributedString(attachment: NSTextAttachment(image: glyph)))
             title.append(NSAttributedString(string: " "))
         }

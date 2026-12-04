@@ -132,7 +132,7 @@ package final class SettingsViewController: UIViewController {
         let lowPowerModeRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, _ in
             var content = UIListContentConfiguration.cell()
             content.text = Self.saveBatteryTitle
-            content.image = UIImage(systemName: "battery.50")
+            content.image = UIImage.symbol(named: "battery.50")
             content.imageProperties.tintColor = .label
             cell.contentConfiguration = content
             let toggle = UISwitch()

@@ -276,7 +276,7 @@ final class NewPostViewController: UIViewController {
     /// takes taps, which reads as a rendering fault on somebody's phone.
     private lazy var saveDraftItem: UIBarButtonItem = {
         let item = UIBarButtonItem(
-            image: UIImage(systemName: "square.and.arrow.down.badge.clock"),
+            image: UIImage.symbol(named: "square.and.arrow.down.badge.clock"),
             style: .plain, target: nil, action: nil
         )
         item.accessibilityLabel = "Save draft"
@@ -628,7 +628,7 @@ final class NewPostViewController: UIViewController {
 
             var configuration = UIButton.Configuration.gray()
             configuration.title = settings.comments.name
-            configuration.image = UIImage(systemName: "chevron.up.chevron.down")
+            configuration.image = UIImage.symbol(named: "chevron.up.chevron.down")
             configuration.imagePlacement = .trailing
             configuration.imagePadding = Spacing.xs
             configuration.cornerStyle = .capsule

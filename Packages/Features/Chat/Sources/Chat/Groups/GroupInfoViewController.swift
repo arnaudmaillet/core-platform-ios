@@ -95,7 +95,7 @@ final class GroupInfoViewController: ConversationInfoPageViewController {
             case .visibility:
                 plain.append(UIMenu(
                     title: "Visibility", subtitle: GroupCopy.visibilityTitle(state.visibility),
-                    image: UIImage(systemName: state.visibility == .public ? "globe" : "lock"),
+                    image: UIImage.symbol(named: state.visibility == .public ? "globe" : "core.lock"),
                     children: GroupCopy.choosableVisibilities.map { choice in
                         UIAction(
                             title: GroupCopy.visibilityTitle(choice), subtitle: GroupCopy.visibilityExplanation(choice),
@@ -106,16 +106,16 @@ final class GroupInfoViewController: ConversationInfoPageViewController {
             case .transferOwnership:
                 // Handing over is a member's own menu ("Make Owner"): the
                 // members, where it is.
-                plain.append(UIAction(title: "Transfer Ownership", image: UIImage(systemName: "person.crop.circle.badge.checkmark")) {
+                plain.append(UIAction(title: "Transfer Ownership", image: UIImage.symbol(named: "person.crop.circle.badge.checkmark")) {
                     [weak self] _ in self?.openLists(.members)
                 })
             case .unfollow:
-                ways.append(UIAction(title: "Unfollow", image: UIImage(systemName: "minus.circle"), attributes: .destructive) {
+                ways.append(UIAction(title: "Unfollow", image: UIImage.symbol(named: "minus.circle"), attributes: .destructive) {
                     [weak self] _ in self?.confirmUnfollow()
                 })
             case .leave:
                 ways.append(UIAction(
-                    title: "Leave Group", image: UIImage(systemName: "rectangle.portrait.and.arrow.right"), attributes: .destructive
+                    title: "Leave Group", image: UIImage.symbol(named: "rectangle.portrait.and.arrow.right"), attributes: .destructive
                 ) { [weak self] _ in self?.confirmLeave() })
             case .shareAsPost:
                 break

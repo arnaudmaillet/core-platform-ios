@@ -90,13 +90,13 @@ final class ChannelInfoViewController: ConversationInfoPageViewController {
         for entry in ChannelInfoViewModel.menu(for: state) {
             switch entry {
             case .shareAsPost:
-                plain.append(UIAction(title: ChannelShowcase.shareTitle, image: UIImage(systemName: ChannelShowcase.shareSymbol)) {
+                plain.append(UIAction(title: ChannelShowcase.shareTitle, image: UIImage.symbol(named: ChannelShowcase.shareSymbol)) {
                     [weak self] _ in self?.shareAsPost()
                 })
             case .visibility:
                 plain.append(UIMenu(
                     title: "Who Can Join", subtitle: ChannelCopy.visibilityTitle(state.visibility),
-                    image: UIImage(systemName: state.visibility == .public ? "globe" : "hand.raised"),
+                    image: UIImage.symbol(named: state.visibility == .public ? "globe" : "hand.raised"),
                     children: ChannelCopy.choosableVisibilities.map { choice in
                         UIAction(
                             title: ChannelCopy.visibilityTitle(choice), subtitle: ChannelCopy.visibilityExplanation(choice),
@@ -107,12 +107,12 @@ final class ChannelInfoViewController: ConversationInfoPageViewController {
             case .transferOwnership:
                 // The owner hands the channel to an admin, from the admin's
                 // own menu ("Make Owner"): the admins, where it is.
-                plain.append(UIAction(title: "Transfer Ownership", image: UIImage(systemName: "person.crop.circle.badge.checkmark")) {
+                plain.append(UIAction(title: "Transfer Ownership", image: UIImage.symbol(named: "person.crop.circle.badge.checkmark")) {
                     [weak self] _ in self?.openLists(.admins)
                 })
             case .leave:
                 ways.append(UIAction(
-                    title: "Leave Channel", image: UIImage(systemName: "rectangle.portrait.and.arrow.right"), attributes: .destructive
+                    title: "Leave Channel", image: UIImage.symbol(named: "rectangle.portrait.and.arrow.right"), attributes: .destructive
                 ) { [weak self] _ in self?.confirmLeave() })
             case .unfollow:
                 break

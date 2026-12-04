@@ -88,7 +88,7 @@ public enum SnapFooterToolbar {
 
     /// ⋯ — the thread's and the text composer's menu.
     public static func makeMoreItem(menu: UIMenu) -> UIBarButtonItem {
-        BarItems.icon(id: ID.more, image: UIImage(systemName: "ellipsis"), label: "More actions", menu: menu)
+        BarItems.icon(id: ID.more, image: UIImage.symbol(named: "ellipsis"), label: "More actions", menu: menu)
     }
 
     /// A text post's like (#1924, the owner): the heart and the post's count

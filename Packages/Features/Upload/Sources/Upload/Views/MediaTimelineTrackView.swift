@@ -335,10 +335,7 @@ final class MediaTimelineTrackView: UIView, UIScrollViewDelegate, UIGestureRecog
     static let filterStampGlyph = "camera.filters"
 
     static func filterStamp(rate: String?) -> NSAttributedString {
-        let symbol = UIImage(
-            systemName: filterStampGlyph,
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .semibold)
-        )?.withTintColor(.white, renderingMode: .alwaysOriginal)
+        let symbol = UIImage.symbol(named: filterStampGlyph, configuration: UIImage.SymbolConfiguration(pointSize: 9, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal)
         let stamp = NSMutableAttributedString(attachment: NSTextAttachment(image: symbol ?? UIImage()))
         if let rate {
             stamp.append(NSAttributedString(string: " " + rate))
@@ -1792,10 +1789,7 @@ final class MediaTimelineTrackView: UIView, UIScrollViewDelegate, UIGestureRecog
             UIView.performWithoutAnimation {
                 let name = MediaTransitionCatalog.markGlyph(for: mark.kind)
                 if name != (edge == .start ? startGlyphName : endGlyphName) {
-                    glyph.image = UIImage(
-                        systemName: name,
-                        withConfiguration: UIImage.SymbolConfiguration(pointSize: Metrics.capGlyph, weight: .bold)
-                    )
+                    glyph.image = UIImage.symbol(named: name, configuration: UIImage.SymbolConfiguration(pointSize: Metrics.capGlyph, weight: .bold))
                     if edge == .start { startGlyphName = name } else { endGlyphName = name }
                     #if DEBUG
                     capGlyphImageAssignments += 1

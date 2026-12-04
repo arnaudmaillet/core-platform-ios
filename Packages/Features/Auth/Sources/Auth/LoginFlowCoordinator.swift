@@ -656,7 +656,7 @@ final class LoginFlowCoordinator {
         placeholder.title = title
         placeholder.view.backgroundColor = .systemGroupedBackground
         var configuration = UIContentUnavailableConfiguration.empty()
-        configuration.image = UIImage(systemName: symbolName)
+        configuration.image = UIImage.symbol(named: symbolName)
         configuration.text = text
         configuration.secondaryText = secondaryText
         placeholder.contentUnavailableConfiguration = configuration

@@ -285,7 +285,7 @@ package final class SecuritySettingsViewController: UIViewController {
         var content = UIListContentConfiguration.subtitleCell()
         content.text = index.isMultiple(of: 2) ? "iPhone" : "Web browser"
         content.secondaryText = index.isMultiple(of: 2) ? "iOS 27.0 · This device" : "Signed in 3 days ago"
-        content.image = UIImage(systemName: "iphone")
+        content.image = UIImage.symbol(named: "iphone")
         return content
     }
 
@@ -344,21 +344,21 @@ package final class SecuritySettingsViewController: UIViewController {
         case .twoStep:
             var content = UIListContentConfiguration.cell()
             content.text = "Two-Step Sign-In"
-            content.image = UIImage(systemName: "lock.shield")
+            content.image = UIImage.symbol(named: "lock.shield")
             content.imageProperties.tintColor = .label
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
         case .passkeys:
             var content = UIListContentConfiguration.cell()
             content.text = PasskeysViewController.title
-            content.image = UIImage(systemName: "person.badge.key")
+            content.image = UIImage.symbol(named: "person.badge.key")
             content.imageProperties.tintColor = .label
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
         case .authorizedApps:
             var content = UIListContentConfiguration.cell()
             content.text = AuthorizedAppsViewController.title
-            content.image = UIImage(systemName: "app.connected.to.app.below.fill")
+            content.image = UIImage.symbol(named: "app.connected.to.app.below.fill")
             content.imageProperties.tintColor = .label
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
@@ -367,7 +367,7 @@ package final class SecuritySettingsViewController: UIViewController {
             content.text = session.device.title
             content.secondaryText = sessionSubtitle(session)
             content.secondaryTextProperties.color = session.isCurrent ? .systemGreen : .secondaryLabel
-            content.image = UIImage(systemName: symbol(for: session.device.kind))
+            content.image = UIImage.symbol(named: symbol(for: session.device.kind))
             content.imageProperties.tintColor = .label
             cell.contentConfiguration = content
             if busy { cell.accessories = [.busy()] }
@@ -408,7 +408,7 @@ package final class SecuritySettingsViewController: UIViewController {
         case .checkup:
             var content = UIListContentConfiguration.cell()
             content.text = "Security Checkup"
-            content.image = UIImage(systemName: "checkmark.shield")
+            content.image = UIImage.symbol(named: "checkmark.shield")
             content.imageProperties.tintColor = .label
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
@@ -418,7 +418,7 @@ package final class SecuritySettingsViewController: UIViewController {
             content.text = "Require \(method ?? "Face ID")"
             content.secondaryText = method == nil ? "Set up Face ID or a passcode in iOS Settings first." : nil
             content.secondaryTextProperties.color = .secondaryLabel
-            content.image = UIImage(systemName: "lock")
+            content.image = UIImage.symbol(named: "core.lock")
             content.imageProperties.tintColor = .label
             cell.contentConfiguration = content
             let toggle = UISwitch()

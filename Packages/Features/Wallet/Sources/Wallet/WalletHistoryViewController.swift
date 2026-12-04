@@ -538,7 +538,7 @@ extension WalletHistoryViewController {
             content.imageProperties.reservedLayoutSize = CGSize(width: side, height: side)
             content.imageProperties.cornerRadius = WalletSheetMetrics.thumbnailCorner
         } else {
-            content.image = UIImage(systemName: "circle.fill")
+            content.image = UIImage.symbol(named: "circle.fill")
         }
         return SkeletonRowConfiguration(redacting: content, trailingBoneWidth: 44)
     }

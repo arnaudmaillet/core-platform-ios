@@ -18,7 +18,7 @@ extension VideoTransitionKind {
         case .dissolve: "circle.lefthalf.filled"
         case .swipe: "arrow.right.square"
         case .bars: "rectangle.split.3x1"
-        case .copyMachine: "doc.on.doc"
+        case .copyMachine: "core.copy"
         case .flash: "bolt.fill"
         case .mod: "hurricane"
         case .pageCurl: "book.pages"
@@ -73,7 +73,7 @@ extension VideoTransitionKind {
 /// The symbols that belong to no kind.
 enum MediaTransitionCatalog {
     /// A cut with nothing on it yet.
-    static let addGlyph = "plus"
+    static let addGlyph = "core.plus"
     /// The card that takes a transition away.
     static let noneGlyph = "circle.slash"
     /// The button that leaves the transitions.
@@ -98,7 +98,9 @@ extension MediaTransitionCatalog {
     static func debugSymbol(drawnIn image: UIImage?) -> String? {
         let names = VideoTransitionKind.allCases.map(\.glyph) + [addGlyph]
         let drawn = image?.description ?? ""
-        return names.first { drawn.contains("system: \($0))") }
+        // A system glyph reads "symbol(system: name)", the app's own
+        // "symbol(…resources: core.name)" (#2693): the name after the colon.
+        return names.first { drawn.contains(": \($0))") }
     }
 }
 #endif

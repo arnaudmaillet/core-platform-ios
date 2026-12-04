@@ -125,7 +125,7 @@ final class MediaEditorViewController: UIViewController {
     static let photoCategories: [Category] = [
         Category(title: "Effects", symbol: "wand.and.stars"),
         Category(title: "Text", symbol: "textformat"),
-        Category(title: "Stickers", symbol: "face.smiling"),
+        Category(title: "Stickers", symbol: "core.emote"),
         Category(title: "Filters", symbol: "camera.filters"),
         // Crop and straighten are one mode and one icon: the viewer reaches for
         // the same tool to square a horizon and to cut a border away.
@@ -343,7 +343,7 @@ final class MediaEditorViewController: UIViewController {
     /// identifier, set animated — the bar morphs the glyph (#1679, R3) —
     /// never an image swapped on the item it shows.
     private static func typingGlyph(hasWords: Bool) -> UIImage? {
-        UIImage(systemName: hasWords ? "checkmark" : "xmark")
+        UIImage.symbol(named: hasWords ? "checkmark" : "xmark")
     }
 
     /// Whether the composer holds any words right now — see
@@ -392,7 +392,7 @@ final class MediaEditorViewController: UIViewController {
     /// someone's phone.
     lazy var undoItem: UIBarButtonItem = {
         let item = UIBarButtonItem(
-            image: UIImage(systemName: "arrow.uturn.backward"),
+            image: UIImage.symbol(named: "arrow.uturn.backward"),
             primaryAction: UIAction { [weak self] _ in self?.stepBack() }
         )
         item.accessibilityLabel = "Undo"
@@ -402,7 +402,7 @@ final class MediaEditorViewController: UIViewController {
 
     lazy var redoItem: UIBarButtonItem = {
         let item = UIBarButtonItem(
-            image: UIImage(systemName: "arrow.uturn.forward"),
+            image: UIImage.symbol(named: "arrow.uturn.forward"),
             primaryAction: UIAction { [weak self] _ in self?.stepForward() }
         )
         item.accessibilityLabel = "Redo"
@@ -827,7 +827,7 @@ final class MediaEditorViewController: UIViewController {
     /// takes taps, which reads as a rendering fault on somebody's phone.
     private lazy var saveDraftItem: UIBarButtonItem = {
         let item = UIBarButtonItem(
-            image: UIImage(systemName: "square.and.arrow.down.badge.clock"),
+            image: UIImage.symbol(named: "square.and.arrow.down.badge.clock"),
             style: .plain, target: nil, action: nil
         )
         item.accessibilityLabel = "Save draft"

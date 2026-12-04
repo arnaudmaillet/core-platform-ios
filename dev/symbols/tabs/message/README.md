@@ -35,7 +35,7 @@ The owner checked the first drawing (three dots) on a device ("c'est bien"), the
 
 ## How it is drawn (`source/gen-message.swift`)
 1. **Nothing to trace.** The paths are read from the two SVGs at run time and taken as they are, as the house's were (#2617). The SVG reader is now the shared one (`owner-trace/OwnerTrace.swift`, `svgPath`), which reads elliptical arcs too; the house regenerates byte for byte with it.
-2. **The set's weight.** The ring is 6.4 template units wide, the weight of `core.home` and `core.settings`: 3.76 drawing units at this scale, against the owner's 5.
+2. **The set's weight.** The ring is 7.5 template units wide, a main tab bar glyph's (the owner, 2026-12-03, #2693; the set's other glyphs are 6.4, the board below shows that weight): 4.41 drawing units at this scale, against the owner's 5.
    - At this scale the owner's 5 is 8.5 units, **heavier** than its neighbours at 17 pt, not lighter (the board's § 3 shows both). The ring takes the set's weight, as the house's wall did.
    - **The outer edge stays the owner's.** The inner edge is the owner's inner ellipse with its radii grown by the difference (5 − 3.76): still a plain ellipse (22.64 × 17.14), built as the owner built theirs (the outer radii less the ring). The point stays solid ink.
    - **The fold takes the ring's weight**, as in the drawing (both 5 there): the owner's centre line, stroked at 3.76 drawing units with round caps, where the drawing puts it.

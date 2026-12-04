@@ -1,3 +1,4 @@
+import DesignSystem
 import UIKit
 
 /// The sign-in sheets' bar items, one look for the method list and the form
@@ -14,7 +15,7 @@ enum AuthFormBar {
     static let closeIdentifier = "auth.form.close"
 
     static func makeHelpItem(identifier: String = helpIdentifier, action: @escaping () -> Void) -> UIBarButtonItem {
-        let item = UIBarButtonItem(image: UIImage(systemName: "questionmark"), primaryAction: UIAction { _ in action() })
+        let item = UIBarButtonItem(image: UIImage.symbol(named: "questionmark"), primaryAction: UIAction { _ in action() })
         item.identifier = identifier
         item.accessibilityIdentifier = identifier
         item.accessibilityLabel = "Help"

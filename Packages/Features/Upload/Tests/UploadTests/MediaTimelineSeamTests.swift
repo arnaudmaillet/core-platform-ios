@@ -1,4 +1,5 @@
 import MediaPlayback
+import DesignSystem
 import Testing
 import UIKit
 @testable import Upload
@@ -58,7 +59,7 @@ struct MediaTimelineSeamTests {
     @Test func aSeamSaysWhatItCarries() {
         var segments = Self.cutAtThreeAndSix
         segments[1].transitionOut = .dipToBlack
-        #expect(track(segments).debugSeamMarks.map(\.glyph) == ["plus", "moon.fill"])
+        #expect(track(segments).debugSeamMarks.map(\.glyph) == ["core.plus", "moon.fill"])
     }
 
     /// ⚠️ **THE HELD PIECE'S CUTS ARE CARRIED BY ITS CAPS**, so their discs go
@@ -147,7 +148,7 @@ struct MediaTimelineSeamTests {
         segments[1].transitionOut = .dipToBlack
         let track = track(segments, holding: 1)
 
-        #expect(track.debugCapMarks == ["plus", "moon.fill"], "got \(track.debugCapMarks)")
+        #expect(track.debugCapMarks == ["core.plus", "moon.fill"], "got \(track.debugCapMarks)")
         #expect(track.debugSelectionIsDrawn)
         #expect(track.debugSeamMarks.isEmpty, "a disc stands on a held cap")
         let glyphs = track.debugCapGlyphs
@@ -160,8 +161,8 @@ struct MediaTimelineSeamTests {
     }
 
     @Test func theFilmsOwnEndsKeepTheirGrips() {
-        #expect(track(holding: 0).debugCapMarks == ["grip", "plus"])
-        #expect(track(holding: 2).debugCapMarks == ["plus", "grip"])
+        #expect(track(holding: 0).debugCapMarks == ["grip", "core.plus"])
+        #expect(track(holding: 2).debugCapMarks == ["core.plus", "grip"])
         #expect(track([MediaSegment(start: 2, end: 7)], holding: 0).debugCapMarks == ["grip", "grip"])
         #expect(track([], holding: 0).debugCapMarks == ["grip", "grip"])
     }
@@ -173,7 +174,7 @@ struct MediaTimelineSeamTests {
 
         track.onSeam = { taps.seams.append($0) }
         track.layoutIfNeeded()
-        #expect(track.debugCapMarks == ["plus", "plus"], "a listener arrived and the caps did not say so")
+        #expect(track.debugCapMarks == ["core.plus", "core.plus"], "a listener arrived and the caps did not say so")
     }
 
     @Test func aCapSaysWhatItsCutCarriesAsItChanges() {
@@ -204,7 +205,7 @@ struct MediaTimelineSeamTests {
         track.select(0)
         track.layoutIfNeeded()
 
-        #expect(track.debugCapMarks == ["grip", "plus"], "the new cut shows \(track.debugCapMarks)")
+        #expect(track.debugCapMarks == ["grip", "core.plus"], "the new cut shows \(track.debugCapMarks)")
         #expect(track.debugSeamMarks.isEmpty)
     }
 
@@ -276,7 +277,7 @@ struct MediaTimelineSeamTests {
         // middle a drag takes the START, so a tap there opens nothing.
         track.select(0)
         track.layoutIfNeeded()
-        try #require(track.debugCapMarks == ["grip", "plus"])
+        try #require(track.debugCapMarks == ["grip", "core.plus"])
         let tie = (track.debugStartGrip.midX + track.debugEndGrip.midX) / 2
         let before = taps.seams.count
         track.debugTapped(atContentX: tie)
@@ -299,7 +300,7 @@ struct MediaTimelineSeamTests {
         let trimmed = MediaTimelining.resolved(track.debugTimeline, withinSource: 10)
         #expect(abs(trimmed[1].end - 5.5) < 0.01, "the end is at \(trimmed[1].end)")
         #expect(taps.seams.isEmpty, "the drag opened a cut")
-        #expect(track.debugCapMarks == ["plus", "plus"])
+        #expect(track.debugCapMarks == ["core.plus", "core.plus"])
         #expect(abs(track.debugEndGrip.minX - 330) < 0.01, "the cap is at \(track.debugEndGrip.minX)")
         #expect(track.debugTapYieldsToTheHandle, "a drag on a cap's + could also be a tap")
 
@@ -341,7 +342,7 @@ struct MediaTimelineSeamTests {
         let track = track([MediaSegment(start: 0, end: 5), MediaSegment(start: 5, end: 10)], holding: 0, taps: taps)
         track.debugScroll(toContentOffset: 299 - 195)
         track.layoutIfNeeded()
-        try #require(track.debugCapMarks == ["grip", "plus"])
+        try #require(track.debugCapMarks == ["grip", "core.plus"])
 
         #expect(track.accessibilityActivate())
         #expect(taps.seams.isEmpty, "activating opened the cut under the needle")
@@ -435,7 +436,7 @@ struct MediaTimelineSeamTests {
         track.debugDrop()
         track.layoutIfNeeded()
         try #require(track.selectedPiece == 2)
-        #expect(track.debugCapMarks == ["plus", "grip"], "got \(track.debugCapMarks)")
+        #expect(track.debugCapMarks == ["core.plus", "grip"], "got \(track.debugCapMarks)")
         let last = try #require(track.debugTimeline.segments.last)
         try #require(last.start == 0, "guard: the white piece is not last: \(track.debugTimeline.segments)")
         #expect(last.transitionOut == nil, "the piece put down last kept its transition")
@@ -445,7 +446,7 @@ struct MediaTimelineSeamTests {
     /// size.
     @Test func everyCapGlyphFitsInsideItsCap() throws {
         let cases: [(VideoTransitionKind?, String)] = [
-            (nil, "plus"), (.dipToBlack, "moon.fill"), (.dipToWhite, "sun.max.fill"),
+            (nil, "core.plus"), (.dipToBlack, "moon.fill"), (.dipToWhite, "sun.max.fill"),
             (.zoom, "arrow.up.left.and.arrow.down.right")
         ]
         for (kind, name) in cases {
@@ -476,7 +477,7 @@ struct MediaTimelineSeamTests {
         track.debugRelease()
         track.layoutIfNeeded()
         #expect(track.debugCapGlyphImageAssignments == assigned, "\(track.debugCapGlyphImageAssignments - assigned) lookups")
-        #expect(track.debugCapMarks == ["plus", "plus"])
+        #expect(track.debugCapMarks == ["core.plus", "core.plus"])
 
         var segments = Self.cutAtThreeAndSix
         segments[1].transitionOut = .zoom
@@ -503,7 +504,8 @@ struct MediaTimelineSeamTests {
             MediaTransitionCatalog.addGlyph, MediaTransitionCatalog.noneGlyph, MediaTransitionCatalog.closeGlyph
         ]
         for name in names {
-            #expect(UIImage(systemName: name) != nil, "no symbol named \(name)")
+            // The app's own (`core.plus`, #2693) or the system's.
+            #expect(UIImage.symbol(named: name) != nil, "no symbol named \(name)")
         }
     }
 }

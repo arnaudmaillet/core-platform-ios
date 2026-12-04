@@ -16,7 +16,7 @@ public enum TabFaces {
     /// shrinks it. Nil when the system does not know a name.
     public static func system(outline: String, fill: String) -> (outline: UIImage, fill: UIImage)? {
         let config = TabGlyph.symbolConfiguration
-        return faces(UIImage(systemName: outline, withConfiguration: config), UIImage(systemName: fill, withConfiguration: config))
+        return faces(UIImage.symbol(named: outline, configuration: config), UIImage.symbol(named: fill, configuration: config))
     }
 
     /// One of the app's own symbol pairs (`AppSymbol`, the owner's gear for a

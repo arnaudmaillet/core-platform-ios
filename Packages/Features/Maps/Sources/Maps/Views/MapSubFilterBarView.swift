@@ -831,7 +831,7 @@ final class MapSubFilterBarView: UIView {
     private func headerImage(for option: MapSubFilterOption) -> UIImage? {
         guard let url = option.favorite?.avatarURL,
               let face = avatar(for: option.favorite)
-        else { return UIImage(systemName: "person.crop.circle") }
+        else { return UIImage.symbol(named: "person.crop.circle") }
         if let cropped = headerImageCache[url] { return cropped }
         // Cropping is a render pass, and the menu is now built whenever a
         // cell is configured rather than when one is opened — so this runs

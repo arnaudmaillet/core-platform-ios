@@ -45,7 +45,7 @@ public final class TileRibbonView: UIView {
     /// The word, capitalised as the shop's chips are, and an optional glyph.
     public func set(title: String, symbolName: String?) {
         label.text = title.uppercased()
-        glyph.image = symbolName.flatMap { UIImage(systemName: $0) }
+        glyph.image = symbolName.flatMap { UIImage.symbol(named: $0) }
         glyph.isHidden = glyph.image == nil
         accessibilityLabel = title
     }

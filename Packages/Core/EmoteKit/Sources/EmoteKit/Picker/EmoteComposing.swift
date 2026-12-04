@@ -33,7 +33,7 @@ public enum EmoteComposing {
     static func symbol(for section: EmoteSection) -> String {
         switch section {
         case .house: "sparkles"
-        case .smileys: "face.smiling"
+        case .smileys: "core.emote"
         case .people: "hand.wave"
         case .nature: "leaf"
         case .food: "fork.knife"

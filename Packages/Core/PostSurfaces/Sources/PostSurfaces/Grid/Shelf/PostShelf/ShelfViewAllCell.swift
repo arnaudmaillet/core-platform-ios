@@ -24,10 +24,7 @@ final class ShelfViewAllCell: UICollectionViewCell {
     private let ground = UIView()
     /// The chevron, and the ring the pull draws around it.
     private let chevron = PullRingGlyphView(
-        image: UIImage(
-            systemName: "chevron.right",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
-        ),
+        image: UIImage.symbol(named: "chevron.right", configuration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)),
         diameter: ShelfViewAllCell.ringDiameter
     )
     /// The ring's diameter: inside the resting card's 40 pt.
