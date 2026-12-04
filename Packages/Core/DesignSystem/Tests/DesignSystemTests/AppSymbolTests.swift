@@ -51,6 +51,8 @@ struct AppSymbolTests {
             (.emote, .emoteFill), (.plus, .plusFill), (.qrcode, .qrcodeFill), (.selectText, .selectTextFill),
             (.timer, .timerFill), (.historyClear, .historyClearFill), (.unfollow, .unfollowFill),
             (.friends, .friendsFill),
+            (.chevronRight, .chevronRightFill), (.chevronLeft, .chevronLeftFill),
+            (.chevronUp, .chevronUpFill), (.chevronDown, .chevronDownFill),
         ] {
             let a = inked(try #require(outline.image(AppSymbol.fixed(20))))
             let b = inked(try #require(filled.image(AppSymbol.fixed(20))))
@@ -207,6 +209,10 @@ struct AppSymbolSizeTests {
         (.trash, "trash"), (.trashFill, "trash.fill"), (.mic, "mic"), (.micFill, "mic.fill"),
         (.bookmark, "pin"), (.bookmarkFill, "pin.fill"), (.bookmarkSlash, "pin.slash"),
         (.friends, "person.2"), (.friendsFill, "person.2.fill"),
+        (.chevronRight, "chevron.right"), (.chevronRightFill, "chevron.right"),
+        (.chevronLeft, "chevron.left"), (.chevronLeftFill, "chevron.left"),
+        (.chevronUp, "chevron.up"), (.chevronUpFill, "chevron.up"),
+        (.chevronDown, "chevron.down"), (.chevronDownFill, "chevron.down"),
     ])
     func aGlyphIsAsTallAsTheSystemsOwn(_ pair: (AppSymbol, String)) throws {
         let configuration = AppSymbol.fixed(12, weight: .semibold)

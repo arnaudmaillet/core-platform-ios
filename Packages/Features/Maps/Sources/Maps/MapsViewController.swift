@@ -385,7 +385,7 @@ final class MapsViewController: UIViewController {
         // with nothing to track UIKit fell back to the bar's own material: a
         // 116pt `_UIBarBackground` slab with a hard edge, the one header in
         // the app still wearing one. Stated transparent, the slab is gone.
-        let bare = UINavigationBarAppearance()
+        let bare = BackIndicatorStyle.barAppearance()
         bare.configureWithTransparentBackground()
         navigationItem.standardAppearance = bare
         navigationItem.scrollEdgeAppearance = bare

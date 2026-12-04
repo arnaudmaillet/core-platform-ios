@@ -107,7 +107,7 @@ public struct SnapSoundFace: Equatable {
 ///
 /// - A TAP opens the sound sheet. No hold of its own since #1931.
 /// - Scrolled away from the stream's start (#1929), the record cross-fades
-///   with `chevron.up` in the same glass (`setShowsReturn`): the host's tap
+///   with `core.chevron.up` in the same glass (`setShowsReturn`): the host's tap
 ///   then goes back to the top, and its hold arms the sheet.
 /// - A greyed `music.note.slash`, refusing both, on a post with no sound.
 /// - The cover turns like a record while the post plays AUDIBLY
@@ -175,8 +175,8 @@ public final class SnapSoundBubbleButton: UIButton {
         isHidden = true
     }
 
-    /// The way back (#1929): the record cross-fades with `chevron.up`, the
-    /// glass standing still — `chevron.down` when the stream's start is its
+    /// The way back (#1929): the record cross-fades with `core.chevron.up`, the
+    /// glass standing still — `core.chevron.down` when the stream's start is its
     /// end (`down`: Recent's newest, #2007). The record stops while hidden.
     public func setShowsReturn(_ shows: Bool, down: Bool = false, animated: Bool) {
         if down != returnPointsDown {
@@ -230,7 +230,7 @@ public final class SnapSoundBubbleButton: UIButton {
         isEnabled = shows || sharesPost || face?.isAvailable == true
         alpha = shows || sharesPost || face?.isAvailable != false ? 1 : 0.45
         let symbol: String? = shows
-            ? (returnPointsDown ? "chevron.down" : "chevron.up")
+            ? (returnPointsDown ? "core.chevron.down" : "core.chevron.up")
             : sharesPost ? CommentsInputBar.shareRailSymbol : nil
         if let symbol, symbol != glyphSymbol, let image = Self.glyphImage(symbol) {
             // Glyph to glyph: the symbol's replace. From the record: the image

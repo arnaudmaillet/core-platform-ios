@@ -52,6 +52,10 @@ struct OwnedSymbolGuardTests {
         "\"link\"", "\"pencil\"", "\"square.and.pencil\"", "\"arrow.up.circle.fill\"", "\"face.smiling\"",
         "\"plus\"", "\"qrcode\"", "\"selection.pin.in.out\"", "\"text.magnifyingglass\"", "\"timer\"",
         "\"clock.badge.xmark\"", "\"person.badge.minus\"",
+        // The owner's chevrons (#2693, second pull request). The pickers'
+        // `chevron.up.chevron.down` is not the family's and stays.
+        "\"chevron.right\"", "\"chevron.left\"", "\"chevron.up\"", "\"chevron.down\"",
+        "\"chevron.forward\"", "\"chevron.backward\"",
     ]
 
     private static var root: URL {

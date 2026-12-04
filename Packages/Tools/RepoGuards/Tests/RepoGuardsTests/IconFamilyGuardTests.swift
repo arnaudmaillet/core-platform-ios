@@ -17,6 +17,9 @@ import Testing
 ///   every glyph comes through `AppSymbol` or `UIImage.symbol(named:)`, which
 ///   finds the app's own and the system's alike. A name handed to a component
 ///   then always draws, whichever set it is from.
+/// - **The back button**: every bar appearance comes from
+///   `BackIndicatorStyle.barAppearance()`, so a screen that sets its own keeps
+///   the owner's chevron.
 ///
 /// A repository guard (`RepoGuards`, #2371): every pull request runs it.
 struct IconFamilyGuardTests {
@@ -82,7 +85,7 @@ struct IconFamilyGuardTests {
 
     @Test func everyIconOfTheFamilyIsInTheSet() throws {
         let (entries, _) = try Self.manifest()
-        #expect(entries.count >= 31, "the manifest lost glyphs: \(entries.count)")
+        #expect(entries.count >= 35, "the manifest lost glyphs: \(entries.count)")
         let cases = try Self.cases()
         let assets = Self.root.appendingPathComponent("Packages/Core/DesignSystem/Sources/DesignSystem/Resources/Symbols.xcassets")
         for entry in entries {
@@ -126,12 +129,25 @@ struct IconFamilyGuardTests {
         #expect(found.isEmpty, "load it with AppSymbol or UIImage.symbol(named:): \(found.sorted())")
     }
 
-    @Test func thePendingIconsAreNotInTheSetYet() throws {
-        // The chevrons and the back button land in #2693's second pull
-        // request; until then their four files are listed as pending, and
-        // that list empties when they land.
+    @Test func everyBarAppearanceCarriesTheOwnersBackChevron() throws {
+        // A screen's own bar appearance replaces the bar's back indicator
+        // with whatever it holds, and a bare one holds the system's chevron:
+        // every one comes from `BackIndicatorStyle.barAppearance()` (#2693).
+        let found = try Self.sources()
+            .filter { $0.name != "BackIndicatorStyle.swift" }
+            // A call, not a mention: notes write it in backticks.
+            .filter { $0.text.range(of: #"(?<!`)UINavigationBarAppearance\(\s*\)"#, options: .regularExpression) != nil }
+            .map(\.name)
+        #expect(found.isEmpty, "make it with BackIndicatorStyle.barAppearance(): \(found.sorted())")
+    }
+
+    @Test func theFolderHasNoPendingIcon() throws {
+        // The chevrons and the back button were the last (#2693's second
+        // pull request): every file of the folder is a glyph, built
+        // elsewhere, or set aside. A new file goes to one of those lists.
         let (entries, pending) = try Self.manifest()
         let built = Set(entries.map(\.symbol))
+        #expect(pending.isEmpty, "pending icons: \(pending)")
         #expect(pending.allSatisfy { !built.contains($0) }, "a pending icon is built: move it to the glyphs")
     }
 }

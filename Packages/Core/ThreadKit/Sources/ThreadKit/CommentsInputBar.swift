@@ -2871,7 +2871,7 @@ public final class CommentsInputBar: UIView {
             symbol = (isPinned ? AppSymbol.bookmarkFill : .bookmark).rawValue
             railButton.accessibilityLabel = isPinned ? "Unpin conversation" : "Pin conversation"
         case .returnTo(let down):
-            symbol = down ? "chevron.down" : "chevron.up"
+            symbol = down ? "core.chevron.down" : "core.chevron.up"
             railButton.accessibilityLabel = down ? "Scroll to latest message" : "Back to top"
         case .share:
             symbol = Self.shareRailSymbol

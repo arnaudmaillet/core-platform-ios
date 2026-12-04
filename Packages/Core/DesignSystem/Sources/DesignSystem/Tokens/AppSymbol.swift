@@ -222,6 +222,18 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     case cityFill = "core.city.fill"
     case street = "core.street"
     case streetFill = "core.street.fill"
+    /// The owner's chevrons (#2693): disclosures, See all, expanders, the way
+    /// back, and the navigation bar's back indicator (`chevronLeft`). The
+    /// system's `.forward` / `.backward` sites take right / left flipped for
+    /// a right-to-left layout.
+    case chevronRight = "core.chevron.right"
+    case chevronRightFill = "core.chevron.right.fill"
+    case chevronLeft = "core.chevron.left"
+    case chevronLeftFill = "core.chevron.left.fill"
+    case chevronUp = "core.chevron.up"
+    case chevronUpFill = "core.chevron.up.fill"
+    case chevronDown = "core.chevron.down"
+    case chevronDownFill = "core.chevron.down.fill"
 
     /// The glyph as a template image, sized by `configuration` (a text style
     /// for a glyph beside text, a point size for fixed chrome — see
@@ -281,6 +293,10 @@ public enum AppSymbol: String, CaseIterable, Sendable {
         case .country, .countryFill: "Country"
         case .city, .cityFill: "City"
         case .street, .streetFill: "Street"
+        case .chevronRight, .chevronRightFill: "Next"
+        case .chevronLeft, .chevronLeftFill: "Back"
+        case .chevronUp, .chevronUpFill: "Up"
+        case .chevronDown, .chevronDownFill: "Down"
         }
     }
 

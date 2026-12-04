@@ -375,7 +375,7 @@ final class CaptureViewController: UIViewController {
         navigationItem.backButtonDisplayMode = .minimal
         // ⚠️ TRANSPARENT, AND STATED ON THIS SCREEN'S ITEM — a bar appearance
         // set on the stack's bar would follow the author into the editor.
-        let clear = UINavigationBarAppearance()
+        let clear = BackIndicatorStyle.barAppearance()
         clear.configureWithTransparentBackground()
         navigationItem.standardAppearance = clear
         navigationItem.scrollEdgeAppearance = clear

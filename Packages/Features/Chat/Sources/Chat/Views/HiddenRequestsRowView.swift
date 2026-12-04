@@ -45,7 +45,7 @@ final class HiddenRequestsRowView: UIControl {
             label.numberOfLines = 0
         }
 
-        chevronView.image = UIImage.symbol(named: "chevron.forward")
+        chevronView.image = UIImage.symbol(named: "core.chevron.right")?.imageFlippedForRightToLeftLayoutDirection()
         chevronView.tintColor = .tertiaryLabel
         chevronView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .medium)
         chevronView.setContentHuggingPriority(.required, for: .horizontal)

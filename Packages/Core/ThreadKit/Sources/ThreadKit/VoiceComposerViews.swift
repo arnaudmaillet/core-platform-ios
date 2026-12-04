@@ -430,7 +430,7 @@ final class VoiceLockCapsule: UIVisualEffectView {
     static let size = CGSize(width: 40, height: 84)
     private let fill = UIView()
     private let padlock = UIImageView(image: UIImage.symbol(named: "core.lock.open.fill"))
-    private let chevron = UIImageView(image: UIImage.symbol(named: "chevron.up"))
+    private let chevron = UIImageView(image: UIImage.symbol(named: "core.chevron.up"))
 
     init() {
         super.init(effect: UIGlassEffect())

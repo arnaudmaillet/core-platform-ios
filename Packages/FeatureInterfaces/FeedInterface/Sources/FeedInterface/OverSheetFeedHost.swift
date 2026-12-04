@@ -42,7 +42,7 @@ public final class OverSheetFeedHost: UIViewController {
     public override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
-        let clear = UINavigationBarAppearance()
+        let clear = BackIndicatorStyle.barAppearance()
         clear.configureWithTransparentBackground()
         navigationItem.standardAppearance = clear
         navigationItem.scrollEdgeAppearance = clear

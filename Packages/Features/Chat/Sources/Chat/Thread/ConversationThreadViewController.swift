@@ -116,7 +116,7 @@ final class ConversationThreadViewController: UIViewController {
     /// composer's end is its voice and send now.
     private let returnButton: UIButton = {
         var configuration = UIButton.Configuration.glass()
-        configuration.image = UIImage.symbol(named: "chevron.down", configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+        configuration.image = UIImage.symbol(named: "core.chevron.down", configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
         configuration.baseForegroundColor = .label
         configuration.cornerStyle = .capsule
         let button = UIButton(configuration: configuration)
@@ -923,7 +923,7 @@ final class ConversationThreadViewController: UIViewController {
         // The text page's bar: transparent, so the window's status-bar band
         // is the only material up there, and set per item so the inbox
         // behind keeps its own.
-        let appearance = UINavigationBarAppearance()
+        let appearance = BackIndicatorStyle.barAppearance()
         appearance.configureWithTransparentBackground()
         navigationItem.standardAppearance = appearance
         navigationItem.scrollEdgeAppearance = appearance

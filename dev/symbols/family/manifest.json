@@ -280,6 +280,46 @@
         "rue-a-route.svg",
         "rue-a-route-plein.svg"
       ]
+    },
+    {
+      "file": "chevron",
+      "folder": "chevron-right",
+      "symbol": "core.chevron.right",
+      "height": 70.46,
+      "files": [
+        "chevron.svg",
+        "chevron-plein.svg"
+      ]
+    },
+    {
+      "file": "chevron-gauche",
+      "folder": "chevron-left",
+      "symbol": "core.chevron.left",
+      "height": 70.46,
+      "files": [
+        "chevron-gauche.svg",
+        "chevron-gauche-plein.svg"
+      ]
+    },
+    {
+      "file": "chevron-haut",
+      "folder": "chevron-up",
+      "symbol": "core.chevron.up",
+      "height": 41.2,
+      "files": [
+        "chevron-haut.svg",
+        "chevron-haut-plein.svg"
+      ]
+    },
+    {
+      "file": "chevron-bas",
+      "folder": "chevron-down",
+      "symbol": "core.chevron.down",
+      "height": 41.2,
+      "files": [
+        "chevron-bas.svg",
+        "chevron-bas-plein.svg"
+      ]
     }
   ],
   "builtElsewhere": [
@@ -314,28 +354,7 @@
       "recipe": "comment/source/gen-comment.swift"
     }
   ],
-  "pending": [
-    {
-      "file": "chevron",
-      "symbol": "core.chevron.right",
-      "until": "#2693's second pull request: the chevrons and the system back button"
-    },
-    {
-      "file": "chevron-gauche",
-      "symbol": "core.chevron.left",
-      "until": "#2693's second pull request: the chevrons and the system back button"
-    },
-    {
-      "file": "chevron-haut",
-      "symbol": "core.chevron.up",
-      "until": "#2693's second pull request: the chevrons and the system back button"
-    },
-    {
-      "file": "chevron-bas",
-      "symbol": "core.chevron.down",
-      "until": "#2693's second pull request: the chevrons and the system back button"
-    }
-  ],
+  "pending": [],
   "setAside": [
     {
       "file": "nouveau-message-a-bulle-plus",

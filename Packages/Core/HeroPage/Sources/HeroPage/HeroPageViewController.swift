@@ -270,7 +270,7 @@ open class HeroPageViewController<Tab: Equatable>: UIViewController {
         // supplements the back button instead of replacing it. Harmless at a
         // stack root, where no back button exists.
         navigationItem.leftItemsSupplementBackButton = true
-        let transparent = UINavigationBarAppearance()
+        let transparent = BackIndicatorStyle.barAppearance()
         transparent.configureWithTransparentBackground()
         transparent.titleTextAttributes = [.foregroundColor: restingTitleInk]
         transparentBarAppearance = transparent
@@ -643,7 +643,7 @@ open class HeroPageViewController<Tab: Equatable>: UIViewController {
     /// The bar's dress once the header has scrolled behind it: the same
     /// transparent background, with the title back in the system's ink.
     private var dockedBarAppearance: UINavigationBarAppearance {
-        let appearance = UINavigationBarAppearance()
+        let appearance = BackIndicatorStyle.barAppearance()
         appearance.configureWithTransparentBackground()
         return appearance
     }

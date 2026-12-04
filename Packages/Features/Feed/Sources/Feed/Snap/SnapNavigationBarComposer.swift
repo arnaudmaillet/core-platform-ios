@@ -252,7 +252,7 @@ final class SnapNavigationBarComposer {
         // bar state so no scroll-edge transition ever fires. Set per-item (not
         // on the bar) so pushed screens keep their normal bars with zero
         // restore choreography.
-        let appearance = UINavigationBarAppearance()
+        let appearance = BackIndicatorStyle.barAppearance()
         appearance.configureWithTransparentBackground()
         host.navigationItem.standardAppearance = appearance
         host.navigationItem.scrollEdgeAppearance = appearance

@@ -37,11 +37,17 @@ Each is as tall as the system glyph it replaces at 100 pt semibold (0.6647 templ
 | `history-clear/` | `effacer-historique` | `core.history.clear` | `clock.badge.xmark` |
 | `unfollow/` | `unfollow` | `core.unfollow` | `person.badge.minus` (Restrict keeps the system's) |
 | `world/`, `country/`, `city/`, `street/` | `planete-a-anneau`, `pays-a-drapeau`, `ville-c-immeuble-l`, `rue-a-route` | `core.world`, `core.country`, `core.city`, `core.street` | new: the edge zoom ruler's label (World, Country, City, Street; Region and Neighbourhood show the name alone) |
+| `chevron-right/`, `chevron-left/`, `chevron-up/`, `chevron-down/` | `chevron`, `chevron-gauche`, `chevron-haut`, `chevron-bas` | `core.chevron.right`, `.left`, `.up`, `.down` (+ `.fill`) | `chevron.right` / `.forward`, `chevron.left` / `.backward`, `chevron.up`, `chevron.down`; `.forward` and `.backward` sites flip for a right-to-left layout. The pickers' `chevron.up.chevron.down` is not the family's and stays |
 
-The chevrons and the system back button are #2693's second pull request (`pending` in the manifest). The faces' country and city badges are not part of this: no marker wears them since #2689.
+The faces' country and city badges are not part of this: no marker wears them since #2689.
+
+## Part 3: the chevrons and the back button
+- **The chevrons** are sized like the others: right and left as tall as the system's `chevron.right` (70.46 units); up and down to the system's `chevron.up` image (41.2 units, the owner's chevron being wider than the system's at the same height). Every site that drew `chevron.right`, `.left`, `.up`, `.down`, `.forward` or `.backward` draws the owner's; `.forward` and `.backward` take right and left flipped for a right-to-left layout.
+- **The back button** (`BackIndicatorStyle`, DesignSystem): UIKit's button, with the owner's chevron as its indicator. A launch rule (`chevronAppWide()`) reaches every bar whose screen sets no appearance; a screen that sets its own makes it with `BackIndicatorStyle.barAppearance()`, since a bare `UINavigationBarAppearance()` brings the system's chevron back (`IconFamilyGuardTests` keeps bare ones out). Drawn at 16 pt regular, its alignment rect shifted 1.8 pt, its ink lands on the system's: same left edge, same height, centres 0.33 pt apart (`BackIndicatorStyleTests`). The swipe back, the long-press history and the glass are UIKit's.
+- **Not swapped:** the table rows' disclosure arrows (`accessoryType = .disclosureIndicator`, 38 sites). UIKit offers no shared place to change that image, and drawing an accessory per row is what the issue rules out, so they stay the system's. The pickers' `chevron.up.chevron.down` has no file in the folder and stays too.
 
 ## One list, one way in (the owner's "logique commune")
-- **`manifest.json`** names every file of the owner's folder and the symbol it is: the glyphs this recipe builds, the three built by their own recipe (the house, the Messages bubble, the comment), the pending chevrons and the variants the owner set aside. The recipe reads its glyphs from it.
+- **`manifest.json`** names every file of the owner's folder and the symbol it is: the glyphs this recipe builds, the three built by their own recipe (the house, the Messages bubble, the comment), and the variants the owner set aside (no file is pending since part 3). The recipe reads its glyphs from it.
 - **`IconFamilyGuardTests`** (RepoGuards) holds the set and the app to it: every listed icon is an asset and an `AppSymbol` case with its drawings copied; every one is drawn somewhere in the app; and no call site loads a symbol with `UIImage(systemName:)`. Every glyph comes through `AppSymbol` or `UIImage.symbol(named:)`, which finds the app's own and the system's alike, so a name handed to a component always draws.
 - **`OwnedSymbolGuardTests`** keeps the replaced system names out of call sites.
 
@@ -65,6 +71,8 @@ The chevrons and the system back button are #2693's second pull request (`pendin
 - `before-after-c.png`: the main tab bar's house and Messages bubble, today and at 7.5, beside the heart and the comment.
 - `family-outline.png`, `family-fill.png`: part 1 beside the heart, the comment and the tab bar's two glyphs at 12 to 34 pt, then the fills and the derived glyphs.
 - `part2-outline.png`, `part2-fill-ruler.png`: part 2's outlines, then its fills and the edge zoom ruler's four.
+- `part3-chevrons.png`: the four chevrons, outline and fill, beside the system's and the heart and star, at 12 to 34 pt.
+- `part3-back-overlay.png`: the back button's chevron as the bar lays it, the system's in red under the owner's, light and dark. `BackIndicatorStyleTests` writes it when run with `TEST_RUNNER_BOARD_DIR=<this folder>`.
 
 ## Regenerate
 ```bash

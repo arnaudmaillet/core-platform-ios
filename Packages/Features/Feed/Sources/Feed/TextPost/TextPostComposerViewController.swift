@@ -392,7 +392,7 @@ final class TextPostComposerViewController: UIViewController {
 
     /// The text page's bar: transparent, so the frost is the only band.
     private func configureNavigationAppearance() {
-        let appearance = UINavigationBarAppearance()
+        let appearance = BackIndicatorStyle.barAppearance()
         appearance.configureWithTransparentBackground()
         navigationItem.standardAppearance = appearance
         navigationItem.scrollEdgeAppearance = appearance

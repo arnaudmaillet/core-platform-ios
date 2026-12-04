@@ -31,7 +31,7 @@ final class SeeMoreCell: UICollectionViewListCell {
         // Tinted, not label-coloured: this row is a control, and the rows
         // above it are content. Same weight of type, different job.
         content.textProperties.color = .tintColor
-        content.image = UIImage.symbol(named: "chevron.down")
+        content.image = UIImage.symbol(named: "core.chevron.down")
         content.imageProperties.tintColor = .tintColor
         content.imageProperties.reservedLayoutSize = CGSize(width: 22, height: 22)
         contentConfiguration = content

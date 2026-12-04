@@ -1486,7 +1486,7 @@ final class CommentStream: NSObject {
     private func linkContent(for item: StreamItem) -> CommentStreamLinkCell.Content? {
         switch item {
         case .seeAll:
-            return CommentStreamLinkCell.Content(title: seeAllTitle, symbol: "chevron.right", identifier: "comments.seeAll")
+            return CommentStreamLinkCell.Content(title: seeAllTitle, symbol: "core.chevron.right", identifier: "comments.seeAll")
         case .earlier:
             let state: CommentStreamLinkCell.State
             switch viewModel.olderCommentsLoad {
@@ -1495,7 +1495,7 @@ final class CommentStream: NSObject {
             case .failed: state = .failed
             }
             return CommentStreamLinkCell.Content(
-                title: earlierTitle, symbol: "chevron.up", state: state, identifier: "comments.earlier",
+                title: earlierTitle, symbol: "core.chevron.up", state: state, identifier: "comments.earlier",
                 placement: .top
             )
         default:

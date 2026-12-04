@@ -876,7 +876,7 @@ final class SnapRailBoostButton: StakeMenuButton {
         let stakedHeart = spentTotal > 0 && !showsReturn
         face.symbolContentTransition = stakedHeart ? nil : UISymbolContentTransition(.replace)
         if showsReturn {
-            face.image = UIImage.symbol(named: "chevron.down", configuration: SnapActionColumn.heartConfiguration)?
+            face.image = UIImage.symbol(named: "core.chevron.down", configuration: SnapActionColumn.heartConfiguration)?
                 .withRenderingMode(.alwaysTemplate)
         }
         configuration = face
