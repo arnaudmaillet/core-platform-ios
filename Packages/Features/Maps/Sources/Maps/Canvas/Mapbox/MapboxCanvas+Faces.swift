@@ -101,11 +101,43 @@ extension MapboxCanvas {
     }
 
     private func facesTouchDown(at point: CGPoint) {
-        guard let id = faceHit(at: point), let entry = store.entry(id) else { return }
+        guard let id = faceHit(at: point), let entry = store.entry(id) else {
+            #if DEBUG
+            logRefusedTouchDown(at: point)
+            #endif
+            return
+        }
         pressedFaceID = id
         faces.setHighlighted(id)
         delegate?.canvas(self, touchDownOn: entry.marker)
     }
+
+    #if DEBUG
+    /// Why a touch-down found no face (#2725): no frame drawn yet, a stale
+    /// frame (the frame's camera and the map's printed side by side), no
+    /// face under the finger, or a face with no post behind it. Without it,
+    /// "the map is dead" could not be told from "the finger missed".
+    private func logRefusedTouchDown(at point: CGPoint) {
+        let camera = map.cameraState
+        guard let frame = faces.lastFrame else { return print("MAPFACES refused reason=no-frame") }
+        guard let slots = faces.slots(camera: camera) else {
+            return print(String(
+                format: "MAPFACES refused reason=stale-frame frame=(lat %.9f lon %.9f z %.9f b %.7f p %.7f) "
+                    + "camera=(lat %.9f lon %.9f z %.9f b %.7f p %.7f)",
+                frame.latitude, frame.longitude, frame.zoom, frame.bearing, frame.pitch,
+                camera.center.latitude, camera.center.longitude, Double(camera.zoom), camera.bearing,
+                Double(camera.pitch)
+            ))
+        }
+        if let id = MapFacesModel.hitTest(point, in: slots) {
+            print("MAPFACES refused reason=no-store-entry id=\(id)")
+        } else {
+            print(String(
+                format: "MAPFACES refused reason=no-face point=(%.0f, %.0f) slots=%d", point.x, point.y, slots.count
+            ))
+        }
+    }
+    #endif
 
     private func facesTouchEnded(tapped: Bool) {
         guard let id = pressedFaceID else { return }
