@@ -1,0 +1,44 @@
+import CoreLocation
+import CoreModels
+import Foundation
+
+/// One of a person's geotagged posts, as the camera needs it: where, and
+/// when (#2703 §3).
+public struct MapAuthorPost: Equatable, Sendable {
+    public let latitude: Double
+    public let longitude: Double
+    public let publishedAt: Date
+
+    public init(latitude: Double, longitude: Double, publishedAt: Date) {
+        self.latitude = latitude
+        self.longitude = longitude
+        self.publishedAt = publishedAt
+    }
+
+    var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+}
+
+/// Where a person's posts stand across the WHOLE map, not only the viewport
+/// (#2703 §3): the flight to their most active group, the row's "most active
+/// on the map first".
+///
+/// ⚠️ NO ENDPOINT ANSWERS THIS YET. The map queries by tile, with no author
+/// filter, and `RadarPin` carries no `author_id` (Phase 1). The need is asked
+/// of the backend in arnaudmaillet/core-platform-backend#999; until it lands
+/// the mock answers (`MockGeoDiscoveryService`'s placements, by author, wired
+/// by the composition root) and the fleet gets `MapAuthorPostsUnavailable`:
+/// no post, so selecting a person says "No posts on the map yet" and the row
+/// stays alphabetical.
+public protocol MapAuthorPostLocating: Sendable {
+    /// The person's geotagged posts, anywhere on the map.
+    func posts(by author: ProfileID) async -> [MapAuthorPost]
+    /// Each person's latest geotagged post: the row's order.
+    func latestPosts(by authors: [ProfileID]) async -> [ProfileID: Date]
+}
+
+/// The fleet's answer until backend#999: nothing known.
+public struct MapAuthorPostsUnavailable: MapAuthorPostLocating {
+    public init() {}
+    public func posts(by author: ProfileID) async -> [MapAuthorPost] { [] }
+    public func latestPosts(by authors: [ProfileID]) async -> [ProfileID: Date] { [:] }
+}

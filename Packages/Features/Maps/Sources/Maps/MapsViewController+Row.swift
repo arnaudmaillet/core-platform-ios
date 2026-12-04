@@ -58,6 +58,7 @@ extension MapsViewController {
         let items = favorites.items
         let ids = items.compactMap(\.profileID)
         let writer = peopleCache?.viewer
+        let authorPosts = authorPosts
         rowTask = Task { [weak self] in
             async let hydrated = repository.profiles(for: ids)
             async let following = repository.followingIfReachable()
@@ -73,6 +74,12 @@ extension MapsViewController {
                 return
             }
             rowRetries = 0
+            // Most active on the map first (#2703): each person's latest
+            // geotagged post, the mock's until backend#999.
+            let everyone = (profiles + followingList + friendsList).map(\.profileID)
+            let lastActive = await authorPosts.latestPosts(by: everyone)
+            guard !Task.isCancelled else { return }
+            rowLastActive = lastActive
             filterBar.setContent(MapRowContent.build(
                 favorites: items, profiles: profiles, following: followingList, friends: friendsList,
                 lastActive: rowLastActive
@@ -87,13 +94,13 @@ extension MapsViewController {
 
     /// The row's selection changed (a tap, or the sheet): the map's query
     /// follows it. A person's posts, or — a place, or nothing — everyone's.
+    ///
+    /// The camera follows (#2703 §3): a person's most active group unless 3
+    /// of their posts are in view already, a place at the street; a person
+    /// with no post on the map is refused with a toast. Deselecting leaves
+    /// the camera where it is. See `MapSelectionFollower`.
     func rowSelectionChanged(_ selection: MapRowSelection?) {
-        viewModel.filterChanged(selection?.filter)
-        // A place filters nothing (no place filter on the wire): the map goes
-        // there instead, as the dock's place pills did (#1598).
-        if case .place(let url)? = selection, let place = filterBar.content.place(url) {
-            fly(to: place)
-        }
+        selectionFollower.follow(selection)
     }
 
     /// Selects as a tap would, with the callback: the sheet's rows and QA.
