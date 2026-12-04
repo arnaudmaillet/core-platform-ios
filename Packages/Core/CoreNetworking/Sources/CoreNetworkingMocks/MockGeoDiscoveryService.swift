@@ -591,7 +591,7 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
             // everything else keeps its own scattered point.
             let (lat, lng) = position(of: post, at: index)
             guard Self.contains(viewport: viewport, lat: lat, lng: lng),
-                  matches(filter: filter, post: post, lat: lat, lng: lng, viewport: viewport)
+                  matches(filter: filter, post: post)
             else { return nil }
 
             #if DEBUG
@@ -644,8 +644,8 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
     /// The posts published this session with a place, inside `viewport`
     /// (#2216): a showcase published "at the Bercy skatepark" is found on the
     /// map there, its pin carrying its card. Text only — an authored media
-    /// post carries no place yet. A filter that names people or saved places
-    /// leaves them out, but the author's own (`profile:<id>`).
+    /// post carries no place yet. A person's filter leaves them out, but the
+    /// author's own (`profile:<id>`).
     func authoredPins(in viewport: GeoDiscovery_V1_Viewport, filter: String?) -> [GeoDiscovery_V1_RadarPin] {
         guard let postStore else { return [] }
         return postStore.publishedRecords.compactMap { record -> GeoDiscovery_V1_RadarPin? in
@@ -745,60 +745,17 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         }
     }
 
-    /// One `MapFilter` bucket, resolved against the shared dataset:
-    /// - `friends` / `following`: author-set intersection (the backend's
-    ///   documented client-side design, playable here because the mock knows
-    ///   authorship even though `RadarPin` carries no `author_id`).
-    /// - `pinned`: the dataset's seeded saved-places set.
-    /// - `nearby`: a tight radius around the viewport center (the mock has no
-    ///   user location; the center is the stand-in).
-    /// - `profile:<id>`: that profile's posts only (the bar's favorites).
-    private func matches(
-        filter: String?,
-        post: MockSocialDataset.PostRecord,
-        lat: Double,
-        lng: Double,
-        viewport: GeoDiscovery_V1_Viewport
-    ) -> Bool {
-        // Multi-selection (the sub-filter row's multi-select) arrives as its
-        // leaf tokens joined by commas, with OR semantics: a pin matching any
-        // member is shown.
-        if let filter, filter.contains(",") {
-            return filter.split(separator: ",").contains { member in
-                matches(
-                    filter: String(member), post: post, lat: lat, lng: lng, viewport: viewport
-                )
-            }
-        }
-        switch filter {
-        case "friends":
-            return dataset.mutualProfileIDs.contains(post.authorProfileID)
-        case "following":
-            return dataset.followedProfileIDs.contains(post.authorProfileID)
-        case "pinned":
-            return dataset.pinnedPostIDs.contains(post.postID)
-        case "nearby":
-            let centerLat = (viewport.swLat + viewport.neLat) / 2
-            let centerLng = (viewport.swLng + viewport.neLng) / 2
-            let dLat = lat - centerLat
-            let dLng = lng - centerLng
-            return dLat * dLat + dLng * dLng <= Self.nearbyRadius * Self.nearbyRadius
-        default:
-            if let filter, filter.hasPrefix("profile:") {
-                return post.authorProfileID == String(filter.dropFirst("profile:".count))
-            }
-            if let filter, filter.hasPrefix("pinned:") {
-                // Places narrowed to one category (the sub-filter row).
-                let category = String(filter.dropFirst("pinned:".count))
-                return dataset.pinnedPlaceCategories[post.postID] == category
-            }
+    /// The map's one filter (#2703), resolved against the shared dataset:
+    /// `profile:<id>`, that person's posts only — the row's selection. The
+    /// mock knows authorship even though `RadarPin` carries no `author_id`.
+    /// The Friends / Following / Places / nearby buckets and the comma-joined
+    /// multi-selection went with the map's second row.
+    private func matches(filter: String?, post: MockSocialDataset.PostRecord) -> Bool {
+        guard let filter, filter.hasPrefix("profile:") else {
             return true // no/unknown filter → fail open, show everything
         }
+        return post.authorProfileID == String(filter.dropFirst("profile:".count))
     }
-
-    /// "Nearby" cutoff in degrees (~4 km) — well inside the ±0.15° scatter,
-    /// so selecting the pill visibly thins the field at the default zoom.
-    private static let nearbyRadius = 0.04
 
     // `spreadsHierarchy` (see the stored property above): when set, a
     // deterministic THIRD of the non-venue corpus is seeded across European

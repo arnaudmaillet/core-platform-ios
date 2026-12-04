@@ -128,11 +128,11 @@ struct GeoDiscoveryRepositoryTests {
 
         _ = try await repository.queryTile(
             .make(centerLat: 0, centerLng: 0, latitudeSpan: 1, longitudeSpan: 1),
-            filter: .friends
+            filter: .profile(ProfileID("prof-3"))
         )
 
         let sent = bff.recordedRequests.first { $0.path.hasSuffix("/QueryTile") }
-        #expect(sent?.headers[MapFilter.headerName] == ["friends"])
+        #expect(sent?.headers[MapFilter.headerName] == ["profile:prof-3"])
     }
 
     @Test func omitsFilterHeaderWhenUnfiltered() async throws {
@@ -152,35 +152,6 @@ struct GeoDiscoveryRepositoryTests {
         let sent = bff.recordedRequests.first { $0.path.hasSuffix("/QueryTile") }
         #expect(sent != nil)
         #expect(sent?.headers[MapFilter.headerName] == nil)
-    }
-
-    @Test func mockGeoServiceHonorsRelationshipFilters() async throws {
-        // End-to-end over production wire bytes: repository → ProtocolClient →
-        // MockBFF → MockGeoDiscoveryService, viewport wide enough to cover the
-        // whole mock scatter. "Friends" must return a non-empty strict subset
-        // of "following", which is a strict subset of "all" — the seeded graph
-        // (8 mutuals ⊂ 12 followed ⊂ every author) guarantees the gaps.
-        let dataset = MockSocialDataset()
-        let bff = MockBFF()
-        MockGeoDiscoveryService(dataset: dataset).register(on: bff)
-        let client = ConnectClientFactory.makeUnauthenticated(host: "https://mock.bff.local", httpClient: bff)
-        let repository = GeoDiscoveryRepository(geoClient: GeoDiscovery_V1_GeoDiscoveryServiceClient(client: client))
-        let paris = MapViewport.make(
-            centerLat: 48.8566, centerLng: 2.3522, latitudeSpan: 0.5, longitudeSpan: 0.5
-        )
-
-        let all = try await repository.queryTile(paris)
-        let following = try await repository.queryTile(paris, filter: .following)
-        let friends = try await repository.queryTile(paris, filter: .friends)
-
-        #expect(!friends.pins.isEmpty)
-        #expect(friends.pins.count < following.pins.count)
-        #expect(following.pins.count < all.pins.count)
-        // Every friends pin belongs to a mutual author.
-        let friendAuthors = Set(friends.pins.compactMap { pin in
-            dataset.post(for: pin.postID.rawValue)?.authorProfileID
-        })
-        #expect(friendAuthors.isSubset(of: dataset.mutualProfileIDs))
     }
 
     @Test func mockGeoServiceHonorsProfileFavoriteFilter() async throws {
@@ -204,26 +175,32 @@ struct GeoDiscoveryRepositoryTests {
         #expect(authors == ["prof-3"])
     }
 
-    @Test func mockGeoServiceHonorsPinnedCategoryFilter() async throws {
-        // The Places sub-filter's `pinned:<category>` token: only pinned
-        // posts of that category survive, a strict subset of bare `pinned`.
+    /// The Friends / Following / Places tokens and the comma-joined
+    /// multi-selection went with the map's second row (#2703): the mock
+    /// fails open on them, and on any token it does not know.
+    @Test func mockGeoServiceIgnoresTheRetiredTokens() async throws {
         let dataset = MockSocialDataset()
         let bff = MockBFF()
         MockGeoDiscoveryService(dataset: dataset).register(on: bff)
         let client = ConnectClientFactory.makeUnauthenticated(host: "https://mock.bff.local", httpClient: bff)
-        let repository = GeoDiscoveryRepository(geoClient: GeoDiscovery_V1_GeoDiscoveryServiceClient(client: client))
-        let paris = MapViewport.make(
-            centerLat: 48.8566, centerLng: 2.3522, latitudeSpan: 0.5, longitudeSpan: 0.5
-        )
-
-        let pinned = try await repository.queryTile(paris, filter: .pinned)
-        let cafes = try await repository.queryTile(paris, filter: .pinnedCategory("cafes"))
-
-        #expect(!cafes.pins.isEmpty)
-        #expect(cafes.pins.count < pinned.pins.count)
-        #expect(cafes.pins.allSatisfy { pin in
-            dataset.pinnedPlaceCategories[pin.postID.rawValue] == "cafes"
-        })
+        let geo = GeoDiscovery_V1_GeoDiscoveryServiceClient(client: client)
+        var request = GeoDiscovery_V1_QueryTileRequest()
+        request.viewport.swLat = 48.6
+        request.viewport.swLng = 2.1
+        request.viewport.neLat = 49.1
+        request.viewport.neLng = 2.6
+        let everyone = try await geo.queryTile(request: request, headers: [:]).result.get().pins.count
+        #expect(everyone > 0)
+        for token in ["friends", "following", "pinned", "pinned:cafes", "nearby"] {
+            let answer = try await geo.queryTile(request: request, headers: [MapFilter.headerName: [token]])
+                .result.get().pins.count
+            #expect(answer == everyone, "\(token) still filters")
+        }
+        // A comma is no longer a list: the whole token is one unknown person.
+        let joined = try await geo.queryTile(
+            request: request, headers: [MapFilter.headerName: ["profile:prof-3,profile:prof-4"]]
+        ).result.get().pins
+        #expect(joined.isEmpty)
     }
 
     /// End-to-end over production wire bytes: a text-only post is indexed like

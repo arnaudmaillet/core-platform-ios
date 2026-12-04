@@ -17,7 +17,7 @@ import UIKit
 // The launch-argument drives, the `-maps-soak` harness, the marker openers,
 // the nav and zoom sweeps, the icon HUD, the chrome trace and the camera log.
 // Private methods stay private: this file reaches them through thin `debug*`
-// wrappers in the main file (`debugUpdateSubFilterBar`, `debugShowCountry`,
+// wrappers in the main file (`debugShowCountry`,
 // `debugOffer`, `debugBeginPlaybackWarm`, `debugGateAppearedAtRoot`, ...).
 // Only stored members and pure read accessors are widened for it, each marked
 // "Internal (not private) only for the +QA hooks."
@@ -104,170 +104,71 @@ extension MapsViewController {
                 ))
             }
         }
-        // `-maps-select-filter <token>`: selects a filter pill (~1.5s after
-        // launch, once the first unfiltered settle has painted) — drives the
-        // filtered-query path in the sim, where taps can't be injected.
-        // Tokens are `MapFilter.wireToken` (friends/following/pinned/nearby/
-        // profile:<id>).
+        // `-maps-select-filter <profile:ID|place:URL>`: selects that person or
+        // favourite place in the row (#2703), once the row carries it — the
+        // single selection's path, as a tap takes it, in the sim where taps
+        // can't be injected. The Friends / Following / Places tokens, the
+        // second selection (`-maps-select-filter-2`) and the sub-filter row's
+        // hooks went with those filters.
         if let token = Self.debugArgumentValue("-maps-select-filter"),
-           let filter = MapFilter(wireToken: token) {
+           let selection = Self.debugRowSelection(token) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                guard let self else { return }
-                self.filterBar.setSelectedFilter(filter)
-                self.viewModel.filterChanged(filter)
-                self.debugUpdateSubFilterBar(for: filter)
-            }
-        }
-        // `-maps-select-filter-2 <token|all>`: a SECOND primary selection at
-        // ~3.5s — drives primary-to-primary switches (sub-row cross-dissolve)
-        // and, with `all`, the fade-out path.
-        if let token = Self.debugArgumentValue("-maps-select-filter-2") {
-            let second: MapFilter? = token == "all" ? nil : MapFilter(wireToken: token)
-            if second != nil || token == "all" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
-                    guard let self else { return }
-                    self.filterBar.setSelectedFilter(second)
-                    self.viewModel.filterChanged(second)
-                    self.debugUpdateSubFilterBar(for: second)
+                QAWait.until("-maps-select-filter \(token)", timeout: 20, { [weak self] in
+                    guard let self else { return true }
+                    return filterBar.content.contains(selection)
+                }) { [weak self] in
+                    self?.selectInRow(selection)
                 }
             }
         }
-        // `-maps-toggle-subfilter <profileID>`: adds or removes that profile
-        // from the favourites ~5s in, while the map is on screen — the edit a
-        // profile's menu makes from another screen, which is the one path
-        // that has to animate rather than flash (#2703: one list).
-        if let id = Self.debugArgumentValue("-maps-toggle-subfilter") {
+        // `-maps-open-search`: presents the row's 🔍 sheet ~3s in.
+        if LaunchArgument.mapsOpenSearch.isPassed() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+                self?.presentRowSheet()
+            }
+        }
+        // `-maps-row-menu-audit <profile:ID|place:URL>`: prints that item's
+        // long-press menu ~5s in — its title and verbs, in order. The menu
+        // needs a long press the simulator cannot deliver.
+        if let token = Self.debugArgumentValue("-maps-row-menu-audit"),
+           let selection = Self.debugRowSelection(token) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
+                guard let self else { return }
+                let items: [MapRowContent.Item] = switch selection {
+                case .person(let id): [.favoritePerson(id), .person(id)]
+                case .place(let url): [.favoritePlace(url)]
+                }
+                guard let menu = items.lazy.compactMap({ self.filterBar.menu(for: $0) }).first else {
+                    print("[maps] row menu: no item for \(token)")
+                    return
+                }
+                print("[maps] row menu: title=\"\(menu.title)\" verbs=\(menu.children.map(\.title))")
+            }
+        }
+        // `-maps-pin-favorite <profileID>`: adds or removes that person from
+        // the favourites ~2s in, while the map is on screen — the edit a
+        // profile's menu makes from another screen. Pair with
+        // `-maps-reset-favorites` for deterministic runs.
+        if let id = Self.debugArgumentValue("-maps-pin-favorite") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                 guard let self else { return }
                 let isFavorite = favorites.toggle(.person(ProfileID(id)))
                 print("[maps] favourite toggle: \(id) \(isFavorite ? "joins" : "leaves") the favourites")
             }
         }
-        // `-maps-subfilter-remove <profileID>`: fires that pill's context-menu
-        // Remove ~5s in, through the same routing a long press does
-        // (`MapSubFilterBarView.perform`). The menu itself needs a long press
-        // the simulator cannot deliver, and this is the path that flashed:
-        // the removal restacks, then the rail write it commits comes back
-        // round as a refresh.
-        if let id = Self.debugArgumentValue("-maps-subfilter-remove") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
-                guard let self else { return }
-                print("[maps] sub-filter menu: Remove \(id)")
-                subFilterBar.perform(.unpin, on: .profile(ProfileID(id)))
-            }
+    }
+
+    /// A row selection from a QA token: `profile:<id>` or `place:<url>`.
+    static func debugRowSelection(_ token: String) -> MapRowSelection? {
+        if token.hasPrefix("profile:") {
+            let id = String(token.dropFirst("profile:".count))
+            return id.isEmpty ? nil : .person(ProfileID(id))
         }
-        // `-maps-subfilter-menu-audit <profileID>`: prints the pill's
-        // long-press menu ~5s in — its title and its verbs, in order. The menu
-        // needs a long press the simulator cannot deliver, so this is how a
-        // scripted run sees what it would contain (the same instrument
-        // `-profile-menu-audit` is for the profile's overflow menu).
-        if let id = Self.debugArgumentValue("-maps-subfilter-menu-audit") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
-                guard let menu = self?.subFilterBar.menu(for: .profile(ProfileID(id))) else {
-                    print("[maps] pill menu: no pill for \(id)")
-                    return
-                }
-                // A person's name is the FIRST section's action now, not the
-                // root title: it is the header the viewer taps. Print both,
-                // plus what the pill actually carries — the header used to be
-                // built correctly and never reach the screen.
-                let sections = menu.children.compactMap { $0 as? UIMenu }
-                let header = sections.first?.children.compactMap { $0 as? UIAction }.first
-                let verbs = sections.last?.children
-                    .compactMap { ($0 as? UIAction)?.title } ?? []
-                let separated = sections.count > 1 || !menu.title.isEmpty
-                // `installed*` is read off the pill WITHOUT opening anything:
-                // the header is installed when the cell is configured, so the
-                // name and handle are already on it before any thumb lands.
-                let installed = self?.subFilterBar
-                    .debugInstalledMenuTitle(for: .profile(ProfileID(id))) ?? "<none>"
-                let installedSubtitle = self?.subFilterBar
-                    .debugInstalledMenuSubtitle(for: .profile(ProfileID(id))) ?? "<none>"
-                print("[maps] pill menu: header=\"\(header?.title ?? menu.title)\" "
-                    + "subtitle=\"\(header?.subtitle ?? "")\" "
-                    + "headerTappable=\(header != nil) headerImage=\(header?.image != nil) "
-                    + "separator=\(separated) verbs=\(verbs) "
-                    + "installedHeader=\"\(installed)\" "
-                    + "installedSubtitle=\"\(installedSubtitle)\"")
-            }
+        if token.hasPrefix("place:") {
+            let url = String(token.dropFirst("place:".count))
+            return url.isEmpty ? nil : .place(url)
         }
-        // `-maps-subfilter-menu-open <profileID>`: presents that pill's
-        // long-press menu ~5s in, so the header can be screenshotted.
-        if let id = Self.debugArgumentValue("-maps-subfilter-menu-open") {
-            // The delay is a knob because WHEN the menu opens is the whole
-            // question: opened late everything has settled, opened while the
-            // row is still hydrating it shows what a fast thumb would see.
-            let delay = Self.debugArgumentValue("-maps-subfilter-menu-open-after")
-                .flatMap(Double.init) ?? 5.0
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                self?.subFilterBar.debugPresentMenu(for: .profile(ProfileID(id)))
-            }
-        }
-        // `-maps-tap-subfilter <profileID>`: taps a refinement pill ~6s in,
-        // after `-maps-select-subfilter` has had its turn — so the pair shows
-        // a selected pill being toggled back off.
-        if let id = Self.debugArgumentValue("-maps-tap-subfilter") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { [weak self] in
-                self?.subFilterBar.debugTap(.profile(ProfileID(id)))
-            }
-        }
-        // `-maps-open-subfilter-sheet`: presents the sub-filter full-list
-        // sheet ~3s in (the header's organize tap). Pair with
-        // `-maps-select-filter friends|following|pinned`.
-        if LaunchArgument.mapsOpenSubfilterSheet.isPassed() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-                self?.debugPresentSubFilterSheet()
-            }
-        }
-        // `-maps-pin-favorite <profileID>`: toggles that profile in the
-        // pinned-favorites store ~2s in (the long-press menu's mutation,
-        // which can't be driven by injected touches). Pair with
-        // `-maps-reset-favorites` for deterministic runs.
-        if let id = Self.debugArgumentValue("-maps-pin-favorite") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                self?.debugTogglePinnedFavorite(MapFavorite(profileID: ProfileID(id), title: ""))
-            }
-        }
-        // `-maps-select-subfilter <profile:ID|place:token>[,…]`: selects
-        // refinement pills ~3s in (after the sub-filter row has loaded).
-        // Several comma-separated tokens select several at once — the row and
-        // the query then carry their union. Pair with
-        // `-maps-select-filter friends|following|pinned`.
-        if let tokens = Self.debugArgumentValue("-maps-select-subfilter") {
-            let subFilters = Set(tokens.split(separator: ",").compactMap { token -> MapSubFilter? in
-                if token.hasPrefix("profile:") {
-                    .profile(ProfileID(String(token.dropFirst("profile:".count))))
-                } else if token.hasPrefix("place:") {
-                    .placeCategory(String(token.dropFirst("place:".count)))
-                } else {
-                    nil
-                }
-            })
-            if !subFilters.isEmpty {
-                // ⚠️ 3 s IS THE EARLIEST, NOT THE PROOF. It keeps this hook's
-                // place on the timeline its siblings are laid against
-                // (`-maps-tap-subfilter` at 6 s toggles what this selected),
-                // but "the row has loaded by then" was a guess: on a slow load
-                // the query was filtered while the bar carried no such pill,
-                // and the row landing afterwards (`setOptions`) cleared the
-                // selection — a filtered map with nothing selected, silently.
-                // So it also waits for the bar to actually carry every
-                // requested pill, in the row the controller means to show.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-                    QAWait.until("-maps-select-subfilter \(tokens)", timeout: 20, { [weak self] in
-                        guard let self else { return true }
-                        let intended = Set(currentSubFilterOptions.map(\.subFilter))
-                        return subFilters.allSatisfy {
-                            intended.contains($0) && subFilterBar.entity(for: $0) != nil
-                        }
-                    }) { [weak self] in
-                        guard let self else { return }
-                        subFilterBar.setSelectedSubFilters(subFilters)
-                        viewModel.subFiltersChanged(subFilters)
-                    }
-                }
-            }
-        }
+        return nil
     }
 
     /// `-open-country-shop` / `-offer-country XX` / `-show-country XX`, run

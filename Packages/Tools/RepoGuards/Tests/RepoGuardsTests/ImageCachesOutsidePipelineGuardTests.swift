@@ -26,7 +26,6 @@ struct ImageCachesOutsidePipelineGuardTests {
         "CountryShopViewController.swift:flags": "emoji glyphs drawn for the shop's rows (a UI asset), freed with the screen",
         // Bounded UI assets, drawn once for the app's life.
         "TabGlyph.swift:faces": "the tab bar's glyph faces (#2118): three glyphs × selected × badged × the bake's style, contrast and scale — a dozen small images",
-        "MapSubFilterBarView.swift:headerImageCache": "circle crops drawn from the pipeline's avatars for the pill menus",
         "DebugMediaLibrary.swift:videoPosters": "DEBUG only: the fake photo library's posters",
         // Locals inside one function.
         "VideoFilmstrip.swift:byRequest": "a local: frames gathered for one filmstrip request",

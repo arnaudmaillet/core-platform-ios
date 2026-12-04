@@ -765,19 +765,6 @@ public struct MockSocialDataset: Sendable {
     /// strides with 8, so every author is reachable, no author follows
     /// everyone, and the followed-by counts differ enough to rank.
     public let followingByProfileID: [String: Set<String>]
-    /// Posts the viewer saved as places ("Pinned Places" on the map). No wire
-    /// contract exists for pinning yet — a hand-curated set, as befits a
-    /// user-curated feature: four land inside the map's default Paris
-    /// viewport (indices 19/48/63/91 under the geo mock's coprime scatter, so
-    /// the filter visibly selects at launch), two outside it (4/24, so
-    /// panning still changes the field). Mix of image and video posts.
-    public let pinnedPostIDs: Set<String>
-    /// postID → place-category token for every pinned post (the map's Places
-    /// sub-filters: cafes/restaurants/parks/nightlife). Each category has one
-    /// post inside the default viewport (19/48/63/91) so every sub-filter
-    /// visibly selects at launch; the out-of-viewport pins (4/24) give cafes
-    /// and restaurants a second hit when panning.
-    public let pinnedPlaceCategories: [String: String]
 
     /// Which catalog this dataset was built with, so the mocks that need to
     /// vary their output by it (the geo pin projection) can ask.
@@ -1029,16 +1016,6 @@ public struct MockSocialDataset: Sendable {
         }
         followingByProfileID = followingGraph
 
-        let pinnedCategoriesByIndex = [
-            19: "cafes", 48: "restaurants", 63: "parks", 91: "nightlife", // in default viewport
-            4: "cafes", 24: "restaurants" // outside — panning changes the field
-        ]
-        var categories: [String: String] = [:]
-        for (index, category) in pinnedCategoriesByIndex where index < records.count {
-            categories[records[index].postID] = category
-        }
-        pinnedPlaceCategories = categories
-        pinnedPostIDs = Set(categories.keys)
     }
 
     public func author(for profileID: String) -> Author? {

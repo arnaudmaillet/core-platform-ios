@@ -216,10 +216,9 @@ Reach with `-select-tab 0`, plus `-maps-wide-region`, `-maps-tight-region`, `-ma
 - map | MapsViewController | cluster | tap | hero / push cluster feed + place page beneath | `:2703-2706` → `openAnnotation` | `-maps-open-first-cluster`, `-maps-open-first-media-cluster`, `-maps-open-first-text-cluster`, `-maps-open-hierarchy-cluster`
 - map | MapsViewController | locked-country marker / country | tap | present CountryUnlockSheet (offer) | `countryLayer.onLockedCountryTapped` `:855` → `offer`; `:1021` | `-maps-offer-country <CC>`, `-offer-country`, `-show-country`
 - map | CountryUnlockSheetViewController | Unlock | tap | busy control, then `await access.unlock` → close (inside a `Task`, one hop) | `unlockTapped` `CountryUnlockSheetViewController.swift:282-292`, `unlock` `:307-332` | same
-- map | MapsViewController | filter pills (primary) | tap | pill selected (sync); pins re-query | `filterBar.onFilterChanged` `:1370` → `updateSubFilterBar` `:1464` (cached row first, then Task refresh) | `-maps-select-filter <tok>`, `-maps-select-filter-2`
-- map | sub-filter row | pill | tap | toggle sub-filter | `:1375` | `-maps-tap-subfilter <id>`, `-maps-select-subfilter`, `-maps-toggle-subfilter`
-- map | sub-filter row | pill | long press | context menu (View profile / Message / Mute / Details / Share / Unpin) | `:1383-1405` → `openProfile` `:1628`, share `:1670` | `-maps-subfilter-menu-open <id>`, `-maps-subfilter-remove <id>`
-- map | sub-filter row | "+" expand | tap | present MapSubFilterSheetViewController | `presentSubFilterSheet` `:1593-1621` | `-maps-open-subfilter-sheet`
+- map | MapsViewController | row (#2703: 🔍, favourites, everyone) | tap | one selection (sync); pins re-query | `MapFilterBarView.tap` → `rowSelectionChanged` | `-maps-select-filter profile:<id>|place:<url>`
+- map | row | person / place | long press | context menu (Profile / Favourites / Mute; Open Place / Remove) | `MapFilterBarView.menu(for:)` | `-maps-row-menu-audit <token>`
+- map | row | 🔍 | tap | present MapRowSheetViewController | `presentRowSheet` | `-maps-open-search`
 - map | filter bar | place entry | tap | fly camera | `filterBar.onPlaceTapped` `:778` | –
 - map | MapLocationControlsView | location button | tap | permission request / recentre (LoaderGate inside) | `locationControlTapped` (via `:1365`) | –
 - map | profile button (people pins / favourites "View profile") | tap | push profile | `openProfile` `:1628` | `-maps-pin-favorite`

@@ -89,7 +89,6 @@ extension MapsViewController {
         // They filter posts the guest cannot see.
         filterBar.isHidden = locked
         if locked {
-            subFilterBar.isHidden = true
             pendingQuery?.cancel()
             needsWorldView = true
             frameWorldIfNeeded()
@@ -210,52 +209,11 @@ extension MapsViewController {
             barsStack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             barsStack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             barsBottomConstraint,
-            subFilterBar.heightAnchor.constraint(equalToConstant: MapSubFilterBarView.barHeight),
             filterBar.heightAnchor.constraint(equalToConstant: MapFilterBarView.barHeight)
         ])
         barsStack.addArrangedSubview(locationControls)
-        barsStack.addArrangedSubview(subFilterBar)
         barsStack.addArrangedSubview(filterBar)
         locationControls.onTap = { [weak self] permission in self?.locationControlTapped(permission) }
-        // Resting state: no refinement row until a primary that has one.
-        subFilterBar.isHidden = true
-        subFilterBar.alpha = 0
-
-        filterBar.onFilterChanged = { [weak self] filter in
-            self?.viewModel.filterChanged(filter)
-            self?.updateSubFilterBar(for: filter)
-        }
-        subFilterBar.imagePipeline = imagePipeline
-        subFilterBar.onSubFiltersChanged = { [weak self] subFilters in
-            self?.viewModel.subFiltersChanged(subFilters)
-        }
-        subFilterBar.onExpandTapped = { [weak self] in
-            self?.presentSubFilterSheet()
-        }
-        // The pill long-press menu. Every destination is resolved here — the
-        // bar reports which verb was chosen and knows nothing beyond that.
-        subFilterBar.onViewProfile = { [weak self] favorite in
-            self?.openProfile(favorite)
-        }
-        // The thread opens titled with the favourite (#1860), as its profile
-        // does with its stub.
-        subFilterBar.onSendMessage = { [weak self] favorite in
-            self?.openConversation(favorite.profileID, Self.stub(of: favorite))
-        }
-        subFilterBar.isMuted = { [weak self] profileID in
-            self?.subFilterMemory.isMuted(profileID) ?? false
-        }
-        subFilterBar.onToggleMute = { [weak self] favorite in
-            self?.subFilterMemory.toggleMute(favorite.profileID)
-        }
-        subFilterBar.onViewDetails = { [weak self] category in
-            self?.isolateSubFilter(.placeCategory(category))
-        }
-        subFilterBar.onShare = { [weak self] option in
-            self?.presentShareSheet(for: option)
-        }
-        subFilterBar.onUnpinSubFilter = { [weak self] subFilter in
-            self?.removeSubFilterFromRow(subFilter)
-        }
+        configureRow()
     }
 }

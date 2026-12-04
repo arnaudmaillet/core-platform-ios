@@ -4,10 +4,10 @@ import Foundation
 import LocalStore
 import MapsInterface
 
-/// The map's people on the device (#1776), in the LocalStore: the dock's
-/// pills and the Friends / Following sub-filter rows open on their last
-/// people at the next launch, offline included, then revalidate in place —
-/// they were fetched at every load and kept for the session only.
+/// The map's people on the device (#1776), in the LocalStore: the row
+/// (#2703) opens on its last people at the next launch, offline included,
+/// then revalidates in place — they were fetched at every load and kept for
+/// the session only.
 ///
 /// One list per slot (`map.people.<slot>`), each a versioned
 /// `map.person` record per pill, in the slot's order. The viewer's own graph,
@@ -24,26 +24,12 @@ final class MapPeopleLocalCache: Sendable {
     static let maxStoredPeople = 200
 
     /// What a stored list stands for.
+    /// The row's three lists (#2703): the favourite people's identities,
+    /// and the graph — everyone followed, and the friends among them. The
+    /// dock's and the old rows' slots went with the second row.
     enum Slot: String, CaseIterable, Sendable {
-        case dock
-        case friendsRow, followingRow
-        case friendsCatalogue, followingCatalogue
-
-        static func row(_ primary: MapFilter) -> Slot? {
-            switch primary {
-            case .friends: .friendsRow
-            case .following: .followingRow
-            default: nil
-            }
-        }
-
-        static func catalogue(_ primary: MapFilter) -> Slot? {
-            switch primary {
-            case .friends: .friendsCatalogue
-            case .following: .followingCatalogue
-            default: nil
-            }
-        }
+        case favorites
+        case following, friends
     }
 
     private let list: LocalRecordList<Record>

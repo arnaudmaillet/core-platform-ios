@@ -31,21 +31,22 @@ final class MapsViewController: UIViewController {
     #endif
     /// Internal (not private) only for the +QA hooks.
     let viewModel: MapsViewModel
-    /// Sources the filter bar's scrollable favorites section (fail-open:
-    /// empty just hides the section).
+    /// Sources the row's people: the favourites' identities and everyone the
+    /// viewer follows (fail-open: a failed read keeps the row on show).
     let favoritesRepository: any MapFavoritesProviding
-    var favoritesTask: Task<Void, Never>?
+    /// The row's read in flight, superseded by the next (`loadRow`).
+    var rowTask: Task<Void, Never>?
+    /// Failed row reads in a row (`loadRow`'s retries).
+    var rowRetries = 0
+    /// Each person's latest geotagged post, when known: the row's order
+    /// (#2703, "most active on the map first"); empty, alphabetical.
+    var rowLastActive: [ProfileID: Date] = [:]
+    /// The people muted from the row or its sheet, for the session.
+    var mutedPeople = MapMutedPeople()
     /// The favourites (#2703): people and places in one list, the builder's
     /// one store, shared with a profile's menu and a place page so they
     /// cannot disagree about who is one. Internal for the extensions.
     let favorites: MapFavoritesStore
-    /// What the favorites section currently shows — the seed material when a
-    /// first pin/unpin materializes the store from the fallback.
-    var currentFavorites: [MapFavorite] = []
-    /// What the sub-filter row currently shows — the full-list sheet's data.
-    /// Internal so the extensions (+MapViewDelegate, +QA) reach it; only the
-    /// gate transitions here and in +MapViewDelegate write it.
-    var currentSubFilterOptions: [MapSubFilterOption] = []
     let imagePipeline: ImagePipeline
     /// The baked animated-icon catalogue, or `nil` where the surface has none.
     ///
@@ -108,6 +109,9 @@ final class MapsViewController: UIViewController {
     /// menu's Send Message. Injected for the same reason as `openProfile`:
     /// Maps stays ignorant of routes and of the Messages feature.
     let openConversation: (ProfileID, ProfileIdentityStub?) -> Void
+    /// Opens a favourite place's page (the row's long press, the sheet's):
+    /// the app's `.place` route, injected like `openProfile`.
+    let openPlace: (PlaceLink) -> Void
     /// The current viewport's prefetch, cancelled when the map settles elsewhere.
     var prewarmTask: Task<Void, Never>?
     /// Starts a post's page player at touch-down on its marker (#646).
@@ -224,18 +228,13 @@ final class MapsViewController: UIViewController {
     /// whether closing flies back there, whether a cancelled close reframes
     /// (`MapCountryOfferState`).
     var offerState = MapCountryOfferState()
-    /// The filter-pill carousel floating above the tab bar. The map's first
-    /// bottom overlay: pinned to the safe area (the map itself is full-bleed
-    /// and draws under the floating tab bar).
+    /// The ONE row floating above the tab bar (#2703): 🔍, the favourites,
+    /// everyone the viewer follows. Pinned above the tab bar (the map itself
+    /// is full-bleed and draws under it).
     /// Internal (not private) only for the +QA hooks.
     let filterBar = MapFilterBarView()
-    /// The dynamic refinement row directly above `filterBar` — people under
-    /// Friends/Following, place categories under Places; hidden otherwise.
-    /// Internal (not private) only for the +QA hooks.
-    let subFilterBar = MapSubFilterBarView()
-    /// Vertical stack of [subFilterBar, filterBar]: hiding an arranged
-    /// subview animates as a smooth collapse, and the main bar keeps its seat
-    /// above the tab bar (it's the stack's bottom edge that is pinned).
+    /// Vertical stack of [locationControls, filterBar]: the row keeps its
+    /// seat above the tab bar (it's the stack's bottom edge that is pinned).
     /// Internal (not private) only for the +QA hooks.
     let barsStack = UIStackView()
     /// The row above the filter bars: the locate button, or the "See posts
@@ -263,24 +262,10 @@ final class MapsViewController: UIViewController {
     var needsWorldView = false
     /// The bars' offset from the view's raw bottom edge; see `syncBarsPosition`.
     var barsBottomConstraint: NSLayoutConstraint!
-    /// In-flight people fetch for the sub-filter row; superseded on every
-    /// primary change so a slow list can't populate a stale row.
-    var subFilterLoadTask: Task<Void, Never>?
-    /// Logical sub-filter-bar visibility — tracked separately from
-    /// `isHidden`, which lags behind during the fade-out.
-    var isSubFilterBarVisible = false
-    /// The row's session memory — the people caches, the viewer's order and
-    /// deletions per primary, the mutes — and its pure rules
-    /// (`MapSubFilterRowMemory`).
-    var subFilterMemory = MapSubFilterRowMemory()
-    /// The dock's and the rows' people on the device (#1776): the screen
-    /// opens on them, then revalidates. Set by the builder before the view
-    /// loads; nil keeps them for the session.
+    /// The row's people on the device (#1776): the screen opens on them,
+    /// then revalidates. Set by the builder before the view loads; nil keeps
+    /// them for the session.
     var peopleCache: MapPeopleLocalCache?
-    /// What the people row is currently SHOWING — the yardstick a refresh
-    /// measures itself against. Nil whenever the row holds something else
-    /// (place categories) or nothing at all.
-    var renderedSubFilterRow: MapSubFilterRowState?
     /// The raw pin model, updated from each diff. Clustering is computed from
     /// this: the map itself never holds raw pins, only the engine's markers, so
     /// the query/diff layer stays a pure model feed with no engine coupling.
@@ -329,6 +314,7 @@ final class MapsViewController: UIViewController {
         warmPlayback: @escaping (PostID, TimeInterval?) -> (any FeedPlaybackWarm)? = { _, _ in nil },
         openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
+        openPlace: @escaping (PlaceLink) -> Void = { _ in },
         countryAccess: (any CountryAccess)? = nil,
         stakePacks: (any StakePackSelling)? = nil,
         profileItems: (any ProfileItemSelling)? = nil,
@@ -354,6 +340,7 @@ final class MapsViewController: UIViewController {
         self.warmPlayback = warmPlayback
         self.openProfile = openProfile
         self.openConversation = openConversation
+        self.openPlace = openPlace
         self.canvas = Self.makeCanvas(imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog)
         super.init(nibName: nil, bundle: nil)
     }
@@ -389,10 +376,8 @@ final class MapsViewController: UIViewController {
         bindViewModel()
         observeAppLifecycle()
         observeFavoriteChanges()
-        observeDockedPlaces()
-        restorePeople()
-        loadFavorites()
-        prefetchPeople()
+        restoreRow()
+        loadRow()
         canvas.setRegion(Self.defaultRegion, animated: false)
         // The pins of the last viewports, on the first frame (#893): offline,
         // the map is not empty; online, the first query revalidates them in
@@ -555,41 +540,16 @@ final class MapsViewController: UIViewController {
         appObservers.add(NotificationCenter.default.addObserver(
             forName: MapFavoritesStore.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                // Both refuse an update that would not change them.
-                self?.loadFavorites()
-                self?.loadDockedPlaces()
-            }
-        })
-        // Followed PLACES are a different store with one consumer here: the
-        // Places row's Favorites refinement. A gallery header's toggle writes
-        // it while this map sits loaded beneath the whole Case-B stack, so
-        // popping back must find the refinement re-applied, not yesterday's
-        // pins. The view model no-ops unless that refinement is active.
-        appObservers.add(NotificationCenter.default.addObserver(
-            forName: MapPlaceFollowStore.didChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.viewModel.followedPlacesChanged() }
+            // The row refuses an update that would not change it.
+            MainActor.assumeIsolated { self?.loadRow() }
         })
     }
 
     // MARK: - Favourite places (#1598, #2703)
 
-    /// The favourite places, in the dock after the people.
-    private func loadDockedPlaces() {
-        filterBar.setDockedPlaces(isMember() ? favorites.places : [])
-    }
-
-    /// A tap on a favourite place flies the map there; the list itself is
-    /// re-read with the people's (`observeFavoriteChanges`).
-    private func observeDockedPlaces() {
-        filterBar.onPlaceTapped = { [weak self] place in self?.fly(to: place) }
-        loadDockedPlaces()
-    }
-
     /// Flies to a favourite place: a country framed as the shop frames it (its
     /// offer when locked), a city centred at the city band.
-    private func fly(to place: MapFavoritePlace) {
+    func fly(to place: MapFavoritePlace) {
         guard let url = URL(string: place.url), let link = PlaceLink(url: url) else { return }
         switch link {
         case .country(let code):
@@ -626,9 +586,6 @@ final class MapsViewController: UIViewController {
         configureFilterBar()
         configureCountries()
     }
-
-    // MARK: - Pill menu destinations — state here, behaviour in `MapsViewController+PillMenu.swift`
-    var favoritesRetries = 0
 
     // MARK: - The picture the viewer is leaving
 
@@ -744,9 +701,6 @@ final class MapsViewController: UIViewController {
 // Thin doors for `MapsViewController+QA.swift` onto methods with side effects,
 // which stay private.
 extension MapsViewController {
-    func debugUpdateSubFilterBar(for filter: MapFilter?) { updateSubFilterBar(for: filter) }
-    func debugPresentSubFilterSheet() { presentSubFilterSheet() }
-    func debugTogglePinnedFavorite(_ favorite: MapFavorite) { togglePinnedFavorite(favorite) }
     func debugShowCountry(_ code: String) { showCountry(code) }
     func debugOffer(_ country: CountryAtlas.Country) { offer(country) }
     func debugBeginPlaybackWarm(for annotation: MapAnnotation) { beginPlaybackWarm(for: annotation) }
@@ -764,14 +718,10 @@ extension MapsViewController: GuestLocationOffering {
 }
 
 extension MapsViewController: MapViewerRefreshing {
-    /// Signed in or out: the dock and the people rows were someone else's.
+    /// Signed in or out: the row's people and favourites were someone else's.
     func viewerDidChange() {
         // A guest who signed up while locked: unlocked at once (#564).
         updateGuestLock(animated: true)
-        subFilterMemory.forgetPeople()
-        loadFavorites()
-        // The docked places are the profile's own too (#1598).
-        loadDockedPlaces()
-        prefetchPeople()
+        loadRow()
     }
 }

@@ -74,6 +74,9 @@ extension AppContainer {
             openConversation: { [unowned self] id, stub in
                 self.router.route(to: .messageUser(id, stub: stub))
             },
+            openPlace: { [unowned self] link in
+                self.router.route(to: .place(link))
+            },
             // Mock mode only: fleet pins are real posts and must never wear the
             // stand-in place catalog, however the flag reads.
             seedsMockPlaces: environment.isMock && Self.seedsMapPlaces,

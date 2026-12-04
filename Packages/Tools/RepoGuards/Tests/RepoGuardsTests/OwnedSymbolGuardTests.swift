@@ -15,7 +15,6 @@ struct OwnedSymbolGuardTests {
     /// File name → why it may still spell one.
     static let allowed: [String: String] = [
         "EmoteComposing.swift": "the emote picker's \"symbols\" category tab, not the like verb",
-        "MapSubFilterBarView.swift": "the map's Favorite places filter, not the like verb",
         "CaptureViewController+Script.swift": "the capture script's command words (\"lock\", \"timer\"), not glyphs",
     ]
 
