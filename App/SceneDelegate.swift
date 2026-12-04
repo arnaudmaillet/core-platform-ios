@@ -38,6 +38,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SwitchStyle.tintAppWide()
         // Every search field's magnifier is the owner's (#2456).
         SearchFieldStyle.magnifierAppWide()
+        // Every back button's chevron is the owner's (#2693).
+        BackIndicatorStyle.chevronAppWide()
 
         #if DEBUG
         // Shake for the debug dashboard (#2131, #2132; the mock network's

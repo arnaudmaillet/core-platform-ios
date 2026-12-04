@@ -1267,10 +1267,10 @@ public final class CommentThreadToggleRow: UIView {
         switch kind {
         case .expand(let hidden):
             label.text = "View \(hidden) more \(hidden == 1 ? "reply" : "replies")…"
-            chevronName = "chevron.down"
+            chevronName = "core.chevron.down"
         case .collapse:
             label.text = "Hide replies"
-            chevronName = "chevron.up"
+            chevronName = "core.chevron.up"
         }
         label.font = .appFont(forTextStyle: .footnote)
         label.adjustsFontForContentSizeCategory = true

@@ -32,7 +32,7 @@ final class ChannelLinkRowView: UIView {
             label.adjustsFontForContentSizeCategory = true
             label.numberOfLines = 0
         }
-        let chevron = UIImageView(image: UIImage.symbol(named: "chevron.forward"))
+        let chevron = UIImageView(image: UIImage.symbol(named: "core.chevron.right")?.imageFlippedForRightToLeftLayoutDirection())
         chevron.tintColor = .tertiaryLabel
         chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .medium)
         chevron.setContentHuggingPriority(.required, for: .horizontal)

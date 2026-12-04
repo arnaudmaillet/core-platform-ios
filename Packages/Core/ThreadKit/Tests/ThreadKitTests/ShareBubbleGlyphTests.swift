@@ -74,7 +74,7 @@ struct ShareBubbleGlyphTests {
         bubble.setShowsReturn(true, animated: false)
         bubble.layoutIfNeeded()
         let image = try #require(bubble.debugGlyph.image)
-        let chevron = try #require(UIImage(systemName: "chevron.up", withConfiguration: AppSymbol.fixed(15, weight: .semibold)))
+        let chevron = try #require(AppSymbol.chevronUp.image(AppSymbol.fixed(15, weight: .semibold)))
         #expect(image.size == chevron.size)
         let centre = CGPoint(x: bubble.bounds.midX, y: bubble.bounds.midY)
         #expect(hypot(bubble.debugGlyph.center.x - centre.x, bubble.debugGlyph.center.y - centre.y) < 0.01)

@@ -222,7 +222,7 @@ open class HeroHeaderView: UIView {
     /// The chevron after the name, shown while `onTitleTapped` is set: the
     /// name opens something of its own — the own profile's switcher (the
     /// owner, 2026-11-08).
-    private let titleChevron = UIImageView(image: UIImage.symbol(named: "chevron.down"))
+    private let titleChevron = UIImageView(image: UIImage.symbol(named: "core.chevron.down"))
     private var titleTap: UITapGestureRecognizer?
     private let handleLabel = UILabel()
     /// A bio's emotes animate (`EmoteLabel` marks plain `text`).

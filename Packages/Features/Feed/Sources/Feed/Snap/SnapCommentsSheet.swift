@@ -1924,7 +1924,7 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
     /// this screen's item, with no ground of its own — the sheet's material
     /// is its ground, as a stack's bar in a sheet.
     private func installOwnBar(_ bar: UINavigationBar) {
-        let appearance = UINavigationBarAppearance()
+        let appearance = BackIndicatorStyle.barAppearance()
         appearance.configureWithTransparentBackground()
         bar.standardAppearance = appearance
         bar.scrollEdgeAppearance = appearance

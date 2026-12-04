@@ -1273,7 +1273,7 @@ final class MediaEditorViewController: UIViewController {
     /// appearance installed in `viewWillAppear` arrives after that decision has
     /// already been taken, which is why the first cut of this changed nothing.
     private func configureNavigationAppearance() {
-        let bar = UINavigationBarAppearance()
+        let bar = BackIndicatorStyle.barAppearance()
         bar.configureWithTransparentBackground()
         navigationItem.standardAppearance = bar
         navigationItem.scrollEdgeAppearance = bar

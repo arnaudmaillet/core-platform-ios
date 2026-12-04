@@ -66,7 +66,7 @@ enum MapSubFilterHeaderRole: Equatable {
         case .rewind:
             MapPillButton.Content(
                 title: nil,
-                symbolName: "chevron.left", selectedSymbolName: "chevron.left",
+                symbolName: "core.chevron.left", selectedSymbolName: "core.chevron.left",
                 accessibilityLabel: "Back to all"
             )
         case .add:

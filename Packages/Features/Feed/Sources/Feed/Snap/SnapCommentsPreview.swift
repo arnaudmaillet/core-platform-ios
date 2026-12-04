@@ -171,7 +171,7 @@ final class SnapCommentsPreview: UIView {
     /// (leading: true for the left), or none: nil.
     func showStash(leading: Bool?) {
         if let leading {
-            stashChevron.image = UIImage.symbol(named: leading ? "chevron.right" : "chevron.left")
+            stashChevron.image = UIImage.symbol(named: leading ? "core.chevron.right" : "core.chevron.left")
             // The chevron in the tab left on the screen.
             // The one let go first: both at once would fight the width.
             (leading ? stashChevronLeading : stashChevronTrailing)?.isActive = false

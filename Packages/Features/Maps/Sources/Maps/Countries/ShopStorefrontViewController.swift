@@ -938,7 +938,7 @@ final class ShopPriceLabel: UIStackView {
 final class ShopSeeAllRowView: ShopCardView {
     init(title: String) {
         super.init()
-        let chevron = UIImageView(image: UIImage.symbol(named: "chevron.right"))
+        let chevron = UIImageView(image: UIImage.symbol(named: "core.chevron.right"))
         chevron.preferredSymbolConfiguration = .init(textStyle: .title3, scale: .medium)
         chevron.tintColor = .secondaryLabel
         chevron.isUserInteractionEnabled = false

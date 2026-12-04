@@ -668,10 +668,10 @@ struct CommentPanelRoomTests {
     @Test func theStreamLinksAreTheBrandsTextButton() {
         let width: CGFloat = 402
         let contents: [CommentStreamLinkCell.Content] = [
-            .init(title: "See all 40 comments", symbol: "chevron.right", identifier: "comments.seeAll"),
-            .init(title: "12 earlier comments", symbol: "chevron.up", identifier: "comments.earlier", placement: .top),
-            .init(title: "12 earlier comments", symbol: "chevron.up", state: .loading, identifier: "comments.earlier", placement: .top),
-            .init(title: "12 earlier comments", symbol: "chevron.up", state: .failed, identifier: "comments.earlier", placement: .top),
+            .init(title: "See all 40 comments", symbol: "core.chevron.right", identifier: "comments.seeAll"),
+            .init(title: "12 earlier comments", symbol: "core.chevron.up", identifier: "comments.earlier", placement: .top),
+            .init(title: "12 earlier comments", symbol: "core.chevron.up", state: .loading, identifier: "comments.earlier", placement: .top),
+            .init(title: "12 earlier comments", symbol: "core.chevron.up", state: .failed, identifier: "comments.earlier", placement: .top),
         ]
         let font = UIFont.scaledFont(forTextStyle: .subheadline, weight: .semibold)
         var heights: [CGFloat] = []
