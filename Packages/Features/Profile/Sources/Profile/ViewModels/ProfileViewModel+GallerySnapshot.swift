@@ -80,6 +80,8 @@ extension ProfileViewModel {
             // Not posts (#2232): its page draws the profile's channels,
             // which `ProfileChannelsViewModel` reads.
             case .channels: .empty(message: "")
+            // A demo page (#2694): always empty.
+            case .demo: .empty(message: "")
             }
         }
 

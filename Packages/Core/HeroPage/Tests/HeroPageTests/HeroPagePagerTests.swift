@@ -164,6 +164,8 @@ struct HeroPageSelectorTests {
     /// `.header` (#2475): the strip in the header's slot at rest, out of it
     /// and in a fresh bar item past the threshold, back in the slot after —
     /// ONE strip, never in two places, the same page selected throughout.
+    /// Since #2694 the header wears its row at rest (no glass), the strip
+    /// only the bar; the two are never shown at once.
     @Test func aHeaderPlacementMovesOneStripBetweenTheHeaderAndTheBar() throws {
         let screen = UIViewController()
         let bar = PagedTabBar(titles: ["Posts", "Saved", "History"], style: .navigationTitle)
@@ -173,19 +175,24 @@ struct HeroPageSelectorTests {
         selector.place(on: screen)
         #expect(placed == [true])
         #expect(screen.toolbarItems == nil, "a header placement wrote the toolbar")
-        #expect(bar.superview === selector.headerSlot && selector.headerSlot.hostsStrip)
-        #expect(bar.hosting == .standalone && bar.fadesCutEdges, "the header's strip draws its own glass, its cut side fades")
-        bar.select(2)
+        let row = try #require(selector.headerRow)
+        #expect(row.superview === selector.headerSlot && selector.headerSlot.hostsRow && !selector.headerSlot.hostsStrip)
+        #expect(bar.fadesCutEdges, "the bar's strip's cut side does not fade")
+        selector.select(2)
+        #expect(row.selectedIndex == 2, "the row did not follow the selection")
+        #expect(selector.animatesPageChanges, "a tap on the row at rest does not slide the pages")
 
         let first = try #require(selector.moveIntoBar())
-        #expect(selector.isInBar && !selector.headerSlot.hostsStrip, "the strip stayed in the header")
+        #expect(!selector.animatesPageChanges, "the bar's instant strip slides the pages")
+        #expect(selector.isInBar && !selector.headerSlot.hostsStrip, "the strip is in the header")
+        #expect(row.alpha == 0, "the row shows beside the bar's strip")
         #expect(first.item.customView === bar && first.item.identifier == "test.selector")
         #expect(bar.hosting == .platter, "the bar's strip draws a second glass in the platter")
         #expect(bar.selectedIndex == 2)
 
         selector.moveIntoHeader()
-        #expect(!selector.isInBar && bar.superview === selector.headerSlot)
-        #expect(bar.hosting == .standalone && bar.selectedIndex == 2)
+        #expect(!selector.isInBar && row.alpha == 1 && selector.headerSlot.hostsRow)
+        #expect(bar.selectedIndex == 2 && row.selectedIndex == 2)
 
         let again = try #require(selector.moveIntoBar())
         #expect(again === first, "the bar selector is kept")

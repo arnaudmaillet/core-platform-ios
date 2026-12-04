@@ -34,6 +34,12 @@ public final class HeroPageSelector {
     }
 
     public let bar: PagedTabBar
+    /// The header's look at rest (#2694): no glass, labels at their width, a line
+    /// under the selected label (`UnderlineTabRow`). Past the threshold the bar
+    /// wears `bar`, the glass strip, exactly as before; the two are kept in
+    /// step — titles, selection, the pager's progress — and never shown at
+    /// once: the row hides while the strip is in the bar. Nil off the header.
+    public let headerRow: UnderlineTabRow?
     public let placement: Placement
     /// The header's home for the strip (`.header`): the page kind's header
     /// holds it where its action row stood (`HeroPageViewController`).
@@ -49,6 +55,16 @@ public final class HeroPageSelector {
     public var item: UIBarButtonItem? { toolbar?.item }
     /// Whether the strip has a home.
     public private(set) var isPlaced = false
+    /// Whether the strip may go into the navigation bar: two pages or more.
+    /// One page keeps its row in the header and never rides the bar (the
+    /// owner, 2026-12-04, #2694: "ne pas l'afficher dans la toolbar du
+    /// haut, seulement dans la page du profile").
+    public var goesInBar: Bool { bar.currentTitles.count > 1 }
+    /// Whether a host answering a tap should slide its pages: the header's
+    /// row at rest always does (the owner, 2026-12-04: "ca serai mieux que
+    /// le contenu slide vers le bon onglet"); the bar's strip as its mode
+    /// says.
+    public var animatesPageChanges: Bool { (headerRow != nil && !isInBar) || bar.animatesPageChanges }
     /// Told when the strip gains or loses its home — the header shows its
     /// slot only while there is a strip to hold (`.header`).
     public var onPlacedChange: ((Bool) -> Void)?
@@ -71,6 +87,7 @@ public final class HeroPageSelector {
         // Seven pages in a bar (the own profile's) are cut off: the cut side
         // fades (#2475), in the header as in the bar.
         if placement == .header { bar.fadesCutEdges = true }
+        headerRow = placement == .header ? UnderlineTabRow(titles: bar.currentTitles) : nil
     }
 
     /// Keeps the strip and `pager` in step, both ways: the lens tracks the
@@ -86,7 +103,18 @@ public final class HeroPageSelector {
             for: .valueChanged
         )
         bar.onReselect = { [weak pager] _ in pager?.scrollActivePageToTop() }
-        pager.onProgress = { [weak bar] progress in bar?.setProgress(progress) }
+        headerRow?.addAction(
+            UIAction { [weak headerRow] _ in
+                guard let headerRow else { return }
+                onSelect(headerRow.selectedIndex)
+            },
+            for: .valueChanged
+        )
+        headerRow?.onReselect = { [weak pager] _ in pager?.scrollActivePageToTop() }
+        pager.onProgress = { [weak bar, weak headerRow] progress in
+            bar?.setProgress(progress)
+            headerRow?.setProgress(progress)
+        }
         // The release hands over a velocity and the pager commits — including
         // the `onPageSettled` the page kind adopts its tab from, so a drag ends
         // exactly where a swipe does.
@@ -100,8 +128,15 @@ public final class HeroPageSelector {
     /// itself, so a scripted selection drives the same path a finger does. The
     /// guard is what keeps the echo from looping.
     public func select(_ index: Int) {
+        headerRow?.select(index)
         guard bar.selectedIndex != index else { return }
         bar.select(index)
+    }
+
+    /// The tabs' titles, for the strip and the header's row alike.
+    public func setTitles(_ titles: [String]) {
+        bar.setTitles(titles)
+        headerRow?.setTitles(titles)
     }
 
     /// Gives the strip its home on `screen`, once: the header's slot
@@ -112,7 +147,7 @@ public final class HeroPageSelector {
         touchProbe?.attach(to: bar)
         switch placement {
         case .header:
-            headerSlot.host(bar)
+            if let headerRow { headerSlot.host(headerRow) } else { headerSlot.host(bar) }
         case .toolbar:
             let item = SelectorToolbarItem(strip: bar)
             toolbar = item
@@ -131,6 +166,7 @@ public final class HeroPageSelector {
             isInBar = false
             barItem = nil
             bar.removeFromSuperview()
+            headerRow?.removeFromSuperview()
         }
         if toolbar != nil {
             toolbar = nil
@@ -150,6 +186,8 @@ public final class HeroPageSelector {
         guard placement == .header, isPlaced else { return nil }
         if isInBar, let barItem { return barItem }
         isInBar = true
+        // The row stays in the header, out of sight: one look at a time.
+        headerRow?.alpha = 0
         let item: BarSelectorItem
         if let barItem {
             barItem.enterBar()
@@ -168,7 +206,12 @@ public final class HeroPageSelector {
         guard placement == .header, isInBar else { return }
         isInBar = false
         guard isPlaced else { return }
-        headerSlot.host(bar)
+        guard let headerRow else { return headerSlot.host(bar) }
+        // Back at rest, the selected tab in view wherever the bar's strip
+        // had scrolled.
+        headerRow.alpha = 1
+        headerRow.select(bar.selectedIndex)
+        headerRow.bringIntoView(bar.selectedIndex, animated: false)
     }
 
     /// Shows the stack's toolbar for `screen` — a pushed screen's strip rides
@@ -213,6 +256,24 @@ public final class HeroSelectorSlot: UIView {
 
     /// Whether the strip is in the header now.
     public var hostsStrip: Bool { subviews.contains { $0 is PagedTabBar } }
+    /// Whether the slot holds the header's row at rest (#2694).
+    public var hostsRow: Bool { subviews.contains { $0 is UnderlineTabRow } }
+
+    /// The header's row at rest (#2694): no glass, its labels and hairline
+    /// reaching the screen's edges past the header's column.
+    func host(_ row: UnderlineTabRow) {
+        row.removeFromSuperview()
+        row.screenMargin = HeroHeaderView.pageMargin
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor),
+            row.topAnchor.constraint(equalTo: topAnchor),
+            row.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+        UIView.performWithoutAnimation { layoutIfNeeded() }
+    }
 
     /// Takes `strip` in: on its own glass (`.standalone`), spanning the
     /// slot, at its full width — no ceiling.

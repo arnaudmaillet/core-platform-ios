@@ -129,6 +129,7 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
         case .format(.short), .saved, .reactions: .list
         // Its own page, not a grid (`ProfileChannelsPage`); a list if asked.
         case .channels: .list
+        case .demo: .list
         }
     }
 
