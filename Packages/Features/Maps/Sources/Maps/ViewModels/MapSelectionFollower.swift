@@ -7,7 +7,9 @@ import UIKit
 /// controller so the rule — the no-post refusal above all — is pinned
 /// without an engine (`MapSelectionFollowerTests`).
 ///
-/// - **Nothing** (everyone): the filter goes, the camera stays where it is.
+/// - **Nothing** (everyone): the filter goes, and the camera flies back to
+///   where it was before the selection — unless the viewer moved the map
+///   themselves meanwhile (#2712 §4, `MapSelectionCamera`).
 /// - **A place**: everyone's posts (no place filter on the wire), and one
 ///   flight there (`flyToPlace`).
 /// - **A person**: their posts are asked for across the whole map
@@ -26,42 +28,49 @@ final class MapSelectionFollower {
         var insets: UIEdgeInsets
     }
 
+    /// What the follower does to the map and the row, the map's controller's.
+    struct Actions {
+        /// What the map shows, asked when a decision is made.
+        var viewport: () -> Viewport
+        /// The camera now: kept at a selection, to return to (#2712).
+        var camera: () -> MapCamera
+        /// The filter, with the person's posts when known: the map shows
+        /// only those at once, before any answer or flight (#2712).
+        var applyFilter: (MapFilter?, [MapAuthorPost]) -> Void
+        var move: (MapRect, MapCameraMotion) -> Void
+        /// Back to a kept camera, on deselection (#2712).
+        var restore: (MapCamera, MapCameraMotion) -> Void
+        var flyToPlace: (String) -> Void
+        var revert: (MapRowSelection?) -> Void
+        var toast: (String) -> Void
+    }
+
     /// The toast's words.
     static let noPostsMessage = "No posts on the map yet"
     /// The flight: one ease, which a gesture interrupts.
     static let flight = MapCameraMotion.ease(duration: 0.8, curve: .easeInOut)
 
     private let authorPosts: any MapAuthorPostLocating
-    private let viewport: () -> Viewport
-    private let applyFilter: (MapFilter?) -> Void
-    private let move: (MapRect, MapCameraMotion) -> Void
-    private let flyToPlace: (String) -> Void
-    private let revert: (MapRowSelection?) -> Void
-    private let toast: (String) -> Void
+    private let actions: Actions
     private let now: () -> Date
+    /// The camera from before the selection (#2712 §4).
+    private(set) var camera = MapSelectionCamera()
 
     /// The selection the map follows now: what a refused person reverts to.
     private(set) var applied: MapRowSelection?
     private var pending: Task<Void, Never>?
 
-    init(
-        authorPosts: any MapAuthorPostLocating,
-        viewport: @escaping () -> Viewport,
-        applyFilter: @escaping (MapFilter?) -> Void,
-        move: @escaping (MapRect, MapCameraMotion) -> Void,
-        flyToPlace: @escaping (String) -> Void,
-        revert: @escaping (MapRowSelection?) -> Void,
-        toast: @escaping (String) -> Void,
-        now: @escaping () -> Date = Date.init
-    ) {
+    init(authorPosts: any MapAuthorPostLocating, actions: Actions, now: @escaping () -> Date = Date.init) {
         self.authorPosts = authorPosts
-        self.viewport = viewport
-        self.applyFilter = applyFilter
-        self.move = move
-        self.flyToPlace = flyToPlace
-        self.revert = revert
-        self.toast = toast
+        self.actions = actions
         self.now = now
+    }
+
+    /// The viewer moved the map themselves — a pan, a pinch, a tilt, a
+    /// rotation or the edge zoom, never a flight: deselecting then leaves
+    /// the camera where they took it (the owner's choice, #2712).
+    func viewerMovedMap() {
+        camera.viewerMoved()
     }
 
     /// Follows `selection`. A person's answer arrives later; a newer
@@ -73,14 +82,18 @@ final class MapSelectionFollower {
         switch selection {
         case nil:
             applied = nil
-            applyFilter(nil)
+            actions.applyFilter(nil, [])
+            if let kept = camera.deselecting() { actions.restore(kept, Self.flight) }
             return nil
         case .place(let url):
+            camera.selecting(from: actions.camera)
             applied = selection
-            applyFilter(nil)
-            flyToPlace(url)
+            actions.applyFilter(nil, [])
+            actions.flyToPlace(url)
             return nil
         case .person(let id):
+            // Kept at the tap, before the answer and any flight.
+            camera.selecting(from: actions.camera)
             let task = Task { [weak self, authorPosts] in
                 let posts = await authorPosts.posts(by: id)
                 guard let self, !Task.isCancelled else { return }
@@ -92,22 +105,28 @@ final class MapSelectionFollower {
     }
 
     private func land(_ selection: MapRowSelection, posts: [MapAuthorPost]) {
-        let shown = viewport()
+        let shown = actions.viewport()
         let band = MapAuthorFlight.band(of: shown.visible, size: shown.size, insets: shown.insets)
         let decision = MapAuthorFlight.decide(
             posts: posts, visible: band, size: shown.size, insets: shown.insets, now: now()
         )
         switch decision {
         case .noPosts:
-            toast(Self.noPostsMessage)
-            revert(applied)
+            actions.toast(Self.noPostsMessage)
+            actions.revert(applied)
+            // Refused with nothing selected before: no selection is held,
+            // and the camera never moved.
+            if applied == nil { camera.forget() }
         case .stay:
             applied = selection
-            applyFilter(selection.filter)
+            actions.applyFilter(selection.filter, posts)
         case .fly(let rect):
             applied = selection
-            applyFilter(selection.filter)
-            move(rect, Self.flight)
+            // The filter first: the map shows only their posts before the
+            // camera leaves (the owner, 2026-12-04: "faire le tri des que
+            // l'utilisateur selectionne l'avatar").
+            actions.applyFilter(selection.filter, posts)
+            actions.move(rect, Self.flight)
         }
     }
 }

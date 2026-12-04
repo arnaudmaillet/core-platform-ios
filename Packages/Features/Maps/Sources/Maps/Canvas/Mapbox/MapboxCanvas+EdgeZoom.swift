@@ -103,8 +103,14 @@ extension MapboxCanvas: MapEdgeZoomHost {
     }
 
     /// Moving, as for a pinch: calm motion (#2599) holds its pick, the
-    /// faces reflow (#2628), the featured view follows (#2629).
-    func edgeZoomWillMove() { beginMoving() }
+    /// faces reflow (#2628), the featured view follows (#2629). A grab on the
+    /// ruler is the viewer zooming the map themselves, as a pinch is: the
+    /// map hears it as one (#2712 — a selection's camera is not restored over
+    /// a zoom the viewer chose).
+    func edgeZoomWillMove() {
+        countryLayer.onMapGesture?()
+        beginMoving()
+    }
 
     func edgeZoomDidRest() {
         guard movers > 0 else { return }

@@ -23,13 +23,13 @@ final class MapPeopleLocalCache: Sendable {
     /// rest is the network's.
     static let maxStoredPeople = 200
 
-    /// What a stored list stands for.
-    /// The row's three lists (#2703): the favourite people's identities,
-    /// and the graph — everyone followed, and the friends among them. The
-    /// dock's and the old rows' slots went with the second row.
+    /// What a stored list stands for: the favourite people's faces, and the
+    /// row's first page of everyone followed, friends flagged (#2712). The
+    /// friends' own slot went with the paged row: a person says whether they
+    /// are one.
     enum Slot: String, CaseIterable, Sendable {
         case favorites
-        case following, friends
+        case following
     }
 
     private let list: LocalRecordList<Record>
@@ -42,13 +42,13 @@ final class MapPeopleLocalCache: Sendable {
     var viewer: LocalStoreViewer? { list.viewer }
 
     /// The slot's people as last read, in order; nil when none are stored.
-    func people(_ slot: Slot) -> [MapFavorite]? {
-        list.read(Self.listKey(slot))?.records.compactMap(\.favorite)
+    func people(_ slot: Slot) -> [MapRowPerson]? {
+        list.read(Self.listKey(slot))?.records.map(\.person)
     }
 
-    func store(_ people: [MapFavorite], in slot: Slot, as viewer: LocalStoreViewer?) {
+    func store(_ people: [MapRowPerson], in slot: Slot, as viewer: LocalStoreViewer?) {
         list.write(
-            people.prefix(Self.maxStoredPeople).map { (id: $0.profileID.rawValue, record: Record($0)) },
+            people.prefix(Self.maxStoredPeople).map { (id: $0.id.rawValue, record: Record($0)) },
             to: Self.listKey(slot), as: viewer, lifetime: LocalStorePolicy.profileLifetime
         )
     }
@@ -60,21 +60,35 @@ final class MapPeopleLocalCache: Sendable {
         list.waitForPendingWrites()
     }
 
+    /// A person as stored. The relation fields came with #2712, optional so
+    /// a record written before them still reads (a follow, not a friend).
     struct Record: Codable, Equatable {
         var profileID: String
         var title: String
         var avatarURL: URL?
         var handle: String?
+        var isFriend: Bool?
+        var isFollowing: Bool?
+        var followedAt: Date?
+        var lastActive: Date?
 
-        init(_ favorite: MapFavorite) {
-            profileID = favorite.profileID.rawValue
-            title = favorite.title
-            avatarURL = favorite.avatarURL
-            handle = favorite.handle
+        init(_ person: MapRowPerson) {
+            profileID = person.id.rawValue
+            title = person.person.title
+            avatarURL = person.person.avatarURL
+            handle = person.person.handle
+            isFriend = person.isFriend
+            isFollowing = person.isFollowing
+            followedAt = person.followedAt
+            lastActive = person.lastActive
         }
 
-        var favorite: MapFavorite {
-            MapFavorite(profileID: ProfileID(profileID), title: title, avatarURL: avatarURL, handle: handle)
+        var person: MapRowPerson {
+            MapRowPerson(
+                person: MapFavorite(profileID: ProfileID(profileID), title: title, avatarURL: avatarURL, handle: handle),
+                isFriend: isFriend ?? false, isFollowing: isFollowing ?? true,
+                followedAt: followedAt, lastActive: lastActive
+            )
         }
     }
 }

@@ -17,13 +17,31 @@ struct MapFavoritesRepositoryTests {
         )
     }
 
-    @Test func resolvesFollowedProfilesIntoTitledFavorites() async {
+    /// The whole graph as ids (#2712): everyone followed, across every page
+    /// of the edge list, and the followers among them.
+    @Test func readsTheWholeFollowGraph() async throws {
+        let dataset = MockSocialDataset()
+        let bff = MockBFF()
+        // Pages of 5: the read must follow the cursor to the end.
+        MockSocialGraphService(dataset: dataset, pageSizeCap: 5).register(on: bff)
+
+        let graph = try #require(await makeRepository(bff: bff).followGraph())
+
+        #expect(Set(graph.following.map(\.rawValue)) == dataset.followedProfileIDs)
+        #expect(graph.following.count == dataset.followedProfileIDs.count, "nobody twice")
+        let friends = graph.following.filter(graph.followers.contains)
+        #expect(Set(friends.map(\.rawValue)) == dataset.mutualProfileIDs)
+    }
+
+    @Test func resolvesFollowedProfilesIntoTitledFavorites() async throws {
         let dataset = MockSocialDataset()
         let bff = MockBFF()
         MockSocialGraphService(dataset: dataset).register(on: bff)
         MockSocialServices(dataset: dataset, postStore: MockPostStore()).register(on: bff)
 
-        let favorites = await makeRepository(bff: bff).following()
+        let repository = makeRepository(bff: bff)
+        let graph = try #require(await repository.followGraph())
+        let favorites = await repository.profiles(for: graph.following)
 
         // Derived from the dataset rather than pinned to a literal: the seeded
         // follow set is sized for whatever the app's screens need to show, and
@@ -61,28 +79,9 @@ struct MapFavoritesRepositoryTests {
         #expect(favorites.map(\.title) == ["Marcus Holt", "Ava Moreau"])
     }
 
-    @Test func friendsAreTheFollowingFollowerIntersection() async {
-        // The mock graph: following = prof-0…11, followers = the eight
-        // mutuals (`friendIndices`) + the unrequited tail — so friends must
-        // land exactly on the seeded mutuals, in following order.
-        let dataset = MockSocialDataset()
-        let bff = MockBFF()
-        MockSocialGraphService(dataset: dataset).register(on: bff)
-        MockSocialServices(dataset: dataset, postStore: MockPostStore()).register(on: bff)
-
-        let friends = await makeRepository(bff: bff).friends()
-
-        #expect(Set(friends.map(\.profileID.rawValue)) == dataset.mutualProfileIDs)
-        #expect(friends.map(\.title) == [
-            "Ava Moreau", "Kenji Tanaka", "Lena Klein", "Sofía Reyes",
-            "Tom Okafor", "Nina Varga", "Olu Adeyemi", "Priya Raman"
-        ])
-    }
-
-    @Test func failsOpenToEmptyWhenSocialGraphIsUnavailable() async {
-        // No routes registered → ListFollowing answers `unimplemented`; the
-        // repository must resolve empty, never throw or block the map.
-        let favorites = await makeRepository(bff: MockBFF()).following()
-        #expect(favorites.isEmpty)
+    @Test func anUnreachableGraphIsNilNotEmpty() async {
+        // No routes registered → ListFollowing answers `unimplemented`: nil,
+        // so the row on show stays (#1767) — never "you follow no one".
+        #expect(await makeRepository(bff: MockBFF()).followGraph() == nil)
     }
 }

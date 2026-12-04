@@ -121,12 +121,6 @@ extension MapsViewController {
                 }
             }
         }
-        // `-maps-open-search`: presents the row's 🔍 sheet ~3s in.
-        if LaunchArgument.mapsOpenSearch.isPassed() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-                self?.presentRowSheet()
-            }
-        }
         // `-maps-row-menu-audit <profile:ID|place:URL>`: prints that item's
         // long-press menu ~5s in — its title and verbs, in order. The menu
         // needs a long press the simulator cannot deliver.
@@ -134,11 +128,7 @@ extension MapsViewController {
            let selection = Self.debugRowSelection(token) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
                 guard let self else { return }
-                let items: [MapRowContent.Item] = switch selection {
-                case .person(let id): [.favoritePerson(id), .person(id)]
-                case .place(let url): [.favoritePlace(url)]
-                }
-                guard let menu = items.lazy.compactMap({ self.filterBar.menu(for: $0) }).first else {
+                guard let menu = filterBar.menu(for: selection.item) else {
                     print("[maps] row menu: no item for \(token)")
                     return
                 }

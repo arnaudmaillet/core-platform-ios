@@ -64,7 +64,13 @@ extension AppContainer {
         let standIns = mapStandIns()
         return MapsFeatureBuilder(dependencies: .init(
             repository: mapsRepository,
-            favoritesRepository: mapsFavoritesRepository,
+            // The row's people, a page at a time (#2712): no endpoint pages
+            // them yet (arnaudmaillet/core-platform-backend#1000), so the
+            // follow graph paged on the device — the mock's on the mock — in
+            // the row's order, most active on the map first.
+            rowPeople: MapRowPeopleOverGraph(graph: mapsFavoritesRepository, activity: standIns.authorPosts),
+            // A follow made anywhere shows in the row at once (#2712).
+            followEvents: followGraphEvents,
             imagePipeline: imagePipeline,
             videoPlayback: mapsVideoPlayback,
             feedFeature: { [unowned self] in self.feedFeature },

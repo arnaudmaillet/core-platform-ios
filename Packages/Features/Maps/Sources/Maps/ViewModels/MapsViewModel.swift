@@ -35,6 +35,9 @@ public final class MapsViewModel {
     /// The row's selection as a filter (#2703: one person, or `nil` for
     /// everyone). Applied to every query until changed.
     public private(set) var activeFilter: MapFilter?
+    /// Everyone's pins as they were when a person was selected: put back at
+    /// once on deselection, before the query answers (#2712).
+    private var everyonePins: [PostID: MapPin]?
 
     /// The annotation mutations to apply. Emitted only when non-empty.
     public var onDiff: ((MapAnnotationDiff) -> Void)?
@@ -107,11 +110,31 @@ public final class MapsViewModel {
     /// the new filter; the resulting diff removes the pins that fell out and
     /// adds the ones that qualify. Before the first settle there is no
     /// viewport yet — the pending filter still applies to the first query.
-    public func filterChanged(_ filter: MapFilter?) {
+    ///
+    /// ⚠️ THE MAP CHANGES AT THE TAP, NOT AT THE ANSWER (the owner,
+    /// 2026-12-04, #2712: the sort waited for the flight's end): selecting a
+    /// person keeps, at once, the pins standing on their posts (`posts`, the
+    /// spots the selection located; a pin carries no author on the wire);
+    /// deselecting puts everyone's pins back at once. The query then
+    /// refines either.
+    public func filterChanged(_ filter: MapFilter?, showing posts: [MapAuthorPost] = []) {
         guard filter != activeFilter else { return }
+        if filter != nil, activeFilter == nil { everyonePins = pins }
         activeFilter = filter
+        if filter != nil, !posts.isEmpty {
+            let spots = Set(posts.map { Self.spot($0.latitude, $0.longitude) })
+            apply(pins.values.filter { spots.contains(Self.spot($0.latitude, $0.longitude)) })
+        } else if filter == nil, let everyone = everyonePins {
+            everyonePins = nil
+            apply(Array(everyone.values))
+        }
         guard let viewport = lastViewport else { return }
         query(viewport)
+    }
+
+    /// A post's spot, to a micro-degree: a pin and its post share it.
+    private static func spot(_ latitude: Double, _ longitude: Double) -> String {
+        String(format: "%.6f,%.6f", latitude, longitude)
     }
 
     private func query(_ viewport: MapViewport) {

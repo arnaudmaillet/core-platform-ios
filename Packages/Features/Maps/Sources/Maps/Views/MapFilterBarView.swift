@@ -3,29 +3,36 @@ import DesignSystem
 import MediaCore
 import UIKit
 
-/// The map's ONE row above the tab bar (#2703, the owner 2026-12-03/04):
+/// The map's ONE row above the tab bar (#2703, #2712, the owner 2026-12-04):
 ///
 /// ```
-/// [🔍] [◉ fav] [▢ fav place] [◉ fav] │ [◉ friend·👥] [◉ follow] …
+/// [◉ new follow] [◉ fav] [▢ fav place] [◉ friend·👥] [◉ follow] …
 /// ```
 ///
-/// One horizontally scrolling collection view where there were two rows —
-/// the filter bar's Friends / Following / Places with the dock's name
-/// capsules, and the sub-filter row above it. Same place, same height, same
-/// snapping (`MapBarSnap`), same hero-flight fade (it rides `barsStack`).
+/// One horizontally scrolling collection view, each item in its own glass
+/// bubble (`MapRowCell`), in the owner's order (`MapRowOrder`): every
+/// favourite, friend and follow, paged — the next page is asked as the
+/// scroll nears the end (`onNearEnd`). Same place and height as the filter
+/// bar it replaced, same snapping (`MapBarSnap`), same hero-flight fade (it
+/// rides `barsStack`).
+///
+/// **Navigation only** (#2712): the 🔍 and its sheet are gone. Favourites
+/// are managed from a profile's menu, a place page, and the long press here.
 ///
 /// **One selection.** Nothing selected is everyone, the default; a tap selects
-/// a person or a place (a thicker ring), a tap on another switches, a second
-/// tap on the selected one returns to everyone (`MapRowSelection.afterTap`).
-/// No names in the row: a long press says who or what, with the item's menu.
+/// a person or a place (its bubble fills with the primary colour), a tap on
+/// another switches, a second tap on the selected one returns to everyone
+/// (`MapRowSelection.afterTap`). No names in the row: a long press says who
+/// or what, with the item's menu.
 ///
-/// Clipping: bar and collection view never clip, so rings and glass breathe;
-/// the vertical room lives in the section's insets.
+/// Clipping: bar and collection view never clip, so the glass breathes; the
+/// vertical room lives in the section's insets.
 final class MapFilterBarView: UIView {
     /// Fired on every selection change a tap makes; nil is everyone.
     var onSelectionChanged: ((MapRowSelection?) -> Void)?
-    /// The 🔍 was tapped: the full list sheet.
-    var onSearchTapped: (() -> Void)?
+    /// The scroll came within `prefetchDistance` items of the end: the next
+    /// page, if any (#2712).
+    var onNearEnd: (() -> Void)?
     /// The long press's verbs, resolved by the map.
     var onOpenProfile: ((MapFavorite) -> Void)?
     var onOpenPlace: ((MapFavoritePlace) -> Void)?
@@ -38,10 +45,14 @@ final class MapFilterBarView: UIView {
     private(set) var content = MapRowContent.empty
     private(set) var selection: MapRowSelection?
 
-    /// The faces' side plus the ring's room above and below.
-    static let verticalPadding: CGFloat = 6
+    /// The bubbles' side plus a little room above and below for the glass's
+    /// rim light.
+    static let verticalPadding: CGFloat = 2
     /// What the owner constrains the bar to — the height the filter bar had.
     static var barHeight: CGFloat { MapRowCell.side + verticalPadding * 2 }
+    /// How many items before the end the next page is asked for: about half
+    /// a screen of bubbles, so it lands before the finger gets there.
+    static let prefetchDistance = 4
 
     private enum Section: Hashable { case main }
     private var collectionView: UICollectionView!
@@ -96,32 +107,15 @@ final class MapFilterBarView: UIView {
 
     private func configure(_ cell: MapRowCell, for item: MapRowContent.Item) {
         guard let kind = kind(for: item) else { return }
-        // Only a person or a place can be chosen: the search and the
-        // separator have no selection, which is not "everyone" (nil).
-        let chosen = Self.selection(for: item)
-        cell.configure(kind, selected: chosen != nil && chosen == selection, pipeline: imagePipeline)
+        cell.configure(kind, selected: MapRowSelection(item) == selection, pipeline: imagePipeline)
     }
 
     private func kind(for item: MapRowContent.Item) -> MapRowCell.Kind? {
         switch item {
-        case .search: return .search
-        case .separator: return .separator
-        case .favoritePerson(let id):
-            return content.person(id).map { .person($0.favorite, isFavorite: true, isFriend: $0.isFriend) }
         case .person(let id):
-            return content.person(id).map { .person($0.favorite, isFavorite: false, isFriend: $0.isFriend) }
-        case .favoritePlace(let url):
+            return content.person(id).map { .person($0.favorite, isFriend: $0.isFriend) }
+        case .place(let url):
             return content.place(url).map { .place($0) }
-        }
-    }
-
-    /// The selection an item stands for; nil for the search and the
-    /// separator.
-    static func selection(for item: MapRowContent.Item) -> MapRowSelection? {
-        switch item {
-        case .favoritePerson(let id), .person(let id): .person(id)
-        case .favoritePlace(let url): .place(url)
-        case .search, .separator: nil
         }
     }
 
@@ -129,9 +123,9 @@ final class MapFilterBarView: UIView {
         var snapshot = NSDiffableDataSourceSnapshot<Section, MapRowContent.Item>()
         snapshot.appendSections([.main])
         snapshot.appendItems(content.items)
-        // A person can move between the favourites and everyone: the items
-        // differ by case, so the diff animates the move as a removal and an
-        // insertion. Every kept cell is reconfigured (its ring may change).
+        // A person keeps their item wherever they sit (a new follow, a
+        // favourite added or removed): the diff animates a move. Every kept
+        // cell is reconfigured (a friend's glyph may change).
         snapshot.reconfigureItems(snapshot.itemIdentifiers.filter {
             dataSource.snapshot().indexOfItem($0) != nil
         })
@@ -161,8 +155,7 @@ final class MapFilterBarView: UIView {
         guard selection != self.selection else { return }
         self.selection = selection
         reconfigureVisible()
-        guard let selection, let item = items(for: selection).first,
-              let indexPath = dataSource.indexPath(for: item), !isUserScrolling else { return }
+        guard let selection, let indexPath = dataSource.indexPath(for: selection.item), !isUserScrolling else { return }
         collectionView.layoutIfNeeded()
         if let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame {
             collectionView.scrollRectToVisible(frame.insetBy(dx: -Spacing.lg, dy: 0), animated: animated)
@@ -177,13 +170,6 @@ final class MapFilterBarView: UIView {
         collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating
     }
 
-    private func items(for selection: MapRowSelection) -> [MapRowContent.Item] {
-        switch selection {
-        case .person(let id): [.favoritePerson(id), .person(id)]
-        case .place(let url): [.favoritePlace(url)]
-        }
-    }
-
     private func reconfigureVisible() {
         for indexPath in collectionView.indexPathsForVisibleItems {
             guard let item = dataSource.itemIdentifier(for: indexPath),
@@ -194,12 +180,7 @@ final class MapFilterBarView: UIView {
 
     /// A tap, as a finger reaches it.
     func tap(_ item: MapRowContent.Item) {
-        if item == .search {
-            onSearchTapped?()
-            return
-        }
-        guard let tapped = Self.selection(for: item) else { return }
-        let next = MapRowSelection.afterTap(tapped, current: selection)
+        let next = MapRowSelection.afterTap(MapRowSelection(item), current: selection)
         // A choice, as in a settings list (#1886).
         Haptics.play(.tick)
         setSelection(next)
@@ -213,10 +194,10 @@ final class MapFilterBarView: UIView {
     /// a place: Open Place, Remove from Favourites.
     func menu(for item: MapRowContent.Item) -> UIMenu? {
         switch item {
-        case .favoritePerson(let id), .person(let id):
+        case .person(let id):
             guard let person = content.person(id) else { return nil }
             let favorite = person.favorite
-            let isFavorite = item == .favoritePerson(id)
+            let isFavorite = person.isFavorite
             let muted = isMuted?(id) ?? false
             return UIMenu(
                 title: favorite.handle.map { "\(favorite.title)\n@\($0)" } ?? favorite.title,
@@ -238,7 +219,7 @@ final class MapFilterBarView: UIView {
                     }
                 ]
             )
-        case .favoritePlace(let url):
+        case .place(let url):
             guard let place = content.place(url) else { return nil }
             return UIMenu(title: place.name, children: [
                 UIAction(title: "Open Place", image: UIImage.symbol(named: "mappin.and.ellipse")) { [weak self] _ in
@@ -248,8 +229,6 @@ final class MapFilterBarView: UIView {
                     self?.onToggleFavorite?(.place(place))
                 }
             ])
-        case .search, .separator:
-            return nil
         }
     }
 
@@ -258,11 +237,11 @@ final class MapFilterBarView: UIView {
     var debugScrollView: UICollectionView { collectionView }
     /// The row's items, in order. Tests and QA.
     var debugItems: [MapRowContent.Item] { dataSource.snapshot().itemIdentifiers }
-    /// The ring each visible cell wears. Tests.
-    func debugRingWidth(of item: MapRowContent.Item) -> CGFloat? {
+    /// The cell an item is drawn in, when on screen. Tests.
+    func debugCell(of item: MapRowContent.Item) -> MapRowCell? {
         guard let indexPath = dataSource.indexPath(for: item) else { return nil }
         collectionView.layoutIfNeeded()
-        return (collectionView.cellForItem(at: indexPath) as? MapRowCell)?.ringWidth
+        return collectionView.cellForItem(at: indexPath) as? MapRowCell
     }
     #endif
 }
@@ -272,11 +251,17 @@ extension MapFilterBarView: UICollectionViewDelegateFlowLayout {
         _ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
         sizeForItemAt indexPath: IndexPath
     ) -> CGSize {
-        let item = dataSource.itemIdentifier(for: indexPath)
-        return CGSize(
-            width: item == .separator ? MapRowCell.separatorSize.width : MapRowCell.side,
-            height: MapRowCell.side
-        )
+        CGSize(width: MapRowCell.side, height: MapRowCell.side)
+    }
+
+    /// The next page, as the scroll nears the end (#2712): appended after
+    /// the items on show, so the offset never jumps.
+    func collectionView(
+        _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath
+    ) {
+        let count = dataSource.snapshot().numberOfItems
+        guard indexPath.item >= count - Self.prefetchDistance else { return }
+        onNearEnd?()
     }
 
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
@@ -284,10 +269,6 @@ extension MapFilterBarView: UICollectionViewDelegateFlowLayout {
         // collection view's selection state is never used.
         if let item = dataSource.itemIdentifier(for: indexPath) { tap(item) }
         return false
-    }
-
-    func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
-        dataSource.itemIdentifier(for: indexPath) != .separator
     }
 
     func collectionView(

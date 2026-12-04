@@ -144,10 +144,13 @@ extension MapsViewController {
 
     /// The user moved the map. A waiting pick is dropped, and an open offer
     /// closes WHERE THE USER TOOK THE MAP: no flight back to the camera it
-    /// left from, since the user has just chosen another place to look.
+    /// left from, since the user has just chosen another place to look. The
+    /// row's selection forgets its camera for the same reason: deselecting
+    /// leaves the map where they took it (#2712, the owner's choice).
     private func mapMovedByUser() {
         cancelPendingOffer()
         if offerSheet != nil { closeOffer(returning: false) }
+        selectionFollower.viewerMovedMap()
     }
 
     /// Lifts a locked country, flies the map to it above its sheet, and

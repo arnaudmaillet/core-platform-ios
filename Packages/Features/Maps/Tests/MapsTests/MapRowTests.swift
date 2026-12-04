@@ -5,71 +5,24 @@ import Testing
 import UIKit
 @testable import Maps
 
-/// The map's ONE row (#2703): `[🔍][favourites][separator][everyone]`, round
-/// people and square places, and a single selection — a tap selects, a tap on
-/// another switches, a second tap returns to everyone.
+/// The map's ONE row (#2703, #2712): every item in its own glass bubble,
+/// round people and square places, no 🔍 and no separator, and a single
+/// selection — a tap selects (the bubble fills with the primary colour), a
+/// tap on another switches, a second tap returns to everyone.
 @MainActor
 struct MapRowTests {
-    private static func person(_ id: String, _ title: String? = nil) -> MapFavorite {
-        MapFavorite(profileID: ProfileID(id), title: title ?? id.capitalized, handle: id)
-    }
-
     private static let paris = MapFavoritePlace(url: "https://example.test/place/city:paris", name: "Paris")
 
-    // MARK: - The content
-
-    /// THE ORDER: the search, the favourites in the viewer's order (people
-    /// and places mixed), the separator, then everyone else the viewer
-    /// follows — and nobody twice.
-    @Test func theRowIsSearchFavouritesSeparatorEveryone() {
-        let content = MapRowContent.build(
-            favorites: [.person(ProfileID("lena")), .place(Self.paris), .person(ProfileID("ada"))],
-            profiles: [Self.person("ada"), Self.person("lena")],
-            following: [Self.person("zoe"), Self.person("lena"), Self.person("bea")],
-            friends: [Self.person("zoe")]
-        )
-        #expect(content.items == [
-            .search,
-            .favoritePerson(ProfileID("lena")), .favoritePlace(Self.paris.url), .favoritePerson(ProfileID("ada")),
-            .separator,
-            .person(ProfileID("bea")), .person(ProfileID("zoe"))
-        ])
-        #expect(content.person(ProfileID("zoe"))?.isFriend == true, "a mutual wears the friends glyph")
-        #expect(content.person(ProfileID("bea"))?.isFriend == false, "a one-way follow wears nothing")
+    private static func person(_ id: String, friend: Bool = false, favorite: Bool = false) -> MapRowContent.Entry {
+        .person(MapRowContent.Person(
+            favorite: MapFavorite(profileID: ProfileID(id), title: id.capitalized, handle: id),
+            isFriend: friend, isFavorite: favorite
+        ))
     }
 
-    /// A fresh install: no favourites, so no separator — the row starts
-    /// with everyone.
-    @Test func noFavouritesNoSeparator() {
-        let content = MapRowContent.build(
-            favorites: [], profiles: [], following: [Self.person("ada")], friends: []
-        )
-        #expect(content.items == [.search, .person(ProfileID("ada"))])
-        #expect(MapRowContent.empty.items == [.search])
-    }
-
-    /// The most active on the map first (latest geotagged post), then the
-    /// rest alphabetically.
-    @Test func everyoneIsMostActiveFirstThenAlphabetical() {
-        let now = Date(timeIntervalSince1970: 1_000_000)
-        let content = MapRowContent.build(
-            favorites: [], profiles: [],
-            following: ["dan", "bea", "cal", "ana"].map { Self.person($0) },
-            friends: [],
-            lastActive: [ProfileID("cal"): now, ProfileID("dan"): now.addingTimeInterval(-60)]
-        )
-        #expect(content.everyone.map(\.id.rawValue) == ["cal", "dan", "ana", "bea"])
-    }
-
-    /// A favourite whose profile could not be read is left out rather than
-    /// drawn faceless; a friend the following list missed is still there.
-    @Test func anUnreadFavouriteIsLeftOut() {
-        let content = MapRowContent.build(
-            favorites: [.person(ProfileID("ghost"))], profiles: [],
-            following: [], friends: [Self.person("ada")]
-        )
-        #expect(content.items == [.search, .person(ProfileID("ada"))])
-    }
+    private static let content = MapRowContent(entries: [
+        person("ada", favorite: true), .place(paris), person("bea", friend: true)
+    ])
 
     // MARK: - One selection
 
@@ -90,17 +43,18 @@ struct MapRowTests {
 
     // MARK: - The bar
 
-    private func makeBar() -> MapFilterBarView {
+    private func makeBar(_ content: MapRowContent = Self.content) -> MapFilterBarView {
         let bar = MapFilterBarView()
         bar.frame = CGRect(x: 0, y: 0, width: 402, height: MapFilterBarView.barHeight)
-        bar.setContent(MapRowContent.build(
-            favorites: [.person(ProfileID("ada")), .place(Self.paris)],
-            profiles: [Self.person("ada")],
-            following: [Self.person("bea"), Self.person("ada")],
-            friends: [Self.person("bea")]
-        ))
+        bar.setContent(content)
         bar.layoutIfNeeded()
         return bar
+    }
+
+    /// No 🔍 and no separator (#2712): the row is its people and places.
+    @Test func theRowIsItsPeopleAndPlacesAlone() {
+        let bar = makeBar()
+        #expect(bar.debugItems == [.person(ProfileID("ada")), .place(Self.paris.url), .person(ProfileID("bea"))])
     }
 
     /// A tap selects and says so; another tap switches; the same one again
@@ -115,36 +69,56 @@ struct MapRowTests {
         Haptics.$recorder.withValue(recorder) {
             bar.tap(.person(ProfileID("bea")))
             now += 1
-            bar.tap(.favoritePlace(Self.paris.url))
+            bar.tap(.place(Self.paris.url))
             now += 1
-            bar.tap(.favoritePlace(Self.paris.url))
+            bar.tap(.place(Self.paris.url))
         }
         #expect(changes == [.person(ProfileID("bea")), .place(Self.paris.url), nil])
         #expect(bar.selection == nil)
         #expect(recorder.played == [.tick, .tick, .tick], "\(recorder.played)")
     }
 
-    /// The 🔍 opens the sheet and selects nothing.
-    @Test func theSearchOpensTheSheet() {
+    /// THE BUBBLES: nothing filled at rest — a favourite wears nothing of its
+    /// own any more — and the selection fills its bubble alone; a switch
+    /// moves the fill, a second tap empties it.
+    @Test func theSelectionFillsItsBubble() throws {
         let bar = makeBar()
-        var opened = 0
-        var changes = 0
-        bar.onSearchTapped = { opened += 1 }
-        bar.onSelectionChanged = { _ in changes += 1 }
-        bar.tap(.search)
-        #expect(opened == 1)
-        #expect(changes == 0)
+        let ada = try #require(bar.debugCell(of: .person(ProfileID("ada"))))
+        let paris = try #require(bar.debugCell(of: .place(Self.paris.url)))
+        let bea = try #require(bar.debugCell(of: .person(ProfileID("bea"))))
+        #expect(!ada.isFilled && !paris.isFilled && !bea.isFilled)
+        bar.tap(.person(ProfileID("bea")))
+        #expect(bea.isFilled)
+        #expect(!ada.isFilled && !paris.isFilled)
+        bar.tap(.place(Self.paris.url))
+        #expect(paris.isFilled && !bea.isFilled)
+        bar.tap(.place(Self.paris.url))
+        #expect(!paris.isFilled)
+        // The old row's 44 pt photo in a 4 pt rim of glass (the owner,
+        // 2026-12-04: "plus grand, comme on avait avant").
+        #expect(MapRowCell.faceSide == 44 && MapRowCell.side == 52 && MapFilterBarView.barHeight == 56)
     }
 
-    /// A favourite wears the thin ring, the selection the thicker one, and
-    /// someone merely followed none.
-    @Test func theRingsSayFavouriteAndSelected() {
+    /// The friends badge is one flattened image drawn as is: in the glass's
+    /// content view a background colour and a template glyph turned black
+    /// on the device (#2712).
+    @Test func theFriendsBadgeIsABitmapTheGlassLeavesAlone() {
+        let image = MapRowCell.badgeImage(for: UITraitCollection(userInterfaceStyle: .light))
+        #expect(image.renderingMode == .alwaysOriginal)
+        #expect(image.size == CGSize(width: MapRowCell.badgeSide, height: MapRowCell.badgeSide))
+    }
+
+    /// The glass materialises on a window only (#46), one per bubble.
+    @Test func eachBubbleIsGlassOnAWindow() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         let bar = makeBar()
-        #expect(bar.debugRingWidth(of: .favoritePerson(ProfileID("ada"))) == MapRowCell.favoriteRing)
-        #expect(bar.debugRingWidth(of: .favoritePlace(Self.paris.url)) == MapRowCell.favoriteRing)
-        #expect(bar.debugRingWidth(of: .person(ProfileID("bea"))) == 0)
-        bar.tap(.person(ProfileID("bea")))
-        #expect(bar.debugRingWidth(of: .person(ProfileID("bea"))) == MapRowCell.selectedRing)
+        window.addSubview(bar)
+        bar.layoutIfNeeded()
+        let cell = try #require(bar.debugCell(of: .person(ProfileID("ada"))))
+        #expect(cell.hasGlass)
+        #expect(cell.stretchesWithContent, "the glass is not interactive, or the face and fill don't ride in it")
+        let offWindow = MapRowCell(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+        #expect(!offWindow.hasGlass)
     }
 
     /// A selection can't outlive its item: when it leaves the row, the map
@@ -153,26 +127,52 @@ struct MapRowTests {
         let bar = makeBar()
         var changes: [MapRowSelection?] = []
         bar.onSelectionChanged = { changes.append($0) }
-        bar.tap(.favoritePlace(Self.paris.url))
-        bar.setContent(MapRowContent.build(
-            favorites: [], profiles: [], following: [Self.person("bea")], friends: []
-        ))
+        bar.tap(.place(Self.paris.url))
+        bar.setContent(MapRowContent(entries: [Self.person("bea")]))
         #expect(bar.selection == nil)
         #expect(changes == [.place(Self.paris.url), nil])
     }
 
+    /// NO JUMP: the next page is added after the items on show — the offset
+    /// the finger left stays, and the scroll nearing the end asks for it.
+    @Test func aNextPageKeepsTheOffset() {
+        let first = MapRowContent(entries: (0..<10).map { Self.person("p\($0)") })
+        let bar = makeBar(first)
+        var nearEnd = 0
+        bar.onNearEnd = { nearEnd += 1 }
+        let scroller = bar.debugScrollView
+        scroller.setContentOffset(CGPoint(x: 100, y: 0), animated: false)
+        bar.layoutIfNeeded()
+        #expect(nearEnd > 0, "the last items on screen ask for the next page")
+        bar.setContent(MapRowContent(entries: (0..<20).map { Self.person("p\($0)") }))
+        bar.layoutIfNeeded()
+        #expect(scroller.contentOffset.x == 100)
+        #expect(Array(bar.debugItems.prefix(10)) == first.items)
+    }
+
     /// The long press: a person's name and handle, then Profile, the
-    /// favourite's toggle and Mute; a place's name, Open Place and Remove.
+    /// favourite's toggle and Mute; a place's name, Open Place and Remove —
+    /// how favourites are managed from the row now the sheet is gone.
     @Test func theLongPressMenus() throws {
         let bar = makeBar()
         let person = try #require(bar.menu(for: .person(ProfileID("bea"))))
         #expect(person.title == "Bea\n@bea")
         #expect(person.children.map(\.title) == ["Profile", "Add to Favourites", "Mute"])
-        let favorite = try #require(bar.menu(for: .favoritePerson(ProfileID("ada"))))
+        let favorite = try #require(bar.menu(for: .person(ProfileID("ada"))))
         #expect(favorite.children.map(\.title) == ["Profile", "Remove from Favourites", "Mute"])
-        let place = try #require(bar.menu(for: .favoritePlace(Self.paris.url)))
+        let place = try #require(bar.menu(for: .place(Self.paris.url)))
         #expect(place.title == "Paris")
         #expect(place.children.map(\.title) == ["Open Place", "Remove from Favourites"])
-        #expect(bar.menu(for: .search) == nil)
+    }
+
+    /// The long press's toggle reaches the map with the right item.
+    @Test func theLongPressTogglesTheFavourite() throws {
+        let bar = makeBar()
+        var toggled: [MapFavoriteItem] = []
+        bar.onToggleFavorite = { toggled.append($0) }
+        let menu = try #require(bar.menu(for: .person(ProfileID("ada"))))
+        let remove = try #require(menu.children[1] as? UIAction)
+        remove.performWithSender(nil, target: nil)
+        #expect(toggled == [.person(ProfileID("ada"))])
     }
 }
