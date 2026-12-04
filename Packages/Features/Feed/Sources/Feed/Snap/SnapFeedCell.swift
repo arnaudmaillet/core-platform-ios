@@ -188,9 +188,8 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
     /// The way back was tapped: the screen scrolls the comments to the top.
     var onRequestSoundReturn: (() -> Void)?
 
-    /// A text page's like stands in the screen's footer (#1924): no pill
-    /// in its column.
-    func setLikeInFooter(_ inFooter: Bool) { chrome.actionColumn.likeInFooter = inFooter }
+    /// A text page's like is its card's (#2704): no pill in its column.
+    func setLikeInCard(_ inCard: Bool) { chrome.actionColumn.likeInCard = inCard }
     /// The sound bubble wears the post's Share (#1999) and was tapped: the
     /// screen opens the share sheet.
     var onRequestShare: (() -> Void)?

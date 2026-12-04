@@ -215,8 +215,8 @@ struct SnapLayoutsTests {
 
     /// A media page arriving leaves the stack's bar hidden — even one another
     /// screen left up — so a profile popped off it takes its bar with it; a
-    /// text page shows it, with its items.
-    @Test func onlyAPageWithItemsShowsTheBar() throws {
+    /// text page has no bar either: its composer is the bottom bar (#2704).
+    @Test func noPageShowsTheStacksBar() throws {
         let media = Self.screen(onScreen: true)
         let mediaStack = try #require(media.feed.navigationController)
         Self.settle(media.feed, on: [Self.model()])
@@ -230,16 +230,16 @@ struct SnapLayoutsTests {
         let textStack = try #require(text.feed.navigationController)
         Self.settle(text.feed, on: [Self.model(media: false)])
         text.feed.toolbarComposer.presentToolbar()
-        #expect(!textStack.isToolbarHidden, "the text page lost its bar")
-        #expect(!Self.toolbarIDs(text.feed).isEmpty)
+        #expect(textStack.isToolbarHidden, "the text page shows a bar")
+        #expect(Self.toolbarIDs(text.feed).isEmpty, "the text page has toolbar items")
         withExtendedLifetime((media.window, text.window)) {}
     }
 
-    /// Paging from a text page to a media page and back: the bar goes and
-    /// comes with the items, and the page's bottom safe area never moves —
-    /// the media page holds the bar's zone itself (`SnapToolbarZone`), so
-    /// the caption, the strip and the column stay put.
-    @Test func theBottomSafeAreaHoldsWithTheBarUpOrDown() throws {
+    /// Paging from a text page to a media page and back: the stack's bar
+    /// never shows (#2704), and each page finds its bottom safe area where it
+    /// left it — the media page holds the bar's zone itself
+    /// (`SnapToolbarZone`), so the caption, the strip and the column stay put.
+    @Test func eachPagesBottomSafeAreaHoldsAcrossAPageChange() throws {
         let zone = SnapToolbarZone.height
         defer { SnapToolbarZone.height = zone }
         let screen = Self.screen(onScreen: true)
@@ -251,19 +251,22 @@ struct SnapLayoutsTests {
         feed.settledPageChrome.updateBarChrome(at: 0)
         feed.toolbarComposer.presentToolbar()
         stack.view.layoutIfNeeded()
-        let withBar = feed.view.safeAreaInsets.bottom
-        #expect(!stack.isToolbarHidden)
-        #expect(feed.additionalSafeAreaInsets.bottom == 0, "a text page holds a zone its bar gives")
+        let textBottom = feed.view.safeAreaInsets.bottom
+        #expect(stack.isToolbarHidden, "the text page shows the stack's bar")
 
         feed.settledPageChrome.updateBarChrome(at: 1)
         stack.view.layoutIfNeeded()
-        #expect(stack.isToolbarHidden, "the media page kept the bar")
-        #expect(feed.view.safeAreaInsets.bottom == withBar, "the media page's bottom moved")
+        let mediaBottom = feed.view.safeAreaInsets.bottom
+        #expect(stack.isToolbarHidden, "the media page shows the stack's bar")
 
         feed.settledPageChrome.updateBarChrome(at: 0)
         stack.view.layoutIfNeeded()
-        #expect(!stack.isToolbarHidden, "the text page did not get its bar back")
-        #expect(feed.view.safeAreaInsets.bottom == withBar, "the text page's bottom moved")
+        #expect(stack.isToolbarHidden)
+        #expect(feed.view.safeAreaInsets.bottom == textBottom, "the text page's bottom moved")
+
+        feed.settledPageChrome.updateBarChrome(at: 1)
+        stack.view.layoutIfNeeded()
+        #expect(feed.view.safeAreaInsets.bottom == mediaBottom, "the media page's bottom moved")
         withExtendedLifetime(screen.window) {}
     }
 
@@ -276,12 +279,13 @@ struct SnapLayoutsTests {
         #expect(rule(true, 0, 0, 49) == 49, "no home indicator")
     }
 
-    /// A text page keeps the classic bars: the pill back in the toolbar.
-    @Test func aTextPageKeepsTheClassicBars() {
+    /// A text page's author is in its post's card (#2704): not in the top
+    /// bar, and no toolbar to hold a pill.
+    @Test func aTextPagesAuthorIsInItsCardNotTheBars() {
         let feed = Self.screen().feed
         Self.settle(feed, on: [Self.model(media: false)])
         #expect(!feed.ownTrailingBarItems.contains { $0.customView is SnapAuthorIdentityView })
-        #expect((feed.toolbarItems ?? []).first?.customView is SnapAuthorIdentityView)
+        #expect(!(feed.toolbarItems ?? []).contains { $0.customView is SnapAuthorIdentityView })
     }
 
     /// The page's danmaku, zone and empty state leave; the classic page

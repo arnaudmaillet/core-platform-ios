@@ -107,12 +107,12 @@ final class SnapPostActions {
     /// may read (#1409), Report only with somewhere to file it. Both leave
     /// the sheet first.
     func shareSheetActions(for id: PostID) -> [ShareSheetAction] {
-        // Repost on a text page, whose footer gave its place to the like
-        // (#1924), and on the default layout's media page, whose footer is
-        // the page's (#2651); the classic toolbar carries it (#1728).
+        // Repost on a text page, which has no toolbar (#2704), and on the
+        // default layout's media page, whose footer is the page's (#2651);
+        // the classic toolbar carries it (#1728).
         var actions: [ShareSheetAction] = []
         let layoutDropsRepost = host.layout == .authorOnTop && host.modelsByID[id]?.mediaURL != nil
-        if host.toolbarComposer.footerLikeFace?.id == id || layoutDropsRepost {
+        if host.toolbarComposer.textPageID == id || layoutDropsRepost {
             actions.append(ShareSheetAction(title: "Repost", symbol: PostActionSymbol.repost, dismissesSheet: false) {
                 [weak self] in self?.repostRequested()
             })

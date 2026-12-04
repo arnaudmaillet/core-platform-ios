@@ -785,9 +785,7 @@ final class ConversationThreadViewController: UIViewController {
 
     /// The input row's bottom over the home indicator's inset: centred in the
     /// toolbar's zone, as the media page's footer row (#2651, #2677).
-    @MainActor static var composerRestingLift: CGFloat {
-        (SnapToolbarZone.height - CommentsInputBar.ownBubbleSide) / 2
-    }
+    @MainActor static var composerRestingLift: CGFloat { SnapToolbarZone.composerRestingLift }
 
     /// The band's top and the way back's foot, on the composer's input row
     /// (which the reader bar stands in for)…

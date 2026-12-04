@@ -28,6 +28,14 @@ public enum SnapToolbarZone {
     /// the first time a bar with items stands over the feed at rest.
     @MainActor public static var height: CGFloat = 52
 
+    /// A composer standing as the bottom bar, in the toolbar's place: its
+    /// input row's bottom over the home indicator's inset, centred in the
+    /// zone, as the media page's footer row (#2651) — the conversation's
+    /// (#2677) and a text post's page (#2704).
+    @MainActor public static var composerRestingLift: CGFloat {
+        (height - CommentsInputBar.ownBubbleSide) / 2
+    }
+
     /// The extra bottom inset a page needs for its safe area to hold the
     /// bar's zone: `provided` is UIKit's inset without the page's own
     /// (`safeAreaInsets − additionalSafeAreaInsets`), `indicator` the window's

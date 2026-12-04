@@ -14,7 +14,7 @@ protocol PostDetailWayBackBubbleHost: AnyObject {
 
 /// A text page's way back (#1929), in a bubble of its own directly above the
 /// composer's own bubble (#2488, the owner 2026-11-18). Share left the slot
-/// right of the field for the footer, so the way back has no slot to live in:
+/// right of the field for the post's card (#2704), so the way back has no slot to live in:
 ///
 /// - the own bubble's size and glass, centred on its vertical axis,
 ///   `Spacing.sm` above it;

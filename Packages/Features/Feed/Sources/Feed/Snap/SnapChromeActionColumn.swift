@@ -86,13 +86,13 @@ final class SnapChromeActionColumn {
     /// The save star was tapped (#2408): the screen toggles the post's saved
     /// state and draws it back (`setSaved`).
     var onSaveRequested: (() -> Void)?
-    /// (#1924, the owner): a TEXT page's like stands in the screen's footer —
-    /// its heart and count beside save and repost — so the column floats no
-    /// pill over the composer, and a short comment list rests on it. A media
-    /// page keeps its pill; so does a screen with no footer.
-    var likeInFooter = false {
+    /// (#2704, the owner 2026-12-04): a TEXT page's like is its post's
+    /// card's, so the column floats no pill over the composer, and a short
+    /// comment list rests on it. Set by the screen on its pages; a media page
+    /// keeps its pill.
+    var likeInCard = false {
         didSet {
-            guard likeInFooter != oldValue else { return }
+            guard likeInCard != oldValue else { return }
             applyLikePillVisibility()
         }
     }
@@ -106,7 +106,7 @@ final class SnapChromeActionColumn {
         }
     }
 
-    private var likePillHidden: Bool { (likeInFooter && !host.hasMedia) || (likeInStrip && host.hasMedia) }
+    private var likePillHidden: Bool { (likeInCard && !host.hasMedia) || (likeInStrip && host.hasMedia) }
 
     private func applyLikePillVisibility() {
         let hidden = likePillHidden
@@ -575,8 +575,8 @@ final class SnapChromeActionColumn {
         // it needs no stream to appear and the flight replica — which never
         // receives one — draws the identical corner.
         // ⚠️ THE LIKE PILL IS ALWAYS THERE (#1713, the owner): no post hides
-        // its likes. On every page (#695) — but a text page's stands in the
-        // screen's footer when it has one (#1924, `likeInFooter`).
+        // its likes. On every page (#695) — but a text page's is its card's
+        // (#2704, `likeInCard`).
         boostButton.isHidden = likePillHidden
         // The badge's count, from what the card knew; the screen then pushes
         // the post's live one (`setPostLikeCount`).

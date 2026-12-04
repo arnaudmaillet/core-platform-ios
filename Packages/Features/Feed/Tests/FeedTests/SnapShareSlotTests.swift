@@ -6,8 +6,8 @@ import UIKit
 
 /// Share in the slot right of the comment field (#1999): the toolbar's old
 /// action, the way back over it (#1929), and VoiceOver's road while the
-/// chevron shows. A media page's since #2488 — a text page's Share is the
-/// footer's `[☆ ↗]` (`SnapTextFooterLikeTests`); these pin the slot's own
+/// chevron shows. A media page's since #2488 — a text page's Share is its
+/// post's card's (#2704, `TextPageTests`); these pin the slot's own
 /// contract, which any page may still ask for.
 @MainActor
 struct SnapShareSlotTests {

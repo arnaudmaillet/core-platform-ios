@@ -11,9 +11,9 @@ import ThreadKit
 import UIKit
 
 /// What the full-screen feed's toolbar asks of its screen (#2387): the page
-/// in front and its model, the viewer's saved pile, the sound and the like
-/// the footer offers, the author pill its leading item wears, and whether a
-/// bar change may animate now.
+/// in front and its model, the viewer's saved pile, the sound the footer
+/// offers, the author pill its leading item wears, and whether a bar change
+/// may animate now.
 ///
 /// A view controller: the toolbar is its navigation controller's, and its
 /// items are the screen's `toolbarItems`.
@@ -24,8 +24,6 @@ protocol SnapToolbarComposerHost: UIViewController {
     var activeModel: FeedItemDisplayModel? { get }
     var unavailablePostIDs: Set<PostID> { get }
     var bookmarks: PostBookmarkStore { get }
-    var viewModel: FeedViewModel { get }
-    var stakes: StakeSession? { get }
     var imagePipeline: ImagePipeline { get }
     /// The pill the toolbar's leading item wears.
     var authorIdentityView: SnapAuthorIdentityView { get }
@@ -37,21 +35,18 @@ protocol SnapToolbarComposerHost: UIViewController {
     var layoutBars: SnapLayoutBars { get }
     func soundFace(for model: FeedItemDisplayModel) -> SnapSoundFace?
     func presentSoundSheet()
-    func presentShareSheet(for id: PostID)
-    func performBoost(on id: PostID, spend: WalletStakeSpend, from source: UIResponder?)
     func snapCell(for id: PostID) -> SnapFeedCell?
-    func applyAuthorWidthBudget(bar: CGFloat?, sortOnBar: Bool?)
 }
 
 /// The full-screen feed's bottom toolbar (#2387): its one set of items, built
-/// once — the author pill's item, save, repost, the post's sound and, on a
-/// text page, the like — their faces for the page in front, and the bar's
-/// presence across pushes and pops.
+/// once — the author pill's item, save, repost, the post's sound — their
+/// faces for the page in front, and the bar's presence across pushes and
+/// pops. A text page has none (#2704, `refreshTextPage`).
 ///
 /// ⚠️ THE ONLY WRITER OF THE SCREEN'S `toolbarItems`. The item set is built
 /// once (`configureToolbarItems`), the author's item is re-minted in its slot
-/// (`reinstallAuthorItem`), and a text page's like goes in and out of the run
-/// (`refreshFooterLike`). Every other change is made IN PLACE, on the item
+/// (`reinstallAuthorItem`), and a text page empties the run
+/// (`refreshTextPage`). Every other change is made IN PLACE, on the item
 /// that stays (bar contract, #2331).
 ///
 /// ⚠️ SYNCHRONOUS WITH ITS SCREEN: every entry point runs in the caller's
@@ -75,12 +70,6 @@ final class SnapToolbarComposer {
     private(set) lazy var bookmarkItem = SnapFooterToolbar.makeSaveItem { [weak self] in
         guard let self, let model = self.host.activeModel else { return }
         self.toggleBookmark(for: model.id)
-    }
-    /// A text page's Share, right of the star in its platter (#2488): the
-    /// active page's sheet at the moment of the tap.
-    private(set) lazy var shareItem = SnapFooterToolbar.makeShareItem { [weak self] in
-        guard let self, let model = self.host.activeModel else { return }
-        self.host.presentShareSheet(for: model.id)
     }
 
     /// The one living toolbar's items (keep-and-stack): built once. The
@@ -169,7 +158,7 @@ final class SnapToolbarComposer {
         // the post's sound came here — the active page's cover, turning
         // while it plays; a tap opens the sound sheet. A stock container
         // (#1679) whose CONTENT follows the page, so paging never re-lays
-        // out the bar. A text page has no sound: its footer drops it.
+        // out the bar.
         footerSoundButton.onTap = { [weak self] in self?.host.presentSoundSheet() }
         let sound = BarItems.container(id: SnapFooterToolbar.ID.sound, view: footerSoundButton, ownBackground: true)
         footerSoundItem = sound
@@ -199,14 +188,16 @@ final class SnapToolbarComposer {
 
     /// Optimistic local toggle (no backend seam yet — see the set's comment);
     /// the glyph flips immediately, scoped to the acted-on post — the bar's
-    /// star, and the column's (#2651).
-    func toggleBookmark(for id: PostID) {
+    /// star, and the column's (#2651). `then`: once saved or unsaved, for a
+    /// second glyph drawing the same fact (a text page's card, #2704).
+    func toggleBookmark(for id: PostID, then done: (() -> Void)? = nil) {
         guard !host.unavailablePostIDs.contains(id) else { return }
         MemberGates.perform(.save, from: host) { [weak self] in
             guard let self else { return }
             // The fill says it; the hand feels it, saving only (#803, #1881).
             Feedback.toggled(on: host.bookmarks.toggle(id.rawValue))
             refreshBookmarkGlyph(for: id)
+            done?()
         }
     }
 
@@ -286,14 +277,15 @@ final class SnapToolbarComposer {
     }
 
     /// The bar's presence for the page in front, once its items changed
-    /// (#2667): up over a text page, down over a media page, animated by
-    /// UIKit; the zone held either way, so nothing on the page moves.
+    /// (#2667): up over a page with items (the classic layout's media page),
+    /// down over the others — a text page (#2704), the default layout's
+    /// media page — animated by UIKit.
     ///
     /// ⚠️ ALSO WHILE THE SCREEN ARRIVES: a text post opened cold is a media
     /// page until its first settle (`arrivalHasMedia`), which lands inside
-    /// the opening — skipped there, the text page never got its bar. Only
-    /// while this screen is the stack's top: leaving, the bar is the next
-    /// screen's.
+    /// the opening — skipped there, the bar kept the media page's state over
+    /// the text page. Only while this screen is the stack's top: leaving,
+    /// the bar is the next screen's.
     private func showToolbarIfItHasItems(animated: Bool) {
         guard let nav = host.navigationController, nav.topViewController === host else { return }
         let hidden = (host.toolbarItems ?? []).isEmpty
@@ -304,12 +296,13 @@ final class SnapToolbarComposer {
     }
 
     /// Keeps the bar's zone in the page's bottom safe area (`SnapToolbarZone`):
-    /// a media page's while the bar is down, and a text page's while its bar
-    /// is up but UIKit has not given the zone yet (a text post opened cold is
-    /// a media page until its settle, and the bar's inset lands a layout pass
-    /// after the bar: 86 → 34 → 86 pt, measured). The page's own inset is
-    /// what UIKit's leaves out. Called from every safe-area change, so a bar
-    /// shown or hidden by another screen is matched in the same layout pass.
+    /// a media page's while the bar is down, and the classic layout's while
+    /// its bar is up but UIKit has not given the zone yet (the bar's inset
+    /// lands a layout pass after the bar: 86 → 34 → 86 pt, measured). A text
+    /// page keeps none: its composer rests in the zone's place itself
+    /// (#2704). The page's own inset is what UIKit's leaves out. Called from
+    /// every safe-area change, so a bar shown or hidden by another screen is
+    /// matched in the same layout pass.
     func holdToolbarZone() {
         guard let window = host.view.window else { return }
         let own = host.additionalSafeAreaInsets.bottom
@@ -384,12 +377,11 @@ final class SnapToolbarComposer {
     func applyToolbarPostActions(for id: PostID) {
         let available = !host.unavailablePostIDs.contains(id)
         bookmarkItem.isEnabled = available
-        shareItem.isEnabled = available
         repostToolbarItem?.isEnabled = available
         footerSoundItem?.isEnabled = available
         footerSoundButton.isUserInteractionEnabled = available
-        // A text page's like (#1924): none for a post that turned unavailable.
-        refreshFooterLike(for: host.modelsByID[id], animated: true)
+        // The settled page's toolbar: none on a text page (#2704).
+        refreshTextPage(for: host.modelsByID[id], animated: true)
     }
 
     private(set) var repostToolbarItem: UIBarButtonItem?
@@ -415,104 +407,44 @@ final class SnapToolbarComposer {
         footerSoundButton.setFace(host.soundFace(for: model), pipeline: host.imagePipeline)
     }
 
-    // MARK: - A text page's footer like (#1924)
+    // MARK: - A text page: no toolbar (#2704)
 
-    /// Whether a text page's like stands in this screen's footer (#1924, the
-    /// owner): `[author] [♥ count] [☆ ⇄] [↪]`, and no pill floating over the
-    /// composer, so a short comment list rests on it. A screen with no
-    /// footer (`-no-toolbar`) keeps the pill.
-    var footerCarriesTextLike: Bool { !defaultToolbarItems.isEmpty }
+    /// The text page in front, nil on a media page. ⚠️ A TEXT PAGE HAS NO
+    /// TOOLBAR (#2704, the owner 2026-12-04): its post's card holds the like,
+    /// the star and the share and names the author, and its composer is the
+    /// bottom bar, resting in the toolbar's zone
+    /// (`SnapToolbarZone.composerRestingLift`).
+    private(set) var textPageID: PostID?
 
-    /// The footer's like while a text page is active; nil on a media page,
-    /// whose like is its column's pill.
-    private(set) var footerLikeItem: UIBarButtonItem?
-    /// What that item draws, so an unchanged face mints nothing.
-    private(set) var footerLikeFace: FooterLikeFace?
-
-    struct FooterLikeFace: Equatable {
-        let id: PostID
-        let count: Int64?
-        let spent: Int
-    }
-
-    /// Points the footer like at `model` — minted for a text page, gone for
-    /// a media one. A new count or a new face is a new item under the same
-    /// identifier, set animated (R3): the bar morphs it.
-    func refreshFooterLike(for model: FeedItemDisplayModel?, animated: Bool) {
-        guard footerCarriesTextLike else { return }
-        let face = model.flatMap { model -> FooterLikeFace? in
-            guard model.mediaURL == nil, !host.unavailablePostIDs.contains(model.id) else { return nil }
-            return FooterLikeFace(
-                id: model.id, count: host.viewModel.visibleLikeCount(for: model), spent: host.stakes?.total(on: model.id) ?? 0
-            )
-        }
-        guard face != footerLikeFace else { return }
-        let presenceChanged = (face == nil) != (footerLikeFace == nil)
-        footerLikeFace = face
-        footerLikeItem = face.map { face in
-            SnapFooterToolbar.makeLikeItem(count: face.count, spent: face.spent) { [weak self] in
-                self?.likeFromFooter()
-            }
-        }
-        if presenceChanged { host.applyAuthorWidthBudget(bar: nil, sortOnBar: nil) }
+    /// Points the toolbar at `model`: empty on a text page, the footer on a
+    /// media one. Only a change hands the run over, animated where the bar
+    /// can be seen (R3).
+    func refreshTextPage(for model: FeedItemDisplayModel?, animated: Bool) {
+        let id = model.flatMap { $0.mediaURL == nil ? $0.id : nil }
+        guard id != textPageID else { return }
+        textPageID = id
         host.setToolbarItems(footerToolbarItems(), animated: animated && host.canAnimateBarItems)
         showToolbarIfItHasItems(animated: animated)
     }
 
-    /// The footer as it stands. On a text page (#1924, #2488):
-    /// `[author] [♥ 382] [☆ ↗]` — the like in a bubble of its own, Share
-    /// beside the star with no separator so the bar puts them in one platter,
-    /// repost in the share sheet (`shareSheetActions`). ⚠️ NEVER `•••` (the
-    /// owner, 2026-11-18): when even the pill's face does not fit, the like
-    /// joins them, `[♥ 382 ☆ ↗]` (`footerMergesLike`).
+    /// The footer as it stands: none on a text page; the default layout's
+    /// media footer is the page's (#2651), the classic layout's the items.
     func footerToolbarItems() -> [UIBarButtonItem] {
-        var items = defaultToolbarItems
-        guard let like = footerLikeItem,
-              let flexible = items.firstIndex(where: { $0 === footerFlexibleSpace }) else {
-            guard !items.isEmpty else { return items }
-            // The default layout's media footer (#2651): no items —
-            // `[input][emotes]` is the page's, ◉ the column's.
-            return host.layoutBars.toolbarItems() ?? items
-        }
-        items.removeAll { $0 === repostToolbarItem || $0 === footerSoundItem || $0 === shareSeparator }
-        items.insert(contentsOf: footerMergesLike ? [like] : [like, footerLikeSeparator], at: flexible + 1)
-        if let save = items.firstIndex(where: { $0 === bookmarkItem }) { items.insert(shareItem, at: save + 1) }
-        return items
+        guard textPageID == nil, !defaultToolbarItems.isEmpty else { return [] }
+        return host.layoutBars.toolbarItems() ?? defaultToolbarItems
     }
 
     /// #2651's bars changed (the page): the footer
     /// handed over again, only when its list changed (R3).
     func refreshLayoutItems(animated: Bool) {
-        guard footerLikeItem == nil, !defaultToolbarItems.isEmpty else { return }
+        guard textPageID == nil, !defaultToolbarItems.isEmpty else { return }
         let items = footerToolbarItems()
         guard !(host.toolbarItems ?? []).elementsEqual(items, by: ===) else { return }
         host.setToolbarItems(items, animated: animated)
         showToolbarIfItHasItems(animated: animated)
     }
 
-    /// Whether a text page's like shares the star's platter (#2488, step 3),
-    /// from the measured widths (`SnapBarPillWidths.textFooterMergesLike`).
-    private(set) var footerMergesLike = false
-
-    /// The widths decided the like's platter: set again only on a change.
-    func setFooterMergesLike(_ merges: Bool) {
-        guard merges != footerMergesLike else { return }
-        footerMergesLike = merges
-        guard footerLikeItem != nil else { return }
-        host.setToolbarItems(footerToolbarItems(), animated: host.canAnimateBarItems)
-    }
-
-    /// The footer's spacer and the like's separator, kept so the like goes
-    /// in its place.
+    /// The footer's spacer and Share's own bubble.
     private let footerFlexibleSpace = UIBarButtonItem.flexibleSpace()
-    private let footerLikeSeparator = BarItems.separator()
-    /// Share's own bubble, kept so a text page's footer drops it with Share.
     private let shareSeparator = BarItems.separator()
-
-    /// A tap on the footer's heart: the page's pill's tap, on the active
-    /// text page.
-    func likeFromFooter() {
-        guard let id = footerLikeFace?.id else { return }
-        host.performBoost(on: id, spend: .likes(WalletStore.Policy.defaultStakeAmount), from: host.snapCell(for: id))
-    }
 }

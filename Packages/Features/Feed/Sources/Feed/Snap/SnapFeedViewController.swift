@@ -91,7 +91,7 @@ final class SnapFeedViewController: UIViewController {
     /// two entries can never diverge. Nil keeps the badge display-only.
     let makeWalletSheet: (@MainActor () -> UIViewController)?
     /// The stakes every like on this screen spends through (#2532): the
-    /// pages' pills, the text page's footer like and the comments panels it
+    /// pages' pills, a text page's card (#2704) and the comments panels it
     /// embeds. Nil without a wallet: the likes stay visible but inert.
     let stakes: StakeSession?
 
@@ -428,10 +428,6 @@ final class SnapFeedViewController: UIViewController {
         self.savedSounds = savedSounds
         super.init(nibName: nil, bundle: nil)
         savedObservation = entities.observePosts { [weak self] change in
-            // The footer like's count moves with the store (#1924).
-            if let self, let id = self.toolbarComposer.footerLikeFace?.id, change.contains(id) {
-                self.toolbarComposer.refreshFooterLike(for: self.modelsByID[id], animated: true)
-            }
             guard let self, let id = self.toolbarComposer.bookmarkGlyphPostID, change.contains(id) else { return }
             // The post's counts move here too (a realtime tick): only a
             // changed save re-draws.
@@ -451,11 +447,6 @@ final class SnapFeedViewController: UIViewController {
         }
         followSubscription = followEvents?.subscribeOnMain { [weak self] change in
             self?.followStore.graphDidChange(change)
-        }
-        // The footer like wears the stake too; the pages' pills are bound.
-        self.stakes?.onChange = { [weak self] in
-            guard let self, isViewLoaded else { return }
-            toolbarComposer.refreshFooterLike(for: activeModel, animated: true)
         }
     }
 
@@ -1327,8 +1318,8 @@ final class SnapFeedViewController: UIViewController {
                     guard let id = cell?.representedPostID else { return }
                     self?.commentsPanel(for: id)?.scrollToStart(animated: true)
                 }
-                // A text page's like in the footer (#1924); the layout's column (#2651).
-                cell.setLikeInFooter(self.toolbarComposer.footerCarriesTextLike)
+                // A text page's like is its card's (#2704); the layout's column (#2651).
+                cell.setLikeInCard(true)
                 self.applyColumnLayout(to: cell.chrome, for: model)
                 // The sound bubble's Share (#1999).
                 cell.onRequestShare = { [weak self] in self?.presentShareSheet(for: id) }
@@ -1733,12 +1724,6 @@ final class SnapFeedViewController: UIViewController {
         return [toolbar.bookmarkItem, toolbar.repostToolbarItem, toolbar.footerSoundItem].compactMap { $0 }
     }
 
-    /// The footer's like, nil off a text page (#1924).
-    var debugFooterLikeItem: UIBarButtonItem? { toolbarComposer.footerLikeItem }
-
-    /// A tap on the footer's like, through the screen's own path.
-    func debugTapFooterLike() { toolbarComposer.likeFromFooter() }
-
     /// A like staked through the screen's stakes as a tap's spend lands —
     /// without the toast (from no screen), whose one undo slot is shared by
     /// the whole process.
@@ -1810,8 +1795,8 @@ final class SnapFeedViewController: UIViewController {
     }
 
     /// Whether the page's slot is Share (#1999) and its way back's hold arms
-    /// it (#1929): a media page's. A text page's Share is the footer's
-    /// `[☆ ↗]` (#2488): its composer keeps no slot.
+    /// it (#1929): a media page's. A text page's Share is its card's
+    /// (#2704): its composer keeps no slot.
     func slotSharesPost(_ model: FeedItemDisplayModel) -> Bool {
         !SnapSoundState.isText(model)
     }
@@ -1828,15 +1813,12 @@ final class SnapFeedViewController: UIViewController {
         // A panel inside a page sits under that page's action column (#695);
         // the loading page has no page above it and keeps its own.
         // A media page folds its column into the sound while its comments
-        // are up (#1872): the composer keeps the slot alone (#1923).
-        // A text page's like stands in the footer (#1924): its column is the
-        // sound alone too.
-        detail.setActionColumnHostedByPage(
-            hostedByPage, foldsIntoSlot: model.mediaURL != nil || toolbarComposer.footerCarriesTextLike
-        )
+        // are up (#1872): the composer keeps the slot alone (#1923). A text
+        // page's like is its card's (#2704): its column is the sound alone too.
+        detail.setActionColumnHostedByPage(hostedByPage, foldsIntoSlot: true)
         // ⚠️ THE SLOT'S ONE DECISION (#1999, #2488): a media page: Share (its
-        // sound in the footer); a text page: NO slot — Share is the footer's
-        // [☆ ↗], the field widens, the way back floats above the own bubble.
+        // sound in the footer); a text page: NO slot — Share is its card's
+        // (#2704), the field widens, the way back floats above the own bubble.
         let shares = slotSharesPost(model)
         detail.setRailShare(shares ? { [weak self] in self?.presentShareSheet(for: id) } : nil, holdArms: shares)
         detail.setRailSoundFace(soundFace(for: model), keepsSlot: shares)
@@ -2024,12 +2006,11 @@ final class SnapFeedViewController: UIViewController {
         soundPlayback.refreshAudibleSurface()
         // The pill changes owner with the picture (#1791): one rule — the
         // page covering most of the screen — so the author and the clip
-        // change hands on the same frame, in either direction. ⚠️ AND A TEXT
-        // PAGE'S FOOTER LIKE WITH THEM (the owner's device, 2026-11-01): it
-        // waited for the settle, a beat after the author beside it. Drawn
-        // first, so the author's swap re-installs into the bar it set.
+        // change hands on the same frame, in either direction — and the
+        // toolbar with them, gone over a text page (#2704). Drawn first, so
+        // the author's swap re-installs into the bar it set.
         if let owner, orderedIDs.indices.contains(owner), let model = modelsByID[orderedIDs[owner]] {
-            toolbarComposer.refreshFooterLike(for: model, animated: true)
+            toolbarComposer.refreshTextPage(for: model, animated: true)
             authorBar.showAuthor(model)
         }
     }
@@ -2427,13 +2408,13 @@ extension SnapFeedViewController: ZoomTransitionDestination {
 
     var pendingCommentsID: PostID? { openingRequests.pendingCommentsID }
 
-    /// **THE TEXT REVEAL**. Where the active TEXT page draws its
-    /// caption bubble, in `space` — the anchor a clip-window reveal matches to
-    /// the row it opened from.
+    /// **THE TEXT REVEAL**. Where the active TEXT page draws its post's
+    /// card, in `space` — the anchor a clip-window reveal matches to the row
+    /// it opened from.
     ///
     /// Answered off the resting engagement's own child controller, which is
-    /// the only thing that knows: a text page's caption is the first ROW of
-    /// its comment stream (`CaptionBubbleCell`), not a view this screen owns a
+    /// the only thing that knows: a text page's post is the first ROW of its
+    /// comment stream (`TextPageCardCell`, #2704), not a view this screen owns a
     /// reference to. Nil for a media page, and for a text page whose stream
     /// has not been mounted — both want the plain reveal, which needs no
     /// anchor.
@@ -2920,7 +2901,7 @@ extension SnapFeedViewController: SnapZoomDestinationHost {}
 
 extension SnapFeedViewController: SnapToolbarComposerHost {
     /// The toolbar's items as built (`SnapToolbarComposer`), read by the
-    /// bars' widths and the comments' teardown.
+    /// comments' teardown.
     var defaultToolbarItems: [UIBarButtonItem] { toolbarComposer.defaultToolbarItems }
 }
 
@@ -2988,16 +2969,8 @@ extension SnapFeedViewController: SnapFeedDebugHooksHost {}
 extension SnapFeedViewController {
     var authorIdentityView: SnapAuthorIdentityView { authorBar.authorIdentityView }
 
-    func applyAuthorWidthBudget(bar: CGFloat?, sortOnBar: Bool?) {
-        authorBar.applyAuthorWidthBudget(bar: bar, sortOnBar: sortOnBar)
-    }
-
     func installAuthorPillAfterLanding() {
         authorBar.installAuthorPillAfterLanding()
-    }
-
-    func bindCaptionAuthor(of content: UIViewController?, for id: PostID) {
-        authorBar.bindCaptionAuthor(of: content, for: id)
     }
 
     func observeCommentsDay(of detail: PostDetailViewController?) {

@@ -26,6 +26,8 @@ protocol SnapNavigationBarComposerHost: UIViewController {
     var makeWalletSheet: (@MainActor () -> UIViewController)? { get }
     /// #2651's bars: no balance in the top bar over a media page.
     var layoutBars: SnapLayoutBars { get }
+    /// The arriving page wears media — a page not known yet does (#2651).
+    var arrivalHasMedia: Bool { get }
     func presentWalletSheet()
     func refreshWalletBadge()
 }
@@ -64,8 +66,11 @@ final class SnapNavigationBarComposer {
     /// The balance's item, made once when the bar shows a balance.
     private var badgeItem: UIBarButtonItem?
     /// The balance in the bar: none under #2651's layouts over a media page,
-    /// whose balance is the stake menu's first line (#2336).
-    var walletBadgeItem: UIBarButtonItem? { host.layoutBars.wearsLayout ? nil : badgeItem }
+    /// whose balance is the stake menu's first line (#2336), nor on a text
+    /// page (#2704, the owner 2026-12-04), whose card stakes the like.
+    var walletBadgeItem: UIBarButtonItem? {
+        host.layoutBars.wearsLayout || !host.arrivalHasMedia ? nil : badgeItem
+    }
     /// The wallet's changes, heard for this controller's lifetime.
     private var walletObservation: StoreObservation?
 

@@ -337,3 +337,10 @@ final class PostDetailEngagedLayout {
 }
 
 extension PostDetailViewController: PostDetailEngagedLayoutHost {}
+
+extension PostDetailViewController {
+    /// The composer's height at rest for `category` (`PostDetailEngagedLayout`).
+    func restingComposerHeight(for category: UIContentSizeCategory) -> CGFloat {
+        engagedLayout.restingComposerHeight(for: category)
+    }
+}
