@@ -44,6 +44,10 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// pill menu's Send Message). Injected for the same reason as
         /// `openProfile`.
         public var openConversation: (ProfileID, ProfileIdentityStub?) -> Void
+        /// Fires the app's place page for a favourite place (the row's long
+        /// press, the 🔍 sheet's, #2703). Injected for the same reason as
+        /// `openProfile`.
+        public var openPlace: (PlaceLink) -> Void
         /// Whether tile responses are decorated with the DEBUG place catalog
         /// (`MapMockPlaces`) — the semantic city/country clusters. The
         /// composition root passes its one `seedsMapPlaces` decision here AND
@@ -106,6 +110,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             feedFeature: @escaping () -> any FeedFeatureBuilding,
             openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
             openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
+            openPlace: @escaping (PlaceLink) -> Void,
             seedsMockPlaces: Bool,
             mockAuthorAvatars: [PostID: URL],
             mockAnimatedIcons: [PostID: String],
@@ -128,6 +133,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.feedFeature = feedFeature
             self.openProfile = openProfile
             self.openConversation = openConversation
+            self.openPlace = openPlace
             self.seedsMockPlaces = seedsMockPlaces
             self.mockAuthorAvatars = mockAuthorAvatars
             self.mockAnimatedIcons = mockAnimatedIcons
@@ -152,6 +158,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let feedFeature: () -> any FeedFeatureBuilding
     private let openProfile: (ProfileID, ProfileIdentityStub?) -> Void
     private let openConversation: (ProfileID, ProfileIdentityStub?) -> Void
+    private let openPlace: (PlaceLink) -> Void
     /// The map's favourites (#2703), people and places in one list, shared
     /// with whatever else adds to it — a profile's menu, a place page. Built
     /// here (not injected) because the state it owns is the map's own: no
@@ -159,12 +166,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     /// has ever lived. Handed OUT through `profileFavorites` so the
     /// composition root can give the same instance to another feature.
     private let favorites: MapFavoritesStore
-    /// The followed PLACES, built here for the same reason as `favorites`:
-    /// no service vends them, so the device is where they live. One instance
-    /// feeds both consumers — the gallery header's toggle and the map's
-    /// Favorites sub-filter — which is what makes the toggle show up on the
-    /// map at all.
-    private let placeFollows: MapPlaceFollowStore
     /// The interface-typed seam the composition root hands to other features.
     public var profileFavorites: any MapProfileFavoriting { favorites }
 
@@ -184,7 +185,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         let storageScope = dependencies.storageScope
         let localStore = dependencies.localStore
         let favoritesRepository = dependencies.favoritesRepository
-        self.placeFollows = MapPlaceFollowStore(scope: storageScope)
         self.pinsCache = localStore.map(MapPinsLocalCache.init(store:))
         self.peopleCache = localStore.map(MapPeopleLocalCache.init(store:))
         self.isMember = dependencies.isMember
@@ -202,6 +202,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.feedFeature = dependencies.feedFeature
         self.openProfile = dependencies.openProfile
         self.openConversation = dependencies.openConversation
+        self.openPlace = dependencies.openPlace
         self.favorites = MapFavoritesStore(scope: storageScope)
         #if DEBUG
         favorites.resetIfAsked()
@@ -284,11 +285,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
 
     public func makeMapViewController() -> UIViewController {
         let feedFeature = feedFeature
-        let placeFollows = placeFollows
         let map = MapsViewController(
             viewModel: MapsViewModel(
                 repository: repository,
-                followedPlaceIDs: { placeFollows.followedPlaceIDs },
                 decorate: placeDecoration,
                 localCache: pinsCache
             ),
@@ -330,6 +329,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             warmPlayback: { id, seconds in feedFeature().warmPlayback(of: id, at: seconds) },
             openProfile: openProfile,
             openConversation: openConversation,
+            openPlace: openPlace,
             countryAccess: countryAccess,
             stakePacks: stakePacks,
             profileItems: profileItems,

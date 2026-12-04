@@ -28,10 +28,10 @@ struct MapsViewModelTests {
         viewModel.viewportChanged(Self.paris)
         await waitUntil { provider.calls.count == 1 }
 
-        viewModel.filterChanged(.friends)
+        viewModel.filterChanged(.profile(ProfileID("prof-1")))
         await waitUntil { provider.calls.count == 2 }
 
-        #expect(provider.calls.last == .init(viewport: Self.paris, filter: .friends))
+        #expect(provider.calls.last == .init(viewport: Self.paris, filter: .profile(ProfileID("prof-1"))))
     }
 
     @Test func filterBeforeFirstSettleAppliesToTheFirstQuery() async {
@@ -41,95 +41,59 @@ struct MapsViewModelTests {
         let provider = FakeGeoProvider()
         let viewModel = MapsViewModel(repository: provider)
 
-        viewModel.filterChanged(.pinned)
+        viewModel.filterChanged(.profile(ProfileID("prof-2")))
         #expect(provider.calls.isEmpty)
 
         viewModel.viewportChanged(Self.paris)
         await waitUntil { provider.calls.count == 1 }
-        #expect(provider.calls == [.init(viewport: Self.paris, filter: .pinned)])
+        #expect(provider.calls == [.init(viewport: Self.paris, filter: .profile(ProfileID("prof-2")))])
     }
 
     @Test func reselectingTheActiveFilterIsANoOp() async {
         let provider = FakeGeoProvider()
         let viewModel = MapsViewModel(repository: provider)
         viewModel.viewportChanged(Self.paris)
-        viewModel.filterChanged(.nearby)
+        viewModel.filterChanged(.profile(ProfileID("prof-3")))
         await waitUntil { provider.calls.count == 2 }
 
         // Same value again: the guard returns before any task is spawned.
-        viewModel.filterChanged(.nearby)
+        viewModel.filterChanged(.profile(ProfileID("prof-3")))
 
         #expect(provider.calls.count == 2)
-        #expect(viewModel.activeFilter == .nearby)
+        #expect(viewModel.activeFilter == .profile(ProfileID("prof-3")))
     }
 
-    @Test func subFilterResolvesIntoTheEffectiveWireFilter() async {
-        // friends + person → .profile (a person's posts are a subset of
-        // friends'); pinned + category → .pinnedCategory.
+    /// The row's ONE selection (#2703): a person, then another — each query
+    /// carries exactly the person selected, never a merge of the two.
+    @Test func switchingPeopleSendsOnlyTheNewOne() async {
         let provider = FakeGeoProvider()
         let viewModel = MapsViewModel(repository: provider)
         viewModel.viewportChanged(Self.paris)
-        viewModel.filterChanged(.friends)
+        viewModel.filterChanged(MapRowSelection.person(ProfileID("ada")).filter)
         await waitUntil { provider.calls.count == 2 }
-
-        viewModel.subFiltersChanged([.profile(ProfileID("prof-0"))])
+        viewModel.filterChanged(MapRowSelection.person(ProfileID("lena")).filter)
         await waitUntil { provider.calls.count == 3 }
-        #expect(provider.calls.last == .init(viewport: Self.paris, filter: .profile(ProfileID("prof-0"))))
 
-        viewModel.filterChanged(.pinned)
-        await waitUntil { provider.calls.count == 4 }
-        viewModel.subFiltersChanged([.placeCategory("cafes")])
-        await waitUntil { provider.calls.count == 5 }
-        #expect(provider.calls.last == .init(viewport: Self.paris, filter: .pinnedCategory("cafes")))
+        #expect(provider.calls.map(\.filter) == [nil, .profile(ProfileID("ada")), .profile(ProfileID("lena"))])
     }
 
-    @Test func changingThePrimaryClearsTheSubFilter() async {
+    /// A place selects without filtering: no place filter on the wire.
+    @Test func aPlaceSelectionQueriesEveryone() async {
         let provider = FakeGeoProvider()
         let viewModel = MapsViewModel(repository: provider)
         viewModel.viewportChanged(Self.paris)
-        viewModel.filterChanged(.friends)
-        viewModel.subFiltersChanged([.profile(ProfileID("prof-0"))])
+        viewModel.filterChanged(.profile(ProfileID("ada")))
+        await waitUntil { provider.calls.count == 2 }
+        viewModel.filterChanged(MapRowSelection.place("https://example.test/place/city:paris").filter)
         await waitUntil { provider.calls.count == 3 }
-
-        viewModel.filterChanged(.following)
-        await waitUntil { provider.calls.count == 4 }
-
-        // The refinement of the old primary must not leak into the new one.
-        #expect(viewModel.activeSubFilters.isEmpty)
-        #expect(provider.calls.last == .init(viewport: Self.paris, filter: .following))
-    }
-
-    @Test func clearingTheSubFilterFallsBackToThePrimary() async {
-        let provider = FakeGeoProvider()
-        let viewModel = MapsViewModel(repository: provider)
-        viewModel.viewportChanged(Self.paris)
-        viewModel.filterChanged(.pinned)
-        viewModel.subFiltersChanged([.placeCategory("parks")])
-        await waitUntil { provider.calls.count == 3 }
-
-        viewModel.subFiltersChanged([])
-        await waitUntil { provider.calls.count == 4 }
-
-        #expect(provider.calls.last == .init(viewport: Self.paris, filter: .pinned))
-    }
-
-    @Test func subFilterWithoutAPrimaryIsIgnored() async {
-        let provider = FakeGeoProvider()
-        let viewModel = MapsViewModel(repository: provider)
-        viewModel.viewportChanged(Self.paris)
-        await waitUntil { provider.calls.count == 1 }
-
-        viewModel.subFiltersChanged([.placeCategory("cafes")])
-
-        #expect(provider.calls.count == 1)
-        #expect(viewModel.activeSubFilters.isEmpty)
+        #expect(provider.calls.last == .init(viewport: Self.paris, filter: nil))
     }
 
     @Test func clearingTheFilterRequeriesAll() async {
         let provider = FakeGeoProvider()
         let viewModel = MapsViewModel(repository: provider)
         viewModel.viewportChanged(Self.paris)
-        viewModel.filterChanged(.following)
+        viewModel.filterChanged(.profile(ProfileID("prof-4")))
         await waitUntil { provider.calls.count == 2 }
 
         viewModel.filterChanged(nil)

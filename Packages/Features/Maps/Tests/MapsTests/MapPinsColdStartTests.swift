@@ -181,7 +181,7 @@ final class MapPinsColdStartTests {
         let viewModel = MapsViewModel(repository: server, localCache: cache)
         var answered = 0
         viewModel.onTileCount = { _ in answered += 1 }
-        viewModel.filterChanged(.friends)
+        viewModel.filterChanged(.profile(ProfileID("prof-1")))
         viewModel.viewportChanged(Self.paris)
         #expect(await waitUntil { answered == 1 })
         try #require(answered == 1)
@@ -192,7 +192,7 @@ final class MapPinsColdStartTests {
         var diffs: [MapAnnotationDiff] = []
         let filtered = MapsViewModel(repository: TileServer(), localCache: try launchCache())
         filtered.onDiff = { diffs.append($0) }
-        filtered.filterChanged(.friends)
+        filtered.filterChanged(.profile(ProfileID("prof-1")))
         filtered.restoreStoredPins()
         #expect(diffs.isEmpty)
     }

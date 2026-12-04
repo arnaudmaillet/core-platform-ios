@@ -6,8 +6,7 @@ import Testing
 
 /// The places added to the map's favourites from their page (#1598, #2703):
 /// the page's button toggles them in the one favourites list
-/// (`MapFavoritesStoreTests` pins the list), and each is a pill after the
-/// people that flies the map to its place.
+/// (`MapFavoritesStoreTests` pins the list; `MapRowTests` the row's tile).
 @MainActor
 struct MapDockedPlacesTests {
     private func makeSuite() -> UserDefaults {
@@ -38,20 +37,6 @@ struct MapDockedPlacesTests {
         #expect(pin.isFollowing())
         #expect(!pin.toggle())
         #expect(MapFavoritesStore(defaults: defaults, scope: StorageScope()).items.isEmpty)
-    }
-
-    /// Each docked place is a pill after the people, in pin order, one per
-    /// place; a tap hands its place back to fly to.
-    @Test func theDockShowsEachPlaceOnceAndATapFlies() {
-        let bar = MapFilterBarView()
-        bar.setDockedPlaces([Self.paris, Self.spain, Self.paris])
-        #expect(bar.debugDockedPlaceURLs == [Self.paris.url, Self.spain.url])
-        var flown: [MapFavoritePlace] = []
-        bar.onPlaceTapped = { flown.append($0) }
-        bar.debugTapPlace(Self.spain.url)
-        #expect(flown == [Self.spain])
-        bar.setDockedPlaces([])
-        #expect(bar.debugDockedPlaceURLs.isEmpty)
     }
 
     /// Both link shapes the page's QR code carries read back as a place.

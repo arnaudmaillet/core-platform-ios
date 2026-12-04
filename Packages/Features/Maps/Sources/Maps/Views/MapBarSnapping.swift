@@ -74,7 +74,20 @@ enum MapBarSnap {
     /// layout that shifts under it; this re-aligns once the real geometry
     /// exists. A no-op (sub-point) in the common case, so it can be wired to
     /// every scroll end without reading as a second animation.
+    ///
+    /// ⚠️ NEVER UNDER A FINGER (#2703, the owner 2026-12-04: the row "n'est
+    /// pas très fluide si je scroll beaucoup de fois dessus"). A finger that
+    /// lands on a decelerating row stops it, and UIKit reports that stop as
+    /// `scrollViewDidEndDecelerating` — with the finger still down. Settling
+    /// there started an animated `setContentOffset` that the drag which
+    /// followed did not cancel: traced in the simulator, every frame of the
+    /// next flick drew two offsets, the finger's (262, 275, 290, 304) and the
+    /// animation's back towards the snap (251, 244, 233, 227), so the row
+    /// stuttered and jumped back between flicks. The release that ends that
+    /// touch snaps through `scrollViewWillEndDragging`, or `MapRowTouchPriority`
+    /// for a touch that never dragged.
     static func settle(_ collectionView: UICollectionView) {
+        guard !collectionView.isTracking, !collectionView.isDragging, !collectionView.isDecelerating else { return }
         let currentX = collectionView.contentOffset.x
         let snappedX = offsetX(snapping: collectionView, proposedX: currentX, velocityX: 0)
         guard abs(snappedX - currentX) > tolerance else { return }

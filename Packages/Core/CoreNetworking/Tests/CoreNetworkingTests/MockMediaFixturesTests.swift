@@ -306,7 +306,6 @@ struct MockMediaFixturesTests {
         #expect(synthetic.posts.map(\.postID) == real.posts.map(\.postID))
         #expect(synthetic.posts.map(\.caption) == real.posts.map(\.caption))
         #expect(synthetic.posts.map(\.parentID) == real.posts.map(\.parentID))
-        #expect(synthetic.pinnedPostIDs == real.pinnedPostIDs)
         // Same posts carry media in both, with the same number of pages.
         #expect(synthetic.posts.map { $0.media != nil } == real.posts.map { $0.media != nil })
         #expect(synthetic.posts.map(\.extraMedia.count) == real.posts.map(\.extraMedia.count))

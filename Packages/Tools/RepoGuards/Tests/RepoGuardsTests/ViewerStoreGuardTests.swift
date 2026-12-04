@@ -34,7 +34,6 @@ struct ViewerStoreGuardTests {
         "PostDraftStore",
         "SavedSoundStore",
         "MapFavoritesStore",
-        "MapPlaceFollowStore",
     ]
 
     /// The one file that builds the app's `StorageScope`.

@@ -37,8 +37,6 @@ struct DirectPipelineReadGuardTests {
         "RecentlyDeletedViewController.swift": "a thumbnail drawn as a list row's image: it waits on the media ground (Surface.groundImage)",
         "SnapMediaAttributionView.swift": "the next page's cover warm-up and a FILE cover's memory lookup (#680); remote covers draw through CoverSlot",
         "SnapSoundBubble.swift": "a FILE cover's memory lookup (#680); remote covers draw through CoverSlot",
-        "MapSubFilterBarView.swift": "a face drawn as a pill button's image: it waits on the media ground (Surface.groundDisc)",
-        "MapSubFilterSheetViewController.swift": "a face drawn as a list row's image: it waits on the media ground (Surface.groundDisc)",
     ]
 
     /// `pipeline.image(for:`, `pipeline?.cachedImage(for:`, `.cachedCover(for:`.

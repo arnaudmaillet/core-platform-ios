@@ -25,7 +25,6 @@ struct HandWrittenImageLoadGuardTests {
         // Not an image arrival: the file's dissolve is the header button's role
         // swap; the pills' faces land without animation and are UIImages the
         // menus reuse, not an avatar view (#943).
-        "MapSubFilterBarView.swift": "the dissolve is the header button's role swap; the faces land unanimated as menu images",
     ]
 
     private static var root: URL {

@@ -16,11 +16,6 @@ import LaunchArguments
 @MainActor
 public final class MapsViewModel {
     private let repository: any GeoDiscoveryProviding
-    /// The viewer's followed places (`MapPlaceFollowStore`), read fresh per
-    /// query — what the Places row's "Favorites" refinement filters by.
-    /// A closure (not the store) so tests inject a set and the view model
-    /// stays storage-free.
-    private let followedPlaceIDs: () -> Set<String>
     /// Runs over every tile response before it reaches the diff — the mock
     /// place decoration (`MapMockPlaces.decorate`), when the composition
     /// root turned it on. Identity by default, which is what tests and the
@@ -37,12 +32,9 @@ public final class MapsViewModel {
     /// The last settled viewport, so a filter change re-queries in place
     /// without waiting for the next pan.
     private var lastViewport: MapViewport?
-    /// The active pill; `nil` is "all". Applied to every query until changed.
+    /// The row's selection as a filter (#2703: one person, or `nil` for
+    /// everyone). Applied to every query until changed.
     public private(set) var activeFilter: MapFilter?
-    /// The active refinements of `activeFilter` (people under Friends/
-    /// Following, categories under Places) — a SET since the sub-filter row
-    /// supports multi-selection; cleared whenever the primary changes.
-    public private(set) var activeSubFilters: Set<MapSubFilter> = []
 
     /// The annotation mutations to apply. Emitted only when non-empty.
     public var onDiff: ((MapAnnotationDiff) -> Void)?
@@ -77,20 +69,17 @@ public final class MapsViewModel {
 
     public convenience init(
         repository: any GeoDiscoveryProviding,
-        followedPlaceIDs: @escaping () -> Set<String> = { [] },
         decorate: @escaping ([MapPin]) -> [MapPin] = { $0 }
     ) {
-        self.init(repository: repository, followedPlaceIDs: followedPlaceIDs, decorate: decorate, localCache: nil)
+        self.init(repository: repository, decorate: decorate, localCache: nil)
     }
 
     init(
         repository: any GeoDiscoveryProviding,
-        followedPlaceIDs: @escaping () -> Set<String> = { [] },
         decorate: @escaping ([MapPin]) -> [MapPin] = { $0 },
         localCache: MapPinsLocalCache?
     ) {
         self.repository = repository
-        self.followedPlaceIDs = followedPlaceIDs
         self.decorate = decorate
         self.localCache = localCache
     }
@@ -114,68 +103,22 @@ public final class MapsViewModel {
         query(viewport)
     }
 
-    /// The filter bar changed selection. Re-queries the current viewport under
+    /// The row's selection changed. Re-queries the current viewport under
     /// the new filter; the resulting diff removes the pins that fell out and
     /// adds the ones that qualify. Before the first settle there is no
     /// viewport yet — the pending filter still applies to the first query.
     public func filterChanged(_ filter: MapFilter?) {
         guard filter != activeFilter else { return }
         activeFilter = filter
-        // A new primary invalidates any refinement of the old one.
-        activeSubFilters = []
         guard let viewport = lastViewport else { return }
         query(viewport)
-    }
-
-    /// The sub-filter bar changed selection: none (falling back to the bare
-    /// primary), one, or — under multi-selection — several at once.
-    /// Meaningless without a primary, so ignored then.
-    public func subFiltersChanged(_ subFilters: Set<MapSubFilter>) {
-        guard activeFilter != nil, subFilters != activeSubFilters else { return }
-        activeSubFilters = subFilters
-        guard let viewport = lastViewport else { return }
-        query(viewport)
-    }
-
-    /// The viewer's follow set changed while the map was up (a gallery
-    /// header's toggle) — re-apply the Favorites refinement, which is the
-    /// only thing that reads it. Without it, unfollowing from the gallery
-    /// and popping back would show yesterday's map.
-    public func followedPlacesChanged() {
-        guard activeSubFilters.contains(.followedPlaces),
-              let viewport = lastViewport else { return }
-        query(viewport)
-    }
-
-    /// (primary, subs) resolved into the one filter that goes on the wire: a
-    /// person refinement becomes `.profile` (a person's posts are already a
-    /// subset of Friends/Following), a category refinement becomes
-    /// `.pinnedCategory`, and several of either collapse into `.any` (OR).
-    /// A sub that doesn't fit the primary is dropped — defensive for people/
-    /// categories, and DELIBERATE for `.followedPlaces`, which is client
-    /// state the wire can't answer (it narrows the response instead, see
-    /// `query`); if that leaves nothing, the bare primary stands.
-    private var resolvedFilter: MapFilter? {
-        guard let activeFilter else { return nil }
-        let refinements = activeSubFilters.compactMap { sub -> MapFilter? in
-            switch (activeFilter, sub) {
-            case (.friends, .profile(let id)), (.following, .profile(let id)):
-                return .profile(id)
-            case (.pinned, .placeCategory(let category)):
-                return .pinnedCategory(category)
-            default:
-                return nil
-            }
-        }
-        return MapFilter.resolved(refinements) ?? activeFilter
     }
 
     private func query(_ viewport: MapViewport) {
         queryTask?.cancel()
-        let filter = resolvedFilter
+        let filter = activeFilter
         // The unfiltered map is what the device keeps (#893), as the viewer
         // here before the query: an answer for someone who left is dropped.
-        // (No primary means no refinement either.)
         let writer = filter == nil ? localCache?.viewer : nil
         queryTask = Task { [weak self] in
             guard let self else { return }
@@ -208,7 +151,7 @@ public final class MapsViewModel {
             // Stand-in place tags on the mock corpus, until the wire can
             // carry them (BACKEND_GAPS §18) — identity unless the
             // composition root injected the decoration.
-            var pins = self.decorate(result.pins)
+            let pins = self.decorate(result.pins)
             #if DEBUG
             // `-maps-query-log`: what one tile query costs — the round trip
             // (the mock's whole-corpus walk included) and the place
@@ -226,20 +169,6 @@ public final class MapsViewModel {
                 FileHandle.standardError.write(Data(line.utf8))
             }
             #endif
-            // The Favorites refinement, applied to the RESPONSE: only posts
-            // whose place ladder holds a followed place. Client-side because
-            // the followed set lives on the device (`MapPlaceFollowStore`) —
-            // it composes with any wire-side refinement as an intersection,
-            // not the row's usual OR, because it is a different axis (place
-            // identity, not venue category). An unladdered corpus filters to
-            // empty here, which is honest: production has no places to have
-            // followed yet.
-            if self.activeSubFilters.contains(.followedPlaces) {
-                let followed = self.followedPlaceIDs()
-                pins = pins.filter { pin in
-                    pin.places.contains { followed.contains($0.id) }
-                }
-            }
             self.apply(pins)
             self.onTileCount?(result.tileCount)
         }

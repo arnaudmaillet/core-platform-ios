@@ -25,7 +25,7 @@ extension MapsViewController {
 
     /// The edge zoom's strips (#2668, `-map-edge-zoom`) end above the
     /// bottom chrome: the top of its highest row showing (the locate row,
-    /// the refinements, the filter pills), in the map's view.
+    /// the row of people and places, #2703), in the map's view.
     func wireEdgeZoomChrome() {
         guard let mapbox = canvas as? MapboxCanvas, mapbox.edgeZoom != nil else { return }
         mapbox.edgeZoomBottomChrome = { [weak self] in
