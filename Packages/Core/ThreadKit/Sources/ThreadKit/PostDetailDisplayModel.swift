@@ -28,6 +28,10 @@ public struct PostDetailDisplayModel: Sendable, Equatable {
     /// post it is — its caption.
     public let embed: PostEmbed?
 
+    /// The post it was made from: what a page drawing the post as its card
+    /// projects (a text post's page, #2704).
+    public let entry: FeedEntry
+
     /// Whether the stream leads with a caption row: words, a voice, or a card.
     public var showsCaptionRow: Bool { hasCaption || voice != nil || embed != nil }
 
@@ -39,6 +43,7 @@ public struct PostDetailDisplayModel: Sendable, Equatable {
         entry: FeedEntry, now: Date = Date(), showsVoice: Bool = VoicePosts.areDrawn,
         showsEmbed: Bool = PostEmbeds.areDrawn
     ) {
+        self.entry = entry
         voice = showsVoice ? entry.post.voice : nil
         embed = PostEmbeds.shown(entry.post.embed, drawn: showsEmbed)
         postID = entry.post.id

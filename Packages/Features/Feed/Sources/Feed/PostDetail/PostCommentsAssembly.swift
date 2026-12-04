@@ -43,8 +43,8 @@ struct PostCommentsAssembly {
 
     /// The panel factory a snap feed hands its pages: one panel per page,
     /// each with its own profile switcher, and all on the page's `stakes`
-    /// (#2532): one burst and one toast for a post, from its pill, its
-    /// footer like or its panel's bar.
+    /// (#2532): one burst and one toast for a post, from its pill, a text
+    /// page's card or its panel's bar.
     func makePanelFactory(sharing stakes: StakeSession?) -> (PostID, Bool) -> UIViewController {
         let repository = repository
         let engagementProvider = engagementProvider

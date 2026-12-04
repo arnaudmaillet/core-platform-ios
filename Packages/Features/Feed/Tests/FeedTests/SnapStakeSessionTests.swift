@@ -98,9 +98,9 @@ struct SnapStakeSessionTests {
         feed.view.layoutIfNeeded()
     }
 
-    /// The page's pill and the text page's footer like reach the screen's
+    /// The page's pill and a text page's card (#2704) reach the screen's
     /// stakes (ADR 0011's forwarding): one burst on the post.
-    @Test func thePillAndTheFooterLikeSpendThroughTheScreensStakes() throws {
+    @Test func thePillAndTheCardsLikeSpendThroughTheScreensStakes() throws {
         let wallet = Self.wallet()
         let feed = makeFeed([text("a"), media("b")], wallet: wallet)
         try settle(feed, on: 0)
@@ -110,8 +110,13 @@ struct SnapStakeSessionTests {
         feed.debugTapBoost(on: PostID("a"), spend: .likes(1))
         #expect(stakes.menuState(for: PostID("a")).undoable == 1, "the pill's tap missed the stakes")
 
-        feed.debugTapFooterLike()
-        #expect(stakes.menuState(for: PostID("a")).undoable == 2, "the footer's tap missed the stakes")
+        let card = TextPageCardCell(frame: CGRect(x: 0, y: 0, width: 358, height: 200))
+        try #require(feed.textCaptionCard(for: PostID("a"))).bind(card.card)
+        // Two statements: calling `#require`'s result in place crashes the
+        // compiler's type checker.
+        let stake = try #require(card.card.onStake, "the card's heart is not wired")
+        stake(1)
+        #expect(stakes.menuState(for: PostID("a")).undoable == 2, "the card's tap missed the stakes")
         #expect(wallet.boostTotal(forTarget: "a") == 2)
         withExtendedLifetime(feed) {}
     }

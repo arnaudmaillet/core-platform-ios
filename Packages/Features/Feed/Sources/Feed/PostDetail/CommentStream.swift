@@ -707,15 +707,6 @@ final class CommentStream: NSObject {
     /// re-read would inherit the presenter's own depth scale as well, which has
     /// already been measured once on this transition: a 343x145 row came back
     /// as 325.85x137.75 mid-drag.
-    /// The caption's cell on screen, bound again by the panel's host (#2300)
-    /// — a binding set after the row was configured.
-    func rebindCaptionAuthor() {
-        guard let bind = host.bindCaptionAuthor,
-              let indexPath = streamDataSource?.indexPath(for: .caption),
-              let cell = collectionView.cellForItem(at: indexPath) as? CaptionBubbleCell else { return }
-        bind(cell)
-    }
-
     func revealCaptionAnchor(in space: UICoordinateSpace) -> CGRect? {
         guard let indexPath = streamDataSource?.indexPath(for: .caption),
               let attributes = collectionView.layoutAttributesForItem(at: indexPath)
@@ -1162,9 +1153,8 @@ final class CommentStream: NSObject {
                 return
             }
             cell.onAvatarTap = { [weak self] in self?.viewModel.didTapAuthor() }
-            // The screen's binding, where it binds the face (#2300).
-            self.host.bindCaptionAuthor?(cell)
         }
+        let captionCardCell = makeCaptionCardRegistration()
         // The rows that lead further into the panel (#2298): Popular's
         // "See all", Recent's "Earlier comments".
         let linkCell = UICollectionView.CellRegistration<CommentStreamLinkCell, StreamItem> {
@@ -1177,8 +1167,10 @@ final class CommentStream: NSObject {
         let threadChrome = threadChrome
         streamDataSource = UICollectionViewDiffableDataSource<StreamSection, StreamItem>(
             collectionView: collectionView
-        ) { collectionView, indexPath, item in
+        ) { [weak self] collectionView, indexPath, item in
             switch item {
+            case .caption where self?.drawsCaptionCard == true:
+                return collectionView.dequeueConfiguredReusableCell(using: captionCardCell, for: indexPath, item: item)
             case .caption:
                 return collectionView.dequeueConfiguredReusableCell(using: captionCell, for: indexPath, item: item)
             case .emptyState:
@@ -1669,8 +1661,8 @@ final class CommentStream: NSObject {
         }
         let shown = Set(streamDataSource.snapshot().itemIdentifiers)
         // The link rows keep their identity while what they say moves — the
-        // count still to load, the post's count (#2298).
-        let stale = (reconfiguring + [.seeAll, .earlier]).filter { shown.contains($0) && snapshot.indexOfItem($0) != nil }
+        // count still to load, the post's count (#2298) — and so does the card, the seed then the post (#2704).
+        let stale = (reconfiguring + [.seeAll, .earlier] + (drawsCaptionCard ? [.caption] : [])).filter { shown.contains($0) && snapshot.indexOfItem($0) != nil }
         if !stale.isEmpty { snapshot.reconfigureItems(stale) }
         if streamPolicy.update(sections.map(\.section)) {
             collectionView.collectionViewLayout.invalidateLayout()

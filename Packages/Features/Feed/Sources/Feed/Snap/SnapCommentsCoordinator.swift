@@ -49,7 +49,7 @@ protocol SnapCommentsCoordinatorHost: UIViewController {
     func isTextPage(_ id: PostID?) -> Bool
     func markPostUnavailable(_ id: PostID, recording: Bool)
     func applyRailSlot(to panel: UIViewController?, hostedByPage: Bool)
-    func bindCaptionAuthor(of content: UIViewController?, for id: PostID)
+    func applyTextPageCard(to content: UIViewController?, for id: PostID)
     func observeCommentCount(of detail: PostDetailViewController?)
     func observeCommentsDay(of detail: PostDetailViewController?)
     func syncCommentsDay()
@@ -330,9 +330,9 @@ final class SnapCommentsCoordinator {
               let makeCommentsPanelContent = host.makeCommentsPanelContent else { return }
         let content = (host.makeRestingCommentsPanelContent ?? makeCommentsPanelContent)(id)
         host.applyRailSlot(to: content, hostedByPage: true)
-        // Bound before its first layout: a page built ahead wears its
-        // author's mark from its first frame (#2300).
-        host.bindCaptionAuthor(of: content, for: id)
+        // Dressed before its first layout: a page built ahead wears its card
+        // from its first frame (#2704).
+        host.applyTextPageCard(to: content, for: id)
         content.view.backgroundColor = .clear
         // ⚠️ IN THE DEVICE'S THEME, not `.unspecified`.
         //
@@ -635,8 +635,8 @@ final class SnapCommentsCoordinator {
         content.view.backgroundColor = .clear
         // Inherited, exactly like the media panel — the cell decides.
         content.overrideUserInterfaceStyle = .unspecified
-        // The caption's author face, one more face of the binding (#2300).
-        host.bindCaptionAuthor(of: content, for: id)
+        // A text page's card and bottom-bar composer (#2704).
+        host.applyTextPageCard(to: content, for: id)
         host.addChild(content)
         cell.installComments(content.view)
         content.didMove(toParent: host)
@@ -1027,7 +1027,7 @@ final class SnapCommentsCoordinator {
 
         let panel = (host.makeRestingCommentsPanelContent ?? makeCommentsPanelContent)(id)
         host.applyRailSlot(to: panel, hostedByPage: false)
-        host.bindCaptionAuthor(of: panel, for: id)
+        host.applyTextPageCard(to: panel, for: id)
         // Transparent, so the lent ground is still what is on screen — and so a
         // flight that clears both floors is not lidded by this.
         panel.view.backgroundColor = .clear

@@ -33,7 +33,6 @@ protocol SnapAuthorBarHost: UIViewController {
     var isHandingChromeBack: Bool { get }
     /// The toolbar the pill's item stands in, its only writer.
     var toolbarComposer: SnapToolbarComposer { get }
-    var defaultToolbarItems: [UIBarButtonItem] { get }
     var commentsContentVC: UIViewController? { get }
     var backItem: UIBarButtonItem? { get }
     var engagedChromeOnBar: Bool { get }
@@ -47,7 +46,6 @@ protocol SnapAuthorBarHost: UIViewController {
     /// #2651's bars: the danmaku's width, read off the bars.
     var layoutBars: SnapLayoutBars { get }
     func presentSoundSheet()
-    func isTextPage(_ id: PostID?) -> Bool
     func applyChromeTheme(hasMedia: Bool)
     /// The navigation bar's trailing run as the bars stand.
     func engagedTrailingItems() -> [UIBarButtonItem]
@@ -243,8 +241,8 @@ final class SnapAuthorBar {
 
     // MARK: - Follow
 
-    /// Every pill that shows an author — the bar's and a text page's caption
-    /// row — bound to it in one place (#1972).
+    /// Every pill that shows an author — the bar's and a text page's card
+    /// (#2704) — bound to it in one place (#1972).
     private(set) lazy var authorMarkBinding = AuthorMarkBinding(store: host.followStore)
 
     /// The bar's pill, as the binding sees it: whichever pill is shown now.
@@ -261,44 +259,6 @@ final class SnapAuthorBar {
               authorIdentityView.relationMark != mark else { return }
         if authorPillAwaitsLandingInstall, host.flight.isAwaitingAnyFlight || host.transitionCoordinator != nil { return }
         authorIdentityView.setRelationMark(mark, animated: host.canAnimateBarItems)
-    }
-
-    /// A TEXT page's author name — its caption's row (#2300) — bound as the
-    /// bar's pill is: one more name of `authorMarkBinding`, redrawn
-    /// on every answer for its author and on a viewer change, a page built
-    /// ahead included; the mark is passive (#2419); the face's tap is the
-    /// card and its hold the profile, the author pill's routes (#2145).
-    ///
-    /// Its Follow (#2419, option A of 2026-11-28) stands left of the ♥ count,
-    /// drawn from the same answer: the shared follow, Requested's
-    /// withdrawal. A text page opened from a profile is its own page and
-    /// shows it too; only the profile's own lists go without.
-    ///
-    /// A media page's caption row is never bound: the bar's pill wears the
-    /// mark.
-    func bindCaptionAuthor(of content: UIViewController?, for id: PostID) {
-        guard let detail = content as? PostDetailViewController else { return }
-        let model = host.isTextPage(id) ? host.modelsByID[id] : nil
-        let author = model?.authorID
-        detail.bindCaptionAuthor = { [weak self] cell in
-            guard let self else { return }
-            authorMarkBinding.bind(cell, to: author, offersFollow: true)
-            cell.onAuthorFollowTapped = nil
-            cell.onAuthorCancelFollowRequest = nil
-            guard let author else { return }
-            cell.onAuthorFollowTapped = { [weak self, weak cell] in
-                guard let self, let cell else { return }
-                host.followStore.follow(author, handle: model?.authorHandle, name: model?.authorName, from: cell)
-            }
-            cell.onAuthorCancelFollowRequest = { [weak self, weak cell] in
-                guard let self, let cell else { return }
-                host.followStore.cancelRequest(to: author, handle: model?.authorHandle, from: cell)
-            }
-            cell.onAvatarTap = { [weak self] in
-                guard let self else { return }
-                host.viewModel.didTapAuthorPill(author, isViewer: host.followStore.relation(for: author) == .viewer)
-            }
-        }
     }
 
     // MARK: - The pills' widths
@@ -344,9 +304,7 @@ final class SnapAuthorBar {
         let widths = SnapBarPillWidths.resolve(
             toolbarWidth: toolbar,
             // The footer's glyph items grow with the text size (#1679).
-            toolbarIcon: SnapBarPillWidths.toolbarIcon(for: host.traitCollection),
-            // …and so does a text post's like beside them (#1924).
-            toolbarLike: host.defaultToolbarItems.isEmpty ? nil : SnapFooterToolbar.likeBubbleWidth(for: host.traitCollection)
+            toolbarIcon: SnapBarPillWidths.toolbarIcon(for: host.traitCollection)
         )
         barPillWidths = widths
         // ⚠️ THE DAY GIVES WAY FIRST (#757): it takes what the run leaves —
@@ -366,19 +324,15 @@ final class SnapAuthorBar {
         }
         // The toolbar's leading slot (#671): the room the audio capsule had —
         // the CAP, since #925: the pill takes its own width under it.
-        applyAuthorWidthBudget(bar: bar, sortOnBar: sortOnBar)
+        applyAuthorWidthBudget()
     }
 
-    /// The pill's room: the footer's, less the like's and `[☆ ↗]` on a text
-    /// post (#1924, #2488), so the run never folds. The steps, in order: the
-    /// name shortens, the pill folds to its face (`PersonPill`), and the like
-    /// joins the star's platter (`textFooterMergesLike`).
-    func applyAuthorWidthBudget(bar: CGFloat? = nil, sortOnBar: Bool? = nil) {
+    /// The pill's room: the footer's. A text page has no toolbar (#2704): its
+    /// author is its card's.
+    func applyAuthorWidthBudget() {
         guard let widths = barPillWidths else { return }
-        let textPage = host.toolbarComposer.footerLikeItem != nil
-        authorWidthBudget = textPage ? widths.toolbarAuthorBesideLike : widths.toolbarAuthor
+        authorWidthBudget = widths.toolbarAuthor
         authorIdentityView.setWidthBudget(authorWidthBudget)
-        host.toolbarComposer.setFooterMergesLike(widths.textFooterMergesLike)
     }
 
     /// The widths `applyBarPillWidths` last gave the pills.

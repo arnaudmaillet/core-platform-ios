@@ -163,17 +163,16 @@ final class PostDetailViewController: UIViewController {
         return max(known, held)
     }
 
-    /// THE CAPTION ROW'S AUTHOR NAME, bound by the screen hosting the panel
-    /// (#2300). A text page's author is its caption's row — the chrome's
-    /// author row shows only on a media page — so that name is one more of
-    /// the feed's `AuthorMarkBinding` names: its friends mark (#2603), its
-    /// Follow, its face's tap and hold. Called with the caption's cell at every configure, and
-    /// at once for one already on screen. Nil (a media page's sheet, a pushed
-    /// post): the face stays bare and its tap pushes the profile.
-    var bindCaptionAuthor: ((CaptionBubbleCell) -> Void)? {
+    /// A TEXT POST'S PAGE DRAWS ITS CAPTION ROW AS THE POST'S CARD (#2704,
+    /// the owner 2026-12-04): set by the screen hosting the panel, on a text
+    /// page only. The card names the author and holds the post's actions, so
+    /// the caption row's author binding went with the old page. Nil (a media
+    /// page's sheet, a pushed post): the caption row. Set once the row is on
+    /// screen, the row is drawn again as the card.
+    var captionCard: TextPageCaptionCard? {
         didSet {
             guard isViewLoaded else { return }
-            streams.forEach { $0.rebindCaptionAuthor() }
+            streams.forEach { $0.rebindCaptionCard() }
         }
     }
 
@@ -522,8 +521,9 @@ final class PostDetailViewController: UIViewController {
         guard count != commentCount else { return }
         commentCount = count
         onCommentCountChange?(count)
-        // Popular's "See all n comments" says the post's count (#2298).
+        // Popular's "See all n comments" says the post's count (#2298), and the card its 💬 (#2704).
         if cutsStreamsToRoom, isViewLoaded { popular.syncLinkRows() }
+        if captionCard != nil { streams.forEach { $0.reconfigureCaption() } }
     }
 
     /// The composer's text, for a host that keeps drafts of it.
@@ -673,9 +673,6 @@ final class PostDetailViewController: UIViewController {
     func setStreamTransitionProgress(_ progress: CGFloat) { engagedLayout.setStreamTransitionProgress(progress) }
     func setComposerEntranceState(offstage: Bool) { engagedLayout.setComposerEntranceState(offstage: offstage) }
     var engagedFooterClearance: CGFloat { engagedLayout.engagedFooterClearance }
-    func restingComposerHeight(for category: UIContentSizeCategory) -> CGFloat {
-        engagedLayout.restingComposerHeight(for: category)
-    }
     var composerRestingGap: CGFloat { engagedLayout.composerRestingGap }
     func setComposerLift(_ lift: CGFloat) { engagedLayout.setComposerLift(lift) }
     func setEngagedInsets(top: CGFloat, bottomInset: CGFloat) {
