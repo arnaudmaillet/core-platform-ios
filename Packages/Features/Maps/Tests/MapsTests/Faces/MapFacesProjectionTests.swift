@@ -199,6 +199,33 @@ struct MapFacesProjectionTests {
         #expect(!frame.matches(latitude: 10, longitude: 20, zoom: 8, bearing: 0, pitch: 12))
     }
 
+    /// ⚠️ ONE CAMERA IN TWO WRITINGS IS ONE CAMERA (#2725). The layer wrote
+    /// the bearing as −42.855° and the camera state as 317.145° once the map
+    /// was turned one way: the frame was stale for good, and every tap on a
+    /// face was refused until a relaunch.
+    @Test func aCameraWrittenTwoWaysIsTheSameCamera() {
+        let frame = Self.frame(longitude: 20, bearing: -42.855)
+        #expect(frame.matches(latitude: 10, longitude: 20, zoom: 8, bearing: 317.145))
+        #expect(Self.frame(longitude: 20, bearing: -10).matches(latitude: 10, longitude: 20, zoom: 8, bearing: 350))
+        #expect(Self.frame(longitude: 20, bearing: 180).matches(latitude: 10, longitude: 20, zoom: 8, bearing: -180))
+        // The date line: wrapped and unwrapped longitudes.
+        #expect(Self.frame(longitude: -170, bearing: 0).matches(latitude: 10, longitude: 190, zoom: 8, bearing: 0))
+        // Still told apart when they differ.
+        #expect(!frame.matches(latitude: 10, longitude: 20, zoom: 8, bearing: 317.2))
+        #expect(!frame.matches(latitude: 10, longitude: 20, zoom: 8, bearing: 42.855))
+        #expect(!Self.frame(longitude: -170, bearing: 0).matches(latitude: 10, longitude: 170, zoom: 8, bearing: 0))
+    }
+
+    /// A flat frame at (10, `longitude`), zoom 8, drawn at `bearing`.
+    private static func frame(longitude: Double, bearing: Double) -> MapFacesFrame {
+        let flat = flatFrame(centre: CLLocationCoordinate2D(latitude: 10, longitude: longitude), zoom: 8)
+        return MapFacesFrame(
+            width: flat.width, height: flat.height, zoom: 8, latitude: 10, longitude: longitude, bearing: bearing,
+            projection: flat.mercatorMatrix, transition: matrix_identity_double4x4,
+            model: matrix_identity_double4x4, phase: 0
+        )
+    }
+
     @Test func mercatorAndTheWorldsSizeAreMapboxs() {
         for coordinate in [
             CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522),

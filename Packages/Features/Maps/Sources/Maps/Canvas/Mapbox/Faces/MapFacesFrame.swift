@@ -97,10 +97,23 @@ struct MapFacesFrame: Sendable, Equatable {
     /// Whether `camera` (centre, zoom, bearing) is the one this frame drew:
     /// a frame read while the map draws nothing (off screen, under the hero)
     /// is stale, and the caller falls back.
+    ///
+    /// ⚠️ ONE CAMERA, TWO WRITINGS (#2725): the angles are compared as angles.
+    /// The layer writes the bearing in (−180°, 180°] and the camera state in
+    /// [0°, 360°): one way of turning the map gave a frame at −42.855° and a
+    /// camera at 317.145°, so no frame ever matched again and every tap on a
+    /// face was refused until a relaunch reset the bearing to north (filmed
+    /// on a device). The longitude gets the same rule across the date line.
     func matches(latitude: Double, longitude: Double, zoom: Double, bearing: Double, pitch: Double? = nil) -> Bool {
-        abs(latitude - self.latitude) < 1e-9 && abs(longitude - self.longitude) < 1e-9
-            && abs(zoom - self.zoom) < 1e-9 && abs(bearing - self.bearing) < 1e-7
+        abs(latitude - self.latitude) < 1e-9 && Self.angle(longitude, self.longitude) < 1e-9
+            && abs(zoom - self.zoom) < 1e-9 && Self.angle(bearing, self.bearing) < 1e-7
             && pitch.map { abs($0 - self.pitch) < 1e-7 } ?? true
+    }
+
+    /// The gap between two angles in degrees, whatever their range: 0 for
+    /// −10° and 350°.
+    static func angle(_ first: Double, _ second: Double) -> Double {
+        abs(remainder(first - second, 360))
     }
 
     /// Where an anchor lands.
