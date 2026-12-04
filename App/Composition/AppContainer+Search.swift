@@ -11,6 +11,7 @@ import Feed
 import FeedInterface
 import Foundation
 import LocalStore
+import MapsInterface
 import MediaCore
 import ProfileData
 import Search
@@ -97,7 +98,10 @@ extension AppContainer {
             // The person rows hear a follow made on any screen (#896).
             followEvents: followGraphEvents,
             presence: sectionPresence,
-            viewerEvents: viewerEvents
+            viewerEvents: viewerEvents,
+            // "View on map" (#2713): the map's own answer, so the search and
+            // the map's row never disagree about who has posts there.
+            mapPresence: mapsFeature.presence
         ))
     }
 }

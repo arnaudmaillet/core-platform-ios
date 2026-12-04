@@ -184,6 +184,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let favorites: MapFavoritesStore
     /// The interface-typed seam the composition root hands to other features.
     public var profileFavorites: any MapProfileFavoriting { favorites }
+    /// Whether a person has posts on the map (#2713): the search's "View on
+    /// map" asks before it leaves. The locator the map's selection reads.
+    public var presence: any MapPresenceChecking { MapPresenceOverAuthorPosts(authorPosts: authorPosts) }
 
     private let countryAccess: (any CountryAccess)?
     private let locator: any CurrentCountryLocating

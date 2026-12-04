@@ -23,4 +23,9 @@ public protocol MapsFeatureBuilding {
     /// one made elsewhere would be a second opinion about who is a favourite.
     /// See `MapProfileFavoriting`.
     var profileFavorites: any MapProfileFavoriting { get }
+
+    /// Whether a person has posts on the map, for the search's "View on
+    /// map" (#2713). Vended here for the same reason: it is the answer the
+    /// map's own selection reads. See `MapPresenceChecking`.
+    var presence: any MapPresenceChecking { get }
 }

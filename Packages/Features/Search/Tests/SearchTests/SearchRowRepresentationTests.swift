@@ -144,4 +144,14 @@ struct SearchRowRepresentationTests {
         #expect(remembered.isRemovable)
         #expect(!completion.isRemovable)
     }
+
+    /// "View on map" (#2713) needs the person behind a typeahead row: a
+    /// profile completion has one, a hashtag or a query has none.
+    @Test func onlyProfileRowsNameAPerson() throws {
+        #expect(SearchRowDisplayModel(suggestion: SearchSuggestion(text: "ada", kind: .profile, id: "p")).profileID
+            == ProfileID("p"))
+        #expect(SearchRowDisplayModel(suggestion: SearchSuggestion(text: "swift", kind: .hashtag, id: "")).profileID
+            == nil)
+        #expect(historyRow(try #require(RecentSearch.query("swift", searchedAtMS: 1))).profileID == nil)
+    }
 }

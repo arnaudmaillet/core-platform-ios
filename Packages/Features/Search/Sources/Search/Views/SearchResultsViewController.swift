@@ -161,19 +161,19 @@ final class SearchResultsViewController: UIViewController {
         imagePipeline: ImagePipeline,
         postSurfaces: (any SearchPostSurfaceProviding)?,
         wallet: (any WalletReading)? = nil,
-        makeWalletSheet: (@MainActor () -> UIViewController)? = nil
+        makeWalletSheet: (@MainActor () -> UIViewController)? = nil,
+        mapAction: SearchMapAction? = nil
     ) {
         self.viewModel = viewModel
         self.imagePipeline = imagePipeline
         self.postSurfaces = postSurfaces
         self.wallet = wallet
         self.makeWalletSheet = makeWalletSheet
-        peoplePage = SearchPeoplePage(imagePipeline: imagePipeline)
+        peoplePage = SearchPeoplePage(imagePipeline: imagePipeline, mapAction: mapAction)
         postsPage = postSurfaces?.makePostSurface(style: .discover)
             ?? SearchPendingSurfaceViewController(kind: .posts)
         super.init(nibName: nil, bundle: nil)
-        // ⚠️ IN THE INITIALISER: a navigation controller reads it when the push BEGINS, and `viewDidLoad` can run
-        // inside that push. The screen underneath hides the bar too; this only keeps it hidden.
+        // ⚠️ IN THE INITIALISER: a navigation controller reads it when the push BEGINS (see the search screen's).
         hidesBottomBarWhenPushed = true
         traitOverrides.avatarMotionScreen = .search
     }

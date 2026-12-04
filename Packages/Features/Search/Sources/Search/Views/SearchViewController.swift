@@ -65,20 +65,15 @@ final class SearchViewController: UIViewController {
     /// (#1146), asked as each results screen is made.
     private let showsBalance: @MainActor () -> Bool
     private let makeWalletSheet: (@MainActor () -> UIViewController)?
+    /// "View on map" on the person results (#2713); nil: no button.
+    private let mapAction: SearchMapAction?
 
     /// The field. In the TITLE SLOT, exactly as the inbox's and the
-    /// relationship lists' searching bar host theirs.
-    ///
-    /// ⚠️ **IT WAS A TRAILING BAR ITEM, AND THE ARITHMETIC LEFT A HOLE.** A bar
-    /// item has no slot to fill, so its custom view had to state a width, and
-    /// that width came from `SearchResultsViewController.queryWidth` — a
-    /// budget that over-charges on purpose so the field yields rather than
-    /// overflows. Measured on a 402pt bar: the field started at 40pt where the
-    /// inbox's starts at 16, a 24pt hole at the leading edge that read as the
-    /// field being off-centre. A title view is sized by UIKit to what the slot
-    /// has left — no budget, no drift — which is why the other two searching
-    /// bars never had the hole. The results screen keeps its field as an item
-    /// because it has a credit badge to sit beside; this one has nothing.
+    /// relationship lists' searching bar host theirs. ⚠️ It was a trailing bar
+    /// item, whose stated width (`SearchResultsViewController.queryWidth`)
+    /// left a 24pt hole at the leading edge on a 402pt bar; a title view is
+    /// sized by UIKit to what the slot has left. The results screen keeps its
+    /// field as an item because it has a credit badge to sit beside.
     private let searchField = UISearchTextField()
     #if DEBUG
     /// What the empty field says. Tests.
@@ -110,6 +105,7 @@ final class SearchViewController: UIViewController {
         wallet: (any WalletReading)? = nil,
         makeWalletSheet: (@MainActor () -> UIViewController)? = nil,
         showsBalance: @escaping @MainActor () -> Bool = { true },
+        mapAction: SearchMapAction? = nil,
         mode: Mode = .origin
     ) {
         self.presence = presence
@@ -119,15 +115,11 @@ final class SearchViewController: UIViewController {
         self.wallet = wallet
         self.makeWalletSheet = makeWalletSheet
         self.showsBalance = showsBalance
+        self.mapAction = mapAction
         self.mode = mode
         super.init(nibName: nil, bundle: nil)
-        // ⚠️ IN THE INITIALISER, not `viewDidLoad`. A navigation controller
-        // reads this when the push BEGINS, and `viewDidLoad` can run inside
-        // that same push — set there it is a coin toss whether the bar goes.
-        // This screen is a destination now, not a tab root: it is pushed from
-        // the Explore and For You headers, and the bar it would sit under
-        // belongs to the screen it came from. UIKit puts that bar back on the
-        // pop; the fade below is only about HOW it leaves and returns.
+        // ⚠️ IN THE INITIALISER, not `viewDidLoad`: a navigation controller
+        // reads this when the push BEGINS, and `viewDidLoad` can run inside it.
         hidesBottomBarWhenPushed = true
         traitOverrides.avatarMotionScreen = .search
         #if DEBUG
@@ -172,6 +164,13 @@ final class SearchViewController: UIViewController {
         configureSearchAffordance()
         configureCollectionView()
         configureStatusViews()
+        mapAction?.observe(self) { [weak self] people in
+            guard let self, var snapshot = dataSource?.snapshot() else { return }
+            let rows = recentsByID.values.filter { $0.profileID.map(people.contains) == true }.map(\.id)
+            let items = people.map(SearchItem.result) + rows.map(SearchItem.row)
+            snapshot.reconfigureItems(items.filter { snapshot.indexOfItem($0) != nil })
+            dataSource.apply(snapshot, animatingDifferences: false)
+        }
 
         viewModel.onPhaseChange = { [weak self] phase in
             self?.render(phase)
@@ -602,7 +601,8 @@ final class SearchViewController: UIViewController {
             imagePipeline: imagePipeline,
             postSurfaces: postSurfaces,
             wallet: showsBalance() ? wallet : nil,
-            makeWalletSheet: makeWalletSheet
+            makeWalletSheet: makeWalletSheet,
+            mapAction: mapAction
         )
         // ⚠️ UNANIMATED BOTH WAYS ON THIS ONE PATH. The ordinary back button
         // still slides — that is UIKit's and it is right, because leaving an
@@ -617,13 +617,14 @@ final class SearchViewController: UIViewController {
         // the stack replacement below). A refine screen is built on demand,
         // shares this screen's view model so the filters and the history carry
         // over, and pops itself when it is done.
-        results.onEditQuery = { [weak results, viewModel, imagePipeline, presence, postSurfaces] in
+        results.onEditQuery = { [weak results, viewModel, imagePipeline, presence, postSurfaces, mapAction] in
             guard let results else { return }
             let refine = SearchViewController(
                 viewModel: viewModel,
                 imagePipeline: imagePipeline,
                 presence: presence,
                 postSurfaces: postSurfaces,
+                mapAction: mapAction,
                 mode: .refine
             )
             // A CUT, not merely unanimated — see `UINavigationController.cut`.
@@ -716,19 +717,17 @@ final class SearchViewController: UIViewController {
             collectionView.bottomAnchor.constraint(equalTo: parent.bottomAnchor)
         }
 
-        // The SAME cell the Suggestions and results sections use. A remembered
-        // person and a suggested person are the same person, and the screen
-        // used to draw them differently — a 48pt avatar in one section and a
-        // 22pt glyph in the other.
+        // The SAME cell the Suggestions and results sections use: a remembered
+        // person and a suggested person are the same person (once a 48pt
+        // avatar in one section and a 22pt glyph in the other).
         let rowRegistration = UICollectionView.CellRegistration<PersonListCell, String> {
             [weak self] cell, _, id in
             guard let self, let model = self.recentsByID[id] else { return }
-            cell.configure(
-                with: model.rowContent,
-                // Only the history is the viewer's to forget; a completion is
-                // not remembered in the first place.
-                onDelete: model.isRemovable ? { [weak self] in self?.viewModel.didDeleteRecent(id) } : nil
-            )
+            // Only the history is the viewer's to forget (a completion is not
+            // remembered); a person completion gets "View on map" (#2713).
+            cell.configure(with: model.rowContent, trailing: model.isRemovable
+                ? .remove(model.rowContent.displayName) { [weak self] in self?.viewModel.didDeleteRecent(id) }
+                : model.profileID.flatMap { self.mapAction?.trailing(for: $0, from: self) })
             cell.avatar.setPicture(model.avatarURL, pipeline: self.imagePipeline)
         }
 
@@ -740,7 +739,7 @@ final class SearchViewController: UIViewController {
         let resultRegistration = UICollectionView.CellRegistration<PersonListCell, ProfileID> {
             [weak self] cell, _, id in
             guard let self, let model = self.resultsByID[id] else { return }
-            cell.configure(with: model.rowContent)
+            cell.configure(with: model.rowContent, trailing: self.mapAction?.trailing(for: id, from: self))
             cell.avatar.setPicture(model.avatarURL, pipeline: self.imagePipeline)
         }
 

@@ -61,9 +61,12 @@ final class SearchPeoplePage: UIViewController {
     }()
 
     private var modelsByID: [ProfileID: SearchResultDisplayModel] = [:]
+    /// "View on map" beside each person (#2713); nil: no button.
+    private let mapAction: SearchMapAction?
 
-    init(imagePipeline: ImagePipeline) {
+    init(imagePipeline: ImagePipeline, mapAction: SearchMapAction? = nil) {
         self.imagePipeline = imagePipeline
+        self.mapAction = mapAction
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -75,6 +78,12 @@ final class SearchPeoplePage: UIViewController {
         view.backgroundColor = .systemBackground
         configureCollectionView()
         configureStatusViews()
+        // The button that starts or stops spinning, redrawn in place.
+        mapAction?.observe(self) { [weak self] people in
+            guard let self, var snapshot = dataSource?.snapshot() else { return }
+            snapshot.reconfigureItems(people.filter { snapshot.indexOfItem($0) != nil })
+            dataSource.apply(snapshot, animatingDifferences: false)
+        }
     }
 
     private func configureCollectionView() {
@@ -106,12 +115,15 @@ final class SearchPeoplePage: UIViewController {
         let registration = UICollectionView.CellRegistration<PersonListCell, ProfileID> {
             [weak self] cell, _, id in
             guard let self, let model = self.modelsByID[id] else { return }
-            cell.configure(with: PersonRowContent(
-                displayName: model.displayName,
-                handle: model.handle,
-                monogram: model.monogram,
-                context: model.context
-            ))
+            cell.configure(
+                with: PersonRowContent(
+                    displayName: model.displayName,
+                    handle: model.handle,
+                    monogram: model.monogram,
+                    context: model.context
+                ),
+                trailing: self.mapAction?.trailing(for: id, from: self)
+            )
             // The avatar keeps its own load, keyed by the row's person (#780,
             // the avatar contract #1750).
             cell.avatar.setPicture(model.avatarURL, pipeline: self.imagePipeline)

@@ -81,6 +81,10 @@ public struct SearchRowDisplayModel: Equatable, Sendable, Identifiable {
     }
 
     public var isRemovable: Bool { source == .history }
+    /// The person a profile row opens; nil for a query or a hashtag.
+    public var profileID: ProfileID? {
+        if case .openProfile(let id, _, _, _) = action { id } else { nil }
+    }
     /// Spoken by VoiceOver for the row's delete button, so it says which entry
     /// it removes rather than "Remove, button" repeated down the list.
     public var deleteAccessibilityLabel: String { "Remove \(text) from recent searches" }
