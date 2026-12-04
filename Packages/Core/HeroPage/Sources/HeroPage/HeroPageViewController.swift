@@ -370,6 +370,8 @@ open class HeroPageViewController<Tab: Equatable>: UIViewController {
     private func installHeaderSelectorSlot() {
         guard selectorPlacement == .header else { return }
         heroHeader.setActions([.capsule(selector.headerSlot)])
+        // The row at rest closes on its own rule: little air under it (#2694).
+        heroHeader.closesOnSelectorRule = selector.headerRow != nil
         heroHeader.showsActionTray = selector.isPlaced
         selector.onPlacedChange = { [weak self] placed in
             guard let self, heroHeader.showsActionTray != placed else { return }

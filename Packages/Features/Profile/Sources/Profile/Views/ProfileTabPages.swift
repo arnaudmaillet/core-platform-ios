@@ -42,7 +42,8 @@ final class ProfileTabPages {
     /// Which pages this profile has. The viewer's own carries Saved and Liked;
     /// everyone else's does not, because neither pile is anybody else's to see.
     /// The tabs on show: Posts, and each other source once it has
-    /// something in it (#742). One tab is no selector at all.
+    /// something in it (#742). One tab still has its row in the header
+    /// (#2694), never in the bar.
     private(set) var tabs: [ProfileTab]
 
     /// Wires the selector and the source filter, and puts the selector in its
@@ -75,7 +76,7 @@ final class ProfileTabPages {
         mirrorSelection(to: index)
         let tab = tabs[index]
         adoptTab(tab)
-        host.galleryPager.setActivePage(tab, animated: host.selector.bar.animatesPageChanges)
+        host.galleryPager.setActivePage(tab, animated: host.selector.animatesPageChanges)
     }
 
     /// Records the choice.
@@ -124,21 +125,15 @@ final class ProfileTabPages {
     /// on every profile, the tab root as a pushed one
     /// (`HeroPageSelector.Placement.header`).
     ///
-    /// ⚠️ ONE PAGE, NO SELECTOR (#631). A strip with one segment is a label
-    /// pretending to be a control: the header then has no selector row.
+    /// ⚠️ ONE PAGE STILL HAS ITS ROW (the owner, 2026-12-04, #2694, which
+    /// reverses #631's "one page, no selector"): the header shows the row
+    /// with its one label, so the page reads the same with one tab as with
+    /// seven. It never goes into the bar (`HeroPageSelector.goesInBar`).
     private func placeSelectors() {
-        guard host.viewModel.hasGallery, tabs.count > 1, !host.selector.isPlaced else { return }
+        guard host.viewModel.hasGallery, !host.selector.isPlaced else { return }
         host.selector.place(on: host)
         // Past the threshold already (a page that arrived late, #742): the
         // bar takes it at once.
-        host.applyNavigationState(animated: host.view.window != nil)
-    }
-
-    /// Takes the selector away when one tab is left (#742) — out of the bar
-    /// too, if it stood there.
-    private func removeSelectors() {
-        guard host.selector.isPlaced else { return }
-        host.selector.remove(from: host)
         host.applyNavigationState(animated: host.view.window != nil)
     }
 
@@ -168,8 +163,8 @@ final class ProfileTabPages {
     /// A private profile the viewer does not follow thus shows Tagged alone
     /// when it has posts, plainly — no lock line (#1445) — and the lock alone
     /// when it has none; following it brings the tabs back as their sources
-    /// fill. One tab left is no selector at all, in the header as in the
-    /// bar.
+    /// fill. One tab left keeps its row in the header and leaves the bar
+    /// (#2694).
     func showTabs(for snapshot: ProfileViewModel.GallerySnapshot) {
         var shown = Self.shownTabs(
             host.allTabs, in: snapshot, isOwnProfile: host.viewModel.isOwnProfile, hasChannels: showsChannelsTab
@@ -187,7 +182,7 @@ final class ProfileTabPages {
         let active = tabs.indices.contains(host.galleryPager.activePageIndex) ? tabs[host.galleryPager.activePageIndex] : nil
         tabs = shown
         host.galleryPager.setVisibleTabs(shown)
-        host.selectorBar.setTitles(shown.map(\.title))
+        host.selector.setTitles(shown.map(\.title))
         let index = active.flatMap { shown.firstIndex(of: $0) } ?? 0
         mirrorSelection(to: index)
         // ⚠️ THE PAGE ON SCREEN IS ADOPTED WHEN ITS TAB WENT (#772). An account
@@ -196,14 +191,10 @@ final class ProfileTabPages {
         // the source stayed on the tab that left — Posts then paged and pushed
         // "View all" from the wrong corpus.
         if active != shown[index] { adoptTab(shown[index]) }
-        if shown.count > 1 {
-            placeSelectors()
-            // A strip in the bar re-fits to its new titles, the bell or the
-            // chevron left where they are.
-            host.applyNavigationState(animated: host.view.window != nil)
-        } else {
-            removeSelectors()
-        }
+        placeSelectors()
+        // A strip in the bar re-fits to its new titles, the bell or the
+        // chevron left where they are; one tab left takes it out of the bar.
+        host.applyNavigationState(animated: host.view.window != nil)
     }
 
     /// The tabs `snapshot` gives something to show, in `all`'s order (#742,
@@ -219,6 +210,8 @@ final class ProfileTabPages {
     ) -> [ProfileTab] {
         all.filter { tab in
             if tab == .channels { return hasChannels }
+            // The demo pages (#2694) show empty: they are there to be seen.
+            if case .demo = tab { return true }
             if tab == .format(.activity), isOwnProfile { return true }
             if case .content(let posts) = snapshot.state(for: tab) { return !posts.isEmpty }
             return false

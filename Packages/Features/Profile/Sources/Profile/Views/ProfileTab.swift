@@ -1,4 +1,5 @@
 import DesignSystem
+import LaunchArguments
 import PostGrid
 import ProfileData
 
@@ -37,6 +38,10 @@ public enum ProfileTab: Equatable, Sendable {
     /// (`ProfileChannelsPage`), read through Chat's seam — and, like every
     /// tab, shown only with one in it (#742).
     case channels
+    /// A demo page (#2694, DEBUG switch `-profile-many-tabs`): an empty page
+    /// with a numbered title, so the owner sees the selector with many tabs.
+    /// Never in a tab list without the switch (`demoTabs`).
+    case demo(Int)
 
     /// What the selector calls it.
     ///
@@ -57,6 +62,7 @@ public enum ProfileTab: Equatable, Sendable {
         case .tagged: "Tagged"
         case .history: "History"
         case .channels: "Channels"
+        case .demo(let number): "Demo \(number)"
         }
     }
 
@@ -65,7 +71,7 @@ public enum ProfileTab: Equatable, Sendable {
     var pages: Bool {
         switch self {
         case .format, .reposts, .tagged: true
-        case .saved, .reactions, .history, .channels: false
+        case .saved, .reactions, .history, .channels, .demo: false
         }
     }
 
@@ -101,6 +107,14 @@ public enum ProfileTab: Equatable, Sendable {
     /// History follows Saved (#1344, the owner 2026-10-17): the viewer's own
     /// profile only — its data is empty anywhere else, so it never shows there.
     public static let ownTabs: [ProfileTab] = publicTabs + [.saved, .history, .reactions]
+
+    /// Six demo pages after the real ones when the `-profile-many-tabs`
+    /// switch is on (#2694, the owner 2026-12-04: "alimente mon profile avec
+    /// beaucoup d'onglet dans le selecteur pour que je vois comment ca se
+    /// comporte"); none otherwise.
+    static func demoTabs(on: Bool = DebugFlags.isOn("-profile-many-tabs")) -> [ProfileTab] {
+        on ? (1...6).map(ProfileTab.demo) : []
+    }
 }
 
 // MARK: - What a tab says when it is empty
@@ -141,6 +155,8 @@ extension ProfileTab {
         case .channels:
             // Never drawn: the tab leaves with its last channel (#2232).
             (AppSymbol.megaphone.rawValue, "No Channels", "Channels will appear here.")
+        case .demo(let number):
+            ("square.dashed", "Demo \(number)", "A demo tab: Debug → Profile: many tabs.")
         }
     }
 }

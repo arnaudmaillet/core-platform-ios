@@ -140,8 +140,11 @@ struct ProfileSelectorHandoverTests {
         let (_, window) = hosted(screen, pushed: pushed)
         defer { window.isHidden = true }
         #expect(screen.selector.isPlaced && !screen.selector.isInBar)
-        #expect(screen.selectorBar.superview === screen.selector.headerSlot, "the strip is not in the header")
-        #expect(screen.selectorBar.hosting == .standalone, "the header's strip draws no glass of its own")
+        // At rest the header wears the row with no glass (#2694); the glass
+        // strip is the bar's alone.
+        let row = try #require(screen.selector.headerRow, "the header has no row")
+        #expect(row.superview === screen.selector.headerSlot, "the row is not in the header")
+        #expect(!screen.selector.headerSlot.hostsStrip, "the glass strip is in the header at rest")
         #expect(screen.selector.headerSlot.window != nil, "the header's slot is not on screen")
         #expect(!(screen.toolbarItems ?? []).contains { $0.customView is PagedTabBar }, "a toolbar strip")
         #expect(screen.debugLeadingIDs == (pushed ? [] : ["shell.notifications-bell"]))
@@ -176,12 +179,15 @@ struct ProfileSelectorHandoverTests {
         #expect(strip.hosting == .platter, "the bar's strip draws a glass inside the platter")
         #expect(strip.selectedIndex == 1, "the page changed with the hand-off")
         #expect(!screen.selector.headerSlot.hostsStrip, "the strip is in two places")
+        // The row stays in the header, out of sight: one look at a time (#2694).
+        #expect(screen.selector.headerRow?.alpha == 0, "the header's row shows beside the bar's strip")
         #expect(screen.navigationItem.leftItemsSupplementBackButton, "the selector replaced the back button")
         #expect(screen.navigationItem.hidesBackButton == false)
 
         screen.debugSetPastThreshold(false)
         #expect(!screen.selector.isInBar)
-        #expect(screen.selectorBar.superview === screen.selector.headerSlot, "the strip did not come back")
+        #expect(screen.selector.headerSlot.hostsRow && screen.selector.headerRow?.alpha == 1, "the row did not come back")
+        #expect(screen.selector.headerRow?.selectedIndex == 1, "the row lost the page the bar selected")
         #expect(screen.selectorBar.selectedIndex == 1)
         #expect(screen.debugLeadingIDs == (pushed ? [] : ["shell.notifications-bell"]))
     }
@@ -211,8 +217,9 @@ struct ProfileSelectorHandoverTests {
         }
     }
 
-    /// ⚠️ **A TAB THAT ARRIVES LATE (#742) PUTS THE SELECTOR IN THE HEADER**,
-    /// once there are two pages — never a tab bar accessory, covered or not.
+    /// ⚠️ **THE SELECTOR STANDS IN THE HEADER FROM ONE TAB (#2694)**, and a
+    /// tab that arrives late (#742) joins it — never a tab bar accessory,
+    /// covered or not.
     @Test func aTabArrivingLatePlacesTheSelectorInTheHeader() async throws {
         guard let screen = await loadedScreen(trayPlacement: .aboveBottomSafeArea, gallery: EmptyGallery())
         else { return }
@@ -224,16 +231,17 @@ struct ProfileSelectorHandoverTests {
         window.isHidden = false
         defer { window.isHidden = true }
         window.layoutIfNeeded()
-        #expect(!screen.selector.isPlaced, "one tab is no selector")
-        #expect(!screen.heroHeader.showsActionTray, "an empty selector row with one tab")
+        #expect(screen.selector.isPlaced && screen.selector.headerSlot.hostsRow, "one tab has no row")
+        #expect(!screen.selector.goesInBar, "one tab may ride the bar")
 
         var snapshot = try #require(screen.viewModel.publishedGallery)
         snapshot.reposts = .content([GalleryPost(
             id: PostID("r1"), kind: .photo, isRepost: true, thumbnailURL: nil, caption: "r1", publishedAtMS: 1
         )])
         screen.viewModel.onGalleryChange?(snapshot)
-        #expect(screen.selector.isPlaced, "the second tab built no selector")
-        #expect(screen.heroHeader.showsActionTray && screen.selector.headerSlot.hostsStrip)
+        #expect(screen.selector.isPlaced && screen.selector.goesInBar, "the second tab built no selector")
+        #expect(screen.heroHeader.showsActionTray && screen.selector.headerSlot.hostsRow)
+        #expect(screen.debugSelectorTitles.count == 2)
         #expect(tabs.bottomAccessory == nil, "a tab bar accessory")
     }
 
@@ -321,7 +329,8 @@ struct ProfileSelectorHandoverTests {
 
     /// The viewer's own with no reposts, no tags and nothing saved: Liked has
     /// no source to fill it (no API answers it) and the rest are empty, so
-    /// Posts alone — no selector (#742, #772).
+    /// Posts alone (#742, #772) — its row in the header all the same, never
+    /// in the bar (#2694).
     @Test(arguments: [ProfileTrayPlacement.navigationToolbar, .aboveBottomSafeArea])
     func yourOwnProfileWithNothingElseIsPostsAlone(placement: ProfileTrayPlacement) async {
         guard let screen = await loadedScreen(
@@ -329,8 +338,8 @@ struct ProfileSelectorHandoverTests {
         ) else { return }
         #expect(screen.debugTabTitles == ["Posts"])
         #expect(screen.debugPageCount == 1)
-        #expect(!screen.selector.isPlaced, "a selector with one tab")
-        #expect(!screen.heroHeader.showsActionTray, "an empty selector row with one tab")
+        #expect(screen.selector.isPlaced && screen.selector.headerSlot.hostsRow, "one tab has no row")
+        #expect(!screen.selector.goesInBar && !screen.selector.isInBar)
     }
 
     // MARK: - Empty sources (#742)
@@ -347,16 +356,18 @@ struct ProfileSelectorHandoverTests {
         #expect(screen.selector.isPlaced)
     }
 
-    /// Posts alone is no selector, on a pushed profile as on the tab root.
+    /// Posts alone keeps its row in the header and stays out of the bar, on
+    /// a pushed profile as on the tab root (#2694).
     @Test(arguments: [ProfileTrayPlacement.navigationToolbar, .aboveBottomSafeArea])
-    func postsAloneIsNoSelector(placement: ProfileTrayPlacement) async {
+    func postsAloneKeepsItsRowOutOfTheBar(placement: ProfileTrayPlacement) async {
         guard let screen = await loadedScreen(
             source: .profile(ProfileID("prof-2")), trayPlacement: placement,
             gallery: StockedGallery(reposts: false, tagged: false)
         ) else { return }
         #expect(screen.debugTabTitles == ["Posts"])
         #expect(screen.debugPageCount == 1)
-        #expect(!screen.selector.isPlaced, "a selector with one tab")
+        #expect(screen.selector.isPlaced && screen.selector.headerSlot.hostsRow, "one tab has no row")
+        #expect(!screen.selector.goesInBar)
     }
 
     /// On Posts, with no page to its left, a drag anywhere dismisses a

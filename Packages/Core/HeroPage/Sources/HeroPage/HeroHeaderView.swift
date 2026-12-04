@@ -894,6 +894,11 @@ open class HeroHeaderView: UIView {
         }
     }
 
+    /// The tray is a selector row closing on its own rule (#2694): the air under it drops to `Spacing.xs`, the page's top padding doing the rest (the owner 2026-12-04: "trop gros espace").
+    public var closesOnSelectorRule = false { didSet { columnBottom?.constant = columnBottomGap } }
+    private var columnBottomGap: CGFloat { closesOnSelectorRule ? -Spacing.xs : -Spacing.xl }
+    private var columnBottom: NSLayoutConstraint?
+
     // MARK: - The foot's hairline (#2289)
 
     /// Whether the header closes with one full-width hairline — the same one
@@ -902,16 +907,14 @@ open class HeroHeaderView: UIView {
     /// are post lists, the profile and the place page; off by default (a
     /// conversation's info page).
     ///
-    /// ⚠️ THE HEADER'S, NOT A PAGE'S (the owner, 2026-11-11): it shows over
-    /// every tab — a media grid, an empty tab's message — and scrolls with
-    /// the header. A list's first row draws none above it (one line per
-    /// boundary); its own top padding is unchanged.
+    /// ⚠️ THE HEADER'S, NOT A PAGE'S (the owner, 2026-11-11): it shows over every tab — a media
+    /// grid, an empty tab's message — and scrolls with the header. A list's first row draws none
+    /// above it (one line per boundary); its own top padding is unchanged.
     ///
     /// It stands where a row above would draw its line: half the rows' gap
-    /// (`PostGridListRowCell.separatorOffset`) over the header's foot, which
-    /// is the content's top — so a first row's avatar stands under it as far
-    /// as any row's under the line between two posts (16pt), and the actions
-    /// 20pt over it.
+    /// (`PostGridListRowCell.separatorOffset`) over the header's foot, the content's top — so a
+    /// first row's avatar stands under it as far as under the line between two posts (16pt),
+    /// and the actions 20pt over it.
     public var drawsFootHairline = false {
         didSet {
             guard drawsFootHairline != oldValue else { return }
@@ -1797,25 +1800,20 @@ open class HeroHeaderView: UIView {
             for: .primaryActionTriggered
         )
 
-        // Page column: the identity row (avatar | name/@handle over the
-        // counters), then full width — bio, website and the tray closing the
-        // header right above the content threshold. Wider vertical rhythm
-        // than the standard xs-step stacks: the header sits against a
-        // full-bleed banner and needs air between its major containers to
-        // read premium.
+        // Page column: the identity row (avatar | name/@handle over the counters), then full width —
+        // bio, website and the tray closing the header above the content threshold. Wider rhythm than
+        // the standard xs-step stacks: against a full-bleed banner it needs air to read premium.
         let column = UIStackView(arrangedSubviews: [topRow, bioLabel, websiteButton, actionRow])
         identityBlock = column
         column.axis = .vertical
         column.alignment = .fill
-        // Air between the block's rows: a step more than the standard stack
-        // at every seam, because this block sits alone under a picture and
-        // read as packed at the standard pitch — tray on the bio.
+        // Air between the block's rows: a step more than the standard stack at every seam — alone
+        // under a picture, it read as packed at the standard pitch, tray on the bio.
         column.spacing = Spacing.sm
         column.setCustomSpacing(Spacing.lg, after: topRow)
         column.setCustomSpacing(Spacing.md, after: bioLabel)
         column.setCustomSpacing(Spacing.md, after: websiteButton)
-        // The tray carries its own air above, so the gap holds whether the
-        // row before it is the website or the bio.
+        // The tray carries its own air above: the gap holds after the website as after the bio.
         actionRow.isLayoutMarginsRelativeArrangement = true
         actionRow.directionalLayoutMargins.top = Metrics.trayGap
         // 999: a hidden tray (`showsActionTray`) collapses to nothing.
@@ -1844,12 +1842,14 @@ open class HeroHeaderView: UIView {
         let bandLine = avatarView.centerYAnchor.constraint(equalTo: topAnchor, constant: bandAvatarLineConstant)
         bandLine.priority = .init(999)
         bandAvatarLine = bandLine
+        let bottom = column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: columnBottomGap)
+        columnBottom = bottom
         column.constrain(in: self) { parent in
             columnTop
             floor
             column.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: Metrics.horizontalInset)
             column.trailingAnchor.constraint(equalTo: parent.trailingAnchor, constant: -Metrics.horizontalInset)
-            column.bottomAnchor.constraint(equalTo: parent.bottomAnchor, constant: -Spacing.xl)
+            bottom
         }
 
         // The avatar is a fixed disc, and the column beside it its height —

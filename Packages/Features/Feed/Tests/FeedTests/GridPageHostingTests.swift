@@ -70,7 +70,8 @@ struct GridPageHostingTests {
     // MARK: - Status under a hosted header
 
     /// Hosted, the status sits in the room under the header — never behind
-    /// it — and the empty page offers no travel.
+    /// it — and the empty page still offers the header's whole run, so a
+    /// swipe from a scrolled tab keeps the header still (#2694).
     @Test func aHostedStatusSitsUnderTheHeader() throws {
         let page = page(style: .discover, posts: [])
         page.setHostedInsets(top: 400, bottom: 34)
@@ -80,7 +81,7 @@ struct GridPageHostingTests {
         let frame = try #require(page.debugStatusFrame)
         #expect(frame.minY >= 400 - 0.5, "the status went behind the header: \(frame)")
         #expect(frame.maxY <= 874 - 34 + 0.5)
-        #expect(page.debugOfferedTravel == 0, "an empty page offered travel")
+        #expect(page.debugOfferedTravel == 300, "an empty page cannot hold the header's place")
 
         page.render(.content(posts(30)))
         #expect(page.debugStatusFrame == nil)

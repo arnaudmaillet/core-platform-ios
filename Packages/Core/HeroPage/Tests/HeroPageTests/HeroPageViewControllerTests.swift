@@ -103,7 +103,7 @@ struct HeroPageViewControllerTests {
             screen.selector.place(on: screen)
             screen.view.layoutIfNeeded()
             #expect(screen.heroHeader.showsActionTray)
-            #expect(screen.selector.headerSlot.window != nil && screen.selector.headerSlot.hostsStrip)
+            #expect(screen.selector.headerSlot.window != nil && screen.selector.headerSlot.hostsRow)
             #expect(screen.headerHeight > bare + HeroHeaderView.bubbleSize - 1, "the slot took no room")
             screen.selector.remove(from: screen)
             screen.view.layoutIfNeeded()

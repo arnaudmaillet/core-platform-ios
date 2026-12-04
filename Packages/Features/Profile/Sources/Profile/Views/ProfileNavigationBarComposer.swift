@@ -196,10 +196,12 @@ final class ProfileNavigationBarComposer {
     }
 
     /// Whether the selector belongs in the bar now: past the threshold, a
-    /// strip placed (more than one page), and not while selecting a pile —
-    /// Remove stands in its place then, and the pages do not page.
+    /// strip placed with more than one page (one page stays in the header,
+    /// #2694), and not while selecting a pile — Remove stands in its place
+    /// then, and the pages do not page.
     private var wantsSelectorInBar: Bool {
-        isPastThreshold && host.selector.isPlaced && !host.isSelectingPile && !host.viewModel.namesNoOne
+        isPastThreshold && host.selector.isPlaced && host.selector.goesInBar && !host.isSelectingPile
+            && !host.viewModel.namesNoOne
     }
 
     /// The leading group: the bell on the tab root (a pushed profile's

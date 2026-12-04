@@ -1432,14 +1432,14 @@ final public class PostGridPageView: UIView {
     /// Bumped by every status shown, so the measured height follows it.
     private var statusRevision = 0
 
-    /// The travel a hosted page offers: the header's whole run with rows to
-    /// show; with only its status, none — there is nothing to scroll to — or
-    /// just what brings a block taller than the room under the header into
-    /// view (a small phone). The profile's rule (the owner, 2026-10-15).
+    /// The travel a hosted page offers: the header's whole run whatever it holds — rows, one short row or only its
+    /// status — so a swipe from a scrolled tab arrives level and the header stays put (the owner 2026-12-04, #2694: an
+    /// empty tab made it jump down; reverses 2026-10-15's "with only its status, none"). A status block taller than the
+    /// room under the header (a small phone) may ask for more.
     private var offeredTravel: CGFloat {
         guard let hostedTopInset, !emptyState.isHidden else { return minimumScrollTravel }
         let roomBottom = bounds.height - hostedBottomInset
-        return max(0, hostedTopInset + hostedStatusHeight - roomBottom)
+        return max(minimumScrollTravel, hostedTopInset + hostedStatusHeight - roomBottom)
     }
 
     /// Shows a status in place of the posts — a host's own words (a private
@@ -1459,8 +1459,8 @@ final public class PostGridPageView: UIView {
         settleHostedStatus()
     }
 
-    /// An empty page offers no travel: one that became empty while scrolled
-    /// comes back to the top, its status centred under the header.
+    /// A page that became empty while scrolled past the header's run comes
+    /// back to it, its status centred under the header.
     private func settleHostedStatus() {
         guard hostedTopInset != nil else { return }
         applyBottomInset()

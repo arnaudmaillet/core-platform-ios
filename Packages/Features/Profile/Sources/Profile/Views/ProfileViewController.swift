@@ -166,7 +166,7 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
         // else's only when its owner shows them — the server answers empty
         // otherwise, and an empty source is no tab (#742).
         // Channels only with its model (#2232): the flag off, no tab can show.
-        let allTabs = ProfileTab.ownTabs.filter { $0 != .channels || channels != nil }
+        let allTabs = (ProfileTab.ownTabs + ProfileTab.demoTabs()).filter { $0 != .channels || channels != nil }
         self.allTabs = allTabs
         // Posts alone until the other sources answer (#742): a source shows
         // up only with something in it.
