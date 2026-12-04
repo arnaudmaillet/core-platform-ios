@@ -162,6 +162,53 @@ struct SnapFeedEmptyGroundTests {
             == PostGridListRowCell.cardFillColor,
                 "but a screen with no data still has to be some colour")
     }
+
+    // MARK: - The plain push's floor (#2723)
+
+    /// ⚠️ THE FILMED ONE: a map text marker's plain push, cold. The reader was
+    /// pushed with no pages on its black floor and slid in as a black page
+    /// for ~130 ms. Told it opens on a text page, it wears the text page's
+    /// ground on both floors, with the arrival's loading page drawn on it,
+    /// before the push lays it out.
+    @Test func aColdTextPushSlidesInOnTheTextGroundWithItsLoadingPage() throws {
+        let feed = feed()
+        feed.armLoadingPage(for: PostID("a"))
+
+        SnapFeedAssembly.groundColdOpening(feed, opening: .text)
+
+        #expect(feed.view.backgroundColor == .systemBackground)
+        #expect(try #require(collection(feed)).backgroundColor == .systemBackground)
+        #expect(feed.debugShowsLoadingPage)
+    }
+
+    /// The control: a media opening, and one nobody can describe, keep black
+    /// and draw no comment bones. A light floor before a black page would be
+    /// the same flash inverted.
+    @Test func aColdMediaOrUnknownPushKeepsTheBlackFloor() throws {
+        for opening in [SnapFeedOpeningPage.media, nil] {
+            let feed = feed()
+            feed.armLoadingPage(for: PostID("a"))
+
+            SnapFeedAssembly.groundColdOpening(feed, opening: opening)
+
+            #expect(feed.view.backgroundColor == .black, "\(String(describing: opening))")
+            #expect(try #require(collection(feed)).backgroundColor == .black)
+            #expect(!feed.debugShowsLoadingPage)
+        }
+    }
+
+    /// A post the app holds is seeded before the push, and its own page
+    /// decides: a caller's hint cannot paint a held photograph's page white.
+    @Test func aSeededFeedKeepsItsOwnPagesGround() throws {
+        let feed = feed()
+        feed.seedProjection([model("a", media: URL(string: "https://example.test/a.jpg"))])
+
+        SnapFeedAssembly.groundColdOpening(feed, opening: .text)
+
+        #expect(feed.view.backgroundColor == .black)
+        #expect(try #require(collection(feed)).backgroundColor == .black)
+        #expect(!feed.debugShowsLoadingPage)
+    }
 }
 
 /// A repository that answers nothing, so the screen under test is the only

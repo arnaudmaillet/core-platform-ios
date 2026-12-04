@@ -738,6 +738,24 @@ struct SnapLayoutsTests {
         #expect(feed.overrideUserInterfaceStyle == .dark)
         withExtendedLifetime(screen.window) {}
     }
+
+    /// …unless the route said TEXT (#2723): a map text marker's cold push.
+    /// Lent dark, the text ground it slides in on resolved to black and its
+    /// loading page drew white on black; it is lent the text page's theme.
+    @Test func aColdTextOpeningLendsTheTextThemeBeforeThePageIsKnown() throws {
+        let screen = Self.screen(onScreen: true)
+        let feed = screen.feed
+        SnapFeedAssembly.groundColdOpening(feed, opening: .text)
+        #expect(feed.arrivalModel == nil)
+        #expect(!feed.arrivalHasMedia)
+        let nav = try #require(feed.navigationController)
+        feed.toolbarComposer.presentToolbar()
+        nav.view.layoutIfNeeded()
+        feed.applyChromeTheme(hasMedia: feed.arrivalHasMedia)
+        #expect(feed.overrideUserInterfaceStyle == SnapChromeTheme.style(hasMedia: false))
+        #expect(nav.navigationBar.overrideUserInterfaceStyle == SnapChromeTheme.style(hasMedia: false))
+        withExtendedLifetime(screen.window) {}
+    }
 }
 
 private extension CGPoint {

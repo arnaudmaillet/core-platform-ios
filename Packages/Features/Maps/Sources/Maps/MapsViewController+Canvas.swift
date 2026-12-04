@@ -205,7 +205,10 @@ extension MapsViewController: MapCanvasDelegate {
             guard openGate.openBegan(.plainPush) else { return }
             // No place page under the feed: the map's markers are posts, and
             // the hierarchy band's place route went with the clusters (#2689).
-            pushPlainSnapFeed(postIDs, self, nil)
+            // The face is exact about the post the feed opens on (see
+            // `MapMarkerPresentation`): a pin's posts are ids, so a cold open
+            // slides in before its model, on the floor this picks (#2723).
+            pushPlainSnapFeed(postIDs, self, nil, MapMarkerPresentation.openingPage(face: face))
         case .plainPush, .hero:
             // No stack to push onto: the window has nowhere to open, so the
             // feed is presented instead — the same concession the plain push

@@ -1,4 +1,5 @@
 import CoreModels
+import FeedInterface
 import Foundation
 import Testing
 @testable import Maps
@@ -45,5 +46,15 @@ struct MapMarkerPresentationTests {
     @Test("Every face resolves, and the two do not collide")
     func theRuleIsTotal() {
         #expect(MapMarkerPresentation(face: .text) != MapMarkerPresentation(face: .media))
+    }
+
+    /// ⚠️ THE FLOOR OF A COLD PUSH (#2723): every non-media face opens on a
+    /// text page, so its push slides in on the text ground rather than black.
+    /// A media face pushed under Reduce Motion keeps black.
+    @Test("Every non-media marker opens on a text page")
+    func everyNonMediaMarkerOpensOnText() {
+        for face in PinCardView.Face.allCases {
+            #expect(MapMarkerPresentation.openingPage(face: face) == (face == .media ? .media : .text), "\(face)")
+        }
     }
 }

@@ -1,3 +1,5 @@
+import FeedInterface
+
 /// How a tapped marker opens its post(s).
 ///
 /// The map has two presentations and the choice is a property of the MARKER,
@@ -50,5 +52,13 @@ enum MapMarkerPresentation: Equatable {
         // post — its page is a text page — and the old form would silently have
         // flown it as a photograph.
         self = face == .media ? .hero : .plainPush
+    }
+
+    /// What the feed's first page will be, read off the same face (#2723): a
+    /// plain push of a post the app does not hold yet slides in on the floor
+    /// this picks. Written as "is it media" for the same reason as above, so a
+    /// face added later opens on the text ground.
+    static func openingPage(face: PinCardView.Face) -> SnapFeedOpeningPage {
+        face == .media ? .media : .text
     }
 }

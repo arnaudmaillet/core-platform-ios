@@ -105,6 +105,16 @@ public protocol FeedFeatureBuilding: TextPostScreenBuilding {
         postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
         beneath: ((UIViewController) -> UIViewController)?
     )
+    /// The same push, told what its FIRST PAGE will be (#2723). A post the app
+    /// does not hold yet is pushed with no pages, and the screen slides in on
+    /// its pre-data floor until the post arrives: black, right for a media
+    /// page and a black flash before a text one. `.text` gives that floor the
+    /// text page's ground and its loading page instead; `.media` and `nil`
+    /// (not known) keep black.
+    func pushSnapFeed(
+        postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
+        beneath: ((UIViewController) -> UIViewController)?, opening: SnapFeedOpeningPage?
+    )
     /// The same push, opened as a WINDOW growing out of `origin` rather than as
     /// a slide from the edge.
     ///
@@ -405,6 +415,14 @@ extension FeedFeatureBuilding {
         beneath: ((UIViewController) -> UIViewController)?
     ) {
         pushSnapFeed(postIDs: postIDs, from: presenter, sourceIsComplete: sourceIsComplete)
+    }
+
+    /// …and told its first page: the floor is the conformer's to choose.
+    public func pushSnapFeed(
+        postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
+        beneath: ((UIViewController) -> UIViewController)?, opening: SnapFeedOpeningPage?
+    ) {
+        pushSnapFeed(postIDs: postIDs, from: presenter, sourceIsComplete: sourceIsComplete, beneath: beneath)
     }
 
     /// And for the window.

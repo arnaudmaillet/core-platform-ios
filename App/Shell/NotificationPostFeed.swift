@@ -47,8 +47,11 @@ enum NotificationPostFeed {
                 feed.presentSnapFeedHero(postIDs: [id], from: host, origin: origin)
             }
         case .slide:
+            // A row with no still is a text post (`NotificationPostOpening`),
+            // and so is a held text post: the floor it slides in on (#2723).
+            let page: SnapFeedOpeningPage = opening.thumbnail == nil || post?.kind == .text ? .text : .media
             OverSheetFeedHost.present(over: presenter) { host in
-                feed.pushSnapFeed(postIDs: [id], from: host)
+                feed.pushSnapFeed(postIDs: [id], from: host, sourceIsComplete: false, beneath: nil, opening: page)
             }
         }
     }

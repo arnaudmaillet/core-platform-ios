@@ -1,5 +1,6 @@
 import CoreModels
 import CoreNavigation
+import FeedInterface
 import LaunchArguments
 import PostGrid
 import Transitions
@@ -32,10 +33,19 @@ extension SnapFeedAssembly {
         postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
         beneath: ((UIViewController) -> UIViewController)?
     ) {
+        pushSnapFeed(postIDs: postIDs, from: presenter, sourceIsComplete: sourceIsComplete, beneath: beneath, opening: nil)
+    }
+
+    /// `opening`: what the first page will be, for the floor a cold open
+    /// slides in on (#2723, `groundColdOpening`).
+    public func pushSnapFeed(
+        postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
+        beneath: ((UIViewController) -> UIViewController)?, opening: SnapFeedOpeningPage?
+    ) {
         guard !postIDs.isEmpty, let nav = presenter.navigationController else { return }
         pushWithoutFlight(
             makeSnapFeedViewController(postIDs: postIDs, ownsInteractiveDismissal: true, sourceIsComplete: sourceIsComplete),
-            on: nav, reveal: nil, beneath: beneath
+            on: nav, reveal: nil, opening: opening, beneath: beneath
         )
     }
 
@@ -109,6 +119,7 @@ extension SnapFeedAssembly {
         _ destination: UIViewController,
         on nav: UINavigationController,
         reveal: TextRevealOrigin?,
+        opening: SnapFeedOpeningPage? = nil,
         beneath: ((UIViewController) -> UIViewController)? = nil
     ) {
         (destination as? SnapFeedViewController)?.zoomOwnsInteractiveDismissal = true
@@ -198,6 +209,8 @@ extension SnapFeedAssembly {
             // under a fixed bar, and a release past the threshold is the same
             // native pop — never a page sliding up or down over the map.
             dismissal.closesByPull = true
+            // The floor it slides in on, before the post is known (#2723).
+            Self.groundColdOpening(destination, opening: opening)
         }
         // A place page beneath a semantic cluster's feed: the VERTICAL
         // dismissal's landing, slid under the feed at swipe-begin — the
@@ -345,6 +358,38 @@ extension SnapFeedAssembly {
             }
         }
         #endif
+    }
+}
+
+extension SnapFeedAssembly {
+    /// ⚠️ THE FLOOR A COLD PLAIN PUSH SLIDES IN ON (#2723).
+    ///
+    /// A post the app does not hold yet is pushed with no pages, so the screen
+    /// slides in on its pre-data floor until the post arrives — black by
+    /// default (`SnapFeedViewController.emptyGround`). Right before a media
+    /// page; before a text page it was ~130 ms of solid black page sliding
+    /// over the map, then a cut to white, filmed from a map text marker. The
+    /// reveal never had it: `TextRevealInstaller.geometry` lends the screen a
+    /// ground and draws the loading page before the push. The plain push
+    /// (#2015, the lists' text rows #2243, Reduce Motion) never did.
+    ///
+    /// So a TEXT opening gets the text page's own ground (what
+    /// `resolvedGround` settles on once the post lands, so the arrival is no
+    /// change of tone), the text page's light theme for the screen and its
+    /// bars (`arrivalHasMedia`), and the arrival's loading page on it. A media opening
+    /// and an unknown one keep black: a light floor resolving to a black page
+    /// is the same flash inverted, and nothing says which one is coming.
+    ///
+    /// Both calls decline on a feed that already has pages (the synchronous
+    /// seed found the post): `presentLoadingPage` returns at once, and the
+    /// empty ground only feeds the resolver's no-pages branch.
+    static func groundColdOpening(_ destination: UIViewController, opening: SnapFeedOpeningPage?) {
+        guard opening == .text, let feed = destination as? SnapFeedViewController else { return }
+        // First: the arrival's theme reads it, and a screen lent dark would
+        // resolve the text ground to black.
+        feed.opensOnText = true
+        feed.setEmptyGround(.systemBackground)
+        feed.presentLoadingPage()
     }
 }
 

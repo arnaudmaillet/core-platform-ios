@@ -110,15 +110,15 @@ final class SnapFeedViewController: UIViewController {
     /// the cache the seed reads.
     ///
     /// And re-routing the loan would not have been enough: the transition hands
-    /// the ground BACK (`setDestinationGround(nil)`) from inside the opening
-    /// spring, so a borrowed colour is returned mid-window. What `nil` resolves
-    /// to has to be right on its own, and with no data there is no format to
-    /// derive it from. Hence a stored default, set from the route that opened
-    /// this screen, before anything is known about what it will show.
+    /// the ground BACK (`setDestinationGround(nil)`) mid-spring, so what `nil`
+    /// resolves to must be right on its own, with no data to derive it from:
+    /// a stored default, set by the route that opened this screen.
     ///
-    /// `.black` by default, so every route that does not lend one is byte for
-    /// byte what it was.
+    /// `.black` by default: a route that lends none is what it was.
     private var emptyGround: UIColor = .black
+    /// The route said the first page is a text page, before the post is known
+    /// (#2723): the arrival's theme until it lands (`arrivalHasMedia`).
+    var opensOnText = false
     private(set) var modelsByID: [PostID: FeedItemDisplayModel] = [:]
     /// Internal (not private) only for the +QA hooks.
     private(set) var orderedIDs: [PostID] = []

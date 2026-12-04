@@ -330,9 +330,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             // carries the semantic cluster's place page through, so a
             // text-faced city or country dismisses downward into it like a
             // media-faced one does.
-            pushPlainSnapFeed: { postIDs, presenter, beneath in
+            pushPlainSnapFeed: { postIDs, presenter, beneath, opening in
                 feedFeature().pushSnapFeed(
-                    postIDs: postIDs, from: presenter, sourceIsComplete: true, beneath: beneath
+                    postIDs: postIDs, from: presenter, sourceIsComplete: true, beneath: beneath, opening: opening
                 )
             },
             // The same window asked for at CLOSE time: a feed opened by a hero
