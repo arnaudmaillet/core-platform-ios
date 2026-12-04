@@ -71,7 +71,10 @@ extension SnapFeedAssembly {
         let nativePush = reducesMotion || origin.opensWithNativePush
         guard origin.hasHero, !nativePush,
               let flyable = destination as? any ZoomTransitionDestination else {
-            pushWithoutFlight(destination, on: nav, reveal: nativePush ? nil : origin.textReveal)
+            pushWithoutFlight(
+                destination, on: nav, reveal: nativePush ? nil : origin.textReveal,
+                opening: origin.post.kind == .text ? .text : .media
+            )
             return
         }
         // The feed is a pager and this origin lands where it took off, so the

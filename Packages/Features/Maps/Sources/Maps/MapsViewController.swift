@@ -88,8 +88,9 @@ final class MapsViewController: UIViewController {
     /// surfaces already get it.
     /// The last argument builds the screen a VERTICAL dismissal lands on
     /// (the semantic cluster's place page), or `nil` for a plain marker
-    /// (#2015: every non-media marker opens this way now).
-    let pushPlainSnapFeed: ([PostID], UIViewController, ((UIViewController) -> UIViewController)?) -> Void
+    /// (#2015: every non-media marker opens this way now). Then what the
+    /// first page will be, read off the marker's face (#2723).
+    let pushPlainSnapFeed: ([PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage) -> Void
     /// The same window built for a CLOSE, pushing nothing — what a feed opened
     /// by a hero uses when the viewer has paged onto a post it cannot fly.
     /// Injected like its push-shaped sibling: Maps depends on FeedInterface and
@@ -316,7 +317,7 @@ final class MapsViewController: UIViewController {
         previewCatalog: AnimatedIconCatalog? = nil,
         videoPlayback: VideoPlaybackController,
         makeSnapFeed: @escaping ([PostID]) -> UIViewController,
-        pushPlainSnapFeed: @escaping ([PostID], UIViewController, ((UIViewController) -> UIViewController)?) -> Void,
+        pushPlainSnapFeed: @escaping ([PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage) -> Void,
         makeRevealGeometry: @escaping
             (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry,
         prewarm: @escaping ([PostID]) async -> Void,

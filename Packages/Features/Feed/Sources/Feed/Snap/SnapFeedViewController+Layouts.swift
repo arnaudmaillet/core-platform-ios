@@ -17,7 +17,12 @@ extension SnapFeedViewController: SnapLayoutBarsHost {
     /// 0.3–0.6 s in, so they flew in light until the lend pushed the trait
     /// down itself (`SnapChromeThemeLender.applyChromeTheme`,
     /// `dev/snap-bars-dark-2655`).
-    var arrivalHasMedia: Bool { arrivalModel.map { $0.mediaURL != nil } ?? true }
+    ///
+    /// ⚠️ UNLESS THE ROUTE SAID TEXT (#2723, `opensOnText`): a map text
+    /// marker's plain push knows its page from the marker's face. Read as
+    /// media, the whole screen was lent dark, so the text ground it slides in
+    /// on resolved to black and its loading page drew white on black.
+    var arrivalHasMedia: Bool { arrivalModel.map { $0.mediaURL != nil } ?? !opensOnText }
 
     func refreshLayoutNavigationRuns(animated: Bool) {
         navigationBarComposer.refreshLayoutRuns(animated: animated)
