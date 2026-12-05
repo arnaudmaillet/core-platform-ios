@@ -117,7 +117,7 @@ extension MapboxCanvas {
     /// frame (the frame's camera and the map's printed side by side), no
     /// face under the finger, or a face with no post behind it. Without it,
     /// "the map is dead" could not be told from "the finger missed".
-    private func logRefusedTouchDown(at point: CGPoint) {
+    func logRefusedTouchDown(at point: CGPoint) {
         let camera = map.cameraState
         guard let frame = faces.lastFrame else { return print("MAPFACES refused reason=no-frame") }
         guard let slots = faces.slots(camera: camera) else {

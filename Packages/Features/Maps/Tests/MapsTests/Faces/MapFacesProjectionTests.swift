@@ -216,13 +216,25 @@ struct MapFacesProjectionTests {
         #expect(!Self.frame(longitude: -170, bearing: 0).matches(latitude: 10, longitude: 170, zoom: 8, bearing: 0))
     }
 
+    /// Past 180° either way, and tilted (#2725): the camera a long session
+    /// leaves is still the frame's — the pitch compared in degrees, the
+    /// layer's radians converted (`MapFacesFrame.init(_:)`).
+    @Test func aTurnedTiltedCameraIsStillTheFrames() {
+        #expect(Self.frame(longitude: 20, bearing: -160).matches(latitude: 10, longitude: 20, zoom: 8, bearing: 200))
+        #expect(Self.frame(longitude: 20, bearing: 160).matches(latitude: 10, longitude: 20, zoom: 8, bearing: -200))
+        let tilted = Self.frame(longitude: 382, bearing: -17, pitch: 55)
+        #expect(tilted.matches(latitude: 10, longitude: 22, zoom: 8, bearing: 343, pitch: 55))
+        #expect(!tilted.matches(latitude: 10, longitude: 22, zoom: 8, bearing: 343, pitch: 55 * .pi / 180),
+                "a pitch left in radians is another camera")
+    }
+
     /// A flat frame at (10, `longitude`), zoom 8, drawn at `bearing`.
-    private static func frame(longitude: Double, bearing: Double) -> MapFacesFrame {
+    private static func frame(longitude: Double, bearing: Double, pitch: Double = 0) -> MapFacesFrame {
         let flat = flatFrame(centre: CLLocationCoordinate2D(latitude: 10, longitude: longitude), zoom: 8)
         return MapFacesFrame(
             width: flat.width, height: flat.height, zoom: 8, latitude: 10, longitude: longitude, bearing: bearing,
             projection: flat.mercatorMatrix, transition: matrix_identity_double4x4,
-            model: matrix_identity_double4x4, phase: 0
+            model: matrix_identity_double4x4, phase: 0, pitch: pitch
         )
     }
 

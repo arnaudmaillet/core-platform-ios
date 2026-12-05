@@ -196,6 +196,8 @@ final class MapsViewController: UIViewController {
     var soakGeneration = 0
     /// One pending re-check at a time, so a shut gate cannot stack timers.
     var soakRetryScheduled = false
+    /// The camera soak's count (#2725, `-maps-soak-camera`).
+    var faceSoak = FaceSoakTally()
     #endif
 
     /// The map engine, behind its seam (#2611): Mapbox's, in every build
