@@ -289,8 +289,10 @@ extension MapsViewController {
         print("[soak] cycle \(soakCursor) opening \(target.0) of \(ordered.count) markers"
               + " (\(hierarchyCount) hierarchy)")
         // One runloop turn, so this never runs inside the gate's own didSet.
+        // With `-maps-soak-camera`, through the faces' hit test (#2725).
+        let cycle = soakCursor
         DispatchQueue.main.async { [weak self] in
-            self?.canvas.selectMarker(target.1)
+            self?.soakOpen(target.1, cycle: cycle)
         }
         soakGeneration += 1
         let generation = soakGeneration
@@ -357,7 +359,7 @@ extension MapsViewController {
     }
 
     /// Re-checks shortly, at most one pending check at a time.
-    private func scheduleSoakRetry() {
+    func scheduleSoakRetry() {
         guard !soakRetryScheduled else { return }
         soakRetryScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in

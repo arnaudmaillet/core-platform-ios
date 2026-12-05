@@ -51,6 +51,11 @@ extension LaunchArgument {
     static let mapsResetFavorites = LaunchArgument("-maps-reset-favorites")
     static let mapsSetRegion = LaunchArgument("-maps-set-region")
     static let mapsSoak = LaunchArgument("-maps-soak")
+    /// With `-maps-soak`: every cycle moves the camera first — turns both
+    /// ways and past 180°, north, the tilt, the date line both ways, a
+    /// pinch — and opens through the faces' own hit test, not a selection
+    /// (#2725, `MapsViewController+FaceSoak`).
+    static let mapsSoakCamera = LaunchArgument("-maps-soak-camera")
     static let mapsTightRegion = LaunchArgument("-maps-tight-region")
     static let mapsTraceChrome = LaunchArgument("-maps-trace-chrome")
     static let mapsWideRegion = LaunchArgument("-maps-wide-region")
