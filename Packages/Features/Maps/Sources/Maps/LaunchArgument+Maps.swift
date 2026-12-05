@@ -18,6 +18,11 @@ extension LaunchArgument {
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")
+    /// `-mapbox-3d plain|landmarks|all`: what comes up with the buildings
+    /// while the Mapbox map is tilted — the buildings alone (the default),
+    /// with the landmarks' models and the trees, or with the facades too —
+    /// for the owner to compare on the device (#2747).
+    static let mapbox3D = LaunchArgument("-mapbox-3d")
     /// `-mapbox-road-labels-off`: the Mapbox base without its road names, for
     /// the owner to judge (#2612).
     static let mapboxRoadLabelsOff = LaunchArgument("-mapbox-road-labels-off")

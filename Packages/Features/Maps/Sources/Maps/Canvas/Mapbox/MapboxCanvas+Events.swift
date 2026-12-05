@@ -73,6 +73,12 @@ extension MapboxCanvas {
     /// The base, the markers' layer and the countries under it — again after
     /// a style reload — and the featured view's prewarm.
     private func styleDidLoad() {
+        // ⚠️ LOADED BEFORE THE TILT'S OBJECTS ARE SET AGAIN: `setTiltObjects`
+        // waits for the style, and the driver remembers what it asked for. A
+        // map whose first camera is already tilted (a street-level region at
+        // launch) otherwise kept its buildings flat until the next tilt (#2747).
+        let isFirstLoad = !isStyleLoaded
+        isStyleLoaded = true
         applyBaseStyle()
         // The base's configuration has no 3D: the tilt's objects again.
         zoomTilt?.styleReloaded()
@@ -90,8 +96,7 @@ extension MapboxCanvas {
         if !wasInstalled, faces.isInstalled { store.reinstall() }
         countryLayer.styleDidLoad(dark: container.traitCollection.userInterfaceStyle == .dark)
         applyDepthBound()
-        if !isStyleLoaded {
-            isStyleLoaded = true
+        if isFirstLoad {
             #if DEBUG
             startFacesQAIfAsked()
             startZoomTiltQAIfAsked()
