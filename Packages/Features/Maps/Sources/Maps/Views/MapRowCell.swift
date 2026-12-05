@@ -19,8 +19,12 @@ import UIKit
 ///   individuelles que l'on fill en couleur primaire a la selection (du coup
 ///   retirer le liseré couleur primaire)") — the rings are gone, the
 ///   favourite's thin one with them;
-/// - a **friend** wears the friends glyph on the face's corner
-///   (`core.friends.fill`, #2603).
+/// - a **friend** wears a dark oval at the bottom of the face with the
+///   friends glyph in it (`core.friends.fill`, #2603), set in a cut-out of
+///   the face (#2726): the corner badge stuck out of the circle and made
+///   every friend's bubble read off-centre; a dome laid over the photo met
+///   the circle in two sharp corners (the owner 2026-12-05: "faire une
+///   decoupe dans l'avatar plutot que de superposer").
 ///
 /// ⚠️ THE GLASS IS NEVER TRANSFORMED, NEVER FADED, NEVER TINTED (the app's
 /// glass rules, `HoldRingDiscView`): the selection is a primary FILL laid
@@ -47,8 +51,20 @@ final class MapRowCell: UICollectionViewCell {
     /// tile's super-ellipse: this radius follows the tile's curve (n 2.6 at
     /// 44 pt is ≈ 17 pt) out by the rim.
     static let placeCornerRadius: CGFloat = 21
-    /// The friends glyph's disc on the face's corner.
-    static let badgeSide: CGFloat = 15
+    /// The friend's oval (#2726), resting on the face's bottom: this wide…
+    static let domeWidth: CGFloat = 16
+    /// …and this tall, 32% of the face: with its gap, below a monogram's
+    /// initials, which stay whole.
+    static let domeHeight: CGFloat = 14
+    /// The ring of glass between the oval and the face, cut out of the face.
+    static let domeGap: CGFloat = 1.5
+    /// The oval's ground, opaque in either appearance: the friends disc's
+    /// dark grey (#2476), #48484A — the system's grey 3 in dark, pinned
+    /// there for both. Opaque, since the cut shows glass, or the
+    /// selection's fill, behind it.
+    static let domeColor = UIColor.systemGray3.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+    /// The friends glyph in the oval, white: never the accent (#2656).
+    static let domeGlyphSize: CGFloat = 9
     /// The fill's fade, either way.
     static let fillDuration: TimeInterval = 0.2
 
@@ -63,7 +79,13 @@ final class MapRowCell: UICollectionViewCell {
     private let tile = UIView()
     private let tileGlyph = UIImageView()
     private let tileMask = CAShapeLayer()
-    private let badge = UIImageView()
+    private let dome = UIImageView(image: MapRowCell.domeImage())
+    /// The face's mask: the face less the oval's cut-out (`faceCut`), plus
+    /// a whole face whose opacity closes the cut — so the cut fades with the
+    /// oval, and a place's tile keeps its corners.
+    private let faceMask = CALayer()
+    private let cutFace = CAShapeLayer()
+    private let wholeFace = CALayer()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -84,12 +106,18 @@ final class MapRowCell: UICollectionViewCell {
         face.addSubview(avatar)
         face.addSubview(tile)
 
-        // A bitmap, disc and glyph drawn together: in the glass's content
+        // A bitmap, oval and glyph drawn together: in the glass's content
         // view a background colour and a template glyph are repainted as the
-        // glass's ink (they showed black on the device, the owner
-        // 2026-12-04), a photo-like image is drawn as is (#2051's rule).
-        badge.contentMode = .center
-        face.addSubview(badge)
+        // glass's ink (the old badge showed black on the device, the owner
+        // 2026-12-04), a photo-like image is drawn as is (#2051's rule). It
+        // sits beside the face, not in it: the face is masked.
+        dome.alpha = 0
+        dome.isUserInteractionEnabled = false
+        cutFace.fillColor = UIColor.black.cgColor
+        wholeFace.backgroundColor = UIColor.black.cgColor
+        faceMask.addSublayer(cutFace)
+        faceMask.addSublayer(wholeFace)
+        face.layer.mask = faceMask
 
         // The fill and the face ride in the glass's content view, so the
         // interactive glass's stretch carries them (#2712). The face is a
@@ -102,14 +130,13 @@ final class MapRowCell: UICollectionViewCell {
         face.isUserInteractionEnabled = false
         glass.contentView.addSubview(fill)
         glass.contentView.addSubview(face)
+        glass.contentView.addSubview(dome)
         isAccessibilityElement = true
         // The primary is a dynamic colour; a layer keeps a resolved one.
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: MapRowCell, _) in
             cell.updateFillColor()
-            cell.updateBadgeImage()
         }
         updateFillColor()
-        updateBadgeImage()
     }
 
     @available(*, unavailable)
@@ -142,11 +169,11 @@ final class MapRowCell: UICollectionViewCell {
         self.kind = kind
         avatar.isHidden = true
         tile.isHidden = true
-        badge.isHidden = true
+        var isFriend = false
         switch kind {
-        case .person(let person, let isFriend):
+        case .person(let person, let friend):
+            isFriend = friend
             avatar.isHidden = false
-            badge.isHidden = !isFriend
             if !samePerson {
                 avatar.setMonogram(MonogramAvatarView.monogram(name: person.title, handle: person.handle ?? ""))
                 avatar.setPicture(person.avatarURL, pipeline: pipeline)
@@ -162,6 +189,9 @@ final class MapRowCell: UICollectionViewCell {
         // A tap on the item on show fades its fill; a reused cell takes its
         // new state at once.
         setChosen(selected, animated: sameItem && window != nil)
+        // A friendship that changes on a bubble on show fades its dome in or
+        // out, never pops (a fade: kept under Reduce Motion).
+        setFriend(isFriend, animated: samePerson && window != nil)
         setNeedsLayout()
     }
 
@@ -179,6 +209,33 @@ final class MapRowCell: UICollectionViewCell {
             change()
         }
     }
+
+    private func setFriend(_ friend: Bool, animated: Bool) {
+        let alpha: CGFloat = friend ? 1 : 0
+        guard dome.alpha != alpha else { return }
+        let change = { self.dome.alpha = alpha }
+        // The cut opens and closes with the oval, by the same fade.
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        CATransaction.setAnimationDuration(Self.fillDuration)
+        wholeFace.opacity = friend ? 0 : 1
+        CATransaction.commit()
+        if animated {
+            UIView.animate(
+                withDuration: Self.fillDuration, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState],
+                animations: change
+            )
+        } else {
+            change()
+        }
+    }
+
+    /// Whether the face wears the friend's oval. Tests.
+    var showsFriendDome: Bool { dome.alpha > 0.5 }
+    /// Whether the face is cut out around the oval. Tests.
+    var isCutForFriendDome: Bool { wholeFace.opacity < 0.5 }
+    /// Whether the dome is fading in or out right now. Tests.
+    var isFadingFriendDome: Bool { !(dome.layer.animationKeys() ?? []).isEmpty }
 
     /// Whether the bubble wears the primary fill: the selection. Tests.
     var isFilled: Bool { fill.alpha > 0.5 }
@@ -201,26 +258,25 @@ final class MapRowCell: UICollectionViewCell {
         }
     }
 
-    /// The friends badge for this appearance: the page's ground as a disc,
-    /// the friends glyph in the label ink on it, flattened to one image
-    /// that renders as drawn (`.alwaysOriginal`).
-    private func updateBadgeImage() {
-        badge.image = Self.badgeImage(for: traitCollection)
+    /// The friend's oval in a `side` face: centred, resting on its bottom,
+    /// its own rounded ends — no corner where it meets the circle.
+    static func domeRect(side: CGFloat = faceSide) -> CGRect {
+        CGRect(x: (side - domeWidth) / 2, y: side - domeHeight, width: domeWidth, height: domeHeight)
     }
 
-    static func badgeImage(for traits: UITraitCollection) -> UIImage {
-        let side = badgeSide
-        let disc = UIColor.systemBackground.resolvedColor(with: traits)
-        let ink = UIColor.label.resolvedColor(with: traits)
-        let glyph = AppSymbol.friendsFill.image(UIImage.SymbolConfiguration(pointSize: 8, weight: .bold))?
-            .withTintColor(ink, renderingMode: .alwaysOriginal)
-        let format = UIGraphicsImageRendererFormat(for: traits)
-        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
-            disc.setFill()
-            UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: side, height: side)).fill()
-            if let glyph {
-                glyph.draw(at: CGPoint(x: (side - glyph.size.width) / 2, y: (side - glyph.size.height) / 2))
-            }
+    /// The oval and its glyph flattened to one face-sized image that
+    /// renders as drawn (`.alwaysOriginal`). One for every appearance: dark
+    /// grey and white read the same in light and dark.
+    static func domeImage() -> UIImage {
+        let side = faceSide
+        let glyph = AppSymbol.friendsFill.image(UIImage.SymbolConfiguration(pointSize: domeGlyphSize, weight: .bold))?
+            .withTintColor(.white, renderingMode: .alwaysOriginal)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            let oval = domeRect(side: side)
+            domeColor.setFill()
+            UIBezierPath(ovalIn: oval).fill()
+            guard let glyph else { return }
+            glyph.draw(at: CGPoint(x: oval.midX - glyph.size.width / 2, y: oval.midY - glyph.size.height / 2))
         }
         return image.withRenderingMode(.alwaysOriginal)
     }
@@ -247,10 +303,14 @@ final class MapRowCell: UICollectionViewCell {
         tile.frame = face.bounds
         tileGlyph.frame = tile.bounds
         tileMask.path = AvatarShape.roundedTile.path(in: tile.bounds).cgPath
-        badge.frame = CGRect(
-            x: Self.faceSide - Self.badgeSide + 2, y: Self.faceSide - Self.badgeSide + 2,
-            width: Self.badgeSide, height: Self.badgeSide
-        )
+        dome.frame = face.frame
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        faceMask.frame = face.bounds
+        cutFace.frame = face.bounds
+        cutFace.path = Self.faceCut.cgPath
+        wholeFace.frame = face.bounds
+        CATransaction.commit()
     }
 
 }
