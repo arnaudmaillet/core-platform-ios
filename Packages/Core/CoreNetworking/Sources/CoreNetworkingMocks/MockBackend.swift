@@ -191,7 +191,7 @@ public struct MockBackend: Sendable {
         notificationService.register(on: bff)
         // Comments matching a post owner's hidden words are dropped (#404),
         // and one outside the owner's "Who Can Comment" is refused (#397).
-        MockCommentService(
+        let commentService = MockCommentService(
             dataset: dataset,
             postStore: postStore,
             hiddenWords: { socialServices.hiddenWords(of: $0) },
@@ -216,7 +216,14 @@ public struct MockBackend: Sendable {
                 socialServices.mayReadPost(postID, readers: readers, privacy: readers.isEmpty)
             },
             hidesAuthor: hiddenFromReaders
-        ).register(on: bff)
+        )
+        commentService.register(on: bff)
+        // A followed post's grouped row names its newest commenters (#2715).
+        notificationService.followedPostComments = { [commentService] postID, viewer in
+            commentService.newestComments(
+                on: postID, excluding: viewer, people: MockNotificationService.followedPostPeople
+            )
+        }
         // A message to someone who takes none is refused (#397).
         let chatService = MockChatService(dataset: dataset, mayMessage: { _, recipient in
             socialServices.messageAudience(of: recipient) != .noOne

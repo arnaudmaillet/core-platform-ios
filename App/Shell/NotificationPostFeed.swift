@@ -51,7 +51,11 @@ enum NotificationPostFeed {
             // and so is a held text post: the floor it slides in on (#2723).
             let page: SnapFeedOpeningPage = opening.thumbnail == nil || post?.kind == .text ? .text : .media
             OverSheetFeedHost.present(over: presenter) { host in
-                feed.pushSnapFeed(postIDs: [id], from: host, sourceIsComplete: false, beneath: nil, opening: page)
+                // A followed post's row lands on its first unseen comment (#2715).
+                feed.pushSnapFeed(
+                    postIDs: [id], from: host, sourceIsComplete: false, beneath: nil, opening: page,
+                    newCommenters: opening.newCommenters
+                )
             }
         }
     }

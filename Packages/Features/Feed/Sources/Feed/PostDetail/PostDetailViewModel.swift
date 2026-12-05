@@ -256,7 +256,7 @@ public final class PostDetailViewModel {
     /// The face the composer — and, on a draft, the page's bars — is wearing.
     /// A draft publishes as THIS rather than as a fresh lookup, which could
     /// answer with a different profile, or with none.
-    private var shownIdentity: ViewerIdentity?
+    private(set) var shownIdentity: ViewerIdentity?
 
     /// The same face twice is not news: the cached identity and the fetched
     /// one usually agree, and a second push would restart the avatar's fetch

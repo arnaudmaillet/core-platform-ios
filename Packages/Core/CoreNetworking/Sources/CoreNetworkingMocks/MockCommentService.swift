@@ -200,6 +200,25 @@ public final class MockCommentService: @unchecked Sendable {
         return response
     }
 
+    /// The newest top-level comments on `postID` by people other than
+    /// `viewer`, newest first, up to the one that brings the `people`th
+    /// distinct author (#2715): what a followed post's grouped row stands
+    /// for. The client finds the first unseen comment the same way.
+    public func newestComments(
+        on postID: String, excluding viewer: String, people: Int
+    ) -> [(authorID: String, createdAtMs: Int64)] {
+        let newestFirst = Self.sorted(
+            store.comments(for: postID, seed: seedComments(for: postID)), by: .unspecified, likes: likeCount
+        ).filter { $0.authorID != viewer && !$0.held }
+        var authors = Set<String>()
+        var taken: [(authorID: String, createdAtMs: Int64)] = []
+        for comment in newestFirst where authors.count < people {
+            authors.insert(comment.authorID)
+            taken.append((comment.authorID, comment.createdAtMs))
+        }
+        return taken
+    }
+
     /// `ListPreviews`' bounds (#976): at most 50 posts; comments per post,
     /// 0 meaning 5, at most 10.
     static let maxPreviewPosts = 50

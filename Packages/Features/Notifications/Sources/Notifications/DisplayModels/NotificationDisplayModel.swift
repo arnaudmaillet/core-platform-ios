@@ -94,7 +94,13 @@ public struct NotificationDisplayModel: Equatable, Sendable, Identifiable {
         let onPost = item.postSubjectID != nil
         switch item.action {
         case .reaction: return onPost ? "liked your post" : "liked your comment"
-        case .comment: return "commented on your post"
+        case .comment:
+            // A post the viewer follows (#2715): its author's name ("their"
+            // when the author leads the row), or the follow itself when the
+            // name couldn't be read.
+            guard let author = item.subjectAuthor else { return "commented on your post" }
+            if author.id == item.senderID { return "commented on their post" }
+            return author.name.isEmpty ? "commented on a post you follow" : "commented on \(author.name)'s post"
         case .reply: return "replied to you"
         case .mention: return "mentioned you"
         // The sender is the other side of the link, either role (#1106).
