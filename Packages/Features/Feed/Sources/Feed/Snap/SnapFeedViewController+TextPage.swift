@@ -61,6 +61,10 @@ extension SnapFeedViewController {
         }
         card.authorMenuActions = { [weak self] in self?.captionCardMenuActions(for: id) ?? [] }
         bindCaptionCardAuthor(card, to: id)
+        // The bell (#2715), now that the post is known: a page engaged
+        // before its model arrived composed its bar without one (seen on the
+        // simulator, `-open-post` on a text post).
+        navigationBarComposer.applyTrailingNavItems(navigationBarComposer.engagedTrailingItems(), animated: true)
     }
 
     /// The author's Follow and face, as every author name on the page is
@@ -84,9 +88,22 @@ extension SnapFeedViewController {
         }
     }
 
-    /// The card's "...": the post's share and its words, then its author.
+    /// The engaged text page's bell (#2715), dressed for its post: nil over
+    /// a media page, or with no bell.
+    var commentBellItem: UIBarButtonItem? {
+        guard let id = commentsEngagedID, isTextPage(id) else { return nil }
+        return commentBell.barItem(for: id, authorID: modelsByID[id]?.authorID)
+    }
+
+    /// The card's "...": the post's share, its bell's row (#2715) and its
+    /// words, then its author.
     private func captionCardMenuActions(for id: PostID) -> [PostCardMenuAction] {
         var actions: [PostCardMenuAction] = [.share { [weak self] in self?.presentShareSheet(for: id) }]
+        if let row = PostCommentNotifications.menuRow(
+            postID: id.rawValue, authorID: modelsByID[id]?.authorID.rawValue, store: commentBell.store, from: view
+        ) {
+            actions.append(row)
+        }
         if let caption = modelsByID[id]?.caption, !caption.isEmpty {
             actions.append(.copyText { UIPasteboard.general.string = caption })
         }

@@ -264,13 +264,13 @@ final public class PostShelfSection: UIView {
     /// Nil, or nothing to offer, and the card draws no "...".
     var cardAuthorMenuActions: ((_ post: GalleryPost, _ anchor: UIView) -> [PostCardMenuAction])?
     /// A TEXT card's repost was pressed. Nothing publishes a repost yet, so
-    /// nothing sets this — and, as on the list's cards, the control is not
-    /// drawn until something does (#801).
+    /// nothing sets this, and the control is not drawn (#801).
     var onCardRepostRequested: ((GalleryPost) -> Void)?
-    /// Where a card's like reads the viewer's stake. A media card's heart is
-    /// a readout; a TEXT card's like is the list's own chip, and stakes
-    /// (`PostCardStaking.bind`).
+    /// Where a card's like reads the viewer's stake: a media card's heart is
+    /// a readout, a TEXT card's chip stakes (`PostCardStaking.bind`).
     public var staking: PostCardStaking?
+    /// The menus' "Turn on / off notifications" (#2715); nil: no row.
+    public var commentFollows: PostCommentFollowStore?
     /// The lift a committed long press opens from, while the flight takes
     /// off (#1543) — the grid's rule (`PostGridPageView.previewLaunch`).
     var previewLaunch: PreviewLaunch?
@@ -1020,8 +1020,7 @@ final public class PostShelfSection: UIView {
         return PostCardMenu.menu(for: rows, author: PostMenuRows.author(of: post)) ?? UIMenu(children: [])
     }
 
-    /// Every row a card's menu offers: the post's own — Comment opens the
-    /// card, as its comments chip does — then the host's about the author.
+    /// Every row a card's menu offers: the post's own, then the host's about the author.
     func menuActions(for post: GalleryPost, anchor: UIView) -> [PostCardMenuAction] {
         let id = post.id
         let rows = PostMenuRows(
@@ -1031,7 +1030,8 @@ final public class PostShelfSection: UIView {
             savedDidChange: { [weak self] saved in
                 (self?.cardCell(for: id) as? PostGridListRowCell)?.isBookmarked = saved
             },
-            offersShare: (cardCell(for: id) as? PostGridListRowCell)?.drawsShare != true
+            offersShare: (cardCell(for: id) as? PostGridListRowCell)?.drawsShare != true,
+            commentFollows: commentFollows
         ).rows(for: post, anchor: anchor)
         guard post.authorID != nil else { return rows }
         return rows + (cardAuthorMenuActions?(post, anchor) ?? [])

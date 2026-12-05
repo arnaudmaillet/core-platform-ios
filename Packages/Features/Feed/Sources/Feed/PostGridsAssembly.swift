@@ -125,6 +125,8 @@ struct PostGridsAssembly {
         // stake from the app's one wallet (#896) — For You's cards' binding.
         let staking = wallet.map { PostCardStaking(wallet: $0, entities: entities, saves: bookmarks) }
         surface.staking = staking
+        // …their menus offer the post's notifications (#2715)…
+        surface.commentFollows = dependencies.commentFollows
         // …and their author bands wear the relation mark (#2300).
         surface.authorMarks = authorMarks
         // "View all" on a discover page: For You's own media gallery, with the

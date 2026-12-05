@@ -488,6 +488,11 @@ final class AppContainer {
     /// and `savedPostsSync` sends its changes.
     private(set) lazy var postBookmarks = PostBookmarkStore(scope: storageScope)
 
+    /// Whether the viewer follows each post's new comments (#2715): the text
+    /// page's bell and every post menu's row. Only while `-post-comment-bell`
+    /// is on: nil, and no surface offers either.
+    private(set) lazy var postCommentFollows: PostCommentFollowStore? = makePostCommentFollows()
+
     /// The posts the viewer viewed (#1344): the feeds record, the profile's
     /// History tab reads.
     private(set) lazy var viewHistory = PostViewHistoryStore(scope: storageScope)
