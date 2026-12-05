@@ -165,22 +165,26 @@ final class PushNotifications: NSObject {
     }
 }
 
-extension PushNotifications: UNUserNotificationCenterDelegate {
+// ⚠️ ON THE MAIN ACTOR, NOT `nonisolated` (#2722): a `nonisolated async`
+// delegate method runs off the main thread and hands its answer back from
+// there; UIKit asserts on that answer (`_performBlockAfterCATransactionCommit
+// Synchronizes`), so every tap on a push ended the app. The center calls its
+// delegate on the main thread, which `@preconcurrency` checks.
+extension PushNotifications: @preconcurrency UNUserNotificationCenterDelegate {
     /// In the foreground, a push shows as a banner like anywhere else.
-    nonisolated func userNotificationCenter(
+    func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
     }
 
-    /// A tap. Read here — `userInfo` does not cross actors — and opened on the
-    /// main actor.
-    nonisolated func userNotificationCenter(
+    /// A tap: opens what the push names.
+    func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
               let payload = PushPayload(userInfo: response.notification.request.content.userInfo)
         else { return }
-        await MainActor.run { open(payload.destination) }
+        open(payload.destination)
     }
 }
