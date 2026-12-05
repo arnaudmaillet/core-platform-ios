@@ -101,6 +101,8 @@ let package = Package(
                 "PostGrid",
                 "PostSurfaces",
                 "HeroPage",
+                // `SnapShareInPlaceTests` drives the post's share sheet (#2719).
+                "ShareSheet",
                 .product(name: "CoreNetworkingMocks", package: "CoreNetworking"),
                 .product(name: "CoreRealtimeMocks", package: "CoreRealtime")
             ]

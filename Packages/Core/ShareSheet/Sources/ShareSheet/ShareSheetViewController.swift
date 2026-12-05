@@ -31,9 +31,9 @@ public final class ShareSheetViewController: UIViewController {
     /// Fires after this sheet has been dismissed: send the profile to someone.
     public var onSendToTarget: ((ShareTarget, ShareCard) -> Void)?
 
-    private let card: ShareCard
-    private let configuration: ShareSheetConfiguration
-    private let imagePipeline: ImagePipeline
+    let card: ShareCard
+    let configuration: ShareSheetConfiguration
+    let imagePipeline: ImagePipeline
     private let targeting: (any ShareTargeting)?
     private let deviceCornerRadius: CGFloat
 
@@ -42,7 +42,7 @@ public final class ShareSheetViewController: UIViewController {
     /// present as a blurred backdrop instead of being painted over.
     private let glassBackdrop = UIVisualEffectView(effect: nil)
     private let cardView: ShareQRCardView
-    private let targetsView: ShareTargetsView
+    let targetsView: ShareTargetsView
     private let searchBar = UISearchBar()
     /// Our own Cancel, not `UISearchBar.showsCancelButton`.
     ///
@@ -59,7 +59,7 @@ public final class ShareSheetViewController: UIViewController {
     /// Debounces keystrokes into one query, and lets a superseded search be
     /// cancelled rather than racing the one the user is actually typing.
     private var searchTask: Task<Void, Never>?
-    private var isSearching = false
+    var isSearching = false
     /// The content column, retained because the detent is measured from IT
     /// rather than from `view` — see `viewDidLayoutSubviews`.
     private let column = UIStackView()
@@ -79,7 +79,7 @@ public final class ShareSheetViewController: UIViewController {
     /// two scrolling rows use. Being a single number is what makes the card's
     /// gaps symmetric and its corner radius derivable (`sheetRadius - margin`),
     /// and what keeps the card's edge aligned with the "Send to" heading's.
-    private static let margin = Spacing.lg
+    static let margin = Spacing.lg
     /// The search row's fixed height. Fixed on purpose: it makes the list's
     /// top inset a constant the view controller can set declaratively, instead
     /// of a measurement taken during layout.
@@ -116,7 +116,7 @@ public final class ShareSheetViewController: UIViewController {
     /// Everything search mode puts away: the card, the horizontal row, the
     /// actions, and the rules between them. Searching is a focused state —
     /// see `setSearching`.
-    private var nonSearchSections: [UIView] = []
+    var nonSearchSections: [UIView] = []
     /// The divider under the people row — it goes with the row.
     private var targetsDivider: UIView?
 
@@ -147,7 +147,7 @@ public final class ShareSheetViewController: UIViewController {
         list.isHidden = true
         return list
     }()
-    private lazy var resultsSource = makeResultsSource()
+    lazy var resultsSource = makeResultsSource()
     /// Keyboard overlap, in this view's coordinates. Applied as the list's
     /// bottom content inset rather than a constraint — see `configureResultsList`.
     private var keyboardOverlap: CGFloat = 0
@@ -158,11 +158,22 @@ public final class ShareSheetViewController: UIViewController {
     /// The suggestion set, retained so entering search can show it instantly.
     /// An empty list behind a blinking cursor reads as "no one to send to";
     /// the people you'd most likely pick are already in hand.
-    private var suggestedTargets: [ShareTarget] = []
+    var suggestedTargets: [ShareTarget] = []
     /// Set when the graph answers WHILE searching, where the horizontal row is
     /// hidden and skips its render. Leaving search then owes it one — and only
     /// then, which is what keeps the ordinary return free of any re-render.
     private var suggestionsAwaitingRender = false
+    /// A post's selection (#2719), in the order picked; the note and Send
+    /// stand under the row while it has anyone.
+    var selectedTargets: [ShareTarget] = []
+    lazy var sendSection = makeSendSection()
+    /// A tap away from the note puts the keyboard away (`+KeyboardTap`).
+    lazy var keyboardTap = ShareKeyboardTap(sheet: self)
+    /// Closes the sheet, then runs what follows. Tests swap it: a
+    /// presentation never completes in the test host.
+    lazy var closeSheet: (@escaping () -> Void) -> Void = { [unowned self] next in
+        _ = self.closePresentation(completion: next)
+    }
 
     /// - Parameter deviceCornerRadius: the physical display's corner radius,
     ///   read by the PRESENTER (which has a window) and handed in.
@@ -358,7 +369,8 @@ public final class ShareSheetViewController: UIViewController {
     }
 
     private func configureViews() {
-        targetsView.onSelect = { [weak self] target in self?.send(to: target) }
+        targetsView.onSelect = { [weak self] target in self?.tapped(target) }
+        targetsView.selects = configuration.sendsSelection != nil
         targetsView.onSearch = { [weak self] in self?.setSearching(true) }
         // No section heading: the row's leading Search bubble and the faces
         // beside it say what it is, and a label over them was the only text in
@@ -400,11 +412,13 @@ public final class ShareSheetViewController: UIViewController {
         let searchSection = inset(searchRow, leading: Self.margin - Self.searchBarFieldInset)
         let bottomDivider = makeDivider()
         let actions = makeActionsTray()
-        for section in [cardSection, topDivider, searchSection, targetsView, bottomDivider, actions] {
+        let sections = [cardSection, topDivider, searchSection, targetsView, sendSection, bottomDivider, actions]
+        for section in sections {
             column.addArrangedSubview(section)
         }
         searchBarSection = searchSection
         searchSection.isHidden = true
+        sendSection.isHidden = true
         nonSearchSections = [cardSection, topDivider, targetsView, bottomDivider, actions]
         targetsDivider = bottomDivider
         // No one to send to — no source of people (a place's sheet, today),
@@ -639,7 +653,7 @@ public final class ShareSheetViewController: UIViewController {
             // ever find a lone Search bubble and skeletons going nowhere, so
             // the row and its Search go, and the sheet closes up.
             guard !targets.isEmpty else { return self.hideTargetsRow(animated: true) }
-            self.targetsView.render(targets)
+            self.targetsView.render(self.rowTargets)
         }
     }
 
@@ -680,6 +694,7 @@ public final class ShareSheetViewController: UIViewController {
         for section in nonSearchSections {
             section.isHidden = searching
         }
+        sendSection.isHidden = searching || selectedTargets.isEmpty
         emptyResultsLabel.isHidden = true
         // `setSpinning` owns the list's visibility, so it runs after
         // `isSearching` has been updated above.
@@ -719,7 +734,7 @@ public final class ShareSheetViewController: UIViewController {
     private func restoreSuggestionsRow() {
         guard suggestionsAwaitingRender else { return }
         suggestionsAwaitingRender = false
-        targetsView.render(suggestedTargets)
+        targetsView.render(rowTargets)
     }
 
     /// Swaps the sheet between its two modes, and LOCKS it while searching.
@@ -867,14 +882,14 @@ public final class ShareSheetViewController: UIViewController {
         }
     }
 
-    private enum ResultsSection { case results }
+    enum ResultsSection { case results }
 
     private func makeResultsSource() -> UICollectionViewDiffableDataSource<ResultsSection, ShareTarget> {
         // THE app's person row (#1750): its avatar is the app's avatar — the
         // picture with its skeleton, the initials without one — where this
         // list drew a grey disc and cut to the face when it landed.
         let registration = UICollectionView.CellRegistration<PersonListCell, ShareTarget> {
-            [imagePipeline] cell, _, target in
+            [imagePipeline, weak self] cell, _, target in
             cell.configure(with: PersonRowContent(
                 displayName: target.displayName,
                 // The handle without its `@`: the sigil is decoration here,
@@ -883,6 +898,7 @@ public final class ShareSheetViewController: UIViewController {
                 monogram: MonogramAvatarView.monogram(name: target.displayName, handle: target.handle)
             ))
             cell.avatar.setPicture(target.avatarURL, pipeline: imagePipeline)
+            cell.accessories = self?.selectedTargets.contains(target) == true ? [.checkmark()] : []
             // Cleared, so the sheet's glass runs behind the list: a list
             // cell's default background is an opaque block on the material.
             var background = UIBackgroundConfiguration.listPlainCell()
@@ -901,52 +917,6 @@ public final class ShareSheetViewController: UIViewController {
         snapshot.appendSections([.results])
         snapshot.appendItems(targets)
         resultsSource.apply(snapshot, animatingDifferences: true)
-    }
-
-    // MARK: - Actions
-
-    /// Dismisses first, then asks the presenter to open the system sheet.
-    ///
-    /// Presenting it from here would stack a second sheet on this one — iOS
-    /// pushes the underlying card back and shrinks it, so the viewer watches
-    /// the QR they just opened slide away behind the thing they asked for.
-    /// The card image is rendered BEFORE dismissing: after it, this controller
-    /// is on its way out and its trait collection (which supplies the render
-    /// scale) is no longer meaningful.
-    private func handOffToSystemShare() {
-        let image = ShareCardImage.render(
-            ShareQRCardView(imagePipeline: imagePipeline).configured(with: card),
-            width: 320,
-            scale: traitCollection.displayScale
-        )
-        let card = card
-        closePresentation { [onSystemShare] in
-            onSystemShare?(card, image)
-        }
-    }
-
-    /// Same handoff shape as the system share: the thread is pushed onto the
-    /// stack this sheet is covering, so the sheet has to be gone first.
-    private func send(to target: ShareTarget) {
-        let card = card
-        closePresentation { [onSendToTarget] in
-            onSendToTarget?(target, card)
-        }
-    }
-
-    /// A screen's extra action: run in place, or once the sheet is gone when
-    /// it leaves (`dismissesSheet`).
-    private func perform(_ action: ShareSheetAction) {
-        guard action.dismissesSheet else { return action.handler() }
-        closePresentation { action.handler() }
-    }
-
-    private func copyLink() {
-        UIPasteboard.general.url = card.url
-        UIPasteboard.general.string = card.url.absoluteString
-        // Stays put: copying is done, and the sheet is still useful (the QR is
-        // right there). Only the actions that LEAVE dismiss first.
-        Feedback.success("Link copied", symbol: "core.link", from: self)
     }
 
     #if DEBUG
@@ -991,7 +961,7 @@ public final class ShareSheetViewController: UIViewController {
     #endif
 }
 
-private extension ShareQRCardView {
+extension ShareQRCardView {
     /// Configures and returns self, so a throwaway card can be built inline
     /// for rasterization without a local binding.
     func configured(with card: ShareCard) -> ShareQRCardView {
@@ -1016,9 +986,9 @@ extension ShareSheetViewController: UICollectionViewDelegate {
     public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: true)
         guard let target = resultsSource.itemIdentifier(for: indexPath) else { return }
-        // Exactly the quick-send path: dismiss, then open the thread with the
-        // link pre-typed. A result and a suggestion are the same act.
-        send(to: target)
+        // Exactly the quick-send path — a result and a suggestion are the
+        // same act: a send, or a post's selection (#2719).
+        tapped(target)
     }
 }
 

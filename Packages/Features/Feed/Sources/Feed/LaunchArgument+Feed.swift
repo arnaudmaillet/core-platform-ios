@@ -51,6 +51,7 @@ extension LaunchArgument {
     static let snapPageBackDemo = LaunchArgument("-snap-page-back-demo")
     static let snapPageDemo = LaunchArgument("-snap-page-demo")
     static let snapScrollDemo = LaunchArgument("-snap-scroll-demo")
+    static let snapShareDemo = LaunchArgument("-snap-share-demo")
     static let snapSideListOpen = LaunchArgument("-snap-side-list-open")
     static let snapSoundSheet = LaunchArgument("-snap-sound-sheet")
     static let snapStartIndex = LaunchArgument("-snap-start-index")
