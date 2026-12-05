@@ -73,19 +73,7 @@ extension MapsViewController {
         let ordered = pins.values.sorted { $0.postID.rawValue < $1.postID.rawValue }
         // The ceiling reads the bands from the same spans (#1907).
         depthClamp.spans = MapDepthClamp.spansByKind(of: ordered)
-        reportCountriesWithMarkers(ordered)
         reconcile(ordered)
-    }
-
-    /// Tells the country layer which countries a post marker now stands for,
-    /// so a country with posts does not also wear an empty country's disc.
-    private func reportCountriesWithMarkers(_ ordered: [MapPin]) {
-        var codes = Set<String>()
-        for pin in ordered {
-            let code = countryCode(of: pin)
-            if !code.isEmpty { codes.insert(code) }
-        }
-        countryLayer.setCountriesWithMarkers(codes)
     }
 
     /// Reconciles `ordered` against the markers on the map. See

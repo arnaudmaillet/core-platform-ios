@@ -23,8 +23,6 @@ extension MapsViewController {
         countryLayer.onMapTapped = { [weak self] country in self?.mapTapped(country) }
         countryLayer.onTouchDown = { [weak self] in self?.cancelPendingOffer() }
         countryLayer.onMapGesture = { [weak self] in self?.mapMovedByUser() }
-        countryLayer.onLockedCountryTapped = { [weak self] country in self?.offer(country) }
-        countryLayer.onCountryTapped = { [weak self] country in self?.showCountry(country.code) }
         countryLayer.install()
         NotificationCenter.default.addObserver(
             self, selector: #selector(countryAccessChanged), name: .countryAccessDidChange, object: nil

@@ -81,15 +81,11 @@ final class FakeCountryLayer: MapCountryLayer {
     var onMapTapped: ((CountryAtlas.Country?) -> Void)?
     var onTouchDown: (() -> Void)?
     var onMapGesture: (() -> Void)?
-    var onLockedCountryTapped: ((CountryAtlas.Country) -> Void)?
-    var onCountryTapped: ((CountryAtlas.Country) -> Void)?
     var access: (any CountryAccess)?
     private(set) var selectedCode: String?
     private(set) var hasBorders = false
-    private(set) var countriesWithMarkers: Set<String> = []
 
     func install() { hasBorders = true }
-    func setCountriesWithMarkers(_ codes: Set<String>) { countriesWithMarkers = codes }
     func refreshStyles() {}
     func select(_ code: String?, animated: Bool) { selectedCode = code }
 }

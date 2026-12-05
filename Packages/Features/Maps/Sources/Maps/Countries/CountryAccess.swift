@@ -74,7 +74,8 @@ public protocol CountryAccess: AnyObject {
     /// The country the device is in, while location is allowed — open for as
     /// long as the device stays there, never stored as an unlock.
     ///
-    /// ⚠️ Declared in the protocol body for the same reason as `hasPosts`.
+    /// ⚠️ Declared HERE, in the protocol body, so a conformer's own answer is
+    /// dispatched through the existential (a default in an extension is not).
     var currentCountry: String? { get }
     /// Gems the account can spend.
     var gems: Int { get }
@@ -85,17 +86,9 @@ public protocol CountryAccess: AnyObject {
     /// Unlocks it with gems — through the server for a member (#1475), so it
     /// waits.
     func unlock(_ code: String) async -> CountryUnlockOutcome
-    /// Whether anything at all has been posted in `code` — not whether the
-    /// map's current query brought any of it. A country with posts never
-    /// wears the empty country's disc (`CountryFlagRules`), even where
-    /// none of its posts is on the map right now.
-    ///
-    /// ⚠️ Declared HERE, in the protocol body, so a conformer's own answer is
-    /// dispatched through the existential (the default below is not).
-    func hasPosts(in code: String) -> Bool
     /// Teen protections (#401): no purchases for an account aged 13–17 —
     /// neither unlocking a country nor buying a pack with gems. Declared in
-    /// the body for the same reason as `hasPosts`.
+    /// the body for the same reason as `currentCountry`.
     var purchasesRestricted: Bool { get }
     /// What a country's Shop card wears (#1075): its top post. Nil: none — the
     /// card draws the flag.
@@ -130,9 +123,6 @@ public extension CountryAccess {
     var hasNoOpenCountry: Bool {
         homeCountry == nil && currentCountry == nil && !standings().contains { isUnlocked($0.code) }
     }
-
-    /// The standing's post count — the backend's own.
-    func hasPosts(in code: String) -> Bool { (standing(of: code)?.posts ?? 0) > 0 }
 }
 
 public extension Notification.Name {
