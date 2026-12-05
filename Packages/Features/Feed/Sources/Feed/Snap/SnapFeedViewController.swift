@@ -1628,9 +1628,9 @@ final class SnapFeedViewController: UIViewController {
         case .loading, .content:
             statusView.isHidden = true
         case .empty:
-            statusView.configure(
-                symbolName: "person.2", title: "Nothing here yet", subtitle: "Follow people to fill your timeline."
-            )
+            // A lone post gone before it was ever read: unavailable, not empty (#2721).
+            let empty = Self.emptyStatus(windowWasWithheld: !viewModel.learntGoneIDs.isEmpty)
+            statusView.configure(symbolName: empty.symbol, title: empty.title, subtitle: empty.subtitle)
             statusView.isHidden = false
         case .failed(let message):
             // ⚠️ A WAY OUT (#797): this screen has no pull, so "Pull to

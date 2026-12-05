@@ -27,13 +27,13 @@ import VoiceKitUI
 /// Chat drives it through `ConversationThreadDriving`; nothing here knows what
 /// a `ChatMessage` is.
 final class ConversationThreadViewController: UIViewController {
-    private enum Section: Hashable {
+    enum Section: Hashable {
         /// Loading, failed or empty — no day to pin.
         case main
         case day(Date)
     }
 
-    private enum Item: Hashable {
+    enum Item: Hashable {
         case skeleton(Int)
         /// The day chip's bone over the skeleton rows (#1774).
         case skeletonDay
@@ -57,10 +57,10 @@ final class ConversationThreadViewController: UIViewController {
     let imagePipeline: ImagePipeline
 
     private let headerPolicy = HeaderPolicy()
-    private lazy var collectionView: UICollectionView = ConversationCollectionView(
+    lazy var collectionView: UICollectionView = ConversationCollectionView(
         frame: .zero, collectionViewLayout: makeLayout()
     )
-    private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
+    var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
     let contextMenu = ThreadRowContextMenu()
     /// The app's one composer (#2308), from the conversation's contract
     /// (`composerConfiguration`): a message's voice where the driver sends

@@ -146,6 +146,25 @@ struct PlainPushDismissalTests {
         #expect(stack.tabs.isTabBarHidden)
     }
 
+    /// A post opened alone with a flight — a conversation's shared post
+    /// (#2721) — is its whole source: one page, and it is the end, so a
+    /// vertical swipe there never moves to another post (it closes, #761).
+    @Test func aPostFlownAloneIsItsWholeSource() async throws {
+        let stack = Stack()
+        stack.builder.presentSnapFeedHero(
+            postIDs: [PostID("m1")], from: stack.presenter, origin: origin(hasHero: true)
+        )
+        RunLoopTurn.runPendingNow()
+        let feed = try #require(stack.nav.topViewController as? SnapFeedViewController)
+        feed.loadViewIfNeeded()
+        #expect(feed.orderedIDs == [PostID("m1")], "no feed before or after it")
+        for _ in 0..<300 where !feed.isAtEndOfSource { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(feed.isAtEndOfSource, """
+            loading next: \(feed.viewModel.isLoadingNextPage), settled: \(feed.settledPageIndex), \
+            ids: \(feed.orderedIDs)
+            """)
+    }
+
     // MARK: - The generic route
 
     /// The feed reached by `AppRoute.postStream` has no origin to fly from and
