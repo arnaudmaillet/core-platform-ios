@@ -16,7 +16,8 @@ import UserNotifications
 ///   sent), and the environment follows the build: development builds talk to
 ///   the APNs sandbox, TestFlight and App Store builds to production.
 /// - **A tap** opens the notification's subject: the post, the comment's
-///   post with its thread up, or the profile.
+///   post with its thread up, the profile, or a message's conversation at
+///   its bubble (#2722).
 /// - **The badge** is the unread count: the push sets it, and the shell sets
 ///   it again after a read, which no push follows.
 ///
@@ -154,6 +155,9 @@ final class PushNotifications: NSObject {
             router.route(to: .post(id))
         case .profile(let id):
             router.route(to: .profile(id, stub: nil))
+        case .message(let conversationID, let messageID):
+            // The conversation, at the bubble (#2722) — not the post itself.
+            router.route(to: .conversationMessage(conversationID, messageID: messageID))
         case .comment(let commentID):
             let postOfComment = postOfComment
             Task { [weak self] in
@@ -165,22 +169,26 @@ final class PushNotifications: NSObject {
     }
 }
 
-extension PushNotifications: UNUserNotificationCenterDelegate {
+// ⚠️ ON THE MAIN ACTOR, NOT `nonisolated` (#2722): a `nonisolated async`
+// delegate method runs off the main thread and hands its answer back from
+// there; UIKit asserts on that answer (`_performBlockAfterCATransactionCommit
+// Synchronizes`), so every tap on a push ended the app. The center calls its
+// delegate on the main thread, which `@preconcurrency` checks.
+extension PushNotifications: @preconcurrency UNUserNotificationCenterDelegate {
     /// In the foreground, a push shows as a banner like anywhere else.
-    nonisolated func userNotificationCenter(
+    func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
     }
 
-    /// A tap. Read here — `userInfo` does not cross actors — and opened on the
-    /// main actor.
-    nonisolated func userNotificationCenter(
+    /// A tap: opens what the push names.
+    func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
               let payload = PushPayload(userInfo: response.notification.request.content.userInfo)
         else { return }
-        await MainActor.run { open(payload.destination) }
+        open(payload.destination)
     }
 }

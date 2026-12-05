@@ -6,6 +6,28 @@ import Foundation
 // MARK: - Groups and channels (#2213)
 
 extension ChatRepository {
+    /// The app's role for the wire's: one this build doesn't know counts as
+    /// a member, shown rather than dropped.
+    static func role(of role: Chat_V1_Role) -> ConversationRole {
+        switch role {
+        case .owner: .owner
+        case .admin: .admin
+        case .member: .member
+        case .subscriber: .subscriber
+        case .guest: .guest
+        case .UNRECOGNIZED: .member
+        }
+    }
+
+    /// The app's kind for the wire's (#2212).
+    static func kind(of kind: Chat_V1_ConversationKind) -> ConversationKind {
+        switch kind {
+        case .direct: .direct
+        case .channel: .channel
+        default: .group
+        }
+    }
+
     /// The entries a folder shows (#2213): groups only with `-group-chats`;
     /// channels only with `-channels`, and only in the INBOX folder — with
     /// the DMs and the groups since #2230, where they had a folder of their

@@ -527,7 +527,24 @@ public final class MockChatService: @unchecked Sendable {
         }
     }
 
+    /// A conversation's seed with its shared posts among it (#2718, #2722),
+    /// in time order: a page is the newest `limit` by POSITION.
     private func seedHistory(for conversationID: String) -> [Chat_V1_MessageView] {
+        let base = baseHistory(for: conversationID)
+        // A group's sharer is one of its writers; a DM's, its peer.
+        let writers = book.members(of: conversationID)
+            .filter { $0.role != .subscriber && $0.role != .guest && $0.profileID != viewer }
+        let other = book.kind(of: conversationID) != nil ? writers.dropFirst().first?.profileID ?? viewer
+            : otherMember[conversationID] ?? viewer
+        let shares = sharedPosts.map {
+            Self.seededSharedPosts(
+                in: conversationID, seeds: $0.seeds, other: other, viewer: viewer, now: nowMs, minute: 60_000
+            )
+        } ?? []
+        return shares.isEmpty ? base : (base + shares).sorted { $0.createdAtMs < $1.createdAtMs }
+    }
+
+    private func baseHistory(for conversationID: String) -> [Chat_V1_MessageView] {
         let other = otherMember[conversationID] ?? viewer
         let minute: Int64 = 60_000
         // (sender, body, minutesAgo). conv-0 is the dense thread-screen seed:
@@ -542,6 +559,62 @@ public final class MockChatService: @unchecked Sendable {
         // Request threads are inbound-only and unanswered by construction —
         // a viewer reply seeded here would answer the request and file it in
         // the INBOX instead.
+        if let short = shortHistory(for: conversationID, other: other, minute: minute) { return short }
+        let specs: [(String, String, Int64)] = conversationID == "conv-0"
+            ? [
+                (other, "Morning! Standup moved to 9:30 today ☕", morning),
+                (other, "Room 4 this time", morning - 1),
+                (other, "And bring the tab bar demo if it's ready 🙏", morning - 2),
+                (viewer, "👍 on my way", morning - 4),
+                (viewer, "Demo's ready — pushed the branch last night", morning - 5),
+                (other, "Saw it. The thread screen rebuild is next, right? The list one is starting to feel very 2015.", midday),
+                (viewer, "Yep, Telegram-style bubbles, day chips, glass input bar — the works. Native UIKit only though, no custom layout engine.", midday - 10),
+                (other, "Bold claim 😂😂😂😂😂😂", midday - 11),
+                (viewer, "Watch me 😎", midday - 15),
+                (other, "Hey! Did you see the new build? 👀", 60),
+                (viewer, "Yeah, shipping it today 🚀", 58),
+                (viewer, "Just cleaning up the last QA notes", 57),
+                (other, "Nice — ping me when it's live", 55),
+                (other, "No rush, I'm in reviews all morning anyway :lol:", 54),
+                (viewer, "Will do", 12)
+            ]
+            : [
+                (other, "Hey! Did you see the new build? 👀", 60),
+                (viewer, "Yeah, shipping it today 🚀", 58),
+                (other, "Nice — ping me when it's live 🎉", Self.justArrived)
+            ]
+        // Seeded threaded replies (message index → the index it answers), so
+        // the quoted-reply rendering is present in the dense demo thread
+        // without having to compose one. conv-0 only.
+        let replyLinks: [Int: Int] = conversationID == "conv-0" ? [6: 5, 8: 7] : [:]
+        // A received PHOTO (#681): "Room 4 this time" is its caption, so the
+        // thread draws a media message on a cold launch. conv-0 only.
+        let photoAt: Int? = conversationID == "conv-0" ? 1 : nil
+        let texts = specs.enumerated().map { index, spec in
+            let (sender, body, minutesAgo) = spec
+            var view = Chat_V1_MessageView()
+            view.messageID = "\(conversationID)-m\(index)"
+            view.senderID = sender
+            view.body = body
+            view.createdAtMs = nowMs - minutesAgo * minute
+            if let target = replyLinks[index] { view.replyTo = "\(conversationID)-m\(target)" }
+            if index == photoAt, let reference = Self.seededPhotoReference {
+                view.contentType = .media
+                view.mediaRef = reference
+            } else {
+                view.contentType = .text
+            }
+            return view
+        }
+        // In time order: a page is the newest `limit` by POSITION.
+        return (texts + Self.seededVoices(in: conversationID, other: other, viewer: viewer, now: nowMs, minute: minute))
+            .sorted { $0.createdAtMs < $1.createdAtMs }
+    }
+
+    /// A request's inbound pair, conv-2's turn-around, and the short
+    /// threads `conv-3`… (split from `baseHistory` for its length): nil for
+    /// conv-0 and conv-1, whose dense seed `baseHistory` writes itself.
+    private func shortHistory(for conversationID: String, other: String, minute: Int64) -> [Chat_V1_MessageView]? {
         if let request = (Self.requests + Self.hiddenRequests).first(where: { $0.id == conversationID }) {
             let inbound: [(String, String, Int64)] = [
                 (other, request.opener, request.minutesAgo + 2),
@@ -573,6 +646,11 @@ public final class MockChatService: @unchecked Sendable {
                 return view
             }
         }
+        return shortThread(for: conversationID, other: other, minute: minute)
+    }
+
+    /// `conv-3`… (split from `shortHistory` for its length).
+    private func shortThread(for conversationID: String, other: String, minute: Int64) -> [Chat_V1_MessageView]? {
         // `conv-3`..`conv-15`: short, varied threads. Those with a peer the
         // viewer does not follow end on the VIEWER's message, which is what
         // keeps them in the active inbox rather than Requests.
@@ -653,61 +731,7 @@ public final class MockChatService: @unchecked Sendable {
                 return view
             }
         }
-        let specs: [(String, String, Int64)] = conversationID == "conv-0"
-            ? [
-                (other, "Morning! Standup moved to 9:30 today ☕", morning),
-                (other, "Room 4 this time", morning - 1),
-                (other, "And bring the tab bar demo if it's ready 🙏", morning - 2),
-                (viewer, "👍 on my way", morning - 4),
-                (viewer, "Demo's ready — pushed the branch last night", morning - 5),
-                (other, "Saw it. The thread screen rebuild is next, right? The list one is starting to feel very 2015.", midday),
-                (viewer, "Yep, Telegram-style bubbles, day chips, glass input bar — the works. Native UIKit only though, no custom layout engine.", midday - 10),
-                (other, "Bold claim 😂😂😂😂😂😂", midday - 11),
-                (viewer, "Watch me 😎", midday - 15),
-                (other, "Hey! Did you see the new build? 👀", 60),
-                (viewer, "Yeah, shipping it today 🚀", 58),
-                (viewer, "Just cleaning up the last QA notes", 57),
-                (other, "Nice — ping me when it's live", 55),
-                (other, "No rush, I'm in reviews all morning anyway :lol:", 54),
-                (viewer, "Will do", 12)
-            ]
-            : [
-                (other, "Hey! Did you see the new build? 👀", 60),
-                (viewer, "Yeah, shipping it today 🚀", 58),
-                (other, "Nice — ping me when it's live 🎉", Self.justArrived)
-            ]
-        // Seeded threaded replies (message index → the index it answers), so
-        // the quoted-reply rendering is present in the dense demo thread
-        // without having to compose one. conv-0 only.
-        let replyLinks: [Int: Int] = conversationID == "conv-0" ? [6: 5, 8: 7] : [:]
-        // A received PHOTO (#681): "Room 4 this time" is its caption, so the
-        // thread draws a media message on a cold launch. conv-0 only.
-        let photoAt: Int? = conversationID == "conv-0" ? 1 : nil
-        let texts = specs.enumerated().map { index, spec in
-            let (sender, body, minutesAgo) = spec
-            var view = Chat_V1_MessageView()
-            view.messageID = "\(conversationID)-m\(index)"
-            view.senderID = sender
-            view.body = body
-            view.createdAtMs = nowMs - minutesAgo * minute
-            if let target = replyLinks[index] { view.replyTo = "\(conversationID)-m\(target)" }
-            if index == photoAt, let reference = Self.seededPhotoReference {
-                view.contentType = .media
-                view.mediaRef = reference
-            } else {
-                view.contentType = .text
-            }
-            return view
-        }
-        // In time order: a page is the newest `limit` by POSITION.
-        let shares = sharedPosts.map {
-            Self.seededSharedPosts(
-                in: conversationID, seeds: $0.seeds, other: other, viewer: viewer, now: nowMs, minute: minute
-            )
-        } ?? []
-        return (texts + Self.seededVoices(in: conversationID, other: other, viewer: viewer, now: nowMs, minute: minute)
-            + shares)
-            .sorted { $0.createdAtMs < $1.createdAtMs }
+        return nil
     }
 
     /// Voice messages for the thread's voice bubble (#2103, #2104): in conv-0

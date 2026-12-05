@@ -265,6 +265,9 @@ protocol ConversationThreadDriving: AnyObject {
     /// The full-screen reader a shared post opens in place (#2721): a hero
     /// from its bubble. Nil, and `openPost` takes its route.
     var postReader: SharedPostReader? { get }
+    /// The message a push opened the thread at (#2722), once: the first
+    /// content brings it into view. Nil, the tail.
+    func takeOpeningMessageID() -> String?
     /// Pins the conversation, or unpins it. A no-op while there is nothing to
     /// pin (`onPinnedChange` said nil).
     func togglePinned()
@@ -331,6 +334,7 @@ extension ConversationThreadDriving {
     func openAuthor(_ author: SharedPostPreview.Author) {}
     var postSharing: (any PostSharing)? { nil }
     var postReader: SharedPostReader? { nil }
+    func takeOpeningMessageID() -> String? { nil }
 
     /// Whether the composer records voice messages (#2102). False: the
     /// waveform keeps "not available".

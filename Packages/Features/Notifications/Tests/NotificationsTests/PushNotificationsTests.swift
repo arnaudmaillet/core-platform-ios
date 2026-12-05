@@ -46,6 +46,20 @@ struct PushNotificationsTests {
         #expect(PushPayload(userInfo: ["subject_kind": "story", "subject_id": "s-1"]) == nil, "an unknown kind")
     }
 
+    /// A message's push (#2722) opens its conversation at that message; with
+    /// no conversation named, it opens nothing.
+    @Test func aMessagesPushOpensItsConversationAtIt() {
+        let push = PushPayload(userInfo: [
+            "aps": ["alert": ["title": "Lena", "loc-key": "NTF_PUSH_SHARED_POST"], "thread-id": "conv-2"],
+            "kind": "message", "subject_kind": "message", "subject_id": "m-7", "conversation_id": "conv-2"
+        ])
+        #expect(push?.destination == .message(ConversationID("conv-2"), messageID: "m-7"))
+        #expect(push?.kind == "message")
+        #expect(PushPayload(userInfo: ["subject_kind": "message", "subject_id": "m-7"]) == nil)
+        #expect(PushPayload(userInfo: ["subject_kind": "message", "subject_id": "m-7", "conversation_id": ""]) == nil)
+        #expect(PushPayload(userInfo: ["subject_kind": "message", "subject_id": "", "conversation_id": "c"]) == nil)
+    }
+
     // MARK: - Registration, through the real clients
 
     private func makeRepository() -> (NotificationsRepository, MockNotificationService) {

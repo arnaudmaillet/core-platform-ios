@@ -250,23 +250,42 @@ public enum DebugDashboardTools {
                 .action(title, detail: "\(kind) · \(subjectKind) \(subjectID)", run: {
                     deliver(title: title, kind: kind, subjectKind: subjectKind, subjectID: subjectID)
                 })
-            }
+            } + [
+                // A shared post's message push (#2722), as the server words
+                // it: the sender over "Sent you a post"; a tap opens conv-2
+                // at the bubble. Its seed needs `-chat-post-share`.
+                .action("A shared post", detail: "message · conv-2-share-0-photo", run: {
+                    deliver(
+                        title: "Lena", kind: "message", subjectKind: "message", subjectID: "conv-2-share-0-photo",
+                        conversationID: "conv-2",
+                        body: NSString.localizedUserNotificationString(forKey: "NTF_PUSH_SHARED_POST", arguments: nil)
+                    )
+                }),
+            ]
         )]
     }
 
-    private static func deliver(title: String, kind: String, subjectKind: String, subjectID: String) {
+    private static func deliver(
+        title: String, kind: String, subjectKind: String, subjectID: String,
+        conversationID: String? = nil, body: String? = nil
+    ) {
         Task {
             let center = UNUserNotificationCenter.current()
             if await center.notificationSettings().authorizationStatus == .notDetermined {
                 _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
             }
             let content = UNMutableNotificationContent()
-            content.title = "Debug push"
-            content.body = title
-            content.userInfo = [
+            content.title = body == nil ? "Debug push" : title
+            content.body = body ?? title
+            var userInfo: [String: Any] = [
                 "notification_id": UUID().uuidString, "kind": kind,
                 "subject_kind": subjectKind, "subject_id": subjectID,
             ]
+            if let conversationID {
+                userInfo["conversation_id"] = conversationID
+                content.threadIdentifier = conversationID
+            }
+            content.userInfo = userInfo
             let request = UNNotificationRequest(
                 identifier: UUID().uuidString, content: content,
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)

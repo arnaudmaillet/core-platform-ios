@@ -16,6 +16,8 @@ struct OwnedSymbolGuardTests {
     static let allowed: [String: String] = [
         "EmoteComposing.swift": "the emote picker's \"symbols\" category tab, not the like verb",
         "CaptureViewController+Script.swift": "the capture script's command words (\"lock\", \"timer\"), not glyphs",
+        "PushPayload.swift": "a push's kind as the server words it (\"message\", #2722), not a glyph",
+        "DebugDashboardTools.swift": "the DEBUG local push's payload kind (\"message\", #2722), not a glyph",
     ]
 
     static let names = [

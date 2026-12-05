@@ -61,9 +61,23 @@ public struct ConversationDisplayModel: Equatable, Sendable, Identifiable {
     /// The viewer owns this channel (#2230): Leave sends them to the
     /// transfer first — chat.v1 refuses an owner's Leave.
     public let ownsChannel: Bool
+    /// The last message's shared post, as the row's trailing tile draws it
+    /// (#2722): its cover, or a text glyph. Nil for any other message, for
+    /// an unavailable post, and with `-chat-post-share` off.
+    public let sharedPostThumb: SharedPostThumb?
+
+    /// A shared post's tile on the row (#2722).
+    public nonisolated enum SharedPostThumb: Equatable, Sendable {
+        /// A photo, a video or a carousel: its first page's still.
+        case cover(URL?)
+        /// A text post: the glyph, no picture.
+        case text
+    }
 
     /// `joinedInvitation`: the viewer accepted this group's invitation ahead
     /// of the next load saying so — the row is a group's like any other.
+    /// `drawsSharedPosts`: `-chat-post-share` (#2722); off, a shared post
+    /// reads "Shared a post", as before.
     public init(
         conversation: Conversation,
         now: Date = Date(),
@@ -72,14 +86,18 @@ public struct ConversationDisplayModel: Equatable, Sendable, Identifiable {
         isUnread: Bool = false,
         unreadCount: Int = 0,
         isNew: Bool = false,
-        joinedInvitation: Bool = false
+        joinedInvitation: Bool = false,
+        drawsSharedPosts: Bool = DebugFlags.isOn("-chat-post-share")
     ) {
         id = conversation.id
         title = conversation.title
         // A channel's row reads its last post's FIRST LINE (#2215): a post
         // runs to paragraphs, and the row is one line.
         let isChannel = conversation.kind == .channel && conversation.identity != nil
-        preview = isChannel ? Self.firstLine(of: conversation.lastMessage) : conversation.lastMessage
+        let shared = drawsSharedPosts ? conversation.lastSharedPost : nil
+        preview = shared.map { _ in Self.sharedPostLine(isMine: conversation.lastMessageIsMine) }
+            ?? (isChannel ? Self.firstLine(of: conversation.lastMessage) : conversation.lastMessage)
+        sharedPostThumb = shared.flatMap(Self.thumb)
         timeText = conversation.lastActivityAt.map { RelativeAgeFormatter.short(from: $0, to: now) } ?? ""
         monogram = MonogramAvatarView.monogram(name: conversation.title, handle: "")
         // A group with an identity is never "the peer" (#2214), even with one
@@ -104,7 +122,9 @@ public struct ConversationDisplayModel: Equatable, Sendable, Identifiable {
                 faces: conversation.memberFaces, memberCount: conversation.identity?.memberCount ?? 0
             )
             : nil
-        previewSender = isGroup && !conversation.lastMessage.isEmpty
+        // "You sent a post" says who already: no "You: " before it (#2722).
+        let signsOwnShare = shared != nil && conversation.lastMessageIsMine
+        previewSender = isGroup && !conversation.lastMessage.isEmpty && !signsOwnShare
             ? Self.previewSender(isMine: conversation.lastMessageIsMine, name: conversation.lastMessageSenderName)
             : nil
         invitation = isGroup && conversation.identity?.viewerState == .invited && !joinedInvitation
@@ -161,6 +181,21 @@ public struct ConversationDisplayModel: Equatable, Sendable, Identifiable {
         guard let name else { return nil }
         let first = ChatProfile.firstName(of: name)
         return first.isEmpty ? nil : first
+    }
+
+    /// A shared post's preview (#2722): "You sent a post" for the viewer's
+    /// own, "Sent a post" otherwise — a group's sender before it.
+    static func sharedPostLine(isMine: Bool) -> String {
+        isMine ? "You sent a post" : "Sent a post"
+    }
+
+    /// The row's tile for `post` (#2722): nothing of an unavailable one.
+    static func thumb(_ post: SharedPost) -> SharedPostThumb? {
+        switch post.preview?.content {
+        case .media(let media): .cover(media.coverURL)
+        case .text: .text
+        case nil: nil
+        }
     }
 
     /// What an invitation row says (#2214).

@@ -18,6 +18,10 @@ public protocol ChatFeatureBuilding {
     /// A single conversation thread — the destination the router pushes for a
     /// `.conversation` route.
     func makeConversationViewController(for conversationID: ConversationID) -> UIViewController
+    /// The same thread opened at `messageID` (#2722): a message's push.
+    func makeConversationViewController(
+        for conversationID: ConversationID, at messageID: String
+    ) -> UIViewController
 
     /// A DM thread with `profileID`, opened *before* it is known whether a
     /// conversation exists — the thread finds or creates one underneath itself
