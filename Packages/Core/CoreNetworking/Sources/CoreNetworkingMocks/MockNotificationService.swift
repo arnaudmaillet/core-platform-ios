@@ -144,6 +144,18 @@ public final class MockNotificationService: @unchecked Sendable {
         readState.clear(reached)
     }
 
+    /// Deletes these notifications of `profileID`'s, and only these (#2730):
+    /// the rows the viewer chose, by id — ahead of the contract, as the
+    /// clear up to a bound is (backend #1004). An id the profile does not
+    /// hold is ignored.
+    public func clear(profileID: String, ids: [String]) {
+        var request = Notification_V1_ListNotificationsRequest()
+        request.profileID = profileID
+        guard case .success(let shown) = list(request) else { return }
+        let chosen = Set(ids)
+        readState.clear(shown.notifications.map(\.notificationID).filter(chosen.contains))
+    }
+
     public func register(on bff: MockBFF) {
         bff.register(path: "/notification.v1.NotificationService/ListNotifications") { [self] (request: Notification_V1_ListNotificationsRequest) in
             list(request)

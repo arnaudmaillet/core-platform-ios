@@ -29,6 +29,7 @@ extension AppContainer {
             authSession: sessionManager,
             viewer: viewerSession,
             clear: notificationsClear,
+            clearChosen: notificationsClearChosen,
             people: entityStore
         )
     }
@@ -46,6 +47,19 @@ extension AppContainer {
                 throughMs: Int64(bound.newestCreatedAt.timeIntervalSince1970 * 1_000)
             )
         }
+        #else
+        return nil
+        #endif
+    }
+
+    /// The server's clear of chosen rows (#2730): the mock's, reached
+    /// directly — notification.v1 carries none until backend #1004. Nil on
+    /// the fleet, where Select and the swipe are not offered.
+    private var notificationsClearChosen: NotificationsClearingChosen? {
+        #if MOCK_BACKEND
+        guard environment == .mock else { return nil }
+        let service = mockBackend.notificationService
+        return { profileID, ids in service.clear(profileID: profileID, ids: ids) }
         #else
         return nil
         #endif
@@ -93,9 +107,9 @@ extension AppContainer {
             // Pauses past 8 h and "until I turn it back on" (#1575): the mock
             // accepts them; the fleet will once backend #971 lands.
             allowsLongPushPauses: environment.isMock,
-            // The trash (#1574), where the server can clear: the mock, until
-            // backend #971.
-            allowsClearAll: notificationsClear != nil,
+            // Select, Clear All and the row swipe (#1574, #2730), where the
+            // server can clear: the mock, until backends #971 and #1004.
+            allowsClearAll: notificationsClear != nil && notificationsClearChosen != nil,
             // A post notification opens the vertical feed above the drawer (#1577).
             openPost: { [unowned self] opening in NotificationPostFeed.open(opening, feed: self.feedFeature) },
             viewerEvents: viewerEvents
