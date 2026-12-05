@@ -85,8 +85,9 @@ extension MapboxCanvas: MapZoomTiltCamera {
     }
 
     /// The buildings come up with the tilt and go once flat (the base's
-    /// `objects(shown:)`). Standard draws them only from about zoom 15, so
-    /// the switch at 1° (zoom ≈ 13.7) is never seen.
+    /// `tiltObjects(shown:)`), with the landmarks, the trees and the facades the
+    /// launch's `-mapbox-3d` level asks for (#2747). Standard draws them only
+    /// from about zoom 15, so the switch at 1° (zoom ≈ 13.7) is never seen.
     ///
     /// ⚠️ ONE KEY AT A TIME: `setStyleImportConfigProperties` with only the 3D
     /// keys put the rest of the import back to Standard's defaults on the
@@ -95,7 +96,7 @@ extension MapboxCanvas: MapZoomTiltCamera {
     /// the light switch already uses, leaves the others alone.
     func setTiltObjects(_ shown: Bool) {
         guard isStyleLoaded else { return }
-        for (key, value) in MapboxBaseStyle.objects(shown: shown).sorted(by: { $0.key < $1.key }) {
+        for (key, value) in style.tiltObjects(shown: shown).sorted(by: { $0.key < $1.key }) {
             do {
                 try map.setStyleImportConfigProperty(for: MapboxBaseStyle.importID, config: key, value: value.any)
             } catch {
