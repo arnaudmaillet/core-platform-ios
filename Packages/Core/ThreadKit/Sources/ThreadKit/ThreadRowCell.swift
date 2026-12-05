@@ -1,4 +1,6 @@
 import DesignSystem
+import MediaCore
+import MediaUI
 import UIKit
 import VoiceKitUI
 
@@ -18,7 +20,8 @@ import VoiceKitUI
 ///  - an optional quote on the row's header line, right of the time, for a
 ///    reply in a conversation (#753);
 ///  - an optional photo or video under it, for a conversation's media
-///    message (#681).
+///    message (#681);
+///  - an optional shared post under it (#2720).
 public final class ThreadRowCell: UICollectionViewCell {
     /// The platter's margin around the row's content when lifted.
     public static let liftPadding: CGFloat = Spacing.sm
@@ -27,6 +30,8 @@ public final class ThreadRowCell: UICollectionViewCell {
     public let row = CommentRowView(installsContextMenu: false)
     /// A media message's photo or video (#681); hidden otherwise.
     public let mediaView = ThreadMediaView()
+    /// A shared post (#2720); hidden otherwise.
+    public let postView = ThreadSharedPostView()
     /// A voice message (#2104); hidden otherwise.
     public let voiceView = ThreadVoiceView.thread()
     private let liftPlate = UIView()
@@ -55,7 +60,7 @@ public final class ThreadRowCell: UICollectionViewCell {
         // On the header line, right of the time (#753, the owner's call
         // 2026-10-09) — not a line of its own above the row.
         row.installHeaderAccessory(quoteView)
-        for part in [row, mediaView, voiceView] as [UIView] { stack.addArrangedSubview(part) }
+        for part in [row, mediaView, postView, voiceView] as [UIView] { stack.addArrangedSubview(part) }
         stack.axis = .vertical
         stack.spacing = Spacing.xs
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -101,6 +106,9 @@ public final class ThreadRowCell: UICollectionViewCell {
         setQuote(nil)
         mediaView.configure(nil, delivery: .sent, pipeline: nil)
         mediaView.onTap = nil
+        postView.configure(nil, pipeline: nil)
+        postView.onOpen = nil
+        postView.onOpenAuthor = nil
         // Never another message's progress (#2104).
         voiceView.configure(nil)
         voiceView.onPlayTap = nil
@@ -212,10 +220,15 @@ public final class ThreadRowCell: UICollectionViewCell {
         )
     }
 
-    /// Shows (or, with nil, hides) the message this one answers.
-    public func setQuote(_ quote: (author: String, snippet: String)?) {
+    /// Shows (or, with nil, hides) the message this one answers — with a
+    /// small `cover` when it is a shared post's (#2720).
+    public func setQuote(
+        _ quote: (author: String, snippet: String)?, cover: URL? = nil, pipeline: ImagePipeline? = nil
+    ) {
         quoteView.isHidden = quote == nil
-        if let quote { quoteView.configure(author: quote.author, snippet: quote.snippet) }
+        if let quote {
+            quoteView.configure(author: quote.author, snippet: quote.snippet, cover: cover, pipeline: pipeline)
+        }
         if quote == nil { onQuoteTap = nil }
     }
 
@@ -270,6 +283,10 @@ public final class ThreadQuoteView: UIView {
 
     private let bar = UIView()
     private let label = UILabel()
+    /// A shared post's cover, before the snippet (#2720).
+    private let coverView = UIImageView()
+    private lazy var cover = CoverSlot(view: coverView, size: .px64)
+    private let line = UIStackView()
     /// The indent to the row's text column, which moves with the avatar's
     /// type-driven size.
     private var barLeading: NSLayoutConstraint?
@@ -284,9 +301,18 @@ public final class ThreadQuoteView: UIView {
         label.textColor = .secondaryLabel
         label.numberOfLines = 1
         label.lineBreakMode = .byTruncatingTail
-        label.translatesAutoresizingMaskIntoConstraints = false
+        coverView.contentMode = .scaleAspectFill
+        coverView.clipsToBounds = true
+        coverView.layer.cornerRadius = 3
+        coverView.layer.cornerCurve = .continuous
+        coverView.isHidden = true
+        for view in [coverView, label] as [UIView] { line.addArrangedSubview(view) }
+        line.axis = .horizontal
+        line.alignment = .center
+        line.spacing = Spacing.xs
+        line.translatesAutoresizingMaskIntoConstraints = false
         addSubview(bar)
-        addSubview(label)
+        addSubview(line)
         let padding: CGFloat = indented ? 2 : 0
         let leading = bar.leadingAnchor.constraint(
             equalTo: leadingAnchor, constant: indented ? CommentRowView.avatarSize + CommentRowView.avatarGap : 0
@@ -306,14 +332,16 @@ public final class ThreadQuoteView: UIView {
             bar.widthAnchor.constraint(equalToConstant: 2),
             bar.topAnchor.constraint(equalTo: topAnchor, constant: 2),
             bar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
-            label.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: Spacing.sm),
+            line.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: Spacing.sm),
             indented
-                ? label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor)
-                : label.trailingAnchor.constraint(equalTo: trailingAnchor),
+                ? line.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor)
+                : line.trailingAnchor.constraint(equalTo: trailingAnchor),
             // Inline, no padding: the header line keeps the height it has
             // without a quote.
-            label.topAnchor.constraint(equalTo: topAnchor, constant: padding),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -padding),
+            line.topAnchor.constraint(equalTo: topAnchor, constant: padding),
+            line.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -padding),
+            coverView.widthAnchor.constraint(equalToConstant: Self.coverSide),
+            coverView.heightAnchor.constraint(equalToConstant: Self.coverSide),
         ])
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
         isAccessibilityElement = true
@@ -323,7 +351,14 @@ public final class ThreadQuoteView: UIView {
     @available(*, unavailable)
     public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    public func configure(author: String, snippet: String) {
+    /// A shared post's cover: the header line's height, no taller.
+    static let coverSide: CGFloat = 16
+
+    public func configure(
+        author: String, snippet: String, cover coverURL: URL? = nil, pipeline: ImagePipeline? = nil
+    ) {
+        coverView.isHidden = coverURL == nil
+        if let coverURL { cover.load(coverURL, pipeline: pipeline, item: coverURL) } else { cover.reset() }
         let text = NSMutableAttributedString(
             string: author,
             attributes: [.font: UIFont.scaledFont(forTextStyle: .footnote, weight: .semibold)]
@@ -334,4 +369,16 @@ public final class ThreadQuoteView: UIView {
     }
 
     @objc private func tapped() { onTap?() }
+
+    #if DEBUG
+    /// Whether a shared post's cover stands before the snippet. Tests.
+    public var debugShowsCover: Bool { !coverView.isHidden }
+    #endif
 }
+
+#if DEBUG
+public extension ThreadRowCell {
+    /// The quote's own: shown, and wearing a shared post's cover. Tests.
+    var debugQuoteShowsCover: Bool { !quoteView.isHidden && quoteView.debugShowsCover }
+}
+#endif

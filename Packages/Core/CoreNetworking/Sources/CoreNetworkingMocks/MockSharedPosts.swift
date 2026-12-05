@@ -15,6 +15,8 @@ public struct MockSharedPosts: Sendable {
         case carousel
         case text
         case voiceText
+        /// A channel's showcase (#2216), drawn as a text card (#2720).
+        case showcase
         case unavailable
     }
 
@@ -46,6 +48,7 @@ public struct MockSharedPosts: Sendable {
         mayRead: @escaping @Sendable (_ postID: String, _ reader: String) -> Bool,
         areFriends: @escaping @Sendable (_ reader: String, _ author: String) -> Bool
     ) -> MockSharedPosts {
+        let showcases = dataset.channelShowcases()
         let resolve: @Sendable (String, String) -> SharedPost = { postID, reader in
             guard let record = dataset.post(for: postID), mayRead(postID, reader),
                   let author = dataset.author(for: record.authorProfileID) else {
@@ -56,13 +59,14 @@ public struct MockSharedPosts: Sendable {
                 avatarURL: URL(string: author.avatarURL),
                 isFriend: author.profileID != reader && areFriends(reader, author.profileID)
             )
-            let shown = content(of: record, in: dataset)
-            return .available(SharedPostPreview(postID: postID, author: chip, content: shown))
+            let shown = content(of: record, in: dataset, showcases: showcases)
+            let published = Date(timeIntervalSince1970: TimeInterval(record.publishedAtMS) / 1000)
+            return .available(SharedPostPreview(postID: postID, author: chip, content: shown, publishedAt: published))
         }
         let viewer = MockSocialDataset.viewerProfileID
         var seeds: [SeedKind: String] = [.unavailable: deletedPostID]
         for record in dataset.posts where record.authorProfileID != viewer && record.parentID.isEmpty {
-            guard mayRead(record.postID, viewer), let kind = seedKind(of: record, in: dataset),
+            guard mayRead(record.postID, viewer), let kind = seedKind(of: record, in: dataset, showcases: showcases),
                   seeds[kind] == nil else { continue }
             seeds[kind] = record.postID
             if seeds.count == SeedKind.allCases.count { break }
@@ -71,13 +75,18 @@ public struct MockSharedPosts: Sendable {
     }
 
     /// What the bubble shows of `record`: its first page, or its opening.
+    /// - Parameter showcases: the corpus's channel showcases
+    ///   (`channelShowcases()`): such a post is a card with its own words.
     static func content(
-        of record: MockSocialDataset.PostRecord, in dataset: MockSocialDataset
+        of record: MockSocialDataset.PostRecord, in dataset: MockSocialDataset,
+        showcases: [String: MockSocialDataset.ChannelShowcase] = [:]
     ) -> SharedPostPreview.Content {
         guard let media = record.media else {
+            let voice = dataset.seededVoice(forPostID: record.postID)?.voice
+            let showcase = showcases[record.postID]
             return .text(SharedPostPreview.Text(
-                excerpt: String(record.caption.prefix(SharedPostPreview.excerptLimit)),
-                hasVoice: dataset.seededVoice(forPostID: record.postID) != nil
+                excerpt: String((showcase?.text ?? record.caption).prefix(SharedPostPreview.excerptLimit)),
+                hasVoice: voice != nil, isShowcase: showcase != nil, voiceDuration: voice?.duration
             ))
         }
         let isVideo = MockMediaFixtures.isVideoURL(media.url)
@@ -90,8 +99,11 @@ public struct MockSharedPosts: Sendable {
         ))
     }
 
-    private static func seedKind(of record: MockSocialDataset.PostRecord, in dataset: MockSocialDataset) -> SeedKind? {
-        switch content(of: record, in: dataset) {
+    private static func seedKind(
+        of record: MockSocialDataset.PostRecord, in dataset: MockSocialDataset,
+        showcases: [String: MockSocialDataset.ChannelShowcase]
+    ) -> SeedKind? {
+        switch content(of: record, in: dataset, showcases: showcases) {
         case .media(let media):
             switch media.kind {
             case .photo: .photo
@@ -99,7 +111,7 @@ public struct MockSharedPosts: Sendable {
             case .carousel: .carousel
             }
         case .text(let text):
-            text.excerpt.isEmpty ? nil : text.hasVoice ? .voiceText : .text
+            text.excerpt.isEmpty ? nil : text.isShowcase ? .showcase : text.hasVoice ? .voiceText : .text
         }
     }
 }
@@ -110,8 +122,8 @@ extension MockChatService {
     static let sharedPostArrival: Int64 = -6
 
     /// The shares seeded in `conversationID` (#2718), behind
-    /// `-chat-post-share`: in conv-0 a photo, a video, a carousel and a text
-    /// post, older than its last message; in conv-1 a text post with a voice,
+    /// `-chat-post-share`: in conv-0 ten — every readable kind, sent and
+    /// received, for the bubble (#2720) — older than its last message; in conv-1 a text post with a voice,
     /// and a deleted post as its LAST message, so its inbox row reads as a
     /// shared post (#2722). Each a reference, resolved at every read.
     static func seededSharedPosts(
@@ -119,14 +131,19 @@ extension MockChatService {
         other: String, viewer: String, now nowMs: Int64, minute: Int64
     ) -> [Chat_V1_MessageView] {
         let picks: [(kind: MockSharedPosts.SeedKind, sender: String, minutesAgo: Int64)] = switch conversationID {
-        case "conv-0": [(.photo, other, 47), (.video, viewer, 46), (.carousel, other, 45), (.text, other, 44)]
+        case "conv-0": [
+            (.voiceText, viewer, 52), (.photo, viewer, 51), (.video, other, 50), (.carousel, viewer, 49),
+            (.text, viewer, 48),
+            (.photo, other, 47), (.video, viewer, 46), (.carousel, other, 45), (.text, other, 44),
+            (.showcase, viewer, 43),
+        ]
         case "conv-1": [(.voiceText, other, 57), (.unavailable, other, Self.sharedPostArrival)]
         default: []
         }
-        return picks.compactMap { pick in
+        return picks.enumerated().compactMap { index, pick in
             guard let postID = seeds[pick.kind] else { return nil }
             var view = Chat_V1_MessageView()
-            view.messageID = "\(conversationID)-share-\(pick.kind.rawValue)"
+            view.messageID = "\(conversationID)-share-\(index)-\(pick.kind.rawValue)"
             view.senderID = pick.sender
             view.contentType = .text
             view.createdAtMs = nowMs - pick.minutesAgo * minute

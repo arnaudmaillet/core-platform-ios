@@ -703,6 +703,19 @@ public final class ConversationViewModel {
         router?.route(to: .profile(peerProfileID, stub: peerStub))
     }
 
+    /// A shared post's bubble tapped (#2720): the post.
+    public func openPost(_ postID: String) {
+        router?.route(to: .post(PostID(postID)))
+    }
+
+    /// A shared post's author chip tapped (#2720): their profile (#2594).
+    public func openAuthor(_ author: SharedPostPreview.Author) {
+        let stub = ProfileIdentityStub(
+            handle: author.handle, displayName: author.displayName, avatarURL: author.avatarURL
+        )
+        router?.route(to: .profile(author.profileID, stub: stub))
+    }
+
     /// What the header shows of the correspondent (#1860): their name, with
     /// no handle — the thread knows the name, not the raw @handle, and the
     /// stub never invents one (it would title the profile). The app's store

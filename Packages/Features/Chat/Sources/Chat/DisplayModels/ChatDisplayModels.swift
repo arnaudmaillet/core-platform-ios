@@ -1,6 +1,7 @@
 import CoreModels
 import DesignSystem
 import Foundation
+import LaunchArguments
 import MediaCore
 import MediaUI
 import UIKit
@@ -182,9 +183,13 @@ public struct MessageDisplayModel: Equatable, Sendable, Identifiable {
     public let replyToID: String?
     /// A MEDIA message's photo, video or voice message (#681, #2103).
     public let media: MediaDisplay?
+    /// A post shared here, drawn as its bubble (#2720); nil with
+    /// `-chat-post-share` off, where `body` says "Shared a post".
+    public let sharedPost: SharedPost?
 
     /// The message in one line, for a quote: its text, or what it carries.
     public var summary: String {
+        if body.isEmpty, let sharedPost { return sharedPost.quoteSnippet }
         guard body.isEmpty, let media else { return body }
         return ChatMedia.summary(kind: media.kind, duration: media.duration)
     }
@@ -217,12 +222,17 @@ public struct MessageDisplayModel: Equatable, Sendable, Identifiable {
         public var localFileURL: URL? = nil
     }
 
-    public init(message: ChatMessage, preview: UIImage? = nil) {
+    /// - Parameter drawsSharedPosts: `-chat-post-share` (#2720): a shared
+    ///   post is its bubble; off, it reads as the text fallback.
+    public init(
+        message: ChatMessage, preview: UIImage? = nil,
+        drawsSharedPosts: Bool = DebugFlags.isOn("-chat-post-share")
+    ) {
         id = message.id
         senderID = message.senderID
-        // A shared post reads as the text fallback until its bubble lands
-        // (#2718, #2720).
-        body = message.sharedPost != nil && message.body.isEmpty ? SharedPost.summary : message.body
+        sharedPost = drawsSharedPosts ? message.sharedPost : nil
+        body = message.sharedPost != nil && sharedPost == nil && message.body.isEmpty
+            ? SharedPost.summary : message.body
         sentAt = message.createdAt
         isMine = message.isMine
         replyToID = message.replyToID
@@ -264,6 +274,7 @@ public struct MessageDisplayModel: Equatable, Sendable, Identifiable {
             display.localFileURL = voice.fileURL
         }
         media = display
+        sharedPost = nil
         delivery = failed ? .failed : .sending
     }
 
@@ -276,6 +287,7 @@ public struct MessageDisplayModel: Equatable, Sendable, Identifiable {
         isMine = true
         replyToID = replyTo
         media = nil
+        sharedPost = nil
         delivery = failed ? .failed : .sending
     }
 }

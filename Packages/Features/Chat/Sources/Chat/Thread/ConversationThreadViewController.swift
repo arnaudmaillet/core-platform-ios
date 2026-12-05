@@ -51,17 +51,17 @@ final class ConversationThreadViewController: UIViewController {
         var daySections = false
     }
 
-    private let driver: any ConversationThreadDriving
+    let driver: any ConversationThreadDriving
     let mode: ConversationThreadMode
     let prefill: String
-    private let imagePipeline: ImagePipeline
+    let imagePipeline: ImagePipeline
 
     private let headerPolicy = HeaderPolicy()
     private lazy var collectionView: UICollectionView = ConversationCollectionView(
         frame: .zero, collectionViewLayout: makeLayout()
     )
     private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
-    private let contextMenu = ThreadRowContextMenu()
+    let contextMenu = ThreadRowContextMenu()
     /// The app's one composer (#2308), from the conversation's contract
     /// (`composerConfiguration`): a message's voice where the driver sends
     /// voice, the camera and the library as its attachments (#2305), no
@@ -1466,23 +1466,22 @@ final class ConversationThreadViewController: UIViewController {
                 ? { [weak self] in self?.driver.didTapMember(sender) }
                 : { [weak self] in self?.driver.didTapIdentity() }
         }
-        // A row tap answers it — the post's grammar. Nothing to answer in a peek.
-        // While the keyboard is up, the tap retires it instead (see
-        // `retireKeyboardOr`).
-        // A channel's reader has nothing to answer with (#2215).
+        // A row tap answers it — the post's grammar; nothing to answer in a
+        // peek, nor for a channel's reader (#2215). While the keyboard is up,
+        // the tap retires it instead (see `retireKeyboardOr`).
         cell.row.onReplyTap = mode == .full && group?.canPost != false ? { [weak self] in
             guard let self else { return }
             self.retireKeyboardOr { self.driver.beginReply(to: messageID) }
         } : nil
         if let quote = message.quote {
-            cell.setQuote((quote.author, quote.snippet))
+            cell.setQuote((quote.author, quote.snippet), cover: quote.coverURL, pipeline: imagePipeline)
             cell.onQuoteTap = { [weak self] in self?.scrollToMessage(quote.messageID) }
         } else {
             cell.setQuote(nil)
         }
         cell.mediaView.configure(drawnMedia, delivery: message.delivery, pipeline: imagePipeline)
-        // A text message of the viewer's shows whether it is on its way
-        // (#719); a failed one is sent again by a tap.
+        configurePost(cell, for: message)
+        // A text of the viewer's shows its way (#719); a failed one is sent again by a tap.
         cell.loaderDelay = sendingLoaderDelay
         cell.setDelivery(
             Self.deliveryBesideName(of: message),
@@ -1827,8 +1826,9 @@ final class ConversationThreadViewController: UIViewController {
         let delete = UIAction(title: "Delete", image: AppSymbol.trash.image(), attributes: .destructive) {
             [weak self] _ in self?.confirmDelete(id)
         }
-        // A channel's reader reads (#2215): no Reply, and nothing of theirs
-        // to delete.
+        let canPost = group?.canPost != false
+        if let post = message.sharedPost { return sharedPostMenu(post, reply: reply, delete: delete, canPost: canPost) }
+        // A channel's reader reads (#2215): no Reply, and nothing of theirs to delete.
         if group?.canPost == false {
             return message.media?.kind == .voice ? nil : UIMenu(children: [copy, select, forward])
         }

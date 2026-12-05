@@ -3,6 +3,7 @@ import DesignSystem
 import Foundation
 import MediaCore
 import MediaUI
+import ShareSheet
 import ThreadKit
 import UIKit
 import CoreNavigation
@@ -106,6 +107,8 @@ final class ConversationThreadDriver: ConversationThreadDriving {
 
     /// A group's needs (#2214); nil: every conversation is drawn as a DM.
     private let groupContext: GroupThreadContext?
+    /// A shared post's Forward (#2720); nil, no Forward.
+    let postSharing: (any PostSharing)?
     /// The group on show, once its details answered (#2214).
     private(set) var group: ConversationThreadGroup?
     private var groupLoad: Task<Void, Never>?
@@ -128,9 +131,11 @@ final class ConversationThreadDriver: ConversationThreadDriving {
         avatars: (any PeerAvatarProviding)?,
         pins: InboxCatalog? = nil,
         mediaPicker: ChatMediaPickerFactory? = nil,
-        groupContext: GroupThreadContext? = nil
+        groupContext: GroupThreadContext? = nil,
+        postSharing: (any PostSharing)? = nil
     ) {
         self.groupContext = groupContext
+        self.postSharing = postSharing
         self.viewModel = viewModel
         self.mediaPicker = mediaPicker
         self.viewer = viewer
@@ -687,6 +692,10 @@ final class ConversationThreadDriver: ConversationThreadDriving {
     func forward(_ messageID: String) { viewModel.perform(.forward, on: messageID) }
     func delete(_ messageID: String) { viewModel.deleteMessage(messageID) }
     func didTapIdentity() { viewModel.didTapIdentity() }
+
+    func openPost(_ postID: String) { viewModel.openPost(postID) }
+
+    func openAuthor(_ author: SharedPostPreview.Author) { viewModel.openAuthor(author) }
     func peerProfileDestination() -> UIViewController? { viewModel.peerProfileDestination() }
 
     // MARK: - Media (#681)
@@ -743,7 +752,8 @@ final class ConversationThreadDriver: ConversationThreadDriving {
                     author: ChatTranscript.quoteAuthor(
                         isMine: original.isMine, peerName: names[original.senderID] ?? peerName
                     ),
-                    snippet: ChatTranscript.snippet(original.summary)
+                    snippet: ChatTranscript.snippet(original.summary),
+                    coverURL: original.body.isEmpty ? original.sharedPost?.quoteCover : nil
                 )
             }
             return ConversationThreadMessage(
@@ -757,7 +767,8 @@ final class ConversationThreadDriver: ConversationThreadDriving {
                         waveform: media.waveform, assetID: media.assetID, localFileURL: media.localFileURL
                     )
                 },
-                delivery: Self.delivery(model.delivery)
+                delivery: Self.delivery(model.delivery),
+                sharedPost: model.sharedPost
             )
         }
     }

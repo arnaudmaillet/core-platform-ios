@@ -60,11 +60,11 @@ struct SharedPostMessageTests {
         let kinds = shares.compactMap { share -> String? in
             switch share.preview?.content {
             case .media(let media): media.kind.rawValue
-            case .text(let text): text.hasVoice ? "voiceText" : "text"
+            case .text(let text): text.isShowcase ? "showcase" : text.hasVoice ? "voiceText" : "text"
             case nil: nil
             }
         }
-        #expect(Set(kinds) == ["photo", "video", "carousel", "text", "voiceText"])
+        #expect(Set(kinds) == ["photo", "video", "carousel", "text", "voiceText", "showcase"])
         #expect(shares.count { $0.preview == nil } == 1, "one unavailable post")
         for share in shares {
             guard let preview = share.preview else { continue }
@@ -82,14 +82,21 @@ struct SharedPostMessageTests {
         }
     }
 
-    @Test func aSharedPostReadsAsTheTextFallbackUntilItsBubble() async throws {
+    /// `-chat-post-share` off: the text fallback; on, the bubble (#2720)
+    /// with no words of its own.
+    @Test func aSharedPostReadsAsTheTextFallbackWithTheFlagOff() async throws {
         let (repository, _) = make()
         let message = try #require(
             try await repository.loadMessages(in: ConversationID("conv-0")).first { $0.sharedPost != nil }
         )
         #expect(message.body.isEmpty)
         #expect(message.summary == "Shared a post")
-        #expect(MessageDisplayModel(message: message).body == "Shared a post")
+        let off = MessageDisplayModel(message: message, drawsSharedPosts: false)
+        #expect(off.body == "Shared a post")
+        #expect(off.sharedPost == nil)
+        let on = MessageDisplayModel(message: message, drawsSharedPosts: true)
+        #expect(on.body.isEmpty)
+        #expect(on.sharedPost == message.sharedPost)
         // The inbox row whose last message is a shared post says so (#2722).
         let rows = try await repository.loadInbox(.inbox, after: nil).conversations
         #expect(rows.first { $0.id == ConversationID("conv-1") }?.lastMessage == "Shared a post")
