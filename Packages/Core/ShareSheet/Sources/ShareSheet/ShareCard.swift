@@ -45,18 +45,35 @@ public struct ShareCard: Equatable, @unchecked Sendable {
 }
 
 /// Someone the viewer can send a profile or a place to, as the share
-/// sheet's quick row renders them.
+/// sheet's quick row renders them — or, for a post (#2719), a group they
+/// are in.
 public struct ShareTarget: Equatable, Hashable, Sendable {
+    /// The person. ⚠️ For a group, the conversation's id spelled as one, for
+    /// identity only: never a profile to open or to message.
     public let id: ProfileID
     public let displayName: String
     public let handle: String
     public let avatarURL: URL?
+    /// The group, for a group; nil for a person.
+    public let conversationID: ConversationID?
+
+    public var isGroup: Bool { conversationID != nil }
 
     public init(id: ProfileID, displayName: String, handle: String, avatarURL: URL?) {
         self.id = id
         self.displayName = displayName
         self.handle = handle
         self.avatarURL = avatarURL
+        conversationID = nil
+    }
+
+    /// A group the viewer is in (#2719): its name and photo.
+    public init(group: ConversationID, name: String, avatarURL: URL?) {
+        id = ProfileID(group.rawValue)
+        displayName = name
+        handle = ""
+        self.avatarURL = avatarURL
+        conversationID = group
     }
 }
 
@@ -82,10 +99,19 @@ public struct ShareSheetConfiguration {
     /// The sheet's appearance: `.unspecified` follows the app; `.dark` for a
     /// sheet over a dark page (Shots).
     public var interfaceStyle: UIUserInterfaceStyle
+    /// A post's send in place (#2719): set, a tap on someone SELECTS them,
+    /// and a note and a Send come with the first one; Send closes the sheet
+    /// and hands the people and the note here. Nil: a tap sends to that one
+    /// person through `onSendToTarget`, as a profile's sheet does.
+    public var sendsSelection: (@MainActor (_ targets: [ShareTarget], _ note: String?) -> Void)?
 
-    public init(extraActions: [ShareSheetAction] = [], interfaceStyle: UIUserInterfaceStyle = .unspecified) {
+    public init(
+        extraActions: [ShareSheetAction] = [], interfaceStyle: UIUserInterfaceStyle = .unspecified,
+        sendsSelection: (@MainActor (_ targets: [ShareTarget], _ note: String?) -> Void)? = nil
+    ) {
         self.extraActions = extraActions
         self.interfaceStyle = interfaceStyle
+        self.sendsSelection = sendsSelection
     }
 }
 
