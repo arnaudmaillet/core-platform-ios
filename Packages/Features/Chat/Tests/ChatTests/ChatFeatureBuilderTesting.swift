@@ -38,7 +38,8 @@ extension ChatFeatureBuilder.Dependencies {
             postsPage: { nil },
             socialGraph: InertSocialGraph(),
             followRelations: InertSocialGraph(),
-            entities: entities
+            entities: entities,
+            shareTargets: nil
         )
     }
 }

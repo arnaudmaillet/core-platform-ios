@@ -31,6 +31,21 @@ struct SharedPostWireTests {
             preview(.text(.init(excerpt: "Listen to this", hasVoice: true))),
             preview(.text(.init(excerpt: "Join us", isShowcase: true))),
             .unavailable(postID: "post-gone"),
+        ] + dated
+    }
+
+    /// The bubble's date line and voice length (#2720) ride along.
+    private var dated: [SharedPost] {
+        let day = Date(timeIntervalSince1970: 1_764_892_800.25)
+        return [
+            .available(SharedPostPreview(
+                postID: "post-13", author: author,
+                content: .text(.init(excerpt: "Hear me", hasVoice: true, voiceDuration: 42.5)), publishedAt: day
+            )),
+            .available(SharedPostPreview(
+                postID: "post-14", author: author,
+                content: .media(.init(kind: .photo, coverURL: nil, pixelWidth: 10, pixelHeight: 20)), publishedAt: day
+            )),
         ]
     }
 
