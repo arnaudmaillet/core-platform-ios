@@ -330,6 +330,15 @@ public final class NotificationsViewModel {
     /// instead. Set by the list.
     var opensPost: ((_ rowID: String, _ postID: PostID) -> Bool)?
 
+    /// A followed post's row (#2715): the people it stands for, so its post
+    /// opens on Recent at the first unseen comment. Nil for any other row.
+    func newCommenters(ofRow id: String) -> Int? {
+        guard let item = items.first(where: { $0.id == id }), item.action == .comment, item.subjectAuthor != nil else {
+            return nil
+        }
+        return item.otherSenderCount + 1
+    }
+
     /// Tap on a row: open its subject — a post when the notification is about
     /// one (above the drawer, `opensPost`), otherwise the sender's profile.
     /// Notifications never imports Feed or Profile; it only emits routes (and
