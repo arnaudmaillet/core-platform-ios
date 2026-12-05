@@ -35,7 +35,7 @@ public final class ThreadSharedPostView: UIView {
     /// is drawn at 4:5.
     public static let ratioRange: ClosedRange<CGFloat> = (9.0 / 16.0)...(4.0 / 5.0)
     /// The square whose corners the tile wears (`AvatarShape.path(in:cornerSide:)`).
-    static let tileCornerSide: CGFloat = 40
+    public static let tileCornerSide: CGFloat = 40
     static let excerptLines = 5
     static let chipAvatar: CGFloat = 20
 
@@ -118,11 +118,35 @@ public final class ThreadSharedPostView: UIView {
         tileMask.path = AvatarShape.roundedTile.path(in: frameView.bounds, cornerSide: Self.tileCornerSide).cgPath
     }
 
+    // MARK: - The hero source (#2721)
+
+    /// The media's picture as drawn now: the flight's first frame. Nil for a
+    /// card, a tile, or a cover still loading.
+    public var coverImage: UIImage? {
+        guard !isHidden, !mediaBox.isHidden else { return nil }
+        return imageView.image
+    }
+
+    /// The media's frame in `space`: where the flight leaves from and lands.
+    /// Nil when no media is drawn.
+    public func mediaFrame(in space: UICoordinateSpace) -> CGRect? {
+        guard !isHidden, !mediaBox.isHidden, window != nil else { return nil }
+        layoutIfNeeded()
+        return frameView.convert(frameView.bounds, to: space)
+    }
+
+    /// Hides the media while the flight's card stands for it, and shows it
+    /// again once the card has landed back. A configure shows it.
+    public func setMediaConcealed(_ concealed: Bool) {
+        frameView.alpha = concealed ? 0 : 1
+    }
+
     // MARK: - Configure
 
     /// Draws `post` (nil hides the view).
     public func configure(_ post: SharedPost?, pipeline: ImagePipeline?) {
         self.post = post
+        setMediaConcealed(false)
         guard let post else {
             isHidden = true
             cover.reset()
@@ -451,5 +475,7 @@ public extension ThreadSharedPostView {
     var debugAccessibilityLabel: String? { frameView.accessibilityLabel }
     func debugTapChip() { chipOpening.debugTap() }
     func debugTap() { tapped() }
+    /// Whether the flight's card stands for the media (#2721).
+    var debugIsConcealed: Bool { frameView.alpha == 0 }
 }
 #endif
