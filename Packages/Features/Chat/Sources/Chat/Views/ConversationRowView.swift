@@ -46,6 +46,11 @@ final class ConversationRowView: UIView {
     /// A channel (#2215): a small megaphone right after its name — on every
     /// channel since #2230, where it marked only the ones the viewer runs.
     private let channelBadge = UIImageView(image: AppSymbol.megaphoneFill.image())
+    /// The last message's shared post (#2722): its cover or a text glyph,
+    /// before the time.
+    private let sharedPostTile = ConversationSharedPostTile()
+    /// The words' room for the tile: held only while it shows.
+    private var textClearsTile: NSLayoutConstraint?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -116,6 +121,8 @@ final class ConversationRowView: UIView {
         } else {
             previewLabel.text = preview
         }
+        sharedPostTile.configure(model.sharedPostThumb, pipeline: imagePipeline)
+        textClearsTile?.isActive = !sharedPostTile.isHidden
         timeLabel.text = model.timeText
         mutedIcon.isHidden = !model.isMuted
         applyUnreadStyle(model.isUnread)
@@ -369,6 +376,7 @@ final class ConversationRowView: UIView {
         row.pin(to: self, insets: NSDirectionalEdgeInsets(
             top: inset, leading: Spacing.lg, bottom: inset, trailing: Spacing.lg
         ))
+        placeSharedPostTile(beside: textColumn, before: timeLabel, and: secondLine, in: row)
         groupAvatar.isHidden = true
         // The row is the element: it says the group's name.
         groupAvatar.isAccessibilityElement = false
@@ -378,6 +386,35 @@ final class ConversationRowView: UIView {
             groupAvatar.topAnchor.constraint(equalTo: avatarView.topAnchor)
             groupAvatar.bottomAnchor.constraint(equalTo: avatarView.bottomAnchor)
         }
+    }
+}
+
+extension ConversationRowView {
+    /// A shared post's tile (#2722): at the row's trailing end, just before
+    /// the time and the marks under it. Not in the row's stack: the status
+    /// column takes the row's spare width there, so the tile would follow
+    /// the words, and widening the words instead loses the friends mark.
+    /// The words give it room only while it shows: a row without one lays
+    /// out as ever.
+    private func placeSharedPostTile(
+        beside text: UIView, before time: UIView, and marks: UIView, in row: UIView
+    ) {
+        addSubview(sharedPostTile)
+        sharedPostTile.translatesAutoresizingMaskIntoConstraints = false
+        // Against the time, unless the marks reach further in; above the
+        // words' compression (750), so a long name truncates rather than
+        // pushing the tile away.
+        let hugsTime = sharedPostTile.trailingAnchor.constraint(equalTo: time.leadingAnchor, constant: -Spacing.md)
+        hugsTime.priority = .defaultHigh + 1
+        textClearsTile = text.trailingAnchor.constraint(
+            lessThanOrEqualTo: sharedPostTile.leadingAnchor, constant: -Spacing.md
+        )
+        NSLayoutConstraint.activate([
+            sharedPostTile.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            sharedPostTile.trailingAnchor.constraint(lessThanOrEqualTo: time.leadingAnchor, constant: -Spacing.md),
+            sharedPostTile.trailingAnchor.constraint(lessThanOrEqualTo: marks.leadingAnchor, constant: -Spacing.md),
+            hugsTime
+        ])
     }
 }
 
@@ -401,6 +438,8 @@ extension ConversationRowView {
     var debugGroupAvatar: GroupAvatarView? { groupAvatar.isHidden ? nil : groupAvatar }
     /// The preview line. Tests.
     var debugPreviewText: String? { previewLabel.attributedText?.string ?? previewLabel.text }
+    /// The shared post's tile: "cover", "text", or nil when hidden (#2722). Tests.
+    var debugSharedPostTile: String? { sharedPostTile.debugShows }
     /// Whether the channel's megaphone shows (#2215, #2230). Tests.
     var debugShowsChannelBadge: Bool { !channelBadge.isHidden }
     /// The name's font. Tests.
