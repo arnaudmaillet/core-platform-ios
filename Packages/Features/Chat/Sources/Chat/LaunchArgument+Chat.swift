@@ -3,6 +3,9 @@ import LaunchArguments
 /// The launch arguments Chat reads (#2374): declared here, read
 /// through `isPassed` or `value`, never as raw strings.
 extension LaunchArgument {
+    /// `-chat-bubble-autoplay-log` (#2742, DEBUG): which shared videos'
+    /// bubbles may play, printed each time the ranking changes.
+    static let chatBubbleAutoplayLog = LaunchArgument("-chat-bubble-autoplay-log")
     static let chatPinDemo = LaunchArgument("-chat-pin-demo")
     static let chatPreviewDemo = LaunchArgument("-chat-preview-demo")
     /// `-inbox-badges 0,43,150` (#2411): the counts the selector's segments

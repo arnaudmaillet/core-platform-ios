@@ -42,6 +42,8 @@ let package = Package(
         .package(path: "../../Core/HeroPage"),
         // The Posts page's types (`GalleryPost`, `PostCardStaking`).
         .package(path: "../../Core/PostGrid"),
+        // A shared video's bubble plays through the app's one pool (#2742).
+        .package(path: "../../Core/MediaPlayback"),
         // A post's send in place (#2719): the share sheet's people and groups,
         // and its send (`PostSharing`).
         .package(path: "../../Core/ShareSheet"),
@@ -72,6 +74,7 @@ let package = Package(
                 .product(name: "VoiceKitUI", package: "VoiceKit"),
                 "HeroPage",
                 "PostGrid",
+                "MediaPlayback",
                 "ThreadKit",
                 "PostSurfaces",
                 "ShareSheet"
@@ -111,6 +114,8 @@ let package = Package(
                 "ShareSheet",
                 // `ConversationPostOpeningTests` (#2721): the hero's origin.
                 "PostGrid",
+                // `ConversationBubbleAutoplayTests` (#2742): a pool to play on.
+                "MediaPlayback",
                 .product(name: "CoreNetworkingMocks", package: "CoreNetworking")
             ]
         )

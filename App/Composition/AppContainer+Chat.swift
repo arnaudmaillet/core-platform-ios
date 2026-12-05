@@ -198,7 +198,10 @@ extension AppContainer {
                     postIDs: [id], from: presenter, sourceIsComplete: true, beneath: nil,
                     opening: isText ? .text : .media
                 )
-            }
+            },
+            // A shared video's bubble plays through the app's one pool, under
+            // every grid's autoplay rule (#2742).
+            videoPlayback: videoPlayback
         )
     }
 }

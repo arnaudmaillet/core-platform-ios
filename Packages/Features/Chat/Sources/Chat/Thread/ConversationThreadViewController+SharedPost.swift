@@ -22,6 +22,10 @@ extension ConversationThreadViewController {
             driver.postReader?.prewarm([PostID(preview.postID)])
         }
         cell.postView.onOpenAuthor = { [weak self] author in self?.driver.openAuthor(author) }
+        // A video's bubble may play once its poster is up (#2742).
+        if bubbleAutoplay != nil {
+            cell.postView.onCoverLoaded = { [weak self] in self?.reconcileBubbles() }
+        }
     }
 
     /// A shared post's menu: Reply and Delete as any message's (none for a

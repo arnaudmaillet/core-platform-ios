@@ -1,4 +1,5 @@
 import CoreModels
+import MediaPlayback
 import PostGrid
 import UIKit
 
@@ -22,16 +23,28 @@ public struct SharedPostReader {
     /// or a media post not held yet. `isText` gives the slide its floor
     /// (#2723).
     public var push: @MainActor (_ postID: PostID, _ presenter: UIViewController, _ isText: Bool) -> Void
+    /// The app's one video pool (#2742): a held video's bubble plays through
+    /// it, muted, while it is the one nearest the middle, and the zoom
+    /// carries that player. Nil: posters only, as before.
+    public var videoPlayback: VideoPlaybackController?
+    /// Whether a bubble may play on its own now: the viewer's Autoplay, the
+    /// network, Low Power Mode — every grid's rule (#580, which Feed points
+    /// at its playback policy).
+    public var autoplays: @MainActor () -> Bool
 
     public init(
         heldPost: @escaping @MainActor (PostID) -> GalleryPost?,
         prewarm: @escaping @MainActor ([PostID]) -> Void,
         openHero: @escaping @MainActor (PostID, UIViewController, SnapFeedHeroOrigin) -> Void,
-        push: @escaping @MainActor (_ postID: PostID, _ presenter: UIViewController, _ isText: Bool) -> Void
+        push: @escaping @MainActor (_ postID: PostID, _ presenter: UIViewController, _ isText: Bool) -> Void,
+        videoPlayback: VideoPlaybackController? = nil,
+        autoplays: @escaping @MainActor () -> Bool = { GridVideoPlaybackCoordinator.allowsAutoplay() }
     ) {
         self.heldPost = heldPost
         self.prewarm = prewarm
         self.openHero = openHero
         self.push = push
+        self.videoPlayback = videoPlayback
+        self.autoplays = autoplays
     }
 }
