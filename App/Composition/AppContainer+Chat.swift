@@ -169,8 +169,37 @@ extension AppContainer {
             entities: entityStore,
             // A shared post's Forward (#2720): the post's sheet, with the
             // profile sheet's people, sending from Messages.
-            shareTargets: DebugFlags.isOn("-chat-post-share") ? profileShareTargetsRepository : nil
+            shareTargets: DebugFlags.isOn("-chat-post-share") ? profileShareTargetsRepository : nil,
+            // A shared post's bubble opens the post in place (#2721): Feed's
+            // reader for that post alone, flying from the bubble.
+            postReader: DebugFlags.isOn("-chat-post-share") ? makeSharedPostReader() : nil
         ))
+    }
+
+    /// The reader a shared post opens (#2721): held, a media post flies from
+    /// its bubble; not held yet, or a text post, the reader slides in. Each
+    /// post is warmed once, as its bubble is first drawn.
+    func makeSharedPostReader() -> SharedPostReader {
+        var warmed = Set<PostID>()
+        return SharedPostReader(
+            heldPost: { [unowned self] id in self.feedFeature.heldGalleryPost(id) },
+            prewarm: { [unowned self] ids in
+                let fresh = ids.filter { warmed.insert($0).inserted }
+                guard !fresh.isEmpty else { return }
+                let feed = self.feedFeature
+                Task { await feed.prewarmPosts(fresh) }
+            },
+            openHero: { [unowned self] id, presenter, origin in
+                self.feedFeature.presentSnapFeedHero(postIDs: [id], from: presenter, origin: origin)
+            },
+            push: { [unowned self] id, presenter, isText in
+                // The whole source: its one post is the end (#674).
+                self.feedFeature.pushSnapFeed(
+                    postIDs: [id], from: presenter, sourceIsComplete: true, beneath: nil,
+                    opening: isText ? .text : .media
+                )
+            }
+        )
     }
 }
 

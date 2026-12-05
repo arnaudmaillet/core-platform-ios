@@ -109,6 +109,8 @@ final class ConversationThreadDriver: ConversationThreadDriving {
     private let groupContext: GroupThreadContext?
     /// A shared post's Forward (#2720); nil, no Forward.
     let postSharing: (any PostSharing)?
+    /// A shared post's reader (#2721); nil, a tap takes the post's route.
+    let postReader: SharedPostReader?
     /// The group on show, once its details answered (#2214).
     private(set) var group: ConversationThreadGroup?
     private var groupLoad: Task<Void, Never>?
@@ -132,10 +134,12 @@ final class ConversationThreadDriver: ConversationThreadDriving {
         pins: InboxCatalog? = nil,
         mediaPicker: ChatMediaPickerFactory? = nil,
         groupContext: GroupThreadContext? = nil,
-        postSharing: (any PostSharing)? = nil
+        postSharing: (any PostSharing)? = nil,
+        postReader: SharedPostReader? = nil
     ) {
         self.groupContext = groupContext
         self.postSharing = postSharing
+        self.postReader = postReader
         self.viewModel = viewModel
         self.mediaPicker = mediaPicker
         self.viewer = viewer

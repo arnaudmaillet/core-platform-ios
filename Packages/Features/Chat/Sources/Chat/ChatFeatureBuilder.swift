@@ -74,6 +74,9 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         /// `-chat-post-share`): the profile sheet's. Nil, and a shared post
         /// has no Forward.
         public var shareTargets: (any ShareTargeting)?
+        /// The reader a shared post's bubble opens (#2721, behind
+        /// `-chat-post-share`). Nil, and a tap takes the post's route.
+        public var postReader: SharedPostReader?
 
         public init(
             repository: any ChatProviding,
@@ -94,7 +97,8 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
             socialGraph: any SocialGraphWriting,
             followRelations: any SocialGraphReading,
             entities: any ProfileEntityReading & ProfileEntityWriting,
-            shareTargets: (any ShareTargeting)?
+            shareTargets: (any ShareTargeting)?,
+            postReader: SharedPostReader?
         ) {
             self.repository = repository
             self.presence = presence
@@ -115,6 +119,7 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
             self.followRelations = followRelations
             self.entities = entities
             self.shareTargets = shareTargets
+            self.postReader = postReader
         }
     }
 
@@ -177,6 +182,8 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
     /// A shared post's Forward (#2720): the post's share sheet, sending
     /// from Messages. Nil without `shareTargets`.
     private let postSharing: (any PostSharing)?
+    /// A shared post's reader (#2721).
+    private let postReader: SharedPostReader?
 
     public init(dependencies: Dependencies) {
         let repository = dependencies.repository
@@ -204,6 +211,7 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         router = dependencies.router
         recentSearches = dependencies.recentSearches
         postSharing = dependencies.shareTargets.map { ChatPostSharing(chat: repository, people: $0) }
+        postReader = dependencies.postReader
     }
 
     /// Assembles the inbox: one catalog shared by the two conversation-backed
@@ -652,7 +660,9 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
             pins: mode == .full ? catalog : nil,
             mediaPicker: mode == .full ? mediaPicker : nil,
             groupContext: groupThreadContext(),
-            postSharing: mode == .full ? postSharing : nil
+            postSharing: mode == .full ? postSharing : nil,
+            // A peek opens nothing in place: the route, as before (#2721).
+            postReader: mode == .full ? postReader : nil
         )
         return ConversationThreadViewController(
             driver: driver,

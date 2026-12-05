@@ -118,7 +118,10 @@ final class SnapFlightHandoff {
         // the ladder's next switch point (a one-frame dimension re-fit on the
         // layer) to land mid-flight.
         videoPlayback.setPeakBitRate(0, for: url, scope: playbackScope)
-        guard hasDeferredPlayback else { return }
+        guard hasDeferredPlayback else {
+            resumeJoinedPausedPlayer(videoPlayback)
+            return
+        }
         hasDeferredPlayback = false
         let view = mediaCard.renderView
         // The warm attach at activation loses a race on cold opens: the
@@ -145,6 +148,20 @@ final class SnapFlightHandoff {
         Task {
             await videoPlayback.play(url, in: view, peakBitRate: peakBitRate, scope: scope)
         }
+    }
+
+    /// ⚠️ A WARM ATTACH JOINS WHATEVER PLAYER THE POOL HOLDS FOR THE CLIP
+    /// (#2721). After a flight from a tile, that is the card's, playing. But a
+    /// post left PAUSED on another screen (opened from the map, shared, closed)
+    /// keeps its paused player in the pool, and a flight from a still — a
+    /// chat bubble — joined it: the attach answered the deferral, so nothing
+    /// started the clip, and the page landed on a frozen frame with the play
+    /// mark (owner's device, 2026-12-05: `[page-play] start` at playhead
+    /// 0.923, then 0.923 every second). The page it landed on plays it.
+    private func resumeJoinedPausedPlayer(_ videoPlayback: VideoPlaybackController) {
+        let view = mediaCard.renderView
+        guard videoPlayback.isPaused(in: view) == true else { return }
+        _ = videoPlayback.setPaused(false, in: view)
     }
 
     /// Whether this page's media area has something REAL on screen — the
