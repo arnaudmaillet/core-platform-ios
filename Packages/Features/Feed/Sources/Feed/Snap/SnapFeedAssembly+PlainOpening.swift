@@ -42,11 +42,23 @@ extension SnapFeedAssembly {
         postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
         beneath: ((UIViewController) -> UIViewController)?, opening: SnapFeedOpeningPage?
     ) {
-        guard !postIDs.isEmpty, let nav = presenter.navigationController else { return }
-        pushWithoutFlight(
-            makeSnapFeedViewController(postIDs: postIDs, ownsInteractiveDismissal: true, sourceIsComplete: sourceIsComplete),
-            on: nav, reveal: nil, opening: opening, beneath: beneath
+        pushSnapFeed(
+            postIDs: postIDs, from: presenter, sourceIsComplete: sourceIsComplete, beneath: beneath, opening: opening,
+            newCommenters: nil
         )
+    }
+
+    /// `newCommenters`: a followed post's grouped notification (#2715) — its
+    /// text page opens on Recent at the first comment the viewer hasn't seen
+    /// (`PostDetailViewController.landOnUnseenComments`).
+    public func pushSnapFeed(
+        postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
+        beneath: ((UIViewController) -> UIViewController)?, opening: SnapFeedOpeningPage?, newCommenters: Int?
+    ) {
+        guard let head = postIDs.first, let nav = presenter.navigationController else { return }
+        let feed = makeSnapFeedViewController(postIDs: postIDs, ownsInteractiveDismissal: true, sourceIsComplete: sourceIsComplete)
+        if let newCommenters { (feed as? SnapFeedViewController)?.openingRequests.landOnUnseenComments(newCommenters, for: head) }
+        pushWithoutFlight(feed, on: nav, reveal: nil, opening: opening, beneath: beneath)
     }
 
     public func revealSnapFeed(

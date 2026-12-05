@@ -126,7 +126,9 @@ final class NotificationsViewController: UIViewController {
                 setConcealed: { [weak self] concealed in self?.cell(forRow: row)?.setHeroConcealed(concealed) }
             )
         }
-        openPost(NotificationPostOpening(postID: post.rawValue, presenter: self, thumbnail: thumbnail))
+        openPost(NotificationPostOpening(
+            postID: post.rawValue, presenter: self, thumbnail: thumbnail, newCommenters: viewModel.newCommenters(ofRow: row)
+        ))
         return true
     }
 

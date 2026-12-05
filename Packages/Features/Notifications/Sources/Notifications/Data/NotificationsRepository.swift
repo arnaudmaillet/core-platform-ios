@@ -47,12 +47,17 @@ public struct NotificationSubjectPreview: Equatable, Sendable {
     public let voice: PostVoice?
     /// A showcase's card (#2216), for its preview text ("📣 <channel>").
     public let embed: PostEmbed?
+    /// Who posted it: a followed post's row names its author (#2715).
+    public let authorID: ProfileID?
 
-    public init(thumbnailURL: URL?, excerpt: String?, voice: PostVoice? = nil, embed: PostEmbed? = nil) {
+    public init(
+        thumbnailURL: URL?, excerpt: String?, voice: PostVoice? = nil, embed: PostEmbed? = nil, authorID: ProfileID? = nil
+    ) {
         self.thumbnailURL = thumbnailURL
         self.excerpt = excerpt
         self.voice = voice
         self.embed = embed
+        self.authorID = authorID
     }
 }
 
@@ -98,6 +103,10 @@ public struct NotificationItem: Equatable, Sendable, Identifiable {
     /// Non-nil when the subject is an account (`SUBJECT_KIND_ACCOUNT`): the
     /// other side of a supervision, whose link the row opens (#1106).
     public let subjectAccountID: String?
+    /// The subject post's author when it isn't the viewer: a comment on a
+    /// post the viewer follows (#2715), "… commented on Wes Bramley's post".
+    /// Nil on the viewer's own post, or when the post couldn't be read.
+    public let subjectAuthor: NotificationActor?
     public let isRead: Bool
     public let createdAt: Date
 
@@ -112,10 +121,12 @@ public struct NotificationItem: Equatable, Sendable, Identifiable {
         postSubjectID: PostID?,
         subjectPreview: NotificationSubjectPreview? = nil,
         subjectAccountID: String? = nil,
+        subjectAuthor: NotificationActor? = nil,
         isRead: Bool,
         createdAt: Date
     ) {
         self.subjectAccountID = subjectAccountID
+        self.subjectAuthor = subjectAuthor
         self.id = id
         self.action = action
         self.senderID = senderID
@@ -140,7 +151,8 @@ public struct NotificationItem: Equatable, Sendable, Identifiable {
             id: id, action: action, senderID: senderID, senderName: senderName,
             senderAvatarURL: senderAvatarURL, otherSenderCount: otherSenderCount,
             sampleSenders: sampleSenders, postSubjectID: postSubjectID,
-            subjectPreview: subjectPreview, subjectAccountID: subjectAccountID, isRead: true, createdAt: createdAt
+            subjectPreview: subjectPreview, subjectAccountID: subjectAccountID, subjectAuthor: subjectAuthor,
+            isRead: true, createdAt: createdAt
         )
     }
 }
@@ -316,10 +328,12 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
         case .failure(let error): throw NotificationsError.transport(message: error.message ?? "code \(error.code)", failure: NetworkFailure(error))
         }
 
-        // Two independent hydrations: people, and the posts they acted on.
-        await hydrateActors(for: views)
+        // The posts they acted on, then the people: the senders, and the
+        // author of a post the viewer follows but didn't write (#2715).
         await hydratePreviews(for: views)
-        return NotificationsPage(items: views.map(makeItem), nextPageToken: nextToken.isEmpty ? nil : nextToken)
+        await hydrateActors(for: views, viewer: viewer)
+        let items = views.map { makeItem(from: $0, viewer: viewer) }
+        return NotificationsPage(items: items, nextPageToken: nextToken.isEmpty ? nil : nextToken)
     }
 
     public func markAllRead() async throws {
@@ -414,12 +428,14 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
 
     /// Names and pictures for every primary sender, plus the first sampled
     /// other sender of each row — the second face of a stacked avatar. The
-    /// rest of a sample is never drawn, so it is never fetched.
-    private func hydrateActors(for views: [Notification_V1_NotificationView]) async {
+    /// rest of a sample is never drawn, so it is never fetched. And the
+    /// author of a post someone else wrote, which a comment row names.
+    private func hydrateActors(for views: [Notification_V1_NotificationView], viewer: ProfileID) async {
         var wanted = Set<ProfileID>()
         for view in views {
             wanted.insert(ProfileID(view.senderProfileID))
             if let second = Self.sampledOthers(of: view).first { wanted.insert(second) }
+            if let author = subjectAuthorID(of: view, viewer: viewer) { wanted.insert(author) }
         }
         let asked = now()
         let generation = viewerGeneration
@@ -488,6 +504,7 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
     /// A post's preview: its first page's still, or its text when it has no
     /// picture at all.
     static func preview(of post: Post_V1_PostView) -> NotificationSubjectPreview? {
+        let author = post.profileID.isEmpty ? nil : ProfileID(post.profileID)
         if let first = post.attachments.first {
             // `thumbnail_url` is the still the wire promises for every kind. A
             // photo without one falls back to its own URL; a video never does
@@ -496,7 +513,7 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
                 ? (first.mimeType.hasPrefix("image/") ? first.cdnURL : "")
                 : first.thumbnailURL
             return NotificationSubjectPreview(
-                thumbnailURL: still.isEmpty ? nil : URL(string: still), excerpt: nil
+                thumbnailURL: still.isEmpty ? nil : URL(string: still), excerpt: nil, authorID: author
             )
         }
         let text = post.caption.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -506,7 +523,7 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
         let embed = PostEmbedWire.embed(in: post)
         guard !text.isEmpty || voice != nil || embed != nil else { return nil }
         let excerpt = text.isEmpty ? nil : text.count > excerptLimit ? String(text.prefix(excerptLimit)) + "…" : text
-        return NotificationSubjectPreview(thumbnailURL: nil, excerpt: excerpt, voice: voice, embed: embed)
+        return NotificationSubjectPreview(thumbnailURL: nil, excerpt: excerpt, voice: voice, embed: embed, authorID: author)
     }
 
     /// The sampled senders other than the primary, in the server's order.
@@ -518,7 +535,15 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
         }
     }
 
-    private func makeItem(from view: Notification_V1_NotificationView) -> NotificationItem {
+    /// A comment row's post author when it isn't the viewer (#2715).
+    private func subjectAuthorID(of view: Notification_V1_NotificationView, viewer: ProfileID) -> ProfileID? {
+        guard view.kind == .comment, view.subjectKind == .post,
+              let author = previewCache.value(for: PostID(view.subjectID))?.authorID, author != viewer
+        else { return nil }
+        return author
+    }
+
+    private func makeItem(from view: Notification_V1_NotificationView, viewer: ProfileID) -> NotificationItem {
         let senderID = ProfileID(view.senderProfileID)
         let sender = actorCache.value(for: senderID)
         let postSubjectID: PostID? = view.subjectKind == .post ? PostID(view.subjectID) : nil
@@ -534,6 +559,9 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
             postSubjectID: postSubjectID,
             subjectPreview: postSubjectID.flatMap { previewCache.value(for: $0) },
             subjectAccountID: view.subjectKind == .account && !view.subjectID.isEmpty ? view.subjectID : nil,
+            subjectAuthor: subjectAuthorID(of: view, viewer: viewer).map { id in
+                actorCache.value(for: id) ?? NotificationActor(id: id, name: "", avatarURL: nil)
+            },
             isRead: view.isRead,
             createdAt: Date(timeIntervalSince1970: TimeInterval(view.createdAtMs) / 1000)
         )

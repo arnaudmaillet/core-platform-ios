@@ -304,6 +304,16 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         )
     }
 
+    public func pushSnapFeed(
+        postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
+        beneath: ((UIViewController) -> UIViewController)?, opening: SnapFeedOpeningPage?, newCommenters: Int?
+    ) {
+        snapFeed.pushSnapFeed(
+            postIDs: postIDs, from: presenter, sourceIsComplete: sourceIsComplete, beneath: beneath, opening: opening,
+            newCommenters: newCommenters
+        )
+    }
+
     public func revealSnapFeed(
         postIDs: [PostID],
         from presenter: UIViewController,
