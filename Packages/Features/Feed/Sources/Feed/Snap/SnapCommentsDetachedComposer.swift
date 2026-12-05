@@ -12,40 +12,26 @@ import UIKit
 /// away. A field OUTSIDE the sheet leaves it be (measured, 2026-11-04): the
 /// sheet's own bar never edits — a tap on it, a reply, hand this bar the
 /// keyboard instead. It stands on the keys' guide, over the rows, on the
-/// soft frost the app's composers stand on; the sheet and the media do not
+/// soft edge the app's composers stand on; the sheet and the media do not
 /// move, nor the rows but for a reply, which rises over the bar (#2487,
 /// `onRise`). The draft goes back to the sheet's bar as the keyboard goes.
 ///
 /// ⚠️ NOTHING CHANGES AT THE HAND-OVER (the owner, 2026-11-04): the bar
-/// takes the sheet's bar's place exactly, and its frost — across the sheet's
-/// width, not the screen's — comes in only as it rises: an opaque band
-/// covered the sheet's own soft edge and its corners at once.
+/// takes the sheet's bar's place exactly, and the sheet's own soft edge
+/// with it.
+///
+/// ⚠️ THE SHEET'S SOFT EDGE, NOT A FROST OF ITS OWN (#2745): the bar takes
+/// the sheet's bar's pocket over the visible stream (`SoftBottomEdge`) as it
+/// detaches and gives it back as it returns, so the edge under it is the
+/// one the sheet wears at rest, the conversation's and the text page's. Its
+/// hand-built band (a ramped `ProgressiveFrostView` on under the keys) goes.
 @MainActor
 final class SnapCommentsDetachedComposer {
     private weak var source: CommentsInputBar?
     private let bar = CommentsInputBar()
-    /// Under the bar, from its top to the keys' top, across the sheet: the
-    /// rows recede under it. ⚠️ ONE RAMP OVER ITS WHOLE HEIGHT, as the sheet's
-    /// own soft edge, only shorter (the owner, 2026-11-04): none at the bar's
-    /// top — never over it — the most at the keys.
-    ///
-    /// ⚠️ ON UNDER THE KEYS (the owner, 2026-11-04): the keyboard's top
-    /// corners are rounded, and a band stopping at its top showed its foot in
-    /// them. It goes on `underKeys` below, whole there, its ramp above the
-    /// same.
-    private let band = ProgressiveFrostView(
-        maskColors: [.clear, .black, .black],
-        maskLocations: [0, 0.5, 1],
-        bottomHoldLength: SnapCommentsDetachedComposer.underKeys
-    )
-    /// How far the band goes on under the keys' top: past their corners.
-    private static let underKeys: CGFloat = 48
-    /// The sheet's view: the band spans its width.
-    private weak var sheetView: UIView?
-    /// Where the bar's foot stands at rest, in the window.
-    private var restingBottom: CGFloat = 0
-    /// Over how much of its rise the frost comes in.
-    private static let frostRise: CGFloat = 48
+    /// The sheet's soft bottom edge: the sheet's bar is its pocket, this bar
+    /// while it edits.
+    private let bottomEdge: SoftBottomEdge
     /// Asked as the sheet's bar is about to edit: false lets it edit where
     /// it stands, the sheet riding the keys as UIKit raises it — a collapsed
     /// sheet's way (the owner, 2026-11-04).
@@ -65,9 +51,9 @@ final class SnapCommentsDetachedComposer {
     private let observers = NotificationTokens()
     private var isEditing = false
 
-    init(source: CommentsInputBar, sheetView: UIView) {
+    init(source: CommentsInputBar, bottomEdge: SoftBottomEdge) {
         self.source = source
-        self.sheetView = sheetView
+        self.bottomEdge = bottomEdge
         host.onLayout = { [weak self] in self?.followRise() }
         // Any touch outside the bar while the keys are up puts them away,
         // and nothing else — a row's own action never fires with it
@@ -80,8 +66,6 @@ final class SnapCommentsDetachedComposer {
         }
         bar.tracksKeyboard = false
         bar.onSend = { [weak self] text in self?.send(text) }
-        band.effect = UIBlurEffect(style: SnapCommentsLayout.frostStyle)
-        band.setRampStrength(0)
         let center = NotificationCenter.default
         observers.add(center.addObserver(
             forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main
@@ -105,7 +89,15 @@ final class SnapCommentsDetachedComposer {
 
     /// The keyboard into the bar over it, the sheet's bar hidden meanwhile.
     private func beginEditing() {
-        guard !isEditing, let source, let window = source.window else { return }
+        guard detach() else { return }
+        bar.focusComposer()
+    }
+
+    /// The bar over the sheet's, in its place and with its soft edge, the
+    /// sheet's bar hidden: the hand-over without the keys (tests drive it
+    /// with no keyboard). False when it cannot detach.
+    func detach() -> Bool {
+        guard !isEditing, let source, let window = source.window else { return false }
         isEditing = true
         bar.mirrorLook(of: source)
         // The sheet's bar's face at the hand-over; the avatar goes as the
@@ -113,16 +105,11 @@ final class SnapCommentsDetachedComposer {
         bar.showsAvatar = true
         bar.draftText = source.draftText
         let frame = source.convert(source.bounds, to: window)
-        let sheetFrame = sheetView.map { $0.convert($0.bounds, to: window) } ?? window.bounds
-        restingBottom = frame.maxY
-        band.setRampStrength(0)
         host.frame = window.bounds
         host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         window.addSubview(host)
-        for view in [band, bar] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            host.addSubview(view)
-        }
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(bar)
         let guide = host.keyboardLayoutGuide
         guide.usesBottomSafeArea = false
         // ⚠️ THE SHEET'S SCALE (measured, 2026-11-04): a floating sheet lays
@@ -143,21 +130,19 @@ final class SnapCommentsDetachedComposer {
             bar.bottomAnchor.constraint(equalTo: guide.topAnchor, constant: shrink - Spacing.sm)
                 .withPriority(.defaultHigh),
             bar.bottomAnchor.constraint(lessThanOrEqualTo: host.topAnchor, constant: frame.maxY + shrink),
-            band.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: sheetFrame.minX),
-            band.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: sheetFrame.maxX - window.bounds.width),
-            band.topAnchor.constraint(equalTo: bar.topAnchor, constant: shrink),
-            band.bottomAnchor.constraint(equalTo: guide.topAnchor, constant: Self.underKeys),
         ])
         host.layoutIfNeeded()
+        // The sheet's soft edge comes with the bar, in its place.
+        bottomEdge.move(to: bar)
         hideSource(true)
         isEditingDetached = true
         onEditingChanged?(true)
-        bar.focusComposer()
+        return true
     }
 
     /// ⚠️ THE SHEET'S BAR'S CONTENT, NOT THE BAR (measured, 2026-11-04): the
-    /// sheet's bottom soft edge is drawn for it (its edge pocket), and gone
-    /// with the bar's alpha — the sheet's foot lost its frost as the keys rose.
+    /// sheet's bottom soft edge is drawn for its pocket, and went with the
+    /// bar's alpha — the sheet's foot lost its edge as the keys rose.
     private var hiddenSourceViews: [UIView] = []
 
     private func hideSource(_ hidden: Bool) {
@@ -170,12 +155,9 @@ final class SnapCommentsDetachedComposer {
         }
     }
 
-    /// The frost as the bar rises: none where the sheet's bar stood, whole
-    /// once it has risen `frostRise`.
+    /// The bar's rise, for a reply riding it (#2487).
     private func followRise() {
         guard isEditing else { return }
-        let rise = restingBottom - bar.frame.maxY
-        band.setRampStrength(min(1, max(0, rise / Self.frostRise)))
         onRise?(riseOverSource)
     }
 
@@ -237,9 +219,10 @@ final class SnapCommentsDetachedComposer {
         onRise?(0)
         source?.draftText = bar.draftText
         bar.endEditing(true)
+        // The sheet's bar takes its soft edge back before this one leaves.
+        if let source { bottomEdge.move(to: source) }
         bar.removeFromSuperview()
         bar.transform = .identity
-        band.removeFromSuperview()
         host.removeFromSuperview()
         hideSource(false)
         isEditingDetached = false

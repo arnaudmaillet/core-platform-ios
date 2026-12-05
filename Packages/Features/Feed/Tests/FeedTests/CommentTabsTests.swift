@@ -545,6 +545,36 @@ struct CommentTabsTests {
         return (controller, window)
     }
 
+    /// #2745: the bar detached over the keys stands on the sheet's own soft
+    /// edge — it takes the sheet's bar's pocket over the visible stream as it
+    /// detaches and gives it back as it returns — and no hand-built frost
+    /// band is left, in the detached composer or in the sheet.
+    @Test func theDetachedComposerStandsOnTheSheetsSoftEdge() async throws {
+        let (controller, window) = await sheetPanel()
+        defer { window.isHidden = true }
+        controller.wearSheetEdges()
+        let edge = controller.bottomEdge
+        #expect(edge.pocket === controller.composeBar, "guard: the sheet's bar is not the pocket at rest")
+        let composer = SnapCommentsDetachedComposer(source: controller.composeBar, bottomEdge: edge)
+        #expect(composer.detach(), "guard: the bar did not detach")
+        let detached = try #require(edge.pocket as? CommentsInputBar, "the detached bar took no pocket")
+        #expect(detached !== controller.composeBar)
+        #expect(detached.window === window)
+        #expect(edge.scrollView === controller.stream.collectionView)
+        for list in controller.streams.map(\.collectionView) {
+            #expect(list.bottomEdgeEffect.style == .soft)
+            #expect(!list.bottomEdgeEffect.isHidden)
+        }
+        #expect(!Self.hasFrostBand(in: window), "a hand-built band under the detached bar")
+        composer.tearDown()
+        #expect(edge.pocket === controller.composeBar, "the sheet's bar did not get its edge back")
+        #expect(!Self.hasFrostBand(in: window))
+    }
+
+    private static func hasFrostBand(in view: UIView) -> Bool {
+        view is ProgressiveFrostView || view.subviews.contains { hasFrostBand(in: $0) }
+    }
+
     /// A plain tap in the field moves nothing under the detached composer,
     /// on either tab (the owner, 2026-11-04, kept 2026-11-25).
     @Test func underTheDetachedComposerAPlainTapMovesNeitherTab() async {

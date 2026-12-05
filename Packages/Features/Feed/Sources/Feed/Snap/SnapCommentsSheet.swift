@@ -1901,7 +1901,7 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
         super.viewWillAppear(animated)
         guard let detail = panel as? PostDetailViewController else { return }
         if detachedComposer == nil {
-            let composer = SnapCommentsDetachedComposer(source: detail.composeBar, sheetView: view)
+            let composer = SnapCommentsDetachedComposer(source: detail.composeBar, bottomEdge: detail.bottomEdge)
             composer.onEditingChanged = { [weak self] editing in self?.onDetachedEditingChanged?(editing) }
             composer.detaches = { [weak self] in self?.detachesKeyboard?() ?? true }
             composer.onRise = { [weak detail] in detail?.followDetachedComposer(rise: $0) }
