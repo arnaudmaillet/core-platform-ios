@@ -220,7 +220,9 @@ public struct MessageDisplayModel: Equatable, Sendable, Identifiable {
     public init(message: ChatMessage, preview: UIImage? = nil) {
         id = message.id
         senderID = message.senderID
-        body = message.body
+        // A shared post reads as the text fallback until its bubble lands
+        // (#2718, #2720).
+        body = message.sharedPost != nil && message.body.isEmpty ? SharedPost.summary : message.body
         sentAt = message.createdAt
         isMine = message.isMine
         replyToID = message.replyToID

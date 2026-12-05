@@ -341,6 +341,8 @@ final class ChatLocalCache: Sendable {
         var isMine: Bool
         var replyToID: String?
         var media: String?
+        /// A shared post as the server last resolved it (#2718).
+        var sharedPost: SharedPost?
 
         init(_ message: ChatMessage) {
             id = message.id
@@ -350,12 +352,13 @@ final class ChatLocalCache: Sendable {
             isMine = message.isMine
             replyToID = message.replyToID
             media = message.media.map(ChatMediaRef.encode)
+            sharedPost = message.sharedPost
         }
 
         var message: ChatMessage {
             ChatMessage(
                 id: id, senderID: ProfileID(senderID), body: body, createdAt: createdAt, isMine: isMine,
-                replyToID: replyToID, media: media.flatMap(ChatMediaRef.decode)
+                replyToID: replyToID, media: media.flatMap(ChatMediaRef.decode), sharedPost: sharedPost
             )
         }
     }

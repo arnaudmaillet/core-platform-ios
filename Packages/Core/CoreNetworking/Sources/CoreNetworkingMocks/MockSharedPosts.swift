@@ -1,0 +1,149 @@
+import CoreContracts
+import CoreModels
+import CoreNetworking
+import Foundation
+
+/// Posts shared in conversations (#2718), as the mock's chat serves them:
+/// a message stores the post's id, and every read resolves it for the
+/// READER (core-platform-backend#1003) — the post as they may see it, or
+/// unavailable.
+public struct MockSharedPosts: Sendable {
+    /// One kind of seeded share, for the screenshots and the device check.
+    public enum SeedKind: String, Sendable, CaseIterable {
+        case photo
+        case video
+        case carousel
+        case text
+        case voiceText
+        case unavailable
+    }
+
+    /// The post `postID` as `reader` may see it now.
+    public let resolve: @Sendable (_ postID: String, _ reader: String) -> SharedPost
+    /// The post each seeded share names: one the viewer may read for every
+    /// kind the corpus holds, and a deleted one for `.unavailable`.
+    public let seeds: [SeedKind: String]
+
+    public init(
+        seeds: [SeedKind: String] = [:],
+        resolve: @escaping @Sendable (_ postID: String, _ reader: String) -> SharedPost
+    ) {
+        self.seeds = seeds
+        self.resolve = resolve
+    }
+
+    /// The id the `.unavailable` seed names: a post that was deleted, so no
+    /// record holds it.
+    public static let deletedPostID = "post-shared-deleted"
+
+    /// Resolved from the corpus: a post `mayRead` lets the reader see, by its
+    /// record; anything else — deleted, taken down, a private author the
+    /// reader doesn't follow, a block — unavailable. Only the seeded corpus:
+    /// a post published this session reads as unavailable until the share
+    /// sheet needs it (#2721).
+    public static func corpus(
+        _ dataset: MockSocialDataset,
+        mayRead: @escaping @Sendable (_ postID: String, _ reader: String) -> Bool,
+        areFriends: @escaping @Sendable (_ reader: String, _ author: String) -> Bool
+    ) -> MockSharedPosts {
+        let resolve: @Sendable (String, String) -> SharedPost = { postID, reader in
+            guard let record = dataset.post(for: postID), mayRead(postID, reader),
+                  let author = dataset.author(for: record.authorProfileID) else {
+                return .unavailable(postID: postID)
+            }
+            let chip = SharedPostPreview.Author(
+                profileID: ProfileID(author.profileID), handle: author.handle, displayName: author.displayName,
+                avatarURL: URL(string: author.avatarURL),
+                isFriend: author.profileID != reader && areFriends(reader, author.profileID)
+            )
+            let shown = content(of: record, in: dataset)
+            return .available(SharedPostPreview(postID: postID, author: chip, content: shown))
+        }
+        let viewer = MockSocialDataset.viewerProfileID
+        var seeds: [SeedKind: String] = [.unavailable: deletedPostID]
+        for record in dataset.posts where record.authorProfileID != viewer && record.parentID.isEmpty {
+            guard mayRead(record.postID, viewer), let kind = seedKind(of: record, in: dataset),
+                  seeds[kind] == nil else { continue }
+            seeds[kind] = record.postID
+            if seeds.count == SeedKind.allCases.count { break }
+        }
+        return MockSharedPosts(seeds: seeds, resolve: resolve)
+    }
+
+    /// What the bubble shows of `record`: its first page, or its opening.
+    static func content(
+        of record: MockSocialDataset.PostRecord, in dataset: MockSocialDataset
+    ) -> SharedPostPreview.Content {
+        guard let media = record.media else {
+            return .text(SharedPostPreview.Text(
+                excerpt: String(record.caption.prefix(SharedPostPreview.excerptLimit)),
+                hasVoice: dataset.seededVoice(forPostID: record.postID) != nil
+            ))
+        }
+        let isVideo = MockMediaFixtures.isVideoURL(media.url)
+        let kind: SharedPostPreview.Media.Kind = !record.extraMedia.isEmpty ? .carousel : isVideo ? .video : .photo
+        let cover = isVideo ? MockMediaFixtures.frameZeroURL(for: media.url) : media.url
+        return .media(SharedPostPreview.Media(
+            kind: kind, coverURL: URL(string: cover), pixelWidth: media.width, pixelHeight: media.height,
+            duration: isVideo ? URL(string: media.url).flatMap { MockClipCatalog.shared.clip(for: $0)?.duration } : nil,
+            pageCount: 1 + record.extraMedia.count
+        ))
+    }
+
+    private static func seedKind(of record: MockSocialDataset.PostRecord, in dataset: MockSocialDataset) -> SeedKind? {
+        switch content(of: record, in: dataset) {
+        case .media(let media):
+            switch media.kind {
+            case .photo: .photo
+            case .video: .video
+            case .carousel: .carousel
+            }
+        case .text(let text):
+            text.excerpt.isEmpty ? nil : text.hasVoice ? .voiceText : .text
+        }
+    }
+}
+
+extension MockChatService {
+    /// conv-1's seeded share lands a minute after its just-arrived reply
+    /// (`justArrived`, five minutes ahead): its last message.
+    static let sharedPostArrival: Int64 = -6
+
+    /// The shares seeded in `conversationID` (#2718), behind
+    /// `-chat-post-share`: in conv-0 a photo, a video, a carousel and a text
+    /// post, older than its last message; in conv-1 a text post with a voice,
+    /// and a deleted post as its LAST message, so its inbox row reads as a
+    /// shared post (#2722). Each a reference, resolved at every read.
+    static func seededSharedPosts(
+        in conversationID: String, seeds: [MockSharedPosts.SeedKind: String],
+        other: String, viewer: String, now nowMs: Int64, minute: Int64
+    ) -> [Chat_V1_MessageView] {
+        let picks: [(kind: MockSharedPosts.SeedKind, sender: String, minutesAgo: Int64)] = switch conversationID {
+        case "conv-0": [(.photo, other, 47), (.video, viewer, 46), (.carousel, other, 45), (.text, other, 44)]
+        case "conv-1": [(.voiceText, other, 57), (.unavailable, other, Self.sharedPostArrival)]
+        default: []
+        }
+        return picks.compactMap { pick in
+            guard let postID = seeds[pick.kind] else { return nil }
+            var view = Chat_V1_MessageView()
+            view.messageID = "\(conversationID)-share-\(pick.kind.rawValue)"
+            view.senderID = pick.sender
+            view.contentType = .text
+            view.createdAtMs = nowMs - pick.minutesAgo * minute
+            SharedPostWire.writeReference(postID, to: &view)
+            return view
+        }
+    }
+
+    /// `view` as `reader` reads it: a shared post's reference replaced by
+    /// the post resolved for them. Every other message as stored.
+    static func resolvingSharedPost(
+        _ view: Chat_V1_MessageView, for reader: String, with sharedPosts: MockSharedPosts?
+    ) -> Chat_V1_MessageView {
+        guard case .reference(let postID) = SharedPostWire.value(in: view) else { return view }
+        var resolved = view
+        resolved.unknownFields = .init()
+        SharedPostWire.write(sharedPosts?.resolve(postID, reader) ?? .unavailable(postID: postID), to: &resolved)
+        return resolved
+    }
+}

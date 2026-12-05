@@ -52,7 +52,8 @@ public struct MockBackend: Sendable {
         seedsGroups: Bool = false,
         seedsChannels: Bool = false,
         drawsVoicePosts: Bool = false,
-        groupGoesPrivateAfter: TimeInterval? = nil
+        groupGoesPrivateAfter: TimeInterval? = nil,
+        seedsSharedPosts: Bool = false
     ) {
         // The world beyond France (`MockWorldSeed`) rides the same decision
         // as the European seed: it is what the map's places are for.
@@ -237,7 +238,15 @@ public struct MockBackend: Sendable {
         seedsGroups: seedsGroups,
         seedsChannels: seedsChannels,
         // The followed public group turned private by its owner (#2217).
-        groupGoesPrivateAfter: groupGoesPrivateAfter
+        groupGoesPrivateAfter: groupGoesPrivateAfter,
+        // Shared posts (#2718), behind `-chat-post-share`: read as `GetPost`
+        // reads a post for a stranger to its author — deleted, taken down,
+        // a private author the reader doesn't follow or a block hide it.
+        sharedPosts: seedsSharedPosts ? .corpus(dataset, mayRead: { postID, reader in
+            socialServices.mayReadPost(postID, readers: [reader], privacy: true)
+        }, areFriends: { reader, author in
+            socialGraph.isFollowing(reader, author) && socialGraph.isFollowing(author, reader)
+        }) : nil
         )
         chatService.register(on: bff)
         // Channel showcases (#2216), with the channels: text posts whose

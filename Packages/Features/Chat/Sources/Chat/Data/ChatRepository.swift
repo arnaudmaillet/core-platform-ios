@@ -204,39 +204,6 @@ public struct Conversation: Equatable, Sendable, Identifiable {
     }
 }
 
-/// One message in a thread. `isMine` drives left/right bubble alignment.
-public struct ChatMessage: Equatable, Sendable, Identifiable {
-    public let id: String
-    public let senderID: ProfileID
-    public let body: String
-    public let createdAt: Date
-    public let isMine: Bool
-    /// The id of the message this one replies to, if any — chat.v1's
-    /// `reply_to`. `nil` for a normal (non-threaded) message.
-    public let replyToID: String?
-    /// The photo or video a MEDIA message carries (#681); `body` is then its
-    /// caption, often empty.
-    public let media: ChatMedia?
-
-    public init(
-        id: String,
-        senderID: ProfileID,
-        body: String,
-        createdAt: Date,
-        isMine: Bool,
-        replyToID: String? = nil,
-        media: ChatMedia? = nil
-    ) {
-        self.id = id
-        self.senderID = senderID
-        self.body = body
-        self.createdAt = createdAt
-        self.isMine = isMine
-        self.replyToID = replyToID
-        self.media = media
-    }
-}
-
 /// Resolves who the viewer is, once, for anyone who needs it.
 ///
 /// Split out of `ChatProviding` so the social surfaces beside the inbox can
@@ -340,6 +307,12 @@ public protocol ChatProviding: ViewerIdentityProviding {
     /// Answers a message request to the viewer (`RespondToMessageRequest`,
     /// #2212): accepted, the conversation opens; declined, silently.
     func respondToMessageRequest(_ conversationID: ConversationID, accept: Bool) async throws
+    /// Shares `post` with each recipient, in order (#2718): the post as a
+    /// message of its own, then `note`, if any, as a text message right
+    /// after it. A profile with no DM yet gets one. One delivery per
+    /// recipient: one failing doesn't stop the others.
+    func share(_ post: SharedPost, note: String?, with recipients: [ChatShareRecipient]) async throws
+        -> [ChatShareDelivery]
 }
 
 extension ChatProviding {
@@ -847,8 +820,9 @@ public actor ChatRepository: ChatProviding {
     /// may well land, so the repeat waits and asks again under the same key
     /// (`inFlightRetryDelays`); only after the last wait does it fail like
     /// any other — and the bubble's own retry goes under the same key again.
-    private func sendMessage(
-        body: String, media: ChatMedia?, mediaAssetID: String? = nil, as viewer: ProfileID,
+    func sendMessage(
+        body: String, media: ChatMedia?, mediaAssetID: String? = nil, sharedPost: SharedPost? = nil,
+        as viewer: ProfileID,
         to conversationID: ConversationID, replyingTo replyToID: String?,
         idempotencyKey: String
     ) async throws -> ChatMessage {
@@ -861,6 +835,7 @@ public actor ChatRepository: ChatProviding {
         // The message's asset (#990): its own upload, checked server-side.
         if let mediaAssetID { request.mediaAssetID = mediaAssetID }
         if let replyToID { request.replyTo = replyToID }
+        if let sharedPost { SharedPostWire.writeReference(sharedPost.postID, to: &request) }
         request.idempotencyKey = IdempotencyKey.wire(idempotencyKey)
         var waits = inFlightRetryDelays[...]
         while true {
@@ -874,7 +849,8 @@ public actor ChatRepository: ChatProviding {
                     createdAt: Date(),
                     isMine: true,
                     replyToID: replyToID,
-                    media: media
+                    media: media,
+                    sharedPost: sharedPost
                 )
             case .failure(let error):
                 if IdempotencyKey.isInFlight(error, code: "CHT-1013"), !request.idempotencyKey.isEmpty,
@@ -1010,6 +986,7 @@ public actor ChatRepository: ChatProviding {
     /// message's preview is the server's own, "🎤 Voice message (0:12)"
     /// (backend#993; the mock writes it, #2103).
     static func previewText(_ preview: Chat_V1_MessagePreview) -> String {
+        if SharedPostWire.value(in: preview) != nil { return SharedPost.summary }
         guard preview.preview.isEmpty, preview.contentType == .media else { return preview.preview }
         return "Photo or video"
     }
@@ -1023,7 +1000,8 @@ public actor ChatRepository: ChatProviding {
             createdAt: Date(timeIntervalSince1970: TimeInterval(view.createdAtMs) / 1000),
             isMine: sender == viewer,
             replyToID: view.replyTo.isEmpty ? nil : view.replyTo,
-            media: view.contentType == .media ? ChatMediaRef.decode(view.mediaRef) : nil
+            media: view.contentType == .media ? ChatMediaRef.decode(view.mediaRef) : nil,
+            sharedPost: SharedPostWire.sharedPost(in: view)
         )
     }
 
