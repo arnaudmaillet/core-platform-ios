@@ -31,6 +31,15 @@ import NotificationsInterface
 /// row the viewer was shown, so a notification that arrives meanwhile is
 /// neither hidden nor deleted.
 ///
+/// ## Clearing chosen rows (#2730)
+///
+/// Select's Clear (n) and a row's swipe hide the rows they name at once — a
+/// grouped row with every notification folded into it — and, as for Clear
+/// All, ask nothing of the server while their Undo toast runs. Each clear
+/// keeps its own rows under a token, so two clears before a toast runs out
+/// each commit or undo their own. Only the toast running out commits: one
+/// call naming those notifications, and no other.
+///
 /// ## Pages (#608)
 ///
 /// The list loads a first page, then the next one as the viewer nears the
@@ -116,6 +125,12 @@ public final class NotificationsViewModel {
     private var pendingClear: NotificationsClearBound?
     /// The server's clear, once committed. Tests await it.
     private(set) var clearCall: Task<Void, Never>?
+    /// The chosen rows' clears waiting for their toasts (#2730), by token:
+    /// the notifications each hides.
+    private var pendingChosen: [Int: Set<String>] = [:]
+    private var nextChosenToken = 0
+    /// The last chosen clear sent to the server. Tests await it.
+    private(set) var chosenClearCall: Task<Void, Never>?
     /// The server refused the clear: the rows are back, and the list says so.
     public var onClearFailed: (() -> Void)?
     /// A refresh failed while rows were on show (#1767): the rows stay, and
@@ -185,8 +200,9 @@ public final class NotificationsViewModel {
         expandedSections = []
         seenThisVisit = []
         showsDeviceRows = false
-        // The clear was the previous viewer's: its toast commits nothing.
+        // The clears were the previous viewer's: their toasts commit nothing.
         pendingClear = nil
+        pendingChosen = [:]
         updatePageFooter()
         phase = .loading
         // Not from the device: the wipe it gets on this same change may not
@@ -386,10 +402,70 @@ public final class NotificationsViewModel {
         }
     }
 
+    // MARK: - Clearing chosen rows (#2730)
+
+    /// Hides the rows `rowIDs` name — each with the notifications folded into
+    /// it — and nothing is deleted yet. The token names this clear for its
+    /// toast's commit or undo; nil when none of the rows is on show.
+    @discardableResult
+    public func clearRows(_ rowIDs: [String]) -> Int? {
+        let shown = shownItems
+        let viewerCalendar = calendar()
+        let instant = now()
+        let section = { (item: NotificationItem) in
+            NotificationSection.Kind.of(item.createdAt, now: instant, calendar: viewerCalendar)
+        }
+        let members = Set(rowIDs.flatMap {
+            NotificationGrouping.members(ofRow: $0, in: shown, section: section).map(\.id)
+        })
+        guard !members.isEmpty else { return nil }
+        let token = nextChosenToken
+        nextChosenToken += 1
+        pendingChosen[token] = members
+        emitContent()
+        return token
+    }
+
+    /// Undo: the rows of clear `token` come back where they were. Nothing
+    /// was asked of the server.
+    public func undoClearRows(_ token: Int) {
+        guard pendingChosen.removeValue(forKey: token) != nil else { return }
+        emitContent()
+    }
+
+    /// The toast of clear `token` ran out: its rows leave for good, and the
+    /// server deletes those notifications, and only those. Refused, the list
+    /// reloads what the server still holds.
+    public func commitClearRows(_ token: Int) {
+        guard let ids = pendingChosen.removeValue(forKey: token) else { return }
+        let cleared = items.filter { ids.contains($0.id) }
+        items.removeAll { ids.contains($0.id) }
+        let remaining = NotificationsPage(items: items, nextPageToken: nextPageToken)
+        deviceCache?.storeFirstPage(remaining, as: deviceCache?.viewer)
+        if shownItems.isEmpty { phase = .empty } else { emitContent() }
+        guard !cleared.isEmpty else { return }
+        let repository = repository
+        let center = notificationCenter
+        chosenClearCall = Task { [weak self] in
+            do {
+                try await repository.clear(cleared)
+                // The bell's badge follows: an unread row may have gone.
+                center.post(name: .notificationsReadDidChange, object: nil)
+            } catch {
+                guard let self else { return }
+                self.onClearFailed?()
+                self.reload()
+            }
+        }
+    }
+
     /// The rows on show: all of them, but those a pending clear reaches.
     private var shownItems: [NotificationItem] {
-        guard let pendingClear else { return items }
-        return items.filter { !pendingClear.reaches($0) }
+        let hidden = pendingChosen.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+        guard pendingClear != nil || !hidden.isEmpty else { return items }
+        return items.filter { item in
+            !hidden.contains(item.id) && pendingClear?.reaches(item) != true
+        }
     }
 
     // MARK: - Loading

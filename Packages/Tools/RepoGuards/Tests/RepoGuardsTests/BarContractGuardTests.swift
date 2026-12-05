@@ -52,6 +52,8 @@ struct BarContractGuardTests {
     /// items behind the store's back.
     static let keptBarHosts: Set<String> = [
         "Packages/Features/Notifications/Sources/Notifications/Views/NotificationsViewController+Mute.swift",
+        // The notifications' corner: Select / Done, Clear All / Clear (n) (#2730).
+        "Packages/Features/Notifications/Sources/Notifications/Views/NotificationsViewController+Select.swift",
         // The profile page's bar (#2531), and the conversation info page's.
         "Packages/Features/Profile/Sources/Profile/Views/ProfileNavigationBarComposer.swift",
         // Someone else's toolbar on their profile (#2475).

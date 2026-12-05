@@ -27,8 +27,10 @@ public struct NotificationsFeatureBuilder: NotificationsFeatureBuilding {
         /// on" (#1575): only where the server accepts them (the mock, until
         /// backend #971 reaches the fleet).
         public var allowsLongPushPauses: Bool
-        /// The bar offers the trash (#1574): only where the server can clear
-        /// (the mock, until backend #971 reaches the fleet).
+        /// The bar offers Select, with Clear All and Clear (n), and a row
+        /// offers its swipe (#1574, #2730): only where the server can clear,
+        /// both to a bound and chosen rows (the mock, until backends #971
+        /// and #1004 reach the fleet).
         public var allowsClearAll: Bool
         /// Opens a post notification's post above the drawer (#1577).
         public var openPost: @MainActor (NotificationPostOpening) -> Void
