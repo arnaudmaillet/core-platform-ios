@@ -1,0 +1,455 @@
+import CoreModels
+import DesignSystem
+import MediaCore
+import MediaUI
+import UIKit
+
+/// A post shared in a conversation (#2720), under its row and indented to
+/// the row's text column, as a photo is (`ThreadMediaView`).
+///
+/// ```
+/// media                       text                          unavailable
+/// ┌──────────────────┐       ┌───────────────────────────┐  ┌──────────────────┐
+/// │ (◉ wes 👥)        │       │ ◉ Wes Bramley             │  │ ⊘ Post unavailable│
+/// │                  │       │   @wes · 28 May           │  └──────────────────┘
+/// │      4:5         │       │ Weekend build log: …      │
+/// │ ▶ 0:12      1/5  │       │ 🎙 0:42                    │
+/// └──────────────────┘       └───────────────────────────┘
+/// ```
+///
+/// - **Media:** the cover alone at its shape (4:5, or narrower down to
+///   9:16), the author's chip over it, a video's ▶ and length, a carousel's
+///   count. No autoplay.
+/// - **Text:** a grey card — the author's line, five lines of the opening
+///   (links, mentions and tags styled, not tappable), a voice's length.
+/// - **Unavailable:** a grey tile saying so; nothing of the post, no tap.
+///
+/// Every shape wears the app's rounded tile (#2673). A tap opens the post
+/// (`onOpen`); the chip, the author (`onOpenAuthor`, #2594).
+@MainActor
+public final class ThreadSharedPostView: UIView {
+    /// A sent photo's width: the bubble lines up with the conversation's
+    /// pictures.
+    public static let width = ThreadMediaView.maxWidth
+    /// A media post's shapes, width over height: 9:16 to 4:5. Anything wider
+    /// is drawn at 4:5.
+    public static let ratioRange: ClosedRange<CGFloat> = (9.0 / 16.0)...(4.0 / 5.0)
+    /// The square whose corners the tile wears (`AvatarShape.path(in:cornerSide:)`).
+    static let tileCornerSide: CGFloat = 40
+    static let excerptLines = 5
+    static let chipAvatar: CGFloat = 20
+
+    /// The post tapped: open it. Never for an unavailable one.
+    public var onOpen: (() -> Void)?
+    /// The author's chip tapped: open their profile.
+    public var onOpenAuthor: ((SharedPostPreview.Author) -> Void)?
+
+    private let frameView = UIView()
+    private let tileMask = CAShapeLayer()
+    private var barLeading: NSLayoutConstraint?
+    private var ratioConstraint: NSLayoutConstraint?
+    private var post: SharedPost?
+
+    // Media.
+    private let mediaBox = UIView()
+    private let imageView = UIImageView()
+    private lazy var cover = CoverSlot(view: imageView, size: .full)
+    private let chip = UIView()
+    private let chipAvatar = AvatarView(diameter: ThreadSharedPostView.chipAvatar, size: .avatar)
+    private let chipHandle = UILabel()
+    private let chipFriend = UIImageView()
+    private lazy var chipOpening = PersonOpening(on: chip)
+    private let videoMark = UIStackView()
+    private let videoLength = UILabel()
+    private let pageMark = UILabel()
+    private let pagePlate = UIView()
+
+    // Text.
+    private let card = UIStackView()
+    private let cardAvatar = AvatarView(diameter: 32, size: .avatar)
+    private let cardName = UILabel()
+    private let cardMeta = UILabel()
+    private let excerptLabel = UILabel()
+    private let voiceRow = UIStackView()
+    private let voiceLength = UILabel()
+    private lazy var cardOpening = PersonOpening(on: cardAvatar)
+
+    // Unavailable.
+    private let unavailableRow = UIStackView()
+
+    public init() {
+        super.init(frame: .zero)
+        frameView.translatesAutoresizingMaskIntoConstraints = false
+        frameView.backgroundColor = Surface.cardOnPlainPage
+        frameView.layer.mask = tileMask
+        addSubview(frameView)
+        buildMedia()
+        buildCard()
+        buildUnavailable()
+
+        let leading = frameView.leadingAnchor.constraint(
+            equalTo: leadingAnchor, constant: CommentRowView.avatarSize + CommentRowView.avatarGap
+        )
+        barLeading = leading
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: Self, _: UITraitCollection) in
+            view.barLeading?.constant = CommentRowView.avatarSize(for: view.traitCollection) + CommentRowView.avatarGap
+        }
+        let width = frameView.widthAnchor.constraint(equalToConstant: Self.width)
+        width.priority = .required - 1
+        NSLayoutConstraint.activate([
+            leading, width,
+            frameView.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            frameView.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.xs),
+            frameView.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+        frameView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        frameView.isAccessibilityElement = true
+        chipOpening.open = { [weak self] in self?.openAuthor() }
+        cardOpening.open = { [weak self] in self?.openAuthor() }
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override public func layoutSubviews() {
+        super.layoutSubviews()
+        tileMask.frame = frameView.bounds
+        tileMask.path = AvatarShape.roundedTile.path(in: frameView.bounds, cornerSide: Self.tileCornerSide).cgPath
+    }
+
+    // MARK: - Configure
+
+    /// Draws `post` (nil hides the view).
+    public func configure(_ post: SharedPost?, pipeline: ImagePipeline?) {
+        self.post = post
+        guard let post else {
+            isHidden = true
+            cover.reset()
+            return
+        }
+        isHidden = false
+        switch post {
+        case .unavailable:
+            show(unavailableRow)
+            cover.reset()
+        case .available(let preview):
+            switch preview.content {
+            case .media(let media): configureMedia(media, author: preview.author, pipeline: pipeline)
+            case .text(let text): configureCard(text, preview: preview, pipeline: pipeline)
+            }
+        }
+        frameView.accessibilityLabel = Self.accessibilityLabel(for: post)
+        frameView.accessibilityTraits = post.preview == nil ? .staticText : .button
+        frameView.accessibilityHint = post.preview == nil ? nil : "Double-tap to open the post."
+        chip.accessibilityLabel = post.preview.map { "\($0.author.displayName)'s profile" }
+        accessibilityElements = post.preview?.content.isMedia == true ? [frameView, chip] : [frameView]
+        setNeedsLayout()
+    }
+
+    private func configureMedia(
+        _ media: SharedPostPreview.Media, author: SharedPostPreview.Author, pipeline: ImagePipeline?
+    ) {
+        show(mediaBox)
+        setRatio(Self.clampedRatio(width: media.pixelWidth, height: media.pixelHeight))
+        // One letter: a 20 pt disc holds no more (the share sheet's quick targets').
+        chipAvatar.setMonogram(
+            MonogramAvatarView.monogram(name: author.displayName, handle: author.handle, maxLetters: 1)
+        )
+        chipAvatar.setPicture(author.avatarURL, pipeline: pipeline)
+        chipHandle.text = author.handle
+        chipFriend.isHidden = !author.isFriend
+        videoMark.isHidden = media.kind != .video
+        videoLength.text = media.duration.map(ThreadMediaView.durationText)
+        videoLength.isHidden = media.duration == nil
+        pagePlate.isHidden = media.kind != .carousel || media.pageCount < 2
+        pageMark.text = "1/\(media.pageCount)"
+        guard let url = media.coverURL else { return cover.reset() }
+        cover.load(url, pipeline: pipeline, item: url)
+    }
+
+    private func configureCard(_ text: SharedPostPreview.Text, preview: SharedPostPreview, pipeline: ImagePipeline?) {
+        show(card)
+        cover.reset()
+        let author = preview.author
+        cardAvatar.setMonogram(MonogramAvatarView.monogram(name: author.displayName, handle: author.handle))
+        cardAvatar.setPicture(author.avatarURL, pipeline: pipeline)
+        cardName.text = author.displayName
+        cardMeta.text = Self.metaLine(handle: author.handle, publishedAt: preview.publishedAt)
+        let excerpt = NSMutableAttributedString(string: text.excerpt, attributes: [
+            .font: UIFont.appFont(forTextStyle: .subheadline), .foregroundColor: UIColor.label,
+        ])
+        excerpt.applyTextEntityStyle(.link)
+        excerptLabel.attributedText = excerpt
+        excerptLabel.isHidden = text.excerpt.isEmpty
+        voiceRow.isHidden = !text.hasVoice
+        voiceLength.text = text.voiceDuration.map(ThreadMediaView.durationText)
+    }
+
+    private func show(_ content: UIView) {
+        for view in [mediaBox, card, unavailableRow] as [UIView] {
+            view.isHidden = view !== content
+        }
+        ratioConstraint?.isActive = content === mediaBox
+    }
+
+    private func setRatio(_ ratio: CGFloat) {
+        ratioConstraint?.isActive = false
+        let constraint = mediaBox.heightAnchor.constraint(equalTo: mediaBox.widthAnchor, multiplier: 1 / ratio)
+        constraint.isActive = true
+        ratioConstraint = constraint
+    }
+
+    @objc private func tapped() {
+        guard post?.preview != nil else { return }
+        onOpen?()
+    }
+
+    private func openAuthor() {
+        guard let author = post?.preview?.author else { return }
+        onOpenAuthor?(author)
+    }
+
+    // MARK: - Words
+
+    /// The media's shape, width over height, clamped to `ratioRange`; an
+    /// unknown size is drawn at 4:5.
+    public static func clampedRatio(width: Int, height: Int) -> CGFloat {
+        guard width > 0, height > 0 else { return ratioRange.upperBound }
+        let ratio = CGFloat(width) / CGFloat(height)
+        return min(max(ratio, ratioRange.lowerBound), ratioRange.upperBound)
+    }
+
+    /// "@wes · 28 May", or the handle alone with no date.
+    static func metaLine(handle: String, publishedAt: Date?) -> String {
+        let handle = handle.hasPrefix("@") ? handle : "@" + handle
+        guard let publishedAt else { return handle }
+        return handle + " · " + dayFormatter.string(from: publishedAt)
+    }
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("dMMM")
+        return formatter
+    }()
+
+    private static let spokenLength: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.allowedUnits = [.minute, .second]
+        return formatter
+    }()
+
+    /// What VoiceOver reads (#2720): "Post by Wes Bramley, video, 12
+    /// seconds", "Post by Wes Bramley: Weekend build log…", "Post
+    /// unavailable".
+    public static func accessibilityLabel(for post: SharedPost) -> String {
+        guard let preview = post.preview else { return "Post unavailable" }
+        let byline = "Post by \(preview.author.displayName)"
+        switch preview.content {
+        case .media(let media):
+            switch media.kind {
+            case .photo:
+                return byline + ", photo"
+            case .video:
+                let length = media.duration.flatMap { spokenLength.string(from: $0.rounded()) }
+                return [byline, "video", length].compactMap { $0 }.joined(separator: ", ")
+            case .carousel:
+                return byline + ", \(media.pageCount) items"
+            }
+        case .text(let text):
+            var words = byline + ": " + text.excerpt
+            if text.hasVoice {
+                let length = text.voiceDuration.flatMap { spokenLength.string(from: $0.rounded()) }
+                words += [", voice", length].compactMap { $0 }.joined(separator: ", ")
+            }
+            return words
+        }
+    }
+}
+
+// MARK: - Building
+
+private extension ThreadSharedPostView {
+    func buildMedia() {
+        mediaBox.translatesAutoresizingMaskIntoConstraints = false
+        mediaBox.isUserInteractionEnabled = true
+        frameView.addSubview(mediaBox)
+        mediaBox.pin(to: frameView)
+        imageView.contentMode = .scaleAspectFill
+        imageView.clipsToBounds = true
+        imageView.backgroundColor = .tertiarySystemFill
+        // ⚠️ As a photo's: the picture's pixel size must not decide the
+        // bubble's.
+        for axis in [NSLayoutConstraint.Axis.horizontal, .vertical] {
+            imageView.setContentCompressionResistancePriority(.defaultLow, for: axis)
+            imageView.setContentHuggingPriority(.defaultLow, for: axis)
+        }
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        mediaBox.addSubview(imageView)
+        imageView.pin(to: mediaBox)
+
+        // The author's chip: a soft dark plate, so it reads on any picture.
+        chip.backgroundColor = UIColor.black.withAlphaComponent(0.38)
+        chip.layer.cornerRadius = 14
+        chip.layer.cornerCurve = .continuous
+        chip.isAccessibilityElement = true
+        chip.accessibilityTraits = .button
+        chipHandle.font = .scaledFont(forTextStyle: .caption1, weight: .semibold)
+        chipHandle.textColor = .white
+        chipHandle.lineBreakMode = .byTruncatingTail
+        chipFriend.image = AppSymbol.friendsFill.image(UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))?
+            .withTintColor(.white, renderingMode: .alwaysOriginal)
+        chipFriend.contentMode = .center
+        chipFriend.setContentHuggingPriority(.required, for: .horizontal)
+        let chipRow = UIStackView(arrangedSubviews: [chipAvatar, chipHandle, chipFriend])
+        chipRow.axis = .horizontal
+        chipRow.alignment = .center
+        chipRow.spacing = Spacing.xs
+        chipRow.isUserInteractionEnabled = false
+        chipRow.translatesAutoresizingMaskIntoConstraints = false
+        chip.addSubview(chipRow)
+
+        let play = UIImageView(image: AppSymbol.play.image(UIImage.SymbolConfiguration(pointSize: 11, weight: .bold))?
+            .withTintColor(.white, renderingMode: .alwaysOriginal))
+        videoLength.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        videoLength.textColor = .white
+        for view in [play, videoLength] as [UIView] { videoMark.addArrangedSubview(view) }
+        videoMark.axis = .horizontal
+        videoMark.alignment = .center
+        videoMark.spacing = 4
+        videoMark.layer.shadowColor = UIColor.black.cgColor
+        videoMark.layer.shadowOpacity = 0.35
+        videoMark.layer.shadowRadius = 2
+        videoMark.layer.shadowOffset = CGSize(width: 0, height: 1)
+
+        pageMark.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        pageMark.textColor = .white
+        pagePlate.backgroundColor = UIColor.black.withAlphaComponent(0.38)
+        pagePlate.layer.cornerRadius = 10
+        pagePlate.layer.cornerCurve = .continuous
+        pageMark.translatesAutoresizingMaskIntoConstraints = false
+        pagePlate.addSubview(pageMark)
+
+        for view in [chip, videoMark, pagePlate] as [UIView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            mediaBox.addSubview(view)
+        }
+        videoMark.isUserInteractionEnabled = false
+        pagePlate.isUserInteractionEnabled = false
+        NSLayoutConstraint.activate([
+            chip.leadingAnchor.constraint(equalTo: mediaBox.leadingAnchor, constant: Spacing.sm),
+            chip.topAnchor.constraint(equalTo: mediaBox.topAnchor, constant: Spacing.sm),
+            chip.trailingAnchor.constraint(lessThanOrEqualTo: mediaBox.trailingAnchor, constant: -Spacing.sm),
+            chipRow.leadingAnchor.constraint(equalTo: chip.leadingAnchor, constant: 4),
+            chipRow.trailingAnchor.constraint(equalTo: chip.trailingAnchor, constant: -Spacing.sm),
+            chipRow.topAnchor.constraint(equalTo: chip.topAnchor, constant: 4),
+            chipRow.bottomAnchor.constraint(equalTo: chip.bottomAnchor, constant: -4),
+            chipAvatar.widthAnchor.constraint(equalToConstant: Self.chipAvatar),
+            chipAvatar.heightAnchor.constraint(equalToConstant: Self.chipAvatar),
+            videoMark.leadingAnchor.constraint(equalTo: mediaBox.leadingAnchor, constant: Spacing.sm),
+            videoMark.bottomAnchor.constraint(equalTo: mediaBox.bottomAnchor, constant: -Spacing.sm),
+            pagePlate.trailingAnchor.constraint(equalTo: mediaBox.trailingAnchor, constant: -Spacing.sm),
+            pagePlate.bottomAnchor.constraint(equalTo: mediaBox.bottomAnchor, constant: -Spacing.sm),
+            pageMark.leadingAnchor.constraint(equalTo: pagePlate.leadingAnchor, constant: Spacing.sm),
+            pageMark.trailingAnchor.constraint(equalTo: pagePlate.trailingAnchor, constant: -Spacing.sm),
+            pageMark.topAnchor.constraint(equalTo: pagePlate.topAnchor, constant: 3),
+            pageMark.bottomAnchor.constraint(equalTo: pagePlate.bottomAnchor, constant: -3),
+        ])
+    }
+
+    func buildCard() {
+        cardName.font = .scaledFont(forTextStyle: .subheadline, weight: .semibold)
+        cardName.textColor = .label
+        cardMeta.font = .appFont(forTextStyle: .caption1)
+        cardMeta.textColor = .secondaryLabel
+        for label in [cardName, cardMeta, excerptLabel, voiceLength] {
+            label.adjustsFontForContentSizeCategory = true
+            label.lineBreakMode = .byTruncatingTail
+        }
+        excerptLabel.numberOfLines = Self.excerptLines
+        let names = UIStackView(arrangedSubviews: [cardName, cardMeta])
+        names.axis = .vertical
+        names.spacing = 1
+        let authorLine = UIStackView(arrangedSubviews: [cardAvatar, names])
+        authorLine.axis = .horizontal
+        authorLine.alignment = .center
+        authorLine.spacing = Spacing.sm
+
+        let mic = UIImageView(image: AppSymbol.mic.image(UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))?
+            .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal))
+        mic.setContentHuggingPriority(.required, for: .horizontal)
+        voiceLength.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        voiceLength.textColor = .secondaryLabel
+        for view in [mic, voiceLength] as [UIView] { voiceRow.addArrangedSubview(view) }
+        voiceRow.axis = .horizontal
+        voiceRow.spacing = Spacing.xs
+        voiceRow.alignment = .center
+
+        for view in [authorLine, excerptLabel, voiceRow] as [UIView] { card.addArrangedSubview(view) }
+        card.axis = .vertical
+        card.alignment = .leading
+        card.spacing = Spacing.sm
+        card.isLayoutMarginsRelativeArrangement = true
+        card.directionalLayoutMargins = NSDirectionalEdgeInsets(
+            top: Spacing.md, leading: Spacing.md, bottom: Spacing.md, trailing: Spacing.md
+        )
+        card.translatesAutoresizingMaskIntoConstraints = false
+        frameView.addSubview(card)
+        card.pin(to: frameView)
+        NSLayoutConstraint.activate([
+            cardAvatar.widthAnchor.constraint(equalToConstant: 32),
+            cardAvatar.heightAnchor.constraint(equalToConstant: 32),
+        ])
+    }
+
+    func buildUnavailable() {
+        // A blocked channel card's glyph (`ChannelEmbedCopy`): nothing of
+        // the post, whatever kept it away.
+        let glyph = UIImageView(image: UIImage.symbol(
+            named: "nosign", configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+        )?.withTintColor(.tertiaryLabel, renderingMode: .alwaysOriginal))
+        glyph.setContentHuggingPriority(.required, for: .horizontal)
+        let label = UILabel()
+        label.text = "Post unavailable"
+        label.font = .appFont(forTextStyle: .subheadline)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .secondaryLabel
+        for view in [glyph, label] as [UIView] { unavailableRow.addArrangedSubview(view) }
+        unavailableRow.axis = .horizontal
+        unavailableRow.alignment = .center
+        unavailableRow.spacing = Spacing.sm
+        unavailableRow.isLayoutMarginsRelativeArrangement = true
+        unavailableRow.directionalLayoutMargins = NSDirectionalEdgeInsets(
+            top: Spacing.lg, leading: Spacing.md, bottom: Spacing.lg, trailing: Spacing.md
+        )
+        unavailableRow.translatesAutoresizingMaskIntoConstraints = false
+        frameView.addSubview(unavailableRow)
+        unavailableRow.pin(to: frameView)
+    }
+}
+
+private extension SharedPostPreview.Content {
+    var isMedia: Bool {
+        if case .media = self { true } else { false }
+    }
+}
+
+#if DEBUG
+public extension ThreadSharedPostView {
+    var debugFrameSize: CGSize { frameView.bounds.size }
+    /// Which shape is drawn: "media", "text" or "unavailable".
+    var debugShape: String? {
+        isHidden ? nil : !mediaBox.isHidden ? "media" : !card.isHidden ? "text" : "unavailable"
+    }
+    var debugShowsVideoMark: Bool { !mediaBox.isHidden && !videoMark.isHidden }
+    var debugPageMark: String? { pagePlate.isHidden ? nil : pageMark.text }
+    var debugShowsFriend: Bool { !chipFriend.isHidden }
+    var debugExcerptLines: Int { excerptLabel.numberOfLines }
+    var debugMetaLine: String? { cardMeta.text }
+    var debugVoiceLength: String? { voiceRow.isHidden ? nil : voiceLength.text }
+    var debugAccessibilityLabel: String? { frameView.accessibilityLabel }
+    func debugTapChip() { chipOpening.debugTap() }
+    func debugTap() { tapped() }
+}
+#endif

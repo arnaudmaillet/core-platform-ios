@@ -47,8 +47,6 @@ final class SnapPostActions {
     #if DEBUG
     /// The posts whose sheet was raised, in order. Tests.
     private(set) var debugSharedPostIDs: [PostID] = []
-    /// Each send in place (#2719): to whom, and who it failed for. Tests.
-    private(set) var debugSends: [(targets: [ShareTarget], failed: [ShareTarget])] = []
     /// The last send's toast and its words. Tests.
     private(set) var debugLastToast: (message: String, toast: ToastView)?
     #endif
@@ -122,22 +120,9 @@ final class SnapPostActions {
     /// stays on the post. A toast says who got it — or who didn't, with a
     /// Retry that sends to them alone.
     func send(_ post: SharedPost, note: String?, to targets: [ShareTarget], via sharing: any PostSharing) {
-        Task { [weak self] in
-            let failed = await sharing.send(post, note: note, to: targets)
-            guard let self else { return }
+        sharing.send(post, note: note, to: targets, from: host) { [weak self] message, toast, _ in
             #if DEBUG
-            debugSends.append((targets, failed))
-            #endif
-            let message = failed.isEmpty ? ShareSendWording.sent(to: targets) : ShareSendWording.failed(to: failed)
-            let toast = failed.isEmpty
-                ? Feedback.success(message, symbol: AppSymbol.send.rawValue, from: host)
-                : Feedback.failure(message, from: host, action: ToastView.Action("Retry") { [weak self] in
-                    self?.send(post, note: note, to: failed, via: sharing)
-                })
-            #if DEBUG
-            debugLastToast = (message, toast)
-            #else
-            _ = toast
+            self?.debugLastToast = (message, toast)
             #endif
         }
     }

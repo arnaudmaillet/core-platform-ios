@@ -86,11 +86,16 @@ public struct SharedPostPreview: Sendable, Equatable, Hashable, Codable {
         public let hasVoice: Bool
         /// A channel's showcase (#2216): drawn as the text card.
         public let isShowcase: Bool
+        /// The voice's length, when it has one and it is known (#2720).
+        public let voiceDuration: TimeInterval?
 
-        public init(excerpt: String, hasVoice: Bool = false, isShowcase: Bool = false) {
+        public init(
+            excerpt: String, hasVoice: Bool = false, isShowcase: Bool = false, voiceDuration: TimeInterval? = nil
+        ) {
             self.excerpt = excerpt
             self.hasVoice = hasVoice
             self.isShowcase = isShowcase
+            self.voiceDuration = hasVoice ? voiceDuration : nil
         }
     }
 
@@ -116,11 +121,14 @@ public struct SharedPostPreview: Sendable, Equatable, Hashable, Codable {
     public let postID: String
     public let author: Author
     public let content: Content
+    /// When the post was published: a text card's author line (#2720).
+    public let publishedAt: Date?
 
-    public init(postID: String, author: Author, content: Content) {
+    public init(postID: String, author: Author, content: Content, publishedAt: Date? = nil) {
         self.postID = postID
         self.author = author
         self.content = content
+        self.publishedAt = publishedAt
     }
 
     /// The longest excerpt a card carries: a few lines of a bubble.

@@ -99,6 +99,10 @@ public enum SharedPostWire {
                     URLQueryItem(name: "v", value: text.hasVoice ? "1" : "0"),
                     URLQueryItem(name: "s", value: text.isShowcase ? "1" : "0"),
                 ]
+                if let length = text.voiceDuration { items.append(URLQueryItem(name: "vd", value: String(length))) }
+            }
+            if let published = preview.publishedAt {
+                items.append(URLQueryItem(name: "p", value: String(published.timeIntervalSince1970)))
             }
             let author = preview.author
             items += [
@@ -128,6 +132,7 @@ public enum SharedPostWire {
                 avatarURL: url("aa"), isFriend: value("af") == "1"
             )
         }
+        let published = value("p").flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:))
         switch components.path {
         case "/post":
             return .reference(postID: postID)
@@ -142,13 +147,18 @@ public enum SharedPostWire {
                 pixelWidth: value("w").flatMap { Int($0) } ?? 0, pixelHeight: value("h").flatMap { Int($0) } ?? 0,
                 duration: value("d").flatMap { TimeInterval($0) }, pageCount: value("n").flatMap { Int($0) } ?? 1
             )
-            return .resolved(.available(SharedPostPreview(postID: postID, author: author, content: .media(media))))
+            return .resolved(.available(SharedPostPreview(
+                postID: postID, author: author, content: .media(media), publishedAt: published
+            )))
         case "/text":
             guard let author else { return .resolved(.unavailable(postID: postID)) }
             let text = SharedPostPreview.Text(
-                excerpt: value("t") ?? "", hasVoice: value("v") == "1", isShowcase: value("s") == "1"
+                excerpt: value("t") ?? "", hasVoice: value("v") == "1", isShowcase: value("s") == "1",
+                voiceDuration: value("vd").flatMap(TimeInterval.init)
             )
-            return .resolved(.available(SharedPostPreview(postID: postID, author: author, content: .text(text))))
+            return .resolved(.available(SharedPostPreview(
+                postID: postID, author: author, content: .text(text), publishedAt: published
+            )))
         default:
             // A later shape this build doesn't know: the post reads as
             // unavailable, never as something it isn't.

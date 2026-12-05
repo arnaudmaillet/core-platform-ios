@@ -1,5 +1,6 @@
 import CoreModels
-import Foundation
+import DesignSystem
+import UIKit
 
 /// A post's send in place (#2719): the people and the groups a post can go
 /// to, and the send itself — one message with the post, then the note,
@@ -40,6 +41,33 @@ public enum ShareSendWording {
         case 1: name(targets[0])
         case 2: "\(name(targets[0])) and \(name(targets[1]))"
         default: "\(targets.count) people"
+        }
+    }
+}
+
+public extension PostSharing {
+    /// A post sent in place (#2719, #2720): in the background, while the
+    /// viewer stays where they are. A toast from `host` says who got it — or
+    /// who didn't, with a Retry that sends to them alone.
+    ///
+    /// - Parameter onToast: each toast, its words and the ones it missed
+    ///   (tests and QA).
+    @MainActor
+    func send(
+        _ post: SharedPost, note: String?, to targets: [ShareTarget], from host: UIViewController,
+        onToast: (@MainActor (_ message: String, _ toast: ToastView, _ failed: [ShareTarget]) -> Void)? = nil
+    ) {
+        Task { @MainActor [weak host] in
+            let failed = await send(post, note: note, to: targets)
+            guard let host else { return }
+            let message = failed.isEmpty ? ShareSendWording.sent(to: targets) : ShareSendWording.failed(to: failed)
+            let toast = failed.isEmpty
+                ? Feedback.success(message, symbol: AppSymbol.send.rawValue, from: host)
+                : Feedback.failure(message, from: host, action: ToastView.Action("Retry") { [weak host] in
+                    guard let host else { return }
+                    send(post, note: note, to: failed, from: host, onToast: onToast)
+                })
+            onToast?(message, toast, failed)
         }
     }
 }
