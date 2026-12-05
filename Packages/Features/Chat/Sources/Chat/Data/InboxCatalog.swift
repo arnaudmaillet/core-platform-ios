@@ -26,7 +26,8 @@ extension Conversation {
             kind: kind,
             isOutgoingRequest: isOutgoingRequest,
             identity: identity,
-            memberFaces: memberFaces
+            memberFaces: memberFaces,
+            lastSharedPost: message.sharedPost
         )
     }
 }

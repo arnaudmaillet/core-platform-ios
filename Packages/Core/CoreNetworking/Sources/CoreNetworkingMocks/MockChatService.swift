@@ -527,7 +527,24 @@ public final class MockChatService: @unchecked Sendable {
         }
     }
 
+    /// A conversation's seed with its shared posts among it (#2718, #2722),
+    /// in time order: a page is the newest `limit` by POSITION.
     private func seedHistory(for conversationID: String) -> [Chat_V1_MessageView] {
+        let base = baseHistory(for: conversationID)
+        // A group's sharer is one of its writers; a DM's, its peer.
+        let writers = book.members(of: conversationID)
+            .filter { $0.role != .subscriber && $0.role != .guest && $0.profileID != viewer }
+        let other = book.kind(of: conversationID) != nil ? writers.dropFirst().first?.profileID ?? viewer
+            : otherMember[conversationID] ?? viewer
+        let shares = sharedPosts.map {
+            Self.seededSharedPosts(
+                in: conversationID, seeds: $0.seeds, other: other, viewer: viewer, now: nowMs, minute: 60_000
+            )
+        } ?? []
+        return shares.isEmpty ? base : (base + shares).sorted { $0.createdAtMs < $1.createdAtMs }
+    }
+
+    private func baseHistory(for conversationID: String) -> [Chat_V1_MessageView] {
         let other = otherMember[conversationID] ?? viewer
         let minute: Int64 = 60_000
         // (sender, body, minutesAgo). conv-0 is the dense thread-screen seed:
@@ -700,13 +717,7 @@ public final class MockChatService: @unchecked Sendable {
             return view
         }
         // In time order: a page is the newest `limit` by POSITION.
-        let shares = sharedPosts.map {
-            Self.seededSharedPosts(
-                in: conversationID, seeds: $0.seeds, other: other, viewer: viewer, now: nowMs, minute: minute
-            )
-        } ?? []
-        return (texts + Self.seededVoices(in: conversationID, other: other, viewer: viewer, now: nowMs, minute: minute)
-            + shares)
+        return (texts + Self.seededVoices(in: conversationID, other: other, viewer: viewer, now: nowMs, minute: minute))
             .sorted { $0.createdAtMs < $1.createdAtMs }
     }
 

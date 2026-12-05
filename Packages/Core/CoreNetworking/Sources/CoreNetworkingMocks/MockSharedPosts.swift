@@ -124,8 +124,12 @@ extension MockChatService {
     /// The shares seeded in `conversationID` (#2718), behind
     /// `-chat-post-share`: in conv-0 ten — every readable kind, sent and
     /// received, for the bubble (#2720) — older than its last message; in conv-1 a text post with a voice,
-    /// and a deleted post as its LAST message, so its inbox row reads as a
-    /// shared post (#2722). Each a reference, resolved at every read.
+    /// and a deleted post as its LAST message. The inbox rows (#2722) read a
+    /// share last in conv-1 (unavailable: no tile), conv-2 (a received
+    /// photo), conv-6 (the viewer's text post), conv-4 (a video, then the
+    /// sender's note, which wins), Weekend hike (a member's carousel) and
+    /// Print fair crew (the viewer's photo). Each a reference, resolved at
+    /// every read; a note a plain text message.
     static func seededSharedPosts(
         in conversationID: String, seeds: [MockSharedPosts.SeedKind: String],
         other: String, viewer: String, now nowMs: Int64, minute: Int64
@@ -138,9 +142,25 @@ extension MockChatService {
             (.showcase, viewer, 43),
         ]
         case "conv-1": [(.voiceText, other, 57), (.unavailable, other, Self.sharedPostArrival)]
+        case "conv-2": [(.photo, other, Self.sharedPostArrival)]
+        // Under conv-6's last line (242 minutes ago): conv-3 keeps its arrival.
+        case "conv-6": [(.text, viewer, 240)]
+        case "conv-4": [(.video, other, Self.sharedPostArrival)]
+        case "grp-hike": [(.carousel, other, 5)]
+        case "grp-printfair": [(.photo, viewer, 60)]
         default: []
         }
-        return picks.enumerated().compactMap { index, pick in
+        var note: [Chat_V1_MessageView] = []
+        if conversationID == "conv-4", !picks.isEmpty {
+            var view = Chat_V1_MessageView()
+            view.messageID = "\(conversationID)-share-note"
+            view.senderID = other
+            view.contentType = .text
+            view.body = "This is so you 😂"
+            view.createdAtMs = nowMs - (Self.sharedPostArrival - 1) * minute
+            note = [view]
+        }
+        return note + picks.enumerated().compactMap { index, pick in
             guard let postID = seeds[pick.kind] else { return nil }
             var view = Chat_V1_MessageView()
             view.messageID = "\(conversationID)-share-\(index)-\(pick.kind.rawValue)"

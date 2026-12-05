@@ -306,6 +306,8 @@ final class ChatLocalCache: Sendable {
         var isUnread: Bool
         var unreadCount: Int
         var isMuted: Bool
+        /// The row's shared post (#2722); absent from a record written before.
+        var lastSharedPost: SharedPost?
 
         init(_ conversation: Conversation) {
             id = conversation.id.rawValue
@@ -319,6 +321,7 @@ final class ChatLocalCache: Sendable {
             isUnread = conversation.isUnread
             unreadCount = conversation.unreadCount
             isMuted = conversation.isMuted
+            lastSharedPost = conversation.lastSharedPost
         }
 
         var conversation: Conversation {
@@ -326,7 +329,7 @@ final class ChatLocalCache: Sendable {
                 id: ConversationID(id), title: title, lastMessage: lastMessage, lastActivityAt: lastActivityAt,
                 otherMemberIDs: otherMemberIDs.map { ProfileID($0) }, directPeerHandle: directPeerHandle,
                 lastMessageIsMine: lastMessageIsMine, lastMessageID: lastMessageID, isUnread: isUnread,
-                unreadCount: unreadCount, isMuted: isMuted
+                unreadCount: unreadCount, isMuted: isMuted, lastSharedPost: lastSharedPost
             )
         }
     }

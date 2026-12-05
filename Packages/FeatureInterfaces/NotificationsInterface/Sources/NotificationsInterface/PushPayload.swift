@@ -7,6 +7,15 @@ import Foundation
 ///       "notification_id": "<uuid>", "kind": "reaction",
 ///       "subject_kind": "post", "subject_id": "<uuid>" }
 ///
+/// A message's push (#2722) names its conversation too, and its alert has a
+/// title — the sender, or "Lena · Night walk" in a group — over the
+/// message's line (`NTF_PUSH_SHARED_POST…` in `Localizable.strings`):
+///
+///     { "aps": { "alert": { "title": "Lena", "loc-key": "NTF_PUSH_SHARED_POST" },
+///                "thread-id": "<conversation>", "mutable-content": 1 },
+///       "kind": "message", "subject_kind": "message", "subject_id": "<message>",
+///       "conversation_id": "<conversation>", "image_url": "<cover>" }
+///
 /// The alert is iOS's to show, from `Localizable.strings`; this is the half
 /// the app reads when the viewer taps it.
 public struct PushPayload: Sendable, Equatable {
@@ -16,11 +25,14 @@ public struct PushPayload: Sendable, Equatable {
         /// A comment's id only: its post is looked up before opening it.
         case comment(String)
         case profile(ProfileID)
+        /// A message (#2722): its conversation, opened at it.
+        case message(ConversationID, messageID: String)
     }
 
     public let notificationID: String?
     /// `reaction`, `comment`, `reply`, `mention`, `follow`, `follow_request`,
-    /// `follow_accepted` — informative; the subject decides where a tap goes.
+    /// `follow_accepted`, `message` — informative; the subject decides where
+    /// a tap goes.
     public let kind: String?
     public let destination: Destination
 
@@ -34,6 +46,11 @@ public struct PushPayload: Sendable, Equatable {
         case "post": destination = .post(PostID(subjectID))
         case "comment": destination = .comment(subjectID)
         case "profile": destination = .profile(ProfileID(subjectID))
+        // A message's push names its conversation beside it (#2722).
+        case "message":
+            guard let conversationID = userInfo["conversation_id"] as? String, !conversationID.isEmpty
+            else { return nil }
+            destination = .message(ConversationID(conversationID), messageID: subjectID)
         default: return nil
         }
         notificationID = userInfo["notification_id"] as? String

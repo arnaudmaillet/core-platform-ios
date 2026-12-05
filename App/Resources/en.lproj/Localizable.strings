@@ -42,3 +42,15 @@
 "NTF_PUSH_FOLLOW_ACCEPTED" = "%@ accepted your follow request";
 "NTF_PUSH_FOLLOW_ACCEPTED_OTHERS" = "%1$@ and %2$@ others accepted your follow requests";
 "NTF_PUSH_FOLLOW_ACCEPTED_ANON" = "Your follow request was accepted";
+
+/* A post shared in a conversation (#2722). Unlike the activity pushes above,
+   a message's push has a title, sent as text: the sender, or in a group the
+   sender and the group through NTF_PUSH_GROUP_TITLE (title-loc-key). The body
+   is one of the four below: direct or group, with or without the sender's
+   note (the note as the argument). The cover rides as `image_url` with
+   mutable-content, when the reader may see the post. */
+"NTF_PUSH_GROUP_TITLE" = "%1$@ · %2$@";
+"NTF_PUSH_SHARED_POST" = "Sent you a post";
+"NTF_PUSH_SHARED_POST_NOTE" = "Sent you a post: %@";
+"NTF_PUSH_SHARED_POST_GROUP" = "Sent a post";
+"NTF_PUSH_SHARED_POST_GROUP_NOTE" = "Sent a post: %@";

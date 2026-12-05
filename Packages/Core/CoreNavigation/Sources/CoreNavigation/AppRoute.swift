@@ -56,6 +56,10 @@ public enum AppRoute: Equatable, Sendable {
     /// what the index stores.
     case hashtag(String)
     case conversation(ConversationID)
+    /// A conversation opened at one of its messages (#2722): a message's
+    /// push lands on its bubble, brought into view and flashed, rather than
+    /// at the tail. A message outside the loaded history leaves the tail.
+    case conversationMessage(ConversationID, messageID: String)
     /// Open a direct-message thread with a profile, finding or creating the
     /// conversation as needed. The stub carries whatever identity the origin
     /// was already rendering — a picker row, a suggestion, a map pin — so the

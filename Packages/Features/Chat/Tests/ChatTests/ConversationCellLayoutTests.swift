@@ -50,9 +50,11 @@ struct ConversationCellLayoutTests {
     private func glyphs(in cell: ConversationCell) -> [(view: UIImageView, frame: CGRect)] {
         var found: [(UIImageView, CGRect)] = []
         func walk(_ view: UIView) {
-            // The face, and the friends mark after the name (#2603), are not
-            // the row's management marks.
-            if view is AvatarView || view is FriendsNameLabel { return }
+            // The face, the friends mark after the name (#2603) and a shared
+            // post's tile (#2722) are not the row's management marks; nor is
+            // anything hidden.
+            if view.isHidden || view is AvatarView || view is FriendsNameLabel
+                || view is ConversationSharedPostTile { return }
             if let image = view as? UIImageView, !image.isHidden, image.image != nil,
                image.bounds.width > 0 {
                 found.append((image, image.convert(image.bounds, to: cell)))
