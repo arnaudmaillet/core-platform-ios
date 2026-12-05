@@ -117,6 +117,10 @@ public final class MockChatService: @unchecked Sendable {
     /// request, or is refused (#2212). Defaults to `mayMessage`: refused or
     /// open, never a request.
     private let admission: @Sendable (_ sender: String, _ recipient: String) -> MockDirectAdmission
+    /// Shared posts (#2718), behind `-chat-post-share`: resolved for the
+    /// reader at every read, and seeded. Nil: none seeded, and a reference
+    /// sent anyway reads as unavailable.
+    private let sharedPosts: MockSharedPosts?
 
     public init(
         dataset: MockSocialDataset,
@@ -124,9 +128,11 @@ public final class MockChatService: @unchecked Sendable {
         admission: (@Sendable (_ sender: String, _ recipient: String) -> MockDirectAdmission)? = nil,
         seedsGroups: Bool = false,
         seedsChannels: Bool = false,
-        groupGoesPrivateAfter: TimeInterval? = nil
+        groupGoesPrivateAfter: TimeInterval? = nil,
+        sharedPosts: MockSharedPosts? = nil
     ) {
         self.dataset = dataset
+        self.sharedPosts = sharedPosts
         book = MockConversationBook(
             viewer: MockSocialDataset.viewerProfileID, authors: dataset.authors.map(\.profileID),
             seedsGroups: seedsGroups, seedsChannels: seedsChannels, now: Int64(Date().timeIntervalSince1970 * 1000)
@@ -255,7 +261,10 @@ public final class MockChatService: @unchecked Sendable {
             // there are more. The token is an index here — opaque to the client.
             let end = min(max(Int(request.pageToken) ?? all.count, 0), all.count)
             let start = request.limit > 0 ? max(0, end - Int(request.limit)) : 0
-            response.messages = Array(all[start..<end])
+            // A shared post resolved for the requester, now (#2718).
+            response.messages = all[start..<end].map {
+                Self.resolvingSharedPost($0, for: request.requesterID, with: sharedPosts)
+            }
             response.nextPageToken = start > 0 ? String(start) : ""
             return .success(response)
         }
@@ -400,6 +409,13 @@ public final class MockChatService: @unchecked Sendable {
                 preview.preview = latest.contentType == .media
                     ? MockVoiceCatalog.preview(forReference: latest.mediaRef) ?? String(latest.body.prefix(100))
                     : String(latest.body.prefix(100))
+                // A shared post's row knows it is one (#2718, for #2722).
+                if case .resolved(let shared) = SharedPostWire.value(
+                    in: Self.resolvingSharedPost(latest, for: viewer, with: sharedPosts)
+                ) {
+                    preview.preview = SharedPost.summary
+                    SharedPostWire.write(shared, to: &preview)
+                }
                 entry.lastMessage = preview
                 entry.unread = latest.senderID != viewer && (isRequest || viewerLastRead(in: id) != latest.messageID)
             }
@@ -684,7 +700,13 @@ public final class MockChatService: @unchecked Sendable {
             return view
         }
         // In time order: a page is the newest `limit` by POSITION.
-        return (texts + Self.seededVoices(in: conversationID, other: other, viewer: viewer, now: nowMs, minute: minute))
+        let shares = sharedPosts.map {
+            Self.seededSharedPosts(
+                in: conversationID, seeds: $0.seeds, other: other, viewer: viewer, now: nowMs, minute: minute
+            )
+        } ?? []
+        return (texts + Self.seededVoices(in: conversationID, other: other, viewer: viewer, now: nowMs, minute: minute)
+            + shares)
             .sorted { $0.createdAtMs < $1.createdAtMs }
     }
 
@@ -857,6 +879,10 @@ public final class MockChatService: @unchecked Sendable {
                 view.contentType = request.contentType
                 view.mediaRef = request.mediaRef
                 view.replyTo = request.replyTo
+                // A shared post as named (#2718): resolved at every read.
+                if case .reference(let postID) = SharedPostWire.value(in: request) {
+                    SharedPostWire.writeReference(postID, to: &view)
+                }
                 view.createdAtMs = max(nowMs, newest + 1)
                 sent[request.conversationID, default: []].append(view)
                 if !request.idempotencyKey.isEmpty { keyed[scope] = (id, nowMs) }

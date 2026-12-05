@@ -1,0 +1,158 @@
+import CoreModels
+import Foundation
+import SwiftProtobuf
+
+/// A shared post on the chat wire (#2718), until the backend's own field
+/// lands (core-platform-backend#1003: a message that carries a post,
+/// resolved for the reader when it is read).
+///
+/// ⚠️ THE PROVISIONAL CHANNEL, IN ONE PLACE: ONE length-delimited field the
+/// contracts don't declare (`fieldNumber`), as `PostEmbedWire` carries a
+/// showcase's card (#2216). Two shapes ride on it:
+///
+/// - **On `Chat_V1_SendMessageRequest`, the reference** the sender writes:
+///   `cpshare://v1/post?id=<post>`.
+/// - **On `Chat_V1_MessageView` / `Chat_V1_MessagePreview`, the post resolved
+///   for the reader:**
+///   `cpshare://v1/media?id=&k=<photo|video|carousel>&c=<cover>&w=&h=&d=<seconds>&n=<pages>` + author,
+///   `cpshare://v1/text?id=&t=<excerpt>&v=<1 voice>&s=<1 showcase>` + author,
+///   `cpshare://v1/unavailable?id=` — nothing of the post;
+///   the author is `ai=<profile>&ah=<handle>&an=<name>&aa=<avatar>&af=<1 friends>`.
+///
+/// A client or server that doesn't know the field keeps it as an unknown
+/// field. When #1003 lands, `value(in:)` and the two writers read and write
+/// the real fields, and this goes.
+public enum SharedPostWire {
+    /// Far from every declared field and from the other proposals (the
+    /// voice's 9 204, the embed's 9 216, a comment's attachment 9 309).
+    public static let fieldNumber = 9_420
+
+    /// What the field holds.
+    public enum Value: Sendable, Equatable {
+        /// The post the sender named, not resolved yet (a send request, or
+        /// the mock's store before a read).
+        case reference(postID: String)
+        /// The post as the reader may see it.
+        case resolved(SharedPost)
+    }
+
+    /// The shared post `message` carries, if any.
+    public static func value(in message: some SwiftProtobuf.Message) -> Value? {
+        guard let reference = UnknownFieldWire.string(field: fieldNumber, in: message) else { return nil }
+        return decode(reference)
+    }
+
+    /// The shared post as the reader sees it. A reference the server never
+    /// resolved reads as unavailable: it reveals nothing it wasn't cleared
+    /// to show.
+    public static func sharedPost(in message: some SwiftProtobuf.Message) -> SharedPost? {
+        switch value(in: message) {
+        case .resolved(let post): post
+        case .reference(let postID): .unavailable(postID: postID)
+        case nil: nil
+        }
+    }
+
+    /// Names `postID` on a send request.
+    public static func writeReference<Message: SwiftProtobuf.Message>(_ postID: String, to message: inout Message) {
+        UnknownFieldWire.write(encode(.reference(postID: postID)), field: fieldNumber, to: &message)
+    }
+
+    /// Adds `post`, resolved for the reader, to a message view or preview.
+    public static func write<Message: SwiftProtobuf.Message>(_ post: SharedPost, to message: inout Message) {
+        UnknownFieldWire.write(encode(.resolved(post)), field: fieldNumber, to: &message)
+    }
+
+    // MARK: - The reference
+
+    static let scheme = "cpshare"
+
+    static func encode(_ value: Value) -> String {
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = "v1"
+        var items: [URLQueryItem] = []
+        switch value {
+        case .reference(let postID):
+            components.path = "/post"
+            items = [URLQueryItem(name: "id", value: postID)]
+        case .resolved(.unavailable(let postID)):
+            components.path = "/unavailable"
+            items = [URLQueryItem(name: "id", value: postID)]
+        case .resolved(.available(let preview)):
+            items = [URLQueryItem(name: "id", value: preview.postID)]
+            switch preview.content {
+            case .media(let media):
+                components.path = "/media"
+                items += [
+                    URLQueryItem(name: "k", value: media.kind.rawValue),
+                    URLQueryItem(name: "c", value: media.coverURL?.absoluteString ?? ""),
+                    URLQueryItem(name: "w", value: String(media.pixelWidth)),
+                    URLQueryItem(name: "h", value: String(media.pixelHeight)),
+                    URLQueryItem(name: "n", value: String(media.pageCount)),
+                ]
+                if let duration = media.duration { items.append(URLQueryItem(name: "d", value: String(duration))) }
+            case .text(let text):
+                components.path = "/text"
+                items += [
+                    URLQueryItem(name: "t", value: text.excerpt),
+                    URLQueryItem(name: "v", value: text.hasVoice ? "1" : "0"),
+                    URLQueryItem(name: "s", value: text.isShowcase ? "1" : "0"),
+                ]
+            }
+            let author = preview.author
+            items += [
+                URLQueryItem(name: "ai", value: author.profileID.rawValue),
+                URLQueryItem(name: "ah", value: author.handle),
+                URLQueryItem(name: "an", value: author.displayName),
+                URLQueryItem(name: "aa", value: author.avatarURL?.absoluteString ?? ""),
+                URLQueryItem(name: "af", value: author.isFriend ? "1" : "0"),
+            ]
+        }
+        components.queryItems = items
+        // `+` is a space to some readers: spelled out, so a text keeps it.
+        components.percentEncodedQuery = components.percentEncodedQuery?
+            .replacingOccurrences(of: "+", with: "%2B")
+        return components.string ?? ""
+    }
+
+    static func decode(_ reference: String) -> Value? {
+        guard let components = URLComponents(string: reference), components.scheme == scheme,
+              components.host == "v1" else { return nil }
+        func value(_ name: String) -> String? { components.queryItems?.first { $0.name == name }?.value }
+        func url(_ name: String) -> URL? { value(name).flatMap { $0.isEmpty ? nil : URL(string: $0) } }
+        guard let postID = value("id"), !postID.isEmpty else { return nil }
+        let author: SharedPostPreview.Author? = value("ai").flatMap { id in
+            id.isEmpty ? nil : SharedPostPreview.Author(
+                profileID: ProfileID(id), handle: value("ah") ?? "", displayName: value("an") ?? "",
+                avatarURL: url("aa"), isFriend: value("af") == "1"
+            )
+        }
+        switch components.path {
+        case "/post":
+            return .reference(postID: postID)
+        case "/unavailable":
+            return .resolved(.unavailable(postID: postID))
+        case "/media":
+            guard let author, let kind = value("k").flatMap(SharedPostPreview.Media.Kind.init(rawValue:)) else {
+                return .resolved(.unavailable(postID: postID))
+            }
+            let media = SharedPostPreview.Media(
+                kind: kind, coverURL: url("c"),
+                pixelWidth: value("w").flatMap { Int($0) } ?? 0, pixelHeight: value("h").flatMap { Int($0) } ?? 0,
+                duration: value("d").flatMap { TimeInterval($0) }, pageCount: value("n").flatMap { Int($0) } ?? 1
+            )
+            return .resolved(.available(SharedPostPreview(postID: postID, author: author, content: .media(media))))
+        case "/text":
+            guard let author else { return .resolved(.unavailable(postID: postID)) }
+            let text = SharedPostPreview.Text(
+                excerpt: value("t") ?? "", hasVoice: value("v") == "1", isShowcase: value("s") == "1"
+            )
+            return .resolved(.available(SharedPostPreview(postID: postID, author: author, content: .text(text))))
+        default:
+            // A later shape this build doesn't know: the post reads as
+            // unavailable, never as something it isn't.
+            return .resolved(.unavailable(postID: postID))
+        }
+    }
+}

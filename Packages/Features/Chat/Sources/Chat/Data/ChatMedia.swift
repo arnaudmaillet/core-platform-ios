@@ -1,3 +1,4 @@
+import CoreModels
 import CryptoKit
 import Foundation
 import ThreadKit
@@ -78,8 +79,10 @@ extension ChatMedia {
 
 extension ChatMessage {
     /// The message in one line: its text, or — a caption-less photo, video
-    /// or voice message — what it carries (#681, #2103).
+    /// or voice message — what it carries (#681, #2103); a shared post,
+    /// "Shared a post" (#2718).
     public var summary: String {
+        if body.isEmpty, sharedPost != nil { return SharedPost.summary }
         guard body.isEmpty, let media else { return body }
         return media.summary
     }

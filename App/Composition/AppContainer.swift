@@ -111,7 +111,10 @@ final class AppContainer {
             // Voice posts drawn (#2206): the mock then serves voice-alone
             // posts without their text.
             drawsVoicePosts: DebugFlags.isOn("-voice-posts"),
-            groupGoesPrivateAfter: Self.groupGoesPrivateAfter
+            groupGoesPrivateAfter: Self.groupGoesPrivateAfter,
+            // Shared posts in Messages (#2717): seeded, and resolved for the
+            // reader at every read, only under the flag.
+            seedsSharedPosts: DebugFlags.isOn("-chat-post-share")
         )
         backend.bff.faults = mockNetworkFaults
         #if DEBUG

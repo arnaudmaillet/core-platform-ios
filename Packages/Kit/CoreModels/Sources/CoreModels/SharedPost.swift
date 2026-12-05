@@ -1,0 +1,128 @@
+import Foundation
+
+/// A post shared in a conversation (#2717, #2718): the message names the
+/// post, and the server resolves it for the READER when the message is read
+/// (core-platform-backend#1003) — what the reader may see of it, or nothing.
+///
+/// - **Resolved at read time, for the reader:** a post deleted after the
+///   send, or one the reader can't see elsewhere (a private author they
+///   don't follow, an audience, a block), comes back `unavailable` and
+///   reveals nothing — no media, no text, no author.
+/// - **A message of its own:** the sender's note, when there is one, is the
+///   next message, a plain text one.
+public enum SharedPost: Sendable, Equatable, Hashable, Codable {
+    /// The post as the reader may see it.
+    case available(SharedPostPreview)
+    /// Deleted, or not the reader's to see: only the id, which the bubble
+    /// never shows.
+    case unavailable(postID: String)
+
+    /// The post's id, whatever the reader may see.
+    public var postID: String {
+        switch self {
+        case .available(let preview): preview.postID
+        case .unavailable(let postID): postID
+        }
+    }
+
+    /// The preview, when the post is the reader's to see.
+    public var preview: SharedPostPreview? {
+        if case .available(let preview) = self { preview } else { nil }
+    }
+
+    /// What a surface with no bubble for it says (a quote, the inbox row,
+    /// the text fallback until the bubble lands, #2720).
+    public static let summary = "Shared a post"
+}
+
+/// What a conversation shows of a shared post: who wrote it and its first
+/// page — the media, or the opening of its text.
+public struct SharedPostPreview: Sendable, Equatable, Hashable, Codable {
+    /// The post's first page, as a bubble draws it.
+    public enum Content: Sendable, Equatable, Hashable, Codable {
+        /// A photo, a video or a carousel: the first page's cover, a video's
+        /// length, and how many pages a carousel holds.
+        case media(Media)
+        /// A text post: its opening lines, whether its caption is a voice
+        /// (#2204), and whether it is a channel's showcase (#2216).
+        case text(Text)
+    }
+
+    public struct Media: Sendable, Equatable, Hashable, Codable {
+        public enum Kind: String, Sendable, Codable, CaseIterable {
+            case photo
+            case video
+            case carousel
+        }
+
+        public let kind: Kind
+        /// The first page's still: a photo, or a video's poster.
+        public let coverURL: URL?
+        /// The first page's pixel size, for the bubble's shape; 0 unknown.
+        public let pixelWidth: Int
+        public let pixelHeight: Int
+        /// A video's length in seconds; nil for a photo or unknown.
+        public let duration: TimeInterval?
+        /// How many pages the post holds: 1 but for a carousel.
+        public let pageCount: Int
+
+        public init(
+            kind: Kind, coverURL: URL?, pixelWidth: Int = 0, pixelHeight: Int = 0,
+            duration: TimeInterval? = nil, pageCount: Int = 1
+        ) {
+            self.kind = kind
+            self.coverURL = coverURL
+            self.pixelWidth = pixelWidth
+            self.pixelHeight = pixelHeight
+            self.duration = duration
+            self.pageCount = max(1, pageCount)
+        }
+    }
+
+    public struct Text: Sendable, Equatable, Hashable, Codable {
+        /// The opening of the text, already cut to what a card shows.
+        public let excerpt: String
+        /// The caption is a voice (#2204): the card wears the voice glyph.
+        public let hasVoice: Bool
+        /// A channel's showcase (#2216): drawn as the text card.
+        public let isShowcase: Bool
+
+        public init(excerpt: String, hasVoice: Bool = false, isShowcase: Bool = false) {
+            self.excerpt = excerpt
+            self.hasVoice = hasVoice
+            self.isShowcase = isShowcase
+        }
+    }
+
+    /// The post's author, as the chip on the bubble shows them.
+    public struct Author: Sendable, Equatable, Hashable, Codable {
+        public let profileID: ProfileID
+        public let handle: String
+        public let displayName: String
+        public let avatarURL: URL?
+        /// The reader and the author follow each other (the friends mark,
+        /// #2603).
+        public let isFriend: Bool
+
+        public init(profileID: ProfileID, handle: String, displayName: String, avatarURL: URL?, isFriend: Bool) {
+            self.profileID = profileID
+            self.handle = handle
+            self.displayName = displayName
+            self.avatarURL = avatarURL
+            self.isFriend = isFriend
+        }
+    }
+
+    public let postID: String
+    public let author: Author
+    public let content: Content
+
+    public init(postID: String, author: Author, content: Content) {
+        self.postID = postID
+        self.author = author
+        self.content = content
+    }
+
+    /// The longest excerpt a card carries: a few lines of a bubble.
+    public static let excerptLimit = 280
+}
