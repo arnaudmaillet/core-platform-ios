@@ -25,12 +25,20 @@ final class ShareTargetsView: UIView {
     }
 
     var onSelect: ((ShareTarget) -> Void)?
+    /// A post's sheet (#2719): a tap selects, and a selected face wears a
+    /// check. Off, a tap sends at once.
+    var selects = false
     /// The leading Search bubble. Always present — including while loading, so
     /// the one action that works without data is reachable immediately.
     var onSearch: (() -> Void)?
 
     private let scrollView = UIScrollView()
     private let row = UIStackView()
+    /// Each face's check and button, by target, so a selection flips them in
+    /// place rather than rebuilding the row.
+    private var checks: [ShareTarget: (badge: UIView, button: UIButton)] = [:]
+    /// Who is selected, mirrored from the sheet: a render keeps their checks.
+    private var selectedTargets: Set<ShareTarget> = []
     private let imagePipeline: ImagePipeline?
 
     /// - Parameter inset: the host's horizontal margin. Applied as a CONTENT
@@ -94,7 +102,38 @@ final class ShareTargetsView: UIView {
 
     private func reset() {
         row.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        checks = [:]
     }
+
+    /// Checks or clears `target`'s face (#2719), popping the check in.
+    func setSelected(_ selected: Bool, for target: ShareTarget, animated: Bool) {
+        if selected { selectedTargets.insert(target) } else { selectedTargets.remove(target) }
+        guard let item = checks[target] else { return }
+        item.button.accessibilityValue = selected ? "Selected" : "Not selected"
+        item.button.accessibilityTraits = selected ? [.button, .selected] : .button
+        guard item.badge.isHidden == selected else { return }
+        let shows = { item.badge.isHidden = !selected }
+        guard animated, !MotionPreference.reducesMotion else { return shows() }
+        if selected {
+            item.badge.transform = CGAffineTransform(scaleX: 0.4, y: 0.4)
+            shows()
+            UIView.animate(springDuration: 0.3, bounce: 0.35) { item.badge.transform = .identity }
+        } else {
+            UIView.animate(withDuration: 0.15, animations: {
+                item.badge.transform = CGAffineTransform(scaleX: 0.4, y: 0.4)
+            }, completion: { _ in
+                item.badge.transform = .identity
+                shows()
+            })
+        }
+    }
+
+    #if DEBUG
+    /// The faces wearing a check, in row order. Tests.
+    var debugCheckedTargets: [ShareTarget] {
+        checks.filter { !$0.value.badge.isHidden }.map(\.key)
+    }
+    #endif
 
     // MARK: - Items
 
@@ -169,14 +208,57 @@ final class ShareTargetsView: UIView {
         well.setMonogram(MonogramAvatarView.monogram(name: target.displayName, handle: "", maxLetters: 1))
         well.setPicture(target.avatarURL, pipeline: imagePipeline)
 
-        return makeColumnItem(
+        let item = makeColumnItem(
             // First name only: at 72pt a full name truncates to nothing
             // readable, and the row is for recognition, not identification.
-            top: well,
-            title: target.displayName.split(separator: " ").first.map(String.init) ?? target.handle,
-            accessibilityLabel: "Send to \(target.displayName)",
+            // A group keeps its name: it has no first one.
+            top: selects ? withCheck(well, for: target) : well,
+            title: ShareSendWording.name(target),
+            accessibilityLabel: selects ? target.displayName : "Send to \(target.displayName)",
             action: { [weak self] in self?.onSelect?(target) }
         )
+        if let button = item as? UIButton, let badge = checks[target]?.badge {
+            checks[target] = (badge, button)
+            setSelected(selectedTargets.contains(target), for: target, animated: false)
+        }
+        return item
+    }
+
+    /// The face with its check (#2719): the brand's filled check on a ring
+    /// of the sheet's ground, at the bottom trailing edge — as a picker
+    /// marks a face. Hidden until selected.
+    private func withCheck(_ well: UIView, for target: ShareTarget) -> UIView {
+        let side: CGFloat = 22
+        let ring: CGFloat = 2
+        let badge = UIView()
+        badge.backgroundColor = .systemBackground
+        badge.layer.cornerRadius = side / 2 + ring
+        badge.isHidden = true
+        badge.isUserInteractionEnabled = false
+        let check = UIImageView(image: UIImage.symbol(named: "checkmark.circle.fill"))
+        check.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: side, weight: .regular)
+        check.tintColor = Palette.tint
+        check.contentMode = .center
+        let face = UIView()
+        face.isUserInteractionEnabled = false
+        face.addSubview(well)
+        face.addSubview(badge)
+        badge.addSubview(check)
+        for view in [well, badge, check] { view.translatesAutoresizingMaskIntoConstraints = false }
+        NSLayoutConstraint.activate([
+            well.topAnchor.constraint(equalTo: face.topAnchor),
+            well.bottomAnchor.constraint(equalTo: face.bottomAnchor),
+            well.leadingAnchor.constraint(equalTo: face.leadingAnchor),
+            well.trailingAnchor.constraint(equalTo: face.trailingAnchor),
+            badge.widthAnchor.constraint(equalToConstant: side + 2 * ring),
+            badge.heightAnchor.constraint(equalToConstant: side + 2 * ring),
+            badge.trailingAnchor.constraint(equalTo: well.trailingAnchor, constant: ring),
+            badge.bottomAnchor.constraint(equalTo: well.bottomAnchor, constant: ring),
+            check.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
+            check.centerYAnchor.constraint(equalTo: badge.centerYAnchor)
+        ])
+        checks[target] = (badge, UIButton())
+        return face
     }
 
     /// The shared shape of every live item: something round on top, a caption

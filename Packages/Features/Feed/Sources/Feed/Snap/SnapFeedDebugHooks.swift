@@ -4,6 +4,7 @@ import CoreStorage
 import DesignSystem
 import LaunchArguments
 import PostSurfaces
+import ShareSheet
 import UIKit
 
 /// What the full-screen feed's launch-argument hooks ask of their screen
@@ -28,6 +29,7 @@ protocol SnapFeedDebugHooksHost: UIViewController {
     func updateActiveItem()
     func presentSoundSheet()
     func presentWalletSheet()
+    func presentShareSheet(for id: PostID)
     func performBoost(on id: PostID, spend: WalletStakeSpend, from source: UIResponder?)
     func performBoostUndo(on id: PostID, from source: UIResponder?)
     func debugDrivePageSwipe(steps: Int, distance: CGFloat)
@@ -55,6 +57,7 @@ final class SnapFeedDebugHooks {
     private var didDebugScroll = false
     private var didDebugScrollDemo = false
     private var didDebugCommentsDemo = false
+    private var didDebugShareDemo = false
     /// `-snap-start-paused`: pauses the active cell shortly after appearing so
     /// the pause glyph can be screenshotted (taps can't be injected in the sim).
     /// `-snap-auto-dismiss`: dismisses a presented (map-opened) feed shortly
@@ -320,6 +323,7 @@ final class SnapFeedDebugHooks {
                 }
             }
         }
+        armShareDemo(arguments)
         // `-dump-bars`: prints the navigation view hierarchy (class, frame,
         // alpha, hidden) plus each toolbar item's superview chain ~5s after
         // appear — the tool that pins down WHERE iOS 26 hosts the Liquid
@@ -337,6 +341,29 @@ final class SnapFeedDebugHooks {
                   let cell = self.host.collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? SnapFeedCell
             else { return }
             cell.togglePlayback()
+        }
+    }
+
+    /// `-snap-share-demo [n]` (#2719): opens the active post's share sheet
+    /// ~2.5 s after appear; with `n`, picks the row's first `n` a second
+    /// apart, then types a note in the field — the captures and the
+    /// recording of the note arriving, without tap injection.
+    private func armShareDemo(_ arguments: [String]) {
+        guard !didDebugShareDemo, LaunchArgument.snapShareDemo.isPassed(in: arguments) else { return }
+        didDebugShareDemo = true
+        let picks = LaunchArgument.snapShareDemo.intValue(in: arguments) ?? 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self, let id = host.activeModel?.id else { return }
+            host.presentShareSheet(for: id)
+            guard picks > 0, let sheet = host.presentedViewController as? ShareSheetViewController else { return }
+            QAWait.until("-snap-share-demo", { !sheet.qaRowTargets.isEmpty }) {
+                for (offset, target) in sheet.qaRowTargets.prefix(picks).enumerated() {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 + Double(offset)) { sheet.qaTap(target) }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + Double(picks)) {
+                    sheet.qaTypeNote("Look at this one")
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 import Auth
 import AuthInterface
+import Chat
 import Connect
 import CoreContracts
 import CoreModels
@@ -15,6 +16,7 @@ import EntityStore
 import Feed
 import FeedInterface
 import Foundation
+import LaunchArguments
 import LocalStore
 import MediaCore
 import MediaPlayback
@@ -130,8 +132,12 @@ extension AppContainer {
             useSound: { [unowned self] sound in self.onUseSound?(sound) },
             discovery: discoveryRepository,
             entities: entityStore,
-            // A post's share sheet sends to the profile sheet's people (#1710).
-            shareTargeting: profileShareTargetsRepository,
+            // A post's share sheet sends to the profile sheet's people (#1710);
+            // under `-chat-post-share`, to them and the viewer's groups, sent
+            // in place by Messages (#2719).
+            shareTargeting: DebugFlags.isOn("-chat-post-share")
+                ? ChatPostSharing(chat: chatRepository, people: profileShareTargetsRepository)
+                : profileShareTargetsRepository,
             // The viewer's stores (#2376): the app's one of each.
             bookmarks: postBookmarks,
             viewHistory: viewHistory,

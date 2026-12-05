@@ -47,6 +47,10 @@ final class SnapPostActions {
     #if DEBUG
     /// The posts whose sheet was raised, in order. Tests.
     private(set) var debugSharedPostIDs: [PostID] = []
+    /// Each send in place (#2719): to whom, and who it failed for. Tests.
+    private(set) var debugSends: [(targets: [ShareTarget], failed: [ShareTarget])] = []
+    /// The last send's toast and its words. Tests.
+    private(set) var debugLastToast: (message: String, toast: ToastView)?
     #endif
 
     init(host: any SnapPostActionsHost, reporting: (any ContentReporting)?) {
@@ -58,7 +62,9 @@ final class SnapPostActions {
     /// (`ShareSheet`, the profile's and the place's), tuned rather than
     /// cloned (`ShareSheetConfiguration`): the post's author on the QR card,
     /// the post's own link (`AppRoute.postLink`), Repost after Copy Link. Its escape hatches come back here once it is
-    /// gone: the system sheet, and a send to someone (the link, in a DM).
+    /// gone: the system sheet, and a send to someone (the link, in a DM) —
+    /// or, when Messages sends posts (`PostSharing`, #2719), the people and
+    /// groups selected, sent in place.
     func presentShareSheet(for id: PostID) {
         guard host.presentedViewController == nil, let model = host.modelsByID[id],
               let link = AppRoute.postLink(id) else { return }
@@ -83,7 +89,10 @@ final class SnapPostActions {
             deviceCornerRadius: ScreenGeometry.cornerRadius(behind: host.view),
             fallbackWidth: host.view.bounds.width,
             // The app's appearance (#1718, the owner: no forced dark).
-            configuration: ShareSheetConfiguration(extraActions: shareSheetActions(for: id))
+            configuration: ShareSheetConfiguration(
+                extraActions: shareSheetActions(for: id),
+                sendsSelection: sendsInPlace(model)
+            )
         )
         sheet.onSystemShare = { [weak self] card, image in
             guard let self else { return }
@@ -99,6 +108,38 @@ final class SnapPostActions {
             ))
         }
         host.present(sheet, animated: true)
+    }
+
+    /// The sheet's send in place (#2719), when Messages sends posts: the
+    /// profile sheet's people alone (`ShareTargeting`) keep the old tap.
+    private func sendsInPlace(_ model: FeedItemDisplayModel) -> (@MainActor ([ShareTarget], String?) -> Void)? {
+        guard let sharing = host.shareTargeting as? any PostSharing else { return nil }
+        let post = SharedPost(sharing: model)
+        return { [weak self] targets, note in self?.send(post, note: note, to: targets, via: sharing) }
+    }
+
+    /// A post sent in place (#2719): in the background, while the viewer
+    /// stays on the post. A toast says who got it — or who didn't, with a
+    /// Retry that sends to them alone.
+    func send(_ post: SharedPost, note: String?, to targets: [ShareTarget], via sharing: any PostSharing) {
+        Task { [weak self] in
+            let failed = await sharing.send(post, note: note, to: targets)
+            guard let self else { return }
+            #if DEBUG
+            debugSends.append((targets, failed))
+            #endif
+            let message = failed.isEmpty ? ShareSendWording.sent(to: targets) : ShareSendWording.failed(to: failed)
+            let toast = failed.isEmpty
+                ? Feedback.success(message, symbol: AppSymbol.send.rawValue, from: host)
+                : Feedback.failure(message, from: host, action: ToastView.Action("Retry") { [weak self] in
+                    self?.send(post, note: note, to: failed, via: sharing)
+                })
+            #if DEBUG
+            debugLastToast = (message, toast)
+            #else
+            _ = toast
+            #endif
+        }
     }
 
     /// The post sheet's own chips, after Share and Copy Link: Repost (#1710,

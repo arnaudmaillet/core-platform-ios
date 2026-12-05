@@ -85,7 +85,9 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         /// The app's one post and profile per id (#896).
         public var entities: any EntityReading & EntityWriting
         /// The post share sheet's quick-send row (#1710). Nil (a test): the
-        /// sheet has no row of people.
+        /// sheet has no row of people. A `PostSharing` (Messages, under
+        /// `-chat-post-share`) sends the post in place to the people and
+        /// groups selected (#2719).
         public var shareTargeting: (any ShareTargeting)?
         /// The app's one saved pile, viewing history, record of withheld
         /// posts and saved sounds (#2376).

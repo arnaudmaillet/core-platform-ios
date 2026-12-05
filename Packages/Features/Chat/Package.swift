@@ -42,6 +42,9 @@ let package = Package(
         .package(path: "../../Core/HeroPage"),
         // The Posts page's types (`GalleryPost`, `PostCardStaking`).
         .package(path: "../../Core/PostGrid"),
+        // A post's send in place (#2719): the share sheet's people and groups,
+        // and its send (`PostSharing`).
+        .package(path: "../../Core/ShareSheet"),
         // The tests' shared waits (#2389).
         .package(path: "../../Tools/TestSupport")
     ],
@@ -70,7 +73,8 @@ let package = Package(
                 "HeroPage",
                 "PostGrid",
                 "ThreadKit",
-                "PostSurfaces"
+                "PostSurfaces",
+                "ShareSheet"
             ]
         ),
         .testTarget(
@@ -103,6 +107,8 @@ let package = Package(
                 "VoiceKit",
                 // The info screens' header and lists (#2237).
                 "HeroPage",
+                // `ChatPostSharingTests` (#2719).
+                "ShareSheet",
                 .product(name: "CoreNetworkingMocks", package: "CoreNetworking")
             ]
         )
