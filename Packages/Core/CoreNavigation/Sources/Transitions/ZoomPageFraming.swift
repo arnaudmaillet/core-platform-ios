@@ -16,6 +16,12 @@ import UIKit
 /// afterwards. (The fitted-rect hero of #255 was rejected on sight: a small
 /// landscape rectangle crossing the screen reads as a thumbnail, not as the
 /// page the viewer is opening.)
+///
+/// A page whose picture stops short of the page (#2748, the feed's
+/// `-snap-media-above-bar`: the picture ends at the progress strip, the bottom
+/// bar on black) names its PICTURE AREA, and fills or fits the picture there:
+/// a filling picture flies a window too, its picture covering the area, the
+/// window's black under it. Nil — every page before it — is the whole page.
 public struct ZoomPageFraming {
     /// What fills the page around the fitted picture.
     public enum Backdrop {
@@ -35,14 +41,79 @@ public struct ZoomPageFraming {
     /// The picture's shape (width : height) — what the page fits.
     public let mediaAspect: CGSize
     public let backdrop: Backdrop
+    /// Where the page draws its picture, as a share of the page (0…1 on both
+    /// axes), scaled with the window like the chrome replica; nil for the
+    /// whole page. The backdrop covers it, and only it (#2748).
+    public let pictureArea: CGRect?
+    /// The picture COVERS `pictureArea` (aspect-fill) instead of fitting in
+    /// it. Only with an area: a page that fills the whole page answers nil.
+    public let fillsArea: Bool
 
     /// Nil for a degenerate aspect: there is no picture to fit, and the caller
-    /// flies the filling hero rather than a window around nothing.
-    public init?(mediaAspect: CGSize, backdrop: Backdrop) {
+    /// flies the filling hero rather than a window around nothing. An area
+    /// outside the page, or empty, is no area.
+    public init?(mediaAspect: CGSize, backdrop: Backdrop, pictureArea: CGRect? = nil, fillsArea: Bool = false) {
         guard mediaAspect.width > 0, mediaAspect.height > 0,
               mediaAspect.width.isFinite, mediaAspect.height.isFinite
         else { return nil }
         self.mediaAspect = mediaAspect
         self.backdrop = backdrop
+        let area = pictureArea.flatMap { area in
+            area.width > 0 && area.height > 0 && CGRect(x: 0, y: 0, width: 1, height: 1).contains(area) ? area : nil
+        }
+        self.pictureArea = area
+        self.fillsArea = fillsArea && area != nil
+    }
+
+    /// The picture's area in a window of `size`: the share, scaled to it.
+    public func areaRect(inWindowOfSize size: CGSize) -> CGRect {
+        guard let area = pictureArea else { return CGRect(origin: .zero, size: size) }
+        return CGRect(
+            x: area.minX * size.width, y: area.minY * size.height,
+            width: area.width * size.width, height: area.height * size.height
+        )
+    }
+
+    /// The picture's rect at the PAGE end in a window of `size`: covering its
+    /// area, or fitted in it and centred there.
+    public func pageEndMediaRect(inWindowOfSize size: CGSize) -> CGRect {
+        let area = areaRect(inWindowOfSize: size)
+        if fillsArea { return area }
+        let fitted = ZoomTransitionGeometry.fittedMediaSize(aspect: mediaAspect, in: area.size)
+        return CGRect(
+            x: area.midX - fitted.width / 2, y: area.midY - fitted.height / 2,
+            width: fitted.width, height: fitted.height
+        )
+    }
+
+    /// `ZoomTransitionGeometry.pageWindowMediaRect` for this page: from the
+    /// window's bounds (`fit == 0`, the tile) to the page end's rect (`1`),
+    /// edge by edge. Without an area it IS that function: the centred blend.
+    public func mediaRect(inWindowOfSize size: CGSize, fit: CGFloat) -> CGRect {
+        guard pictureArea != nil else {
+            return ZoomTransitionGeometry.pageWindowMediaRect(window: size, aspect: mediaAspect, fit: fit)
+        }
+        return Self.blend(CGRect(origin: .zero, size: size), pageEndMediaRect(inWindowOfSize: size), fit)
+    }
+
+    /// `ZoomTransitionGeometry.interpolatedWindowMediaRect` for this page: the
+    /// blend of the page end's rect in the detached page and the whole landing
+    /// tile — the curve the release spring continues on.
+    public func interpolatedMediaRect(from startWindow: CGSize, to landing: CGSize, progress: CGFloat) -> CGRect {
+        guard pictureArea != nil else {
+            return ZoomTransitionGeometry.interpolatedWindowMediaRect(
+                from: startWindow, to: landing, aspect: mediaAspect, progress: progress
+            )
+        }
+        return Self.blend(pageEndMediaRect(inWindowOfSize: startWindow), CGRect(origin: .zero, size: landing), progress)
+    }
+
+    /// `from` at 0, `to` at 1, edge by edge; `t` clamped.
+    private static func blend(_ from: CGRect, _ to: CGRect, _ t: CGFloat) -> CGRect {
+        let t = min(max(t, 0), 1)
+        return CGRect(
+            x: from.minX + (to.minX - from.minX) * t, y: from.minY + (to.minY - from.minY) * t,
+            width: from.width + (to.width - from.width) * t, height: from.height + (to.height - from.height) * t
+        )
     }
 }

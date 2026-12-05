@@ -207,6 +207,8 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
     /// The frozen screen thresholds (`applyChromeInsets`) — also the strip's
     /// vertical datum, so the slot math shares the chrome's inset authority.
     private(set) var frozenInsets: UIEdgeInsets = .zero
+    /// The card held to the picture area (#2748, `-snap-media-above-bar`).
+    let mediaArea = SnapMediaAreaPin()
     /// Everything the page draws, in one frame-managed view — see
     /// `buildLayout`. A transition moves this and nothing inside it.
     let pageStage = UIView()
@@ -424,24 +426,19 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
 
         // ⚠️ A HAIRLINE AT EACH END, and it is not decoration.
         //
-        // Every page here fills the screen edge to edge, so two of them in a
-        // row have no boundary at all: a light text page followed by a light
-        // text page reads as one surface that changed its mind, and a paging
-        // gesture that lands halfway shows no seam to say so. One pixel of
-        // black at the top and bottom is the whole of the answer — the pages
-        // are separated by the same line the platform uses between anything
-        // else, and it costs nothing to draw.
+        // Every page here fills the screen edge to edge, so two of them in a row have no
+        // boundary at all: a light text page followed by a light text page reads as one
+        // surface that changed its mind, and a paging gesture that lands halfway shows no
+        // seam to say so. One pixel at the top and bottom is the whole of the answer — the
+        // pages are separated by the same line the platform uses between anything else.
         //
-        // On `contentView` rather than `pageStage`: the stage is transformed
-        // by the engagement, and a separator that scaled with it would stop
-        // being one pixel.
+        // On `contentView` rather than `pageStage`: the stage is transformed by the
+        // engagement, and a separator that scaled with it would stop being one pixel.
         for edge in [pageSeparatorTop, pageSeparatorBottom] {
-            // ⚠️ NOT BLACK. A hard black line between two light pages is louder
-            // than the boundary it marks — it reads as a border drawn around
-            // the content rather than as the seam between two of them. The
-            // platform's own separator is the right weight and follows the
-            // theme, which matters here because the pages either side of it can
-            // be light or dark independently.
+            // ⚠️ NOT BLACK. A hard black line between two light pages is louder than the
+            // boundary it marks — a border drawn around the content, not the seam between
+            // two of them. The platform's separator is the right weight and follows the
+            // theme: the pages either side of it can be light or dark independently.
             edge.backgroundColor = .separator
             edge.isUserInteractionEnabled = false
             edge.translatesAutoresizingMaskIntoConstraints = false
@@ -464,7 +461,7 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
         // mismatch), not here. The media card hosts both render surfaces
         // full-bleed — in both states: it is the page at rest AND the
         // background of the engaged screen.
-        mediaCard.pin(to: pageStage)
+        mediaArea.install(mediaCard, in: pageStage)
 
         // The header frost sits directly above the stream and below the
         // chrome: media → backdrop → stream → frost → chrome.
@@ -664,6 +661,7 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
         // is the page itself and it follows the system appearance.
         restingGround = hasMedia ? .black : .systemBackground
         contentView.backgroundColor = revealGroundTint ?? restingGround
+        applyMediaArea() // Media or not, the card's area (#2748).
         // …and the page's THEME, applied once at the root of everything the
         // cell owns: the frost band, and the whole comment panel hosted
         // inside it. Both inherit from here rather than deciding for
@@ -801,11 +799,13 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
     /// the pushed thresholds hold still, so the interaction zone (caption,
     /// ticker, subtitle, shortcut rail) rides the page with structurally
     /// accurate bounds. Same doctrine as the flight replica's captured
-    /// insets — one chrome scaffold, one inset authority.
-
-    func applyChromeInsets(_ insets: UIEdgeInsets) {
+    /// insets — one chrome scaffold, one inset authority. The picture area
+    /// too (#2748), on the screen's `mediaAboveBar`.
+    func applyChromeInsets(_ insets: UIEdgeInsets, mediaAboveBar: Bool = false) {
         frozenInsets = insets
         chrome.setFixedInsets(insets)
+        mediaArea.isOn = mediaAboveBar
+        applyMediaArea()
     }
 
     /// Hands the post's comment streams to the chrome's two surfaces (the

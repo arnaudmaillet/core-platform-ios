@@ -32,6 +32,10 @@ protocol SnapZoomDestinationHost: UIViewController {
     var stakes: StakeSession? { get }
     var sideList: SnapSideListController? { get }
     var isKeyboardOnScreen: Bool { get }
+    /// A media page's picture stops at its strip (#2748, `SnapMediaArea`).
+    var mediaAboveBar: Bool { get }
+    /// A page not known yet is a media post (#2651) unless its route said text.
+    var arrivalHasMedia: Bool { get }
     /// `SnapVerticalDragRouter`'s owner of a downward drag beginning now.
     var downwardDragOwner: SnapVerticalDragRouter.DownwardOwner { get }
     /// The viewer is on the list's last post, and no page is on its way.
@@ -113,11 +117,21 @@ final class SnapZoomDestination {
     /// see the note where the declared shape is read.
     func zoomPageFraming(sourcePicture: UIImage?) -> ZoomPageFraming? {
         let index = host.lifecycle.activeIndex ?? host.settledPageIndex
-        guard host.orderedIDs.indices.contains(index),
-              let model = host.modelsByID[host.orderedIDs[index]], model.mediaURL != nil
-        else { return nil }
+        let held = host.orderedIDs.indices.contains(index) ? host.modelsByID[host.orderedIDs[index]] : nil
+        guard let model = held else {
+            // ⚠️ A POST NOT HELD YET STILL LANDS IN THE AREA (#2748, filmed by
+            // the owner from a map face): its shape is unknown, the area is
+            // not. Flown page-sized, the picture filled the whole screen for
+            // ~0.3 s and snapped into the area at the landing cover. A page
+            // that turns out to fit is re-framed by the cover
+            // (`ZoomFlight.lateFramed`), as a filling flight always was.
+            guard host.arrivalHasMedia, let area = pictureArea else { return nil }
+            return ZoomPageFraming(mediaAspect: area.size, backdrop: .black, pictureArea: area, fillsArea: true)
+        }
+        guard model.mediaURL != nil else { return nil }
         let cell = host.collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? SnapFeedCell
         let drawn = cell?.pictureFraming
+        let area = pictureArea
         let framing: MediaFraming
         let aspect: CGSize
         if let drawn, let measured = drawn.aspect {
@@ -135,21 +149,39 @@ final class SnapZoomDestination {
             // and thumbnails are cropped (168×168 squares for 9:16 clips in
             // the mock corpus). No shape anyone can vouch for flies the
             // filling hero, which is at worst the flight that always existed.
-            guard let shape = declared else { return nil }
+            // With a picture area (#2748) the page fills THE AREA: the
+            // window's shape is the area's own, its aspect unused.
+            guard let shape = declared else {
+                return area.flatMap {
+                    ZoomPageFraming(mediaAspect: $0.size, backdrop: .black, pictureArea: $0, fillsArea: true)
+                }
+            }
             framing = SnapMediaAspect.presentation(for: shape)
             aspect = shape
         }
         switch framing {
         case .fill:
-            return nil
+            // A filling page flies the page-sized hero — or, its picture
+            // stopping at the strip (#2748), a window whose picture covers
+            // the area, the black under the bar coming in with the replica.
+            guard let area else { return nil }
+            return ZoomPageFraming(mediaAspect: aspect, backdrop: .black, pictureArea: area, fillsArea: true)
         case .fitBlack:
-            return ZoomPageFraming(mediaAspect: aspect, backdrop: .black)
+            return ZoomPageFraming(mediaAspect: aspect, backdrop: .black, pictureArea: area)
         case .fitBlurred:
             let backdrop = drawn?.backdrop ?? sourcePicture.flatMap(MediaBackdrop.blurred)
             return ZoomPageFraming(
-                mediaAspect: aspect, backdrop: backdrop.map { .picture($0) } ?? .black
+                mediaAspect: aspect, backdrop: backdrop.map { .picture($0) } ?? .black, pictureArea: area
             )
         }
+    }
+
+    /// The page's picture area as a share of the page (#2748), from the same
+    /// insets the page's cells take (`applyChromeInsets`); nil when the flag
+    /// is off — the whole page, every flight as before.
+    var pictureArea: CGRect? {
+        guard host.mediaAboveBar else { return nil }
+        return SnapMediaArea.unitRect(in: host.view.bounds.size, safeAreaBottom: host.view.safeAreaInsets.bottom)
     }
 
     /// A fresh inert replica of the active page's chrome for the flying card —

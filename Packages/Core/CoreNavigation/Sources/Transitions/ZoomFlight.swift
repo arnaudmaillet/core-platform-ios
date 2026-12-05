@@ -298,9 +298,7 @@ struct ZoomFlight {
     /// own bounds for a filling flight.
     private func mediaRect(inWindowOfSize size: CGSize, fit: CGFloat) -> CGRect {
         guard let framing, isFramed else { return CGRect(origin: .zero, size: size) }
-        return ZoomTransitionGeometry.pageWindowMediaRect(
-            window: size, aspect: framing.mediaAspect, fit: fit
-        )
+        return framing.mediaRect(inWindowOfSize: size, fit: fit)
     }
 
     /// How far the presenting screen recedes behind a flight (depth cue).
@@ -387,6 +385,11 @@ struct ZoomFlight {
         let window = framing.map { ZoomPageWindowCard(media: card, framing: $0, frame: pageFrame) }
         window?.accessibilityElementsHidden = true
         let fittedMedia: CGRect = framing.map {
+            // #2748: a page with a picture area lands the picture there.
+            if $0.pictureArea != nil {
+                let area = $0.pageEndMediaRect(inWindowOfSize: pageFrame.size)
+                return area.offsetBy(dx: pageFrame.minX, dy: pageFrame.minY)
+            }
             let size = ZoomTransitionGeometry.fittedMediaSize(aspect: $0.mediaAspect, in: pageFrame.size)
             return CGRect(
                 x: pageFrame.midX - size.width / 2, y: pageFrame.midY - size.height / 2,
@@ -468,7 +471,8 @@ struct ZoomFlight {
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
             print("[zoom-live] build live=\(card.zoomLiveMediaSurface != nil) destination=\(destination != nil)"
-                  + " framed=\(framing.map { "\($0.mediaAspect.width)x\($0.mediaAspect.height)" } ?? "no")")
+                  + " framed=\(framing.map { "\($0.mediaAspect.width)x\($0.mediaAspect.height)" } ?? "no")"
+                  + " area=\(framing?.pictureArea.map { NSCoder.string(for: $0) } ?? "-") page=\(pageFrame.size)")
         }
         #endif
 
@@ -780,9 +784,7 @@ struct ZoomFlight {
         // which is the curve the release spring then continues on.
         var media = CGRect(origin: .zero, size: size)
         if let framing, isFramed {
-            media = ZoomTransitionGeometry.interpolatedWindowMediaRect(
-                from: startSize, to: landing.size, aspect: framing.mediaAspect, progress: t
-            )
+            media = framing.interpolatedMediaRect(from: startSize, to: landing.size, progress: t)
             placeMedia(media)
             mediaCard.setZoomCornerRadius(mediaCard.zoomRestingCornerRadius * t)
         }
@@ -816,9 +818,7 @@ struct ZoomFlight {
             //
             // A page window starts from its FITTED picture, not from the
             // window: that is the rect the surface covers at `t == 0`.
-            let startCover = framing.map {
-                ZoomTransitionGeometry.fittedMediaSize(aspect: $0.mediaAspect, in: startSize)
-            } ?? startSize
+            let startCover = framing.map { $0.pageEndMediaRect(inWindowOfSize: startSize).size } ?? startSize
             let startScale = Self.liveMediaScale(covering: isFramed ? startCover : startSize,
                                                  surface: liveMediaSize)
             let endScale = Self.liveMediaScale(covering: landing.size, surface: liveMediaSize)

@@ -65,6 +65,9 @@ final class SnapFeedViewController: UIViewController {
     /// The media page's layout (`SnapPageLayout`): #2651's by default, the
     /// classic behind `-snap-layout-classic`. Set before the view loads (tests).
     var layout = SnapPageLayout.fromFlags()
+    /// #2748, `-snap-media-above-bar`: a media page's picture stops at its
+    /// strip (`SnapMediaArea`). Set before the view loads (tests).
+    var mediaAboveBar = SnapMediaArea.flagOn
     /// The sounds the viewer saved, for the sound sheet (#2376).
     private let savedSounds: SavedSoundStore
     /// Keeps the save glyph on the saved fact of the post it draws (#1067):
@@ -1103,7 +1106,7 @@ final class SnapFeedViewController: UIViewController {
         toolbarComposer.holdToolbarZone() // The bar's zone, held by the page (#2667).
         guard let collectionView else { return }
         for cell in collectionView.visibleCells {
-            (cell as? SnapFeedCell)?.applyChromeInsets(view.safeAreaInsets)
+            (cell as? SnapFeedCell)?.applyChromeInsets(view.safeAreaInsets, mediaAboveBar: mediaAboveBar)
         }
         // ⚠️ THE FLIGHT'S CHROME REPLICA TOO. It takes the insets once, when
         // the animator asks for it; the page's cells take every change. When
@@ -1260,14 +1263,11 @@ final class SnapFeedViewController: UIViewController {
                     pan.require(toFail: cell.mediaScrubGesture)
                     pan.require(toFail: cell.captionSlideGesture)
                 }
-                // The post's interaction zone is bounded by the SCREEN's
-                // header/footer thresholds (nav bar bottom, toolbar top),
-                // not by the cell's ambient safe area: this view's insets
-                // are the stable authority — a cell mid-page-transition
-                // re-derives ambient insets every frame, which is exactly
-                // the geometry churn that destabilized the shortcut rail.
-                // Same frozen-inset doctrine as the flight replica.
-                cell.applyChromeInsets(self.view.safeAreaInsets)
+                // The post's interaction zone is bounded by the SCREEN's header/footer thresholds
+                // (nav bar bottom, toolbar top), not the cell's ambient safe area: a cell mid-page-
+                // transition re-derives ambient insets every frame, the geometry churn that
+                // destabilized the shortcut rail. Same frozen-inset doctrine as the flight replica.
+                cell.applyChromeInsets(self.view.safeAreaInsets, mediaAboveBar: self.mediaAboveBar)
                 // Pull side of the comments seam: a recycled cell for an
                 // already-visited post gets its streams back immediately;
                 // async arrivals ride `onCommentStreamsChange` instead.

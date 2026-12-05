@@ -1,0 +1,155 @@
+import DesignSystem
+import LaunchArguments
+import PostGrid
+import ThreadKit
+import UIKit
+
+/// The full-screen media page's PICTURE AREA (#2748, `-snap-media-above-bar`,
+/// the owner 2026-12-05): the picture runs from the screen's top to the page
+/// strip's line, the top of the bottom bar, and the bar stands on black — as
+/// TikTok and Reels lay a clip out.
+///
+/// ```
+///   ┌──────────┐
+///   │ picture  │  the area: the screen's top (under the status bar and ‹)
+///   │          │  down to the strip's BOTTOM edge; framed in it
+///   │══════════│  ← the page strip (#2252), drawn ON the picture
+///   │[💬][😂👍]│  ← the bottom bar on solid black (`SnapBarGround`)
+///   └──────────┘
+/// ```
+///
+/// - **One source.** The page's card (`SnapMediaAreaPin`), the flight's
+///   window (`SnapZoomDestination.zoomPageFraming`) and the tests read the
+///   area here, from the same inputs the chrome places its strip with: the
+///   screen's frozen safe-area bottom (the toolbar's zone and the home
+///   indicator, `applyChromeInsets`) and the strip's seat over the bar
+///   (`SnapChromeGeometry.pageBarCenterOffset`). The strip does not move; the
+///   overlays above it keep their distance.
+/// - **The framing rule is unchanged** (`SnapMediaAspect`): the same
+///   thresholds, measured inside the area instead of the screen. A 9:16 clip
+///   loses about 9 % of its width instead of 18 % on an iPhone 18 Pro; on a
+///   screen shorter than 9:16 once the bar is taken away (the iPhone SE) it
+///   still fills, cropping a sliver at the top and bottom instead.
+/// - **Off (the default):** the whole page, as before — every call site
+///   asks `isOn` first and changes nothing when it is false.
+@MainActor
+enum SnapMediaArea {
+    /// The launch's answer: read once (`appliesAtLaunch`), so the page, its
+    /// cells and every flight agree for the app's life. Screens copy it into
+    /// their own `mediaAboveBar` (tests set that instead).
+    static let flagOn = DebugFlags.isOn("-snap-media-above-bar")
+
+    /// How far under the strip's bottom edge the picture runs, hidden by the
+    /// black band, which starts at the strip's DRAWN bottom
+    /// (`SnapBarGround`): the black edge is the strip's own, and a fraction
+    /// of a point between this arithmetic and the strip's frame can never
+    /// put a row of the track on the black (the owner's device, 2026-12-05:
+    /// the track read half on the picture, half on the black).
+    static let underStripOverlap: CGFloat = 1
+
+    /// Where the page strip's BOTTOM edge stands above the page's bottom,
+    /// for a screen whose frozen safe-area bottom is `safeAreaBottom`.
+    ///
+    /// The chrome centres its strip `pageBarCenterOffset` below its margins
+    /// line, which is the safe area plus the breath over the bar
+    /// (`SnapActionColumn.bottomBreath`, in the frozen margins); the strip's
+    /// bottom is half its thickness below that centre.
+    static func stripBottomInset(safeAreaBottom: CGFloat) -> CGFloat {
+        let marginsAboveBottom = max(0, safeAreaBottom) + SnapActionColumn.bottomBreath
+        let stripCenter = marginsAboveBottom - SnapChromeGeometry.pageBarCenterOffset()
+        return stripCenter - SnapMediaPageBarView.thickness / 2
+    }
+
+    /// How far above the page's bottom the picture's card stops: the strip
+    /// draws entirely over the picture, which runs `underStripOverlap` past
+    /// its bottom edge, under the band.
+    static func bottomInset(safeAreaBottom: CGFloat) -> CGFloat {
+        max(0, stripBottomInset(safeAreaBottom: safeAreaBottom) - underStripOverlap)
+    }
+
+    /// The area in a page of `page` size: full width, from the top to the
+    /// strip's bottom edge and the overlap under it. Empty for a page
+    /// shorter than its bar.
+    static func rect(in page: CGSize, safeAreaBottom: CGFloat) -> CGRect {
+        let height = max(0, page.height - bottomInset(safeAreaBottom: safeAreaBottom))
+        return CGRect(x: 0, y: 0, width: max(0, page.width), height: height)
+    }
+
+    /// The area as a share of the page (0…1), what a flight's page window
+    /// scales with it (`ZoomPageFraming.pictureArea`). Nil for a degenerate
+    /// page or area.
+    static func unitRect(in page: CGSize, safeAreaBottom: CGFloat) -> CGRect? {
+        let area = rect(in: page, safeAreaBottom: safeAreaBottom)
+        guard page.width > 0, page.height > 0, area.height > 0 else { return nil }
+        return CGRect(x: 0, y: 0, width: 1, height: area.height / page.height)
+    }
+
+    /// Where a picture of `aspect` (width : height) lands in `area` under the
+    /// framing rule: aspect-fill for `.fill`, fitted and centred otherwise —
+    /// what the page's card draws (`SnapMediaCardView.wholePictureRect`).
+    static func pictureRect(aspect: CGSize, in area: CGRect) -> CGRect {
+        guard aspect.width > 0, aspect.height > 0, area.width > 0, area.height > 0 else { return area }
+        let framing = SnapMediaAspect.presentation(for: aspect)
+        let fill = max(area.width / aspect.width, area.height / aspect.height)
+        let fit = min(area.width / aspect.width, area.height / aspect.height)
+        let scale = framing.fits ? fit : fill
+        let size = CGSize(width: aspect.width * scale, height: aspect.height * scale)
+        return CGRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2,
+                      width: size.width, height: size.height)
+    }
+
+    /// The share of a filling picture the area crops away, width and height:
+    /// how much of a 9:16 clip the viewer loses, for the issue's numbers.
+    static func cropShare(aspect: CGSize, in area: CGRect) -> (width: CGFloat, height: CGFloat) {
+        let picture = pictureRect(aspect: aspect, in: area)
+        guard picture.width > 0, picture.height > 0 else { return (0, 0) }
+        return (max(0, 1 - area.width / picture.width), max(0, 1 - area.height / picture.height))
+    }
+}
+
+/// The page's card held to the picture area (#2748): pinned to the page's
+/// stage as it always was, its bottom pin raised by the area's inset on a
+/// media page when the flag is on. Off, or on a text page, the pin's
+/// constant is never touched.
+///
+/// ⚠️ BY THE BOTTOM PIN'S CONSTANT, AND RELATIVE: the comments sheet spreads
+/// the card past the page on every side through the same pins
+/// (`SnapCommentsSheetPose.spreadCommentsSheetCard`), so the area moves the
+/// constant by its own change and the sheet adds its spread to the area's
+/// inset (`bottomInset`), never one overwriting the other.
+@MainActor
+final class SnapMediaAreaPin {
+    /// The screen's answer (`SnapFeedViewController.mediaAboveBar`), handed
+    /// over with the insets (`SnapFeedCell.applyChromeInsets`).
+    var isOn = false
+    /// The inset the card stands at now: 0 when the area is the page.
+    private(set) var bottomInset: CGFloat = 0
+    private weak var card: UIView?
+    private weak var stage: UIView?
+
+    /// Pins `card` to `stage` edge to edge (`pin(to:)`), as the page always did.
+    func install(_ card: UIView, in stage: UIView) {
+        card.pin(to: stage)
+        self.card = card
+        self.stage = stage
+    }
+
+    /// The area for a page whose screen's frozen safe-area bottom is
+    /// `safeAreaBottom`, on a media page (`hasMedia`) with the flag on; the
+    /// whole page otherwise. `relayout` runs the change's layout, in one
+    /// settled pass where a live surface needs one.
+    func apply(safeAreaBottom: CGFloat, hasMedia: Bool, relayout: (() -> Void) -> Void = { $0() }) {
+        let inset = isOn && hasMedia ? SnapMediaArea.bottomInset(safeAreaBottom: safeAreaBottom) : 0
+        guard inset != bottomInset, let card, let stage,
+              let pin = stage.constraints.first(where: {
+                  $0.firstItem === card && $0.secondItem === stage && $0.firstAttribute == .bottom
+              })
+        else { return }
+        let previous = bottomInset
+        bottomInset = inset
+        relayout {
+            pin.constant += previous - inset
+            if card.window != nil { stage.layoutIfNeeded() }
+        }
+    }
+}

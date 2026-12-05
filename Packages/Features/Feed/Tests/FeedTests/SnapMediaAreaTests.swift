@@ -1,0 +1,273 @@
+import CoreModels
+import CoreNavigation
+import CoreStorage
+import MediaCore
+import MediaCoreFixtures
+import PostGrid
+import Testing
+import Transitions
+import UIKit
+@testable import Feed
+@testable import PostSurfaces
+
+/// The picture area (#2748, `-snap-media-above-bar`): a media page's picture
+/// runs from the screen's top to the page strip's line, the bottom bar on
+/// black; the framing rule and the flights are measured against the area.
+/// Off, the page is the whole screen, as before.
+@MainActor
+struct SnapMediaAreaTests {
+    /// A screen size, its frozen safe-area bottom (the toolbar's 52 pt zone,
+    /// `SnapToolbarZone.height`, over the home indicator's inset) and what
+    /// the issue asks the PR to state: the area's height and how much of a
+    /// 9:16 clip filling it is cropped, today (the whole screen) and with
+    /// the flag (the area).
+    struct Screen: Sendable, CustomTestStringConvertible {
+        let name: String
+        let size: CGSize
+        let safeAreaBottom: CGFloat
+        let areaHeight: CGFloat
+        /// The share of a 9:16 clip's width lost today, on the whole screen.
+        let todayWidthCrop: CGFloat
+        /// The shares of its width and height lost in the area.
+        let areaWidthCrop: CGFloat
+        let areaHeightCrop: CGFloat
+        var testDescription: String { name }
+    }
+
+    nonisolated static let screens: [Screen] = [
+        // A screen shorter than 9:16 once the bar is taken away: the clip
+        // still fills, cropped at the top and bottom instead of the sides.
+        Screen(name: "iPhone SE", size: CGSize(width: 375, height: 667), safeAreaBottom: 52,
+               areaHeight: 616, todayWidthCrop: 0.0005, areaWidthCrop: 0, areaHeightCrop: 0.0760),
+        Screen(name: "iPhone 16e", size: CGSize(width: 390, height: 844), safeAreaBottom: 86,
+               areaHeight: 759, todayWidthCrop: 0.1785, areaWidthCrop: 0.0865, areaHeightCrop: 0),
+        Screen(name: "iPhone 18 Pro", size: CGSize(width: 402, height: 874), safeAreaBottom: 86,
+               areaHeight: 789, todayWidthCrop: 0.1823, areaWidthCrop: 0.0942, areaHeightCrop: 0),
+        Screen(name: "iPhone 17 Pro Max", size: CGSize(width: 440, height: 956), safeAreaBottom: 86,
+               areaHeight: 871, todayWidthCrop: 0.1818, areaWidthCrop: 0.1019, areaHeightCrop: 0),
+    ]
+
+    private static let clip = CGSize(width: 9, height: 16)
+
+    // MARK: - The area
+
+    /// From the screen's top to the strip's BOTTOM edge — the safe-area line
+    /// today — and the 1 pt the picture runs under it, beneath the band.
+    @Test(arguments: screens)
+    func theAreaRunsFromTheTopToTheStripsLine(_ screen: Screen) {
+        let area = SnapMediaArea.rect(in: screen.size, safeAreaBottom: screen.safeAreaBottom)
+        #expect(area == CGRect(x: 0, y: 0, width: screen.size.width, height: screen.areaHeight))
+        let unit = SnapMediaArea.unitRect(in: screen.size, safeAreaBottom: screen.safeAreaBottom)
+        #expect(unit.map { abs($0.height - screen.areaHeight / screen.size.height) < 0.000_1 } == true)
+    }
+
+    /// The strip draws ENTIRELY on the picture (the owner's device): the
+    /// area runs past the strip's bottom as the chrome lays it out, and the
+    /// solid band starts at the strip's drawn bottom, over the overlap — so
+    /// no row of the track is on the black, and the black starts under it.
+    @Test func theStripDrawsEntirelyOnThePictureAndTheBlackStartsUnderIt() throws {
+        let frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        let feed = feed([Self.model("m", media: true, aspect: 9.0 / 16.0)], flag: true)
+        let chrome = SnapChromeView(frame: frame)
+        chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 86, right: 0))
+        chrome.configure(with: Self.model("m", media: true, aspect: 9.0 / 16.0))
+        feed.applyColumnLayout(to: chrome, for: Self.model("m", media: true, aspect: 9.0 / 16.0))
+        chrome.layoutIfNeeded()
+        let strip = chrome.mediaPageBar.frame
+        let area = SnapMediaArea.rect(in: frame.size, safeAreaBottom: 86)
+        #expect(abs((874 - strip.maxY) - SnapMediaArea.stripBottomInset(safeAreaBottom: 86)) < 0.001,
+                "the arithmetic's strip bottom is not the chrome's: \(strip)")
+        #expect(area.maxY >= strip.maxY + 0.999, "the picture stops above the strip's bottom: \(area.maxY), \(strip)")
+        let band = try #require(chrome.subviews.compactMap { $0 as? SnapBarGround.GroundView }.first)
+        #expect(abs(band.frame.minY - strip.maxY) < 0.001, "the black does not start under the strip: \(band.frame)")
+        #expect(band.frame.minY < area.maxY, "the overlap is not under the band")
+    }
+
+    /// The crop the issue states, per device: about 18 % of a 9:16 clip's
+    /// width today, about 9–10 % in the area; on the SE, a sliver at the top
+    /// and bottom instead of the sides.
+    @Test(arguments: screens)
+    func aNineBySixteenClipLosesAboutHalfAsMuch(_ screen: Screen) {
+        let today = SnapMediaArea.cropShare(aspect: Self.clip, in: CGRect(origin: .zero, size: screen.size))
+        let area = SnapMediaArea.rect(in: screen.size, safeAreaBottom: screen.safeAreaBottom)
+        let flagged = SnapMediaArea.cropShare(aspect: Self.clip, in: area)
+        #expect(abs(today.width - screen.todayWidthCrop) < 0.000_1, "today \(today)")
+        #expect(abs(flagged.width - screen.areaWidthCrop) < 0.000_1, "area \(flagged)")
+        #expect(abs(flagged.height - screen.areaHeightCrop) < 0.000_1, "area \(flagged)")
+    }
+
+    // MARK: - The framing rule, measured against the area
+
+    /// `SnapMediaAspect` unchanged, inside the area: 9:16 fills it, 3:4 fits
+    /// on its blur centred in it, a landscape clip fits on black centred in
+    /// it — never in the screen.
+    @Test func everyKindIsFramedInTheArea() {
+        let area = SnapMediaArea.rect(in: CGSize(width: 402, height: 874), safeAreaBottom: 86)
+        #expect(SnapMediaAspect.presentation(for: Self.clip) == .fill)
+        let clip = SnapMediaArea.pictureRect(aspect: Self.clip, in: area)
+        #expect(clip.contains(area) && abs(clip.height - area.height) < 0.001, "9:16 does not fill: \(clip)")
+
+        let photo = CGSize(width: 3, height: 4)
+        #expect(SnapMediaAspect.presentation(for: photo) == .fitBlurred)
+        let fitted = SnapMediaArea.pictureRect(aspect: photo, in: area)
+        #expect(abs(fitted.width - 402) < 0.001 && abs(fitted.height - 536) < 0.001)
+        #expect(abs(fitted.midY - area.midY) < 0.001, "3:4 not centred in the area: \(fitted)")
+
+        let landscape = CGSize(width: 16, height: 9)
+        #expect(SnapMediaAspect.presentation(for: landscape) == .fitBlack)
+        let wide = SnapMediaArea.pictureRect(aspect: landscape, in: area)
+        #expect(abs(wide.width - 402) < 0.001 && abs(wide.midY - area.midY) < 0.001, "landscape: \(wide)")
+    }
+
+    // MARK: - The page's card
+
+    /// Flag on, a media page's card stops at the area; flag off, or a text
+    /// page, it is the whole page as before.
+    @Test func theCardStopsAtTheAreaOnlyOnAMediaPageWithTheFlag() {
+        let insets = UIEdgeInsets(top: 103, left: 0, bottom: 86, right: 0)
+        let frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        func card(media: Bool, flag: Bool) -> CGRect {
+            let cell = SnapFeedCell(frame: frame)
+            cell.applyChromeInsets(insets, mediaAboveBar: flag)
+            cell.configure(with: Self.model("m", media: media, aspect: 9.0 / 16.0),
+                           pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), videoPlayback: nil)
+            cell.layoutIfNeeded()
+            return cell.mediaCard.frame
+        }
+        #expect(card(media: true, flag: true) == CGRect(x: 0, y: 0, width: 402, height: 789))
+        #expect(card(media: true, flag: false) == frame)
+        #expect(card(media: false, flag: true) == frame)
+    }
+
+    /// The pin moves by its own change: a spread the comments sheet added to
+    /// the same constant survives a new inset, and the whole page comes back
+    /// when the flag goes.
+    @Test func theAreasPinMovesByItsOwnChange() throws {
+        let stage = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let card = UIView()
+        let pin = SnapMediaAreaPin()
+        pin.install(card, in: stage)
+        let bottom = try #require(stage.constraints.first { $0.firstItem === card && $0.firstAttribute == .bottom })
+        pin.isOn = true
+        pin.apply(safeAreaBottom: 86, hasMedia: true)
+        #expect(bottom.constant == -85 && pin.bottomInset == 85)
+        bottom.constant += 30 // the sheet's spread
+        pin.apply(safeAreaBottom: 34, hasMedia: true)
+        #expect(bottom.constant == -33 + 30 && pin.bottomInset == 33)
+        pin.isOn = false
+        pin.apply(safeAreaBottom: 34, hasMedia: true)
+        #expect(bottom.constant == 30 && pin.bottomInset == 0)
+    }
+
+    // MARK: - The bar's ground
+
+    /// Flag on, the band under the bar is opaque black at every row; off, it
+    /// still composes with the scrim to its `target`.
+    @Test func theBandUnderTheBarIsSolidBlackWithTheFlag() throws {
+        let feed = feed([Self.model("m", media: true, aspect: 9.0 / 16.0)], flag: true)
+        let chrome = SnapChromeView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 86, right: 0))
+        chrome.configure(with: Self.model("m", media: true, aspect: 9.0 / 16.0))
+        feed.applyColumnLayout(to: chrome, for: Self.model("m", media: true, aspect: 9.0 / 16.0))
+        chrome.layoutIfNeeded()
+        let band = try #require(chrome.subviews.compactMap { $0 as? SnapBarGround.GroundView }.first)
+        band.layoutIfNeeded()
+        #expect(!band.isHidden && band.solid)
+        #expect(!band.stopAlphas.isEmpty && band.stopAlphas.allSatisfy { $0 == 1 }, "\(band.stopAlphas)")
+        feed.mediaAboveBar = false
+        feed.applyColumnLayout(to: chrome, for: Self.model("m", media: true, aspect: 9.0 / 16.0))
+        band.layoutIfNeeded()
+        #expect(!band.solid && band.stopAlphas.contains { $0 < 1 })
+    }
+
+    // MARK: - The flight
+
+    /// Flag on, every media page names its area to the flight — a filling
+    /// page too, as a window whose picture covers the area; off, a filling
+    /// page asks for nothing and a fitted one names no area, as before.
+    @Test func theFlightLandsOnTheArea() throws {
+        let tall = Self.model("m", media: true, aspect: 9.0 / 16.0)
+        let off = feed([tall], flag: false)
+        #expect(off.zoomPageFraming(sourcePicture: nil) == nil)
+
+        let on = feed([tall], flag: true)
+        let framing = try #require(on.zoomPageFraming(sourcePicture: nil))
+        let expected = try #require(SnapMediaArea.unitRect(
+            in: on.view.bounds.size, safeAreaBottom: on.view.safeAreaInsets.bottom
+        ))
+        #expect(framing.fillsArea && framing.pictureArea == expected)
+        let page = on.view.bounds.size
+        // The window lands the picture on the page's area (the test host has
+        // no window, so no safe area: the area is the strip's line alone).
+        #expect(abs(framing.pageEndMediaRect(inWindowOfSize: page).height - expected.height * page.height) < 0.001)
+
+        let photo = Self.model("p", media: true, aspect: 0.75)
+        let fittedOff = try #require(feed([photo], flag: false).zoomPageFraming(sourcePicture: nil))
+        #expect(fittedOff.pictureArea == nil && !fittedOff.fillsArea)
+        let fittedOn = try #require(feed([photo], flag: true).zoomPageFraming(sourcePicture: nil))
+        #expect(fittedOn.pictureArea == expected && !fittedOn.fillsArea)
+
+        // A post not held yet (a cold open from the map, filmed by the owner):
+        // the area all the same, never the page-sized hero.
+        let cold = try #require(feed([], flag: true).zoomPageFraming(sourcePicture: nil))
+        #expect(cold.fillsArea && cold.pictureArea == expected)
+        #expect(feed([], flag: false).zoomPageFraming(sourcePicture: nil) == nil)
+
+        // No shape anyone can vouch for: the page fills its area.
+        let unknown = try #require(feed([Self.model("u", media: true, aspect: nil)], flag: true)
+            .zoomPageFraming(sourcePicture: nil))
+        #expect(unknown.fillsArea)
+        let text = feed([Self.model("t", media: false, aspect: nil)], flag: true)
+        #expect(text.zoomPageFraming(sourcePicture: nil) == nil)
+    }
+
+    // MARK: - Helpers
+
+    private func feed(_ models: [FeedItemDisplayModel], flag: Bool) -> SnapFeedViewController {
+        let controller = SnapFeedViewController(
+            viewModel: FeedViewModel(repository: AreaMuteFeedProvider(),
+                                     unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
+            bookmarks: PostBookmarkStore(scope: StorageScope()),
+            savedSounds: SavedSoundStore(scope: StorageScope()),
+            viewer: { nil }
+        )
+        controller.mediaAboveBar = flag
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        controller.seedProjection(models)
+        controller.view.layoutIfNeeded()
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        return controller
+    }
+
+    private static func model(_ id: String, media: Bool, aspect: Double?) -> FeedItemDisplayModel {
+        FeedItemDisplayModel(
+            id: PostID(id), authorID: ProfileID("a"), authorName: "A", metaText: "",
+            avatarURL: nil, caption: "caption",
+            mediaURL: media ? URL(string: "https://example.test/\(id).jpg") : nil,
+            mediaKind: .image, thumbnailURL: nil, audioText: nil,
+            headAspectRatio: aspect
+        )
+    }
+}
+
+/// Vends nothing: these are about the page's geometry, not what it loads.
+private final class AreaMuteFeedProvider: FeedProviding, @unchecked Sendable {
+    func cachedFirstPage() async -> [FeedEntry]? { nil }
+    func loadFirstPage() async throws -> FeedPage {
+        FeedPage(entries: [], nextPageToken: nil, isCold: false)
+    }
+    func loadPage(afterToken token: String) async throws -> FeedPage {
+        FeedPage(entries: [], nextPageToken: nil, isCold: false)
+    }
+    func loadPost(_ id: PostID) async throws -> FeedEntry {
+        FeedEntry(
+            post: Post(id: id, authorID: ProfileID("p"), caption: "", attachments: [],
+                       publishedAt: Date(timeIntervalSince1970: 0)),
+            author: AuthorSummary(id: ProfileID("p"), handle: "ava", displayName: "Ava", avatarURL: nil),
+            likeCount: 0
+        )
+    }
+}
