@@ -132,16 +132,15 @@ public enum SnapCommentsLayout {
 
     // MARK: The chrome's frost bands
     //
-    // Two dissolving bands frame the stream: one under the nav chrome, one
-    // behind the composer. They exist for a narrow job — keeping the BARS
-    // legible where rows glide past them — and they very nearly earned
-    // themselves deleted by overreaching at full strength, where they read
-    // as heavy overlays on a background whose whole point is the photo.
+    // A dissolving band under the nav chrome keeps the BARS legible where
+    // rows glide past them — and very nearly earned itself deleted by
+    // overreaching at full strength, where it read as a heavy overlay on a
+    // background whose whole point is the photo. The composer has no band
+    // any more: its bottom edge is UIKit's soft scroll edge (`SoftBottomEdge`,
+    // #2743, #2744), whose white veil washed the rows under it grey-white.
 
     /// The bands' material: the system's standard separator blur, which
-    /// adapts to light and dark on its own. Density was tried and rejected
-    /// anyway: what keeps the composer legible is `footerFrostLead` — the
-    /// runway its ramp finishes over — not a thicker material.
+    /// adapts to light and dark on its own.
     public static let frostStyle: UIBlurEffect.Style = .regular
 
     /// The frost veil's opacity at the band's SOLID end, on pages where the
@@ -166,32 +165,6 @@ public enum SnapCommentsLayout {
     public static var headerFrostMaskColors: [UIColor] { [.black, .clear] }
     public static var headerFrostMaskLocations: [NSNumber] { [0, 1] }
 
-    /// The FOOTER band's ramp — THE HEADER'S, MIRRORED. Clear at the band's
-    /// top, full material at the screen's bottom edge, one gradient across
-    /// the whole band with no knee in it.
-    ///
-    /// ⚠️ It used to hold: clear → full by the composer's top edge → SOLID
-    /// from there down, on the rule that the composer must sit on the solid
-    /// part of its own band. That rule was right about legibility and wrong
-    /// about proportion — the hold made two thirds of the band a flat slab,
-    /// which over a text page (where a veil stands in for a blur that has
-    /// nothing to refract) reads as a lid rather than a fade. Reported as far
-    /// too pronounced, and against the header band, which does exactly this
-    /// and was not.
-    ///
-    /// The composer now sits where the nav bar sits in the header's ramp:
-    /// past the middle, on strong material, but not on a plateau.
-    public static var footerFrostMaskColors: [UIColor] { [.clear, .black] }
-    public static var footerFrostMaskLocations: [NSNumber] { [0, 1] }
-
-    /// How far ABOVE the composer the footer band starts.
-    ///
-    /// It was the RUNWAY the ramp had to finish over, back when the ramp
-    /// finished early and held. With a single gradient it is simply how much
-    /// of the page the fade is spread across — and spreading it further is
-    /// what makes it gentle, so the number stays.
-    public static let footerFrostLead: CGFloat = 96
-
 }
 
 /// A blur band that DISSOLVES along its length instead of ending on a hard
@@ -207,9 +180,8 @@ public enum SnapCommentsLayout {
 /// Two mechanics, both load-bearing: the mask must be a VIEW assigned to
 /// `mask` (UIKit propagates it through the effect's internal backdrop
 /// layers; masking `layer` directly breaks effect rendering), and its frame
-/// is re-bound to the bounds every layout pass — the footer band resizes
-/// when the keyboard lifts the composer, and a stale mask frame shears the
-/// ramp.
+/// is re-bound to the bounds every layout pass — a band resizes with what
+/// it follows, and a stale mask frame shears the ramp.
 public final class ProgressiveFrostView: UIVisualEffectView {
     private let fadeMask: GradientView
     /// A veil of the PAGE's own colour, under the same ramp as the blur.
@@ -230,8 +202,7 @@ public final class ProgressiveFrostView: UIVisualEffectView {
     private let veil = UIView()
     /// When set, the ramp occupies exactly this many points from the band's
     /// TOP edge and the rest holds full material — resolved against the
-    /// live height every layout pass, so a band that grows (the footer's
-    /// does, when the keyboard lifts the composer) keeps the fade the same
+    /// live height every layout pass, so a band that grows keeps the fade the same
     /// physical length instead of stretching it. A fixed fraction cannot do
     /// that, and a stale one shears the ramp.
     private let topRampLength: CGFloat?

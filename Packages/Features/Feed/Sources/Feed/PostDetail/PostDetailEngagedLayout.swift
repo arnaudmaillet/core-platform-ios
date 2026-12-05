@@ -3,10 +3,11 @@ import ThreadKit
 import UIKit
 
 /// What the engaged layout asks of its panel (#2523): its view, which holds
-/// the composer, the frost and the streams' surface and whose keyboard
-/// guide the composer rides, the text size, the composer, the surface that
-/// moves and hides the streams, the streams themselves, whether the post's
-/// actions are shown, and the keyboard's cover (`PostDetailKeyboardWatch`).
+/// the composer and the streams' surface and whose keyboard guide the
+/// composer rides, the text size, the composer, the surface that moves and
+/// hides the streams, the streams themselves and the one on screen, the
+/// composer's soft edge, whether the post's actions are shown, and the
+/// keyboard's cover (`PostDetailKeyboardWatch`).
 @MainActor
 protocol PostDetailEngagedLayoutHost: AnyObject {
     var view: UIView! { get }
@@ -14,14 +15,17 @@ protocol PostDetailEngagedLayoutHost: AnyObject {
     var composeBar: CommentsInputBar { get }
     var streamSurface: UIView { get }
     var streams: [CommentStream] { get }
+    var stream: CommentStream { get }
+    var bottomEdge: SoftBottomEdge { get }
     var showsPostActions: Bool { get }
     var keyboardHeightFromBottom: CGFloat? { get }
 }
 
 /// The engaged layout, out of `PostDetailViewController` (#2523): the
-/// composer's rest line, lift and entrance, the footer's frost, the engaged
+/// composer's rest line, lift and entrance, its soft edge, the engaged
 /// insets and the keyboard's lift. The only writer of the composer's and the
-/// streams' bottom constraints, of the frost and of `engagedStreamInsets`.
+/// streams' bottom constraints, of the edge's showing and of
+/// `engagedStreamInsets`.
 ///
 /// ⚠️ ITS CALLERS PICK THE TIME: the entrance runs inside the host's master
 /// spring, the insets inside the Snap transitions, and the panel's
@@ -59,19 +63,9 @@ final class PostDetailEngagedLayout {
     /// input row's — whichever is higher (`configureViews`).
     private var scrollBottomDefault: [NSLayoutConstraint] = []
     private var scrollBottomEngaged: NSLayoutConstraint?
-    /// The engaged footer's frost: rows gliding behind the composer stay
-    /// visible but dissolve into a LIGHT blur, so the bar reads over them
-    /// without the band reading as an overlay on the post. Clear at the
-    /// band's top edge, full material at the screen's bottom — the header
-    /// band's ramp, mirrored, and no `topRampLength`: that parameter exists to
-    /// finish a ramp EARLY and hold it, which is exactly the plateau this
-    /// stopped having. HIT-INERT: it must never eat the bar's taps or the
-    /// swipe pan. Effect nil until the engaged entrance IN A WINDOW; it rides
-    /// the master spring via `setComposerEntranceState`.
-    let composerBackdrop = ProgressiveFrostView(
-        maskColors: SnapCommentsLayout.footerFrostMaskColors,
-        maskLocations: SnapCommentsLayout.footerFrostMaskLocations
-    )
+    /// Whether the composer is offstage (`setComposerEntranceState`): its
+    /// soft edge waits for it.
+    private var composerOffstage = false
 
     /// How far the keyboard holds the composer's input row above the bar's
     /// resting top: the room Recent gives up to ride it (#2007). Read off the
@@ -107,15 +101,9 @@ final class PostDetailEngagedLayout {
         ] + scrollBottomDefault)
     }
 
-    /// The footer's frost, then the composer over it, with the composer's
-    /// resting bottom (`composeBottomDefault`). Before the streams
-    /// (`installStream`).
+    /// The composer, with its resting bottom (`composeBottomDefault`).
+    /// Before the streams (`installStream`).
     func installComposer() {
-        // The engaged footer band (hidden outside the engagement): below
-        // the bar, above the stream.
-        composerBackdrop.isHidden = true
-        composerBackdrop.translatesAutoresizingMaskIntoConstraints = false
-        host.view.addSubview(composerBackdrop)
         host.view.addSubview(host.composeBar)
         host.composeBar.translatesAutoresizingMaskIntoConstraints = false
         // Sits at the safe-area bottom for good; only its input row rides the
@@ -134,29 +122,17 @@ final class PostDetailEngagedLayout {
                 equalTo: host.view.trailingAnchor, constant: -SnapActionColumn.trailingInset
             ),
             bottom,
-            composerBackdrop.leadingAnchor.constraint(equalTo: host.view.leadingAnchor),
-            composerBackdrop.trailingAnchor.constraint(equalTo: host.view.trailingAnchor),
-            composerBackdrop.bottomAnchor.constraint(equalTo: host.view.bottomAnchor),
-            // The band starts ABOVE the composer by the lead, so its ramp
-            // is finished — full material — by the time it reaches the
-            // capsule's top edge. Anchored to the composer, so it rides the
-            // keyboard with it — to its INPUT ROW, not the bar's top: the
-            // stake bubble above the row floats in the ramp, and the band
-            // keeps the height it had before the bubble moved up there.
-            composerBackdrop.topAnchor.constraint(
-                equalTo: host.composeBar.inputRowTopAnchor, constant: -SnapCommentsLayout.footerFrostLead
-            ),
         ])
         host.composeBar.riseWithKeyboard(of: host.view.keyboardLayoutGuide)
     }
 
     /// The STREAM's shrink for the engagement, 0 (engaged) → 1 (dismissed).
     ///
-    /// It scales the list and nothing else. The composer and the footer's
-    /// blur band are siblings of the list, not children, so they hold their
-    /// size and position at the screen's edge while the content pulls away —
-    /// which is the whole point: a band that scales stops being chrome and
-    /// starts being part of the moving layer.
+    /// It scales the list and nothing else. The composer is a sibling of the
+    /// list, not a child, so it holds its size and position at the screen's
+    /// edge while the content pulls away — which is the whole point: a bar
+    /// that scales stops being chrome and starts being part of the moving
+    /// layer.
     func setStreamTransitionProgress(_ progress: CGFloat) {
         let t = min(max(0, progress), 1)
         let scale = 1 + (SnapCommentsLayout.streamEntranceScale - 1) * t
@@ -170,16 +146,24 @@ final class PostDetailEngagedLayout {
     /// Set offstage BEFORE the spring; animate to onstage INSIDE it.
     func setComposerEntranceState(offstage: Bool) {
         host.composeBar.alpha = offstage ? 0 : 1
-        // The footer band rides the same seam — this already runs inside the
-        // master spring both ways, and `effect` is the one animatable path
-        // for a material. Window-guarded (headless CI never pays for a real
-        // blur) and gated on the engaged context (outside it there is no
-        // band).
-        if offstage {
-            composerBackdrop.effect = nil
-        } else if host.view.window != nil, !composerBackdrop.isHidden, composerBackdrop.effect == nil {
-            composerBackdrop.effect = UIBlurEffect(style: SnapCommentsLayout.frostStyle)
-        }
+        // The soft edge rides the same seam, inside the master spring both
+        // ways: it comes with the composer and goes with it.
+        composerOffstage = offstage
+        wearBottomEdge()
+        updateBottomEdge()
+    }
+
+    /// The composer's bottom edge: UIKit's soft scroll edge, the composer the
+    /// pocket over the stream on screen, as a conversation's and the inbox's
+    /// (#2744) — no frost band, and no veil on any format (a text post's
+    /// washed its comments grey-white). On a window only, once
+    /// (`SoftBottomEdge`); the comments sheet wears the same (#2087).
+    func wearBottomEdge() {
+        guard host.view.window != nil, !host.bottomEdge.isWorn else { return }
+        updateBottomEdge()
+        host.bottomEdge.wear(
+            pocket: host.composeBar, over: host.streams.map(\.collectionView), visible: host.stream.collectionView
+        )
     }
 
     /// Extra bottom room so resting content clears the composer: the bar's
@@ -231,7 +215,7 @@ final class PostDetailEngagedLayout {
         // TOTAL immersion: the stream spans the full height and glides
         // BEHIND the footer too — the scroll's bottom swaps from the
         // compose bar's top to the view's bottom, with a bottom inset so
-        // resting content still clears the footer band. The frost keeps
+        // resting content still clears the composer. Its soft edge keeps
         // the bar legible over the moving rows.
         NSLayoutConstraint.deactivate(scrollBottomDefault)
         if scrollBottomEngaged == nil {
@@ -246,14 +230,13 @@ final class PostDetailEngagedLayout {
             bottom: max(0, bottomInset) + engagedFooterClearance
         )
         host.streams.forEach { $0.applyEngagedInsets(top: max(0, top), bottom: max(0, bottomInset) + engagedFooterClearance) }
-        updateComposerBackdropVisibility()
+        updateBottomEdge()
         // Z-ORDER, load-bearing: the scroll view is added AFTER the compose
         // bar at build time (harmless while it ended at the bar's top), so
-        // at full height it would sit ABOVE the footer and swallow every
-        // touch in the band — taps, the ✕, the swipe pan (found via hit
-        // logging: bar frame contained the point, a CommentRowView won).
-        // The footer must cap the stack in the engaged context.
-        host.view.bringSubviewToFront(composerBackdrop)
+        // at full height it would sit ABOVE the composer and swallow every
+        // touch on it — taps, the ✕, the swipe pan (found via hit logging:
+        // bar frame contained the point, a CommentRowView won). The composer
+        // must cap the stack in the engaged context.
         host.view.bringSubviewToFront(host.composeBar)
 
         // The composer OCCUPIES THE NATIVE FOOTER'S BAND: the feed keeps
@@ -314,16 +297,11 @@ final class PostDetailEngagedLayout {
 
     private(set) var composerTracksKeyboard = true
 
-    /// The footer band shows in the engaged context (`setEngagedInsets`)
-    /// under a composer that is shown — never under one an unavailable post
-    /// took away (#1404).
-    func updateComposerBackdropVisibility() {
-        composerBackdrop.isHidden = !host.showsPostActions || engagedStreamInsets == nil
-    }
-
-    /// The footer's veil, from the post's format (`SnapCommentsLayout.frostVeilOpacity`).
-    func setFrostVeilOpacity(_ opacity: CGFloat) {
-        composerBackdrop.setVeilOpacity(opacity)
+    /// The soft edge shows in the engaged context (`setEngagedInsets`) under
+    /// a composer that is on stage — never under one an unavailable post took
+    /// away (#1404).
+    func updateBottomEdge() {
+        host.bottomEdge.setShown(host.showsPostActions && engagedStreamInsets != nil && !composerOffstage)
     }
 
     /// The engaged context's own insets, kept so the settled geometry can be

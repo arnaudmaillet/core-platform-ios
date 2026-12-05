@@ -53,7 +53,7 @@ struct FileSizeGuardTests {
         "Packages/Features/Chat/Sources/Chat/Data/ChatRepository.swift": 1006,
         "Packages/Features/Chat/Sources/Chat/Thread/ConversationThreadViewController.swift": 2674,
         "Packages/Features/Feed/Sources/Feed/PostDetail/CommentStream.swift": 2481,
-        "Packages/Features/Feed/Sources/Feed/PostDetail/PostDetailViewController.swift": 1118,
+        "Packages/Features/Feed/Sources/Feed/PostDetail/PostDetailViewController.swift": 1105,
         "Packages/Features/Feed/Sources/Feed/PostDetail/PostDetailViewModel.swift": 1388,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapChromeView.swift": 1176,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapCommentTickerView.swift": 1311,
