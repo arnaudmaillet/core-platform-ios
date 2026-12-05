@@ -153,6 +153,39 @@ struct SnapGonePostTests {
         withExtendedLifetime(feed) {}
     }
 
+    /// A post gone before it is opened alone, cold — a conversation's
+    /// shared post deleted since the conversation loaded (#2721): the
+    /// reader says it is not available, not "Nothing here yet".
+    @Test func aPostGoneBeforeItsLoneOpenSaysUnavailable() async throws {
+        let server = Server()
+        server.gone = [PostID("a")]
+        let unavailable = UnavailablePosts(viewerEvents: ViewerEvents())
+        let viewModel = FeedViewModel(
+            repository: FixedPostsFeedProvider(base: server, ids: ids("a"), isCompleteSet: true),
+            unavailablePosts: unavailable
+        )
+        let feed = makeFeed(viewModel)
+        #expect(await eventually { viewModel.learntGoneIDs.contains(PostID("a")) }, "never learnt it is gone")
+        #expect(unavailable.contains(PostID("a")))
+        let said = { Self.shownTexts(in: feed.view) }
+        #expect(await eventually { said().contains(PostDetailViewModel.unavailableMessage) }, "said: \(said())")
+        #expect(!said().contains("Nothing here yet"))
+        withExtendedLifetime(feed) {}
+    }
+
+    @Test func anEmptyFeedStillInvitesFollowing() {
+        #expect(SnapFeedViewController.emptyStatus(windowWasWithheld: false).title == "Nothing here yet")
+        #expect(SnapFeedViewController.emptyStatus(windowWasWithheld: true).title
+                == PostDetailViewModel.unavailableMessage)
+    }
+
+    /// The words on show: labels under no hidden view.
+    private static func shownTexts(in view: UIView) -> [String] {
+        guard !view.isHidden else { return [] }
+        let own = (view as? UILabel)?.text.map { [$0] } ?? []
+        return own + view.subviews.flatMap { shownTexts(in: $0) }
+    }
+
     /// Another post taking the index on show — a refresh that no longer
     /// serves it — is a page change: the new post is activated, and its page
     /// is the one on screen, not the departed post's.

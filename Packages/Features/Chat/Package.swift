@@ -109,6 +109,8 @@ let package = Package(
                 "HeroPage",
                 // `ChatPostSharingTests` (#2719).
                 "ShareSheet",
+                // `ConversationPostOpeningTests` (#2721): the hero's origin.
+                "PostGrid",
                 .product(name: "CoreNetworkingMocks", package: "CoreNetworking")
             ]
         )

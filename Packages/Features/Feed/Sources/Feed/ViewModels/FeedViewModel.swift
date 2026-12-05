@@ -189,6 +189,7 @@ public final class FeedViewModel {
     /// The posts the server withholds from this viewer (#2048): the app's
     /// one record, which this feed adds to and reads.
     let unavailablePosts: UnavailablePosts
+    private(set) var learntGoneIDs: Set<PostID> = [] // The window's posts the server withholds (#2721).
 
     /// What the network's first page does to a first page rendered from the
     /// device (#1765).
@@ -989,7 +990,7 @@ public final class FeedViewModel {
     private func learnGonePosts() async {
         guard let reporting = repository as? any GonePostsReporting else { return }
         let gone = await reporting.takeGoneIDs()
-        if !gone.isEmpty { unavailablePosts.insert(gone) }
+        if !gone.isEmpty { unavailablePosts.insert(gone); learntGoneIDs.formUnion(gone) }
     }
 
     private func emit() {
