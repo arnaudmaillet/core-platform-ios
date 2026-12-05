@@ -101,6 +101,9 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         /// viewer change, the switchers publish a switch on it, and every
         /// profile screen follows that switch.
         public var viewerEvents: ViewerEvents
+        /// The gallery menus' "Turn on / off notifications" (#2715): the
+        /// app's one store, nil while `-post-comment-bell` is off.
+        public var commentFollows: PostCommentFollowStore?
 
         public init(
             repository: any ProfileFeatureRepository,
@@ -129,7 +132,8 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             knownIdentity: @escaping @MainActor (ProfileID, ProfileIdentityStub?) -> ProfileIdentityStub?,
             followEvents: FollowGraphEvents,
             onPostDeleted: @escaping @MainActor (PostID) -> Void,
-            viewerEvents: ViewerEvents
+            viewerEvents: ViewerEvents,
+            commentFollows: PostCommentFollowStore?
         ) {
             self.repository = repository
             self.reporting = reporting
@@ -158,6 +162,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             self.followEvents = followEvents
             self.onPostDeleted = onPostDeleted
             self.viewerEvents = viewerEvents
+            self.commentFollows = commentFollows
         }
     }
 
@@ -238,6 +243,8 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
     private let onPostDeleted: @MainActor (PostID) -> Void
     /// The app's viewer channel (#2376), for the switchers and the screens.
     private let viewerEvents: ViewerEvents
+    /// The gallery menus' notifications row (#2715); nil: none.
+    private let commentFollows: PostCommentFollowStore?
 
     public init(dependencies: Dependencies) {
         presence = dependencies.presence
@@ -268,6 +275,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         followEvents = dependencies.followEvents
         onPostDeleted = dependencies.onPostDeleted
         viewerEvents = dependencies.viewerEvents
+        commentFollows = dependencies.commentFollows
         cache.observe(followEvents)
     }
 
@@ -371,6 +379,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         )
         controller.feedHero = openFeedHero
         controller.staking = makeCardStaking()
+        controller.commentFollows = commentFollows
         return controller
     }
 
@@ -448,6 +457,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         )
         controller.feedHero = openFeedHero
         controller.staking = makeCardStaking()
+        controller.commentFollows = commentFollows
         return controller
     }
 

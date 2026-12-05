@@ -1,4 +1,5 @@
 import CoreModels
+import CoreStorage
 import UIKit
 
 /// The shape a post grid page takes.
@@ -131,6 +132,9 @@ public protocol PostGridPage: UIView {
     var showsTileInfo: Bool { get set }
     /// What a card's heart stakes, and how it is drawn once the viewer has.
     var staking: PostCardStaking? { get set }
+    /// The menus' "Turn on / off notifications" for a post's new comments
+    /// (#2715); nil: no row.
+    var commentFollows: PostCommentFollowStore? { get set }
     /// Whether the rows' author bands offer the author's Follow (#2419), as
     /// on every flat list by default. A HOST THAT CARRIES ITS OWN FOLLOW
     /// turns it off for every row it lists: a profile, whose header's Follow
@@ -240,6 +244,11 @@ public protocol PostGridPage: UIView {
 public extension PostGridPage {
     var offersAuthorFollow: Bool {
         get { false }
+        set {}
+    }
+
+    var commentFollows: PostCommentFollowStore? {
+        get { nil }
         set {}
     }
 

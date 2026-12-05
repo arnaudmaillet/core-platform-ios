@@ -4,12 +4,14 @@ import Connect
 import CoreContracts
 import CoreModels
 import CoreNavigation
+import CoreStorage
 #if MOCK_BACKEND
 import CoreNetworkingMocks
 #endif
 import EntityStore
 import FeedInterface
 import Foundation
+import LaunchArguments
 import LocalStore
 import MediaCore
 import Notifications
@@ -65,6 +67,20 @@ extension AppContainer {
         #endif
     }
 
+    /// The posts' bells (#2715), behind `-post-comment-bell`. Mock mode
+    /// sends each change to the mock's notification service; the fleet has
+    /// no call yet (backend#1002), so the choices stay on the device there.
+    func makePostCommentFollows() -> PostCommentFollowStore? {
+        guard DebugFlags.isOn("-post-comment-bell") else { return nil }
+        var sync: (any PostCommentFollowSyncing)?
+        #if MOCK_BACKEND
+        if environment == .mock {
+            sync = MockPostCommentFollowSync(service: mockBackend.notificationService, scope: storageScope)
+        }
+        #endif
+        return PostCommentFollowStore(scope: storageScope, sync: sync)
+    }
+
     func makePushNotifications() -> PushNotifications {
         PushNotifications(
             registering: notificationsRepository,
@@ -116,3 +132,17 @@ extension AppContainer {
         ))
     }
 }
+
+#if MOCK_BACKEND
+/// A post's bell, in mock mode (#2715): the change goes to the mock's
+/// notification service for the active profile, which the grouped rows read.
+private struct MockPostCommentFollowSync: PostCommentFollowSyncing {
+    let service: MockNotificationService
+    let scope: StorageScope
+
+    func setFollowing(_ isOn: Bool, postID: String) async throws {
+        guard case .member(_, let profile?) = scope.owner else { throw CancellationError() }
+        service.setPostFollow(profileID: profile, postID: postID, isOn: isOn)
+    }
+}
+#endif

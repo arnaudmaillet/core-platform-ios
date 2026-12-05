@@ -100,6 +100,15 @@ final class PostSetSurfaceViewController: UIViewController, PostSetSurface {
         }
     }
 
+    /// The cards' menus' "Turn on / off notifications" (#2715): the app's
+    /// one store. Nil: no row.
+    var commentFollows: PostCommentFollowStore? {
+        didSet {
+            page.commentFollows = commentFollows
+            shelf?.commentFollows = commentFollows
+        }
+    }
+
     /// The cards' author bands' relation mark and "+" (#2300): For You's
     /// own binding, the app's one.
     var authorMarks: PostAuthorMarks? {

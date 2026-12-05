@@ -8,7 +8,8 @@ import UIKit
 /// A post menu's own rows (#1498 §3), for every host that shows a post: Copy
 /// Text and Copy Link at the top (#2441), Save, Repost, Comment and Like in
 /// the palette — each in its state, each doing what the card's control does —
-/// then Share, unless the card draws its own, and, where the card draws its
+/// then Share, unless the card draws its own, "Turn on / off notifications"
+/// where the host has the store (#2715), and, where the card draws its
 /// caption, Select Text.
 ///
 /// One builder, so the grid's pages, the shelf and the sound sheet cannot
@@ -32,6 +33,9 @@ public struct PostMenuRows {
     /// Whether the menu offers Share. False where the card draws its own share
     /// in its closing line (#2441): one place for an action, not two.
     public var offersShare: Bool = true
+    /// "Turn on / off notifications" (#2715, `-post-comment-bell`): the
+    /// post's new comments. Nil: no row.
+    public var commentFollows: PostCommentFollowStore?
     /// Whether channel showcases are drawn (`-channels`); tests set it.
     public var showsEmbeds: Bool = PostEmbeds.areDrawn
     /// Where Copy Text writes. Tests record it instead: ⚠️ a test that reads
@@ -67,6 +71,11 @@ public struct PostMenuRows {
                 guard let anchor else { return }
                 Self.presentShareSheet(for: post, from: anchor)
             })
+        }
+        if takesComments, let row = PostCommentNotifications.menuRow(
+            postID: id.rawValue, authorID: post.authorID?.rawValue, store: commentFollows, from: anchor
+        ) {
+            rows.append(row)
         }
         let caption = post.caption.trimmingCharacters(in: .whitespacesAndNewlines)
         if !caption.isEmpty {

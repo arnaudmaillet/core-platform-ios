@@ -24,6 +24,10 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
     var staking: PostCardStaking? {
         didSet { allPages.forEach { $0.staking = staking } }
     }
+    /// Handed to every page: the menus' notifications row (#2715).
+    var commentFollows: PostCommentFollowStore? {
+        didSet { allPages.forEach { $0.commentFollows = commentFollows } }
+    }
 
     /// Every page's rows ask their "..." again — see
     /// `PostGridPage.refreshAuthorMenus`.
@@ -112,6 +116,7 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
         }
         // A page built late is told what its elders were.
         page.staking = staking
+        page.commentFollows = commentFollows
         if let lastSnapshot, tab != .channels { show(lastSnapshot, for: tab, on: page, screen: presenceScreen()) }
     }
 

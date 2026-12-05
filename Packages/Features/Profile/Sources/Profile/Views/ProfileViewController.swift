@@ -67,10 +67,10 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
     /// screen only describes where the post is (see `SnapFeedHeroOrigin`).
     /// Nil leaves every tap on the plain route, which still opens the feed.
     var feedHero: (([PostID], UIViewController, SnapFeedHeroOrigin) -> Void)?
-    /// The gallery cards' stakes — see `PostCardStaking`.
-    var staking: PostCardStaking? {
-        didSet { galleryPager.staking = staking }
-    }
+    /// The gallery cards' stakes (`PostCardStaking`), and their menus'
+    /// notifications row (#2715; nil: none).
+    var staking: PostCardStaking? { didSet { galleryPager.staking = staking } }
+    var commentFollows: PostCommentFollowStore? { didSet { galleryPager.commentFollows = commentFollows } }
     /// The tabs on show at construction — Posts alone; `ProfileTabPages`
     /// owns them from there.
     private let initialTabs: [ProfileTab]
