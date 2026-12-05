@@ -57,47 +57,6 @@ struct MapboxAccessibilityLabelTests {
 }
 
 @MainActor
-struct MapboxAccessibilityFlagTests {
-    typealias Spec = MapboxAccessibilitySpec
-
-    /// The flag is read back from the very feature the flags' layer is fed:
-    /// its code and its lock.
-    @Test func aFlagIsReadFromItsFeature() throws {
-        let france = try #require(CountryAtlas.shared.country(code: "FR"))
-        let locked = MapboxCountryFlagSpec.feature(
-            code: "FR", coordinate: france.label, choice: CountryFlagChoice(isLocked: true, rank: 3), populationRank: 20
-        )
-        let flag = try #require(Spec.flag(from: locked))
-        #expect(flag.code == "FR")
-        #expect(flag.isLocked)
-        let open = MapboxCountryFlagSpec.feature(
-            code: "FR", coordinate: france.label, choice: CountryFlagChoice(isLocked: false, rank: 3), populationRank: 20
-        )
-        #expect(Spec.flag(from: open)?.isLocked == false)
-    }
-
-    @Test func aFeatureWithoutACodeIsNoFlag() {
-        let feature = MapboxMarkerFeature.feature(
-            id: "m1", coordinate: CLLocationCoordinate2D(latitude: 1, longitude: 2), sortKey: 1
-        )
-        #expect(Spec.flag(from: feature) == nil)
-    }
-
-    /// A disc says its country, and whether it is locked.
-    @Test func aFlagSaysItsCountryAndItsLock() throws {
-        let france = try #require(CountryAtlas.shared.country(code: "FR"))
-        let item = Spec.flagItem(code: "FR", name: france.name, isLocked: true, center: CGPoint(x: 10, y: 10))
-        #expect(item.label == CountryFlagDiscView.accessibilityLabel(name: france.name, isLocked: true))
-        #expect(item.hint == CountryFlagDiscView.accessibilityHint(isLocked: true))
-        #expect(item.label == "\(france.name), locked")
-        #expect(item.target == .flag("FR"))
-        let open = Spec.flagItem(code: "FR", name: france.name, isLocked: false, center: .zero)
-        #expect(open.label == france.name)
-        #expect(open.hint == "Shows the country")
-    }
-}
-
-@MainActor
 struct MapboxAccessibilityElementTests {
     /// VoiceOver's double tap is the tap: the element runs its activation
     /// and reports what it answered.
@@ -123,7 +82,7 @@ struct MapboxAccessibilityElementTests {
 
     @Test func anElementWhoseMarkerLeftAnswersNotHandled() {
         let item = MapboxAccessibilitySpec.Item(
-            target: .flag("FR"), center: .zero, size: CGSize(width: 40, height: 40), label: "France"
+            target: .marker("gone"), center: .zero, size: CGSize(width: 40, height: 40), label: "Photo post"
         )
         let element = MapboxAccessibilityElement(container: UIView(), item: item) { false }
         #expect(!element.accessibilityActivate())

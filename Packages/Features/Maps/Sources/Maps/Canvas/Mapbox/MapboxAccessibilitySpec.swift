@@ -5,24 +5,19 @@ import UIKit
 /// What VoiceOver reads on the Mapbox map (#2614), and in what order. Pure,
 /// for tests; `MapboxAccessibility` builds the elements from it on a live map.
 ///
-/// Mapbox draws the markers and the flags into its Metal layer: there is no
-/// view for VoiceOver to find. Mapbox's documented answer (its
+/// Mapbox draws the markers into its Metal layer: there is no view for
+/// VoiceOver to find. Mapbox's documented answer (its
 /// `VoiceOverAccessibilityExample`) is to build `UIAccessibilityElement`s from
 /// the layers' own data and hand them to the map view in `accessibilityElements`:
 ///
 /// - **The markers** from the marker store — the source the layer is fed
 ///   from: every marker on the layer, its label from its post.
-/// - **The flags** from the flags' layer as Mapbox placed it
-///   (`queryRenderedFeatures`): Mapbox's own collisions thin the discs, so
-///   only the ones on screen are read.
 /// - **Reading order from the centre**: the nearest first.
 enum MapboxAccessibilitySpec {
     /// What an element stands for.
     enum Target: Hashable {
         /// A layer marker, by its store id.
         case marker(String)
-        /// A country's flag disc, by its ISO code.
-        case flag(String)
         /// Packed dots near each other, read as one (#2628), by store id.
         case dots([String])
     }
@@ -82,33 +77,9 @@ enum MapboxAccessibilitySpec {
         case .text: "Text post"
         }
     }
-
-    // MARK: - Flags
-
-    /// A flag disc read back from its feature in the flags' layer
-    /// (`MapboxCountryFlagSpec.feature`): its country and its lock. Nil for a
-    /// feature that carries no code.
-    static func flag(from feature: Feature) -> (code: String, isLocked: Bool)? {
-        guard case .string(let code)?? = feature.properties?[MapboxCountrySpec.codeKey] else { return nil }
-        guard case .boolean(let locked)?? = feature.properties?[MapboxCountryFlagSpec.lockedKey] else {
-            return (code, false)
-        }
-        return (code, locked)
-    }
-
-    /// A flag disc's item: the disc's words (`CountryFlagDiscView`).
-    @MainActor
-    static func flagItem(code: String, name: String, isLocked: Bool, center: CGPoint) -> Item {
-        let side = CountryFlagDiscView.side
-        return Item(
-            target: .flag(code), center: center, size: CGSize(width: side, height: side),
-            label: CountryFlagDiscView.accessibilityLabel(name: name, isLocked: isLocked),
-            hint: CountryFlagDiscView.accessibilityHint(isLocked: isLocked)
-        )
-    }
 }
 
-/// One marker or flag the layer draws, as VoiceOver finds it: activating it
+/// One marker the layer draws, as VoiceOver finds it: activating it
 /// takes the tap's path.
 final class MapboxAccessibilityElement: UIAccessibilityElement {
     let target: MapboxAccessibilitySpec.Target

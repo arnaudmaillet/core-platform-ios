@@ -52,7 +52,6 @@ extension MapboxCanvas {
         // VoiceOver's elements (#2614): built now, so the logo is labelled and
         // a VoiceOver turned on later is heard.
         _ = accessibility
-        countryLayer.flags.onSettled = { [weak self] in self?.accessibility.setNeedsRebuild() }
         container.onLayout = { [weak self] in self?.containerDidLayOut() }
         container.onAppearance = { [weak self] in self?.applyLight() }
         container.onWindow = { [weak self] inWindow in if inWindow { self?.map.triggerRepaint() } }
@@ -88,7 +87,7 @@ extension MapboxCanvas {
             print("[mapbox] faces' layer not installed: \(error)")
         }
         if !wasInstalled, faces.isInstalled { store.reinstall() }
-        countryLayer.styleDidLoad(dark: container.traitCollection.userInterfaceStyle == .dark)
+        countryLayer.styleDidLoad()
         applyDepthBound()
         if !isStyleLoaded {
             isStyleLoaded = true
@@ -116,7 +115,6 @@ extension MapboxCanvas {
         try? map.setStyleImportConfigProperty(
             for: MapboxBaseStyle.importID, config: "lightPreset", value: MapboxBaseStyle.lightPreset(dark: dark)
         )
-        countryLayer.setDark(dark)
         faces.setDark(dark)
     }
 
@@ -246,10 +244,9 @@ extension MapboxCanvas {
 
     // MARK: - Taps
 
-    /// `TapInteraction` on the flags' and the countries' layers, and on the
-    /// map itself, at sea (the faces take theirs with our recogniser). Mapbox
-    /// asks the topmost feature first — a flag, then the country — and the
-    /// map last, when none took it.
+    /// `TapInteraction` on the countries' layer, and on the map itself, at
+    /// sea (the faces take theirs with our recogniser). Mapbox asks the
+    /// country first and the map last, when none took it.
     private func installTaps() {
         // Mapbox calls interactions on the main queue, from its gestures.
         // The faces take their taps with our recogniser (`configureFaces`).
@@ -265,29 +262,20 @@ extension MapboxCanvas {
 }
 
 extension MapboxCanvas {
-    /// A flag disc's tap, and a country's (#2613). Over a featured view, the
-    /// view's own recogniser has the tap: the layers take it and do nothing.
+    /// A country's tap (#2613).
     func installCountryTaps() {
-        let flagTap = TapInteraction(.layer(MapboxCountryFlagSpec.layerID)) { [weak self] feature, context in
-            guard let self, let code = Self.countryCode(of: feature) else { return false }
-            return MainActor.assumeIsolated {
-                self.countryLayer.flagTapped(code)
-                return true
-            }
-        }
-        AnyCancelable(map.addInteraction(flagTap)).store(in: &cancelables)
         let countryTap = TapInteraction(.layer(MapboxCountrySpec.fillLayerID)) { [weak self] feature, context in
             guard let self else { return false }
             let code = Self.countryCode(of: feature)
             return MainActor.assumeIsolated {
-                                self.countryLayer.countryTapped(code, at: context.coordinate)
+                self.countryLayer.countryTapped(code, at: context.coordinate)
                 return true
             }
         }
         AnyCancelable(map.addInteraction(countryTap)).store(in: &cancelables)
     }
 
-    /// The ISO code a country's (or a flag's) feature carries.
+    /// The ISO code a country's feature carries.
     nonisolated static func countryCode(of feature: FeaturesetFeature) -> String? {
         guard case .string(let code)?? = feature.properties[MapboxCountrySpec.codeKey] else { return nil }
         return code

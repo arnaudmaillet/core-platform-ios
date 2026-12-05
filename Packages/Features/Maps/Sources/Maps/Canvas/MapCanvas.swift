@@ -99,7 +99,7 @@ protocol MapCanvas: AnyObject {
 
     // MARK: Overlays
 
-    /// The countries' borders, their discs and their taps.
+    /// The countries' borders and their taps.
     var countries: any MapCountryLayer { get }
 
     // MARK: Lifecycle
@@ -162,8 +162,8 @@ protocol MapMarker: AnyObject {
 }
 
 /// The countries on the map (`MapboxCountryLayer`): every border, the
-/// chosen one lifted, a disc on each country no post marker stands for, and
-/// what a tap on them means — the host's.
+/// chosen one lifted, and what a tap on them means — the host's. An empty
+/// country wears nothing (#2729).
 @MainActor
 protocol MapCountryLayer: AnyObject {
     /// The map was tapped (not a marker): the country under the finger, or
@@ -173,20 +173,14 @@ protocol MapCountryLayer: AnyObject {
     var onTouchDown: (() -> Void)? { get set }
     /// The user started moving the map: a pan, a pinch or a rotation.
     var onMapGesture: (() -> Void)? { get set }
-    /// A locked country's disc was tapped.
-    var onLockedCountryTapped: ((CountryAtlas.Country) -> Void)? { get set }
-    /// An open country's disc was tapped.
-    var onCountryTapped: ((CountryAtlas.Country) -> Void)? { get set }
     /// Which countries are open, and their standings; nil: all, nothing sold.
     var access: (any CountryAccess)? { get set }
     /// The lifted country, if any.
     var selectedCode: String? { get }
     /// Whether the borders are on the map yet.
     var hasBorders: Bool { get }
-    /// Adds the borders, the discs and the taps.
+    /// Adds the borders and the taps.
     func install()
-    /// The countries a post marker stands for now: no disc for those.
-    func setCountriesWithMarkers(_ codes: Set<String>)
     /// Re-asks every country's style — after an unlock.
     func refreshStyles()
     /// Lifts `code`, or lowers the lifted one (nil).

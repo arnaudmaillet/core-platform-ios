@@ -2,11 +2,13 @@ import CacheKit
 import Synchronization
 import UIKit
 
-/// A country's flag as the map wears it: the ROUND flag as a picture (the
-/// empty country's disc, the shop's rows).
+/// A country's flag as the app draws it: the ROUND flag as a picture (the
+/// unlock offer, the shop's rows).
+///
+/// ⚠️ The map wears no flag any more: the empty country's disc went (#2729).
 ///
 /// The picture comes from `Resources/Flags/Flags.xcassets` — circle-flags
-/// (MIT, `Resources/Flags/LICENSE`), pre-rendered to PNG at the disc's size by
+/// (MIT, `Resources/Flags/LICENSE`), pre-rendered to PNG at 40 pt by
 /// `Scripts/import-circle-flags.py`, so no SVG is ever rasterised at run time.
 /// Every `CountryAtlas` country has one. A code the catalog lacks (a post's
 /// country outside the atlas) falls back to its EMOJI, drawn and trimmed;
@@ -18,12 +20,7 @@ import UIKit
 /// (#971, `UIAssetCaches`): through memory warnings and the background, and
 /// rendered again only after a CRITICAL warning.
 ///
-/// ⚠️ **WARMED OFF THE MAIN THREAD.** One flag is a few hundred microseconds,
-/// but the world zoom realises a disc for every country without posts at
-/// once, and two hundred loads in one turn is a hitch the viewer sees.
-/// `MapboxCountryFlags` warms every country on a background queue as soon as the
-/// atlas is decoded (`warm`), so the map only ever reads the cache. Thread-safe
-/// for that reason: `UIImage(named:in:compatibleWith:)`, UIKit's image renderer
+/// Thread-safe: `UIImage(named:in:compatibleWith:)`, UIKit's image renderer
 /// and string drawing are, and so is the cache.
 enum FlagPalette {
     /// The flag picture.
@@ -59,7 +56,7 @@ enum FlagPalette {
 
         func entry(for key: String, render: (String) -> Entry) -> Entry {
             if let cached = entries.value(for: key) { return cached }
-            // Rendered OUTSIDE any lock: a warm-up on a background queue must
+            // Rendered OUTSIDE any lock: a render on another thread must
             // never hold the main thread's read. Two racing renders of one
             // flag are identical; the first stored wins.
             let rendered = render(key)
@@ -85,12 +82,6 @@ enum FlagPalette {
     /// The palette for `code` (ISO 3166-1 alpha-2), loaded on first ask.
     static func entry(for code: String) -> Entry {
         cache.entry(for: code.uppercased(), render: render)
-    }
-
-    /// Loads every flag in `codes` that is not cached yet. Call it off the
-    /// main thread.
-    static func warm(_ codes: [String]) {
-        for code in codes { _ = entry(for: code) }
     }
 
     static func image(for code: String) -> UIImage? { entry(for: code).image }
@@ -119,8 +110,7 @@ enum FlagPalette {
 
     private static func render(_ code: String) -> Entry {
         guard let flag = roundFlag(for: code) else { return renderEmoji(code) }
-        // Decoded HERE, on the warm-up's queue, so the main thread never
-        // decodes a flag when it draws a disc (see the type's note).
+        // Decoded HERE, once, so a cell that shows it never decodes it again.
         return Entry(image: flag.preparingForDisplay() ?? flag, isRound: true)
     }
 
