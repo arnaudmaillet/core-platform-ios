@@ -8,6 +8,7 @@ import LaunchArguments
 import LocalStore
 import MediaCore
 import PostGrid
+import ShareSheet
 import UIKit
 
 /// The groups' and channels' service (#2213): what a group or a channel
@@ -69,6 +70,10 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         public var socialGraph: any SocialGraphWriting
         public var followRelations: any SocialGraphReading
         public var entities: any ProfileEntityReading & ProfileEntityWriting
+        /// The people a shared post is forwarded to (#2720,
+        /// `-chat-post-share`): the profile sheet's. Nil, and a shared post
+        /// has no Forward.
+        public var shareTargets: (any ShareTargeting)?
 
         public init(
             repository: any ChatProviding,
@@ -88,7 +93,8 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
             postsPage: @escaping @MainActor () -> (any PostGridPage)?,
             socialGraph: any SocialGraphWriting,
             followRelations: any SocialGraphReading,
-            entities: any ProfileEntityReading & ProfileEntityWriting
+            entities: any ProfileEntityReading & ProfileEntityWriting,
+            shareTargets: (any ShareTargeting)?
         ) {
             self.repository = repository
             self.presence = presence
@@ -108,6 +114,7 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
             self.socialGraph = socialGraph
             self.followRelations = followRelations
             self.entities = entities
+            self.shareTargets = shareTargets
         }
     }
 
@@ -167,6 +174,9 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
     /// voice messages played (#2104), handed by the app (#2376).
     private let presence: SectionPresenceStore
     private let voicePlayed: VoicePlayedStore
+    /// A shared post's Forward (#2720): the post's share sheet, sending
+    /// from Messages. Nil without `shareTargets`.
+    private let postSharing: (any PostSharing)?
 
     public init(dependencies: Dependencies) {
         let repository = dependencies.repository
@@ -193,6 +203,7 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         imagePipeline = dependencies.imagePipeline
         router = dependencies.router
         recentSearches = dependencies.recentSearches
+        postSharing = dependencies.shareTargets.map { ChatPostSharing(chat: repository, people: $0) }
     }
 
     /// Assembles the inbox: one catalog shared by the two conversation-backed
@@ -640,7 +651,8 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
             // The thread's pin is the inbox's: a peek offers no pinning.
             pins: mode == .full ? catalog : nil,
             mediaPicker: mode == .full ? mediaPicker : nil,
-            groupContext: groupThreadContext()
+            groupContext: groupThreadContext(),
+            postSharing: mode == .full ? postSharing : nil
         )
         return ConversationThreadViewController(
             driver: driver,

@@ -166,7 +166,10 @@ extension AppContainer {
             // the conversation is Chat's own screen since #2380.
             socialGraph: profileRepository,
             followRelations: profileRepository,
-            entities: entityStore
+            entities: entityStore,
+            // A shared post's Forward (#2720): the post's sheet, with the
+            // profile sheet's people, sending from Messages.
+            shareTargets: DebugFlags.isOn("-chat-post-share") ? profileShareTargetsRepository : nil
         ))
     }
 }

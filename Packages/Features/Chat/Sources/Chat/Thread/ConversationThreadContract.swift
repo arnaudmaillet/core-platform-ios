@@ -1,6 +1,7 @@
 import CoreModels
 import MediaCore
 import MediaUI
+import ShareSheet
 import ThreadKit
 import UIKit
 
@@ -37,11 +38,14 @@ struct ConversationThreadMessage: Equatable, Sendable, Identifiable {
         let messageID: String
         let author: String
         let snippet: String
+        /// A shared post's cover, drawn small before the snippet (#2720).
+        let coverURL: URL?
 
-        init(messageID: String, author: String, snippet: String) {
+        init(messageID: String, author: String, snippet: String, coverURL: URL? = nil) {
             self.messageID = messageID
             self.author = author
             self.snippet = snippet
+            self.coverURL = coverURL
         }
     }
 
@@ -54,6 +58,9 @@ struct ConversationThreadMessage: Equatable, Sendable, Identifiable {
     /// A MEDIA message's photo or video; `body` is then its caption.
     let media: ConversationThreadMedia?
     let delivery: ConversationThreadDelivery
+    /// A post shared in the conversation (#2720), drawn as its bubble; nil
+    /// with `-chat-post-share` off, where `body` says "Shared a post".
+    let sharedPost: SharedPost?
     /// A line about the conversation rather than a message in it (#2214):
     /// "You created the group". Drawn centred and quiet, with no author, no
     /// menu and no reply; `body` is its words.
@@ -62,7 +69,7 @@ struct ConversationThreadMessage: Equatable, Sendable, Identifiable {
     init(
         id: String, senderID: ProfileID, body: String, sentAt: Date, isMine: Bool, quote: Quote?,
         media: ConversationThreadMedia? = nil, delivery: ConversationThreadDelivery = .sent,
-        isSystem: Bool = false
+        sharedPost: SharedPost? = nil, isSystem: Bool = false
     ) {
         self.id = id
         self.senderID = senderID
@@ -72,6 +79,7 @@ struct ConversationThreadMessage: Equatable, Sendable, Identifiable {
         self.quote = quote
         self.media = media
         self.delivery = delivery
+        self.sharedPost = sharedPost
         self.isSystem = isSystem
     }
 }
@@ -247,6 +255,13 @@ protocol ConversationThreadDriving: AnyObject {
     func forward(_ messageID: String)
     func delete(_ messageID: String)
     func didTapIdentity()
+    /// A shared post's bubble tapped: the post (#2720).
+    func openPost(_ postID: String)
+    /// A shared post's author chip tapped: their profile (#2720).
+    func openAuthor(_ author: SharedPostPreview.Author)
+    /// Where a shared post is forwarded from (#2720): its share sheet sends
+    /// through it. Nil, and a shared post has no Forward.
+    var postSharing: (any PostSharing)? { get }
     /// Pins the conversation, or unpins it. A no-op while there is nothing to
     /// pin (`onPinnedChange` said nil).
     func togglePinned()
@@ -308,6 +323,11 @@ protocol ConversationThreadDriving: AnyObject {
 }
 
 extension ConversationThreadDriving {
+    /// Drivers with no posts to open (#2720).
+    func openPost(_ postID: String) {}
+    func openAuthor(_ author: SharedPostPreview.Author) {}
+    var postSharing: (any PostSharing)? { nil }
+
     /// Whether the composer records voice messages (#2102). False: the
     /// waveform keeps "not available".
     var sendsVoice: Bool { false }
