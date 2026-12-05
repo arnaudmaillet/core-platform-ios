@@ -141,7 +141,8 @@ struct ConversationSharedPostTests {
         defer { window.isHidden = true }
         let tall = try cell(screen, item: 0).postView
         #expect(tall.debugShape == "media")
-        #expect(tall.debugFrameSize.width == ThreadMediaView.maxWidth, "as wide as a sent photo")
+        // Within half a point: CI's hosted Xcode 26 lays it out at 240.33 at 3×.
+        #expect(abs(tall.debugFrameSize.width - ThreadMediaView.maxWidth) < 0.5, "as wide as a sent photo")
         #expect(abs(tall.debugFrameSize.height - ThreadMediaView.maxWidth * 16 / 9) < 1)
         #expect(tall.debugShowsVideoMark)
         let wide = try cell(screen, item: 1).postView
@@ -182,7 +183,7 @@ struct ConversationSharedPostTests {
         defer { window.isHidden = true }
         let view = try cell(screen).postView
         #expect(view.debugShape == "text")
-        #expect(view.debugFrameSize.width == ThreadMediaView.maxWidth)
+        #expect(abs(view.debugFrameSize.width - ThreadMediaView.maxWidth) < 0.5)
         #expect(view.debugExcerptLines == 5)
         #expect(view.debugMetaLine?.hasPrefix("@wes · ") == true, "the line reads \(view.debugMetaLine ?? "nil")")
         #expect(view.debugVoiceLength == "0:42")

@@ -309,7 +309,7 @@ final class ConversationThreadViewController: UIViewController {
     /// is stale — a read sent before a follow undid the follow (#752).
     private var relationGeneration = 0
     private var viewer = ConversationThreadPerson(id: nil, name: "You", avatarURL: nil)
-    private var hasRenderedContent = false
+    private(set) var hasRenderedContent = false
 
     /// The day chip's size, for its bone.
     static let dayBoneSize = CGSize(width: 96, height: 26)
@@ -361,7 +361,7 @@ final class ConversationThreadViewController: UIViewController {
     /// The oldest message shown — older history landing above it is told
     /// apart from new messages landing below (#600).
     private var oldestID: String?
-    private var pendingFlashID: String?
+    private(set) var pendingFlashID: String?
     private var lastPreviewSize: CGSize = .zero
 
     private static let timeFormatter: DateFormatter = {
@@ -456,7 +456,7 @@ final class ConversationThreadViewController: UIViewController {
         hasAppeared = true
         // The rows that came on screen with it have sized themselves by now;
         // a turn later, the tail is the conversation's own again.
-        DispatchQueue.main.async { [weak self] in self?.holdsTail = false }
+        DispatchQueue.main.async { [weak self] in self?.holdsTail = false; self?.openPendingMessage() }
     }
 
     override func viewIsAppearing(_ animated: Bool) {
@@ -1257,7 +1257,7 @@ final class ConversationThreadViewController: UIViewController {
         let newestSwapped = newest.map { swappedIDs.contains($0.id) } ?? false
         swappedIDs = []
         if isFirstContent {
-            pinToTail()
+            openAtTail()
         } else if newestChanged, !newestSwapped, newest?.isMine == true || isNearBottom {
             if transitionCoordinator == nil { scrollToBottom(animated: true) } else { pinToTail() }
         }
@@ -1923,7 +1923,7 @@ final class ConversationThreadViewController: UIViewController {
     var debugHoldsTail: Bool { holdsTail }
     /// Once the screen has come in: the tail is held for its arrival only —
     /// a message landing while the reader reads keeps its own animated scroll.
-    private var hasAppeared = false
+    private(set) var hasAppeared = false
     /// Where the reader stood — the offset and the content height then —
     /// and a bottom inset deep enough for any footer, while a finger-driven
     /// pop is under way and until a cancelled one has the screen back.
@@ -2042,7 +2042,7 @@ final class ConversationThreadViewController: UIViewController {
     /// old next-turn pass was also silently absorbing. A stream with no height,
     /// or a full screen whose clearance is not established yet, owes the pin
     /// to its layout pass, which pays it right after the clearance.
-    private func pinToTail() {
+    func pinToTail() {
         guard collectionView.bounds.height > 0, mode != .full || hasEstablishedClearance else {
             owesTailPin = true
             return
@@ -2090,7 +2090,7 @@ final class ConversationThreadViewController: UIViewController {
     /// (on a cell still moving, or on none — and then lost), and a quote that
     /// was already centred flashed half a second late. The target offset is
     /// computed here, so the method knows which of the two cases it is in.
-    private func scrollToMessage(_ messageID: String) {
+    func scrollToMessage(_ messageID: String) {
         guard let indexPath = dataSource.indexPath(for: .message(messageID)) else { return }
         holdsTail = false
         pendingFlashID = messageID

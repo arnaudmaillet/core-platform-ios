@@ -141,6 +141,9 @@ public struct Conversation: Equatable, Sendable, Identifiable {
     /// The viewer muted the conversation's pushes (chat.v1 `InboxEntryView
     /// .muted`, #654) — the thread's bell (#719).
     public let isMuted: Bool
+    /// The last message's shared post as the reader may see it (#2722): the
+    /// row's "Sent a post" and its cover. Nil for any other message.
+    public let lastSharedPost: SharedPost?
 
     public init(
         id: ConversationID,
@@ -159,7 +162,8 @@ public struct Conversation: Equatable, Sendable, Identifiable {
         identity: ConversationIdentity? = nil,
         memberFaces: [GroupAvatarFace] = [],
         lastMessageSenderName: String? = nil,
-        invitedByName: String? = nil
+        invitedByName: String? = nil,
+        lastSharedPost: SharedPost? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -178,6 +182,7 @@ public struct Conversation: Equatable, Sendable, Identifiable {
         self.isUnread = isUnread
         self.unreadCount = unreadCount
         self.isMuted = isMuted
+        self.lastSharedPost = lastSharedPost
     }
 
     /// The DM correspondent: the other member of a DIRECT conversation. `nil`
@@ -601,7 +606,8 @@ public actor ChatRepository: ChatProviding {
             lastMessageSenderName: kind == .group
                 ? last.map { ProfileID($0.senderID) }.flatMap { $0 == viewer ? nil : nameCache[$0] }
                 : nil,
-            invitedByName: identity?.invitedBy.flatMap { nameCache[$0] }
+            invitedByName: identity?.invitedBy.flatMap { nameCache[$0] },
+            lastSharedPost: last.flatMap { SharedPostWire.sharedPost(in: $0) }
         )
     }
 
@@ -617,28 +623,6 @@ public actor ChatRepository: ChatProviding {
         return ConversationMember.groupFaces(list, viewer: viewer) { id in
             let name = nameCache[id] ?? ""
             return (name: name.isEmpty ? handleCache[id] ?? "" : name, avatarURL: avatarCache[id])
-        }
-    }
-
-    /// The app's role for the wire's: one this build doesn't know counts as
-    /// a member, shown rather than dropped.
-    static func role(of role: Chat_V1_Role) -> ConversationRole {
-        switch role {
-        case .owner: .owner
-        case .admin: .admin
-        case .member: .member
-        case .subscriber: .subscriber
-        case .guest: .guest
-        case .UNRECOGNIZED: .member
-        }
-    }
-
-    /// The app's kind for the wire's (#2212).
-    static func kind(of kind: Chat_V1_ConversationKind) -> ConversationKind {
-        switch kind {
-        case .direct: .direct
-        case .channel: .channel
-        default: .group
         }
     }
 

@@ -111,6 +111,9 @@ final class ConversationThreadDriver: ConversationThreadDriving {
     let postSharing: (any PostSharing)?
     /// A shared post's reader (#2721); nil, a tap takes the post's route.
     let postReader: SharedPostReader?
+    /// The message a push opened the thread at (#2722), until the first
+    /// content takes it.
+    var openingMessageID: String?
     /// The group on show, once its details answered (#2214).
     private(set) var group: ConversationThreadGroup?
     private var groupLoad: Task<Void, Never>?
@@ -126,6 +129,11 @@ final class ConversationThreadDriver: ConversationThreadDriving {
     private var audienceWatch: Task<Void, Never>?
     /// How often a public group's reader checks it is still public (#2217).
     var audienceWatchInterval: Duration = .seconds(5)
+
+    func takeOpeningMessageID() -> String? {
+        defer { openingMessageID = nil }
+        return openingMessageID
+    }
 
     init(
         viewModel: ConversationViewModel,

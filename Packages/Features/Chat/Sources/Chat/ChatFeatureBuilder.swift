@@ -614,7 +614,16 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         makeConversationViewController(target: .existing(conversationID))
     }
 
-    func makeConversationViewController(target: ConversationTarget, prefill: String = "") -> UIViewController {
+    /// The thread opened at `messageID` (#2722): a message's push.
+    public func makeConversationViewController(
+        for conversationID: ConversationID, at messageID: String
+    ) -> UIViewController {
+        makeConversationViewController(target: .existing(conversationID), openingMessageID: messageID)
+    }
+
+    func makeConversationViewController(
+        target: ConversationTarget, prefill: String = "", openingMessageID: String? = nil
+    ) -> UIViewController {
         let viewModel = ConversationViewModel(
             target: target,
             repository: repository,
@@ -638,7 +647,7 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         // the viewer would otherwise swipe back from a thread they started to
         // a list without it.
         viewModel.onDidResolveConversation = { [catalog] _ in catalog.refresh() }
-        return makeThreadScreen(viewModel, mode: .full, prefill: prefill)
+        return makeThreadScreen(viewModel, mode: .full, prefill: prefill, openingMessageID: openingMessageID)
     }
 
     /// A conversation: the text post's screen, built from ThreadKit's pieces
@@ -650,7 +659,8 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
     private func makeThreadScreen(
         _ viewModel: ConversationViewModel,
         mode: ConversationThreadMode,
-        prefill: String
+        prefill: String,
+        openingMessageID: String? = nil
     ) -> UIViewController {
         let driver = ConversationThreadDriver(
             viewModel: viewModel,
@@ -664,6 +674,7 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
             // A peek opens nothing in place: the route, as before (#2721).
             postReader: mode == .full ? postReader : nil
         )
+        driver.openingMessageID = openingMessageID
         return ConversationThreadViewController(
             driver: driver,
             mode: mode,
