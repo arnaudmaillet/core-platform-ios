@@ -23,6 +23,7 @@ struct ViewerStoreGuardTests {
     static let viewerTypes: [String] = [
         "StorageScope",
         "PostBookmarkStore",
+        "PostCommentFollowStore",
         "PostViewHistoryStore",
         "SectionPresenceStore",
         "TeenProtections",

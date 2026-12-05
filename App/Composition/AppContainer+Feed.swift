@@ -140,7 +140,9 @@ extension AppContainer {
             viewerProfile: { [storageScope] in
                 guard case .member(_, let profile?) = storageScope.owner else { return nil }
                 return ProfileID(profile)
-            }
+            },
+            // The posts' bells (#2715), nil while the flag is off.
+            commentFollows: postCommentFollows
         ))
     }
 

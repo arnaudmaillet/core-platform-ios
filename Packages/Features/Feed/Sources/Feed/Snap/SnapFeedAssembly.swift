@@ -73,6 +73,9 @@ struct SnapFeedAssembly {
     private let viewHistory: PostViewHistoryStore
     /// The sounds the viewer saved, for the sound sheet's star (#2376).
     private let savedSounds: SavedSoundStore
+    /// A post's new comments (#2715): the text page's bell and the media
+    /// page's sheet row. Nil: neither.
+    private let commentFollows: PostCommentFollowStore?
     /// The profile using the app, for the author marks: its own posts wear no
     /// badge from the first frame (#2098).
     private let viewerProfile: @MainActor () -> ProfileID?
@@ -113,6 +116,7 @@ struct SnapFeedAssembly {
         bookmarks = dependencies.bookmarks
         viewHistory = dependencies.viewHistory
         savedSounds = dependencies.savedSounds
+        commentFollows = dependencies.commentFollows
         viewerProfile = dependencies.viewerProfile
         soundProvider = dependencies.soundProvider
         useSound = dependencies.useSound
@@ -308,6 +312,9 @@ struct SnapFeedAssembly {
         let source: any FeedProviding = discovery ?? repository
         // Its share sheet's people (#1710).
         feed.shareTargeting = shareTargeting
+        // A text page's bell, and the media page's sheet row (#2715).
+        feed.commentBell.store = commentFollows
+        feed.commentBell.screen = feed
         feed.sideListEntries = {
             if let cached = await source.cachedFirstPage(), !cached.isEmpty { return cached }
             return (try? await source.loadFirstPage())?.entries ?? []

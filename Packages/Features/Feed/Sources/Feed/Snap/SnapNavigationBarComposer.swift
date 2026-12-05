@@ -28,6 +28,9 @@ protocol SnapNavigationBarComposerHost: UIViewController {
     var layoutBars: SnapLayoutBars { get }
     /// The arriving page wears media — a page not known yet does (#2651).
     var arrivalHasMedia: Bool { get }
+    /// The engaged text page's bell (#2715); nil over a media page, or with
+    /// no bell.
+    var commentBellItem: UIBarButtonItem? { get }
     func presentWalletSheet()
     func refreshWalletBadge()
 }
@@ -116,9 +119,9 @@ final class SnapNavigationBarComposer {
         applyLeadingNavItem(engaged: engaged, hasMedia: hasMedia, animated: animated)
     }
 
-    /// The trailing run as the bars stand, right to left: the ✕ while a media
-    /// post's thread is open, the points, and — engaged under Recent, once a
-    /// day chip has gone under the header — the day (#757).
+    /// The trailing run as the bars stand, right to left: a text page's bell
+    /// at the trailing end (#2715), the points, and — engaged under Recent,
+    /// once a day chip has gone under the header — the day (#757).
     func engagedTrailingItems() -> [UIBarButtonItem] {
         guard engagedChromeOnBar else { return restingTrailingItems() }
         // The comments' ✕ is the LEADING button now (#1192), not a trailing
@@ -126,7 +129,8 @@ final class SnapNavigationBarComposer {
         var items: [UIBarButtonItem] = []
         // The fixed spaces keep the pills apart: iOS 26 groups ADJACENT bar
         // items into one shared glass platter.
-        for item in [walletBadgeItem, host.authorBar.commentsDayItem].compactMap({ $0 }) {
+        let bell = engagedChromeHasMedia ? nil : host.commentBellItem
+        for item in [bell, walletBadgeItem, host.authorBar.commentsDayItem].compactMap({ $0 }) {
             items += items.isEmpty ? [item] : [.fixedSpace(Spacing.sm), item]
         }
         return items

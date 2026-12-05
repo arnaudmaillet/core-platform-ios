@@ -100,12 +100,11 @@ final public class PostGridPageView: UIView {
 
     /// What the cards' like chips stake with — nil leaves the chip a counter
     /// (a host with no wallet, a test). Shared by every row this page draws.
-    ///
-    /// The COMPACT cards — the mosaic's tiles (a chunk's, the gallery's) and
-    /// the paired half-width cards — read it too, for their heart's colour,
-    /// and never spend through it: their like is a readout
-    /// (`PostCardStaking.bindReadout`).
+    /// The COMPACT cards (the mosaic's tiles, the paired half-width cards)
+    /// read it for their heart's colour only (`PostCardStaking.bindReadout`).
     public var staking: PostCardStaking?
+    /// The menus' "Turn on / off notifications" (#2715); nil: no row.
+    public var commentFollows: PostCommentFollowStore?
 
     /// Where the rows' author bands get their relation mark (#2300) and
     /// their Follow (#2419): the composition root's one binding. Nil (a host
@@ -4524,7 +4523,8 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
                 }
                 : nil,
             // A card that draws its own share offers none here (#2441).
-            offersShare: (cell(for: id) as? PostGridListRowCell)?.drawsShare != true
+            offersShare: (cell(for: id) as? PostGridListRowCell)?.drawsShare != true,
+            commentFollows: commentFollows
         ).rows(for: post, anchor: anchor)
     }
 
