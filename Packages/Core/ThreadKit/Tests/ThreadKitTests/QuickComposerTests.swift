@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import Testing
 import UIKit
@@ -39,7 +40,7 @@ struct QuickComposerTests {
         #expect(host.superview === window && window.subviews.last === host)
         #expect(host.frame == window.bounds)
         #expect(composer.bar.isDescendant(of: host))
-        #expect(composer.debugViewCommentsTitle == "View comments (12)")
+        #expect(composer.debugViewCommentsTitle == "View comments" && composer.debugCountBadge == "12")
         #expect(composer.targetID == "p1" && states == [true])
         let below = UIView(frame: window.bounds)
         window.insertSubview(below, belowSubview: host)
@@ -52,7 +53,7 @@ struct QuickComposerTests {
         defer { window.isHidden = true }
         let composer = QuickComposer()
         composer.present(for: "p1", commentCount: 0, in: window)
-        #expect(composer.debugViewCommentsTitle == "View comments")
+        #expect(composer.debugViewCommentsTitle == "View comments" && composer.debugCountBadge == nil)
         composer.debugTouchOutside()
         #expect(!composer.isPresented && composer.debugHost == nil)
     }
@@ -98,9 +99,68 @@ struct QuickComposerTests {
         composer.bar.draftText = "so good"
         composer.bar.send()
         #expect(await Self.eventually { composer.debugViewCommentsTitle == QuickComposer.failureText })
+        #expect(composer.debugCountBadge == nil, "the count stayed beside the failure")
         #expect(composer.isPresented)
         #expect(composer.bar.draftText == "so good")
         #expect(!composer.bar.isSending)
+    }
+
+    /// It grows out of the field that opened it (the owner on the device,
+    /// 2026-12-06): on that field's leading edge, a ghost of it riding to the
+    /// composer's field as the keys rise and back as they go, the field
+    /// hidden meanwhile and back once the composer has gone.
+    @Test func itGrowsOutOfTheFieldThatOpenedIt() throws {
+        let window = Self.window()
+        defer { window.isHidden = true }
+        let field = UIView(frame: CGRect(x: 16, y: 800, width: 180, height: 40))
+        field.backgroundColor = UIColor(white: 1, alpha: 0.13)
+        let words = UILabel(frame: CGRect(x: 14, y: 10, width: 120, height: 20))
+        words.text = "Add a comment…"
+        field.addSubview(words)
+        window.addSubview(field)
+        let composer = QuickComposer()
+        composer.present(for: "p1", commentCount: 3, in: window, from: field)
+        let ghost = try #require(composer.debugGhost)
+        #expect(ghost.frame == field.frame, "the ghost does not start on the field")
+        #expect(ghost.backgroundColor == field.backgroundColor && !ghost.subviews.isEmpty)
+        #expect(field.alpha == 0 && composer.bar.alpha == 0)
+        #expect(abs(composer.bar.frame.minX - field.frame.minX) < 0.5, "the composer is off the field's leading edge")
+
+        composer.debugKeys(up: true)
+        #expect(ghost.frame.minX == composer.bar.frame.minX && ghost.frame.width > field.frame.width,
+                "the ghost did not grow into the composer's field")
+        #expect(composer.bar.alpha == 1 && ghost.alpha == 0)
+        #expect(abs((window.bounds.width - composer.bar.frame.maxX) - field.frame.minX) < 0.5,
+                "the composer's end is not at the same margin as its start")
+
+        composer.debugKeys(up: false)
+        #expect(ghost.frame == field.frame && ghost.alpha == 1 && composer.bar.alpha == 0)
+        composer.dismiss()
+        NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+        #expect(!composer.isPresented && composer.debugGhost == nil)
+        #expect(field.alpha == 1 && composer.bar.alpha == 1, "the field or the composer stayed hidden")
+    }
+
+    /// No rail slot over the post: the field runs to the end's button, the
+    /// composer's end at the same margin as its start (the owner on the
+    /// device, 2026-12-06).
+    @Test func theFieldTakesTheWholeRow() {
+        let window = Self.window()
+        defer { window.isHidden = true }
+        let composer = QuickComposer()
+        composer.present(for: "p1", commentCount: 0, in: window)
+        #expect(composer.bar.railFace == .noSlot)
+        #expect(!composer.bar.keepsRailSlot)
+    }
+
+    /// Without a field, it stands at the usual margin, no ghost.
+    @Test func withoutAFieldItStandsAtTheMargin() {
+        let window = Self.window()
+        defer { window.isHidden = true }
+        let composer = QuickComposer()
+        composer.present(for: "p1", commentCount: 0, in: window)
+        #expect(composer.debugGhost == nil && composer.bar.alpha == 1)
+        #expect(abs(composer.bar.frame.minX - Spacing.lg) < 0.5)
     }
 
     /// "View comments" closes the composer and hands the post to the sheet.

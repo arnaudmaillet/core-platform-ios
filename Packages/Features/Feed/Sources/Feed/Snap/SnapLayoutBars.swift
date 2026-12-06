@@ -94,14 +94,14 @@ final class SnapLayoutBars {
     private(set) lazy var quickComment = SnapQuickComment(host: host)
 
     /// The page footer's door (`SnapPageFooter`): the field (`composing`)
-    /// raises the quick composer over the post, no sheet (#2760); reading
-    /// opens the sheet at rest.
-    func openComments(for id: PostID, composing: Bool) {
+    /// raises the quick composer over the post, no sheet (#2760), grown out
+    /// of `field` — the one tapped; reading opens the sheet at rest.
+    func openComments(for id: PostID, composing: Bool, from field: UIView? = nil) {
         #if DEBUG
         debugCommentOpenings.append(CommentOpening(post: id, composing: composing))
         #endif
         guard composing else { return host.presentComments(for: id, composing: false) }
-        quickComment.open(for: id)
+        quickComment.open(for: id, from: field)
     }
 
     /// A tap in the emote strip: the emote posted to the post as a reaction

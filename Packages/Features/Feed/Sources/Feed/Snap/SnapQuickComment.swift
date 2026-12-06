@@ -46,12 +46,13 @@ final class SnapQuickComment {
         }
     }
 
-    /// The composer up for `id`, behind the member gate.
-    func open(for id: PostID) {
+    /// The composer up for `id`, behind the member gate, grown out of
+    /// `field` (the footer's "Add a comment…").
+    func open(for id: PostID, from field: UIView? = nil) {
         MemberGates.perform(.comment, from: host) { [weak self] in
             guard let self, let window = host.view.window else { return }
             attachVoice(for: id)
-            composer.present(for: id.rawValue, commentCount: host.commentCount(for: id), in: window)
+            composer.present(for: id.rawValue, commentCount: host.commentCount(for: id), in: window, from: field)
         }
     }
 
