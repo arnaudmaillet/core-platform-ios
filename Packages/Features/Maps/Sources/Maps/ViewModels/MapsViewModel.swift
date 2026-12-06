@@ -188,6 +188,11 @@ public final class MapsViewModel {
             let answered = ContinuousClock.now
             MapZoomTimeline.mark("tile answered", "pins=\(result.pins.count)")
             #endif
+            // The device keeps the answer at once (#893) — and again with the
+            // fresh counts (`refineLikes`): a cold start never waits on them.
+            if let writer {
+                self.localCache?.record(result.pins, in: viewport, as: writer)
+            }
             if filter == nil { self.answers.record(result.pins, for: viewport) }
             // Stand-in place tags on the mock corpus, until the wire can
             // carry them (BACKEND_GAPS §18) — identity unless the
@@ -219,7 +224,7 @@ public final class MapsViewModel {
     /// The fresh like counts, after the pins (#2758): applied as updates of
     /// the pins they change — a count already known changes nothing, so the
     /// faces don't reshuffle when the counts land. The device keeps the
-    /// refined answer (#893).
+    /// refined answer over the first one (#893).
     private func refineLikes(
         of pins: [MapPin], for viewport: MapViewport, writer: LocalStoreViewer?, generation: Int
     ) async {
