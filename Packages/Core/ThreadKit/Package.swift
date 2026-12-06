@@ -26,6 +26,8 @@ let package = Package(
         .package(path: "../EmoteKit"),
         // `PostEmbedView`: a comment carries a post's embed.
         .package(path: "../PostGrid"),
+        // A shared video's bubble plays through the app's one pool (#2742).
+        .package(path: "../MediaPlayback"),
         // The voice comment's and the voice message's component.
         .package(path: "../VoiceKit"),
         // `MemberGates`: the composer and the stake button ask whether the
@@ -39,7 +41,7 @@ let package = Package(
             name: "ThreadKit",
             dependencies: [
                 "CoreModels", "LaunchArguments", "DesignSystem", "MediaCore", .product(name: "MediaUI", package: "MediaCore"),
-                "EmoteKit", "PostGrid", "VoiceKit", .product(name: "VoiceKitUI", package: "VoiceKit"),
+                "EmoteKit", "PostGrid", "MediaPlayback", "VoiceKit", .product(name: "VoiceKitUI", package: "VoiceKit"),
                 "CoreNavigation", "CoreStorage"
             ]
         ),

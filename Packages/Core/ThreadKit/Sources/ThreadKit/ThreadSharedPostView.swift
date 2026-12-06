@@ -1,7 +1,9 @@
 import CoreModels
 import DesignSystem
 import MediaCore
+import MediaPlayback
 import MediaUI
+import PostGrid
 import UIKit
 
 /// A post shared in a conversation (#2720), under its row and indented to
@@ -19,7 +21,9 @@ import UIKit
 ///
 /// - **Media:** the cover alone at its shape (4:5, or narrower down to
 ///   9:16), the author's chip over it, a video's ▶ and length, a carousel's
-///   count. No autoplay.
+///   count. A held video plays here muted, on a loop, while the conversation
+///   ranks it nearest the middle (#2742, `GridPlaybackCell`): the ▶ goes and
+///   the length counts down.
 /// - **Text:** a grey card — the author's line, five lines of the opening
 ///   (links, mentions and tags styled, not tappable), a voice's length.
 /// - **Unavailable:** a grey tile saying so; nothing of the post, no tap.
@@ -44,22 +48,42 @@ public final class ThreadSharedPostView: UIView {
     /// The author's chip tapped: open their profile.
     public var onOpenAuthor: ((SharedPostPreview.Author) -> Void)?
 
-    private let frameView = UIView()
+    let frameView = UIView()
     private let tileMask = CAShapeLayer()
+    /// A hairline round a media bubble (the owner 2026-12-05): a white clip on
+    /// the conversation's white ground would have no edge. Drawn on the
+    /// tile's own outline, above it, never in a text card (it has its ground).
+    private let edge = CAShapeLayer()
+    private static let edgeInk = UIColor.label.withAlphaComponent(0.1)
     private var barLeading: NSLayoutConstraint?
     private var ratioConstraint: NSLayoutConstraint?
     private var post: SharedPost?
+    /// The video's whole length, as the preview gives it.
+    private var videoDuration: TimeInterval?
 
     // Media.
-    private let mediaBox = UIView()
+    let mediaBox = UIView()
     private let imageView = UIImageView()
-    private lazy var cover = CoverSlot(view: imageView, size: .full)
+    /// The cover and the live surface over it (#2742): the grids' plumbing
+    /// (`MediaSurface`), so the bubble plays through the app's one pool and
+    /// the zoom carries its moving picture.
+    lazy var media: MediaSurface = {
+        let media = MediaSurface(cover: imageView, in: mediaBox, coverSize: .full)
+        media.debugLabel = "chat-bubble"
+        media.onCoverLoaded = { [weak self] in self?.onCoverLoaded?() }
+        return media
+    }()
+    /// The playback's hooks (`GridPlaybackCell`): a cover landed, the bubble
+    /// drew another post.
+    public var onCoverLoaded: (() -> Void)?
+    public var onReuse: (() -> Void)?
     private let chip = UIView()
     private let chipAvatar = AvatarView(diameter: ThreadSharedPostView.chipAvatar, size: .avatar)
     private let chipHandle = UILabel()
     private let chipFriend = UIImageView()
     private lazy var chipOpening = PersonOpening(on: chip)
     private let videoMark = UIStackView()
+    private let playGlyph = UIImageView()
     private let videoLength = UILabel()
     private let pageMark = UILabel()
     private let pagePlate = UIView()
@@ -91,6 +115,11 @@ public final class ThreadSharedPostView: UIView {
             equalTo: leadingAnchor, constant: CommentRowView.avatarSize + CommentRowView.avatarGap
         )
         barLeading = leading
+        edge.fillColor = nil
+        layer.addSublayer(edge)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _: UITraitCollection) in
+            view.edge.strokeColor = Self.edgeInk.resolvedColor(with: view.traitCollection).cgColor
+        }
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: Self, _: UITraitCollection) in
             view.barLeading?.constant = CommentRowView.avatarSize(for: view.traitCollection) + CommentRowView.avatarGap
         }
@@ -116,7 +145,18 @@ public final class ThreadSharedPostView: UIView {
         super.layoutSubviews()
         tileMask.frame = frameView.bounds
         tileMask.path = AvatarShape.roundedTile.path(in: frameView.bounds, cornerSide: Self.tileCornerSide).cgPath
+        edge.frame = frameView.frame
+        edge.path = tileMask.path
+        edge.strokeColor = Self.edgeInk.resolvedColor(with: traitCollection).cgColor
+        edge.lineWidth = 1 / max(traitCollection.displayScale, 1)
+        edge.isHidden = post?.preview?.content.isMedia != true || frameView.alpha == 0
+        // Above the tile and whatever was added after it.
+        layer.addSublayer(edge)
     }
+
+    /// The post drawn (#2742): the conversation asks which bubbles hold a
+    /// video.
+    public var sharedPost: SharedPost? { post }
 
     // MARK: - The hero source (#2721)
 
@@ -139,24 +179,39 @@ public final class ThreadSharedPostView: UIView {
     /// again once the card has landed back. A configure shows it.
     public func setMediaConcealed(_ concealed: Bool) {
         frameView.alpha = concealed ? 0 : 1
+        edge.isHidden = concealed || post?.preview?.content.isMedia != true
+    }
+
+    /// The video's mark while it plays (#2742): the ▶ goes and the length
+    /// counts down, as Instagram's DM previews do. Nil: the ▶ and the whole
+    /// length, at rest.
+    public func showRemaining(_ remaining: TimeInterval?) {
+        playGlyph.isHidden = remaining != nil
+        let length = remaining.map { max(0, $0) } ?? videoDuration
+        videoLength.text = length.map(ThreadMediaView.durationText)
+        videoLength.isHidden = length == nil
     }
 
     // MARK: - Configure
 
     /// Draws `post` (nil hides the view).
     public func configure(_ post: SharedPost?, pipeline: ImagePipeline?) {
+        defer { setNeedsLayout() }  // the edge follows the kind drawn
+        // Another post (or none): whoever lent this bubble a player takes it
+        // back, or the next post's cover would wear the last one's clip.
+        if post?.preview?.postID != self.post?.preview?.postID { endPlaybackForReuse() }
         self.post = post
         setMediaConcealed(false)
         guard let post else {
             isHidden = true
-            cover.reset()
+            media.reset()
             return
         }
         isHidden = false
         switch post {
         case .unavailable:
             show(unavailableRow)
-            cover.reset()
+            media.reset()
         case .available(let preview):
             switch preview.content {
             case .media(let media): configureMedia(media, author: preview.author, pipeline: pipeline)
@@ -184,17 +239,17 @@ public final class ThreadSharedPostView: UIView {
         chipHandle.text = author.handle
         chipFriend.isHidden = !author.isFriend
         videoMark.isHidden = media.kind != .video
-        videoLength.text = media.duration.map(ThreadMediaView.durationText)
-        videoLength.isHidden = media.duration == nil
+        videoDuration = media.duration
+        showRemaining(nil)
         pagePlate.isHidden = media.kind != .carousel || media.pageCount < 2
         pageMark.text = "1/\(media.pageCount)"
-        guard let url = media.coverURL else { return cover.reset() }
-        cover.load(url, pipeline: pipeline, item: url)
+        guard let url = media.coverURL else { return self.media.reset() }
+        self.media.loadCover(url, pipeline: pipeline, item: url)
     }
 
     private func configureCard(_ text: SharedPostPreview.Text, preview: SharedPostPreview, pipeline: ImagePipeline?) {
         show(card)
-        cover.reset()
+        media.reset()
         let author = preview.author
         cardAvatar.setMonogram(MonogramAvatarView.monogram(name: author.displayName, handle: author.handle))
         cardAvatar.setPicture(author.avatarURL, pipeline: pipeline)
@@ -334,11 +389,11 @@ private extension ThreadSharedPostView {
         chipRow.translatesAutoresizingMaskIntoConstraints = false
         chip.addSubview(chipRow)
 
-        let play = UIImageView(image: AppSymbol.play.image(UIImage.SymbolConfiguration(pointSize: 11, weight: .bold))?
-            .withTintColor(.white, renderingMode: .alwaysOriginal))
+        playGlyph.image = AppSymbol.play.image(UIImage.SymbolConfiguration(pointSize: 11, weight: .bold))?
+            .withTintColor(.white, renderingMode: .alwaysOriginal)
         videoLength.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
         videoLength.textColor = .white
-        for view in [play, videoLength] as [UIView] { videoMark.addArrangedSubview(view) }
+        for view in [playGlyph, videoLength] as [UIView] { videoMark.addArrangedSubview(view) }
         videoMark.axis = .horizontal
         videoMark.alignment = .center
         videoMark.spacing = 4
@@ -467,6 +522,9 @@ public extension ThreadSharedPostView {
         isHidden ? nil : !mediaBox.isHidden ? "media" : !card.isHidden ? "text" : "unavailable"
     }
     var debugShowsVideoMark: Bool { !mediaBox.isHidden && !videoMark.isHidden }
+    /// The ▶ beside the length: gone while the bubble plays (#2742).
+    var debugShowsPlayGlyph: Bool { debugShowsVideoMark && !playGlyph.isHidden }
+    var debugVideoLength: String? { videoLength.isHidden ? nil : videoLength.text }
     var debugPageMark: String? { pagePlate.isHidden ? nil : pageMark.text }
     var debugShowsFriend: Bool { !chipFriend.isHidden }
     var debugExcerptLines: Int { excerptLabel.numberOfLines }

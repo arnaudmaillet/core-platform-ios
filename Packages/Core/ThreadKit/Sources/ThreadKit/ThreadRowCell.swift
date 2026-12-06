@@ -109,6 +109,7 @@ public final class ThreadRowCell: UICollectionViewCell {
         postView.configure(nil, pipeline: nil)
         postView.onOpen = nil
         postView.onOpenAuthor = nil
+        postView.onCoverLoaded = nil
         // Never another message's progress (#2104).
         voiceView.configure(nil)
         voiceView.onPlayTap = nil
@@ -202,7 +203,8 @@ public final class ThreadRowCell: UICollectionViewCell {
 
     /// A voice message stands right under the name line, beside the avatar,
     /// where a body would be — not under the avatar (the owner's device
-    /// check, 2026-11-06: too far from the name).
+    /// check, 2026-11-06: too far from the name). A shared post with no words
+    /// too (the owner 2026-12-05, #2742: a wide gap under the name).
     public var tucksVoice = false {
         didSet {
             guard tucksVoice != oldValue else { return }

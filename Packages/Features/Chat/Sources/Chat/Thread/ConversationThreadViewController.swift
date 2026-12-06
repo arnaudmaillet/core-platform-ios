@@ -62,12 +62,12 @@ final class ConversationThreadViewController: UIViewController {
     )
     var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
     let contextMenu = ThreadRowContextMenu()
-    /// The app's one composer (#2308), from the conversation's contract
-    /// (`composerConfiguration`): a message's voice where the driver sends
-    /// voice, the camera and the library as its attachments (#2305), no
-    /// column. The row, the own bubble and the hold are every host's. The
-    /// pin and the bell are the footer's, the way back to the newest message
-    /// floats over the composer (`returnButton`).
+    /// A shared video's bubble playing muted while nearest the middle (#2742); nil without the reader's pool.
+    lazy var bubbleAutoplay: ConversationBubbleAutoplay? = makeBubbleAutoplay()
+    /// The app's one composer (#2308), from the conversation's contract (`composerConfiguration`): a message's
+    /// voice where the driver sends voice, the camera and the library as its attachments (#2305), no column. The
+    /// row, the own bubble and the hold are every host's. The pin and the bell are the footer's, the way back to
+    /// the newest message floats over the composer (`returnButton`).
     private let composeBar = CommentsInputBar()
     /// The leftward swipe's push of the peer's profile (#1525).
     private(set) var swipeArbiter: SwipeStageArbiter?
@@ -427,6 +427,7 @@ final class ConversationThreadViewController: UIViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        bubbleAutoplayWillAppear()
         guard mode == .full else { return }
         // No toolbar on this screen (#2677): the composer is its bottom bar,
         // and a screen behind that shows one (a profile) takes it back.
@@ -443,6 +444,7 @@ final class ConversationThreadViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        bubbleAutoplayDidAppear()
         // Back from a cancelled pop: the reader stays where they were while
         // the footer finishes coming back (see `heldPlace`).
         if let held = heldPlace {
@@ -469,6 +471,7 @@ final class ConversationThreadViewController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        bubbleAutoplayWillDisappear()
         contextMenu.endTextSelection()
         // Leaving the conversation stops its voice message (#2104), and keeps
         // a locked or paused take as its draft (#2102).
@@ -1497,7 +1500,7 @@ final class ConversationThreadViewController: UIViewController {
             cell.playDelivered(revealing: Self.timeFormatter.string(from: message.sentAt))
         }
         configureVoice(cell.voiceView, for: message)
-        cell.tucksVoice = voice
+        cell.tucksVoice = voice || (message.sharedPost != nil && body.isEmpty)  // a lone shared post too (#2742)
         cell.mediaView.onTap = drawnMedia == nil ? nil : { [weak self, weak cell] in
             guard let self, let cell else { return }
             self.tapMedia(of: messageID, in: cell)
@@ -2293,6 +2296,7 @@ extension ConversationThreadViewController: UICollectionViewDelegate {
         // Only the reader's own scroll shows the way back; any move hides it
         // once the newest message is near again (#1929).
         syncScrollAway(userScroll: scrollView.isTracking || scrollView.isDecelerating)
+        reconcileBubbles(scrolling: scrollView.isTracking || scrollView.isDecelerating)
         guard mode == .full, hasRenderedContent, scrollView.isTracking || scrollView.isDecelerating,
               scrollView.contentOffset.y + scrollView.adjustedContentInset.top < scrollView.bounds.height
         else { return }
@@ -2348,11 +2352,9 @@ extension ConversationThreadViewController {
         }
     }
 
-    /// A new correspondent: the relation already known for them, drawn at
-    /// once, from the first frame — no wait for the read, which then only
-    /// confirms it (#2049, the owner 2026-11-02: the inbox row knew it). And
-    /// from now on, every change to it in the store: a follow made from
-    /// their profile, anywhere.
+    /// A new correspondent: the relation already known for them, drawn at once, from the first frame — no wait for
+    /// the read, which then only confirms it (#2049, the owner 2026-11-02: the inbox row knew it). And from now on,
+    /// every change to it in the store: a follow made from their profile, anywhere.
     private func startFromKnownRelation(of id: ProfileID?) {
         let known = id.flatMap { entities?.relation(to: $0) }
         peerRelation = known
@@ -2482,11 +2484,9 @@ extension ConversationThreadViewController: SwipeStageHosting {
 
     func swipePushDidEnd(committed: Bool) {}
 
-    /// Whether the touch at `point` lands on something that keeps its own
-    /// horizontal drag: the composer, a text view (selection), a scroll view
-    /// that scrolls sideways, or a voice message — its waveform scrubs and
-    /// its play button takes the tap, before the screen's swipe (the owner's
-    /// device check, 2026-11-06).
+    /// Whether the touch at `point` lands on something that keeps its own horizontal drag: the composer, a text
+    /// view (selection), a scroll view that scrolls sideways, or a voice message — its waveform scrubs and its play
+    /// button takes the tap, before the screen's swipe (the owner's device check, 2026-11-06).
     static func ownsHorizontalDrag(at point: CGPoint, in view: UIView, composer: UIView) -> Bool {
         guard let hit = view.hitTest(point, with: nil) else { return false }
         for current in sequence(first: hit, next: { $0.superview }) {

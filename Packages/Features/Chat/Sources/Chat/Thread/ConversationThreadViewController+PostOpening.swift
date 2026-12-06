@@ -41,7 +41,10 @@ extension ConversationThreadViewController {
         switch Self.opening(for: post, held: held, hasCover: cover != nil) {
         case .fly:
             guard let held, let cover else { return }
-            reader.openHero(id, self, heroOrigin(for: held, cover: cover, messageID: messageID))
+            let origin = heroOrigin(for: held, cover: cover, messageID: messageID)
+            // The bubble's player is the flight's from here (#2742).
+            bubbleAutoplay?.beginOpen(of: id)
+            reader.openHero(id, self, origin)
         case .push(let isText):
             reader.push(id, self, isText)
         case .none:
@@ -51,9 +54,11 @@ extension ConversationThreadViewController {
 
     /// Where the flight leaves from and comes back to: the bubble's media,
     /// asked again at the dismissal. Scrolled away, it fades instead
-    /// (`isOnScreen`).
+    /// (`isOnScreen`). A video whose bubble plays takes off playing and
+    /// lands back on it, the playhead continuing (#2742).
     func heroOrigin(for post: GalleryPost, cover: UIImage, messageID: String) -> SnapFeedHeroOrigin {
         let tile = AvatarShape.roundedTile
+        let live = bubbleLiveMedia(for: post, messageID: messageID)
         return SnapFeedHeroOrigin(
             post: post,
             // That post alone: no feed before or after it.
@@ -67,9 +72,12 @@ extension ConversationThreadViewController {
             setConcealed: { [weak self] concealed in
                 self?.postCell(for: messageID)?.postView.setMediaConcealed(concealed)
             },
+            donateLiveMedia: live?.donate,
             // The bubble's tile corners, as a layer can wear them.
             cornerRadius: tile.cornerRadius(side: ThreadSharedPostView.tileCornerSide),
-            cornerCurve: tile.cornerCurve
+            cornerCurve: tile.cornerCurve,
+            adoptLandingLiveMedia: live?.adoptLanding,
+            landingMediaIsReady: live?.landingIsReady
         )
     }
 
