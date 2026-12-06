@@ -270,9 +270,10 @@ enum MapFacesShaders {
         // No shadow behind a face or a dot (#2670, the owner, 2026-12-02):
         // nothing is drawn outside it.
 
-        // The face: the picture, inset by the rim's width — less the mark's
-        // cut on a badged face, whose gap shows the map as the row's shows
-        // the glass (#2756): the outline stays one closed shape.
+        // The face: a rim, the picture inside it — less the mark's cut on a
+        // badged face, whose gap shows the rim's colour as the row's shows
+        // the glass (#2756): the outline stays one closed shape. A bare face
+        // (an icon's) has no rim: the map shows round it and in the cut.
         bool marked = in.badge != kNoCell;
         float inside = coverage(dpxFace + in.rimPx);
         if (marked) {
@@ -280,10 +281,11 @@ enum MapFacesShaders {
             inside = coverage(markCut(in.local, edge, in.tipCentre, in.tipToOutline, in.tipToCut, in.tipRadius)
                               * in.radiusPx);
         }
-        // An icon's disc (#2756, the owner 2026-12-06): the map behind,
-        // blurred, leaning a quarter of the way to the appearance's ground —
-        // the pressed face's the other way. With no backdrop (an unreadable
+        // The rim's colour, the pressed face's inverted. An icon's disc
+        // (#2756, the owner 2026-12-06): the map behind, blurred, leaning a
+        // quarter of the way to it. With no backdrop (an unreadable
         // drawable), the old opaque light grey.
+        bool bare = (in.flags & 8u) != 0u;
         float3 tint = (in.flags & 2u) != 0u ? float3(1.0) - u.rim.rgb : u.rim.rgb;
         float3 disc = float3(0.96, 0.96, 0.97);
         if (hasBackdrop > 0.5) {
@@ -300,10 +302,8 @@ enum MapFacesShaders {
             picture = sheetFrame(in.sheet, in.sheetRate, in.local, sheets, s, u);
         }
         if ((in.flags & 4u) != 0u) { picture *= 0.55; }
-        // No rim, nothing in the mark's cut (#2756, the owner 2026-12-06):
-        // the map itself shows there; the picture alone is drawn.
-        float aFace = inside * aDisc;
-        float4 face = float4(picture * aFace, aFace);
+        float aFace = bare ? inside * aDisc : aDisc;
+        float4 face = float4((bare ? picture : mix(tint, picture, inside)) * aFace, aFace);
 
         // The hollow dot: a white ring with a dark hairline round it.
         float ringPx = max(in.rimPx, 1.0);

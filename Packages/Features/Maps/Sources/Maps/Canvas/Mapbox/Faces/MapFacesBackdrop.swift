@@ -5,8 +5,9 @@ import UIKit
 /// The map behind the faces, blurred (#2756, the owner on the device,
 /// 2026-12-06): an icon's disc shows the map frosted, tinted a quarter of
 /// the way to the appearance's ground (white in light mode, near-black in
-/// dark), instead of an opaque disc. The faces wear no rim: around them and
-/// in the mark's cut the map itself shows, sharp.
+/// dark), instead of an opaque disc. An icon's face wears no rim: around it
+/// and in its mark's cut the map itself shows, sharp. A cover's, an
+/// avatar's and a name's keep theirs (the owner, the same day).
 ///
 /// Each frame the faces draw, the drawable so far — tiles, roads, labels;
 /// the faces' layer is the very top — is scaled down to a quarter and

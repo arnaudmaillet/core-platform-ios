@@ -45,12 +45,23 @@ struct MapFacesBackdropTests {
     }
 
     /// The shader lays an icon on the blurred map leaning a quarter of the
-    /// way to the appearance's ground, and draws no rim.
-    @Test func theShaderFrostsTheDiscAndDrawsNoRim() {
+    /// way to the appearance's ground; only a bare face drops the rim.
+    @Test func theShaderFrostsTheDiscAndDropsTheRimOfABareFaceOnly() {
         let source = MapFacesShaders.source
         #expect(MapFacesBackdrop.tint == 0.25)
         #expect(source.contains("kBackdropTint = \(MapFacesBackdrop.tint)"))
         #expect(source.contains("texture2d<float> backdrop [[texture(2)]]"))
-        #expect(!source.contains("mix(rim, picture, inside)"), "the rim is drawn again")
+        #expect(source.contains("(in.flags & \(MapFaceInstance.Flags.bare)u)"))
+        #expect(source.contains("mix(tint, picture, inside)"), "a cover's or an avatar's rim is gone")
+    }
+
+    /// An icon goes bare; a cover, an avatar and a name keep their rim
+    /// (the owner on the device, 2026-12-06).
+    @Test func onlyAnIconGoesBare() throws {
+        let image = try #require(MapFacePicture.square(side: 4) { _, _ in })
+        #expect(MapFacePicture(content: .icon(image)).isBare)
+        #expect(!MapFacePicture(content: .cover(image, preview: nil)).isBare)
+        #expect(!MapFacePicture(content: .avatar(image)).isBare)
+        #expect(!MapFacePicture(content: .name("Ada")).isBare)
     }
 }

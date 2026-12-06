@@ -47,6 +47,9 @@ struct MapFaceInstance: Equatable {
         static let highlight: UInt32 = 2
         /// A locked country's face: darkened.
         static let locked: UInt32 = 4
+        /// An icon's face (#2756): no rim, the map in the mark's cut, the
+        /// icon on the blurred map.
+        static let bare: UInt32 = 8
 
         /// Bits 16–31 (#2648): how far a face's corner is
         /// from its circle's, toward its rounded square's — 0 the circle, so a

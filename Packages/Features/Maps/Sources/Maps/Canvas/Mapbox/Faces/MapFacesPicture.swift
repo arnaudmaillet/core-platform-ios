@@ -23,6 +23,14 @@ struct MapFacePicture: @unchecked Sendable {
 
     let content: Content
 
+    /// Whether the face goes bare (#2756, the owner on the device,
+    /// 2026-12-06): an icon floats on the blurred map, no rim round it and
+    /// the map in its mark's cut. A cover, an avatar or a name keep the rim.
+    var isBare: Bool {
+        if case .icon = content { return true }
+        return false
+    }
+
     /// The ground a name is written on, and its ink.
     static let nameGround = CGColor(srgbRed: 0.11, green: 0.11, blue: 0.13, alpha: 1)
     /// Below this mean luminance a cover reads as black.

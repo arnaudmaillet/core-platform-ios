@@ -182,6 +182,19 @@ struct MapFacesModelTests {
         #expect(flags & MapFaceInstance.Flags.locked != 0)
         #expect(flags & MapFaceInstance.Flags.highlight != 0)
     }
+
+    /// An icon's face is flagged bare, the shader's cue to drop its rim
+    /// (#2756); a cover's is not, and a cover replacing the icon clears it.
+    @Test func anIconsFaceIsFlaggedBare() {
+        var model = MapFacesModel()
+        model.upsert(id: "a", coordinate: PlacementFixtures.paris.coordinate, priority: .init(rank: .rest), isLocked: false)
+        model.setPicture(cell: 3, isBare: true, for: "a", at: 0)
+        let bare = model.records["a"].map { MapFacesModel.instance(of: $0, size: 48).flags } ?? 0
+        #expect(bare & MapFaceInstance.Flags.bare != 0)
+        model.setPicture(cell: 3, isBare: false, for: "a", at: 0)
+        let cover = model.records["a"].map { MapFacesModel.instance(of: $0, size: 48).flags } ?? 0
+        #expect(cover & MapFaceInstance.Flags.bare == 0)
+    }
 }
 
 /// Our tap on the layout model (#2628): the topmost face under the finger,
