@@ -5,7 +5,7 @@ import ThreadKit
 import UIKit
 
 // A shared video's bubble plays muted, on a loop, while it is the one nearest
-// the middle of the conversation (#2742, behind -chat-post-share): the
+// the middle of the conversation (#2742): the
 // screen's half — which bubbles are on screen, its appearance, its scroll.
 // What plays and how is `ConversationBubbleAutoplay`'s.
 extension ConversationThreadViewController {

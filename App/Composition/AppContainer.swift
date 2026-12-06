@@ -112,9 +112,9 @@ final class AppContainer {
             // posts without their text.
             drawsVoicePosts: DebugFlags.isOn("-voice-posts"),
             groupGoesPrivateAfter: Self.groupGoesPrivateAfter,
-            // Shared posts in Messages (#2717): seeded, and resolved for the
-            // reader at every read, only under the flag.
-            seedsSharedPosts: DebugFlags.isOn("-chat-post-share")
+            // Shared posts in Messages (#2717, the default since the owner's
+            // call, 2026-12-06): seeded, and resolved for the reader at every read.
+            seedsSharedPosts: true
         )
         backend.bff.faults = mockNetworkFaults
         #if DEBUG

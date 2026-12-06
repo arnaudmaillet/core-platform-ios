@@ -8,8 +8,7 @@ import Testing
 @testable import Chat
 
 /// A post shared in a conversation (#2718): a message of its own, the note
-/// right after it, resolved for the reader at every read — behind
-/// `-chat-post-share`, drawn as "Shared a post" until its bubble (#2720).
+/// right after it, resolved for the reader at every read, drawn as its bubble (#2720).
 struct SharedPostMessageTests {
     private struct Session: AuthSessionProviding {
         func currentState() async -> AuthState { .authenticated(AccountID(MockAuthService.accountID)) }
@@ -82,19 +81,16 @@ struct SharedPostMessageTests {
         }
     }
 
-    /// `-chat-post-share` off: the text fallback; on, the bubble (#2720)
-    /// with no words of its own.
-    @Test func aSharedPostReadsAsTheTextFallbackWithTheFlagOff() async throws {
+    /// The bubble (#2720) with no words of its own; the repository's own
+    /// summary, for what has no bubble, is "Shared a post".
+    @Test func aSharedPostIsItsBubbleWithNoWordsOfItsOwn() async throws {
         let (repository, _) = make()
         let message = try #require(
             try await repository.loadMessages(in: ConversationID("conv-0")).first { $0.sharedPost != nil }
         )
         #expect(message.body.isEmpty)
         #expect(message.summary == "Shared a post")
-        let off = MessageDisplayModel(message: message, drawsSharedPosts: false)
-        #expect(off.body == "Shared a post")
-        #expect(off.sharedPost == nil)
-        let on = MessageDisplayModel(message: message, drawsSharedPosts: true)
+        let on = MessageDisplayModel(message: message)
         #expect(on.body.isEmpty)
         #expect(on.sharedPost == message.sharedPost)
         // The inbox row whose last message is a shared post says so (#2722).
@@ -198,16 +194,16 @@ struct SharedPostMessageTests {
         #expect(read.first { $0.postID == hidden.postID } == .unavailable(postID: hidden.postID))
     }
 
-    // MARK: - The flag
+    // MARK: - The mock's seed
 
-    @Test func flagOffNothingChanges() async throws {
+    @Test func withoutTheSeedNothingChanges() async throws {
         let (off, _) = make(seedsSharedPosts: false)
         let (on, _) = make(seedsSharedPosts: true)
         for id in [ConversationID("conv-0"), ConversationID("conv-1")] {
             let without = try await off.loadMessages(in: id)
             #expect(without.allSatisfy { $0.sharedPost == nil })
             let with = try await on.loadMessages(in: id).filter { $0.sharedPost == nil }
-            #expect(with.map(\.id) == without.map(\.id), "the flag only adds the shares")
+            #expect(with.map(\.id) == without.map(\.id), "the seed only adds the shares")
         }
         let rows = try await off.loadInbox(.inbox, after: nil).conversations
         #expect(!rows.contains { $0.lastMessage == "Shared a post" })

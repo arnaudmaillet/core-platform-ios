@@ -169,10 +169,10 @@ extension AppContainer {
             entities: entityStore,
             // A shared post's Forward (#2720): the post's sheet, with the
             // profile sheet's people, sending from Messages.
-            shareTargets: DebugFlags.isOn("-chat-post-share") ? profileShareTargetsRepository : nil,
+            shareTargets: profileShareTargetsRepository,
             // A shared post's bubble opens the post in place (#2721): Feed's
             // reader for that post alone, flying from the bubble.
-            postReader: DebugFlags.isOn("-chat-post-share") ? makeSharedPostReader() : nil
+            postReader: makeSharedPostReader()
         ))
     }
 

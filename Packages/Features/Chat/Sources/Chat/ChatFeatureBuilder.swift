@@ -70,12 +70,12 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         public var socialGraph: any SocialGraphWriting
         public var followRelations: any SocialGraphReading
         public var entities: any ProfileEntityReading & ProfileEntityWriting
-        /// The people a shared post is forwarded to (#2720,
-        /// `-chat-post-share`): the profile sheet's. Nil, and a shared post
+        /// The people a shared post is forwarded to (#2720): the profile
+        /// sheet's. Nil, and a shared post
         /// has no Forward.
         public var shareTargets: (any ShareTargeting)?
-        /// The reader a shared post's bubble opens (#2721, behind
-        /// `-chat-post-share`). Nil, and a tap takes the post's route.
+        /// The reader a shared post's bubble opens (#2721). Nil, and a tap
+        /// takes the post's route.
         public var postReader: SharedPostReader?
 
         public init(

@@ -11,8 +11,7 @@ import UIKit
 
 /// The conversation list when the last message is a shared post (#2722):
 /// "Sent a post", "Lena: Sent a post" or "You sent a post", and a small
-/// tile — the cover, a text glyph, nothing for an unavailable post — behind
-/// `-chat-post-share`.
+/// tile — the cover, a text glyph, nothing for an unavailable post.
 @MainActor
 struct SharedPostInboxTests {
     private struct Session: AuthSessionProviding {
@@ -48,8 +47,8 @@ struct SharedPostInboxTests {
         )
     }
 
-    private static func model(_ conversation: Conversation, flag: Bool = true) -> ConversationDisplayModel {
-        ConversationDisplayModel(conversation: conversation, drawsSharedPosts: flag)
+    private static func model(_ conversation: Conversation) -> ConversationDisplayModel {
+        ConversationDisplayModel(conversation: conversation)
     }
 
     // MARK: - The preview line
@@ -68,13 +67,6 @@ struct SharedPostInboxTests {
     @Test func theNoteWins() {
         let model = Self.model(Self.row(nil, last: "This is so you 😂"))
         #expect(model.previewLine == "This is so you 😂")
-        #expect(model.sharedPostThumb == nil)
-    }
-
-    /// Flag off: today's "Shared a post", no tile.
-    @Test func flagOffReadsAsBefore() {
-        let model = Self.model(Self.row(Self.photo, group: true), flag: false)
-        #expect(model.previewLine == "Lena: Shared a post")
         #expect(model.sharedPostThumb == nil)
     }
 

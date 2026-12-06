@@ -253,7 +253,7 @@ public enum DebugDashboardTools {
             } + [
                 // A shared post's message push (#2722), as the server words
                 // it: the sender over "Sent you a post"; a tap opens conv-2
-                // at the bubble. Its seed needs `-chat-post-share`.
+                // at the bubble.
                 .action("A shared post", detail: "message · conv-2-share-0-photo", run: {
                     deliver(
                         title: "Lena", kind: "message", subjectKind: "message", subjectID: "conv-2-share-0-photo",

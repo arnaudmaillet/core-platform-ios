@@ -58,8 +58,7 @@ struct ConversationThreadMessage: Equatable, Sendable, Identifiable {
     /// A MEDIA message's photo or video; `body` is then its caption.
     let media: ConversationThreadMedia?
     let delivery: ConversationThreadDelivery
-    /// A post shared in the conversation (#2720), drawn as its bubble; nil
-    /// with `-chat-post-share` off, where `body` says "Shared a post".
+    /// A post shared in the conversation (#2720), drawn as its bubble.
     let sharedPost: SharedPost?
     /// A line about the conversation rather than a message in it (#2214):
     /// "You created the group". Drawn centred and quiet, with no author, no
