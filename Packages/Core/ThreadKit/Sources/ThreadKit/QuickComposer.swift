@@ -116,7 +116,11 @@ public final class QuickComposer {
             forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main
         ) { [weak self] note in
             let timing = Self.timing(of: note)
-            MainActor.assumeIsolated { self?.keyboardWillShow(duration: timing.duration, curve: timing.curve) }
+            MainActor.assumeIsolated {
+                // Its own keys only: another field's keyboard moves nothing.
+                guard let self, Self.holdsFirstResponder(self.bar) else { return }
+                self.keyboardWillShow(duration: timing.duration, curve: timing.curve)
+            }
         })
         observers.add(center.addObserver(
             forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main
@@ -126,7 +130,12 @@ public final class QuickComposer {
         })
         observers.add(center.addObserver(
             forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main
-        ) { [weak self] _ in MainActor.assumeIsolated { self?.tearDown() } })
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isKeyboardUp else { return }
+                self.tearDown()
+            }
+        })
     }
 
     /// The composer up over `window` for `id`, its draft back, the keys
@@ -248,7 +257,8 @@ public final class QuickComposer {
     }
 
     private func keyboardWillHide(duration: TimeInterval, curve: UIView.AnimationOptions) {
-        guard isPresented else { return }
+        // Only keys it raised: by now its field has let them go.
+        guard isPresented, isKeyboardUp else { return }
         UIView.animate(withDuration: duration, delay: 0, options: [curve, .beginFromCurrentState]) {
             self.dim.alpha = 0
             guard let frame = self.sourceFrame, let ghost = self.ghost else { return }
@@ -261,6 +271,12 @@ public final class QuickComposer {
     }
 
     // MARK: - The morph
+
+    /// Whether `view` or one of its subviews is the first responder: the
+    /// keys coming up are its own.
+    private static func holdsFirstResponder(_ view: UIView) -> Bool {
+        view.isFirstResponder || view.subviews.contains(where: holdsFirstResponder)
+    }
 
     /// The keys' duration and curve, from their notification.
     private nonisolated static func timing(
@@ -370,6 +386,10 @@ public final class QuickComposer {
     public func debugKeys(up: Bool) {
         if up { keyboardWillShow(duration: 0, curve: []) } else { keyboardWillHide(duration: 0, curve: []) }
     }
+    /// The keys gone, as their did-hide would say. Tests.
+    public func debugKeysDidHide() { if isKeyboardUp { tearDown() } }
+    /// Whether its keys are up. Tests.
+    public var debugIsKeyboardUp: Bool { isKeyboardUp }
     #endif
 }
 
