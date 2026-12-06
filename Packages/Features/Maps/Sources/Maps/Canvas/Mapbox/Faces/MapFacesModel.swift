@@ -14,6 +14,9 @@ struct MapFaceRecord {
     /// a face waits as a dot for its picture.
     var cell: UInt32 = MapFaceInstance.noCell
     var badge: UInt32 = MapFaceInstance.noCell
+    /// Its picture goes bare: an icon on the blurred map, no rim
+    /// (`MapFacePicture.isBare`, #2756).
+    var isBare = false
     /// Its sprite sheet on the GPU, packed (`MapFaceSheetCode`), and its
     /// frames per second: drawn only while it is one of the top three
     /// (#2637). `noCell`: none.
@@ -162,9 +165,10 @@ struct MapFacesModel {
         retarget(id, at: time)
     }
 
-    mutating func setPicture(cell: UInt32, for id: String, at time: Double) {
-        guard records[id]?.cell != cell else { return }
+    mutating func setPicture(cell: UInt32, isBare: Bool = false, for id: String, at time: Double) {
+        guard records[id]?.cell != cell || records[id]?.isBare != isBare else { return }
         records[id]?.cell = cell
+        records[id]?.isBare = isBare
         retarget(id, at: time)
     }
 
@@ -364,6 +368,7 @@ struct MapFacesModel {
         if record.isHidden { flags |= MapFaceInstance.Flags.hidden }
         if record.isHighlighted { flags |= MapFaceInstance.Flags.highlight }
         if record.isLocked { flags |= MapFaceInstance.Flags.locked }
+        if record.isBare { flags |= MapFaceInstance.Flags.bare }
         // The corner rides in the flags' high bits (#2648): a circle's are 0.
         flags |= MapFaceInstance.Flags.cornerBits(now.corner)
         let rim = Float(now.dot) * dotRimWidth + Float(1 - now.dot) * rimWidth

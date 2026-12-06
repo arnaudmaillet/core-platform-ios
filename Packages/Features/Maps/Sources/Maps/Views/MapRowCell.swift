@@ -61,20 +61,9 @@ final class MapRowCell: UICollectionViewCell {
     /// tile's super-ellipse: this radius follows the tile's curve (n 2.6 at
     /// 44 pt is ≈ 17 pt) out by the rim.
     static let placeCornerRadius: CGFloat = 21
-    /// The friend's oval (#2726), resting on the face's bottom: this wide…
-    static let domeWidth: CGFloat = 16
-    /// …and this tall, 32% of the face: with its gap, below a monogram's
-    /// initials, which stay whole.
-    static let domeHeight: CGFloat = 14
-    /// The ring of glass between the oval and the face, cut out of the face.
-    static let domeGap: CGFloat = 1.5
-    /// The oval's ground, opaque in either appearance: the friends disc's
-    /// dark grey (#2476), #48484A — the system's grey 3 in dark, pinned
-    /// there for both. Opaque, since the cut shows glass, or the
-    /// selection's fill, behind it.
-    static let domeColor = UIColor.systemGray3.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
-    /// The friends glyph in the oval, white: never the accent (#2656).
-    static let domeGlyphSize: CGFloat = 9
+    // The friend's oval (#2726), its gap and its tips are the shared mark
+    // cut into an avatar (`AvatarMarkCut`, #2756): the cut shows the glass,
+    // or the selection's fill, behind it.
     /// The fill's fade, either way.
     static let fillDuration: TimeInterval = 0.2
 
@@ -304,22 +293,25 @@ final class MapRowCell: UICollectionViewCell {
         }
     }
 
-    /// The friend's oval in a `side` face: centred, resting on its bottom,
-    /// its own rounded ends — no corner where it meets the circle.
+    /// The friend's oval in a `side` face: the shared mark's place.
     static func domeRect(side: CGFloat = faceSide) -> CGRect {
-        CGRect(x: (side - domeWidth) / 2, y: side - domeHeight, width: domeWidth, height: domeHeight)
+        AvatarMarkCut.markRect(side: side)
     }
+
+    /// The face's shape at `faceSide`, worked out once: the layout reads it.
+    static let faceCut = AvatarMarkCut.cutPath(side: faceSide)
 
     /// The oval and its glyph flattened to one face-sized image that
     /// renders as drawn (`.alwaysOriginal`). One for every appearance: dark
     /// grey and white read the same in light and dark.
     static func domeImage() -> UIImage {
         let side = faceSide
-        let glyph = AppSymbol.friendsFill.image(UIImage.SymbolConfiguration(pointSize: domeGlyphSize, weight: .bold))?
-            .withTintColor(.white, renderingMode: .alwaysOriginal)
+        let glyph = AppSymbol.friendsFill.image(
+            UIImage.SymbolConfiguration(pointSize: AvatarMarkCut.glyphPointSize(side: side), weight: .bold)
+)?.withTintColor(.white, renderingMode: .alwaysOriginal)
         let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
             let oval = domeRect(side: side)
-            domeColor.setFill()
+            AvatarMarkCut.markColor.setFill()
             UIBezierPath(ovalIn: oval).fill()
             guard let glyph else { return }
             glyph.draw(at: CGPoint(x: oval.midX - glyph.size.width / 2, y: oval.midY - glyph.size.height / 2))

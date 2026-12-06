@@ -17,8 +17,10 @@ import UIKit
 public enum TabAvatarBadge {
     /// The avatar's side in the bar (`MainTabCoordinator.circularBarImage`).
     public static let avatarSide: CGFloat = 30
-    /// The clear ring round the dot (#1912).
-    public static let cutoutGap: CGFloat = 1.5
+    /// The clear ring round the dot (#1912): the shared mark cut's gap
+    /// (`AvatarMarkCut`, #2756). The dot keeps its own place and size,
+    /// measured from the glyphs, and its plain round cut on the rim.
+    public static let cutoutGap: CGFloat = AvatarMarkCut.gap
 
     /// A glyph's dot: its diameter, and its centre's height from the glyph
     /// image's vertical centre (negative: above it).

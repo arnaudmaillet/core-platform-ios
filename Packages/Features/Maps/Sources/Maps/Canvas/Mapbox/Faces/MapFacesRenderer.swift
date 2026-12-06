@@ -41,8 +41,8 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         MapFacesSheets.clock(at: time, epoch: epoch)
     }
     let stats = MapFacesStats()
-    /// The faces' rim colour (`MapFaceUniforms.rim`), set on main by the
-    /// scene when the appearance changes.
+    /// The appearance's ground (`MapFaceUniforms.rim`), set on main by the
+    /// scene when the appearance changes: an icon's disc leans to it.
     var rimColor = MapFacesRenderer.rim(dark: false)
     /// The drawable's pixels per point, read from each frame's attachment.
     private(set) var pixelsPerPoint: Double = 3
@@ -54,6 +54,12 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     private var pipelineSamples = 0
     private var depthState: MTLDepthStencilState?
     private var sampler: MTLSamplerState?
+    /// The map behind the faces, blurred, for an icon's disc (#2756).
+    let backdrop = MapFacesBackdrop()
+    /// Whether the faces blur the map behind an icon (a DEBUG run turns it
+    /// off to measure its cost, `-map-faces-no-backdrop`).
+    var isBackdropEnabled = true
+    private var backdropReady = false
     private var buffers: [MTLBuffer] = []
     private var capacity = 0
     private var slot = 0
@@ -117,6 +123,10 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             uniforms.rim = rimColor
             let grid = MapFacesSheets.gridUniforms
             uniforms.clock = SIMD4(sheetClock(at: started), grid.x, grid.y, grid.z)
+            backdropReady = isBackdropEnabled && device.map {
+                backdrop.encode(from: mtlRenderPassDescriptor.colorAttachments[0].texture,
+                                commandBuffer: mtlCommandBuffer, device: $0)
+            } ?? false
             encode(list.instances, uniforms: uniforms, frame: frame, commandBuffer: mtlCommandBuffer,
                    descriptor: mtlRenderPassDescriptor)
         }
@@ -134,6 +144,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         capacity = 0
         atlas.dropTexture()
         sheets.dropTexture()
+        backdrop.drop()
     }
 
     // MARK: Encoding
@@ -191,6 +202,12 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         // in, never sampled — no instance names a sheet then.
         encoder.setFragmentTexture(sheets.texture ?? texture, index: 1)
         if let sampler { encoder.setFragmentSamplerState(sampler, index: 0) }
+        // No backdrop this frame (an unreadable drawable): the atlas stands
+        // in, never sampled — the disc takes its opaque fallback.
+        let backdropTexture = backdropReady ? backdrop.texture : nil
+        var hasBackdrop: Float = backdropTexture == nil ? 0 : 1
+        encoder.setFragmentTexture(backdropTexture ?? texture, index: 2)
+        encoder.setFragmentBytes(&hasBackdrop, length: MemoryLayout<Float>.stride, index: 2)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances.count)
         encoder.endEncoding()
         if acquired {

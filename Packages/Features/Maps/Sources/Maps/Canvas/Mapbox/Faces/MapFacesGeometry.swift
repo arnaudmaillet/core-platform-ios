@@ -47,6 +47,9 @@ struct MapFaceInstance: Equatable {
         static let highlight: UInt32 = 2
         /// A locked country's face: darkened.
         static let locked: UInt32 = 4
+        /// An icon's face (#2756): no rim, the map in the mark's cut, the
+        /// icon on the blurred map.
+        static let bare: UInt32 = 8
 
         /// Bits 16–31 (#2648): how far a face's corner is
         /// from its circle's, toward its rounded square's — 0 the circle, so a
@@ -86,9 +89,10 @@ struct MapFaceUniforms: Equatable {
     /// x: the horizon's fade band (in cos); y: a cell's UV side; z: cells per
     /// row; w: cells per page.
     var misc = SIMD4<Float>()
-    /// rgb: a face's rim, white in light mode, near-black in dark mode, so it
-    /// stands out from the map either way; the pressed face takes the
-    /// opposite (#2628, the owner on the device, 2026-11-30).
+    /// rgb: the appearance's ground, white in light mode, near-black in dark
+    /// mode; the pressed face takes the opposite (#2628, the owner on the
+    /// device, 2026-11-30). Once the faces' rim, drawn round each; since
+    /// #2756 no rim is drawn and an icon's blurred disc leans to it.
     var rim = SIMD4<Float>(1, 1, 1, 1)
     /// The top three's sheets (#2637): x the clock in seconds (wrapped,
     /// `MapFacesSheets.clock`), y and z a frame cell's UV width and height,

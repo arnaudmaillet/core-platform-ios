@@ -230,8 +230,8 @@ final class MapFacesScene {
         dataChanged()
     }
 
-    /// The rim follows the appearance: white in light mode, near-black in
-    /// dark mode.
+    /// The ground an icon's disc leans to follows the appearance: white in
+    /// light mode, near-black in dark mode.
     func setDark(_ dark: Bool) {
         let rim = MapFacesRenderer.rim(dark: dark)
         guard renderer.rimColor != rim else { return }
@@ -499,7 +499,7 @@ extension MapFacesScene {
 
     /// `id` shows the picture under `key`; the one it showed is let go.
     private func show(_ key: String, cell: Int, for id: String) {
-        model.setPicture(cell: UInt32(cell), for: id, at: CACurrentMediaTime())
+        model.setPicture(cell: UInt32(cell), isBare: pictures[id]?.isBare ?? false, for: id, at: CACurrentMediaTime())
         if let old = shownKeys[id], old != key {
             owners[old] = nil
             renderer.atlas.release(old)

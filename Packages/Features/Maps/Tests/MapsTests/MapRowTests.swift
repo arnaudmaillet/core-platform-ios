@@ -117,7 +117,7 @@ struct MapRowTests {
         #expect(alpha(oval.minX + 0.5, oval.maxY - 0.5) == 0 && alpha(oval.maxX - 0.5, oval.maxY - 0.5) == 0)
         // The friends disc's dark grey, #48484A, in either appearance.
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, opacity: CGFloat = 0
-        MapRowCell.domeColor.getRed(&red, green: &green, blue: &blue, alpha: &opacity)
+        AvatarMarkCut.markColor.getRed(&red, green: &green, blue: &blue, alpha: &opacity)
         #expect(abs(red - 0x48 / 255) < 0.01 && abs(green - 0x48 / 255) < 0.01 && abs(blue - 0x4A / 255) < 0.01)
         #expect(opacity == 1)
     }
@@ -126,12 +126,12 @@ struct MapRowTests {
     /// owner, 2026-12-05): a ring of glass between them, the rest of the
     /// round face whole.
     @Test func theFaceIsCutOutAroundTheOval() {
-        let cut = MapRowCell.cutPath()
+        let cut = AvatarMarkCut.cutPath(side: MapRowCell.faceSide)
         let oval = MapRowCell.domeRect()
         let side = MapRowCell.faceSide
         #expect(!cut.contains(CGPoint(x: oval.midX, y: oval.midY)))
-        #expect(!cut.contains(CGPoint(x: oval.midX, y: oval.minY - MapRowCell.domeGap / 2)))
-        #expect(cut.contains(CGPoint(x: oval.midX, y: oval.minY - MapRowCell.domeGap - 1)))
+        #expect(!cut.contains(CGPoint(x: oval.midX, y: oval.minY - AvatarMarkCut.gap / 2)))
+        #expect(cut.contains(CGPoint(x: oval.midX, y: oval.minY - AvatarMarkCut.gap - 1)))
         #expect(cut.contains(CGPoint(x: side / 2, y: 1)) && cut.contains(CGPoint(x: 1, y: side / 2)))
         #expect(!cut.contains(CGPoint(x: 1, y: 1)))
     }
@@ -155,7 +155,7 @@ struct MapRowTests {
             if let incoming { lastIncoming = incoming }
             current = end
         }
-        MapRowCell.cutPath().cgPath.applyWithBlock { element in
+        AvatarMarkCut.cutPath(side: MapRowCell.faceSide).cgPath.applyWithBlock { element in
             let points = element.pointee.points
             switch element.pointee.type {
             case .moveToPoint: current = points[0]

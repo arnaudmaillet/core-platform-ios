@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import Metal
 import QuartzCore
@@ -71,19 +72,86 @@ enum MapFacesShaders {
         uint badge [[flat]];
         uint sheet [[flat]];
         float sheetRate [[flat]];
+        // The right tip of the mark's cut (#2756, `AvatarMarkCut.Tip`): its
+        // arc's centre, the directions to its contacts, its radius, the rim.
+        float2 tipCentre [[flat]];
+        float2 tipToOutline [[flat]];
+        float2 tipToCut [[flat]];
+        float tipRadius [[flat]];
+        float tipInset [[flat]];
     };
 
-    // Room around the disc for the badge, in radii. (It held a soft shadow
-    // too until #2670; the quad keeps its size, so nothing moves.)
+    // Room around the disc, in radii. (It held the corner badge and a soft
+    // shadow until #2756 and #2670; the quad keeps its size, so nothing moves.)
     constant float kMargin = 1.45;
-    constant float2 kBadgeCentre = float2(-0.72, 0.72);
-    constant float kBadgeRadius = 0.36;
+    // The mark cut into a badged face (#2756, `AvatarMarkCut.unit`): its
+    // centre, radii, gap and tip rounding in the face's radii, y down; the
+    // tip's least rounding in pixels; its ground, #48484A.
+    constant float kMarkCentreY = \(AvatarMarkCut.unit.markCentreY);
+    constant float2 kMarkRadii = float2(\(AvatarMarkCut.unit.markRadiusX), \(AvatarMarkCut.unit.markRadiusY));
+    constant float kMarkGap = \(AvatarMarkCut.unit.gap);
+    constant float kMarkTip = \(AvatarMarkCut.unit.tip);
+    constant float kMarkMinTipPx = \(Double(AvatarMarkCut.minimumTipPixels));
+    constant float3 kMarkGround = float3(\(MapFaceBadge.ground.red), \(MapFaceBadge.ground.green), \(MapFaceBadge.ground.blue));
+    // An icon's disc: how far the blurred map leans to the appearance's
+    // ground (`MapFacesBackdrop.tint`).
+    constant float kBackdropTint = \(MapFacesBackdrop.tint);
     constant uint kNoCell = 4294967295u; // `MapFaceInstance.noCell`
 
     static float2 cellOrigin(uint cell, FaceUniforms u) {
         uint perRow = uint(u.misc.z);
         uint inPage = cell % uint(u.misc.w);
         return float2(float(inPage % perRow), float(inPage / perRow)) * u.misc.y;
+    }
+
+    // The signed distance to an ellipse of radii `r` about the origin: iq's
+    // gradient-normalised estimate. `AvatarMarkCut.ellipseDistance`'s twin.
+    static float markEllipse(float2 p, float2 r) {
+        float k0 = length(p / r);
+        float k1 = length(p / (r * r));
+        if (k1 < 1e-9) { return -min(r.x, r.y); }
+        return k0 * (k0 - 1.0) / k1;
+    }
+
+    // The corner a face's flags carry (`MapFaceInstance.Flags.corner(of:)`).
+    static float faceCorner(uint flags) { return 1.0 - float(flags >> 16) / 65535.0; }
+
+    // The outline's exponent for a corner the flags carry: 2, the circle,
+    // to the tile's (`MapFaceShape.exponent(corner:)`).
+    static float faceExponent(float corner) {
+        float t = clamp((1.0 - corner) / (1.0 - \(MapFaceShape.squareCorner)), 0.0, 1.0);
+        return 2.0 + (\(MapFaceShape.tileExponent) - 2.0) * t;
+    }
+
+    // The point of the outline at `angle`, and its outward normal.
+    static void outlinePoint(float angle, float n, thread float2 &b, thread float2 &normal) {
+        float2 d = float2(cos(angle), sin(angle));
+        float g = pow(pow(abs(d.x), n) + pow(abs(d.y), n), 1.0 / n);
+        b = d / g;
+        float2 gr = float2(b.x < 0.0 ? -1.0 : 1.0, b.y < 0.0 ? -1.0 : 1.0) * pow(abs(b), float2(n - 1.0));
+        normal = gr / max(length(gr), 1e-9);
+    }
+
+    // The right tip of the mark's cut: the last place, walking the outline
+    // down from its right end, where a circle of `r` fits between the
+    // picture's edge (`inset` inside the outline) and the cut.
+    // `AvatarMarkCut.tip`'s twin, line for line.
+    static void markTip(float n, float r, float inset, thread float2 &centre, thread float2 &toOutline,
+                        thread float2 &toCut) {
+        float clear = 0.0;
+        float inside = 1.5707963;
+        float2 b; float2 normal;
+        for (int i = 0; i < 32; i++) {
+            float middle = 0.5 * (clear + inside);
+            outlinePoint(middle, n, b, normal);
+            float2 c = b - (inset + r) * normal;
+            if (markEllipse(c - float2(0.0, kMarkCentreY), kMarkRadii) - kMarkGap > r) { clear = middle; } else { inside = middle; }
+        }
+        outlinePoint(clear, n, b, normal);
+        centre = b - (inset + r) * normal;
+        float2 m = (centre - float2(0.0, kMarkCentreY)) / (kMarkRadii * kMarkRadii);
+        toOutline = normal;
+        toCut = -m / max(length(m), 1e-9);
     }
 
     vertex VOut faceVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
@@ -114,6 +182,16 @@ enum MapFacesShaders {
         o.uvOrigin = f.cell == kNoCell ? float2(0.0) : cellOrigin(f.cell, u);
         o.badgePage = f.badge == kNoCell ? 0u : f.badge / perPage;
         o.badgeOrigin = f.badge == kNoCell ? float2(0.0) : cellOrigin(f.badge, u);
+        o.tipCentre = float2(0.0); o.tipToOutline = float2(1.0, 0.0); o.tipToCut = float2(-1.0, 0.0);
+        o.tipRadius = kMarkTip; o.tipInset = 0.0;
+        if (f.badge != kNoCell && o.radiusPx > 0.0) {
+            // The tip's least rounding is in pixels: the smallest faces keep
+            // round tips (#2756).
+            o.tipRadius = max(kMarkTip, kMarkMinTipPx / o.radiusPx);
+            o.tipInset = o.rimPx / o.radiusPx;
+            markTip(faceExponent(faceCorner(f.flags)), o.tipRadius, o.tipInset,
+                    o.tipCentre, o.tipToOutline, o.tipToCut);
+        }
         if ((f.flags & 1u) != 0u || alpha <= 0.002 || radiusPt <= 0.05) {
             o.position = float4(2.0, 2.0, 2.0, 1.0); // outside the clip volume: culled
             return o;
@@ -147,8 +225,21 @@ enum MapFacesShaders {
         return (g - 1.0) / max(length(grad), 1e-4);
     }
 
-    // The corner a face's flags carry (`MapFaceInstance.Flags.corner(of:)`).
-    static float faceCorner(uint flags) { return 1.0 - float(flags >> 16) / 65535.0; }
+
+    // The face's picture less the mark's cut: the picture's edge (`face`,
+    // the outline's distance plus the rim) outside the mark grown by its gap,
+    // and in each tip's corner — the sector between its arc's contacts —
+    // the arc itself, tangent to both: no point, and nothing of the face
+    // left below the tips (#2756). `AvatarMarkCut.cutDistance`'s twin.
+    static float markCut(float2 p, float face, float2 centre, float2 toOutline, float2 toCut, float r) {
+        float plain = max(face, -(markEllipse(p - float2(0.0, kMarkCentreY), kMarkRadii) - kMarkGap));
+        float2 w = float2(abs(p.x), p.y) - centre;
+        float turn = toOutline.x * toCut.y - toOutline.y * toCut.x;
+        float fromOutline = (toOutline.x * w.y - toOutline.y * w.x) * turn;
+        float intoCut = (w.x * toCut.y - w.y * toCut.x) * turn;
+        if (fromOutline < 0.0 || intoCut < 0.0) { return plain; }
+        return length(w) - r;
+    }
 
     // A top face's sheet (#2637): the frame by time, from its slot's grid
     // (`MapFaceSheetCode`, `MapFacesSheets`).
@@ -166,7 +257,9 @@ enum MapFacesShaders {
                                  texture2d_array<float> atlas [[texture(0)]],
                                  texture2d_array<float> sheets [[texture(1)]],
                                  sampler s [[sampler(0)]],
-                                 constant FaceUniforms &u [[buffer(1)]]) {
+                                 constant FaceUniforms &u [[buffer(1)]],
+                                 texture2d<float> backdrop [[texture(2)]],
+                                 constant float &hasBackdrop [[buffer(2)]]) {
         // The face's outline: its circle, or its rounded square (#2648). The
         // dot stays a circle (`dpx`).
         float corner = faceCorner(in.flags);
@@ -175,21 +268,42 @@ enum MapFacesShaders {
         float dpxFace = outline(in.local, corner) * in.radiusPx;
         float aDisc = coverage(dpxFace);
         // No shadow behind a face or a dot (#2670, the owner, 2026-12-02):
-        // the rim sets it off the map, and nothing is drawn outside it.
+        // nothing is drawn outside it.
 
-        // The face: a rim, the picture inside it.
+        // The face: a rim, the picture inside it — less the mark's cut on a
+        // badged face, whose gap shows the rim's colour as the row's shows
+        // the glass (#2756): the outline stays one closed shape. A bare face
+        // (an icon's) has no rim: the map shows round it and in the cut.
+        bool marked = in.badge != kNoCell;
         float inside = coverage(dpxFace + in.rimPx);
+        if (marked) {
+            float edge = outline(in.local, corner) + in.tipInset;
+            inside = coverage(markCut(in.local, edge, in.tipCentre, in.tipToOutline, in.tipToCut, in.tipRadius)
+                              * in.radiusPx);
+        }
+        // The rim's colour, the pressed face's inverted. An icon's disc
+        // (#2756, the owner 2026-12-06): the map behind, blurred, leaning a
+        // quarter of the way to it. With no backdrop (an unreadable
+        // drawable), the old opaque light grey.
+        bool bare = (in.flags & 8u) != 0u;
+        float3 tint = (in.flags & 2u) != 0u ? float3(1.0) - u.rim.rgb : u.rim.rgb;
+        float3 disc = float3(0.96, 0.96, 0.97);
+        if (hasBackdrop > 0.5) {
+            float2 screen = in.position.xy / float2(u.view.x * u.view.z, u.view.y * u.view.z);
+            disc = mix(backdrop.sample(s, screen).rgb, tint, kBackdropTint);
+        }
         float3 picture = float3(0.78, 0.78, 0.80);
         if (in.cell != kNoCell) {
             float2 uv = in.uvOrigin + (in.local * 0.48 + 0.5) * u.misc.y;
-            picture = atlas.sample(s, uv, in.page).rgb;
+            float4 pic = atlas.sample(s, uv, in.page);
+            picture = pic.rgb + disc * (1.0 - pic.a);
         }
         if (in.sheet != kNoCell) {
             picture = sheetFrame(in.sheet, in.sheetRate, in.local, sheets, s, u);
         }
         if ((in.flags & 4u) != 0u) { picture *= 0.55; }
-        float3 rim = (in.flags & 2u) != 0u ? float3(1.0) - u.rim.rgb : u.rim.rgb;
-        float4 face = float4(mix(rim, picture, inside) * aDisc, aDisc);
+        float aFace = bare ? inside * aDisc : aDisc;
+        float4 face = float4((bare ? picture : mix(tint, picture, inside)) * aFace, aFace);
 
         // The hollow dot: a white ring with a dark hairline round it.
         float ringPx = max(in.rimPx, 1.0);
@@ -201,18 +315,19 @@ enum MapFacesShaders {
 
         float4 color = mix(face, dotColor, in.dotMix);
 
-        // The badge, lower left, over the rim: a second atlas lookup — on a
-        // rounded square, on its lower-left corner's arc (the same point on
-        // the circle).
-        if (in.badge != kNoCell && in.dotMix < 0.999) {
-            float2 bl = (in.local - (float2(corner - 1.0, 1.0 - corner) + kBadgeCentre * corner)) / kBadgeRadius;
-            float bpx = (length(bl) - 1.0) * in.radiusPx * kBadgeRadius;
-            float aBadge = coverage(bpx) * (1.0 - in.dotMix);
-            float bInside = coverage(bpx + 1.0 * u.view.z);
-            float2 buv = in.badgeOrigin + (bl * 0.48 + 0.5) * u.misc.y;
-            float3 art = atlas.sample(s, buv, in.badgePage).rgb;
-            float4 badge = float4(mix(float3(1.0), art, bInside) * aBadge, aBadge);
-            color = badge + color * (1.0 - badge.a);
+        // The mark (#2756): an opaque oval resting on the face's bottom,
+        // centred, inside the outline, its glyph a second atlas lookup — the
+        // cell is square, the oval a little wider: towards its sides the
+        // cell's ground melts into the mark's, no seam where the cell ends.
+        if (marked && in.dotMix < 0.999) {
+            float2 m = in.local - float2(0.0, kMarkCentreY);
+            float aMark = coverage(markEllipse(m, kMarkRadii) * in.radiusPx) * aDisc * (1.0 - in.dotMix);
+            float2 bl = m / kMarkRadii.y;
+            float3 cell = atlas.sample(s, in.badgeOrigin + (clamp(bl, -1.0, 1.0) * 0.48 + 0.5) * u.misc.y,
+                                       in.badgePage).rgb;
+            float3 art = mix(cell, kMarkGround, smoothstep(0.8, 1.0, abs(bl.x)));
+            float4 mark = float4(art * aMark, aMark);
+            color = mark + color * (1.0 - mark.a);
         }
         return color * in.alpha;
     }

@@ -95,6 +95,9 @@ extension MapboxCanvas {
         let wasInstalled = faces.isInstalled
         do {
             try faces.install()
+            // The faces blur the map behind an icon: its drawable must be
+            // readable (`MapFacesBackdrop`).
+            MapFacesBackdrop.makeReadable(in: mapView)
         } catch {
             print("[mapbox] faces' layer not installed: \(error)")
         }
