@@ -9,6 +9,11 @@ import UIKit
 /// above the bar (#2748).
 @MainActor
 struct SnapBandRestTests {
+    /// A view keeps its alpha as a Float: 0.65 reads back 0.6499999761…
+    private static func atRest(_ view: UIView) -> Bool {
+        abs(view.alpha - SnapBandRest.restingOpacity) < 0.001
+    }
+
     /// At rest a little stronger than the strip; awake at full; back at rest
     /// at once for a new post.
     @Test func theBandRestsAndWakes() {
@@ -17,11 +22,11 @@ struct SnapBandRestTests {
         #expect(SnapBandRest.restingOpacity == 0.65)
         #expect(SnapBandRest.restingOpacity > SnapMediaPageBarView.restingOpacity)
         #expect(SnapBandRest.wakeDuration == SnapMediaPageBarView.wakeDuration)
-        #expect(band.alpha == SnapBandRest.restingOpacity && !rest.isAwake)
+        #expect(Self.atRest(band) && !rest.isAwake)
         rest.wake()
         #expect(band.alpha == 1 && rest.isAwake)
         rest.rest(animated: false)
-        #expect(band.alpha == SnapBandRest.restingOpacity && !rest.isAwake)
+        #expect(Self.atRest(band) && !rest.isAwake)
     }
 
     /// It watches the band's touches without taking them: the band's tap
@@ -39,10 +44,10 @@ struct SnapBandRestTests {
     /// A page's band starts at rest, and a reused chrome puts it back there.
     @Test func aPagesBandStartsAtRest() {
         let chrome = SnapChromeView()
-        #expect(chrome.commentTicker.alpha == SnapBandRest.restingOpacity)
+        #expect(Self.atRest(chrome.commentTicker))
         chrome.commentSurfaces.bandRest.wake()
         chrome.reset()
-        #expect(chrome.commentTicker.alpha == SnapBandRest.restingOpacity)
+        #expect(Self.atRest(chrome.commentTicker))
     }
 
     /// A card stopping above the bar keeps square bottom corners under the

@@ -109,10 +109,15 @@ struct SnapShareInPlaceTests {
     /// Waits for `condition`, up to 30 s. A deadline, not a count of turns: a
     /// send runs its Task on the shared executor, which a loaded CI runner
     /// (every suite in parallel) can hold off for seconds — the Retry's send
-    /// once missed a 400-turn budget on run 47553341459.
+    /// once missed a 400-turn budget on run 47553341459. And a count of
+    /// turns too, once the deadline has passed: a runner that starves the
+    /// main actor lets the 30 s go by in a handful of turns, before the send
+    /// has had one (run 47655286313, the suite at 4 min).
     private func settle(_ condition: () -> Bool) async {
         let deadline = Date().addingTimeInterval(30)
-        while !condition(), Date() < deadline {
+        var turns = 0
+        while !condition(), Date() < deadline || turns < 400 {
+            turns += 1
             await Task.yield()
             try? await Task.sleep(for: .milliseconds(10))
         }
