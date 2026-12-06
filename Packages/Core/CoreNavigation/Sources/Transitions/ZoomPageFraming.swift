@@ -17,9 +17,8 @@ import UIKit
 /// landscape rectangle crossing the screen reads as a thumbnail, not as the
 /// page the viewer is opening.)
 ///
-/// A page whose picture stops short of the page (#2748, the feed's
-/// `-snap-media-above-bar`: the picture ends at the progress strip, the bottom
-/// bar on black) names its PICTURE AREA, and fills or fits the picture there:
+/// A page whose picture stops short of the page (#2748, the feed's media
+/// page: the picture ends at the progress strip, the bottom bar on black) names its PICTURE AREA, and fills or fits the picture there:
 /// a filling picture flies a window too, its picture covering the area, the
 /// window's black under it. Nil — every page before it — is the whole page.
 public struct ZoomPageFraming {

@@ -1,11 +1,10 @@
 import DesignSystem
-import LaunchArguments
 import PostGrid
 import ThreadKit
 import UIKit
 
-/// The full-screen media page's PICTURE AREA (#2748, `-snap-media-above-bar`,
-/// the owner 2026-12-05): the picture runs from the screen's top to the page
+/// The full-screen media page's PICTURE AREA (#2748, the owner 2026-12-05;
+/// the default since 2026-12-06, #2747's thread): the picture runs from the screen's top to the page
 /// strip's line, the top of the bottom bar, and the bar stands on black — as
 /// TikTok and Reels lay a clip out.
 ///
@@ -30,15 +29,11 @@ import UIKit
 ///   loses about 9 % of its width instead of 18 % on an iPhone 18 Pro; on a
 ///   screen shorter than 9:16 once the bar is taken away (the iPhone SE) it
 ///   still fills, cropping a sliver at the top and bottom instead.
-/// - **Off (the default):** the whole page, as before — every call site
-///   asks `isOn` first and changes nothing when it is false.
+/// - **Off (a screen's `mediaAboveBar = false`, tests):** the whole page, as
+///   before #2748 — every call site asks `isOn` first and changes nothing
+///   when it is false.
 @MainActor
 enum SnapMediaArea {
-    /// The launch's answer: read once (`appliesAtLaunch`), so the page, its
-    /// cells and every flight agree for the app's life. Screens copy it into
-    /// their own `mediaAboveBar` (tests set that instead).
-    static let flagOn = DebugFlags.isOn("-snap-media-above-bar")
-
     /// How far under the strip's bottom edge the picture runs, hidden by the
     /// black band, which starts at the strip's DRAWN bottom
     /// (`SnapBarGround`): the black edge is the strip's own, and a fraction

@@ -3,8 +3,8 @@ import UIKit
 @testable import CoreNavigation
 @testable import Transitions
 
-/// A page whose picture stops short of the page (#2748, the feed's
-/// `-snap-media-above-bar`) names its PICTURE AREA: the flight's page window
+/// A page whose picture stops short of the page (#2748, the feed's media
+/// page) names its PICTURE AREA: the flight's page window
 /// lands the picture there — covering it, or fitted and centred in it — with
 /// the backdrop over the area alone and the window's black under it. Without
 /// an area every rect is the one the page window always had.

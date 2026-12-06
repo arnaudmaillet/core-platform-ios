@@ -207,7 +207,7 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
     /// The frozen screen thresholds (`applyChromeInsets`) — also the strip's
     /// vertical datum, so the slot math shares the chrome's inset authority.
     private(set) var frozenInsets: UIEdgeInsets = .zero
-    /// The card held to the picture area (#2748, `-snap-media-above-bar`).
+    /// The card held to the picture area (#2748).
     let mediaArea = SnapMediaAreaPin()
     /// Everything the page draws, in one frame-managed view — see
     /// `buildLayout`. A transition moves this and nothing inside it.
@@ -800,7 +800,7 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
     /// ticker, subtitle, shortcut rail) rides the page with structurally
     /// accurate bounds. Same doctrine as the flight replica's captured
     /// insets — one chrome scaffold, one inset authority. The picture area
-    /// too (#2748), on the screen's `mediaAboveBar`.
+    /// too (#2748): the screen passes its `mediaAboveBar`; a bare cell, the page.
     func applyChromeInsets(_ insets: UIEdgeInsets, mediaAboveBar: Bool = false) {
         frozenInsets = insets
         chrome.setFixedInsets(insets)

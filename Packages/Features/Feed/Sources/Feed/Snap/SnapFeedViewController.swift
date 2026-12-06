@@ -65,9 +65,9 @@ final class SnapFeedViewController: UIViewController {
     /// The media page's layout (`SnapPageLayout`): #2651's by default, the
     /// classic behind `-snap-layout-classic`. Set before the view loads (tests).
     var layout = SnapPageLayout.fromFlags()
-    /// #2748, `-snap-media-above-bar`: a media page's picture stops at its
-    /// strip (`SnapMediaArea`). Set before the view loads (tests).
-    var mediaAboveBar = SnapMediaArea.flagOn
+    /// #2748: a media page's picture stops at its strip (`SnapMediaArea`),
+    /// the default since 2026-12-06. Set before the view loads (tests).
+    var mediaAboveBar = true
     /// The sounds the viewer saved, for the sound sheet (#2376).
     private let savedSounds: SavedSoundStore
     /// Keeps the save glyph on the saved fact of the post it draws (#1067):

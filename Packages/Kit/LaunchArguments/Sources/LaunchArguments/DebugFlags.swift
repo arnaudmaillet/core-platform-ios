@@ -37,10 +37,6 @@ public enum DebugFlags {
              detail: "A media post's full-screen page as it was before #2651: the like pill and the emote wheel in "
                  + "the column, the danmaku on the page, the author and actions in the toolbar",
              appliesAtLaunch: false),
-        Flag(argument: "-snap-media-above-bar", title: "Snap: media above the bar",
-             detail: "A media post's full-screen picture stops at the progress strip, the bottom bar on black: "
-                + "the framing and the flights measured against that area (#2748)",
-             appliesAtLaunch: true),
         Flag(argument: "-profile-many-tabs", title: "Profile: many tabs",
              detail: "Every profile gets six demo tabs (empty pages) beside its real ones, to see the selector "
                 + "with many tabs: four slots, the arrows, the snap (#2694)",
