@@ -283,6 +283,23 @@ extension MapFilterBarView: UICollectionViewDelegateFlowLayout {
         }
     }
 
+    /// The lift and the drop take the bubble itself, round and whole, rather
+    /// than UIKit's snapshot of the whole cell on a rounded-rect platter
+    /// (#2757). Nil, an item no longer on show, falls back to UIKit's own.
+    func collectionView(
+        _ collectionView: UICollectionView, contextMenuConfiguration configuration: UIContextMenuConfiguration,
+        highlightPreviewForItemAt indexPath: IndexPath
+    ) -> UITargetedPreview? {
+        (collectionView.cellForItem(at: indexPath) as? MapRowCell)?.liftPreview()
+    }
+
+    func collectionView(
+        _ collectionView: UICollectionView, contextMenuConfiguration configuration: UIContextMenuConfiguration,
+        dismissalPreviewForItemAt indexPath: IndexPath
+    ) -> UITargetedPreview? {
+        (collectionView.cellForItem(at: indexPath) as? MapRowCell)?.liftPreview()
+    }
+
     /// Magnetic snap: the release lands the nearest item's leading edge flush
     /// against the bar's leading margin (`MapBarSnap`).
     func scrollViewWillEndDragging(

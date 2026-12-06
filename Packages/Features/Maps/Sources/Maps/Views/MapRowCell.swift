@@ -241,6 +241,25 @@ final class MapRowCell: UICollectionViewCell {
     var isFilled: Bool { fill.alpha > 0.5 }
     /// Whether the bubble's glass has materialised. Tests.
     var hasGlass: Bool { glass.effect is UIGlassEffect }
+    /// The long press's lift (#2757): the bubble as itself — its glass, the
+    /// face with its circle and its friend's cut, the selection's fill —
+    /// not the cell's square snapshot. Its path is the bubble's own outline,
+    /// a circle for a person, the rounded square for a place, and the
+    /// platter is clear: no rounded square behind a round bubble. The view's
+    /// bounds ARE the path, `LiftedPreview`'s rule, so the drop lands back
+    /// on the bubble's exact frame. The menu's layer hosts it above the
+    /// screen: neither the cell, the row nor the bar crops it.
+    func liftPreview() -> UITargetedPreview {
+        LiftedPreview.targeted(view: glass, cornerRadius: liftCornerRadius, platterColor: .clear)
+    }
+
+    /// The lift's outline corner: half the side for a person (a circle),
+    /// the place's corner for a place.
+    var liftCornerRadius: CGFloat {
+        if case .place = kind { return Self.placeCornerRadius }
+        return Self.side / 2
+    }
+
     /// Whether the glass stretches under the finger, carrying the face and
     /// the fill (#2712). Tests.
     var stretchesWithContent: Bool {
