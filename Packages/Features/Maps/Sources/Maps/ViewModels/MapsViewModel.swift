@@ -2,6 +2,7 @@ import CoreModels
 import CoreNetworking
 import Foundation
 import LaunchArguments
+import LocalStore
 
 /// Owns the map's pin state and turns each settled viewport into the minimal
 /// annotation diff the view controller applies. The view controller stays a
@@ -29,6 +30,12 @@ public final class MapsViewModel {
     /// Authoritative id → pin state; the diff is computed against this.
     private var pins: [PostID: MapPin] = [:]
     private var queryTask: Task<Void, Never>?
+    /// Bumped by every query: an answer for an older one is dropped, even one
+    /// that outran its cancellation (#2758).
+    private var queryGeneration = 0
+    /// The answers had, per zoom band and area: a level already seen shows
+    /// at once (#2758). The unfiltered map's only.
+    private var answers = MapAnswerCache()
     /// The last settled viewport, so a filter change re-queries in place
     /// without waiting for the next pan.
     private var lastViewport: MapViewport?
@@ -137,12 +144,24 @@ public final class MapsViewModel {
         String(format: "%.6f,%.6f", latitude, longitude)
     }
 
+    /// Asks for `viewport`'s pins, the older query cancelled — while the map
+    /// moves too (#2758). The pins land first, with the like counts already
+    /// known; the fresh counts follow and only refine the faces' priority.
     private func query(_ viewport: MapViewport) {
         queryTask?.cancel()
+        queryGeneration += 1
+        let generation = queryGeneration
         let filter = activeFilter
         // The unfiltered map is what the device keeps (#893), as the viewer
         // here before the query: an answer for someone who left is dropped.
         let writer = filter == nil ? localCache?.viewer : nil
+        // A level already seen shows its faces at once; the query refreshes.
+        if filter == nil, let seen = answers.pins(for: viewport) {
+            apply(decorate(seen))
+        }
+        #if DEBUG
+        MapZoomTimeline.mark("query sent", "z=\(viewport.zoomLevel)")
+        #endif
         queryTask = Task { [weak self] in
             guard let self else { return }
             let result: TileResult
@@ -158,19 +177,23 @@ public final class MapsViewModel {
                 self.recordQueryFailure(error)
                 return
             }
-            guard !Task.isCancelled else { return }
+            // A newer query owns the map: this answer is stale, whatever its
+            // timing (#2758).
+            guard !Task.isCancelled, generation == self.queryGeneration else { return }
             // A query that came back ends the run of failures: the next run
             // is reported afresh.
             self.consecutiveQueryFailures = 0
             self.reportedFailureRun = false
-            // The wire's pins, before any decoration: a restore decorates
-            // them again, as it does any answer.
+            #if DEBUG
+            let answered = ContinuousClock.now
+            MapZoomTimeline.mark("tile answered", "pins=\(result.pins.count)")
+            #endif
+            // The device keeps the answer at once (#893) — and again with the
+            // fresh counts (`refineLikes`): a cold start never waits on them.
             if let writer {
                 self.localCache?.record(result.pins, in: viewport, as: writer)
             }
-            #if DEBUG
-            let answered = ContinuousClock.now
-            #endif
+            if filter == nil { self.answers.record(result.pins, for: viewport) }
             // Stand-in place tags on the mock corpus, until the wire can
             // carry them (BACKEND_GAPS §18) — identity unless the
             // composition root injected the decoration.
@@ -194,7 +217,25 @@ public final class MapsViewModel {
             #endif
             self.apply(pins)
             self.onTileCount?(result.tileCount)
+            await self.refineLikes(of: result.pins, for: viewport, writer: writer, generation: generation)
         }
+    }
+
+    /// The fresh like counts, after the pins (#2758): applied as updates of
+    /// the pins they change — a count already known changes nothing, so the
+    /// faces don't reshuffle when the counts land. The device keeps the
+    /// refined answer over the first one (#893).
+    private func refineLikes(
+        of pins: [MapPin], for viewport: MapViewport, writer: LocalStoreViewer?, generation: Int
+    ) async {
+        let refined = await repository.refineLikes(pins)
+        guard !Task.isCancelled, generation == queryGeneration else { return }
+        #if DEBUG
+        MapZoomTimeline.mark("likes answered", "pins=\(refined.count)")
+        #endif
+        if let writer { localCache?.record(refined, in: viewport, as: writer) }
+        if activeFilter == nil { answers.record(refined, for: viewport) }
+        apply(decorate(refined))
     }
 
     /// One more failed query in a row; reported when the run reaches the

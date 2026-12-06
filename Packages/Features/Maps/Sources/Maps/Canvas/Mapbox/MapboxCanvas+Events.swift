@@ -66,6 +66,12 @@ extension MapboxCanvas {
             // message can carry the URL it was sent with.
             print("[mapbox] map loading error type=\(error.type) message=\(Self.redacted(error.message))")
         }.store(in: &cancelables)
+        // While it moves, every camera step (#2758): the host asks for the
+        // new zoom's posts under the fingers, throttled.
+        map.onCameraChanged.observe { [weak self] _ in
+            guard let self, movers > 0 else { return }
+            delegate?.canvasDidMove(self)
+        }.store(in: &cancelables)
         installTaps()
     }
 
@@ -201,6 +207,9 @@ extension MapboxCanvas {
     func beginMoving() {
         movers += 1
         guard movers == 1 else { return }
+        #if DEBUG
+        MapZoomTimeline.gestureBegan()
+        #endif
         watchForLostRest()
         // The three keep their sizes while the map moves (#2637), and the
         // map draws at its full rate again (`facesPaceChanged`).
@@ -239,6 +248,9 @@ extension MapboxCanvas {
     func endMoving() {
         movers = max(0, movers - 1)
         guard movers == 0 else { return }
+        #if DEBUG
+        MapZoomTimeline.gestureEnded()
+        #endif
         applyDepthBound()
         // At rest: the faces' last pass runs at the exact camera (#2628).
         faces.setNeedsFrame()

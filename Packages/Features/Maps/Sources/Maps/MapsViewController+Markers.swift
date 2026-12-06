@@ -23,18 +23,38 @@ extension MapsViewController {
         guard !isGuestLocked else { return }
         let work = DispatchWorkItem { [weak self] in self?.runQuery() }
         pendingQuery = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settleDelay, execute: work)
+        // An ask under the fingers already answers this rest (#2758): no
+        // settle's wait, the query refreshes it at once.
+        let delay = movingQueries.answersAtRest(currentViewport) ? 0 : Self.settleDelay
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// The new zoom's posts while the fingers move (#2758): asked whenever
+    /// the camera changed the answer — a new zoom band, the screen out of the
+    /// last area asked for — at most every `MapFollowConfig.movingQueryInterval`.
+    func queryWhileMoving() {
+        guard !isGuestLocked else { return }
+        let viewport = currentViewport
+        guard movingQueries.shouldAskWhileMoving(viewport, now: CACurrentMediaTime()) else { return }
+        pendingQuery?.cancel()
+        viewModel.viewportChanged(viewport)
     }
 
     private func runQuery() {
+        let viewport = currentViewport
+        movingQueries.noteAsked(viewport, at: CACurrentMediaTime())
+        viewModel.viewportChanged(viewport)
+    }
+
+    /// The viewport the map shows now, as the wire asks for it.
+    private var currentViewport: MapViewport {
         let region = canvas.region
-        let viewport = MapViewport.make(
+        return MapViewport.make(
             centerLat: region.center.latitude,
             centerLng: region.center.longitude,
             latitudeSpan: region.span.latitudeDelta,
             longitudeSpan: region.span.longitudeDelta
         )
-        viewModel.viewportChanged(viewport)
     }
 
     // MARK: - Markers

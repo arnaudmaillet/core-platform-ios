@@ -285,6 +285,9 @@ final class MapsViewController: UIViewController {
     /// Debounce so a continuous pan fires one query on settle, not per frame.
     var pendingQuery: DispatchWorkItem?
     static let settleDelay: TimeInterval = 0.25
+    /// When to ask while the map moves, and whether the rest's ask may go at
+    /// once (#2758).
+    var movingQueries = MapMovingQueryPlan()
 
     /// True between `regionWillChange` and `regionDidChange` — i.e. while a
     /// zoom/pan is animating. The cluster layout depends on the zoom level, so
@@ -293,10 +296,6 @@ final class MapsViewController: UIViewController {
     /// A diff folded into the model during a transition still owes a layout;
     /// this asks the settle to run one.
     var layoutPending = false
-    /// A selection changed the filter: its diffs lay out at once, even
-    /// mid-flight, until the camera rests (#2712, the owner: the sort
-    /// waited for the flight's end).
-    var selectionLayoutDue = false
     #if DEBUG
     /// Cheap "did the corpus move" probe for the churn readout only.
     var lastReconciledPinFingerprint = 0
@@ -604,10 +603,9 @@ final class MapsViewController: UIViewController {
                 return .init(visible: canvas.visibleRect, size: view.bounds.size, insets: chromeInsets)
             },
             camera: { [canvas] in canvas.camera },
-            applyFilter: { [weak self] filter, posts in
-                self?.selectionLayoutDue = true
-                self?.viewModel.filterChanged(filter, showing: posts)
-            },
+            // Its diffs lay out at once, mid-flight too (#2712; every diff
+            // does since #2758).
+            applyFilter: { [weak self] filter, posts in self?.viewModel.filterChanged(filter, showing: posts) },
             move: { [weak self] rect, motion in self?.canvas.setVisibleRect(rect, motion: motion) },
             // Back to the camera from before the selection (#2712 §4).
             restore: { [weak self] camera, motion in self?.canvas.setCamera(camera, motion: motion) },

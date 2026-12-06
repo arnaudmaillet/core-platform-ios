@@ -47,6 +47,10 @@ extension LaunchArgument {
     static let mapsOpenPost = LaunchArgument("-maps-open-post")
     static let mapsPinFavorite = LaunchArgument("-maps-pin-favorite")
     static let mapsQueryLog = LaunchArgument("-maps-query-log")
+    /// `-maps-zoom-timeline`: the zoom's timeline (#2758) — the gesture's
+    /// start and end, each query sent, the tile and the counts answered, the
+    /// diff applied, the markers drawn — in ms, to stderr (`MapZoomTimeline`).
+    static let mapsZoomTimeline = LaunchArgument("-maps-zoom-timeline")
     static let mapsResetFavorites = LaunchArgument("-maps-reset-favorites")
     static let mapsSetRegion = LaunchArgument("-maps-set-region")
     static let mapsSoak = LaunchArgument("-maps-soak")
