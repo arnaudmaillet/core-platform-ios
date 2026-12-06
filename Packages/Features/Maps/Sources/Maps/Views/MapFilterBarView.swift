@@ -78,7 +78,7 @@ final class MapFilterBarView: UIView {
         layout.sectionInset = UIEdgeInsets(
             top: Self.verticalPadding, left: 0, bottom: Self.verticalPadding, right: Spacing.lg
         )
-        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        collectionView = MapRowCollectionView(frame: .zero, collectionViewLayout: layout)
         clipsToBounds = false
         collectionView.clipsToBounds = false
         collectionView.backgroundColor = .clear
@@ -108,6 +108,8 @@ final class MapFilterBarView: UIView {
     private func configure(_ cell: MapRowCell, for item: MapRowContent.Item) {
         guard let kind = kind(for: item) else { return }
         cell.configure(kind, selected: MapRowSelection(item) == selection, pipeline: imagePipeline)
+        cell.onTap = { [weak self] in self?.tap(item) }
+        cell.menu = bubbleMenu(for: item)
     }
 
     private func kind(for item: MapRowContent.Item) -> MapRowCell.Kind? {
@@ -189,6 +191,18 @@ final class MapFilterBarView: UIView {
 
     // MARK: - Long press
 
+    /// The bubble's menu (#2757): the item's name as its header, its verbs
+    /// built as it opens, so the mute and favourite titles are live. UIKit
+    /// grows it out of the bubble's glass — no lift, no platter.
+    func bubbleMenu(for item: MapRowContent.Item) -> UIMenu? {
+        guard let header = menu(for: item)?.title else { return nil }
+        return UIMenu(title: header, children: [
+            UIDeferredMenuElement.uncached { [weak self] done in
+                done(self?.menu(for: item)?.children ?? [])
+            }
+        ])
+    }
+
     /// The item's menu: its name (and a person's handle) as the title, then
     /// its verbs — a person: Profile, Add to / Remove from Favourites, Mute;
     /// a place: Open Place, Remove from Favourites.
@@ -265,22 +279,10 @@ extension MapFilterBarView: UICollectionViewDelegateFlowLayout {
     }
 
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
-        // The row keeps its own selection (`selection`); a tap is routed, the
-        // collection view's selection state is never used.
-        if let item = dataSource.itemIdentifier(for: indexPath) { tap(item) }
-        return false
-    }
-
-    func collectionView(
-        _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath],
-        point: CGPoint
-    ) -> UIContextMenuConfiguration? {
-        guard let indexPath = indexPaths.first, let item = dataSource.itemIdentifier(for: indexPath),
-              menu(for: item) != nil else { return nil }
-        // Built at presentation, so the mute and favourite titles are live.
-        return UIContextMenuConfiguration(identifier: indexPath as NSIndexPath, previewProvider: nil) { [weak self] _ in
-            self?.menu(for: item)
-        }
+        // The row keeps its own selection (`selection`); a tap is the
+        // bubble's own action (#2757), the collection view's selection state
+        // is never used.
+        false
     }
 
     /// Magnetic snap: the release lands the nearest item's leading edge flush
@@ -329,4 +331,11 @@ extension MapFilterBarView: UICollectionViewDelegateFlowLayout {
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         MapBarSnap.settle(collectionView)
     }
+}
+
+/// The row's scroller: a drag that starts on a bubble still scrolls the row.
+/// The bubbles are buttons (#2757), and a scroll view by default lets a
+/// control keep a touch that turns into a pan.
+private final class MapRowCollectionView: UICollectionView {
+    override func touchesShouldCancel(in view: UIView) -> Bool { true }
 }

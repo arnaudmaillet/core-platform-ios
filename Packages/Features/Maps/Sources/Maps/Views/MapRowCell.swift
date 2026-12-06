@@ -7,7 +7,7 @@ import UIKit
 
 /// One cell of the map's row (#2703, #2712): a person or a place, each in
 /// its own Liquid Glass bubble. No names: a long press says who or what it
-/// is (`MapFilterBarView`'s context menu).
+/// is (the bubble's menu, `MapFilterBarView.bubbleMenu`).
 ///
 /// - a **person** is the app's avatar (`AvatarView`), round, in a round
 ///   bubble;
@@ -30,10 +30,20 @@ import UIKit
 /// glass rules, `HoldRingDiscView`): the selection is a primary FILL laid
 /// over the glass, which fades freely. The glass is INTERACTIVE (the owner,
 /// 2026-12-04: "rendre les bulles liquidglass et leur contenu interagissable
-/// (effet d'etirement au grab)"): the fill and the face live in its content
-/// view, so the system's stretch under the finger carries them with it; no
-/// press dip of our own on top. One `UIGlassEffect` per bubble, made on
-/// window attach — never off a window (#46).
+/// (effet d'etirement au grab)"): the fill and the face ride in it, so the
+/// system's stretch under the finger carries them with it; no press dip of
+/// our own on top.
+///
+/// The bubble is a SYSTEM GLASS BUTTON (`UIButton.Configuration.glass()`,
+/// #2757), not a glass view in a cell with a context menu: a tap is its
+/// primary action, a long press opens its menu, which grows out of the
+/// bubble itself — UIKit's own glass morph. A context menu on the cell
+/// lifted the bubble on top of the glass's own stretch: two scales in a
+/// row, then a blur as the glass re-materialised in the lift (the owner's
+/// recording, 2026-12-06: "la bulle fais 2 effet de scale a la suite"). The
+/// fill, the face and the oval sit in the button's background view, which
+/// UIKit lays in the glass and stretches with it. The configuration is
+/// made on window attach — never off a window (#46).
 final class MapRowCell: UICollectionViewCell {
     enum Kind: Equatable {
         case person(MapFavorite, isFriend: Bool)
@@ -71,7 +81,18 @@ final class MapRowCell: UICollectionViewCell {
     private(set) var kind: Kind?
     private(set) var isChosen = false
 
-    private let glass = UIVisualEffectView(effect: nil)
+    /// The bubble: the system's glass button (#2757).
+    private let bubble = UIButton(type: .custom)
+    /// What the glass carries — the fill, the face and the oval — as the
+    /// button's background view, so the glass's stretch scales it too.
+    private let content = UIView()
+    /// A tap on the bubble, its primary action.
+    var onTap: (() -> Void)?
+    /// The bubble's long-press menu: UIKit opens it out of the glass.
+    var menu: UIMenu? {
+        get { bubble.menu }
+        set { bubble.menu = newValue }
+    }
     private let fill = UIView()
     private let fillShape = CAShapeLayer()
     private let face = UIView()
@@ -119,19 +140,21 @@ final class MapRowCell: UICollectionViewCell {
         faceMask.addSublayer(wholeFace)
         face.layer.mask = faceMask
 
-        // The fill and the face ride in the glass's content view, so the
+        // The fill and the face ride in the button's background view, so the
         // interactive glass's stretch carries them (#2712). The face is a
         // photo or a filled tile, and the fill a shape layer: no template
         // ink for the glass to turn vibrant (the initials are a bitmap,
-        // #2051). The glass takes the touches its stretch answers; the cell
-        // still selects through the collection view.
-        contentView.addSubview(glass)
-        fill.isUserInteractionEnabled = false
-        face.isUserInteractionEnabled = false
-        glass.contentView.addSubview(fill)
-        glass.contentView.addSubview(face)
-        glass.contentView.addSubview(dome)
-        isAccessibilityElement = true
+        // #2051). The button takes the touches: a tap is its action, a long
+        // press its menu (#2757); the bar's scroller still pans from it.
+        content.isUserInteractionEnabled = false
+        content.addSubview(fill)
+        content.addSubview(face)
+        content.addSubview(dome)
+        contentView.addSubview(bubble)
+        bubble.showsMenuAsPrimaryAction = false
+        bubble.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .primaryActionTriggered)
+        // The button is the accessibility element: its menu comes with it.
+        isAccessibilityElement = false
         // The primary is a dynamic colour; a layer keeps a resolved one.
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: MapRowCell, _) in
             cell.updateFillColor()
@@ -144,11 +167,13 @@ final class MapRowCell: UICollectionViewCell {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        // The glass materialises on a window only (#46).
-        if window != nil, glass.effect == nil {
-            let effect = UIGlassEffect(style: .regular)
-            effect.isInteractive = true
-            glass.effect = effect
+        // The glass materialises on a window only (#46). A glass button's
+        // glass is interactive: the stretch is the system's.
+        if window != nil, bubble.configuration == nil {
+            var configuration = UIButton.Configuration.glass()
+            configuration.background.customView = content
+            bubble.configuration = configuration
+            applyCorner()
         }
     }
 
@@ -178,13 +203,11 @@ final class MapRowCell: UICollectionViewCell {
                 avatar.setMonogram(MonogramAvatarView.monogram(name: person.title, handle: person.handle ?? ""))
                 avatar.setPicture(person.avatarURL, pipeline: pipeline)
             }
-            glass.cornerConfiguration = .capsule()
-            accessibilityLabel = isFriend ? "\(person.title), friend" : person.title
+            bubble.accessibilityLabel = isFriend ? "\(person.title), friend" : person.title
         case .place(let place):
             tile.isHidden = false
             tileGlyph.image = UIImage.symbol(named: Self.glyph(for: place))
-            glass.cornerConfiguration = .uniformCorners(radius: .fixed(Self.placeCornerRadius))
-            accessibilityLabel = "\(place.name), place"
+            bubble.accessibilityLabel = "\(place.name), place"
         }
         // A tap on the item on show fades its fill; a reused cell takes its
         // new state at once.
@@ -192,12 +215,13 @@ final class MapRowCell: UICollectionViewCell {
         // A friendship that changes on a bubble on show fades its dome in or
         // out, never pops (a fade: kept under Reduce Motion).
         setFriend(isFriend, animated: samePerson && window != nil)
+        applyCorner()
         setNeedsLayout()
     }
 
     private func setChosen(_ chosen: Bool, animated: Bool) {
         isChosen = chosen
-        accessibilityTraits = chosen ? [.button, .selected] : .button
+        bubble.accessibilityTraits = chosen ? [.button, .selected] : .button
         let change = { self.fill.alpha = chosen ? 1 : 0 }
         // A fade, not a motion: kept under Reduce Motion.
         if animated {
@@ -240,12 +264,34 @@ final class MapRowCell: UICollectionViewCell {
     /// Whether the bubble wears the primary fill: the selection. Tests.
     var isFilled: Bool { fill.alpha > 0.5 }
     /// Whether the bubble's glass has materialised. Tests.
-    var hasGlass: Bool { glass.effect is UIGlassEffect }
+    var hasGlass: Bool { bubble.configuration != nil }
     /// Whether the glass stretches under the finger, carrying the face and
-    /// the fill (#2712). Tests.
+    /// the fill (#2712): they ride in the glass button's background view.
+    /// Tests.
     var stretchesWithContent: Bool {
-        (glass.effect as? UIGlassEffect)?.isInteractive == true
-            && face.superview === glass.contentView && fill.superview === glass.contentView
+        bubble.configuration?.background.customView === content
+            && face.superview === content && fill.superview === content
+    }
+    /// The bubble's corner: a capsule for a person, the place's fixed
+    /// corner for a place. Tests.
+    var bubbleCornerRadius: CGFloat? {
+        guard let configuration = bubble.configuration else { return nil }
+        return configuration.cornerStyle == .capsule ? Self.side / 2 : configuration.background.cornerRadius
+    }
+    /// The bubble's button: its menu, its action. Tests.
+    var debugBubble: UIButton { bubble }
+
+    /// A person's bubble is round, a place's the rounded square its tile
+    /// sits in.
+    private func applyCorner() {
+        guard var configuration = bubble.configuration else { return }
+        if case .place = kind {
+            configuration.cornerStyle = .fixed
+            configuration.background.cornerRadius = Self.placeCornerRadius
+        } else {
+            configuration.cornerStyle = .capsule
+        }
+        bubble.configuration = configuration
     }
 
     /// A place's glyph, the stand-in for a cover no place carries yet: a
@@ -288,17 +334,20 @@ final class MapRowCell: UICollectionViewCell {
     override func layoutSubviews() {
         super.layoutSubviews()
         let bounds = contentView.bounds
-        let bubble = CGRect(
+        let bubbleFrame = CGRect(
             x: (bounds.width - Self.side) / 2, y: (bounds.height - Self.side) / 2, width: Self.side, height: Self.side
         )
-        glass.frame = bubble
-        fill.frame = glass.bounds
+        bubble.frame = bubbleFrame
+        // The background view takes the button's bounds: lay its content
+        // out on them now, not on the frame UIKit gives it later.
+        let inside = CGRect(origin: .zero, size: bubbleFrame.size)
+        fill.frame = inside
         let isPlace = if case .place = kind { true } else { false }
         fillShape.path = (isPlace
             ? UIBezierPath(roundedRect: fill.bounds, cornerRadius: Self.placeCornerRadius)
             : UIBezierPath(ovalIn: fill.bounds)).cgPath
         face.bounds = CGRect(x: 0, y: 0, width: Self.faceSide, height: Self.faceSide)
-        face.center = CGPoint(x: glass.bounds.midX, y: glass.bounds.midY)
+        face.center = CGPoint(x: inside.midX, y: inside.midY)
         avatar.frame = face.bounds
         tile.frame = face.bounds
         tileGlyph.frame = tile.bounds
