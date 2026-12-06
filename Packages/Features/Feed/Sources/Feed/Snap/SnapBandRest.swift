@@ -5,7 +5,9 @@ import UIKit
 /// visuellement et le mettre completement opaque que lorsque l'utilisateur
 /// interagit/scroll dessus"): the page strip's rule (`SnapMediaPageBarView`)
 /// on the band — held back at its resting opacity, at full while a finger
-/// is on it and for the strip's wake after it lifts, then back.
+/// is on it and for the strip's wake after it lifts, then back. Its own
+/// resting opacity, a little stronger than the strip's (the owner, the same
+/// day: "trop transparent par defaut, rend le un peu plus opaque").
 ///
 /// It watches the band's touches with a recognizer of its own that never
 /// claims them (`cancelsTouchesInView` off, recognizing alongside every
@@ -14,8 +16,9 @@ import UIKit
 /// stays on each bubble and multiplies with it.
 @MainActor
 final class SnapBandRest: NSObject, UIGestureRecognizerDelegate {
-    /// The band's opacity at rest: the strip's.
-    static let restingOpacity = SnapMediaPageBarView.restingOpacity
+    /// The band's opacity at rest: words, so a little stronger than the
+    /// strip's 0.45.
+    static let restingOpacity: CGFloat = 0.65
     /// How long it stays awake after the finger lifts: the strip's.
     static let wakeDuration = SnapMediaPageBarView.wakeDuration
     static let wakeFade: TimeInterval = 0.18

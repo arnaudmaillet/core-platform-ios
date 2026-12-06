@@ -9,12 +9,13 @@ import UIKit
 /// above the bar (#2748).
 @MainActor
 struct SnapBandRestTests {
-    /// At rest at the strip's opacity; awake at full; back at rest at once
-    /// for a new post.
+    /// At rest a little stronger than the strip; awake at full; back at rest
+    /// at once for a new post.
     @Test func theBandRestsAndWakes() {
         let band = UIView()
         let rest = SnapBandRest(band: band)
-        #expect(SnapBandRest.restingOpacity == SnapMediaPageBarView.restingOpacity)
+        #expect(SnapBandRest.restingOpacity == 0.65)
+        #expect(SnapBandRest.restingOpacity > SnapMediaPageBarView.restingOpacity)
         #expect(SnapBandRest.wakeDuration == SnapMediaPageBarView.wakeDuration)
         #expect(band.alpha == SnapBandRest.restingOpacity && !rest.isAwake)
         rest.wake()
