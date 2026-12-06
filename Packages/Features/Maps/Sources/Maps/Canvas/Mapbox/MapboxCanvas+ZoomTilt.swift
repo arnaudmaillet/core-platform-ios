@@ -85,8 +85,8 @@ extension MapboxCanvas: MapZoomTiltCamera {
     }
 
     /// The buildings come up with the tilt and go once flat (the base's
-    /// `tiltObjects(shown:)`), with the landmarks, the trees and the facades the
-    /// launch's `-mapbox-3d` level asks for (#2747). Standard draws them only
+    /// `tiltObjects(shown:)`), with the landmarks and the trees (#2747, the
+    /// owner's pick). Standard draws them only
     /// from about zoom 15, so the switch at 1° (zoom ≈ 13.7) is never seen.
     ///
     /// ⚠️ ONE KEY AT A TIME: `setStyleImportConfigProperties` with only the 3D

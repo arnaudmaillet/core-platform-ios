@@ -108,9 +108,8 @@ extension MapboxCanvas {
             )
         }
         print(String(
-            format: "MAPTILT step=%@ zoom=%.2f pitch=%.4f expected=%.2f objects=%@ level=%@ corrections=%d%@",
+            format: "MAPTILT step=%@ zoom=%.2f pitch=%.4f expected=%.2f objects=%@ corrections=%d%@",
             step, zoom, pitch, expected, zoomTilt?.objectsShown.map { $0 ? "on" : "off" } ?? "none",
-            style.threeD.rawValue,
             zoomTilt?.corrections ?? 0, facesColumns
         ))
     }

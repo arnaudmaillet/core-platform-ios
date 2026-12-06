@@ -220,8 +220,10 @@ struct MapZoomTiltFlagTests {
         #expect(!MapFlags.zoomTilt(flagOn: true, isDebugBuild: false))
     }
 
-    /// The flag off, the base is what it was: no 3D, flat.
-    @Test func theBaseKeepsItsThreeDOffAndOnlyTheBuildingsComeWithTheTilt() {
+    /// The flag off, the base is what it was: no 3D, flat. With the tilt,
+    /// the buildings come with the landmarks' models and the trees, never
+    /// the facades (#2747, the owner's pick).
+    @Test func theBaseKeepsItsThreeDOffAndTheTiltBringsBuildingsLandmarksAndTrees() {
         let style = MapboxBaseStyle()
         #expect(style.configuration(dark: false)["show3dObjects"] == .bool(false))
         #expect(style.configuration(dark: true)["show3dObjects"] == .bool(false))
@@ -229,8 +231,8 @@ struct MapZoomTiltFlagTests {
         #expect(MapboxBaseStyle.objects(shown: false) == ["show3dObjects": .bool(false)])
         let shown = MapboxBaseStyle.objects(shown: true)
         #expect(shown["show3dObjects"] == .bool(true))
-        #expect(shown["show3dTrees"] == .bool(false))
-        #expect(shown["show3dLandmarks"] == .bool(false))
+        #expect(shown["show3dTrees"] == .bool(true))
+        #expect(shown["show3dLandmarks"] == .bool(true))
         #expect(shown["show3dFacades"] == .bool(false))
         // The buildings take the theme's colours: no colour of our own.
         #expect(!shown.keys.contains { $0.hasPrefix("color") })
