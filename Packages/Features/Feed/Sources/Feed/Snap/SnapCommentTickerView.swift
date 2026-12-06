@@ -331,12 +331,13 @@ final class SnapCommentTickerView: UIView {
         isHidden = (queue.isEmpty && !reserves) || MotionPreference.reducesMotion
     }
 
-    func setComments(_ comments: [TickerCommentModel]) {
+    private var upNext: TickerCommentModel? // the viewer's own reaction, the next to enter (#2759)
+    func setComments(_ comments: [TickerCommentModel], upNext upNextID: String? = nil) {
+        if let upNextID, let item = comments.first(where: { $0.id == upNextID }) { upNext = item }
         #if DEBUG
-        // `-ticker-demo`: a band with nothing to play plays samples — the
-        // mock corpus rarely has enough reaction-shaped comments to fill one,
-        // and the letters' outline (#2339) has to be looked at over real
-        // pictures.
+        // `-ticker-demo`: a band with nothing to play plays samples — the mock corpus rarely
+        // has enough reaction-shaped comments to fill one, and the letters' outline (#2339)
+        // has to be looked at over real pictures.
         if comments.isEmpty, LaunchArgument.tickerDemo.isPassed() {
             let samples = ["GG 🔥", "lol", "so good 😍", "W", "🔥🔥🔥", "no way 😂", "clean", "first!", "big mood", "😭😭",
                            "this light ✨", "again!!"]
@@ -344,8 +345,6 @@ final class SnapCommentTickerView: UIView {
             if demo != queue { setComments(demo) }
             return
         }
-        #endif
-        #if DEBUG
         if LaunchArgument.tickerTrace.isPassed() {
             print(String(format: "[ticker] %.3f setComments n=%d same=%@ active=%@ width=%.0f mode=%@ reserves=%@", CACurrentMediaTime(), comments.count, comments == queue ? "Y" : "N", isActive ? "Y" : "N", bounds.width, "\(mode)", reservesBand ? "Y" : "N"))
         }
@@ -600,7 +599,8 @@ final class SnapCommentTickerView: UIView {
         }
 
         let itemIndex = laneNextIndex[lane]
-        let item = laneItem(lane, at: itemIndex)
+        let item = upNext ?? laneItem(lane, at: itemIndex)
+        upNext = nil
         laneNextIndex[lane] = itemIndex + 1
         let width = measuredBubbleWidth(for: item.text, in: bandWidth)
         let bubble = materializeBubble(item, atIndex: itemIndex, lane: lane, leftEdge: bandWidth, width: width)

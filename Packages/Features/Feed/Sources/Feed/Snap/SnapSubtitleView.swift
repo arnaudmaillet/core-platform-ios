@@ -284,8 +284,24 @@ final class SnapSubtitleView: UIView {
     /// Replaces the wrap-around cue list. Empty (post below the engagement
     /// gate, or nothing loaded yet) hides the zone. Re-applying an identical
     /// list is a no-op so cache re-emissions don't restart the cycle.
-    func setCues(_ newCues: [SubtitleCue]) {
+    ///
+    /// ⚠️ A STREAM ON SHOW JOINS, it never restarts (#2759): when every cue
+    /// it had is still there, the newcomers join the cycle where it stands;
+    /// `upNext` — the viewer's own comment, just posted — cuts in at once.
+    func setCues(_ newCues: [SubtitleCue], upNext: String? = nil) {
         guard newCues != cues else { return }
+        if isCycling, !cues.isEmpty, Set(cues.map(\.id)).isSubset(of: Set(newCues.map(\.id))) {
+            let comingID = cues[nextIndex % cues.count].id
+            cues = newCues
+            if let upNext, let index = newCues.firstIndex(where: { $0.id == upNext }) {
+                stopCycle()
+                nextIndex = index
+                startIfNeeded(fadingIn: false)
+            } else {
+                nextIndex = newCues.firstIndex { $0.id == comingID } ?? 0
+            }
+            return
+        }
         stopCycle()
         cues = newCues
         nextIndex = 0
@@ -372,6 +388,8 @@ final class SnapSubtitleView: UIView {
     var debugGeneration: Int { generation }
     /// Whether the pill cycles its cues now.
     var debugIsCycling: Bool { isCycling }
+    /// The cue the pill shows now.
+    var debugShownCue: String? { label.attributedText?.string }
     #endif
 
     private func startIfNeeded(fadingIn: Bool) {

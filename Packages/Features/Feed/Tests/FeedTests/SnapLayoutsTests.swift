@@ -25,7 +25,8 @@ import UIKit
 /// ```
 ///
 /// No balance in the bars (it heads the heart's stake menu), no emote wheel,
-/// no danmaku on the page, no like pill (the ❤️ is the like). A text page,
+/// one comment surface above the author line (#2759), no like pill (the ❤️
+/// is the like). A text page,
 /// and the classic layout, keep everything as it was (the other suites hold
 /// them).
 @MainActor
@@ -108,7 +109,7 @@ struct SnapLayoutsTests {
         let chrome = SnapChromeView(frame: frame)
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
         chrome.actionColumn.setLayout(layout)
-        chrome.commentSurfaces.setHiddenForFooter(layout.hasPageFooter)
+        chrome.commentSurfaces.setOnePerPage(layout.hasPageFooter, above: nil)
         chrome.configure(with: model(media: media))
         chrome.setSoundFace(SnapSoundFace(coverURL: nil, isAvailable: true))
         chrome.setSlotSharesPost(media, holdArmsShare: media)
@@ -293,14 +294,18 @@ struct SnapLayoutsTests {
         #expect(!(feed.toolbarItems ?? []).contains { $0.customView is SnapAuthorIdentityView })
     }
 
-    /// The page's danmaku, zone and empty state leave; the classic page
-    /// keeps its band (#2339).
-    @Test func theDanmakuTheZoneAndTheEmptyStateLeaveThePage() throws {
+    /// One comment surface above the author line (#2759): the band for
+    /// these reactions, seated on the line; the footer keeps its field and
+    /// strip alone; the classic page keeps its band (#2339).
+    @Test func oneCommentSurfaceSitsAboveTheAuthorLine() throws {
         let feed = Self.screen().feed
         let (chrome, footer) = try Self.page(feed, Self.model(comments: 12))
         chrome.updateCommentStreams(Self.streams(["so good", "GG"]))
-        #expect(chrome.debugCommentTicker.isHidden, "the band still floats over the picture")
-        #expect(!chrome.debugCommentTicker.reservesBand)
+        chrome.layoutIfNeeded()
+        #expect(chrome.commentSurfaces.shown == .band && !chrome.debugCommentTicker.isHidden)
+        #expect(chrome.subtitleView.isHidden, "the stream shows beside the band")
+        let line = chrome.actionColumn.authorLine
+        #expect(abs(chrome.debugCommentTicker.frame.maxY - (line.frame.minY - Spacing.md)) < 0.5)
         #expect(Set(footer.subviews.map { ObjectIdentifier($0) })
                 == [ObjectIdentifier(footer.emoteStrip), ObjectIdentifier(footer.commentInput)],
                 "the footer holds more than the field and the strip")

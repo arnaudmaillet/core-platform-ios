@@ -97,6 +97,13 @@ public struct SubtitleCommentBuilder: Sendable {
         return Array(resolved.prefix(Self.maxItems))
     }
 
+    /// The stream as the page's ONE surface (#2759): every comment, whatever
+    /// its shape — reactions included, since nothing else shows them — in
+    /// delivery order, capped like any cue list.
+    public func buildEvery(_ entries: [CommentEntry], postID: PostID) -> [SubtitleCue] {
+        Array(cues(from: entries, requiringSemanticShape: false).prefix(Self.maxItems))
+    }
+
     /// Whether `preview` — the first page's first TOP-LEVEL comments, without
     /// the replies the page threads in after them (`ListPreviews`, #2003) —
     /// picks the same first cue the page will, whether the band renders or

@@ -50,35 +50,6 @@ public final class FeedViewModel {
         }
     }
 
-    /// Both comment surfaces' content for one post, built together from a
-    /// single comments fetch: the conveyor's micro-reactions and the subtitle
-    /// zone's semantic cues. One comment rides exactly one surface (the
-    /// builders partition by precedence).
-    public nonisolated struct CommentStreams: Equatable, Sendable {
-        public let reactions: [TickerCommentModel]
-        public let subtitles: [SubtitleCue]
-        /// Total top-level comments on the post — every loaded entry, before
-        /// either surface's filters. Feeds the subtitle zone's count bubble.
-        public let commentCount: Int
-        /// True once a comments fetch actually completed for the post. This
-        /// is the seam that separates "nothing known yet" (the pre-load
-        /// default, where every surface stays blank) from "known to have
-        /// zero comments" (where the chrome renders the comments empty
-        /// state) — the two are otherwise indistinguishable, and the empty
-        /// state must never flash while a load is still in flight. `.empty`
-        /// is the only unloaded value by construction.
-        public let isLoaded: Bool
-
-        public static let empty = CommentStreams(reactions: [], subtitles: [], commentCount: 0, isLoaded: false)
-
-        public init(reactions: [TickerCommentModel], subtitles: [SubtitleCue], commentCount: Int, isLoaded: Bool = true) {
-            self.reactions = reactions
-            self.subtitles = subtitles
-            self.commentCount = commentCount
-            self.isLoaded = isLoaded
-        }
-    }
-
     public var onStateChange: ((RenderState) -> Void)?
     /// Per-post engagement updates (like toggles, live counter ticks); the
     /// view reconfigures just that cell — never a full snapshot apply.
@@ -436,9 +407,26 @@ public final class FeedViewModel {
     /// page arrives with its band already populated instead of popping it in
     /// at settle. Idempotent and cheap on the cached path.
     /// The footer's emote strip (#2651): the emote posted as a comment of its own.
+    /// Once posted it joins the post's comments here too, and the surface on
+    /// show plays it next (#2759).
     public func react(_ text: String, to id: PostID) {
         guard let commentsProvider else { return }
-        Task { _ = try? await commentsProvider.addComment(text, to: id, parentID: nil) }
+        Task { [weak self] in
+            guard let entry = try? await commentsProvider.addComment(text, to: id, parentID: nil) else { return }
+            self?.didPost(entry, to: id)
+        }
+    }
+
+    /// The viewer's own comment joins the post's loaded comments, first, and
+    /// its streams go out with it up next. A post whose comments never
+    /// loaded waits for its load, which carries it.
+    func didPost(_ entry: CommentEntry, to id: PostID) {
+        guard let entries = entriesByPost[id], !entries.contains(where: { $0.id == entry.id }) else { return }
+        let joined = [entry] + entries
+        entriesByPost[id] = joined
+        let streams = makeStreams(from: joined, for: id, upNextID: entry.id)
+        streamsByPost[id] = streams
+        onCommentStreamsChange?(id, streams)
     }
 
     public func ensureCommentStreams(for id: PostID) {
@@ -486,14 +474,23 @@ public final class FeedViewModel {
     /// of the post it must speak for — a band switched off, or below its
     /// gate, hands every comment to the zone. A zone switched off renders
     /// nothing but never changes what the band carries.
-    func makeStreams(from entries: [CommentEntry], for id: PostID, isLoaded: Bool = true) -> CommentStreams {
+    ///
+    /// `everyCue` is the stream as the page's one surface (#2759): every
+    /// comment, reactions included.
+    func makeStreams(
+        from entries: [CommentEntry], for id: PostID, isLoaded: Bool = true, upNextID: String? = nil
+    ) -> CommentStreams {
         let preferences = commentPreferences.preferences
         let visible = entries.filter { !preferences.mutes(body: $0.body, authorHandle: $0.authorHandle) }
         let reactions = preferences.showsReactionBand ? tickerBuilder.build(visible, postID: id) : []
         let subtitles = preferences.showsSubtitles
             ? subtitleBuilder.build(visible, postID: id, tickerIsRendering: !reactions.isEmpty)
             : []
-        return CommentStreams(reactions: reactions, subtitles: subtitles, commentCount: entries.count, isLoaded: isLoaded)
+        let everyCue = preferences.showsSubtitles ? subtitleBuilder.buildEvery(visible, postID: id) : []
+        return CommentStreams(
+            reactions: reactions, subtitles: subtitles, commentCount: entries.count, isLoaded: isLoaded,
+            everyCue: everyCue, upNextID: upNextID
+        )
     }
 
     /// A preference changed: rebuild every stream from the comments already

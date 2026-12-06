@@ -530,11 +530,9 @@ final class SnapChromeView: UIView {
         // (it was one line for a short caption with its time inline, the
         // owner 2026-10-16, and the stream came down a line: a jump between
         // posts).
-        NSLayoutConstraint.activate([
-            subtitleView.bottomAnchor.constraint(equalTo: captionLabel.topAnchor, constant: -Spacing.md),
-            commentTicker.bottomAnchor.constraint(equalTo: subtitleView.topAnchor, constant: -Spacing.md),
-            commentTicker.trailingAnchor.constraint(equalTo: railSeat.leadingAnchor, constant: -Spacing.md),
-        ])
+        // The seats themselves, and the scrim's top, are the surfaces' (#2759).
+        commentSurfaces.installSeats(caption: captionLabel, scrim: scrimView)
+        commentTicker.trailingAnchor.constraint(equalTo: railSeat.leadingAnchor, constant: -Spacing.md).isActive = true
         commentTicker.fadesTrailingEdge = true
 
         // The comments empty state sits in the BAND's slot (bottom on the
@@ -552,8 +550,6 @@ final class SnapChromeView: UIView {
         // md: it stands in the band's seat, so it keeps the band's harmonized
         // seam against the caption.
         commentEmptyState.bottomAnchor.constraint(equalTo: captionLabel.topAnchor, constant: -Spacing.md).isActive = true
-        // The scrim's top: the caption block's, less the lead.
-        scrimView.topAnchor.constraint(equalTo: captionLabel.topAnchor, constant: -SnapPageScrim.scrimLead).isActive = true
         commentEmptyState.onTap = { [weak self] in self?.onCommentsTapped?() }
         subtitleView.onTap = { [weak self] in self?.onCommentsTapped?() }
         commentTicker.onTap = { [weak self] in self?.onCommentsTapped?() }
@@ -727,6 +723,9 @@ final class SnapChromeView: UIView {
         // them in the same pass (#1872).
         glassColumn.setNeedsLayout()
         glassColumn.layoutIfNeeded()
+        // The scrim's top follows the comment surface (#2759), across its clip.
+        scrimClip.setNeedsLayout()
+        scrimClip.layoutIfNeeded()
         // The wheel on its seat (#1872) — by size and centre: a scroll view's
         // bounds origin is its offset.
         // Into the column's layer, which the wheel's layer fills: the wheel's
@@ -917,7 +916,7 @@ final class SnapChromeView: UIView {
         // (a collapse on "none" is rarer than a jump on "some"), zero does
         // not. The bubbles fade into it when the streams land.
         let knownComments = model.cardMetrics?.comments
-        commentTicker.setReservesBand(hasMedia && (knownComments ?? 1) > 0 && !commentSurfaces.hiddenForFooter)
+        commentTicker.setReservesBand(hasMedia && (knownComments ?? 1) > 0 && !commentSurfaces.onePerPage)
         // The reactions rail is seeded for EVERY post — the shared action
         // column. Static chrome, so it loads here (not via
         // `updateCommentStreams`) and the flight replica shows it too; the
@@ -1147,6 +1146,7 @@ final class SnapChromeView: UIView {
         onBoostUndoRequested = nil
         hasMedia = true
         commentTicker.reset()
+        commentSurfaces.reset()
         actionColumn.reset()
         subtitleView.reset()
         // Both, and in this order: `setActive(false)` clears the visibility
