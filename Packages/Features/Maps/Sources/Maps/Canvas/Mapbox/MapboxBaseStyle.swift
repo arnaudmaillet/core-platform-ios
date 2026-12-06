@@ -8,9 +8,9 @@ import LaunchArguments
 ///   monochrome`. The owner chooses between the two.
 /// - **Off:** points of interest, transit, and 3D objects (buildings,
 ///   landmarks, trees). The map is about the posts on it. With the zoom tilt
-///   (#2668, `-map-zoom-tilt`), the buildings alone come up while the map is
-///   tilted (`objects(shown:level:)`), in the theme's own quiet greys;
-///   `-mapbox-3d landmarks|all` brings richer objects with them (#2747).
+///   (#2668, `-map-zoom-tilt`), the buildings come up while the map is
+///   tilted (`objects(shown:)`), in the theme's own quiet greys, with the
+///   landmarks' models and the trees (#2747, the owner's pick); no facades.
 /// - **Road labels:** on, for the owner to judge; `-mapbox-road-labels-off`
 ///   takes them away.
 /// - **Light:** `day`, or `night` in dark mode (`lightPreset`), switched on
@@ -37,41 +37,17 @@ struct MapboxBaseStyle: Equatable, Sendable {
         }
     }
 
-    /// What comes up with the buildings while the map is tilted (#2747,
-    /// `-mapbox-3d <level>`), for the owner to compare on the device. The
-    /// level the owner picks becomes the default, and the flag goes.
-    enum ThreeDLevel: String, Sendable, CaseIterable {
-        /// The buildings alone: plain extrusions (today, the default).
-        case plain
-        /// The buildings, the landmarks' artist-made models and the trees.
-        case landmarks
-        /// Everything in `landmarks`, and the facades: windows, roof shapes
-        /// and ground floors, only in a few cities' centres.
-        case all
-
-        /// The level `argument` names; anything else is `plain`.
-        init(argument: String?) {
-            self = argument.flatMap(Self.init(rawValue:)) ?? .plain
-        }
-
-        var showsLandmarks: Bool { self != .plain }
-        var showsTrees: Bool { self != .plain }
-        var showsFacades: Bool { self == .all }
-    }
-
     /// The Standard style's import in every Mapbox style that uses it.
     static let importID = "basemap"
 
     var theme: Theme = .faded
     var showsRoadLabels = true
-    var threeD: ThreeDLevel = .plain
 
     /// The base this launch asked for. Pure over `arguments`, for tests.
     static func launch(arguments: [String] = ProcessInfo.processInfo.arguments) -> MapboxBaseStyle {
         MapboxBaseStyle(
             theme: LaunchArgument.mapboxTheme.value(in: arguments).flatMap(Theme.init(rawValue:)) ?? .faded,
-            showsRoadLabels: !LaunchArgument.mapboxRoadLabelsOff.isPassed(in: arguments),
-            threeD: ThreeDLevel(argument: LaunchArgument.mapbox3D.value(in: arguments))
+            showsRoadLabels: !LaunchArgument.mapboxRoadLabelsOff.isPassed(in: arguments)
         )
     }
 
@@ -80,30 +56,31 @@ struct MapboxBaseStyle: Equatable, Sendable {
 
     /// The 3D objects while the map is tilted (#2668): the buildings, in the
     /// theme's colours — faded or monochrome, lit by the day or the night
-    /// like the rest of the base. At the `plain` level the trees, the
-    /// landmarks' coloured models and the facades stay off: the map stays
-    /// quiet under the posts. `landmarks` and `all` bring them in (#2747).
+    /// like the rest of the base — with the landmarks' artist-made models
+    /// and the trees (the owner's pick on the device, 2026-12-06, #2747:
+    /// "landmarks par défaut"). The facades stay off: only a few cities'
+    /// centres have them, and they cost the most.
     ///
-    /// Flat, the master switch alone takes every object away, whatever the
-    /// level: the others keep their tilted values, unseen.
+    /// Flat, the master switch alone takes every object away: the others
+    /// keep their tilted values, unseen.
     ///
     /// Set apart from `configuration(dark:)`, key by key: a key the served
     /// Standard does not know fails its own call, never the base's. None of
     /// these keys is the theme, the light or a label's, so a switch leaves
     /// those as they are.
-    static func objects(shown: Bool, level: ThreeDLevel = .plain) -> [String: Value] {
+    static func objects(shown: Bool) -> [String: Value] {
         guard shown else { return ["show3dObjects": .bool(false)] }
         return [
             "show3dObjects": .bool(true),
-            "show3dTrees": .bool(level.showsTrees),
-            "show3dLandmarks": .bool(level.showsLandmarks),
-            "show3dFacades": .bool(level.showsFacades),
+            "show3dTrees": .bool(true),
+            "show3dLandmarks": .bool(true),
+            "show3dFacades": .bool(false),
         ]
     }
 
-    /// The 3D objects at this base's level.
+    /// The 3D objects while tilted, or none once flat.
     func tiltObjects(shown: Bool) -> [String: Value] {
-        Self.objects(shown: shown, level: threeD)
+        Self.objects(shown: shown)
     }
 
     /// Every configuration property the base sets, for the appearance.
