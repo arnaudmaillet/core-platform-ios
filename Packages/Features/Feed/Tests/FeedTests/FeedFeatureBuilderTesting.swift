@@ -56,7 +56,8 @@ extension FeedFeatureBuilder.Dependencies {
             viewHistory: viewHistory,
             unavailablePosts: unavailablePosts,
             savedSounds: savedSounds,
-            viewerProfile: viewerProfile
+            viewerProfile: viewerProfile,
+            commentFollows: nil
         )
     }
 }

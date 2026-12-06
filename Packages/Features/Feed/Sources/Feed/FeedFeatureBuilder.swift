@@ -97,6 +97,10 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         public var savedSounds: SavedSoundStore
         /// The active profile, as the app's storage scope holds it.
         public var viewerProfile: @MainActor () -> ProfileID?
+        /// Whether the viewer follows each post's new comments (#2715): the
+        /// text page's bell and the menus' row. Nil while
+        /// `-post-comment-bell` is off: no bell, no row.
+        public var commentFollows: PostCommentFollowStore?
 
         public init(
             repository: any FeedProviding,
@@ -126,7 +130,8 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
             viewHistory: PostViewHistoryStore,
             unavailablePosts: UnavailablePosts,
             savedSounds: SavedSoundStore,
-            viewerProfile: @escaping @MainActor () -> ProfileID?
+            viewerProfile: @escaping @MainActor () -> ProfileID?,
+            commentFollows: PostCommentFollowStore?
         ) {
             self.repository = repository
             self.engagementProvider = engagementProvider
@@ -156,6 +161,7 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
             self.unavailablePosts = unavailablePosts
             self.savedSounds = savedSounds
             self.viewerProfile = viewerProfile
+            self.commentFollows = commentFollows
         }
 
         /// The wallet a screen's BADGE reads: none for a guest.

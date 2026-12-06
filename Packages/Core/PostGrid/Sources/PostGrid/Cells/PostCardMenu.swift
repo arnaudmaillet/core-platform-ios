@@ -39,6 +39,9 @@ public enum PostCardMenuAction {
     case copyLink(perform: (() -> Void)?)
     /// Select the caption in place (#1498 §4).
     case selectText(perform: () -> Void)
+    /// Be notified of the post's new comments, or stop (#2715): the text
+    /// page's bell, as a row. `isOn`: the viewer follows them.
+    case commentNotifications(isOn: Bool, perform: () -> Void)
 
     // MARK: The viewer's own post
 
@@ -76,7 +79,7 @@ public enum PostCardMenuAction {
         switch self {
         case .copyText, .copyLink: .copy
         case .save, .repost, .comment, .like: .palette
-        case .share, .selectText: .post
+        case .share, .selectText, .commentNotifications: .post
         case .edit, .delete, .removeFromHistory: .own
         case .viewProfile, .follow, .unfollow, .hide, .mute, .block, .report: .author
         }
@@ -98,6 +101,7 @@ public enum PostCardMenuAction {
         case .copyText: "Copy Text"
         case .copyLink: "Copy Link"
         case .selectText: "Select Text"
+        case .commentNotifications(let isOn, _): isOn ? "Turn off notifications" : "Turn on notifications"
         case .edit: "Edit post"
         case .delete: "Delete post"
         case .removeFromHistory: "Remove from History"
@@ -124,6 +128,7 @@ public enum PostCardMenuAction {
         case .copyText: "core.copy"
         case .copyLink: "core.link"
         case .selectText: "core.select.text"
+        case .commentNotifications(let isOn, _): (isOn ? AppSymbol.bellSlash : .bell).rawValue
         case .edit: "core.edit"
         case .delete: AppSymbol.trash.rawValue
         case .removeFromHistory: "core.history.clear"
@@ -164,6 +169,7 @@ public enum PostCardMenuAction {
         case .save(_, let perform), .comment(let perform), .share(let perform), .copyText(let perform),
              .selectText(let perform), .edit(let perform), .delete(let perform),
              .removeFromHistory(let perform), .viewProfile(let perform), .follow(let perform),
+             .commentNotifications(_, let perform),
              .unfollow(let perform), .hide(let perform), .mute(let perform), .block(let perform),
              .report(let perform):
             perform
@@ -229,7 +235,7 @@ public extension GalleryPost {
 /// ```
 /// Copy Text · Copy Link                     ← at the top (#2441)
 /// [ ☆ ] [ ⟳ ] [ 💬 ] [ ♡ ]        ← the palette: one row of icons
-/// Share · Select Text                        ← Share where the card has none
+/// Share · Turn on notifications · Select Text  ← Share where the card has none
 /// Edit post · Delete post · Remove from History   ← the viewer's own
 /// @handle ▸  View Profile · Follow/Unfollow · Hide This Post · Mute · Block · Report
 /// ```

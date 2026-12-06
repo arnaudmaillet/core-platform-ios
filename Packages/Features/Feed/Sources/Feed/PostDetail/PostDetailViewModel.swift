@@ -100,26 +100,24 @@ public final class PostDetailViewModel {
     var onOlderCommentsLoadChange: ((OlderCommentsLoad) -> Void)?
     /// True while a comment is being posted (disables the send control).
     public var onComposingChange: ((Bool) -> Void)?
-    /// Who is composing — the bar's leading avatar. Fires once per load,
-    /// and only when the provider actually knows; a nil viewer simply never
-    /// emits, leaving the composer's placeholder disc alone.
+    /// Who is composing — the bar's leading avatar. Fires once per load, and
+    /// only when the provider knows: the placeholder disc stays otherwise.
     public var onViewerIdentityChange: ((ViewerIdentity) -> Void)?
 
     /// The draft's first message was published: this screen is that post now,
     /// and every action from here on targets it.
     var onPublished: ((FeedEntry) -> Void)?
-    /// Publishing failed. Carries the text, which the composer had already
-    /// cleared by the time it was sent.
+    /// Publishing failed: the text, which the composer had already cleared.
     var onPublishFailed: ((String) -> Void)?
-    /// Why the last publish failed, when the error says (a refused mention,
-    /// #397); nil for a plain failure.
+    /// Why the last publish failed (a refused mention, #397); nil: plain.
     private(set) var publishFailureReason: String?
-    /// A comment the server didn't take: its text, and whether it was
-    /// refused by the author's setting (rather than failed).
+    /// A comment the server didn't take: its text, and whether the author's setting refused it.
     var onCommentFailed: ((_ text: String, _ refused: Bool) -> Void)?
     /// The viewer's comment landed: its id, said just BEFORE the stream that
     /// holds it is emitted — so the host can play the row's arrival (#920).
     var onCommentPosted: ((_ commentID: String) -> Void)?
+    /// The viewer's comment, reply or voice comment landed on `authorID`'s post: its bell (#2715).
+    var onViewerCommented: ((_ authorID: ProfileID?) -> Void)?
     /// Approving or declining a held comment failed; the comment stays held.
     var onReviewFailed: ((_ approve: Bool) -> Void)?
 
@@ -478,6 +476,7 @@ public final class PostDetailViewModel {
                 // Only a row that is NEW arrives: a replay answered with a
                 // comment already on screen (#795) is not one.
                 if self.insertSubmitted(entry) { self.onCommentPosted?(entry.id) }
+                self.onViewerCommented?(self.authorID)
                 // At Popular's top too, as the viewer's own (#2007); the
                 // emission below renders both.
                 self.popular.addOwn(entry, notify: false)
@@ -680,6 +679,7 @@ public final class PostDetailViewModel {
         insertSubmitted(landed)
         popular.addOwn(landed, notify: false)
         emitComments()
+        onViewerCommented?(authorID)
     }
 
     private func voiceCommentFailed(_ commentID: String, refused: Bool) {

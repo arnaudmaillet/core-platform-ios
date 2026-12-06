@@ -199,7 +199,9 @@ extension AppContainer {
             onPostDeleted: { [unowned self] id in self.entityStore.deletePost(id) },
             // The app's viewer channel (#2376): the shared profile cache forgets
             // on a viewer change, and the switchers publish on it.
-            viewerEvents: viewerEvents
+            viewerEvents: viewerEvents,
+            // The gallery menus' notifications row (#2715).
+            commentFollows: postCommentFollows
         ))
     }
 }
