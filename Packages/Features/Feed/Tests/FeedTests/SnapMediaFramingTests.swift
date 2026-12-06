@@ -157,8 +157,11 @@ struct SnapMediaFramingTests {
 
     // MARK: - The destination's answer to a hero
 
+    /// On a page whose picture runs under the bar (`wholePage`). With the
+    /// picture area, the default since #2748, a filling page flies a window
+    /// covering the area instead: `SnapMediaAreaTests`.
     @Test func aFillingPageAsksForNoFraming() {
-        let feed = feed([Self.model("m", media: true, aspect: 9.0 / 16.0)])
+        let feed = feed([Self.model("m", media: true, aspect: 9.0 / 16.0)], wholePage: true)
         #expect(feed.zoomPageFraming(sourcePicture: nil) == nil)
     }
 
@@ -188,9 +191,10 @@ struct SnapMediaFramingTests {
     }
 
     /// No shape anyone can vouch for flies the filling hero — never the source
-    /// picture's shape, which is a (possibly cropped) thumbnail.
+    /// picture's shape, which is a (possibly cropped) thumbnail. On the whole
+    /// page; the area's answer is `SnapMediaAreaTests`'.
     @Test func anUnknownShapeAsksForNoFramingWhateverTheThumbnail() {
-        let feed = feed([Self.model("m", media: true, aspect: nil)])
+        let feed = feed([Self.model("m", media: true, aspect: nil)], wholePage: true)
         #expect(feed.zoomPageFraming(sourcePicture: Self.image(CGSize(width: 168, height: 168))) == nil)
     }
 
@@ -207,7 +211,8 @@ struct SnapMediaFramingTests {
 
     // MARK: - Helpers
 
-    private func feed(_ models: [FeedItemDisplayModel]) -> SnapFeedViewController {
+    /// `wholePage`: the picture under the bar, as before #2748.
+    private func feed(_ models: [FeedItemDisplayModel], wholePage: Bool = false) -> SnapFeedViewController {
         let controller = SnapFeedViewController(
             viewModel: FeedViewModel(repository: FramingMuteFeedProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
@@ -215,6 +220,7 @@ struct SnapMediaFramingTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
+        if wholePage { controller.mediaAboveBar = false }
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         controller.seedProjection(models)
