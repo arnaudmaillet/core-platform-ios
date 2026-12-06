@@ -142,6 +142,9 @@ protocol MapCanvasDelegate: AnyObject {
     /// The map is at rest: the gesture ended and the camera's animation is
     /// over (calm motion's signal, #2599).
     func canvasDidRest(_ canvas: any MapCanvas)
+    /// The camera stepped while the map moves (#2758): every frame of a
+    /// gesture or an animation. The host throttles what it does with it.
+    func canvasDidMove(_ canvas: any MapCanvas)
     /// `markers` are drawn now — arrivals, and markers drawn again (a pan
     /// bringing them into view, a return to the map).
     func canvas(_ canvas: any MapCanvas, didShow markers: [any MapMarker])
@@ -153,6 +156,11 @@ protocol MapCanvasDelegate: AnyObject {
     func canvas(_ canvas: any MapCanvas, touchEndedOn marker: any MapMarker, cancelled: Bool)
     /// What `marker` wears around its face.
     func canvas(_ canvas: any MapCanvas, dressFor marker: any MapMarker) -> MapMarkerDress
+}
+
+extension MapCanvasDelegate {
+    /// Default: a host that waits for the rest.
+    func canvasDidMove(_ canvas: any MapCanvas) {}
 }
 
 /// One of the engine's markers: an identity (the object) and where it

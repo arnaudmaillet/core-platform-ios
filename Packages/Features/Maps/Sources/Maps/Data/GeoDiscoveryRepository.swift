@@ -43,9 +43,17 @@ public protocol GeoDiscoveryProviding: Sendable {
     /// Wire status is Phase 1 (see `MapFilter`): the selection rides a request
     /// header the mock honors and the fleet ignores.
     func queryTile(_ viewport: MapViewport, filter: MapFilter?) async throws -> TileResult
+    /// The fresh like counts for `pins`, after the pins themselves (#2758):
+    /// `queryTile` answers with the counts already known, so the faces stand
+    /// at once; these only refine their priority.
+    func refineLikes(_ pins: [MapPin]) async -> [MapPin]
 }
 
 public extension GeoDiscoveryProviding {
+    /// Default: the counts came with the pins (a source with no counters,
+    /// every test fake).
+    func refineLikes(_ pins: [MapPin]) async -> [MapPin] { pins }
+
     /// Unfiltered convenience — the pre-filter call shape.
     func queryTile(_ viewport: MapViewport) async throws -> TileResult {
         try await queryTile(viewport, filter: nil)
@@ -61,6 +69,9 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
     /// its most popular member's face forward. Optional — a caller without
     /// counters (tests, a future surface) still gets pins, at likeCount 0.
     private let counterClient: (any Counter_V1_CounterServiceClientInterface)?
+    /// Every like count read so far, per post (#2758): the pins of a query
+    /// wear them at once, before the counters answer.
+    private var knownLikes: [String: Int64] = [:]
 
     public init(
         geoClient: any GeoDiscovery_V1_GeoDiscoveryServiceClientInterface,
@@ -87,8 +98,10 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
         let response = await geoClient.queryTile(request: request, headers: headers)
         switch response.result {
         case .success(let body):
+            // Pins first, the counts after (#2758): the counts known so far
+            // now, the fresh ones from `refineLikes`.
             return TileResult(
-                pins: await withLikeCounts(body.pins.compactMap(Self.makePin)),
+                pins: Self.stamped(body.pins.compactMap(Self.makePin), likesByPostID: knownLikes),
                 tileCount: Int(body.tileCount)
             )
         case .failure(let error):
@@ -96,12 +109,16 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
         }
     }
 
+    public func refineLikes(_ pins: [MapPin]) async -> [MapPin] {
+        await withLikeCounts(pins)
+    }
+
     /// Stamps each pin with its counter.v1 LIKE projection, in one batch —
     /// the popularity signal the faces' sort key reads.
     ///
     /// This is the one deliberate exception to "engagement is hydrated on
     /// tap": a cluster face has to be chosen BEFORE any tap, and one batch
-    /// read per settled viewport is the whole cost. Fail-open like the rest
+    /// read per query, after its pins (#2758), is the whole cost. Fail-open like the rest
     /// of the Radar path — no client, an error, or a missing snapshot all
     /// leave 0, which only costs those pins their claim on a group's face.
     private func withLikeCounts(_ pins: [MapPin]) async -> [MapPin] {
@@ -122,6 +139,7 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
             },
             uniquingKeysWith: { first, _ in first }
         )
+        knownLikes.merge(likes) { _, fresh in fresh }
         return Self.stamped(pins, likesByPostID: likes)
     }
 

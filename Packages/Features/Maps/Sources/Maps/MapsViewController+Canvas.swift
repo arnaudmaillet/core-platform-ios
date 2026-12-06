@@ -32,7 +32,6 @@ extension MapsViewController: MapCanvasDelegate {
         // the settled projection), fold in anything a mid-flight diff staged,
         // then request the next page.
         isRegionTransitioning = false
-        selectionLayoutDue = false
         #if DEBUG
         logSettledCamera()
         #endif
@@ -43,7 +42,14 @@ extension MapsViewController: MapCanvasDelegate {
         scheduleQuery()
     }
 
+    func canvasDidMove(_ canvas: any MapCanvas) {
+        queryWhileMoving()
+    }
+
     func canvas(_ canvas: any MapCanvas, didShow markers: [any MapMarker]) {
+        #if DEBUG
+        MapZoomTimeline.mark("markers shown", "n=\(markers.count)")
+        #endif
         // Markers are drawn now → warm the visible posts so a tap opens
         // instantly.
         prewarmVisiblePosts()

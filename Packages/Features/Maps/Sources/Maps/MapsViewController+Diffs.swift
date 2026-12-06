@@ -36,23 +36,21 @@ extension MapsViewController {
         // `onTileCount` is a "zoom in for more" hint hook; wired to UI later.
     }
 
-    /// Folds a diff into the raw model, then re-lays-out the markers — unless a
-    /// region change is animating, in which case the layout waits for the
-    /// settle (`regionDidChange`), so markers are never restacked mid-flight.
-    /// A selection's diffs are the exception: the map shows the person's
-    /// posts, or everyone again, at the tap (`selectionLayoutDue`, #2712).
+    /// Folds a diff into the raw model, then re-lays-out the markers — at
+    /// once, while the map moves too (#2758): the faces' entries and exits
+    /// are animated (springs and fades), so the new zoom's faces land under
+    /// the fingers instead of after the settle. Before, a diff landing
+    /// mid-gesture waited for the rest (`layoutPending`), which is what made
+    /// the faces lag the zoom by 1.2–1.8 s.
     private func handleDiff(_ diff: MapAnnotationDiff) {
         for pin in diff.removed { pins[pin.postID] = nil }
         for pin in diff.added { pins[pin.postID] = pin }
         for pin in diff.updated { pins[pin.postID] = pin }
-        if isRegionTransitioning, !selectionLayoutDue {
-            layoutPending = true
-        } else {
-            #if DEBUG
-            MapChurnCounters.fromDiff += 1
-            #endif
-            reconcileMarkers()
-        }
+        #if DEBUG
+        MapChurnCounters.fromDiff += 1
+        MapZoomTimeline.mark("diff applied", "+\(diff.added.count) -\(diff.removed.count) ~\(diff.updated.count)")
+        #endif
+        reconcileMarkers()
     }
 
     /// The settle path's reconcile.
