@@ -155,9 +155,10 @@ struct MapFacePicture: @unchecked Sendable {
     }
 }
 
-/// The small sticker at a face's lower left (#2628): the marker's own badge
-/// (a lock), else what the post is — a clip, a voice. Each is one shared
-/// atlas cell.
+/// The mark cut into a face's bottom (#2628, #2756 — the shared
+/// `AvatarMarkCut`, as the row's friend oval): the marker's own badge (a
+/// lock), else what the post is — a clip, a voice. Each is one shared atlas
+/// cell: the glyph, white, on the mark's ground.
 enum MapFaceBadge: Equatable, Hashable {
     case lock
     case video
@@ -182,13 +183,24 @@ enum MapFaceBadge: Equatable, Hashable {
         return nil
     }
 
-    /// The glyph ground (the card's badge's, `MapMarkerDecorations`).
-    static let glyphGround = CGColor(srgbRed: 0.16, green: 0.16, blue: 0.16, alpha: 1)
+    /// The mark's ground (`AvatarMarkCut.markColor`, #48484A) in sRGB
+    /// components: the atlas cell's fill, and the shader's beyond the cell.
+    static let ground: (red: Double, green: Double, blue: Double) = {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        AvatarMarkCut.markColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return (Double(red), Double(green), Double(blue))
+    }()
+
+    /// The glyph's share of the cell, which the shader maps onto the mark's
+    /// height: the row's 9 pt glyph in its 14 pt oval.
+    static let glyphInset = (1 - AvatarMarkCut.glyphShare) / 2
 
     /// The badge's picture, square. Main thread: symbols are UIKit's.
     @MainActor
     func picture(side: Int = MapFacesAtlas.cell) -> CGImage? {
-        let configuration = UIImage.SymbolConfiguration(pointSize: CGFloat(side) * 0.3, weight: .bold)
+        let configuration = UIImage.SymbolConfiguration(
+            pointSize: CGFloat(side) * AvatarMarkCut.glyphShare, weight: .bold
+        )
         // The owner's play glyph, as every play is (#2276); SF's for the rest.
         let symbol = (self == .video
             ? AppSymbol.play.image(configuration)
@@ -198,11 +210,12 @@ enum MapFaceBadge: Equatable, Hashable {
             UIGraphicsImageRenderer(size: image.size).image { _ in image.draw(at: .zero) }.cgImage
         }
         return MapFacePicture.square(side: side) { context, rect in
-            context.setFillColor(Self.glyphGround)
+            context.setFillColor(CGColor(srgbRed: Self.ground.red, green: Self.ground.green,
+                                         blue: Self.ground.blue, alpha: 1))
             context.fill(rect)
             if let glyph {
-                context.draw(glyph, in: MapFacePicture.aspectFit(glyph, in: rect.insetBy(dx: rect.width * 0.26,
-                                                                                         dy: rect.height * 0.26)))
+                let inset = rect.width * Self.glyphInset
+                context.draw(glyph, in: MapFacePicture.aspectFit(glyph, in: rect.insetBy(dx: inset, dy: inset)))
             }
         }
     }

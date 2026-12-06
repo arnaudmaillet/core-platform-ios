@@ -107,6 +107,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | Concept | Component | Where | Guard |
 |---|---|---|---|
 | A person's face | `AvatarView` | MediaCore / `MediaUI` | `HandMadeAvatarGuardTests` |
+| A mark cut into an avatar (a friend's oval, a map face's badge): its size, place, gap and round tips | `AvatarMarkCut`: a UIKit path and a signed distance (the map shader copies it) from one set of numbers (#2756) | DesignSystem | |
 | When an animated avatar plays, screen by screen | one table, `AvatarMotionPolicy`; a screen declares itself once with `traitOverrides.avatarMotionScreen`, never per avatar (#2454) | MediaCore / `MediaUI` | |
 | A person in a list | `PersonRowContent`, `PersonListCell` | DesignSystem | |
 | Opening a person (a tap pushes their profile) | `PersonOpening` | MediaCore / `MediaUI` | `PersonOpeningGuardTests` |
