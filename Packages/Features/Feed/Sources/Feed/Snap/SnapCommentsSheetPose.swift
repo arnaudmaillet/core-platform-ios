@@ -213,15 +213,18 @@ final class SnapCommentsSheetPose {
         commentsSheetRightBand.frame = right
         // Their outer corners, the screen's at full screen: a side band takes
         // a corner only where no band runs above or below it.
-        let noTop = top.height < 0.5, noBottom = bottom.height < 0.5
-        commentsSheetTopBand.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        commentsSheetBottomBand.layer.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
-        commentsSheetLeftBand.layer.maskedCorners = CACornerMask()
-            .union(noTop ? .layerMinXMinYCorner : [])
-            .union(noBottom ? .layerMinXMaxYCorner : [])
-        commentsSheetRightBand.layer.maskedCorners = CACornerMask()
-            .union(noTop ? .layerMaxXMinYCorner : [])
-            .union(noBottom ? .layerMaxXMaxYCorner : [])
+        // ⚠️ A CARD STOPPING ABOVE THE BAR (#2748) HAS SQUARE BOTTOM CORNERS
+        // at rest: its bottom is the strip's line, not the screen's edge. Its
+        // bands round only their top corners, or the closing sheet left the
+        // screen's radius on them until the mask went, and the corners
+        // snapped square in one frame (the owner's device, 2026-12-06).
+        let corners = Self.bandCorners(
+            noTop: top.height < 0.5, noBottom: bottom.height < 0.5, roundsBottom: host.mediaAreaBottomInset == 0
+        )
+        commentsSheetTopBand.layer.maskedCorners = corners.top
+        commentsSheetBottomBand.layer.maskedCorners = corners.bottom
+        commentsSheetLeftBand.layer.maskedCorners = corners.left
+        commentsSheetRightBand.layer.maskedCorners = corners.right
         for band in [commentsSheetTopBand, commentsSheetBottomBand, commentsSheetLeftBand, commentsSheetRightBand] {
             band.alpha = 1 - t
             band.layer.cornerRadius = screenRadius * (1 - t) * unscale
@@ -252,6 +255,25 @@ final class SnapCommentsSheetPose {
         let center = host.mediaCard.center
         let onStage = picture.offsetBy(dx: center.x - bounds.midX, dy: center.y - bounds.midY)
         return stage.convert(onStage, to: nil)
+    }
+
+    /// The bands' rounded outer corners: the screen's, at full screen. A
+    /// side band takes a corner only where no band runs above or below it;
+    /// none rounds a bottom corner unless the card reaches the screen's
+    /// bottom (`roundsBottom`).
+    static func bandCorners(
+        noTop: Bool, noBottom: Bool, roundsBottom: Bool
+    ) -> (top: CACornerMask, bottom: CACornerMask, left: CACornerMask, right: CACornerMask) {
+        (
+            top: [.layerMinXMinYCorner, .layerMaxXMinYCorner],
+            bottom: roundsBottom ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [],
+            left: CACornerMask()
+                .union(noTop ? .layerMinXMinYCorner : [])
+                .union(noBottom && roundsBottom ? .layerMinXMaxYCorner : []),
+            right: CACornerMask()
+                .union(noTop ? .layerMaxXMinYCorner : [])
+                .union(noBottom && roundsBottom ? .layerMaxXMaxYCorner : [])
+        )
     }
 
     /// `from` at 0, `to` at 1, edge by edge.

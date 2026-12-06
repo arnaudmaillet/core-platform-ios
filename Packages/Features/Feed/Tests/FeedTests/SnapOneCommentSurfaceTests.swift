@@ -192,6 +192,12 @@ struct SnapOneCommentSurfaceTests {
         let pill = stream.subtitleView.frame
         #expect(abs(pill.maxY - (stream.actionColumn.authorLine.frame.minY - Spacing.md)) < 0.5)
         #expect(stream.scrimView.frame.minY <= pill.minY - SnapPageScrim.scrimLead + 0.5)
+        // ⚠️ The scrim moves, never the surface (the owner's device): the
+        // stream keeps its two-line slot under the lifted scrim, and the
+        // band its lanes — squashed, the pill was drawn 22 pt low.
+        #expect(abs(pill.height - stream.subtitleView.intrinsicContentSize.height) < 0.5,
+                "the stream was squashed to \(pill.height) pt")
+        #expect(band.height > 1, "the band was squashed")
     }
 
     /// A tap on either surface opens the comments.

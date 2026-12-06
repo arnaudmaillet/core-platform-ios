@@ -39,8 +39,12 @@ final class SnapChromeCommentSurfaces {
     /// never shows it.
     let commentEmptyState = SnapCommentEmptyStateView()
 
+    /// The danmaku rests dimmed and wakes at full under a finger (#2759).
+    private(set) lazy var bandRest = SnapBandRest(band: commentTicker)
+
     init(host: any SnapChromeCommentSurfacesHost) {
         self.host = host
+        _ = bandRest
     }
 
     // MARK: - Seats
@@ -66,7 +70,12 @@ final class SnapChromeCommentSurfaces {
         ]
         NSLayoutConstraint.activate(captionSeats)
         let onCaption = scrim.topAnchor.constraint(equalTo: caption.topAnchor, constant: -SnapPageScrim.scrimLead)
-        onCaption.priority = .defaultHigh
+        // ⚠️ UNDER THE SURFACES' COMPRESSION RESISTANCE (750, #2759, the
+        // owner's device): at an equal 750 the solver could keep the scrim
+        // on the caption and squash the stream to 0 pt instead, its pill
+        // drawn 22 pt low until a later pass gave it its height back — a jump
+        // on the page's first frames.
+        onCaption.priority = .defaultHigh - 1
         onCaption.isActive = true
         scrimOverBand = scrim.topAnchor.constraint(
             lessThanOrEqualTo: commentTicker.topAnchor, constant: -SnapPageScrim.scrimLead
@@ -146,10 +155,11 @@ final class SnapChromeCommentSurfaces {
         shown = nil
     }
 
-    /// Cell reuse: the next post brings its own streams.
+    /// Cell reuse: the next post brings its own streams, its band at rest.
     func reset() {
         shown = nil
         lastStreams = nil
+        bandRest.rest(animated: false)
     }
 
     /// The one surface for `streams` (#2759).
