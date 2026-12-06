@@ -39,6 +39,13 @@ extension SnapFeedViewController: SnapLayoutBarsHost {
         viewModel.react(text, to: id)
     }
 
+    /// The post's count: the loaded comments', else the card's.
+    func commentCount(for id: PostID) -> Int {
+        let streams = viewModel.commentStreams(for: id)
+        if streams.isLoaded { return streams.commentCount }
+        return Int(modelsByID[id]?.cardMetrics?.comments ?? 0)
+    }
+
     func presentComments(for id: PostID, composing: Bool) {
         commentsCoordinator.presentComments(for: id)
         guard composing, let sheet = presentedViewController as? SnapCommentsSheetViewController,

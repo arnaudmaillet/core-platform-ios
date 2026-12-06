@@ -66,7 +66,7 @@ public final class FeedViewModel {
 
     private let repository: any FeedProviding
     private let engagementProvider: (any EngagementProviding)?
-    private let commentsProvider: (any CommentsProviding)?
+    let commentsProvider: (any CommentsProviding)?
     private let realtime: (any FeedRealtimeSubscribing)?
     private let composedPosts: ComposedPostChannel?
     private let router: (any Router)?
@@ -406,17 +406,6 @@ public final class FeedViewModel {
     /// via `willDisplayItem` and the collection view's prefetcher — so a
     /// page arrives with its band already populated instead of popping it in
     /// at settle. Idempotent and cheap on the cached path.
-    /// The footer's emote strip (#2651): the emote posted as a comment of its own.
-    /// Once posted it joins the post's comments here too, and the surface on
-    /// show plays it next (#2759).
-    public func react(_ text: String, to id: PostID) {
-        guard let commentsProvider else { return }
-        Task { [weak self] in
-            guard let entry = try? await commentsProvider.addComment(text, to: id, parentID: nil) else { return }
-            self?.didPost(entry, to: id)
-        }
-    }
-
     /// The viewer's own comment joins the post's loaded comments, first, and
     /// its streams go out with it up next. A post whose comments never
     /// loaded waits for its load, which carries it.

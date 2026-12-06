@@ -22,7 +22,10 @@ extension SnapFeedViewController {
         SnapPageFooter.apply(
             to: chrome, shows: footerShows, model: model, likeCount: viewModel.visibleLikeCount(for: model),
             onEmote: { [weak self] emote in self?.layoutBars.react(with: emote, to: id) },
-            onCommentTap: { [weak self] in self?.layoutBars.openComments(for: id, composing: true) }
+            onCommentTap: { [weak self, weak chrome] in
+                let field = chrome.flatMap { SnapPageFooter.installed(in: $0)?.commentInput }
+                self?.layoutBars.openComments(for: id, composing: true, from: field)
+            }
         )
         // A page configured with the side list open takes its pose.
         SnapFooterReveal.apply(sideList?.progress ?? 0, to: chrome)
