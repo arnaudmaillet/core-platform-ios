@@ -10,8 +10,13 @@ import Foundation
 ///   (`PlacementTier.tops`): the engine places the three first, at their
 ///   rank's size, and the neighbours make room (`PlacementPass`).
 /// - **The pick** reads the resting layout (no boost): the faces placed in
-///   the viewport, never a dot, ranked by the priority the placement already
-///   orders by (`PlacementIndex.ranksAbove`: class, then likes, then id).
+///   the free map (the map less the chrome, #2766), never a dot, by class
+///   first, then by a SCORE — a likes-ranked face's likes times its centre
+///   factor (`Weighting`), so the biggest disc leans to the middle rather
+///   than an edge (the owner, 2026-12-06: "the centre should carry more
+///   visual weight"). A member holds its place, and its rank, unless beaten
+///   by `holdMargin`: the score moves with the camera, and a small pan must
+///   not reshuffle the sizes.
 /// - **The give**: a face joins only once its centre stands `joinInset`
 ///   inside the viewport; a member stays until its centre leaves the
 ///   viewport grown by `leaveOutset`. A small pan that brings a face to the
@@ -36,6 +41,48 @@ enum PlacementTopThree {
     /// it leaves, in points.
     static let leaveOutset: CGFloat = 0
 
+    /// The centre weighting and its hold (#2766), for the owner to tune on
+    /// the device.
+    struct Weighting: Sendable, Equatable {
+        /// The central ellipse where a face counts in full: this share of
+        /// the free map's half-width and half-height.
+        var centreShare: Double
+        /// The factor at the free map's edge (its inscribed ellipse) and
+        /// past it: a face there needs 1/floor the likes of a central one.
+        var edgeFloor: Double
+        /// How much more a newcomer must score than a member to take its
+        /// place, or a member than another to take its rank.
+        var holdMargin: Double
+
+        /// What ships: half the free map, a floor of 0.4 (2.5× the likes),
+        /// a 20% hold.
+        static let shipped = Weighting(centreShare: 0.5, edgeFloor: 0.4, holdMargin: 0.2)
+        /// Popularity alone and no hold: the pick before #2766.
+        static let flat = Weighting(centreShare: 1, edgeFloor: 1, holdMargin: 0)
+    }
+
+    /// The centre factor at `point` in `freeMap`: 1 inside the central
+    /// ellipse, easing (smoothstep, no step) to `edgeFloor` at the free
+    /// map's inscribed ellipse, the floor past it.
+    static func centreFactor(at point: CGPoint, in freeMap: CGRect, weighting: Weighting = .shipped) -> Double {
+        guard freeMap.width > 0, freeMap.height > 0 else { return weighting.edgeFloor }
+        let across = Double((point.x - freeMap.midX) / (freeMap.width / 2))
+        let down = Double((point.y - freeMap.midY) / (freeMap.height / 2))
+        let reach = (across * across + down * down).squareRoot()
+        let span = max(1 - weighting.centreShare, 1e-9)
+        let t = min(max((reach - weighting.centreShare) / span, 0), 1)
+        let eased = t * t * (3 - 2 * t)
+        return 1 - (1 - weighting.edgeFloor) * eased
+    }
+
+    /// `candidate`'s score in `freeMap`: a likes-ranked face's likes times
+    /// its centre factor. A class ranked by recency (a friend's, a recent
+    /// post) keeps its score: a time weighted by a place means nothing.
+    static func score(of candidate: Candidate, in freeMap: CGRect, weighting: Weighting = .shipped) -> Double {
+        guard candidate.priority.rank == .rest else { return candidate.priority.score }
+        return max(candidate.priority.score, 0) * centreFactor(at: candidate.centre, in: freeMap, weighting: weighting)
+    }
+
     /// A face the pick may take: placed as a face in the resting layout,
     /// with its picture, where it stands on screen.
     struct Candidate: Sendable, Equatable {
@@ -45,12 +92,14 @@ enum PlacementTopThree {
         let centre: CGPoint
     }
 
-    /// The ids picked, by rank (the most popular first): the `count`
-    /// highest-ranked candidates in `viewport`, a member of `current` kept
-    /// within the leave band, a newcomer taken only past the join inset.
-    /// Pure.
+    /// The ids picked, by rank (the best first): the `count` best
+    /// candidates in `viewport` (the free map) by class, then score
+    /// (`score(of:in:)`) — a member of `current` kept within the leave band
+    /// and holding its place and rank unless beaten by the hold margin, a
+    /// newcomer taken only past the join inset. Pure.
     static func pick(
-        _ candidates: [Candidate], viewport: CGRect, current: [String], config: PlacementConfig = .default
+        _ candidates: [Candidate], viewport: CGRect, current: [String], config: PlacementConfig = .default,
+        weighting: Weighting = .shipped
     ) -> [String] {
         guard viewport.width > 0, viewport.height > 0 else { return [] }
         let keep = viewport.insetBy(dx: -leaveOutset, dy: -leaveOutset)
@@ -59,18 +108,86 @@ enum PlacementTopThree {
         let standing = candidates.filter { candidate in
             members.contains(candidate.id) ? keep.contains(candidate.centre) : join.contains(candidate.centre)
         }
-        let ranked = standing.sorted {
-            PlacementIndex.ranksAbove($0.priority, $0.id, $1.priority, $1.id)
+        let scores = Dictionary(
+            standing.map { ($0.id, score(of: $0, in: viewport, weighting: weighting)) }, uniquingKeysWith: max
+        )
+        let factors = Dictionary(
+            standing.map { ($0.id, centreFactor(at: $0.centre, in: viewport, weighting: weighting)) },
+            uniquingKeysWith: max
+        )
+        // A member's score, held by the margin against a newcomer: only
+        // where scores are popularity (a recency class keeps its order).
+        func held(_ candidate: Candidate) -> Double {
+            let value = scores[candidate.id] ?? 0
+            guard candidate.priority.rank == .rest, members.contains(candidate.id) else { return value }
+            return value * (1 + weighting.holdMargin)
+        }
+        let ranked = standing.sorted { lhs, rhs in
+            if lhs.priority.rank != rhs.priority.rank { return lhs.priority.rank < rhs.priority.rank }
+            let left = held(lhs), right = held(rhs)
+            if left != right { return left > right }
+            // Equal scores: the more popular, then the more central.
+            if lhs.priority.score != rhs.priority.score { return lhs.priority.score > rhs.priority.score }
+            let leftFactor = factors[lhs.id] ?? 0, rightFactor = factors[rhs.id] ?? 0
+            if leftFactor != rightFactor { return leftFactor > rightFactor }
+            return lhs.id < rhs.id
         }
         var picked: [Candidate] = []
-        for candidate in ranked where picked.count < count {
-            let rank = picked.count
-            let clear = picked.enumerated().allSatisfy { above, other in
-                distance(other.centre, candidate.centre) >= minimumGap(above: above, below: rank, config: config)
-            }
-            if clear { picked.append(candidate) }
+        for candidate in ranked where picked.count < count && isClear(candidate, of: picked, config: config) {
+            picked.append(candidate)
+        }
+        // Members keep their ranks among themselves unless beaten by the
+        // margin (88 ↔ 72 follows the same hold) — where the gaps allow it.
+        let holding = holdingRanks(picked, current: current, scores: scores, margin: weighting.holdMargin)
+        let holdingIsClear = holding.indices.allSatisfy { isClear(holding[$0], of: Array(holding[..<$0]), config: config) }
+        if holding.map(\.id) != picked.map(\.id), holdingIsClear {
+            picked = holding
         }
         return picked.map(\.id)
+    }
+
+    /// Each candidate's score and centre factor in `freeMap`, for the run's
+    /// lines (`-map-top-three-run`).
+    static func scoring(
+        _ candidates: [Candidate], in freeMap: CGRect, weighting: Weighting = .shipped
+    ) -> [String: (score: Double, factor: Double)] {
+        Dictionary(candidates.map { candidate in
+            (candidate.id, (score(of: candidate, in: freeMap, weighting: weighting),
+                            centreFactor(at: candidate.centre, in: freeMap, weighting: weighting)))
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Whether `candidate` stands clear of every disc above it, at the rank
+    /// it would take after `above`.
+    private static func isClear(_ candidate: Candidate, of above: [Candidate], config: PlacementConfig) -> Bool {
+        let rank = above.count
+        return above.enumerated().allSatisfy { index, other in
+            distance(other.centre, candidate.centre) >= minimumGap(above: index, below: rank, config: config)
+        }
+    }
+
+    /// `picked` with its members back in their `current` order wherever the
+    /// one now ahead does not beat the other by `margin`.
+    private static func holdingRanks(
+        _ picked: [Candidate], current: [String], scores: [String: Double], margin: Double
+    ) -> [Candidate] {
+        guard margin > 0 else { return picked }
+        var order = picked
+        for _ in 0..<order.count {
+            var swapped = false
+            for index in 0..<max(0, order.count - 1) {
+                let ahead = order[index], behind = order[index + 1]
+                guard ahead.priority.rank == .rest, behind.priority.rank == .rest,
+                      let aheadWas = current.firstIndex(of: ahead.id),
+                      let behindWas = current.firstIndex(of: behind.id), behindWas < aheadWas else { continue }
+                let aheadScore = scores[ahead.id] ?? 0, behindScore = scores[behind.id] ?? 0
+                guard aheadScore <= behindScore * (1 + margin) else { continue }
+                order.swapAt(index, index + 1)
+                swapped = true
+            }
+            if !swapped { break }
+        }
+        return order
     }
 
     /// How far apart the discs of ranks `above` and `below` (0 the most
