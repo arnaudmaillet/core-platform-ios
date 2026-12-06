@@ -37,6 +37,13 @@ extension MapsViewController {
         }
     }
 
+    /// The top three look inside the free map: the map less the chrome
+    /// (`chromeInsets`), in the map's view (#2766).
+    func wireTopThreeChrome() {
+        guard let mapbox = canvas as? MapboxCanvas else { return }
+        mapbox.topThreeChrome = { [weak self] in self?.chromeInsets ?? .zero }
+    }
+
     /// Mapbox's telemetry follows the viewer's analytics consent (#2614):
     /// off from the map view's creation (`MapboxTelemetry.prepare`), on once
     /// the consent is read and given.

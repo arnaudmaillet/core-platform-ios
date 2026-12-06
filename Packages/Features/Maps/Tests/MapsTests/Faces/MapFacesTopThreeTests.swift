@@ -28,7 +28,7 @@ struct PlacementTopThreePickTests {
             spot("second", 50, 600, score: 60), spot("off", 500, 400, score: 1_000),
             spot("fourth", 200, 200, score: 20),
         ]
-        #expect(PlacementTopThree.pick(candidates, viewport: viewport, current: []) == ["first", "second", "third"])
+        #expect(PlacementTopThree.pick(candidates, viewport: viewport, current: [], weighting: .flat) == ["first", "second", "third"])
         #expect(PlacementTopThree.tier(rank: 0) == .topFirst)
         #expect(PlacementTopThree.tier(rank: 2) == .topThird)
         #expect(PlacementTopThree.tier(rank: 3) == nil)
@@ -41,7 +41,7 @@ struct PlacementTopThreePickTests {
             ),
             spot("liked", 200, 200, score: 5_000),
         ]
-        #expect(PlacementTopThree.pick(candidates, viewport: viewport, current: []) == ["friend", "liked"])
+        #expect(PlacementTopThree.pick(candidates, viewport: viewport, current: [], weighting: .flat) == ["friend", "liked"])
     }
 
     /// A, B and D picked; a more popular N just past the left edge, C near
@@ -57,12 +57,12 @@ struct PlacementTopThreePickTests {
                 spot("D", 360 + dx, 100, score: 35),
             ]
         }
-        let first = PlacementTopThree.pick(field(panned: 0), viewport: viewport, current: [])
+        let first = PlacementTopThree.pick(field(panned: 0), viewport: viewport, current: [], weighting: .flat)
         #expect(first == ["A", "B", "D"])
-        let kept = PlacementTopThree.pick(field(panned: 12), viewport: viewport, current: first)
+        let kept = PlacementTopThree.pick(field(panned: 12), viewport: viewport, current: first, weighting: .flat)
         #expect(kept == first, "a 12 pt pan reshuffled the three: \(kept)")
-        #expect(PlacementTopThree.pick(field(panned: 12), viewport: viewport, current: []) == ["A", "B"])
-        let moved = PlacementTopThree.pick(field(panned: 50), viewport: viewport, current: kept)
+        #expect(PlacementTopThree.pick(field(panned: 12), viewport: viewport, current: [], weighting: .flat) == ["A", "B"])
+        let moved = PlacementTopThree.pick(field(panned: 50), viewport: viewport, current: kept, weighting: .flat)
         #expect(moved == ["N", "A", "B"], "a 50 pt pan should take N in and D out: \(moved)")
     }
 
@@ -72,11 +72,115 @@ struct PlacementTopThreePickTests {
             PlacementTopThree.pick(
                 [spot("A", 100, 100, score: 3), spot("B", 200, 200, score: 2), spot("C", x, 300, score: 1),
                  spot("E", 200, 400, score: 0)],
-                viewport: viewport, current: members
+                viewport: viewport, current: members, weighting: .flat
             )
         }
         #expect(pick(cAt: 399) == members)
         #expect(pick(cAt: 401) == ["A", "B", "E"])
+    }
+}
+
+/// The pick leans to the centre (#2766, the owner 2026-12-06): inside the
+/// free map, popularity times a centre factor, the class first, members
+/// holding their place and rank unless beaten by the margin.
+struct PlacementTopThreeCentreTests {
+    /// The free map of a 400 × 800 screen less a 60 pt top bar and a
+    /// 140 pt bottom row: its centre (200, 360).
+    let free = CGRect(x: 0, y: 60, width: 400, height: 600)
+    let weighting = PlacementTopThree.Weighting.shipped
+
+    @Test func aFaceUnderTheRowIsNeverPicked() {
+        let candidates = [spot("under", 200, 720, score: 10_000), spot("in", 200, 360, score: 1)]
+        #expect(PlacementTopThree.pick(candidates, viewport: free, current: []) == ["in"])
+    }
+
+    @Test func ofTwoEquallyLikedTheNearerTheCentreRanksFirst() {
+        let candidates = [spot("edge", 360, 600, score: 10), spot("centre", 210, 370, score: 10)]
+        #expect(PlacementTopThree.pick(candidates, viewport: free, current: []) == ["centre", "edge"])
+    }
+
+    /// At the floor, an edge face with 1/floor the likes ties and its
+    /// greater popularity wins; with less, the central one wins.
+    @Test func anEdgeFaceWithEnoughLikesStillWins() {
+        let corner = CGPoint(x: 40, y: 100)
+        #expect(abs(PlacementTopThree.centreFactor(at: corner, in: free) - weighting.edgeFloor) < 1e-12)
+        let needed = 10 / weighting.edgeFloor
+        let wins = [spot("centre", 200, 360, score: 10), spot("edge", corner.x, corner.y, score: needed)]
+        #expect(PlacementTopThree.pick(wins, viewport: free, current: []).first == "edge")
+        let loses = [spot("centre", 200, 360, score: 10), spot("edge", corner.x, corner.y, score: needed - 1)]
+        #expect(PlacementTopThree.pick(loses, viewport: free, current: []).first == "centre")
+    }
+
+    /// 1 inside the central ellipse, the floor at the edge, and no step on
+    /// the way: a line of 400 points from the centre past the edge.
+    @Test func theFactorIsSmooth() {
+        var previous = PlacementTopThree.centreFactor(at: CGPoint(x: free.midX, y: free.midY), in: free)
+        #expect(previous == 1)
+        var steepest = 0.0
+        for step in 1...400 {
+            let x = free.midX + free.width / 2 * 1.2 * CGFloat(step) / 400
+            let factor = PlacementTopThree.centreFactor(at: CGPoint(x: x, y: free.midY), in: free)
+            steepest = max(steepest, abs(factor - previous))
+            #expect(factor <= previous + 1e-12, "the factor rose away from the centre at x \(x)")
+            previous = factor
+        }
+        #expect(steepest < 0.01, "a step of \(steepest) along the line")
+        let insideTheEllipse = CGPoint(x: free.midX + free.width / 4 - 1, y: free.midY)
+        #expect(PlacementTopThree.centreFactor(at: insideTheEllipse, in: free) == 1)
+        #expect(abs(previous - weighting.edgeFloor) < 1e-12)
+    }
+
+    @Test func theClassStillComesFirst() {
+        let candidates = [
+            PlacementTopThree.Candidate(
+                id: "friend", priority: PlacementPriority(rank: .friend, score: 1), centre: CGPoint(x: 40, y: 100)
+            ),
+            spot("liked", 200, 360, score: 5_000),
+        ]
+        #expect(PlacementTopThree.pick(candidates, viewport: free, current: []) == ["friend", "liked"])
+    }
+
+    @Test func theRanksFollowTheScore() {
+        let candidates = [spot("popular-edge", 40, 100, score: 100), spot("central", 200, 360, score: 60)]
+        #expect(PlacementTopThree.pick(candidates, viewport: free, current: []) == ["central", "popular-edge"])
+    }
+
+    /// A member keeps its place against a newcomer that beats it by less
+    /// than the margin; one beating it by more takes it.
+    @Test func aMemberHoldsItsPlaceUnlessBeatenByTheMargin() {
+        let current = ["A", "B", "C"]
+        func field(newcomer: Double) -> [PlacementTopThree.Candidate] {
+            [spot("A", 200, 360, score: 100), spot("B", 120, 250, score: 80), spot("C", 280, 470, score: 60),
+             spot("N", 220, 250, score: newcomer)]
+        }
+        #expect(PlacementTopThree.pick(field(newcomer: 65), viewport: free, current: current) == current)
+        #expect(PlacementTopThree.pick(field(newcomer: 80), viewport: free, current: current) == ["A", "B", "N"])
+    }
+
+    /// A pan that takes the biggest a little off-centre and brings the
+    /// second to the middle, its score now 17% over the first's, changes
+    /// nothing; with no margin the two would swap.
+    @Test func aPanOffCentreChangesNothingWithinTheMargin() {
+        func field(panned dx: CGFloat) -> [PlacementTopThree.Candidate] {
+            [spot("A", 200 + dx, 360, score: 100), spot("B", 100 + dx, 250, score: 92)]
+        }
+        let first = PlacementTopThree.pick(field(panned: 0), viewport: free, current: [])
+        #expect(first == ["A", "B"])
+        #expect(PlacementTopThree.pick(field(panned: 140), viewport: free, current: first) == first)
+        var noHold = weighting
+        noHold.holdMargin = 0
+        #expect(PlacementTopThree.pick(field(panned: 140), viewport: free, current: first, weighting: noHold)
+            == ["B", "A"])
+    }
+
+    /// Two members swap ranks (88 ↔ 72) only past the margin.
+    @Test func twoMembersSwapRanksOnlyPastTheMargin() {
+        let current = ["A", "B"]
+        func field(b score: Double) -> [PlacementTopThree.Candidate] {
+            [spot("A", 200, 360, score: 100), spot("B", 210, 470, score: score)]
+        }
+        #expect(PlacementTopThree.pick(field(b: 110), viewport: free, current: current) == ["A", "B"])
+        #expect(PlacementTopThree.pick(field(b: 130), viewport: free, current: current) == ["B", "A"])
     }
 }
 
@@ -103,7 +207,7 @@ struct PlacementTopThreeLayoutTests {
                     id: circle.id, priority: index.candidates[slot].priority, centre: CGPoint(x: circle.x, y: circle.y)
                 )
             }
-        return PlacementTopThree.pick(candidates, viewport: screen, current: current)
+        return PlacementTopThree.pick(candidates, viewport: screen, current: current, weighting: .flat)
     }
 
     @Test func theThreeArePlacedFirstAtTheirRanksSizes() throws {
@@ -219,7 +323,7 @@ struct PlacementTopThreeLayoutTests {
             spot("A", 100, 100, score: 3), spot("B", 130, 100, score: 2), spot("C", 300, 300, score: 1),
             spot("D", 200, 600, score: 0),
         ]
-        #expect(PlacementTopThree.pick(candidates, viewport: viewport, current: []) == ["A", "C", "D"])
+        #expect(PlacementTopThree.pick(candidates, viewport: viewport, current: [], weighting: .flat) == ["A", "C", "D"])
         #expect(PlacementTopThree.minimumGap(above: 0, below: 1) == 62)
         #expect(PlacementTopThree.minimumGap(above: 1, below: 2) == 51)
     }

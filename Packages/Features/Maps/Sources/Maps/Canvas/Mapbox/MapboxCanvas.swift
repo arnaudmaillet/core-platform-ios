@@ -72,6 +72,12 @@ final class MapboxCanvas: NSObject, MapCanvas {
     let facesTapDelegate = MapFacesTapDelegate()
     /// The top three's pick, waiting for the map to rest (#2637).
     lazy var topThreeRest = MapRestPick()
+    /// The room the screen's chrome takes over the map, in its view: the
+    /// pick looks inside the rest, the free map (#2766).
+    var topThreeChrome: (() -> UIEdgeInsets)?
+    /// Each candidate's score and centre factor at the last pick, for the
+    /// run's lines (logged only, #2766).
+    var topThreeScores: [String: (score: Double, factor: Double)] = [:]
     /// The edge zoom (#2668, `-map-edge-zoom`, `MapboxCanvas+EdgeZoom`);
     /// nil with the flag off.
     var edgeZoom: MapEdgeZoomController?

@@ -12,10 +12,12 @@ import UIKit
 // VoiceOver and the hero read the layout model, as for any face.
 
 extension MapboxCanvas {
-    /// Where the pick looks: the map view inside its safe area — not under
-    /// the status bar, nor under the bars.
+    /// Where the pick looks, and whose centre it leans to: the free map
+    /// (#2766) — the map view less the room the screen's chrome takes (the
+    /// top bar, the row and the locate row above it, the side margins,
+    /// `topThreeChrome`). Without it (a canvas on its own), its safe area.
     var topThreeViewport: CGRect {
-        mapView.bounds.inset(by: mapView.safeAreaInsets)
+        mapView.bounds.inset(by: topThreeChrome?() ?? mapView.safeAreaInsets)
     }
 
     /// The three are picked again once the map has rested a moment
@@ -30,7 +32,9 @@ extension MapboxCanvas {
         guard movers == 0,
               let candidates = faces.topThreeCandidates(camera: map.cameraState) else { return }
         let posts = candidates.filter { store.entry($0.id) != nil }
-        let picked = PlacementTopThree.pick(posts, viewport: topThreeViewport, current: faces.topIDs)
+        let viewport = topThreeViewport
+        let picked = PlacementTopThree.pick(posts, viewport: viewport, current: faces.topIDs)
+        if Self.logsTopThree { topThreeScores = PlacementTopThree.scoring(posts, in: viewport) }
         guard faces.setTopThree(picked) else { return }
         accessibility.setNeedsRebuild()
         if Self.logsTopThree { print("MAPFACES top3 pick \(topThreeLine())") }
@@ -42,7 +46,8 @@ extension MapboxCanvas {
     static let logsTopThree = LaunchArgument.mapTopThreeRun.isPassed() || LaunchArgument.mapIconHudLog.isPassed()
 
     /// The three as the HUD prints them: `id:post:rank:diameter:animates`,
-    /// then its shape (#2648): `c` a circle, `s` a square.
+    /// then its shape (#2648): `c` a circle, `s` a square; then, logged, its
+    /// score and centre factor at the last pick (#2766): `score@factor`.
     func topThreeLine() -> String {
         let entries = faces.topThreeSummary.map { entry in
             let post = store.entry(entry.id).flatMap { ($0.marker as? MapAnnotation)?.pin }
@@ -50,7 +55,8 @@ extension MapboxCanvas {
                 format: "%@:%@:%d:%.0f:%d", entry.id, post?.postID.rawValue ?? "-", entry.rank, entry.diameter,
                 entry.animates ? 1 : 0
             )
-            return line + ":" + entry.shape.code
+            let scored = topThreeScores[entry.id].map { String(format: ":%.1f@%.2f", $0.score, $0.factor) } ?? ""
+            return line + ":" + entry.shape.code + scored
         }
         return entries.isEmpty ? "none" : entries.joined(separator: ",")
     }
