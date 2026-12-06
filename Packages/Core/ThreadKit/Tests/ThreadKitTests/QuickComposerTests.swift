@@ -18,9 +18,19 @@ struct QuickComposerTests {
         return window
     }
 
-    /// Waits for `condition`, a send's task landing; false after a second.
+    /// A composer the app's keyboard never reaches: the suites run
+    /// concurrently, and another test's window or field moves the one
+    /// keyboard — its did-hide closed this one mid-send on a loaded runner
+    /// (`develop`, 2026-12-06). `debugKeys` drives its keys.
+    private static func composer() -> QuickComposer {
+        QuickComposer(followsSystemKeyboard: false)
+    }
+
+    /// Waits for `condition`, a send's task landing; false after 30 s — a
+    /// deadline, not a delay: it returns as soon as the task lands.
     private static func eventually(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<100 {
+        let deadline = ContinuousClock.now + .seconds(30)
+        while ContinuousClock.now < deadline {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(10))
         }
@@ -32,7 +42,7 @@ struct QuickComposerTests {
     @Test func itStandsOverTheWholeWindowAndHoldsThePageStill() throws {
         let window = Self.window()
         defer { window.isHidden = true }
-        let composer = QuickComposer()
+        let composer = Self.composer()
         var states: [Bool] = []
         composer.onPresentedChange = { states.append($0) }
         composer.present(for: "p1", commentCount: 12, in: window)
@@ -51,7 +61,7 @@ struct QuickComposerTests {
     @Test func aTouchOutsideCloses() {
         let window = Self.window()
         defer { window.isHidden = true }
-        let composer = QuickComposer()
+        let composer = Self.composer()
         composer.present(for: "p1", commentCount: 0, in: window)
         #expect(composer.debugViewCommentsTitle == "View comments" && composer.debugCountBadge == nil)
         composer.debugTouchOutside()
@@ -62,7 +72,7 @@ struct QuickComposerTests {
     @Test func theDraftIsKeptPerPost() {
         let window = Self.window()
         defer { window.isHidden = true }
-        let composer = QuickComposer()
+        let composer = Self.composer()
         composer.present(for: "p1", commentCount: 3, in: window)
         composer.bar.draftText = "half a thought"
         composer.dismiss()
@@ -78,7 +88,7 @@ struct QuickComposerTests {
     @Test func aSendThatLandsCloses() async {
         let window = Self.window()
         defer { window.isHidden = true }
-        let composer = QuickComposer()
+        let composer = Self.composer()
         var sent: [(String, String)] = []
         composer.send = { text, id in sent.append((text, id)) }
         composer.present(for: "p1", commentCount: 3, in: window)
@@ -93,7 +103,7 @@ struct QuickComposerTests {
     @Test func aFailureKeepsTheWords() async {
         let window = Self.window()
         defer { window.isHidden = true }
-        let composer = QuickComposer()
+        let composer = Self.composer()
         composer.send = { _, _ in throw Refused() }
         composer.present(for: "p1", commentCount: 3, in: window)
         composer.bar.draftText = "so good"
@@ -118,14 +128,11 @@ struct QuickComposerTests {
         words.text = "Add a comment…"
         field.addSubview(words)
         window.addSubview(field)
-        let composer = QuickComposer()
+        let composer = Self.composer()
         composer.present(for: "p1", commentCount: 3, in: window, from: field)
         let ghost = try #require(composer.debugGhost)
-        // Its keys may already be up where the host shows a keyboard.
-        if !composer.debugIsKeyboardUp {
-            #expect(ghost.frame == field.frame, "the ghost does not start on the field")
-            #expect(composer.bar.alpha == 0)
-        }
+        #expect(ghost.frame == field.frame, "the ghost does not start on the field")
+        #expect(composer.bar.alpha == 0)
         #expect(ghost.backgroundColor == field.backgroundColor)
         #expect(field.alpha == 0)
         #expect(abs(composer.bar.frame.minX - field.frame.minX) < 0.5, "the composer is off the field's leading edge")
@@ -152,7 +159,7 @@ struct QuickComposerTests {
     @Test func theFieldTakesTheWholeRow() {
         let window = Self.window()
         defer { window.isHidden = true }
-        let composer = QuickComposer()
+        let composer = Self.composer()
         composer.present(for: "p1", commentCount: 0, in: window)
         #expect(composer.bar.railFace == .noSlot)
         #expect(!composer.bar.keepsRailSlot)
@@ -162,7 +169,7 @@ struct QuickComposerTests {
     @Test func withoutAFieldItStandsAtTheMargin() {
         let window = Self.window()
         defer { window.isHidden = true }
-        let composer = QuickComposer()
+        let composer = Self.composer()
         composer.present(for: "p1", commentCount: 0, in: window)
         #expect(composer.debugGhost == nil && composer.bar.alpha == 1)
         #expect(abs(composer.bar.frame.minX - Spacing.lg) < 0.5)
@@ -172,7 +179,7 @@ struct QuickComposerTests {
     @Test func viewCommentsOpensTheSheet() {
         let window = Self.window()
         defer { window.isHidden = true }
-        let composer = QuickComposer()
+        let composer = Self.composer()
         var opened: [String] = []
         composer.onViewComments = { opened.append($0) }
         composer.present(for: "p1", commentCount: 3, in: window)

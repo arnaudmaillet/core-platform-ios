@@ -89,7 +89,18 @@ public final class QuickComposer {
     /// How long the ghost and the composer cross, as a share of the keys'.
     static let crossShare: Double = 0.5
 
-    public init() {
+    /// Whether it follows the system's keyboard: its notifications, and
+    /// the keys raised on `present`.
+    private let followsSystemKeyboard: Bool
+
+    public convenience init() { self.init(followsSystemKeyboard: true) }
+
+    /// `followsSystemKeyboard` false: a composer the app's keyboard never
+    /// reaches — no keys raised, no notification heard (tests: Swift Testing
+    /// runs them concurrently, and another test's window or field moves the
+    /// app's one keyboard; `debugKeys` and `debugKeysDidHide` drive it).
+    init(followsSystemKeyboard: Bool) {
+        self.followsSystemKeyboard = followsSystemKeyboard
         dim.backgroundColor = .black
         dim.isUserInteractionEnabled = false
         host.onTouchOutside = { [weak self] in self?.dismiss() }
@@ -111,6 +122,10 @@ public final class QuickComposer {
         swipe.direction = .down
         swipe.cancelsTouchesInView = false
         bar.addGestureRecognizer(swipe)
+        if followsSystemKeyboard { observeKeyboard() }
+    }
+
+    private func observeKeyboard() {
         let center = NotificationCenter.default
         observers.add(center.addObserver(
             forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main
@@ -188,7 +203,7 @@ public final class QuickComposer {
         bar.draftText = drafts[id] ?? ""
         host.layoutIfNeeded()
         standGhost()
-        bar.focusComposer()
+        if followsSystemKeyboard { bar.focusComposer() }
         onPresentedChange?(true)
     }
 
