@@ -16,6 +16,10 @@ extension LaunchArgument {
     /// the globe, each hold logged with its overlaps and its faces past the
     /// horizon — the captures' script (#2628).
     static let mapFacesSweep = LaunchArgument("-map-faces-sweep")
+    /// `-map-faces-no-backdrop`: the faces draw an icon's disc opaque, no
+    /// blur of the map behind — `-map-faces-run` with and without it gives
+    /// the blur's cost (#2756).
+    static let mapFacesNoBackdrop = LaunchArgument("-map-faces-no-backdrop")
 }
 
 /// The faces' instruments (#2628): synthetic faces, the scripted run and the
@@ -24,6 +28,7 @@ extension MapboxCanvas {
     static let facesParis = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
 
     func startFacesQAIfAsked() {
+        if LaunchArgument.mapFacesNoBackdrop.isPassed() { faces.renderer.isBackdropEnabled = false }
         if let count = LaunchArgument.mapFacesSynthetic.intValue(), count > 0 {
             faces.addSynthetic(count: count, around: Self.facesParis)
         }

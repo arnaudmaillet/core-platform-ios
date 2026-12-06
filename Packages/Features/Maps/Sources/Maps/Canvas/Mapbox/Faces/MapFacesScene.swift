@@ -230,8 +230,8 @@ final class MapFacesScene {
         dataChanged()
     }
 
-    /// The rim follows the appearance: white in light mode, near-black in
-    /// dark mode.
+    /// The ground an icon's disc leans to follows the appearance: white in
+    /// light mode, near-black in dark mode.
     func setDark(_ dark: Bool) {
         let rim = MapFacesRenderer.rim(dark: dark)
         guard renderer.rimColor != rim else { return }

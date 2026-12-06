@@ -25,8 +25,6 @@ struct MapFacePicture: @unchecked Sendable {
 
     /// The ground a name is written on, and its ink.
     static let nameGround = CGColor(srgbRed: 0.11, green: 0.11, blue: 0.13, alpha: 1)
-    /// The disc an icon sits on.
-    static let iconGround = CGColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1)
     /// Below this mean luminance a cover reads as black.
     static let blackLuminance = 0.06
 
@@ -57,8 +55,8 @@ struct MapFacePicture: @unchecked Sendable {
             return avatar
         case .icon(let icon):
             return Self.square(side: side) { context, rect in
-                context.setFillColor(Self.iconGround)
-                context.fill(rect)
+                // No ground: the shader lays the icon on the blurred map
+                // (`MapFacesBackdrop`, #2756).
                 let inset = rect.insetBy(dx: rect.width * 0.17, dy: rect.height * 0.17)
                 context.draw(icon, in: Self.aspectFit(icon, in: inset))
             }

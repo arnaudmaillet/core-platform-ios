@@ -113,6 +113,7 @@ Native chrome is shown, hidden and animated by UIKit only ([ADR 0005](decisions/
 - **Camera capture.** `AVCaptureDevice.RotationCoordinator(device:previewLayer: nil)` answers 0° for the preview; `movieOutput.isRecording` stays false until the first sample, so a stop guarded on it is dropped. Neither shows on the simulator.
 - **Closing Picture in Picture back into the app shows 2–3 black frames.** It is the system's hand-back of a sample-buffer window; the app's window is not involved. Closed without a fix (#2156).
 - **Lottie.** `loadAnimation(from:)` resets `loopMode` and `animationSpeed` to the file's manifest: set them after loading. A `LottieAnimationLayer` schedules a redraw on main when created; an off-main bake waits for that redraw and its commit before drawing. Snapshotting a frame with `layer.render(in:)` needs the main-thread engine; the Core Animation engine renders empty.
+- **A Mapbox custom layer reads nothing from the map under it.** The map's drawable is a `CAMetalLayer` texture with `framebufferOnly` on, so no shader or Metal Performance Shaders kernel can sample it, and a blur of the map comes out empty. Turn `framebufferOnly` off on the map view's `CAMetalLayer` once its layer is installed, and check `isFramebufferOnly` on each frame's attachment before reading it (`MapFacesBackdrop`, #2756). Measured on an iPhone 17 Pro Max: one sample, no resolve texture, `bgra8Unorm`.
 
 ## Text
 

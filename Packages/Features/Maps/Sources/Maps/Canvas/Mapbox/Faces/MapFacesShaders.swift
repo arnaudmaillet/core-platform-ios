@@ -93,6 +93,9 @@ enum MapFacesShaders {
     constant float kMarkTip = \(AvatarMarkCut.unit.tip);
     constant float kMarkMinTipPx = \(Double(AvatarMarkCut.minimumTipPixels));
     constant float3 kMarkGround = float3(\(MapFaceBadge.ground.red), \(MapFaceBadge.ground.green), \(MapFaceBadge.ground.blue));
+    // An icon's disc: how far the blurred map leans to the appearance's
+    // ground (`MapFacesBackdrop.tint`).
+    constant float kBackdropTint = \(MapFacesBackdrop.tint);
     constant uint kNoCell = 4294967295u; // `MapFaceInstance.noCell`
 
     static float2 cellOrigin(uint cell, FaceUniforms u) {
@@ -254,7 +257,9 @@ enum MapFacesShaders {
                                  texture2d_array<float> atlas [[texture(0)]],
                                  texture2d_array<float> sheets [[texture(1)]],
                                  sampler s [[sampler(0)]],
-                                 constant FaceUniforms &u [[buffer(1)]]) {
+                                 constant FaceUniforms &u [[buffer(1)]],
+                                 texture2d<float> backdrop [[texture(2)]],
+                                 constant float &hasBackdrop [[buffer(2)]]) {
         // The face's outline: its circle, or its rounded square (#2648). The
         // dot stays a circle (`dpx`).
         float corner = faceCorner(in.flags);
@@ -263,10 +268,10 @@ enum MapFacesShaders {
         float dpxFace = outline(in.local, corner) * in.radiusPx;
         float aDisc = coverage(dpxFace);
         // No shadow behind a face or a dot (#2670, the owner, 2026-12-02):
-        // the rim sets it off the map, and nothing is drawn outside it.
+        // nothing is drawn outside it.
 
-        // The face: a rim, the picture inside it — less the mark's cut on a
-        // badged face, whose gap shows the rim's colour as the row's shows
+        // The face: the picture, inset by the rim's width — less the mark's
+        // cut on a badged face, whose gap shows the map as the row's shows
         // the glass (#2756): the outline stays one closed shape.
         bool marked = in.badge != kNoCell;
         float inside = coverage(dpxFace + in.rimPx);
@@ -275,17 +280,30 @@ enum MapFacesShaders {
             inside = coverage(markCut(in.local, edge, in.tipCentre, in.tipToOutline, in.tipToCut, in.tipRadius)
                               * in.radiusPx);
         }
+        // An icon's disc (#2756, the owner 2026-12-06): the map behind,
+        // blurred, leaning a quarter of the way to the appearance's ground —
+        // the pressed face's the other way. With no backdrop (an unreadable
+        // drawable), the old opaque light grey.
+        float3 tint = (in.flags & 2u) != 0u ? float3(1.0) - u.rim.rgb : u.rim.rgb;
+        float3 disc = float3(0.96, 0.96, 0.97);
+        if (hasBackdrop > 0.5) {
+            float2 screen = in.position.xy / float2(u.view.x * u.view.z, u.view.y * u.view.z);
+            disc = mix(backdrop.sample(s, screen).rgb, tint, kBackdropTint);
+        }
         float3 picture = float3(0.78, 0.78, 0.80);
         if (in.cell != kNoCell) {
             float2 uv = in.uvOrigin + (in.local * 0.48 + 0.5) * u.misc.y;
-            picture = atlas.sample(s, uv, in.page).rgb;
+            float4 pic = atlas.sample(s, uv, in.page);
+            picture = pic.rgb + disc * (1.0 - pic.a);
         }
         if (in.sheet != kNoCell) {
             picture = sheetFrame(in.sheet, in.sheetRate, in.local, sheets, s, u);
         }
         if ((in.flags & 4u) != 0u) { picture *= 0.55; }
-        float3 rim = (in.flags & 2u) != 0u ? float3(1.0) - u.rim.rgb : u.rim.rgb;
-        float4 face = float4(mix(rim, picture, inside) * aDisc, aDisc);
+        // No rim, nothing in the mark's cut (#2756, the owner 2026-12-06):
+        // the map itself shows there; the picture alone is drawn.
+        float aFace = inside * aDisc;
+        float4 face = float4(picture * aFace, aFace);
 
         // The hollow dot: a white ring with a dark hairline round it.
         float ringPx = max(in.rimPx, 1.0);

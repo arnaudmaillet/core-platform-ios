@@ -86,9 +86,10 @@ struct MapFaceUniforms: Equatable {
     /// x: the horizon's fade band (in cos); y: a cell's UV side; z: cells per
     /// row; w: cells per page.
     var misc = SIMD4<Float>()
-    /// rgb: a face's rim, white in light mode, near-black in dark mode, so it
-    /// stands out from the map either way; the pressed face takes the
-    /// opposite (#2628, the owner on the device, 2026-11-30).
+    /// rgb: the appearance's ground, white in light mode, near-black in dark
+    /// mode; the pressed face takes the opposite (#2628, the owner on the
+    /// device, 2026-11-30). Once the faces' rim, drawn round each; since
+    /// #2756 no rim is drawn and an icon's blurred disc leans to it.
     var rim = SIMD4<Float>(1, 1, 1, 1)
     /// The top three's sheets (#2637): x the clock in seconds (wrapped,
     /// `MapFacesSheets.clock`), y and z a frame cell's UV width and height,
