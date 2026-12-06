@@ -40,12 +40,20 @@ extension ZoomFlight {
     /// it covering it (fit 0), so the screen does not change. The chrome
     /// replica moves to the window, which spans the page as the card did: in
     /// the card it would shrink with the picture.
+    ///
+    /// #2748: a flight that took off COVERING its page's picture area (a post
+    /// not held yet, `-snap-media-above-bar`) is re-framed too when the page
+    /// fits after all: a new window takes the old one's place, the picture
+    /// kept exactly where it stands, and the old window goes.
     func lateFramed(by framing: ZoomPageFraming?) -> ZoomFlight? {
-        guard !isFramed, let framing, let host = card.superview else { return nil }
+        guard let framing, let host = card.superview else { return nil }
+        let refits = isFramed && self.framing?.fillsArea == true && framing.pictureArea != nil && !framing.fillsArea
+        guard !isFramed || refits else { return nil }
         let index = host.subviews.firstIndex(of: card) ?? host.subviews.count
         let frame = card.frame
         let resizing = card.autoresizingMask
         let corner = card.layer.cornerRadius
+        let standing = mediaCard.frame
         let window = ZoomPageWindowCard(media: mediaCard, framing: framing, frame: frame)
         window.autoresizingMask = resizing
         window.isUserInteractionEnabled = false
@@ -53,9 +61,13 @@ extension ZoomFlight {
         window.setZoomCornerRadius(corner)
         host.insertSubview(window, at: min(index, host.subviews.count))
         if let chrome { window.addSubview(chrome) }
-        let fitted = ZoomTransitionGeometry.pageWindowMediaRect(
-            window: frame.size, aspect: framing.mediaAspect, fit: 1
-        ).offsetBy(dx: frame.minX, dy: frame.minY)
+        if refits {
+            // The same place in a window of the same frame: nothing moves.
+            mediaCard.frame = standing
+            card.removeFromSuperview()
+        }
+        let fitted = framing.mediaRect(inWindowOfSize: frame.size, fit: 1)
+            .offsetBy(dx: frame.minX, dy: frame.minY)
         return ZoomFlight(
             card: window, mediaCard: mediaCard, framing: framing,
             chrome: chrome, shadow: shadow,

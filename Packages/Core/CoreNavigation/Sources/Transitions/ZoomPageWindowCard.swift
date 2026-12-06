@@ -65,6 +65,16 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
         backgroundColor = .black
         backdropView.frame = bounds
         backdropView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        if framing.pictureArea != nil {
+            // #2748: the backdrop covers the picture's area only, the window's
+            // black under it; every margin flexible, so it keeps its share of
+            // the window at every size, as the chrome replica's band does.
+            backdropView.frame = framing.areaRect(inWindowOfSize: bounds.size)
+            backdropView.autoresizingMask = [
+                .flexibleWidth, .flexibleHeight, .flexibleLeftMargin, .flexibleRightMargin,
+                .flexibleTopMargin, .flexibleBottomMargin,
+            ]
+        }
         backdropView.contentMode = .scaleAspectFill
         backdropView.clipsToBounds = true
         backdropView.backgroundColor = .black

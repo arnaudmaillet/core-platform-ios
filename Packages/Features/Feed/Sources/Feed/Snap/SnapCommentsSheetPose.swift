@@ -16,6 +16,9 @@ protocol SnapCommentsSheetPoseHost: UIView {
     var columnStage: SnapActionColumnLayer { get }
     var audibleSurface: VideoRenderView? { get }
     var videoPlayback: VideoPlaybackController? { get }
+    /// How far above the stage's bottom the card stops (#2748's picture
+    /// area, `SnapMediaAreaPin`): 0 when it is the page.
+    var mediaAreaBottomInset: CGFloat { get }
 }
 
 /// The page under the comments sheet (#2087), out of `SnapFeedCell` (#2521):
@@ -164,7 +167,9 @@ final class SnapCommentsSheetPose {
         let unscale = 1 / max(scale, 0.01)
         let screenRadius = ScreenGeometry.cornerRadius(behind: host)
         let fills = picture.width >= page.width - 0.5 && picture.height >= page.height - 0.5
-        let from = fills ? screenRadius : 0
+        // A card stopping above the bar (#2748) reaches only the screen's top
+        // corners, which the display clips anyway: square, like a fit.
+        let from = fills && host.mediaAreaBottomInset == 0 ? screenRadius : 0
         let to = landscape ? sheetCornerRadius : ChaoticSliceLayout.harmonisedCornerRadius
         // In the mask's coordinates: the picture as the page shows it, going
         // to its cut as the sheet rises.
@@ -294,7 +299,8 @@ final class SnapCommentsSheetPose {
             case .leading: pin.constant = -size.width
             case .trailing: pin.constant = size.width
             case .top: pin.constant = -size.height
-            case .bottom: pin.constant = size.height
+            // Past the picture area's own inset (#2748), 0 without one.
+            case .bottom: pin.constant = size.height - host.mediaAreaBottomInset
             default: break
             }
         }

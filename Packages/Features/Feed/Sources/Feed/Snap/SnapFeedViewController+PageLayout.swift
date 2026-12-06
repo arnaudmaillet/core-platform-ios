@@ -13,9 +13,10 @@ extension SnapFeedViewController {
         chrome.actionColumn.setLayout(layout)
         // The page's danmaku, zone and empty state give way to the footer.
         chrome.commentSurfaces.setHiddenForFooter(layout.hasPageFooter)
-        // …on a dark band (`SnapBarGround`), under the page strip.
+        // …on a dark band (`SnapBarGround`), under the page strip: solid
+        // black when the picture stops at the strip (#2748).
         let footerShows = layout.hasPageFooter && model.mediaURL != nil
-        SnapBarGround.apply(to: chrome, shows: footerShows)
+        SnapBarGround.apply(to: chrome, shows: footerShows, solid: mediaAboveBar)
         let id = model.id
         SnapPageFooter.apply(
             to: chrome, shows: footerShows, model: model, likeCount: viewModel.visibleLikeCount(for: model),

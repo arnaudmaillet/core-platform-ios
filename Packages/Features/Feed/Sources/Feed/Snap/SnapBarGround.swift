@@ -21,6 +21,13 @@ import UIKit
 /// (its top follows the caption). Above the strip nothing changes.
 /// The default layout's media pages only — the flight's replica included;
 /// the classic screen and text pages never show it.
+///
+/// SOLID BLACK when the picture stops at the strip (#2748,
+/// `-snap-media-above-bar`, the owner chose black over a blurred copy): no
+/// picture under the band, so nothing to compose with — the field and the
+/// emotes read on black, in light mode too, as the media chrome is dark.
+/// It starts at the strip's BOTTOM then: the strip draws on the picture,
+/// whose card runs a hair under it (`SnapMediaArea.underStripOverlap`).
 @MainActor
 enum SnapBarGround {
     /// The darkness the eye reads under the bar, over a white picture: the
@@ -38,12 +45,14 @@ enum SnapBarGround {
 
     /// Shows the band on `chrome` (a live cell's or the flight's replica), or
     /// hides it. Made the first time it shows; its stops recomputed on every
-    /// page (`applyColumnLayout`), whose caption places the scrim.
-    static func apply(to chrome: SnapChromeView, shows: Bool) {
+    /// page (`applyColumnLayout`), whose caption places the scrim. `solid`:
+    /// the picture stops at the strip (#2748), the band is opaque black.
+    static func apply(to chrome: SnapChromeView, shows: Bool, solid: Bool = false) {
         let existing = chrome.subviews.lazy.compactMap { $0 as? GroundView }.first
         guard shows || existing != nil else { return }
         let ground = existing ?? install(in: chrome)
         ground.isHidden = !shows
+        ground.solid = solid
         ground.setNeedsLayout()
     }
 
@@ -58,8 +67,10 @@ enum SnapBarGround {
             ground.leadingAnchor.constraint(equalTo: chrome.leadingAnchor),
             ground.trailingAnchor.constraint(equalTo: chrome.trailingAnchor),
             ground.bottomAnchor.constraint(equalTo: chrome.bottomAnchor),
-            ground.topAnchor.constraint(equalTo: chrome.mediaPageBar.topAnchor),
         ])
+        ground.stripTop = ground.topAnchor.constraint(equalTo: chrome.mediaPageBar.topAnchor)
+        ground.stripBottom = ground.topAnchor.constraint(equalTo: chrome.mediaPageBar.bottomAnchor)
+        ground.stripTop?.isActive = true
         return ground
     }
 
@@ -82,6 +93,19 @@ enum SnapBarGround {
 
         /// The alpha at each of its stops, top to bottom, as last laid out.
         private(set) var stopAlphas: [CGFloat] = []
+        /// Opaque black at every stop (#2748): no picture under it, from the
+        /// strip's bottom edge instead of its top.
+        var solid = false {
+            didSet {
+                guard solid != oldValue else { return }
+                stripTop?.isActive = !solid
+                stripBottom?.isActive = solid
+                setNeedsLayout()
+            }
+        }
+        /// Its top on the strip's top (the default) or bottom (`solid`).
+        fileprivate(set) var stripTop: NSLayoutConstraint?
+        fileprivate(set) var stripBottom: NSLayoutConstraint?
 
         /// The scrim's darkness `y` points below this band's top: its own
         /// curve, at this row's depth below the scrim's top.
@@ -99,7 +123,7 @@ enum SnapBarGround {
 
         /// The band's own alpha `y` points below its top.
         func bandAlpha(atBandY y: CGFloat) -> CGFloat {
-            SnapBarGround.bandAlpha(overScrim: scrimAlpha(atBandY: y))
+            solid ? 1 : SnapBarGround.bandAlpha(overScrim: scrimAlpha(atBandY: y))
         }
 
         override func layoutSubviews() {
