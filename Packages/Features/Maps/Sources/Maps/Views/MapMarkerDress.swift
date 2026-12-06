@@ -13,7 +13,8 @@ import UIKit
 /// (`MapsViewController.dress(for:)`). The place looks — a country's flag
 /// badge, a city's badge, the flag-gradient border — had their one producer
 /// in the hierarchy band, gone with the clusters, and their drawing went
-/// after it. A country's flag disc wears the lock badge (`CountryFlagDiscView`).
+/// after it. The empty country's flag disc, the badge's other wearer, went too
+/// (#2729).
 ///
 /// One value, resolved by the map and read back off the marker by every
 /// transition (`MapCanvas.markerCard(for:)?.dress`), so the card that flies or the

@@ -269,7 +269,7 @@ final class MapboxMarkerStore {
 
     /// `view` drawn to a bitmap: its subviews (the card, its furniture) at
     /// rest, under the shadow its own layer wears, with `pad` of room on every
-    /// side (a country's flag disc too, `MapboxCountryFlags`).
+    /// side.
     ///
     /// ⚠️ THE SHADOW IS THE VIEW'S, NOT THE CARD'S — and `render(in:)` does not
     /// draw a layer's shadow. It is drawn round the whole picture, from the

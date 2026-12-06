@@ -4,17 +4,19 @@ import UIKit
 
 /// The countries on the Mapbox engine (#2613, step 5 of the epic #2607): the
 /// borders and the locked shade (`MapboxCountrySpec`), the selected country's
-/// lift (`MapboxCountryLift`), the empty countries' flags
-/// (`MapboxCountryFlags`), and what a tap on them means — the host's, through
-/// the `MapCountryLayer` callbacks.
+/// lift (`MapboxCountryLift`), and what a tap on them means — the host's,
+/// through the `MapCountryLayer` callbacks.
 ///
+/// - **No disc on an empty country** (#2729): a country with no posts wears
+///   nothing on the map, locked or not. Only places with something to open
+///   are drawn; its border and its locked shade stay.
 /// - **Layer order**, bottom to top: the borders in the basemap's `middle`
 ///   slot (over roads, under labels); then, above the labels, the two lift
-///   sets and the flags; the post markers over everything.
+///   sets; the post markers over everything.
 /// - **Taps** (`TapInteraction`, installed by `MapboxCanvas`): a marker's
-///   first, then a flag's (`flagTapped`), then the country under the finger
-///   (`countryTapped`, the fill layer's feature), then the map itself, at sea
-///   (`mapTapped`). `MapboxCountryTap` decides which country a tap names.
+///   first, then the country under the finger (`countryTapped`, the fill
+///   layer's feature), then the map itself, at sea (`mapTapped`).
+///   `MapboxCountryTap` decides which country a tap names.
 /// - `CountryAtlas` stays for the offshore rule (a post's country) and
 ///   locate-me; here it decodes the outlines and backs up the tap.
 @MainActor
@@ -22,8 +24,6 @@ final class MapboxCountryLayer: MapCountryLayer {
     var onMapTapped: ((CountryAtlas.Country?) -> Void)?
     var onTouchDown: (() -> Void)?
     var onMapGesture: (() -> Void)?
-    var onLockedCountryTapped: ((CountryAtlas.Country) -> Void)?
-    var onCountryTapped: ((CountryAtlas.Country) -> Void)?
     var access: (any CountryAccess)?
     private(set) var selectedCode: String?
     /// Whether Mapbox has the outlines (their source data loaded).
@@ -31,7 +31,6 @@ final class MapboxCountryLayer: MapCountryLayer {
 
     private weak var map: MapboxMap?
     private let atlas: CountryAtlas
-    let flags: MapboxCountryFlags
     private var countryCodes: [String] = []
     private var borders: FeatureCollection?
     private var isInstalled = false
@@ -46,7 +45,6 @@ final class MapboxCountryLayer: MapCountryLayer {
     init(map: MapboxMap, atlas: CountryAtlas = .shared) {
         self.map = map
         self.atlas = atlas
-        flags = MapboxCountryFlags(map: map, atlas: atlas)
         map.onSourceDataLoaded.observe { [weak self] event in
             guard event.sourceId == MapboxCountrySpec.sourceID, event.type == .metadata,
                   event.dataId == Self.bordersDataID else { return }
@@ -58,8 +56,7 @@ final class MapboxCountryLayer: MapCountryLayer {
     // MARK: - Install
 
     /// Decodes the atlas and builds the outlines' features off the main
-    /// thread; the borders appear when Mapbox has parsed them, the flags when
-    /// their pictures are warm.
+    /// thread; the borders appear when Mapbox has parsed them.
     func install() {
         let atlas = atlas
         Task { [weak self] in
@@ -71,13 +68,12 @@ final class MapboxCountryLayer: MapCountryLayer {
             countryCodes = built.0.map(\.code)
             borders = built.1
             setBordersData()
-            flags.atlasReady(built.0, access: access)
         }
     }
 
     /// The style loaded (again): the sources and layers go in, the borders
-    /// under the labels, the lift and the flags under the markers.
-    func styleDidLoad(dark: Bool) {
+    /// under the labels, the lift under the markers.
+    func styleDidLoad() {
         guard let map else { return }
         // Under the markers' layer: the faces (#2628, the only markers since #2676).
         let markersID = [MapFacesScene.layerID].first { map.layerExists(withId: $0) }
@@ -98,14 +94,9 @@ final class MapboxCountryLayer: MapCountryLayer {
                 setBordersData()
                 apply(slots.reset(), animated: false)
             }
-            try flags.install(at: underMarkers, dark: dark, access: access)
         } catch {
             print("[mapbox] country layers not installed: \(error)")
         }
-    }
-
-    func setDark(_ dark: Bool) {
-        flags.setDark(dark)
     }
 
     private func setBordersData() {
@@ -122,15 +113,10 @@ final class MapboxCountryLayer: MapCountryLayer {
 
     // MARK: - Styles
 
-    func setCountriesWithMarkers(_ codes: Set<String>) {
-        flags.setCountriesWithMarkers(codes, access: access)
-    }
-
-    /// Re-asks every country's lock — after an unlock: the shade, the lift's
-    /// fill and the flags.
+    /// Re-asks every country's lock — after an unlock: the shade and the
+    /// lift's fill.
     func refreshStyles() {
         applyLockedStates()
-        flags.refresh(access: access)
     }
 
     /// Sets the `locked` feature state of every country whose lock changed.
@@ -179,22 +165,7 @@ final class MapboxCountryLayer: MapCountryLayer {
         map.triggerRepaint()
     }
 
-    /// `code`'s name — what VoiceOver says for its flag (`MapboxAccessibility`).
-    func countryName(_ code: String) -> String? {
-        atlas.country(code: code)?.name
-    }
-
     // MARK: - Taps
-
-    /// A flag disc was tapped: a locked country is OFFERED, an open one shown.
-    func flagTapped(_ code: String) {
-        guard let choice = flags.choice(for: code), let country = atlas.country(code: code) else { return }
-        if choice.isLocked {
-            onLockedCountryTapped?(country)
-        } else {
-            onCountryTapped?(country)
-        }
-    }
 
     /// The fill layer under the finger named `code` (nil: no country there —
     /// the map's own tap, at sea).

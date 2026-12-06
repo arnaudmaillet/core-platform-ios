@@ -38,9 +38,6 @@ public final class CountryAccessService: CountryAccess {
     private let unlocks: CountryUnlockStore
     private let byCode: [String: CountryStanding]
     private let ordered: [CountryStanding]
-    /// The countries with posts of their own — the corpus's, without the
-    /// standings' population baseline, which gives every country a count.
-    private let postedCountries: Set<String>
     private let covers: [String: CountryCover]
     private var observers: [NSObjectProtocol] = []
     /// The wallet's and the unlocks' changes, heard for the service's
@@ -76,7 +73,6 @@ public final class CountryAccessService: CountryAccess {
         let ordered = Self.standings(activity: activity, homeCountry: homeCountry)
         self.ordered = ordered
         self.byCode = Dictionary(uniqueKeysWithValues: ordered.map { ($0.code, $0) })
-        self.postedCountries = Set(activity.filter { $0.value.posts > 0 }.keys.map { $0.uppercased() })
         // Gems and unlocks change elsewhere too (a stake settling, another
         // screen): the map re-reads on either.
         // So do the device's country and the viewer: a sign-in opens the
@@ -138,11 +134,6 @@ public final class CountryAccessService: CountryAccess {
     public func standing(of code: String) -> CountryStanding? { byCode[code.uppercased()] }
 
     public func standings() -> [CountryStanding] { ordered }
-
-    /// The corpus's own posts, NOT the standing's count: a standing's posts
-    /// carry a population baseline so every country ranks plausibly, and
-    /// would say every country has some.
-    public func hasPosts(in code: String) -> Bool { postedCountries.contains(code.uppercased()) }
 
     public func unlock(_ code: String) async -> CountryUnlockOutcome {
         guard let standing = standing(of: code) else { return .unknownCountry }

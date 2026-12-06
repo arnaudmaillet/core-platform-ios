@@ -7,13 +7,13 @@ import UIKit
 /// `MapboxAccessibilitySpec` describes, handed to the map view.
 ///
 /// - **Rebuilt when the map changes under them**: at rest, when markers are
-///   drawn or leave, when the flags settle.
-///   Batched, a quarter of a second after the last of them.
+///   drawn or leave. Batched, a quarter of a second after the last of them.
 /// - **Only while something reads them**: VoiceOver or Switch Control
-///   running, or `-maps-a11y-dump`. Nobody else asks, and the flags' query is
-///   not free. When they stop, the map view's own default comes back.
+///   running, or `-maps-a11y-dump`. Nobody else asks. When they stop, the
+///   map view's own default comes back.
 /// - **Activating one is the tap**: a marker's goes through `selectMarker`
-///   (the layer's tap), a flag's through `flagTapped` (the flags' tap).
+///   (the layer's tap), packed dots zoom to them.
+/// - **No empty country is read** (#2729): the map draws nothing for one.
 /// - ⚠️ **A MAP VIEW HANDED ITS OWN `accessibilityElements` HIDES EVERY
 ///   SUBVIEW IT DOES NOT LIST**: the Mapbox logo, the (i) and the compass
 ///   follow the map's elements, so Mapbox's attribution stays reachable.
@@ -22,7 +22,6 @@ final class MapboxAccessibility {
     private weak var canvas: MapboxCanvas?
     private let observers = NotificationTokens()
     private var rebuildTask: Task<Void, Never>?
-    private var query: (any Cancelable)?
     /// What the last build read, in reading order.
     private(set) var items: [MapboxAccessibilitySpec.Item] = []
     private let dumps = LaunchArgument.mapsA11yDump.isPassed()
@@ -62,44 +61,21 @@ final class MapboxAccessibility {
         rebuildTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            self?.queryFlags()
+            self?.build()
         }
     }
 
     private func clear() {
-        query?.cancel()
         guard !items.isEmpty else { return }
         items = []
         canvas?.mapView.accessibilityElements = nil
     }
 
-    /// The flags Mapbox placed on screen; the markers come from the canvas
-    /// once they are in.
-    private func queryFlags() {
-        guard let canvas else { return }
-        query?.cancel()
-        let options = RenderedQueryOptions(layerIds: [MapboxCountryFlagSpec.layerID], filter: nil)
-        query = canvas.map.queryRenderedFeatures(with: canvas.mapView.bounds, options: options) { [weak self] result in
-            // On the main queue, as Mapbox answers its queries. A style
-            // without the flags' layer yet answers an error: no flags.
-            let features = (try? result.get())?.map(\.queriedFeature.feature) ?? []
-            MainActor.assumeIsolated { self?.build(flags: features) }
-        }
-    }
-
-    private func build(flags: [Feature]) {
+    /// The markers on screen, from the canvas.
+    private func build() {
         guard let canvas, isWanted else { return }
         let mapView = canvas.mapView
-        var found = canvas.accessibilityMarkerItems()
-        for feature in flags {
-            guard let flag = MapboxAccessibilitySpec.flag(from: feature),
-                  case .point(let point) = feature.geometry,
-                  let name = canvas.countryLayer.countryName(flag.code) else { continue }
-            let center = canvas.map.point(for: point.coordinates)
-            found.append(MapboxAccessibilitySpec.flagItem(
-                code: flag.code, name: name, isLocked: flag.isLocked, center: center
-            ))
-        }
+        let found = canvas.accessibilityMarkerItems()
         let built = MapboxAccessibilitySpec.readingOrder(found, in: mapView.bounds).compactMap { item in
             element(for: item, in: canvas).map { (item, $0) }
         }
@@ -120,12 +96,6 @@ final class MapboxAccessibility {
                 canvas.selectMarker(entry.marker)
                 return true
             }
-        case .flag(let code):
-            return MapboxAccessibilityElement(container: canvas.mapView, item: item) { [weak canvas] in
-                guard let canvas else { return false }
-                canvas.countryLayer.flagTapped(code)
-                return true
-            }
         case .dots(let ids):
             return MapboxAccessibilityElement(container: canvas.mapView, item: item) { [weak canvas] in
                 canvas?.zoom(toDots: ids) ?? false
@@ -143,7 +113,7 @@ final class MapboxAccessibility {
         let elements = mapView.accessibilityElements ?? []
         let counts = Dictionary(grouping: items, by: { Self.kind(of: $0.target) }).mapValues(\.count)
         print("[a11y] mapbox elements=\(elements.count) markers=\(counts["marker"] ?? 0) "
-            + "flags=\(counts["flag"] ?? 0) dots=\(counts["dots"] ?? 0) ornaments=3")
+            + "dots=\(counts["dots"] ?? 0) ornaments=3")
         for (index, element) in elements.enumerated() {
             guard let object = element as? NSObject else { continue }
             let kind = index < items.count ? Self.kind(of: items[index].target) : "ornament"
@@ -190,7 +160,6 @@ final class MapboxAccessibility {
     private static func kind(of target: MapboxAccessibilitySpec.Target) -> String {
         switch target {
         case .marker: "marker"
-        case .flag: "flag"
         case .dots: "dots"
         }
     }

@@ -20,8 +20,7 @@ private enum Encoded {
     }
 }
 
-/// A fleet-like access: France open, every other country locked; Spain and
-/// Brazil have posts.
+/// A fleet-like access: France open, every other country locked.
 private final class FakeAccess: CountryAccess {
     let homeCountry: String? = "FR"
     let gems = 0
@@ -29,7 +28,6 @@ private final class FakeAccess: CountryAccess {
     func standing(of code: String) -> CountryStanding? { nil }
     func standings() -> [CountryStanding] { [] }
     func unlock(_ code: String) async -> CountryUnlockOutcome { .unknownCountry }
-    func hasPosts(in code: String) -> Bool { code == "ES" || code == "BR" }
 }
 
 struct MapboxCountryTapTests {
@@ -245,78 +243,33 @@ struct MapboxCountryLiftTests {
     }
 }
 
-@MainActor
-struct MapboxCountryFlagSpecTests {
-    private let rules = CountryFlagRules(countries: CountryAtlas.shared.countries)
-
-    private func key(_ code: String) throws -> Double {
-        let country = try #require(CountryAtlas.shared.country(code: code))
-        let choice = try #require(rules.flag(for: country, access: nil, countriesWithMarkers: []))
-        return MapboxCountryFlagSpec.sortKey(rank: choice.rank, populationRank: rules.populationRanks[code] ?? 0)
+/// An empty country wears nothing on the map (#2729): the round flag, its
+/// lock, its layer, its source, its pictures and its log are gone from the
+/// code, not hidden — so nothing of them can reach the style.
+struct NoEmptyCountryDiscTests {
+    private static var mapsSources: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // MapsTests
+            .deletingLastPathComponent() // Tests
+            .deletingLastPathComponent() // Maps
+            .appendingPathComponent("Sources")
     }
 
-    /// The old ties trap: Mapbox places the lowest key first, so the big
-    /// countries win their place over the micro-states next to them.
-    @Test func germanySpainAndItalyArePlacedBeforeMonacoAndTheVatican() throws {
-        let big = try ["DE", "ES", "IT"].map(key)
-        let micro = try ["MC", "VA", "SM"].map(key)
-        #expect(try #require(big.max()) < (try #require(micro.min())))
-        // The sort key never ties.
-        #expect(MapboxCountryFlagSpec.sortKey(rank: 240, populationRank: 1)
-                != MapboxCountryFlagSpec.sortKey(rank: 300, populationRank: 1))
-    }
-
-    @Test func theSortKeyIsTheRankAndPopulationBreaksATie() {
-        let key = MapboxCountryFlagSpec.sortKey(rank:populationRank:)
-        #expect(key(4, 200) < key(5, 1), "the rank first")
-        #expect(key(237, 3) < key(237, 90), "then the population")
-        #expect(key(7, 9_999).rounded(.down) == 7, "never past the next rank")
-    }
-
-    @Test func aDiscsFeatureCarriesItsCodePictureAndOrder() throws {
-        let japan = try #require(CountryAtlas.shared.country(code: "JP"))
-        let feature = MapboxCountryFlagSpec.feature(
-            code: "JP", coordinate: japan.label,
-            choice: CountryFlagChoice(isLocked: true, rank: 12), populationRank: 11
-        )
-        let encoded = try Encoded.json(feature)
-        #expect(encoded["id"] as? String == "JP")
-        let properties = try #require(encoded["properties"] as? [String: Any])
-        #expect(properties["code"] as? String == "JP")
-        #expect(properties["icon"] as? String == "country-flag-JP-locked")
-        #expect(properties["rank"] as? Double == MapboxCountryFlagSpec.sortKey(rank: 12, populationRank: 11))
-        let geometry = try #require(encoded["geometry"] as? [String: Any])
-        #expect(geometry["coordinates"] as? [Double] == [japan.label.longitude, japan.label.latitude])
-    }
-
-    @Test func eachLockHasItsOwnPicture() {
-        #expect(MapboxCountryFlagSpec.imageID(code: "JP", isLocked: false) == "country-flag-JP")
-        #expect(MapboxCountryFlagSpec.imageID(code: "JP", isLocked: true) == "country-flag-JP-locked")
-    }
-
-    /// Mapbox's placement thins them by the key, with the disc's room round each.
-    @Test func theFlagsCollideAndArePlacedByTheirKey() throws {
-        let layer = try Encoded.json(MapboxCountryFlagSpec.layer())
-        let layout = try #require(layer["layout"] as? [String: Any])
-        #expect(layout["icon-allow-overlap"] as? Bool == false)
-        #expect(layout["icon-ignore-placement"] as? Bool == false)
-        #expect(Encoded.text(layout["symbol-sort-key"]).contains("rank"))
-        #expect(layout["icon-padding"] as? Double == MapboxCountryFlagSpec.collisionPadding)
-        #expect(MapboxCountryFlagSpec.collisionPadding > 0)
-        #expect(layer["slot"] == nil)
-    }
-
-    /// No disc for a country a post marker stands for, nor one with posts;
-    /// locked or open as the account has it.
-    @Test func onlyAnEmptyCountryWithoutAMarkerWearsADisc() throws {
-        let atlas = CountryAtlas.shared
-        let access = FakeAccess()
-        let france = try #require(atlas.country(code: "FR"))
-        let japan = try #require(atlas.country(code: "JP"))
-        let spain = try #require(atlas.country(code: "ES"))
-        #expect(rules.flag(for: france, access: access, countriesWithMarkers: ["FR"]) == nil)
-        #expect(rules.flag(for: france, access: access, countriesWithMarkers: [])?.isLocked == false)
-        #expect(rules.flag(for: japan, access: access, countriesWithMarkers: ["FR"])?.isLocked == true)
-        #expect(rules.flag(for: spain, access: access, countriesWithMarkers: []) == nil, "it has posts")
+    @Test func theDiscsCodeIsGone() throws {
+        let gone = [
+            "country-flags", "country-flag-", "MapboxCountryFlags", "MapboxCountryFlagSpec", "CountryFlagRules",
+            "CountryFlagChoice", "CountryFlagDiscView", "maps-flag-log", "flagTapped", "case flag(",
+        ]
+        var scanned = 0
+        var found: [String] = []
+        let enumerator = FileManager.default.enumerator(at: Self.mapsSources, includingPropertiesForKeys: nil)
+        while let url = enumerator?.nextObject() as? URL {
+            guard url.pathExtension == "swift" else { continue }
+            scanned += 1
+            let text = try String(contentsOf: url, encoding: .utf8)
+            found += gone.filter { text.contains($0) }.map { "\(url.lastPathComponent): \($0)" }
+        }
+        #expect(scanned > 50, "the scan found no source: \(Self.mapsSources.path)")
+        #expect(found.isEmpty, "the empty country's disc is back: \(found)")
     }
 }

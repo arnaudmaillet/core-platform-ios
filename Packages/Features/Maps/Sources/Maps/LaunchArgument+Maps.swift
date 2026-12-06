@@ -33,7 +33,6 @@ extension LaunchArgument {
     static let mapsCameraLog = LaunchArgument("-maps-camera-log")
     static let mapsCountryRegion = LaunchArgument("-maps-country-region")
     static let mapsDemoGrab = LaunchArgument("-maps-demo-grab")
-    static let mapsFlagLog = LaunchArgument("-maps-flag-log")
     static let mapsFollowPlace = LaunchArgument("-maps-follow-place")
     static let mapsForceVideo = LaunchArgument("-maps-force-video")
     static let mapsLogGate = LaunchArgument("-maps-log-gate")
