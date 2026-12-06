@@ -10,7 +10,7 @@ import UIKit
 @testable import Feed
 @testable import PostSurfaces
 
-/// The picture area (#2748, `-snap-media-above-bar`): a media page's picture
+/// The picture area (#2748, the default since 2026-12-06): a media page's picture
 /// runs from the screen's top to the page strip's line, the bottom bar on
 /// black; the framing rule and the flights are measured against the area.
 /// Off, the page is the whole screen, as before.

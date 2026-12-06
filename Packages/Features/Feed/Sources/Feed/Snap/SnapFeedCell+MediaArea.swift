@@ -1,6 +1,6 @@
 import UIKit
 
-/// The page's side of the picture area (#2748, `-snap-media-above-bar`): its
+/// The page's side of the picture area (#2748): its
 /// card stops at the page strip's line on a media page, from the screen's
 /// frozen insets (`applyChromeInsets`), and whatever frames itself against
 /// the card — the picture's framing, its blurred extension, a collection's

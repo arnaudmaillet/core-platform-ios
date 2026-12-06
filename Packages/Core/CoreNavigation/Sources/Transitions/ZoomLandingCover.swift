@@ -42,7 +42,7 @@ extension ZoomFlight {
     /// the card it would shrink with the picture.
     ///
     /// #2748: a flight that took off COVERING its page's picture area (a post
-    /// not held yet, `-snap-media-above-bar`) is re-framed too when the page
+    /// not held yet) is re-framed too when the page
     /// fits after all: a new window takes the old one's place, the picture
     /// kept exactly where it stands, and the old window goes.
     func lateFramed(by framing: ZoomPageFraming?) -> ZoomFlight? {

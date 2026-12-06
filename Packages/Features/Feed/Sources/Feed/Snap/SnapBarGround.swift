@@ -22,8 +22,8 @@ import UIKit
 /// The default layout's media pages only — the flight's replica included;
 /// the classic screen and text pages never show it.
 ///
-/// SOLID BLACK when the picture stops at the strip (#2748,
-/// `-snap-media-above-bar`, the owner chose black over a blurred copy): no
+/// SOLID BLACK when the picture stops at the strip (#2748, the owner chose
+/// black over a blurred copy): no
 /// picture under the band, so nothing to compose with — the field and the
 /// emotes read on black, in light mode too, as the media chrome is dark.
 /// It starts at the strip's BOTTOM then: the strip draws on the picture,

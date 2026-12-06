@@ -41,7 +41,11 @@ struct SnapLayoutsTests {
         let window: UIWindow?
     }
 
-    private static func screen(_ layout: SnapPageLayout? = nil, onScreen: Bool = false) -> Screen {
+    /// `wholePage`: the picture under the bar, as before #2748 made the
+    /// picture area the default (`SnapMediaArea`).
+    private static func screen(
+        _ layout: SnapPageLayout? = nil, onScreen: Bool = false, wholePage: Bool = false
+    ) -> Screen {
         let graph = LayoutsFollowGraph()
         let feed = SnapFeedViewController(
             viewModel: FeedViewModel(repository: LayoutsProvider(),
@@ -55,6 +59,7 @@ struct SnapLayoutsTests {
             viewer: { ProfileID("me") }
         )
         if let layout { feed.layout = layout }
+        if wholePage { feed.mediaAboveBar = false }
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
         var window: UIWindow?
@@ -304,10 +309,12 @@ struct SnapLayoutsTests {
         #expect(classic.debugCommentTicker.reservesBand, "classic lost its band")
     }
 
-    /// The band: from the strip's top to the bottom, over the scrim, every
-    /// row composing to `target`; a text page and the classic page have none.
+    /// The band over a picture that runs under the bar (`wholePage`): from
+    /// the strip's top to the bottom, over the scrim, every row composing to
+    /// `target`; a text page and the classic page have none. The picture
+    /// area's solid band, the default since #2748, is `SnapMediaAreaTests`'.
     @Test func mediaPagesSitTheFooterOnAnEvenDarkBand() throws {
-        let feed = Self.screen().feed
+        let feed = Self.screen(wholePage: true).feed
         func ground(_ chrome: SnapChromeView) -> SnapBarGround.GroundView? {
             chrome.subviews.compactMap { $0 as? SnapBarGround.GroundView }.first
         }
