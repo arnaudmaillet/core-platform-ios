@@ -11,8 +11,9 @@ extension SnapFeedViewController {
     /// Classic, the column is the classic one and nothing here shows.
     func applyColumnLayout(to chrome: SnapChromeView, for model: FeedItemDisplayModel) {
         chrome.actionColumn.setLayout(layout)
-        // The page's danmaku, zone and empty state give way to the footer.
-        chrome.commentSurfaces.setHiddenForFooter(layout.hasPageFooter)
+        // One comment surface above the author line, the footer below (#2759).
+        let line = layout.hasPageFooter ? chrome.actionColumn.authorLine : nil
+        chrome.commentSurfaces.setOnePerPage(layout.hasPageFooter, above: line)
         // …on a dark band (`SnapBarGround`), under the page strip: solid
         // black when the picture stops at the strip (#2748).
         let footerShows = layout.hasPageFooter && model.mediaURL != nil

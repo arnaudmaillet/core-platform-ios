@@ -1,3 +1,4 @@
+import DesignSystem
 import UIKit
 
 /// What the comment surfaces ask of the chrome (#2521): whether the page
@@ -42,19 +43,150 @@ final class SnapChromeCommentSurfaces {
         self.host = host
     }
 
-    /// #2651's layout: the page draws its own footer (`SnapPageFooter`), so
-    /// the band, the zone and the empty state take no content and keep no
-    /// room — the caption and the strip alone stay.
-    private(set) var hiddenForFooter = false
+    // MARK: - Seats
 
-    func setHiddenForFooter(_ hidden: Bool) {
-        guard hidden != hiddenForFooter else { return }
-        hiddenForFooter = hidden
-        guard hidden else { return }
+    /// Classic: the zone on the caption, the band on the zone.
+    private var captionSeats: [NSLayoutConstraint] = []
+    /// One per page (#2759): either surface directly above the author line.
+    private var lineSeats: [NSLayoutConstraint] = []
+    private weak var seatedLine: UIView?
+    /// The scrim's top no lower than the surface on show's, less its lead.
+    private var scrimOverBand: NSLayoutConstraint?
+    private var scrimOverStream: NSLayoutConstraint?
+    private weak var scrim: UIView?
+
+    /// The surfaces' seats over `caption` and the scrim's top: the caption
+    /// block's, less the lead — lifted, on a one-surface page, to cover the
+    /// surface on show (#2759: it starts its usual distance above it).
+    func installSeats(caption: UIView, scrim: UIView) {
+        self.scrim = scrim
+        captionSeats = [
+            subtitleView.bottomAnchor.constraint(equalTo: caption.topAnchor, constant: -Spacing.md),
+            commentTicker.bottomAnchor.constraint(equalTo: subtitleView.topAnchor, constant: -Spacing.md),
+        ]
+        NSLayoutConstraint.activate(captionSeats)
+        let onCaption = scrim.topAnchor.constraint(equalTo: caption.topAnchor, constant: -SnapPageScrim.scrimLead)
+        onCaption.priority = .defaultHigh
+        onCaption.isActive = true
+        scrimOverBand = scrim.topAnchor.constraint(
+            lessThanOrEqualTo: commentTicker.topAnchor, constant: -SnapPageScrim.scrimLead
+        )
+        scrimOverStream = scrim.topAnchor.constraint(
+            lessThanOrEqualTo: subtitleView.topAnchor, constant: -SnapPageScrim.scrimLead
+        )
+    }
+
+    /// Seats the surfaces above `line` (one per page) or back on the caption.
+    private func seat(above line: UIView?) {
+        guard line !== seatedLine else { return }
+        NSLayoutConstraint.deactivate(lineSeats)
+        lineSeats = []
+        seatedLine = line
+        guard let line else { return NSLayoutConstraint.activate(captionSeats) }
+        NSLayoutConstraint.deactivate(captionSeats)
+        lineSeats = [
+            subtitleView.bottomAnchor.constraint(equalTo: line.topAnchor, constant: -Spacing.md),
+            commentTicker.bottomAnchor.constraint(equalTo: line.topAnchor, constant: -Spacing.md),
+        ]
+        NSLayoutConstraint.activate(lineSeats)
+    }
+
+    /// The scrim follows the surface on show.
+    private func coverWithScrim(_ shown: Shown?) {
+        guard scrimOverBand?.isActive != (shown == .band) || scrimOverStream?.isActive != (shown == .stream) else {
+            return
+        }
+        scrimOverBand?.isActive = shown == .band
+        scrimOverStream?.isActive = shown == .stream
+        // Its clip lays out with the chrome's pass (`SnapChromeView.layoutSubviews`).
+        (host as? UIView)?.setNeedsLayout()
+    }
+
+    /// #2651's layout, with #2759's rule: the page draws its own footer
+    /// (`SnapPageFooter`), and its comments come back above the author line
+    /// as ONE surface — the stream while a post has few comments, the
+    /// danmaku once it has enough. Never both, and no empty state: the
+    /// footer's "Add a comment…" is the invitation.
+    private(set) var onePerPage = false
+
+    /// The one surface a page shows.
+    enum Shown: Equatable {
+        /// The danmaku: the band's queue cleared its own gate
+        /// (`CommentTickerBuilder.minTickerCount`) — never the post's count.
+        case band
+        /// The stream: every comment, one at a time.
+        case stream
+    }
+
+    /// Decided once per visit, when the page's comments load; nil until
+    /// then, and again once the page leaves the screen.
+    private(set) var shown: Shown?
+    /// The streams last handed over: a page whose comments landed before the
+    /// layout told it which mode it is in shows them once it knows.
+    private var lastStreams: FeedViewModel.CommentStreams?
+
+    /// One surface above `authorLine` (#2759), or classic's two on the
+    /// caption.
+    func setOnePerPage(_ on: Bool, above authorLine: UIView?) {
+        seat(above: on && authorLine?.superview != nil ? authorLine : nil)
+        guard on != onePerPage else { return }
+        onePerPage = on
+        shown = nil
         commentTicker.setComments([])
         commentTicker.setReservesBand(false)
         subtitleView.setCues([])
         commentEmptyState.setVisible(false)
+        coverWithScrim(nil)
+        if let lastStreams { updateCommentStreams(lastStreams) }
+    }
+
+    /// The page left the screen, or its cell is reused: the next visit picks
+    /// again.
+    func endVisit() {
+        shown = nil
+    }
+
+    /// Cell reuse: the next post brings its own streams.
+    func reset() {
+        shown = nil
+        lastStreams = nil
+    }
+
+    /// The one surface for `streams` (#2759).
+    ///
+    /// - **Which:** the band when its queue is non-empty (it cleared its
+    ///   gate, the band setting on), else the stream (every comment, the
+    ///   stream setting on), else nothing. The settings fall out of it: band
+    ///   off → the stream; stream off → the band or nothing; both → nothing.
+    /// - **Once:** a page keeps its surface while it is on screen; comments
+    ///   landing meanwhile join it. A seed (the cache's top comments, not
+    ///   loaded) decides only for the band — it can only grow — so a stream
+    ///   chosen on a seed never turns into the band under the viewer's eyes.
+    private func applyOne(_ streams: FeedViewModel.CommentStreams) {
+        commentEmptyState.setVisible(false)
+        if shown == nil {
+            if !streams.reactions.isEmpty {
+                shown = .band
+            } else if streams.isLoaded, !streams.everyCue.isEmpty {
+                shown = .stream
+            }
+        }
+        switch shown {
+        case .band:
+            commentTicker.setReservesBand(true)
+            commentTicker.setComments(streams.reactions, upNext: streams.upNextID)
+            subtitleView.setCues([])
+        case .stream:
+            commentTicker.setComments([])
+            commentTicker.setReservesBand(false)
+            subtitleView.setCommentCount(streams.commentCount)
+            subtitleView.setCues(streams.everyCue, upNext: streams.upNextID)
+        case nil:
+            commentTicker.setComments([])
+            commentTicker.setReservesBand(false)
+            subtitleView.setCues([])
+        }
+        coverWithScrim(shown)
     }
 
     /// Replaces both comment surfaces' content (the ticker's wrap-around
@@ -65,8 +197,10 @@ final class SnapChromeCommentSurfaces {
     /// content entirely (empty shell) — gated here, not at the callers, so
     /// every arrival path (dequeue pull, async push) hits the same wall.
     func updateCommentStreams(_ streams: FeedViewModel.CommentStreams) {
-        // #2651: none on a page with its own footer (`SnapPageFooter`).
-        guard host.hasMedia, !hiddenForFooter else { return }
+        guard host.hasMedia else { return }
+        lastStreams = streams
+        // #2759: one surface on a page with its own footer.
+        if onePerPage { return applyOne(streams) }
         commentTicker.setComments(streams.reactions)
         // Loaded, the band follows the bubbles: none, it goes. A SEED (top
         // comments from the cache, not loaded) knows nearly as well — a seed
@@ -116,6 +250,7 @@ final class SnapChromeCommentSurfaces {
     /// `setTickerStreaming`).
     func setTickerActive(_ active: Bool) {
         commentTicker.setActive(active)
+        if !active { endVisit() }
     }
 
     /// "Don't Cover People" (#484): the band to mask — always the same view,
