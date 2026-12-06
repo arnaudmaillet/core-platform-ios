@@ -248,9 +248,11 @@ final class MapRowCell: UICollectionViewCell {
     /// platter is clear: no rounded square behind a round bubble. The view's
     /// bounds ARE the path, `LiftedPreview`'s rule, so the drop lands back
     /// on the bubble's exact frame. The menu's layer hosts it above the
-    /// screen: neither the cell, the row nor the bar crops it.
-    func liftPreview() -> UITargetedPreview {
-        LiftedPreview.targeted(view: glass, cornerRadius: liftCornerRadius, platterColor: .clear)
+    /// screen: neither the cell, the row nor the bar crops it. Nil off a
+    /// window, where UIKit refuses a targeted preview: its own lift then.
+    func liftPreview() -> UITargetedPreview? {
+        guard glass.window != nil else { return nil }
+        return LiftedPreview.targeted(view: glass, cornerRadius: liftCornerRadius, platterColor: .clear)
     }
 
     /// The lift's outline corner: half the side for a person (a circle),

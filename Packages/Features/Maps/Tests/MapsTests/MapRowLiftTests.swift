@@ -19,12 +19,17 @@ struct MapRowLiftTests {
         ))
     }
 
-    private func makeBar() -> MapFilterBarView {
+    /// The bar on a window: UIKit builds a targeted preview only for a view
+    /// in one, as the long press's always is.
+    private func makeBar() -> (MapFilterBarView, UIWindow) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         let bar = MapFilterBarView()
-        bar.frame = CGRect(x: 0, y: 0, width: 402, height: MapFilterBarView.barHeight)
+        bar.frame = CGRect(x: 0, y: 700, width: 402, height: MapFilterBarView.barHeight)
+        window.addSubview(bar)
+        window.makeKeyAndVisible()
         bar.setContent(MapRowContent(entries: [Self.person("ada"), .place(Self.paris), Self.person("bea", friend: true)]))
         bar.layoutIfNeeded()
-        return bar
+        return (bar, window)
     }
 
     /// The path's bounds are the view's: no displacement after the drop.
@@ -35,9 +40,10 @@ struct MapRowLiftTests {
     }
 
     @Test func aPersonLiftsAsARoundBubble() throws {
-        let bar = makeBar()
+        let (bar, window) = makeBar()
+        defer { window.isHidden = true }
         let cell = try #require(bar.debugCell(of: .person(ProfileID("bea"))))
-        let preview = cell.liftPreview()
+        let preview = try #require(cell.liftPreview())
         #expect(preview.view.bounds.size == CGSize(width: MapRowCell.side, height: MapRowCell.side),
                 "the lift is not the bubble")
         #expect(preview.view !== cell && preview.view !== cell.contentView, "the cell lifts, not its bubble")
@@ -53,16 +59,26 @@ struct MapRowLiftTests {
     }
 
     @Test func aPlaceLiftsOnItsRoundedSquare() throws {
-        let bar = makeBar()
+        let (bar, window) = makeBar()
+        defer { window.isHidden = true }
         let cell = try #require(bar.debugCell(of: .place(Self.paris.url)))
         #expect(cell.liftCornerRadius == MapRowCell.placeCornerRadius)
-        Self.expectCoincides(cell.liftPreview())
+        Self.expectCoincides(try #require(cell.liftPreview()))
+    }
+
+    /// Off a window UIKit refuses a targeted preview: none, its own lift.
+    @Test func offAWindowThereIsNoTargetedLift() {
+        let cell = MapRowCell(frame: CGRect(x: 0, y: 0, width: 56, height: 56))
+        cell.configure(.person(MapFavorite(profileID: ProfileID("ada"), title: "Ada", handle: "ada"), isFriend: false),
+                       selected: false, pipeline: nil)
+        #expect(cell.liftPreview() == nil)
     }
 
     /// The bar hands the bubble's preview to the lift AND the drop, so the
     /// menu never falls back to the cell's snapshot on a rounded-rect platter.
     @Test func theBarLiftsAndDropsTheBubble() throws {
-        let bar = makeBar()
+        let (bar, window) = makeBar()
+        defer { window.isHidden = true }
         let collection = bar.debugScrollView
         let index = try #require(bar.debugItems.firstIndex(of: .person(ProfileID("ada"))))
         let path = IndexPath(item: index, section: 0)
