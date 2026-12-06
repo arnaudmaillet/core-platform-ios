@@ -4,12 +4,14 @@ import UIKit
 
 /// What the sheet's edges ask of their panel (#2523): the composer, which
 /// stands as the bottom edge's pocket and ends the clip, the streams and
-/// the one on screen, and the surface that moves and hides them.
+/// the one on screen, the composer's soft edge, and the surface that moves
+/// and hides them.
 @MainActor
 protocol PostDetailSheetEdgesHost: AnyObject {
     var composeBar: CommentsInputBar { get }
     var streams: [CommentStream] { get }
     var stream: CommentStream { get }
+    var bottomEdge: SoftBottomEdge { get }
     var streamSurface: UIView { get }
 }
 
@@ -33,14 +35,6 @@ final class PostDetailSheetEdges {
 
     /// Whether the panel wears the sheet's edges (`wearSheetEdges`).
     private var wearsSheetEdges = false
-    /// The composer as the pocket over the visible list's bottom edge.
-    private let sheetEdgePocket = UIScrollEdgeElementContainerInteraction()
-
-    /// The visible stream changed (`visibleStreamDidChange`): the pocket
-    /// follows it, once the panel wears the sheet's edges.
-    func streamDidChange() {
-        if wearsSheetEdges { sheetEdgePocket.scrollView = host.stream.collectionView }
-    }
 
     /// A stream its room holds whole does not scroll at all, so a drag on it
     /// is the sheet's own — the sheet stretches and springs back, as it does
@@ -54,8 +48,8 @@ final class PostDetailSheetEdges {
     /// app's other lists wear them (the owner, 2026-11-03) — the top one
     /// under the sheet's bar, a titled screen's (`prefersSoftTopEdge`), the
     /// bottom one under the composer, which stands over the visible list's
-    /// bottom edge as its pocket: `BottomEdgeBlurView`'s mechanism, the
-    /// composer being the content over the edge. The host's bar tracks
+    /// bottom edge as its pocket (`SoftBottomEdge`, the panel's own: the text
+    /// page wears the same, #2744). The host's bar tracks
     /// `stream.collectionView` (`onVisibleStreamChange`).
     ///
     /// ⚠️ On a window, not before: touching an edge effect materialises Liquid
@@ -70,12 +64,10 @@ final class PostDetailSheetEdges {
             // under it would be undone and re-added on every pass. Its
             // shapes would have to count the fade themselves.
             stream.collectionView.prefersSoftTopEdge(keepsContentBelowFade: false)
-            stream.collectionView.bottomEdgeEffect.isHidden = false
-            stream.collectionView.bottomEdgeEffect.style = .soft
         }
-        sheetEdgePocket.edge = .bottom
-        sheetEdgePocket.scrollView = host.stream.collectionView
-        host.composeBar.addInteraction(sheetEdgePocket)
+        host.bottomEdge.wear(
+            pocket: host.composeBar, over: host.streams.map(\.collectionView), visible: host.stream.collectionView
+        )
     }
 
     /// Whether the streams end at the composer's foot (`setStreamsClippedAtComposer`).

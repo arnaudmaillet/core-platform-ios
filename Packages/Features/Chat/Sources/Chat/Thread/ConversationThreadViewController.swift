@@ -15,8 +15,8 @@ import VoiceKitUI
 ///
 /// The pieces are the text page's own, not look-alikes: messages are
 /// `CommentRowView`s (avatar, "Name · 14:32", body — the viewer's too), the
-/// composer is `CommentsInputBar` resting where the text page rests it, the
-/// footer frost is the same `ProgressiveFrostView` band, and the
+/// composer is `CommentsInputBar` resting where the text page rests it, its
+/// bottom edge is the same soft scroll edge (`SoftBottomEdge`), and the
 /// footer is `SnapFooterToolbar` with the peer's pill where a post shows its
 /// author. What a conversation leaves out is what only a post has: the stake
 /// (there is nothing to like), and the footer's save and repost — the
@@ -199,14 +199,11 @@ final class ConversationThreadViewController: UIViewController {
         return collectionView.contentSize.height + insets.bottom - collectionView.bounds.height
     }
     var debugStreamOffset: CGFloat { collectionView.contentOffset.y }
-    /// No band of its own at the top (asked 2026-10-02): the window's
-    /// status-bar blur (`StatusBarBlurView`) is the only material up there,
-    /// and the nav capsules are glass of their own. A header frost under that
-    /// band was a blur over a blur.
-    private let composerBackdrop = ProgressiveFrostView(
-        maskColors: SnapCommentsLayout.footerFrostMaskColors,
-        maskLocations: SnapCommentsLayout.footerFrostMaskLocations
-    )
+    /// The composer's bottom edge: UIKit's soft scroll edge, the composer as
+    /// its pocket, the inbox's material (#2743) — not a frost band, whose
+    /// veil washed the media under the composer to grey-white. No band of
+    /// its own at the top (2026-10-02): the status-bar blur is the only one.
+    private let bottomEdge = SoftBottomEdge()
     /// A failed first load, with its way out (#797).
     private let statusView = EmptyStateView()
     /// Under the bar while older history is on its way (#600): pinned to the
@@ -463,10 +460,10 @@ final class ConversationThreadViewController: UIViewController {
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
-        // Materials in a window only — built in init they stall headless CI.
-        if composerBackdrop.superview != nil, composerBackdrop.effect == nil {
-            composerBackdrop.effect = UIBlurEffect(style: SnapCommentsLayout.frostStyle)
-        }
+        // Edge effects in a window only — touched in init they stall headless CI.
+        guard mode == .full, !bottomEdge.isWorn else { return }
+        bottomEdge.wear(pocket: composeBar, over: [collectionView], visible: collectionView)
+        placeBottomEdge()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -731,10 +728,7 @@ final class ConversationThreadViewController: UIViewController {
             renderReturn()
         }
 
-        composerBackdrop.setVeilOpacity(SnapCommentsLayout.frostVeilOpacity(hasMedia: false))
-        composerBackdrop.translatesAutoresizingMaskIntoConstraints = false
         composeBar.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(composerBackdrop)
         view.addSubview(composeBar)
         returnButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(returnButton)
@@ -754,30 +748,19 @@ final class ConversationThreadViewController: UIViewController {
                 equalTo: view.safeAreaLayoutGuide.bottomAnchor,
                 constant: -Self.composerRestingLift
             ),
-            composerBackdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            composerBackdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            composerBackdrop.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             returnButton.trailingAnchor.constraint(equalTo: composeBar.trailingAnchor),
             returnButton.widthAnchor.constraint(equalToConstant: SnapActionColumn.bubbleSize),
             returnButton.heightAnchor.constraint(equalToConstant: SnapActionColumn.bubbleSize),
         ])
         composerFoot = [
-            // From the INPUT ROW, as on the post: the lifted slot floats in
-            // the band's ramp, and the band rides the keyboard with the row.
-            composerBackdrop.topAnchor.constraint(
-                equalTo: composeBar.inputRowTopAnchor, constant: -SnapCommentsLayout.footerFrostLead
-            ),
             // Over the row's own bubble, a breath above the row: it rides the
             // keyboard with it.
             returnButton.bottomAnchor.constraint(equalTo: composeBar.inputRowTopAnchor, constant: -Spacing.md),
         ]
-        // Neither composer nor reader bar (#2236): the band and the way
-        // back come down to the toolbar, where the composer would have
-        // stood — nothing floats over the last message.
+        // Neither composer nor reader bar (#2236): the way back comes down
+        // to the foot, where the composer would have stood — nothing floats
+        // over the last message.
         bareFoot = [
-            composerBackdrop.topAnchor.constraint(
-                equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -SnapCommentsLayout.footerFrostLead
-            ),
             returnButton.bottomAnchor.constraint(
                 equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -(SnapActionColumn.bottomBreath + Spacing.md)
             ),
@@ -790,8 +773,8 @@ final class ConversationThreadViewController: UIViewController {
     /// toolbar's zone, as the media page's footer row (#2651, #2677).
     @MainActor static var composerRestingLift: CGFloat { SnapToolbarZone.composerRestingLift }
 
-    /// The band's top and the way back's foot, on the composer's input row
-    /// (which the reader bar stands in for)…
+    /// The way back's foot, on the composer's input row (which the reader
+    /// bar stands in for)…
     private var composerFoot: [NSLayoutConstraint] = []
     /// …or on the toolbar, while the footer is bare (#2236).
     private var bareFoot: [NSLayoutConstraint] = []
@@ -802,9 +785,10 @@ final class ConversationThreadViewController: UIViewController {
     /// on a post.
     private var footerIsBare: Bool { mode == .full && composeBar.isHidden && !readerBarShown }
 
-    /// Puts the band and the way back on the composer's row, or on the
+    /// Puts the edge and the way back on the composer's row, or on the
     /// toolbar while the footer is bare. The caller lays out.
     private func placeFooterFoot() {
+        placeBottomEdge()
         guard !composerFoot.isEmpty else { return }
         let bare = footerIsBare
         guard bareFoot[0].isActive != bare else { return }
@@ -815,6 +799,15 @@ final class ConversationThreadViewController: UIViewController {
             NSLayoutConstraint.deactivate(bareFoot)
             NSLayoutConstraint.activate(composerFoot)
         }
+    }
+
+    /// The bottom edge's pocket: the reader bar in the composer's place
+    /// (#2215), else the composer, riding the keyboard with its input row.
+    /// None over a bare footer (#2236): its foot is the stack's own soft
+    /// band (`BottomEdgeBlurView`), as the inbox's.
+    private func placeBottomEdge() {
+        bottomEdge.setShown(!footerIsBare)
+        bottomEdge.move(to: readerBarShown ? readerBar ?? composeBar : composeBar)
     }
 
     /// The top bar's trailing run and the composer's attachments follow the
@@ -1169,7 +1162,7 @@ final class ConversationThreadViewController: UIViewController {
                 driver.refresh()
             }
         )
-        if composerBackdrop.superview === view { view.insertSubview(statusView, belowSubview: composerBackdrop) }
+        if composeBar.superview === view { view.insertSubview(statusView, belowSubview: composeBar) }
         statusView.isHidden = false
     }
 
@@ -1212,7 +1205,7 @@ final class ConversationThreadViewController: UIViewController {
             )
             // Beneath the composer, which stays live on a failure: its taps
             // are never the empty state's.
-            if composerBackdrop.superview === view { view.insertSubview(statusView, belowSubview: composerBackdrop) }
+            if composeBar.superview === view { view.insertSubview(statusView, belowSubview: composeBar) }
             statusView.isHidden = hasRenderedContent
         case .content(let messages):
             statusView.isHidden = true
@@ -1657,7 +1650,7 @@ final class ConversationThreadViewController: UIViewController {
     /// for the other.
     ///
     /// ⚠️ A BARE FOOTER GIVES THE HEIGHT BACK (#2236): with neither composer
-    /// nor bar, the inset, the band and the way back come down to the
+    /// nor bar, the inset, the edge and the way back come down to the
     /// toolbar (`footerIsBare`). A change of standing on screen — Join to
     /// subscribed, Leave to Join — fades the bar and moves the clearance in
     /// one animation, so the messages ride it rather than jump.
@@ -1706,7 +1699,7 @@ final class ConversationThreadViewController: UIViewController {
             springDuration: 0.4, bounce: 0, options: [.beginFromCurrentState, .allowUserInteraction]
         ) {
             bar?.alpha = shows ? 1 : 0
-            // The band, the way back and the stream's clearance (laid out in
+            // The way back and the stream's clearance (laid out in
             // `viewDidLayoutSubviews`) in the same spring.
             self.view.layoutIfNeeded()
         } completion: { _ in
@@ -2442,8 +2435,10 @@ extension ConversationThreadViewController {
     /// Whether the reader bar shows — a group closed to the viewer and a
     /// channel's subscriber get none (#2217, #2236). Tests.
     var debugShowsReaderBar: Bool { readerBarShown }
-    /// Whether the footer is bare, the band and the way back on the toolbar (#2236). Tests.
+    /// Whether the footer is bare, the edge and the way back on the toolbar (#2236). Tests.
     var debugFooterIsBare: Bool { footerIsBare }
+    /// The composer's soft bottom edge (#2743). Tests.
+    var debugBottomEdge: SoftBottomEdge { bottomEdge }
     /// The stream's bottom inset (#2236). Tests.
     var debugBottomInset: CGFloat { collectionView.contentInset.bottom }
     /// A reader bar tap, as the bar sends it (#2217). Tests.

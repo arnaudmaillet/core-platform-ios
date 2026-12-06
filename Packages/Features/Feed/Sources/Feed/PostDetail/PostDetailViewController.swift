@@ -205,7 +205,7 @@ final class PostDetailViewController: UIViewController {
         applyRailWayBack()
         onScrollAwayChange?(stream.showsScrollAwayReturn)
         syncDayUnderHeader()
-        sheetEdges.streamDidChange()
+        bottomEdge.follow(stream.collectionView)
         onVisibleStreamChange?(stream.kind)
     }
 
@@ -213,6 +213,9 @@ final class PostDetailViewController: UIViewController {
     /// (`PostDetailSheetEdges`). Built on first use; building it does
     /// nothing else.
     private(set) lazy var sheetEdges = PostDetailSheetEdges(host: self)
+    /// The composer's soft bottom edge, over the stream on screen: the text
+    /// page's (#2744) and the comments sheet's (#2087) are this one.
+    let bottomEdge = SoftBottomEdge()
     func letSheetTakeShortStreams() { sheetEdges.letSheetTakeShortStreams() }
     func wearSheetEdges() { sheetEdges.wearSheetEdges() }
     func setStreamsClippedAtComposer(_ clipped: Bool, below: CGFloat = 0) {
@@ -385,6 +388,7 @@ final class PostDetailViewController: UIViewController {
             $0.keepRestingEnd()
         }
         sheetEdges.syncStreamsClip()
+        engagedLayout.wearBottomEdge()
     }
 
     /// This view's height as last laid out — see `refitEmptyPageOnHeightChange`.
@@ -559,18 +563,12 @@ final class PostDetailViewController: UIViewController {
     func debugBoost(_ spend: WalletStakeSpend) { composeBar.onBoost?(spend) }
     #endif
 
-    /// The composer of a post that does not exist yet.
-    ///
-    /// - The footer band wears the TEXT page's veil from the start. It is set
-    ///   from a loaded post's format (`configure`), and a draft has no post:
-    ///   left at zero it would be a bare blur that snaps to the text veil the
-    ///   moment the post is published.
-    /// - It says what it does: it publishes.
+    /// The composer of a post that does not exist yet: it says what it does,
+    /// it publishes.
     private func configureDraft() {
         // Not a post's comments yet: no voice comment. A draft that publishes
         // voices declares a voice post's (`TextPostComposerViewController`).
         composeBar.configuration.voice = .none
-        engagedLayout.setFrostVeilOpacity(SnapCommentsLayout.frostVeilOpacity(hasMedia: false))
         composeBar.defaultPlaceholder = "Write your post…"
         composeBar.sendAccessibilityLabel = "Publish post"
     }
@@ -664,10 +662,10 @@ final class PostDetailViewController: UIViewController {
     func setPostPull(_ pull: PostPull) { feedPaging.setPostPull(pull) }
     func postPullTarget(_ direction: PostPullDirection) -> PostPullTarget? { feedPaging.postPullTarget(direction) }
 
-    /// The engaged layout: the composer's rest line, lift and entrance, the
-    /// footer's frost, the engaged insets and the keyboard's lift
+    /// The engaged layout: the composer's rest line, lift and entrance, its
+    /// soft edge, the engaged insets and the keyboard's lift
     /// (`PostDetailEngagedLayout`), the only writer of the composer's and the
-    /// streams' bottoms, of the frost and of `engagedStreamInsets`. Built on
+    /// streams' bottoms, of the edge's showing and of `engagedStreamInsets`. Built on
     /// first use; building it does nothing else.
     private(set) lazy var engagedLayout = PostDetailEngagedLayout(host: self)
     func setStreamTransitionProgress(_ progress: CGFloat) { engagedLayout.setStreamTransitionProgress(progress) }
@@ -683,9 +681,6 @@ final class PostDetailViewController: UIViewController {
     var composerTracksKeyboard: Bool { engagedLayout.composerTracksKeyboard }
     var engagedStreamInsets: (top: CGFloat, bottom: CGFloat)? { engagedLayout.engagedStreamInsets }
     var streamSectionVerticalInsets: CGFloat { engagedLayout.streamSectionVerticalInsets }
-    /// The footer's frost, read for the z-order only: a failed or unavailable
-    /// page's status view goes beneath it (`render`).
-    private var composerBackdrop: UIView { engagedLayout.composerBackdrop }
 
     /// Whether a stream shorter than its room starts from the bottom (#1799,
     /// the default since #1923) — Recent's, as the panel's resting contract
@@ -721,7 +716,7 @@ final class PostDetailViewController: UIViewController {
                 }
             )
             // Beneath the composer: its taps are never the empty state's.
-            if composerBackdrop.superview === view { view.insertSubview(statusView, belowSubview: composerBackdrop) }
+            if composeBar.superview === view { view.insertSubview(statusView, belowSubview: composeBar) }
             statusView.isHidden = false
         case .unavailable(let message):
             // A draft, a deleted post or one withheld from this viewer
@@ -730,14 +725,14 @@ final class PostDetailViewController: UIViewController {
             streamSurface.isHidden = true
             setPostActionsShown(false)
             statusView.configure(symbolName: "eye.slash", title: message)
-            if composerBackdrop.superview === view { view.insertSubview(statusView, belowSubview: composerBackdrop) }
+            if composeBar.superview === view { view.insertSubview(statusView, belowSubview: composeBar) }
             statusView.isHidden = false
         }
     }
 
     /// Whether the post's actions are on screen: the composer — its field,
-    /// the stake (like) bubble, the boost and the rail slot — and the engaged
-    /// footer's band under it.
+    /// the stake (like) bubble, the boost and the rail slot — and its soft
+    /// edge.
     ///
     /// A post the server shows the viewer no more (#447) has none (#1404):
     /// a like or a comment would only be refused. The way back stays, and it
@@ -760,10 +755,7 @@ final class PostDetailViewController: UIViewController {
             // answer puts it back (`settleCommittedStake`, #676).
         }
         composeBar.isHidden = !shown
-        engagedLayout.updateComposerBackdropVisibility()
-        // Back, the band's material comes back with it: the entrance builds
-        // one only for a band that is showing, and this one was not.
-        if shown { setComposerEntranceState(offstage: composeBar.alpha == 0) }
+        engagedLayout.updateBottomEdge()
         // The host draws post actions of its own — the snap page's like,
         // boost and sound column (#1409): it is told, once per screen.
         if !shown, let postID = viewModel.postID { onPostUnavailable?(postID) }
@@ -775,11 +767,6 @@ final class PostDetailViewController: UIViewController {
         let hadCaption = latestPost?.hasCaption == true
         latestPost = model
         setTakesComments(model.takesComments)
-        // The footer band's veil, from the post's own format — the model
-        // already knows, so this needs no signal from the host.
-        engagedLayout.setFrostVeilOpacity(
-            SnapCommentsLayout.frostVeilOpacity(hasMedia: model.hasMedia)
-        )
         for stream in streams where model.hasCaption != hadCaption || stream.hasAppliedStream {
             // The apply that FIRST introduces the caption row lands without
             // animation, even though the stream has been applied before.

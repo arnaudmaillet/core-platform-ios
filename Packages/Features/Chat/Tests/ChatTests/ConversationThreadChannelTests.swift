@@ -1,5 +1,6 @@
 import CoreModels
 import CoreStorage
+import DesignSystem
 import MediaCore
 import MediaCoreFixtures
 import Testing
@@ -118,6 +119,9 @@ struct ConversationThreadChannelTests {
         #expect(screen.debugReaderStanding == .subscribed)
         #expect(!screen.debugShowsReaderBar, "a subscriber still gets a bar")
         #expect(screen.debugFooterIsBare)
+        // No bar over the stream: its own edge goes, the stack's soft band
+        // at the screen's foot is the inbox's (#2743).
+        #expect(!screen.debugBottomEdge.isShown)
     }
 
     @Test func theBarFollowsTheStanding() async {
@@ -125,6 +129,12 @@ struct ConversationThreadChannelTests {
         defer { window.isHidden = true }
         await settle { screen.debugReaderStanding == .canJoin }
         #expect(screen.debugShowsReaderBar)
+        // The bar in the composer's place is the soft edge's pocket (#2743),
+        // worn once the screen appears in the window.
+        window.layoutIfNeeded()
+        #expect(screen.debugBottomEdge.isWorn, "guard: the edge is not worn")
+        #expect(screen.debugBottomEdge.pocket is ConversationReaderBar)
+        #expect(screen.debugBottomEdge.isShown)
         // Joined: the bar leaves.
         driver.change(to: Self.channel(.subscribed))
         #expect(screen.debugReaderStanding == .subscribed)
@@ -139,6 +149,8 @@ struct ConversationThreadChannelTests {
         #expect(screen.debugReaderStanding == nil)
         #expect(!screen.debugShowsReaderBar)
         #expect(!screen.debugFooterIsBare)
+        #expect(screen.debugBottomEdge.pocket === screen.debugComposeBar)
+        #expect(screen.debugBottomEdge.isShown)
     }
 
     /// The bar per standing, per #2236's table: only ways in.

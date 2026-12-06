@@ -272,24 +272,39 @@ struct ConversationThreadViewControllerTests {
         #expect(stream.topEdgeEffect.isHidden, "a blur under the header")
     }
 
-    /// ⚠️ NO FROSTED TOP (asked 2026-10-02). The thread drew its own 132pt
-    /// frost band under the window's status-bar blur — a blur over a blur.
-    /// The only band left on the screen is the composer's footer, below the
-    /// middle; a peek has none at all at the top either.
-    @Test func theThreadHasNoFrostedTop() throws {
+    /// ⚠️ NO FROST BAND, TOP OR BOTTOM. The thread drew its own 132pt frost
+    /// under the window's status-bar blur — a blur over a blur (asked
+    /// 2026-10-02) — and a frost with a white veil behind the composer, which
+    /// washed the media under it grey-white (#2743, the owner 2026-12-05).
+    /// Neither is left, in a full thread or a peek.
+    @Test func theThreadHasNoFrostBand() throws {
         for mode in [ConversationThreadMode.full, .preview] {
             let (screen, _, _, _) = makeScreen(mode: mode)
             screen.view.layoutIfNeeded()
-            // The bands, not the day pills' chips (blur too, pinned up there
-            // by design).
+            // The bands, not the day pills' chips (blur too, by design).
             let bands = Self.descendants(of: screen.view).filter { $0 is ProgressiveFrostView }
-            for band in bands {
-                let frame = band.convert(band.bounds, to: screen.view)
-                #expect(frame.minY > screen.view.bounds.midY,
-                        "\(mode): a \(type(of: band)) at the top \(frame)")
-            }
-            #expect(bands.count == (mode == .full ? 1 : 0), "\(mode): \(bands.map { type(of: $0) })")
+            #expect(bands.isEmpty, "\(mode): \(bands.map { $0.convert($0.bounds, to: screen.view) })")
         }
+    }
+
+    /// #2743: the composer's bottom edge is UIKit's soft scroll edge, the
+    /// inbox's material: the stream's bottom edge effect is `.soft` and
+    /// shown, and the composer stands over the stream's foot as its pocket
+    /// (`SoftBottomEdge`), worn once the screen is on a window.
+    @Test func theComposerStandsOnTheSoftEdge() throws {
+        let (screen, _, _, window) = makeScreen()
+        window.layoutIfNeeded()
+        let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
+        let edge = screen.debugBottomEdge
+        #expect(edge.isWorn, "the edge is not worn on the window")
+        #expect(stream.bottomEdgeEffect.style == .soft)
+        #expect(!stream.bottomEdgeEffect.isHidden)
+        #expect(edge.pocket === screen.debugComposeBar, "the composer is not the edge's pocket")
+        #expect(edge.scrollView === stream)
+        #expect(screen.debugComposeBar.interactions.contains { $0 is UIScrollEdgeElementContainerInteraction })
+        // A peek has no composer, and no edge of its own.
+        let (peek, _, _, _) = makeScreen(mode: .preview)
+        #expect(!peek.debugBottomEdge.isWorn)
     }
 
     /// The send arrow is the post's tint (`CommentsInputBar.sendTint`), not
@@ -307,8 +322,7 @@ struct ConversationThreadViewControllerTests {
     }
 
     /// ⚠️ A LINE BREAK MOVES THE THREAD IN ONE ANIMATION. The field grows, the
-    /// bar with it, the footer band riding the input row and the stream's
-    /// clearance and offset (`syncBottomClearance`) all land in the same
+    /// bar with it, the stream's clearance and offset (`syncBottomClearance`) all land in the same
     /// spring — and on the way back down. The pin never moves.
     @Test func aLineBreakMovesTheStreamInTheFieldsAnimation() throws {
         let long = (0..<60).map { index in
@@ -322,7 +336,6 @@ struct ConversationThreadViewControllerTests {
         let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
         try #require(bar.window === window, "guard: the composer is not on screen")
-        let band = try #require(Self.descendants(of: screen.view).first { $0 is ProgressiveFrostView })
         let pin = bar.debugRailButton.convert(bar.debugRailButton.bounds, to: window)
         Self.removeAllAnimations(in: window)
         let inset = stream.contentInset.bottom
@@ -331,7 +344,6 @@ struct ConversationThreadViewControllerTests {
         #expect(stream.contentInset.bottom > inset + 20, "guard: the grown bar moved the clearance")
         #expect(Self.isAnimated(bar.debugField), "the field jumped")
         #expect(Self.isAnimated(stream), "the stream jumped while the field grew")
-        #expect(Self.isAnimated(band), "the footer band jumped while the field grew")
         let pinNow = bar.debugRailButton.convert(bar.debugRailButton.bounds, to: window)
         #expect(abs(pinNow.minY - pin.minY) < 0.5, "the pin moved: \(pinNow) vs \(pin)")
 

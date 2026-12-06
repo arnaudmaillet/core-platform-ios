@@ -149,9 +149,34 @@ struct PostDetailStreamShapeTests {
         let clearance = SnapActionColumn.inputRestingGap + SnapActionColumn.bottomBreath
             + CommentsInputBar.restingHeight(for: .large) + Spacing.sm - Spacing.lg
         #expect(abs(stream.contentInset.bottom - (34 + clearance)) < 0.5)
-        let topTwo = controller.view.subviews.suffix(2)
-        #expect(topTwo.first is ProgressiveFrostView, "the footer's frost sits under the composer")
-        #expect(topTwo.last is CommentsInputBar, "the composer caps the view")
+        #expect(controller.view.subviews.last is CommentsInputBar, "the composer caps the view")
+    }
+
+    /// #2744: the text page's composer stands on UIKit's soft scroll edge, as
+    /// a conversation's and the inbox's — no frost band, no veil, on any
+    /// format. Both streams' bottom edge is `.soft`, hidden until engaged,
+    /// the composer the pocket over the stream on screen; the edge goes with
+    /// the composer offstage and comes back with it, inside the spring.
+    @Test func theEngagedComposerStandsOnTheSoftEdge() async throws {
+        let (controller, stream, window) = try await makeStream(Self.spreadAcrossDays)
+        controller.view.layoutIfNeeded()
+        let edge = controller.bottomEdge
+        #expect(edge.isWorn, "the edge is not worn on the window")
+        #expect(stream.bottomEdgeEffect.isHidden, "an edge before the engagement")
+        controller.setEngagedInsets(top: 120, bottomInset: 34)
+        controller.view.layoutIfNeeded()
+        #expect(Self.firstView(ProgressiveFrostView.self, in: controller.view) == nil, "a frost band on the page")
+        #expect(edge.pocket === controller.composeBar, "the composer is not the edge's pocket")
+        #expect(edge.scrollView === stream)
+        for list in controller.streams.map(\.collectionView) {
+            #expect(list.bottomEdgeEffect.style == .soft)
+            #expect(!list.bottomEdgeEffect.isHidden)
+        }
+        controller.setComposerEntranceState(offstage: true)
+        #expect(stream.bottomEdgeEffect.isHidden, "the edge stayed without its composer")
+        controller.setComposerEntranceState(offstage: false)
+        #expect(!stream.bottomEdgeEffect.isHidden, "the edge did not come back with the composer")
+        _ = window
     }
 
     // MARK: - #1799: a short stream starts from the bottom
