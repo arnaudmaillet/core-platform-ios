@@ -32,13 +32,21 @@ final class NotificationCell: UICollectionViewListCell {
         static let unseenDotDiameter: CGFloat = 8
     }
 
-    private let avatar = NotificationAvatarView()
+    let avatar = NotificationAvatarView()
     private let sentenceLabel = UILabel()
     private let excerptLabel = UILabel()
-    private let thumbnailView = UIImageView()
+    let thumbnailView = UIImageView()
     /// "Not seen yet" (#1572): the brand's pink, never a raw hue.
-    private let unseenDot = UIView()
-    private lazy var textColumn = UIStackView(arrangedSubviews: [sentenceLabel, excerptLabel])
+    let unseenDot = UIView()
+    private(set) lazy var textColumn = UIStackView(arrangedSubviews: [sentenceLabel, excerptLabel])
+
+    // The select mode (#2730): see `NotificationCell+Select`.
+    /// The circle at the row's leading edge while selecting.
+    let selectionMark = RowSelectionMark()
+    /// Whether the row stands slid for its circle.
+    var isSelecting = false
+    /// Whether the circle wears its check.
+    var isTicked = false
 
     private var imagePipeline: ImagePipeline?
     /// The post's picture through the slot (#1772): the bone while it is on
@@ -127,12 +135,21 @@ final class NotificationCell: UICollectionViewListCell {
 
     override func updateConfiguration(using state: UICellConfigurationState) {
         // No resting background: the row lies on the page. A press draws a
-        // rounded wash inset from the edges — the list's only highlight.
+        // rounded wash inset from the edges — the list's only highlight. In
+        // the select mode a ticked row says so by its circle, not a wash.
         var background = UIBackgroundConfiguration.clear()
-        background.backgroundColor = state.isHighlighted || state.isSelected ? .systemFill : .clear
+        let pressed = state.isHighlighted || (state.isSelected && !state.isEditing)
+        background.backgroundColor = pressed ? .systemFill : .clear
         background.cornerRadius = 14
         background.backgroundInsets = NSDirectionalEdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8)
         backgroundConfiguration = background
+        applySelectMode(state)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // The text's fade follows its width (a new sentence, a rotation).
+        if isSelecting { applyTextFade() }
     }
 
     private func build() {
@@ -171,6 +188,7 @@ final class NotificationCell: UICollectionViewListCell {
         unseenDot.isHidden = true
         unseenDot.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(unseenDot)
+        buildSelectionMark()
 
         NSLayoutConstraint.activate([
             // In the leading margin, centred on the avatar.

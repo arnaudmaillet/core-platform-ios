@@ -12,7 +12,8 @@ public enum NotificationsError: Error, Equatable, Sendable {
     /// not come from the network. Defaulted, so every `.transport(message:)`
     /// still builds and every `case .transport:` still matches.
     case transport(message: String, failure: NetworkFailure? = nil)
-    /// The server cannot do this yet: clearing (#1574) waits for backend #971.
+    /// The server cannot do this yet: clearing (#1574) waits for backend #971,
+    /// clearing chosen rows (#2730) for backend #1004.
     case unsupported
 }
 
@@ -188,6 +189,14 @@ public struct NotificationsClearBound: Equatable, Sendable {
 /// and the trash is not offered.
 public typealias NotificationsClearing = @Sendable (_ profileID: String, _ bound: NotificationsClearBound) async throws -> Void
 
+/// Deletes these notifications of a profile's, by id, on the server (#2730):
+/// the rows the viewer chose, or swiped.
+///
+/// ⚠️ A SEAM, UNTIL THE CONTRACT HAS THE RPC (backend #1004): the app hands
+/// the mock's in mock mode; nil elsewhere, and Select and the swipe are not
+/// offered.
+public typealias NotificationsClearingChosen = @Sendable (_ profileID: String, _ ids: [String]) async throws -> Void
+
 /// What the notifications UI consumes; implemented by `NotificationsRepository`,
 /// faked in view-model tests.
 public protocol NotificationsProviding: Sendable {
@@ -207,6 +216,9 @@ public protocol NotificationsProviding: Sendable {
     /// Deletes the viewer's notifications up to `bound` on the server
     /// (#1574): the trash's commit, once its Undo toast has run out.
     func clearAll(through bound: NotificationsClearBound) async throws
+    /// Deletes these notifications on the server, and only these (#2730):
+    /// the chosen rows' commit, once their Undo toast has run out.
+    func clear(_ items: [NotificationItem]) async throws
     /// Whether push is paused (#1575): the server's "pause all".
     func pushPause() async throws -> PushPause
     /// Pauses push (or resumes it, `.off`); returns what the server now holds.
@@ -220,6 +232,7 @@ extension NotificationsProviding {
     public func unreadCount(forProfile profileID: ProfileID) async throws -> Int { 0 }
     /// A provider with no clear (a test's fake) clears nothing.
     public func clearAll(through bound: NotificationsClearBound) async throws {}
+    public func clear(_ items: [NotificationItem]) async throws {}
     /// A provider with no preferences (a test's fake) never pauses.
     public func pushPause() async throws -> PushPause { .off }
     public func setPushPause(_ pause: PushPause) async throws -> PushPause { pause }
@@ -242,6 +255,9 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
     /// The server's clear (#1574): the mock's until backend #971; nil
     /// answers `.unsupported`.
     private let clear: NotificationsClearing?
+    /// The server's clear of chosen rows (#2730): the mock's until backend
+    /// #1004; nil answers `.unsupported`.
+    private let clearChosen: NotificationsClearingChosen?
 
     /// Who is signed in, and as which profile — shared with every other
     /// repository (`ViewerSession`), so a switch or a sign-out reaches all of them.
@@ -277,11 +293,13 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
         viewer: (any ViewerProviding)? = nil,
         lookupCapacity: Int = NotificationsRepository.lookupCapacity,
         clear: NotificationsClearing? = nil,
+        clearChosen: NotificationsClearingChosen? = nil,
         people: (any PeopleSightings)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.people = people
         self.clear = clear
+        self.clearChosen = clearChosen
         self.actorCache = LookupCache(capacity: lookupCapacity, failureLifetime: Self.failedLookupLifetime)
         self.previewCache = LookupCache(capacity: lookupCapacity, failureLifetime: Self.failedLookupLifetime)
         self.now = now
@@ -336,6 +354,13 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
         guard let clear else { throw NotificationsError.unsupported }
         let viewer = try await resolveViewerProfileID(forWrite: "clearAll")
         try await clear(viewer.rawValue, bound)
+    }
+
+    public func clear(_ items: [NotificationItem]) async throws {
+        guard let clearChosen else { throw NotificationsError.unsupported }
+        guard !items.isEmpty else { return }
+        let viewer = try await resolveViewerProfileID(forWrite: "clear")
+        try await clearChosen(viewer.rawValue, items.map(\.id))
     }
 
     public func pushPause() async throws -> PushPause {

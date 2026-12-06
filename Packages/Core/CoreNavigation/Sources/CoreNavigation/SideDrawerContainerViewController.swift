@@ -60,7 +60,8 @@ import UIKit
 ///   takes no touch at all: the host's own drag drives the drawer instead,
 ///   through `LeadingPullTarget` (a tab pager pulled past its first tab).
 /// - `closePan` — once open, a horizontal drag anywhere (sliver or drawer)
-///   moves the main screen back with the finger.
+///   moves the main screen back with the finger — but where the drawer's
+///   screen claims the drag (a row's swipe action, `SideDrawerDragClaiming`).
 /// - `dimTap` — a tap on the sliver closes.
 ///
 /// A release settles by `SideDrawerMotion.shouldOpen` (velocity first, then
@@ -761,7 +762,12 @@ extension SideDrawerContainerViewController: UIGestureRecognizerDelegate {
             Self.trace("edge receive x=\(Int(x)) allowed=\(allowed)")
             return allowed
         }
-        if gestureRecognizer === closePan || gestureRecognizer === dimTap {
+        if gestureRecognizer === closePan {
+            // A row's own swipe (#2730, `SideDrawerDragClaiming`) is the
+            // screen's, not a drag back.
+            return closeGesturesAreArmed && !closePanLeavesDrag(at: touch.location(in: view))
+        }
+        if gestureRecognizer === dimTap {
             return closeGesturesAreArmed
         }
         return true

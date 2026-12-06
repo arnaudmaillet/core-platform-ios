@@ -16,7 +16,7 @@ import UIKit
 /// one's pink dot read once it is half on screen, #1572), `viewDidDisappear`
 /// ends the visit (see `NotificationsViewModel`).
 final class NotificationsViewController: UIViewController {
-    private enum Item: Hashable {
+    enum Item: Hashable {
         case row(String)
         case showMore(NotificationSection.Kind)
         /// Under the last row while there is another page (#608): a spinner,
@@ -28,10 +28,10 @@ final class NotificationsViewController: UIViewController {
     /// page — early enough that it usually lands before the end does.
     static let nearEndRowCount = 5
 
-    private let viewModel: NotificationsViewModel
+    let viewModel: NotificationsViewModel
     private let imagePipeline: ImagePipeline?
 
-    private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
+    private(set) lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
     private let refreshControl = AppRefreshControl()
     /// Rows where the rows will be, until the first page lands (charter P8).
     /// Rows under the list's section title, as the notifications land
@@ -41,20 +41,12 @@ final class NotificationsViewController: UIViewController {
     )
     private let emptyState = EmptyStateView()
 
-    private var dataSource: UICollectionViewDiffableDataSource<NotificationSection.Kind, Item>!
+    private(set) var dataSource: UICollectionViewDiffableDataSource<NotificationSection.Kind, Item>!
     private var sections: [NotificationSection] = []
     private var modelsByID: [String: NotificationDisplayModel] = [:]
     /// True between `viewDidAppear` and `viewWillDisappear` — the only time a
     /// change is worth animating.
     private var isOnScreen = false
-    /// The section the list has scrolled into, named in the bar's leading
-    /// slot — New, Yesterday, … — and a tap on it scrolls back to its title
-    /// (#1573, the app's one contract).
-    private lazy var sectionBinding: PinnedSectionBarBinding = {
-        let binding = PinnedSectionBarBinding(viewController: self, placement: .leading, scope: "notifications")
-        binding.onSelect = { [weak self] index in self?.scrollToSection(index) }
-        return binding
-    }()
 
     // The mute toolbar (#1575): see `NotificationsViewController+Mute`.
     let muteModel: NotificationsMuteModel?
@@ -74,14 +66,17 @@ final class NotificationsViewController: UIViewController {
     /// The shell's opener for a post notification (#1577); nil routes it.
     private let openPost: (@MainActor (NotificationPostOpening) -> Void)?
 
-    /// The trash, trailing (#1574): clears the list behind an Undo toast.
-    /// Nil where the server cannot clear.
-    private let clearItem: UIBarButtonItem?
+    /// Select at the bar's corner, Clear All / Clear (n) in the select mode,
+    /// and a row's swipe (#1574, #2730): where the server can clear. See
+    /// `NotificationsViewController+Select`.
+    let offersSelect: Bool
+    /// The corner's items, kept by identifier (#2331).
+    let cornerBarStore = BarItemStore()
 
     /// - Parameters:
     ///   - muteModel: the mute toolbar; nil shows none.
-    ///   - offersClearAll: the trash in the bar (#1574), where the server
-    ///     can clear.
+    ///   - offersClearAll: Select in the bar and the row swipe (#1574,
+    ///     #2730), where the server can clear.
     ///   - openPost: opens a post notification's post above the drawer
     ///     (#1577); nil routes it (`.post`), the drawer closing.
     init(
@@ -93,16 +88,8 @@ final class NotificationsViewController: UIViewController {
         self.imagePipeline = imagePipeline
         self.muteModel = muteModel
         self.openPost = openPost
-        clearItem = offersClearAll ? UIBarButtonItem(image: AppSymbol.trash.image()) : nil
+        offersSelect = offersClearAll
         super.init(nibName: nil, bundle: nil)
-        if let clearItem {
-            clearItem.accessibilityLabel = "Clear All"
-            clearItem.identifier = "notifications.clear-all"
-            clearItem.isEnabled = false
-            clearItem.primaryAction = UIAction(image: AppSymbol.trash.image()) { [weak self] _ in
-                self?.clearTapped()
-            }
-        }
         if openPost != nil {
             viewModel.opensPost = { [weak self] row, post in self?.openPostAboveDrawer(row: row, post: post) ?? false }
         }
@@ -130,7 +117,7 @@ final class NotificationsViewController: UIViewController {
         return true
     }
 
-    private func cell(forRow id: String) -> NotificationCell? {
+    func cell(forRow id: String) -> NotificationCell? {
         guard let path = dataSource.indexPath(for: .row(id)) else { return nil }
         return collectionView.cellForItem(at: path) as? NotificationCell
     }
@@ -168,42 +155,10 @@ final class NotificationsViewController: UIViewController {
             guard let self else { return }
             Feedback.failure("Couldn't clear your notifications", from: self)
         }
-        if let clearItem { setOwnTrailingBarItems([clearItem], animated: false) }
+        updateCornerItems(animated: false)
         render(.loading)
         viewModel.viewDidLoad()
         installMuteToolbar()
-    }
-
-    // MARK: - Clear all (#1574)
-
-    /// The list empties at once — content changes under the finger — and
-    /// the trash follows it at once, beside its Undo toast (#2143). Nothing
-    /// is deleted until the toast runs out on its own.
-    private func clearTapped() {
-        guard viewModel.clearAll() else { return }
-        updateClearItem()
-        let viewModel = viewModel
-        Feedback.undoable(
-            "Notifications cleared",
-            symbol: AppSymbol.trashFill.rawValue,
-            from: self,
-            id: "notifications.clear",
-            // However the toast went, the trash follows the list.
-            commit: { [weak self] in
-                viewModel.commitClearAll()
-                self?.updateClearItem()
-            },
-            undo: { [weak self] in
-                viewModel.undoClearAll()
-                self?.updateClearItem()
-            }
-        )
-    }
-
-    /// Enabled while there is something to clear.
-    private func updateClearItem() {
-        guard let clearItem else { return }
-        clearItem.isEnabled = viewModel.canClearAll
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -229,6 +184,8 @@ final class NotificationsViewController: UIViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        // Leaving the screen ends the select mode, clearing nothing (#2730).
+        setSelecting(false)
         stopMuteTick()
         viewModel.didConceal()
         // The next visit starts at the top, where "New" is.
@@ -243,9 +200,13 @@ final class NotificationsViewController: UIViewController {
     private static let firstHeaderTopPadding: CGFloat = Spacing.sm
 
     private func makeLayout() -> UICollectionViewLayout {
-        UICollectionViewCompositionalLayout { index, environment in
+        UICollectionViewCompositionalLayout { [weak self] index, environment in
             var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
             configuration.showsSeparators = false
+            // A row's Clear, swiped from the trailing edge (#2730).
+            configuration.trailingSwipeActionsConfigurationProvider = { [weak self] indexPath in
+                self?.swipeActions(at: indexPath)
+            }
             configuration.backgroundColor = .clear
             configuration.headerMode = .supplementary
             // The first title a small step under the large title; "Earlier"
@@ -269,6 +230,8 @@ final class NotificationsViewController: UIViewController {
     private func configureCollectionView() {
         collectionView.backgroundColor = .clear
         collectionView.delegate = self
+        // The select mode is the list's editing: a tap ticks a row (#2730).
+        collectionView.allowsMultipleSelectionDuringEditing = true
         // UIKit's soft edge effect under its bar (asked for, 2026-09-28):
         // rows scrolling up under "Notifications" soften into the system's
         // own top-edge blur — the titled header's rule since #1591. Through
@@ -376,7 +339,13 @@ final class NotificationsViewController: UIViewController {
     // MARK: - Render
 
     private func render(_ phase: NotificationsViewModel.Phase) {
-        updateClearItem()
+        // No rows, no select mode: the mode ends with the last row. A
+        // refresh's loading keeps it (its rows stay).
+        switch phase {
+        case .empty, .failed: setSelecting(false)
+        case .loading, .content: break
+        }
+        updateCornerItems(animated: isOnScreen)
         switch phase {
         case .loading:
             // A pull-to-refresh keeps its own indicator and its rows; only a
@@ -445,8 +414,9 @@ final class NotificationsViewController: UIViewController {
         }
         dataSource.apply(snapshot, animatingDifferences: isOnScreen && !previous.isEmpty) { [weak self] in
             self?.reportSeenRows()
+            // A ticked row that left takes its tick with it.
+            self?.selectionDidChange()
         }
-        updateSectionItem()
     }
 
     #if DEBUG
@@ -495,61 +465,17 @@ extension NotificationsViewController {
     }
 }
 
-// MARK: - The section in the bar (#1573)
-
-extension NotificationsViewController {
-    /// The section titles' tops, in the list's content coordinates.
-    ///
-    /// ⚠️ Asked of the LAYOUT, and only for sections the list already has: the
-    /// collection view's own lookup aborts for a section its data has not
-    /// caught up with (an apply in flight, the first render before a layout).
-    private var sectionTops: [CGFloat] {
-        let known = collectionView.numberOfSections
-        return sections.indices.map { index in
-            guard index < known else { return .greatestFiniteMagnitude }
-            return collectionView.collectionViewLayout.layoutAttributesForSupplementaryView(
-                ofKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: index)
-            )?.frame.minY ?? .greatestFiniteMagnitude
-        }
-    }
-
-    /// Tells the bar which section the list is in.
-    func updateSectionItem() {
-        let described = sections.map {
-            PinnedSectionBarBinding.Section(id: $0.kind.rawValue, title: $0.title)
-        }
-        sectionBinding.update(sections: described, sectionTops: sectionTops, in: collectionView)
-    }
-
-    /// Puts section `index`'s title under the bar — what tapping its name
-    /// means. Clamped: a list too short to scroll stays where it is.
-    private func scrollToSection(_ index: Int) {
-        guard sectionTops.indices.contains(index) else { return }
-        collectionView.layoutIfNeeded()
-        let inset = collectionView.adjustedContentInset
-        let furthest = collectionView.contentSize.height + inset.bottom - collectionView.bounds.height
-        let target = min(sectionTops[index] - inset.top, furthest)
-        collectionView.setContentOffset(CGPoint(x: 0, y: max(-inset.top, target)), animated: true)
-    }
-
-    #if DEBUG
-    /// The bar's section item while it is shown — what a test reads.
-    var debugSectionItemTitle: String? { sectionBinding.item?.title }
-    /// The trash (#1574), for tests.
-    var debugClearItem: UIBarButtonItem? { clearItem }
-    func debugTapClear() { clearTapped() }
-    #endif
-}
-
 extension NotificationsViewController: UICollectionViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        updateSectionItem()
         reportSeenRows()
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        let item = dataSource.itemIdentifier(for: indexPath)
+        // In the select mode a tap ticks the row and never opens it (#2730).
+        if collectionView.isEditing, case .row = item { return selectionDidChange() }
         collectionView.deselectItem(at: indexPath, animated: true)
-        switch dataSource.itemIdentifier(for: indexPath) {
+        switch item {
         case .row(let id):
             viewModel.didSelect(id)
         case .showMore(let kind):
@@ -559,6 +485,10 @@ extension NotificationsViewController: UICollectionViewDelegate {
         case nil:
             break
         }
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didDeselectItemAt indexPath: IndexPath) {
+        if collectionView.isEditing { selectionDidChange() }
     }
 
     /// Paging (#608): one of the last rows, or the footer itself, coming into

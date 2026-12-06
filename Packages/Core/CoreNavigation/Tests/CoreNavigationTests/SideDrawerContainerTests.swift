@@ -321,6 +321,36 @@ struct SideDrawerContainerTests {
         }
     }
 
+    /// A drawer screen claiming a row's swipe (#2730): the drag back leaves
+    /// the touches it claims, and keeps every other one.
+    @Test func aDrawerScreenClaimingADragKeepsItFromTheDragBack() {
+        final class Claimer: UIViewController, SideDrawerDragClaiming {
+            var claimed: CGRect = .zero
+            func claimsHorizontalDrag(at point: CGPoint, in space: UIView) -> Bool {
+                claimed.contains(space.convert(point, to: view))
+            }
+        }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let claimer = Claimer()
+        claimer.claimed = CGRect(x: 0, y: 100, width: 300, height: 60)
+        let container = SideDrawerContainerViewController(
+            main: UIViewController(), drawer: UINavigationController(rootViewController: claimer)
+        )
+        window.rootViewController = container
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        defer {
+            window.rootViewController = nil
+            window.isHidden = true
+        }
+        container.open(animated: false)
+        window.layoutIfNeeded()
+        let onRow = claimer.view.convert(CGPoint(x: 150, y: 130), to: container.view)
+        let offRow = claimer.view.convert(CGPoint(x: 150, y: 400), to: container.view)
+        #expect(container.closePanLeavesDrag(at: onRow))
+        #expect(!container.closePanLeavesDrag(at: offRow))
+    }
+
     /// #1739: the drawer as "page −1" of a tab pager — the pager's own pan
     /// drives it through `LeadingPullTarget`, gated as the edge swipe is.
     @Test func aPagerPulledPastItsFirstPageDrivesTheDrawer() {

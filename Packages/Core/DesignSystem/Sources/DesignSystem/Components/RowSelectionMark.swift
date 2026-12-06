@@ -1,11 +1,12 @@
-import DesignSystem
 import UIKit
 
 /// The select mode's circle — the one a History row (`PostHistoryRowCell`,
-/// the owner 2026-11-08) and a list card (`PostGridListRowCell`, Saved, the
-/// owner 2026-11-28) wear: empty in `.tertiaryLabel`, or the brand's check,
-/// swapped by the symbol's own Replace. Where it stands, and how it comes
-/// and goes, are its row's.
+/// the owner 2026-11-08), a list card (`PostGridListRowCell`, Saved, the
+/// owner 2026-11-28) and a notification row (`NotificationCell`, #2730)
+/// wear: empty in `.tertiaryLabel`, or the brand's check, swapped by the
+/// symbol's own Replace. Where it stands, and how it comes and goes, are its
+/// row's. In the kit since #2730, so every list's select mode draws the
+/// same circle.
 public final class RowSelectionMark: UIImageView {
     /// The circle's side.
     public static let side: CGFloat = 24
