@@ -117,7 +117,7 @@ public final class MockChatService: @unchecked Sendable {
     /// request, or is refused (#2212). Defaults to `mayMessage`: refused or
     /// open, never a request.
     private let admission: @Sendable (_ sender: String, _ recipient: String) -> MockDirectAdmission
-    /// Shared posts (#2718), behind `-chat-post-share`: resolved for the
+    /// Shared posts (#2718), when seeded: resolved for the
     /// reader at every read, and seeded. Nil: none seeded, and a reference
     /// sent anyway reads as unavailable.
     private let sharedPosts: MockSharedPosts?

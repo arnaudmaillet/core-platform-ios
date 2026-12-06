@@ -33,10 +33,6 @@ public enum DebugFlags {
         Flag(argument: "-voice-posts", title: "Voice posts",
              detail: "A text post's caption can be a voice: drawn on every surface, recorded in the composer (#2204)",
              appliesAtLaunch: true),
-        Flag(argument: "-chat-post-share", title: "Share a post in Messages",
-             detail: "A post shared in a conversation is a message of its own, resolved for the reader: seeded in "
-                + "the mock's conversations, shown as \"Shared a post\" until its bubble lands (#2717)",
-             appliesAtLaunch: true),
         Flag(argument: "-snap-layout-classic", title: "Snap: classic layout",
              detail: "A media post's full-screen page as it was before #2651: the like pill and the emote wheel in "
                  + "the column, the danmaku on the page, the author and actions in the toolbar",

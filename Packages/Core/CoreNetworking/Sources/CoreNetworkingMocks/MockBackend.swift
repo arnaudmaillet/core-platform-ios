@@ -239,7 +239,7 @@ public struct MockBackend: Sendable {
         seedsChannels: seedsChannels,
         // The followed public group turned private by its owner (#2217).
         groupGoesPrivateAfter: groupGoesPrivateAfter,
-        // Shared posts (#2718), behind `-chat-post-share`: read as `GetPost`
+        // Shared posts (#2718), when seeded: read as `GetPost`
         // reads a post for a stranger to its author — deleted, taken down,
         // a private author the reader doesn't follow or a block hide it.
         sharedPosts: seedsSharedPosts ? .corpus(dataset, mayRead: { postID, reader in

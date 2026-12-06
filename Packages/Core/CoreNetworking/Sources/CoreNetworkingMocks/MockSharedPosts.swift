@@ -121,8 +121,7 @@ extension MockChatService {
     /// (`justArrived`, five minutes ahead): its last message.
     static let sharedPostArrival: Int64 = -6
 
-    /// The shares seeded in `conversationID` (#2718), behind
-    /// `-chat-post-share`: in conv-0 ten — every readable kind, sent and
+    /// The shares seeded in `conversationID` (#2718): in conv-0 ten — every readable kind, sent and
     /// received, for the bubble (#2720) — older than its last message; in conv-1 a text post with a voice,
     /// and a deleted post as its LAST message. The inbox rows (#2722) read a
     /// share last in conv-1 (unavailable: no tile), conv-2 (a received

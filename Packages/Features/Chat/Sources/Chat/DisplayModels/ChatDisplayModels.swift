@@ -63,7 +63,7 @@ public struct ConversationDisplayModel: Equatable, Sendable, Identifiable {
     public let ownsChannel: Bool
     /// The last message's shared post, as the row's trailing tile draws it
     /// (#2722): its cover, or a text glyph. Nil for any other message, for
-    /// an unavailable post, and with `-chat-post-share` off.
+    /// an unavailable post.
     public let sharedPostThumb: SharedPostThumb?
 
     /// A shared post's tile on the row (#2722).
@@ -76,8 +76,6 @@ public struct ConversationDisplayModel: Equatable, Sendable, Identifiable {
 
     /// `joinedInvitation`: the viewer accepted this group's invitation ahead
     /// of the next load saying so — the row is a group's like any other.
-    /// `drawsSharedPosts`: `-chat-post-share` (#2722); off, a shared post
-    /// reads "Shared a post", as before.
     public init(
         conversation: Conversation,
         now: Date = Date(),
@@ -86,15 +84,14 @@ public struct ConversationDisplayModel: Equatable, Sendable, Identifiable {
         isUnread: Bool = false,
         unreadCount: Int = 0,
         isNew: Bool = false,
-        joinedInvitation: Bool = false,
-        drawsSharedPosts: Bool = DebugFlags.isOn("-chat-post-share")
+        joinedInvitation: Bool = false
     ) {
         id = conversation.id
         title = conversation.title
         // A channel's row reads its last post's FIRST LINE (#2215): a post
         // runs to paragraphs, and the row is one line.
         let isChannel = conversation.kind == .channel && conversation.identity != nil
-        let shared = drawsSharedPosts ? conversation.lastSharedPost : nil
+        let shared = conversation.lastSharedPost
         preview = shared.map { _ in Self.sharedPostLine(isMine: conversation.lastMessageIsMine) }
             ?? (isChannel ? Self.firstLine(of: conversation.lastMessage) : conversation.lastMessage)
         sharedPostThumb = shared.flatMap(Self.thumb)
@@ -218,8 +215,7 @@ public struct MessageDisplayModel: Equatable, Sendable, Identifiable {
     public let replyToID: String?
     /// A MEDIA message's photo, video or voice message (#681, #2103).
     public let media: MediaDisplay?
-    /// A post shared here, drawn as its bubble (#2720); nil with
-    /// `-chat-post-share` off, where `body` says "Shared a post".
+    /// A post shared here, drawn as its bubble (#2720).
     public let sharedPost: SharedPost?
 
     /// The message in one line, for a quote: its text, or what it carries.
@@ -257,15 +253,10 @@ public struct MessageDisplayModel: Equatable, Sendable, Identifiable {
         public var localFileURL: URL? = nil
     }
 
-    /// - Parameter drawsSharedPosts: `-chat-post-share` (#2720): a shared
-    ///   post is its bubble; off, it reads as the text fallback.
-    public init(
-        message: ChatMessage, preview: UIImage? = nil,
-        drawsSharedPosts: Bool = DebugFlags.isOn("-chat-post-share")
-    ) {
+    public init(message: ChatMessage, preview: UIImage? = nil) {
         id = message.id
         senderID = message.senderID
-        sharedPost = drawsSharedPosts ? message.sharedPost : nil
+        sharedPost = message.sharedPost
         body = message.sharedPost != nil && sharedPost == nil && message.body.isEmpty
             ? SharedPost.summary : message.body
         sentAt = message.createdAt

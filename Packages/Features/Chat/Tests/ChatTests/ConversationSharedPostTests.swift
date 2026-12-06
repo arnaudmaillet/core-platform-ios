@@ -277,8 +277,7 @@ struct ConversationSharedPostTests {
                 message: ChatMessage(
                     id: id, senderID: ProfileID("them"), body: reply == nil ? "" : "Nice", createdAt: now,
                     isMine: false, replyToID: reply, sharedPost: post
-                ),
-                drawsSharedPosts: true
+                )
             )
         }
         let messages = ConversationThreadDriver.messages(from: [
