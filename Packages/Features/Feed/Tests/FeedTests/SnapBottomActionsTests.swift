@@ -1,4 +1,5 @@
 import CoreModels
+@testable import PostSurfaces
 import Testing
 import UIKit
 @testable import Feed
@@ -120,6 +121,26 @@ struct SnapBottomActionsTests {
         #expect(Group.image(for: .save, liked: false, saved: true)?.renderingMode == .alwaysOriginal, "gold")
         #expect(Group.label(for: .like, liked: true, saved: false) == "Liked")
         #expect(Group.label(for: .save, liked: false, saved: true) == "Saved")
+    }
+
+    /// 💬 shows the loaded comment count on the page that has the bar: the
+    /// one-surface page (#2759), whose path returned before the count reached
+    /// the bar (the owner, on the device, 2026-12-07).
+    @Test func theCommentCountReachesTheBarOnTheOneSurfacePage() {
+        let chrome = SnapChromeView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        chrome.configure(with: FeedItemDisplayModel(
+            id: PostID("p1"), authorID: ProfileID("tessa"), authorName: "Tessa", metaText: "", avatarURL: nil,
+            caption: "c", mediaURL: URL(string: "https://example.test/p1.mp4"), mediaKind: .video,
+            thumbnailURL: nil, audioText: nil, likeCount: 0, cardMetrics: nil, authorHandle: "tessa"
+        ))
+        chrome.commentSurfaces.setOnePerPage(true, above: chrome.actionColumn.authorLine)
+        let footer = SnapPageFooterView(caption: UIView())
+        footer.setActionsInFooter(true)
+        chrome.addSubview(footer)
+        chrome.updateCommentStreams(FeedViewModel.CommentStreams(
+            reactions: [], subtitles: [], commentCount: 27, isLoaded: true, everyCue: [], upNextID: nil
+        ))
+        #expect(footer.actionGroup.count(for: .comments) == 27)
     }
 
     // MARK: - Accessibility
