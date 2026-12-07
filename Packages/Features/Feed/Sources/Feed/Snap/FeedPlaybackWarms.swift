@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import FeedInterface
 import Foundation
 import LaunchArguments
@@ -14,11 +15,43 @@ struct FeedPlaybackWarms {
     private let videoPlayback: VideoPlaybackController?
     /// The builder's one warm of a post's first comments (#2002).
     private let postOpenWarm: PostOpenWarm?
+    /// The tracks a photograph or a carousel is set to (#1849).
+    private let soundProvider: (any PostSoundProviding)?
+    /// The map's heard clips' one fade (#2769): the pool's audible volume is
+    /// one number.
+    private let heardFade = HeardSoundFade()
 
     init(dependencies: FeedFeatureBuilder.Dependencies, postOpenWarm: PostOpenWarm?) {
         repository = dependencies.repository
         videoPlayback = dependencies.videoPlayback
+        soundProvider = dependencies.soundProvider
         self.postOpenWarm = postOpenWarm
+    }
+
+    /// What `postID` is heard by on the map (#2769), when the post is held.
+    func heard(_ postID: PostID) -> MapHeard? {
+        guard let entry = repository.peekPost(postID) else { return nil }
+        return MapHeard.of(
+            entry, track: soundProvider?.sound(forPost: postID)?.previewURL,
+            autoplays: MediaPlaybackPolicy.autoplays, lowPowerMode: LowPowerMode.savesBattery
+        )
+    }
+
+    /// The map's heard face's playback (#2769), started; nil without a pool
+    /// or a sound.
+    func startHeardPlayback(of postID: PostID) -> (any FeedHeardPlayback)? {
+        guard let videoPlayback, let heard = heard(postID) else { return nil }
+        let rules = HeardSoundRules(session: videoPlayback.feedSound)
+        switch heard {
+        case .clip(let url, let scope):
+            let playback = HeardClipPlayback(pool: videoPlayback, url: url, scope: scope, rules: rules, fader: heardFade)
+            playback.start()
+            return playback
+        case .track(let url):
+            let playback = HeardTrackPlayback(pool: videoPlayback, url: url, rules: rules)
+            playback.start()
+            return playback
+        }
     }
 
     /// Starts `postID`'s page player now, at `seconds` into its clip — a finger

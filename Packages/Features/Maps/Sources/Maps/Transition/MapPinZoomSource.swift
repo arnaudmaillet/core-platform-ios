@@ -16,6 +16,10 @@ final class MapPinZoomSource: ZoomTransitionSource {
     private weak var canvas: (any MapCanvas)?
     private let annotation: any MapMarker
     private var thumbnail: UIImage?
+    /// The heard face's live picture (#2769): a view joined to the post's
+    /// own player, flown by the opening card in place of its still. Flown
+    /// once: a dismissal lands on the face's picture as ever.
+    private var liveView: UIView?
     /// The face the tapped marker was wearing. A text pin has no thumbnail, so
     /// without this the flight card would take off as an empty square from a
     /// marker the viewer just saw showing a symbol.
@@ -67,6 +71,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         canvas: any MapCanvas,
         annotation: any MapMarker,
         thumbnail: UIImage?,
+        liveView: UIView? = nil,
         face: PinCardView.Face = .media,
         dress: MapMarkerDress = .neutral,
         departureCover: (() -> MapReturnCover)? = nil,
@@ -75,6 +80,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         self.canvas = canvas
         self.annotation = annotation
         self.thumbnail = thumbnail
+        self.liveView = liveView
         self.face = face
         self.dress = dress
         self.departureCover = departureCover
@@ -172,6 +178,16 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // present and on every dismissal that lands where it took off, which
         // leaves the card's blend channel inert.
         card.setDeparturePicture(stagedCover.image())
+        // The heard face's clip flies live (#2769): the page joins the same
+        // player at the landing, so the picture never cuts.
+        if let liveView {
+            self.liveView = nil
+            // No sheet over it: the live picture is the moving layer now.
+            card.setPreviewSheet(nil)
+            liveView.frame = card.imageView.bounds
+            liveView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            card.imageView.addSubview(liveView)
+        }
         flyingCard = card
         return card
     }

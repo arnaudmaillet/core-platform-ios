@@ -108,6 +108,17 @@ final class MapFacesScene {
     /// The frame rate the last frame's sheets animate at; 0: none.
     private(set) var sheetPace: Float = 0
 
+    // The heard face (#2769, `MapFacesScene+Heard`).
+    /// The face of the three that plays with its sound, if any.
+    var heardID: String?
+    /// The face wearing the halo (or the halo on its way to it): the
+    /// largest of the three, whatever its post (the owner, 2026-12-07).
+    var haloID: String?
+    var heardHalo = MapFaceHalo()
+    var heardHaloStep: CFTimeInterval = 0
+    /// The halo on its way to the next heard face, if it is (`MapHaloHandoff`).
+    var haloHandoff: MapHaloHandoff?
+
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
         model = MapFacesModel(reduceMotion: reduceMotion)
@@ -244,6 +255,17 @@ final class MapFacesScene {
         setNeedsFrame()
     }
 
+    /// `id` shows its live picture (#2769), if `live`; no other face does.
+    func setLiveFlag(_ id: String?, _ live: Bool) {
+        model.setLive(id, live)
+    }
+
+    /// `id` wears the halo (#2769); no other face does. Nil: none.
+    func setHaloFlag(_ id: String?) {
+        model.setHalo(id)
+    }
+
+
     /// `id` animates the sheet `code` names (`MapFacesScene+TopThree`).
     func setSheet(_ code: UInt32, rate: Float, for id: String) {
         model.setSheet(code, rate: rate, for: id)
@@ -260,6 +282,8 @@ final class MapFacesScene {
         if atlasEpochChanged() { resetPictures() }
         schedulePlacement(frame, now: now)
         model.step(at: now)
+        stepHalo(at: now)
+        let handoff = stepHandoff(frame, at: now)
         let instances = model.instances()
         var rate: Float = 0
         for instance in instances {
@@ -270,10 +294,14 @@ final class MapFacesScene {
                 rate = max(rate, instance.sheetRate)
             }
         }
+        // The heard face draws at its clip's rate (#2769); the halo alone, at
+        // its breath's.
+        if heardID != nil { rate = max(rate, Self.heardPace) }
+        if haloID != nil { rate = max(rate, Self.haloPace) }
         sheetPace = sheetsMayPlay ? rate : 0
         let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()
-        return MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame)
+        return MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, handoff: handoff)
     }
 
     /// Asks the map for a frame: an idle map draws none otherwise.
@@ -287,6 +315,7 @@ final class MapFacesScene {
     /// pass or an index under way.
     var isAnimating: Bool {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
+            || haloHandoff != nil
     }
 
     /// The pace frames are asked for at: every display frame while

@@ -78,6 +78,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// Each candidate's score and centre factor at the last pick, for the
     /// run's lines (logged only, #2766).
     var topThreeScores: [String: (score: Double, factor: Double)] = [:]
+    /// The three changed (#2769): the heard face is chosen again.
+    var onTopThreeChange: (() -> Void)?
     /// The edge zoom (#2668, `-map-edge-zoom`, `MapboxCanvas+EdgeZoom`);
     /// nil with the flag off.
     var edgeZoom: MapEdgeZoomController?

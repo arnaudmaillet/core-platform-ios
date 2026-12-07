@@ -363,6 +363,9 @@ final class VideoFrameRenderer {
         lastFrame = (buffer, itemTime)
         var drawn = 0
         for surface in targets {
+            // A surface that draws its frames itself (#2769) gets every one,
+            // in a window or not: its owner draws it wherever it is.
+            surface.frameConsumer?.consume(buffer, at: itemTime)
             // A surface outside the window hierarchy cannot be seen, and a
             // discarded flight card sits in exactly that state until ARC gets
             // to it. Skipping is enough — the set holds surfaces weakly, so it

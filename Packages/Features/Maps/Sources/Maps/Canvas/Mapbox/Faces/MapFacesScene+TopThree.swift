@@ -36,6 +36,7 @@ extension MapFacesScene {
         guard ids != topIDs else { return false }
         topIDs = ids
         refreshSheets()
+        setHaloFace(ids.first)
         setNeedsFrame()
         return true
     }

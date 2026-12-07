@@ -40,11 +40,16 @@ extension MapsViewController {
         navigationItem.rightBarButtonItems?.forEach { $0.isEnabled = !inert }
     }
 
+    /// Warms the visible posts' data, the top three's first: the heard face
+    /// (#2769) is chosen among posts the feed knows, so once they are warm
+    /// it is chosen again — a three picked before its posts arrived would
+    /// otherwise stay silent until it changed.
     func prewarmVisiblePosts() {
         let visible = canvas.markers(in: canvas.visibleRect)
         var ids: [PostID] = []
         var seen = Set<PostID>()
         func add(_ id: PostID) { if seen.insert(id).inserted { ids.append(id) } }
+        for top in (canvas as? MapboxCanvas)?.topThreeTops ?? [] { add(top.postID) }
         for element in visible {
             // A locked marker never opens, so there is nothing to warm.
             if let pin = element as? MapAnnotation, isInUnlockedCountry(pin.pin) {
@@ -56,6 +61,10 @@ extension MapsViewController {
         let batch = Array(ids.prefix(Self.prewarmCap))
         prewarmTask?.cancel()
         let prewarm = self.prewarm
-        prewarmTask = Task { await prewarm(batch) }
+        prewarmTask = Task { [weak self] in
+            await prewarm(batch)
+            guard !Task.isCancelled else { return }
+            self?.refreshHeardFace()
+        }
     }
 }

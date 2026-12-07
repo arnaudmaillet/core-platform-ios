@@ -40,6 +40,11 @@ enum MapFacesAccessibility {
         return items
     }
 
+    /// A face's label, "playing sound" added on the heard face (#2769).
+    static func label(_ label: String, isHeard: Bool) -> String {
+        isHeard ? label + ", playing sound" : label
+    }
+
     /// One group of dots: how many, where; activating it zooms in on them.
     static func dotsItem(_ dots: [MapFaceSlot]) -> MapboxAccessibilitySpec.Item {
         let minX = dots.map { $0.centre.x - CGFloat($0.radius) }.min() ?? 0

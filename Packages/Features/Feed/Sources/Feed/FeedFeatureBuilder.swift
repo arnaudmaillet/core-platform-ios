@@ -255,6 +255,16 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         await warms.prewarmPosts(ids)
     }
 
+    @MainActor
+    public func heardSound(of postID: PostID) -> FeedHeardSound? {
+        warms.heard(postID)?.sound
+    }
+
+    @MainActor
+    public func startHeardPlayback(of postID: PostID) -> (any FeedHeardPlayback)? {
+        warms.startHeardPlayback(of: postID)
+    }
+
     /// Whether `presenter` may open a post now: its stack is at rest and it
     /// is (inside) the screen on top. What For You and the post list check
     /// before they begin a playback handoff, in one place for the screens

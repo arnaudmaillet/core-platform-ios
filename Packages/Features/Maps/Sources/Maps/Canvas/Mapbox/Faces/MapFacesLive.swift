@@ -1,0 +1,259 @@
+import CoreVideo
+import DesignSystem
+import Metal
+import simd
+import VideoToolbox
+
+/// The heard face's live picture on the GPU (#2769): the clip's decoded
+/// frame — the very buffer the posts' renderer hands every surface (one
+/// decoder, N surfaces, #83) — wrapped as Metal textures with no copy
+/// (`CVMetalTextureCache`), drawn by the faces' shader in that face's disc
+/// in place of its sheet, inside its outline and its mark's cut, at its
+/// depth among the faces, following the map frame by frame. No video view
+/// stands over the map (#2645).
+///
+/// - **The latest frame only** (`setFrame`, main): the renderer's ownership
+///   rule — a buffer kept is one the decoder allocates around.
+/// - **Its textures live until the GPU is done with them**: `textures`
+///   hands back the `CVMetalTexture`s the frame's command buffer keeps.
+/// - **Formats**: `420v`, `420f` (luma and chroma planes, BT.709) or `BGRA`
+///   (a composed item), wrapped as they are.
+/// - ⚠️ **A DEVICE'S DECODER HANDS OVER COMPRESSED FRAMES** (`&8v0`, the
+///   lossless 420, measured on the owner's iPhone, 2026-12-06; the simulator
+///   gives `420v`): a texture cache cannot wrap them. Those — and any other
+///   format (a 10-bit clip) — go through one VideoToolbox transfer into a
+///   plain `420v` frame of the disc's size (`converted`, `convertedSide`),
+///   from a pool of our own: one small copy a frame, the heard face's only.
+final class MapFacesLive: @unchecked Sendable {
+    /// What the shader reads of a frame (`MapFaceUniforms.live.x`).
+    enum Format: Float {
+        case none = 0
+        case videoRange = 1
+        case fullRange = 2
+        case bgra = 3
+
+        init(pixelFormat: OSType) {
+            switch pixelFormat {
+            case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange: self = .videoRange
+            case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange: self = .fullRange
+            case kCVPixelFormatType_32BGRA: self = .bgra
+            default: self = .none
+            }
+        }
+    }
+
+    /// One draw's textures and what the shader needs of them.
+    struct Bound {
+        let luma: MTLTexture
+        let chroma: MTLTexture?
+        let uniforms: SIMD4<Float>
+        /// Kept until the command buffer completes.
+        let keep: Kept
+    }
+
+    /// The `CVMetalTexture`s a draw reads, handed to the command buffer's
+    /// completion (Metal's thread), which only lets them go.
+    struct Kept: @unchecked Sendable {
+        let textures: [CVMetalTexture]
+    }
+
+    /// A converted frame's short side, in pixels: the top face's 88 pt at
+    /// 3x, with room.
+    static let convertedSide = 360
+
+    // Main thread only.
+    private var cache: CVMetalTextureCache?
+    private(set) var frame: CVPixelBuffer?
+    private var transfer: VTPixelTransferSession?
+    private var pool: CVPixelBufferPool?
+    private var poolSize: (width: Int, height: Int) = (0, 0)
+    /// Whether the latest frame is one this converted.
+    private(set) var isConverted = false
+    /// Frames handed over since the heard face started. Tests and the HUD.
+    private(set) var frameCount = 0
+
+    func makeCache(device: MTLDevice) {
+        guard cache == nil else { return }
+        CVMetalTextureCacheCreate(nil, nil, device, nil, &cache)
+    }
+
+    /// The rendering ended: the cache goes, and the frame with it.
+    func drop() {
+        cache = nil
+        frame = nil
+        if let transfer { VTPixelTransferSessionInvalidate(transfer) }
+        transfer = nil
+        pool = nil
+    }
+
+    /// The clip's latest frame, or nil: none to draw. A frame the shader
+    /// cannot read as it is is converted first (`converted`); one that
+    /// cannot be converted either leaves the last one.
+    func setFrame(_ buffer: CVPixelBuffer?) {
+        guard let buffer else {
+            frame = nil
+            frameCount = 0
+            isConverted = false
+            return
+        }
+        frameCount += 1
+        if Format(pixelFormat: CVPixelBufferGetPixelFormatType(buffer)) != .none {
+            frame = buffer
+            isConverted = false
+        } else if let converted = converted(buffer) {
+            frame = converted
+            isConverted = true
+        }
+    }
+
+    /// The size a `width` × `height` frame is converted to: its short side
+    /// `convertedSide` (never larger than it was), even sides. Pure.
+    static func convertedSize(width: Int, height: Int) -> (width: Int, height: Int) {
+        guard width > 0, height > 0 else { return (0, 0) }
+        let scale = min(1, Double(convertedSide) / Double(min(width, height)))
+        let even = { (value: Double) in max(2, Int((value / 2).rounded()) * 2) }
+        return (even(Double(width) * scale), even(Double(height) * scale))
+    }
+
+    /// `buffer` as a plain `420v` frame of the disc's size, in a buffer of
+    /// this pool's; nil if VideoToolbox could not.
+    private func converted(_ buffer: CVPixelBuffer) -> CVPixelBuffer? {
+        let size = Self.convertedSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+        guard size.width > 0 else { return nil }
+        if transfer == nil {
+            var session: VTPixelTransferSession?
+            VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &session)
+            if let session {
+                VTSessionSetProperty(
+                    session, key: kVTPixelTransferPropertyKey_ScalingMode, value: kVTScalingMode_CropSourceToCleanAperture
+                )
+            }
+            transfer = session
+        }
+        if pool == nil || poolSize != size {
+            let attributes: [CFString: Any] = [
+                kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                kCVPixelBufferWidthKey: size.width, kCVPixelBufferHeightKey: size.height,
+                kCVPixelBufferMetalCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any](),
+            ]
+            var made: CVPixelBufferPool?
+            CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &made)
+            pool = made
+            poolSize = size
+        }
+        guard let transfer, let pool else { return nil }
+        var out: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out) == kCVReturnSuccess, let out,
+              VTPixelTransferSessionTransferImage(transfer, from: buffer, to: out) == noErr else { return nil }
+        return out
+    }
+
+    /// Whether the latest frame can be drawn.
+    var canDraw: Bool {
+        guard let frame else { return false }
+        return Format(pixelFormat: CVPixelBufferGetPixelFormatType(frame)) != .none
+    }
+
+    /// The aspect fill of a `width` × `height` frame in a square: the UV
+    /// scale on each axis, the short side over that side. Pure.
+    static func fill(width: Int, height: Int) -> SIMD2<Float> {
+        guard width > 0, height > 0 else { return SIMD2(1, 1) }
+        let short = Float(min(width, height))
+        return SIMD2(short / Float(width), short / Float(height))
+    }
+
+    /// The latest frame's textures for this draw; nil with none, or a
+    /// format the shader does not read.
+    func bind() -> Bound? {
+        guard let frame, let cache else { return nil }
+        let format = Format(pixelFormat: CVPixelBufferGetPixelFormatType(frame))
+        let fill = Self.fill(width: CVPixelBufferGetWidth(frame), height: CVPixelBufferGetHeight(frame))
+        let uniforms = SIMD4(format.rawValue, fill.x, fill.y, 0)
+        switch format {
+        case .none:
+            return nil
+        case .bgra:
+            guard let (texture, wrapped) = Self.texture(frame, plane: 0, format: .bgra8Unorm, cache: cache) else {
+                return nil
+            }
+            return Bound(luma: texture, chroma: nil, uniforms: uniforms, keep: Kept(textures: [wrapped]))
+        case .videoRange, .fullRange:
+            guard CVPixelBufferGetPlaneCount(frame) == 2,
+                  let (luma, lumaWrapped) = Self.texture(frame, plane: 0, format: .r8Unorm, cache: cache),
+                  let (chroma, chromaWrapped) = Self.texture(frame, plane: 1, format: .rg8Unorm, cache: cache)
+            else { return nil }
+            let keep = Kept(textures: [lumaWrapped, chromaWrapped])
+            return Bound(luma: luma, chroma: chroma, uniforms: uniforms, keep: keep)
+        }
+    }
+
+    private static func texture(
+        _ buffer: CVPixelBuffer, plane: Int, format: MTLPixelFormat, cache: CVMetalTextureCache
+    ) -> (MTLTexture, CVMetalTexture)? {
+        let planar = CVPixelBufferIsPlanar(buffer)
+        let width = planar ? CVPixelBufferGetWidthOfPlane(buffer, plane) : CVPixelBufferGetWidth(buffer)
+        let height = planar ? CVPixelBufferGetHeightOfPlane(buffer, plane) : CVPixelBufferGetHeight(buffer)
+        var wrapped: CVMetalTexture?
+        guard CVMetalTextureCacheCreateTextureFromImage(
+            nil, cache, buffer, nil, format, width, height, plane, &wrapped
+        ) == kCVReturnSuccess, let wrapped, let texture = CVMetalTextureGetTexture(wrapped) else { return nil }
+        return (texture, wrapped)
+    }
+}
+
+/// The halo of the top three's largest face (#2769, the owner's picks over
+/// equaliser bars and a gradient ring, 2026-12-07): a soft glow round the
+/// face in the signature gradient (violet to cyan), that pulses at a slow,
+/// steady beat — calm, and nothing to do with the sound: it marks the
+/// largest post of any kind. Stepped as not heard, it settles to rest,
+/// faint and still. Pure, stepped each frame.
+struct MapFaceHalo: Equatable {
+    /// How far it reaches off the face's outline, at rest and at the top of
+    /// its pulse, in points, and how strong it is against the outline then.
+    static let restReach: Float = 6
+    static let fullReach: Float = 12
+    static let restOpacity: Float = 0.35
+    static let fullOpacity: Float = 0.9
+    /// Its gradient's two ends, bottom left to top right: the signature's
+    /// (`BrandTheme.signatureGradient`, violet `7235FF` to cyan `00E5F5`), in
+    /// sRGB.
+    static let start = colour(BrandTheme.current.signatureGradient.first ?? 0x7235FF)
+    static let end = colour(BrandTheme.current.signatureGradient.last ?? 0x00E5F5)
+
+    static func colour(_ hex: UInt32) -> SIMD3<Float> {
+        SIMD3(Float((hex >> 16) & 0xFF), Float((hex >> 8) & 0xFF), Float(hex & 0xFF)) / 255
+    }
+
+    /// One beat, in seconds: rest, full, rest — a slow breath's, calm.
+    static let period: Double = 3.5
+    /// How fast it follows the beat, and settles to rest when the face falls
+    /// silent, at 60 Hz: soft enough that no change jumps.
+    static let follow: Float = 0.3
+
+    /// Where the pulse is now, 0 (rest) … 1 (full).
+    private(set) var level: Float = 0
+    /// How long it has pulsed, in seconds: the beat starts from rest.
+    private(set) var beat: Double = 0
+
+    /// Where the beat is `beat` seconds in: a smooth wave from rest to full
+    /// and back, once a period. Pure.
+    static func pulse(at beat: Double) -> Float {
+        Float(0.5 - 0.5 * cos(2 * Double.pi * beat / period))
+    }
+
+    /// One frame's step, `elapsed` seconds after the last: on the beat while
+    /// `heard`, towards rest when not.
+    mutating func step(heard: Bool, elapsed: Double) {
+        let elapsed = max(0, min(elapsed, 0.25))
+        if heard { beat += elapsed }
+        let target = heard ? Self.pulse(at: beat) : 0
+        let frames = Float(elapsed * 60)
+        level += (target - level) * (1 - pow(1 - Self.follow, frames))
+    }
+
+    /// Back to rest at once, the beat from its start.
+    mutating func reset() {
+        level = 0
+        beat = 0
+    }
+}

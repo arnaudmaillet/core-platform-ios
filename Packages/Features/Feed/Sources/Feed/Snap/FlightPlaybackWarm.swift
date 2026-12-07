@@ -28,7 +28,9 @@ public final class FlightPlaybackWarm: FeedPlaybackWarm {
     private let pool: VideoPlaybackController
     private let url: URL
     private let scope: String
-    private let surface = VideoRenderView()
+    /// The surface holding the pool's loan: never on screen. The map's
+    /// heard face (#2769) reads its frames through it (`frameConsumer`).
+    let surface = VideoRenderView()
     private var hasEnded = false
 
     /// How long an opened warm waits before it first asks whether it is alone
