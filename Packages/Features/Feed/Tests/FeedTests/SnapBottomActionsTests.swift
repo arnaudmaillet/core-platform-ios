@@ -4,7 +4,7 @@ import Testing
 import UIKit
 @testable import Feed
 
-/// The media page's actions in the bottom bar (#2779, `-snap-bottom-actions`):
+/// The media page's actions in the bottom bar (#2779, the default):
 /// `[↗ ☆ 💬 ♥] │ emotes`, folding on notches as the emotes scroll.
 @MainActor
 struct SnapBottomActionsTests {
@@ -41,9 +41,7 @@ struct SnapBottomActionsTests {
         #expect(snap(5 * pitch, 2) == nil, "a fast flick crosses every notch into the emotes")
         #expect(snap(3 * pitch, 0) == nil, "folded: free")
         #expect(snap(0, 0) == nil, "at rest")
-        // The field's two states are the same rule with two notches.
-        #expect(SnapFooterEmoteStrip.snapTarget(target: 30, velocity: 0, collapse: 100) == 0)
-        #expect(SnapFooterEmoteStrip.snapTarget(target: 30, velocity: 1, collapse: 100) == 100)
+        #expect(SnapFooterEmoteStrip().notches == notches, "the strip rests on the icons' notches")
     }
 
     /// Scrubbed by the finger: midway between two notches the leaving icon
@@ -180,7 +178,6 @@ struct SnapBottomActionsTests {
         ))
         chrome.commentSurfaces.setOnePerPage(true, above: chrome.actionColumn.authorLine)
         let footer = SnapPageFooterView(caption: UIView())
-        footer.setActionsInFooter(true)
         chrome.addSubview(footer)
         chrome.updateCommentStreams(FeedViewModel.CommentStreams(
             reactions: [], subtitles: [], commentCount: 27, isLoaded: true, everyCue: [], upNextID: nil
@@ -193,7 +190,6 @@ struct SnapBottomActionsTests {
     /// VoiceOver reads ↗ ☆ 💬 ♥ before the emotes, folded or not.
     @Test func voiceOverReadsTheFourIconsFoldedOrNot() {
         let footer = SnapPageFooterView(caption: UIView())
-        footer.setActionsInFooter(true)
         let labels = { (footer.accessibilityElements ?? []).compactMap { ($0 as? NSObject)?.accessibilityLabel } }
         #expect(labels().prefix(4) == ["Share", "Save", "Comments", "Like"])
         #expect(footer.accessibilityElements?.last as? SnapFooterEmoteStrip === footer.emoteStrip)
@@ -201,27 +197,21 @@ struct SnapBottomActionsTests {
         #expect(footer.actionGroup.actionElements.count == 4, "a folded icon stays an element")
     }
 
-    // MARK: - The flag
+    // MARK: - The only footer
 
-    /// Flag off, the footer is today's: the field, no icons, the field's two
-    /// states.
-    @Test func flagOffTheFooterIsTodays() {
+    /// The bar is the media page's only footer (the owner, 2026-12-07): no
+    /// "Add a comment…" field, no flag; the icons and the strip.
+    @Test func theBarIsTheOnlyFooter() {
         let footer = SnapPageFooterView(caption: UIView())
-        #expect(!footer.actionsInFooter)
-        #expect(!footer.commentInput.isHidden)
-        #expect(footer.emoteStrip.restNotches == nil)
-        footer.setActionsInFooter(true)
-        #expect(footer.commentInput.isHidden, "no field under the flag")
-        #expect(footer.emoteStrip.restNotches == SnapFooterActionGroup.notches)
-        footer.setActionsInFooter(false)
-        #expect(!footer.commentInput.isHidden && footer.emoteStrip.restNotches == nil)
+        #expect(Set(footer.subviews.map { ObjectIdentifier($0) })
+                == [ObjectIdentifier(footer.emoteStrip), ObjectIdentifier(footer.actionGroup)])
+        #expect(!footer.actionGroup.isHidden)
     }
 
     /// Every new post opens unfolded.
     @Test func aNewPostOpensUnfolded() {
         let footer = SnapPageFooterView(caption: UIView())
         footer.frame = CGRect(x: 0, y: 0, width: 390, height: 90)
-        footer.setActionsInFooter(true)
         footer.prepare(for: PostID("post-a"))
         footer.emoteStrip.contentOffset = CGPoint(x: 2 * pitch, y: 0)
         footer.layoutIfNeeded()

@@ -9,9 +9,9 @@ import LaunchArguments
 ///   classic      [‹] ……… [♥ 250]      column ♥ ⟨emotes⟩ ↗
 ///                bottom: danmaku, caption, strip · [author][☆ ⇄][◉]
 ///   authorOnTop  [‹] alone                                 (#2651)
-///                column (☆/↗) then ◉
+///                column: ◉ alone
 ///                bottom: (◉) name (Follow), caption, strip edge to edge ·
-///                        [( 💬 Add a comment… )][❤️ 😆 🔥 … the emotes]
+///                        [↗ ☆ 💬 ♥] │ 😆 🔥 … the emotes   (#2779)
 /// ```
 ///
 /// Read when the screen is made, so a switch takes effect on the next
@@ -20,7 +20,7 @@ enum SnapPageLayout: Equatable {
     /// `-snap-layout-classic`: the screen before #2651.
     case classic
     /// The default (#2651): the author line above the caption, the page's
-    /// own `[input][emotes]` footer.
+    /// own `[↗ ☆ 💬 ♥] │ emotes` bar (#2779).
     case authorOnTop
 
     /// The layout the flags ask for now.

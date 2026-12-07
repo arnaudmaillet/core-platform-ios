@@ -6,7 +6,7 @@ import UIKit
 /// What #2651's bars ask of their screen: the layout, the page they wear,
 /// the composers that write the bars, and the comments' two doors.
 @MainActor
-protocol SnapLayoutBarsHost: SnapQuickCommentHost {
+protocol SnapLayoutBarsHost: UIViewController {
     var layout: SnapPageLayout { get }
     /// The page the screen shows or is about to.
     var arrivalModel: FeedItemDisplayModel? { get }
@@ -29,8 +29,8 @@ protocol SnapLayoutBarsHost: SnapQuickCommentHost {
 ///
 /// ```
 ///   TOP     [‹] alone
-///   BOTTOM  no bar: `[input][emotes]` is the PAGE's
-///           (`SnapPageFooter`), ◉ the column's, below Share
+///   BOTTOM  no bar: `[↗ ☆ 💬 ♥] │ emotes` is the PAGE's
+///           (`SnapPageFooter`, #2779), ◉ the column's, alone
 ///   text page: the classic bars
 /// ```
 ///
@@ -90,18 +90,14 @@ final class SnapLayoutBars {
         host.refreshLayoutNavigationRuns(animated: host.canAnimateBarItems)
     }
 
-    /// The quick comment over the post (#2760).
-    private(set) lazy var quickComment = SnapQuickComment(host: host)
-
-    /// The page footer's door (`SnapPageFooter`): the field (`composing`)
-    /// raises the quick composer over the post, no sheet (#2760), grown out
-    /// of `field` — the one tapped; reading opens the sheet at rest.
-    func openComments(for id: PostID, composing: Bool, from field: UIView? = nil) {
+    /// The bar's 💬 (`SnapPageFooter`, #2779): the comments sheet at rest,
+    /// whose own field writes. (The footer's "Add a comment…" field and its
+    /// quick composer, #2760, went with the old footer, 2026-12-07.)
+    func openComments(for id: PostID) {
         #if DEBUG
-        debugCommentOpenings.append(CommentOpening(post: id, composing: composing))
+        debugCommentOpenings.append(id)
         #endif
-        guard composing else { return host.presentComments(for: id, composing: false) }
-        quickComment.open(for: id, from: field)
+        host.presentComments(for: id, composing: false)
     }
 
     /// A tap in the emote strip: the emote posted to the post as a reaction
@@ -117,12 +113,7 @@ final class SnapLayoutBars {
     /// Every emote reacted with, in order. Tests.
     private(set) var debugReactions: [String] = []
 
-    /// Every way into the comments taken, in order. Tests.
-    struct CommentOpening: Equatable {
-        let post: PostID
-        let composing: Bool
-    }
-
-    private(set) var debugCommentOpenings: [CommentOpening] = []
+    /// Every opening of the comments from the bar, in order. Tests.
+    private(set) var debugCommentOpenings: [PostID] = []
     #endif
 }

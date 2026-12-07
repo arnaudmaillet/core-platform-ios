@@ -7,7 +7,7 @@ import UIKit
 extension SnapFeedViewController {
     /// The column and the footer for `model` under the screen's layout
     /// (#2651): on a media page, the column's bubbles, the post's saved star
-    /// and its tap, the author line and the page's `[input][emotes]` footer.
+    /// and its tap, the author line and the page's `[↗ ☆ 💬 ♥] │ emotes` bar.
     /// Classic, the column is the classic one and nothing here shows.
     func applyColumnLayout(to chrome: SnapChromeView, for model: FeedItemDisplayModel) {
         chrome.actionColumn.setLayout(layout)
@@ -22,12 +22,8 @@ extension SnapFeedViewController {
         SnapPageFooter.apply(
             to: chrome, shows: footerShows, model: model, likeCount: viewModel.visibleLikeCount(for: model),
             onEmote: { [weak self] emote in self?.layoutBars.react(with: emote, to: id) },
-            onCommentTap: { [weak self, weak chrome] in
-                let field = chrome.flatMap { SnapPageFooter.installed(in: $0)?.commentInput }
-                self?.layoutBars.openComments(for: id, composing: true, from: field)
-            },
-            // `-snap-bottom-actions`' 💬 (#2779): the sheet at rest, its own field.
-            onCommentsTap: { [weak self] in self?.layoutBars.openComments(for: id, composing: false) }
+            // 💬 (#2779): the sheet at rest, its own field.
+            onCommentsTap: { [weak self] in self?.layoutBars.openComments(for: id) }
         )
         // A page configured with the side list open takes its pose.
         SnapFooterReveal.apply(sideList?.progress ?? 0, to: chrome)

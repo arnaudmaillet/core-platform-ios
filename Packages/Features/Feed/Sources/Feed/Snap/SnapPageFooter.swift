@@ -8,16 +8,19 @@ import UIKit
 
 /// The media page's footer, drawn BY THE PAGE (#2651, the owner): under the
 /// page strip, on the dark band (`SnapBarGround`), where the bottom bar's
-/// items stood — `[input][emotes]`: an "Add a comment…" field
-/// (`SnapFooterCommentInput`) in front of a horizontal strip of reaction
-/// emotes (`SnapFooterEmoteStrip`), the like among them as ❤️.
+/// items stood — the post's actions, `[↗ ☆ 💬 ♥] │ emotes` (#2779, the
+/// owner's default since 2026-12-07): four icons with their counts
+/// (`SnapFooterActionGroup`) in front of a horizontal strip of reaction
+/// emotes (`SnapFooterEmoteStrip`), folding into 💬 as the emotes scroll.
+/// The "Add a comment…" field it had is gone: 💬 opens the comments sheet,
+/// whose own field writes.
 ///
 /// ```
 ///   caption …
 ///   ════════════ page strip, edge to edge ════════════
-///   ( 💬 Add a comment…   )  ❤️  😆  🔥  👏  …      at rest
-///    12K  340   …                                   counts under the emotes
-///   (💬)  🔥  👏  😊  ⚡  …                          slid: the field a circle
+///   ↗   ☆   💬   ♥  │  😆  🔥  👏  …      at rest
+///   87 1.2K 340  12K │  340 210  96
+///   💬 │ 🔥  👏  😊  ⚡  …                folded
 ///   ↑ the caption's leading edge, centred on the bar's old line
 /// ```
 ///
@@ -43,16 +46,13 @@ enum SnapPageFooter {
     /// hidden otherwise.
     ///
     /// - Parameters:
-    ///   - likeCount: the post's like count, the ❤️'s.
-    ///   - onEmote: a reaction emote's tap (the ❤️ is the like instead).
-    ///   - onCommentTap: the field's tap, in any state: the composer.
-    ///   - onCommentsTap: under `-snap-bottom-actions` (#2779), 💬's tap: the
-    ///     comments sheet at its resting height.
+    ///   - likeCount: the post's like count, the ♥'s.
+    ///   - onEmote: a reaction emote's tap.
+    ///   - onCommentsTap: 💬's tap: the comments sheet at its resting height.
     ///   - shareCount: the post's share count when the server sends one.
     static func apply(
         to chrome: SnapChromeView, shows: Bool, model: FeedItemDisplayModel, likeCount: Int64?,
-        onEmote: @escaping (Emote) -> Void, onCommentTap: @escaping () -> Void,
-        onCommentsTap: @escaping () -> Void = {}, shareCount: Int64? = nil
+        onEmote: @escaping (Emote) -> Void, onCommentsTap: @escaping () -> Void = {}, shareCount: Int64? = nil
     ) {
         let existing = installed(in: chrome)
         guard shows || existing != nil else { return }
@@ -60,46 +60,30 @@ enum SnapPageFooter {
         footer.isHidden = !shows
         // The page strip edge to edge on these pages (#2651, the owner).
         footer.setFullWidthStrip(shows, in: chrome)
-        // The ❤️ is the like: no pill in the column.
-        chrome.actionColumn.likeInStrip = shows
-        // The bottom bar's actions (#2779): ☆ and ↗ leave the column too.
-        let actions = shows && LaunchArgument.snapBottomActions.isPassed()
-        footer.setActionsInFooter(actions)
-        chrome.actionColumn.actionsInFooter = actions
+        // The bar's ♥, ☆ and ↗ (#2779): the column keeps the sound alone.
+        chrome.actionColumn.actionsInFooter = shows
         guard shows else { return }
         let post = model.id
-        // The heart is the like: the post's real count, the others fake.
-        let count: (Emote) -> Int = { emote in
-            emote.id == SnapFooterEmoteStrip.heartID
-                ? Int(max(0, likeCount ?? 0)) : FakeEmoteCounts.count(for: emote, on: post)
-        }
+        let count: (Emote) -> Int = { emote in FakeEmoteCounts.count(for: emote, on: post) }
         // Most counted first, ONCE per post: the replica and the landed page
         // order alike (the same model, the same count), and neither a tap's
         // +1 nor a like landing later moves the emote it hit.
         if footer.emoteStrip.countsPost != post {
             // One heart (#2779): the ♥ icon is the like, the strip has no ❤️.
-            let offered = SnapShortcutRailView.payload(for: post).filter { !actions || $0.id != SnapFooterEmoteStrip.heartID }
+            let offered = SnapShortcutRailView.payload(for: post).filter { $0.id != SnapFooterEmoteStrip.heartID }
             footer.emoteStrip.setEmotes(SnapFooterEmoteStrip.ordered(offered, by: count))
             footer.emoteStrip.setPost(post, counts: count)
         }
         footer.emoteStrip.onEmote = onEmote
-        // The like pill's own tap and long-press menu, the pill hidden
-        // (`SnapChromeActionColumn.likeInStrip`): the same stake path, the
-        // same guest gate, the same receipts.
-        let pill = chrome.boostButton
-        footer.emoteStrip.onLike = { [weak pill] in pill?.sendActions(for: .primaryActionTriggered) }
-        footer.emoteStrip.likeMenu = { [weak pill] in pill?.currentMenuActions() ?? [] }
-        footer.commentInput.onTap = onCommentTap
-        if actions {
-            bindActions(of: footer.actionGroup, on: chrome, model: model, likeCount: likeCount,
-                        shareCount: shareCount, onCommentsTap: onCommentsTap)
-        }
+        bindActions(of: footer.actionGroup, on: chrome, model: model, likeCount: likeCount,
+                    shareCount: shareCount, onCommentsTap: onCommentsTap)
         footer.prepare(for: post)
     }
 
     /// The bottom bar's icons (#2779): each action as it was, moved over —
-    /// the like pill's tap and stake menu, the comments sheet, the column's
-    /// save and share. ♥ and 💬 count for real; ☆ and ↗ fake until the server
+    /// the like pill's tap and stake menu (the pill hidden, the same stake
+    /// path, guest gate and receipts), the comments sheet, the column's save
+    /// and share. ♥ and 💬 count for real; ☆ and ↗ fake until the server
     /// sends them (↗ real when it does).
     private static func bindActions(
         of group: SnapFooterActionGroup, on chrome: SnapChromeView, model: FeedItemDisplayModel,
@@ -135,8 +119,8 @@ enum SnapPageFooter {
     }
 
     /// Whether a drag beginning at `point` (in `view`) starts on a view that
-    /// owns its horizontal drags (`HorizontalDragOwning`: the emote strip,
-    /// the field) — the full-surface back swipe leaves those alone.
+    /// owns its horizontal drags (`HorizontalDragOwning`: the emote strip) —
+    /// the full-surface back swipe leaves those alone.
     static func ownsDrag(at point: CGPoint, in view: UIView) -> Bool {
         guard let hit = view.hitTest(point, with: nil) else { return false }
         return sequence(first: hit, next: { $0.superview }).contains { $0 is HorizontalDragOwning }
@@ -164,19 +148,12 @@ enum SnapPageFooter {
     }
 }
 
-/// The footer's view (`SnapPageFooter`): the field in front of the strip.
+/// The footer's view (`SnapPageFooter`): the icons in front of the strip.
 final class SnapPageFooterView: UIView {
     let emoteStrip = SnapFooterEmoteStrip()
-    let commentInput = SnapFooterCommentInput()
-    /// `[↗ ☆ 💬 ♥] │` in the field's place under `-snap-bottom-actions` (#2779).
-    private(set) lazy var actionGroup: SnapFooterActionGroup = {
-        let group = SnapFooterActionGroup()
-        insertSubview(group, aboveSubview: emoteStrip)
-        return group
-    }()
-    /// Whether the icons stand in the field's place.
-    private(set) var actionsInFooter = false
-    /// The page's caption, whose leading edge the field stands on.
+    /// `[↗ ☆ 💬 ♥] │`, in front of the strip (#2779).
+    let actionGroup = SnapFooterActionGroup()
+    /// The page's caption, whose leading edge the icons stand on.
     private weak var caption: UIView?
     /// The post it shows.
     private(set) var postID: PostID?
@@ -186,43 +163,31 @@ final class SnapPageFooterView: UIView {
         super.init(frame: .zero)
         accessibilityIdentifier = "feed.snap.page-footer"
         addSubview(emoteStrip)
-        addSubview(commentInput)
-        emoteStrip.onScroll = { [weak self] in self?.layoutCommentInput() }
+        addSubview(actionGroup)
+        emoteStrip.onScroll = { [weak self] in self?.layoutActions() }
+        // VoiceOver: ↗ ☆ 💬 ♥, as shown, folded or not, then the emotes.
+        accessibilityElements = actionGroup.actionElements + [emoteStrip]
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// The bottom bar's actions in the field's place, or the field (#2779).
-    func setActionsInFooter(_ on: Bool) {
-        guard on != actionsInFooter else { return }
-        actionsInFooter = on
-        commentInput.isHidden = on
-        actionGroup.isHidden = !on
-        emoteStrip.restNotches = on ? SnapFooterActionGroup.notches : nil
-        // VoiceOver: ↗ ☆ 💬 ♥, as shown, folded or not, then the emotes.
-        accessibilityElements = on ? actionGroup.actionElements + [emoteStrip] : nil
-        setNeedsLayout()
-    }
-
     /// The like's and the save's states, drawn by the ♥ and the ☆ (#2779).
     func setStaked(_ staked: Bool) {
-        guard actionsInFooter else { return }
         actionGroup.setLiked(staked)
     }
 
     func setSaved(_ saved: Bool) {
-        guard actionsInFooter else { return }
         actionGroup.setSaved(saved)
     }
 
     /// The post's comment count once its comments loaded: the 💬's.
     func setCommentCount(_ count: Int) {
-        guard actionsInFooter else { return }
         actionGroup.setCount(count, for: .comments)
     }
 
-    /// Another post: the field back at rest (the flight's replica too).
+    /// Another post: the icons unfolded, the strip at its start (the
+    /// flight's replica too).
     func prepare(for post: PostID) {
         guard post != postID else { return }
         postID = post
@@ -277,11 +242,10 @@ final class SnapPageFooterView: UIView {
     /// Whether the strip runs edge to edge now. Tests.
     var hasFullWidthStrip: Bool { fullWidthStripConstraints.first?.isActive == true }
 
-    /// The post's live like count, the ❤️'s (`SnapChromeActionColumn`,
+    /// The post's live like count, the ♥'s (`SnapChromeActionColumn`,
     /// wherever the pill's count would move).
     func setLikeCount(_ count: Int64?) {
-        emoteStrip.setHeartCount(count)
-        if actionsInFooter { actionGroup.setCount(count.map { Int(clamping: $0) }, for: .like) }
+        actionGroup.setCount(count.map { Int(clamping: $0) }, for: .like)
     }
 
     /// The row's centre line in this view: the bar's zone, between the page's
@@ -294,38 +258,26 @@ final class SnapPageFooterView: UIView {
         return bounds.height - (max(margin, indicator) + indicator) / 2
     }
 
-    /// The caption's leading edge in this view: the field's.
+    /// The caption's leading edge in this view: the first icon's.
     private var leading: CGFloat {
         caption.map { $0.convert($0.bounds, to: self).minX } ?? Spacing.lg
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // Emotes and their counts centred on the line, the field's centre.
+        // Emotes and their counts centred on the line, the icons' centre.
         let stripHeight = SnapFooterEmoteStrip.height
         let stripFrame = CGRect(
             x: 0, y: (rowCenterY - stripHeight / 2).rounded(), width: bounds.width, height: stripHeight
         )
         // ⚠️ ONLY WHEN IT CHANGES (#2665, measured on the simulator): a
         // scroll view's frame setter runs `_adjustContentOffsetIfNecessary`,
-        // which puts a rubber-banded offset back in range, at 0. The field
-        // following the overscroll changes its own frame every frame, which
-        // lays this view out every frame: the strip was sent back to 0
+        // which puts a rubber-banded offset back in range, at 0. The icons
+        // following the strip change their frames every frame, which can lay
+        // this view out every frame: the strip was sent back to 0
         // between two pan updates and the pull stopped at ~10 pt.
         if emoteStrip.frame != stripFrame { emoteStrip.frame = stripFrame }
-        if actionsInFooter {
-            layoutActions()
-            #if DEBUG
-            applyDebugStripOffset()
-            #endif
-            return
-        }
-        // The strip's content starts right of the field at rest.
-        let expanded = (bounds.width * SnapFooterCommentInput.expandedShare).rounded()
-        commentInput.expandedWidth = expanded
-        emoteStrip.leadingInset = leading + expanded + SnapFooterEmoteStrip.iconGap
-        emoteStrip.collapseDistance = expanded - SnapFooterCommentInput.height
-        layoutCommentInput()
+        layoutActions()
         #if DEBUG
         applyDebugStripOffset()
         #endif
@@ -345,24 +297,10 @@ final class SnapPageFooterView: UIView {
     }
     #endif
 
-    /// The field as the strip's offset leaves it, sticky at the caption's
-    /// leading edge, and the strip's fade just right of it — every frame the
-    /// strip moves, so the two keep in lockstep.
-    func layoutCommentInput() {
-        guard !actionsInFooter else { return layoutActions() }
-        let side = SnapFooterCommentInput.height
-        let width = SnapFooterCommentInput.width(
-            expanded: commentInput.expandedWidth, offset: emoteStrip.contentOffset.x
-        )
-        let origin = leading
-        commentInput.frame = CGRect(x: origin, y: (rowCenterY - side / 2).rounded(), width: width, height: side)
-        commentInput.layoutIfNeeded()
-        emoteStrip.setLeadingFade(edge: origin + width)
-    }
-
     /// The icons as the strip's offset folds them (#2779), the separator
-    /// fixed after the last one shown, the emotes hidden left of it.
-    private func layoutActions() {
+    /// fixed after the last one shown, the emotes hidden left of it — every
+    /// frame the strip moves, so the two keep in lockstep.
+    func layoutActions() {
         if actionGroup.frame != bounds { actionGroup.frame = bounds }
         actionGroup.leading = leading
         actionGroup.centerY = rowCenterY
@@ -378,7 +316,8 @@ final class SnapPageFooterView: UIView {
         setNeedsLayout()
     }
 
-    /// Only its two views take touches; the rest falls through to the page.
+    /// Only the icons and the strip take touches; the rest falls through to
+    /// the page.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         return hit === self ? nil : hit

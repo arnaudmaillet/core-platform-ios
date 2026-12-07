@@ -2,8 +2,8 @@ import CoreModels
 import Foundation
 import ThreadKit
 
-/// The page's own comments (#2651, #2759, #2760): the emote strip's
-/// reactions and the quick composer's comments, posted as the viewer. Once
+/// The page's own comments (#2651, #2759): the emote strip's reactions,
+/// posted as the viewer. Once
 /// posted each joins the post's comments here too (`didPost`), and the
 /// surface on show plays it next.
 extension FeedViewModel {
