@@ -126,10 +126,17 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     /// Messages tab, and every glyph that means messages or a conversation
     /// (the "Message" actions, the empty inbox and conversation). ⚠️ NOT a
     /// post's comments: those keep `comment` (`PostActionSymbol.comments`).
+    /// The set's weight, 6.4, as every glyph beside it (the owner,
+    /// 2026-12-07, #2777).
     case message = "core.message"
     case messageFill = "core.message.fill"
-    case messageBadge = "core.message.badge"
-    case messageBadgeFill = "core.message.badge.fill"
+    /// The same bubble in the main tab bar, where it keeps the tab bar's
+    /// heavier 7.5 beside the house (the owner, 2026-12-03, #2693):
+    /// `TabGlyph.messages` only, in its four states.
+    case tabMessage = "core.tab.message"
+    case tabMessageFill = "core.tab.message.fill"
+    case tabMessageBadge = "core.tab.message.badge"
+    case tabMessageBadgeFill = "core.tab.message.badge.fill"
 
     // Play and pause (#2276): the owner's two drawings, everywhere a play or
     // a pause is drawn — in ONE box, so a swap between them
@@ -273,7 +280,7 @@ public enum AppSymbol: String, CaseIterable, Sendable {
         case .bookmarkSlash: "Unpin"
         case .home, .homeFill, .homeBadge, .homeBadgeFill: "Home"
         case .squarePlay, .squarePlayFill, .squarePlayBadge, .squarePlayBadgeFill: "For You"
-        case .message, .messageFill, .messageBadge, .messageBadgeFill: "Messages"
+        case .message, .messageFill, .tabMessage, .tabMessageFill, .tabMessageBadge, .tabMessageBadgeFill: "Messages"
         case .play, .playCircle: "Play"
         case .pause: "Pause"
         case .megaphone, .megaphoneFill: "Channel"

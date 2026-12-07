@@ -500,9 +500,9 @@ public final class CommentsInputBar: UIView {
     /// The capsule's anchor: the own bubble's resting place in the column.
     static let ownBubbleAnchorID = "composer.own-bubble"
 
-    /// The attachments' glyph: the row's quiet ink, one size at every text
-    /// size, as the own bubble's.
-    static let attachmentConfiguration = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
+    /// The attachments' glyph: the row's quiet ink at the emote's size, so one
+    /// stroke for both (the family's glyphs scale their stroke; #2777).
+    static let attachmentConfiguration = emoteToggleConfiguration
 
     /// How the capsule last went or came: for tests.
     enum AttachmentChange: Equatable {
