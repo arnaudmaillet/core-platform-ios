@@ -7,31 +7,37 @@ import UIKit
 /// icons, each with its count, then a fixed separator, then the emote strip.
 ///
 /// ```
-///   at rest   [ ♥   💬   ☆   ↗ ] │ 😆  🔥  👏  …→
-///               12K  340  1.2K 87 │ 340 210  96
-///   notch 1   [ 💬   ☆   ↗ ]     │ …
-///   notch 2   [ 💬   ↗ ]         │ …
+///   at rest   [ ↗   ☆   💬   ♥ ] │ 😆  🔥  👏  …→
+///               87  1.2K  340  12K │ 340 210  96
+///   notch 1   [ ☆   💬   ♥ ]     │ …
+///   notch 2   [ 💬   ♥ ]         │ …
 ///   notch 3   [ 💬 ]             │ … free scroll …
 /// ```
 ///
+/// - **The order is the thumb's** (the owner, 2026-12-07): the bar sits
+///   bottom left, where a right thumb reaches the slot by the separator best
+///   and the screen's edge worst. The most used action stands by the
+///   separator, the least used at the edge: ♥, then 💬, ↗, ☆.
 /// - **The fold is the strip's scroll** (`SnapPageFooterView`): the first
 ///   `foldDistance` of the strip's offset folds the icons, one `pitch` each —
-///   the heart first, then the star, then share; 💬 always stays. The strip's
+///   the least used first: share, then the star, then the heart; 💬 always
+///   stays. The strip's
 ///   emotes move by the same distance, so they stay against the separator.
 ///   Past it, the emotes scroll freely. Coming back, the emotes return to
 ///   their start, then the icons unfold: one offset drives both.
 /// - **One into the next, under the finger**: the icon leaving shrinks (to
 ///   `foldedScale`) and fades out, its count fading first; the others close
-///   the gap. The heart stays in place and 💬 comes over it; ☆ and ↗ slide
+///   the gap. Left of 💬 (↗, ☆), an icon stays in place and the others come
+///   over it (the owner, on the device, 2026-12-07); right of it, ♥ slides
 ///   under 💬. Reduce Motion: a crossfade in place, nothing slides or shrinks.
 /// - **The notches** (`notches`): where the strip may rest inside the fold
 ///   (`SnapFooterEmoteStrip.snapTarget`), a tick at each one crossed.
 /// - **The icons are controls on the black bar** (#2777, role 1): outline at
 ///   rest, filled when on — the like's pink, the saved gold.
-/// - **VoiceOver** reads ♥ 💬 ☆ ↗, folded or not, before the emotes.
+/// - **VoiceOver** reads ↗ ☆ 💬 ♥, as shown, folded or not, before the emotes.
 final class SnapFooterActionGroup: UIView {
     enum Action: Int, CaseIterable {
-        case like, comments, save, share
+        case share, save, comments, like
     }
 
     /// An icon's tap; the heart's long press is the stake menu (`likeMenu`).
@@ -54,7 +60,7 @@ final class SnapFooterActionGroup: UIView {
     /// What a leaving icon shrinks to before it is gone.
     static let foldedScale: CGFloat = 0.6
     /// The order the icons leave in: the heart, the star, then share.
-    static let leaving: [Action] = [.like, .save, .share]
+    static let leaving: [Action] = [.share, .save, .like]
     /// How far the strip slides to fold every icon but 💬.
     static var foldDistance: CGFloat { CGFloat(leaving.count) * pitch }
     /// The strip's rest offsets inside the fold: each fold state.
@@ -168,7 +174,7 @@ final class SnapFooterActionGroup: UIView {
     var currentWidth: CGFloat { CGFloat(Action.allCases.count) * Self.pitch - fold * Self.pitch }
 
     /// How far the separator has closed in on the icons: none at rest (a
-    /// `gap` after ↗), `gap − leading` folded, so 💬 alone stands centred
+    /// `gap` after ♥), `gap − leading` folded, so 💬 alone stands centred
     /// between the screen's edge and the separator (the owner, on the
     /// device, 2026-12-07). Grows with the fold, as the finger moves.
     var separatorShift: CGFloat {
@@ -205,12 +211,14 @@ final class SnapFooterActionGroup: UIView {
             guard let button = buttons[action], let label = countLabels[action] else { continue }
             let t = progress(of: action)
             let ownCentre = (slots[action] ?? 0) + Self.pitch / 2
-            // Reduce Motion: the icon fades where it stood at rest. The heart,
-            // left of 💬, shrinks and fades in place while 💬 comes over it
-            // (the owner, on the device, 2026-12-07); ☆ and ↗ slide under 💬.
+            // Reduce Motion: the icon fades where it stood at rest. Left of
+            // 💬, an icon shrinks and fades where its slot stands while the
+            // others come over it (the owner, on the device, 2026-12-07);
+            // right of 💬, ♥ slides under it.
             let restCentre = Self.restCentre(of: action, leading: leading)
-            let staysInPlace = still || action == .like
-            let centre = staysInPlace ? restCentre : ownCentre + (commentCentre - ownCentre) * t
+            let leftOfComments = action.rawValue < Action.comments.rawValue
+            let centre = still ? restCentre
+                : leftOfComments ? ownCentre : ownCentre + (commentCentre - ownCentre) * t
             let scale = still ? 1 : 1 - (1 - Self.foldedScale) * t
             // The slot's width, tall enough to take a tap on the count too.
             button.bounds = CGRect(x: 0, y: 0, width: Self.pitch, height: block + Self.gap)
@@ -290,7 +298,7 @@ final class SnapFooterActionGroup: UIView {
 
     // MARK: - Accessibility
 
-    /// ♥ 💬 ☆ ↗, folded or not: a folded icon stays an element, read in
+    /// ↗ ☆ 💬 ♥, folded or not: a folded icon stays an element, read in
     /// its place and activated as at rest.
     private(set) lazy var actionElements: [ActionElement] = Action.allCases.map { action in
         ActionElement(accessibilityContainer: self, action: action) { [weak self] in self?.tapped(action) }

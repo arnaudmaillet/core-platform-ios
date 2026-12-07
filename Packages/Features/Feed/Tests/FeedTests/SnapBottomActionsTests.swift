@@ -5,7 +5,7 @@ import UIKit
 @testable import Feed
 
 /// The media page's actions in the bottom bar (#2779, `-snap-bottom-actions`):
-/// `[♥ 💬 ☆ ↗] │ emotes`, folding on notches as the emotes scroll.
+/// `[↗ ☆ 💬 ♥] │ emotes`, folding on notches as the emotes scroll.
 @MainActor
 struct SnapBottomActionsTests {
     private let pitch = SnapFooterActionGroup.pitch
@@ -16,10 +16,12 @@ struct SnapBottomActionsTests {
     @Test func theFourStatesAreTheOnlyRestingOnes() {
         #expect(notches == [0, pitch, 2 * pitch, 3 * pitch])
         typealias Group = SnapFooterActionGroup
-        #expect(Group.shown(atFold: 0) == [.like, .comments, .save, .share])
-        #expect(Group.shown(atFold: 1) == [.comments, .save, .share], "the heart leaves first")
-        #expect(Group.shown(atFold: 2) == [.comments, .share], "then the star")
-        #expect(Group.shown(atFold: 3) == [.comments], "then share; 💬 always stays")
+        // The thumb's order (the owner, 2026-12-07): the most used by the
+        // separator, the least used at the screen's edge.
+        #expect(Group.shown(atFold: 0) == [.share, .save, .comments, .like])
+        #expect(Group.shown(atFold: 1) == [.save, .comments, .like], "the least used leaves first: share")
+        #expect(Group.shown(atFold: 2) == [.comments, .like], "then the star")
+        #expect(Group.shown(atFold: 3) == [.comments], "then the heart; 💬 always stays")
         #expect(Group.fold(forOffset: 10 * pitch) == 3, "past the fold, the emotes scroll freely")
     }
 
@@ -45,25 +47,26 @@ struct SnapBottomActionsTests {
     }
 
     /// Scrubbed by the finger: midway between two notches the leaving icon
-    /// is half gone, half shrunk. The heart shrinks in place while 💬 comes
-    /// over it (the owner, 2026-12-07); ☆ slides under 💬.
+    /// is half gone, half shrunk. Left of 💬, it shrinks where its slot
+    /// stands and the others come over it (the owner, 2026-12-07); right of
+    /// 💬, ♥ slides under it.
     @Test func anIconSlidesUnderItsNeighbourAsTheFingerMoves() {
         let group = makeGroup()
+        let rest = { SnapFooterActionGroup.restCentre(of: $0, leading: group.leading) }
+        let share = group.debugButton(.share)!, star = group.debugButton(.save)!
+        let comments = group.debugButton(.comments)!, heart = group.debugButton(.like)!
         group.setFold(forOffset: 0.5 * pitch)
-        let heart = group.debugButton(.like)!
-        let comments = group.debugButton(.comments)!
-        #expect(abs(heart.alpha - 0.5) < 0.01)
-        #expect(abs(heart.transform.a - (1 - (1 - SnapFooterActionGroup.foldedScale) * 0.5)) < 0.01)
-        let heartRest = SnapFooterActionGroup.restCentre(of: .like, leading: group.leading)
-        let commentsRest = SnapFooterActionGroup.restCentre(of: .comments, leading: group.leading)
-        #expect(abs(heart.center.x - heartRest) < 0.5, "the heart stays in place")
-        #expect(abs(comments.center.x - (heartRest + commentsRest) / 2) < 0.5, "💬 halfway over it")
+        #expect(abs(share.alpha - 0.5) < 0.01)
+        #expect(abs(share.transform.a - (1 - (1 - SnapFooterActionGroup.foldedScale) * 0.5)) < 0.01)
+        #expect(abs(share.center.x - rest(.share)) < 0.5, "↗ stays in place")
+        #expect(abs(star.center.x - (rest(.share) + rest(.save)) / 2) < 0.5, "☆ halfway over it")
         group.setFold(forOffset: 1.5 * pitch)
-        let star = group.debugButton(.save)!
-        let starRest = SnapFooterActionGroup.restCentre(of: .save, leading: group.leading)
-        #expect(star.center.x < starRest - 0.5 && star.center.x > comments.center.x, "☆ on its way under 💬")
+        #expect(abs(star.center.x - rest(.share)) < 0.5, "☆ shrinks where its slot stands")
+        #expect(abs(comments.center.x - rest(.share) - pitch / 2) < 0.5, "💬 halfway over it")
+        group.setFold(forOffset: 2.5 * pitch)
+        #expect(heart.center.x > comments.center.x + 0.5 && heart.center.x < rest(.like) - 0.5, "♥ on its way under 💬")
         group.setFold(forOffset: pitch)
-        #expect(group.debugVisibleActions == [.comments, .save, .share])
+        #expect(group.debugVisibleActions == [.save, .comments, .like])
         group.setFold(forOffset: 3 * pitch)
         #expect(group.debugVisibleActions == [.comments])
     }
@@ -72,7 +75,7 @@ struct SnapBottomActionsTests {
     @Test func reduceMotionCrossfades() {
         let group = makeGroup()
         group.reducesMotion = { true }
-        group.setFold(forOffset: 0.5 * pitch)
+        group.setFold(forOffset: 2.5 * pitch)
         let heart = group.debugButton(.like)!
         #expect(abs(heart.center.x - SnapFooterActionGroup.restCentre(of: .like, leading: group.leading)) < 0.5)
         #expect(heart.transform.isIdentity)
@@ -124,7 +127,7 @@ struct SnapBottomActionsTests {
         let fadeEnd = group.separatorX + SnapFooterActionGroup.separatorWidth + SnapFooterEmoteStrip.fadeLength
         #expect(firstCountStart >= fadeEnd, "count from \(firstCountStart), fade to \(fadeEnd)")
         // The last icon a gap before the separator, the first emote a gap after.
-        let lastIcon = SnapFooterActionGroup.restCentre(of: .share, leading: group.leading) + SnapFooterActionGroup.iconSide / 2
+        let lastIcon = SnapFooterActionGroup.restCentre(of: .like, leading: group.leading) + SnapFooterActionGroup.iconSide / 2
         #expect(abs(group.separatorX - lastIcon - SnapFooterActionGroup.gap) < 0.5)
         #expect(abs(group.emotesLeadingInset - group.separatorX - SnapFooterActionGroup.emotesGap) < 0.5)
     }
@@ -136,7 +139,7 @@ struct SnapBottomActionsTests {
         var done: [SnapFooterActionGroup.Action] = []
         group.onAction = { done.append($0) }
         for element in group.actionElements { _ = element.accessibilityActivate() }
-        #expect(done == [.like, .comments, .save, .share])
+        #expect(done == [.share, .save, .comments, .like])
     }
 
     /// ♥ and 💬 count for real; ☆ is fake and stable per post; ↗ is the
@@ -150,7 +153,7 @@ struct SnapBottomActionsTests {
         group.setCount(12_300, for: .like)
         group.setCount(340, for: .comments)
         #expect(group.count(for: .like) == 12_300 && group.count(for: .comments) == 340)
-        #expect(group.actionElements[0].accessibilityValue?.isEmpty == false, "read with the icon")
+        #expect(group.actionElements[SnapFooterActionGroup.Action.like.rawValue].accessibilityValue?.isEmpty == false, "read with the icon")
     }
 
     /// The icons are controls on the black bar (#2777, role 1): the heart
@@ -187,12 +190,12 @@ struct SnapBottomActionsTests {
 
     // MARK: - Accessibility
 
-    /// VoiceOver reads ♥ 💬 ☆ ↗ before the emotes, folded or not.
+    /// VoiceOver reads ↗ ☆ 💬 ♥ before the emotes, folded or not.
     @Test func voiceOverReadsTheFourIconsFoldedOrNot() {
         let footer = SnapPageFooterView(caption: UIView())
         footer.setActionsInFooter(true)
         let labels = { (footer.accessibilityElements ?? []).compactMap { ($0 as? NSObject)?.accessibilityLabel } }
-        #expect(labels().prefix(4) == ["Like", "Comments", "Save", "Share"])
+        #expect(labels().prefix(4) == ["Share", "Save", "Comments", "Like"])
         #expect(footer.accessibilityElements?.last as? SnapFooterEmoteStrip === footer.emoteStrip)
         footer.actionGroup.setFold(forOffset: 3 * pitch)
         #expect(footer.actionGroup.actionElements.count == 4, "a folded icon stays an element")

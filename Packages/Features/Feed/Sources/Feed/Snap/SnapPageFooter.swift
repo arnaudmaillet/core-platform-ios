@@ -168,7 +168,7 @@ enum SnapPageFooter {
 final class SnapPageFooterView: UIView {
     let emoteStrip = SnapFooterEmoteStrip()
     let commentInput = SnapFooterCommentInput()
-    /// `[♥ 💬 ☆ ↗] │` in the field's place under `-snap-bottom-actions` (#2779).
+    /// `[↗ ☆ 💬 ♥] │` in the field's place under `-snap-bottom-actions` (#2779).
     private(set) lazy var actionGroup: SnapFooterActionGroup = {
         let group = SnapFooterActionGroup()
         insertSubview(group, aboveSubview: emoteStrip)
@@ -200,7 +200,7 @@ final class SnapPageFooterView: UIView {
         commentInput.isHidden = on
         actionGroup.isHidden = !on
         emoteStrip.restNotches = on ? SnapFooterActionGroup.notches : nil
-        // VoiceOver: ♥ 💬 ☆ ↗, folded or not, then the emotes.
+        // VoiceOver: ↗ ☆ 💬 ♥, as shown, folded or not, then the emotes.
         accessibilityElements = on ? actionGroup.actionElements + [emoteStrip] : nil
         setNeedsLayout()
     }
