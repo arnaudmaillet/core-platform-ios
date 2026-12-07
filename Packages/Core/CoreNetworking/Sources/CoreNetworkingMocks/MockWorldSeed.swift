@@ -409,6 +409,32 @@ public enum MockWorldSeed {
              Post(kind: .text(iconFace: true), caption: "Kava ceremony: tongue numb, heart full. :blush:", likes: 385, author: 0))
     ]
 
+    // MARK: - Disputed areas
+
+    /// A post published inside a disputed area (#2772): it belongs to no
+    /// country (`CountryAtlas.country(owning:)` answers nil) and opens once
+    /// one of the area's neighbours is unlocked (Ukraine or Russia for
+    /// Crimea; both are locked in the mock). No city or country place: it
+    /// rolls up into nothing.
+    public struct DisputedPost: Sendable {
+        /// The disputed area, as Natural Earth names it ("Crimea").
+        public let area: String
+        public let latitude: Double
+        public let longitude: Double
+        public let post: Post
+    }
+
+    /// The disputed areas' posts, placed after every country's so the
+    /// countries' post ids never move. A text post: it draws no media slot,
+    /// so no other post's picture shifts.
+    public static let disputedPosts: [DisputedPost] = [
+        DisputedPost(
+            area: "Crimea", latitude: 44.9521, longitude: 34.1024,
+            post: Post(kind: .text(iconFace: false), caption: "Morning market in Simferopol: apricots everywhere.",
+                       likes: 1_234, author: 3)
+        )
+    ]
+
     /// A country with ONE post, published in `city`. Place ids are the
     /// names' slugs (`placeID(_:_:)`), as `MapMockPlaces` derives them.
     private static func solo(
@@ -458,6 +484,7 @@ public enum MockWorldSeed {
     /// one walk both the dataset and the tests read.
     public struct Placement: Sendable {
         public let postID: String
+        /// "" for a disputed area's post: nobody's.
         public let countryCode: String
         public let cityPlaceID: String
         public let latitude: Double
@@ -493,6 +520,16 @@ public enum MockWorldSeed {
                     ))
                 }
             }
+        }
+        for disputed in disputedPosts {
+            result.append(Placement(
+                postID: String(format: "\(postIDPrefix)%02d", result.count),
+                countryCode: "",
+                cityPlaceID: "",
+                latitude: disputed.latitude,
+                longitude: disputed.longitude,
+                post: disputed.post
+            ))
         }
         return result
     }

@@ -180,10 +180,16 @@ extension MapsViewController: MapCanvasDelegate {
         guard !postIDs.isEmpty else { return }
         // A locked country's marker is a teaser, not a door: it offers the
         // country — what the old locked badge did — and opens nothing.
-        if let pin = (annotation as? MapAnnotation)?.pin,
-           case .offer(let code) = Self.markerTap(for: dress(for: annotation), countryCode: countryCode(of: pin)) {
-            if let country = CountryAtlas.shared.country(code: code) { offer(country) }
-            return
+        if let pin = (annotation as? MapAnnotation)?.pin {
+            switch Self.markerTap(for: dress(for: annotation), countryCode: countryCode(of: pin)) {
+            case .offer(let code):
+                if let country = CountryAtlas.shared.country(code: code) { offer(country) }
+                return
+            case .closed:
+                return
+            case .open:
+                break
+            }
         }
         let face = Self.face(of: annotation)
         #if DEBUG

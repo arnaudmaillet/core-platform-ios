@@ -44,7 +44,8 @@ struct MapMarkerDressTests {
     @Test func aLockedMarkerOffersItsCountry() {
         let locked = MapMarkerDress(isLocked: true)
         #expect(MapsViewController.markerTap(for: locked, countryCode: "ES") == .offer(countryCode: "ES"))
-        #expect(MapsViewController.markerTap(for: locked, countryCode: "") == .open, "no country to offer")
+        #expect(MapsViewController.markerTap(for: locked, countryCode: "") == .closed,
+                "a locked disputed area's post: no country to offer, no door (#2772)")
         let open = MapMarkerDress(isLocked: false)
         #expect(MapsViewController.markerTap(for: open, countryCode: "FR") == .open)
     }
