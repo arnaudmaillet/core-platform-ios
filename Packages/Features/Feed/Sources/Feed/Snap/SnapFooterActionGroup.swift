@@ -37,11 +37,17 @@ final class SnapFooterActionGroup: UIView {
     var onAction: ((Action) -> Void)?
     var likeMenu: (() -> [UIMenuElement])?
 
-    /// An icon's side and the gap between two: the emotes' (one row, one
-    /// rhythm). An icon's slot is one `pitch`.
+    /// An icon's side, the emotes', and the gap between two icons: wider
+    /// than the emotes' (the owner, on the device, 2026-12-07: 16 read
+    /// cramped). An icon's slot is one `pitch`, a notch of the fold.
     static let iconSide = SnapFooterEmoteStrip.iconSide
-    static let gap = SnapFooterEmoteStrip.iconGap
+    static let gap: CGFloat = Spacing.xl
     static var pitch: CGFloat { iconSide + gap }
+    /// From the separator to the first emote: room for the strip's leading
+    /// fade (`SnapFooterEmoteStrip.fadeLength`) and the widest count's
+    /// overhang past its emote, so a resting count is never dissolved (it
+    /// was, 8 pt from the separator: the owner, 2026-12-07).
+    static let emotesGap: CGFloat = Spacing.xl
     /// The glyph's size inside the icon's square.
     static let glyphConfiguration = UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)
     /// What a leaving icon shrinks to before it is gone.
@@ -53,7 +59,7 @@ final class SnapFooterActionGroup: UIView {
     /// The strip's rest offsets inside the fold: each fold state.
     static var notches: [CGFloat] { (0...leaving.count).map { CGFloat($0) * pitch } }
     /// The separator: a hairline, as tall as an icon, between the icons and
-    /// the emotes, a `gap` from each.
+    /// the emotes: a `gap` after the icons, `emotesGap` before the emotes.
     static let separatorWidth: CGFloat = 1
 
     private(set) var buttons: [Action: UIButton] = [:]
@@ -160,13 +166,14 @@ final class SnapFooterActionGroup: UIView {
     /// The group's width at the current fold: its icons' slots.
     var currentWidth: CGFloat { CGFloat(Action.allCases.count) * Self.pitch - fold * Self.pitch }
 
-    /// The separator's centre at the current fold, in this view.
-    var separatorX: CGFloat { leading - Self.gap / 2 + currentWidth + Self.gap / 2 }
+    /// The separator's centre at the current fold, in this view: a `gap`
+    /// after the last icon shown.
+    var separatorX: CGFloat { leading + currentWidth }
 
-    /// Where the emotes start at rest, past the separator: the strip's
-    /// leading inset (`SnapFooterEmoteStrip.leadingInset`).
+    /// Where the first emote starts at rest, `emotesGap` past the separator:
+    /// the strip's leading inset (`SnapFooterEmoteStrip.leadingInset`).
     var emotesLeadingInset: CGFloat {
-        leading - Self.gap / 2 + CGFloat(Action.allCases.count) * Self.pitch + Self.gap
+        leading + CGFloat(Action.allCases.count) * Self.pitch + Self.emotesGap
     }
 
     // MARK: - Layout

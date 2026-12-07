@@ -87,6 +87,22 @@ struct SnapBottomActionsTests {
         #expect(abs(atRest - group.separatorX - pitch) < 0.5)
     }
 
+    /// The icons breathe wider than the emotes, and a resting emote's count
+    /// stays clear of the strip's leading fade, the widest one included
+    /// (the owner, on the device, 2026-12-07: "56.3K" half dissolved).
+    @Test func theIconsAreSpacedAndNoRestingCountIsFaded() {
+        #expect(SnapFooterActionGroup.gap > SnapFooterEmoteStrip.iconGap)
+        let group = makeGroup()
+        let widest = ("888.8K" as NSString).size(withAttributes: [.font: SnapFooterEmoteStrip.countFont]).width
+        let firstCountStart = group.emotesLeadingInset + SnapFooterActionGroup.iconSide / 2 - widest / 2
+        let fadeEnd = group.separatorX + SnapFooterActionGroup.separatorWidth + SnapFooterEmoteStrip.fadeLength
+        #expect(firstCountStart >= fadeEnd, "count from \(firstCountStart), fade to \(fadeEnd)")
+        // The last icon a gap before the separator, the first emote a gap after.
+        let lastIcon = SnapFooterActionGroup.restCentre(of: .share, leading: group.leading) + SnapFooterActionGroup.iconSide / 2
+        #expect(abs(group.separatorX - lastIcon - SnapFooterActionGroup.gap) < 0.5)
+        #expect(abs(group.emotesLeadingInset - group.separatorX - SnapFooterActionGroup.emotesGap) < 0.5)
+    }
+
     // MARK: - The actions and the counts
 
     @Test func eachIconDoesItsAction() {
