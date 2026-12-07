@@ -2,13 +2,13 @@
   "about": "The owner's icon family (#2693): every file of the Desktop folder icones-famille, the symbol it is in the set, and where its copy lives (dev/symbols/<folder>/source). gen-family.swift builds the glyphs from this list; IconFamilyGuardTests (RepoGuards) holds the set and the app to it.",
   "glyphs": [
     {
-      "file": "cloche-c-fisheye",
+      "file": "cloche",
       "folder": "bell",
       "symbol": "core.bell",
       "height": 82.224,
       "files": [
-        "cloche-c-fisheye.svg",
-        "cloche-c-fisheye-plein.svg"
+        "cloche.svg",
+        "cloche-plein.svg"
       ]
     },
     {

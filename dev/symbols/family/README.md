@@ -7,7 +7,7 @@ Every site keeps its symbol and state; only the drawing changes.
 
 | Folder | The owner's file | Symbols |
 |---|---|---|
-| `bell/` | `cloche-c-fisheye` | `core.bell`, `.fill`, and the derived `.slash`, `.slash.fill`, `.badge` |
+| `bell/` | `cloche` (redrawn 2026-12-07, #2777; was `cloche-c-fisheye`) | `core.bell`, `.fill`, and the derived `.slash`, `.slash.fill`, `.badge` |
 | `gallery/` | `galerie-c-fisheye` | `core.gallery`, `.fill` |
 | `bookmark/` | `punaise-c-fisheye` | `core.bookmark`, `.fill`, and the derived `.slash` (the conversations' pin; the map's pins stay `pin`) |
 | `star/` | `etoile` | `core.star`, `.fill` (the save star) |
@@ -17,7 +17,9 @@ Every site keeps its symbol and state; only the drawing changes.
 | `search/` | `recherche-loupe` | `core.search`, and a new `core.search.fill` |
 | `repost/` | `repost` | `core.repost`, and a new `core.repost.fill` |
 
-Each folder's `source/` holds the owner's two files, copied from the Desktop. Its `previews/` holds the symbols' thumbnails. The house, the Messages bubble and the comment (`tabs/home`, `tabs/message`, `comment`) come from the same family. Their files in the Desktop folder are byte-identical to the copies in their `source/`, so they are not redrawn.
+Each folder's `source/` holds the owner's two files, copied from the Desktop.
+
+**Redrawn by the owner on 2026-12-07 (#2777):** the bell (`cloche`, renamed from `cloche-c-fisheye`), edit (`edition`), compose (`nouveau-message-b-crayon`), the timer (`temps-chronometre`), the bin (`poubelle`), the emote (`emote-sticker`) and the pin (`punaise-c-fisheye`). Their copies were replaced and the recipe re-run; every other file of the folder was byte-identical to its copy. Its `previews/` holds the symbols' thumbnails. The house, the Messages bubble and the comment (`tabs/home`, `tabs/message`, `comment`) come from the same family. Their files in the Desktop folder are byte-identical to the copies in their `source/`, so they are not redrawn.
 
 ## Part 2: new symbols for the system glyphs they replace
 Each is as tall as the system glyph it replaces at 100 pt semibold (0.6647 template units per point, calibrated on part 1). Every site that drew the system's glyph draws the owner's, outline where it drew the outline and fill where it drew `.fill`.
@@ -72,6 +74,7 @@ The faces' country and city badges are not part of this: no marker wears them si
 - `family-outline.png`, `family-fill.png`: part 1 beside the heart, the comment and the tab bar's two glyphs at 12 to 34 pt, then the fills and the derived glyphs.
 - `part2-outline.png`, `part2-fill-ruler.png`: part 2's outlines, then its fills and the edge zoom ruler's four.
 - `part3-chevrons.png`: the four chevrons, outline and fill, beside the system's and the heart and star, at 12 to 34 pt.
+- `redrawn-2026-12-07-a.png`, `-b.png`, `-c.png` (#2777): the owner's seven redrawn glyphs, `develop`'s then the new, at 17 and 28 pt, light and dark, beside the heart and the star: the bell, edit, compose and the timer; the bin, the emote and the pin; then the derived bell slashed, slashed filled and badged, and the unpin. The older boards above show the drawings of #2693.
 - `part3-back-overlay.png`: the back button's chevron as the bar lays it, the system's in red under the owner's, light and dark. `BackIndicatorStyleTests` writes it when run with `TEST_RUNNER_BOARD_DIR=<this folder>`.
 
 ## Regenerate
