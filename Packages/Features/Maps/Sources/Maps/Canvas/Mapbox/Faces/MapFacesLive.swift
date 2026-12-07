@@ -217,8 +217,8 @@ struct MapFaceHalo: Equatable {
     /// Its gradient's two ends, bottom left to top right: the signature's
     /// (`BrandTheme.signatureGradient`, violet `7235FF` to cyan `00E5F5`), in
     /// sRGB.
-    static let start = colour(BrandTheme.current.signatureGradient.first ?? 0x7235FF)
-    static let end = colour(BrandTheme.current.signatureGradient.last ?? 0x00E5F5)
+    static let start = colour(BrandTheme.current.signatureGradient.first ?? 0)
+    static let end = colour(BrandTheme.current.signatureGradient.last ?? 0)
 
     static func colour(_ hex: UInt32) -> SIMD3<Float> {
         SIMD3(Float((hex >> 16) & 0xFF), Float((hex >> 8) & 0xFF), Float(hex & 0xFF)) / 255
