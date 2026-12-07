@@ -122,10 +122,20 @@ extension MapFacesScene {
 
     /// One frame's step of the halo's breath: steady, whatever the sound.
     func stepHalo(at now: CFTimeInterval) {
+        haloFade.step(shown: haloIsShown, elapsed: haloFadeStep == 0 ? 0 : now - haloFadeStep)
+        haloFadeStep = now
+        renderer.haloFade = haloFade.value
         guard haloID != nil else { return }
         heardHalo.step(heard: true, elapsed: heardHaloStep == 0 ? 0 : now - heardHaloStep)
         heardHaloStep = now
         renderer.haloLevel = heardHalo.level
+    }
+
+    /// Whether the halo's face is on the map, not lifted off into a flight
+    /// (its twin flying in its place, #2773).
+    var haloIsShown: Bool {
+        guard let haloID else { return true }
+        return model.records[haloID]?.isConcealed != true
     }
 
     /// Whether the heard face shows its live picture now. Tests and the HUD.

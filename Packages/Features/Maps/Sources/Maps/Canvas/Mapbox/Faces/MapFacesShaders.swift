@@ -97,6 +97,8 @@ enum MapFacesShaders {
     // ground (`MapFacesBackdrop.tint`).
     constant float kBackdropTint = \(MapFacesBackdrop.tint);
     constant uint kNoCell = 4294967295u; // `MapFaceInstance.noCell`
+    // How much a pressed face's picture dims (#2773).
+    constant float kPressedDim = \(MapFaceInstance.pressedDim);
     // The heard face's halo (#2769): its reach off the outline and its
     // strength, at rest and at its pulse's top (points); its gradient's ends.
     constant float2 kHaloReach = float2(\(MapFaceHalo.restReach), \(MapFaceHalo.fullReach));
@@ -198,7 +200,10 @@ enum MapFacesShaders {
             markTip(faceExponent(faceCorner(f.flags)), o.tipRadius, o.tipInset,
                     o.tipCentre, o.tipToOutline, o.tipToCut);
         }
-        if ((f.flags & 1u) != 0u || alpha <= 0.002 || radiusPt <= 0.05) {
+        // A hidden face (its twin flies in its place) is culled — unless it
+        // wears the halo and the halo is still fading out (#2773).
+        bool haloOnly = (f.flags & 1u) != 0u && (f.flags & 32u) != 0u && u.halo.y > 0.002;
+        if (((f.flags & 1u) != 0u && !haloOnly) || alpha <= 0.002 || radiusPt <= 0.05) {
             o.position = float4(2.0, 2.0, 2.0, 1.0); // outside the clip volume: culled
             return o;
         }
@@ -323,12 +328,14 @@ enum MapFacesShaders {
             inside = coverage(markCut(in.local, edge, in.tipCentre, in.tipToOutline, in.tipToCut, in.tipRadius)
                               * in.radiusPx);
         }
-        // The rim's colour, the pressed face's inverted. An icon's disc
+        // The rim's colour — the pressed face's too (#2773: the rim never
+        // turns dark at a tap; the pressed face dims its picture instead,
+        // below). An icon's disc
         // (#2756, the owner 2026-12-06): the map behind, blurred, leaning a
         // quarter of the way to it. With no backdrop (an unreadable
         // drawable), the old opaque light grey.
         bool bare = (in.flags & 8u) != 0u;
-        float3 tint = (in.flags & 2u) != 0u ? float3(1.0) - u.rim.rgb : u.rim.rgb;
+        float3 tint = u.rim.rgb;
         float3 disc = float3(0.96, 0.96, 0.97);
         if (hasBackdrop > 0.5) {
             float2 screen = in.position.xy / float2(u.view.x * u.view.z, u.view.y * u.view.z);
@@ -347,6 +354,9 @@ enum MapFacesShaders {
             picture = liveFrame(in.local, liveLuma, liveChroma, s, u);
         }
         if ((in.flags & 4u) != 0u) { picture *= 0.55; }
+        // Pressed (#2773): the picture dims, as a pressed cell does; the rim
+        // keeps its colour.
+        if ((in.flags & 2u) != 0u) { picture *= kPressedDim; }
         float aFace = bare ? inside * aDisc : aDisc;
         float4 face = float4((bare ? picture : mix(tint, picture, inside)) * aFace, aFace);
 
@@ -359,11 +369,15 @@ enum MapFacesShaders {
         float4 dotColor = float4(float3(1.0) * ringA, ringA) + float4(0.0, 0.0, 0.0, 0.35 * edge);
 
         float4 color = mix(face, dotColor, in.dotMix);
-        // The heard face's halo, outside its outline (#2769).
+        // The halo, outside its outline (#2769), faded by `u.halo.y`: out as
+        // the face lifts off into a flight, back once it is down (#2773). A
+        // hidden face draws its halo alone while it fades.
+        float4 halo = float4(0.0);
         if ((in.flags & 32u) != 0u && in.dotMix < 0.999) {
-            float4 halo = heardHalo(in.local, dpxFace, u.view.z, u.halo.x) * (1.0 - in.dotMix);
-            color = color + halo * (1.0 - color.a);
+            halo = heardHalo(in.local, dpxFace, u.view.z, u.halo.x) * (1.0 - in.dotMix) * u.halo.y;
         }
+        if ((in.flags & 1u) != 0u) { return halo * in.alpha; }
+        color = color + halo * (1.0 - color.a);
 
         // The mark (#2756): an opaque oval resting on the face's bottom,
         // centred, inside the outline, its glyph a second atlas lookup — the

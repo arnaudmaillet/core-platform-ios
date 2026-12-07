@@ -173,6 +173,24 @@ struct MapFacesModelTests {
         #expect(model.instances().count == drawn)
     }
 
+    /// A flying face that wears the halo stays in the draw list while its
+    /// halo fades (#2773), flagged hidden; out of it once faded.
+    @Test func aFlyingFaceKeepsItsHaloWhileItFades() {
+        let candidates = Array(field.prefix(10))
+        var model = model(candidates)
+        model.apply(layout(candidates, camera: camera), at: 0)
+        model.step(at: 3)
+        guard let id = model.drawOrder.last else { return }
+        let drawn = model.instances().count
+        model.setHalo(id)
+        model.setConcealed(true, for: id)
+        #expect(model.instances().count == drawn - 1)
+        #expect(model.instances(keepingHalo: true).count == drawn)
+        // Without the halo, nothing keeps it.
+        model.setHalo(nil)
+        #expect(model.instances(keepingHalo: true).count == drawn - 1)
+    }
+
     @Test func aLockedFaceAndAPressedOneAreFlagged() {
         var model = MapFacesModel()
         model.upsert(id: "a", coordinate: PlacementFixtures.paris.coordinate, priority: .init(rank: .rest), isLocked: true)

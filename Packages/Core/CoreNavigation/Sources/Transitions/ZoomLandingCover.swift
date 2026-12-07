@@ -59,6 +59,7 @@ extension ZoomFlight {
         window.isUserInteractionEnabled = false
         window.accessibilityElementsHidden = true
         window.setZoomCornerRadius(corner)
+        window.rimWidths = (sourceFrame.width, pageFrame.width)
         host.insertSubview(window, at: min(index, host.subviews.count))
         if let chrome { window.addSubview(chrome) }
         if refits {

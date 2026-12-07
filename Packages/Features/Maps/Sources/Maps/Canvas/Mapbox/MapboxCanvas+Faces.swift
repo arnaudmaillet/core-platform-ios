@@ -92,12 +92,23 @@ extension MapboxCanvas {
         let point = recognizer.location(in: mapView)
         guard let id = faceHit(at: point), let entry = store.entry(id) else { return }
         recognizer.didTap = true
+        // The press ends at the tap, before the post opens (#2773): its frame
+        // is the one the map holds while the page builds.
+        faces.setHighlighted(nil)
         // The finger's lift to the handler: what a tap waits (#2628: < 50 ms).
         let latency = (CACurrentMediaTime() - recognizer.touchUpTime) * 1000
         delegate?.canvas(self, didTap: entry.marker, picture: entry.view.card.imageView.image)
         if LaunchArgument.mapIconHudLog.isPassed() {
             print(String(format: "MAPFACES tap id=%@ latency_ms=%.1f", id, latency))
         }
+        #if DEBUG
+        // #2773: from the finger's lift to the card's take-off (`flight staged`).
+        if LaunchArgument.zoomLiveLog.isPassed() {
+            print(String(
+                format: "[zoom-live] %.3f tap opened, touch-up at %.3f", CACurrentMediaTime(), recognizer.touchUpTime
+            ))
+        }
+        #endif
     }
 
     private func facesTouchDown(at point: CGPoint) {
