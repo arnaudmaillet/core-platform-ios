@@ -20,9 +20,10 @@ import UIKit
 ///   emotes move by the same distance, so they stay against the separator.
 ///   Past it, the emotes scroll freely. Coming back, the emotes return to
 ///   their start, then the icons unfold: one offset drives both.
-/// - **One into the next, under the finger**: the icon leaving slides under
-///   💬 while it shrinks (to `foldedScale`) and fades out, its count fading
-///   first; the others close the gap. Reduce Motion: a crossfade in place.
+/// - **One into the next, under the finger**: the icon leaving shrinks (to
+///   `foldedScale`) and fades out, its count fading first; the others close
+///   the gap. The heart stays in place and 💬 comes over it; ☆ and ↗ slide
+///   under 💬. Reduce Motion: a crossfade in place, nothing slides or shrinks.
 /// - **The notches** (`notches`): where the strip may rest inside the fold
 ///   (`SnapFooterEmoteStrip.snapTarget`), a tick at each one crossed.
 /// - **The icons are controls on the black bar** (#2777, role 1): outline at
@@ -195,9 +196,12 @@ final class SnapFooterActionGroup: UIView {
             guard let button = buttons[action], let label = countLabels[action] else { continue }
             let t = progress(of: action)
             let ownCentre = (slots[action] ?? 0) + Self.pitch / 2
-            // Reduce Motion: the icon fades where it stood at rest.
+            // Reduce Motion: the icon fades where it stood at rest. The heart,
+            // left of 💬, shrinks and fades in place while 💬 comes over it
+            // (the owner, on the device, 2026-12-07); ☆ and ↗ slide under 💬.
             let restCentre = Self.restCentre(of: action, leading: leading)
-            let centre = still ? restCentre : ownCentre + (commentCentre - ownCentre) * t
+            let staysInPlace = still || action == .like
+            let centre = staysInPlace ? restCentre : ownCentre + (commentCentre - ownCentre) * t
             let scale = still ? 1 : 1 - (1 - Self.foldedScale) * t
             // The slot's width, tall enough to take a tap on the count too.
             button.bounds = CGRect(x: 0, y: 0, width: Self.pitch, height: block + Self.gap)

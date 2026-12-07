@@ -45,7 +45,8 @@ struct SnapBottomActionsTests {
     }
 
     /// Scrubbed by the finger: midway between two notches the leaving icon
-    /// is half gone, half shrunk, on its way under 💬.
+    /// is half gone, half shrunk. The heart shrinks in place while 💬 comes
+    /// over it (the owner, 2026-12-07); ☆ slides under 💬.
     @Test func anIconSlidesUnderItsNeighbourAsTheFingerMoves() {
         let group = makeGroup()
         group.setFold(forOffset: 0.5 * pitch)
@@ -53,8 +54,14 @@ struct SnapBottomActionsTests {
         let comments = group.debugButton(.comments)!
         #expect(abs(heart.alpha - 0.5) < 0.01)
         #expect(abs(heart.transform.a - (1 - (1 - SnapFooterActionGroup.foldedScale) * 0.5)) < 0.01)
-        let rest = SnapFooterActionGroup.restCentre(of: .like, leading: group.leading)
-        #expect(heart.center.x > rest && heart.center.x < comments.center.x, "between its place and 💬's")
+        let heartRest = SnapFooterActionGroup.restCentre(of: .like, leading: group.leading)
+        let commentsRest = SnapFooterActionGroup.restCentre(of: .comments, leading: group.leading)
+        #expect(abs(heart.center.x - heartRest) < 0.5, "the heart stays in place")
+        #expect(abs(comments.center.x - (heartRest + commentsRest) / 2) < 0.5, "💬 halfway over it")
+        group.setFold(forOffset: 1.5 * pitch)
+        let star = group.debugButton(.save)!
+        let starRest = SnapFooterActionGroup.restCentre(of: .save, leading: group.leading)
+        #expect(star.center.x < starRest - 0.5 && star.center.x > comments.center.x, "☆ on its way under 💬")
         group.setFold(forOffset: pitch)
         #expect(group.debugVisibleActions == [.comments, .save, .share])
         group.setFold(forOffset: 3 * pitch)
