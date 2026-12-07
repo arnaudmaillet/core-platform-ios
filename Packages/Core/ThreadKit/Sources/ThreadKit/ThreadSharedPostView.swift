@@ -25,15 +25,19 @@ import UIKit
 ///   ranks it nearest the middle (#2742, `GridPlaybackCell`): the ▶ goes and
 ///   the length counts down.
 /// - **Text:** a grey card — the author's line, five lines of the opening
-///   (links, mentions and tags styled, not tappable), a voice's length.
+///   (links, mentions and tags styled, not tappable), a voice's length. It
+///   spans the whole text column, from the rows' text to their trailing
+///   edge, whatever the excerpt's length: a card hugging its words would
+///   read as a chat bubble, and a column of cards stays straight (#2778).
 /// - **Unavailable:** a grey tile saying so; nothing of the post, no tap.
 ///
 /// Every shape wears the app's rounded tile (#2673). A tap opens the post
 /// (`onOpen`); the chip, the author (`onOpenAuthor`, #2594).
 @MainActor
 public final class ThreadSharedPostView: UIView {
-    /// A sent photo's width: the bubble lines up with the conversation's
-    /// pictures.
+    /// A media post's (and an unavailable tile's) width, a sent photo's: the
+    /// bubble lines up with the conversation's pictures, and a wider cover
+    /// would stand too tall. A text card has none: it spans the column.
     public static let width = ThreadMediaView.maxWidth
     /// A media post's shapes, width over height: 9:16 to 4:5. Anything wider
     /// is drawn at 4:5.
@@ -57,6 +61,10 @@ public final class ThreadSharedPostView: UIView {
     private static let edgeInk = UIColor.label.withAlphaComponent(0.1)
     private var barLeading: NSLayoutConstraint?
     private var ratioConstraint: NSLayoutConstraint?
+    /// A media post's and an unavailable tile's fixed width (`width`).
+    private var fixedWidth: NSLayoutConstraint?
+    /// A text card's trailing edge, the messages' text's own (#2778).
+    private var columnTrailing: NSLayoutConstraint?
     private var post: SharedPost?
     /// The video's whole length, as the preview gives it.
     private var videoDuration: TimeInterval?
@@ -125,6 +133,8 @@ public final class ThreadSharedPostView: UIView {
         }
         let width = frameView.widthAnchor.constraint(equalToConstant: Self.width)
         width.priority = .required - 1
+        fixedWidth = width
+        columnTrailing = frameView.trailingAnchor.constraint(equalTo: trailingAnchor)
         NSLayoutConstraint.activate([
             leading, width,
             frameView.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
@@ -270,6 +280,9 @@ public final class ThreadSharedPostView: UIView {
             view.isHidden = view !== content
         }
         ratioConstraint?.isActive = content === mediaBox
+        // A text card spans the column; the others keep a photo's width.
+        fixedWidth?.isActive = content !== card
+        columnTrailing?.isActive = content === card
     }
 
     private func setRatio(_ ratio: CGFloat) {
@@ -517,6 +530,8 @@ private extension SharedPostPreview.Content {
 #if DEBUG
 public extension ThreadSharedPostView {
     var debugFrameSize: CGSize { frameView.bounds.size }
+    /// The tile's frame in the view: where it starts and ends in the row.
+    var debugFrameInView: CGRect { frameView.frame }
     /// Which shape is drawn: "media", "text" or "unavailable".
     var debugShape: String? {
         isHidden ? nil : !mediaBox.isHidden ? "media" : !card.isHidden ? "text" : "unavailable"
