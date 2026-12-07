@@ -1,5 +1,6 @@
 import CoreModels
 import DesignSystem
+import EmoteKit
 import UIKit
 
 /// A quick comment over the post (#2760): the app's composer
@@ -9,14 +10,19 @@ import UIKit
 /// (#2442); a second copy is not acceptable.
 ///
 /// ```
-///   ┌──────────┐
-///   │   post   │  ← stays put, plays on, under the dim; a tap here closes
-///   │░░░░░░░░░░│
-///   │ View comments (12)          ← the way to the sheet, at rest
-///   │[◉][ Add a comment… ][☺]│    ← the composer, on the keys' top
-///   │▓▓▓▓ keyboard ▓▓▓▓▓▓▓▓▓▓│
-///   └──────────┘
+///   ┌──────────────────┐
+///   │   post (dim)     │  ← stays put, plays on; a tap here closes
+///   │╭────────────────╮│  ← the tray (#2783): dark, blurred, no glass
+///   ││ View comments 12││  ← the way to the sheet, at rest
+///   ││ 👏 👑 👍 😆 🤣 → ││  ← the post's emotes: a tap writes one
+///   ││[Add a comment…]☺││  ← the composer, plain (`Material.tray`)
+///   ││▓▓▓ keyboard ▓▓▓▓││  ← dark keys, on the tray to the bottom
+///   ╰╰────────────────╯╯
 /// ```
+///
+/// - **The tray** (`QuickComposerTray`, #2783): one dark surface from above
+///   "View comments" to the screen's bottom, behind the keys; the bar wears
+///   its plain look (`CommentsInputBar.Material.tray`) and the keys go dark.
 ///
 /// - **One movement:** the bar stands on the window's keyboard guide, so it
 ///   rides up with the keys on their own curve; the dim fades on their time.
@@ -62,6 +68,8 @@ public final class QuickComposer {
 
     private let host = QuickComposerHost()
     private let dim = UIView()
+    private let tray = QuickComposerTray()
+    private let emoteRow = QuickComposerEmoteRow()
     private let viewComments = UIButton(type: .system)
     /// The post's count, a badge after "View comments" rather than "(12)"
     /// in its words (the owner on the device, 2026-12-06).
@@ -114,6 +122,9 @@ public final class QuickComposer {
         // button (the owner on the device, 2026-12-06: "que le input prenne
         // toute la largeur restante").
         bar.railFace = .noSlot
+        // Plain on the tray: no glass over a moving picture (#2783).
+        bar.material = .tray
+        emoteRow.onEmote = { [weak self] emote in self?.bar.insertIntoComposer(emote.insertionText) }
         viewComments.titleLabel?.font = .scaledFont(forTextStyle: .footnote, weight: .semibold)
         viewComments.setTitleColor(.white.withAlphaComponent(0.85), for: .normal)
         viewComments.contentHorizontalAlignment = .leading
@@ -153,6 +164,11 @@ public final class QuickComposer {
         })
     }
 
+    /// The tray's emotes for the next `present` (#2783): the host's order.
+    public func setEmotes(_ emotes: [Emote]) {
+        emoteRow.setEmotes(emotes)
+    }
+
     /// The composer up over `window` for `id`, its draft back, the keys
     /// asked for at once — grown out of `source`, the field that opened it,
     /// when there is one on screen.
@@ -172,6 +188,13 @@ public final class QuickComposer {
         dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         dim.alpha = 0
         host.addSubview(dim)
+        tray.translatesAutoresizingMaskIntoConstraints = false
+        tray.applyTransparency()
+        host.addSubview(tray)
+        emoteRow.translatesAutoresizingMaskIntoConstraints = false
+        emoteRow.contentInset = UIEdgeInsets(top: 0, left: margin, bottom: 0, right: margin)
+        emoteRow.contentOffset = CGPoint(x: -margin, y: 0)
+        host.addSubview(emoteRow)
         bar.translatesAutoresizingMaskIntoConstraints = false
         viewComments.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(bar)
@@ -194,7 +217,19 @@ public final class QuickComposer {
                 lessThanOrEqualTo: host.topAnchor, constant: sourceFrame?.maxY ?? window.bounds.height
             ),
             viewComments.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: Spacing.lg),
-            viewComments.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -Spacing.xs),
+            // The row between the line and the field, closest to the field;
+            // it and the line move up as the field grows.
+            emoteRow.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            emoteRow.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            emoteRow.heightAnchor.constraint(equalToConstant: emoteRow.emotes.isEmpty ? 0 : QuickComposerEmoteRow.height),
+            emoteRow.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -Spacing.xs),
+            viewComments.bottomAnchor.constraint(equalTo: emoteRow.topAnchor, constant: -Spacing.xs),
+            // The tray: from above the line to the screen's bottom, behind
+            // the keys, riding with them.
+            tray.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            tray.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            tray.topAnchor.constraint(equalTo: viewComments.topAnchor, constant: -QuickComposerTray.topInset),
+            tray.bottomAnchor.constraint(equalTo: host.bottomAnchor),
             countBadge.leadingAnchor.constraint(equalTo: viewComments.trailingAnchor, constant: Spacing.xs),
             countBadge.centerYAnchor.constraint(equalTo: viewComments.centerYAnchor),
             countBadge.trailingAnchor.constraint(lessThanOrEqualTo: bar.trailingAnchor, constant: -Spacing.lg),
@@ -337,6 +372,8 @@ public final class QuickComposer {
         bar.alpha = 0
         viewComments.alpha = 0
         countBadge.alpha = 0
+        tray.alpha = 0
+        emoteRow.alpha = 0
     }
 
     /// The ghost and the composer cross, in the middle of the keys' move.
@@ -347,6 +384,8 @@ public final class QuickComposer {
             self.bar.alpha = toComposer ? 1 : 0
             self.viewComments.alpha = toComposer ? 1 : 0
             self.countBadge.alpha = toComposer ? 1 : 0
+            self.tray.alpha = toComposer ? 1 : 0
+            self.emoteRow.alpha = toComposer ? 1 : 0
         }
         guard duration > 0 else { return change() }
         UIView.animate(
@@ -365,6 +404,8 @@ public final class QuickComposer {
         bar.removeFromSuperview()
         viewComments.removeFromSuperview()
         countBadge.removeFromSuperview()
+        emoteRow.removeFromSuperview()
+        tray.removeFromSuperview()
         dim.removeFromSuperview()
         ghost?.removeFromSuperview()
         ghost = nil
@@ -375,6 +416,8 @@ public final class QuickComposer {
         bar.alpha = 1
         viewComments.alpha = 1
         countBadge.alpha = 1
+        tray.alpha = 1
+        emoteRow.alpha = 1
         host.removeFromSuperview()
         targetID = nil
         onPresentedChange?(false)
@@ -405,6 +448,10 @@ public final class QuickComposer {
     public func debugKeysDidHide() { if isKeyboardUp { tearDown() } }
     /// Whether its keys are up. Tests.
     public var debugIsKeyboardUp: Bool { isKeyboardUp }
+    /// The tray, while up (#2783). Tests.
+    var debugTray: QuickComposerTray? { tray.superview == nil ? nil : tray }
+    /// The emote row (#2783). Tests.
+    var debugEmoteRow: QuickComposerEmoteRow { emoteRow }
     #endif
 }
 

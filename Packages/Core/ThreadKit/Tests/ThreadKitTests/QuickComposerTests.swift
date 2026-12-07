@@ -1,4 +1,5 @@
 import DesignSystem
+import EmoteKit
 import Foundation
 import Testing
 import UIKit
@@ -186,5 +187,77 @@ struct QuickComposerTests {
         composer.debugTapViewComments()
         #expect(opened == ["p1"])
         #expect(!composer.isPresented)
+    }
+
+    // MARK: - The tray (#2783)
+
+    /// One dark surface from ~12 pt above "View comments" to the screen's
+    /// bottom, behind the keys, its top corners rounded; a dark material, or
+    /// opaque near black under Reduce Transparency.
+    @Test func theTrayRunsFromAboveTheLineToTheScreensBottom() throws {
+        let window = Self.window()
+        let composer = Self.composer()
+        composer.setEmotes([try #require(EmoteCatalog.shared.emote(id: "noto:1f525"))])
+        composer.present(for: "p1", commentCount: 12, in: window)
+        composer.debugKeys(up: true)
+        let host = try #require(composer.debugHost)
+        host.layoutIfNeeded()
+        let tray = try #require(composer.debugTray)
+        let row = composer.debugEmoteRow
+        #expect(tray.frame.minX == 0 && tray.frame.width == host.bounds.width)
+        #expect(abs(tray.frame.maxY - host.bounds.maxY) < 0.5, "the tray stops short of the screen's bottom")
+        #expect(tray.frame.minY < row.frame.minY && row.frame.maxY <= composer.bar.frame.minY)
+        #expect(tray.layer.maskedCorners == [.layerMinXMinYCorner, .layerMaxXMinYCorner])
+        #expect(tray.layer.cornerRadius == QuickComposerTray.cornerRadius)
+        tray.applyTransparency(reduced: true)
+        #expect(tray.effect == nil && tray.backgroundColor == QuickComposerTray.opaqueGround)
+        tray.applyTransparency(reduced: false)
+        #expect(tray.effect != nil)
+        composer.dismiss()
+        composer.debugKeysDidHide()
+        #expect(composer.debugTray == nil, "the tray outlived the composer")
+    }
+
+    /// No glass left: the field a plain fill, no glass effect; the keys dark.
+    @Test func theComposerWearsNoGlassOnTheTray() {
+        let window = Self.window()
+        let composer = Self.composer()
+        composer.present(for: "p1", commentCount: 0, in: window)
+        #expect(composer.bar.material == .tray)
+        #expect(composer.bar.field.effect == nil && composer.bar.field.backgroundColor == CommentsInputBar.trayFieldFill)
+        #expect(composer.bar.avatarBubble.effect == nil)
+        #expect(composer.bar.textView.keyboardAppearance == .dark)
+        composer.dismiss()
+        // Any other composer keeps its glass and the system's keys.
+        let glass = CommentsInputBar()
+        window.addSubview(glass)
+        #expect(glass.material == .glass && glass.field.effect != nil)
+        #expect(glass.textView.keyboardAppearance == .default)
+        glass.removeFromSuperview()
+    }
+
+    /// The row: the host's order, each once, no counts; a tap WRITES the
+    /// emote (an emoji as itself, a house emote as `:name:`), never sends,
+    /// and every target is 44 pt tall.
+    @Test func anEmoteTapWritesItIntoTheComment() throws {
+        let window = Self.window()
+        let composer = Self.composer()
+        let fire = try #require(EmoteCatalog.shared.emote(id: "noto:1f525"))
+        let lol = try #require(EmoteCatalog.shared.emote(id: "lol"))
+        composer.setEmotes([fire, lol])
+        var sent: [String] = []
+        composer.send = { text, _ in sent.append(text) }
+        composer.present(for: "p1", commentCount: 0, in: window)
+        composer.debugHost?.layoutIfNeeded()
+        let row = composer.debugEmoteRow
+        #expect(row.emotes == [fire, lol])
+        #expect(row.debugTargetFrame(0).height >= 44)
+        composer.bar.draftText = "Nice "
+        row.debugTap(0)
+        row.debugTap(1)
+        #expect(composer.bar.draftText == "Nice 🔥:lol:")
+        #expect(sent.isEmpty, "an emote tap sent the comment")
+        #expect(composer.isPresented, "an emote tap closed the composer")
+        composer.dismiss()
     }
 }
