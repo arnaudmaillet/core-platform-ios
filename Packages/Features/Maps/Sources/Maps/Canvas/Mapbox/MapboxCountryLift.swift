@@ -62,18 +62,20 @@ enum MapboxCountryLiftSpec {
     static func fillLayerID(_ slot: Slot) -> String { "countries-lift-\(slot.rawValue)-fill" }
     static func rimLayerID(_ slot: Slot) -> String { "countries-lift-\(slot.rawValue)-rim" }
 
-    /// The filter keeping one country, as the style JSON writes it.
+    /// The filter keeping one country, as the style JSON writes it: its
+    /// code, in the shipped worldview, never a disputed area (#2772).
     static func filterJSON(code: String) -> [Any] {
-        ["==", ["get", MapboxCountrySpec.codeKey], code]
+        MapboxCountrySpec.countryFilterJSON(code: code)
     }
 
-    static func filter(code: String) -> Exp {
-        Exp(.eq) { Exp(.get) { MapboxCountrySpec.codeKey }; code }
+    static func filter(code: String) -> Exp? {
+        MapboxCountrySpec.expression(filterJSON(code: code))
     }
 
     /// A slot's three layers, bottom to top, faded out and keeping nothing.
     static func layers(_ slot: Slot) -> [any Layer] {
         var shadow = LineLayer(id: shadowLayerID(slot), source: MapboxCountrySpec.sourceID)
+        shadow.sourceLayer = MapboxCountrySpec.sourceLayer
         shadow.filter = filter(code: "")
         shadow.lineColor = .constant(StyleColor(UIColor.black))
         shadow.lineWidth = .constant(MapboxCountryLift.shadowWidth)
@@ -85,6 +87,7 @@ enum MapboxCountryLiftSpec {
         shadow.lineEmissiveStrength = .constant(1)
 
         var fill = FillLayer(id: fillLayerID(slot), source: MapboxCountrySpec.sourceID)
+        fill.sourceLayer = MapboxCountrySpec.sourceLayer
         fill.filter = filter(code: "")
         fill.fillColor = .expression(Exp(.switchCase) {
             MapboxCountrySpec.isLocked
@@ -95,6 +98,7 @@ enum MapboxCountryLiftSpec {
         fill.fillEmissiveStrength = .constant(1)
 
         var rim = LineLayer(id: rimLayerID(slot), source: MapboxCountrySpec.sourceID)
+        rim.sourceLayer = MapboxCountrySpec.sourceLayer
         rim.filter = filter(code: "")
         rim.lineColor = .constant(StyleColor(MapboxCountryLift.rimColor))
         rim.lineWidth = .constant(MapboxCountryLift.rimWidth)

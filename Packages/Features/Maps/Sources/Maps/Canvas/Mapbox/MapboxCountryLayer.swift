@@ -17,8 +17,10 @@ import UIKit
 ///   first, then the country under the finger (`countryTapped`, the fill
 ///   layer's feature), then the map itself, at sea (`mapTapped`).
 ///   `MapboxCountryTap` decides which country a tap names.
-/// - `CountryAtlas` stays for the offshore rule (a post's country) and
-///   locate-me; here it decodes the outlines and backs up the tap.
+/// - **The shapes are Mapbox Countries v1** (#2772, `MapboxCountrySpec`),
+///   tiled with the map's other tiles. `CountryAtlas` stays the logic — the
+///   offshore rule (a post's country), locate-me, the shop — and here only
+///   names the countries whose lock is set, and backs up the tap.
 @MainActor
 final class MapboxCountryLayer: MapCountryLayer {
     var onMapTapped: ((CountryAtlas.Country?) -> Void)?
@@ -26,48 +28,38 @@ final class MapboxCountryLayer: MapCountryLayer {
     var onMapGesture: (() -> Void)?
     var access: (any CountryAccess)?
     private(set) var selectedCode: String?
-    /// Whether Mapbox has the outlines (their source data loaded).
+    /// Whether the borders' source is in the style: the tiles come with the
+    /// map's, by zoom, and a lock set before they arrive is drawn with them.
     private(set) var hasBorders = false
 
     private weak var map: MapboxMap?
     private let atlas: CountryAtlas
     private var countryCodes: [String] = []
-    private var borders: FeatureCollection?
     private var isInstalled = false
     /// Each country's `locked` feature state as last set.
     private var appliedLocked: [String: Bool] = [:]
     /// Feature-state operations, held until they report.
     private var pendingStates: [String: any Cancelable] = [:]
     private var slots = MapboxLiftSlots()
-    private var cancelables = Set<AnyCancelable>()
-    private static let bordersDataID = "countries-atlas"
+    /// Whether the shade and the borders show (`MapboxCountrySpec.revealZoom`).
+    private var isRevealed = false
 
     init(map: MapboxMap, atlas: CountryAtlas = .shared) {
         self.map = map
         self.atlas = atlas
-        map.onSourceDataLoaded.observe { [weak self] event in
-            guard event.sourceId == MapboxCountrySpec.sourceID, event.type == .metadata,
-                  event.dataId == Self.bordersDataID else { return }
-            // Mapbox reports its events on the main queue.
-            MainActor.assumeIsolated { self?.bordersDidLoad() }
-        }.store(in: &cancelables)
     }
 
     // MARK: - Install
 
-    /// Decodes the atlas and builds the outlines' features off the main
-    /// thread; the borders appear when Mapbox has parsed them.
+    /// Decodes the atlas off the main thread for the countries' codes — the
+    /// ones a lock is set on; the shapes are the tileset's.
     func install() {
         let atlas = atlas
         Task { [weak self] in
-            let built = await Task.detached(priority: .userInitiated) {
-                let countries = atlas.countries
-                return (countries, MapboxCountrySpec.features(for: countries))
-            }.value
+            let codes = await Task.detached(priority: .userInitiated) { atlas.countries.map(\.code) }.value
             guard let self else { return }
-            countryCodes = built.0.map(\.code)
-            borders = built.1
-            setBordersData()
+            countryCodes = codes
+            applyLockedStates()
         }
     }
 
@@ -81,34 +73,43 @@ final class MapboxCountryLayer: MapCountryLayer {
         do {
             if !map.sourceExists(withId: MapboxCountrySpec.sourceID) {
                 try map.addSource(MapboxCountrySpec.source())
-                try map.addLayer(MapboxCountrySpec.fillLayer())
-                try map.addLayer(MapboxCountrySpec.lineLayer())
+                for layer in MapboxCountrySpec.borderLayers() {
+                    try map.addLayer(layer)
+                }
                 for slot in MapboxCountryLiftSpec.Slot.allCases {
                     for layer in MapboxCountryLiftSpec.layers(slot) {
                         try map.addLayer(layer, layerPosition: underMarkers)
                     }
                 }
                 isInstalled = true
-                hasBorders = false
+                hasBorders = true
+                isRevealed = false
+                cameraDidChange(zoom: map.cameraState.zoom)
                 appliedLocked.removeAll()
-                setBordersData()
                 apply(slots.reset(), animated: false)
+                applyLockedStates()
             }
         } catch {
             print("[mapbox] country layers not installed: \(error)")
         }
     }
 
-    private func setBordersData() {
-        guard isInstalled, let borders, let map else { return }
-        map.updateGeoJSONSource(
-            withId: MapboxCountrySpec.sourceID, data: .featureCollection(borders), dataId: Self.bordersDataID
-        )
-    }
+    // MARK: - Reveal
 
-    private func bordersDidLoad() {
-        hasBorders = true
-        applyLockedStates()
+    /// The camera moved: past the threshold, the shade and the borders fade
+    /// in; back under it, they fade out.
+    func cameraDidChange(zoom: Double) {
+        guard hasBorders, let map else { return }
+        let revealed = MapboxCountrySpec.isRevealed(atZoom: zoom, wasRevealed: isRevealed)
+        guard revealed != isRevealed else { return }
+        isRevealed = revealed
+        for setting in MapboxCountrySpec.revealSettings(revealed) {
+            do {
+                try map.setLayerProperty(for: setting.layerID, property: setting.property, value: setting.value)
+            } catch {
+                print("[mapbox] country reveal not set: \(error)")
+            }
+        }
     }
 
     // MARK: - Styles
@@ -128,7 +129,8 @@ final class MapboxCountryLayer: MapCountryLayer {
         guard !changes.isEmpty else { return }
         for (code, locked) in changes {
             pendingStates[code] = map.setFeatureState(
-                sourceId: MapboxCountrySpec.sourceID, featureId: code, state: [MapboxCountrySpec.lockedKey: locked]
+                sourceId: MapboxCountrySpec.sourceID, sourceLayerId: MapboxCountrySpec.sourceLayer, featureId: code,
+                state: [MapboxCountrySpec.lockedKey: locked]
             ) { [weak self] result in
                 MainActor.assumeIsolated {
                     if case .failure(let error) = result { print("[mapbox] country state not set: \(error)") }

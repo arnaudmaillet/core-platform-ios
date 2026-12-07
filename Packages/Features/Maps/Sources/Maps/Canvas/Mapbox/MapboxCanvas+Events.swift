@@ -72,6 +72,10 @@ extension MapboxCanvas {
             guard let self, movers > 0 else { return }
             delegate?.canvasDidMove(self)
         }.store(in: &cancelables)
+        // Every camera step, gesture or flight: the countries' threshold.
+        map.onCameraChanged.observe { [weak self] change in
+            self?.countryLayer.cameraDidChange(zoom: change.cameraState.zoom)
+        }.store(in: &cancelables)
         installTaps()
     }
 
@@ -293,6 +297,13 @@ extension MapboxCanvas {
             }
         }
         AnyCancelable(map.addInteraction(countryTap)).store(in: &cancelables)
+        // A disputed area belongs to nobody (#2772): its tap selects nothing —
+        // no lift, no sheet — and never falls through to the atlas's country
+        // under it (`MapboxCountryTap`'s fallback). Interactions are handled in
+        // the features' rendering order: its layer is drawn above the
+        // countries' fill, so it is asked first where a country overlaps it.
+        let disputedTap = TapInteraction(.layer(MapboxCountrySpec.disputedFillLayerID)) { _, _ in true }
+        AnyCancelable(map.addInteraction(disputedTap)).store(in: &cancelables)
     }
 
     /// The ISO code a country's feature carries.
