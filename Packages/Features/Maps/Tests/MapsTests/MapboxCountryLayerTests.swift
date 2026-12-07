@@ -145,9 +145,10 @@ struct MapboxCountrySpecTests {
         #expect(codes.allSatisfy { $0.count == 2 && $0.allSatisfy { $0.isUppercase && $0.isLetter } })
     }
 
-    /// Over the roads, under the labels, the shade
-    /// and the border read `locked` from the feature state, unlit by night.
-    @Test func theBordersReadLockedFromTheFeatureStateInTheMiddleSlot() throws {
+    /// Over the roads, under the labels, the shade reads `locked` from the
+    /// feature state, unlit by night; the border is the same faint hairline
+    /// locked or not.
+    @Test func theShadeReadsLockedAndTheBorderIsOneFaintHairline() throws {
         let fill = try Encoded.json(MapboxCountrySpec.fillLayer())
         let line = try Encoded.json(MapboxCountrySpec.lineLayer())
         for layer in [fill, line] {
@@ -159,10 +160,49 @@ struct MapboxCountrySpecTests {
         #expect(fillColor.contains("feature-state") && fillColor.contains("locked"))
         #expect(fillPaint["fill-emissive-strength"] as? Double == 1)
         let linePaint = try #require(line["paint"] as? [String: Any])
-        let lineColor = Encoded.text(linePaint["line-color"])
-        #expect(lineColor.contains("feature-state") && lineColor.contains("locked"))
-        #expect(linePaint["line-width"] as? Double == 1 * MapboxCountrySpec.strokeScale, "the 1 pt border, as drawn")
+        #expect(!Encoded.text(linePaint["line-color"]).contains("feature-state"), "a locked country wears no rim")
+        #expect(MapboxCountrySpec.line.cgColor.alpha <= 0.25, "faint, so the doubled border doesn't knot")
         #expect(linePaint["line-emissive-strength"] as? Double == 1)
+        #expect(MapboxBaseStyle().configuration(dark: false)["showAdminBoundaries"] == .bool(false),
+                "ours are the only borders")
+    }
+
+    /// The border thins with the zoom, the dashes of a disputed area too.
+    @Test func theBordersThinWithTheZoom() throws {
+        for layer in [MapboxCountrySpec.lineLayer(), MapboxCountrySpec.disputedLineLayer()] {
+            let paint = try #require(try Encoded.json(layer)["paint"] as? [String: Any])
+            let width = Encoded.text(paint["line-width"])
+            #expect(width.contains("interpolate") && width.contains("zoom"), "\(layer.id): \(width)")
+        }
+        #expect(MapboxCountrySpec.globeWidth < MapboxCountrySpec.fullWidth / 3, "a hairline on the globe")
+    }
+
+    /// The shade and the borders show past a threshold, with two thresholds
+    /// so a pinch hovering at one doesn't flicker.
+    @Test func theCountriesShowPastAThresholdWithHysteresis() {
+        let spec = MapboxCountrySpec.self
+        #expect(!spec.isRevealed(atZoom: 0.5, wasRevealed: false), "nothing on the widest globe")
+        #expect(spec.isRevealed(atZoom: spec.revealZoom, wasRevealed: false))
+        let between = (spec.concealZoom + spec.revealZoom) / 2
+        #expect(!spec.isRevealed(atZoom: between, wasRevealed: false), "not yet shown: stays hidden")
+        #expect(spec.isRevealed(atZoom: between, wasRevealed: true), "shown: stays shown")
+        #expect(!spec.isRevealed(atZoom: spec.concealZoom, wasRevealed: true))
+        #expect(spec.concealZoom > 1, "never on the coarse zoom-0 tile")
+        let settings = spec.revealSettings(true)
+        #expect(Set(settings.map(\.layerID)) == [spec.fillLayerID, spec.lineLayerID, spec.disputedLineLayerID])
+        #expect(settings.allSatisfy { $0.value == 1 } && spec.revealSettings(false).allSatisfy { $0.value == 0 })
+    }
+
+    /// Hidden until revealed, fading over `fadeSeconds`; no antialiasing
+    /// outline on the shade (two neighbours' outlines drew a dark seam).
+    @Test func theCountriesFadeAndTheShadeDrawsNoOutline() throws {
+        let fill = try #require(try Encoded.json(MapboxCountrySpec.fillLayer())["paint"] as? [String: Any])
+        #expect(fill["fill-opacity"] as? Double == 0)
+        #expect(fill["fill-antialias"] as? Bool == false)
+        #expect(Encoded.text(fill["fill-opacity-transition"]).contains("duration"))
+        let line = try #require(try Encoded.json(MapboxCountrySpec.lineLayer())["paint"] as? [String: Any])
+        #expect(line["line-opacity"] as? Double == 0)
+        #expect(MapboxCountrySpec.fadeSeconds > 0.2 && MapboxCountrySpec.fadeSeconds < 1)
     }
 
     @Test func lockedIsTheAccountsLockPerCountry() {

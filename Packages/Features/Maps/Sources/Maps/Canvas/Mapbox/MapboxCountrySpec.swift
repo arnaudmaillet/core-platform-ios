@@ -20,8 +20,19 @@ import UIKit
 ///   drawn alone as a discreet dashed line, never shaded, never lifted, and a
 ///   tap on one selects nothing (`disputedFillLayer`).
 /// - **Locked** is a feature state (`lockedKey`), set per country from the
-///   account's access: shaded and rimmed in white. An open country is a faint
-///   dark border only.
+///   account's access: shaded, nothing more, and not on the widest globe
+///   (`revealZoom`), where the coarse tiles drew the shade badly. A locked country's rim went:
+///   the shade says it, and the rims weighed on the map (the owner,
+///   2026-12-07).
+/// - **One faint hairline per border, ours only** (`lineLayer`): black at
+///   0.18 for every country, the base map's admin boundaries off
+///   (`MapboxBaseStyle`, `showAdminBoundaries`). Two neighbours each stroke
+///   their shared border, so the line is faint enough that the overlap and
+///   the knots where the tiles' outlines drift apart don't show.
+/// - **The borders thin out with the zoom** (`lineWidth`), and the shade and
+///   the borders fade in past a zoom threshold (`revealZoom`). What still
+///   reads as steps while zooming is the tiles' geometry swapping at each
+///   whole zoom (measured on the simulator, 2026-12-07).
 /// - **The same colours light and dark**: the layers are emissive
 ///   (`*-emissive-strength` 1), so the Standard style's night light does not
 ///   dim them.
@@ -51,18 +62,67 @@ enum MapboxCountrySpec {
 
     /// A locked country's shade: `UIColor(white: 0.05, alpha: 0.28)`.
     static let lockedFill = UIColor(white: 0.05, alpha: 0.28)
-    /// A locked country's border: white at 0.55.
-    static let lockedLine = UIColor.white.withAlphaComponent(0.55)
-    /// An open country's border: black at 0.22.
-    static let openLine = UIColor.black.withAlphaComponent(0.22)
+    /// Every border: black at 0.18, faint.
+    static let line = UIColor.black.withAlphaComponent(0.18)
+    /// A disputed area's dashed line: the borders' colour.
+    static let disputedLine = line
     /// The scale the borders' widths are drawn at: a 1 pt border reads about
     /// 2.5 pt on screen, the weight the country outlines were designed at
     /// (measured on the simulator's captures, 2026-11-30).
     static let strokeScale: Double = 2.5
-    /// The border, 1, as it reads on screen.
-    static let lineWidth: Double = 1 * strokeScale
-    /// A disputed area's dashed line: an open border's colour, its dashes and
-    /// gaps in line widths.
+    /// The border once a country fills the screen (`fullWeightZoom` and
+    /// closer): half a point, as it reads on screen.
+    static let fullWidth: Double = 0.5 * strokeScale
+    /// The border on the globe (`globeZoom` and farther): a hairline.
+    static let globeWidth: Double = 0.3
+    static let globeZoom: Double = 1
+    static let fullWeightZoom: Double = 6
+    /// How the border grows between the two: exponentially, slow off the
+    /// globe and faster close in, so a steady pinch reads as a steady growth.
+    static let widthCurveBase: Double = 1.5
+    /// The shade and the borders show past a zoom threshold, fading in over
+    /// `fadeSeconds`, and hide below it: nothing on the widest globe, where
+    /// Mapbox draws the world's coarse tiles and the shade came out
+    /// pixelated, stepped at the coasts and seamed between neighbours. A
+    /// threshold in time, not a ramp by zoom: a ramp popped in under an
+    /// ordinary pinch, even spread over two zooms (the owner, 2026-12-07).
+    /// Two thresholds, so a pinch hovering at one doesn't flicker.
+    static let revealZoom: Double = 1.6
+    static let concealZoom: Double = 1.3
+    static let fadeSeconds: TimeInterval = 0.45
+
+    /// Whether the countries show at `zoom`, given whether they did.
+    static func isRevealed(atZoom zoom: Double, wasRevealed: Bool) -> Bool {
+        wasRevealed ? zoom > concealZoom : zoom >= revealZoom
+    }
+
+    /// The opacity each revealed layer is set to, by layer and property.
+    static func revealSettings(_ revealed: Bool) -> [(layerID: String, property: String, value: Double)] {
+        let value: Double = revealed ? 1 : 0
+        return [
+            (fillLayerID, "fill-opacity", value),
+            (lineLayerID, "line-opacity", value),
+            (disputedLineLayerID, "line-opacity", value),
+        ]
+    }
+
+    /// The fade a revealed layer's opacity changes with.
+    static var fade: StyleTransition { StyleTransition(duration: fadeSeconds, delay: 0) }
+
+    /// The border's width by zoom: a hairline on the globe, growing smoothly
+    /// to the full weight.
+    static var lineWidth: Exp {
+        Exp(.interpolate) {
+            Exp(.exponential) { widthCurveBase }
+            Exp(.zoom)
+            globeZoom
+            globeWidth
+            fullWeightZoom
+            fullWidth
+        }
+    }
+
+    /// A disputed area's dashed line: its dashes and gaps in line widths.
     static let disputedDash: [Double] = [1.5, 1.5]
 
     // MARK: The source
@@ -127,21 +187,26 @@ enum MapboxCountrySpec {
             UIColor.clear
         })
         layer.fillEmissiveStrength = .constant(1)
+        // No antialiasing outline: Mapbox strokes every filled polygon's edge
+        // in its fill colour to smooth it, so two locked neighbours drew a
+        // darker line on their shared border — fat and pixelated on the
+        // widest globe's coarse tile (the owner's capture, 2026-12-07).
+        layer.fillAntialias = .constant(false)
+        layer.fillOpacity = .constant(0)
+        layer.fillOpacityTransition = fade
         return layer
     }
 
-    /// The border: white on a locked country, a faint dark line on an open one.
+    /// Every country's border, open or locked: one faint hairline.
     static func lineLayer() -> LineLayer {
         var layer = LineLayer(id: lineLayerID, source: sourceID)
         layer.sourceLayer = sourceLayer
         layer.filter = expression(countryFilterJSON)
         layer.slot = .middle
-        layer.lineColor = .expression(Exp(.switchCase) {
-            isLocked
-            lockedLine
-            openLine
-        })
-        layer.lineWidth = .constant(lineWidth)
+        layer.lineColor = .constant(StyleColor(line))
+        layer.lineWidth = .expression(lineWidth)
+        layer.lineOpacity = .constant(0)
+        layer.lineOpacityTransition = fade
         layer.lineJoin = .constant(.round)
         layer.lineEmissiveStrength = .constant(1)
         return layer
@@ -166,8 +231,10 @@ enum MapboxCountrySpec {
         layer.sourceLayer = sourceLayer
         layer.filter = expression(disputedFilterJSON)
         layer.slot = .middle
-        layer.lineColor = .constant(StyleColor(openLine))
-        layer.lineWidth = .constant(lineWidth)
+        layer.lineColor = .constant(StyleColor(disputedLine))
+        layer.lineWidth = .expression(lineWidth)
+        layer.lineOpacity = .constant(0)
+        layer.lineOpacityTransition = fade
         layer.lineDasharray = .constant(disputedDash)
         layer.lineEmissiveStrength = .constant(1)
         return layer

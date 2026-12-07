@@ -41,6 +41,8 @@ final class MapboxCountryLayer: MapCountryLayer {
     /// Feature-state operations, held until they report.
     private var pendingStates: [String: any Cancelable] = [:]
     private var slots = MapboxLiftSlots()
+    /// Whether the shade and the borders show (`MapboxCountrySpec.revealZoom`).
+    private var isRevealed = false
 
     init(map: MapboxMap, atlas: CountryAtlas = .shared) {
         self.map = map
@@ -81,12 +83,32 @@ final class MapboxCountryLayer: MapCountryLayer {
                 }
                 isInstalled = true
                 hasBorders = true
+                isRevealed = false
+                cameraDidChange(zoom: map.cameraState.zoom)
                 appliedLocked.removeAll()
                 apply(slots.reset(), animated: false)
                 applyLockedStates()
             }
         } catch {
             print("[mapbox] country layers not installed: \(error)")
+        }
+    }
+
+    // MARK: - Reveal
+
+    /// The camera moved: past the threshold, the shade and the borders fade
+    /// in; back under it, they fade out.
+    func cameraDidChange(zoom: Double) {
+        guard hasBorders, let map else { return }
+        let revealed = MapboxCountrySpec.isRevealed(atZoom: zoom, wasRevealed: isRevealed)
+        guard revealed != isRevealed else { return }
+        isRevealed = revealed
+        for setting in MapboxCountrySpec.revealSettings(revealed) {
+            do {
+                try map.setLayerProperty(for: setting.layerID, property: setting.property, value: setting.value)
+            } catch {
+                print("[mapbox] country reveal not set: \(error)")
+            }
         }
     }
 

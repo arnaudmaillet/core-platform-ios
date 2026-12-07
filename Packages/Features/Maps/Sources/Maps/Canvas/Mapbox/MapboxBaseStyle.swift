@@ -93,6 +93,8 @@ struct MapboxBaseStyle: Equatable, Sendable {
             "show3dObjects": .bool(false),
             "showRoadLabels": .bool(showsRoadLabels),
             "showPlaceLabels": .bool(true),
+            // The countries' borders are ours alone (#2772, the owner).
+            "showAdminBoundaries": .bool(false),
         ]
     }
 }

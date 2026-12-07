@@ -72,6 +72,10 @@ extension MapboxCanvas {
             guard let self, movers > 0 else { return }
             delegate?.canvasDidMove(self)
         }.store(in: &cancelables)
+        // Every camera step, gesture or flight: the countries' threshold.
+        map.onCameraChanged.observe { [weak self] change in
+            self?.countryLayer.cameraDidChange(zoom: change.cameraState.zoom)
+        }.store(in: &cancelables)
         installTaps()
     }
 
