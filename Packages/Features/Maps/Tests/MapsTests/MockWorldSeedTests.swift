@@ -77,7 +77,7 @@ struct MockWorldSeedTests {
     /// hides or shows it when the country is locked or unlocked.
     @Test func everyWorldPostStandsInItsCityAndCountry() {
         let countryPlace = Dictionary(uniqueKeysWithValues: MockWorldSeed.countries.map { ($0.code, $0.placeID) })
-        for placement in MockWorldSeed.placements {
+        for placement in MockWorldSeed.placements where !placement.countryCode.isEmpty {
             let ladder = MapMockPlaces.ladder(for: pin(lat: placement.latitude, lng: placement.longitude))
             #expect(ladder.map(\.id) == [placement.cityPlaceID, countryPlace[placement.countryCode]],
                     "\(placement.postID) in \(placement.cityPlaceID)")
@@ -85,6 +85,19 @@ struct MockWorldSeedTests {
                 owning: CLLocationCoordinate2D(latitude: placement.latitude, longitude: placement.longitude)
             )
             #expect(owner?.code == placement.countryCode, "\(placement.postID) lies in \(owner?.code ?? "the sea")")
+        }
+    }
+
+    /// A disputed area's post (#2772) stands inside its area and belongs to
+    /// no country: it shows whatever is locked around it.
+    @Test func aDisputedPostBelongsToNoCountry() {
+        let disputed = MockWorldSeed.placements.filter(\.countryCode.isEmpty)
+        #expect(disputed.count == MockWorldSeed.disputedPosts.count)
+        #expect(!disputed.isEmpty)
+        for placement in disputed {
+            let point = CLLocationCoordinate2D(latitude: placement.latitude, longitude: placement.longitude)
+            #expect(CountryAtlas.shared.isDisputed(point), "\(placement.postID) is not in a disputed area")
+            #expect(CountryAtlas.shared.country(owning: point) == nil, "\(placement.postID) belongs to a country")
         }
     }
 
