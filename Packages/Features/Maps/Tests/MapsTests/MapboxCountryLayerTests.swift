@@ -78,27 +78,71 @@ struct MapboxCountryTapTests {
 
 @MainActor
 struct MapboxCountrySpecTests {
-    @Test func aCountrysFeatureIsItsOutlineUnderItsCode() throws {
-        let france = try #require(CountryAtlas.shared.country(code: "FR"))
-        let encoded = try Encoded.json(MapboxCountrySpec.feature(for: france))
-        #expect(encoded["id"] as? String == "FR")
-        let properties = try #require(encoded["properties"] as? [String: Any])
-        #expect(properties["code"] as? String == "FR")
-        let geometry = try #require(encoded["geometry"] as? [String: Any])
-        #expect(geometry["type"] as? String == "MultiPolygon")
-        let polygons = try #require(geometry["coordinates"] as? [Any])
-        #expect(polygons.count == france.polygons.count, "mainland, Corsica, the overseas pieces")
+    /// The shapes are Mapbox Countries v1 (#2772): its vector tileset, the
+    /// features keyed by their ISO code in its one source layer.
+    @Test func theSourceIsMapboxCountriesKeyedByISOCode() throws {
+        let source = try Encoded.json(MapboxCountrySpec.source())
+        #expect(source["type"] as? String == "vector")
+        #expect(source["url"] as? String == "mapbox://mapbox.country-boundaries-v1")
+        let promote = try #require(source["promoteId"] as? [String: Any])
+        #expect(promote["country_boundaries"] as? String == "iso_3166_1")
     }
 
-    @Test func everyCountryIsOneFeature() {
-        let countries = CountryAtlas.shared.countries
-        let collection = MapboxCountrySpec.features(for: countries)
-        #expect(collection.features.count == countries.count)
-        let ids = Set(collection.features.compactMap { feature -> String? in
-            guard case .string(let id)? = feature.identifier else { return nil }
-            return id
-        })
-        #expect(ids.count == countries.count)
+    /// Every layer keeps ONE worldview — the features drawn for all, or for
+    /// Mapbox's default `US`, the base map's — so no border is drawn twice.
+    @Test func everyLayerKeepsOneWorldview() throws {
+        let layers: [any Layer] = MapboxCountrySpec.borderLayers()
+            + MapboxCountryLiftSpec.layers(.first) + MapboxCountryLiftSpec.layers(.second)
+        #expect(layers.count == 10)
+        for layer in layers {
+            let encoded = try Encoded.json(layer)
+            #expect(encoded["source-layer"] as? String == "country_boundaries", "\(layer.id)")
+            let filter = Encoded.text(encoded["filter"])
+            #expect(filter.contains("worldview") && filter.contains("all") && filter.contains("US"),
+                    "\(layer.id): \(filter)")
+        }
+        #expect(MapboxCountrySpec.worldview == "US")
+    }
+
+    /// Disputed areas belong to nobody: off the countries' layers and the
+    /// lift, drawn alone — dashed, unshaded, the same locked or not — and
+    /// caught by a transparent layer so a tap selects nothing.
+    @Test func disputedAreasAreDashedUnshadedAndApart() throws {
+        for layer in [MapboxCountrySpec.fillLayer() as any Layer, MapboxCountrySpec.lineLayer()] {
+            let filter = Encoded.text(try Encoded.json(layer)["filter"])
+            #expect(filter.contains("disputed") && filter.contains("!="), "\(layer.id) keeps disputed areas")
+        }
+        let lift = Encoded.text(MapboxCountryLiftSpec.filterJSON(code: "UA"))
+        #expect(lift.contains("!="), "a lift takes a disputed area")
+        let line = try Encoded.json(MapboxCountrySpec.disputedLineLayer())
+        #expect(Encoded.text(line["filter"]).contains("disputed"))
+        let paint = try #require(line["paint"] as? [String: Any])
+        #expect(paint["line-dasharray"] as? [Double] == MapboxCountrySpec.disputedDash)
+        #expect(!Encoded.text(paint["line-color"]).contains("feature-state"), "a disputed area wears a lock")
+        let fill = try Encoded.json(MapboxCountrySpec.disputedFillLayer())
+        let fillPaint = try #require(fill["paint"] as? [String: Any])
+        #expect(!Encoded.text(fillPaint["fill-color"]).contains("feature-state"))
+        // Above the countries' fill: a tap there is asked of it first.
+        let ids = MapboxCountrySpec.borderLayers().map(\.id)
+        let fillIndex = ids.firstIndex(of: MapboxCountrySpec.fillLayerID) ?? .max
+        #expect((ids.firstIndex(of: MapboxCountrySpec.disputedFillLayerID) ?? -1) > fillIndex)
+    }
+
+    /// The filters a layer is made with decode from the same JSON the lift
+    /// writes at run time.
+    @Test func theCountriesFilterDecodes() {
+        #expect(MapboxCountrySpec.expression(MapboxCountrySpec.countryFilterJSON) != nil)
+        #expect(MapboxCountrySpec.expression(MapboxCountrySpec.disputedFilterJSON) != nil)
+        #expect(MapboxCountrySpec.fillLayer().filter != nil && MapboxCountrySpec.disputedLineLayer().filter != nil)
+    }
+
+    /// The atlas's codes are the tileset's: ISO 3166-1 alpha-2, two capital
+    /// letters each, so a lock set by the atlas's code lands on Mapbox's
+    /// feature.
+    @Test func theAtlasCodesAreISOCodes() {
+        let codes = CountryAtlas.shared.countries.map(\.code)
+        #expect(!codes.isEmpty)
+        #expect(codes.allSatisfy { $0.count == 2 && $0.allSatisfy { $0.isUppercase && $0.isLetter } })
     }
 
     /// Over the roads, under the labels, the shade
@@ -119,11 +163,6 @@ struct MapboxCountrySpecTests {
         #expect(lineColor.contains("feature-state") && lineColor.contains("locked"))
         #expect(linePaint["line-width"] as? Double == 1 * MapboxCountrySpec.strokeScale, "the 1 pt border, as drawn")
         #expect(linePaint["line-emissive-strength"] as? Double == 1)
-    }
-
-    @Test func theSourceKeysItsFeaturesByTheirCode() throws {
-        let source = try Encoded.json(MapboxCountrySpec.source())
-        #expect(source["promoteId"] as? String == "code")
     }
 
     @Test func lockedIsTheAccountsLockPerCountry() {
@@ -237,7 +276,7 @@ struct MapboxCountryLiftTests {
     /// The filter a layer is made with and the one set at run time say the
     /// same thing.
     @Test func theFilterIsTheSameMadeOrSet() throws {
-        let encoded = try JSONEncoder().encode(MapboxCountryLiftSpec.filter(code: "IT"))
+        let encoded = try JSONEncoder().encode(try #require(MapboxCountryLiftSpec.filter(code: "IT")))
         let made = try #require(try JSONSerialization.jsonObject(with: encoded) as? NSArray)
         #expect(made.isEqual(to: MapboxCountryLiftSpec.filterJSON(code: "IT")))
     }

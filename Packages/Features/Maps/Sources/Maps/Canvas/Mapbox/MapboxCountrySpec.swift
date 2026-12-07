@@ -1,26 +1,51 @@
 import CoreLocation
+import Foundation
 @preconcurrency import MapboxMaps
 import UIKit
 
-/// The countries' borders on Mapbox (#2613, step 5 of the epic #2607): our own
-/// `countries.json` (`CountryAtlas`) as a `GeoJSONSource` — so the worldview
-/// stays ours, not `mapbox.country-boundaries-v1` — drawn by a `FillLayer`
-/// and a `LineLayer` in the Standard style's `middle` slot: over the roads,
-/// under the labels.
+/// The countries' borders on Mapbox (#2613, step 5 of the epic #2607; drawn
+/// from Mapbox Countries v1 since #2772): `mapbox.country-boundaries-v1` as a
+/// vector source — high-resolution polygons, sharp at every zoom, where our
+/// Natural Earth 1:50m atlas drifted off the coasts and borders zoomed in —
+/// drawn by a `FillLayer` and a `LineLayer` in the Standard style's `middle`
+/// slot: over the roads, under the labels. Our atlas (`CountryAtlas`) stays
+/// the logic: a post's country, the locks, the shop.
 ///
+/// - **One worldview, the base map's** (`worldview`): the tiles hold several
+///   versions of some borders, one per worldview, and every layer keeps only
+///   the features drawn for every worldview (`all`) or for Mapbox's default
+///   (`US`), the one the Standard base map draws its own admin borders with
+///   — so ours and its never disagree. No "no worldview" exists.
+/// - **Disputed areas belong to nobody**: kept off the countries' layers,
+///   drawn alone as a discreet dashed line, never shaded, never lifted, and a
+///   tap on one selects nothing (`disputedFillLayer`).
 /// - **Locked** is a feature state (`lockedKey`), set per country from the
-///   account's access: shaded and rimmed in white. An open country is a faint dark border only.
-/// - **The same colours light and dark**: the layers are
-///   emissive (`*-emissive-strength` 1), so the Standard style's night light
-///   does not dim them.
-/// - **Feature ids are the ISO codes** (`promoteId` `code`): the feature
-///   state, the tap and the lift all name a country by its code.
+///   account's access: shaded and rimmed in white. An open country is a faint
+///   dark border only.
+/// - **The same colours light and dark**: the layers are emissive
+///   (`*-emissive-strength` 1), so the Standard style's night light does not
+///   dim them.
+/// - **Feature ids are the ISO codes** (`promoteId` `iso_3166_1`): the
+///   feature state, the tap and the lift all name a country by its code, the
+///   atlas's own.
 enum MapboxCountrySpec {
     static let sourceID = "countries"
+    /// Mapbox Countries v1: free for any Mapbox account.
+    static let tilesetURL = "mapbox://mapbox.country-boundaries-v1"
+    /// The tileset's one source layer.
+    static let sourceLayer = "country_boundaries"
     static let fillLayerID = "countries-fill"
     static let lineLayerID = "countries-line"
-    static let codeKey = "code"
+    static let disputedFillLayerID = "countries-disputed-fill"
+    static let disputedLineLayerID = "countries-disputed-line"
+    /// A feature's ISO 3166-1 alpha-2 code.
+    static let codeKey = "iso_3166_1"
+    static let worldviewKey = "worldview"
+    static let disputedKey = "disputed"
     static let lockedKey = "locked"
+    /// The one worldview shipped: Mapbox's default, the Standard base map's.
+    /// A worldview by App Store region is not here (#2772).
+    static let worldview = "US"
 
     // MARK: The look
 
@@ -36,31 +61,49 @@ enum MapboxCountrySpec {
     static let strokeScale: Double = 2.5
     /// The border, 1, as it reads on screen.
     static let lineWidth: Double = 1 * strokeScale
+    /// A disputed area's dashed line: an open border's colour, its dashes and
+    /// gaps in line widths.
+    static let disputedDash: [Double] = [1.5, 1.5]
 
     // MARK: The source
 
-    /// One country's feature: its outline (each polygon an outer ring and its
-    /// holes, in the atlas's order) and its code.
-    static func feature(for country: CountryAtlas.Country) -> Feature {
-        let polygons = country.polygons.filter { ($0.first?.count ?? 0) >= 3 }
-        var feature = Feature(geometry: .multiPolygon(MultiPolygon(polygons)))
-        feature.identifier = .string(country.code)
-        feature.properties = [codeKey: .string(country.code)]
-        return feature
-    }
-
-    /// Every country's feature. Pure, and safe off the main thread: 52k
-    /// points are built there, never on the map's turn.
-    static func features(for countries: [CountryAtlas.Country]) -> FeatureCollection {
-        FeatureCollection(features: countries.map(feature(for:)))
-    }
-
-    /// The source, empty until the atlas is decoded.
-    static func source() -> GeoJSONSource {
-        var source = GeoJSONSource(id: sourceID)
-        source.data = .featureCollection(FeatureCollection(features: []))
-        source.promoteId2 = .constant(codeKey)
+    /// The tileset, its features keyed by their ISO code.
+    static func source() -> VectorSource {
+        var source = VectorSource(id: sourceID)
+        source.url = tilesetURL
+        source.promoteId2 = .byLayer([sourceLayer: .constant(codeKey)])
         return source
+    }
+
+    // MARK: The filters, as the style JSON writes them
+
+    /// Drawn in the shipped worldview: for every worldview (`all`) or ours
+    /// (`worldview` may list several, so a substring test).
+    static var inWorldviewJSON: [Any] {
+        ["any", ["==", ["get", worldviewKey], "all"], ["in", worldview, ["get", worldviewKey]]]
+    }
+
+    /// `disputed` as text: the tileset writes "true" or "false".
+    static func disputedJSON(_ isDisputed: Bool) -> [Any] {
+        [isDisputed ? "==" : "!=", ["to-string", ["get", disputedKey]], "true"]
+    }
+
+    /// The countries: in the worldview, not disputed.
+    static var countryFilterJSON: [Any] { ["all", inWorldviewJSON, disputedJSON(false)] }
+
+    /// The disputed areas: in the worldview, disputed.
+    static var disputedFilterJSON: [Any] { ["all", inWorldviewJSON, disputedJSON(true)] }
+
+    /// One country (the lift's), as the countries' filter keeps it.
+    static func countryFilterJSON(code: String) -> [Any] {
+        ["all", ["==", ["get", codeKey], code], inWorldviewJSON, disputedJSON(false)]
+    }
+
+    /// A filter from its JSON: the one written at run time and the one a layer
+    /// is made with are the same by construction.
+    static func expression(_ json: [Any]) -> Exp? {
+        guard let data = try? JSONSerialization.data(withJSONObject: json) else { return nil }
+        return try? JSONDecoder().decode(Exp.self, from: data)
     }
 
     // MARK: The layers
@@ -75,6 +118,8 @@ enum MapboxCountrySpec {
     /// transparent.
     static func fillLayer() -> FillLayer {
         var layer = FillLayer(id: fillLayerID, source: sourceID)
+        layer.sourceLayer = sourceLayer
+        layer.filter = expression(countryFilterJSON)
         layer.slot = .middle
         layer.fillColor = .expression(Exp(.switchCase) {
             isLocked
@@ -88,6 +133,8 @@ enum MapboxCountrySpec {
     /// The border: white on a locked country, a faint dark line on an open one.
     static func lineLayer() -> LineLayer {
         var layer = LineLayer(id: lineLayerID, source: sourceID)
+        layer.sourceLayer = sourceLayer
+        layer.filter = expression(countryFilterJSON)
         layer.slot = .middle
         layer.lineColor = .expression(Exp(.switchCase) {
             isLocked
@@ -98,6 +145,37 @@ enum MapboxCountrySpec {
         layer.lineJoin = .constant(.round)
         layer.lineEmissiveStrength = .constant(1)
         return layer
+    }
+
+    /// A disputed area, transparent: there only so a tap on it lands on
+    /// nobody's land (`MapboxCanvas.installCountryTaps`) rather than falling
+    /// through to the atlas's country under it.
+    static func disputedFillLayer() -> FillLayer {
+        var layer = FillLayer(id: disputedFillLayerID, source: sourceID)
+        layer.sourceLayer = sourceLayer
+        layer.filter = expression(disputedFilterJSON)
+        layer.slot = .middle
+        layer.fillColor = .constant(StyleColor(UIColor.clear))
+        return layer
+    }
+
+    /// A disputed area's outline: a discreet dashed line, the same locked or
+    /// not — no shade, no country colour, no label.
+    static func disputedLineLayer() -> LineLayer {
+        var layer = LineLayer(id: disputedLineLayerID, source: sourceID)
+        layer.sourceLayer = sourceLayer
+        layer.filter = expression(disputedFilterJSON)
+        layer.slot = .middle
+        layer.lineColor = .constant(StyleColor(openLine))
+        layer.lineWidth = .constant(lineWidth)
+        layer.lineDasharray = .constant(disputedDash)
+        layer.lineEmissiveStrength = .constant(1)
+        return layer
+    }
+
+    /// The layers the borders draw with, bottom to top.
+    static func borderLayers() -> [any Layer] {
+        [fillLayer(), lineLayer(), disputedFillLayer(), disputedLineLayer()]
     }
 
     // MARK: Locked, as feature state
