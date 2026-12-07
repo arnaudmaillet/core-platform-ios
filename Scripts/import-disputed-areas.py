@@ -19,9 +19,9 @@ indeterminate): a post inside one belongs to nobody.
 
 Each area also lists its `neighbours`: the countries of `countries.json`
 (the atlas) that cover part of it or come within `NEIGHBOUR_REACH` degrees of
-its outline. A post in the area shows once ANY of them is unlocked: no area
-is open for free, and none is given to one side. Run
-`Scripts/import-country-borders.py` first.
+its outline, plus `EXTRA_NEIGHBOURS` across the sea. A post in the area
+shows once ANY of them is unlocked: no area is open for free, and none is
+given to one side. Run `Scripts/import-country-borders.py` first.
 """
 
 import json
@@ -35,6 +35,9 @@ DECIMALS = 3
 # ~5 km: the atlas's outlines are simplified to ~2 km, so a country touching
 # the area can stand a little off its edge.
 NEIGHBOUR_REACH = 0.05
+# Neighbours the geometry can't see, across the sea, added by hand (the
+# owner, 2026-12-07): the Kuril Islands are claimed by Japan, beyond reach.
+EXTRA_NEIGHBOURS = {"Kuril Is.": ["JP"]}
 
 
 def rounded(ring):
@@ -128,9 +131,10 @@ def main():
                 polygons.append(rings)
         if not polygons:
             continue
+        name = properties.get("BRK_NAME") or properties.get("NAME")
         areas.append({
-            "name": properties.get("BRK_NAME") or properties.get("NAME"),
-            "neighbours": neighbours(polygons, countries),
+            "name": name,
+            "neighbours": sorted(set(neighbours(polygons, countries)) | set(EXTRA_NEIGHBOURS.get(name, []))),
             "polygons": polygons,
         })
     areas.sort(key=lambda area: area["name"])

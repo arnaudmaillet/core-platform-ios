@@ -97,6 +97,7 @@ struct CountryAtlasTests {
         #expect(byName["Crimea"] == ["RU", "UA"])
         #expect(byName["Jammu and Kashmir"]?.isSuperset(of: ["IN", "PK"]) == true)
         #expect(byName["Abkhazia"]?.isSuperset(of: ["GE", "RU"]) == true)
+        #expect(byName["Kuril Is."] == ["JP", "RU"], "Japan added by hand, across the sea")
         let lonely = atlas.disputedAreas.filter(\.neighbours.isEmpty).map(\.name)
         #expect(lonely.isEmpty, "areas no unlock could ever open: \(lonely)")
         let codes = Set(atlas.countries.map(\.code))
