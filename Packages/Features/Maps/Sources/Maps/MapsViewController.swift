@@ -124,6 +124,13 @@ final class MapsViewController: UIViewController {
     /// The player a finger on a marker started, until the post opens or the
     /// touch gives up (`MapTouchDownWarm`).
     let touchDownWarm = MapTouchDownWarm()
+    /// The top three's heard face (#2769): the one that plays live, with its
+    /// sound (`MapsViewController+Heard`).
+    lazy var heardFace = MapHeardFace(sound: heardSound, start: startHeardPlayback)
+    let heardSound: (PostID) -> FeedHeardSound?
+    let startHeardPlayback: (PostID) -> (any FeedHeardPlayback)?
+    /// The map is leaving (its tab, a push): the heard face stops at once.
+    var isHeardSuspended = false
     /// Runaway guard: cap the sweep of visible posts warmed at once.
     static let prewarmCap = 16
     /// The flight in progress, held for its life; its close-out is the
@@ -323,6 +330,8 @@ final class MapsViewController: UIViewController {
             (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry,
         prewarm: @escaping ([PostID]) async -> Void,
         warmPlayback: @escaping (PostID, TimeInterval?) -> (any FeedPlaybackWarm)? = { _, _ in nil },
+        heardSound: @escaping (PostID) -> FeedHeardSound? = { _ in nil },
+        startHeardPlayback: @escaping (PostID) -> (any FeedHeardPlayback)? = { _ in nil },
         openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         openPlace: @escaping (PlaceLink) -> Void = { _ in },
@@ -351,6 +360,8 @@ final class MapsViewController: UIViewController {
         self.makeRevealGeometry = makeRevealGeometry
         self.prewarm = prewarm
         self.warmPlayback = warmPlayback
+        self.heardSound = heardSound
+        self.startHeardPlayback = startHeardPlayback
         self.openProfile = openProfile
         self.openConversation = openConversation
         self.openPlace = openPlace
@@ -445,6 +456,9 @@ final class MapsViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // The heard face plays again, from where its page left it (#2769).
+        isHeardSuspended = false
+        refreshHeardFace()
         // A tab root always shows the bar (#769).
         ensureAppTabBarAsTabRoot()
         #if DEBUG
@@ -513,6 +527,14 @@ final class MapsViewController: UIViewController {
             else { return }
             stale.close(.abandoned)
         }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // Left for a push, another tab or a cover: the heard face stops now
+        // (#2769) — sound out, player back to the pool.
+        isHeardSuspended = true
+        refreshHeardFace()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -630,7 +652,14 @@ final class MapsViewController: UIViewController {
             MainActor.assumeIsolated {
                 // Back from Settings with location allowed: unlocked (#564).
                 self?.updateGuestLock(animated: true)
+                self?.refreshHeardFace()
             }
+        })
+        // The app leaves: the heard face stops (#2769).
+        appObservers.add(center.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshHeardFace() }
         })
     }
 
@@ -645,6 +674,7 @@ final class MapsViewController: UIViewController {
         #endif
         wireEdgeZoomChrome()
         wireTopThreeChrome()
+        wireHeardFace()
         configureFilterBar()
         configureCountries()
     }

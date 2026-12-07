@@ -37,8 +37,22 @@ extension MapboxCanvas {
         if Self.logsTopThree { topThreeScores = PlacementTopThree.scoring(posts, in: viewport) }
         guard faces.setTopThree(picked) else { return }
         accessibility.setNeedsRebuild()
+        onTopThreeChange?()
         if Self.logsTopThree { print("MAPFACES top3 pick \(topThreeLine())") }
     }
+
+    /// The three by rank, as faces of posts (#2769): a group's face, or a
+    /// face with no post, is left out.
+    var topThreeTops: [MapHeardFace.Top] {
+        faces.topIDs.compactMap { id in
+            guard let pin = (store.entry(id)?.marker as? MapAnnotation)?.pin else { return nil }
+            return MapHeardFace.Top(faceID: id, postID: pin.postID)
+        }
+    }
+
+    /// Whether the heard face may play by the canvas: the map in a window,
+    /// the app active (`facesSheetsMayPlay`).
+    var heardFaceMayPlay: Bool { facesSheetsMayPlay && UIApplication.shared.applicationState == .active }
 
     // MARK: - Instruments
 
@@ -67,9 +81,17 @@ extension MapboxCanvas {
     var topThreeColumns: String? {
         let stats = faces.renderer.stats.summary
         return String(
-            format: "top3=%@ sheet_fps=%.1f sheet_gpu_ms=%.2f sheet_gpu_ms_p95=%.2f sheet_rows=%d",
-            topThreeLine(), stats.sheetFPS, stats.sheetGPUMean, stats.sheetGPUP95, faces.renderer.sheets.uploadedRows
+            format: "top3=%@ sheet_fps=%.1f sheet_gpu_ms=%.2f sheet_gpu_ms_p95=%.2f sheet_rows=%d %@",
+            topThreeLine(), stats.sheetFPS, stats.sheetGPUMean, stats.sheetGPUP95, faces.renderer.sheets.uploadedRows,
+            heardColumn
         )
+    }
+
+    /// The heard face as the HUD and the lines print it (#2769):
+    /// `heard=<face>:<live>:<frames>`, `heard=-` with none.
+    var heardColumn: String {
+        guard let id = faces.heardID else { return "heard=-" }
+        return "heard=\(id):\(faces.heardIsLive ? 1 : 0):\(faces.renderer.live.frameCount)"
     }
 
     #if DEBUG
@@ -109,7 +131,10 @@ extension MapboxCanvas {
                 await pause(hold)
             }
             logTopThree(name)
-            let rank = LaunchArgument.mapTopThreeOpen.intValue() ?? 1
+            // `heard`: the heard face's rank (#2769), wherever it stands.
+            let heardRank = faces.heardID.flatMap { faces.topIDs.firstIndex(of: $0) }.map { $0 + 1 }
+            let rank = LaunchArgument.mapTopThreeOpen.value() == "heard"
+                ? heardRank ?? 1 : LaunchArgument.mapTopThreeOpen.intValue() ?? 1
             if name == "rest", LaunchArgument.mapTopThreeOpen.isPassed(), case let tops = faces.topIDs,
                tops.indices.contains(rank - 1), let entry = store.entry(tops[rank - 1]) {
                 print("MAPFACES top3-run open id=\(entry.id) rank=\(rank) frame=\(faces.frameCount)")
@@ -133,11 +158,11 @@ extension MapboxCanvas {
         }
         let stats = faces.renderer.stats.summary
         let format = "MAPFACES top3 step=%@ ids=%@ faces=%d covered=%d covered_all=%d overlaps=%d sheet_fps=%.1f "
-            .appending("sheet_gpu_ms=%.2f sheet_gpu_ms_p95=%.2f frame_p95_ms=%.2f moving=%d%@")
+            .appending("sheet_gpu_ms=%.2f sheet_gpu_ms_p95=%.2f frame_p95_ms=%.2f moving=%d %@%@")
         print(String(
             format: format, step, topThreeLine(), slots.count { !$0.isDot }, covered, MapFacesQA.coveredCentres(slots),
             MapFacesQA.overlaps(slots.filter { !$0.isDot }), stats.sheetFPS, stats.sheetGPUMean, stats.sheetGPUP95,
-            stats.frameP95, faces.model.active.count, facesShapesColumn.map { " " + $0 } ?? ""
+            stats.frameP95, faces.model.active.count, heardColumn, facesShapesColumn.map { " " + $0 } ?? ""
         ))
     }
     #endif
@@ -152,7 +177,8 @@ extension LaunchArgument {
     /// of the mock's Paris posts.
     static let mapTopThreeAt = LaunchArgument("-map-top-three-at")
     /// With `-map-top-three-run`: `[rank]`, after the first rest the post of
-    /// that rank (1, the biggest disc, by default) is opened (its hero).
+    /// that rank (1, the biggest disc, by default) is opened (its hero);
+    /// `heard`, the heard face's (#2769).
     /// Pair it with `-maps-demo-grab` for the way back.
     static let mapTopThreeOpen = LaunchArgument("-map-top-three-open")
     /// With `-map-top-three-run`: `<zoom>`, the run's zoom (13 by default).

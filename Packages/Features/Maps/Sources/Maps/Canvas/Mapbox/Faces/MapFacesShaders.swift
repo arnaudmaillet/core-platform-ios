@@ -30,7 +30,7 @@ enum MapFacesShaders {
         float4 mBase; float4 mCol0; float4 mCol1;
         float4 gBase; float4 gCol0; float4 gCol1; float4 gCol2;
         float4 eye; float4 centre; float4 ecCentre; float4 view; float4 misc; float4 rim; float4 clock;
-        float4 tilt;
+        float4 tilt; float4 live; float4 halo;
     };
 
     struct Projected { float4 clip; float visible; };
@@ -97,6 +97,12 @@ enum MapFacesShaders {
     // ground (`MapFacesBackdrop.tint`).
     constant float kBackdropTint = \(MapFacesBackdrop.tint);
     constant uint kNoCell = 4294967295u; // `MapFaceInstance.noCell`
+    // The heard face's halo (#2769): its reach off the outline and its
+    // strength, at rest and at its pulse's top (points); its gradient's ends.
+    constant float2 kHaloReach = float2(\(MapFaceHalo.restReach), \(MapFaceHalo.fullReach));
+    constant float2 kHaloOpacity = float2(\(MapFaceHalo.restOpacity), \(MapFaceHalo.fullOpacity));
+    constant float3 kHaloStart = float3(\(MapFaceHalo.start.x), \(MapFaceHalo.start.y), \(MapFaceHalo.start.z));
+    constant float3 kHaloEnd = float3(\(MapFaceHalo.end.x), \(MapFaceHalo.end.y), \(MapFaceHalo.end.z));
 
     static float2 cellOrigin(uint cell, FaceUniforms u) {
         uint perRow = uint(u.misc.z);
@@ -253,13 +259,49 @@ enum MapFacesShaders {
         return sheets.sample(s, uv, sheet & 0xFFu).rgb;
     }
 
+    // The heard face's live frame (#2769, `MapFacesLive`): aspect-filled in
+    // the disc as a cell is, from the decoder's luma and chroma planes
+    // (BT.709, video or full range) or a BGRA frame.
+    static float3 liveFrame(float2 local, texture2d<float> luma, texture2d<float> chroma, sampler s,
+                            FaceUniforms u) {
+        float2 uv = 0.5 + local * 0.48 * u.live.yz;
+        if (u.live.x > 2.5) { return luma.sample(s, uv).bgr; }
+        float y = luma.sample(s, uv).r;
+        float2 c = chroma.sample(s, uv).rg;
+        if (u.live.x < 1.5) {
+            y = (y - 16.0 / 255.0) * (255.0 / 219.0);
+            c = (c - 128.0 / 255.0) * (255.0 / 224.0);
+        } else {
+            c = c - 128.0 / 255.0;
+        }
+        float3 rgb = float3(y + 1.5748 * c.y, y - 0.1873 * c.x - 0.4681 * c.y, y + 1.8556 * c.x);
+        return clamp(rgb, 0.0, 1.0);
+    }
+
+    // The heard face's halo (#2769, the owner's pick): a soft glow in the
+    // signature gradient along the diagonal, bottom left to top right,
+    // from the outline outwards, fading to nothing at its reach; reach and
+    // strength between the rest's and the full's by where its steady pulse
+    // is (`u.halo.x`). Premultiplied. `d` is
+    // the outline's distance in pixels, `px` a point's pixels.
+    static float4 heardHalo(float2 local, float d, float px, float level) {
+        float l = clamp(level, 0.0, 1.0);
+        float reach = mix(kHaloReach.x, kHaloReach.y, l) * px;
+        float fade = 1.0 - smoothstep(0.0, reach, max(d, 0.0));
+        float a = mix(kHaloOpacity.x, kHaloOpacity.y, l) * fade * fade * clamp(d + 0.5, 0.0, 1.0);
+        float t = clamp(0.5 + (local.x - local.y) * 0.3536, 0.0, 1.0);
+        return float4(mix(kHaloStart, kHaloEnd, t) * a, a);
+    }
+
     fragment float4 faceFragment(VOut in [[stage_in]],
                                  texture2d_array<float> atlas [[texture(0)]],
                                  texture2d_array<float> sheets [[texture(1)]],
                                  sampler s [[sampler(0)]],
                                  constant FaceUniforms &u [[buffer(1)]],
                                  texture2d<float> backdrop [[texture(2)]],
-                                 constant float &hasBackdrop [[buffer(2)]]) {
+                                 constant float &hasBackdrop [[buffer(2)]],
+                                 texture2d<float> liveLuma [[texture(3)]],
+                                 texture2d<float> liveChroma [[texture(4)]]) {
         // The face's outline: its circle, or its rounded square (#2648). The
         // dot stays a circle (`dpx`).
         float corner = faceCorner(in.flags);
@@ -301,6 +343,9 @@ enum MapFacesShaders {
         if (in.sheet != kNoCell) {
             picture = sheetFrame(in.sheet, in.sheetRate, in.local, sheets, s, u);
         }
+        if ((in.flags & 16u) != 0u && u.live.x > 0.5) {
+            picture = liveFrame(in.local, liveLuma, liveChroma, s, u);
+        }
         if ((in.flags & 4u) != 0u) { picture *= 0.55; }
         float aFace = bare ? inside * aDisc : aDisc;
         float4 face = float4((bare ? picture : mix(tint, picture, inside)) * aFace, aFace);
@@ -314,6 +359,11 @@ enum MapFacesShaders {
         float4 dotColor = float4(float3(1.0) * ringA, ringA) + float4(0.0, 0.0, 0.0, 0.35 * edge);
 
         float4 color = mix(face, dotColor, in.dotMix);
+        // The heard face's halo, outside its outline (#2769).
+        if ((in.flags & 32u) != 0u && in.dotMix < 0.999) {
+            float4 halo = heardHalo(in.local, dpxFace, u.view.z, u.halo.x) * (1.0 - in.dotMix);
+            color = color + halo * (1.0 - color.a);
+        }
 
         // The mark (#2756): an opaque oval resting on the face's bottom,
         // centred, inside the outline, its glyph a second atlas lookup — the
@@ -331,10 +381,85 @@ enum MapFacesShaders {
         }
         return color * in.alpha;
     }
+
+    // The halo's handoff (#2769, the owner's ask, 2026-12-07): the heard
+    // face's halo travelling to the next one as a drop of light, drawn
+    // beneath the faces in the same pass. Its motion is the CPU's
+    // (`MapHaloHandoff`, a spring): the shader draws one moment of it.
+    // `MapHaloHandoffUniforms` is its Swift twin. Points, y down.
+    struct HandoffUniforms { float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; };
+
+    struct HOut { float4 position [[position]]; float2 pt; };
+
+    // The glow at distance `d` (points) off a shape: full inside it (the
+    // faces cover that), the face's halo outside (`heardHalo`), at `level`.
+    static float handoffGlow(float d, float level) {
+        float l = clamp(level, 0.0, 1.0);
+        float reach = mix(kHaloReach.x, kHaloReach.y, l);
+        float fade = 1.0 - smoothstep(0.0, reach, max(d, 0.0));
+        return mix(kHaloOpacity.x, kHaloOpacity.y, l) * fade * fade;
+    }
+
+    // A face's outline at `c`, of radius `r` (points) and corner (its radii),
+    // as a signed distance in points. A radius under half a point is a circle
+    // shrunk past nothing: its glow fades out rather than leaving a dot.
+    static float handoffShape(float2 p, float2 c, float r, float corner) {
+        if (r <= 0.5) { return length(p - c) - r; }
+        return outline((p - c) / r, corner) * r;
+    }
+
+    // The smooth union of two distances (iq's polynomial smin): where the
+    // drop and a face's shape melt into each other, like liquid.
+    static float handoffUnion(float a, float b, float k) {
+        if (k <= 0.0) { return min(a, b); }
+        float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+        return mix(b, a, h) - k * h * (1.0 - h);
+    }
+
+    // The drop: a round head of radius `r1` and a tapering tail `h` long to a
+    // tip of radius `r2`, along +y (iq's uneven capsule — the circles joined
+    // by their common tangents, a teardrop).
+    static float handoffDrop(float2 p, float r1, float r2, float h) {
+        if (h <= r1 - r2 + 0.01) { return length(p) - r1; }
+        p.x = abs(p.x);
+        float b = (r1 - r2) / h;
+        float a = sqrt(1.0 - b * b);
+        float k = dot(p, float2(-b, a));
+        if (k < 0.0) { return length(p) - r1; }
+        if (k > a * h) { return length(p - float2(0.0, h)) - r2; }
+        return dot(p, float2(a, b)) - r1;
+    }
+
+    vertex HOut handoffVertex(uint vid [[vertex_id]], constant HandoffUniforms &h [[buffer(1)]]) {
+        float2 corner = float2((vid & 1u) ? 1.0 : 0.0, (vid & 2u) ? 1.0 : 0.0);
+        HOut o;
+        o.pt = mix(h.bounds.xy, h.bounds.zw, corner);
+        o.position = float4(o.pt.x / h.view.x * 2.0 - 1.0, 1.0 - o.pt.y / h.view.y * 2.0, 0.5, 1.0);
+        return o;
+    }
+
+    fragment float4 handoffFragment(HOut in [[stage_in]], constant HandoffUniforms &h [[buffer(1)]]) {
+        float2 p = in.pt;
+        // The drop, in its own frame: y down its tail, x across it.
+        float2 rel = p - h.head.xy;
+        float2 back = h.tail.xy;
+        float2 q = float2(dot(rel, float2(-back.y, back.x)), dot(rel, back));
+        float d = handoffDrop(q, max(h.head.z, 0.5), min(h.tail.w, h.head.z), h.tail.z);
+        // The faces' shapes it leaves and joins, melted into it.
+        d = handoffUnion(d, handoffShape(p, h.from.xy, h.from.z, h.from.w), h.head.w);
+        d = handoffUnion(d, handoffShape(p, h.to.xy, h.to.z, h.to.w), h.head.w);
+        float glow = handoffGlow(d, h.view.w) * h.view.z; // dimmer midway, bright at either face
+        // The signature gradient across it, as round a face — on a face's
+        // scale even while the head is a spark, so the tail keeps both ends.
+        float g = clamp(0.5 + (rel.x - rel.y) / max(h.head.z, 24.0) * 0.3536, 0.0, 1.0);
+        return float4(mix(kHaloStart, kHaloEnd, g) * glow, glow);
+    }
     """
 
     static let vertexName = "faceVertex"
     static let fragmentName = "faceFragment"
+    static let handoffVertexName = "handoffVertex"
+    static let handoffFragmentName = "handoffFragment"
 }
 
 /// The faces' library and pipelines, compiled once per process and off the
@@ -350,9 +475,27 @@ final class MapFacesShaderCache: @unchecked Sendable {
         let samples: Int
     }
 
+    /// What a pipeline draws: the faces, or the halo's handoff (#2769).
+    enum Program: Hashable {
+        case faces
+        case handoff
+
+        var functions: (vertex: String, fragment: String) {
+            switch self {
+            case .faces: (MapFacesShaders.vertexName, MapFacesShaders.fragmentName)
+            case .handoff: (MapFacesShaders.handoffVertexName, MapFacesShaders.handoffFragmentName)
+            }
+        }
+    }
+
     private let lock = NSLock()
     private var library: MTLLibrary?
-    private var pipelines: [Key: MTLRenderPipelineState] = [:]
+    private var pipelines: [PipelineKey: MTLRenderPipelineState] = [:]
+
+    private struct PipelineKey: Hashable {
+        let key: Key
+        let program: Program
+    }
     private var isCompiling = false
     /// How long the compile took, in ms, and where (for the log).
     private(set) var compileMs: Double = 0
@@ -395,22 +538,23 @@ final class MapFacesShaderCache: @unchecked Sendable {
         return compiled
     }
 
-    /// The pipeline for `key`, made once.
-    func pipeline(device: MTLDevice, key: Key) -> MTLRenderPipelineState? {
+    /// The pipeline for `key` drawing `program`, made once.
+    func pipeline(device: MTLDevice, key: Key, program: Program = .faces) -> MTLRenderPipelineState? {
+        let cacheKey = PipelineKey(key: key, program: program)
         lock.lock()
-        if let cached = pipelines[key], cached.device === device {
+        if let cached = pipelines[cacheKey], cached.device === device {
             lock.unlock()
             return cached
         }
         lock.unlock()
         guard let library = library(device: device),
-              let vertex = library.makeFunction(name: MapFacesShaders.vertexName),
-              let fragment = library.makeFunction(name: MapFacesShaders.fragmentName) else { return nil }
+              let vertex = library.makeFunction(name: program.functions.vertex),
+              let fragment = library.makeFunction(name: program.functions.fragment) else { return nil }
         let descriptor = Self.descriptor(key: key, vertex: vertex, fragment: fragment)
         do {
             let state = try device.makeRenderPipelineState(descriptor: descriptor)
             lock.lock()
-            pipelines[key] = state
+            pipelines[cacheKey] = state
             lock.unlock()
             return state
         } catch {

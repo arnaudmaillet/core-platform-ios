@@ -22,6 +22,12 @@ struct MapFaceRecord {
     /// (#2637). `noCell`: none.
     var sheet: UInt32 = MapFaceInstance.noCell
     var sheetRate: Float = 0
+    /// The heard face (#2769): its clip's live picture in place of its
+    /// sheet, once a frame is decoded. The largest of the three: the halo
+    /// round its outline, whatever its post (the owner, 2026-12-07). Both
+    /// drawn only while it is one of the top three.
+    var isLive = false
+    var wearsHalo = false
     /// Its outline (#2648): a media post's rounded square, from the model;
     /// else the circle.
     var shape: MapFaceShape = .circle
@@ -201,6 +207,24 @@ struct MapFacesModel {
         records[id]?.sheetRate = code == MapFaceInstance.noCell ? 0 : rate
     }
 
+    /// `id` shows its live picture (#2769), if `live`; no other face does.
+    mutating func setLive(_ id: String?, _ live: Bool) {
+        for (key, record) in records where record.isLive && key != id {
+            records[key]?.isLive = false
+        }
+        guard let id, records[id] != nil else { return }
+        records[id]?.isLive = live
+    }
+
+    /// `id` wears the halo (#2769); no other face does. Nil: none.
+    mutating func setHalo(_ id: String?) {
+        for (key, record) in records where record.wearsHalo && key != id {
+            records[key]?.wearsHalo = false
+        }
+        guard let id, records[id] != nil else { return }
+        records[id]?.wearsHalo = true
+    }
+
     mutating func setConcealed(_ concealed: Bool, for id: String) {
         records[id]?.isConcealed = concealed
     }
@@ -375,6 +399,11 @@ struct MapFacesModel {
         // Only a top face animates its sheet: one that left the three stands
         // still at once, whatever the scene has not let go yet.
         let animates = record.sheet != MapFaceInstance.noCell && record.tier?.isTop == true
+        // The heard face's live picture and halo (#2769), a top face's only.
+        if record.tier?.isTop == true {
+            if record.isLive { flags |= MapFaceInstance.Flags.live }
+            if record.wearsHalo { flags |= MapFaceInstance.Flags.halo }
+        }
         return MapFaceInstance(
             mercHi: split.hi, mercLo: split.lo, ecef: SIMD4(Float(ecef.x), Float(ecef.y), Float(ecef.z), 0),
             offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale), size: size,
@@ -395,19 +424,20 @@ struct MapFacesModel {
     /// The same, each face at its size where it lands: smaller in the
     /// distance on a tilted camera (#2668), as the shader draws it.
     func slots(placing: (MapFaceAnchor) -> MapFacePlaced?) -> [MapFaceSlot] {
-        var out: [MapFaceSlot] = []
-        for id in drawOrder.reversed() {
-            guard let record = records[id], let tier = record.tier, !record.isLeaving, isDrawn(record),
-                  let anchor = placing(record.anchor) else { continue }
-            let now = record.current
-            let outline = outline(of: now)
-            out.append(MapFaceSlot(
-                id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
-                radius: outline.radius * anchor.scale, isDot: now.dot >= 0.5, tier: tier,
-                corner: outline.corner * anchor.scale
-            ))
-        }
-        return out
+        drawOrder.reversed().compactMap { slot(of: $0, placing: placing) }
+    }
+
+    /// Face `id` where it stands now, if it is placed and drawn.
+    func slot(of id: String, placing: (MapFaceAnchor) -> MapFacePlaced?) -> MapFaceSlot? {
+        guard let record = records[id], let tier = record.tier, !record.isLeaving, isDrawn(record),
+              let anchor = placing(record.anchor) else { return nil }
+        let now = record.current
+        let outline = outline(of: now)
+        return MapFaceSlot(
+            id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
+            radius: outline.radius * anchor.scale, isDot: now.dot >= 0.5, tier: tier,
+            corner: outline.corner * anchor.scale
+        )
     }
 
     /// What `sample` draws, in points: its radius (half its side) and its

@@ -120,6 +120,9 @@ extension MapsViewController: MapCanvasDelegate {
         // the feed gives it (`FlightPlaybackWarm.warmableClip`).
         // No warm under an open offer: the tap will only close it (#686).
         guard offerSheet == nil, openGate.canOpen, touchDownWarm.postID != annotation.pin.postID else { return }
+        // The heard face already plays its post (#2769): its open joins that
+        // player, and no second one starts.
+        guard !heardFace.isHeard(annotation.pin.postID) else { return }
         let time = warmMediaTime(for: annotation)
         let id = annotation.pin.postID
         guard touchDownWarm.begin(id, start: { warmPlayback(id, time) }) else {
@@ -344,12 +347,13 @@ extension MapsViewController: MapCanvasDelegate {
     /// The flight's source: the tapped marker. It flies its still; the
     /// touch-down warm only starts the page's video sooner (#2610).
     private func makePinZoomSource(
-        for annotation: any MapMarker, thumbnail: UIImage?, leaving feedVC: UIViewController
+        for annotation: any MapMarker, thumbnail: UIImage?, leaving feedVC: UIViewController, liveView: UIView? = nil
     ) -> MapPinZoomSource {
         MapPinZoomSource(
             canvas: canvas,
             annotation: annotation,
             thumbnail: thumbnail,
+            liveView: liveView,
             face: Self.face(of: annotation),
             // The marker's ring and badge ride the flight, so the card is the
             // tapped marker's twin down to its furniture.
@@ -380,10 +384,15 @@ extension MapsViewController: MapCanvasDelegate {
         // The page about to open joins the player its touch-down started
         // (#646); any other post's warm has nothing to hand over. The marker
         // flies its still: its warm starts the page sooner.
-        let warm = touchDownWarm.takeForOpen(postIDs.first)
+        // The heard face's post (#2769): the page joins ITS player — picture
+        // and sound carry on, no restart — and the card flies its live
+        // picture. Any touch-down warm then ends unopened.
+        let liveView = heardFace.isHeard(postIDs.first) ? heardFace.current?.playback.makeLiveView() : nil
+        let heard = heardFace.takeForOpen(postIDs.first)
+        let warm = touchDownWarm.takeForOpen(heard == nil ? postIDs.first : nil)
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
-            print("[zoom-live] open: warm=\(warm == nil ? "none" : "joins")")
+            print("[zoom-live] open: warm=\(warm == nil ? "none" : "joins") heard=\(heard == nil ? "no" : "joins")")
         }
         #endif
         let feedVC = makeSnapFeed(postIDs)
@@ -396,7 +405,7 @@ extension MapsViewController: MapCanvasDelegate {
             presentFeedPlainly(feedVC)
             return
         }
-        let source = makePinZoomSource(for: annotation, thumbnail: thumbnail, leaving: feedVC)
+        let source = makePinZoomSource(for: annotation, thumbnail: thumbnail, leaving: feedVC, liveView: liveView)
         // A *push*, not a modal: the feed joins this tab's stack, so the one
         // navigation bar cross-fades the map's items into the feed's back item
         // + author capsule natively — no second bar to pop in over the first.

@@ -219,10 +219,14 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
     /// has something real to play.
     /// ⚠️ ALWAYS NIL, AND NOW ON PURPOSE RATHER THAN BY OMISSION.
     ///
-    /// **An annotation never holds a player.** A marker may wear a baked sprite
-    /// sheet, a lottie mark, or a still — that is the whole of it. Motion on a
-    /// 44pt marker comes from frames the app already has, never from a decoder
-    /// behind it.
+    /// **At most one face holds a player: the one heard** (#2769, which
+    /// replaced "an annotation never holds a player"). Of the top three, the
+    /// first — the largest, the halo's — plays its post's own player when it
+    /// has a sound, reached by the post's id through the feed (`MapHeardFace`),
+    /// never by a URL here.
+    /// Every other marker wears a baked sprite sheet, a lottie mark, or a
+    /// still: its motion comes from frames the app already has, never from a
+    /// decoder behind it.
     ///
     /// This is what production does anyway: `RadarPin` carries no video URL, so
     /// nil was the only answer the wire could produce. But `-maps-force-video`

@@ -8,6 +8,9 @@ struct MapFacesDrawList {
     var instances: [MapFaceInstance]
     /// Drawn only for the top three's sheets (#2637): nothing else moves.
     var isSheetFrame = false
+    /// The heard face's halo on its way to the next one (#2769), drawn
+    /// beneath the faces.
+    var handoff: MapHaloHandoffUniforms?
     static let empty = MapFacesDrawList(instances: [])
 }
 
@@ -51,11 +54,19 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     private var colorFormat: MTLPixelFormat = .bgra8Unorm
     private var depthFormat: MTLPixelFormat = .invalid
     private var pipeline: MTLRenderPipelineState?
+    /// The halo's handoff (#2769): a second draw in the same pass.
+    private var handoffPipeline: MTLRenderPipelineState?
     private var pipelineSamples = 0
     private var depthState: MTLDepthStencilState?
     private var sampler: MTLSamplerState?
     /// The map behind the faces, blurred, for an icon's disc (#2756).
     let backdrop = MapFacesBackdrop()
+    /// The heard face's live frame (#2769), and where its halo's pulse is (main).
+    let live = MapFacesLive()
+    var haloLevel: Float = 0
+    /// A 1 × 1 texture standing in for the live planes when none is bound:
+    /// never sampled, no instance is live then.
+    private var placeholder2D: MTLTexture?
     /// Whether the faces blur the map behind an icon (a DEBUG run turns it
     /// off to measure its cost, `-map-faces-no-backdrop`).
     var isBackdropEnabled = true
@@ -91,6 +102,10 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         makeBuffers(capacity: 1024)
         atlas.makeTexture(device: metalDevice)
         sheets.makeTexture(device: metalDevice)
+        live.makeCache(device: metalDevice)
+        let one = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: 1, height: 1, mipmapped: false)
+        one.usage = .shaderRead
+        placeholder2D = metalDevice.makeTexture(descriptor: one)
         pipelineSamples = 0
     }
 
@@ -123,12 +138,20 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             uniforms.rim = rimColor
             let grid = MapFacesSheets.gridUniforms
             uniforms.clock = SIMD4(sheetClock(at: started), grid.x, grid.y, grid.z)
+            let liveFrame = live.bind()
+            uniforms.live = liveFrame?.uniforms ?? .zero
+            uniforms.halo = SIMD4(haloLevel, 0, 0, 0)
+            if let liveFrame {
+                // The frame's textures live until the GPU is done with them.
+                let kept = liveFrame.keep
+                mtlCommandBuffer.addCompletedHandler { _ in withExtendedLifetime(kept) {} }
+            }
             backdropReady = isBackdropEnabled && device.map {
                 backdrop.encode(from: mtlRenderPassDescriptor.colorAttachments[0].texture,
                                 commandBuffer: mtlCommandBuffer, device: $0)
             } ?? false
             encode(list.instances, uniforms: uniforms, frame: frame, commandBuffer: mtlCommandBuffer,
-                   descriptor: mtlRenderPassDescriptor)
+                   descriptor: mtlRenderPassDescriptor, live: liveFrame, handoff: list.handoff)
         }
         let isSheetFrame = list.isSheetFrame
         stats.recordCPU((CACurrentMediaTime() - started) * 1000, at: started, sheetFrame: isSheetFrame)
@@ -140,24 +163,28 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
 
     func renderingWillEnd() {
         pipeline = nil
+        handoffPipeline = nil
         buffers = []
         capacity = 0
         atlas.dropTexture()
         sheets.dropTexture()
         backdrop.drop()
+        live.drop()
+        placeholder2D = nil
     }
 
     // MARK: Encoding
 
     private func encode(
         _ instances: [MapFaceInstance], uniforms: MapFaceUniforms, frame: MapFacesFrame,
-        commandBuffer: MTLCommandBuffer, descriptor: MTLRenderPassDescriptor
+        commandBuffer: MTLCommandBuffer, descriptor: MTLRenderPassDescriptor, live: MapFacesLive.Bound?,
+        handoff: MapHaloHandoffUniforms?
     ) {
         let samples = descriptor.colorAttachments[0].texture?.sampleCount ?? 1
         if samples != pipelineSamples || pipeline == nil, let device {
-            pipeline = MapFacesShaderCache.shared.pipeline(
-                device: device, key: .init(color: colorFormat, depth: depthFormat, samples: samples)
-            )
+            let key = MapFacesShaderCache.Key(color: colorFormat, depth: depthFormat, samples: samples)
+            pipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key)
+            handoffPipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .handoff)
             pipelineSamples = samples
         }
         guard let pipeline, let texture = atlas.texture else { return }
@@ -190,9 +217,16 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             originX: 0, originY: 0, width: frame.width * pixelsPerPoint, height: frame.height * pixelsPerPoint,
             znear: 0, zfar: 1
         ))
-        encoder.setRenderPipelineState(pipeline)
         if let depthState { encoder.setDepthStencilState(depthState) }
         encoder.setCullMode(.none)
+        // The halo on its way (#2769), beneath the faces: they cover it.
+        if var handoff, let handoffPipeline {
+            encoder.setRenderPipelineState(handoffPipeline)
+            encoder.setVertexBytes(&handoff, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
+            encoder.setFragmentBytes(&handoff, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
+        encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBuffer(buffer, offset: 0, index: 0)
         var values = uniforms
         encoder.setVertexBytes(&values, length: MemoryLayout<MapFaceUniforms>.stride, index: 1)
@@ -208,6 +242,10 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         var hasBackdrop: Float = backdropTexture == nil ? 0 : 1
         encoder.setFragmentTexture(backdropTexture ?? texture, index: 2)
         encoder.setFragmentBytes(&hasBackdrop, length: MemoryLayout<Float>.stride, index: 2)
+        // The heard face's planes (#2769); the placeholder stands in.
+        let stand = placeholder2D ?? backdropTexture
+        if let luma = live?.luma ?? stand { encoder.setFragmentTexture(luma, index: 3) }
+        if let chroma = live?.chroma ?? live?.luma ?? stand { encoder.setFragmentTexture(chroma, index: 4) }
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances.count)
         encoder.endEncoding()
         if acquired {

@@ -5,8 +5,8 @@ import Metal
 import QuartzCore
 
 /// The top three's sprite sheets on the GPU (#2637; the faces' default since
-/// #2645): the post's baked preview sheet (`previewSheetID`; a face never
-/// holds a player), its frames in a texture page the
+/// #2645): the post's baked preview sheet (`previewSheetID`; only the heard
+/// face holds a player, #2769), its frames in a texture page the
 /// shader picks from by time (`MapFaceSheetCode`). No player, no view.
 ///
 /// - **One slot a sheet**, `slots` of them in one texture array: three for

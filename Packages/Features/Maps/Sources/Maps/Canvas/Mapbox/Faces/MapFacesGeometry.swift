@@ -50,6 +50,11 @@ struct MapFaceInstance: Equatable {
         /// An icon's face (#2756): no rim, the map in the mark's cut, the
         /// icon on the blurred map.
         static let bare: UInt32 = 8
+        /// The heard face's live picture in place of its sheet (#2769).
+        static let live: UInt32 = 16
+        /// The heard face's halo (#2769, the owner's pick): a soft glow in
+        /// the signature gradient round its outline, pulsing slowly.
+        static let halo: UInt32 = 32
 
         /// Bits 16–31 (#2648): how far a face's corner is
         /// from its circle's, toward its rounded square's — 0 the circle, so a
@@ -102,6 +107,13 @@ struct MapFaceUniforms: Equatable {
     /// follows its depth against the centre's (`mBase.w`,
     /// `MapFacesFrame.perspectiveScale`); 0 flat.
     var tilt = SIMD4<Float>()
+    /// The heard face's live frame (#2769): x its format (0 none, 1 YCbCr
+    /// video range, 2 YCbCr full range, 3 BGRA), y and z the aspect fill's
+    /// UV scale (the frame's short side over each side), w unused.
+    var live = SIMD4<Float>()
+    /// The heard face's halo (#2769): x where its pulse is, 0…1 — its reach
+    /// and strength between the rest's and the fullest's; yzw unused.
+    var halo = SIMD4<Float>()
 }
 
 /// A top face's sprite sheet in one `UInt32` (#2637): its slot in the

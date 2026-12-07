@@ -177,6 +177,20 @@ public protocol FeedFeatureBuilding: TextPostScreenBuilding {
     /// ⚠️ A REQUIREMENT, read through `any FeedFeatureBuilding`; the default
     /// warms nothing.
     func warmPlayback(of postID: PostID, at seconds: TimeInterval?) -> (any FeedPlaybackWarm)?
+    /// What `postID` is heard by on the map (#2769): its clip, its track, or
+    /// nil — a text post, a voice post, a photograph with no track, a post
+    /// not hydrated yet, Autoplay off or Low Power Mode on.
+    ///
+    /// ⚠️ A REQUIREMENT, read through `any FeedFeatureBuilding`; the default
+    /// hears nothing.
+    func heardSound(of postID: PostID) -> FeedHeardSound?
+    /// Starts `postID`'s playback for the map's heard face (#2769), from
+    /// where its page left it; nil when it has nothing to hear
+    /// (`heardSound`). The caller ends it — see `FeedHeardPlayback`.
+    ///
+    /// ⚠️ A REQUIREMENT, read through `any FeedFeatureBuilding`; the default
+    /// starts nothing.
+    func startHeardPlayback(of postID: PostID) -> (any FeedHeardPlayback)?
     /// Builds the place gallery that sits BENEATH a semantic-cluster feed
     /// (city/country/region — the cluster-gallery milestone's Case B): a grid
     /// of the cluster's members ranked by engagement, titled `title`
@@ -291,6 +305,10 @@ extension FeedFeatureBuilding {
     public func heldGalleryPost(_ id: PostID) -> GalleryPost? { nil }
 
     public func warmPlayback(of postID: PostID, at seconds: TimeInterval?) -> (any FeedPlaybackWarm)? { nil }
+
+    public func heardSound(of postID: PostID) -> FeedHeardSound? { nil }
+
+    public func startHeardPlayback(of postID: PostID) -> (any FeedHeardPlayback)? { nil }
 }
 
 /// A post surface once made: a view controller, and a way to tell it what to

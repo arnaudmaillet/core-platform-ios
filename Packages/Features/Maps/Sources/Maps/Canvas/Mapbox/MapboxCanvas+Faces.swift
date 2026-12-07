@@ -155,10 +155,10 @@ extension MapboxCanvas {
         guard let slots = faces.slots(camera: map.cameraState) else { return [] }
         return MapFacesAccessibility.items(slots: slots) { [weak self] id in
             guard let entry = self?.store.entry(id) else { return nil }
-            return (
-                MapboxAccessibilitySpec.markerLabel(for: entry.marker), entry.view.accessibilityHint,
-                entry.view.accessibilityValue
+            let label = MapFacesAccessibility.label(
+                MapboxAccessibilitySpec.markerLabel(for: entry.marker), isHeard: self?.faces.heardID == id
             )
+            return (label, entry.view.accessibilityHint, entry.view.accessibilityValue)
         }
     }
 

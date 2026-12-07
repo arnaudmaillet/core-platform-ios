@@ -269,13 +269,18 @@ struct MapFacesGeometryTests {
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.sheetRate) == 76)
     }
 
-    @Test func theUniformsAreFifteenFloat4s() {
-        #expect(MemoryLayout<MapFaceUniforms>.stride == 240)
+    @Test func theUniformsAreSeventeenFloat4s() {
+        #expect(MemoryLayout<MapFaceUniforms>.stride == 272)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.misc) == 176)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.rim) == 192)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.clock) == 208)
-        // The tilt (#2668), last.
+        // The tilt (#2668).
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.tilt) == 224)
+        // The heard face's live frame, then the halo (#2769), last — the
+        // MSL `FaceUniforms`' order: `float4 tilt; float4 live; float4 halo;`.
+        #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.live) == 240)
+        #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.halo) == 256)
+        #expect(MapFacesShaders.source.contains("float4 tilt; float4 live; float4 halo;"))
     }
 
     @Test func hiPlusLoCarriesADoublesPrecision() {
