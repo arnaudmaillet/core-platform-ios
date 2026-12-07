@@ -50,6 +50,14 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     let framing: ZoomPageFraming
     /// The page's ground — black bands, or the page's own prepared picture.
     let backdropView = UIImageView()
+    /// The source's resting rim on the WINDOW's edge (#2773): the picture's
+    /// card leaves its own off, so the viewer reads one outline — the window
+    /// — with the white rim the face wore, fading as the window grows.
+    let rimView = UIView()
+    /// The window's width at the tile and at the page: what the rim's fade
+    /// is measured against (`ZoomFlight.build` sets it).
+    var rimWidths: (tile: CGFloat, page: CGFloat)?
+    private var rimLink: CADisplayLink?
 
     init(media: any ZoomFlightCard, framing: ZoomPageFraming, frame: CGRect) {
         self.media = media
@@ -86,6 +94,55 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
         addSubview(media)
         // Its ground is black now, not the source: see the requirement.
         media.zoomCardDidEnterPageWindow()
+        rimView.frame = bounds
+        rimView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        rimView.isUserInteractionEnabled = false
+        rimView.layer.cornerCurve = .continuous
+        if let rim = media.zoomRestingRim {
+            rimView.layer.borderColor = rim.color.cgColor
+            rimView.layer.borderWidth = rim.width
+        } else {
+            rimView.isHidden = true
+        }
+        addSubview(rimView)
+    }
+
+    // MARK: - The rim
+
+    /// How much of the rim shows at `progress` from the tile (0) to the page
+    /// (1): whole at the tile, gone a third of the way — so it rides the
+    /// lift-off and is never a white frame round the page, and on the way
+    /// back it comes in over the last third. Pure.
+    nonisolated static func rimOpacity(progress: CGFloat) -> CGFloat {
+        min(max(1 - 3 * progress, 0), 1)
+    }
+
+    /// The rim for the window as drawn at `width`, between the tile's width
+    /// and the page's. Read off the presentation layer each frame
+    /// (`rimTick`), so every driver — the springs, the grab, the catch, a
+    /// scrub — fades it the same way with no pose of its own.
+    func updateRim(width: CGFloat) {
+        guard let widths = rimWidths, widths.page > widths.tile else { return }
+        let progress = (width - widths.tile) / (widths.page - widths.tile)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        rimView.layer.opacity = Float(Self.rimOpacity(progress: progress))
+        CATransaction.commit()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        rimLink?.invalidate()
+        rimLink = nil
+        guard window != nil, !rimView.isHidden, rimWidths != nil else { return }
+        let link = CADisplayLink(target: ZoomRimLinkTarget(self), selector: #selector(ZoomRimLinkTarget.tick))
+        link.add(to: .main, forMode: .common)
+        rimLink = link
+        rimTick()
+    }
+
+    fileprivate func rimTick() {
+        updateRim(width: (layer.presentation() ?? layer).frame.width)
     }
 
     @available(*, unavailable)
@@ -98,6 +155,7 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     /// driver that rounds "the card" rounds what the viewer reads as the card.
     func setZoomCornerRadius(_ radius: CGFloat) {
         layer.cornerRadius = radius
+        rimView.layer.cornerRadius = radius
     }
 
     // Everything else is the picture's answer: a driver asking the window
@@ -128,4 +186,12 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
         media.prepareZoomStillMediaForFlight(destinationSize: destinationSize)
     }
     func applyZoomRestingShadow(to layer: CALayer) { media.applyZoomRestingShadow(to: layer) }
+    var zoomRestingRim: ZoomRestingRim? { media.zoomRestingRim }
+}
+
+/// The rim's display link target, weak: the link must not keep the window.
+private final class ZoomRimLinkTarget: NSObject {
+    weak var window: ZoomPageWindowCard?
+    init(_ window: ZoomPageWindowCard) { self.window = window }
+    @MainActor @objc func tick() { window?.rimTick() }
 }

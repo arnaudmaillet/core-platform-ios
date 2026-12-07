@@ -369,15 +369,24 @@ struct MapFacesModel {
 
     /// Whether `record` draws anything now.
     func isDrawn(_ record: MapFaceRecord) -> Bool {
-        !record.isHidden && record.current.scale * largestDiameter > 0.1 && record.current.opacity > 0.002
+        !record.isHidden && isOnTheMap(record)
     }
 
-    /// The GPU's instances, in draw order (the highest priority last).
-    func instances() -> [MapFaceInstance] {
+    /// Big and opaque enough to draw, hidden or not.
+    private func isOnTheMap(_ record: MapFaceRecord) -> Bool {
+        record.current.scale * largestDiameter > 0.1 && record.current.opacity > 0.002
+    }
+
+    /// The GPU's instances, in draw order (the highest priority last). With
+    /// `keepingHalo`, a hidden face that wears the halo stays in, flagged
+    /// hidden: the shader draws its halo alone while it fades out (#2773).
+    func instances(keepingHalo: Bool = false) -> [MapFaceInstance] {
         var out: [MapFaceInstance] = []
         out.reserveCapacity(drawOrder.count)
         for id in drawOrder {
-            guard let record = records[id], isDrawn(record) else { continue }
+            guard let record = records[id] else { continue }
+            let haloOnly = keepingHalo && record.isHidden && record.wearsHalo && isOnTheMap(record)
+            guard isDrawn(record) || haloOnly else { continue }
             out.append(Self.instance(of: record, size: Float(largestDiameter)))
         }
         return out

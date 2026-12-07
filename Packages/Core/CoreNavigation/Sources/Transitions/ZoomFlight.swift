@@ -369,6 +369,12 @@ struct ZoomFlight {
         pageFrame: CGRect,
         presents: Bool = false
     ) -> ZoomFlight {
+        #if DEBUG
+        // #2773: a present's take-off, against the tap's touch-up in the map's log.
+        if presents, LaunchArgument.zoomLiveLog.isPassed() {
+            print(String(format: "[zoom-live] %.3f flight staged", CACurrentMediaTime()))
+        }
+        #endif
         let card = source.makeZoomFlightCard()
         card.frame = pageFrame
         card.isUserInteractionEnabled = false
@@ -384,6 +390,7 @@ struct ZoomFlight {
         )
         let window = framing.map { ZoomPageWindowCard(media: card, framing: $0, frame: pageFrame) }
         window?.accessibilityElementsHidden = true
+        window?.rimWidths = (sourceFrame.width, pageFrame.width)
         let fittedMedia: CGRect = framing.map {
             // #2748: a page with a picture area lands the picture there.
             if $0.pictureArea != nil {
@@ -577,7 +584,10 @@ struct ZoomFlight {
         // take-off and the landing are the tile, pixel for pixel, and the
         // backdrop behind it is entirely covered.
         placeMedia(mediaRect(inWindowOfSize: landing.size, fit: 0))
-        if isFramed { mediaCard.setZoomCornerRadius(mediaCard.zoomRestingCornerRadius) }
+        // Square inside a window (#2773): the window is the outline, rounded
+        // at the tile's corner here, and a picture rounded on its own read as
+        // a second card inside the first — its bottom corners above the bar.
+        if isFramed { mediaCard.setZoomCornerRadius(0) }
         // The thumbnail end is the source's OWN picture, whole. Set
         // unconditionally, like every other channel in this pose, so a flight
         // that was caught and released mid-blend still lands on the exact twin
@@ -786,7 +796,7 @@ struct ZoomFlight {
         if let framing, isFramed {
             media = framing.interpolatedMediaRect(from: startSize, to: landing.size, progress: t)
             placeMedia(media)
-            mediaCard.setZoomCornerRadius(mediaCard.zoomRestingCornerRadius * t)
+            mediaCard.setZoomCornerRadius(0)
         }
         // Ahead of the live-surface block below, which returns early for cards
         // that size their own surface — the blend belongs to every card, not

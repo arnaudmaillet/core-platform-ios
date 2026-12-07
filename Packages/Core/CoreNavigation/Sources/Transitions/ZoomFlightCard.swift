@@ -314,6 +314,24 @@ public protocol ZoomFlightCard: UIView {
     /// composite would show the source through it — would show that black
     /// instead, so it must keep its cover. Defaults to nothing.
     func zoomCardDidEnterPageWindow()
+
+    /// The rim the card wears round its edge at rest — the map face's white
+    /// ring — or nil. A page WINDOW (`ZoomPageWindowCard`) draws it on ITS
+    /// edge instead (#2773): the picture's card is no longer the outline the
+    /// viewer reads, the window is. Defaults to nil.
+    var zoomRestingRim: ZoomRestingRim? { get }
+}
+
+/// A card's resting rim (#2773): its colour, as worn on the source at the tap
+/// — never re-resolved from the flight's traits — and its width, in points.
+public struct ZoomRestingRim: Equatable {
+    public let color: UIColor
+    public let width: CGFloat
+
+    public init(color: UIColor, width: CGFloat) {
+        self.color = color
+        self.width = width
+    }
 }
 
 public extension ZoomFlightCard {
@@ -339,4 +357,5 @@ public extension ZoomFlightCard {
     func applyZoomRestingShadow(to layer: CALayer) {}
     func zoomLiveMediaDidStall() {}
     func zoomCardDidEnterPageWindow() {}
+    var zoomRestingRim: ZoomRestingRim? { nil }
 }

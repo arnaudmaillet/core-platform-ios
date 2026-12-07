@@ -436,8 +436,8 @@ final class PinCardView: UIView {
         }
     }
 
-    /// The neutral ring's color. Dynamic, so trait changes re-resolve it.
-    private let ringColor: UIColor = .systemBackground
+    /// The ring's color: dynamic (re-resolved on trait changes), or fixed by `wearRingColor` (#2773).
+    var ringColor: UIColor = .systemBackground
 
     /// Dresses the marker: its border, its corner badge and its lock — see
     /// `MapMarkerDress`. Cheap to re-apply with an unchanged dress (a reconcile
@@ -804,7 +804,7 @@ final class PinCardView: UIView {
         // is, not what it is.
         // A bare emote face is not shown: no border either.
         let bordersSuppressed = face == .icon
-        ringView.isHidden = bordersSuppressed
+        ringView.isHidden = bordersSuppressed || ridesPageWindow
         // The lock: a veil over a face that has a ground, the mark itself
         // dimmed when it has none (`applyBlend`), and the glyph over either.
         lockGlyph.isHidden = !dress.isLocked

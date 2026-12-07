@@ -146,6 +146,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // reconcile, and its furniture — ring, badge — must leave the
         // map with the card rather than vanish with the hidden marker.
         card.setDress((canvas?.markerCard(for: annotation)?.dress ?? dress).unlocked)
+        // #2773: the ring the face wears on the map at the tap, from the faces'
+        // renderer — not `.systemBackground` resolved in the flight's dark page.
+        if let mapbox = canvas as? MapboxCanvas {
+            card.wearRing(color: mapbox.faceRimColor, width: CGFloat(MapFacesModel.rimWidth))
+        }
 
         // ⚠️ READ NOW, for the reason the avatar and the icon below both give.
         // `thumbnail` is a snapshot taken at the TAP, and a marker's cover

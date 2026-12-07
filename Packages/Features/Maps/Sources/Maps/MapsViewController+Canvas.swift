@@ -392,7 +392,8 @@ extension MapsViewController: MapCanvasDelegate {
         let warm = touchDownWarm.takeForOpen(heard == nil ? postIDs.first : nil)
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
-            print("[zoom-live] open: warm=\(warm == nil ? "none" : "joins") heard=\(heard == nil ? "no" : "joins")")
+            print(String(format: "[zoom-live] %.3f open: warm=%@ heard=%@", CACurrentMediaTime(),
+                         warm == nil ? "none" : "joins", heard == nil ? "no" : "joins"))
         }
         #endif
         let feedVC = makeSnapFeed(postIDs)

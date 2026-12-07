@@ -116,6 +116,9 @@ final class MapFacesScene {
     var haloID: String?
     var heardHalo = MapFaceHalo()
     var heardHaloStep: CFTimeInterval = 0
+    /// The halo's fade as its face lifts off and comes down (#2773).
+    var haloFade = MapFaceHaloFade()
+    var haloFadeStep: CFTimeInterval = 0
     /// The halo on its way to the next heard face, if it is (`MapHaloHandoff`).
     var haloHandoff: MapHaloHandoff?
 
@@ -284,7 +287,7 @@ final class MapFacesScene {
         model.step(at: now)
         stepHalo(at: now)
         let handoff = stepHandoff(frame, at: now)
-        let instances = model.instances()
+        let instances = model.instances(keepingHalo: haloFade.value > 0)
         var rate: Float = 0
         for instance in instances {
             if instance.cell != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.cell), frame: frameCount) }
@@ -315,7 +318,7 @@ final class MapFacesScene {
     /// pass or an index under way.
     var isAnimating: Bool {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
-            || haloHandoff != nil
+            || haloHandoff != nil || haloFade.isMoving(shown: haloIsShown)
     }
 
     /// The pace frames are asked for at: every display frame while

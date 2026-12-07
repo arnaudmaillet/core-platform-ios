@@ -105,8 +105,9 @@ struct ZoomPageWindowTests {
         #expect(window.backgroundColor == .black)
     }
 
-    /// At the tile end the WINDOW is the tile and the picture is the whole
-    /// window, at the tile's own corner: pixel for pixel the tile.
+    /// At the tile end the WINDOW is the tile, at the tile's own corner, and
+    /// the picture is the whole window: pixel for pixel the tile. The picture
+    /// is square inside it (#2773): the window is the one outline.
     @Test func atTheSourceTheWindowIsTheTileAndThePictureIsAllOfIt() throws {
         let card = WindowProbeCard()
         let flight = try Self.framed(card: card, page: page, tile: tile, aspect: aspect)
@@ -114,7 +115,7 @@ struct ZoomPageWindowTests {
         #expect(flight.card.frame == tile)
         #expect(card.frame == CGRect(origin: .zero, size: tile.size))
         #expect(flight.card.layer.cornerRadius == 10)
-        #expect(card.appliedCornerRadii.last == 10)
+        #expect(card.appliedCornerRadii.last == 0)
     }
 
     /// At the page end the WINDOW is the page at the display's corner, and the
@@ -159,7 +160,8 @@ struct ZoomPageWindowTests {
         let flight = try Self.framed(card: card, page: page, tile: tile, aspect: aspect)
         flight.poseInterpolated(1, from: page.size, to: tile, startCornerRadius: 55)
         #expect(card.frame == CGRect(origin: .zero, size: tile.size))
-        #expect(card.appliedCornerRadii.last == 10)
+        #expect(flight.card.layer.cornerRadius == 10)
+        #expect(card.appliedCornerRadii.last == 0, "the picture rounded on its own inside the window")
         flight.poseInterpolated(0, from: page.size, to: tile, startCornerRadius: 55)
         #expect(Self.near(card.frame, CGRect(x: 0, y: (874 - 502.5) / 2, width: 402, height: 502.5)))
         #expect(card.appliedCornerRadii.last == 0)
@@ -209,6 +211,63 @@ struct ZoomPageWindowTests {
         flight.card.setNeedsLayout()
         flight.card.layoutIfNeeded()
         #expect(card.frame == skewed)
+    }
+
+    // MARK: - One outline (#2773)
+
+    /// Never rounded on its own inside a window, at any pose: the window is
+    /// the outline, and a picture rounded inside it read as a second card —
+    /// its bottom corners standing above the page's bar.
+    @Test func thePictureIsSquareInsideTheWindowAtEveryPose() throws {
+        let card = WindowProbeCard()
+        let flight = try Self.framed(card: card, page: page, tile: tile, aspect: aspect)
+        flight.poseAtSource()
+        flight.poseAsPage(cornerRadius: 55)
+        flight.poseInterpolated(0.5, from: page.size, to: tile, startCornerRadius: 55)
+        flight.poseAtSource()
+        #expect(!card.appliedCornerRadii.isEmpty && card.appliedCornerRadii.allSatisfy { $0 == 0 })
+    }
+
+    /// The card's resting rim rides the WINDOW's edge, at the window's
+    /// corner, in the colour the card wore — and the card is told it is in a
+    /// window, so it leaves its own off.
+    @Test func theRimRidesTheWindowsEdge() throws {
+        let card = WindowProbeCard()
+        card.rim = ZoomRestingRim(color: .white, width: 2)
+        let flight = try Self.framed(card: card, page: page, tile: tile, aspect: aspect)
+        let window = try #require(flight.card as? ZoomPageWindowCard)
+        #expect(!window.rimView.isHidden && window.rimView.layer.borderWidth == 2)
+        #expect(window.rimView.layer.borderColor == UIColor.white.cgColor)
+        let rimIndex = window.subviews.firstIndex(of: window.rimView) ?? -1
+        let pictureIndex = window.subviews.firstIndex(of: card) ?? Int.max
+        #expect(rimIndex > pictureIndex, "the rim is under the picture")
+        flight.poseAtSource()
+        #expect(window.rimView.layer.cornerRadius == 10)
+        flight.poseAsPage(cornerRadius: 55)
+        #expect(window.rimView.layer.cornerRadius == 55)
+        #expect(window.rimWidths?.tile == tile.width && window.rimWidths?.page == page.width)
+        // A card with no rim: none on the window either.
+        let plain = try Self.framed(card: WindowProbeCard(), page: page, tile: tile, aspect: aspect)
+        #expect((plain.card as? ZoomPageWindowCard)?.rimView.isHidden == true)
+    }
+
+    /// Whole at the tile, gone a third of the way to the page — on the way
+    /// back it comes in over the last third — read off the window's width.
+    @Test func theRimFadesOverTheFirstThird() throws {
+        #expect(ZoomPageWindowCard.rimOpacity(progress: 0) == 1)
+        #expect(abs(ZoomPageWindowCard.rimOpacity(progress: 1.0 / 6) - 0.5) < 1e-9)
+        #expect(ZoomPageWindowCard.rimOpacity(progress: 1.0 / 3) == 0)
+        #expect(ZoomPageWindowCard.rimOpacity(progress: 1) == 0 && ZoomPageWindowCard.rimOpacity(progress: -0.2) == 1)
+        let card = WindowProbeCard()
+        card.rim = ZoomRestingRim(color: .white, width: 2)
+        let flight = try Self.framed(card: card, page: page, tile: tile, aspect: aspect)
+        let window = try #require(flight.card as? ZoomPageWindowCard)
+        window.updateRim(width: tile.width)
+        #expect(window.rimView.layer.opacity == 1)
+        window.updateRim(width: tile.width + (page.width - tile.width) / 6)
+        #expect(abs(window.rimView.layer.opacity - 0.5) < 0.001)
+        window.updateRim(width: page.width)
+        #expect(window.rimView.layer.opacity == 0)
     }
 
     // MARK: - Helpers
@@ -273,7 +332,9 @@ private final class WindowProbeCard: UIView, ZoomFlightCard {
     var nativeSize: CGSize?
     private(set) var appliedCornerRadii: [CGFloat] = []
     private(set) var enteredPageWindow = false
+    var rim: ZoomRestingRim?
     func zoomCardDidEnterPageWindow() { enteredPageWindow = true }
+    var zoomRestingRim: ZoomRestingRim? { rim }
 
     var zoomRestingCornerRadius: CGFloat { 10 }
     var zoomRestingChrome: UIView? { restingChromeView }

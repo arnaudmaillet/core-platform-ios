@@ -64,6 +64,8 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     /// The heard face's live frame (#2769), and where its halo's pulse is (main).
     let live = MapFacesLive()
     var haloLevel: Float = 0
+    /// How much of the halo shows (`MapFaceHaloFade`, #2773).
+    var haloFade: Float = 1
     /// A 1 × 1 texture standing in for the live planes when none is bound:
     /// never sampled, no instance is live then.
     private var placeholder2D: MTLTexture?
@@ -140,7 +142,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             uniforms.clock = SIMD4(sheetClock(at: started), grid.x, grid.y, grid.z)
             let liveFrame = live.bind()
             uniforms.live = liveFrame?.uniforms ?? .zero
-            uniforms.halo = SIMD4(haloLevel, 0, 0, 0)
+            uniforms.halo = SIMD4(haloLevel, haloFade, 0, 0)
             if let liveFrame {
                 // The frame's textures live until the GPU is done with them.
                 let kept = liveFrame.keep

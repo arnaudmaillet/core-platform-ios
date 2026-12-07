@@ -50,6 +50,17 @@ extension MapboxCanvas {
         }
     }
 
+    /// The colour the faces' rim is drawn in now (#2773): white on the light
+    /// map, near-black on the dark one (`MapFacesRenderer.rim(dark:)`). The
+    /// hero's twin wears it, so the ring that leaves the map is the one the
+    /// face wore — never one resolved from the flight's own traits.
+    var faceRimColor: UIColor { Self.color(ofRim: faces.renderer.rimColor) }
+
+    /// A rim's `SIMD4` as a colour, opaque.
+    static func color(ofRim rim: SIMD4<Float>) -> UIColor {
+        UIColor(red: CGFloat(rim.x), green: CGFloat(rim.y), blue: CGFloat(rim.z), alpha: 1)
+    }
+
     /// Whether the heard face may play by the canvas: the map in a window,
     /// the app active (`facesSheetsMayPlay`).
     var heardFaceMayPlay: Bool { facesSheetsMayPlay && UIApplication.shared.applicationState == .active }

@@ -8,6 +8,10 @@ import simd
 /// One face or dot on the GPU: 80 bytes, the MSL `FaceInstance`, field for
 /// field (a `float2` aligns on 8, a `float4` on 16, as Swift's SIMD types).
 struct MapFaceInstance: Equatable {
+    /// How much a pressed face's picture dims (#2773): its rim keeps its
+    /// colour.
+    static let pressedDim: Float = 0.82
+
     /// The anchor in Web Mercator [0, 1], split hi + lo: a float alone is
     /// 12.8 pt off at zoom 19 (#2626).
     var mercHi: SIMD2<Float>
@@ -43,7 +47,8 @@ struct MapFaceInstance: Equatable {
         /// Not drawn: a transition's twin flies in its place (the spike's
         /// handover, #2626).
         static let hidden: UInt32 = 1
-        /// The white rim.
+        /// Pressed: the picture dims (`pressedDim`); the rim keeps its colour
+        /// (#2773 — it was inverted, so a tap flashed it black).
         static let highlight: UInt32 = 2
         /// A locked country's face: darkened.
         static let locked: UInt32 = 4
@@ -95,9 +100,9 @@ struct MapFaceUniforms: Equatable {
     /// row; w: cells per page.
     var misc = SIMD4<Float>()
     /// rgb: the appearance's ground, white in light mode, near-black in dark
-    /// mode; the pressed face takes the opposite (#2628, the owner on the
-    /// device, 2026-11-30). Once the faces' rim, drawn round each; since
-    /// #2756 no rim is drawn and an icon's blurred disc leans to it.
+    /// mode: the faces' rim, and an icon's blurred disc leans to it (#2756).
+    /// A pressed face keeps it (#2773; it took the opposite since #2628, and a
+    /// tap flashed the rim black) and dims its picture instead.
     var rim = SIMD4<Float>(1, 1, 1, 1)
     /// The top three's sheets (#2637): x the clock in seconds (wrapped,
     /// `MapFacesSheets.clock`), y and z a frame cell's UV width and height,
@@ -112,7 +117,9 @@ struct MapFaceUniforms: Equatable {
     /// UV scale (the frame's short side over each side), w unused.
     var live = SIMD4<Float>()
     /// The heard face's halo (#2769): x where its pulse is, 0…1 — its reach
-    /// and strength between the rest's and the fullest's; yzw unused.
+    /// and strength between the rest's and the fullest's; y how much of it
+    /// shows, faded out as its face lifts off into a flight and back once it
+    /// is down (#2773, `MapFaceHaloFade`); zw unused.
     var halo = SIMD4<Float>()
 }
 
