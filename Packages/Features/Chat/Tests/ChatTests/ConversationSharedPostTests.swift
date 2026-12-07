@@ -339,4 +339,13 @@ struct ConversationSharedPostTests {
         #expect(try cell(screen, item: 2).debugQuoteShowsCover)
         #expect(try !cell(screen, item: 3).debugQuoteShowsCover)
     }
+
+    /// The bubble's clip plays over its own cover: its surface paints no
+    /// opaque ground, so a gap before the first drawn frame shows the cover,
+    /// never black (#2786).
+    @Test func theBubblesSurfaceHasAClearGround() {
+        let view = ThreadSharedPostView()
+        #expect(!view.media.paintsOpaqueGround)
+        #expect(!view.media.makeVideoRenderViewIfNeeded().paintsOpaqueGround)
+    }
 }

@@ -114,6 +114,45 @@ extension VideoRenderView {
     /// of a second of a 30 fps clip.
     static let drawnFrameFallback = 8
 
+    /// A frame handed to the layer (`enqueue`): counted, then a reveal waiting
+    /// for one runs (`revealWhenDrawn`), and the poster retires once the layer
+    /// has drawn (`announcePictureWhenDrawn`). Every frame, not only the
+    /// first: both wait for the DRAW, a few frames after the first.
+    func frameDidEnqueue() {
+        enqueuedFrameCount += 1
+        lastFrameHostTime = CACurrentMediaTime()
+        if isAwaitingFirstFrameToReveal { revealWhenDrawn() }
+        announcePictureWhenDrawn()
+    }
+
+    /// The poster retires, the ground goes opaque and the picture is
+    /// announced once the layer has DRAWN its first frame — not when it was
+    /// handed one.
+    ///
+    /// ⚠️ ENQUEUED IS NOT DRAWN, FOR THE POSTER TOO (#2786). #2610 fixed the
+    /// fade-in; the poster still went on the first enqueue, and for the few
+    /// refreshes before the layer drew it, the surface's own black ground
+    /// showed — over the host's cover too. Seen on the device at 120 Hz, a
+    /// shared clip in a conversation being pushed; missed by a 60 fps screen
+    /// recording. The same fallback as the fade-in: a layer that never
+    /// reports lets the poster go after `drawnFrameFallback` frames.
+    func announcePictureWhenDrawn() {
+        guard !hasAnnouncedPicture, enqueuedFrameCount > 0 else { return }
+        if !hasDrawnFirstFrame,
+           drawnFirstFrameOverride != nil || enqueuedFrameCount < Self.drawnFrameFallback {
+            observeDrawnFrame()
+            return
+        }
+        updatePosterVisibility(ready: true)
+        if !isAwaitingFirstFrameToReveal { stopObservingDrawnFrame() }
+    }
+
+    /// The layer's readiness moved: the reveal and the poster both ask again.
+    private func drawnFrameDidChange() {
+        revealWhenDrawn()
+        announcePictureWhenDrawn()
+    }
+
     /// A reveal waiting for a frame runs now if the layer has one to show: on
     /// its first enqueued frame for `revealOnFirstFrame`, once the layer has
     /// DRAWN for `fadeInOnFirstFrame`. Called by every frame, by the player
@@ -124,7 +163,7 @@ extension VideoRenderView {
            drawnFirstFrameOverride != nil || enqueuedFrameCount < Self.drawnFrameFallback { return }
         isAwaitingFirstFrameToReveal = false
         revealAwaitsDrawnFrame = false
-        stopObservingDrawnFrame()
+        if hasAnnouncedPicture { stopObservingDrawnFrame() }
         reveal(crossFading: true)
     }
 
@@ -136,7 +175,7 @@ extension VideoRenderView {
             forName: .AVSampleBufferDisplayLayerReadyForDisplayDidChange,
             object: sampleBufferLayer, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.revealWhenDrawn() }
+            MainActor.assumeIsolated { self?.drawnFrameDidChange() }
         }
     }
 

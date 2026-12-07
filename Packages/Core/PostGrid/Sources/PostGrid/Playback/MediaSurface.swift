@@ -55,6 +55,10 @@ public final class MediaSurface {
     }
     /// The surface's label in the playback logs (DEBUG).
     public var debugLabel: String?
+    /// Whether the surface paints its opaque ground (`VideoRenderView`).
+    /// False over a host's own cover (a conversation's bubble, #2786): any
+    /// gap before the layer draws shows the cover, never black.
+    public var paintsOpaqueGround = true
 
     private weak var host: UIView?
 
@@ -118,6 +122,7 @@ public final class MediaSurface {
         #endif
         view.isHidden = true
         view.isUserInteractionEnabled = false
+        view.paintsOpaqueGround = paintsOpaqueGround
         place(view)
         video = view
         return view
@@ -132,6 +137,7 @@ public final class MediaSurface {
         }
         view.transform = .identity
         view.isHidden = false
+        if !paintsOpaqueGround { view.paintsOpaqueGround = false }
         place(view)
         video = view
     }

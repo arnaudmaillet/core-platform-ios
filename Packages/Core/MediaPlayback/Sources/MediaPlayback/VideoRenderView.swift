@@ -72,8 +72,8 @@ public final class VideoRenderView: UIView {
     /// a frame in the last N milliseconds" is liveness itself rather than a
     /// proxy for it, and it is only answerable because we now dispatch the
     /// frames ourselves.
-    public private(set) var enqueuedFrameCount = 0
-    public private(set) var lastFrameHostTime: CFTimeInterval = 0
+    public internal(set) var enqueuedFrameCount = 0
+    public internal(set) var lastFrameHostTime: CFTimeInterval = 0
 
     /// Whether this surface paints an OPAQUE ground behind its layer.
     ///
@@ -281,7 +281,7 @@ public final class VideoRenderView: UIView {
     public var onPictureAvailabilityChange: ((Bool) -> Void)?
     /// The last thing said, so nothing is said twice — the readiness KVO fires
     /// on every re-assert, not only on the edge.
-    private var hasAnnouncedPicture = false
+    private(set) var hasAnnouncedPicture = false
 
     /// ⚠️ WHAT THIS SURFACE IS SHOWING, AS A PICTURE — the decoded frame when
     /// there is one, and the poster underneath it when there is not.
@@ -407,7 +407,7 @@ public final class VideoRenderView: UIView {
         spinner = view
     }
 
-    private func updatePosterVisibility(ready: Bool) {
+    func updatePosterVisibility(ready: Bool) {
         // ⚠️ ANNOUNCED HERE, because this is where both backings agree.
         //
         // A player layer learns it by KVO and a sample-buffer layer by its first
@@ -834,18 +834,10 @@ public final class VideoRenderView: UIView {
             logEnqueueFailure(renderer.error)
         }
         let wasFirst = enqueuedFrameCount == 0
-        enqueuedFrameCount += 1
-        lastFrameHostTime = CACurrentMediaTime()
-        // Every frame, not only the first: a fade-in waits for the layer to
-        // DRAW (`revealWhenDrawn`), which comes a few frames after the first.
-        if isAwaitingFirstFrameToReveal { revealWhenDrawn() }
-        if wasFirst {
-            // The poster's whole job is covering the gap before the first
-            // frame, and now we know precisely when that ends — no KVO, no
-            // proxy, no race with a layer's internal readiness.
-            updatePosterVisibility(ready: true)
-            logFirstFrame()
-        }
+        // The count, the reveal and the poster, which waits for the layer to
+        // DRAW, not for this enqueue (#2786, `frameDidEnqueue`).
+        frameDidEnqueue()
+        if wasFirst { logFirstFrame() }
         return true
     }
 
