@@ -183,7 +183,6 @@ struct ConversationSharedPostTests {
         defer { window.isHidden = true }
         let view = try cell(screen).postView
         #expect(view.debugShape == "text")
-        #expect(abs(view.debugFrameSize.width - ThreadMediaView.maxWidth) < 0.5)
         #expect(view.debugExcerptLines == 5)
         #expect(view.debugMetaLine?.hasPrefix("@wes · ") == true, "the line reads \(view.debugMetaLine ?? "nil")")
         #expect(view.debugVoiceLength == "0:42")
@@ -191,12 +190,57 @@ struct ConversationSharedPostTests {
         #expect(driver.openedPosts == ["post-text"])
     }
 
-    /// Gone: a grey tile saying so, nothing of the post, and no tap.
+    /// A text card spans the text column (#2778): from the rows' text to the
+    /// messages' trailing edge, however short its excerpt — not a photo's
+    /// 240 pt.
+    @Test func aTextCardSpansTheTextColumn() throws {
+        let short = SharedPost.available(SharedPostPreview(
+            postID: "post-short", author: Self.wes,
+            content: .text(.init(excerpt: "Short.", hasVoice: false, voiceDuration: nil))
+        ))
+        let (screen, _, window) = screen([Self.message("t", post: Self.text), Self.message("s", post: short)])
+        defer { window.isHidden = true }
+        for item in 0..<2 {
+            let view = try cell(screen, item: item).postView
+            let frame = view.debugFrameInView
+            let column = CommentRowView.avatarSize(for: view.traitCollection) + CommentRowView.avatarGap
+            #expect(abs(frame.minX - column) < 0.5, "starts on the text column, at \(frame.minX)")
+            #expect(abs(frame.maxX - view.bounds.width) < 0.5, "ends on the messages' trailing edge")
+            #expect(frame.width > ThreadMediaView.maxWidth, "wider than a photo on a 390 pt screen")
+        }
+    }
+
+    /// At the largest type size the card still starts on the text column
+    /// (the avatar's width grows with it) and ends on the margin.
+    @Test func aTextCardFollowsTheColumnAtTheLargestTypeSize() {
+        let host = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        host.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        host.isHidden = false
+        defer { host.isHidden = true }
+        let view = ThreadSharedPostView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            view.topAnchor.constraint(equalTo: host.topAnchor),
+        ])
+        view.configure(Self.text, pipeline: nil)
+        host.layoutIfNeeded()
+        let column = CommentRowView.avatarSize(for: view.traitCollection) + CommentRowView.avatarGap
+        #expect(column > CommentRowView.avatarSize + CommentRowView.avatarGap, "the column moves with the type")
+        #expect(abs(view.debugFrameInView.minX - column) < 0.5)
+        #expect(abs(view.debugFrameInView.maxX - 390) < 0.5)
+    }
+
+    /// Gone: a grey tile saying so, nothing of the post, and no tap — at a
+    /// photo's width.
     @Test func anUnavailablePostIsAGreyTileThatGoesNowhere() throws {
         let (screen, driver, window) = screen([Self.message("u", post: .unavailable(postID: "post-gone"))])
         defer { window.isHidden = true }
         let view = try cell(screen).postView
         #expect(view.debugShape == "unavailable")
+        #expect(abs(view.debugFrameSize.width - ThreadMediaView.maxWidth) < 0.5)
         view.debugTap()
         #expect(driver.openedPosts.isEmpty)
         #expect(view.debugAccessibilityLabel == "Post unavailable")
