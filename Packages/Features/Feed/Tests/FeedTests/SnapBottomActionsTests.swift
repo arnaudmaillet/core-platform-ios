@@ -90,8 +90,27 @@ struct SnapBottomActionsTests {
         // moves with it: they stay against it through the fold.
         let group = makeGroup()
         let atRest = group.separatorX
+        let restInset = group.emotesLeadingInset
         group.setFold(forOffset: pitch)
-        #expect(abs(atRest - group.separatorX - pitch) < 0.5)
+        #expect(abs(atRest - group.separatorX - pitch - group.separatorShift) < 0.5)
+        // The first emote, at the strip's offset, stays `emotesGap` past it.
+        #expect(abs(group.emotesLeadingInset - pitch - group.separatorX - SnapFooterActionGroup.emotesGap) < 0.5)
+        #expect(group.emotesLeadingInset < restInset)
+    }
+
+    /// Folded, 💬 alone stands centred between the screen's edge and the
+    /// separator (the owner, on the device, 2026-12-07); at rest, ↗ keeps
+    /// its `gap` before it.
+    @Test func foldedTheCommentsIconIsCentredBeforeTheSeparator() {
+        let group = makeGroup()
+        #expect(group.separatorShift == 0)
+        group.setFold(forOffset: 3 * pitch)
+        let comments = group.debugButton(.comments)!
+        let side = SnapFooterActionGroup.iconSide
+        let left = comments.center.x - side / 2
+        let right = group.separatorX - (comments.center.x + side / 2)
+        #expect(abs(left - right) < 0.5, "left \(left), right \(right)")
+        #expect(abs(left - group.leading) < 0.5)
     }
 
     /// The icons breathe wider than the emotes, and a resting emote's count

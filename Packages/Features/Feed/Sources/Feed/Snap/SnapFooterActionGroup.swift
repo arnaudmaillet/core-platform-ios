@@ -167,14 +167,23 @@ final class SnapFooterActionGroup: UIView {
     /// The group's width at the current fold: its icons' slots.
     var currentWidth: CGFloat { CGFloat(Action.allCases.count) * Self.pitch - fold * Self.pitch }
 
-    /// The separator's centre at the current fold, in this view: a `gap`
-    /// after the last icon shown.
-    var separatorX: CGFloat { leading + currentWidth }
+    /// How far the separator has closed in on the icons: none at rest (a
+    /// `gap` after ↗), `gap − leading` folded, so 💬 alone stands centred
+    /// between the screen's edge and the separator (the owner, on the
+    /// device, 2026-12-07). Grows with the fold, as the finger moves.
+    var separatorShift: CGFloat {
+        max(0, Self.gap - leading) * fold / CGFloat(Self.leaving.count)
+    }
 
-    /// Where the first emote starts at rest, `emotesGap` past the separator:
-    /// the strip's leading inset (`SnapFooterEmoteStrip.leadingInset`).
+    /// The separator's centre at the current fold, in this view: a `gap`
+    /// after the last icon shown at rest, `leading` once folded.
+    var separatorX: CGFloat { leading + currentWidth - separatorShift }
+
+    /// Where the first emote starts, `emotesGap` past the separator at every
+    /// fold: the strip's leading inset (`SnapFooterEmoteStrip.leadingInset`),
+    /// which follows the separator's shift.
     var emotesLeadingInset: CGFloat {
-        leading + CGFloat(Action.allCases.count) * Self.pitch + Self.emotesGap
+        leading + CGFloat(Action.allCases.count) * Self.pitch + Self.emotesGap - separatorShift
     }
 
     // MARK: - Layout

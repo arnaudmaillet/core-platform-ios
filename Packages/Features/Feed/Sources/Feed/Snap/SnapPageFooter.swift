@@ -366,8 +366,9 @@ final class SnapPageFooterView: UIView {
         if actionGroup.frame != bounds { actionGroup.frame = bounds }
         actionGroup.leading = leading
         actionGroup.centerY = rowCenterY
-        emoteStrip.leadingInset = actionGroup.emotesLeadingInset
         actionGroup.setFold(forOffset: emoteStrip.contentOffset.x)
+        // After the fold: the emotes' start follows the separator's shift.
+        emoteStrip.leadingInset = actionGroup.emotesLeadingInset
         emoteStrip.setLeadingFade(edge: actionGroup.separatorX + SnapFooterActionGroup.separatorWidth)
     }
 
