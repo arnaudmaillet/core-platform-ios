@@ -11,11 +11,17 @@ the countries `Scripts/import-country-borders.py` imports.
 Writes `Packages/Features/Maps/Sources/Maps/Resources/disputed-areas.json`,
 the file `CountryAtlas` reads: one entry per area with its English name and
 its polygons, coordinates rounded to `DECIMALS` places. The polygons are NOT
-simplified: the whole set is about 2,400 points, and a simplified small area
+simplified: the whole set is about 2,000 points, and a simplified small area
 (a valley, a glacier) would lose its shape.
 
 Every area in the file counts, whatever its type (disputed, breakaway,
 indeterminate): a post inside one belongs to nobody.
+
+Each area also lists its `neighbours`: the countries of `countries.json`
+(the atlas) that cover part of it or come within `NEIGHBOUR_REACH` degrees of
+its outline. A post in the area shows once ANY of them is unlocked: no area
+is open for free, and none is given to one side. Run
+`Scripts/import-country-borders.py` first.
 """
 
 import json
@@ -24,7 +30,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "Packages/Features/Maps/Sources/Maps/Resources/disputed-areas.json"
+COUNTRIES = ROOT / "Packages/Features/Maps/Sources/Maps/Resources/countries.json"
 DECIMALS = 3
+# ~5 km: the atlas's outlines are simplified to ~2 km, so a country touching
+# the area can stand a little off its edge.
+NEIGHBOUR_REACH = 0.05
 
 
 def rounded(ring):
@@ -44,10 +54,69 @@ def polygons_of(geometry):
     return []
 
 
+def ring_contains(ring, x, y):
+    inside, j = False, len(ring) - 1
+    for i in range(len(ring)):
+        (xi, yi), (xj, yj) = ring[i], ring[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def polygon_contains(polygon, x, y):
+    inside = False
+    for ring in polygon:
+        if ring_contains(ring, x, y):
+            inside = not inside
+    return inside
+
+
+def segment_distance(x, y, a, b):
+    (ax, ay), (bx, by) = a, b
+    dx, dy = bx - ax, by - ay
+    length = dx * dx + dy * dy
+    t = 0 if length == 0 else max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / length))
+    px, py = ax + t * dx - x, ay + t * dy - y
+    return (px * px + py * py) ** 0.5
+
+
+def bounds(polygons):
+    xs = [x for polygon in polygons for x, _ in polygon[0]]
+    ys = [y for polygon in polygons for _, y in polygon[0]]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def neighbours(area_polygons, countries):
+    """The countries covering part of the area or within reach of it."""
+    ax0, ay0, ax1, ay1 = bounds(area_polygons)
+    points = [p for polygon in area_polygons for ring in polygon for p in ring]
+    found = []
+    for country in countries:
+        cx0, cy0, cx1, cy1 = bounds(country["polygons"])
+        if cx0 > ax1 + NEIGHBOUR_REACH or cx1 < ax0 - NEIGHBOUR_REACH \
+                or cy0 > ay1 + NEIGHBOUR_REACH or cy1 < ay0 - NEIGHBOUR_REACH:
+            continue
+        near = any(polygon_contains(polygon, x, y) for polygon in country["polygons"] for x, y in points)
+        if not near:
+            for polygon in country["polygons"]:
+                ring = polygon[0]
+                for x, y in points:
+                    if any(segment_distance(x, y, a, b) <= NEIGHBOUR_REACH for a, b in zip(ring, ring[1:] + ring[:1])):
+                        near = True
+                        break
+                if near:
+                    break
+        if near:
+            found.append(country["code"])
+    return sorted(found)
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     source = json.loads(Path(sys.argv[1]).expanduser().read_text())
+    countries = json.loads(COUNTRIES.read_text())
     areas = []
     for feature in source["features"]:
         properties = feature["properties"]
@@ -61,6 +130,7 @@ def main():
             continue
         areas.append({
             "name": properties.get("BRK_NAME") or properties.get("NAME"),
+            "neighbours": neighbours(polygons, countries),
             "polygons": polygons,
         })
     areas.sort(key=lambda area: area["name"])
@@ -68,6 +138,8 @@ def main():
     OUT.write_text(json.dumps(areas, separators=(",", ":"), ensure_ascii=False))
     points = sum(len(r) for a in areas for p in a["polygons"] for r in p)
     print(f"{len(areas)} areas, {points} points, {OUT.stat().st_size / 1000:.1f} kB → {OUT}")
+    for area in areas:
+        print(f"  {area['name']}: {', '.join(area['neighbours']) or 'NONE'}")
 
 
 if __name__ == "__main__":

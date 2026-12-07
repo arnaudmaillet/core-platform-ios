@@ -232,7 +232,7 @@ final class MapsViewController: UIViewController {
     let isMember: @MainActor () -> Bool
     /// The country each pin stands in, looked up once per post: the atlas
     /// test is point-in-polygon, and the reconcile runs on every settle.
-    var pinCountries: [PostID: String] = [:]
+    var pinTerritories: [PostID: PostTerritory] = [:]
     /// A pick waiting to become a flight and an offer (`mapTapped`).
     var pendingOffer: DispatchWorkItem?
     /// The open offer, if any.

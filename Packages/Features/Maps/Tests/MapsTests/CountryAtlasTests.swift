@@ -90,6 +90,39 @@ struct CountryAtlasTests {
         }
     }
 
+    /// Every disputed area lists the countries around it, so a post there
+    /// opens once any of them is unlocked — never for free.
+    @Test func everyDisputedAreaHasItsNeighbours() {
+        let byName = Dictionary(uniqueKeysWithValues: atlas.disputedAreas.map { ($0.name, Set($0.neighbours)) })
+        #expect(byName["Crimea"] == ["RU", "UA"])
+        #expect(byName["Jammu and Kashmir"]?.isSuperset(of: ["IN", "PK"]) == true)
+        #expect(byName["Abkhazia"]?.isSuperset(of: ["GE", "RU"]) == true)
+        let lonely = atlas.disputedAreas.filter(\.neighbours.isEmpty).map(\.name)
+        #expect(lonely.isEmpty, "areas no unlock could ever open: \(lonely)")
+        let codes = Set(atlas.countries.map(\.code))
+        #expect(atlas.disputedAreas.allSatisfy { Set($0.neighbours).isSubset(of: codes) })
+    }
+
+    /// A post's territory: its country, a disputed area with its neighbours,
+    /// or nowhere; a disputed area's post opens once ANY neighbour is unlocked.
+    @Test func aDisputedPostOpensWithAnyNeighbour() {
+        let simferopol = CLLocationCoordinate2D(latitude: 44.95, longitude: 34.10)
+        let territory = atlas.territory(of: simferopol)
+        guard case .disputed(let neighbours) = territory else {
+            Issue.record("Simferopol is \(territory)")
+            return
+        }
+        #expect(Set(neighbours) == ["RU", "UA"])
+        #expect(territory.countryCode == "", "it offers no country")
+        #expect(!territory.isOpen { _ in false }, "locked while every neighbour is")
+        #expect(territory.isOpen { $0 == "UA" })
+        #expect(territory.isOpen { $0 == "RU" })
+        #expect(atlas.territory(of: CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)) == .country("FR"))
+        #expect(atlas.territory(of: CLLocationCoordinate2D(latitude: 35, longitude: -40)) == .nowhere)
+        #expect(PostTerritory.nowhere.isOpen { _ in false })
+        #expect(PostTerritory.disputed(neighbours: []).isOpen { _ in false }, "no neighbour: nothing could open it")
+    }
+
     /// The label point is where the rank annotation stands: it must be inside.
     @Test func everyLabelPointIsInsideItsCountry() {
         let outside = atlas.countries.filter { !$0.contains($0.label) }.map(\.code)

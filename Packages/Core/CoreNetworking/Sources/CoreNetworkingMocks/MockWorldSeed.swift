@@ -412,9 +412,10 @@ public enum MockWorldSeed {
     // MARK: - Disputed areas
 
     /// A post published inside a disputed area (#2772): it belongs to no
-    /// country (`CountryAtlas.country(owning:)` answers nil), so it shows
-    /// whatever is locked around it, like a post at sea. No city or country
-    /// place: it rolls up into nothing.
+    /// country (`CountryAtlas.country(owning:)` answers nil) and opens once
+    /// one of the area's neighbours is unlocked (Ukraine or Russia for
+    /// Crimea; both are locked in the mock). No city or country place: it
+    /// rolls up into nothing.
     public struct DisputedPost: Sendable {
         /// The disputed area, as Natural Earth names it ("Crimea").
         public let area: String

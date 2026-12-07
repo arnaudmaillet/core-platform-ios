@@ -144,25 +144,32 @@ extension MapsViewController {
 
     /// Whether `pin`'s post is OPEN to the viewer: its country is unlocked (or
     /// there is nothing locked at all). A pin just offshore is its coast's
-    /// (`CountryAtlas.country(owning:)`); one on the open sea is open.
+    /// (`CountryAtlas.territory(of:)`); one on the open sea is open; one in a
+    /// disputed area opens once any of the area's neighbours is unlocked
+    /// (#2772).
     ///
     /// A post in a locked country is still on the map — its country's markers
     /// wear its busiest posts, darkened under a lock — but it never opens.
     func isInUnlockedCountry(_ pin: MapPin) -> Bool {
         guard let countryAccess else { return true }
-        let code = countryCode(of: pin)
-        return code.isEmpty || countryAccess.isUnlocked(code)
+        return territory(of: pin).isOpen { countryAccess.isUnlocked($0) }
     }
 
-    /// The country `pin`'s post stands in (ISO alpha-2), "" at sea. Cached per
-    /// post: the point-in-polygon walk is the expensive half of the question,
-    /// and a reconcile asks it of every pin.
+    /// The country `pin`'s post stands in (ISO alpha-2), "" at sea or in a
+    /// disputed area.
     func countryCode(of pin: MapPin) -> String {
-        if let cached = pinCountries[pin.postID] { return cached }
+        territory(of: pin).countryCode
+    }
+
+    /// Where `pin`'s post stands. Cached per post: the point-in-polygon walk
+    /// is the expensive half of the question, and a reconcile asks it of
+    /// every pin.
+    func territory(of pin: MapPin) -> PostTerritory {
+        if let cached = pinTerritories[pin.postID] { return cached }
         let coordinate = CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)
-        let code = CountryAtlas.shared.country(owning: coordinate)?.code ?? ""
-        pinCountries[pin.postID] = code
-        return code
+        let territory = CountryAtlas.shared.territory(of: coordinate)
+        pinTerritories[pin.postID] = territory
+        return territory
     }
 
     /// What `annotation`'s marker wears around its face: the lock of a
@@ -176,15 +183,18 @@ extension MapsViewController {
     }
 
     /// What a tap on a marker does: open its posts, or — for a locked
-    /// country's — offer the country. Pure, so the routing is pinned without
-    /// a live map.
+    /// country's — offer the country, or — for a locked disputed area's —
+    /// nothing: no country to offer without picking a side (#2772). Pure, so
+    /// the routing is pinned without a live map.
     enum MarkerTap: Equatable {
         case open
         case offer(countryCode: String)
+        case closed
     }
 
     static func markerTap(for dress: MapMarkerDress, countryCode: String) -> MarkerTap {
-        dress.isLocked && !countryCode.isEmpty ? .offer(countryCode: countryCode) : .open
+        guard dress.isLocked else { return .open }
+        return countryCode.isEmpty ? .closed : .offer(countryCode: countryCode)
     }
 
     func configureFilterBar() {

@@ -89,7 +89,7 @@ struct MockWorldSeedTests {
     }
 
     /// A disputed area's post (#2772) stands inside its area and belongs to
-    /// no country: it shows whatever is locked around it.
+    /// no country: it opens once one of the area's neighbours is unlocked.
     @Test func aDisputedPostBelongsToNoCountry() {
         let disputed = MockWorldSeed.placements.filter(\.countryCode.isEmpty)
         #expect(disputed.count == MockWorldSeed.disputedPosts.count)

@@ -94,6 +94,11 @@ enum CountryOutline {
 public struct DisputedArea: Sendable {
     /// Natural Earth's English name ("Crimea", "W. Sahara").
     public let name: String
+    /// The countries covering part of it or touching it (ISO alpha-2), worked
+    /// out at import (`Scripts/import-disputed-areas.py`). A post in the area
+    /// opens once ANY of them is unlocked: no area is open for free, and none
+    /// is given to one side.
+    public let neighbours: [String]
     let polygons: [[[CLLocationCoordinate2D]]]
     let bounds: CountryOutline.Bounds
 
@@ -107,6 +112,7 @@ public struct DisputedArea: Sendable {
 
     private struct Record: Decodable {
         let name: String
+        let neighbours: [String]?
         let polygons: [[[[Double]]]]
     }
 
@@ -115,7 +121,36 @@ public struct DisputedArea: Sendable {
               let records = try? JSONDecoder().decode([Record].self, from: data) else { return [] }
         return records.map { record in
             let (polygons, bounds) = CountryOutline.coordinates(of: record.polygons)
-            return DisputedArea(name: record.name, polygons: polygons, bounds: bounds)
+            return DisputedArea(
+                name: record.name, neighbours: record.neighbours ?? [], polygons: polygons, bounds: bounds
+            )
+        }
+    }
+}
+
+/// Where a post stands, for its lock (#2772): in a country, in a disputed
+/// area, or nowhere (the open sea).
+public enum PostTerritory: Sendable, Equatable {
+    case country(String)
+    /// A disputed area, with its neighbours: open once any of them is.
+    case disputed(neighbours: [String])
+    case nowhere
+
+    /// The country a locked post offers, "" when it offers none: a disputed
+    /// area's post offers no country, so the map never picks a side.
+    public var countryCode: String {
+        if case .country(let code) = self { return code }
+        return ""
+    }
+
+    /// Whether the post opens for an account that has unlocked what
+    /// `isUnlocked` says. A disputed area with no neighbour is open: nothing
+    /// could ever unlock it.
+    public func isOpen(_ isUnlocked: (String) -> Bool) -> Bool {
+        switch self {
+        case .country(let code): isUnlocked(code)
+        case .disputed(let neighbours): neighbours.isEmpty || neighbours.contains(where: isUnlocked)
+        case .nowhere: true
         }
     }
 }

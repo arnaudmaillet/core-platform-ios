@@ -130,18 +130,40 @@ public final class CountryAtlas: Sendable {
     /// post at sea is shown whatever is unlocked: Spain's posts leaked onto a
     /// map where Spain was locked.
     public func country(owning coordinate: CLLocationCoordinate2D, reach: Double = 0.3) -> Country? {
-        if isDisputed(coordinate) { return nil }
-        if let country = country(containing: coordinate) { return country }
+        if case .country(let country) = owner(of: coordinate, reach: reach) { return country }
+        return nil
+    }
+
+    /// Where a post at `coordinate` stands, for its lock: its country, the
+    /// disputed area it is in or just off (with the area's neighbours), or
+    /// nowhere on the open sea.
+    public func territory(of coordinate: CLLocationCoordinate2D, reach: Double = 0.3) -> PostTerritory {
+        switch owner(of: coordinate, reach: reach) {
+        case .country(let country): .country(country.code)
+        case .disputed(let area): .disputed(neighbours: area.neighbours)
+        case .nowhere: .nowhere
+        }
+    }
+
+    private enum Owner { case country(Country), disputed(DisputedArea), nowhere }
+
+    private func owner(of coordinate: CLLocationCoordinate2D, reach: Double) -> Owner {
+        if let area = disputedAreas.first(where: { $0.contains(coordinate) }) { return .disputed(area) }
+        if let country = country(containing: coordinate) { return .country(country) }
         guard let nearest = countries
             .compactMap({ country in country.distance(to: coordinate, within: reach).map { (country, $0) } })
             .filter({ $0.1 <= reach })
-            .min(by: { $0.1 < $1.1 }) else { return nil }
+            .min(by: { $0.1 < $1.1 }) else { return .nowhere }
         // Off a disputed coast (a boat off Sevastopol): the area's, so nobody's.
         // The atlas's coast there is the area's own, simplified (~2 km), so a
         // disputed coast within `disputedCoastSlack` of the nearest one wins.
-        let disputedCoast = disputedAreas.compactMap { $0.distance(to: coordinate, within: reach) }.min()
-        if let disputedCoast, disputedCoast <= nearest.1 + Self.disputedCoastSlack { return nil }
-        return nearest.0
+        let disputedCoast = disputedAreas
+            .compactMap { area in area.distance(to: coordinate, within: reach).map { (area, $0) } }
+            .min { $0.1 < $1.1 }
+        if let disputedCoast, disputedCoast.1 <= nearest.1 + Self.disputedCoastSlack {
+            return .disputed(disputedCoast.0)
+        }
+        return .country(nearest.0)
     }
 
     /// How much nearer a country's coast must be than a disputed area's for an
