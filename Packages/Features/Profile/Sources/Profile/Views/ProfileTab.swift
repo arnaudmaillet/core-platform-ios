@@ -137,15 +137,15 @@ extension ProfileTab {
         case .format(.activity):
             ("rectangle.stack", "No Posts Yet", "Posts and reposts will appear here.")
         case .format(.media):
-            (AppSymbol.gallery.rawValue, "No Photos or Videos", "Photos and videos will appear here.")
+            (AppSymbol.gallery.name(role: .mark), "No Photos or Videos", "Photos and videos will appear here.")
         case .format(.short):
             // No page shows it since #631. Worded for what it filtered —
             // text posts — not for the video clips it once claimed.
             ("text.alignleft", "No Text Posts", "Text posts will appear here.")
         case .saved:
-            (AppSymbol.save.rawValue, "No Saved Posts", "Posts you bookmark will appear here.")
+            (AppSymbol.save.name(role: .mark), "No Saved Posts", "Posts you bookmark will appear here.")
         case .reactions:
-            (AppSymbol.like.rawValue, "No Reactions Yet", "Posts you react to or like will show up here.")
+            (AppSymbol.like.name(role: .mark), "No Reactions Yet", "Posts you react to or like will show up here.")
         case .reposts:
             (PostActionSymbol.repost, "No Reposts Yet", "Reposts will appear here.")
         case .tagged:
@@ -154,7 +154,7 @@ extension ProfileTab {
             ("clock.arrow.circlepath", "No History Yet", "Posts you watch will appear here.")
         case .channels:
             // Never drawn: the tab leaves with its last channel (#2232).
-            (AppSymbol.megaphone.rawValue, "No Channels", "Channels will appear here.")
+            (AppSymbol.megaphone.name(role: .mark), "No Channels", "Channels will appear here.")
         case .demo(let number):
             ("square.dashed", "Demo \(number)", "A demo tab: Debug → Profile: many tabs.")
         }

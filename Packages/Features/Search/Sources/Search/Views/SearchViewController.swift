@@ -897,7 +897,7 @@ final class SearchViewController: UIViewController {
             apply(exploreSnapshot(model))
             if model.isEmpty {
                 showStatus(
-                    symbolName: AppSymbol.search.rawValue,
+                    symbolName: AppSymbol.search.name(role: .mark),
                     title: "Find people",
                     subtitle: "Search by name or @handle. What you search for shows up here."
                 )
@@ -969,7 +969,7 @@ final class SearchViewController: UIViewController {
             // Type-NEUTRAL is the honest register: it is true now and stays
             // true when the other kinds land.
             showStatus(
-                symbolName: AppSymbol.search.rawValue,
+                symbolName: AppSymbol.search.name(role: .mark),
                 title: "No results",
                 subtitle: "Nothing matched “\(query)”. Try different words."
             )

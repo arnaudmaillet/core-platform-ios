@@ -102,15 +102,15 @@ public enum ChannelEmbedCopy {
     public static func unavailableSymbol(_ availability: ChannelEmbed.Availability) -> String {
         switch availability {
         case .available: channelSymbol
-        case .deleted: AppSymbol.trash.rawValue
-        case .private: "core.lock.fill"
+        case .deleted: AppSymbol.trash.name(role: .mark)
+        case .private: AppSymbol.lock.name(role: .mark)
         case .blocked: "nosign"
         }
     }
 
     /// A channel's glyph, by name for `unavailableSymbol`: the owner's
     /// megaphone, named once in `AppSymbol.megaphoneFill` (#2415).
-    private static var channelSymbol: String { AppSymbol.megaphoneFill.rawValue }
+    private static var channelSymbol: String { AppSymbol.megaphone.name(role: .mark) }
 
     /// What VoiceOver reads for the card: "Channel Harbour notes, 10
     /// subscribers" — the action is its own button.

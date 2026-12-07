@@ -140,7 +140,7 @@ public final class AppLockViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
 
-        let lock = UIImageView(image: UIImage.symbol(named: "core.lock.fill"))
+        let lock = UIImageView(image: AppSymbol.lock.image(role: .mark))
         lock.tintColor = .label
         lock.preferredSymbolConfiguration = .init(pointSize: 44, weight: .semibold)
 

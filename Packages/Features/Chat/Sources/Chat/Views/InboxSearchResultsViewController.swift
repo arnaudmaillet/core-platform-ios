@@ -240,7 +240,7 @@ final class InboxSearchResultsViewController: UIViewController {
         case .prompt:
             apply([])
             showStatus(
-                symbol: AppSymbol.search.rawValue,
+                symbol: AppSymbol.search.name(role: .mark),
                 title: "Search Messages",
                 message: "Find a conversation, a request, or someone new by name or handle."
             )
@@ -260,7 +260,7 @@ final class InboxSearchResultsViewController: UIViewController {
         case .noResults(let query):
             apply([])
             showStatus(
-                symbol: AppSymbol.search.rawValue,
+                symbol: AppSymbol.search.name(role: .mark),
                 title: "No Results",
                 message: "Nothing matches “\(query)”."
             )

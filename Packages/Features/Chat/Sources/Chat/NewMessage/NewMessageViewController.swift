@@ -185,7 +185,7 @@ final class NewMessageViewController: UIViewController {
         case .newChannel:
             PersonRowContent(
                 displayName: "New channel", handle: ChannelCopy.newChannelMessage, monogram: "",
-                subject: .symbol(AppSymbol.megaphoneFill.rawValue)
+                subject: .symbol(AppSymbol.megaphone.name(role: .mark))
             )
         default:
             PersonRowContent(
@@ -280,7 +280,7 @@ final class NewMessageViewController: UIViewController {
             statusView.isHidden = true
         case .searchForSomeone:
             statusView.configure(
-                symbol: AppSymbol.search.rawValue, title: "Search for someone",
+                symbol: AppSymbol.search.name(role: .mark), title: "Search for someone",
                 message: "Find someone to write to by name or handle."
             )
             statusView.isHidden = false
@@ -292,7 +292,7 @@ final class NewMessageViewController: UIViewController {
             }
         case .noPeople:
             statusView.configure(
-                symbol: AppSymbol.search.rawValue, title: "No people found",
+                symbol: AppSymbol.search.name(role: .mark), title: "No people found",
                 message: "No one matches that name or handle."
             )
             statusView.isHidden = false

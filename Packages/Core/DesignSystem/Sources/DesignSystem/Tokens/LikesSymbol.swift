@@ -54,8 +54,13 @@ public enum LikesSymbol {
     /// - Staked: the points' pink FILL, carrying its own colour.
     ///
     /// A heart either way, never a number (#668).
-    public static func likeImage(staked: Bool, _ configuration: UIImage.SymbolConfiguration? = nil) -> UIImage? {
-        let name = staked ? glyph : outlineGlyph
+    /// Over media (#2777, `SymbolRole.overMedia`) the heart at rest is the
+    /// fill, a template in the ink: a thin outline gets lost on a busy
+    /// picture; the stake's colour still says the state.
+    public static func likeImage(
+        staked: Bool, overMedia: Bool = false, _ configuration: UIImage.SymbolConfiguration? = nil
+    ) -> UIImage? {
+        let name = staked || overMedia ? glyph : outlineGlyph
         let image = UIImage.symbol(named: name, configuration: configuration)
         return staked
             ? image?.withTintColor(tint, renderingMode: .alwaysOriginal)

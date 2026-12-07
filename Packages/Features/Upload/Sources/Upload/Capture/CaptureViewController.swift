@@ -594,7 +594,7 @@ final class CaptureViewController: UIViewController {
         // A neutral face until the newest picture can be shown — see
         // `loadLibraryShortcut`.
         libraryButton.setImage(
-            AppSymbol.gallery.image(AppSymbol.fixed(17, weight: .semibold)),
+            AppSymbol.gallery.image(role: .overMedia, AppSymbol.fixed(17, weight: .semibold)),
             for: .normal
         )
         libraryButton.tintColor = .white

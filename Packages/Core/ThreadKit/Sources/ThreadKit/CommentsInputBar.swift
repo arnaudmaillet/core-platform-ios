@@ -400,7 +400,7 @@ public final class CommentsInputBar: UIView {
             face.image = nil
             // Each symbol carries its own size, so a Replace never resizes
             // the outgoing one first (a view-wide configuration would).
-            let glyph = (voiceHoldTrash ? AppSymbol.trashFill : .micFill).image(Self.holdGlyphConfiguration)!
+            let glyph = (voiceHoldTrash ? AppSymbol.trash : .mic).image(role: .primary, Self.holdGlyphConfiguration)!
             if holdGlyph.isHidden {
                 holdGlyph.image = glyph
                 holdGlyph.isHidden = false
@@ -1260,7 +1260,7 @@ public final class CommentsInputBar: UIView {
     /// The own bubble's faces. Send is the filled arrow in a disc —
     /// iMessage's own — in `sendTint`; at rest, the emote button's smile
     /// (the keyboard while the panel is up), in the row's quiet ink.
-    static let sendSymbol = "core.send.message.fill"
+    static let sendSymbol = AppSymbol.sendMessage.name(role: .primary)
     static let emoteSymbol = "core.emote"
     static let keyboardSymbol = "keyboard"
     /// Every glyph in the row has a POINT SIZE of its own: one size at every
@@ -2868,7 +2868,7 @@ public final class CommentsInputBar: UIView {
             railButton.accessibilityLabel = "Repost"
         case .pin(let isPinned):
             // The owner's bookmark: a conversation's pin (#2459); the map's pins stay `pin`.
-            symbol = (isPinned ? AppSymbol.bookmarkFill : .bookmark).rawValue
+            symbol = AppSymbol.bookmark.name(role: .control, isOn: isPinned)
             railButton.accessibilityLabel = isPinned ? "Unpin conversation" : "Pin conversation"
         case .returnTo(let down):
             symbol = down ? "core.chevron.down" : "core.chevron.up"

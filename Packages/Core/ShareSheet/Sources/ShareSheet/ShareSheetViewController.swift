@@ -534,7 +534,7 @@ public final class ShareSheetViewController: UIViewController {
     private func makeActionsTray() -> UIView {
         let actions = UIStackView(arrangedSubviews: [
             ShareActionChip(
-                title: "Share", symbol: PostActionSymbol.share, prominent: true
+                title: "Share", symbol: AppSymbol.send.name(role: .primary), prominent: true
             ) { [weak self] in self?.handOffToSystemShare() },
             ShareActionChip(title: "Copy Link", symbol: "core.link", prominent: false) { [weak self] in
                 self?.copyLink()

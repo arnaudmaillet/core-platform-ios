@@ -172,7 +172,7 @@ final class EditProfileViewController: UIViewController {
             case .locked(let price)?:
                 content.secondaryText = GemSymbol.amount(price)
                 cell.accessories = [.customView(configuration: .init(
-                    customView: UIImageView(image: UIImage.symbol(named: "core.lock.fill")), placement: .trailing()
+                    customView: UIImageView(image: AppSymbol.lock.image(role: .mark)), placement: .trailing()
                 )), .disclosureIndicator()]
             case .on?:
                 content.secondaryText = "On"

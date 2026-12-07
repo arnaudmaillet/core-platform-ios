@@ -228,7 +228,7 @@ enum MapFaceBadge: Equatable, Hashable {
 
     private var symbolName: String {
         switch self {
-        case .lock: "core.lock.fill"
+        case .lock: AppSymbol.lock.name(role: .overMedia)
         case .video: "video.fill"
         case .voice: "waveform"
         }

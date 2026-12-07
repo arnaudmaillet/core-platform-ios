@@ -20,8 +20,12 @@ public enum SaveStar {
 
     /// The star for a state: outline as a TEMPLATE at rest (the control's ink
     /// draws it), filled in its gold once saved, carrying its own colour.
-    public static func image(saved: Bool, _ configuration: UIImage.SymbolConfiguration? = nil) -> UIImage? {
-        let image = UIImage.symbol(named: symbol(saved: saved), configuration: configuration)
+    /// Over media (#2777, `SymbolRole.overMedia`) the star at rest is the
+    /// fill, a template in the ink; saved, the gold says the state.
+    public static func image(
+        saved: Bool, overMedia: Bool = false, _ configuration: UIImage.SymbolConfiguration? = nil
+    ) -> UIImage? {
+        let image = UIImage.symbol(named: symbol(saved: saved || overMedia), configuration: configuration)
         return saved
             ? image?.withTintColor(tint, renderingMode: .alwaysOriginal)
             : image?.withRenderingMode(.alwaysTemplate)

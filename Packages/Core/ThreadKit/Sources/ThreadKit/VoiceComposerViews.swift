@@ -57,7 +57,7 @@ final class VoiceRecordingStrip: UIView {
     /// always the symbol's own Replace) — the app's play ⇄ pause swap
     /// (`PlayPauseGlyph`, #2276), the owner's pause.
     private let takeButton = VoiceRecordingStrip.button(AppSymbol.pause.rawValue, label: "Pause recording")
-    private let sendButton = VoiceRecordingStrip.button("core.send.message.fill", label: "Send voice message")
+    private let sendButton = VoiceRecordingStrip.button(AppSymbol.sendMessage.name(role: .primary), label: "Send voice message")
     private let stack = UIStackView()
     private var liveLevels: [UInt8] = []
     /// What the bars draw: the take recording now, or the one listened back.
@@ -228,7 +228,7 @@ final class VoiceRecordingStrip: UIView {
         // only, before the row's layout: the scale and fade and the
         // cross-fade are view animations, which no `performWithoutAnimation`
         // may hold.
-        let takeFace = locked ? AppSymbol.pause.rawValue : AppSymbol.micFill.rawValue
+        let takeFace = locked ? AppSymbol.pause.rawValue : AppSymbol.mic.name(role: .primary)
         if takeFace != shownTakeFace {
             shownTakeFace = takeFace
             let take = UIImage.symbol(named: takeFace)
@@ -429,7 +429,7 @@ final class VoiceRecordingStrip: UIView {
 final class VoiceLockCapsule: UIVisualEffectView {
     static let size = CGSize(width: 40, height: 84)
     private let fill = UIView()
-    private let padlock = UIImageView(image: UIImage.symbol(named: "core.lock.open.fill"))
+    private let padlock = UIImageView(image: AppSymbol.lockOpen.image(role: .mark))
     private let chevron = UIImageView(image: UIImage.symbol(named: "core.chevron.up"))
 
     init() {
@@ -465,6 +465,6 @@ final class VoiceLockCapsule: UIVisualEffectView {
 
     /// Open to closed: the symbol's own Replace.
     func close() {
-        padlock.setSymbolImage(UIImage.symbol(named: "core.lock.fill")!, contentTransition: .replace)
+        padlock.setSymbolImage(AppSymbol.lock.image(role: .mark)!, contentTransition: .replace)
     }
 }

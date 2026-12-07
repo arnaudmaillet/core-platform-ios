@@ -19,6 +19,11 @@ import UIKit
 /// - **The ⋯ is the system's `ellipsis`** everywhere (the owner, 2026-10-15:
 ///   a custom one was dropped).
 ///
+/// **Outline or fill is decided by ROLE** (#2777): a control's outline at
+/// rest and fill when on; a mark's, a glyph's over media and a primary
+/// button's fill. Ask through `image(role:isOn:_:)`, never a fill case by
+/// hand — see `SymbolRole`.
+///
 /// ⚠️ The three weight masters of each template are the SAME outline today:
 /// Phosphor's thin / regular / bold paths do not share a structure, so they
 /// cannot be interpolated. A glyph therefore draws at one weight whatever
@@ -163,8 +168,8 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     // The owner's icon family, part 2 (#2693, `dev/symbols/family`): each
     // takes the place of the system glyph named beside it, everywhere the
     // app draws that action (the guard `OwnedSymbolGuardTests` keeps the
-    // system's name out of call sites). Outline where the site drew the
-    // outline, fill where it drew `.fill`.
+    // system's name out of call sites). Outline or fill by role
+    // (`SymbolRole`, #2777).
     /// A lock (`lock`): private, locked, the voice composer's hold.
     case lock = "core.lock"
     case lockFill = "core.lock.fill"

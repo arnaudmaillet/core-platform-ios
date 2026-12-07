@@ -864,7 +864,9 @@ final class SnapRailBoostButton: StakeMenuButton {
     /// funnel here, so a glass materialization can never resurrect the
     /// wrong face (the configuration is rebuilt whole each time).
     private func applyFace() {
-        var face = Self.makeConfiguration(glass: hasGlass, spentTotal: spentTotal, likeCount: likeCount)
+        var face = Self.makeConfiguration(
+            glass: hasGlass, spentTotal: spentTotal, likeCount: likeCount, overMedia: isOverMedia
+        )
         // The native symbol replace between the heart and the chevron —
         // ⚠️ BUT NONE INTO A STAKED HEART (the owner, on a device: its pink
         // has to be there at once): the replace draws its incoming symbol in
@@ -894,14 +896,19 @@ final class SnapRailBoostButton: StakeMenuButton {
         SnapActionColumn.likeAccessibilityValue(likeCount: likeCount, staked: staked)
     }
 
-    private static func makeConfiguration(glass: Bool, spentTotal: Int, likeCount: Int64?) -> UIButton.Configuration {
+    /// Over the media page's video the heart fills at rest (#2777).
+    var isOverMedia = false { didSet { if isOverMedia != oldValue { applyFace() } } }
+
+    private static func makeConfiguration(
+        glass: Bool, spentTotal: Int, likeCount: Int64?, overMedia: Bool
+    ) -> UIButton.Configuration {
         // A heart either way (#668): an outline in the content's ink at rest,
         // the points' red fill once the viewer has staked (#680) — never
         // replaced by a number — over the post's count (#692). `.label`,
         // resolved by the column's style: white over media, the panel's ink
         // while the comments are up (#695).
         SnapActionColumn.likeConfiguration(
-            glass ? .glass() : .plain(), staked: spentTotal > 0, count: likeCount, ink: .label
+            glass ? .glass() : .plain(), staked: spentTotal > 0, count: likeCount, ink: .label, overMedia: overMedia
         )
     }
 }

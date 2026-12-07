@@ -377,7 +377,7 @@ private extension ThreadSharedPostView {
         chipHandle.font = .scaledFont(forTextStyle: .caption1, weight: .semibold)
         chipHandle.textColor = .white
         chipHandle.lineBreakMode = .byTruncatingTail
-        chipFriend.image = AppSymbol.friendsFill.image(UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))?
+        chipFriend.image = AppSymbol.friends.image(role: .overMedia, UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))?
             .withTintColor(.white, renderingMode: .alwaysOriginal)
         chipFriend.contentMode = .center
         chipFriend.setContentHuggingPriority(.required, for: .horizontal)
@@ -455,7 +455,7 @@ private extension ThreadSharedPostView {
         authorLine.alignment = .center
         authorLine.spacing = Spacing.sm
 
-        let mic = UIImageView(image: AppSymbol.mic.image(UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))?
+        let mic = UIImageView(image: AppSymbol.mic.image(role: .mark, UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))?
             .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal))
         mic.setContentHuggingPriority(.required, for: .horizontal)
         voiceLength.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)

@@ -1361,7 +1361,7 @@ public final class ToastView: UIView {
             let spinner = AppLoaderView(size: .medium)
             spinner.startAnimating()
             arranged.append(spinner)
-        } else if let symbol = content.symbol, let image = UIImage.symbol(named: symbol) {
+        } else if let symbol = content.symbol, let image = Self.markGlyph(symbol) {
             let colours = Self.badgeColours(symbol: symbol, style: content.style)
             arranged.append(ToastBadge(image: image, fill: colours.fill, ink: colours.ink))
             leadsWithDisc = true
@@ -1633,7 +1633,7 @@ public final class ToastView: UIView {
     /// is up; its action, chosen there, runs once it has gone.
     private func showFullMessage() {
         guard fullMessageSheet == nil, let presenter = fullMessagePresenter() else { return }
-        let glyph = content.symbol.flatMap { UIImage.symbol(named: $0) }
+        let glyph = content.symbol.flatMap { Self.markGlyph($0) }
         let sheet = ToastMessageSheet(
             message: content.message,
             glyph: content.style == .loading ? nil : glyph,

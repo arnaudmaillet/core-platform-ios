@@ -891,7 +891,7 @@ public final class PostHistorySquareView: UIView {
             mark.layer.shadowOffset = .zero
             addSubview(mark)
         }
-        micMark.image = AppSymbol.micFill.image()
+        micMark.image = AppSymbol.mic.image(role: .overMedia)
         micMark.tintColor = VoiceView.ink
         micMark.contentMode = .center
         micMark.isHidden = true

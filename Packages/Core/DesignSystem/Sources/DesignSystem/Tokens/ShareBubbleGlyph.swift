@@ -32,9 +32,10 @@ public enum ShareBubbleGlyph {
     public static let configuration = UIImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)
         .applying(UIImage.SymbolConfiguration(scale: .medium))
 
-    /// The glyph as a bubble draws it, a template image.
-    public static func image() -> UIImage? {
-        UIImage.symbol(named: PostActionSymbol.share, configuration: configuration)
+    /// The glyph as a bubble draws it, a template image: the outline in
+    /// chrome, the fill over media (`SymbolRole`, #2777).
+    public static func image(role: SymbolRole = .control) -> UIImage? {
+        AppSymbol.send.image(role: role, configuration)
     }
 
     /// How far the ink's centre of mass sits from the image's centre, per

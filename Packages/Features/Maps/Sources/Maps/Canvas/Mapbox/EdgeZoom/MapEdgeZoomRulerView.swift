@@ -332,7 +332,7 @@ final class MapEdgeZoomRulerView: UIView {
     private func labelText(_ text: String) -> NSAttributedString {
         let words = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.label])
         guard let symbol = MapEdgeZoomScale.symbol(forText: text),
-              let image = symbol.image(UIImage.SymbolConfiguration(font: font)) else { return words }
+              let image = symbol.image(role: .mark, UIImage.SymbolConfiguration(font: font)) else { return words }
         let line = NSMutableAttributedString(attachment: NSTextAttachment(image: image))
         line.addAttributes([.font: font, .foregroundColor: UIColor.label], range: NSRange(location: 0, length: line.length))
         line.append(NSAttributedString(string: "\u{2009}", attributes: [.font: font]))

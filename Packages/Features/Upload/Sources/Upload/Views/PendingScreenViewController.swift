@@ -30,7 +30,7 @@ final class PendingScreenViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         guard let message else { return }
-        emptyState.configure(symbolName: "core.compose", title: title ?? "", subtitle: message)
+        emptyState.configure(symbolName: AppSymbol.compose.name(role: .mark), title: title ?? "", subtitle: message)
         emptyState.isUserInteractionEnabled = false
         emptyState.pin(to: view)
     }

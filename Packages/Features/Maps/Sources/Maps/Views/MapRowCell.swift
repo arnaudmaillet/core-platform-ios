@@ -306,7 +306,7 @@ final class MapRowCell: UICollectionViewCell {
     /// grey and white read the same in light and dark.
     static func domeImage() -> UIImage {
         let side = faceSide
-        let glyph = AppSymbol.friendsFill.image(
+        let glyph = AppSymbol.friends.image(role: .mark, 
             UIImage.SymbolConfiguration(pointSize: AvatarMarkCut.glyphPointSize(side: side), weight: .bold)
 )?.withTintColor(.white, renderingMode: .alwaysOriginal)
         let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in

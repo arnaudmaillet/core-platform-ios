@@ -42,7 +42,7 @@ final class ChannelCreationViewController: UIViewController {
     private let createdNote = UILabel()
     private let shareButton = AppButton(
         aspect: .pill(.prominent), size: .form,
-        content: AppButton.Content(title: ChannelShowcase.shareTitle, symbol: ChannelShowcase.shareSymbol)
+        content: AppButton.Content(title: ChannelShowcase.shareTitle, symbol: AppSymbol.compose.name(role: .primary))
     )
     private let openButton = AppButton(aspect: .pill(.quiet), size: .form, content: .title("Open Channel"))
 

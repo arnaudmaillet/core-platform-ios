@@ -26,7 +26,7 @@ enum ProfileChannelsCopy {
     static let createTitle = "Create a Channel"
     static let createSubtitle = "Broadcast to the people who follow you."
     static let createSymbol = "core.plus"
-    static let lockSymbol = "core.lock.fill"
+    static let lockSymbol = AppSymbol.lock.name(role: .mark)
 
     /// What VoiceOver reads for a row: "Channel Harbour notes, private, 10
     /// subscribers, Boats in, boats out." — the button is its own element.
@@ -146,7 +146,7 @@ final class ProfileChannelCell: UICollectionViewCell {
         photo.translatesAutoresizingMaskIntoConstraints = false
         photo.isUserInteractionEnabled = false
 
-        glyph.image = AppSymbol.megaphoneFill.image()
+        glyph.image = AppSymbol.megaphone.image(role: .mark)
         glyph.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .caption1, scale: .small)
         glyph.tintColor = Palette.tint
         lock.image = UIImage.symbol(named: ProfileChannelsCopy.lockSymbol)

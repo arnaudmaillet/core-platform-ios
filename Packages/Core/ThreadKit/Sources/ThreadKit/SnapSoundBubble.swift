@@ -195,8 +195,8 @@ public final class SnapSoundBubbleButton: UIButton {
     /// composer slot's 15 pt (`CommentsInputBar`), so the two read alike;
     /// Share as it reads in a bubble, the heart's size by its ink
     /// (`ShareBubbleGlyph`, #2581).
-    private static func glyphImage(_ symbol: String) -> UIImage? {
-        guard symbol != CommentsInputBar.shareRailSymbol else { return ShareBubbleGlyph.image() }
+    private static func glyphImage(_ symbol: String, role: SymbolRole) -> UIImage? {
+        guard symbol != CommentsInputBar.shareRailSymbol else { return ShareBubbleGlyph.image(role: role) }
         return UIImage.symbol(named: symbol, configuration: AppSymbol.fixed(15, weight: .semibold))
     }
 
@@ -211,6 +211,15 @@ public final class SnapSoundBubbleButton: UIButton {
     /// The bubble as the post's Share (#1999), or back to its sound: Share's
     /// glyph in the glass where the record was, the way back cross-fading
     /// with it as with the record.
+    /// Share's role (#2777): over the media page's video the glyph fills.
+    public var glyphRole: SymbolRole = .control {
+        didSet {
+            guard glyphRole != oldValue else { return }
+            glyphSymbol = nil
+            applyFace(animated: false)
+        }
+    }
+
     public func setSharesPost(_ shares: Bool) {
         guard shares != sharesPost else { return }
         sharesPost = shares
@@ -232,7 +241,7 @@ public final class SnapSoundBubbleButton: UIButton {
         let symbol: String? = shows
             ? (returnPointsDown ? "core.chevron.down" : "core.chevron.up")
             : sharesPost ? CommentsInputBar.shareRailSymbol : nil
-        if let symbol, symbol != glyphSymbol, let image = Self.glyphImage(symbol) {
+        if let symbol, symbol != glyphSymbol, let image = Self.glyphImage(symbol, role: glyphRole) {
             // Glyph to glyph: the symbol's replace. From the record: the image
             // is set, and the cross-fade below brings it in.
             if glyphSymbol != nil, animated, !MotionPreference.reducesMotion {

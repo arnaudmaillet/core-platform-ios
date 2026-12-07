@@ -25,7 +25,7 @@ final class MediaDraftsViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         emptyState.configure(
-            symbolName: AppSymbol.gallery.rawValue,
+            symbolName: AppSymbol.gallery.name(role: .mark),
             title: "No drafts",
             subtitle: "Posts you save as drafts will appear here."
         )

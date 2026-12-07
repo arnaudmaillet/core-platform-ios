@@ -57,7 +57,7 @@ final class MessagesTabCoordinator: TabCoordinator, GlyphTab {
             tab.badgeValue = nil
             setUnread(false)
             navigationController.viewControllers = [GuestSignInViewController(
-                symbolName: AppSymbol.message.rawValue,
+                symbolName: AppSymbol.message.name(role: .mark),
                 title: "Messages",
                 message: "Sign up to message friends and see who wrote to you.",
                 onSignIn: onSignIn

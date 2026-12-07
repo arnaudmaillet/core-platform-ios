@@ -39,13 +39,13 @@ final class ConversationRowView: UIView {
     /// The last message's emotes animate (`EmoteLabel` marks plain `text`).
     private let previewLabel = EmoteLabel()
     private let timeLabel = UILabel()
-    private let mutedIcon = UIImageView(image: AppSymbol.bellSlashFill.image())
-    private let pinnedIcon = UIImageView(image: AppSymbol.bookmarkFill.image())
+    private let mutedIcon = UIImageView(image: AppSymbol.bellSlash.image(role: .mark))
+    private let pinnedIcon = UIImageView(image: AppSymbol.bookmark.image(role: .mark))
     /// The unread count, under the time at the row's trailing edge (#2049).
     private let unreadPill = UnreadCountPill()
     /// A channel (#2215): a small megaphone right after its name — on every
     /// channel since #2230, where it marked only the ones the viewer runs.
-    private let channelBadge = UIImageView(image: AppSymbol.megaphoneFill.image())
+    private let channelBadge = UIImageView(image: AppSymbol.megaphone.image(role: .mark))
     /// The last message's shared post (#2722): its cover or a text glyph,
     /// before the time.
     private let sharedPostTile = ConversationSharedPostTile()

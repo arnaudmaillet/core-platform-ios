@@ -32,7 +32,7 @@ final class SnapCommentPlaceholderView: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         isAccessibilityElement = false
-        glyph.image = AppSymbol.comment.image(UIImage.SymbolConfiguration(pointSize: Style.glyphSize, weight: .regular))
+        glyph.image = AppSymbol.comment.image(role: .overMedia, UIImage.SymbolConfiguration(pointSize: Style.glyphSize, weight: .regular))
         glyph.tintColor = Style.ink
         glyph.contentMode = .scaleAspectFit
         words.text = Style.text

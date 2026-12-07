@@ -224,7 +224,7 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
                 subtitle: message.isEmpty ? copy.subtitle : message
             ))
         case .restricted(let title, let message):
-            return .status(PostGridPageStatus(symbolName: "core.lock", title: title, subtitle: message))
+            return .status(PostGridPageStatus(symbolName: AppSymbol.lock.name(role: .mark), title: title, subtitle: message))
         case .failed(let message):
             // A failure is NOT an empty state: the glyph and the headline read
             // as "this did not work", not as "there is nothing here". And it

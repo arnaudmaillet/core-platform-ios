@@ -155,7 +155,7 @@ final class ConversationListViewController: UIViewController {
         viewModel.onMuteAnswered = { [weak self] message, muting, confirmed in
             guard let self else { return }
             if confirmed {
-                Feedback.success(message, symbol: (muting ? AppSymbol.bellSlashFill : .bellFill).rawValue, from: self)
+                Feedback.success(message, symbol: (muting ? AppSymbol.bellSlash : .bell).name(role: .mark), from: self)
             } else {
                 Feedback.failure(message, from: self)
             }
@@ -172,7 +172,7 @@ final class ConversationListViewController: UIViewController {
         }
         viewModel.onMuteUndoable = { [weak self] message, undo in
             guard let self else { return }
-            Feedback.undoable(message, symbol: AppSymbol.bellSlashFill.rawValue, from: self, commit: {}, undo: undo)
+            Feedback.undoable(message, symbol: AppSymbol.bellSlash.name(role: .mark), from: self, commit: {}, undo: undo)
         }
         updatePagingFooter()
         // The view model may have moved past `.loading` before this view was
@@ -444,7 +444,7 @@ final class ConversationListViewController: UIViewController {
             DispatchQueue.main.async { [weak self] in self?.resolveRelations() }
         case .empty:
             statusView.configure(
-                symbol: AppSymbol.message.rawValue,
+                symbol: AppSymbol.message.name(role: .mark),
                 title: "No conversations yet",
                 message: "Start one from someone's profile, or from search."
             )
