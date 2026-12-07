@@ -222,6 +222,10 @@ final class SnapChromeCommentSurfaces {
             commentTicker.setReservesBand(!streams.reactions.isEmpty)
         }
         subtitleView.setCommentCount(streams.commentCount)
+        // The bottom bar's 💬 counts the loaded comments too (#2779).
+        if streams.isLoaded, let page = host as? UIView {
+            SnapPageFooter.installed(in: page)?.setCommentCount(streams.commentCount)
+        }
         subtitleView.setCues(streams.subtitles)
         // THE COUNT IS THE WHOLE CONDITION (product rule 2026-08-08): no
         // comments → the pill; one or more → the comment stream speaks for

@@ -10,7 +10,14 @@ enum FakeEmoteCounts {
     /// The count `emote` shows on `post`: 0 (hidden) for about a third,
     /// then tens, hundreds, thousands, tens of thousands.
     static func count(for emote: Emote, on post: PostID) -> Int {
-        let hash = seed("\(post.rawValue)|\(emote.id)")
+        count(key: emote.id, on: post)
+    }
+
+    /// A count for `key` on `post`, by the same rule: an emote's id, or the
+    /// bottom bar's "save" and "share" (#2779) until the server sends them.
+    // FAKE until backend#1005 (the save count, and what a share counts).
+    static func count(key: String, on post: PostID) -> Int {
+        let hash = seed("\(post.rawValue)|\(key)")
         let value = Int(truncatingIfNeeded: (hash >> 8) & 0xFFFF)
         switch hash % 10 {
         case 0...2: return 0

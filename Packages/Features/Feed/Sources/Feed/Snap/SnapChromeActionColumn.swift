@@ -106,6 +106,11 @@ final class SnapChromeActionColumn {
         }
     }
 
+    /// ☆ and ↗ in the bottom bar instead (#2779): the sound ◉ stays, alone.
+    var actionsInFooter = false {
+        didSet { if actionsInFooter != oldValue { applySoundVisibility() } }
+    }
+
     private var likePillHidden: Bool { (likeInCard && !host.hasMedia) || (likeInStrip && host.hasMedia) }
 
     private func applyLikePillVisibility() {
@@ -295,8 +300,9 @@ final class SnapChromeActionColumn {
     /// Share (#1999), on the same frame.
     func applySoundVisibility() {
         soundBubble.isHidden = soundFace == nil && !soundBubble.sharesPost
-        shareBubble.isHidden = !hasOwnShareBubble
-        saveBubble.isHidden = !hasOwnShareBubble
+        // Under `-snap-bottom-actions` ☆ and ↗ are the bottom bar's (#2779).
+        shareBubble.isHidden = !hasOwnShareBubble || actionsInFooter
+        saveBubble.isHidden = !hasOwnShareBubble || actionsInFooter
         // The glass column stands what shows (#1872).
         host.setNeedsLayout()
     }
@@ -416,6 +422,7 @@ final class SnapChromeActionColumn {
     /// The post's saved state on the column's star.
     func setSaved(_ saved: Bool) {
         saveBubble.setSaved(saved)
+        SnapPageFooter.installed(in: host)?.setSaved(saved)
     }
 
     // MARK: - The column's glide with the comments (#2326)
@@ -615,6 +622,7 @@ final class SnapChromeActionColumn {
     /// `animated` is kept for the callers' stake and undo theatre.
     func setBoostTotal(_ total: Int, animated: Bool = false) {
         boostButton.setSpentTotal(total)
+        SnapPageFooter.installed(in: host)?.setStaked(total > 0)
         applyLikeBadge(animated: animated)
     }
 

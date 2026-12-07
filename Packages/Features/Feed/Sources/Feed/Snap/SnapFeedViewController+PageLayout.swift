@@ -25,7 +25,9 @@ extension SnapFeedViewController {
             onCommentTap: { [weak self, weak chrome] in
                 let field = chrome.flatMap { SnapPageFooter.installed(in: $0)?.commentInput }
                 self?.layoutBars.openComments(for: id, composing: true, from: field)
-            }
+            },
+            // `-snap-bottom-actions`' 💬 (#2779): the sheet at rest, its own field.
+            onCommentsTap: { [weak self] in self?.layoutBars.openComments(for: id, composing: false) }
         )
         // A page configured with the side list open takes its pose.
         SnapFooterReveal.apply(sideList?.progress ?? 0, to: chrome)

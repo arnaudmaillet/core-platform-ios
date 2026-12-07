@@ -1,0 +1,176 @@
+import CoreModels
+import Testing
+import UIKit
+@testable import Feed
+
+/// The media page's actions in the bottom bar (#2779, `-snap-bottom-actions`):
+/// `[♥ 💬 ☆ ↗] │ emotes`, folding on notches as the emotes scroll.
+@MainActor
+struct SnapBottomActionsTests {
+    private let pitch = SnapFooterActionGroup.pitch
+    private var notches: [CGFloat] { SnapFooterActionGroup.notches }
+
+    // MARK: - The fold
+
+    @Test func theFourStatesAreTheOnlyRestingOnes() {
+        #expect(notches == [0, pitch, 2 * pitch, 3 * pitch])
+        typealias Group = SnapFooterActionGroup
+        #expect(Group.shown(atFold: 0) == [.like, .comments, .save, .share])
+        #expect(Group.shown(atFold: 1) == [.comments, .save, .share], "the heart leaves first")
+        #expect(Group.shown(atFold: 2) == [.comments, .share], "then the star")
+        #expect(Group.shown(atFold: 3) == [.comments], "then share; 💬 always stays")
+        #expect(Group.fold(forOffset: 10 * pitch) == 3, "past the fold, the emotes scroll freely")
+    }
+
+    /// A release inside the fold settles on the nearest notch, a fling on
+    /// the next one its way, and a fast flick aimed past the fold crosses
+    /// them all.
+    @Test func aReleaseSettlesOnANotchAndAFlickCrossesThemAll() {
+        let snap = { (target: CGFloat, velocity: CGFloat) in
+            SnapFooterEmoteStrip.snapTarget(target: target, velocity: velocity, notches: notches)
+        }
+        #expect(snap(0.4 * pitch, 0) == 0)
+        #expect(snap(0.6 * pitch, 0) == pitch)
+        #expect(snap(1.4 * pitch, 0) == pitch)
+        #expect(snap(2.7 * pitch, 0) == 3 * pitch)
+        #expect(snap(1.2 * pitch, 1) == 2 * pitch, "a fling goes on to the next notch its way")
+        #expect(snap(2.5 * pitch, -1) == 2 * pitch)
+        #expect(snap(5 * pitch, 2) == nil, "a fast flick crosses every notch into the emotes")
+        #expect(snap(3 * pitch, 0) == nil, "folded: free")
+        #expect(snap(0, 0) == nil, "at rest")
+        // The field's two states are the same rule with two notches.
+        #expect(SnapFooterEmoteStrip.snapTarget(target: 30, velocity: 0, collapse: 100) == 0)
+        #expect(SnapFooterEmoteStrip.snapTarget(target: 30, velocity: 1, collapse: 100) == 100)
+    }
+
+    /// Scrubbed by the finger: midway between two notches the leaving icon
+    /// is half gone, half shrunk, on its way under 💬.
+    @Test func anIconSlidesUnderItsNeighbourAsTheFingerMoves() {
+        let group = makeGroup()
+        group.setFold(forOffset: 0.5 * pitch)
+        let heart = group.debugButton(.like)!
+        let comments = group.debugButton(.comments)!
+        #expect(abs(heart.alpha - 0.5) < 0.01)
+        #expect(abs(heart.transform.a - (1 - (1 - SnapFooterActionGroup.foldedScale) * 0.5)) < 0.01)
+        let rest = SnapFooterActionGroup.restCentre(of: .like, leading: group.leading)
+        #expect(heart.center.x > rest && heart.center.x < comments.center.x, "between its place and 💬's")
+        group.setFold(forOffset: pitch)
+        #expect(group.debugVisibleActions == [.comments, .save, .share])
+        group.setFold(forOffset: 3 * pitch)
+        #expect(group.debugVisibleActions == [.comments])
+    }
+
+    /// Reduce Motion: a notch crossfades in place, nothing slides or shrinks.
+    @Test func reduceMotionCrossfades() {
+        let group = makeGroup()
+        group.reducesMotion = { true }
+        group.setFold(forOffset: 0.5 * pitch)
+        let heart = group.debugButton(.like)!
+        #expect(abs(heart.center.x - SnapFooterActionGroup.restCentre(of: .like, leading: group.leading)) < 0.5)
+        #expect(heart.transform.isIdentity)
+        #expect(abs(heart.alpha - 0.5) < 0.01)
+    }
+
+    /// Coming back, the emotes return to their start before the icons
+    /// unfold: one offset drives both, the fold only below `foldDistance`.
+    @Test func theWayBackReturnsTheEmotesFirst() {
+        let distance = SnapFooterActionGroup.foldDistance
+        #expect(SnapFooterActionGroup.fold(forOffset: distance + 120) == 3, "emotes coming back, icons still folded")
+        #expect(SnapFooterActionGroup.fold(forOffset: distance) == 3)
+        #expect(SnapFooterActionGroup.fold(forOffset: distance - pitch / 2) == 2.5, "then the icons unfold")
+        // The separator follows the last icon shown, and the emotes' start
+        // moves with it: they stay against it through the fold.
+        let group = makeGroup()
+        let atRest = group.separatorX
+        group.setFold(forOffset: pitch)
+        #expect(abs(atRest - group.separatorX - pitch) < 0.5)
+    }
+
+    // MARK: - The actions and the counts
+
+    @Test func eachIconDoesItsAction() {
+        let group = makeGroup()
+        var done: [SnapFooterActionGroup.Action] = []
+        group.onAction = { done.append($0) }
+        for element in group.actionElements { _ = element.accessibilityActivate() }
+        #expect(done == [.like, .comments, .save, .share])
+    }
+
+    /// ♥ and 💬 count for real; ☆ is fake and stable per post; ↗ is the
+    /// server's when it sends one, fake and stable otherwise.
+    @Test func theCountsAreRealWhereTheServerHasThem() {
+        let post = PostID("post-0042")
+        #expect(SnapPageFooter.saveCountShown(on: post) == SnapPageFooter.saveCountShown(on: post))
+        #expect(SnapPageFooter.shareCountShown(real: 87, on: post) == 87, "real when present")
+        #expect(SnapPageFooter.shareCountShown(real: nil, on: post) == SnapPageFooter.shareCountShown(real: nil, on: post))
+        let group = makeGroup()
+        group.setCount(12_300, for: .like)
+        group.setCount(340, for: .comments)
+        #expect(group.count(for: .like) == 12_300 && group.count(for: .comments) == 340)
+        #expect(group.actionElements[0].accessibilityValue?.isEmpty == false, "read with the icon")
+    }
+
+    /// The icons are controls on the black bar (#2777, role 1): the heart
+    /// and the star fill when on.
+    @Test func theHeartAndTheStarFillWhenOn() {
+        typealias Group = SnapFooterActionGroup
+        let restHeart = Group.image(for: .like, liked: false, saved: false)
+        let likedHeart = Group.image(for: .like, liked: true, saved: false)
+        #expect(restHeart?.renderingMode == .alwaysTemplate && likedHeart?.renderingMode == .alwaysOriginal)
+        #expect(Group.image(for: .save, liked: false, saved: true)?.renderingMode == .alwaysOriginal, "gold")
+        #expect(Group.label(for: .like, liked: true, saved: false) == "Liked")
+        #expect(Group.label(for: .save, liked: false, saved: true) == "Saved")
+    }
+
+    // MARK: - Accessibility
+
+    /// VoiceOver reads ♥ 💬 ☆ ↗ before the emotes, folded or not.
+    @Test func voiceOverReadsTheFourIconsFoldedOrNot() {
+        let footer = SnapPageFooterView(caption: UIView())
+        footer.setActionsInFooter(true)
+        let labels = { (footer.accessibilityElements ?? []).compactMap { ($0 as? NSObject)?.accessibilityLabel } }
+        #expect(labels().prefix(4) == ["Like", "Comments", "Save", "Share"])
+        #expect(footer.accessibilityElements?.last as? SnapFooterEmoteStrip === footer.emoteStrip)
+        footer.actionGroup.setFold(forOffset: 3 * pitch)
+        #expect(footer.actionGroup.actionElements.count == 4, "a folded icon stays an element")
+    }
+
+    // MARK: - The flag
+
+    /// Flag off, the footer is today's: the field, no icons, the field's two
+    /// states.
+    @Test func flagOffTheFooterIsTodays() {
+        let footer = SnapPageFooterView(caption: UIView())
+        #expect(!footer.actionsInFooter)
+        #expect(!footer.commentInput.isHidden)
+        #expect(footer.emoteStrip.restNotches == nil)
+        footer.setActionsInFooter(true)
+        #expect(footer.commentInput.isHidden, "no field under the flag")
+        #expect(footer.emoteStrip.restNotches == SnapFooterActionGroup.notches)
+        footer.setActionsInFooter(false)
+        #expect(!footer.commentInput.isHidden && footer.emoteStrip.restNotches == nil)
+    }
+
+    /// Every new post opens unfolded.
+    @Test func aNewPostOpensUnfolded() {
+        let footer = SnapPageFooterView(caption: UIView())
+        footer.frame = CGRect(x: 0, y: 0, width: 390, height: 90)
+        footer.setActionsInFooter(true)
+        footer.prepare(for: PostID("post-a"))
+        footer.emoteStrip.contentOffset = CGPoint(x: 2 * pitch, y: 0)
+        footer.layoutIfNeeded()
+        footer.prepare(for: PostID("post-b"))
+        footer.layoutIfNeeded()
+        #expect(footer.emoteStrip.contentOffset.x == 0)
+        #expect(footer.actionGroup.fold == 0)
+    }
+
+    private func makeGroup() -> SnapFooterActionGroup {
+        let group = SnapFooterActionGroup(frame: CGRect(x: 0, y: 0, width: 390, height: 80))
+        group.reducesMotion = { false }
+        group.leading = 16
+        group.centerY = 40
+        group.layoutIfNeeded()
+        return group
+    }
+}

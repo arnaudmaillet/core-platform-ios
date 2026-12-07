@@ -1,0 +1,327 @@
+import CoreModels
+import DesignSystem
+import ThreadKit
+import UIKit
+
+/// The footer's actions under `-snap-bottom-actions` (#2779, the owner): four
+/// icons, each with its count, then a fixed separator, then the emote strip.
+///
+/// ```
+///   at rest   [ ♥   💬   ☆   ↗ ] │ 😆  🔥  👏  …→
+///               12K  340  1.2K 87 │ 340 210  96
+///   notch 1   [ 💬   ☆   ↗ ]     │ …
+///   notch 2   [ 💬   ↗ ]         │ …
+///   notch 3   [ 💬 ]             │ … free scroll …
+/// ```
+///
+/// - **The fold is the strip's scroll** (`SnapPageFooterView`): the first
+///   `foldDistance` of the strip's offset folds the icons, one `pitch` each —
+///   the heart first, then the star, then share; 💬 always stays. The strip's
+///   emotes move by the same distance, so they stay against the separator.
+///   Past it, the emotes scroll freely. Coming back, the emotes return to
+///   their start, then the icons unfold: one offset drives both.
+/// - **One into the next, under the finger**: the icon leaving slides under
+///   💬 while it shrinks (to `foldedScale`) and fades out, its count fading
+///   first; the others close the gap. Reduce Motion: a crossfade in place.
+/// - **The notches** (`notches`): where the strip may rest inside the fold
+///   (`SnapFooterEmoteStrip.snapTarget`), a tick at each one crossed.
+/// - **The icons are controls on the black bar** (#2777, role 1): outline at
+///   rest, filled when on — the like's pink, the saved gold.
+/// - **VoiceOver** reads ♥ 💬 ☆ ↗, folded or not, before the emotes.
+final class SnapFooterActionGroup: UIView {
+    enum Action: Int, CaseIterable {
+        case like, comments, save, share
+    }
+
+    /// An icon's tap; the heart's long press is the stake menu (`likeMenu`).
+    var onAction: ((Action) -> Void)?
+    var likeMenu: (() -> [UIMenuElement])?
+
+    /// An icon's side and the gap between two: the emotes' (one row, one
+    /// rhythm). An icon's slot is one `pitch`.
+    static let iconSide = SnapFooterEmoteStrip.iconSide
+    static let gap = SnapFooterEmoteStrip.iconGap
+    static var pitch: CGFloat { iconSide + gap }
+    /// The glyph's size inside the icon's square.
+    static let glyphConfiguration = UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)
+    /// What a leaving icon shrinks to before it is gone.
+    static let foldedScale: CGFloat = 0.6
+    /// The order the icons leave in: the heart, the star, then share.
+    static let leaving: [Action] = [.like, .save, .share]
+    /// How far the strip slides to fold every icon but 💬.
+    static var foldDistance: CGFloat { CGFloat(leaving.count) * pitch }
+    /// The strip's rest offsets inside the fold: each fold state.
+    static var notches: [CGFloat] { (0...leaving.count).map { CGFloat($0) * pitch } }
+    /// The separator: a hairline, as tall as an icon, between the icons and
+    /// the emotes, a `gap` from each.
+    static let separatorWidth: CGFloat = 1
+
+    private(set) var buttons: [Action: UIButton] = [:]
+    private var countLabels: [Action: UILabel] = [:]
+    private var counts: [Action: Int] = [:]
+    private let separator = UIView()
+    private var isLiked = false
+    private var isSaved = false
+    /// The fold, in icons: 0 at rest, `leaving.count` folded to 💬.
+    private(set) var fold: CGFloat = 0
+    /// Where the first icon starts (the caption's leading edge) and the row's
+    /// centre line, in this view's coordinates.
+    var leading: CGFloat = Spacing.lg { didSet { if leading != oldValue { setNeedsLayout() } } }
+    var centerY: CGFloat = 0 { didSet { if centerY != oldValue { setNeedsLayout() } } }
+    var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        accessibilityIdentifier = "feed.snap.footer-actions"
+        for action in Action.allCases {
+            let button = action == .like ? makeLikeButton() : UIButton(type: .custom)
+            var face = UIButton.Configuration.plain()
+            face.baseForegroundColor = .white
+            face.contentInsets = .zero
+            button.configuration = face
+            button.accessibilityIdentifier = "feed.snap.footer-actions.\(action)"
+            button.addAction(UIAction { [weak self] _ in self?.tapped(action) }, for: .primaryActionTriggered)
+            buttons[action] = button
+            let label = UILabel()
+            label.font = SnapFooterEmoteStrip.countFont
+            label.textColor = UIColor(white: 1, alpha: 0.7)
+            label.textAlignment = .center
+            label.isUserInteractionEnabled = false
+            countLabels[action] = label
+        }
+        // 💬 over the others: a leaving icon slides under it.
+        for action in [Action.share, .save, .like, .comments] {
+            if let button = buttons[action] { addSubview(button) }
+        }
+        for action in Action.allCases { if let label = countLabels[action] { addSubview(label) } }
+        separator.backgroundColor = UIColor(white: 1, alpha: 0.28)
+        separator.isUserInteractionEnabled = false
+        addSubview(separator)
+        applyGlyphs()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    // MARK: - State
+
+    func setLiked(_ liked: Bool) {
+        guard liked != isLiked else { return }
+        isLiked = liked
+        applyGlyph(.like, animated: true)
+    }
+
+    func setSaved(_ saved: Bool) {
+        guard saved != isSaved else { return }
+        isSaved = saved
+        applyGlyph(.save, animated: true)
+    }
+
+    /// `action`'s count, compact (12, 340, 1.2K), none at 0 or nil.
+    func setCount(_ count: Int?, for action: Action) {
+        counts[action] = count.map { max(0, $0) }
+        guard let label = countLabels[action] else { return }
+        let value = counts[action] ?? 0
+        label.text = value > 0 ? CountFormatter.compactString(for: value) : nil
+        updateAccessibility()
+    }
+
+    func count(for action: Action) -> Int? { counts[action] }
+
+    /// The fold for the strip's `offset`: 0…`leaving.count` icons.
+    static func fold(forOffset offset: CGFloat) -> CGFloat {
+        min(max(offset / pitch, 0), CGFloat(leaving.count))
+    }
+
+    /// The icons shown at `fold` once at rest on a notch.
+    static func shown(atFold fold: CGFloat) -> [Action] {
+        let gone = Int(fold.rounded(.down))
+        return Action.allCases.filter { action in
+            guard let index = leaving.firstIndex(of: action) else { return true }
+            return index >= gone
+        }
+    }
+
+    /// Follows the strip's offset (every frame it moves).
+    func setFold(forOffset offset: CGFloat) {
+        let fold = Self.fold(forOffset: offset)
+        guard fold != self.fold else { return }
+        self.fold = fold
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    /// How far the `index`th leaving icon has gone: 0 there, 1 gone.
+    private func progress(of action: Action) -> CGFloat {
+        guard let index = Self.leaving.firstIndex(of: action) else { return 0 }
+        return min(max(fold - CGFloat(index), 0), 1)
+    }
+
+    /// The group's width at the current fold: its icons' slots.
+    var currentWidth: CGFloat { CGFloat(Action.allCases.count) * Self.pitch - fold * Self.pitch }
+
+    /// The separator's centre at the current fold, in this view.
+    var separatorX: CGFloat { leading - Self.gap / 2 + currentWidth + Self.gap / 2 }
+
+    /// Where the emotes start at rest, past the separator: the strip's
+    /// leading inset (`SnapFooterEmoteStrip.leadingInset`).
+    var emotesLeadingInset: CGFloat {
+        leading - Self.gap / 2 + CGFloat(Action.allCases.count) * Self.pitch + Self.gap
+    }
+
+    // MARK: - Layout
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let side = Self.iconSide
+        let block = SnapFooterEmoteStrip.blockHeight
+        let iconY = (centerY - block / 2).rounded()
+        var x = leading - Self.gap / 2
+        var slots: [Action: CGFloat] = [:]
+        for action in Action.allCases {
+            slots[action] = x
+            x += Self.pitch * (1 - progress(of: action))
+        }
+        let commentCentre = (slots[.comments] ?? 0) + Self.pitch / 2
+        let still = reducesMotion()
+        for action in Action.allCases {
+            guard let button = buttons[action], let label = countLabels[action] else { continue }
+            let t = progress(of: action)
+            let ownCentre = (slots[action] ?? 0) + Self.pitch / 2
+            // Reduce Motion: the icon fades where it stood at rest.
+            let restCentre = Self.restCentre(of: action, leading: leading)
+            let centre = still ? restCentre : ownCentre + (commentCentre - ownCentre) * t
+            let scale = still ? 1 : 1 - (1 - Self.foldedScale) * t
+            // The slot's width, tall enough to take a tap on the count too.
+            button.bounds = CGRect(x: 0, y: 0, width: Self.pitch, height: block + Self.gap)
+            button.center = CGPoint(x: centre, y: iconY + side / 2)
+            button.transform = CGAffineTransform(scaleX: scale, y: scale)
+            button.alpha = 1 - t
+            button.isUserInteractionEnabled = t < 0.5
+            label.frame = CGRect(
+                x: centre - Self.pitch / 2, y: iconY + side + SnapFooterEmoteStrip.countGap,
+                width: Self.pitch, height: SnapFooterEmoteStrip.countHeight
+            )
+            label.alpha = max(0, 1 - 2 * t)
+        }
+        separator.frame = CGRect(
+            x: (separatorX - Self.separatorWidth / 2).rounded(), y: iconY,
+            width: Self.separatorWidth, height: side
+        )
+        updateAccessibility()
+    }
+
+    /// An icon's centre at rest.
+    static func restCentre(of action: Action, leading: CGFloat) -> CGFloat {
+        leading - gap / 2 + CGFloat(action.rawValue) * pitch + pitch / 2
+    }
+
+    /// Only the icons take touches.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self || hit === separator ? nil : hit
+    }
+
+    // MARK: - Glyphs
+
+    private func makeLikeButton() -> UIButton {
+        // The like pill's own long press (`StakeMenuButton`: a member's
+        // stake menu, a guest's nothing), its tap the strip's like.
+        let button = StakeMenuButton(type: .custom)
+        button.showsMenuAsPrimaryAction = false
+        button.menu = UIMenu(title: StakeMenu.title, children: [
+            UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.likeMenu?() ?? []) },
+        ])
+        return button
+    }
+
+    private func applyGlyphs() {
+        for action in Action.allCases { applyGlyph(action, animated: false) }
+    }
+
+    /// The control's two faces (#2777, role 1): outline at rest, filled when
+    /// on, with the symbol's replace between the two.
+    private func applyGlyph(_ action: Action, animated: Bool) {
+        guard let button = buttons[action], var face = button.configuration else { return }
+        // ⚠️ NO REPLACE INTO A COLOURED FACE (the rail's rule, #1182): the
+        // replace draws the incoming symbol in the ink, so the liked pink and
+        // the saved gold swap in at once; going back to the outline replaces.
+        let coloured = (action == .like && isLiked) || (action == .save && isSaved)
+        face.symbolContentTransition = animated && !coloured && !reducesMotion()
+            ? UISymbolContentTransition(.replace) : nil
+        face.image = Self.image(for: action, liked: isLiked, saved: isSaved)
+        button.configuration = face
+        updateAccessibility()
+    }
+
+    static func image(for action: Action, liked: Bool, saved: Bool) -> UIImage? {
+        switch action {
+        case .like: LikesSymbol.likeImage(staked: liked, glyphConfiguration)
+        case .comments: AppSymbol.comment.image(glyphConfiguration)
+        case .save: SaveStar.image(saved: saved, glyphConfiguration)
+        case .share: UIImage.symbol(named: PostActionSymbol.share, configuration: glyphConfiguration)
+        }
+    }
+
+    private func tapped(_ action: Action) {
+        Haptics.play(.tick)
+        onAction?(action)
+    }
+
+    // MARK: - Accessibility
+
+    /// ♥ 💬 ☆ ↗, folded or not: a folded icon stays an element, read in
+    /// its place and activated as at rest.
+    private(set) lazy var actionElements: [ActionElement] = Action.allCases.map { action in
+        ActionElement(accessibilityContainer: self, action: action) { [weak self] in self?.tapped(action) }
+    }
+
+    private func updateAccessibility() {
+        for element in actionElements {
+            let action = element.action
+            element.accessibilityLabel = Self.label(for: action, liked: isLiked, saved: isSaved)
+            element.accessibilityValue = counts[action].flatMap { $0 > 0 ? CountFormatter.compactString(for: $0) : nil }
+            element.accessibilityFrameInContainerSpace = CGRect(
+                x: Self.restCentre(of: action, leading: leading) - Self.pitch / 2,
+                y: (centerY - SnapFooterEmoteStrip.blockHeight / 2).rounded(),
+                width: Self.pitch, height: SnapFooterEmoteStrip.blockHeight
+            )
+        }
+        accessibilityElements = actionElements
+    }
+
+    static func label(for action: Action, liked: Bool, saved: Bool) -> String {
+        switch action {
+        case .like: liked ? "Liked" : "Like"
+        case .comments: "Comments"
+        case .save: saved ? "Saved" : "Save"
+        case .share: "Share"
+        }
+    }
+
+    final class ActionElement: UIAccessibilityElement {
+        let action: Action
+        private let activate: () -> Void
+
+        init(accessibilityContainer container: Any, action: Action, activate: @escaping () -> Void) {
+            self.action = action
+            self.activate = activate
+            super.init(accessibilityContainer: container)
+            accessibilityTraits = .button
+        }
+
+        override func accessibilityActivate() -> Bool {
+            activate()
+            return true
+        }
+    }
+
+    #if DEBUG
+    /// The icons drawn now, at rest-visible alpha. Tests.
+    var debugVisibleActions: [Action] {
+        Action.allCases.filter { (buttons[$0]?.alpha ?? 0) > 0.5 }
+    }
+
+    func debugButton(_ action: Action) -> UIButton? { buttons[action] }
+    #endif
+}
