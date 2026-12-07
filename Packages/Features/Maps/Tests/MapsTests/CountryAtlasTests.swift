@@ -40,6 +40,56 @@ struct CountryAtlasTests {
         #expect(atlas.country(owning: CLLocationCoordinate2D(latitude: 35, longitude: -40)) == nil)
     }
 
+    // MARK: Disputed areas (#2772)
+
+    @Test func theDisputedAreasAreBundled() {
+        #expect(atlas.disputedAreas.count >= 20, "only \(atlas.disputedAreas.count) disputed areas loaded")
+        #expect(atlas.disputedAreas.contains { $0.name == "Crimea" })
+    }
+
+    /// A post inside a disputed area is nobody's, whichever country's outline
+    /// the atlas also draws around it.
+    @Test func aPostInADisputedAreaBelongsToNoCountry() {
+        let cases: [(String, Double, Double)] = [
+            ("Crimea", 44.95, 34.10),             // Simferopol
+            ("W. Sahara", 27.15, -13.20),         // Laayoune
+            ("Jammu and Kashmir", 34.08, 74.80),  // Srinagar
+            ("Abkhazia", 43.00, 41.02),           // Sukhumi
+            ("N. Cyprus", 35.34, 33.32),          // Kyrenia
+        ]
+        for (name, lat, lon) in cases {
+            let point = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            #expect(atlas.isDisputed(point), "\(name) should be disputed")
+            #expect(atlas.country(owning: point) == nil, "a post in \(name) belongs to \(atlas.country(owning: point)?.code ?? "")")
+        }
+    }
+
+    /// Just off a disputed coast is the area's, so nobody's; a harbour off an
+    /// undisputed coast keeps its country.
+    @Test func aPostOffADisputedCoastBelongsToNoCountry() {
+        let offSevastopol = CLLocationCoordinate2D(latitude: 44.50, longitude: 33.35)
+        #expect(atlas.country(containing: offSevastopol) == nil, "the fixture should be at sea")
+        #expect(atlas.country(owning: offSevastopol) == nil)
+        let offBarcelona = CLLocationCoordinate2D(latitude: 41.30, longitude: 2.30)
+        #expect(atlas.country(owning: offBarcelona)?.code == "ES")
+    }
+
+    /// Outside the disputed areas nothing changes.
+    @Test func theUndisputedNeighboursKeepTheirPosts() {
+        let cases: [(String, Double, Double)] = [
+            ("UA", 50.45, 30.52),   // Kyiv
+            ("MA", 33.57, -7.59),   // Casablanca
+            ("IN", 28.61, 77.21),   // Delhi
+            ("GE", 41.72, 44.79),   // Tbilisi
+            ("CY", 34.68, 33.04),   // Limassol
+        ]
+        for (code, lat, lon) in cases {
+            let point = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            #expect(!atlas.isDisputed(point))
+            #expect(atlas.country(owning: point)?.code == code, "(\(lat), \(lon)) is \(atlas.country(owning: point)?.code ?? "nobody's")")
+        }
+    }
+
     /// The label point is where the rank annotation stands: it must be inside.
     @Test func everyLabelPointIsInsideItsCountry() {
         let outside = atlas.countries.filter { !$0.contains($0.label) }.map(\.code)

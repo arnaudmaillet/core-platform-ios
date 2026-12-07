@@ -71,6 +71,7 @@ let package = Package(
             // `Scripts/import-circle-flags.py`, and their licence.
             resources: [
                 .copy("Resources/countries.json"),
+                .copy("Resources/disputed-areas.json"),
                 .process("Resources/Flags/Flags.xcassets"),
                 .copy("Resources/Flags/LICENSE")
             ]
