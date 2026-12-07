@@ -47,6 +47,8 @@ struct RawHueGuardTests {
         "BlockedAccountsViewController.swift": "a swipe action's ground under its white label",
         "RestrictedAccountsViewController.swift": "a swipe action's ground under its white label",
         "RecentlyDeletedViewController.swift": "a swipe action's ground under its white label",
+        // The same colour in two places, by construction.
+        "MapboxCanvas+FacesTopThree.swift": "the faces' rim, the renderer's own, for the hero's twin (#2773)",
         // Not the brand's meaning, and not decided yet.
         "MediaPickerViewController.swift": "an album's count badge: information, not an action",
     ]
