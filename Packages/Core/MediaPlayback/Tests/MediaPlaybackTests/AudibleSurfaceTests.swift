@@ -125,4 +125,25 @@ struct AudibleSurfaceTests {
         controller.setAudibleSurface(nil)
         #expect(controller.isMuted(in: warm) == true, "naming nothing left the carried clip talking")
     }
+
+    /// The map's heard clip closing back onto the map (#2798): handed to a
+    /// carrier before its page pauses, the clip plays on, heard, while the
+    /// page's surface holds a still — and the page's pause that follows stops
+    /// nothing (paused then played again, the device heard a cut).
+    @Test func aClipHandedToACarrierPlaysOnHeard() async throws {
+        let controller = controller()
+        let file = try await ColourClipWriter.clip()
+        let page = surface(), carrier = surface(), empty = surface()
+        await controller.play(file, in: page, scope: "heard")
+        defer { controller.detachSurface(carrier); controller.stop(page); controller.setAudibleSurface(nil) }
+        controller.setAudibleSurface(page)
+
+        #expect(!controller.handAudible(from: empty, to: carrier), "a surface with no player handed something")
+        #expect(controller.handAudible(from: page, to: carrier))
+        controller.setPaused(true, in: page)
+        #expect(controller.currentAudibleSurface === carrier)
+        #expect(controller.isMuted(in: carrier) == false, "the handed clip went silent")
+        #expect(controller.isPaused(in: carrier) == false, "the page's pause stopped the handed clip")
+        #expect(controller.isPaused(in: page) == true, "the page left is playing again")
+    }
 }

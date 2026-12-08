@@ -165,6 +165,27 @@ final class SnapSoundPlayback {
         videoPlayback.setAudibleSurface(surface)
     }
 
+    /// The screen gone for good with the clip the map's heard face opened
+    /// (#2798, `FeedClipHandoff`): handed back to the map, still playing and
+    /// heard. Asked BEFORE the page resigns — its pause would stop the clip
+    /// (one clock), and paused then played again it was a cut on the device.
+    /// The page's surface then holds a still, and the resign that follows
+    /// leaves the carrier alone (`leavingClearsAudibleSurface`).
+    func handBackHeardClipIfLeaving() {
+        guard isLeavingForGood, let videoPlayback, let current = videoPlayback.currentAudibleSurface,
+              Self.leavingClearsAudibleSurface(current, own: ownAudibleSurface, screen: host.viewIfLoaded),
+              FeedClipHandoff.handBack(from: current, pool: videoPlayback) else { return }
+        ownAudibleSurface = nil
+    }
+
+    /// The screen is gone for good — popped or dismissed, its disappearance
+    /// complete — not covered by a push, not mid-grab.
+    private var isLeavingForGood: Bool {
+        guard !host.isOnScreen, let screen = host as? UIViewController else { return false }
+        return screen.isMovingFromParent || screen.isBeingDismissed
+            || screen.navigationController?.isBeingDismissed == true
+    }
+
     /// Whether a screen whose page no longer wants to be heard should silence
     /// the surface the pool is hearing now.
     ///
