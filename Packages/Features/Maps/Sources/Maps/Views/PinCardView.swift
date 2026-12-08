@@ -803,7 +803,7 @@ final class PinCardView: UIView {
         // the map, with no card to frame. Its badge stays; that says where it
         // is, not what it is.
         // A bare emote face is not shown: no border either.
-        let bordersSuppressed = face == .icon
+        let bordersSuppressed = !wearsRim // #2792: an icon or an avatar is bare
         ringView.isHidden = bordersSuppressed || ridesPageWindow
         // The lock: a veil over a face that has a ground, the mark itself
         // dimmed when it has none (`applyBlend`), and the glyph over either.
@@ -1356,9 +1356,9 @@ final class PinCardView: UIView {
     /// a BARE icon: it is drawing the text disc, which is opaque and still, so
     /// it should lift exactly like the text marker it is standing in for.
     /// Suppressing the shadow there made the fallback look sunken into the map.
-    static func applyPinShadow(to layer: CALayer, face: Face = .media, hasArt: Bool = true) {
+    static func applyPinShadow(to layer: CALayer, face: Face = .media, hasArt: Bool = true, bare: Bool? = nil) {
         layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = (face == .icon && hasArt) ? 0 : 0.25
+        layer.shadowOpacity = ((bare ?? (face == .icon)) && hasArt) ? 0 : 0.25
         layer.shadowRadius = 4
         layer.shadowOffset = CGSize(width: 0, height: 2)
     }

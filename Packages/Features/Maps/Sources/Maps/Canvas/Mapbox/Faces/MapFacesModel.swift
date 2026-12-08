@@ -60,14 +60,28 @@ struct MapFaceSlot: Equatable {
     /// Its drawn corner, in points (#2648): its radius for a circle, less
     /// for a rounded square.
     let corner: Double
+    /// Whether it floats bare, no rim (`MapFaceRim`, #2792).
+    let isBare: Bool
 
-    init(id: String, centre: CGPoint, radius: Double, isDot: Bool, tier: PlacementTier, corner: Double? = nil) {
+    init(
+        id: String, centre: CGPoint, radius: Double, isDot: Bool, tier: PlacementTier, corner: Double? = nil,
+        isBare: Bool = false
+    ) {
         self.id = id
         self.centre = centre
         self.radius = radius
         self.isDot = isDot
         self.tier = tier
         self.corner = corner ?? radius
+        self.isBare = isBare
+    }
+
+    /// Where its picture or disc visibly ends, in points (#2792): its outline
+    /// when it wears a rim, a rim's width inside it when it floats bare — the
+    /// bare disc stops there, and so must a halo or a drop that touches it.
+    var visibleRadius: Double {
+        guard isBare, !isDot else { return radius }
+        return max(radius - Double(MapFaceRim.width), 0)
     }
 
     var isCircle: Bool { corner == radius }
@@ -121,7 +135,7 @@ struct MapFacesModel {
     private(set) var active: Set<String> = []
     /// The rim's width, in points: faces and dots — 1.5 and 1 since #2648
     /// (the owner's thinner borders, squares or circles; 2 and 1.5 before).
-    static let rimWidth: Float = 1.5
+    static let rimWidth: Float = MapFaceRim.width
     static let dotRimWidth: Float = 1
 
     init(placement: PlacementConfig = .default, springs: MapFaceSpringConfig = .default, reduceMotion: Bool = false) {
@@ -445,7 +459,7 @@ struct MapFacesModel {
         return MapFaceSlot(
             id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
             radius: outline.radius * anchor.scale, isDot: now.dot >= 0.5, tier: tier,
-            corner: outline.corner * anchor.scale
+            corner: outline.corner * anchor.scale, isBare: record.isBare
         )
     }
 

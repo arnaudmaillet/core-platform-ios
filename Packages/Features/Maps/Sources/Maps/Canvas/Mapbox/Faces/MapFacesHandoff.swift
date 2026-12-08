@@ -106,7 +106,7 @@ struct MapHaloHandoff: Equatable {
     private init(from: (id: String, slot: MapFaceSlot), to: (id: String, slot: MapFaceSlot), level: Float,
                  now: CFTimeInterval) {
         self.to = to.id
-        leaving = Leaving(id: from.id, slot: from.slot, radius: from.slot.radius, since: now)
+        leaving = Leaving(id: from.id, slot: from.slot, radius: from.slot.visibleRadius, since: now)
         target = to.slot
         position = from.slot.centre
         velocity = Self.lob(from: from.slot.centre, to: to.slot.centre)
@@ -221,7 +221,7 @@ struct MapHaloHandoff: Equatable {
     /// fading out once its face is gone), the old halo's pulse settling.
     private func look(at now: CFTimeInterval) -> SIMD3<Double> {
         let progress = self.progress
-        let face = Self.mix(leaving.slot.radius, target.radius, progress)
+        let face = Self.mix(leaving.slot.visibleRadius, target.visibleRadius, progress)
         let fade = fadingSince.map { 1 - Self.smoothstep(0, Self.fadeTime, now - $0) } ?? 1
         return SIMD3(
             face * (1 - Self.gather * Self.flight(at: progress) + Self.swell(at: progress)),
@@ -272,7 +272,7 @@ struct MapHaloHandoff: Equatable {
     private func hasLanded(at now: CFTimeInterval) -> Bool {
         if now - started >= Self.longest { return true }
         let away = hypot(target.centre.x - position.x, target.centre.y - position.y)
-        return away <= max(0.5, span * 0.005) && speed < 30 && abs(radius - target.radius) < 0.5
+        return away <= max(0.5, span * 0.005) && speed < 30 && abs(radius - target.visibleRadius) < 0.5
     }
 
     // MARK: - Its look
@@ -351,7 +351,8 @@ struct MapHaloHandoff: Equatable {
     /// it fades.
     var arrivingRadius: Double {
         guard to != nil, fadingSince == nil else { return Self.gone }
-        return Self.mix(Self.gone, target.radius, Self.arrival(at: progress))
+        // The visible edge (#2792): a bare face's disc, not its outline.
+        return Self.mix(Self.gone, target.visibleRadius, Self.arrival(at: progress))
     }
 
     /// How much the faces' shapes melt into the drop: their smooth union's

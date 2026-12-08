@@ -111,7 +111,7 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
     /// every instant rather than at one.
     func applyIconArt(_ art: (art: AnimatedIconArt, phase: Int)?) {
         card.setIcon(art)
-        PinCardView.applyPinShadow(to: layer, face: card.face, hasArt: art != nil)
+        PinCardView.applyPinShadow(to: layer, face: card.face, hasArt: art != nil, bare: !card.wearsRim)
     }
 
     /// Wears `face`: its shape AND its size. A text marker is a smaller
@@ -126,7 +126,7 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
         card.setFace(face)
         // Re-applied per face: a card that last wore an icon (no shadow) must
         // not hand that setting to the photograph it shows next.
-        PinCardView.applyPinShadow(to: layer, face: face, hasArt: card.wornIcon != nil)
+        PinCardView.applyPinShadow(to: layer, face: face, hasArt: card.wornIcon != nil, bare: !card.wearsRim)
     }
 
     /// Renders the pin's thumbnail — or, for a text-only post, the symbol face

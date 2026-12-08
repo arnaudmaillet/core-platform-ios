@@ -372,9 +372,22 @@ enum MapFacesShaders {
         // The halo, outside its outline (#2769), faded by `u.halo.y`: out as
         // the face lifts off into a flight, back once it is down (#2773). A
         // hidden face draws its halo alone while it fades.
+        // ⚠️ IT STARTS WHERE THE FACE VISIBLY ENDS (#2792, the owner
+        // 2026-12-08): a bare face's disc stops a rim inside the outline,
+        // and a halo from the outline left a ring of map between them; a
+        // badged bare face's shape is its disc LESS the mark's cut, so the
+        // glow turns in at the cut's tips and follows its arc over the
+        // badge instead of wrapping round the badge. A rimmed face (a cover)
+        // is opaque to its outline, cut and all: its halo starts there.
         float4 halo = float4(0.0);
         if ((in.flags & 32u) != 0u && in.dotMix < 0.999) {
-            halo = heardHalo(in.local, dpxFace, u.view.z, u.halo.x) * (1.0 - in.dotMix) * u.halo.y;
+            float dHalo = dpxFace;
+            if (bare) {
+                dHalo = marked ? markCut(in.local, outline(in.local, corner) + in.tipInset, in.tipCentre,
+                                         in.tipToOutline, in.tipToCut, in.tipRadius) * in.radiusPx
+                               : dpxFace + in.rimPx;
+            }
+            halo = heardHalo(in.local, dHalo, u.view.z, u.halo.x) * (1.0 - in.dotMix) * u.halo.y;
         }
         if ((in.flags & 1u) != 0u) { return halo * in.alpha; }
         color = color + halo * (1.0 - color.a);

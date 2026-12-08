@@ -148,7 +148,9 @@ final class MapPinZoomSource: ZoomTransitionSource {
         card.setDress((canvas?.markerCard(for: annotation)?.dress ?? dress).unlocked)
         // #2773: the ring the face wears on the map at the tap, from the faces'
         // renderer — not `.systemBackground` resolved in the flight's dark page.
-        if let mapbox = canvas as? MapboxCanvas {
+        // Only a face that wears one on the map (#2792, `MapFaceRim`): an
+        // avatar or an icon flies bare, as it stands — no ring at the tap.
+        if let mapbox = canvas as? MapboxCanvas, canvas?.markerCard(for: annotation)?.wearsRim ?? true {
             card.wearRing(color: mapbox.faceRimColor, width: CGFloat(MapFacesModel.rimWidth))
         }
 
