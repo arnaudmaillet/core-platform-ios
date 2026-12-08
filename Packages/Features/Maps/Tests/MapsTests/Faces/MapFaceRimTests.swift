@@ -108,7 +108,7 @@ struct MapFaceRimTests {
         let source = MapFacesShaders.source
         #expect(source.contains("handoffCutShape(p, h.to.xy, h.outlines.z, h.cuts.z"), "the joined face's cut")
         #expect(source.contains("handoffCutShape(p, h.from.xy, h.outlines.x, h.cuts.z"), "the left face's cut")
-        #expect(source.contains("d += melt * melt *"), "the drop's full disc wraps the badge until it is gone")
+        #expect(source.contains("d = min(head, max(d, -disc));"), "the drop's head never takes the cut shape")
     }
 
     /// The avatar's rim runs ROUND its badge's cut (the owner, 2026-12-08:

@@ -489,17 +489,30 @@ enum MapFacesShaders {
         float2 back = h.tail.xy;
         float2 q = float2(dot(rel, float2(-back.y, back.x)), dot(rel, back));
         float d = handoffDrop(q, max(h.head.z, 0.5), min(h.tail.w, h.head.z), h.tail.z);
-        // ⚠️ THE DROP MELTS INTO A FACE THAT CUTS (#2792, the owner's second
-        // recording, 2026-12-08). Its head is a full disc, and it lands on
-        // the face's centre at the face's size: unioned with the cut shape
-        // below, the disc kept the glow wrapped round the badge until the
-        // drop was gone — the cut snapped in all the same. It now sinks as
-        // that face's shape rises (and rises as the shape it leaves sinks),
-        // so the face's own shape, less the cut, is all that glows there.
-        float landing = h.cuts.y > 0.5 ? clamp(h.to.z / max(h.outlines.w, 0.01), 0.0, 1.0) : 0.0;
-        float leaving = h.cuts.x > 0.5 ? clamp(h.from.z / max(h.outlines.y, 0.01), 0.0, 1.0) : 0.0;
-        float melt = max(landing, leaving);
-        d += melt * melt * (max(h.outlines.y, h.outlines.w) + kHaloReach.y);
+        // ⚠️ THE DROP'S HEAD BECOMES THE FACE IT CUTS INTO (#2792, the
+        // owner on the device, 2026-12-08). Its head is a disc that lands on
+        // the face's centre at the face's size: into a full shape it melts
+        // like liquid, but a cut shape it could only fade into — "pas aussi
+        // fluide, organique". The head now MORPHS into the cut shape as it
+        // arrives (and out of the one it leaves): its distance goes from the
+        // disc's to the cut shape's, drawn round the head at the head's size,
+        // by how far that face's shape has risen; the tail stays the tail
+        // outside it. Landed, the head IS the face's shape, cut and all.
+        float r1 = max(h.head.z, 0.5);
+        float disc = length(rel) - r1;
+        float head = disc;
+        if (h.cuts.x > 0.5) {
+            float scale = h.outlines.x / max(h.outlines.y, 0.01);
+            float cut = handoffCutShape(p, h.head.xy, r1 * scale, h.cuts.z, r1, h.from.w, in.fromTip, in.fromDirs);
+            head = mix(head, cut, clamp(h.from.z / max(h.outlines.y, 0.01), 0.0, 1.0));
+        }
+        if (h.cuts.y > 0.5) {
+            float scale = h.outlines.z / max(h.outlines.w, 0.01);
+            float cut = handoffCutShape(p, h.head.xy, r1 * scale, h.cuts.z, r1, h.to.w, in.toTip, in.toDirs);
+            head = mix(head, cut, clamp(h.to.z / max(h.outlines.w, 0.01), 0.0, 1.0));
+        }
+        // The tail outside the head's disc, and the head as it is now.
+        d = min(head, max(d, -disc));
         // The faces' shapes it leaves and joins, melted into it — a cutting
         // face's less its mark's cut, from the first frame (#2792).
         float dFrom = h.cuts.x > 0.5
