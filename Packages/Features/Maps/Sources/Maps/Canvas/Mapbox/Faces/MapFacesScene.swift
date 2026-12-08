@@ -531,7 +531,10 @@ extension MapFacesScene {
 
     /// `id` shows the picture under `key`; the one it showed is let go.
     private func show(_ key: String, cell: Int, for id: String) {
-        model.setPicture(cell: UInt32(cell), isBare: pictures[id]?.isBare ?? false, for: id, at: CACurrentMediaTime())
+        model.setPicture(
+            cell: UInt32(cell), isBare: pictures[id]?.isBare ?? false,
+            rimFollowsCut: pictures[id]?.rimFollowsCut ?? false, for: id, at: CACurrentMediaTime()
+        )
         if let old = shownKeys[id], old != key {
             owners[old] = nil
             renderer.atlas.release(old)

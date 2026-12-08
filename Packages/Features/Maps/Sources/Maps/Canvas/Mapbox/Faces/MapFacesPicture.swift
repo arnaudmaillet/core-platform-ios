@@ -40,6 +40,9 @@ struct MapFacePicture: @unchecked Sendable {
     /// cut; a cover, an avatar or a name keeps the rim.
     var isBare: Bool { rimKind.map { !MapFaceRim.wearsRim($0) } ?? false }
 
+    /// Whether its rim runs round its mark's cut (`MapFaceRim.rimFollowsCut`).
+    var rimFollowsCut: Bool { rimKind.map(MapFaceRim.rimFollowsCut) ?? false }
+
     /// The ground a name is written on, and its ink.
     static let nameGround = CGColor(srgbRed: 0.11, green: 0.11, blue: 0.13, alpha: 1)
     /// Below this mean luminance a cover reads as black.

@@ -320,13 +320,17 @@ enum MapFacesShaders {
         // The face: a rim, the picture inside it — less the mark's cut on a
         // badged face, whose gap shows the rim's colour as the row's shows
         // the glass (#2756): the outline stays one closed shape. A bare face
-        // (an icon's) has no rim: the map shows round it and in the cut.
+        // (an icon's) has no rim: the map shows round it and in the cut. A
+        // face whose rim follows the cut (an avatar's, #2792) wears it round
+        // the picture less the cut: the map in the cut, not the rim.
         bool marked = in.badge != kNoCell;
+        bool cutRim = marked && (in.flags & 64u) != 0u;
         float inside = coverage(dpxFace + in.rimPx);
+        float dCut = dpxFace + in.rimPx;
         if (marked) {
             float edge = outline(in.local, corner) + in.tipInset;
-            inside = coverage(markCut(in.local, edge, in.tipCentre, in.tipToOutline, in.tipToCut, in.tipRadius)
-                              * in.radiusPx);
+            dCut = markCut(in.local, edge, in.tipCentre, in.tipToOutline, in.tipToCut, in.tipRadius) * in.radiusPx;
+            inside = coverage(dCut);
         }
         // The rim's colour — the pressed face's too (#2773: the rim never
         // turns dark at a tap; the pressed face dims its picture instead,
@@ -357,7 +361,7 @@ enum MapFacesShaders {
         // Pressed (#2773): the picture dims, as a pressed cell does; the rim
         // keeps its colour.
         if ((in.flags & 2u) != 0u) { picture *= kPressedDim; }
-        float aFace = bare ? inside * aDisc : aDisc;
+        float aFace = bare ? inside * aDisc : (cutRim ? coverage(dCut - in.rimPx) * aDisc : aDisc);
         float4 face = float4((bare ? picture : mix(tint, picture, inside)) * aFace, aFace);
 
         // The hollow dot: a white ring with a dark hairline round it.
@@ -377,16 +381,14 @@ enum MapFacesShaders {
         // and a halo from the outline left a ring of map between them; a
         // badged bare face's shape is its disc LESS the mark's cut, so the
         // glow turns in at the cut's tips and follows its arc over the
-        // badge instead of wrapping round the badge. A rimmed face (a cover)
-        // is opaque to its outline, cut and all: its halo starts there.
+        // badge instead of wrapping round the badge — a rim round the cut
+        // (an avatar's) a rim further out. A rimmed face with a closed
+        // outline (a cover) is opaque to it, cut and all: its halo starts there.
         float4 halo = float4(0.0);
         if ((in.flags & 32u) != 0u && in.dotMix < 0.999) {
             float dHalo = dpxFace;
-            if (bare) {
-                dHalo = marked ? markCut(in.local, outline(in.local, corner) + in.tipInset, in.tipCentre,
-                                         in.tipToOutline, in.tipToCut, in.tipRadius) * in.radiusPx
-                               : dpxFace + in.rimPx;
-            }
+            if (bare) { dHalo = dCut; }
+            if (cutRim) { dHalo = dCut - in.rimPx; }
             halo = heardHalo(in.local, dHalo, u.view.z, u.halo.x) * (1.0 - in.dotMix) * u.halo.y;
         }
         if ((in.flags & 1u) != 0u) { return halo * in.alpha; }
@@ -457,18 +459,20 @@ enum MapFacesShaders {
         dirs = float4(o, k);
     }
 
-    // A bare badged face's visible shape (#2792): its disc LESS the mark's
-    // cut, exactly the distance its own halo is measured from
-    // (`faceFragment`'s `dHalo`) — drawn at its outline `outlineR` and
-    // offset by how far the drop's shape `r` is still short of its visible
-    // edge `visible`, so it grows and sinks as the plain shape does and IS
-    // the face's halo the moment the drop lands: no cut snapping in.
-    static float handoffCutShape(float2 p, float2 c, float outlineR, float visible, float r, float corner,
+    // A badged face's visible shape when it cuts (#2792): its picture LESS
+    // the mark's cut, the distance its own halo is measured from
+    // (`faceFragment`'s `dHalo`) — drawn at its outline `outlineR` (the
+    // picture a rim `rim` inside it) and offset by how far the drop's shape
+    // `r` still is from that picture's edge, so it grows and sinks as the
+    // plain shape does. Landed (`r` its visible radius: the picture's edge
+    // when bare, a rim further out when its rim follows the cut) it IS the
+    // face's halo: no cut snapping in.
+    static float handoffCutShape(float2 p, float2 c, float outlineR, float rim, float r, float corner,
                                  float4 tip, float4 dirs) {
         float rr = max(outlineR, 0.01);
         float2 l = (p - c) / rr;
         float d = markCut(l, outline(l, corner) + tip.w, tip.xy, dirs.xy, dirs.zw, tip.z) * rr;
-        return d + (visible - r);
+        return d + (outlineR - rim) - r;
     }
 
     // The smooth union of two distances (iq's polynomial smin): where the
@@ -512,13 +516,24 @@ enum MapFacesShaders {
         float2 back = h.tail.xy;
         float2 q = float2(dot(rel, float2(-back.y, back.x)), dot(rel, back));
         float d = handoffDrop(q, max(h.head.z, 0.5), min(h.tail.w, h.head.z), h.tail.z);
-        // The faces' shapes it leaves and joins, melted into it — a bare
-        // badged face's less its mark's cut, from the first frame (#2792).
+        // ⚠️ THE DROP MELTS INTO A FACE THAT CUTS (#2792, the owner's second
+        // recording, 2026-12-08). Its head is a full disc, and it lands on
+        // the face's centre at the face's size: unioned with the cut shape
+        // below, the disc kept the glow wrapped round the badge until the
+        // drop was gone — the cut snapped in all the same. It now sinks as
+        // that face's shape rises (and rises as the shape it leaves sinks),
+        // so the face's own shape, less the cut, is all that glows there.
+        float landing = h.cuts.y > 0.5 ? clamp(h.to.z / max(h.outlines.w, 0.01), 0.0, 1.0) : 0.0;
+        float leaving = h.cuts.x > 0.5 ? clamp(h.from.z / max(h.outlines.y, 0.01), 0.0, 1.0) : 0.0;
+        float melt = max(landing, leaving);
+        d += melt * melt * (max(h.outlines.y, h.outlines.w) + kHaloReach.y);
+        // The faces' shapes it leaves and joins, melted into it — a cutting
+        // face's less its mark's cut, from the first frame (#2792).
         float dFrom = h.cuts.x > 0.5
-            ? handoffCutShape(p, h.from.xy, h.outlines.x, h.outlines.y, h.from.z, h.from.w, in.fromTip, in.fromDirs)
+            ? handoffCutShape(p, h.from.xy, h.outlines.x, h.cuts.z, h.from.z, h.from.w, in.fromTip, in.fromDirs)
             : handoffShape(p, h.from.xy, h.from.z, h.from.w);
         float dTo = h.cuts.y > 0.5
-            ? handoffCutShape(p, h.to.xy, h.outlines.z, h.outlines.w, h.to.z, h.to.w, in.toTip, in.toDirs)
+            ? handoffCutShape(p, h.to.xy, h.outlines.z, h.cuts.z, h.to.z, h.to.w, in.toTip, in.toDirs)
             : handoffShape(p, h.to.xy, h.to.z, h.to.w);
         d = handoffUnion(d, dFrom, h.head.w);
         d = handoffUnion(d, dTo, h.head.w);

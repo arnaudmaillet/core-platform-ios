@@ -17,6 +17,8 @@ struct MapFaceRecord {
     /// Its picture goes bare: an icon on the blurred map, no rim
     /// (`MapFacePicture.isBare`, #2756).
     var isBare = false
+    /// Its rim runs round its mark's cut (`MapFaceRim.rimFollowsCut`, #2792).
+    var rimFollowsCut = false
     /// Its sprite sheet on the GPU, packed (`MapFaceSheetCode`), and its
     /// frames per second: drawn only while it is one of the top three
     /// (#2637). `noCell`: none.
@@ -64,10 +66,12 @@ struct MapFaceSlot: Equatable {
     let isBare: Bool
     /// Whether it wears a badge, the mark's cut in its shape (#2756).
     let isMarked: Bool
+    /// Whether its rim runs round the mark's cut (`MapFaceRim.rimFollowsCut`).
+    let rimFollowsCut: Bool
 
     init(
         id: String, centre: CGPoint, radius: Double, isDot: Bool, tier: PlacementTier, corner: Double? = nil,
-        isBare: Bool = false, isMarked: Bool = false
+        isBare: Bool = false, isMarked: Bool = false, rimFollowsCut: Bool = false
     ) {
         self.id = id
         self.centre = centre
@@ -77,13 +81,15 @@ struct MapFaceSlot: Equatable {
         self.corner = corner ?? radius
         self.isBare = isBare
         self.isMarked = isMarked
+        self.rimFollowsCut = rimFollowsCut
     }
 
     /// Whether its visible shape is its disc LESS the mark's cut (#2792): a
-    /// bare badged face. Its halo follows the cut's arc — and so must the
-    /// drop's shape there, from the first frame, or the cut snaps in when it
-    /// lands (the owner on the device, 2026-12-08).
-    var cutsHalo: Bool { isBare && isMarked && !isDot }
+    /// badged face that is bare, or whose rim runs round the cut. Its halo
+    /// follows the cut's arc — and so must the drop's shape there, from the
+    /// first frame, or the cut snaps in when it lands (the owner on the
+    /// device, 2026-12-08).
+    var cutsHalo: Bool { isMarked && !isDot && (isBare || rimFollowsCut) }
 
     /// Where its picture or disc visibly ends, in points (#2792): its outline
     /// when it wears a rim, a rim's width inside it when it floats bare — the
@@ -194,10 +200,14 @@ struct MapFacesModel {
         retarget(id, at: time)
     }
 
-    mutating func setPicture(cell: UInt32, isBare: Bool = false, for id: String, at time: Double) {
-        guard records[id]?.cell != cell || records[id]?.isBare != isBare else { return }
+    mutating func setPicture(
+        cell: UInt32, isBare: Bool = false, rimFollowsCut: Bool = false, for id: String, at time: Double
+    ) {
+        guard records[id]?.cell != cell || records[id]?.isBare != isBare
+            || records[id]?.rimFollowsCut != rimFollowsCut else { return }
         records[id]?.cell = cell
         records[id]?.isBare = isBare
+        records[id]?.rimFollowsCut = rimFollowsCut
         retarget(id, at: time)
     }
 
@@ -425,6 +435,7 @@ struct MapFacesModel {
         if record.isHighlighted { flags |= MapFaceInstance.Flags.highlight }
         if record.isLocked { flags |= MapFaceInstance.Flags.locked }
         if record.isBare { flags |= MapFaceInstance.Flags.bare }
+        if record.rimFollowsCut { flags |= MapFaceInstance.Flags.cutRim }
         // The corner rides in the flags' high bits (#2648): a circle's are 0.
         flags |= MapFaceInstance.Flags.cornerBits(now.corner)
         let rim = Float(now.dot) * dotRimWidth + Float(1 - now.dot) * rimWidth
@@ -469,7 +480,7 @@ struct MapFacesModel {
             id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
             radius: outline.radius * anchor.scale, isDot: now.dot >= 0.5, tier: tier,
             corner: outline.corner * anchor.scale, isBare: record.isBare,
-            isMarked: record.badge != MapFaceInstance.noCell
+            isMarked: record.badge != MapFaceInstance.noCell, rimFollowsCut: record.rimFollowsCut
         )
     }
 

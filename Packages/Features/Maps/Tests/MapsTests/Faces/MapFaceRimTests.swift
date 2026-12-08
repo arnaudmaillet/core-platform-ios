@@ -100,7 +100,26 @@ struct MapFaceRimTests {
         #expect(first.cuts.x == 0 && first.cuts.y == 1 && first.cuts.z == MapFaceRim.width)
         #expect(first.outlines == SIMD4(30, 30, 24, Float(24 - MapFaceRim.width)))
         let source = MapFacesShaders.source
-        #expect(source.contains("handoffCutShape(p, h.to.xy, h.outlines.z, h.outlines.w"), "the joined face's cut")
-        #expect(source.contains("handoffCutShape(p, h.from.xy, h.outlines.x, h.outlines.y"), "the left face's cut")
+        #expect(source.contains("handoffCutShape(p, h.to.xy, h.outlines.z, h.cuts.z"), "the joined face's cut")
+        #expect(source.contains("handoffCutShape(p, h.from.xy, h.outlines.x, h.cuts.z"), "the left face's cut")
+        #expect(source.contains("d += melt * melt *"), "the drop's full disc wraps the badge until it is gone")
+    }
+
+    /// The avatar's rim runs ROUND its badge's cut (the owner, 2026-12-08:
+    /// it englobes the avatar only): the picture's flag, the slot's halo, the
+    /// shader's cut-following rim. A cover keeps its closed outline.
+    @Test func anAvatarsRimRunsRoundItsBadge() throws {
+        #expect(MapFaceRim.Kind.allCases.filter(MapFaceRim.rimFollowsCut) == [.avatar])
+        let image = try #require(MapFacePicture.square(side: 4) { _, _ in })
+        #expect(MapFacePicture(content: .avatar(image)).rimFollowsCut)
+        #expect(!MapFacePicture(content: .cover(image, preview: nil)).rimFollowsCut)
+        let avatar = MapFaceSlot(
+            id: "a", centre: .zero, radius: 30, isDot: false, tier: .large, isMarked: true, rimFollowsCut: true
+        )
+        #expect(avatar.cutsHalo && avatar.visibleRadius == 30)
+        let source = MapFacesShaders.source
+        #expect(source.contains("(in.flags & \(MapFaceInstance.Flags.cutRim)u)"), "the shader ignores the flag")
+        #expect(source.contains("coverage(dCut - in.rimPx) * aDisc"), "the rim closes over the cut")
+        #expect(source.contains("if (cutRim) { dHalo = dCut - in.rimPx; }"), "the halo wraps the badge")
     }
 }

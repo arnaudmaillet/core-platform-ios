@@ -39,6 +39,14 @@ enum MapFaceRim {
         }
     }
 
+    /// Whether a rimmed face of `kind` wears its rim ROUND its mark's cut —
+    /// the rim englobes the picture only, the map in the cut — rather than
+    /// closing the outline over it (the owner on the device, 2026-12-08, of
+    /// the avatar: "le contour blanc doit contourner le badge, il doit
+    /// englober seulement l'avatar, pas le badge"). A cover and a name keep
+    /// the closed outline.
+    static func rimFollowsCut(_ kind: Kind) -> Bool { kind == .avatar }
+
     /// The rim's width, in points.
     static let width: Float = 1.5
 
