@@ -925,6 +925,29 @@ struct SnapMediaPageBarTests {
         #expect(!lone.isAccessibilityElement, "a lone clip has no position to read")
     }
 
+    /// The top bar's "2/5" over a gallery (#2784, the owner 2026-12-08): the
+    /// strip tells the page the viewer is ON once per page crossed, and the
+    /// counter item says it — one item, its words changed in place.
+    @Test func theTopBarsCounterFollowsTheGallerysPage() throws {
+        let view = chrome(pages: 5)
+        let strip = view.mediaStrip
+        #expect(strip.galleryPosition?.page == 0 && strip.galleryPosition?.count == 5)
+        var told: [Int] = []
+        strip.onGalleryPage = { page, _ in told.append(page) }
+        strip.setMediaScrollPosition(0.4)
+        strip.setMediaScrollPosition(1.4)
+        strip.setMediaScrollPosition(1.45)
+        strip.setMediaPage(3)
+        #expect(told == [1, 3], "a page was told twice, or a crossing missed")
+        let counter = SnapPageCounterItem()
+        let item = counter.item
+        counter.set(page: 1, of: 5)
+        #expect(counter.text == "2/5" && item.accessibilityLabel == "Page 2 of 5")
+        counter.set(page: 4, of: 5)
+        #expect(counter.text == "5/5" && counter.item === item, "the item was made again")
+        #expect(chrome(pages: 1).mediaStrip.galleryPosition == nil, "a single picture counted")
+    }
+
     // MARK: - Consecutive clips, and the rest of the strip
 
     /// ⚠️ TWO CLIPS IN A ROW STAY A BAR ALL THE WAY ACROSS.

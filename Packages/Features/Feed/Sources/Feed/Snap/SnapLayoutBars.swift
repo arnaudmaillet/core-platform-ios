@@ -82,6 +82,49 @@ final class SnapLayoutBars {
         settledModel = model
     }
 
+    // MARK: - The gallery's "2/5" (#2784)
+
+    /// The top bar's counter over a gallery: one item, its words updated in
+    /// place as the pages cross.
+    let pageCounter = SnapPageCounterItem()
+    /// The settled page's strip, whose pages the counter follows.
+    private weak var followedStrip: SnapChromeMediaStrip?
+    private var galleryPosition: (page: Int, count: Int)?
+
+    /// Follows the settled page's gallery (`SnapSettledPageChrome`), before
+    /// the bars are run: the counter is in them only over a gallery.
+    func followGallery(of strip: SnapChromeMediaStrip?) {
+        if followedStrip !== strip { followedStrip?.onGalleryPage = nil }
+        followedStrip = strip
+        galleryPosition = strip?.galleryPosition
+        if let galleryPosition { pageCounter.set(page: galleryPosition.page, of: galleryPosition.count) }
+        strip?.onGalleryPage = { [weak self] page, count in
+            guard let self else { return }
+            let had = galleryPosition != nil
+            galleryPosition = count >= 2 ? (page, count) : nil
+            if count >= 2 { pageCounter.set(page: page, of: count) }
+            // A page that turned into a gallery, or out of one: the bar runs
+            // again; a page crossed only changes the words.
+            if had != (galleryPosition != nil) {
+                host.refreshLayoutNavigationRuns(animated: host.canAnimateBarItems)
+            }
+        }
+    }
+
+    /// The counter's item over a gallery on a media page, nil otherwise.
+    ///
+    /// ⚠️ FROM THE POST FIRST, the strip after: on arrival the bars are run
+    /// before the page's strip has its pages, and the counter only came in at
+    /// the first page crossed (filmed, 2026-12-08). The post knows its pages
+    /// from the start: "1/n" until the strip says where the viewer is.
+    var galleryCounterItem: UIBarButtonItem? {
+        guard wearsLayout else { return nil }
+        let pages = pageModel?.mediaPages.count ?? 0
+        guard let position = galleryPosition ?? (pages >= 2 ? (0, pages) : nil) else { return nil }
+        pageCounter.set(page: position.page, of: position.count)
+        return pageCounter.item
+    }
+
     /// After the toolbar's post actions: the footer, then the top bar (no
     /// balance over a media page).
     func settleBars() {

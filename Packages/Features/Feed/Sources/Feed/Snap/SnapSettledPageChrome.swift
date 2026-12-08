@@ -95,6 +95,7 @@ final class SnapSettledPageChrome {
         host.authorBar.authorOverMedia = overMedia
         host.authorIdentityView.setOverMedia(overMedia)
         host.layoutBars.settle(on: model)
+        host.layoutBars.followGallery(of: host.activeSnapCell?.chrome.mediaStrip)
         host.toolbarComposer.refreshBookmarkGlyph(for: model.id)
         host.toolbarComposer.applyToolbarPostActions(for: model.id)
         host.layoutBars.settleBars()
