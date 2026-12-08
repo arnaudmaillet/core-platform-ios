@@ -308,4 +308,32 @@ struct QuickComposerTests {
         #expect(composer.isPresented, "an emote tap closed the composer")
         composer.dismiss()
     }
+
+    /// A tap on an emote with the field focused writes it AT THE CARET, not
+    /// at the end (#2783's done-when): the caret mid-text, the emote lands
+    /// there, the caret after it — so a second tap follows the first.
+    @Test func anEmoteTapWritesAtTheCaretMidText() throws {
+        let window = Self.window()
+        let composer = Self.composer()
+        let fire = try #require(EmoteCatalog.shared.emote(id: "noto:1f525"))
+        let lol = try #require(EmoteCatalog.shared.emote(id: "lol"))
+        composer.setEmotes([fire, lol])
+        composer.present(for: "p1", commentCount: 0, in: window)
+        composer.debugHost?.layoutIfNeeded()
+        composer.bar.draftText = "Nice post"
+        let field = composer.bar.debugTextView
+        try #require(field.becomeFirstResponder(), "the field could not take the caret")
+        field.selectedRange = NSRange(location: 4, length: 0)
+        composer.debugEmoteRow.debugTap(0)
+        composer.debugEmoteRow.debugTap(1)
+        #expect(composer.bar.draftText == "Nice🔥:lol: post", "the emote went to the end, not the caret")
+        // What follows the caret is the rest of the words: it sits after the
+        // emotes (a house emote is one attachment in the field, `:lol:` in
+        // the draft).
+        let stored = field.attributedText.string as NSString
+        #expect(field.selectedRange.length == 0)
+        #expect(stored.substring(from: field.selectedRange.location) == " post", "the caret did not follow the emotes")
+        field.resignFirstResponder()
+        composer.dismiss()
+    }
 }
