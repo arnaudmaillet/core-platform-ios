@@ -80,4 +80,22 @@ final class FeedSongPlayer {
 
     /// The song's item, for the tests.
     var currentItem: AVPlayerItem? { player?.currentItem }
+
+    /// Takes `other`'s player as it is — its item, its position, playing or
+    /// not (#2793): the track carries on, one playback, no new item from 0.
+    /// `other` is left empty. At this player's own level.
+    func adopt(_ other: FeedSongPlayer) {
+        guard other !== self, let taken = other.player else { return }
+        stop()
+        player = taken
+        playingURL = other.playingURL
+        loop = other.loop
+        other.player = nil
+        other.playingURL = nil
+        other.loop = nil
+        taken.volume = volume
+    }
+
+    /// The player itself, to tell one playback from a new one. Tests.
+    var debugPlayer: AVPlayer? { player }
 }

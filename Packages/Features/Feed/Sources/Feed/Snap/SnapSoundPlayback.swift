@@ -66,6 +66,8 @@ final class SnapSoundPlayback {
     private var songPostID: PostID?
     /// A hold on a carousel's page is holding its track.
     private var isSongHeld = false
+    /// The track the map's heard face handed over (#2793), to hand back.
+    private var handedTrack: URL?
     /// The sound sheet open over the page, mirroring it (#1148).
     weak var soundSheet: SoundSheetViewController?
     private var coverSpinTimer: Timer?
@@ -207,6 +209,22 @@ final class SnapSoundPlayback {
         var song: URL?
         if let model = ownerModel, trackMayRun(model) {
             song = soundState.song(for: model)
+        }
+        // The map's heard face handing this post's track over (#2793,
+        // `FeedTrackHandoff`): adopted where it is, never started from 0.
+        if let url = song, songPlayer.playingURL != url, let parked = FeedTrackHandoff.take(url: url) {
+            songPlayer.adopt(parked)
+            handedTrack = url
+        }
+        // Leaving with the track it was handed (#2793): parked still playing
+        // for the map's heard face to take back, where it is.
+        if song == nil, !host.isOnScreen, let handed = handedTrack, songPlayer.playingURL == handed,
+           songPlayer.isPlaying {
+            let carrier = FeedSongPlayer()
+            carrier.adopt(songPlayer)
+            FeedTrackHandoff.park(carrier)
+            handedTrack = nil
+            return
         }
         songPlayer.play(song)
     }
