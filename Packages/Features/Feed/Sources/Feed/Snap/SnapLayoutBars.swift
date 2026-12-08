@@ -6,7 +6,7 @@ import UIKit
 /// What #2651's bars ask of their screen: the layout, the page they wear,
 /// the composers that write the bars, and the comments' two doors.
 @MainActor
-protocol SnapLayoutBarsHost: UIViewController {
+protocol SnapLayoutBarsHost: SnapQuickCommentHost {
     var layout: SnapPageLayout { get }
     /// The page the screen shows or is about to.
     var arrivalModel: FeedItemDisplayModel? { get }
@@ -133,14 +133,17 @@ final class SnapLayoutBars {
         host.refreshLayoutNavigationRuns(animated: host.canAnimateBarItems)
     }
 
-    /// The bar's 💬 (`SnapPageFooter`, #2779): the comments sheet at rest,
-    /// whose own field writes. (The footer's "Add a comment…" field and its
-    /// quick composer, #2760, went with the old footer, 2026-12-07.)
+    /// The quick comment over the post (#2760), in its tray (#2783).
+    private(set) lazy var quickComment = SnapQuickComment(host: host)
+
+    /// The bar's 💬 (`SnapPageFooter`, #2779): the quick composer over the
+    /// post, in its dark tray on the keys (#2783, the owner 2026-12-07); its
+    /// "View comments" opens the sheet at rest.
     func openComments(for id: PostID) {
         #if DEBUG
         debugCommentOpenings.append(id)
         #endif
-        host.presentComments(for: id, composing: false)
+        quickComment.open(for: id)
     }
 
     /// A tap in the emote strip: the emote posted to the post as a reaction
@@ -156,7 +159,7 @@ final class SnapLayoutBars {
     /// Every emote reacted with, in order. Tests.
     private(set) var debugReactions: [String] = []
 
-    /// Every opening of the comments from the bar, in order. Tests.
+    /// Every opening of the quick composer from the bar, in order. Tests.
     private(set) var debugCommentOpenings: [PostID] = []
     #endif
 }

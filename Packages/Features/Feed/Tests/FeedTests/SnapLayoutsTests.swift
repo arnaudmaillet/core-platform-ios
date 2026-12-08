@@ -378,13 +378,15 @@ struct SnapLayoutsTests {
 
     // MARK: - The bar
 
-    /// 💬 opens the comments sheet at rest, whose own field writes: the
-    /// footer has no field of its own any more (#2779, 2026-12-07).
-    @Test func theCommentsIconOpensTheSheet() throws {
+    /// 💬 opens the quick composer over the post, in its tray (#2783, the
+    /// owner 2026-12-07); its "View comments" opens the sheet. The tray's
+    /// emotes are the footer strip's, in its order, with no ❤️.
+    @Test func theCommentsIconOpensTheQuickComposer() throws {
         let feed = Self.screen().feed
         let (_, footer) = try Self.page(feed)
         _ = footer.actionGroup.actionElements[SnapFooterActionGroup.Action.comments.rawValue].accessibilityActivate()
         #expect(feed.layoutBars.debugCommentOpenings == [PostID("p1")])
+        #expect(SnapQuickComment.emotes(for: PostID("p1")).map(\.id) == footer.emoteStrip.emotes.map(\.id))
     }
 
     // MARK: - The emotes

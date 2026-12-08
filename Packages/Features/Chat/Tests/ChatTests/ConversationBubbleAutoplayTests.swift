@@ -37,14 +37,18 @@ struct ConversationBubbleAutoplayTests {
             poolSize: 3
         )
 
+        /// ⚠️ WEAK, NEVER UNOWNED: the conversation screen keeps these and
+        /// may call one after the test that made them has ended (a deferred
+        /// autoplay pass) — an unowned read of the freed reader crashed the
+        /// whole Chat lane, twice on CI (2026-12-08).
         func reader(withPool: Bool = true) -> SharedPostReader {
             SharedPostReader(
-                heldPost: { [unowned self] id in held[id] },
+                heldPost: { [weak self] id in self?.held[id] },
                 prewarm: { _ in },
-                openHero: { [unowned self] id, _, origin in heroes.append((id, origin)) },
+                openHero: { [weak self] id, _, origin in self?.heroes.append((id, origin)) },
                 push: { _, _, _ in },
                 videoPlayback: withPool ? pool : nil,
-                autoplays: { [unowned self] in autoplays }
+                autoplays: { [weak self] in self?.autoplays ?? false }
             )
         }
     }

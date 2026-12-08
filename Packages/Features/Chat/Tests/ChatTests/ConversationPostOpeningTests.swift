@@ -24,12 +24,14 @@ struct ConversationPostOpeningTests {
         var heroes: [(id: PostID, origin: SnapFeedHeroOrigin)] = []
         var pushes: [(id: PostID, isText: Bool)] = []
 
+        /// ⚠️ WEAK, NEVER UNOWNED: a screen may call these after the test
+        /// that made them has ended (`ConversationBubbleAutoplayTests`).
         var reader: SharedPostReader {
             SharedPostReader(
-                heldPost: { [unowned self] id in held[id] },
-                prewarm: { [unowned self] ids in warmed += ids },
-                openHero: { [unowned self] id, _, origin in heroes.append((id, origin)) },
-                push: { [unowned self] id, _, isText in pushes.append((id, isText)) }
+                heldPost: { [weak self] id in self?.held[id] },
+                prewarm: { [weak self] ids in self?.warmed += ids },
+                openHero: { [weak self] id, _, origin in self?.heroes.append((id, origin)) },
+                push: { [weak self] id, _, isText in self?.pushes.append((id, isText)) }
             )
         }
     }

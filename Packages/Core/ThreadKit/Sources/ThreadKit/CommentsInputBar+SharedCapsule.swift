@@ -43,6 +43,9 @@ extension CommentsInputBar {
     /// The own bubble's face before its glyph: plain over the column's glass,
     /// the prominent glass while held, its own glass otherwise.
     func ownBubbleBaseFace() -> UIButton.Configuration {
+        // On the tray (#2783) no glass: a plain glyph, and the held mic on a
+        // solid disc of the button's tint, as the prominent glass wore it.
+        if material == .tray { return voiceHolding ? .filled() : .plain() }
         if voiceHolding { return .prominentGlass() }
         return ownBubbleWearsColumnGlass ? .plain() : .glass()
     }

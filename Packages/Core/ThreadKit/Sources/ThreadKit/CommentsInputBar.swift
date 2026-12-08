@@ -1169,7 +1169,7 @@ public final class CommentsInputBar: UIView {
     /// Effect deferred to window attach, like every other glass surface
     /// here: materializing one in `init` contacts the render server and
     /// stalls headless CI simulators.
-    private let avatarBubble = UIVisualEffectView(effect: nil)
+    let avatarBubble = UIVisualEffectView(effect: nil)
     private let avatarButton = UIButton(type: .system)
     /// A voice take's delete, in the avatar's bubble while a take is locked
     /// or paused (#2102; the owner, 2026-11-06, Telegram's bin on the left).
@@ -1187,10 +1187,10 @@ public final class CommentsInputBar: UIView {
 
     // Effect set on window attach: materializing one in init contacts the
     // render server and stalls headless CI simulators (see ci memory).
-    private let field = UIVisualEffectView(effect: nil)
+    let field = UIVisualEffectView(effect: nil)
     /// Plays its emotes in place while composing (#699); read and written
     /// through `plainText`, the emoji and `:code:`s that are sent.
-    private let textView = EmoteTextView()
+    let textView = EmoteTextView()
     private let placeholderLabel = UILabel()
     /// The placeholder at the text's start, or centred in the field — the
     /// field's own instructions, "Hold for voice, tap to type" (the owner,
@@ -1991,21 +1991,13 @@ public final class CommentsInputBar: UIView {
         runComposerDraftQAIfAsked()
         runComposerKeyboardQAIfAsked()
         #endif
-        if field.effect == nil {
-            // Interactive (#730): the field answers a touch the way the
-            // avatar bubble beside it does — the native stretch and lensing.
-            let glass = UIGlassEffect()
-            glass.isInteractive = true
-            field.effect = glass
-        }
-        if avatarBubble.effect == nil {
-            let glass = UIGlassEffect(style: .regular)
-            // INTERACTIVE, unlike the caption card's glass: this one is a
-            // control, and the system's press response (the lensing dip
-            // under a finger) is the affordance that says so.
-            glass.isInteractive = true
-            avatarBubble.effect = glass
-        }
+        applyFieldMaterial()
+    }
+
+    /// Glass, or the quick composer's plain tray look (#2783,
+    /// `CommentsInputBar+Material`).
+    public var material: Material = .glass {
+        didSet { if material != oldValue { applyFieldMaterial(); applyVoiceHoldFace(replaces: false) } }
     }
 
     public override func layoutSubviews() {

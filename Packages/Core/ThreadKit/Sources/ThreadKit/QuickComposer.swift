@@ -1,5 +1,6 @@
 import CoreModels
 import DesignSystem
+import EmoteKit
 import UIKit
 
 /// A quick comment over the post (#2760): the app's composer
@@ -9,14 +10,19 @@ import UIKit
 /// (#2442); a second copy is not acceptable.
 ///
 /// ```
-///   ┌──────────┐
-///   │   post   │  ← stays put, plays on, under the dim; a tap here closes
-///   │░░░░░░░░░░│
-///   │ View comments (12)          ← the way to the sheet, at rest
-///   │[◉][ Add a comment… ][☺]│    ← the composer, on the keys' top
-///   │▓▓▓▓ keyboard ▓▓▓▓▓▓▓▓▓▓│
-///   └──────────┘
+///   ┌──────────────────┐
+///   │   post (dim)     │  ← stays put, plays on; a tap here closes
+///   │╭────────────────╮│  ← the tray (#2783): dark, blurred, no glass
+///   ││ View comments 12││  ← the way to the sheet, at rest
+///   ││ 👏 👑 👍 😆 🤣 → ││  ← the post's emotes: a tap writes one
+///   ││[Add a comment…]☺││  ← the composer, plain (`Material.tray`)
+///   ││▓▓▓ keyboard ▓▓▓▓││  ← dark keys, on the tray to the bottom
+///   ╰╰────────────────╯╯
 /// ```
+///
+/// - **The tray** (`QuickComposerTray`, #2783): one dark surface from above
+///   "View comments" to the screen's bottom, behind the keys; the bar wears
+///   its plain look (`CommentsInputBar.Material.tray`) and the keys go dark.
 ///
 /// - **One movement:** the bar stands on the window's keyboard guide, so it
 ///   rides up with the keys on their own curve; the dim fades on their time.
@@ -62,10 +68,22 @@ public final class QuickComposer {
 
     private let host = QuickComposerHost()
     private let dim = UIView()
-    private let viewComments = UIButton(type: .system)
-    /// The post's count, a badge after "View comments" rather than "(12)"
-    /// in its words (the owner on the device, 2026-12-06).
-    private let countBadge = QuickComposerCountBadge()
+    private let tray = QuickComposerTray()
+    private let emoteRow = QuickComposerEmoteRow()
+    /// "View comments 12", ONE bubble leading the row (#2783, the owner
+    /// 2026-12-08): the app's button with words (`AppButton`), the count in
+    /// its words (compact, monospaced, read as its value). Its ground is the
+    /// field's own fill (`CommentsInputBar.trayFieldFill`), white ink — the
+    /// two controls of the tray one family; the quiet ground read as a heavy
+    /// dark pill on the dark tray. No glass on the tray.
+    private let viewComments: AppButton = {
+        let button = AppButton(
+            aspect: .pill(.prominent), size: .compact, content: AppButton.Content(title: "View comments")
+        )
+        button.prominentColor = CommentsInputBar.trayFieldFill
+        button.inkColor = .white
+        return button
+    }()
     private var drafts: [String: String] = [:]
     private var commentCount = 0
     private let observers = NotificationTokens()
@@ -114,9 +132,11 @@ public final class QuickComposer {
         // button (the owner on the device, 2026-12-06: "que le input prenne
         // toute la largeur restante").
         bar.railFace = .noSlot
-        viewComments.titleLabel?.font = .scaledFont(forTextStyle: .footnote, weight: .semibold)
-        viewComments.setTitleColor(.white.withAlphaComponent(0.85), for: .normal)
-        viewComments.contentHorizontalAlignment = .leading
+        // Plain on the tray: no glass over a moving picture (#2783).
+        bar.material = .tray
+        emoteRow.onEmote = { [weak self] emote in self?.bar.insertIntoComposer(emote.insertionText) }
+        // The tray is dark whatever the system's appearance: so is its row.
+        emoteRow.overrideUserInterfaceStyle = .dark
         viewComments.addAction(UIAction { [weak self] _ in self?.viewCommentsTapped() }, for: .primaryActionTriggered)
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipedDown))
         swipe.direction = .down
@@ -153,6 +173,11 @@ public final class QuickComposer {
         })
     }
 
+    /// The tray's emotes for the next `present` (#2783): the host's order.
+    public func setEmotes(_ emotes: [Emote]) {
+        emoteRow.setEmotes(emotes)
+    }
+
     /// The composer up over `window` for `id`, its draft back, the keys
     /// asked for at once — grown out of `source`, the field that opened it,
     /// when there is one on screen.
@@ -172,12 +197,18 @@ public final class QuickComposer {
         dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         dim.alpha = 0
         host.addSubview(dim)
+        tray.translatesAutoresizingMaskIntoConstraints = false
+        tray.applyTransparency()
+        host.addSubview(tray)
+        emoteRow.translatesAutoresizingMaskIntoConstraints = false
+        emoteRow.contentInset = UIEdgeInsets(top: 0, left: margin, bottom: 0, right: margin)
+        emoteRow.contentOffset = CGPoint(x: -margin, y: 0)
+        host.addSubview(emoteRow)
         bar.translatesAutoresizingMaskIntoConstraints = false
-        viewComments.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(bar)
-        host.addSubview(viewComments)
-        countBadge.translatesAutoresizingMaskIntoConstraints = false
-        host.addSubview(countBadge)
+        // "View comments 12", one bubble, leads the row, then the emotes
+        // (the owner, 2026-12-08).
+        emoteRow.setLeadingItem(viewComments)
         let guide = host.keyboardLayoutGuide
         guide.usesBottomSafeArea = false
         let trailing = bar.trailingAnchor.constraint(
@@ -193,11 +224,18 @@ public final class QuickComposer {
             bar.bottomAnchor.constraint(
                 lessThanOrEqualTo: host.topAnchor, constant: sourceFrame?.maxY ?? window.bounds.height
             ),
-            viewComments.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: Spacing.lg),
-            viewComments.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -Spacing.xs),
-            countBadge.leadingAnchor.constraint(equalTo: viewComments.trailingAnchor, constant: Spacing.xs),
-            countBadge.centerYAnchor.constraint(equalTo: viewComments.centerYAnchor),
-            countBadge.trailingAnchor.constraint(lessThanOrEqualTo: bar.trailingAnchor, constant: -Spacing.lg),
+            // The row over the field; it moves up as the field grows.
+            emoteRow.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            emoteRow.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            emoteRow.heightAnchor.constraint(equalToConstant: QuickComposerEmoteRow.height),
+            // Room between the row and the field (the owner, 2026-12-08).
+            emoteRow.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -Spacing.sm),
+            // The tray: from above the row to the screen's bottom, behind
+            // the keys, riding with them.
+            tray.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            tray.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            tray.topAnchor.constraint(equalTo: emoteRow.topAnchor, constant: -QuickComposerTray.topInset),
+            tray.bottomAnchor.constraint(equalTo: host.bottomAnchor),
         ])
         setViewCommentsTitle()
         bar.draftText = drafts[id] ?? ""
@@ -225,10 +263,11 @@ public final class QuickComposer {
     @objc private func swipedDown() { dismiss() }
 
     private func setViewCommentsTitle(failure: String? = nil) {
-        viewComments.setTitle(failure ?? "View comments", for: .normal)
-        countBadge.text = failure == nil && commentCount > 0 ? CountFormatter.compactString(for: commentCount) : nil
-        viewComments.accessibilityLabel = failure ?? (commentCount > 0 ? "View \(commentCount) comments" : nil)
-        viewComments.setTitleColor(failure == nil ? .white.withAlphaComponent(0.85) : .systemRed, for: .normal)
+        // A failure says so in the bubble's place, until the next try.
+        let content = AppButton.Content(
+            title: failure ?? "View comments", count: failure == nil && commentCount > 0 ? commentCount : nil
+        )
+        if viewComments.content != content { viewComments.setContent(content, animated: viewComments.window != nil) }
         viewComments.isEnabled = failure == nil
     }
 
@@ -256,9 +295,14 @@ public final class QuickComposer {
         }
     }
 
+    /// What rides in the tray: down together with the keys as they go.
+    private var trayParts: [UIView] { [tray, emoteRow, bar] }
+
     private func keyboardWillShow(duration: TimeInterval, curve: UIView.AnimationOptions) {
         guard isPresented else { return }
         isKeyboardUp = true
+        // Back from a way down cut short (the keys came back up).
+        for part in trayParts { part.transform = .identity }
         UIView.animate(withDuration: duration, delay: 0, options: [curve, .beginFromCurrentState]) {
             self.dim.alpha = Self.dimAlpha
             self.barTrailing?.constant = -self.margin
@@ -274,8 +318,18 @@ public final class QuickComposer {
     private func keyboardWillHide(duration: TimeInterval, curve: UIView.AnimationOptions) {
         // Only keys it raised: by now its field has let them go.
         guard isPresented, isKeyboardUp else { return }
+        // ⚠️ THE TRAY GOES DOWN WITH THE KEYS, off the screen, on their
+        // curve (#2783, the owner on the device, 2026-12-08): the field is
+        // held above the home indicator, so the tray stopped at the bottom
+        // and vanished at once when the keys had gone. Grown out of a field,
+        // the ghost's way back stands in for it.
+        let travel = ghost == nil ? max(0, host.bounds.height - tray.frame.minY) : 0
         UIView.animate(withDuration: duration, delay: 0, options: [curve, .beginFromCurrentState]) {
             self.dim.alpha = 0
+            if travel > 0 {
+                let down = CGAffineTransform(translationX: 0, y: travel)
+                for part in self.trayParts { part.transform = down }
+            }
             guard let frame = self.sourceFrame, let ghost = self.ghost else { return }
             self.barTrailing?.constant = -self.growingTrailing
             self.host.layoutIfNeeded()
@@ -336,7 +390,8 @@ public final class QuickComposer {
         source.alpha = 0
         bar.alpha = 0
         viewComments.alpha = 0
-        countBadge.alpha = 0
+        tray.alpha = 0
+        emoteRow.alpha = 0
     }
 
     /// The ghost and the composer cross, in the middle of the keys' move.
@@ -346,7 +401,8 @@ public final class QuickComposer {
             self.ghost?.alpha = toComposer ? 0 : 1
             self.bar.alpha = toComposer ? 1 : 0
             self.viewComments.alpha = toComposer ? 1 : 0
-            self.countBadge.alpha = toComposer ? 1 : 0
+            self.tray.alpha = toComposer ? 1 : 0
+            self.emoteRow.alpha = toComposer ? 1 : 0
         }
         guard duration > 0 else { return change() }
         UIView.animate(
@@ -363,8 +419,9 @@ public final class QuickComposer {
         if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { drafts[id] = nil } else { drafts[id] = draft }
         bar.endEditing(true)
         bar.removeFromSuperview()
-        viewComments.removeFromSuperview()
-        countBadge.removeFromSuperview()
+        // The line and its count stay in their stack: the row keeps it.
+        emoteRow.removeFromSuperview()
+        tray.removeFromSuperview()
         dim.removeFromSuperview()
         ghost?.removeFromSuperview()
         ghost = nil
@@ -374,7 +431,9 @@ public final class QuickComposer {
         barTrailing = nil
         bar.alpha = 1
         viewComments.alpha = 1
-        countBadge.alpha = 1
+        tray.alpha = 1
+        emoteRow.alpha = 1
+        for part in trayParts { part.transform = .identity }
         host.removeFromSuperview()
         targetID = nil
         onPresentedChange?(false)
@@ -384,9 +443,9 @@ public final class QuickComposer {
     /// The draft kept for `id`. Tests.
     public func debugDraft(for id: String) -> String? { drafts[id] }
     /// What the line over the field says. Tests.
-    public var debugViewCommentsTitle: String? { viewComments.title(for: .normal) }
+    public var debugViewCommentsTitle: String? { viewComments.content.title }
     /// The count's badge, nil when it shows none. Tests.
-    public var debugCountBadge: String? { countBadge.isHidden ? nil : countBadge.text }
+    public var debugCountBadge: String? { viewComments.content.count.map { CountFormatter.compactString(for: $0) } }
     /// Taps "View comments". Tests.
     public func debugTapViewComments() { viewCommentsTapped() }
     /// A touch outside the bar. Tests.
@@ -405,48 +464,11 @@ public final class QuickComposer {
     public func debugKeysDidHide() { if isKeyboardUp { tearDown() } }
     /// Whether its keys are up. Tests.
     public var debugIsKeyboardUp: Bool { isKeyboardUp }
+    /// The tray, while up (#2783). Tests.
+    var debugTray: QuickComposerTray? { tray.superview == nil ? nil : tray }
+    /// The emote row (#2783). Tests.
+    var debugEmoteRow: QuickComposerEmoteRow { emoteRow }
     #endif
-}
-
-/// The post's count after "View comments": a capsule, white on a light
-/// veil of white like the line's words, a circle for one digit.
-private final class QuickComposerCountBadge: UIView {
-    private let label = UILabel()
-    static let height: CGFloat = 18
-
-    var text: String? {
-        get { label.text }
-        set {
-            label.text = newValue
-            isHidden = newValue == nil
-        }
-    }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isUserInteractionEnabled = false
-        isAccessibilityElement = false
-        isHidden = true
-        backgroundColor = UIColor(white: 1, alpha: 0.22)
-        layer.cornerCurve = .continuous
-        layer.cornerRadius = Self.height / 2
-        label.font = .scaledFont(forTextStyle: .caption2, weight: .bold)
-        label.adjustsFontForContentSizeCategory = false
-        label.textColor = .white
-        label.textAlignment = .center
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: Self.height),
-            widthAnchor.constraint(greaterThanOrEqualToConstant: Self.height),
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            label.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
 /// The composer's host, over the whole window: its subviews take their
