@@ -97,21 +97,17 @@ final class SnapChromeActionColumn {
         }
     }
 
-    /// The emote variant (#2651): the like is the strip's heart, the column
-    /// stands ☆/↗ then ◉ (`SnapPageFooter.apply`).
-    var likeInStrip = false {
+    /// The media page's bottom bar (#2779, `SnapPageFooter.apply`): ♥, ☆ and
+    /// ↗ are its icons, so the column keeps the sound ◉ alone.
+    var actionsInFooter = false {
         didSet {
-            guard likeInStrip != oldValue else { return }
+            guard actionsInFooter != oldValue else { return }
             applyLikePillVisibility()
+            applySoundVisibility()
         }
     }
 
-    /// ☆ and ↗ in the bottom bar instead (#2779): the sound ◉ stays, alone.
-    var actionsInFooter = false {
-        didSet { if actionsInFooter != oldValue { applySoundVisibility() } }
-    }
-
-    private var likePillHidden: Bool { (likeInCard && !host.hasMedia) || (likeInStrip && host.hasMedia) }
+    private var likePillHidden: Bool { (likeInCard && !host.hasMedia) || (actionsInFooter && host.hasMedia) }
 
     private func applyLikePillVisibility() {
         let hidden = likePillHidden
@@ -300,7 +296,7 @@ final class SnapChromeActionColumn {
     /// Share (#1999), on the same frame.
     func applySoundVisibility() {
         soundBubble.isHidden = soundFace == nil && !soundBubble.sharesPost
-        // Under `-snap-bottom-actions` ☆ and ↗ are the bottom bar's (#2779).
+        // On a media page ☆ and ↗ are the bottom bar's (#2779).
         shareBubble.isHidden = !hasOwnShareBubble || actionsInFooter
         saveBubble.isHidden = !hasOwnShareBubble || actionsInFooter
         // The glass column stands what shows (#1872).
@@ -345,7 +341,7 @@ final class SnapChromeActionColumn {
         switch shownLayout {
         case .authorOnTop:
             [saveBubble, shareBubble, authorLine]
-                + (SnapPageFooter.installed(in: host).map { [$0.emoteStrip, $0.commentInput] } ?? [])
+                + (SnapPageFooter.installed(in: host).map { [$0.emoteStrip, $0.actionGroup] } ?? [])
         case .classic: []
         }
     }

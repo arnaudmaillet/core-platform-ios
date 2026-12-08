@@ -970,9 +970,11 @@ struct SnapSwipeChainTests {
         #expect(Self.isPanel(Self.stage(feed, for: .leftward, at: edge)), "a carousel's edge pushed the author")
         let shownChromes = feed.collectionView.visibleCells.compactMap { ($0 as? SnapFeedCell)?.debugChrome }
         let chrome = try #require(shownChromes.first, "guard: a page's chrome")
-        // The column's ☆: always up on the default layout (#2651's column
-        // has no like pill, and the sound's bubble waits for its face).
-        let boost = chrome.actionColumn.saveBubble
+        // The column's ◉, its only bubble on a media page since the bottom
+        // bar took ♥, ☆ and ↗ (#2779); it shows once the page has a sound.
+        chrome.setSoundFace(SnapSoundFace(coverURL: nil, isAvailable: true))
+        chrome.layoutIfNeeded()
+        let boost = chrome.actionColumn.soundBubble
         let column = boost.convert(CGPoint(x: boost.bounds.minX + 3, y: boost.bounds.midY), to: feed.view)
         #expect(feed.isOnTrailingColumn(column))
         #expect(Self.isPanel(Self.stage(feed, for: .leftward, at: column)), "a carousel's column pushed the author")
@@ -997,9 +999,11 @@ struct SnapSwipeChainTests {
         let feed = try await tests.openableFeedForChain(["p1", "p2"], router: ProfileRouter())
         let shownChromes = feed.collectionView.visibleCells.compactMap { ($0 as? SnapFeedCell)?.debugChrome }
         let chrome = try #require(shownChromes.first, "guard: a page's chrome")
-        // The column's ☆: always up on the default layout (#2651's column
-        // has no like pill, and the sound's bubble waits for its face).
-        let boost = chrome.actionColumn.saveBubble
+        // The column's ◉, its only bubble on a media page since the bottom
+        // bar took ♥, ☆ and ↗ (#2779); it shows once the page has a sound.
+        chrome.setSoundFace(SnapSoundFace(coverURL: nil, isAvailable: true))
+        chrome.layoutIfNeeded()
+        let boost = chrome.actionColumn.soundBubble
         // Its leading edge: inboard of the strip, still on the column.
         let point = boost.convert(CGPoint(x: boost.bounds.minX + 3, y: boost.bounds.midY), to: feed.view)
         #expect(!feed.isInTrailingEdge(point), "guard: the bubble's leading edge is inboard of the strip")

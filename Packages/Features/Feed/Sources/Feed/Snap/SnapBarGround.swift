@@ -10,7 +10,7 @@ import UIKit
 ///   caption …                  the calibrated scrim alone (#2175)
 ///   ───── page strip ─────     the band starts HERE, sharply (#2252)
 ///   ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓       one darkness, `target`, down to the edge:
-///   💬 Add a comment…          the scrim and the band composed
+///   ↗ ☆ 💬 ♥ │ 😆 🔥 …        the scrim and the band composed
 /// ```
 ///
 /// ⚠️ THE SCRIM UNDER IT IS A RAMP, the band a flat look: a flat alpha over

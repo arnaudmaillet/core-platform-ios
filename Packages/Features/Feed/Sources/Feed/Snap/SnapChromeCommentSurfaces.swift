@@ -115,7 +115,7 @@ final class SnapChromeCommentSurfaces {
     /// (`SnapPageFooter`), and its comments come back above the author line
     /// as ONE surface — the stream while a post has few comments, the
     /// danmaku once it has enough. Never both, and no empty state: the
-    /// footer's "Add a comment…" is the invitation.
+    /// bar's 💬 is the invitation.
     private(set) var onePerPage = false
 
     /// The one surface a page shows.

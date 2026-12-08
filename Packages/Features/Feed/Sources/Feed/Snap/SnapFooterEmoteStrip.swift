@@ -5,8 +5,8 @@ import ThreadKit
 import UIKit
 
 /// The footer's emote strip (#2651, the owner):
-/// in the page's footer, behind the "Add a comment…" field, a HORIZONTAL strip of the
-/// reaction emotes the removed vertical wheel showed
+/// in the page's footer, behind the bottom bar's icons (`SnapFooterActionGroup`,
+/// #2779), a HORIZONTAL strip of the reaction emotes the removed vertical wheel showed
 /// (`SnapShortcutRailView.payload`, its order, its `EmoteTileView`s). A tap
 /// reacts at once (`onEmote`) — anywhere in the emote's slot (#2665, the
 /// owner): the emote, its count and the band's height, one pitch wide.
@@ -31,19 +31,15 @@ import UIKit
 /// - **Owns its drags** (`HorizontalDragOwning`): a pager around the page
 ///   (the drawer's "page −1" pull) and the full-surface back swipe never take
 ///   a drag that begins on it, at either end.
-/// - **The like is its heart** (`heartID`, the wheel's ❤️): its count is the
-///   post's real like count, its tap the like pill's tap (`onLike`), its long
-///   press the pill's stake menu (`likeMenu`) — the column has no pill then.
+/// - **No heart**: the like is the bar's ♥ icon, so the wheel's ❤️ (`heartID`)
+///   is left out of the strip (`SnapPageFooter`).
 /// - ⚠️ **A finger on it while it moves catches it**, as on any scroll view:
 ///   a new drag follows the finger, a tap only stops it (`caughtMoving`).
 final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, HorizontalDragOwning {
     /// A tap on an emote: the reaction, at once.
     var onEmote: ((Emote) -> Void)?
-    /// The heart's tap: a like, the pill's own action (`SnapPageFooter`).
-    var onLike: (() -> Void)?
-    /// The heart's long press: the pill's stake menu, built when it opens.
-    var likeMenu: (() -> [UIMenuElement])?
-    /// The like's emote: the wheel's ❤️ (`SnapShortcutRailView.reactionIDs`).
+    /// The like's emote, the wheel's ❤️ (`SnapShortcutRailView.reactionIDs`):
+    /// left out, the like is the bar's ♥.
     static let heartID = "noto:2764_fe0f"
 
     /// The wheel's size, leaving room for the count under it; the gap
@@ -72,18 +68,13 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
     private var counts: [String: Int] = [:]
     private(set) var countsPost: PostID?
     private var countSource: ((Emote) -> Int)?
-    /// How far the strip slides before the field in front is a circle
-    /// (`SnapPageFooterView`): no drag comes to rest inside it.
-    var collapseDistance: CGFloat = 0
-    /// Where it may rest inside the footer's fold instead (#2779, the icons'
-    /// notches, `SnapFooterActionGroup.notches`): nil, the field's two states.
-    var restNotches: [CGFloat]?
-    /// The notches in force: the icons' or the field's open and closed.
-    var notches: [CGFloat] { restNotches ?? [0, collapseDistance] }
+    /// Where it may rest inside the bar's fold (#2779): the icons' notches
+    /// (`SnapFooterActionGroup.notches`). Past the last, free.
+    var notches: [CGFloat] { SnapFooterActionGroup.notches }
     /// How many notches the offset is at or past: a tick when it changes
-    /// under the finger (the icons' notches only).
+    /// under the finger.
     private var notchesPassed = 0
-    /// A drag released inside the collapse with no fling: settled by
+    /// A drag released inside the fold with no fling: settled by
     /// `scrollViewDidEndDragging`.
     private var pendingSnap: CGFloat?
     /// The snap's glide is running (`setContentOffset(_:animated:)`).
@@ -98,16 +89,16 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
         didSet { if leadingInset != oldValue { setNeedsLayout() } }
     }
     var engine: EmoteEngine = .shared
-    /// Every frame the strip moves (`scrollViewDidScroll`): the field in front
-    /// follows the offset (`SnapFooterCommentInput`).
+    /// Every frame the strip moves (`scrollViewDidScroll`): the icons in
+    /// front fold with the offset (`SnapFooterActionGroup`).
     var onScroll: (() -> Void)?
-    /// The leading fade, right of the field in front: emotes pass under the
-    /// field hidden and come out of it through `fadeLength` of dissolve.
+    /// The leading fade, right of the bar's separator: emotes pass under the
+    /// icons hidden and come out through `fadeLength` of dissolve.
     private let leadingFade = CAGradientLayer()
     private var fadeEdge: CGFloat?
     static let fadeLength: CGFloat = 14
     /// Touches start this far in from the screen's left edge: the strip
-    /// there is the stack's back swipe's (the field's too).
+    /// there is the stack's back swipe's.
     static let backSwipeEdge: CGFloat = 24
     private lazy var playback = EmoteScrollPlayback(scrollView: self) { [weak self] in self?.tiles ?? [] }
 
@@ -131,8 +122,8 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
         leadingFade.colors = [clear, clear, opaque, opaque]
     }
 
-    /// Hides what passes under the field (`edge`, in this view's visible
-    /// coordinates — the field's trailing end) and dissolves the emotes out
+    /// Hides what passes under the icons (`edge`, in this view's visible
+    /// coordinates — the separator's trailing side) and dissolves the emotes out
     /// of it; nil, no fade.
     func setLeadingFade(edge: CGFloat?) {
         fadeEdge = edge
@@ -170,9 +161,9 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
                 return tile
             }
             icons = zip(emotes, tiles).map { emote, tile in
-                let button = emote.id == Self.heartID ? makeHeartButton() : UIButton(type: .custom)
+                let button = UIButton(type: .custom)
                 button.backgroundColor = .clear
-                button.accessibilityLabel = emote.id == Self.heartID ? "Like" : emote.name
+                button.accessibilityLabel = emote.name
                 // Placed in `layoutSubviews`: the slot, the emote inside it.
                 tile.isUserInteractionEnabled = false
                 button.addSubview(tile)
@@ -207,31 +198,6 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
         countsPost = post
         countSource = source
         reloadCounts(source)
-    }
-
-    /// The heart's count: the post's live like count (the store's, the
-    /// viewer's stakes included), nil when the author hides it.
-    func setHeartCount(_ count: Int64?) {
-        guard let index = emotes.firstIndex(where: { $0.id == Self.heartID }) else { return }
-        counts[Self.heartID] = Int(max(0, count ?? 0))
-        showCount(at: index)
-    }
-
-    /// The heart's button: a stake-menu button (a member's long press raises
-    /// the pill's menu, a guest's nothing — `StakeMenuButton`), whose tap
-    /// still fires the strip's action.
-    private func makeHeartButton() -> UIButton {
-        let button = StakeMenuButton(type: .custom)
-        button.showsMenuAsPrimaryAction = false
-        button.menu = UIMenu(
-            title: StakeMenu.title,
-            children: [
-                UIDeferredMenuElement.uncached { [weak self] completion in
-                    completion(self?.likeMenu?() ?? [])
-                },
-            ]
-        )
-        return button
     }
 
     /// `emotes` by count, the most counted first; ties (the zeros included)
@@ -301,11 +267,7 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
         // The tap counts at once, here, for the page's life.
         counts[emote.id, default: 0] += 1
         if let index = emotes.firstIndex(of: emote) { showCount(at: index) }
-        if emote.id == Self.heartID, let onLike {
-            onLike()
-        } else {
-            onEmote?(emote)
-        }
+        onEmote?(emote)
     }
 
     // MARK: - Gestures
@@ -369,8 +331,7 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
 
     /// A light tick at each of the icons' notches crossed, as in a picker.
     private func tickOnNotch() {
-        guard let restNotches else { return }
-        let passed = restNotches.filter { contentOffset.x >= $0 - 0.5 }.count
+        let passed = notches.filter { contentOffset.x >= $0 - 0.5 }.count
         defer { notchesPassed = passed }
         guard passed != notchesPassed, isTracking || isDecelerating || isGliding else { return }
         Haptics.play(.tick)
@@ -385,10 +346,10 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
         playback.willBeginDragging()
     }
 
-    /// The field never rests half open: a drag that would come to rest inside
-    /// the collapse goes on to open or closed. A fling decides by its
-    /// direction (the system's deceleration carries it there); a slow release
-    /// goes to the nearer state (`pendingSnap`). Past the collapse, free.
+    /// The icons never rest half folded: a drag that would come to rest inside
+    /// the fold goes on to a notch. A fling decides by its direction (the
+    /// system's deceleration carries it there); a slow release goes to the
+    /// nearest notch (`pendingSnap`). Past the fold, free.
     func scrollViewWillEndDragging(
         _ scrollView: UIScrollView, withVelocity velocity: CGPoint,
         targetContentOffset: UnsafeMutablePointer<CGPoint>
@@ -424,13 +385,6 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
 
     /// A release faster than this (points per millisecond) is a fling.
     static let flingVelocity: CGFloat = 0.4
-
-    /// Where a drag aimed at `target` comes to rest instead, nil when it
-    /// may rest there (at or before the start, at or past `collapse`): open
-    /// (0) or closed (`collapse`), by a fling's direction, else the nearer.
-    static func snapTarget(target: CGFloat, velocity: CGFloat, collapse: CGFloat) -> CGFloat? {
-        snapTarget(target: target, velocity: velocity, notches: [0, collapse])
-    }
 
     /// Where a drag aimed at `target` comes to rest instead, nil when it may
     /// rest there (at or before the first notch, at or past the last): a

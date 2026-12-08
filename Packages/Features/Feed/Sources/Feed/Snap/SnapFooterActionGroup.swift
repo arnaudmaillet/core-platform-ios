@@ -3,7 +3,7 @@ import DesignSystem
 import ThreadKit
 import UIKit
 
-/// The footer's actions under `-snap-bottom-actions` (#2779, the owner): four
+/// The media page's bottom bar (#2779, the owner's default since 2026-12-07): four
 /// icons, each with its count, then a fixed separator, then the emote strip.
 ///
 /// ```
