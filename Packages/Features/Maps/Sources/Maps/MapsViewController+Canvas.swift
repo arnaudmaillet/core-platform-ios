@@ -176,7 +176,9 @@ extension MapsViewController: MapCanvasDelegate {
             return
         }
         guard openGate.canOpen else { return }
-        let postIDs = Self.postIDs(of: annotation)
+        // The face's post, then the posts it hides (#2794).
+        let hidden = (canvas as? MapboxCanvas)?.markersHidden(by: annotation) ?? []
+        let postIDs = Self.postIDs(of: annotation, hidden: hidden)
         guard !postIDs.isEmpty else { return }
         // A locked country's marker is a teaser, not a door: it offers the
         // country — what the old locked badge did — and opens nothing.
@@ -251,6 +253,22 @@ extension MapsViewController: MapCanvasDelegate {
         case let pin as MapAnnotation: [pin.pin.postID]
         default: []
         }
+    }
+
+    /// ⚠️ A FACE STANDS FOR THE POSTS IT HIDES (#2794, the owner
+    /// 2026-12-08). Since the clusters went (#2675, #2676) a tap opened one
+    /// post, and a post the placement hid (`PlacementPass`) was on no face
+    /// and in no feed: unreachable at that zoom. The tapped face's post
+    /// first, then the ones it hides (`PlacementLayout.groups`), in the
+    /// pass's priority order, no duplicates — a swipe away, whatever the
+    /// presentation the face picks. Pure and static, as above.
+    static func postIDs(of annotation: any MapMarker, hidden: [any MapMarker]) -> [PostID] {
+        var ids = postIDs(of: annotation)
+        guard !ids.isEmpty else { return [] }
+        for marker in hidden {
+            for id in postIDs(of: marker) where !ids.contains(id) { ids.append(id) }
+        }
+        return ids
     }
 
     /// The MARKER's window, asked for at close time.

@@ -22,6 +22,18 @@ struct PlacementLayout: Sendable, Equatable {
     /// How many candidates stood in the region and were visible: placed or
     /// hidden.
     let considered: Int
+    /// What each placed FACE stands for (#2794): the markers the pass hid,
+    /// each given to the nearest face on screen, in the pass's priority
+    /// order — the order they come back in as the map zooms in. A face that
+    /// hides nothing is absent. A tap opens the face's post, then these.
+    let groups: [String: [String]]
+
+    init(entries: [PlacementEntry], region: MapRect, considered: Int, groups: [String: [String]] = [:]) {
+        self.entries = entries
+        self.region = region
+        self.considered = considered
+        self.groups = groups
+    }
 
     static let empty = PlacementLayout(
         entries: [], region: MapRect(x: 0, y: 0, width: 0, height: 0), considered: 0
@@ -128,8 +140,46 @@ enum PlacementEngine {
         for index in slots.indices {
             pass.place(slot: slots[index], at: points[index], scale: scales[index])
         }
-        let layout = PlacementLayout(entries: pass.entries, region: snapshot.region, considered: slots.count)
+        let groups = hiddenGroups(
+            entries: pass.entries, ids: slots.map { snapshot.index.candidates[$0].id }, points: points
+        )
+        let layout = PlacementLayout(
+            entries: pass.entries, region: snapshot.region, considered: slots.count, groups: groups
+        )
         return (layout, pass.circleTests)
+    }
+
+    /// Each hidden marker given to the placed face nearest it on screen
+    /// (#2794): since the clusters went (#2675, #2676), a marker the pass
+    /// hides is on no face and in no feed — unreachable at that zoom. The
+    /// placed faces' centres are their anchors plus their offsets; a tie
+    /// goes to the face placed first (the higher priority). `ids` and
+    /// `points` are the considered candidates in placement order. Pure.
+    static func hiddenGroups(
+        entries: [PlacementEntry], ids: [String], points: [CGPoint]
+    ) -> [String: [String]] {
+        let pointByID = Dictionary(zip(ids, points), uniquingKeysWith: { first, _ in first })
+        let faces: [(id: String, centre: CGPoint)] = entries.compactMap { entry in
+            guard entry.tier.isFace, let anchor = pointByID[entry.id] else { return nil }
+            return (entry.id, CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy))
+        }
+        guard !faces.isEmpty else { return [:] }
+        let placed = Set(entries.map(\.id))
+        var groups: [String: [String]] = [:]
+        for (id, point) in zip(ids, points) where !placed.contains(id) {
+            var best = faces[0]
+            var bestDistance = Double.infinity
+            for face in faces {
+                let dx = face.centre.x - point.x, dy = face.centre.y - point.y
+                let distance = dx * dx + dy * dy
+                if distance < bestDistance {
+                    best = face
+                    bestDistance = distance
+                }
+            }
+            groups[best.id, default: []].append(id)
+        }
+        return groups
     }
 
     /// The candidates standing in the region: the top three by rank, then
