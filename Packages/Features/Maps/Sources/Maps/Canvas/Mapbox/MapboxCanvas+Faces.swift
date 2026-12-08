@@ -9,6 +9,14 @@ import UIKit.UIGestureRecognizerSubclass
 // and VoiceOver, and the projection the drawing uses.
 
 extension MapboxCanvas {
+    /// The markers `marker`'s face stands for (#2794): the ones the last
+    /// placement hid and gave to it (`PlacementLayout.groups`), in the pass's
+    /// priority order. Empty for a face that hides nothing.
+    func markersHidden(by marker: any MapMarker) -> [any MapMarker] {
+        guard let id = store.id(of: marker), let ids = faces.lastLayout?.groups[id] else { return [] }
+        return ids.compactMap { store.entry($0)?.marker }
+    }
+
     /// Sets the faces up, once: the shader compile started off the main
     /// thread, the scene's host, our tap.
     func configureFaces() {
