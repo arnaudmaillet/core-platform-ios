@@ -248,6 +248,14 @@ final class HeardTrackPlayback: FeedHeardPlayback {
     func start() {
         rules.session.setWatching(true, by: self, readsRinger: true)
         tookSound = rules.mayTakeSound
+        // Back from the post's page (#2793): its track, where it is, at its
+        // level — no new item from 0, no fade from silence.
+        if let parked = FeedTrackHandoff.take(url: url) {
+            song.volume = tookSound ? 1 : 0
+            song.adopt(parked)
+            song.play(url)
+            return
+        }
         song.volume = 0
         song.play(url)
         if tookSound { fadeSound(to: 1, over: HeardClipPlayback.fadeIn) }
@@ -270,14 +278,24 @@ final class HeardTrackPlayback: FeedHeardPlayback {
     func pause() { song.play(nil) }
     func unmirror(from surface: UIView) {}
 
-    /// The page plays the track itself (`SnapSoundPlayback`): this one fades
-    /// out either way.
+    #if DEBUG
+    /// Its player. Tests.
+    var debugSong: FeedSongPlayer { song }
+    #endif
+
+    /// Opened, the track is handed to the post's page still playing, where
+    /// it is (#2793, `FeedTrackHandoff`): the page adopts it. Otherwise it
+    /// fades out.
     func end(opened: Bool) {
         guard !hasEnded else { return }
         hasEnded = true
         rules.session.setWatching(false, by: self)
         let song = song
-        fader.fade(to: 0, over: opened ? 0 : HeardClipPlayback.fadeOut, apply: { song.volume = $0 }) {
+        guard !opened else {
+            fader.finish()
+            return FeedTrackHandoff.park(song)
+        }
+        fader.fade(to: 0, over: HeardClipPlayback.fadeOut, apply: { song.volume = $0 }) {
             song.stop()
         }
     }
