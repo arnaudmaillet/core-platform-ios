@@ -27,9 +27,9 @@ enum MapFacesAccessibility {
                 continue
             }
             guard let words = describe(slot.id) else { continue }
-            let side = CGFloat(slot.radius * 2)
+            // Its square, or its rectangle (#2785).
             items.append(MapboxAccessibilitySpec.Item(
-                target: .marker(slot.id), center: slot.centre, size: CGSize(width: side, height: side),
+                target: .marker(slot.id), center: slot.centre, size: slot.frame.size,
                 label: words.label, hint: words.hint, value: words.value
             ))
         }

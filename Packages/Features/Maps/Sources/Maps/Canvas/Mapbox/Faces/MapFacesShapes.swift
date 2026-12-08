@@ -37,6 +37,15 @@ enum MapFaceShape: Sendable, Equatable, Hashable, CaseIterable {
         }
     }
 
+    /// The same, a top face at its picture's `aspect` (#2785): only a
+    /// rounded square takes one.
+    func outline(aspect: MapFaceAspect) -> PlacementShape {
+        switch self {
+        case .circle: .circle
+        case .square: PlacementShape(corner: 2 * Self.cornerRatio, aspect: aspect.ratio)
+        }
+    }
+
     /// The tile's exponent: `AvatarShape.roundedTile`'s, 2.6.
     static let tileExponent: Double = {
         guard case .superellipse(let exponent) = AvatarShape.roundedTile else { return 2 }
@@ -58,8 +67,18 @@ enum MapFaceShape: Sendable, Equatable, Hashable, CaseIterable {
     /// from its centre: the super-ellipse of `exponent(corner:)`, its value
     /// divided by its gradient's length so a rim and the anti-aliasing stay
     /// one width all round. At the circle it is `hypot(x, y) - 1` to the bit.
-    /// The MSL `outline`'s twin, line for line.
-    static func outlineDistance(x: Double, y: Double, corner: Double) -> Double {
+    /// The MSL `outline`'s twin, line for line. A top face at its media's
+    /// shape (#2785) is `halfWidth` × `halfHeight` radii: the tile of its
+    /// short side, run straight along its long one (`AvatarMarkCut.faceOutline`).
+    static func outlineDistance(
+        x: Double, y: Double, corner: Double, halfWidth: Double = 1, halfHeight: Double = 1
+    ) -> Double {
+        if halfWidth != 1 || halfHeight != 1 {
+            let short = max(min(halfWidth, halfHeight), 1e-4)
+            let qx = max(abs(x) - (halfWidth - short), 0)
+            let qy = max(abs(y) - (halfHeight - short), 0)
+            return short * outlineDistance(x: qx / short, y: qy / short, corner: corner)
+        }
         let n = exponent(corner: corner)
         let ax = abs(x), ay = abs(y)
         if n < 2.0001 { return (ax * ax + ay * ay).squareRoot() - 1 }
@@ -78,11 +97,17 @@ enum MapFaceShape: Sendable, Equatable, Hashable, CaseIterable {
     }
 }
 
-/// What a face draws, in points (#2648): half its side (its radius) and its
-/// corner. A circle's corner is its radius.
+/// What a face draws, in points (#2648): half its square's side (its
+/// radius), its corner, and its width over its height (#2785: a top face at
+/// its media's shape, at its square's area). A circle's corner is its
+/// radius; a rectangle's corner is its short side's tile's.
 struct MapFaceOutline: Equatable {
     let radius: Double
     let corner: Double
+    var aspect: Double = 1
 
     static let none = MapFaceOutline(radius: 0, corner: 0)
+
+    /// Half its width and half its height, in points.
+    var halves: (width: Double, height: Double) { MapFaceAspect.halves(radius: radius, ratio: aspect) }
 }

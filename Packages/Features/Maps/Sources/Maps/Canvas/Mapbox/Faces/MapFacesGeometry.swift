@@ -5,8 +5,9 @@ import simd
 // Pure: no Metal, no Mapbox. The vertex shader (`MapFacesShaders`) declares
 // the same two structs; `MapFacesGeometryTests` pins their layout.
 
-/// One face or dot on the GPU: 80 bytes, the MSL `FaceInstance`, field for
-/// field (a `float2` aligns on 8, a `float4` on 16, as Swift's SIMD types).
+/// One face or dot on the GPU: 88 bytes, a 96-byte stride, the MSL
+/// `FaceInstance`, field for field (a `float2` aligns on 8, a `float4` on
+/// 16, as Swift's SIMD types).
 struct MapFaceInstance: Equatable {
     /// How much a pressed face's picture dims (#2773): its rim keeps its
     /// colour.
@@ -39,6 +40,13 @@ struct MapFaceInstance: Equatable {
     var sheet: UInt32 = MapFaceInstance.noCell
     /// The sheet's frames per second.
     var sheetRate: Float = 0
+    /// Its width over its height now (#2785): a top face at its media's
+    /// shape, at its square's area; 1 a square or a circle.
+    var aspect: Float = 1
+    /// The width over the height its picture and its sheet were drawn at
+    /// in their square cells (`MapFacePicture.draw`, `MapFacesSheets`): the
+    /// shader fills the face's rectangle from them (`MapFaceAspect.fill`).
+    var content: Float = 1
 
     static let noCell: UInt32 = 0xFFFF_FFFF
 
@@ -66,8 +74,8 @@ struct MapFaceInstance: Equatable {
 
         /// Bits 16–31 (#2648): how far a face's corner is
         /// from its circle's, toward its rounded square's — 0 the circle, so a
-        /// circle's flags are what they always were and the instance stays 80
-        /// bytes. The shader reads the corner back (`corner(of:)`).
+        /// circle's flags are what they always were. The shader reads the
+        /// corner back (`corner(of:)`).
         static let cornerShift: UInt32 = 16
 
         /// The bits for a corner of `corner` radii (1 the circle).
@@ -117,7 +125,9 @@ struct MapFaceUniforms: Equatable {
     var tilt = SIMD4<Float>()
     /// The heard face's live frame (#2769): x its format (0 none, 1 YCbCr
     /// video range, 2 YCbCr full range, 3 BGRA), y and z the aspect fill's
-    /// UV scale (the frame's short side over each side), w unused.
+    /// UV scale in a square (the frame's short side over each side), w the
+    /// frame's width over its height — the shader fills the face's shape
+    /// from it (#2785).
     var live = SIMD4<Float>()
     /// The heard face's halo (#2769): x where its pulse is, 0…1 — its reach
     /// and strength between the rest's and the fullest's; y how much of it

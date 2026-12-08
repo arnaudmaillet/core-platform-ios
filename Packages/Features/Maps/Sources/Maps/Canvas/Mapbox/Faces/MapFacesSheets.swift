@@ -15,10 +15,11 @@ import QuartzCore
 ///   goes, never one a frame in flight may still read (`MapFacesCellTable`'s
 ///   guard), and a face that comes back finds its sheet still up.
 /// - **A slot is a grid** of `columns` × `rows` square cells of `cell` px:
-///   each frame is the centre square of the sheet's frame (the disc shows
-///   it aspect-filled, as a marker's square does), gutter left out, at the
-///   sheet's own resolution (`resolution`). A sheet with more frames than a
-///   slot holds is sampled evenly.
+///   each frame is the centre of the sheet's frame at its face's shape
+///   (#2785: square, 4:5 or 5:4, drawn stretched into the square cell — the
+///   shader fills the face from it, as a cover's cell), gutter left out, at
+///   the sheet's own resolution (`resolution`). A sheet with more frames
+///   than a slot holds is sampled evenly.
 /// - **Drawn off the main thread** (`pixels(of:)`), **uploaded one row of
 ///   cells a frame** inside the custom layer's `render` — about the
 ///   atlas's four cells' bytes (`MapFacesAtlas.uploadsPerFrame`). A slot is
@@ -177,9 +178,10 @@ final class MapFacesSheets: @unchecked Sendable {
 
     // MARK: - Drawing
 
-    /// `sheet`'s frames, each the centre square of its frame (gutter left
-    /// out), in a slot's grid, row-major from the top. Any thread.
-    static func pixels(of sheet: AnimatedIconSheet) -> Drawn? {
+    /// `sheet`'s frames, each the centre of its frame at `ratio` (width over
+    /// height, #2785; gutter left out), in a slot's grid, row-major from the
+    /// top. Any thread.
+    static func pixels(of sheet: AnimatedIconSheet, ratio: Double = 1) -> Drawn? {
         guard let source = sheet.sheet.cgImage, sheet.frameCount > 0, sheet.frameDuration > 0,
               let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let picked = sampledFrames(count: sheet.frameCount, capacity: framesPerSlot)
@@ -196,7 +198,9 @@ final class MapFacesSheets: @unchecked Sendable {
             ) else { return false }
             context.interpolationQuality = .high
             for (position, index) in picked.steps.enumerated() where index < sheet.frameRects.count {
-                guard let frame = decoded.cropping(to: square(in: sheet.frameRects[index], of: decoded)) else {
+                guard let frame = decoded.cropping(
+                    to: crop(in: sheet.frameRects[index], of: decoded, ratio: ratio)
+                ) else {
                     continue
                 }
                 // Row-major from the top: the context's origin is its
@@ -224,12 +228,17 @@ final class MapFacesSheets: @unchecked Sendable {
 
     /// The centre square of `unit` (a frame's unit rect) in `image`'s pixels.
     static func square(in unit: CGRect, of image: CGImage) -> CGRect {
+        crop(in: unit, of: image, ratio: 1)
+    }
+
+    /// The centre of `unit` (a frame's unit rect) at `ratio` (width over
+    /// height, #2785) in `image`'s pixels.
+    static func crop(in unit: CGRect, of image: CGImage, ratio: Double) -> CGRect {
         let rect = CGRect(
             x: unit.minX * CGFloat(image.width), y: unit.minY * CGFloat(image.height),
             width: unit.width * CGFloat(image.width), height: unit.height * CGFloat(image.height)
         )
-        let side = min(rect.width, rect.height)
-        return CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side).integral
+        return MapFacePicture.centre(of: rect.size, ratio: ratio).offsetBy(dx: rect.minX, dy: rect.minY).integral
     }
 
     private static func decode(_ image: CGImage, space: CGColorSpace) -> CGImage? {

@@ -37,6 +37,11 @@ import Foundation
 /// spiral and its margins are its tier's times that scale — markers packed in
 /// the distance are smaller and pack as such, in screen space, with no
 /// overlap. At scale 1 every value is the flat one, to the bit.
+///
+/// The top three at their media's shape (#2785): a top face whose shape
+/// carries an aspect is a rounded rectangle in the grid at its top tier, at
+/// its square's area — a portrait face clears its neighbours above and
+/// below. At any other tier it is its square.
 struct PlacementPass {
     private let config: PlacementConfig
     private let candidates: [PlacementCandidate]
@@ -210,9 +215,11 @@ struct PlacementPass {
         guard reaches(offset, tier: tier) else { return nil }
         let radius = scaledRadius(of: tier)
         let corner = corner(slot: slot, tier: tier)
+        let halves = halves(slot: slot, tier: tier)
         let position = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
-        guard let blocker = grid.blocker(x: position.x, y: position.y, radius: radius, corner: corner, clearance: 0)
-        else { return offset }
+        guard let blocker = grid.blocker(
+            x: position.x, y: position.y, radius: radius, corner: corner, halves: halves, clearance: 0
+        ) else { return offset }
         let awayX = position.x - blocker.x
         let awayY = position.y - blocker.y
         let distance = (awayX * awayX + awayY * awayY).squareRoot()
@@ -221,11 +228,13 @@ struct PlacementPass {
         if corner == nil && blocker.isCircle {
             push = blocker.radius + radius + config.spacing - distance
         } else {
-            // A square (#2648): out of the two footprints' Minkowski sum,
-            // grown by the spacing, along the same line.
+            // A square (#2648), or a rectangle (#2785): out of the two
+            // footprints' Minkowski sum, grown by the spacing, along the
+            // same line.
             guard let exit = PlacementShape.exitDistance(
                 px: awayX, py: awayY, ux: awayX / distance, uy: awayY / distance,
-                half: blocker.radius + radius + config.spacing,
+                halfWidth: blocker.halfWidth + (halves?.width ?? radius) + config.spacing,
+                halfHeight: blocker.halfHeight + (halves?.height ?? radius) + config.spacing,
                 corner: blocker.corner + (corner ?? radius) + config.spacing
             ) else { return nil }
             push = exit
@@ -250,8 +259,10 @@ struct PlacementPass {
         // A square shrinks by the reach on its side and its corner alike: its
         // distance moves by exactly that (#2648).
         let corner = corner(slot: slot, tier: tier).map { $0 - reach }
-        guard grid.isFree(x: anchor.x, y: anchor.y, radius: radius - reach, corner: corner, clearance: clearance)
-        else { return false }
+        let halves = halves(slot: slot, tier: tier).map { (width: $0.width - reach, height: $0.height - reach) }
+        guard grid.isFree(
+            x: anchor.x, y: anchor.y, radius: radius - reach, corner: corner, halves: halves, clearance: clearance
+        ) else { return false }
         if near == .zero {
             // A new marker: its true point, then the spiral in order.
             if fits(slot: slot, anchor, .zero, tier: tier, clearance: clearance) {
@@ -288,17 +299,27 @@ struct PlacementPass {
         let centre = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
         return grid.isFree(
             x: centre.x, y: centre.y, radius: scaledRadius(of: tier), corner: corner(slot: slot, tier: tier),
-            clearance: clearance
+            halves: halves(slot: slot, tier: tier), clearance: clearance
         )
     }
 
     /// `slot`'s corner at `tier`, in points, when it is a rounded square
     /// (#2648): a media face at a face tier. Nil: a circle (a dot, or no
-    /// shape).
+    /// shape). A rectangle's (#2785) is measured on its short side.
     private func corner(slot: Int, tier: PlacementTier) -> Double? {
         let shape = candidates[slot].shape
         guard !shape.isCircle, tier.isFace else { return nil }
-        return scaledRadius(of: tier) * shape.corner
+        let half = halves(slot: slot, tier: tier).map { min($0.width, $0.height) } ?? scaledRadius(of: tier)
+        return half * shape.corner
+    }
+
+    /// `slot`'s half width and height at `tier`, in points, when it is a
+    /// rectangle: one of the top three at its media's shape (#2785), at its
+    /// square's area. Nil: its square or circle.
+    private func halves(slot: Int, tier: PlacementTier) -> (width: Double, height: Double)? {
+        let shape = candidates[slot].shape
+        guard shape.aspect != 1, tier.isTop else { return nil }
+        return PlacementShape.halves(radius: scaledRadius(of: tier), aspect: shape.aspect)
     }
 
     /// Whether the caps leave room for one more of `tier`. The top three are
@@ -318,7 +339,7 @@ struct PlacementPass {
     private mutating func commit(slot: Int, tier: PlacementTier, offset: CGVector, anchor: CGPoint) {
         grid.insert(
             x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: scaledRadius(of: tier),
-            corner: corner(slot: slot, tier: tier)
+            corner: corner(slot: slot, tier: tier), halves: halves(slot: slot, tier: tier)
         )
         entries.append(PlacementEntry(id: candidates[slot].id, tier: tier, offset: offset))
         if tier.isFace { faces += 1 } else { dots += 1 }

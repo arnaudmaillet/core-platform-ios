@@ -39,7 +39,9 @@ protocol MapFacesSceneHost: AnyObject {
 ///   its sprite sheet (`MapFacesScene+TopThree`).
 /// - **The shapes** (#2648): a media post's face is a rounded square from
 ///   the start, placed as one; every other face and every dot stays a
-///   circle. The only mode (#2676).
+///   circle. The only mode (#2676). One of the top three takes its media's
+///   shape (#2785, `MapFaceAspect`): 4:5, 5:4 or square, at its square's
+///   area, from the picture it shows.
 @MainActor
 final class MapFacesScene {
     static let layerID = "map-faces-layer"
@@ -82,6 +84,8 @@ final class MapFacesScene {
     private var wantedKeys: [String: String] = [:]
     /// Each face picture's key, back to its face.
     private var owners: [String: String] = [:]
+    /// Each face picture's key, the shape its cell is drawn at (#2785).
+    private var keyAspects: [String: MapFaceAspect] = [:]
     private var atlasEpoch = 0
     private(set) var frameCount = 0
 
@@ -403,7 +407,8 @@ extension MapFacesScene {
         let version = dataVersion
         let candidates = model.records.values.filter { !$0.isLeaving }.map {
             PlacementCandidate(
-                id: $0.id, anchor: MapPoint($0.coordinate), priority: $0.priority, shape: $0.shape.outline
+                id: $0.id, anchor: MapPoint($0.coordinate), priority: $0.priority,
+                shape: $0.shape.outline(aspect: $0.aspect)
             )
         }
         Task { [weak self] in
@@ -513,6 +518,7 @@ extension MapFacesScene {
             if shownKeys[id] != key, wantedKeys[id] != key || atlas.existingCell(for: key) == nil {
                 wantedKeys[id] = key
                 owners[key] = id
+                keyAspects[key] = picture.aspect
                 _ = atlas.cell(for: key, frame: frameCount) { picture.draw() }
             }
             if shownKeys[id] != key, let cell = atlas.existingCell(for: key), atlas.ready.contains(cell) {
@@ -530,15 +536,23 @@ extension MapFacesScene {
         }
     }
 
-    /// `id` shows the picture under `key`; the one it showed is let go.
+    /// `id` shows the picture under `key`, at the shape its cell is drawn
+    /// at (#2785); the one it showed is let go. A new shape is a new
+    /// footprint for the placement, and a new crop for its sheet.
     private func show(_ key: String, cell: Int, for id: String) {
-        model.setPicture(
+        let reshaped = model.setPicture(
             cell: UInt32(cell), isBare: pictures[id]?.isBare ?? false,
-            rimFollowsCut: pictures[id]?.rimFollowsCut ?? false, for: id, at: CACurrentMediaTime()
+            rimFollowsCut: pictures[id]?.rimFollowsCut ?? false, aspect: keyAspects[key] ?? .square,
+            for: id, at: CACurrentMediaTime()
         )
         if let old = shownKeys[id], old != key {
             owners[old] = nil
+            keyAspects[old] = nil
             renderer.atlas.release(old)
+        }
+        if reshaped {
+            dataChanged()
+            refreshSheets()
         }
         shownKeys[id] = key
         if wantedKeys[id] == key { wantedKeys[id] = nil }
@@ -559,6 +573,7 @@ extension MapFacesScene {
     private func releasePictures(of id: String) {
         for key in [shownKeys.removeValue(forKey: id), wantedKeys.removeValue(forKey: id)].compactMap({ $0 }) {
             owners[key] = nil
+            keyAspects[key] = nil
             renderer.atlas.release(key)
         }
     }
@@ -567,6 +582,7 @@ extension MapFacesScene {
     /// comes back, its badge goes.
     private func evicted(_ key: String) {
         if let id = owners.removeValue(forKey: key) {
+            keyAspects[key] = nil
             if shownKeys[id] == key {
                 shownKeys[id] = nil
                 model.setPicture(cell: MapFaceInstance.noCell, for: id, at: CACurrentMediaTime())
@@ -593,6 +609,7 @@ extension MapFacesScene {
         shownKeys.removeAll()
         wantedKeys.removeAll()
         owners.removeAll()
+        keyAspects.removeAll()
         requestPictures()
     }
 }

@@ -71,8 +71,10 @@ extension MapboxCanvas {
     static let logsTopThree = LaunchArgument.mapTopThreeRun.isPassed() || LaunchArgument.mapIconHudLog.isPassed()
 
     /// The three as the HUD prints them: `id:post:rank:diameter:animates`,
-    /// then its shape (#2648): `c` a circle, `s` a square; then, logged, its
-    /// score and centre factor at the last pick (#2766): `score@factor`.
+    /// then its shape (#2648): `c` a circle, `s` a square — `p` or `l` after
+    /// it for its media's portrait or landscape (#2785), with its size now,
+    /// `=WxH`; then, logged, its score and centre factor at the last pick
+    /// (#2766): `score@factor`.
     func topThreeLine() -> String {
         let entries = faces.topThreeSummary.map { entry in
             let post = store.entry(entry.id).flatMap { ($0.marker as? MapAnnotation)?.pin }
@@ -81,7 +83,9 @@ extension MapboxCanvas {
                 entry.animates ? 1 : 0
             )
             let scored = topThreeScores[entry.id].map { String(format: ":%.1f@%.2f", $0.score, $0.factor) } ?? ""
-            return line + ":" + entry.shape.code + scored
+            let shaped = entry.aspect == .square ? "" : entry.aspect.code
+                + String(format: "=%.0fx%.0f", entry.size.width, entry.size.height)
+            return line + ":" + entry.shape.code + shaped + scored
         }
         return entries.isEmpty ? "none" : entries.joined(separator: ",")
     }

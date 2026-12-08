@@ -256,8 +256,8 @@ struct MapFacesProjectionTests {
 /// The GPU structs' layout: the MSL `FaceInstance` and `FaceUniforms`
 /// (`MapFacesShaders`), byte for byte.
 struct MapFacesGeometryTests {
-    @Test func anInstanceIsEightyBytesInTheShadersOrder() {
-        #expect(MemoryLayout<MapFaceInstance>.stride == 80)
+    @Test func anInstanceIsNinetySixBytesInTheShadersOrder() {
+        #expect(MemoryLayout<MapFaceInstance>.stride == 96)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.ecef) == 16)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.offset) == 32)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.alpha) == 48)
@@ -267,6 +267,12 @@ struct MapFacesGeometryTests {
         // The top three's sheet (#2637), where the padding was.
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.sheet) == 72)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.sheetRate) == 76)
+        // The top three's shapes (#2785): the face's aspect and its picture's,
+        // the MSL `float aspect; float content;` after the sheet.
+        #expect(MemoryLayout<MapFaceInstance>.offset(of: \.aspect) == 80)
+        #expect(MemoryLayout<MapFaceInstance>.offset(of: \.content) == 84)
+        let order = "uint flags; float rim; uint sheet; float sheetRate;\n    float aspect; float content;"
+        #expect(MapFacesShaders.source.contains(order))
     }
 
     @Test func theUniformsAreSeventeenFloat4s() {

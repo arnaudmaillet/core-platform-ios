@@ -43,6 +43,23 @@ struct MapFacePicture: @unchecked Sendable {
     /// Whether its rim runs round its mark's cut (`MapFaceRim.rimFollowsCut`).
     var rimFollowsCut: Bool { rimKind.map(MapFaceRim.rimFollowsCut) ?? false }
 
+    /// The shape a top face showing it takes (#2785): a cover's media's —
+    /// read from the decoded cover, which keeps its media's aspect (the
+    /// backend caps the thumbnail's long side, the clip's poster is its first
+    /// frame) — and square for anything else.
+    var aspect: MapFaceAspect {
+        guard case .cover = content else { return .square }
+        return MapFaceAspect.of(shownCover)
+    }
+
+    /// The cover a cover face shows: the preview's first frame where the
+    /// thumbnail is black (#2609's note).
+    private var shownCover: CGImage? {
+        guard case .cover(let cover, let preview) = content else { return nil }
+        if let preview, Self.luminance(of: cover) < Self.blackLuminance { return preview }
+        return cover
+    }
+
     /// The ground a name is written on, and its ink.
     static let nameGround = CGColor(srgbRed: 0.11, green: 0.11, blue: 0.13, alpha: 1)
     /// Below this mean luminance a cover reads as black.
@@ -65,12 +82,18 @@ struct MapFacePicture: @unchecked Sendable {
         return MapFacePicture(content: .name(name))
     }
 
-    /// The cell's picture, square, at the atlas's cell size. Any thread.
+    /// The cell's picture, square, at the atlas's cell size. Any thread. A
+    /// cover of a portrait or landscape media (#2785) is cropped to its
+    /// face's shape and drawn stretched into the square cell: the shader
+    /// fills the face's rectangle from it (`MapFaceInstance.content`), and a
+    /// square face shows its centre square, as before.
     func draw(side: Int = MapFacesAtlas.cell) -> CGImage? {
         switch content {
-        case .cover(let cover, let preview):
-            if let preview, Self.luminance(of: cover) < Self.blackLuminance { return preview }
-            return cover
+        case .cover:
+            guard let cover = shownCover else { return nil }
+            let aspect = MapFaceAspect.of(cover)
+            guard aspect != .square else { return cover }
+            return Self.stretched(cover, cropTo: aspect.ratio, side: side)
         case .avatar(let avatar):
             return avatar
         case .icon(let icon):
@@ -127,6 +150,22 @@ struct MapFacePicture: @unchecked Sendable {
         context.interpolationQuality = .high
         body(context, CGRect(x: 0, y: 0, width: side, height: side))
         return context.makeImage()
+    }
+
+    /// `image`'s centre cropped to `ratio` (width over height), drawn into
+    /// a `side` square (#2785).
+    static func stretched(_ image: CGImage, cropTo ratio: Double, side: Int) -> CGImage? {
+        let crop = centre(of: CGSize(width: image.width, height: image.height), ratio: ratio).integral
+        guard let cropped = image.cropping(to: crop) else { return nil }
+        return square(side: side) { context, rect in context.draw(cropped, in: rect) }
+    }
+
+    /// The largest rect of `ratio` (width over height) centred in `size`.
+    static func centre(of size: CGSize, ratio: Double) -> CGRect {
+        guard size.width > 0, size.height > 0, ratio > 0 else { return CGRect(origin: .zero, size: size) }
+        let width = min(size.width, size.height * CGFloat(ratio))
+        let height = width / CGFloat(ratio)
+        return CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
     }
 
     static func aspectFit(_ image: CGImage, in rect: CGRect) -> CGRect {

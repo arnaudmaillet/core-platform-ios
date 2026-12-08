@@ -114,7 +114,7 @@ struct MapHaloHandoff: Equatable {
         started = now
         time = now
         fromLevel = level
-        radius = from.slot.radius
+        radius = from.slot.inscribed(from.slot.radius)
         brightness = 1
         self.level = Double(level)
     }
@@ -221,7 +221,9 @@ struct MapHaloHandoff: Equatable {
     /// fading out once its face is gone), the old halo's pulse settling.
     private func look(at now: CFTimeInterval) -> SIMD3<Double> {
         let progress = self.progress
-        let face = Self.mix(leaving.slot.visibleRadius, target.visibleRadius, progress)
+        // The head lands at the largest disc its face holds (#2785): a tall
+        // face's narrow sides, so it never pokes out of them.
+        let face = Self.mix(leaving.slot.inscribedRadius, target.inscribedRadius, progress)
         let fade = fadingSince.map { 1 - Self.smoothstep(0, Self.fadeTime, now - $0) } ?? 1
         return SIMD3(
             face * (1 - Self.gather * Self.flight(at: progress) + Self.swell(at: progress)),
@@ -272,7 +274,7 @@ struct MapHaloHandoff: Equatable {
     private func hasLanded(at now: CFTimeInterval) -> Bool {
         if now - started >= Self.longest { return true }
         let away = hypot(target.centre.x - position.x, target.centre.y - position.y)
-        return away <= max(0.5, span * 0.005) && speed < 30 && abs(radius - target.visibleRadius) < 0.5
+        return away <= max(0.5, span * 0.005) && speed < 30 && abs(radius - target.inscribedRadius) < 0.5
     }
 
     // MARK: - Its look
@@ -375,7 +377,7 @@ struct MapHaloHandoff: Equatable {
             : CGVector(dx: -1, dy: 0)
         let tailLength = min(speed * Self.tailTime, Self.longestTail * max(leaving.slot.radius, target.radius))
         let tip = CGPoint(x: position.x + back.dx * tailLength, y: position.y + back.dy * tailLength)
-        let pad = max(leaving.slot.radius, target.radius) * (1 + Self.bloom) + Double(MapFaceHalo.fullReach) + 2
+        let pad = max(leaving.slot.reach, target.reach) * (1 + Self.bloom) + Double(MapFaceHalo.fullReach) + 2
         let points = [leaving.slot.centre, target.centre, position, tip]
         let xs = points.map(\.x), ys = points.map(\.y)
         return MapHaloHandoffUniforms(
@@ -429,6 +431,9 @@ struct MapHaloHandoffUniforms: Equatable {
     /// The faces' sizes the cut is drawn at (points): x the outline of the
     /// face it leaves, y where it visibly ends; z, w the face it joins'.
     var outlines = SIMD4<Float>()
+    /// The faces' shapes (#2785): x the width over the height of the face it
+    /// leaves, y the face it joins' (1 a square or a circle); zw unused.
+    var aspects = SIMD4<Float>(1, 1, 0, 0)
 
     /// Until the frame says (`MapFacesScene.stepHandoff` sets it).
     static let defaultPixelsPerPoint = 3.0
@@ -436,7 +441,7 @@ struct MapHaloHandoffUniforms: Equatable {
     init(
         bounds: SIMD4<Float> = .zero, head: SIMD4<Float> = .zero, tail: SIMD4<Float> = .zero,
         from: SIMD4<Float> = .zero, to: SIMD4<Float> = .zero, view: SIMD4<Float> = .zero,
-        cuts: SIMD4<Float> = .zero, outlines: SIMD4<Float> = .zero
+        cuts: SIMD4<Float> = .zero, outlines: SIMD4<Float> = .zero, aspects: SIMD4<Float> = SIMD4(1, 1, 0, 0)
     ) {
         self.bounds = bounds
         self.head = head
@@ -446,6 +451,7 @@ struct MapHaloHandoffUniforms: Equatable {
         self.view = view
         self.cuts = cuts
         self.outlines = outlines
+        self.aspects = aspects
     }
 
     /// The same, the two faces' arrival shapes filling the cut and the sizes.
@@ -459,7 +465,8 @@ struct MapHaloHandoffUniforms: Equatable {
             outlines: SIMD4(
                 Float(left.outlineRadius), Float(left.visibleRadius),
                 Float(joined.outlineRadius), Float(joined.visibleRadius)
-            )
+            ),
+            aspects: SIMD4(Float(left.aspect), Float(joined.aspect), 0, 0)
         )
     }
 
@@ -472,20 +479,20 @@ struct MapHaloHandoffUniforms: Equatable {
     static func resting(
         on face: MapHaloShape, level: Float, brightness: Float, viewSize: CGSize
     ) -> MapHaloHandoffUniforms {
-        let pad = face.outlineRadius * (1 + MapHaloHandoff.bloom) + Double(MapFaceHalo.fullReach) + 2
+        let pad = face.reach * (1 + MapHaloHandoff.bloom) + Double(MapFaceHalo.fullReach) + 2
         let gone = Float(MapHaloHandoff.gone)
         return MapHaloHandoffUniforms(
             bounds: SIMD4(
                 Float(face.centre.x - pad), Float(face.centre.y - pad),
                 Float(face.centre.x + pad), Float(face.centre.y + pad)
             ),
-            // The drop as it landed: its head on the face, at the face's size,
-            // melted in by the face's reach — no tail.
+            // The drop as it landed: its head on the face, at the largest disc
+            // the face holds (#2785), melted in by the face's reach — no tail.
             head: SIMD4(
-                Float(face.centre.x), Float(face.centre.y), Float(face.visibleRadius),
+                Float(face.centre.x), Float(face.centre.y), Float(face.inscribedRadius),
                 Float(MapHaloHandoff.melt * face.outlineRadius)
             ),
-            tail: SIMD4(-1, 0, 0, Float(face.visibleRadius * MapHaloHandoff.tailTip)),
+            tail: SIMD4(-1, 0, 0, Float(face.inscribedRadius * MapHaloHandoff.tailTip)),
             from: SIMD4(Float(face.centre.x), Float(face.centre.y), gone, 1),
             to: face.shape(at: face.visibleRadius),
             view: SIMD4(Float(viewSize.width), Float(viewSize.height), brightness, level),
@@ -510,20 +517,41 @@ struct MapHaloShape: Equatable {
     let corner: Double
     /// Whether it is its disc LESS its mark's cut (`MapFaceSlot.cutsHalo`).
     let cuts: Bool
+    /// Its width over its height (#2785): a top face at its media's shape,
+    /// its radii its square's. 1 a square or a circle.
+    let aspect: Double
 
-    init(centre: CGPoint, outlineRadius: Double, visibleRadius: Double, corner: Double, cuts: Bool) {
+    init(
+        centre: CGPoint, outlineRadius: Double, visibleRadius: Double, corner: Double, cuts: Bool,
+        aspect: Double = 1
+    ) {
         self.centre = centre
         self.outlineRadius = outlineRadius
         self.visibleRadius = visibleRadius
         self.corner = corner
         self.cuts = cuts
+        self.aspect = aspect
     }
 
     init(_ slot: MapFaceSlot) {
+        // The corner in its radii, as the outline reads it: a rectangle's on
+        // its short side (#2785).
+        let short = slot.inscribed(slot.radius)
         self.init(
             centre: slot.centre, outlineRadius: slot.radius, visibleRadius: slot.visibleRadius,
-            corner: slot.radius > 0 ? min(max(slot.corner / slot.radius, 0), 1) : 1, cuts: slot.cutsHalo
+            corner: short > 0 ? min(max(slot.corner / short, 0), 1) : 1, cuts: slot.cutsHalo, aspect: slot.aspect
         )
+    }
+
+    /// The largest disc it holds, where it visibly ends (points): the
+    /// landed drop's head (#2785).
+    var inscribedRadius: Double {
+        aspect == 1 ? visibleRadius : visibleRadius * min(aspect, 1 / aspect).squareRoot()
+    }
+
+    /// How far its outline reaches from its centre at most (points).
+    var reach: Double {
+        aspect == 1 ? outlineRadius : outlineRadius * max(aspect, 1 / aspect).squareRoot()
     }
 
     /// The shader's numbers for it at `radius` (points; under 0 gone): its
