@@ -355,7 +355,7 @@ final class PinCardView: UIView {
         lockVeil.isUserInteractionEnabled = false
         lockVeil.isHidden = true
         contentView.addSubview(lockVeil)
-        lockGlyph.image = UIImage.symbol(named: "core.lock.fill", configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+        lockGlyph.image = AppSymbol.lock.image(role: .overMedia, UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
         lockGlyph.tintColor = .white
         lockGlyph.contentMode = .center
         lockGlyph.layer.shadowColor = UIColor.black.cgColor

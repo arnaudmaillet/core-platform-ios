@@ -7,7 +7,7 @@ Every site keeps its symbol and state; only the drawing changes.
 
 | Folder | The owner's file | Symbols |
 |---|---|---|
-| `bell/` | `cloche-c-fisheye` | `core.bell`, `.fill`, and the derived `.slash`, `.slash.fill`, `.badge` |
+| `bell/` | `cloche` (redrawn 2026-12-07, #2777; was `cloche-c-fisheye`) | `core.bell`, `.fill`, and the derived `.slash`, `.slash.fill`, `.badge` |
 | `gallery/` | `galerie-c-fisheye` | `core.gallery`, `.fill` |
 | `bookmark/` | `punaise-c-fisheye` | `core.bookmark`, `.fill`, and the derived `.slash` (the conversations' pin; the map's pins stay `pin`) |
 | `star/` | `etoile` | `core.star`, `.fill` (the save star) |
@@ -17,7 +17,9 @@ Every site keeps its symbol and state; only the drawing changes.
 | `search/` | `recherche-loupe` | `core.search`, and a new `core.search.fill` |
 | `repost/` | `repost` | `core.repost`, and a new `core.repost.fill` |
 
-Each folder's `source/` holds the owner's two files, copied from the Desktop. Its `previews/` holds the symbols' thumbnails. The house, the Messages bubble and the comment (`tabs/home`, `tabs/message`, `comment`) come from the same family. Their files in the Desktop folder are byte-identical to the copies in their `source/`, so they are not redrawn.
+Each folder's `source/` holds the owner's two files, copied from the Desktop.
+
+**Redrawn by the owner on 2026-12-07 (#2777):** the bell (`cloche`, renamed from `cloche-c-fisheye`), edit (`edition`), compose (`nouveau-message-b-crayon`), the timer (`temps-chronometre`), the bin (`poubelle`), the emote (`emote-sticker`) and the pin (`punaise-c-fisheye`). Their copies were replaced and the recipe re-run; every other file of the folder was byte-identical to its copy. Its `previews/` holds the symbols' thumbnails. The house, the Messages bubble and the comment (`tabs/home`, `tabs/message`, `comment`) come from the same family. Their files in the Desktop folder are byte-identical to the copies in their `source/`, so they are not redrawn.
 
 ## Part 2: new symbols for the system glyphs they replace
 Each is as tall as the system glyph it replaces at 100 pt semibold (0.6647 template units per point, calibrated on part 1). Every site that drew the system's glyph draws the owner's, outline where it drew the outline and fill where it drew `.fill`.
@@ -55,7 +57,8 @@ The faces' country and city badges are not part of this: no marker wears them si
 1. **Taken as drawn.** `ink(of:weight:)` (`owner-trace/OwnerTrace.swift`) paints each file as a browser would, with CoreGraphics' booleans: elements in order, black ink added and white painted over, a mask keeping its element where the mask is white, a group's transform applied. Nothing is traced.
 2. **The set's weight: 6.4 template units**, the weight of `core.heart`, `core.star` and `core.comment`, after the owner's choices of 2026-12-03:
    - first, on a board of today's glyph, the drawing at the set's weight and the drawing at its own (7.8 to 9.5 units at this size): the set's weight;
-   - then, on the device, a heavier 7.5 for the whole set, tried and set aside the same day ("on va repasser au stroke d'avant, sauf pour les icônes dans la tabbar principale"): **the main tab bar's two glyphs keep 7.5**, the house and the Messages bubble (`tabs/home`, `tabs/message`, their own recipes), wherever `core.message` is drawn. Everything else is 6.4.
+   - then, on the device, a heavier 7.5 for the whole set, tried and set aside the same day ("on va repasser au stroke d'avant, sauf pour les icônes dans la tabbar principale"): **the main tab bar's two glyphs keep 7.5**, the house and the Messages bubble (`tabs/home`, `tabs/message`, their own recipes). Everything else is 6.4.
+   - **the Messages bubble outside the tab bar takes 6.4** (the owner, 2026-12-07, #2777: it read heavier than its neighbours, Profile's Message button, the empty pages). The tab bar draws its own copy at 7.5, `core.tab.message` (four states); `core.message` and `.fill` are the set's weight.
    - **The corner fillets**: the owner's small solid patches rounding an inner corner (the bin's handle on its lid). They were drawn for the 5 stroke and would stick out of a thinner one, so at another weight they are rebuilt: the strokes' inner corners closed (grown, then shrunk) at twice the weight's radius, only where the patches were.
    - **The pencils, the emote and the timer** (Edit, Compose, Emotes, Timer) are not plain strokes: a solid shape with a groove cut through it by a stroke, a ring drawn as one filled band, a stroke beside solids. Scaling their strokes would thin the grooves and fatten the glyph (the owner on the device, 2026-12-03: the pencils read heavier than the rest). The owner's ink, as drawn at their 5, is thinned instead, all round, by the gap between that 5 and the set's stroke; the fill by the same amount.
    - **The bell** is drawn as filled shapes, a band and a hairline, not a stroke. Its weight is measured (twice its area over its perimeter, on the bell without the clapper) and brought to the set's all round. The fill shrinks by the same amount, so it keeps the outline's box.
@@ -72,6 +75,7 @@ The faces' country and city badges are not part of this: no marker wears them si
 - `family-outline.png`, `family-fill.png`: part 1 beside the heart, the comment and the tab bar's two glyphs at 12 to 34 pt, then the fills and the derived glyphs.
 - `part2-outline.png`, `part2-fill-ruler.png`: part 2's outlines, then its fills and the edge zoom ruler's four.
 - `part3-chevrons.png`: the four chevrons, outline and fill, beside the system's and the heart and star, at 12 to 34 pt.
+- `redrawn-2026-12-07-a.png`, `-b.png`, `-c.png` (#2777): the owner's seven redrawn glyphs, `develop`'s then the new, at 17 and 28 pt, light and dark, beside the heart and the star: the bell, edit, compose and the timer; the bin, the emote and the pin; then the derived bell slashed, slashed filled and badged, and the unpin. The older boards above show the drawings of #2693.
 - `part3-back-overlay.png`: the back button's chevron as the bar lays it, the system's in red under the owner's, light and dark. `BackIndicatorStyleTests` writes it when run with `TEST_RUNNER_BOARD_DIR=<this folder>`.
 
 ## Regenerate

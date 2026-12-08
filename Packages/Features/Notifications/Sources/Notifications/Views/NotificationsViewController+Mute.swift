@@ -170,7 +170,7 @@ extension NotificationsViewController {
                 setWritingMute(false)
                 Feedback.success(
                     NotificationsMuteModel.confirmation(for: held, now: muteModel.clock),
-                    symbol: (held.isPaused ? AppSymbol.bellSlashFill : .bellFill).rawValue,
+                    symbol: (held.isPaused ? AppSymbol.bellSlash : .bell).name(role: .mark),
                     from: self
                 )
             } catch is CancellationError {

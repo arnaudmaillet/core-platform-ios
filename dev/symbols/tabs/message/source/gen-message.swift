@@ -7,10 +7,12 @@
 // house's were, #2617). Read at run time from this folder.
 // usage: ../../../owner-trace/run.sh gen-message.swift <template-head.svg> <Symbols.xcassets> <previews dir> [badge: set|clear]
 //   env SCALE (template units per drawing unit), RING (the ring's and the
-//   fold's weight in drawing units; a tab bar glyph's 7.5 template units when unset,
-//   the owner's 5 for the board), NAME (the symbols' base name, core.message;
-//   the board renders the other placement and the owner's weight under other
-//   names)
+//   fold's weight in drawing units; when unset, the tab bar's 7.5 template
+//   units for core.tab.message and the set's 6.4 for every other name; the
+//   owner's 5 for the board), NAME (the symbols' base name, core.message by
+//   default: outline and fill only; core.tab.message, the main tab bar's, also
+//   writes the two badged faces; the board renders the other placement and
+//   the owner's weight under other names)
 let args = CommandLine.arguments
 let headPath = args[1], outDir = args[2], previewDir = args[3]
 let badgeMode = args.count > 4 ? args[4] : "set"
@@ -44,11 +46,15 @@ print("the fill against the outline: outer edge \(fmt(area(svgPath(solid[0]).sym
 /// (AppSymbolSizeTests against the system's `message`, TabGlyphTests against
 /// Home, TabFacesTests against the gear).
 let scale: CGFloat = Double(env["SCALE"] ?? "") ?? 1.7
-/// The ring takes 7.5 units, a main tab bar glyph's (the owner, 2026-12-03,
-/// #2693: the set's other glyphs are 6.4) unless the
-/// board asks for the owner's 5. The fold takes the ring's weight, as in the
-/// drawing.
-let ring: CGFloat = Double(env["RING"] ?? "") ?? 7.5 / scale
+/// The symbols' base name: `core.message`, drawn everywhere but the main tab
+/// bar, or `core.tab.message`, the tab bar's.
+let name = env["NAME"] ?? "core.message"
+let isTabBars = name == "core.tab.message"
+/// The ring takes the set's 6.4 units, as every glyph beside it (the owner,
+/// 2026-12-07, #2777), and 7.5 in the main tab bar, beside the house (the
+/// owner, 2026-12-03, #2693), unless the board asks for the owner's 5. The
+/// fold takes the ring's weight, as in the drawing.
+let ring: CGFloat = Double(env["RING"] ?? "") ?? (isTabBars ? 7.5 : 6.4) / scale
 
 /// The fold at a weight: the owner's centre line, round caps.
 func foldFace(ring w: CGFloat) -> CGPath { stroked(foldLine, w) }
@@ -120,18 +126,21 @@ print("control points past the ink: outline \(fmt(outline.boundingBox.width - bo
 /// compiled image is the ink's size and the plain and badged faces share it.
 func layer(_ p: CGPath, _ cls: String, _ preview: CGColor) -> Layer { Layer(path: splitAtExtremes(p), cls: cls, preview: preview) }
 
-let name = env["NAME"] ?? "core.message"
 let w = TemplateWriter(headPath: headPath, outDir: outDir, previewDir: previewDir, scale: scale, box: box)
 w.write(name, [layer(outline, primaryClass, ink)])
 w.write("\(name).fill", [layer(filled, primaryClass, ink)])
-// The clearance is cut from the bubble alone and the fold put back (or
-// knocked out) after, so the cut's rounding never reaches the fold.
-w.write("\(name).badge", [
-    layer(cut(ringFace(ring: ring), ring * 0.47).union(fold), primaryClass, ink),
-    layer(circle(c, r), badgeClass, red),
-])
-w.write("\(name).badge.fill", [
-    layer(cut(silhouette(ringFace(ring: ring)), ring / 2).subtracting(fold), primaryClass, ink),
-    layer(circle(c, r), badgeClass, red),
-])
+// Only the tab bar's bubble wears the unread badge (`TabGlyph`): the plain
+// bubble writes no badged faces, unless the board asks for them by name.
+if name != "core.message" {
+    // The clearance is cut from the bubble alone and the fold put back (or
+    // knocked out) after, so the cut's rounding never reaches the fold.
+    w.write("\(name).badge", [
+        layer(cut(ringFace(ring: ring), ring * 0.47).union(fold), primaryClass, ink),
+        layer(circle(c, r), badgeClass, red),
+    ])
+    w.write("\(name).badge.fill", [
+        layer(cut(silhouette(ringFace(ring: ring)), ring / 2).subtracting(fold), primaryClass, ink),
+        layer(circle(c, r), badgeClass, red),
+    ])
+}
 print("badge \(badgeMode): centre (\(fmt(c.x)), \(fmt(c.y))), clearance r \(fmt(r + gap)) drawing units, \(fmt(foldClear)) clear of the fold")

@@ -262,7 +262,7 @@ public final class FriendsNameLabel: UILabel {
         if font != glyphFont || ink != glyphInk {
             glyphFont = font
             glyphInk = ink
-            let symbol = AppSymbol.friendsFill.image(UIImage.SymbolConfiguration(font: font, scale: Self.symbolScale))
+            let symbol = AppSymbol.friends.image(role: .mark, UIImage.SymbolConfiguration(font: font, scale: Self.symbolScale))
             glyphBaselineOffset = symbol?.baselineOffsetFromBottom
             cachedGlyph = symbol.map { symbol in
                 let format = UIGraphicsImageRendererFormat.preferred()

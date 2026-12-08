@@ -246,7 +246,7 @@ final class SnapCommentEmptyStateView: UIView {
         label.textColor = .white
         label.text = Self.promptText
         glyphView.image = UIImage.symbol(
-            named: PostActionSymbol.comments,
+            named: AppSymbol.comment.name(role: .overMedia),
             configuration: UIImage.SymbolConfiguration(font: font, scale: .small)
         )
     }

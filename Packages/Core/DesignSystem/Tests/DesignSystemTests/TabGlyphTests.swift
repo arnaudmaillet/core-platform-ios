@@ -31,10 +31,10 @@ struct TabGlyphTests {
         #expect(TabGlyph.home.symbol(selected: true, badged: false) == .homeFill)
         #expect(TabGlyph.home.symbol(selected: false, badged: true) == .homeBadge)
         #expect(TabGlyph.home.symbol(selected: true, badged: true) == .homeBadgeFill)
-        #expect(TabGlyph.messages.symbol(selected: false, badged: false) == .message)
-        #expect(TabGlyph.messages.symbol(selected: true, badged: false) == .messageFill)
-        #expect(TabGlyph.messages.symbol(selected: false, badged: true) == .messageBadge)
-        #expect(TabGlyph.messages.symbol(selected: true, badged: true) == .messageBadgeFill)
+        #expect(TabGlyph.messages.symbol(selected: false, badged: false) == .tabMessage)
+        #expect(TabGlyph.messages.symbol(selected: true, badged: false) == .tabMessageFill)
+        #expect(TabGlyph.messages.symbol(selected: false, badged: true) == .tabMessageBadge)
+        #expect(TabGlyph.messages.symbol(selected: true, badged: true) == .tabMessageBadgeFill)
     }
 
     /// VoiceOver reads the tab's name on its glyph alone (#2617, #2643).
@@ -42,7 +42,7 @@ struct TabGlyphTests {
         for symbol in [AppSymbol.home, .homeFill, .homeBadge, .homeBadgeFill] {
             #expect(symbol.accessibilityLabel == "Home")
         }
-        for symbol in [AppSymbol.message, .messageFill, .messageBadge, .messageBadgeFill] {
+        for symbol in [AppSymbol.message, .messageFill, .tabMessage, .tabMessageFill, .tabMessageBadge, .tabMessageBadgeFill] {
             #expect(symbol.accessibilityLabel == "Messages")
         }
     }
@@ -94,6 +94,20 @@ struct TabGlyphTests {
         let faceInk = SymbolInk(face), badgedInk = SymbolInk(badged)
         #expect(abs(faceInk.box.minX - badgedInk.box.minX) <= 0.34 && abs(faceInk.box.maxY - badgedInk.box.maxY) <= 0.34,
                 "\(glyph) moves when its badge comes: \(faceInk.box) vs \(badgedInk.box)")
+    }
+
+    /// Two weights for one bubble (the owner, 2026-12-07, #2777): the main tab
+    /// bar's keeps 7.5 beside the house, every other site draws the set's
+    /// 6.4. Same outer edge, so the same size; the tab bar's ring is heavier.
+    @Test func theTabBarsBubbleIsHeavierThanTheAppsAtTheSameSize() throws {
+        let configuration = TabGlyph.symbolConfiguration
+        let tab = SymbolInk(try #require(TabGlyph.messages.symbol(selected: false, badged: false).image(configuration)))
+        let app = SymbolInk(try #require(AppSymbol.message.image(configuration)))
+        #expect(abs(tab.box.width - app.box.width) <= 0.5 && abs(tab.box.height - app.box.height) <= 0.5,
+                "tab \(tab.box.size), app \(app.box.size)")
+        // The ring is most of the ink: 7.5 against 6.4 is about a sixth more.
+        #expect(tab.area > app.area * 1.08, "tab \(tab.area), app \(app.area)")
+        #expect(tab.area < app.area * 1.3)
     }
 
     /// ⚠️ #1692: a tab's glyph keeps the system's size at every text size, as

@@ -219,8 +219,11 @@ public enum SnapActionColumn {
     /// it: a sibling sat on the glass without being part of it — it did not
     /// move with the press and was not drawn as the glass's content, and it
     /// read as pasted on (the owner, on a device).
+    /// Over media (the media page's column, #2777) the heart at rest is
+    /// filled in the ink, not outlined: a thin outline gets lost on a busy
+    /// picture, and the stake's pink still says the state.
     @MainActor public static func likeConfiguration(
-        _ base: UIButton.Configuration, staked: Bool, count: Int64?, ink: UIColor
+        _ base: UIButton.Configuration, staked: Bool, count: Int64?, ink: UIColor, overMedia: Bool = false
     ) -> UIButton.Configuration {
         var config = base
         // ⚠️ THE HEART IS THE BUTTON'S OWN IMAGE in both faces (#1182): the
@@ -228,7 +231,7 @@ public enum SnapActionColumn {
         // a `LikesHeartView` laid over the glass — it read as pasted on, and
         // smaller than the outline (the owner, on a device). The hearts are
         // solid since #1178, so no gradient needs the overlay.
-        config.image = LikesSymbol.likeImage(staked: staked, heartConfiguration)
+        config.image = LikesSymbol.likeImage(staked: staked, overMedia: overMedia, heartConfiguration)
         config.baseForegroundColor = ink
         config.cornerStyle = .capsule
         guard let count else {

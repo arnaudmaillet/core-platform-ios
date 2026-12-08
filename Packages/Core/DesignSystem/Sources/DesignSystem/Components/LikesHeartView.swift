@@ -88,7 +88,7 @@ public final class LikesHeartView: UIView {
         // ⚠️ A FIXED INK: a mask view is outside the hierarchy, and a template
         // image there has no tint to draw with — the mask came out empty and
         // the heart drew nothing. Black is opaque; only its alpha masks.
-        let image = (isLiked ? AppSymbol.liked : AppSymbol.like).image(configuration)?
+        let image = AppSymbol.like.image(role: .control, isOn: isLiked, configuration)?
             .withTintColor(.black, renderingMode: .alwaysOriginal)
         if animated, let image {
             glyph.setSymbolImage(image, contentTransition: .replace)

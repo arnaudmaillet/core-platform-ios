@@ -131,7 +131,7 @@ extension NotificationsViewController {
         let viewModel = viewModel
         Feedback.undoable(
             "Notifications cleared",
-            symbol: AppSymbol.trashFill.rawValue,
+            symbol: AppSymbol.trash.name(role: .mark),
             from: self,
             id: Self.clearToastID,
             // However the toast went, the corner follows the list.
@@ -156,7 +156,7 @@ extension NotificationsViewController {
         let viewModel = viewModel
         Feedback.undoable(
             message,
-            symbol: AppSymbol.trashFill.rawValue,
+            symbol: AppSymbol.trash.name(role: .mark),
             from: self,
             id: Self.clearToastID,
             commit: { [weak self] in

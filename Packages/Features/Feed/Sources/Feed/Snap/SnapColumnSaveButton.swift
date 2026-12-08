@@ -17,6 +17,9 @@ final class SnapColumnSaveButton: UIButton {
 
     /// What the star draws now.
     private(set) var isSaved = false
+    /// Over the media page's video (#2777): filled in the column's ink at
+    /// rest, gold once saved; in chrome, the outline at rest.
+    var isOverMedia = false { didSet { if isOverMedia != oldValue { applyFace() } } }
 
     /// The star's size: 17 pt, the share glyph's point size when the column
     /// was drawn (#2408). The button draws it at its `.large` scale; Share is
@@ -48,7 +51,7 @@ final class SnapColumnSaveButton: UIButton {
     }
 
     private func applyFace() {
-        configuration?.image = SaveStar.image(saved: isSaved, Self.glyphConfiguration)
+        configuration?.image = SaveStar.image(saved: isSaved, overMedia: isOverMedia, Self.glyphConfiguration)
         // "Save" and "Saved" are different offers, as on the toolbar's star.
         accessibilityLabel = isSaved ? "Saved" : "Save"
         largeContentTitle = accessibilityLabel

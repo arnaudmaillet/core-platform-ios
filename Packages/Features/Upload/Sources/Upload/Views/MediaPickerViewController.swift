@@ -616,7 +616,7 @@ private extension MediaPickerViewController {
         }
         guard access == .granted || access == .limited else {
             showEmptyState(
-                symbolName: "core.lock.fill",
+                symbolName: AppSymbol.lock.name(role: .mark),
                 title: "No access to your photos",
                 subtitle: "Allow photo access in Settings to pick something to post.",
                 actionTitle: "Open Settings"
@@ -630,7 +630,7 @@ private extension MediaPickerViewController {
         let albums = await library.albums()
         guard !albums.isEmpty else {
             showEmptyState(
-                symbolName: AppSymbol.gallery.rawValue,
+                symbolName: AppSymbol.gallery.name(role: .mark),
                 title: "Nothing to post yet",
                 subtitle: "Photos and videos you take will show up here."
             )

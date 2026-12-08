@@ -3371,7 +3371,7 @@ final public class PostGridPageView: UIView {
             apply(posts, skeleton: false)
         case .empty(let empty):
             showStatus(
-                symbolName: style == .grid ? AppSymbol.gallery.rawValue : "tray",
+                symbolName: style == .grid ? AppSymbol.gallery.name(role: .mark) : "tray",
                 title: empty.title,
                 subtitle: empty.subtitle
             )

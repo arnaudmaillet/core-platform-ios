@@ -241,7 +241,7 @@ final class MediaAlbumPageView: UIView {
         emptyState.isHidden = !items.isEmpty
         if items.isEmpty {
             emptyState.configure(
-                symbolName: AppSymbol.gallery.rawValue,
+                symbolName: AppSymbol.gallery.name(role: .mark),
                 title: "This album is empty"
             )
         }

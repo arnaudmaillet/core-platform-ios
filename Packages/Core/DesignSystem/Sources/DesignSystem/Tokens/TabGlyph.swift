@@ -34,10 +34,10 @@ public enum TabGlyph: CaseIterable, Sendable {
         case (.home, true, false): .homeFill
         case (.home, false, true): .homeBadge
         case (.home, true, true): .homeBadgeFill
-        case (.messages, false, false): .message
-        case (.messages, true, false): .messageFill
-        case (.messages, false, true): .messageBadge
-        case (.messages, true, true): .messageBadgeFill
+        case (.messages, false, false): .tabMessage
+        case (.messages, true, false): .tabMessageFill
+        case (.messages, false, true): .tabMessageBadge
+        case (.messages, true, true): .tabMessageBadgeFill
         }
     }
 }

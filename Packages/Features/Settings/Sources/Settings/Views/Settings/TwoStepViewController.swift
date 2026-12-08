@@ -865,7 +865,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
     private func copyKey() {
         guard let secret = enrollment?.secret else { return }
         UIPasteboard.general.string = secret
-        Feedback.success("Copied", symbol: "core.copy.fill", from: self)
+        Feedback.success("Copied", symbol: AppSymbol.copy.name(role: .mark), from: self)
     }
 
     package static let turnOnID = "settings.twoStep.turnOn"
@@ -1006,7 +1006,7 @@ package final class BackupCodesViewController: UIViewController {
             case .copy:
                 copyToPasteboard(Self.plainText(codes))
                 // Said, not only felt (#803): nothing on screen shows a copy.
-                Feedback.success("Copied", symbol: "core.copy.fill", from: self)
+                Feedback.success("Copied", symbol: AppSymbol.copy.name(role: .mark), from: self)
             case .share:
                 let sheet = UIActivityViewController(activityItems: [Self.plainText(codes)], applicationActivities: nil)
                 sheet.popoverPresentationController?.sourceView = collectionView.cellForItem(at: indexPath)

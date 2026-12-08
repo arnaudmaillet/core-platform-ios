@@ -103,7 +103,7 @@ final class ConversationThreadViewController: UIViewController {
     }
 
     private func applyPinLook() {
-        pinItem.image = (isPinned == true ? AppSymbol.bookmarkFill : .bookmark).image()
+        pinItem.image = AppSymbol.bookmark.image(role: .control, isOn: isPinned == true)
         pinItem.isEnabled = isPinned != nil
         pinItem.accessibilityLabel = isPinned == true ? "Unpin conversation" : "Pin conversation"
     }
@@ -993,7 +993,7 @@ final class ConversationThreadViewController: UIViewController {
     /// menu that closes on nothing reads as a tap that missed. Internal for
     /// tests.
     func confirmCopied() {
-        Feedback.success("Copied", symbol: "core.copy.fill", from: self)
+        Feedback.success("Copied", symbol: AppSymbol.copy.name(role: .mark), from: self)
     }
 
     /// Mutes or unmutes through the driver, and says so (#729).
@@ -1018,7 +1018,7 @@ final class ConversationThreadViewController: UIViewController {
             if confirmed, mute {
                 Feedback.undoable(
                     toast ?? "Notifications muted",
-                    symbol: AppSymbol.bellSlashFill.rawValue,
+                    symbol: AppSymbol.bellSlash.name(role: .mark),
                     from: self,
                     commit: {},
                     undo: { [weak self] in self?.undoMute() }
@@ -1026,7 +1026,7 @@ final class ConversationThreadViewController: UIViewController {
             } else if confirmed {
                 Feedback.success(
                     toast ?? (mute ? "Notifications muted" : "Notifications on"),
-                    symbol: (mute ? AppSymbol.bellSlashFill : .bellFill).rawValue,
+                    symbol: (mute ? AppSymbol.bellSlash : .bell).name(role: .mark),
                     from: self
                 )
             } else {
@@ -2198,7 +2198,7 @@ final class ConversationThreadViewController: UIViewController {
     /// What an empty conversation says: one copy for the row and for its
     /// measurement.
     private static let emptyPageCopy = CommentsEmptyPageCopy(
-        symbol: AppSymbol.message.rawValue,
+        symbol: AppSymbol.message.name(role: .mark),
         title: "No messages yet",
         subtitle: "Say hi 👋"
     )

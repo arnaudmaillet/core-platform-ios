@@ -363,7 +363,7 @@ final class NotificationsViewController: UIViewController {
         case .empty:
             refreshControl.endRefreshing()
             emptyState.configure(
-                symbolName: AppSymbol.bell.rawValue,
+                symbolName: AppSymbol.bell.name(role: .mark),
                 title: "No notifications yet",
                 subtitle: "Likes, comments and mentions of your posts will show up here."
             )

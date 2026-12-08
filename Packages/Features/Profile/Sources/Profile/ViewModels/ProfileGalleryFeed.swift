@@ -144,7 +144,7 @@ final class ProfileGalleryFeed {
         renderGallery()
         let action = UndoableAction(
             message: "Post deleted",
-            symbol: AppSymbol.trashFill.rawValue,
+            symbol: AppSymbol.trash.name(role: .mark),
             commit: { [weak self] in
                 Task { @MainActor [weak self] in
                     do {

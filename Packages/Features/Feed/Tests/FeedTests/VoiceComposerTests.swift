@@ -631,6 +631,17 @@ struct VoiceComposerTests {
                 "the widest face is \(max(keyboard.size.width, smile.size.width)) pt in a \(CommentsInputBar.Metrics.emoteToggleWidth) pt slot")
     }
 
+    /// The family's glyphs draw one stroke at every weight, so only the size
+    /// sets it on screen: the gallery beside the emote draws at the emote's
+    /// size, one stroke for both (the owner, 2026-12-07, #2777).
+    @Test func theAttachmentsDrawAtTheEmotesSize() throws {
+        #expect(CommentsInputBar.attachmentConfiguration == CommentsInputBar.emoteToggleConfiguration)
+        let gallery = try #require(AppSymbol.gallery.image(CommentsInputBar.attachmentConfiguration))
+        let smile = try #require(AppSymbol.emote.image(CommentsInputBar.emoteToggleConfiguration))
+        #expect(abs(gallery.size.height - smile.size.height) <= smile.size.height * 0.1,
+                "gallery \(gallery.size), emote \(smile.size)")
+    }
+
     /// The field's emote button comes and goes in sight (the owner,
     /// 2026-11-08): a draft brings it in from half its size, fading in, as
     /// the field opens its slot; emptied, it leaves the same way and hides

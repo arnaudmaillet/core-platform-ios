@@ -6,15 +6,19 @@ The owner checked the first drawing (three dots) on a device ("c'est bien"), the
 
 | Symbol | `AppSymbol` | Layers |
 |---|---|---|
-| `core.message` | `.message` | 0: the ring and the fold |
-| `core.message.fill` | `.messageFill` | 0: the bubble solid, the fold knocked out |
-| `core.message.badge` | `.messageBadge` | 0: outline, cut round the badge; 1: the badge |
-| `core.message.badge.fill` | `.messageBadgeFill` | 0: filled, cut round the badge; 1: the badge |
+| `core.message` | `.message` | 0: the ring and the fold, at the set's 6.4 |
+| `core.message.fill` | `.messageFill` | 0: the bubble solid, the fold knocked out, at 6.4 |
+| `core.tab.message` | `.tabMessage` | the main tab bar's outline, at 7.5 |
+| `core.tab.message.fill` | `.tabMessageFill` | the tab bar's fill, at 7.5 |
+| `core.tab.message.badge` | `.tabMessageBadge` | 0: outline, cut round the badge; 1: the badge |
+| `core.tab.message.badge.fill` | `.tabMessageBadgeFill` | 0: filled, cut round the badge; 1: the badge |
+
+**Two weights (the owner, 2026-12-07, #2777).** The main tab bar keeps 7.5 beside the house (2026-12-03, #2693), so `TabGlyph.messages` draws `core.tab.message` in its four states. Everywhere else, `core.message` takes the set's 6.4, as the glyphs beside it: at 7.5 it read heavier than its neighbours. The badged faces are the tab bar's only.
 
 `core.chats`'s four symbolsets, its `AppSymbol` cases and `dev/symbols/tabs/chats/` are gone. Phosphor's licence stays in `dev/symbols/PHOSPHOR-LICENSE`, for the glyphs still drawn from it (`core.heart`, `core.comment`, `core.repost`).
 
 ## Where it is drawn
-- **The Messages tab**: `TabGlyph.messages`, in its four states. The unread badge behaves as before.
+- **The Messages tab**: `TabGlyph.messages`, in its four states, `core.tab.message` at 7.5. The unread badge behaves as before.
 - **Profile's Message button** beside Follow (`ProfileRelationToolbar`).
 - **The sites that drew a system message glyph**, each by name through the app's catalog (`UIImage.symbol(named:)` or `AppSymbol.image`, since `UIImage(systemName:)` never finds a custom symbol):
   - the guest's Messages page (`MessagesTabCoordinator.show(member:)`);
@@ -35,7 +39,7 @@ The owner checked the first drawing (three dots) on a device ("c'est bien"), the
 
 ## How it is drawn (`source/gen-message.swift`)
 1. **Nothing to trace.** The paths are read from the two SVGs at run time and taken as they are, as the house's were (#2617). The SVG reader is now the shared one (`owner-trace/OwnerTrace.swift`, `svgPath`), which reads elliptical arcs too; the house regenerates byte for byte with it.
-2. **The set's weight.** The ring is 7.5 template units wide, a main tab bar glyph's (the owner, 2026-12-03, #2693; the set's other glyphs are 6.4, the board below shows that weight): 4.41 drawing units at this scale, against the owner's 5.
+2. **The set's weight.** The ring is 6.4 template units wide for `core.message` (the set's, 2026-12-07, #2777: 3.76 drawing units at this scale) and 7.5 for `core.tab.message`, a main tab bar glyph's (the owner, 2026-12-03, #2693: 4.41 drawing units), against the owner's 5. The recipe picks the weight by `NAME`.
    - At this scale the owner's 5 is 8.5 units, **heavier** than its neighbours at 17 pt, not lighter (the board's § 3 shows both). The ring takes the set's weight, as the house's wall did.
    - **The outer edge stays the owner's.** The inner edge is the owner's inner ellipse with its radii grown by the difference (5 − 3.76): still a plain ellipse (22.64 × 17.14), built as the owner built theirs (the outer radii less the ring). The point stays solid ink.
    - **The fold takes the ring's weight**, as in the drawing (both 5 there): the owner's centre line, stroked at 3.76 drawing units with round caps, where the drawing puts it.
@@ -67,7 +71,7 @@ The owner checked the first drawing (three dots) on a device ("c'est bien"), the
   3. the ring and the fold at the owner's 5 and at the set's 6.4, at 17 pt beside the house and the gear;
   4. the bar row `[ Home · Messages · Profile ]` at 17 pt, light and dark, Messages selected and not, read and unread, each tab's plain glyph drawn in its badge variant's box as `TabGlyph` draws it;
   5. the new glyph beside the comment glyph, in the bar (17 pt, large) and at the action row's size (17 pt, medium).
-- `core.message*.png`: the generator's own thumbnails.
+- `core.message*.png`, `core.tab.message*.png`: the generator's own thumbnails. `board.png` predates the two weights (#2777): its four symbols are today's `core.tab.message`.
 - The simulator (iPhone 18 Pro, iOS 27.2, mock app, member):
   - `sim-bars.jpg`: the bar, light and dark, Home selected and Messages selected, unread;
   - `sim-member-<light|dark>-<home|messages>.jpg`: the same four captures, whole screen;
@@ -83,6 +87,7 @@ The owner checked the first drawing (three dots) on a device ("c'est bien"), the
 cd source
 X=../../../../../Packages/Core/DesignSystem/Sources/DesignSystem/Resources/Symbols.xcassets
 ../../../owner-trace/run.sh gen-message.swift ../../../template-head.svg $X ../previews set
+NAME=core.tab.message ../../../owner-trace/run.sh gen-message.swift ../../../template-head.svg $X ../previews set
 # The board: the shipped catalogue plus the `clear` badges and the owner's ring weight under other names, compiled as one bundle.
 rm -rf /tmp/message && mkdir -p /tmp/message/x && cp -R $X /tmp/message/Symbols.xcassets
 NAME=core.message.clear ../../../owner-trace/run.sh gen-message.swift ../../../template-head.svg /tmp/message/Symbols.xcassets /tmp/message/x clear

@@ -266,7 +266,7 @@ final class ProfileRelationshipListViewController: UIViewController {
 
         case .restricted(let title, let message):
             var restricted = UIContentUnavailableConfiguration.empty()
-            restricted.image = UIImage.symbol(named: "core.lock")
+            restricted.image = AppSymbol.lock.image(role: .mark)
             restricted.text = title
             restricted.secondaryText = message
             configuration = restricted

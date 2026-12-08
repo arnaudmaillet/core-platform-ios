@@ -453,7 +453,7 @@ public final class PostEmbedView: UIView {
         photo.translatesAutoresizingMaskIntoConstraints = false
         photo.isUserInteractionEnabled = false
         photoHolder.addSubview(photo)
-        badge.image = AppSymbol.megaphoneFill.image()
+        badge.image = AppSymbol.megaphone.image(role: .overMedia)
         badge.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 7, weight: .bold)
         badge.tintColor = Palette.onPrimary
         badge.backgroundColor = Palette.prominentFill
@@ -477,7 +477,7 @@ public final class PostEmbedView: UIView {
             badge.bottomAnchor.constraint(equalTo: photoHolder.bottomAnchor, constant: 3),
         ])
 
-        glyph.image = AppSymbol.megaphoneFill.image()
+        glyph.image = AppSymbol.megaphone.image(role: .mark)
         glyph.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .caption1, scale: .small)
         glyph.tintColor = Palette.tint
         glyph.setContentHuggingPriority(.required, for: .horizontal)

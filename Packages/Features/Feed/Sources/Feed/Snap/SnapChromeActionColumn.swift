@@ -552,6 +552,10 @@ final class SnapChromeActionColumn {
         for item in [boostButton as UIView, soundBubble, shareBubble, saveBubble] {
             item.overrideUserInterfaceStyle = style
         }
+        // Over the video the column's glyphs fill (#2777, `SymbolRole.overMedia`).
+        boostButton.isOverMedia = host.hasMedia
+        saveBubble.isOverMedia = host.hasMedia
+        for bubble in [soundBubble, shareBubble] { bubble.glyphRole = host.hasMedia ? .overMedia : .control }
     }
 
     /// The column for the post the chrome configures (`SnapChromeView.configure`).
