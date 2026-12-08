@@ -286,8 +286,9 @@ final class MapFacesScene {
         schedulePlacement(frame, now: now)
         model.step(at: now)
         stepHalo(at: now)
-        let handoff = stepHandoff(frame, at: now)
-        let instances = model.instances(keepingHalo: haloFade.value > 0)
+        // ONE halo pass (#2792): the drop in flight, else the halo at rest.
+        let handoff = stepHandoff(frame, at: now) ?? restingHalo(frame)
+        let instances = model.instances()
         var rate: Float = 0
         for instance in instances {
             if instance.cell != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.cell), frame: frameCount) }

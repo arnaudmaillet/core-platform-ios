@@ -200,10 +200,9 @@ enum MapFacesShaders {
             markTip(faceExponent(faceCorner(f.flags)), o.tipRadius, o.tipInset,
                     o.tipCentre, o.tipToOutline, o.tipToCut);
         }
-        // A hidden face (its twin flies in its place) is culled — unless it
-        // wears the halo and the halo is still fading out (#2773).
-        bool haloOnly = (f.flags & 1u) != 0u && (f.flags & 32u) != 0u && u.halo.y > 0.002;
-        if (((f.flags & 1u) != 0u && !haloOnly) || alpha <= 0.002 || radiusPt <= 0.05) {
+        // A hidden face (its twin flies in its place) is culled; its halo
+        // fades out in the halo's own pass (#2773, #2792).
+        if ((f.flags & 1u) != 0u || alpha <= 0.002 || radiusPt <= 0.05) {
             o.position = float4(2.0, 2.0, 2.0, 1.0); // outside the clip volume: culled
             return o;
         }
@@ -283,20 +282,6 @@ enum MapFacesShaders {
         return clamp(rgb, 0.0, 1.0);
     }
 
-    // The heard face's halo (#2769, the owner's pick): a soft glow in the
-    // signature gradient along the diagonal, bottom left to top right,
-    // from the outline outwards, fading to nothing at its reach; reach and
-    // strength between the rest's and the full's by where its steady pulse
-    // is (`u.halo.x`). Premultiplied. `d` is
-    // the outline's distance in pixels, `px` a point's pixels.
-    static float4 heardHalo(float2 local, float d, float px, float level) {
-        float l = clamp(level, 0.0, 1.0);
-        float reach = mix(kHaloReach.x, kHaloReach.y, l) * px;
-        float fade = 1.0 - smoothstep(0.0, reach, max(d, 0.0));
-        float a = mix(kHaloOpacity.x, kHaloOpacity.y, l) * fade * fade * clamp(d + 0.5, 0.0, 1.0);
-        float t = clamp(0.5 + (local.x - local.y) * 0.3536, 0.0, 1.0);
-        return float4(mix(kHaloStart, kHaloEnd, t) * a, a);
-    }
 
     fragment float4 faceFragment(VOut in [[stage_in]],
                                  texture2d_array<float> atlas [[texture(0)]],
@@ -373,26 +358,11 @@ enum MapFacesShaders {
         float4 dotColor = float4(float3(1.0) * ringA, ringA) + float4(0.0, 0.0, 0.0, 0.35 * edge);
 
         float4 color = mix(face, dotColor, in.dotMix);
-        // The halo, outside its outline (#2769), faded by `u.halo.y`: out as
-        // the face lifts off into a flight, back once it is down (#2773). A
-        // hidden face draws its halo alone while it fades.
-        // ⚠️ IT STARTS WHERE THE FACE VISIBLY ENDS (#2792, the owner
-        // 2026-12-08): a bare face's disc stops a rim inside the outline,
-        // and a halo from the outline left a ring of map between them; a
-        // badged bare face's shape is its disc LESS the mark's cut, so the
-        // glow turns in at the cut's tips and follows its arc over the
-        // badge instead of wrapping round the badge — a rim round the cut
-        // (an avatar's) a rim further out. A rimmed face with a closed
-        // outline (a cover) is opaque to it, cut and all: its halo starts there.
-        float4 halo = float4(0.0);
-        if ((in.flags & 32u) != 0u && in.dotMix < 0.999) {
-            float dHalo = dpxFace;
-            if (bare) { dHalo = dCut; }
-            if (cutRim) { dHalo = dCut - in.rimPx; }
-            halo = heardHalo(in.local, dHalo, u.view.z, u.halo.x) * (1.0 - in.dotMix) * u.halo.y;
-        }
-        if ((in.flags & 1u) != 0u) { return halo * in.alpha; }
-        color = color + halo * (1.0 - color.a);
+        // ⚠️ NO HALO HERE (#2792, the owner on the device 2026-12-08): the
+        // halo is ONE component, its own pass beneath the faces, travelling
+        // or at rest (`handoffFragment`, `MapHaloHandoffUniforms.resting`).
+        // Drawn here too, the travelling halo handed over to this one as it
+        // landed — another glow, pulse and edge: the landing jumped.
 
         // The mark (#2756): an opaque oval resting on the face's bottom,
         // centred, inside the outline, its glyph a second atlas lookup — the
@@ -411,9 +381,12 @@ enum MapFacesShaders {
         return color * in.alpha;
     }
 
-    // The halo's handoff (#2769, the owner's ask, 2026-12-07): the heard
-    // face's halo travelling to the next one as a drop of light, drawn
-    // beneath the faces in the same pass. Its motion is the CPU's
+    // THE HALO (#2769, #2792): one pass beneath the faces, travelling or at
+    // rest. Travelling (the owner's ask, 2026-12-07), the heard face's halo
+    // goes to the next one as a drop of light; at rest it is the same pass
+    // with the drop landed on its face, round the face's arrival shape
+    // (`MapHaloShape`: circle, rounded square, either less its badge's cut),
+    // at the face's pulse. It starts where the face visibly ends. Its motion is the CPU's
     // (`MapHaloHandoff`, a spring): the shader draws one moment of it.
     // `MapHaloHandoffUniforms` is its Swift twin. Points, y down.
     struct HandoffUniforms {
@@ -430,7 +403,7 @@ enum MapFacesShaders {
     };
 
     // The glow at distance `d` (points) off a shape: full inside it (the
-    // faces cover that), the face's halo outside (`heardHalo`), at `level`.
+    // faces cover that), its glow outside, at `level`.
     static float handoffGlow(float d, float level) {
         float l = clamp(level, 0.0, 1.0);
         float reach = mix(kHaloReach.x, kHaloReach.y, l);

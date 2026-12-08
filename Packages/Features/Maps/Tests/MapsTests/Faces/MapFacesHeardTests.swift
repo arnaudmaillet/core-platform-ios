@@ -53,7 +53,9 @@ struct MapFacesHeardTests {
     /// The flags never touch the corner's bits.
     @Test func theFlagsLeaveTheCornerAlone() {
         #expect(MapFaceInstance.Flags.halo < 1 << MapFaceInstance.Flags.cornerShift)
-        let known: [UInt32] = [1, 2, 4, 8, MapFaceInstance.Flags.live, MapFaceInstance.Flags.halo]
+        let known: [UInt32] = [
+            1, 2, 4, 8, MapFaceInstance.Flags.live, MapFaceInstance.Flags.halo, MapFaceInstance.Flags.cutRim,
+        ]
         #expect(Set(known).count == known.count)
     }
 

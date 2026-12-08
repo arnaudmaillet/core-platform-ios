@@ -471,8 +471,13 @@ struct MapFacesModel {
     }
 
     /// Face `id` where it stands now, if it is placed and drawn.
-    func slot(of id: String, placing: (MapFaceAnchor) -> MapFacePlaced?) -> MapFaceSlot? {
-        guard let record = records[id], let tier = record.tier, !record.isLeaving, isDrawn(record),
+    /// `includingHidden`: a face hidden while its twin flies (#2773) still
+    /// has its place — the halo fades out there (`MapFacesScene.restingHalo`).
+    func slot(
+        of id: String, includingHidden: Bool = false, placing: (MapFaceAnchor) -> MapFacePlaced?
+    ) -> MapFaceSlot? {
+        guard let record = records[id], let tier = record.tier, !record.isLeaving,
+              isDrawn(record) || (includingHidden && isOnTheMap(record)),
               let anchor = placing(record.anchor) else { return nil }
         let now = record.current
         let outline = outline(of: now)

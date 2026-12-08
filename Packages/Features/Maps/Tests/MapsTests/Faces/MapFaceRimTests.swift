@@ -62,13 +62,19 @@ struct MapFaceRimTests {
         #expect(rimmed.visibleRadius == 30 && dot.visibleRadius == 4)
     }
 
-    /// The shader: a bare face's halo is measured from its disc's edge, its
-    /// mark's cut included; a rimmed face's from its outline.
-    @Test func theHaloStartsAtTheVisibleEdgeInTheShader() {
-        let source = MapFacesShaders.source
-        #expect(source.contains("dpxFace + in.rimPx;"), "a bare face's halo starts at its outline")
-        #expect(source.contains("heardHalo(in.local, dHalo,"), "the halo ignores the visible edge")
-        #expect(source.contains("float dHalo = dpxFace;"), "a rimmed face's halo moved")
+    /// The halo at rest (one component, #2792): round a bare face's disc,
+    /// a rimmed face's outline; the face's shader draws no halo of its own.
+    @Test func theRestingHaloStartsAtTheVisibleEdge() {
+        let screen = CGSize(width: 400, height: 800)
+        let bare = MapFaceSlot(id: "a", centre: CGPoint(x: 80, y: 90), radius: 30, isDot: false, tier: .large,
+                               isBare: true, isMarked: true)
+        let resting = MapHaloHandoffUniforms.resting(on: MapHaloShape(bare), level: 0, brightness: 1, viewSize: screen)
+        #expect(resting.to == SIMD4(80, 90, Float(30 - MapFaceRim.width), 1))
+        #expect(resting.cuts.y == 1 && resting.cuts.x == 0)
+        let cover = MapFaceSlot(id: "b", centre: .zero, radius: 30, isDot: false, tier: .large)
+        let rimmed = MapHaloHandoffUniforms.resting(on: MapHaloShape(cover), level: 0, brightness: 1, viewSize: screen)
+        #expect(rimmed.to.z == 30 && rimmed.cuts.y == 0)
+        #expect(!MapFacesShaders.source.contains("heardHalo("), "the faces draw a second halo")
     }
 
     /// Only a bare badged face cuts its halo: a rimmed one's rim closes the
@@ -120,6 +126,6 @@ struct MapFaceRimTests {
         let source = MapFacesShaders.source
         #expect(source.contains("(in.flags & \(MapFaceInstance.Flags.cutRim)u)"), "the shader ignores the flag")
         #expect(source.contains("coverage(dCut - in.rimPx) * aDisc"), "the rim closes over the cut")
-        #expect(source.contains("if (cutRim) { dHalo = dCut - in.rimPx; }"), "the halo wraps the badge")
+        #expect(source.contains("return d + (outlineR - rim) - r;"), "the halo lands off the rim round the cut")
     }
 }
