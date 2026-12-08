@@ -33,20 +33,14 @@ struct SnapMediaPageBarTests {
         return view
     }
 
-    /// Where the run of segments ENDS — which is no longer the edge of the
-    /// column. The counter takes a corner at the trailing end and the run gets
-    /// what is left, so every case that used to read "the run spans the width"
-    /// reads "the run spans its own column" instead. Without a counter (a lone
-    /// clip) the two are the same number.
-    private func runEnd(of view: SnapMediaPageBarView, width: CGFloat) -> CGFloat {
-        guard let counter = view.debugCounterFrame else { return width }
-        return counter.minX - SnapMediaPageBarView.counterInset
-    }
+    /// Where the run of segments ENDS: the strip's trailing edge, since the
+    /// counter's corner went (#2784).
+    private func runEnd(of view: SnapMediaPageBarView, width: CGFloat) -> CGFloat { width }
 
     // MARK: - The strip
 
     /// The claim, as geometry: the segments SHARE the run — it starts at the
-    /// leading edge and ends where the counter's corner begins, with a gap
+    /// leading edge and ends at the trailing one (#2784: no counter), with a gap
     /// between neighbours and nothing else.
     @Test func theSegmentsShareTheWholeWidth() throws {
         let width: CGFloat = 370
@@ -895,84 +889,63 @@ struct SnapMediaPageBarTests {
                 Comment(rawValue: "the run jumped \(worst.step)pt at \(worst.at)"))
     }
 
-    // MARK: - The count in the corner
+    // MARK: - No counter, the strip says it (#2784)
 
-    /// ⚠️ THE COUNT IS THE ANSWER THE SEGMENTS CANNOT GIVE. A run of pills says
-    /// where you are in a gallery and, once a window is sliding through a long
-    /// one, stops being able to say how big the gallery is — and on a clip the
-    /// run is a bar and says neither.
-    @Test func theCornerCountsTheMediaAndTheTotal() {
-        let view = bar(pages: 5, current: 0)
-        #expect(view.debugCounterText == "1/5")
-
-        view.setPosition(3)
-        #expect(view.debugCounterText == "4/5")
-
-        // ⚠️ It reads the page you are ON — the rounded position — so it
-        // changes once, where the swipe crosses, rather than flickering
-        // between two numbers for the length of a drag.
-        view.setPosition(3.4)
-        #expect(view.debugCounterText == "4/5")
-        view.setPosition(3.6)
-        #expect(view.debugCounterText == "5/5")
-    }
-
-    /// It counts past the window too: ten segments are drawn of twenty-four,
-    /// and the corner is where the other fourteen are accounted for.
-    @Test func theCountSurvivesTheWindow() {
-        let view = bar(pages: 24, current: 0)
-        view.setPosition(17)
-        #expect(view.debugCounterText == "18/24")
-    }
-
-    /// A lone clip has nothing to count — "1/1" is a fact nobody asked for.
-    @Test func aLoneClipCountsNothing() {
-        let view = clipBar(pages: 1, current: 0, clips: [0], playhead: 0.3)
-        #expect(view.debugCounterText == nil)
-    }
-
-    /// ⚠️ AND THE RUN GIVES UP THE ROOM. The counter's width comes from its
-    /// text rather than from the column, so the segments take what is left —
-    /// a run that ignored it would draw underneath it.
-    @Test func theRunEndsWhereTheCountBegins() throws {
+    /// ⚠️ NO "2/5" (#2784, the owner 2026-12-07): the segments say where you
+    /// are and how many; the run takes the whole width, on every gallery.
+    @Test(arguments: [2, 5, 12])
+    func noCounterAndTheRunSpansTheWholeWidth(_ pages: Int) throws {
         let width: CGFloat = 370
-        let view = bar(pages: 5, current: 0, width: width)
-
-        let count = try #require(view.debugCounterFrame)
-        let last = try #require(view.debugSegmentFrame(4))
-        #expect(abs(count.maxX - width) < 0.5)
-        #expect(last.maxX <= count.minX + 0.5)
-        #expect(abs(count.minX - last.maxX - SnapMediaPageBarView.counterInset) < 0.5)
+        let view = bar(pages: pages, current: 0, width: width)
+        #expect(!view.subviews.contains { $0 is UILabel }, "a counter is left")
+        let drawn = (0..<pages).compactMap { view.debugSegmentFrame($0) }.filter { $0.width > 0.5 }
+        #expect(try #require(view.debugSegmentFrame(0)).minX == 0)
+        let end = try #require(drawn.map(\.maxX).max())
+        #expect(abs(end - width) < 0.5, "the run stops short of the edge: \(end)")
     }
 
-    /// ⚠️ THE LABEL ALONE (#2326, the owner 2026-11-11): no plate behind the
-    /// digits — its 0.45 black touched the column above — only the caption's
-    /// soft text shadow, and the run still gives the counter its footprint:
-    /// the label's width and `counterInset`, at the trailing end, centred on
-    /// the line.
-    @Test func theCountHasNoPlateAndKeepsItsFootprint() throws {
-        let width: CGFloat = 370
-        let view = bar(pages: 3, current: 1, width: width)
-        let label = view.debugCounterLabel
-        #expect(label.superview === view, "the counter stands on a plate")
-        #expect(label.backgroundColor == nil || label.backgroundColor == .clear)
-        // 11 pt semibold monospaced digits, white, the caption's shadow.
-        let text = try #require(label.attributedText)
-        let attributes = text.attributes(at: 0, effectiveRange: nil)
-        let font = try #require(attributes[.font] as? UIFont)
-        #expect(font.pointSize == 11)
-        #expect(attributes[.foregroundColor] as? UIColor == .white)
-        let shadow = try #require(attributes[.shadow] as? NSShadow)
-        let caption = SnapCaptionComposer.captionTextShadow
-        #expect(shadow.shadowBlurRadius == caption.shadowBlurRadius && shadow.shadowOffset == caption.shadowOffset)
-        #expect((shadow.shadowColor as? UIColor) == (caption.shadowColor as? UIColor))
-        // The footprint: the label's width and the inset — no padding left.
-        let count = try #require(view.debugCounterFrame)
-        #expect(abs(count.width - label.intrinsicContentSize.width) < 0.5, "the counter kept a plate's padding")
-        #expect(abs(count.maxX - width) < 0.5)
-        #expect(abs(count.midY - SnapMediaPageBarView.thickness / 2) < 0.5, "the digits left the line")
-        let last = try #require(view.debugSegmentFrame(2))
-        #expect(abs(count.minX - last.maxX - SnapMediaPageBarView.counterInset) < 0.5)
+    /// VoiceOver keeps the position the counter's text gave it: the strip is
+    /// one adjustable element, "Photo 2 of 5" / "Video 2 of 5", and a swipe up
+    /// or down asks the host for the next or the previous page.
+    @Test func voiceOverReadsThePositionAndAdjustsThePage() {
+        let view = clipBar(pages: 5, current: 1, clips: [2], playhead: 0.3)
+        #expect(view.isAccessibilityElement && view.accessibilityTraits.contains(.adjustable))
+        #expect(view.accessibilityValue == "Photo 2 of 5")
+        view.setPosition(2)
+        #expect(view.accessibilityValue == "Video 3 of 5")
+        var asked: [Int] = []
+        view.onPageRequested = { asked.append($0) }
+        view.accessibilityIncrement()
+        view.accessibilityDecrement()
+        #expect(asked == [3, 1])
+        view.setPosition(4)
+        view.accessibilityIncrement()
+        #expect(asked == [3, 1], "past the last page")
+        let lone = clipBar(pages: 1, current: 0, clips: [0], playhead: 0.3)
+        #expect(!lone.isAccessibilityElement, "a lone clip has no position to read")
+    }
+
+    /// The top bar's "2/5" over a gallery (#2784, the owner 2026-12-08): the
+    /// strip tells the page the viewer is ON once per page crossed, and the
+    /// counter item says it — one item, its words changed in place.
+    @Test func theTopBarsCounterFollowsTheGallerysPage() throws {
+        let view = chrome(pages: 5)
+        let strip = view.mediaStrip
+        #expect(strip.galleryPosition?.page == 0 && strip.galleryPosition?.count == 5)
+        var told: [Int] = []
+        strip.onGalleryPage = { page, _ in told.append(page) }
+        strip.setMediaScrollPosition(0.4)
+        strip.setMediaScrollPosition(1.4)
+        strip.setMediaScrollPosition(1.45)
+        strip.setMediaPage(3)
+        #expect(told == [1, 3], "a page was told twice, or a crossing missed")
+        let counter = SnapPageCounterItem()
+        let item = counter.item
+        counter.set(page: 1, of: 5)
+        #expect(counter.text == "2/5" && item.accessibilityLabel == "Page 2 of 5")
+        counter.set(page: 4, of: 5)
+        #expect(counter.text == "5/5" && counter.item === item, "the item was made again")
+        #expect(chrome(pages: 1).mediaStrip.galleryPosition == nil, "a single picture counted")
     }
 
     // MARK: - Consecutive clips, and the rest of the strip
@@ -1392,24 +1365,6 @@ struct SnapMediaPageBarTests {
         let composerLine = Self.barLine - SnapActionColumn.bottomBreath - SnapActionColumn.inputRestingGap
         #expect(abs(view.debugSoundStationFrame.maxY - composerLine) < 0.5)
         #expect(view.debugColumnLineLift == 0)
-    }
-
-    /// ⚠️ THE COUNTER BREATHES (#2326): with the column on the caption's line
-    /// and no plate, the digits stand about 13 pt under the column's bottom
-    /// and about 7 pt over the bar's glass — everything here is stated from
-    /// the glass.
-    @Test func theCountersDigitsClearTheColumnAndTheGlass() throws {
-        let view = chrome(pages: 3)
-        let strip = view.debugPageBarFrame
-        let count = try #require(view.debugPageBar.debugCounterFrame)
-        let mid = strip.minY + count.midY
-        let half = SnapMediaPageBarView.counterFont.capHeight / 2
-        let above = (mid - half) - view.debugSoundStationFrame.maxY
-        let below = Self.glassTop - (mid + half)
-        #expect(above > 12 && above < 14, "\(above) pt to the column")
-        #expect(below > 6 && below < 8, "\(below) pt to the glass")
-        // Under the column: the strip's trailing end is the column's edge.
-        #expect(abs(strip.minX + count.maxX - view.debugSoundStationFrame.maxX) < 0.5)
     }
 
     /// ⚠️ ITS HEIGHT AT REST AND WHILE TOUCHED (#2252): 2 pt at rest; under

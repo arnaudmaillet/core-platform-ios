@@ -27,6 +27,15 @@ final class SnapChromeMediaStrip {
     let scrubPreview = SnapScrubPreviewView()
     /// The pages' previews while a finger browses the strip (#1734).
     let browseStrip = SnapBrowseStripView()
+    /// The gallery's page the viewer is ON and its count, for the top bar's
+    /// "2/5" (#2784, `SnapPageCounterItem`): told once per page crossed.
+    var onGalleryPage: ((_ page: Int, _ count: Int) -> Void)?
+    private var galleryPage: Int?
+    private var galleryCount = 0
+    /// Where the viewer is in a gallery (two pages or more), nil otherwise.
+    var galleryPosition: (page: Int, count: Int)? {
+        galleryCount >= 2 ? (galleryPage ?? 0, galleryCount) : nil
+    }
 
     /// The clip's length, kept because the card's readout is a time and the
     /// strip speaks in fractions.
@@ -63,6 +72,10 @@ final class SnapChromeMediaStrip {
         // Nothing else moves for it (#2252): the strip reserves no height,
         // so a count arriving re-seats nothing.
         host.mediaPageBar.configure(count: count, current: current, clipPages: clipPages)
+        // The top bar's "2/5" (#2784).
+        galleryCount = count
+        galleryPage = count >= 2 ? current : nil
+        onGalleryPage?(current, count)
         #if DEBUG
         runBrowseQAIfAsked(count: count)
         #endif
@@ -101,6 +114,14 @@ final class SnapChromeMediaStrip {
     /// runs on every scroll callback of a carousel under a finger.
     func setMediaPage(_ page: Int) {
         host.mediaPageBar.setCurrent(page)
+        tellGalleryPage(page)
+    }
+
+    /// The top bar's "2/5" when the page the viewer is ON changes (#2784).
+    private func tellGalleryPage(_ page: Int) {
+        guard galleryCount >= 2, page != galleryPage else { return }
+        galleryPage = page
+        onGalleryPage?(page, galleryCount)
     }
 
     /// The carousel's position in fractional pages, straight through to the
@@ -109,6 +130,7 @@ final class SnapChromeMediaStrip {
     func setMediaScrollPosition(_ position: CGFloat) {
         mediaPosition = position
         host.mediaPageBar.setPosition(position)
+        tellGalleryPage(min(max(Int(position.rounded()), 0), max(galleryCount - 1, 0)))
     }
 
     /// The watched clip is loading or not (#1537): the bar's pulse.

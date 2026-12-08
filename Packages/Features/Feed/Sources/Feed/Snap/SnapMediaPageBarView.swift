@@ -226,44 +226,6 @@ final class SnapMediaPageBarView: UIView {
     /// sound sheet's (#1964).
     private let renderer = PlayheadBarRenderer()
     private var pageCount = 0
-    /// Which picture of how many, in the corner the run leaves for it.
-    ///
-    /// ⚠️ THE COUNT IS THE ANSWER THE SEGMENTS CANNOT GIVE. A run of pills says
-    /// where you are in a gallery and, once a window is sliding through a long
-    /// one, stops being able to say how big the gallery is — and on a clip the
-    /// run is a bar and says neither. Two characters and a slash say both, for
-    /// the width of a word.
-    ///
-    /// ⚠️ THE LABEL ALONE, NO PLATE (#2326, the owner 2026-11-11): its 0.45
-    /// black plate, ~21 pt tall on a 2 pt line, touched the column above and
-    /// crowded the bar's glass below. The digits keep their legibility over
-    /// a bright photograph the caption's way — its soft text shadow
-    /// (`SnapCaptionComposer.captionTextShadow`), drawn with the glyphs, over the
-    /// bottom scrim that already covers this zone (#2175).
-    private let counter: UILabel = {
-        let label = UILabel()
-        label.textAlignment = .center
-        label.isUserInteractionEnabled = false
-        label.isHidden = true
-        return label
-    }()
-
-    /// The counter's face: fixed size (#482), part of the page strip over the
-    /// media — 11 pt semibold monospaced digits, white, the caption's shadow.
-    static let counterFont = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
-    private static func counterText(_ text: String) -> NSAttributedString {
-        NSAttributedString(string: text, attributes: [
-            .font: counterFont,
-            .foregroundColor: UIColor.white,
-            .shadow: SnapCaptionComposer.captionTextShadow,
-        ])
-    }
-
-    /// The gap between the run of segments and the counter — wider than the
-    /// gap between two segments, because it separates two DIFFERENT things
-    /// rather than two of a kind.
-    static let counterInset: CGFloat = Spacing.sm
-
     /// Whether there is anything to draw: more than one picture, or one that is
     /// a clip and therefore has a playhead to show.
     private var hasStrip: Bool { pageCount >= 2 || (pageCount == 1 && clipPages.contains(0)) }
@@ -312,7 +274,7 @@ final class SnapMediaPageBarView: UIView {
         alpha = Self.restingOpacity
         scrubGesture.addTarget(self, action: #selector(handleScrubGesture))
         addGestureRecognizer(scrubGesture)
-        addSubview(counter)
+        accessibilityIdentifier = "feed.snap.page-strip"
     }
 
     @available(*, unavailable)
@@ -365,29 +327,53 @@ final class SnapMediaPageBarView: UIView {
             }
         }
         position = CGFloat(min(max(current, 0), count - 1))
-        // A lone clip has nothing to count — "1/1" is a fact nobody asked for.
-        counter.isHidden = count < 2
-        updateCounter()
         setNeedsLayout()
         layoutIfNeeded()
     }
 
-    /// The count reads the page the viewer is ON — the rounded position — so it
-    /// changes once, where the swipe crosses, rather than flickering between
-    /// two numbers across a drag.
-    private func updateCounter() {
-        guard pageCount >= 2 else { return }
-        let page = min(max(Int(position.rounded()), 0), pageCount - 1)
-        let text = "\(page + 1)/\(pageCount)"
-        guard counter.attributedText?.string != text else { return }
-        counter.attributedText = Self.counterText(text)
-        counter.sizeToFit()
-        // ⚠️ AND IT DOES NOT ASK FOR A LAYOUT. This runs from inside
-        // `layoutSegments`, which runs from `layoutSubviews` — dirtying the
-        // view there marks it for a pass that dirties it again, and the
-        // `layoutIfNeeded` in `setPages` spins on that forever with the main
-        // thread in its hand. Both callers already place the counter: the run
-        // lays it out in the same pass, and `setPages` asks for the pass.
+    // MARK: - VoiceOver
+
+    // ⚠️ NO COUNTER (#2784, the owner 2026-12-07): the "2/5" at the strip's
+    // end went; the segments say it (their number, the wide one). The
+    // position the counter's text gave VoiceOver is the strip's own value:
+    // "Photo 2 of 5", adjustable, a swipe up or down asking for the next or
+    // the previous page (`onPageRequested`, the host moves the carousel).
+
+    /// The page the viewer is ON: the rounded position.
+    private var currentPage: Int { min(max(Int(position.rounded()), 0), max(pageCount - 1, 0)) }
+
+    override var isAccessibilityElement: Bool {
+        get { !isHidden && pageCount >= 2 }
+        set { _ = newValue }
+    }
+
+    override var accessibilityTraits: UIAccessibilityTraits {
+        get { .adjustable }
+        set { _ = newValue }
+    }
+
+    override var accessibilityLabel: String? {
+        get { "Media" }
+        set { _ = newValue }
+    }
+
+    override var accessibilityValue: String? {
+        get {
+            guard pageCount >= 2 else { return nil }
+            let kind = clipPages.contains(currentPage) ? "Video" : "Photo"
+            return "\(kind) \(currentPage + 1) of \(pageCount)"
+        }
+        set { _ = newValue }
+    }
+
+    override func accessibilityIncrement() {
+        guard currentPage + 1 < pageCount else { return }
+        onPageRequested?(currentPage + 1)
+    }
+
+    override func accessibilityDecrement() {
+        guard currentPage > 0 else { return }
+        onPageRequested?(currentPage - 1)
     }
 
     /// How far through the clip on the page the viewer is on. Nil when there is
@@ -536,8 +522,6 @@ final class SnapMediaPageBarView: UIView {
     /// gaps of a half-arrived segment are themselves half-width.
     private func layoutSegments() {
         guard !segments.isEmpty, bounds.width > 0 else { return }
-        updateCounter()
-        layoutCounter()
         let visible = visibleSlots
         updateWindowOrigin(visible: visible)
         let rooms = segments.indices.map { room(forPage: $0, visible: visible) }
@@ -588,8 +572,6 @@ final class SnapMediaPageBarView: UIView {
         // A gap belongs to a seam, and a seam is only as present as the thinner
         // of the two segments it separates.
         let gaps = segments.indices.dropLast().map { Self.gap * min(shown[$0], shown[$0 + 1]) }
-        // The run gets what the counter leaves it: the counter is the one thing
-        // here whose width comes from its text rather than from the column.
         let available = max(runWidth - gaps.reduce(0, +), 1)
         // ⚠️ THE CLIP'S SHAPE IS BLENDED IN, not switched to. `clipness` is the
         // tent again — how much of the page you are on is the clip — so the
@@ -940,27 +922,9 @@ final class SnapMediaPageBarView: UIView {
         return min(max(min(leading, trailing), 0), 1)
     }
 
-    /// How wide the run of segments is: the strip, less the counter's corner.
-    private var runWidth: CGFloat {
-        max(bounds.width - counterFootprint, 1)
-    }
-
-    /// The counter's corner: the label's width and `counterInset` before
-    /// it (#2326: the plate's padding went with the plate).
-    private var counterFootprint: CGFloat {
-        counter.isHidden ? 0 : counter.bounds.width + Self.counterInset
-    }
-
-    /// The counter sits at the trailing end, vertically centred on the run —
-    /// taller than the strip, which is why the strip's touch area was already
-    /// grown to a thumb's size. Its digits are centred on the line too: the
-    /// label's line box keeps as much over the digits as under them (an
-    /// ascender less a cap height ≈ the descender).
-    private func layoutCounter() {
-        guard !counter.isHidden else { return }
-        let size = counter.bounds.size
-        counter.center = CGPoint(x: bounds.width - size.width / 2, y: bounds.height / 2)
-    }
+    /// How wide the run of segments is: the whole strip, edge to edge (no
+    /// counter's corner since #2784).
+    private var runWidth: CGFloat { max(bounds.width, 1) }
 
     /// How many segments the strip draws at once.
     private var visibleSlots: Int { min(segments.count, Self.maximumVisibleSegments) }
@@ -1356,18 +1320,6 @@ final class SnapMediaPageBarView: UIView {
     func debugElapseHandover() {
         heldReleasedAt = heldReleasedAt.map { $0 - Self.handoverTimeout }
     }
-
-    /// What the counter reads, and how much room it takes from the run.
-    var debugCounterText: String? { counter.isHidden ? nil : counter.attributedText?.string }
-    var debugCounterFrame: CGRect? {
-        counter.isHidden ? nil : CGRect(
-            x: counter.center.x - counter.bounds.width / 2,
-            y: counter.center.y - counter.bounds.height / 2,
-            width: counter.bounds.width, height: counter.bounds.height
-        )
-    }
-    /// The counter's label itself (#2326: no plate, the caption's shadow).
-    var debugCounterLabel: UILabel { counter }
 
     /// How lit the strip is as a whole — the wake, which is a property of the
     /// container and not of any segment.

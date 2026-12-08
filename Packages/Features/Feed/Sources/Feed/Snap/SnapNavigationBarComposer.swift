@@ -138,7 +138,12 @@ final class SnapNavigationBarComposer {
     private func restingTrailingItems() -> [UIBarButtonItem] {
         // The pill is the toolbar's (#671): the nav bar holds the points alone
         // — nothing under #2651's layouts, whose balance is the stake menu's.
-        return walletBadgeItem.map { [$0] } ?? []
+        // Over a gallery, its "2/5" at the edge (#2784).
+        var items: [UIBarButtonItem] = []
+        for item in [host.layoutBars.galleryCounterItem, walletBadgeItem].compactMap({ $0 }) {
+            items += items.isEmpty ? [item] : [restingSpacer, item]
+        }
+        return items
     }
 
     /// #2651's bars changed (the page): both runs as the bars stand, each
@@ -203,6 +208,8 @@ final class SnapNavigationBarComposer {
 
     /// The leading run's space, kept as its items are (#2331).
     private let leadingSortSpacer = UIBarButtonItem.fixedSpace(Spacing.sm)
+    /// Kept, as the leading one (#2331): a fresh space made the run look new.
+    private let restingSpacer = UIBarButtonItem.fixedSpace(Spacing.sm)
 
     /// Whether the engaged thread is long enough to be worth sorting — see
     /// `CommentSortPolicy`. Until it is, the sort is not in the bar at all, and
