@@ -88,10 +88,29 @@ extension VideoPlaybackController {
     /// The surface `setAudibleSurface` last named, if it is still alive.
     public var currentAudibleSurface: VideoRenderView? { audibleSurface }
 
+    /// Keeps the player heard in `view` heard through the next surface named
+    /// until that surface has a player bound (#2793, the map's heard clip
+    /// opening into its page): the page names its surface BEFORE it joins
+    /// the player, and hearing the empty surface muted the clip for that
+    /// beat — the micro cut the owner heard at every open (2026-12-08,
+    /// 40–150 ms on the recording's waveform). Once a player is bound there,
+    /// the usual rule applies: that one is heard, any other goes quiet. Naming
+    /// no surface (`setAudibleSurface(nil)`) still silences at once.
+    public func carryAudible(from view: VideoRenderView) {
+        guard let player = watchedPlayer(in: view), player === surfaceHeardPlayer else { return }
+        audibleCarry = player
+    }
+
     /// Re-applies the audible surface to the player behind it now. Called by
     /// `setAudibleSurface` and by every bind to that surface.
     func refreshAudibleSurface() {
         let target = audibleSurface.flatMap { watchedPlayer(in: $0) }
+        // A named surface with nothing bound yet: the carried player plays on
+        // heard until something binds there (`carryAudible`).
+        if target == nil, audibleSurface != nil, let carried = audibleCarry, carried === surfaceHeardPlayer {
+            return
+        }
+        audibleCarry = nil
         // The one heard before goes quiet — unless somebody asked for it by
         // name (`setMuted`), which this does not get to overrule.
         if let previous = surfaceHeardPlayer, previous !== target,

@@ -193,8 +193,10 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
 
     /// Opened: the page joins this player and hears it (its own audible
     /// surface is the same player), and the warm lets go once it is alone.
-    /// Anything else: the sound fades out, then the player goes back to the
-    /// pool.
+    /// The pool carries it heard until the page has joined (#2793,
+    /// `carryAudible`): no beat of silence while the page names a surface
+    /// still empty. Anything else: the sound fades out, then the player goes
+    /// back to the pool.
     func end(opened: Bool) {
         guard !hasEnded else { return }
         hasEnded = true
@@ -203,7 +205,10 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         rules.session.setWatching(false, by: self)
         guard !opened else {
             fader.finish()
-            if tookSound { pool.setAudibleVolume(1) }
+            if tookSound {
+                pool.setAudibleVolume(1)
+                pool.carryAudible(from: warm.surface)
+            }
             return warm.end(opened: true)
         }
         let pool = pool, surface = warm.surface, warm = warm
@@ -215,7 +220,28 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
             warm.end(opened: false)
         }
         guard tookSound else { return release() }
-        fader.fade(to: 0, over: Self.fadeOut, apply: { pool.setAudibleVolume($0) }, completion: release)
+        let step = Self.fadeOutLevel(isHeard: { pool.currentAudibleSurface === surface }, set: pool.setAudibleVolume)
+        fader.fade(to: 0, over: Self.fadeOut, apply: step, completion: release)
+    }
+
+    /// The fade out's step: the pool's audible level is ONE number, whoever
+    /// is heard. While this surface is heard, it falls with the fade; once
+    /// another took the sound — another post opened from the map, its page
+    /// heard at once (#2793, the owner 2026-12-08: that post stayed silent,
+    /// the fade having carried ITS level to 0) — the level goes back to full
+    /// once, and the fade touches it no more.
+    static func fadeOutLevel(
+        isHeard: @escaping @MainActor () -> Bool, set: @escaping @MainActor (Float) -> Void
+    ) -> @MainActor (Float) -> Void {
+        var handedOver = false
+        return { level in
+            guard !handedOver else { return }
+            guard isHeard() else {
+                handedOver = true
+                return set(1)
+            }
+            set(level)
+        }
     }
 
     #if DEBUG

@@ -235,9 +235,8 @@ public final class VideoPlaybackController {
     /// joining or leaving its surface set is bookkeeping that draws nothing.
     /// Empty when the flag is off.
     var renderers: [ObjectIdentifier: VideoFrameRenderer] = [:]
-    /// What each player's arrangement laid for its sound, and which players
-    /// are being heard — kept for `VideoPlaybackController+Sound.swift`, keyed by
-    /// PLAYER and emptied by `retire` like every other per-player table here.
+    /// What each player's arrangement laid for its sound, and which players are being heard — kept for
+    /// `VideoPlaybackController+Sound.swift`, keyed by PLAYER and emptied by `retire` like every table here.
     var soundBindings: [ObjectIdentifier: SoundBinding] = [:]
     var audiblePlayers: Set<ObjectIdentifier> = []
     /// The heard clip's level (`setAudibleVolume`, #1914).
@@ -248,10 +247,11 @@ public final class VideoPlaybackController {
         didSet { settleAudioSession() }
     }
     private var feedSoundObservers: [NSObjectProtocol] = []
-    /// The one surface a viewer is listening to, and the player last made
-    /// heard for it — see `setAudibleSurface`.
+    /// The surface a viewer listens to, the player last made heard for it (`setAudibleSurface`), and
+    /// the one carried heard until the next named surface binds one (`carryAudible`, #2793).
     weak var audibleSurface: VideoRenderView?
     weak var surfaceHeardPlayer: AVPlayer?
+    weak var audibleCarry: AVPlayer?
     /// Background Play (#483): the surface, and its player, kept playing
     /// while the app is off screen. See `continueInBackground`.
     weak var backgroundSurface: VideoRenderView?
