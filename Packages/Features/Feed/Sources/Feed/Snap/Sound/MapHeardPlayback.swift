@@ -122,6 +122,10 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
     private let pool: VideoPlaybackController
     private let rules: HeardSoundRules
     private let fader: HeardSoundFade
+    private let url: URL
+    /// The page's carrier, back from the post (#2798), until this surface
+    /// has its first frame.
+    private var carrier: VideoRenderView?
     private var hasFrame = false
     private var hasEnded = false
     private var tookSound = false
@@ -137,6 +141,7 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         self.pool = pool
         self.rules = rules
         self.fader = fader
+        self.url = url
         warm = FlightPlaybackWarm(pool: pool, url: url, scope: scope)
         #if DEBUG
         warm.surface.debugLabel = "map-heard"
@@ -144,17 +149,46 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         warm.surface.frameConsumer = self
     }
 
-    /// Plays from where its page left it, muted until its first frame.
+    /// Plays from where its page left it, muted until its first frame — or,
+    /// back from that page (#2798, `FeedClipHandoff`), heard on from the
+    /// page's player at once.
     func start() {
         rules.session.setWatching(true, by: self, readsRinger: true)
+        let handed = FeedClipHandoff.take(url: url)
+        if handed == nil { FeedClipHandoff.forget() }
         warm.start(at: nil)
+        if let handed { takeSoundBack(from: handed) }
+    }
+
+    /// The page's clip, handed back still playing: this surface joins the
+    /// player and is heard at full level, carried through the beat before it
+    /// binds (`carryAudible`) — no silence, no fade from 0. Another app's
+    /// audio playing, the clip goes quiet as the page's leaving left it.
+    private func takeSoundBack(from carrier: VideoRenderView) {
+        self.carrier = carrier
+        guard rules.mayTakeSound else {
+            if pool.currentAudibleSurface === carrier { pool.setAudibleSurface(nil) }
+            return
+        }
+        tookSound = true
+        let pool = pool
+        fader.fade(to: 1, over: 0) { pool.setAudibleVolume($0) }
+        pool.carryAudible(from: carrier)
+        pool.setAudibleSurface(warm.surface)
+    }
+
+    /// The carrier goes once this surface draws the player.
+    private func releaseCarrier() {
+        guard let carrier else { return }
+        self.carrier = nil
+        pool.detachSurface(carrier, reason: "clip handback taken")
     }
 
     func consume(_ buffer: CVPixelBuffer, at itemTime: CMTime) {
         guard !hasEnded else { return }
         if !hasFrame {
             hasFrame = true
-            takeSound()
+            if carrier != nil { releaseCarrier() } else { takeSound() }
         }
         onFrame?(buffer)
     }
@@ -203,7 +237,9 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         onFrame = nil
         warm.surface.frameConsumer = nil
         rules.session.setWatching(false, by: self)
+        releaseCarrier()
         guard !opened else {
+            FeedClipHandoff.didOpen(url)
             fader.finish()
             if tookSound {
                 pool.setAudibleVolume(1)
@@ -273,6 +309,8 @@ final class HeardTrackPlayback: FeedHeardPlayback {
 
     func start() {
         rules.session.setWatching(true, by: self, readsRinger: true)
+        // A clip handed back by its page is not this face's (#2798).
+        FeedClipHandoff.forget()
         tookSound = rules.mayTakeSound
         // Back from the post's page (#2793): its track, where it is, at its
         // level — no new item from 0, no fade from silence.
