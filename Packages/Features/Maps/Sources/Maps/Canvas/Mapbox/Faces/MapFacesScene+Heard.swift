@@ -123,9 +123,17 @@ extension MapFacesScene {
 
     /// One frame's step of the halo's breath: steady, whatever the sound.
     func stepHalo(at now: CFTimeInterval) {
+        let wasGone = haloFade.progress < 0.05
         haloFade.step(shown: haloIsShown, elapsed: haloFadeStep == 0 ? 0 : now - haloFadeStep)
         haloFadeStep = now
         renderer.haloFade = haloFade.value
+        // Back from gone, the breath starts at its cycle's start (the owner
+        // 2026-12-08), not where it was when the face lifted off.
+        if wasGone, haloFade.progress > 0 {
+            heardHalo.reset()
+            heardHaloStep = 0
+            renderer.haloLevel = heardHalo.level
+        }
         // In flight the drop carries the old pulse down to rest; the face's
         // own beat starts from rest once it lands (#2792), where the drop
         // left it — one pulse, no jump.

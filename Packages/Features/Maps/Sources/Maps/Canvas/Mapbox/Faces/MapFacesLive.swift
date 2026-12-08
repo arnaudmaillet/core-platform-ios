@@ -209,14 +209,21 @@ final class MapFacesLive: @unchecked Sendable {
 struct MapFaceHaloFade: Equatable {
     static let fadeOut: Double = 0.12
     static let fadeIn: Double = 0.45
+    /// The longest step a frame takes.
+    static let maxStep: Double = 0.1
     /// How far the fade has gone, 0…1, linear in time.
     private(set) var progress: Float = 1
     /// How much of the halo shows, 0…1: `progress` eased in and out.
     var value: Float { progress * progress * (3 - 2 * progress) }
 
     /// One frame's step towards shown (1) or not (0).
+    ///
+    /// ⚠️ A FRAME'S WORTH AT MOST (#2805): the map draws nothing while a post
+    /// covers it, and the first frame back measured the whole visit — the
+    /// fade back ran in one step, and the halo popped at the close's end.
     mutating func step(shown: Bool, elapsed: Double) {
-        let delta = Float(max(0, elapsed) / (shown ? Self.fadeIn : Self.fadeOut))
+        let elapsed = max(0, min(elapsed, Self.maxStep))
+        let delta = Float(elapsed / (shown ? Self.fadeIn : Self.fadeOut))
         progress = shown ? min(1, progress + delta) : max(0, progress - delta)
     }
 
