@@ -209,6 +209,11 @@ final class SnapChromeCommentSurfaces {
     func updateCommentStreams(_ streams: FeedViewModel.CommentStreams) {
         guard host.hasMedia else { return }
         lastStreams = streams
+        // The bottom bar's 💬 counts the loaded comments too (#2779), on
+        // either path: the one-surface page is the one that has the bar.
+        if streams.isLoaded || streams.commentCount > 0, let page = host as? UIView {
+            SnapPageFooter.installed(in: page)?.setCommentCount(streams.commentCount)
+        }
         // #2759: one surface on a page with its own footer.
         if onePerPage { return applyOne(streams) }
         commentTicker.setComments(streams.reactions)

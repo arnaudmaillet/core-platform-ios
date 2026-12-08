@@ -44,6 +44,10 @@ extension LaunchArgument {
     /// slid that far on every page, the field narrowed with it — the
     /// mid-collapse and collapsed captures.
     static let snapEmoteStripOffset = LaunchArgument("-snap-emote-strip-offset")
+    /// The media page's actions in the bottom bar (#2779): `[↗ ☆ 💬 ♥] │
+    /// emotes`, no field, no column but the sound. Compared on the device
+    /// against the default layout.
+    static let snapBottomActions = LaunchArgument("-snap-bottom-actions")
     static let snapFling = LaunchArgument("-snap-fling")
     static let snapFlingBack = LaunchArgument("-snap-fling-back")
     static let snapFlingDwell = LaunchArgument("-snap-fling-dwell")

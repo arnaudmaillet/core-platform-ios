@@ -75,6 +75,14 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
     /// How far the strip slides before the field in front is a circle
     /// (`SnapPageFooterView`): no drag comes to rest inside it.
     var collapseDistance: CGFloat = 0
+    /// Where it may rest inside the footer's fold instead (#2779, the icons'
+    /// notches, `SnapFooterActionGroup.notches`): nil, the field's two states.
+    var restNotches: [CGFloat]?
+    /// The notches in force: the icons' or the field's open and closed.
+    var notches: [CGFloat] { restNotches ?? [0, collapseDistance] }
+    /// How many notches the offset is at or past: a tick when it changes
+    /// under the finger (the icons' notches only).
+    private var notchesPassed = 0
     /// A drag released inside the collapse with no fling: settled by
     /// `scrollViewDidEndDragging`.
     private var pendingSnap: CGFloat?
@@ -354,7 +362,19 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
 
     // MARK: - Playback while it moves
 
-    func scrollViewDidScroll(_ scrollView: UIScrollView) { onScroll?() }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        onScroll?()
+        tickOnNotch()
+    }
+
+    /// A light tick at each of the icons' notches crossed, as in a picker.
+    private func tickOnNotch() {
+        guard let restNotches else { return }
+        let passed = restNotches.filter { contentOffset.x >= $0 - 0.5 }.count
+        defer { notchesPassed = passed }
+        guard passed != notchesPassed, isTracking || isDecelerating || isGliding else { return }
+        Haptics.play(.tick)
+    }
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         pendingSnap = nil
         // A drag caught mid-glide takes over from it.
@@ -374,7 +394,7 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
         targetContentOffset: UnsafeMutablePointer<CGPoint>
     ) {
         guard let snap = Self.snapTarget(
-            target: targetContentOffset.pointee.x, velocity: velocity.x, collapse: collapseDistance
+            target: targetContentOffset.pointee.x, velocity: velocity.x, notches: notches
         ) else { return }
         if abs(velocity.x) >= Self.flingVelocity {
             targetContentOffset.pointee.x = snap
@@ -409,9 +429,20 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
     /// may rest there (at or before the start, at or past `collapse`): open
     /// (0) or closed (`collapse`), by a fling's direction, else the nearer.
     static func snapTarget(target: CGFloat, velocity: CGFloat, collapse: CGFloat) -> CGFloat? {
-        guard collapse > 0, target > 0, target < collapse else { return nil }
-        if abs(velocity) >= flingVelocity { return velocity > 0 ? collapse : 0 }
-        return target < collapse / 2 ? 0 : collapse
+        snapTarget(target: target, velocity: velocity, notches: [0, collapse])
+    }
+
+    /// Where a drag aimed at `target` comes to rest instead, nil when it may
+    /// rest there (at or before the first notch, at or past the last): a
+    /// fling goes on to the next notch its way, a slow release to the nearest
+    /// (#2779). A fling whose target is past the last notch crosses them all.
+    static func snapTarget(target: CGFloat, velocity: CGFloat, notches: [CGFloat]) -> CGFloat? {
+        guard let first = notches.first, let last = notches.last, last > first,
+              target > first, target < last else { return nil }
+        if abs(velocity) >= flingVelocity {
+            return velocity > 0 ? notches.first { $0 >= target } ?? last : notches.last { $0 <= target } ?? first
+        }
+        return notches.min { abs($0 - target) < abs($1 - target) }
     }
 
     #if DEBUG
