@@ -62,10 +62,12 @@ struct MapFaceSlot: Equatable {
     let corner: Double
     /// Whether it floats bare, no rim (`MapFaceRim`, #2792).
     let isBare: Bool
+    /// Whether it wears a badge, the mark's cut in its shape (#2756).
+    let isMarked: Bool
 
     init(
         id: String, centre: CGPoint, radius: Double, isDot: Bool, tier: PlacementTier, corner: Double? = nil,
-        isBare: Bool = false
+        isBare: Bool = false, isMarked: Bool = false
     ) {
         self.id = id
         self.centre = centre
@@ -74,7 +76,14 @@ struct MapFaceSlot: Equatable {
         self.tier = tier
         self.corner = corner ?? radius
         self.isBare = isBare
+        self.isMarked = isMarked
     }
+
+    /// Whether its visible shape is its disc LESS the mark's cut (#2792): a
+    /// bare badged face. Its halo follows the cut's arc — and so must the
+    /// drop's shape there, from the first frame, or the cut snaps in when it
+    /// lands (the owner on the device, 2026-12-08).
+    var cutsHalo: Bool { isBare && isMarked && !isDot }
 
     /// Where its picture or disc visibly ends, in points (#2792): its outline
     /// when it wears a rim, a rim's width inside it when it floats bare — the
@@ -459,7 +468,8 @@ struct MapFacesModel {
         return MapFaceSlot(
             id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
             radius: outline.radius * anchor.scale, isDot: now.dot >= 0.5, tier: tier,
-            corner: outline.corner * anchor.scale, isBare: record.isBare
+            corner: outline.corner * anchor.scale, isBare: record.isBare,
+            isMarked: record.badge != MapFaceInstance.noCell
         )
     }
 

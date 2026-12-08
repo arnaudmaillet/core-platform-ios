@@ -388,7 +388,15 @@ struct MapHaloHandoff: Equatable {
                 Float(target.centre.x), Float(target.centre.y), Float(arrivingRadius),
                 Float(Self.cornerInRadii(target))
             ),
-            view: SIMD4(Float(viewSize.width), Float(viewSize.height), Float(brightness), Float(level))
+            view: SIMD4(Float(viewSize.width), Float(viewSize.height), Float(brightness), Float(level)),
+            cuts: SIMD4(
+                leaving.slot.cutsHalo ? 1 : 0, target.cutsHalo ? 1 : 0, MapFaceRim.width,
+                Float(MapHaloHandoffUniforms.defaultPixelsPerPoint)
+            ),
+            outlines: SIMD4(
+                Float(leaving.slot.radius), Float(leaving.slot.visibleRadius),
+                Float(target.radius), Float(target.visibleRadius)
+            )
         )
     }
 
@@ -424,4 +432,15 @@ struct MapHaloHandoffUniforms: Equatable {
     /// xy: the view's size in points; z: how bright it is (0…1); w: the
     /// halo's pulse now (`MapFaceHalo.level`).
     var view = SIMD4<Float>()
+    /// The mark's cut (#2792): x whether the face it leaves is shaped by it,
+    /// y the face it joins (1 or 0, `MapFaceSlot.cutsHalo`); z the rim's
+    /// width (points), w the screen's pixels per point — the cut's tips are
+    /// measured as the faces' shader measures them.
+    var cuts = SIMD4<Float>()
+    /// The faces' sizes the cut is drawn at (points): x the outline of the
+    /// face it leaves, y where it visibly ends; z, w the face it joins'.
+    var outlines = SIMD4<Float>()
+
+    /// Until the frame says (`MapFacesScene.stepHandoff` sets it).
+    static let defaultPixelsPerPoint = 3.0
 }

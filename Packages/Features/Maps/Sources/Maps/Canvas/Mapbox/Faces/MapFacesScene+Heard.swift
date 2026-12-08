@@ -86,8 +86,9 @@ extension MapFacesScene {
             viewSize: CGSize(width: frame.width, height: frame.height)
         )
         switch outcome {
-        case .draw(let uniforms):
+        case .draw(var uniforms):
             haloHandoff = handoff
+            uniforms.cuts.w = Float(renderer.pixelsPerPoint)
             return uniforms
         case .landed(let id):
             haloHandoff = nil

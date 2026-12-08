@@ -414,9 +414,18 @@ enum MapFacesShaders {
     // beneath the faces in the same pass. Its motion is the CPU's
     // (`MapHaloHandoff`, a spring): the shader draws one moment of it.
     // `MapHaloHandoffUniforms` is its Swift twin. Points, y down.
-    struct HandoffUniforms { float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; };
+    struct HandoffUniforms {
+        float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; float4 cuts; float4 outlines;
+    };
 
-    struct HOut { float4 position [[position]]; float2 pt; };
+    // The mark's cut of the faces it leaves and joins (#2792): their tips,
+    // found once for the quad — `fromTip`/`toTip` xy the tip's centre, z its
+    // radius, w the rim's inset (radii); `fromDirs`/`toDirs` its toOutline
+    // and toCut, as `faceVertex` hands them to `markCut`.
+    struct HOut {
+        float4 position [[position]]; float2 pt;
+        float4 fromTip [[flat]]; float4 fromDirs [[flat]]; float4 toTip [[flat]]; float4 toDirs [[flat]];
+    };
 
     // The glow at distance `d` (points) off a shape: full inside it (the
     // faces cover that), the face's halo outside (`heardHalo`), at `level`.
@@ -433,6 +442,33 @@ enum MapFacesShaders {
     static float handoffShape(float2 p, float2 c, float r, float corner) {
         if (r <= 0.5) { return length(p - c) - r; }
         return outline((p - c) / r, corner) * r;
+    }
+
+    // A bare badged face's tip (#2792), measured as `faceVertex` measures
+    // it: outline `outlineR` (points), at `ppp` pixels per point.
+    static void handoffTip(float outlineR, float corner, float rim, float ppp, thread float4 &tip,
+                           thread float4 &dirs) {
+        float rr = max(outlineR, 0.01);
+        float r = max(kMarkTip, kMarkMinTipPx / (rr * ppp));
+        float inset = rim / rr;
+        float2 c; float2 o; float2 k;
+        markTip(faceExponent(corner), r, inset, c, o, k);
+        tip = float4(c, r, inset);
+        dirs = float4(o, k);
+    }
+
+    // A bare badged face's visible shape (#2792): its disc LESS the mark's
+    // cut, exactly the distance its own halo is measured from
+    // (`faceFragment`'s `dHalo`) — drawn at its outline `outlineR` and
+    // offset by how far the drop's shape `r` is still short of its visible
+    // edge `visible`, so it grows and sinks as the plain shape does and IS
+    // the face's halo the moment the drop lands: no cut snapping in.
+    static float handoffCutShape(float2 p, float2 c, float outlineR, float visible, float r, float corner,
+                                 float4 tip, float4 dirs) {
+        float rr = max(outlineR, 0.01);
+        float2 l = (p - c) / rr;
+        float d = markCut(l, outline(l, corner) + tip.w, tip.xy, dirs.xy, dirs.zw, tip.z) * rr;
+        return d + (visible - r);
     }
 
     // The smooth union of two distances (iq's polynomial smin): where the
@@ -462,6 +498,10 @@ enum MapFacesShaders {
         HOut o;
         o.pt = mix(h.bounds.xy, h.bounds.zw, corner);
         o.position = float4(o.pt.x / h.view.x * 2.0 - 1.0, 1.0 - o.pt.y / h.view.y * 2.0, 0.5, 1.0);
+        o.fromTip = float4(0.0); o.fromDirs = float4(1.0, 0.0, -1.0, 0.0);
+        o.toTip = o.fromTip; o.toDirs = o.fromDirs;
+        if (h.cuts.x > 0.5) { handoffTip(h.outlines.x, h.from.w, h.cuts.z, h.cuts.w, o.fromTip, o.fromDirs); }
+        if (h.cuts.y > 0.5) { handoffTip(h.outlines.z, h.to.w, h.cuts.z, h.cuts.w, o.toTip, o.toDirs); }
         return o;
     }
 
@@ -472,9 +512,16 @@ enum MapFacesShaders {
         float2 back = h.tail.xy;
         float2 q = float2(dot(rel, float2(-back.y, back.x)), dot(rel, back));
         float d = handoffDrop(q, max(h.head.z, 0.5), min(h.tail.w, h.head.z), h.tail.z);
-        // The faces' shapes it leaves and joins, melted into it.
-        d = handoffUnion(d, handoffShape(p, h.from.xy, h.from.z, h.from.w), h.head.w);
-        d = handoffUnion(d, handoffShape(p, h.to.xy, h.to.z, h.to.w), h.head.w);
+        // The faces' shapes it leaves and joins, melted into it — a bare
+        // badged face's less its mark's cut, from the first frame (#2792).
+        float dFrom = h.cuts.x > 0.5
+            ? handoffCutShape(p, h.from.xy, h.outlines.x, h.outlines.y, h.from.z, h.from.w, in.fromTip, in.fromDirs)
+            : handoffShape(p, h.from.xy, h.from.z, h.from.w);
+        float dTo = h.cuts.y > 0.5
+            ? handoffCutShape(p, h.to.xy, h.outlines.z, h.outlines.w, h.to.z, h.to.w, in.toTip, in.toDirs)
+            : handoffShape(p, h.to.xy, h.to.z, h.to.w);
+        d = handoffUnion(d, dFrom, h.head.w);
+        d = handoffUnion(d, dTo, h.head.w);
         float glow = handoffGlow(d, h.view.w) * h.view.z; // dimmer midway, bright at either face
         // The signature gradient across it, as round a face — on a face's
         // scale even while the head is a spark, so the tail keeps both ends.

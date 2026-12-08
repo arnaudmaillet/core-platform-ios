@@ -3,15 +3,15 @@ import Testing
 import UIKit
 @testable import Maps
 
-/// ONE rule for a map face's rim (#2792, the owner 2026-12-08): an icon or an
-/// avatar floats bare, a cover or a name keeps the rim — on the map, in the
-/// flight, at the close. And a bare face's halo and drop start where its disc
-/// visibly ends.
+/// ONE rule for a map face's rim (#2792, the owner 2026-12-08): an icon
+/// floats bare; a cover, an avatar or a name keeps the rim — on the map, in
+/// the flight, at the close. A bare face's halo and drop start where its disc
+/// visibly ends, and a badged one's drop follows the mark's cut all the way.
 @MainActor
 struct MapFaceRimTests {
     /// The table, and every reader of the faces engine answering from it.
     @Test func theContractsTable() throws {
-        #expect(MapFaceRim.Kind.allCases.filter(MapFaceRim.wearsRim) == [.cover, .name])
+        #expect(MapFaceRim.Kind.allCases.filter(MapFaceRim.wearsRim) == [.cover, .name, .avatar])
         #expect(MapFacesModel.rimWidth == MapFaceRim.width)
         #expect(MapFacesRenderer.rim(dark: true) == MapFaceRim.color(dark: true))
         let image = try #require(MapFacePicture.square(side: 4) { _, _ in })
@@ -28,8 +28,8 @@ struct MapFaceRimTests {
     }
 
     /// The flight card agrees with its face on the map, kind by kind: an
-    /// avatar flies bare — no ring at the tap, none for a page window — and
-    /// its reveal closes onto nothing; a name keeps its ring.
+    /// avatar keeps its ring, like a cover (the owner, 2026-12-08) — a page
+    /// window takes it, its reveal closes on a ground; an icon flies bare.
     @Test func theFlightCardWearsTheRingItsFaceWears() throws {
         let image = try #require(MapFacePicture.square(side: 8) { _, _ in })
         let cover = PinCardView()
@@ -44,9 +44,9 @@ struct MapFaceRimTests {
         avatar.setFace(.text)
         avatar.setTextAvatar(UIImage(cgImage: image))
         avatar.wearRing(color: .white, width: 1.5)
-        #expect(avatar.rimKind == .avatar && !avatar.wearsRim)
-        #expect(avatar.zoomRestingRim == nil, "an avatar hands a page window a rim")
-        #expect(MapPinRevealSource.closesOnNothing(avatar, face: .text), "an avatar's window closes on a ground")
+        #expect(avatar.rimKind == .avatar && avatar.wearsRim)
+        #expect(avatar.zoomRestingRim != nil, "an avatar's ring is lost to its page window")
+        #expect(!MapPinRevealSource.closesOnNothing(avatar, face: .text), "an avatar's window closes on nothing")
         let icon = PinCardView()
         icon.setFace(.icon)
         #expect(icon.rimKind == .icon && !icon.wearsRim)
@@ -69,5 +69,38 @@ struct MapFaceRimTests {
         #expect(source.contains("dpxFace + in.rimPx;"), "a bare face's halo starts at its outline")
         #expect(source.contains("heardHalo(in.local, dHalo,"), "the halo ignores the visible edge")
         #expect(source.contains("float dHalo = dpxFace;"), "a rimmed face's halo moved")
+    }
+
+    /// Only a bare badged face cuts its halo: a rimmed one's rim closes the
+    /// cut, an unbadged one has none, a dot is a circle.
+    @Test func onlyABareBadgedFaceCutsItsHalo() {
+        func slot(bare: Bool, marked: Bool, dot: Bool = false) -> MapFaceSlot {
+            MapFaceSlot(id: "a", centre: .zero, radius: 30, isDot: dot, tier: .large, isBare: bare, isMarked: marked)
+        }
+        #expect(slot(bare: true, marked: true).cutsHalo)
+        #expect(!slot(bare: false, marked: true).cutsHalo && !slot(bare: true, marked: false).cutsHalo)
+        #expect(!slot(bare: true, marked: true, dot: true).cutsHalo)
+    }
+
+    /// The jump the owner saw (2026-12-08): the drop joined a badged icon
+    /// round its badge and the cut snapped in once it landed. The drop now
+    /// carries each end's cut and sizes from its first frame, so its shape
+    /// there IS the face's halo when it lands.
+    @Test func theDropCarriesTheMarksCutFromItsFirstFrame() throws {
+        let cover = MapFaceSlot(id: "a", centre: CGPoint(x: 100, y: 300), radius: 30, isDot: false, tier: .topFirst)
+        let icon = MapFaceSlot(
+            id: "b", centre: CGPoint(x: 250, y: 420), radius: 24, isDot: false, tier: .topSecond,
+            isBare: true, isMarked: true
+        )
+        let screen = CGSize(width: 400, height: 800)
+        let handoff = try #require(MapHaloHandoff.begin(
+            from: ("a", cover), to: ("b", icon), level: 0.6, reduceMotion: false, viewSize: screen, now: 10
+        ))
+        let first = handoff.uniforms(at: 10, viewSize: screen)
+        #expect(first.cuts.x == 0 && first.cuts.y == 1 && first.cuts.z == MapFaceRim.width)
+        #expect(first.outlines == SIMD4(30, 30, 24, Float(24 - MapFaceRim.width)))
+        let source = MapFacesShaders.source
+        #expect(source.contains("handoffCutShape(p, h.to.xy, h.outlines.z, h.outlines.w"), "the joined face's cut")
+        #expect(source.contains("handoffCutShape(p, h.from.xy, h.outlines.x, h.outlines.y"), "the left face's cut")
     }
 }

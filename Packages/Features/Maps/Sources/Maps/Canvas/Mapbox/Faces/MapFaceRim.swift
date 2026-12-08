@@ -1,17 +1,22 @@
 import simd
 
-/// ONE rule for a map face's rim (#2792, the owner 2026-12-08): a picture of
-/// a person or an icon floats BARE — no white rim, the map round it and in
-/// its badge's cut; a media's cover and a name on its ground keep the rim.
+/// ONE rule for a map face's rim (#2792, the owner 2026-12-08): an icon
+/// floats BARE — no white rim, the map round it and in its badge's cut; a
+/// media's cover, a person's avatar and a name on its ground keep the rim.
 /// On the map and in the flight alike, so a face never gains or loses a ring
 /// at the tap.
+///
+/// ⚠️ THE AVATAR WEARS IT (the owner on the device, 2026-12-08, reversing
+/// the first pass of #2792 that let it float bare): "les annotations de
+/// visage doivent avoir les contours blancs, comme les annotations de type
+/// media".
 ///
 /// | kind   | rim  |
 /// |--------|------|
 /// | cover  | yes  |
 /// | name   | yes  |
+/// | avatar | yes  |
 /// | icon   | bare |
-/// | avatar | bare |
 ///
 /// Every reader asks here, none tests the kind by hand: the faces engine
 /// (`MapFacePicture.isBare` → the shader's `bare` flag, and where its halo
@@ -29,8 +34,8 @@ enum MapFaceRim {
     /// Whether a face of `kind` wears the rim.
     static func wearsRim(_ kind: Kind) -> Bool {
         switch kind {
-        case .cover, .name: true
-        case .icon, .avatar: false
+        case .cover, .name, .avatar: true
+        case .icon: false
         }
     }
 

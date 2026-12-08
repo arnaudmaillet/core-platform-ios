@@ -35,9 +35,9 @@ struct MapFacePicture: @unchecked Sendable {
         }
     }
 
-    /// Whether the face goes bare (#2756, #2792, `MapFaceRim`): an icon or an
-    /// avatar floats on the blurred map, no rim round it and the map in its
-    /// mark's cut; a cover or a name keeps the rim.
+    /// Whether the face goes bare (#2756, #2792, `MapFaceRim`): an icon
+    /// floats on the blurred map, no rim round it and the map in its mark's
+    /// cut; a cover, an avatar or a name keeps the rim.
     var isBare: Bool { rimKind.map { !MapFaceRim.wearsRim($0) } ?? false }
 
     /// The ground a name is written on, and its ink.

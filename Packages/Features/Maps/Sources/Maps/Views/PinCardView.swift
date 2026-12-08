@@ -803,7 +803,7 @@ final class PinCardView: UIView {
         // the map, with no card to frame. Its badge stays; that says where it
         // is, not what it is.
         // A bare emote face is not shown: no border either.
-        let bordersSuppressed = !wearsRim // #2792: an icon or an avatar is bare
+        let bordersSuppressed = !wearsRim // #2792, `MapFaceRim`: an icon is bare
         ringView.isHidden = bordersSuppressed || ridesPageWindow
         // The lock: a veil over a face that has a ground, the mark itself
         // dimmed when it has none (`applyBlend`), and the glyph over either.

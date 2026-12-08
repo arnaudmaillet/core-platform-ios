@@ -146,7 +146,7 @@ enum MapPinRevealSource {
             //
             // `nil` leaves the page its own ground, which fades out with the
             // page across the close, so the window has nothing left to hold.
-            // A bare face (#2792): an icon with art, or an avatar.
+            // A bare face (#2792): an icon with art.
             fill: Self.closesOnNothing(canvas.markerCard(for: annotation), face: face)
                 ? nil : PinCardView.textRevealGround,
             setConcealed: concealMarker,
@@ -204,8 +204,8 @@ enum MapPinRevealSource {
     }
 
     /// Whether the window closes onto nothing (#2792, `MapFaceRim`): a bare
-    /// face — an icon wearing its art, or an avatar — has no ground to end
-    /// on; a cover, a name or an icon still waiting for its art do.
+    /// face — an icon wearing its art — has no ground to end on; a cover, an
+    /// avatar, a name or an icon still waiting for its art do.
     static func closesOnNothing(_ card: PinCardView?, face: PinCardView.Face) -> Bool {
         guard let card else { return false }
         if face == .icon { return card.wornIcon != nil }

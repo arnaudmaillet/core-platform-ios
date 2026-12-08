@@ -44,7 +44,7 @@ extension PinCardView {
     var wearsRim: Bool { MapFaceRim.wearsRim(rimKind) }
 
     /// The ring, for a page window to draw on its own edge: its colour as worn
-    /// now; nil for a face that wears none (an icon, an avatar).
+    /// now; nil for a face that wears none (an icon).
     var zoomRestingRim: ZoomRestingRim? {
         guard wearsRim else { return nil }
         return ZoomRestingRim(color: ringColor.resolvedColor(with: traitCollection), width: ringView.layer.borderWidth)
