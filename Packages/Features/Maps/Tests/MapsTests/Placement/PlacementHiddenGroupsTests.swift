@@ -50,6 +50,19 @@ struct PlacementHiddenGroupsTests {
         #expect(none.isEmpty, "with no face on screen, nobody stands for a hidden marker")
     }
 
+    /// The top three's displaced posts belong to them: a top face pushed off
+    /// its anchor (its offset) owns what hides round where it is DRAWN — the
+    /// posts it displaced — not a smaller face whose anchor is nearer.
+    @Test func theTopThreesDisplacedPostsBelongToThem() {
+        let groups = PlacementEngine.hiddenGroups(
+            entries: [Self.entry("top", .topFirst, dx: 50), Self.entry("rest", .medium)],
+            ids: ["top", "rest", "under", "beside"],
+            points: [CGPoint(x: 0, y: 0), CGPoint(x: 120, y: 0), CGPoint(x: 45, y: 0), CGPoint(x: 0, y: 0)]
+        )
+        #expect(PlacementTier.topFirst.isFace)
+        #expect(groups == ["top": ["under", "beside"]], "a top face's displaced posts went to another face")
+    }
+
     /// A real pass over a dense pile: every marker it hides is in exactly one
     /// face's group, in the pass's priority order, and no placed marker is.
     @Test func everyHiddenMarkerIsInExactlyOneGroup() {
