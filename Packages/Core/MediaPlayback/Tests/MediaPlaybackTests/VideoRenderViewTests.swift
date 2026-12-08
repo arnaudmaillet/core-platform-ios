@@ -33,6 +33,49 @@ struct VideoRenderViewTests {
         view.revealWhenDrawn()
         #expect(view.alpha == 1, "the surface stayed down once its layer drew")
     }
+
+    /// ⚠️ ENQUEUED IS NOT DRAWN, FOR THE POSTER TOO (#2786): a frame handed to
+    /// the layer leaves the poster up, and the ground clear under a host's
+    /// cover, until the layer has DRAWN it; then the poster goes and the
+    /// picture is announced.
+    @Test func thePosterWaitsForTheLayerToDraw() {
+        let view = VideoRenderView()
+        var announced: [Bool] = []
+        view.onPictureAvailabilityChange = { announced.append($0) }
+        view.setPoster(UIImage())
+        view.drawnFirstFrameOverride = false
+        view.frameDidEnqueue()
+        view.frameDidEnqueue()
+        #expect(view.isPosterVisible, "the poster went before the layer drew")
+        #expect(announced.isEmpty, "a picture was announced before it was drawn")
+        view.drawnFirstFrameOverride = true
+        view.frameDidEnqueue()
+        #expect(!view.isPosterVisible || view.posterView.alpha == 0, "the poster stayed once the layer drew")
+        #expect(announced == [true])
+    }
+
+    /// No poster: until the layer draws, the ground stays CLEAR, so the
+    /// host's own cover shows, never the surface's black (#2786).
+    @Test func noPosterTheGroundStaysClearUntilDrawn() {
+        let view = VideoRenderView()
+        view.drawnFirstFrameOverride = false
+        view.frameDidEnqueue()
+        #expect(view.backgroundColor == .clear, "the empty layer showed black")
+        view.drawnFirstFrameOverride = true
+        view.frameDidEnqueue()
+        #expect(view.backgroundColor == .black, "a drawn frame lost its floor")
+    }
+
+    /// A layer that never reports drawing (off screen, a system that stops
+    /// posting) still lets the poster go after `drawnFrameFallback` frames.
+    @Test func theFallbackLetsThePosterGo() {
+        let view = VideoRenderView()
+        view.setPoster(UIImage())
+        for _ in 1..<VideoRenderView.drawnFrameFallback { view.frameDidEnqueue() }
+        #expect(view.isPosterVisible, "the poster went before the fallback")
+        view.frameDidEnqueue()
+        #expect(!view.isPosterVisible || view.posterView.alpha == 0, "the poster outlived the fallback")
+    }
 }
 
 /// What a surface answers when asked for a PICTURE of itself.

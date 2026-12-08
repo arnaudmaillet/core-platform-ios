@@ -78,6 +78,9 @@ public final class ThreadSharedPostView: UIView {
     lazy var media: MediaSurface = {
         let media = MediaSurface(cover: imageView, in: mediaBox, coverSize: .full)
         media.debugLabel = "chat-bubble"
+        // Over the bubble's own cover: a gap before the clip's first drawn
+        // frame shows the cover, not black (#2786).
+        media.paintsOpaqueGround = false
         media.onCoverLoaded = { [weak self] in self?.onCoverLoaded?() }
         return media
     }()
