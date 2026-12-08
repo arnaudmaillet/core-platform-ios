@@ -225,10 +225,10 @@ struct MapFaceAspectModelTests {
         #expect(abs(record.current.aspect - 0.8) < 1e-9)
         let instance = MapFacesModel.instance(of: record, size: Float(model.largestDiameter))
         #expect(instance.aspect == 0.8 && instance.content == 0.8)
-        let slot = try #require(slot(model))
-        #expect(abs(slot.frame.width - 78.7) < 0.1 && abs(slot.frame.height - 98.4) < 0.1)
+        let placed = try #require(slot(model))
+        #expect(abs(placed.frame.width - 78.7) < 0.1 && abs(placed.frame.height - 98.4) < 0.1)
         // Its corner is its short side's tile's.
-        #expect(abs(slot.corner - slot.frame.width / 2 * MapFaceShape.squareCorner) < 1e-6)
+        #expect(abs(placed.corner - placed.frame.width / 2 * MapFaceShape.squareCorner) < 1e-6)
     }
 
     @Test func aFaceBelowTheThreeStaysSquareItsPictureStill45() throws {
