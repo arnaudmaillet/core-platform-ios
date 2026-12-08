@@ -213,9 +213,16 @@ struct QuickComposerTests {
         #expect(tray.effect == nil && tray.backgroundColor == QuickComposerTray.opaqueGround)
         tray.applyTransparency(reduced: false)
         #expect(tray.effect != nil)
+        // The keys going: the tray goes down with them, off the screen, then
+        // it is gone — never left at the bottom to vanish at once.
+        let restTop = tray.frame.minY
         composer.dismiss()
+        composer.debugKeys(up: false)
+        #expect(abs(tray.transform.ty - (host.bounds.height - restTop)) < 0.5, "the tray stayed at the bottom")
+        #expect(composer.bar.transform.ty == tray.transform.ty, "the composer and its tray parted")
         composer.debugKeysDidHide()
         #expect(composer.debugTray == nil, "the tray outlived the composer")
+        #expect(tray.transform.isIdentity, "the tray kept its way down for the next opening")
     }
 
     /// No glass left: the field a plain fill, no glass effect; the keys dark.
@@ -227,6 +234,9 @@ struct QuickComposerTests {
         #expect(composer.bar.field.effect == nil && composer.bar.field.backgroundColor == CommentsInputBar.trayFieldFill)
         #expect(composer.bar.avatarBubble.effect == nil)
         #expect(composer.bar.textView.keyboardAppearance == .dark)
+        // Light ink on the dark tray, whatever the system's appearance.
+        #expect(composer.bar.overrideUserInterfaceStyle == .dark)
+        #expect(composer.bar.traitCollection.userInterfaceStyle == .dark)
         composer.dismiss()
         // Any other composer keeps its glass and the system's keys.
         let glass = CommentsInputBar()
@@ -234,6 +244,44 @@ struct QuickComposerTests {
         #expect(glass.material == .glass && glass.field.effect != nil)
         #expect(glass.textView.keyboardAppearance == .default)
         glass.removeFromSuperview()
+    }
+
+    /// The row leads with "View comments 12", ONE bubble (`AppButton`, the
+    /// count in its words), then the emotes (the owner, 2026-12-08); a drag
+    /// that begins on any of them scrolls the row — the buttons give their
+    /// touch back.
+    @Test func theRowLeadsWithViewCommentsAndScrollsFromAButton() throws {
+        let window = Self.window()
+        let composer = Self.composer()
+        let emotes = ["noto:1f525", "noto:1f44f", "noto:1f60a", "noto:26a1", "noto:1f606", "noto:1f633", "noto:1f923"]
+            .compactMap { EmoteCatalog.shared.emote(id: $0) }
+        composer.setEmotes(emotes)
+        composer.present(for: "p1", commentCount: 12, in: window)
+        let host = try #require(composer.debugHost)
+        host.layoutIfNeeded()
+        let row = composer.debugEmoteRow
+        row.layoutIfNeeded()
+        let lead = try #require(row.leadingItem)
+        #expect(lead.frame.minX == 0 && lead.frame.width > 40, "View comments is not the row's first item")
+        let bubble = try #require(lead as? AppButton, "View comments is not one bubble")
+        #expect(bubble.content.title == "View comments" && bubble.content.count == 12)
+        // The field's own fill, white ink: one family on the tray.
+        #expect(bubble.prominentColor == CommentsInputBar.trayFieldFill && bubble.inkColor == .white)
+        #expect(lead.frame.width >= bubble.intrinsicContentSize.width + 2 * QuickComposerEmoteRow.bubbleExtraPadding - 1)
+        #expect(row.emotesStart == lead.frame.maxX + QuickComposerEmoteRow.leadingGap)
+        #expect(lead.frame.height == QuickComposerEmoteRow.bubbleHeight && abs(lead.frame.midY - row.bounds.midY) < 0.5)
+        #expect(composer.bar.frame.minY - row.frame.maxY >= 8, "the row presses on the field")
+        #expect(row.debugTargetFrame(0).minX == row.emotesStart)
+        #expect(composer.debugViewCommentsTitle == "View comments" && composer.debugCountBadge == "12")
+        #expect(row.touchesShouldCancel(in: UIButton()), "a drag begun on a button would not scroll")
+        #expect(row.canCancelContentTouches)
+        composer.debugTapViewComments()
+        composer.debugKeysDidHide()
+        // Up again: the line is still the row's first item.
+        composer.present(for: "p1", commentCount: 3, in: window)
+        composer.debugHost?.layoutIfNeeded()
+        #expect(row.leadingItem?.superview === row && composer.debugCountBadge == "3")
+        composer.dismiss()
     }
 
     /// The row: the host's order, each once, no counts; a tap WRITES the

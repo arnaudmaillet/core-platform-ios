@@ -21,8 +21,9 @@ extension CommentsInputBar {
         case tray
     }
 
-    /// The field's fill on the tray.
-    static let trayFieldFill = UIColor(white: 1, alpha: 0.10)
+    /// The field's fill on the tray: light enough to stand off the dark,
+    /// blurred tray (the owner, 2026-12-08: at 10 % it vanished).
+    static let trayFieldFill = UIColor(white: 1, alpha: 0.16)
 
     /// The field's and the avatar bubble's ground, and the keys' look, for
     /// `material`. Glass is applied once the bar is in a window, as every
@@ -30,6 +31,7 @@ extension CommentsInputBar {
     func applyFieldMaterial() {
         switch material {
         case .glass:
+            overrideUserInterfaceStyle = .unspecified
             textView.keyboardAppearance = .default
             field.backgroundColor = nil
             guard window != nil else { return }
@@ -49,6 +51,12 @@ extension CommentsInputBar {
                 avatarBubble.effect = glass
             }
         case .tray:
+            // ⚠️ DARK INK ON A DARK TRAY (the owner, 2026-12-08): the
+            // placeholder (`.placeholderText`), the resting ☺
+            // (`restingTint`, `.secondaryLabel`) and the typed words follow
+            // the bar's appearance; the tray is dark whatever the system's,
+            // so the bar is too — every one takes its light variant.
+            overrideUserInterfaceStyle = .dark
             field.effect = nil
             field.backgroundColor = Self.trayFieldFill
             avatarBubble.effect = nil

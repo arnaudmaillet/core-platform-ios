@@ -9,19 +9,21 @@ import UIKit
 /// bottom edge, BEHIND the keys — their rounded corners then sit on it, the
 /// clip no longer shows between them, and the page's footer stops showing
 /// through the keys. A system dark material, not glass: glass on the
-/// keyboard's own material was a second layer that matched neither.
+/// keyboard's own material was a second layer that matched neither. Ultra
+/// thin, so the post shows through, blurred (the owner, 2026-12-08).
 ///
 /// ```
 ///   ╭──────────────────╮  ← top corners like the keys', a faint hairline
-///   │ View comments 12 │
-///   │ 👏 👑 👍 😆 🤣 🔥 →│  ← the post's emotes: a tap writes one
+///   │ (View comments 12) 👏 👑 👍 😆 →│  ← one bubble to the sheet,
+///   │                                    then the post's emotes
 ///   │ [Add a comment… ]☺│  ← plain field, plain glyph
 ///   │▓▓▓▓ keyboard ▓▓▓▓│  ← dark keys ON the tray
 ///   ╰──────────────────╯  ← to the screen's bottom
 /// ```
 ///
-/// - It rides with the keys: its top hangs from "View comments", which
-///   stands on the bar, which stands on the keyboard's guide.
+/// - It rides with the keys: its top hangs from the row, which stands on the
+///   bar, which stands on the keyboard's guide; as the keys
+///   go, it goes down with them, off the screen (`QuickComposer`).
 /// - Reduce Transparency: opaque, near black.
 final class QuickComposerTray: UIVisualEffectView {
     /// How far above "View comments" it starts.
@@ -51,7 +53,9 @@ final class QuickComposerTray: UIVisualEffectView {
 
     /// The dark material, or the opaque ground under Reduce Transparency.
     func applyTransparency(reduced: Bool = UIAccessibility.isReduceTransparencyEnabled) {
-        effect = reduced ? nil : UIBlurEffect(style: .systemThickMaterialDark)
+        // Ultra thin (the owner, 2026-12-08): the post shows through,
+        // blurred, under a dark tint that keeps the words legible.
+        effect = reduced ? nil : UIBlurEffect(style: .systemUltraThinMaterialDark)
         backgroundColor = reduced ? Self.opaqueGround : nil
     }
 
@@ -68,15 +72,34 @@ final class QuickComposerTray: UIVisualEffectView {
 
 // MARK: - The emote row (#2783)
 
-/// The post's emotes over the field (#2783): the page's order (most counted
-/// first), no counts, each once; free scroll, off the trailing edge to say
-/// there is more. A tap WRITES the emote at the cursor (`insertionText`: the
-/// emoji, or a house emote's `:name:`), with a light tick — it never reacts
-/// to the post, and the keys stay up. Each target is at least 44 pt tall.
+/// The row over the field (#2783): "View comments 12" first, one bubble,
+/// then the post's emotes (the owner, 2026-12-08) — the page's
+/// order (most counted first), no counts, each once; free scroll, off the
+/// trailing edge to say there is more. A tap WRITES the emote at the cursor
+/// (`insertionText`: the emoji, or a house emote's `:name:`), with a light
+/// tick — it never reacts to the post, and the keys stay up. Each target is
+/// at least 44 pt tall.
+///
+/// ⚠️ A DRAG ON AN EMOTE SCROLLS (the owner, 2026-12-08: it would not): a
+/// scroll view keeps a touch that began on a control unless told it may
+/// take it back (`touchesShouldCancel`), so every drag began on a button and
+/// stayed a press. The footer's strip says yes; so does this.
 final class QuickComposerEmoteRow: UIScrollView {
     static let height: CGFloat = 44
     static let glyphSide: CGFloat = 28
     static let pitch: CGFloat = 44
+    /// The room between the leading bubble and the first emote's slot.
+    static let leadingGap: CGFloat = Spacing.sm
+    /// The leading bubble's height: a step under the field's 44 pt, centred
+    /// in the row (the owner, 2026-12-08: as tall as its words it was a thin
+    /// strip; as tall as the field it pressed on it).
+    static let bubbleHeight: CGFloat = 36
+    /// Room added either side of the bubble's words (the owner, 2026-12-08:
+    /// they nearly touched its ends).
+    static let bubbleExtraPadding: CGFloat = Spacing.xs
+
+    /// "View comments 12" (`QuickComposer`), first in the row.
+    private(set) var leadingItem: UIView?
 
     var onEmote: ((Emote) -> Void)?
     private(set) var emotes: [Emote] = []
@@ -93,7 +116,19 @@ final class QuickComposerEmoteRow: UIScrollView {
         contentInsetAdjustmentBehavior = .never
         scrollsToTop = false
         delaysContentTouches = false
+        canCancelContentTouches = true
         accessibilityIdentifier = "quick-composer.emotes"
+    }
+
+    override func touchesShouldCancel(in view: UIView) -> Bool { true }
+
+    /// The row's first item: "View comments 12".
+    func setLeadingItem(_ view: UIView) {
+        if leadingItem !== view { leadingItem?.removeFromSuperview() }
+        leadingItem = view
+        view.translatesAutoresizingMaskIntoConstraints = true
+        addSubview(view)
+        setNeedsLayout()
     }
 
     @available(*, unavailable)
@@ -125,16 +160,32 @@ final class QuickComposerEmoteRow: UIScrollView {
         setNeedsLayout()
     }
 
+    /// Where the first emote's slot starts: after the leading bubble.
+    private(set) var emotesStart: CGFloat = 0
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let side = Self.glyphSide
+        var start: CGFloat = 0
+        if let lead = leadingItem, lead.superview === self {
+            let size = lead.intrinsicContentSize.width > 0
+                ? lead.intrinsicContentSize
+                : lead.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+            let height = min(Self.bubbleHeight, bounds.height)
+            lead.frame = CGRect(
+                x: 0, y: ((bounds.height - height) / 2).rounded(),
+                width: ceil(size.width) + 2 * Self.bubbleExtraPadding, height: height
+            )
+            start = lead.frame.maxX + Self.leadingGap
+        }
+        emotesStart = start
         for (index, button) in buttons.enumerated() {
-            button.frame = CGRect(x: CGFloat(index) * Self.pitch, y: 0, width: Self.pitch, height: bounds.height)
+            button.frame = CGRect(x: start + CGFloat(index) * Self.pitch, y: 0, width: Self.pitch, height: bounds.height)
             tiles[index].frame = CGRect(
                 x: (Self.pitch - side) / 2, y: ((bounds.height - side) / 2).rounded(), width: side, height: side
             )
         }
-        contentSize = CGSize(width: CGFloat(buttons.count) * Self.pitch, height: bounds.height)
+        contentSize = CGSize(width: start + CGFloat(buttons.count) * Self.pitch, height: bounds.height)
     }
 
     #if DEBUG
