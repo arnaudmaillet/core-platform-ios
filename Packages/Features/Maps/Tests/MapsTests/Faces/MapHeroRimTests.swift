@@ -59,17 +59,18 @@ struct MapHeroRimTests {
 
     // MARK: - The halo's fade
 
-    /// Out over 120 ms as the face lifts off, back over 120 ms once it is
-    /// down; still at either end.
+    /// Out over 120 ms as the face lifts off, back over 450 ms once it is
+    /// down (#2805: progressively, not at once), eased; still at either end.
     @Test func theHaloFadesOutAndBackIn() {
         var fade = MapFaceHaloFade()
         #expect(fade.value == 1 && !fade.isMoving(shown: true))
         fade.step(shown: false, elapsed: 0.06)
-        #expect(abs(fade.value - 0.5) < 1e-6 && fade.isMoving(shown: false))
+        #expect(abs(fade.progress - 0.5) < 1e-6 && abs(fade.value - 0.5) < 1e-6 && fade.isMoving(shown: false))
         fade.step(shown: false, elapsed: 0.1)
         #expect(fade.value == 0 && !fade.isMoving(shown: false))
-        fade.step(shown: true, elapsed: 0.03)
-        #expect(abs(fade.value - 0.25) < 1e-6)
+        fade.step(shown: true, elapsed: 0.12)
+        #expect(abs(fade.progress - 0.12 / 0.45) < 1e-5, "back as fast as it went")
+        #expect(fade.value < fade.progress, "the way back starts eased")
         fade.step(shown: true, elapsed: 1)
         #expect(fade.value == 1)
         fade.step(shown: true, elapsed: -1)
