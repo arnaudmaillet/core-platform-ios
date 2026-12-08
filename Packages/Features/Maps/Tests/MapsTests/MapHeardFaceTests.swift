@@ -188,6 +188,23 @@ struct MapHeardFaceTests {
         #expect(frames == ["face-a"])
     }
 
+    /// The face plays live once heard AND drawn (#2805): the closing card,
+    /// the page's live picture, waits for that before it goes.
+    @Test func aFaceDrawsLiveOnceItsFirstFrameArrives() throws {
+        let feed = Feed()
+        feed.sounds = [PostID("a"): .clip, PostID("b"): .clip]
+        let heard = Self.make(feed)
+        heard.update(tops: Self.tops("a"), mayPlay: true)
+        #expect(!heard.drawsLive(PostID("a")), "live before any frame")
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 4, 4, kCVPixelFormatType_32BGRA, nil, &buffer)
+        feed.started[0].onFrame?(try #require(buffer))
+        #expect(heard.drawsLive(PostID("a")))
+        #expect(!heard.drawsLive(PostID("b")), "another post's face reads live")
+        heard.update(tops: Self.tops("b"), mayPlay: true)
+        #expect(!heard.drawsLive(PostID("b")), "the new face inherited the old one's frame")
+    }
+
     /// A voice holding the floor is followed.
     @Test func aVoiceTakingTheFloorIsHeard() {
         let center = NotificationCenter()

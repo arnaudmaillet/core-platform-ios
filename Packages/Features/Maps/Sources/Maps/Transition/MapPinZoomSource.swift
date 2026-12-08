@@ -20,6 +20,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// own player, flown by the opening card in place of its still. Flown
     /// once: a dismissal lands on the face's picture as ever.
     private var liveView: UIView?
+    /// The opening card flew the heard face's live picture (#2805).
+    private var flewLive = false
+    /// Whether the heard face draws this post's clip live again — the
+    /// landing's card waits for it (`zoomLandingMediaIsReady`).
+    var liveFaceDraws: (() -> Bool)?
     /// The face the tapped marker was wearing. A text pin has no thumbnail, so
     /// without this the flight card would take off as an empty square from a
     /// marker the viewer just saw showing a symbol.
@@ -112,6 +117,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
         awaitDepartureCover { [weak self] cover in
             guard let self, case .none = self.stagedCover else { return }
             self.stagedCover = cover
+            self.flyingCard?.keepsDonatedMediaOpaque = false
             self.flyingCard?.setDeparturePicture(cover.image())
         }
     }
@@ -185,10 +191,15 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // present and on every dismissal that lands where it took off, which
         // leaves the card's blend channel inert.
         card.setDeparturePicture(stagedCover.image())
+        // Back onto the heard face it opened from, on the same post (#2805):
+        // the page's live picture flies home at full opacity — the face plays
+        // that clip on, so a fade to the cover would be the cut.
+        card.keepsDonatedMediaOpaque = landsOnLiveFace
         // The heard face's clip flies live (#2769): the page joins the same
         // player at the landing, so the picture never cuts.
         if let liveView {
             self.liveView = nil
+            flewLive = true
             // No sheet over it: the live picture is the moving layer now.
             card.setPreviewSheet(nil)
             liveView.frame = card.imageView.bounds
@@ -233,6 +244,20 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// The destination reads this to decide whether to hold its own playback
     /// back for the flight: a sheet is nobody's player, so the page begins
     /// decoding at take-off — joining the touch-down warm when there is one.
+    /// A return onto the heard face it opened from, the viewer still on that
+    /// post (no other departure picture).
+    private var landsOnLiveFace: Bool {
+        guard flewLive, case .none = stagedCover else { return false }
+        return true
+    }
+
+    /// Landing on the heard face (#2805): the card, the page's live picture,
+    /// stays until the face draws the clip live again — never a still between.
+    var zoomLandingMediaIsReady: Bool {
+        guard landsOnLiveFace, let liveFaceDraws else { return true }
+        return liveFaceDraws()
+    }
+
     /// A map source implements no `zoomLiveMediaSurfaceIfReady`, so a flight
     /// that left without a player never acquires one in the air.
     var zoomFlightCarriesLivePlayer: Bool { false }

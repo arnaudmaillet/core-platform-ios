@@ -431,6 +431,8 @@ extension MapsViewController: MapCanvasDelegate {
             return
         }
         let source = makePinZoomSource(for: annotation, thumbnail: thumbnail, leaving: feedVC, liveView: liveView)
+        let openedPost = postIDs.first
+        source.liveFaceDraws = { [weak self] in self?.heardFace.drawsLive(openedPost) ?? true }
         // A *push*, not a modal: the feed joins this tab's stack, so the one
         // navigation bar cross-fades the map's items into the feed's back item
         // + author capsule natively — no second bar to pop in over the first.
