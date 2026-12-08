@@ -72,10 +72,17 @@ struct AvatarMarkCutTests {
     /// Walks the whole edge of the face less the cut — along its tangent,
     /// projected back onto it — and returns the largest turn between two
     /// steps, in degrees: a point turns tens of degrees in one step.
-    private static func largestTurn(exponent: Double, radiusPixels: Double) -> Double {
-        let tip = AvatarMarkCut.tip(exponent: exponent, radius: AvatarMarkCut.tipRounding(radiusPixels: radiusPixels))
+    private static func largestTurn(
+        exponent: Double, radiusPixels: Double, halfWidth: Double = 1, halfHeight: Double = 1
+    ) -> Double {
+        let tip = AvatarMarkCut.tip(
+            exponent: exponent, radius: AvatarMarkCut.tipRounding(radiusPixels: radiusPixels),
+            halfWidth: halfWidth, halfHeight: halfHeight
+        )
         func distance(_ x: Double, _ y: Double) -> Double {
-            AvatarMarkCut.cutDistance(x: x, y: y, exponent: exponent, tip: tip)
+            AvatarMarkCut.cutDistance(
+                x: x, y: y, exponent: exponent, tip: tip, halfWidth: halfWidth, halfHeight: halfHeight
+            )
         }
         func gradient(_ x: Double, _ y: Double) -> (Double, Double) {
             let e = 1e-6
@@ -95,7 +102,7 @@ struct AvatarMarkCutTests {
             return (x, y)
         }
         let step = 0.004
-        let start = project((0, -0.99))
+        let start = project((0, -0.99 * halfHeight))
         var point = start
         var previous: (Double, Double)?
         var largest = 0.0
@@ -124,5 +131,24 @@ struct AvatarMarkCutTests {
                 #expect(turn < 6, "a point at \(side) pt, exponent \(exponent): \(turn)° in one step")
             }
         }
+    }
+
+    /// A face at its media's shape (#2785, a map face 4:5 or 5:4 at its
+    /// square's area): the tile of its short side run straight, its mark on
+    /// its bottom edge — still no point, at 24 and 98 pt.
+    @Test func aTallOrWideFaceHasNoPointEither() {
+        let root = 0.8.squareRoot()
+        for (width, height) in [(root, 1 / root), (1 / root, root)] {
+            for side in [24.0, 98.0] {
+                let turn = Self.largestTurn(
+                    exponent: 2.6, radiusPixels: side / 2 * 3, halfWidth: width, halfHeight: height
+                )
+                #expect(turn < 6, "a point at \(side) pt, \(width)×\(height): \(turn)° in one step")
+            }
+            #expect(AvatarMarkCut.markDistance(x: 0, y: height, halfHeight: height).magnitude < 1e-9)
+        }
+        // A square face is the plain one, to the bit.
+        #expect(AvatarMarkCut.faceOutline(x: 0.4, y: 0.7, exponent: 2.6, halfWidth: 1, halfHeight: 1)
+            == AvatarMarkCut.faceOutline(x: 0.4, y: 0.7, exponent: 2.6))
     }
 }

@@ -62,8 +62,18 @@ extension MapFacesScene {
         for id in topIDs {
             guard let source = sheetSources[id] ?? stand, let record = model.records[id], record.tier?.isTop == true
             else { continue }
-            let key = Self.sheetKey(source.sheetID)
-            guard let slot = sheets.existingSlot(for: key) ?? requestSheet(key, id: source.sheetID) else { continue }
+            // Cropped to the face's shape (#2785): a new shape, a new sheet.
+            let aspect = record.aspect
+            let key = Self.sheetKey(source.sheetID, aspect: aspect)
+            // A sheet cropped to another shape stands still until this one is
+            // up: its frames would show stretched.
+            if record.sheet != MapFaceInstance.noCell,
+               sheets.key(of: MapFaceSheetCode.slot(record.sheet)) != key {
+                setSheet(MapFaceInstance.noCell, rate: 0, for: id)
+                changed = true
+            }
+            guard let slot = sheets.existingSlot(for: key) ?? requestSheet(key, id: source.sheetID, aspect: aspect)
+            else { continue }
             guard let ready = sheets.ready[slot] else { continue }
             let code = MapFaceSheetCode.pack(slot: slot, frames: ready.frames, phase: source.phase)
             if record.sheet != code {
@@ -74,7 +84,9 @@ extension MapFacesScene {
         if changed { setNeedsFrame() }
     }
 
-    static func sheetKey(_ sheetID: String) -> String { "sheet:\(sheetID)" }
+    static func sheetKey(_ sheetID: String, aspect: MapFaceAspect = .square) -> String {
+        "sheet:\(sheetID)" + (aspect == .square ? "" : "@" + aspect.code)
+    }
 
     /// `-map-top-three-sheets-qa`: a photo or text post among the three
     /// animates a clip's sheet too — the budget with three sheets, which
@@ -84,7 +96,7 @@ extension MapFacesScene {
     /// A slot for the sheet `sheetID`, drawn off the main thread from the
     /// catalogue's art; fetched first when the catalogue does not hold it
     /// (then nil, and the pick's sheets are refreshed once it lands).
-    private func requestSheet(_ key: String, id sheetID: String) -> Int? {
+    private func requestSheet(_ key: String, id sheetID: String, aspect: MapFaceAspect) -> Int? {
         guard let catalog = previewCatalog else { return nil }
         guard let art = catalog.cached(sheetID) else {
             guard !sheetLoads.contains(sheetID) else { return nil }
@@ -98,7 +110,8 @@ extension MapFacesScene {
             return nil
         }
         guard case .sheet(let sheet) = art else { return nil }
-        let slot = renderer.sheets.slot(for: key, frame: frameCount) { MapFacesSheets.pixels(of: sheet) }
+        let ratio = aspect.ratio
+        let slot = renderer.sheets.slot(for: key, frame: frameCount) { MapFacesSheets.pixels(of: sheet, ratio: ratio) }
         setNeedsFrame()
         return slot
     }
@@ -115,6 +128,9 @@ extension MapFacesScene {
         let animates: Bool
         /// Its outline (#2648): a circle, or a media face's rounded square.
         let shape: MapFaceShape
+        /// Its media's shape (#2785), and its width and height now.
+        let aspect: MapFaceAspect
+        let size: CGSize
     }
 
     /// The three, by rank: each id, its diameter now and whether its sheet
@@ -124,8 +140,10 @@ extension MapFacesScene {
             let record = model.records[id]
             let diameter = (record?.current.scale ?? 0) * model.largestDiameter
             let animates = record.map { $0.sheet != MapFaceInstance.noCell && $0.tier?.isTop == true } ?? false
+            let halves = MapFaceAspect.halves(radius: diameter / 2, ratio: record?.current.aspect ?? 1)
             return TopThreeEntry(
-                id: id, rank: rank + 1, diameter: diameter, animates: animates, shape: record?.shape ?? .circle
+                id: id, rank: rank + 1, diameter: diameter, animates: animates, shape: record?.shape ?? .circle,
+                aspect: record?.aspect ?? .square, size: CGSize(width: halves.width * 2, height: halves.height * 2)
             )
         }
     }

@@ -21,18 +21,30 @@ struct PlacementCollisionGrid {
     struct Circle {
         let x: Double
         let y: Double
-        /// Half its side.
+        /// Half its side — its square's on a rectangle (#2785).
         let radius: Double
         let corner: Double
+        /// Half its width and half its height: its radius, but on one of the
+        /// top three at its media's shape (#2785).
+        let halfWidth: Double
+        let halfHeight: Double
 
-        init(x: Double, y: Double, radius: Double, corner: Double? = nil) {
+        init(
+            x: Double, y: Double, radius: Double, corner: Double? = nil, halfWidth: Double? = nil,
+            halfHeight: Double? = nil
+        ) {
             self.x = x
             self.y = y
             self.radius = radius
             self.corner = corner ?? radius
+            self.halfWidth = halfWidth ?? radius
+            self.halfHeight = halfHeight ?? radius
         }
 
-        var isCircle: Bool { corner == radius }
+        var isCircle: Bool { corner == radius && halfWidth == radius && halfHeight == radius }
+
+        /// How far its box reaches from its centre, either way.
+        var reach: Double { max(halfWidth, halfHeight) }
     }
 
     /// One circle filed in one cell, chained to the cell's previous filing.
@@ -93,16 +105,26 @@ struct PlacementCollisionGrid {
     /// rules out a whole tier in one query (`PlacementPass`).
     ///
     /// `corner` makes the candidate a rounded square (#2648); nil, a circle.
-    func isFree(x: Double, y: Double, radius: Double, corner: Double? = nil, clearance: Double) -> Bool {
-        blocker(x: x, y: y, radius: radius, corner: corner, clearance: clearance) == nil
+    /// `halves`, a rounded rectangle (#2785: half its width and height, with
+    /// a corner).
+    func isFree(
+        x: Double, y: Double, radius: Double, corner: Double? = nil,
+        halves: (width: Double, height: Double)? = nil, clearance: Double
+    ) -> Bool {
+        blocker(x: x, y: y, radius: radius, corner: corner, halves: halves, clearance: clearance) == nil
     }
 
     /// The first placed circle (in a fixed order: by cell, then latest filed)
     /// closer to a circle of `radius` at (`x`, `y`) than `clearance`; nil when
     /// it is free.
-    func blocker(x: Double, y: Double, radius: Double, corner: Double? = nil, clearance: Double) -> Circle? {
+    func blocker(
+        x: Double, y: Double, radius: Double, corner: Double? = nil,
+        halves: (width: Double, height: Double)? = nil, clearance: Double
+    ) -> Circle? {
         let reach = radius + clearance
-        let span = max(reach, 0)
+        let span = max(max(halves.map { max($0.width, $0.height) } ?? radius, radius) + clearance, 0)
+        let halfWidth = halves?.width ?? radius
+        let halfHeight = halves?.height ?? radius
         let firstColumn = clampedCell((x - span - originX) / cell, limit: columns)
         let lastColumn = clampedCell((x + span - originX) / cell, limit: columns)
         var row = clampedCell((y - span - originY) / cell, limit: rows)
@@ -117,9 +139,12 @@ struct PlacementCollisionGrid {
                     let entry = filings[Int(filing)]
                     let circle = circles[Int(entry.circle)]
                     tally.circleTests += 1
-                    let hit = corner == nil && circle.isCircle
+                    let hit = corner == nil && halves == nil && circle.isCircle
                         ? overlaps(circle, x: x, y: y, reach: reach)
-                        : overlaps(circle, x: x, y: y, radius: radius, corner: corner ?? radius, clearance: clearance)
+                        : overlaps(
+                            circle, x: x, y: y, halfWidth: halfWidth, halfHeight: halfHeight,
+                            corner: corner ?? radius, clearance: clearance
+                        )
                     if hit { return circle }
                     filing = entry.next
                 }
@@ -146,22 +171,30 @@ struct PlacementCollisionGrid {
     /// with the same millionth of slack. A circle of negative radius (a pass
     /// ruling out a tier) adds a negative corner, which the distance carries.
     private func overlaps(
-        _ placed: Circle, x: Double, y: Double, radius: Double, corner: Double, clearance: Double
+        _ placed: Circle, x: Double, y: Double, halfWidth: Double, halfHeight: Double, corner: Double,
+        clearance: Double
     ) -> Bool {
         PlacementShape.roundedBoxDistance(
-            dx: x - placed.x, dy: y - placed.y, half: placed.radius + radius, corner: placed.corner + corner
+            dx: x - placed.x, dy: y - placed.y, halfWidth: placed.halfWidth + halfWidth,
+            halfHeight: placed.halfHeight + halfHeight, corner: placed.corner + corner
         ) < clearance - Self.slack / 2
     }
 
     /// Places a circle of `radius` at (`x`, `y`) — or a rounded square with
-    /// `corner` (#2648).
-    mutating func insert(x: Double, y: Double, radius: Double, corner: Double? = nil) {
+    /// `corner` (#2648), or a rounded rectangle with `halves` (#2785).
+    mutating func insert(
+        x: Double, y: Double, radius: Double, corner: Double? = nil, halves: (width: Double, height: Double)? = nil
+    ) {
         let circle = Int32(circles.count)
-        circles.append(Circle(x: x, y: y, radius: radius, corner: corner))
-        let firstColumn = clampedCell((x - radius - originX) / cell, limit: columns)
-        let lastColumn = clampedCell((x + radius - originX) / cell, limit: columns)
-        var row = clampedCell((y - radius - originY) / cell, limit: rows)
-        let lastRow = clampedCell((y + radius - originY) / cell, limit: rows)
+        let placed = Circle(
+            x: x, y: y, radius: radius, corner: corner, halfWidth: halves?.width, halfHeight: halves?.height
+        )
+        circles.append(placed)
+        let across = placed.halfWidth, down = placed.halfHeight
+        let firstColumn = clampedCell((x - across - originX) / cell, limit: columns)
+        let lastColumn = clampedCell((x + across - originX) / cell, limit: columns)
+        var row = clampedCell((y - down - originY) / cell, limit: rows)
+        let lastRow = clampedCell((y + down - originY) / cell, limit: rows)
         while row <= lastRow {
             var column = firstColumn
             while column <= lastColumn {

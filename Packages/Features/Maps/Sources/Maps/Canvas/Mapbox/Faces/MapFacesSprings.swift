@@ -83,9 +83,10 @@ struct MapFaceSpringConfig: Equatable {
 }
 
 /// One identity's motion: its offset from its anchor (x, y, in points), its
-/// scale, its opacity, its dot-ness and its corner (#2648: over its radius,
-/// 1 the circle). The anchor itself is never sprung: it is the camera's
-/// projection every frame, which keeps the pack glued.
+/// scale, its opacity, its dot-ness, its corner (#2648: over its radius,
+/// 1 the circle) and its aspect (#2785: width over height, 1 the square).
+/// The anchor itself is never sprung: it is the camera's projection every
+/// frame, which keeps the pack glued.
 struct MapFaceMotion: Equatable {
     var x: MapFaceSpring
     var y: MapFaceSpring
@@ -95,9 +96,12 @@ struct MapFaceMotion: Equatable {
     /// A face turning from circle to square or back springs, as the scale
     /// does: it never jumps.
     var corner: MapFaceSpring
+    /// Its width over its height (#2785): a top face takes its media's shape
+    /// on the scale's spring, and gives it back the same way.
+    var aspect: MapFaceSpring
 
     init(
-        offset: CGVector, scale: Double, opacity: Double, dot: Double, corner: Double = 1,
+        offset: CGVector, scale: Double, opacity: Double, dot: Double, corner: Double = 1, aspect: Double = 1,
         config: MapFaceSpringConfig
     ) {
         x = MapFaceSpring(response: config.response, damping: config.damping, value: Double(offset.dx))
@@ -106,6 +110,7 @@ struct MapFaceMotion: Equatable {
         self.opacity = MapFaceSpring(response: config.fadeResponse, damping: 1, value: opacity)
         self.dot = MapFaceSpring(response: config.fadeResponse, damping: 1, value: dot)
         self.corner = MapFaceSpring(response: config.response, damping: config.scaleDamping, value: corner)
+        self.aspect = MapFaceSpring(response: config.response, damping: config.scaleDamping, value: aspect)
     }
 
     /// What it shows at `time`.
@@ -117,11 +122,20 @@ struct MapFaceMotion: Equatable {
         var dot: Double
         /// The corner over the radius (#2648): 1 the circle.
         var corner: Double = 1
+        /// The width over the height (#2785): 1 a square or a circle.
+        var aspect: Double = 1
 
         /// The same sample with `corner`.
         func cornered(_ corner: Double) -> Sample {
             var copy = self
             copy.corner = corner
+            return copy
+        }
+
+        /// The same sample with `aspect`.
+        func aspected(_ aspect: Double) -> Sample {
+            var copy = self
+            copy.aspect = aspect
             return copy
         }
     }
@@ -132,15 +146,19 @@ struct MapFaceMotion: Equatable {
             scale: max(0, scale.evaluate(at: time).value),
             opacity: min(1, max(0, opacity.evaluate(at: time).value)),
             dot: min(1, max(0, dot.evaluate(at: time).value)),
-            corner: min(1, max(0, corner.evaluate(at: time).value))
+            corner: min(1, max(0, corner.evaluate(at: time).value)),
+            aspect: min(Self.widest, max(1 / Self.widest, aspect.evaluate(at: time).value))
         )
     }
+
+    /// The farthest an aspect's spring may swing from the square, either way.
+    static let widest = 2.0
 
     /// The targets it springs to.
     var target: Sample {
         Sample(
             dx: x.target, dy: y.target, scale: scale.target, opacity: opacity.target, dot: dot.target,
-            corner: corner.target
+            corner: corner.target, aspect: aspect.target
         )
     }
 
@@ -151,6 +169,7 @@ struct MapFaceMotion: Equatable {
         if opacity.target != goal.opacity { opacity.retarget(goal.opacity, at: time) }
         if dot.target != goal.dot { dot.retarget(goal.dot, at: time) }
         if corner.target != goal.corner { corner.retarget(goal.corner, at: time) }
+        if aspect.target != goal.aspect { aspect.retarget(goal.aspect, at: time) }
     }
 
     mutating func snap(_ goal: Sample, at time: Double) {
@@ -160,6 +179,7 @@ struct MapFaceMotion: Equatable {
         opacity.snap(to: goal.opacity, at: time)
         dot.snap(to: goal.dot, at: time)
         corner.snap(to: goal.corner, at: time)
+        aspect.snap(to: goal.aspect, at: time)
     }
 
     /// Whether every channel is at rest: a tenth of a point, a hundredth of a
@@ -168,5 +188,6 @@ struct MapFaceMotion: Equatable {
         x.isSettled(at: time, tolerance: 0.1) && y.isSettled(at: time, tolerance: 0.1)
             && scale.isSettled(at: time, tolerance: 0.005) && opacity.isSettled(at: time, tolerance: 0.005)
             && dot.isSettled(at: time, tolerance: 0.005) && corner.isSettled(at: time, tolerance: 0.005)
+            && aspect.isSettled(at: time, tolerance: 0.005)
     }
 }

@@ -162,13 +162,22 @@ final class MapFacesLive: @unchecked Sendable {
         return SIMD2(short / Float(width), short / Float(height))
     }
 
+    /// A `width` × `height` frame's width over its height, which the shader
+    /// fills the heard face's shape from (#2785, `MapFaceAspect.fill`; a
+    /// square face's is `fill(width:height:)`). 1 with no size. Pure.
+    static func aspect(width: Int, height: Int) -> Float {
+        guard width > 0, height > 0 else { return 1 }
+        return Float(width) / Float(height)
+    }
+
     /// The latest frame's textures for this draw; nil with none, or a
     /// format the shader does not read.
     func bind() -> Bound? {
         guard let frame, let cache else { return nil }
         let format = Format(pixelFormat: CVPixelBufferGetPixelFormatType(frame))
-        let fill = Self.fill(width: CVPixelBufferGetWidth(frame), height: CVPixelBufferGetHeight(frame))
-        let uniforms = SIMD4(format.rawValue, fill.x, fill.y, 0)
+        let width = CVPixelBufferGetWidth(frame), height = CVPixelBufferGetHeight(frame)
+        let fill = Self.fill(width: width, height: height)
+        let uniforms = SIMD4(format.rawValue, fill.x, fill.y, Self.aspect(width: width, height: height))
         switch format {
         case .none:
             return nil

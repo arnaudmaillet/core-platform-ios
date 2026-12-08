@@ -136,16 +136,40 @@ public enum AvatarMarkCut {
         return k0 * (k0 - 1) / k1
     }
 
-    /// The signed distance to the mark itself, at `(x, y)` in radii.
-    public static func markDistance(x: Double, y: Double) -> Double {
-        ellipseDistance(x: x, y: y - unit.markCentreY, rx: unit.markRadiusX, ry: unit.markRadiusY)
+    /// The signed distance to the mark itself, at `(x, y)` in radii, on a
+    /// face whose bottom is `halfHeight` below its centre (1 a round or
+    /// square face; a taller or flatter one, #2785): the mark rests on the
+    /// bottom edge, centred, at the same size.
+    public static func markDistance(x: Double, y: Double, halfHeight: Double = 1) -> Double {
+        ellipseDistance(x: x, y: y - markCentreY(halfHeight: halfHeight), rx: unit.markRadiusX, ry: unit.markRadiusY)
+    }
+
+    /// The mark's centre on a face whose bottom is `halfHeight` below its
+    /// centre, in radii: resting on that bottom.
+    public static func markCentreY(halfHeight: Double = 1) -> Double {
+        unit.markCentreY + halfHeight - 1
     }
 
     /// The signed distance to a face's outline, in its radii: the
     /// super-ellipse `|x|^n + |y|^n = 1` (2, the circle; the app's tile,
     /// #2673, 2.6), divided by its gradient so it stays one width all round.
     /// The map shader's `outline` is its twin.
-    public static func faceOutline(x: Double, y: Double, exponent n: Double) -> Double {
+    ///
+    /// A face `halfWidth` × `halfHeight` (#2785, a map face at its media's
+    /// shape) is the super-ellipse of its SHORT side with straight sides
+    /// along its long one — `AvatarShape.path(in:cornerSide:)`'s rule, the
+    /// tile made longer, never stretched. At 1 × 1 it is the plain one.
+    public static func faceOutline(
+        x: Double, y: Double, exponent n: Double, halfWidth: Double = 1, halfHeight: Double = 1
+    ) -> Double {
+        let short = max(min(halfWidth, halfHeight), 1e-4)
+        guard halfWidth != 1 || halfHeight != 1 else { return tileOutline(x: x, y: y, exponent: n) }
+        let qx = max(abs(x) - (halfWidth - short), 0)
+        let qy = max(abs(y) - (halfHeight - short), 0)
+        return short * tileOutline(x: qx / short, y: qy / short, exponent: n)
+    }
+
+    private static func tileOutline(x: Double, y: Double, exponent n: Double) -> Double {
         let ax = abs(x), ay = abs(y)
         if n < 2.0001 { return (ax * ax + ay * ay).squareRoot() - 1 }
         let g = pow(pow(ax, n) + pow(ay, n), 1 / n)
@@ -177,8 +201,14 @@ public enum AvatarMarkCut {
     /// `radius` (radii): walking the outline from its right end down to its
     /// bottom, the last place where a circle of `radius` still fits between
     /// the outline and the cut. The UIKit path's construction, and the map
-    /// shader's `markTip`, line for line.
-    public static func tip(exponent n: Double, radius: Double, inset: Double = 0) -> Tip {
+    /// shader's `markTip`, line for line. A face `halfWidth` × `halfHeight`
+    /// (#2785, `faceOutline`) walks its bottom-right corner: its short side's
+    /// quarter, moved out to the corner (the mark is wider than any straight
+    /// run between the corners, so the tip is always on that quarter).
+    public static func tip(
+        exponent n: Double, radius: Double, inset: Double = 0, halfWidth: Double = 1, halfHeight: Double = 1
+    ) -> Tip {
+        let short = min(halfWidth, halfHeight)
         func boundary(_ angle: Double) -> (x: Double, y: Double, nx: Double, ny: Double) {
             let cx = cos(angle), cy = sin(angle)
             let g = pow(pow(abs(cx), n) + pow(abs(cy), n), 1 / n)
@@ -187,7 +217,7 @@ public enum AvatarMarkCut {
             if bx < 0 { gx = -gx }
             if by < 0 { gy = -gy }
             let length = max((gx * gx + gy * gy).squareRoot(), 1e-9)
-            return (bx, by, gx / length, gy / length)
+            return (short * bx + halfWidth - short, short * by + halfHeight - short, gx / length, gy / length)
         }
         func centre(_ angle: Double) -> (x: Double, y: Double) {
             let b = boundary(angle)
@@ -197,13 +227,17 @@ public enum AvatarMarkCut {
         for _ in 0..<32 {
             let middle = (clear + inside) / 2
             let c = centre(middle)
-            if markDistance(x: c.x, y: c.y) - unit.gap > radius { clear = middle } else { inside = middle }
+            if markDistance(x: c.x, y: c.y, halfHeight: halfHeight) - unit.gap > radius {
+                clear = middle
+            } else {
+                inside = middle
+            }
         }
         let b = boundary(clear)
         let c = centre(clear)
         // Towards the cut: down the mark's gradient, from the centre.
         let mx = c.x / (unit.markRadiusX * unit.markRadiusX)
-        let my = (c.y - unit.markCentreY) / (unit.markRadiusY * unit.markRadiusY)
+        let my = (c.y - markCentreY(halfHeight: halfHeight)) / (unit.markRadiusY * unit.markRadiusY)
         let ml = max((mx * mx + my * my).squareRoot(), 1e-9)
         return Tip(centreX: c.x, centreY: c.y, toOutlineX: b.nx, toOutlineY: b.ny,
                    toCutX: -mx / ml, toCutY: -my / ml, radius: radius, inset: inset)
@@ -213,10 +247,14 @@ public enum AvatarMarkCut {
     /// the face of `exponent` outside the mark grown by its gap, and in each
     /// tip's corner — the sector between the arc's two contacts — the arc
     /// itself, tangent to both. No point anywhere, and nothing of the face
-    /// left below the tips. The map shader's `markCut`, line for line.
-    public static func cutDistance(x: Double, y: Double, exponent: Double, tip: Tip) -> Double {
-        let face = faceOutline(x: x, y: y, exponent: exponent) + tip.inset
-        let plain = max(face, -(markDistance(x: x, y: y) - unit.gap))
+    /// left below the tips. The map shader's `markCut`, line for line. A
+    /// face `halfWidth` × `halfHeight` (#2785) takes the tip found for it.
+    public static func cutDistance(
+        x: Double, y: Double, exponent: Double, tip: Tip, halfWidth: Double = 1, halfHeight: Double = 1
+    ) -> Double {
+        let face = faceOutline(x: x, y: y, exponent: exponent, halfWidth: halfWidth, halfHeight: halfHeight)
+            + tip.inset
+        let plain = max(face, -(markDistance(x: x, y: y, halfHeight: halfHeight) - unit.gap))
         let wx = abs(x) - tip.centreX, wy = y - tip.centreY
         let ux = tip.toOutlineX, uy = tip.toOutlineY, vx = tip.toCutX, vy = tip.toCutY
         let turn = ux * vy - uy * vx

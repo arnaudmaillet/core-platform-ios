@@ -43,7 +43,8 @@ extension MapboxCanvas {
     }
 
     /// The face `marker` is drawn as, in the container: what the hero flies
-    /// from and lands on — its disc's square, or its rounded square (#2648).
+    /// from and lands on — its disc's square, its rounded square (#2648) or
+    /// its rounded rectangle (#2785).
     /// Nil when it shows no face; Mapbox's projection with the
     /// face's offset while the last frame is stale (the map draws nothing
     /// while the feed covers it).
@@ -70,8 +71,11 @@ extension MapboxCanvas {
         let scale = CGFloat(placed?.scale ?? 1)
         let anchor = placed?.point ?? mapView.convert(map.point(for: record.coordinate), to: container)
         let centre = CGPoint(x: anchor.x + now.dx, y: anchor.y + now.dy)
-        let side = radius * scale
-        let frame = CGRect(x: centre.x - side, y: centre.y - side, width: side * 2, height: side * 2)
+        // A top face at its media's shape (#2785): its rectangle, its corner
+        // its short side's tile's — the hero takes off from it.
+        let halves = outline.halves
+        let across = CGFloat(halves.width) * scale, down = CGFloat(halves.height) * scale
+        let frame = CGRect(x: centre.x - across, y: centre.y - down, width: across * 2, height: down * 2)
         return (frame, CGFloat(outline.corner) * scale)
     }
 

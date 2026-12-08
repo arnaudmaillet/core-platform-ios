@@ -33,6 +33,10 @@ struct MapFaceRecord {
     /// Its outline (#2648): a media post's rounded square, from the model;
     /// else the circle.
     var shape: MapFaceShape = .circle
+    /// Its picture's shape (#2785): what a top face takes, and what its
+    /// atlas cell and sheet are drawn at. Square until a picture shows: a
+    /// face waits for it as a dot, so it never shows square, then turns.
+    var aspect: MapFaceAspect = .square
     /// A transition's twin flies in its place.
     var isConcealed = false
     var isHighlighted = false
@@ -68,10 +72,13 @@ struct MapFaceSlot: Equatable {
     let isMarked: Bool
     /// Whether its rim runs round the mark's cut (`MapFaceRim.rimFollowsCut`).
     let rimFollowsCut: Bool
+    /// Its width over its height (#2785): a top face at its media's shape,
+    /// at its square's area (`radius` is its square's); 1 everywhere else.
+    let aspect: Double
 
     init(
         id: String, centre: CGPoint, radius: Double, isDot: Bool, tier: PlacementTier, corner: Double? = nil,
-        isBare: Bool = false, isMarked: Bool = false, rimFollowsCut: Bool = false
+        isBare: Bool = false, isMarked: Bool = false, rimFollowsCut: Bool = false, aspect: Double = 1
     ) {
         self.id = id
         self.centre = centre
@@ -82,6 +89,28 @@ struct MapFaceSlot: Equatable {
         self.isBare = isBare
         self.isMarked = isMarked
         self.rimFollowsCut = rimFollowsCut
+        self.aspect = aspect
+    }
+
+    /// Half its width and half its height, in points (#2785).
+    var halves: (width: Double, height: Double) { MapFaceAspect.halves(radius: radius, ratio: aspect) }
+
+    /// The radius of the largest disc it holds, where it visibly ends: its
+    /// visible radius on a square face, its short side's on a rectangle —
+    /// the halo's drop lands at this size, so its head never pokes out of a
+    /// tall face's sides (#2785).
+    var inscribedRadius: Double { inscribed(visibleRadius) }
+
+    /// `radius` (a square's, in points) on its short side (#2785): itself on
+    /// a square face.
+    func inscribed(_ radius: Double) -> Double {
+        aspect == 1 ? radius : radius * min(aspect, 1 / aspect).squareRoot()
+    }
+
+    /// How far its outline reaches from its centre at most, in points: its
+    /// long side's half (#2785).
+    var reach: Double {
+        aspect == 1 ? radius : radius * max(aspect, 1 / aspect).squareRoot()
     }
 
     /// Whether its visible shape is its disc LESS the mark's cut (#2792): a
@@ -99,29 +128,38 @@ struct MapFaceSlot: Equatable {
         return max(radius - Double(MapFaceRim.width), 0)
     }
 
-    var isCircle: Bool { corner == radius }
+    var isCircle: Bool { corner == radius && aspect == 1 }
 
+    /// Its outline's box: its square, or its rectangle (#2785).
     var frame: CGRect {
-        CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2)
+        let half = halves
+        return CGRect(
+            x: centre.x - half.width, y: centre.y - half.height, width: half.width * 2, height: half.height * 2
+        )
     }
 
-    /// Whether its outline holds `point`: its disc, or its rounded square
-    /// (#2648).
+    /// Whether its outline holds `point`: its disc, its rounded square
+    /// (#2648) or its rounded rectangle (#2785).
     func contains(_ point: CGPoint) -> Bool {
         guard !isCircle else { return Double(hypot(centre.x - point.x, centre.y - point.y)) <= radius }
+        let half = halves
         return PlacementShape.roundedBoxDistance(
-            dx: Double(point.x - centre.x), dy: Double(point.y - centre.y), half: radius, corner: corner
+            dx: Double(point.x - centre.x), dy: Double(point.y - centre.y),
+            halfWidth: half.width, halfHeight: half.height, corner: corner
         ) <= 0
     }
 
     /// How deep it and `other` overlap, in points (negative: the gap between
-    /// them) — as circles, or as rounded squares (#2648).
+    /// them) — as circles, or as rounded squares (#2648) and rectangles
+    /// (#2785): their Minkowski sum, halves and corners added.
     func overlap(with other: MapFaceSlot) -> Double {
         let dx = Double(other.centre.x - centre.x)
         let dy = Double(other.centre.y - centre.y)
         guard !isCircle || !other.isCircle else { return radius + other.radius - Double(hypot(dx, dy)) }
+        let mine = halves, theirs = other.halves
         return -PlacementShape.roundedBoxDistance(
-            dx: dx, dy: dy, half: radius + other.radius, corner: corner + other.corner
+            dx: dx, dy: dy, halfWidth: mine.width + theirs.width, halfHeight: mine.height + theirs.height,
+            corner: corner + other.corner
         )
     }
 }
@@ -200,15 +238,22 @@ struct MapFacesModel {
         retarget(id, at: time)
     }
 
+    /// `id` shows the picture in `cell`, drawn at `aspect` (#2785): a top
+    /// face springs to that shape with it. True when the shape changed: the
+    /// placement's index then needs the new footprint.
+    @discardableResult
     mutating func setPicture(
-        cell: UInt32, isBare: Bool = false, rimFollowsCut: Bool = false, for id: String, at time: Double
-    ) {
-        guard records[id]?.cell != cell || records[id]?.isBare != isBare
-            || records[id]?.rimFollowsCut != rimFollowsCut else { return }
+        cell: UInt32, isBare: Bool = false, rimFollowsCut: Bool = false, aspect: MapFaceAspect = .square,
+        for id: String, at time: Double
+    ) -> Bool {
+        guard let record = records[id], record.cell != cell || record.isBare != isBare
+            || record.rimFollowsCut != rimFollowsCut || record.aspect != aspect else { return false }
         records[id]?.cell = cell
         records[id]?.isBare = isBare
         records[id]?.rimFollowsCut = rimFollowsCut
+        records[id]?.aspect = aspect
         retarget(id, at: time)
+        return record.aspect != aspect
     }
 
     /// `id` is a face of `shape` now (#2648: a group whose representative
@@ -311,14 +356,22 @@ struct MapFacesModel {
             return (reduceMotion
                 ? MapFaceMotion.Sample(dx: now.dx, dy: now.dy, scale: now.scale, opacity: 0, dot: now.dot)
                 : MapFaceMotion.Sample(dx: now.dx, dy: now.dy, scale: 0, opacity: 1, dot: now.dot)
-            ).cornered(now.corner)
+            ).cornered(now.corner).aspected(now.aspect)
         }
         let showsFace = tier.isFace && record.hasPicture
         let diameter = showsFace ? placement.radius(of: tier) * 2 : placement.dotDiameter
         return MapFaceMotion.Sample(
             dx: Double(record.offset.dx), dy: Double(record.offset.dy),
             scale: diameter / largestDiameter, opacity: 1, dot: showsFace ? 0 : 1
-        ).cornered(record.shape.outline.corner)
+        ).cornered(record.shape.outline.corner).aspected(Self.aspect(of: record, tier: tier, showsFace: showsFace))
+    }
+
+    /// The width over the height `record` takes at `tier` (#2785): its
+    /// picture's shape as one of the top three, a media face's; square
+    /// anywhere else — a smaller face, a dot, a circle.
+    static func aspect(of record: MapFaceRecord, tier: PlacementTier, showsFace: Bool) -> Double {
+        guard showsFace, tier.isTop, record.shape == .square else { return 1 }
+        return record.aspect.ratio
     }
 
     /// A frame, for the top three's stagger (#2637): at 120 Hz, every other
@@ -354,15 +407,17 @@ struct MapFacesModel {
         let entering = record.current.scale <= 0.001 || record.current.opacity <= 0.001
         if entering, record.tier != nil, !record.isLeaving {
             // Enter at the slot: from nothing, where it will stand.
-            let from = reduceMotion
+            // At its shape (#2785): a top face never grows square, then turns.
+            let from = (reduceMotion
                 ? MapFaceMotion.Sample(dx: goal.dx, dy: goal.dy, scale: goal.scale, opacity: 0, dot: goal.dot)
                 : MapFaceMotion.Sample(dx: goal.dx, dy: goal.dy, scale: 0, opacity: 1, dot: goal.dot)
+            ).aspected(goal.aspect)
             record.motion.snap(from, at: time)
         } else if reduceMotion {
             // A cross-fade: the place and size jump, the look fades.
             let jump = MapFaceMotion.Sample(
                 dx: goal.dx, dy: goal.dy, scale: goal.scale, opacity: record.current.opacity, dot: record.current.dot
-            ).cornered(goal.corner)
+            ).cornered(goal.corner).aspected(goal.aspect)
             record.motion.snap(jump, at: time)
         }
         record.motion.retarget(goal, at: max(time, start ?? time))
@@ -452,7 +507,7 @@ struct MapFacesModel {
             offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale), size: size,
             alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell, badge: record.badge,
             flags: flags, rim: rim, sheet: animates ? record.sheet : MapFaceInstance.noCell,
-            sheetRate: animates ? record.sheetRate : 0
+            sheetRate: animates ? record.sheetRate : 0, aspect: Float(now.aspect), content: Float(record.aspect.ratio)
         )
     }
 
@@ -485,17 +540,23 @@ struct MapFacesModel {
             id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
             radius: outline.radius * anchor.scale, isDot: now.dot >= 0.5, tier: tier,
             corner: outline.corner * anchor.scale, isBare: record.isBare,
-            isMarked: record.badge != MapFaceInstance.noCell, rimFollowsCut: record.rimFollowsCut
+            isMarked: record.badge != MapFaceInstance.noCell, rimFollowsCut: record.rimFollowsCut,
+            aspect: outline.aspect
         )
     }
 
-    /// What `sample` draws, in points: its radius (half its side) and its
-    /// corner — a rounded square's turning to the dot's circle as it fades
-    /// to one (#2648). A circle's corner is its radius.
+    /// What `sample` draws, in points: its radius (half its square's side),
+    /// its corner — a rounded square's turning to the dot's circle as it
+    /// fades to one (#2648) — and its aspect (#2785). A circle's corner is
+    /// its radius; a rectangle's is measured on its short side, whose tile
+    /// it wears.
     func outline(of sample: MapFaceMotion.Sample) -> MapFaceOutline {
         let radius = sample.scale * largestDiameter / 2
-        guard sample.corner != 1 else { return MapFaceOutline(radius: radius, corner: radius) }
-        return MapFaceOutline(radius: radius, corner: radius * (sample.corner * (1 - sample.dot) + sample.dot))
+        let short = sample.aspect == 1 ? radius : radius * min(sample.aspect, 1 / sample.aspect).squareRoot()
+        guard sample.corner != 1 else { return MapFaceOutline(radius: radius, corner: short, aspect: sample.aspect) }
+        return MapFaceOutline(
+            radius: radius, corner: short * (sample.corner * (1 - sample.dot) + sample.dot), aspect: sample.aspect
+        )
     }
 
     /// The smallest radius a tap reaches, in points: a 44-point target.

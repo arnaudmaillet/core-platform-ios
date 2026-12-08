@@ -399,7 +399,7 @@ struct MapFacesShapeModelTests {
     }
 
     /// The corner rides in the flags' high bits: a circle's flags are what
-    /// they were (the instance stays 80 bytes), a square's corner reads back.
+    /// they were, a square's corner reads back.
     @Test func theGPUReadsTheCornerFromTheFlagsAndACirclesFlagsAreUnchanged() {
         var circle = model(shape: .circle)
         circle.setPicture(cell: 1, for: "a", at: 0)
@@ -415,7 +415,6 @@ struct MapFacesShapeModelTests {
         #expect(abs(Double(corner) - MapFaceShape.square.outline.corner) < 1e-4)
         #expect(MapFaceInstance.Flags.corner(of: 0) == 1)
         #expect(MapFaceInstance.Flags.cornerBits(1) == 0)
-        #expect(MemoryLayout<MapFaceInstance>.stride == 80)
     }
 
     /// A tap hits the square: in its corner region, past its inscribed

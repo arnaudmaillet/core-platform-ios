@@ -6,14 +6,19 @@ import Foundation
 /// A circle is the rounded square whose corner is half its side, so one
 /// distance serves both (`roundedBoxDistance`). A dot is always a circle.
 struct PlacementShape: Sendable, Equatable, Hashable {
-    /// The corner's radius over the tier's radius: 1 the circle.
+    /// The corner's radius over the tier's radius: 1 the circle. On a
+    /// rectangle (#2785), over its short side's half.
     let corner: Double
+    /// Its width over its height at a TOP tier (#2785: one of the top three
+    /// at its media's shape, at its square's area); every other tier is
+    /// square. 1: square everywhere.
+    var aspect: Double = 1
 
     static let circle = PlacementShape(corner: 1)
 
     /// Whether it is the circle: the placement then keeps its exact circle
     /// arithmetic, so a layout without shapes is the same to the bit.
-    var isCircle: Bool { corner == 1 }
+    var isCircle: Bool { corner == 1 && aspect == 1 }
 
     /// The signed distance, in points, from a point at (`dx`, `dy`) from a
     /// rounded square's centre to its outline: negative inside. The square
@@ -22,8 +27,26 @@ struct PlacementShape: Sendable, Equatable, Hashable {
     /// squares — halves and corners added — answers whether two of them
     /// overlap. Arithmetic and one square root: the same on every device.
     static func roundedBoxDistance(dx: Double, dy: Double, half: Double, corner: Double) -> Double {
-        let qx = abs(dx) - (half - corner)
-        let qy = abs(dy) - (half - corner)
+        roundedBoxDistance(dx: dx, dy: dy, halfWidth: half, halfHeight: half, corner: corner)
+    }
+
+    /// Half the width and half the height of a rectangle of `aspect` (width
+    /// over height) at the area of the square `radius` from its centre to
+    /// each side (#2785: size says rank, whatever the shape).
+    static func halves(radius: Double, aspect: Double) -> (width: Double, height: Double) {
+        guard aspect != 1 else { return (radius, radius) }
+        let root = max(aspect, 1e-4).squareRoot()
+        return (radius * root, radius / root)
+    }
+
+    /// The same for a rounded rectangle (#2785), `halfWidth` × `halfHeight`
+    /// from its centre: the Minkowski sum of two adds their halves, axis by
+    /// axis, and their corners.
+    static func roundedBoxDistance(
+        dx: Double, dy: Double, halfWidth: Double, halfHeight: Double, corner: Double
+    ) -> Double {
+        let qx = abs(dx) - (halfWidth - corner)
+        let qy = abs(dy) - (halfHeight - corner)
         let ox = max(qx, 0)
         let oy = max(qy, 0)
         return (ox * ox + oy * oy).squareRoot() + min(max(qx, qy), 0) - corner
@@ -37,15 +60,23 @@ struct PlacementShape: Sendable, Equatable, Hashable {
     static func exitDistance(
         px: Double, py: Double, ux: Double, uy: Double, half: Double, corner: Double
     ) -> Double? {
-        let inner = half - corner
+        exitDistance(px: px, py: py, ux: ux, uy: uy, halfWidth: half, halfHeight: half, corner: corner)
+    }
+
+    /// The same out of a rounded rectangle (#2785).
+    static func exitDistance(
+        px: Double, py: Double, ux: Double, uy: Double, halfWidth: Double, halfHeight: Double, corner: Double
+    ) -> Double? {
+        let innerX = halfWidth - corner
+        let innerY = halfHeight - corner
         var exit: Double?
         func take(_ value: Double?) {
             guard let value, value >= 0 else { return }
             exit = max(exit ?? value, value)
         }
-        take(slabExit(px: px, py: py, ux: ux, uy: uy, halfX: half, halfY: inner))
-        take(slabExit(px: px, py: py, ux: ux, uy: uy, halfX: inner, halfY: half))
-        for (cx, cy) in [(inner, inner), (-inner, inner), (inner, -inner), (-inner, -inner)] {
+        take(slabExit(px: px, py: py, ux: ux, uy: uy, halfX: halfWidth, halfY: innerY))
+        take(slabExit(px: px, py: py, ux: ux, uy: uy, halfX: innerX, halfY: halfHeight))
+        for (cx, cy) in [(innerX, innerY), (-innerX, innerY), (innerX, -innerY), (-innerX, -innerY)] {
             take(discExit(px: px - cx, py: py - cy, ux: ux, uy: uy, radius: corner))
         }
         return exit
