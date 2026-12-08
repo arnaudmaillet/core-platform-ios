@@ -84,4 +84,45 @@ struct AudibleSurfaceTests {
         controller.setAudibleSurface(second)
         #expect(controller.isMuted(in: first) == false)
     }
+
+    /// The map's heard clip opening into its page (#2793): the page names
+    /// its surface BEFORE it joins the player. Carried, the clip stays heard
+    /// through that beat — no micro cut — and is heard through the page once
+    /// it joins.
+    @Test func aCarriedPlayerStaysHeardUntilTheNamedSurfaceJoinsIt() async throws {
+        let controller = controller()
+        let file = try await ColourClipWriter.clip()
+        let warm = surface(), page = surface()
+        await controller.play(file, in: warm, scope: "heard")
+        defer { controller.stop(page); controller.stop(warm); controller.setAudibleSurface(nil) }
+        controller.setAudibleSurface(warm)
+
+        controller.carryAudible(from: warm)
+        controller.setAudibleSurface(page)
+        #expect(controller.isMuted(in: warm) == false, "the clip went silent while its page had no player")
+
+        #expect(controller.attachSurface(page, to: file, scope: "heard"))
+        #expect(controller.isMuted(in: page) == false, "the page that joined the clip is not heard")
+    }
+
+    /// Carried is not forever: another clip bound where the page is heard
+    /// silences it, and naming nothing silences it at once.
+    @Test func aCarriedPlayerGoesQuietForAnotherClipOrForNothing() async throws {
+        let controller = controller()
+        let file = try await ColourClipWriter.clip()
+        let warm = surface(), page = surface()
+        await controller.play(file, in: warm, scope: "heard")
+        defer { controller.stop(page); controller.stop(warm); controller.setAudibleSurface(nil) }
+        controller.setAudibleSurface(warm)
+        controller.carryAudible(from: warm)
+        controller.setAudibleSurface(page)
+        await controller.play(file, in: page, scope: "other")
+        #expect(controller.isMuted(in: warm) == true, "the carried clip talks over the page's own")
+        #expect(controller.isMuted(in: page) == false)
+
+        controller.setAudibleSurface(warm)
+        controller.carryAudible(from: warm)
+        controller.setAudibleSurface(nil)
+        #expect(controller.isMuted(in: warm) == true, "naming nothing left the carried clip talking")
+    }
 }
