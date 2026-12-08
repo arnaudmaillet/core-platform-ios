@@ -25,12 +25,11 @@ struct FeedClipHandoffTests {
         return rules
     }
 
-    /// The page heard on its clip, which its leaving has just paused.
+    /// The page heard on its clip, about to leave.
     private static func leavingPage(_ pool: VideoPlaybackController) async -> VideoRenderView {
         let page = VideoRenderView()
         await pool.play(clip, in: page, scope: "post-2798")
         pool.setAudibleSurface(page)
-        pool.setPaused(true, in: page)
         return page
     }
 
@@ -42,6 +41,7 @@ struct FeedClipHandoffTests {
         FeedClipHandoff.didOpen(Self.clip)
 
         #expect(FeedClipHandoff.handBack(from: page, pool: pool))
+        pool.setPaused(true, in: page) // The page's resign, after the hand-back.
         let carrier = try #require(pool.currentAudibleSurface)
         #expect(carrier !== page, "the leaving page is still the one heard")
         #expect(pool.isMuted(in: carrier) == false, "the clip went silent as its page left")

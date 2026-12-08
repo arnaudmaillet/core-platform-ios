@@ -153,15 +153,6 @@ final class SnapSoundPlayback {
            let cell = ownerCell ?? host.lifecycleCell(at: owner) as? SnapFeedCell {
             surface = cell.audibleSurface
         }
-        // Leaving for good with the clip the map's heard face opened (#2798,
-        // `FeedClipHandoff`): handed back to the map still playing and heard,
-        // not silenced. A covering push or a cancelled grab is no leaving.
-        if surface == nil, isLeavingForGood, let current = videoPlayback.currentAudibleSurface,
-           Self.leavingClearsAudibleSurface(current, own: ownAudibleSurface, screen: host.viewIfLoaded),
-           FeedClipHandoff.handBack(from: current, pool: videoPlayback) {
-            ownAudibleSurface = nil
-            return
-        }
         // Only ever CLEARS what this screen set: another feed pushed on top
         // owns the sound now, and this one leaving must not silence it.
         if surface == nil, !Self.leavingClearsAudibleSurface(
@@ -172,6 +163,19 @@ final class SnapSoundPlayback {
         }
         ownAudibleSurface = surface
         videoPlayback.setAudibleSurface(surface)
+    }
+
+    /// The screen gone for good with the clip the map's heard face opened
+    /// (#2798, `FeedClipHandoff`): handed back to the map, still playing and
+    /// heard. Asked BEFORE the page resigns — its pause would stop the clip
+    /// (one clock), and paused then played again it was a cut on the device.
+    /// The page's surface then holds a still, and the resign that follows
+    /// leaves the carrier alone (`leavingClearsAudibleSurface`).
+    func handBackHeardClipIfLeaving() {
+        guard isLeavingForGood, let videoPlayback, let current = videoPlayback.currentAudibleSurface,
+              Self.leavingClearsAudibleSurface(current, own: ownAudibleSurface, screen: host.viewIfLoaded),
+              FeedClipHandoff.handBack(from: current, pool: videoPlayback) else { return }
+        ownAudibleSurface = nil
     }
 
     /// The screen is gone for good — popped or dismissed, its disappearance

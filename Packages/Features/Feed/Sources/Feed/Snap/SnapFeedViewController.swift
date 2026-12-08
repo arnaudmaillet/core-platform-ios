@@ -1046,12 +1046,12 @@ final class SnapFeedViewController: UIViewController {
         #endif
         toolbarComposer.settleToolbarAfterDisappearance()
         isOnScreen = false
+        soundPlayback.handBackHeardClipIfLeaving() // Before the resign pauses it (#2798).
         refreshVisibility()
         // ⚠️ DISMISSED, THE LIST CLOSES (#1580, the owner's recording): this
         // screen is kept for the next post opened from the same surface, and
-        // a list left open came back open over it. Closed here, unseen, with
-        // its session ended and the kept list forgotten — a new post, a new
-        // list.
+        // a list left open came back open over it. Closed here, unseen, its
+        // session ended and the kept list forgotten: a new post, a new list.
         if isMovingFromParent || isBeingDismissed || navigationController == nil {
             closeSideListForDismissal()
         }

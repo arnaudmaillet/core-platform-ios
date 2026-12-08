@@ -471,10 +471,8 @@ extension VideoPlaybackController {
     /// undo each other, and one missed edge leaves the state inverted for good.
     ///
     /// The loan is untouched — the player, its item and its decoded frame stay
-    /// exactly where they are, which is the whole point: a paused surface keeps
-    /// showing its last frame, and resuming costs nothing.
-    ///
-    /// Returns whether there was a player to move.
+    /// where they are: a paused surface keeps its last frame, resuming costs
+    /// nothing. Returns whether there was a player to move.
     @discardableResult
     public func setPaused(_ paused: Bool, in view: VideoRenderView) -> Bool {
         guard let player = watchedPlayer(in: view) else { return false }
@@ -483,8 +481,10 @@ extension VideoPlaybackController {
         let key = ObjectIdentifier(view)
         if paused {
             // One clock: a pause stops every picture on the player, as it
-            // always has. What changes is a LATER play by another surface
-            // (`stillPausedSurfaces`).
+            // always has — but a still is paused to its owner already, and its
+            // pause stops nobody else (#2798, a clip handed back). What changes
+            // is a LATER play by another surface (`stillPausedSurfaces`).
+            guard !isStilled(view) else { return true }
             pausedSurfaces.insert(key)
             // ⚠️ WHERE THE PICTURE WAS, remembered — because an adaptive stream
             // does not necessarily come back to it.
@@ -590,7 +590,7 @@ extension VideoPlaybackController {
         pausedAnchors[ObjectIdentifier(player)] = nil
     }
 
-    private func holdStill(key: ObjectIdentifier, view: VideoRenderView) {
+    func holdStill(key: ObjectIdentifier, view: VideoRenderView) {
         guard !isStilled(view), let player = watchedPlayer(in: view) else { return }
         stilledSurfaces.insert(key)
         stilledPlayers[key] = WeakPlayer(player: player)

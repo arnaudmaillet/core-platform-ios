@@ -101,17 +101,21 @@ extension VideoPlaybackController {
         audibleCarry = player
     }
 
-    /// Hands the clip in `view` — a screen leaving for good, whose page just
-    /// paused it — to `carrier`, an offscreen surface that joins the same
-    /// player, plays it on and is heard (#2798, the map's heard clip closing
-    /// back onto the map): the paused page holds a still, the clip runs on
-    /// where it is, at the level it had. Whoever takes the carrier over joins
-    /// the player and lets the carrier go; nobody taking it, its keeper pauses
-    /// and silences it. False when `view` has no player.
+    /// Hands the clip in `view` — a screen leaving for good, before it pauses
+    /// its page — to `carrier`, an offscreen surface that joins the same
+    /// player and is heard (#2798, the map's heard clip closing back onto the
+    /// map): `view` holds a still, paused to its owner, so the page's pause
+    /// that follows stops nothing, and the clip runs on where it is, at the
+    /// level it had — never paused and played again, which the device heard
+    /// as a 100–190 ms cut. Whoever takes the carrier over joins the player
+    /// and lets the carrier go; nobody taking it, its keeper pauses and
+    /// silences it. False when `view` has no player.
     @discardableResult
     public func handAudible(from view: VideoRenderView, to carrier: VideoRenderView) -> Bool {
         guard watchedPlayer(in: view) != nil, attachSurface(carrier, alongsideSurface: view) else { return false }
-        setPaused(false, in: carrier)
+        let key = ObjectIdentifier(view)
+        pausedSurfaces.insert(key)
+        holdStill(key: key, view: view)
         setAudibleSurface(carrier)
         return true
     }
