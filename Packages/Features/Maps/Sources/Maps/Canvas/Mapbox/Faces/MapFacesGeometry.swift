@@ -60,6 +60,9 @@ struct MapFaceInstance: Equatable {
         /// The heard face's halo (#2769, the owner's pick): a soft glow in
         /// the signature gradient round its outline, pulsing slowly.
         static let halo: UInt32 = 32
+        /// Its rim runs round its mark's cut, the map in the cut (#2792,
+        /// `MapFaceRim.rimFollowsCut`): an avatar's.
+        static let cutRim: UInt32 = 64
 
         /// Bits 16–31 (#2648): how far a face's corner is
         /// from its circle's, toward its rounded square's — 0 the circle, so a

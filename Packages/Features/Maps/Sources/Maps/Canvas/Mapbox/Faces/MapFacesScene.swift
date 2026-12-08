@@ -286,8 +286,9 @@ final class MapFacesScene {
         schedulePlacement(frame, now: now)
         model.step(at: now)
         stepHalo(at: now)
-        let handoff = stepHandoff(frame, at: now)
-        let instances = model.instances(keepingHalo: haloFade.value > 0)
+        // ONE halo pass (#2792): the drop in flight, else the halo at rest.
+        let handoff = stepHandoff(frame, at: now) ?? restingHalo(frame)
+        let instances = model.instances()
         var rate: Float = 0
         for instance in instances {
             if instance.cell != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.cell), frame: frameCount) }
@@ -531,7 +532,10 @@ extension MapFacesScene {
 
     /// `id` shows the picture under `key`; the one it showed is let go.
     private func show(_ key: String, cell: Int, for id: String) {
-        model.setPicture(cell: UInt32(cell), isBare: pictures[id]?.isBare ?? false, for: id, at: CACurrentMediaTime())
+        model.setPicture(
+            cell: UInt32(cell), isBare: pictures[id]?.isBare ?? false,
+            rimFollowsCut: pictures[id]?.rimFollowsCut ?? false, for: id, at: CACurrentMediaTime()
+        )
         if let old = shownKeys[id], old != key {
             owners[old] = nil
             renderer.atlas.release(old)

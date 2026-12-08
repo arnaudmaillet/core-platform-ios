@@ -56,12 +56,12 @@ struct MapFacesBackdropTests {
     }
 
     /// An icon goes bare; a cover, an avatar and a name keep their rim
-    /// (the owner on the device, 2026-12-06).
-    @Test func onlyAnIconGoesBare() throws {
+    /// (#2756, the owner 2026-12-06; the avatar keeps it, #2792, 2026-12-08).
+    @Test func anIconGoesBare() throws {
         let image = try #require(MapFacePicture.square(side: 4) { _, _ in })
         #expect(MapFacePicture(content: .icon(image)).isBare)
-        #expect(!MapFacePicture(content: .cover(image, preview: nil)).isBare)
         #expect(!MapFacePicture(content: .avatar(image)).isBare)
+        #expect(!MapFacePicture(content: .cover(image, preview: nil)).isBare)
         #expect(!MapFacePicture(content: .name("Ada")).isBare)
     }
 }

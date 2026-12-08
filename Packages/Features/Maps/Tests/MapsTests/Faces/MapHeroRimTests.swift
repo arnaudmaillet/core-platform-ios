@@ -76,12 +76,17 @@ struct MapHeroRimTests {
         #expect(fade.value == 1)
     }
 
-    /// The shader keeps a hidden face only for its halo, faded by the
-    /// uniform, and draws nothing else of it.
-    @Test func aHiddenFaceDrawsItsHaloAloneWhileItFades() {
+    /// A hidden face is culled; its halo fades out in the halo's own pass
+    /// (#2792: one halo component), at its place, by the fade's value.
+    @Test func aHiddenFacesHaloFadesInTheHalosPass() {
         let source = MapFacesShaders.source
-        #expect(source.contains("bool haloOnly = (f.flags & 1u) != 0u && (f.flags & 32u) != 0u && u.halo.y > 0.002;"))
-        #expect(source.contains("if ((in.flags & 1u) != 0u) { return halo * in.alpha; }"))
-        #expect(source.contains("* (1.0 - in.dotMix) * u.halo.y"))
+        #expect(source.contains("if ((f.flags & 1u) != 0u || alpha <= 0.002 || radiusPt <= 0.05) {"))
+        #expect(!source.contains("haloOnly"), "the face still draws a halo of its own")
+        let face = MapHaloShape(centre: CGPoint(x: 50, y: 60), outlineRadius: 30, visibleRadius: 30, corner: 1,
+                                cuts: false)
+        let resting = MapHaloHandoffUniforms.resting(
+            on: face, level: 0.4, brightness: 0.25, viewSize: CGSize(width: 400, height: 800)
+        )
+        #expect(resting.view.z == 0.25 && resting.view.w == 0.4)
     }
 }

@@ -200,10 +200,9 @@ enum MapFacesShaders {
             markTip(faceExponent(faceCorner(f.flags)), o.tipRadius, o.tipInset,
                     o.tipCentre, o.tipToOutline, o.tipToCut);
         }
-        // A hidden face (its twin flies in its place) is culled — unless it
-        // wears the halo and the halo is still fading out (#2773).
-        bool haloOnly = (f.flags & 1u) != 0u && (f.flags & 32u) != 0u && u.halo.y > 0.002;
-        if (((f.flags & 1u) != 0u && !haloOnly) || alpha <= 0.002 || radiusPt <= 0.05) {
+        // A hidden face (its twin flies in its place) is culled; its halo
+        // fades out in the halo's own pass (#2773, #2792).
+        if ((f.flags & 1u) != 0u || alpha <= 0.002 || radiusPt <= 0.05) {
             o.position = float4(2.0, 2.0, 2.0, 1.0); // outside the clip volume: culled
             return o;
         }
@@ -283,20 +282,6 @@ enum MapFacesShaders {
         return clamp(rgb, 0.0, 1.0);
     }
 
-    // The heard face's halo (#2769, the owner's pick): a soft glow in the
-    // signature gradient along the diagonal, bottom left to top right,
-    // from the outline outwards, fading to nothing at its reach; reach and
-    // strength between the rest's and the full's by where its steady pulse
-    // is (`u.halo.x`). Premultiplied. `d` is
-    // the outline's distance in pixels, `px` a point's pixels.
-    static float4 heardHalo(float2 local, float d, float px, float level) {
-        float l = clamp(level, 0.0, 1.0);
-        float reach = mix(kHaloReach.x, kHaloReach.y, l) * px;
-        float fade = 1.0 - smoothstep(0.0, reach, max(d, 0.0));
-        float a = mix(kHaloOpacity.x, kHaloOpacity.y, l) * fade * fade * clamp(d + 0.5, 0.0, 1.0);
-        float t = clamp(0.5 + (local.x - local.y) * 0.3536, 0.0, 1.0);
-        return float4(mix(kHaloStart, kHaloEnd, t) * a, a);
-    }
 
     fragment float4 faceFragment(VOut in [[stage_in]],
                                  texture2d_array<float> atlas [[texture(0)]],
@@ -320,13 +305,17 @@ enum MapFacesShaders {
         // The face: a rim, the picture inside it — less the mark's cut on a
         // badged face, whose gap shows the rim's colour as the row's shows
         // the glass (#2756): the outline stays one closed shape. A bare face
-        // (an icon's) has no rim: the map shows round it and in the cut.
+        // (an icon's) has no rim: the map shows round it and in the cut. A
+        // face whose rim follows the cut (an avatar's, #2792) wears it round
+        // the picture less the cut: the map in the cut, not the rim.
         bool marked = in.badge != kNoCell;
+        bool cutRim = marked && (in.flags & 64u) != 0u;
         float inside = coverage(dpxFace + in.rimPx);
+        float dCut = dpxFace + in.rimPx;
         if (marked) {
             float edge = outline(in.local, corner) + in.tipInset;
-            inside = coverage(markCut(in.local, edge, in.tipCentre, in.tipToOutline, in.tipToCut, in.tipRadius)
-                              * in.radiusPx);
+            dCut = markCut(in.local, edge, in.tipCentre, in.tipToOutline, in.tipToCut, in.tipRadius) * in.radiusPx;
+            inside = coverage(dCut);
         }
         // The rim's colour — the pressed face's too (#2773: the rim never
         // turns dark at a tap; the pressed face dims its picture instead,
@@ -357,7 +346,7 @@ enum MapFacesShaders {
         // Pressed (#2773): the picture dims, as a pressed cell does; the rim
         // keeps its colour.
         if ((in.flags & 2u) != 0u) { picture *= kPressedDim; }
-        float aFace = bare ? inside * aDisc : aDisc;
+        float aFace = bare ? inside * aDisc : (cutRim ? coverage(dCut - in.rimPx) * aDisc : aDisc);
         float4 face = float4((bare ? picture : mix(tint, picture, inside)) * aFace, aFace);
 
         // The hollow dot: a white ring with a dark hairline round it.
@@ -369,15 +358,11 @@ enum MapFacesShaders {
         float4 dotColor = float4(float3(1.0) * ringA, ringA) + float4(0.0, 0.0, 0.0, 0.35 * edge);
 
         float4 color = mix(face, dotColor, in.dotMix);
-        // The halo, outside its outline (#2769), faded by `u.halo.y`: out as
-        // the face lifts off into a flight, back once it is down (#2773). A
-        // hidden face draws its halo alone while it fades.
-        float4 halo = float4(0.0);
-        if ((in.flags & 32u) != 0u && in.dotMix < 0.999) {
-            halo = heardHalo(in.local, dpxFace, u.view.z, u.halo.x) * (1.0 - in.dotMix) * u.halo.y;
-        }
-        if ((in.flags & 1u) != 0u) { return halo * in.alpha; }
-        color = color + halo * (1.0 - color.a);
+        // ⚠️ NO HALO HERE (#2792, the owner on the device 2026-12-08): the
+        // halo is ONE component, its own pass beneath the faces, travelling
+        // or at rest (`handoffFragment`, `MapHaloHandoffUniforms.resting`).
+        // Drawn here too, the travelling halo handed over to this one as it
+        // landed — another glow, pulse and edge: the landing jumped.
 
         // The mark (#2756): an opaque oval resting on the face's bottom,
         // centred, inside the outline, its glyph a second atlas lookup — the
@@ -396,17 +381,29 @@ enum MapFacesShaders {
         return color * in.alpha;
     }
 
-    // The halo's handoff (#2769, the owner's ask, 2026-12-07): the heard
-    // face's halo travelling to the next one as a drop of light, drawn
-    // beneath the faces in the same pass. Its motion is the CPU's
+    // THE HALO (#2769, #2792): one pass beneath the faces, travelling or at
+    // rest. Travelling (the owner's ask, 2026-12-07), the heard face's halo
+    // goes to the next one as a drop of light; at rest it is the same pass
+    // with the drop landed on its face, round the face's arrival shape
+    // (`MapHaloShape`: circle, rounded square, either less its badge's cut),
+    // at the face's pulse. It starts where the face visibly ends. Its motion is the CPU's
     // (`MapHaloHandoff`, a spring): the shader draws one moment of it.
     // `MapHaloHandoffUniforms` is its Swift twin. Points, y down.
-    struct HandoffUniforms { float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; };
+    struct HandoffUniforms {
+        float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; float4 cuts; float4 outlines;
+    };
 
-    struct HOut { float4 position [[position]]; float2 pt; };
+    // The mark's cut of the faces it leaves and joins (#2792): their tips,
+    // found once for the quad — `fromTip`/`toTip` xy the tip's centre, z its
+    // radius, w the rim's inset (radii); `fromDirs`/`toDirs` its toOutline
+    // and toCut, as `faceVertex` hands them to `markCut`.
+    struct HOut {
+        float4 position [[position]]; float2 pt;
+        float4 fromTip [[flat]]; float4 fromDirs [[flat]]; float4 toTip [[flat]]; float4 toDirs [[flat]];
+    };
 
     // The glow at distance `d` (points) off a shape: full inside it (the
-    // faces cover that), the face's halo outside (`heardHalo`), at `level`.
+    // faces cover that), its glow outside, at `level`.
     static float handoffGlow(float d, float level) {
         float l = clamp(level, 0.0, 1.0);
         float reach = mix(kHaloReach.x, kHaloReach.y, l);
@@ -420,6 +417,35 @@ enum MapFacesShaders {
     static float handoffShape(float2 p, float2 c, float r, float corner) {
         if (r <= 0.5) { return length(p - c) - r; }
         return outline((p - c) / r, corner) * r;
+    }
+
+    // A bare badged face's tip (#2792), measured as `faceVertex` measures
+    // it: outline `outlineR` (points), at `ppp` pixels per point.
+    static void handoffTip(float outlineR, float corner, float rim, float ppp, thread float4 &tip,
+                           thread float4 &dirs) {
+        float rr = max(outlineR, 0.01);
+        float r = max(kMarkTip, kMarkMinTipPx / (rr * ppp));
+        float inset = rim / rr;
+        float2 c; float2 o; float2 k;
+        markTip(faceExponent(corner), r, inset, c, o, k);
+        tip = float4(c, r, inset);
+        dirs = float4(o, k);
+    }
+
+    // A badged face's visible shape when it cuts (#2792): its picture LESS
+    // the mark's cut, the distance its own halo is measured from
+    // (`faceFragment`'s `dHalo`) — drawn at its outline `outlineR` (the
+    // picture a rim `rim` inside it) and offset by how far the drop's shape
+    // `r` still is from that picture's edge, so it grows and sinks as the
+    // plain shape does. Landed (`r` its visible radius: the picture's edge
+    // when bare, a rim further out when its rim follows the cut) it IS the
+    // face's halo: no cut snapping in.
+    static float handoffCutShape(float2 p, float2 c, float outlineR, float rim, float r, float corner,
+                                 float4 tip, float4 dirs) {
+        float rr = max(outlineR, 0.01);
+        float2 l = (p - c) / rr;
+        float d = markCut(l, outline(l, corner) + tip.w, tip.xy, dirs.xy, dirs.zw, tip.z) * rr;
+        return d + (outlineR - rim) - r;
     }
 
     // The smooth union of two distances (iq's polynomial smin): where the
@@ -449,6 +475,10 @@ enum MapFacesShaders {
         HOut o;
         o.pt = mix(h.bounds.xy, h.bounds.zw, corner);
         o.position = float4(o.pt.x / h.view.x * 2.0 - 1.0, 1.0 - o.pt.y / h.view.y * 2.0, 0.5, 1.0);
+        o.fromTip = float4(0.0); o.fromDirs = float4(1.0, 0.0, -1.0, 0.0);
+        o.toTip = o.fromTip; o.toDirs = o.fromDirs;
+        if (h.cuts.x > 0.5) { handoffTip(h.outlines.x, h.from.w, h.cuts.z, h.cuts.w, o.fromTip, o.fromDirs); }
+        if (h.cuts.y > 0.5) { handoffTip(h.outlines.z, h.to.w, h.cuts.z, h.cuts.w, o.toTip, o.toDirs); }
         return o;
     }
 
@@ -459,9 +489,40 @@ enum MapFacesShaders {
         float2 back = h.tail.xy;
         float2 q = float2(dot(rel, float2(-back.y, back.x)), dot(rel, back));
         float d = handoffDrop(q, max(h.head.z, 0.5), min(h.tail.w, h.head.z), h.tail.z);
-        // The faces' shapes it leaves and joins, melted into it.
-        d = handoffUnion(d, handoffShape(p, h.from.xy, h.from.z, h.from.w), h.head.w);
-        d = handoffUnion(d, handoffShape(p, h.to.xy, h.to.z, h.to.w), h.head.w);
+        // ⚠️ THE DROP'S HEAD BECOMES THE FACE IT CUTS INTO (#2792, the
+        // owner on the device, 2026-12-08). Its head is a disc that lands on
+        // the face's centre at the face's size: into a full shape it melts
+        // like liquid, but a cut shape it could only fade into — "pas aussi
+        // fluide, organique". The head now MORPHS into the cut shape as it
+        // arrives (and out of the one it leaves): its distance goes from the
+        // disc's to the cut shape's, drawn round the head at the head's size,
+        // by how far that face's shape has risen; the tail stays the tail
+        // outside it. Landed, the head IS the face's shape, cut and all.
+        float r1 = max(h.head.z, 0.5);
+        float disc = length(rel) - r1;
+        float head = disc;
+        if (h.cuts.x > 0.5) {
+            float scale = h.outlines.x / max(h.outlines.y, 0.01);
+            float cut = handoffCutShape(p, h.head.xy, r1 * scale, h.cuts.z, r1, h.from.w, in.fromTip, in.fromDirs);
+            head = mix(head, cut, clamp(h.from.z / max(h.outlines.y, 0.01), 0.0, 1.0));
+        }
+        if (h.cuts.y > 0.5) {
+            float scale = h.outlines.z / max(h.outlines.w, 0.01);
+            float cut = handoffCutShape(p, h.head.xy, r1 * scale, h.cuts.z, r1, h.to.w, in.toTip, in.toDirs);
+            head = mix(head, cut, clamp(h.to.z / max(h.outlines.w, 0.01), 0.0, 1.0));
+        }
+        // The tail outside the head's disc, and the head as it is now.
+        d = min(head, max(d, -disc));
+        // The faces' shapes it leaves and joins, melted into it — a cutting
+        // face's less its mark's cut, from the first frame (#2792).
+        float dFrom = h.cuts.x > 0.5
+            ? handoffCutShape(p, h.from.xy, h.outlines.x, h.cuts.z, h.from.z, h.from.w, in.fromTip, in.fromDirs)
+            : handoffShape(p, h.from.xy, h.from.z, h.from.w);
+        float dTo = h.cuts.y > 0.5
+            ? handoffCutShape(p, h.to.xy, h.outlines.z, h.cuts.z, h.to.z, h.to.w, in.toTip, in.toDirs)
+            : handoffShape(p, h.to.xy, h.to.z, h.to.w);
+        d = handoffUnion(d, dFrom, h.head.w);
+        d = handoffUnion(d, dTo, h.head.w);
         float glow = handoffGlow(d, h.view.w) * h.view.z; // dimmer midway, bright at either face
         // The signature gradient across it, as round a face — on a face's
         // scale even while the head is a spark, so the tail keeps both ends.

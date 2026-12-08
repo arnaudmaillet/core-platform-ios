@@ -86,8 +86,9 @@ extension MapFacesScene {
             viewSize: CGSize(width: frame.width, height: frame.height)
         )
         switch outcome {
-        case .draw(let uniforms):
+        case .draw(var uniforms):
             haloHandoff = handoff
+            uniforms.cuts.w = Float(renderer.pixelsPerPoint)
             return uniforms
         case .landed(let id):
             haloHandoff = nil
@@ -125,10 +126,29 @@ extension MapFacesScene {
         haloFade.step(shown: haloIsShown, elapsed: haloFadeStep == 0 ? 0 : now - haloFadeStep)
         haloFadeStep = now
         renderer.haloFade = haloFade.value
-        guard haloID != nil else { return }
+        // In flight the drop carries the old pulse down to rest; the face's
+        // own beat starts from rest once it lands (#2792), where the drop
+        // left it — one pulse, no jump.
+        guard haloID != nil, haloHandoff?.isHeading(to: haloID) != true else { return }
         heardHalo.step(heard: true, elapsed: heardHaloStep == 0 ? 0 : now - heardHaloStep)
         heardHaloStep = now
         renderer.haloLevel = heardHalo.level
+    }
+
+    /// The halo at rest on its face (#2792): the same pass as the travelling
+    /// halo, so the landing hands nothing over (`MapHaloHandoffUniforms
+    /// .resting`); faded with the face's lift-off (#2773). Nil while the halo
+    /// travels, with no halo, or with its face off the screen.
+    func restingHalo(_ frame: MapFacesFrame) -> MapHaloHandoffUniforms? {
+        guard haloHandoff == nil, let haloID, haloFade.value > 0.002,
+              let slot = model.slot(of: haloID, includingHidden: true, placing: { frame.placed($0) }),
+              !slot.isDot else { return nil }
+        var uniforms = MapHaloHandoffUniforms.resting(
+            on: MapHaloShape(slot), level: heardHalo.level, brightness: haloFade.value,
+            viewSize: CGSize(width: frame.width, height: frame.height)
+        )
+        uniforms.cuts.w = Float(renderer.pixelsPerPoint)
+        return uniforms
     }
 
     /// Whether the halo's face is on the map, not lifted off into a flight

@@ -30,10 +30,23 @@ extension PinCardView {
         }
     }
 
+    /// The face's kind for the rim's rule (#2792, `MapFaceRim`): a media
+    /// card's cover, an icon, a text card's author's avatar, or its name.
+    var rimKind: MapFaceRim.Kind {
+        switch face {
+        case .media: .cover
+        case .icon: .icon
+        case .text: textAvatar != nil ? .avatar : .name
+        }
+    }
+
+    /// Whether the card wears the rim, as its face on the map does.
+    var wearsRim: Bool { MapFaceRim.wearsRim(rimKind) }
+
     /// The ring, for a page window to draw on its own edge: its colour as worn
-    /// now; nil for a face that wears none (an emote).
+    /// now; nil for a face that wears none (an icon).
     var zoomRestingRim: ZoomRestingRim? {
-        guard face != .icon else { return nil }
+        guard wearsRim else { return nil }
         return ZoomRestingRim(color: ringColor.resolvedColor(with: traitCollection), width: ringView.layer.borderWidth)
     }
 

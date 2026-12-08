@@ -106,7 +106,7 @@ struct MapHaloHandoff: Equatable {
     private init(from: (id: String, slot: MapFaceSlot), to: (id: String, slot: MapFaceSlot), level: Float,
                  now: CFTimeInterval) {
         self.to = to.id
-        leaving = Leaving(id: from.id, slot: from.slot, radius: from.slot.radius, since: now)
+        leaving = Leaving(id: from.id, slot: from.slot, radius: from.slot.visibleRadius, since: now)
         target = to.slot
         position = from.slot.centre
         velocity = Self.lob(from: from.slot.centre, to: to.slot.centre)
@@ -221,7 +221,7 @@ struct MapHaloHandoff: Equatable {
     /// fading out once its face is gone), the old halo's pulse settling.
     private func look(at now: CFTimeInterval) -> SIMD3<Double> {
         let progress = self.progress
-        let face = Self.mix(leaving.slot.radius, target.radius, progress)
+        let face = Self.mix(leaving.slot.visibleRadius, target.visibleRadius, progress)
         let fade = fadingSince.map { 1 - Self.smoothstep(0, Self.fadeTime, now - $0) } ?? 1
         return SIMD3(
             face * (1 - Self.gather * Self.flight(at: progress) + Self.swell(at: progress)),
@@ -272,7 +272,7 @@ struct MapHaloHandoff: Equatable {
     private func hasLanded(at now: CFTimeInterval) -> Bool {
         if now - started >= Self.longest { return true }
         let away = hypot(target.centre.x - position.x, target.centre.y - position.y)
-        return away <= max(0.5, span * 0.005) && speed < 30 && abs(radius - target.radius) < 0.5
+        return away <= max(0.5, span * 0.005) && speed < 30 && abs(radius - target.visibleRadius) < 0.5
     }
 
     // MARK: - Its look
@@ -351,12 +351,21 @@ struct MapHaloHandoff: Equatable {
     /// it fades.
     var arrivingRadius: Double {
         guard to != nil, fadingSince == nil else { return Self.gone }
-        return Self.mix(Self.gone, target.radius, Self.arrival(at: progress))
+        // The visible edge (#2792): a bare face's disc, not its outline.
+        return Self.mix(Self.gone, target.visibleRadius, Self.arrival(at: progress))
     }
 
     /// How much the faces' shapes melt into the drop: their smooth union's
     /// reach, a share of the smaller face's radius.
     static let melt = 0.35
+
+    /// The melt's reach now: the smaller face's share in flight, the face
+    /// it joins' by the time it lands — what the resting halo melts by
+    /// (`MapHaloHandoffUniforms.resting`), so the landing changes nothing.
+    var meltReach: Double {
+        let smaller = min(leaving.slot.radius, target.radius)
+        return Self.melt * Self.mix(smaller, target.radius, Self.arrival(at: progress))
+    }
 
     /// What the shader draws at `now`: the drop's head and tail, the shapes
     /// it leaves and joins, its brightness and pulse, and the quad round it.
@@ -374,28 +383,17 @@ struct MapHaloHandoff: Equatable {
                 Float((xs.min() ?? 0) - pad), Float((ys.min() ?? 0) - pad),
                 Float((xs.max() ?? 0) + pad), Float((ys.max() ?? 0) + pad)
             ),
-            head: SIMD4(
-                Float(position.x), Float(position.y), Float(radius),
-                Float(Self.melt * min(leaving.slot.radius, target.radius))
-            ),
+            head: SIMD4(Float(position.x), Float(position.y), Float(radius), Float(meltReach)),
             tail: SIMD4(Float(back.dx), Float(back.dy), Float(tailLength), Float(radius * Self.tailTip)),
-            from: SIMD4(
-                Float(leaving.slot.centre.x), Float(leaving.slot.centre.y), Float(leavingRadius(at: now)),
-                Float(Self.cornerInRadii(leaving.slot))
-            ),
-            to: SIMD4(
-                Float(target.centre.x), Float(target.centre.y), Float(arrivingRadius),
-                Float(Self.cornerInRadii(target))
-            ),
-            view: SIMD4(Float(viewSize.width), Float(viewSize.height), Float(brightness), Float(level))
+            from: MapHaloShape(leaving.slot).shape(at: leavingRadius(at: now)),
+            to: MapHaloShape(target).shape(at: arrivingRadius),
+            view: SIMD4(Float(viewSize.width), Float(viewSize.height), Float(brightness), Float(level)),
+            leaving: MapHaloShape(leaving.slot), joining: MapHaloShape(target)
         )
     }
 
     /// A slot's corner in its radii, as the outline reads it: 1 the circle.
-    static func cornerInRadii(_ slot: MapFaceSlot) -> Double {
-        guard slot.radius > 0 else { return 1 }
-        return min(max(slot.corner / slot.radius, 0), 1)
-    }
+    static func cornerInRadii(_ slot: MapFaceSlot) -> Double { MapHaloShape(slot).corner }
 
     static func smoothstep(_ edge0: Double, _ edge1: Double, _ value: Double) -> Double {
         let unit = min(1, max(0, (value - edge0) / (edge1 - edge0)))
@@ -423,4 +421,114 @@ struct MapHaloHandoffUniforms: Equatable {
     /// xy: the view's size in points; z: how bright it is (0…1); w: the
     /// halo's pulse now (`MapFaceHalo.level`).
     var view = SIMD4<Float>()
+    /// The mark's cut (#2792): x whether the face it leaves is shaped by it,
+    /// y the face it joins (1 or 0, `MapFaceSlot.cutsHalo`); z the rim's
+    /// width (points), w the screen's pixels per point — the cut's tips are
+    /// measured as the faces' shader measures them.
+    var cuts = SIMD4<Float>()
+    /// The faces' sizes the cut is drawn at (points): x the outline of the
+    /// face it leaves, y where it visibly ends; z, w the face it joins'.
+    var outlines = SIMD4<Float>()
+
+    /// Until the frame says (`MapFacesScene.stepHandoff` sets it).
+    static let defaultPixelsPerPoint = 3.0
+
+    init(
+        bounds: SIMD4<Float> = .zero, head: SIMD4<Float> = .zero, tail: SIMD4<Float> = .zero,
+        from: SIMD4<Float> = .zero, to: SIMD4<Float> = .zero, view: SIMD4<Float> = .zero,
+        cuts: SIMD4<Float> = .zero, outlines: SIMD4<Float> = .zero
+    ) {
+        self.bounds = bounds
+        self.head = head
+        self.tail = tail
+        self.from = from
+        self.to = to
+        self.view = view
+        self.cuts = cuts
+        self.outlines = outlines
+    }
+
+    /// The same, the two faces' arrival shapes filling the cut and the sizes.
+    init(
+        bounds: SIMD4<Float>, head: SIMD4<Float>, tail: SIMD4<Float>, from fromShape: SIMD4<Float>,
+        to toShape: SIMD4<Float>, view: SIMD4<Float>, leaving left: MapHaloShape, joining joined: MapHaloShape
+    ) {
+        self.init(
+            bounds: bounds, head: head, tail: tail, from: fromShape, to: toShape, view: view,
+            cuts: SIMD4(left.cuts ? 1 : 0, joined.cuts ? 1 : 0, MapFaceRim.width, Float(Self.defaultPixelsPerPoint)),
+            outlines: SIMD4(
+                Float(left.outlineRadius), Float(left.visibleRadius),
+                Float(joined.outlineRadius), Float(joined.visibleRadius)
+            )
+        )
+    }
+
+    /// The halo AT REST on `face` (the owner on the device, 2026-12-08: the
+    /// landing still jumped as the travelling halo handed over to the face's
+    /// own). ONE component draws the halo, travelling or resting: at rest it
+    /// is the same pass with no drop — the shape it joins whole, at the
+    /// face's pulse `level` and `brightness` (its lift-off fade, #2773). The
+    /// travelling halo lands on exactly this: the same shape, glow and pulse.
+    static func resting(
+        on face: MapHaloShape, level: Float, brightness: Float, viewSize: CGSize
+    ) -> MapHaloHandoffUniforms {
+        let pad = face.outlineRadius * (1 + MapHaloHandoff.bloom) + Double(MapFaceHalo.fullReach) + 2
+        let gone = Float(MapHaloHandoff.gone)
+        return MapHaloHandoffUniforms(
+            bounds: SIMD4(
+                Float(face.centre.x - pad), Float(face.centre.y - pad),
+                Float(face.centre.x + pad), Float(face.centre.y + pad)
+            ),
+            // The drop as it landed: its head on the face, at the face's size,
+            // melted in by the face's reach — no tail.
+            head: SIMD4(
+                Float(face.centre.x), Float(face.centre.y), Float(face.visibleRadius),
+                Float(MapHaloHandoff.melt * face.outlineRadius)
+            ),
+            tail: SIMD4(-1, 0, 0, Float(face.visibleRadius * MapHaloHandoff.tailTip)),
+            from: SIMD4(Float(face.centre.x), Float(face.centre.y), gone, 1),
+            to: face.shape(at: face.visibleRadius),
+            view: SIMD4(Float(viewSize.width), Float(viewSize.height), brightness, level),
+            leaving: MapHaloShape(centre: face.centre, outlineRadius: 0, visibleRadius: 0, corner: 1, cuts: false),
+            joining: face
+        )
+    }
+}
+
+/// The shape the halo arrives at — and rests on — round a face (#2792, the
+/// owner's idea, 2026-12-08: the halo's component is given the shape it
+/// arrives at): a circle, a rounded square (`corner`, in radii) or either
+/// LESS its badge's cut (`cuts`), measured to where the face visibly ends.
+/// The travelling drop melts into it, the resting halo glows round it.
+struct MapHaloShape: Equatable {
+    let centre: CGPoint
+    /// Its outline, and where the face visibly ends (points): a bare face's
+    /// picture stops a rim inside its outline (`MapFaceSlot.visibleRadius`).
+    let outlineRadius: Double
+    let visibleRadius: Double
+    /// Its corner in radii, as the outline reads it: 1 the circle.
+    let corner: Double
+    /// Whether it is its disc LESS its mark's cut (`MapFaceSlot.cutsHalo`).
+    let cuts: Bool
+
+    init(centre: CGPoint, outlineRadius: Double, visibleRadius: Double, corner: Double, cuts: Bool) {
+        self.centre = centre
+        self.outlineRadius = outlineRadius
+        self.visibleRadius = visibleRadius
+        self.corner = corner
+        self.cuts = cuts
+    }
+
+    init(_ slot: MapFaceSlot) {
+        self.init(
+            centre: slot.centre, outlineRadius: slot.radius, visibleRadius: slot.visibleRadius,
+            corner: slot.radius > 0 ? min(max(slot.corner / slot.radius, 0), 1) : 1, cuts: slot.cutsHalo
+        )
+    }
+
+    /// The shader's numbers for it at `radius` (points; under 0 gone): its
+    /// centre, the radius, its corner.
+    func shape(at radius: Double) -> SIMD4<Float> {
+        SIMD4(Float(centre.x), Float(centre.y), Float(radius), Float(corner))
+    }
 }

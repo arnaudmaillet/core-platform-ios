@@ -81,7 +81,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
 
     /// White on the light map, near-black on the dark one.
     static func rim(dark: Bool) -> SIMD4<Float> {
-        dark ? SIMD4(0.11, 0.11, 0.13, 1) : SIMD4(1, 1, 1, 1)
+        MapFaceRim.color(dark: dark)
     }
 
     // MARK: CustomLayerHost
