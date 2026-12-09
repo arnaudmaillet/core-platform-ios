@@ -77,13 +77,23 @@ final class MapHeardFace {
             return
         }
         current = (heard, playback)
+        hasFrame = false
         bind(playback, to: heard.faceID)
         onFaceChange?(heard.faceID, playback.sound)
     }
 
     private func bind(_ playback: any FeedHeardPlayback, to faceID: String) {
-        playback.onFrame = { [weak self] frame in self?.onFrame?(faceID, frame) }
+        playback.onFrame = { [weak self] frame in
+            self?.hasFrame = true
+            self?.onFrame?(faceID, frame)
+        }
     }
+
+    /// Whether the face heard has drawn a frame of its clip yet.
+    private(set) var hasFrame = false
+
+    /// Whether `postID`'s face plays live now (#2805): heard, a frame drawn.
+    func drawsLive(_ postID: PostID?) -> Bool { isHeard(postID) && hasFrame }
 
     /// Stops the face that plays: its sound fades out, its player goes back
     /// to the pool.

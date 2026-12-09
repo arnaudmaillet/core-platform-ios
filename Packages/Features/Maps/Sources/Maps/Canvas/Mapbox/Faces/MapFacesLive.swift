@@ -211,21 +211,33 @@ final class MapFacesLive: @unchecked Sendable {
 }
 
 /// The halo's fade (#2773): out over 120 ms as its face lifts off into a
-/// flight — it vanished at once before — and back over 120 ms once the face
-/// is down again. Pure, stepped each frame.
+/// flight — it vanished at once before — and back once the face is down
+/// again, over 450 ms and eased (#2805, the owner 2026-12-08: back over
+/// 120 ms, it read as appearing at once at the end of the close). Pure,
+/// stepped each frame.
 struct MapFaceHaloFade: Equatable {
-    static let duration: Double = 0.12
-    /// How much of the halo shows, 0…1.
-    private(set) var value: Float = 1
+    static let fadeOut: Double = 0.12
+    static let fadeIn: Double = 0.45
+    /// The longest step a frame takes.
+    static let maxStep: Double = 0.1
+    /// How far the fade has gone, 0…1, linear in time.
+    private(set) var progress: Float = 1
+    /// How much of the halo shows, 0…1: `progress` eased in and out.
+    var value: Float { progress * progress * (3 - 2 * progress) }
 
     /// One frame's step towards shown (1) or not (0).
+    ///
+    /// ⚠️ A FRAME'S WORTH AT MOST (#2805): the map draws nothing while a post
+    /// covers it, and the first frame back measured the whole visit — the
+    /// fade back ran in one step, and the halo popped at the close's end.
     mutating func step(shown: Bool, elapsed: Double) {
-        let delta = Float(max(0, elapsed) / Self.duration)
-        value = shown ? min(1, value + delta) : max(0, value - delta)
+        let elapsed = max(0, min(elapsed, Self.maxStep))
+        let delta = Float(elapsed / (shown ? Self.fadeIn : Self.fadeOut))
+        progress = shown ? min(1, progress + delta) : max(0, progress - delta)
     }
 
     /// Whether it still has a way to go towards `shown`.
-    func isMoving(shown: Bool) -> Bool { shown ? value < 1 : value > 0 }
+    func isMoving(shown: Bool) -> Bool { shown ? progress < 1 : progress > 0 }
 }
 
 /// The halo of the top three's largest face (#2769, the owner's picks over

@@ -86,13 +86,10 @@ final class PinCardView: UIView {
     /// The DEPARTURE post's cover — the blend's second operand, empty and
     /// hidden until a flight hands one in (`setDeparturePicture`).
     ///
-    /// ABOVE the arrival cover because the blend only ever moves the alpha of
-    /// whichever operand is on TOP and leaves the other fully opaque beneath
-    /// (see `applyBlend`). BELOW the live surface because on a dismissal that
-    /// surface is the departing page's own moving picture and this still is
-    /// nothing but its poster — burying the video under a still would fly a
-    /// frozen frame for the whole flight, which is the regression the live
-    /// media work exists to prevent.
+    /// ABOVE the arrival cover: the blend only moves the alpha of the operand
+    /// on TOP (see `applyBlend`). BELOW the live surface: on a dismissal that
+    /// surface is the departing page's moving picture and this its poster —
+    /// burying the video under a still would fly a frozen frame all the way.
     private let departureCoverView = UIImageView()
     /// The still picture — `imageView` and, over it, `previewSheetView` — as
     /// ONE view the hero flight poses by transform (#539).
@@ -1105,6 +1102,9 @@ final class PinCardView: UIView {
         applyBlend()
     }
 
+    /// A return onto the heard face, which plays the page's clip live (#2805).
+    var keepsDonatedMediaOpaque = false { didSet { applyBlend() } }
+
     /// The departure size carried between layout passes — see
     /// `DepartureCoverLayout.apply`, which owns what it means.
     private var departureBaseSize: CGSize?
@@ -1172,17 +1172,16 @@ final class PinCardView: UIView {
         // the card's pictures were stills. A donated surface is the departing
         // PAGE in motion, arriving over the marker's own cover: it must fade out
         // across the return, or the video is still at full opacity when the card
-        // reaches a marker showing something else, and the swap is a cut.
-        //
-        // Inert on every other flight: the host is hidden and its alpha is not
-        // drawn.
+        // reaches a marker showing something else, and the swap is a cut —
+        // unless the marker plays that very clip live (#2805): no fade then.
+        // Inert on every other flight: the host is hidden, its alpha not drawn.
         // ⚠️ THE HOLD WINS OVER THE BLEND. A surface adopted mid-flight cannot
         // be posed exactly until the card lands (see
         // `holdAdoptedLiveMediaUntilLanding`), and this is the channel that
         // would otherwise dissolve it up over the cover while the two are
         // framed differently — measured at 79.36pt of disagreement on the frame
         // this line first made it opaque.
-        donatedMediaHost.alpha = holdsAdoptedLiveMedia ? 0 : 1 - blend
+        donatedMediaHost.alpha = holdsAdoptedLiveMedia ? 0 : (keepsDonatedMediaOpaque ? 1 : 1 - blend)
         guard departureCoverView.image != nil else {
             // No second operand. Every channel back to its resting value, which
             // is the un-blended card exactly as it was.

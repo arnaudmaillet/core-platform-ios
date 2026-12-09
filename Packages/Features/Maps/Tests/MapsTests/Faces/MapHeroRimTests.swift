@@ -59,21 +59,34 @@ struct MapHeroRimTests {
 
     // MARK: - The halo's fade
 
-    /// Out over 120 ms as the face lifts off, back over 120 ms once it is
-    /// down; still at either end.
+    /// Out over 120 ms as the face lifts off, back over 450 ms once it is
+    /// down (#2805: progressively, not at once), eased; still at either end.
     @Test func theHaloFadesOutAndBackIn() {
         var fade = MapFaceHaloFade()
         #expect(fade.value == 1 && !fade.isMoving(shown: true))
         fade.step(shown: false, elapsed: 0.06)
-        #expect(abs(fade.value - 0.5) < 1e-6 && fade.isMoving(shown: false))
+        #expect(abs(fade.progress - 0.5) < 1e-6 && abs(fade.value - 0.5) < 1e-6 && fade.isMoving(shown: false))
         fade.step(shown: false, elapsed: 0.1)
         #expect(fade.value == 0 && !fade.isMoving(shown: false))
-        fade.step(shown: true, elapsed: 0.03)
-        #expect(abs(fade.value - 0.25) < 1e-6)
-        fade.step(shown: true, elapsed: 1)
+        fade.step(shown: true, elapsed: 0.09)
+        #expect(abs(fade.progress - 0.09 / 0.45) < 1e-5, "back at the pace it should")
+        #expect(fade.value < fade.progress, "the way back starts eased")
+        for _ in 0..<10 { fade.step(shown: true, elapsed: 0.05) }
         #expect(fade.value == 1)
         fade.step(shown: true, elapsed: -1)
         #expect(fade.value == 1)
+    }
+
+    /// The first frame after a post covered the map for seconds is one
+    /// frame's step, not the whole visit (#2805: the halo popped back).
+    @Test func aLongPauseIsOneFramesStep() {
+        var fade = MapFaceHaloFade()
+        fade.step(shown: false, elapsed: 0.1)
+        fade.step(shown: false, elapsed: 0.1)
+        #expect(fade.progress == 0)
+        fade.step(shown: true, elapsed: 8)
+        #expect(abs(fade.progress - Float(MapFaceHaloFade.maxStep / MapFaceHaloFade.fadeIn)) < 1e-5)
+        #expect(fade.value < 0.2, "the halo came back at once")
     }
 
     /// A hidden face is culled; its halo fades out in the halo's own pass
