@@ -71,6 +71,8 @@ extension MapboxCanvas {
         map.onCameraChanged.observe { [weak self] _ in
             guard let self, movers > 0 else { return }
             delegate?.canvasDidMove(self)
+            // The free mode's loupe follows the finger (#2809).
+            pickLoupeWhileMoving()
         }.store(in: &cancelables)
         // Every camera step, gesture or flight: the countries' threshold.
         map.onCameraChanged.observe { [weak self] change in

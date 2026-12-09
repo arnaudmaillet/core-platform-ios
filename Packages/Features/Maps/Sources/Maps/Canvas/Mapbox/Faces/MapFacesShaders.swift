@@ -597,12 +597,55 @@ enum MapFacesShaders {
         float g = clamp(0.5 + (rel.x - rel.y) / max(h.head.z, 24.0) * 0.3536, 0.0, 1.0);
         return float4(mix(kHaloStart, kHaloEnd, g) * glow, glow);
     }
+
+    // The free mode's ripple (#2809; WWDC24's "Create custom visual
+    // effects"): from the double tap, a sine travelling out at a steady
+    // speed and dying away, pushing the map copied this frame along the
+    // radius and lightening it where it lifts. Before it arrives and once it
+    // has died away, nothing: the map as Mapbox drew it.
+    struct WaveUniforms {
+        float4 view;    // xy: the screen (points); z: seconds since the tap
+        float4 origin;  // xy: the tap; z: 1 inward; w: the farthest corner's distance
+        float4 ripple;  // x: amplitude (points); y: frequency; z: decay; w: speed
+        float4 light;   // x: how much it lightens where it lifts
+    };
+
+    struct WOut {
+        float4 position [[position]];
+        float2 pt;
+    };
+
+    vertex WOut waveVertex(uint vid [[vertex_id]], constant WaveUniforms &w [[buffer(1)]]) {
+        float2 corner = float2((vid & 1u) ? 1.0 : 0.0, (vid & 2u) ? 1.0 : 0.0);
+        WOut o;
+        o.pt = corner * w.view.xy;
+        o.position = float4(corner.x * 2.0 - 1.0, 1.0 - corner.y * 2.0, 0.5, 1.0);
+        return o;
+    }
+
+    fragment float4 waveFragment(WOut in [[stage_in]], constant WaveUniforms &w [[buffer(1)]],
+                                 texture2d<float> map [[texture(0)]], sampler s [[sampler(0)]]) {
+        float2 p = in.pt;
+        float2 rel = p - w.origin.xy;
+        float d = length(rel);
+        // Out from the tap, or in from the edges onto it.
+        float travel = w.origin.z > 0.5 ? max(0.0, w.origin.w - d) : d;
+        float t = max(0.0, w.view.z - travel / max(w.ripple.w, 1.0));
+        float amount = w.ripple.x * sin(w.ripple.y * t) * exp(-w.ripple.z * t);
+        if (abs(amount) < 0.02) { discard_fragment(); }
+        float2 n = d > 0.001 ? rel / d : float2(0.0);
+        float3 colour = map.sample(s, clamp((p + amount * n) / w.view.xy, 0.0, 1.0)).rgb;
+        colour += w.light.x * (amount / max(w.ripple.x, 0.001));
+        return float4(colour, 1.0);
+    }
     """
 
     static let vertexName = "faceVertex"
     static let fragmentName = "faceFragment"
     static let handoffVertexName = "handoffVertex"
     static let handoffFragmentName = "handoffFragment"
+    static let waveVertexName = "waveVertex"
+    static let waveFragmentName = "waveFragment"
 }
 
 /// The faces' library and pipelines, compiled once per process and off the
@@ -622,11 +665,14 @@ final class MapFacesShaderCache: @unchecked Sendable {
     enum Program: Hashable {
         case faces
         case handoff
+        /// The free mode's ripple (#2809).
+        case wave
 
         var functions: (vertex: String, fragment: String) {
             switch self {
             case .faces: (MapFacesShaders.vertexName, MapFacesShaders.fragmentName)
             case .handoff: (MapFacesShaders.handoffVertexName, MapFacesShaders.handoffFragmentName)
+            case .wave: (MapFacesShaders.waveVertexName, MapFacesShaders.waveFragmentName)
             }
         }
     }
@@ -657,7 +703,11 @@ final class MapFacesShaderCache: @unchecked Sendable {
             if library == nil { library = compiled }
             compileMs = (CACurrentMediaTime() - begin) * 1000
             lock.unlock()
-            _ = pipeline(device: device, key: Key(color: .bgra8Unorm, depth: .depth32Float_stencil8, samples: 1))
+            let usual = Key(color: .bgra8Unorm, depth: .depth32Float_stencil8, samples: 1)
+            _ = pipeline(device: device, key: usual)
+            // The free mode's ripple (#2809) too: made on its first frame, its
+            // pipeline held that frame long enough to lose half the ripple.
+            _ = pipeline(device: device, key: usual, program: .wave)
         }
     }
 

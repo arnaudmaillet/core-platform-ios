@@ -28,6 +28,8 @@ extension MapboxCanvas: MapSnappedNavHost {
             if let edge = edgeZoom?.recognizer { recognizer.require(toFail: edge) }
             mapView.addGestureRecognizer(recognizer)
         }
+        installFreeToggle()
+        refreshFreeAction()
     }
 
     /// Whether a reach's camera is under way (till its rest).
@@ -35,6 +37,10 @@ extension MapboxCanvas: MapSnappedNavHost {
 
     /// Whether the map is free now (the halo out, the sound off).
     var snappedIsFree: Bool { snappedNav?.mode.isFree ?? false }
+
+    /// Whether the lasting free mode is on (#2809): the halo out, the heard
+    /// face playing on.
+    var snappedIsFreeLocked: Bool { snappedNav?.isFreeLocked ?? false }
 
     func snappedCandidates() -> [MapSnappedPick.Candidate] {
         faces.drawnFaces().filter { store.entry($0.id).map { $0.marker is MapAnnotation } ?? false }
@@ -65,6 +71,8 @@ extension MapboxCanvas: MapSnappedNavHost {
         }
         #endif
         faces.setHaloSuppressed(snappedIsFree)
+        // The lasting free mode looks through its loupe at once (#2809).
+        if snappedIsFreeLocked { scheduleTopThreePick() }
         if !snappedIsFree, let navigator = snappedNav {
             let drawn = Set(snappedCandidates().map(\.id))
             // A reach's landing face may not be drawn yet: the halo waits
@@ -168,7 +176,14 @@ extension MapboxCanvas: MapSnappedNavHost {
             let point = CGPoint(
                 x: mapView.bounds.midX - velocity.dx * travel, y: mapView.bounds.midY - velocity.dy * travel
             )
-            move(to: CameraOptions(center: map.coordinate(for: point)), motion: .ease(duration: 0.6, curve: .easeOut))
+            // The short way round (#2809): free, one finger crosses the
+            // antimeridian, and an ease runs the raw longitude.
+            let landing = map.coordinate(for: point)
+            let longitude = MapSnappedReach.shortWay(
+                to: landing.longitude, from: map.cameraState.center.longitude, eastOnTie: velocity.dx < 0
+            )
+            let centre = CLLocationCoordinate2D(latitude: landing.latitude, longitude: longitude)
+            move(to: CameraOptions(center: centre), motion: .ease(duration: 0.6, curve: .easeOut))
         }
         endMoving()
     }

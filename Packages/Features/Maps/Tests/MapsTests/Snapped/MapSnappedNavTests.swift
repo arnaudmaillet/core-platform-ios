@@ -187,6 +187,12 @@ struct MapSnappedNavTests {
         func snappedPanBegan() {}
         func snappedPan(by delta: CGVector) {}
         func snappedPanEnded(velocity: CGVector) {}
+        private(set) var freeLocks: [Bool] = []
+        private(set) var freeLandings: [String?] = []
+        func snappedFreeLockChanged(_ isOn: Bool, at point: CGPoint?, landing: MapSnappedPick.Candidate?) {
+            freeLocks.append(isOn)
+            freeLandings.append(landing?.id)
+        }
     }
 
     @MainActor
@@ -389,6 +395,40 @@ struct MapSnappedNavTests {
         nav.mapRested()
         clock.run(until: 2)
         #expect(!nav.mode.isFree && nav.focusID == nil && nav.focusedID == "big")
+    }
+
+    /// A double tap on the ground locks the map free (#2809): `.toggleOn`
+    /// once, the look's turn, and no snapping back however long it rests.
+    @Test func aDoubleTapLocksTheMapFree() {
+        let host = Host(), clock = Clock()
+        host.candidates = [candidate("a", 200, 300), candidate("b", 50, 50)]
+        host.snappedDefaultFocus = "a"
+        var haptics: [Haptic] = []
+        let nav = navigator(host, clock) { haptics.append($0) }
+        nav.toggleFreeLock(at: CGPoint(x: 100, y: 500))
+        #expect(nav.isFreeLocked && nav.mode.isFree && haptics == [.toggleOn] && host.freeLocks == [true])
+        nav.mapMoved()
+        clock.now = 0.5
+        nav.mapRested()
+        clock.run(until: 10)
+        #expect(nav.isFreeLocked && nav.mode.isFree, "the lasting free mode snapped back at rest")
+        nav.edgeZoomBegan()
+        #expect(nav.zoomAnchorID == nil && nav.isFreeLocked, "an edge zoom in free mode is free")
+    }
+
+    /// The next double tap ends it silently (the owner 2026-10-29), back on
+    /// the post nearest the focus spot — the face the host's ripple closes
+    /// in on.
+    @Test func theNextDoubleTapLandsNearTheSpotSilently() {
+        let host = Host(), clock = Clock()
+        host.candidates = [candidate("far", 20, 700), candidate("spot", 205, 310)]
+        var haptics: [Haptic] = []
+        let nav = navigator(host, clock) { haptics.append($0) }
+        nav.toggleFreeLock(at: nil)
+        nav.toggleFreeLock(at: nil)
+        #expect(!nav.isFreeLocked && !nav.mode.isFree && nav.focusedID == "spot")
+        #expect(host.freeLocks == [true, false] && host.freeLandings == [nil, "spot"])
+        #expect(haptics == [.toggleOn], "leaving buzzed")
     }
 
     /// The edge zoom with the halo lit (#2808): about the focused post,

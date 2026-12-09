@@ -80,6 +80,14 @@ final class MapboxAccessibility {
             element(for: item, in: canvas).map { (item, $0) }
         }
         items = built.map(\.0)
+        // The free mode's action (#2809) on every post read out.
+        if let free = canvas.freeAction {
+            for (_, element) in built {
+                guard let object = element as? NSObject else { continue }
+                let others = (object.accessibilityCustomActions ?? []).filter { !$0.name.hasSuffix("ree navigation") }
+                object.accessibilityCustomActions = others + [free]
+            }
+        }
         var elements: [Any] = built.map(\.1)
         if let ornaments = mapView.ornaments {
             elements += [ornaments.logoView, ornaments.attributionButton, ornaments.compassView]

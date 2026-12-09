@@ -101,7 +101,9 @@ extension MapFacesScene {
     /// handoff in flight turns to `id` or fades out; otherwise one starts,
     /// if it travels.
     private func handHalo(from previous: String?, to id: String?, level: Float) {
-        guard let frame = lastFrame else {
+        // No halo, no travel (#2809, the owner 2026-12-09: in free mode, no
+        // halo at all and nothing travelling between the faces).
+        guard let frame = lastFrame, !haloSuppressed else {
             haloHandoff = nil
             return
         }
@@ -132,6 +134,13 @@ extension MapFacesScene {
     /// One frame of the handoff: what the shader draws, or nil — and once it
     /// lands, its face wears its halo; once it has faded out, it is gone.
     func stepHandoff(_ frame: MapFacesFrame, at now: CFTimeInterval) -> MapHaloHandoffUniforms? {
+        // Suppressed (free mode), nothing travels: the halo lights again in
+        // place, on the focus, once it is shown.
+        guard !haloSuppressed else {
+            haloHandoff = nil
+            haloLanding = nil
+            return nil
+        }
         startLanding(frame, at: now)
         guard var handoff = haloHandoff else { return nil }
         let outcome = handoff.step(
@@ -247,6 +256,10 @@ extension MapFacesScene {
     func setHaloSuppressed(_ suppressed: Bool) {
         guard suppressed != haloSuppressed else { return }
         haloSuppressed = suppressed
+        if suppressed {
+            haloHandoff = nil
+            haloLanding = nil
+        }
         setNeedsFrame()
     }
 

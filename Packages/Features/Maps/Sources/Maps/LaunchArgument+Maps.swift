@@ -15,6 +15,8 @@ extension LaunchArgument {
     /// `-map-edge-zoom-reveal-log`: with the edge zoom, the rail's tick wave
     /// as drawn, logged after each show and hide (`[edge-zoom] reveal`).
     static let mapEdgeZoomRevealLog = LaunchArgument("-map-edge-zoom-reveal-log")
+    static let mapFreeDemo = LaunchArgument("-map-free-demo")
+    static let mapFreeIndicator = LaunchArgument("-map-free-indicator")
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")

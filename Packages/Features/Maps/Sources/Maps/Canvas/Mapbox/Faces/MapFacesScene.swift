@@ -133,6 +133,8 @@ final class MapFacesScene {
     /// A reach's landing waits for its face's first frame to set off
     /// (`landHalo`): the face it leaves (nil: none).
     var haloLanding: HaloLanding?
+    /// The free mode's wave under way (#2809).
+    var freeWave: MapFreeWave?
     struct HaloLanding { let from: String? }
     /// How far the resting halo leans now, and where it is going (#2803:
     /// thrown in a swipe's direction while it is read, relaxed after).
@@ -322,7 +324,9 @@ final class MapFacesScene {
         sheetPace = sheetsMayPlay ? rate : 0
         let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()
-        return MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, handoff: handoff)
+        var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, handoff: handoff)
+        list.wave = stepWave(frame, at: now)
+        return list
     }
 
     /// Asks the map for a frame: an idle map draws none otherwise.
@@ -336,7 +340,7 @@ final class MapFacesScene {
     /// pass or an index under way.
     var isAnimating: Bool {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
-            || haloHandoff != nil || haloLanding != nil || haloFade.isMoving(shown: haloIsShown)
+            || haloHandoff != nil || haloLanding != nil || haloFade.isMoving(shown: haloIsShown) || freeWave != nil
             || haloLean != haloLeanTarget
     }
 

@@ -12,12 +12,17 @@ extension MapsViewController {
     /// sound to the faces, the voice's floor.
     func wireHeardFace() {
         guard let mapbox = canvas as? MapboxCanvas else { return }
+        // The largest of the three is the best post with a sound (#2809).
+        mapbox.postHasSound = { [weak self] postID in self?.heardSound(postID) != nil }
         mapbox.onTopThreeChange = { [weak self, weak mapbox] in
             // Snapped navigation (#2803): free stops the sound at once; a
             // focus waits its dwell, so a run of fast steps starts no sound
             // but the last one's.
             if let navigator = mapbox?.snappedNav, !navigator.mode.isFree {
                 navigator.afterDwell { self?.refreshHeardFace() }
+            } else if mapbox?.snappedIsFreeLocked == true, mapbox?.facesCameraIsMoving == true {
+                // The loupe's three follow the finger; the heard face keeps
+                // playing till the map rests (#2809).
             } else {
                 self?.refreshHeardFace()
             }
@@ -47,11 +52,13 @@ extension MapsViewController {
     }
 
     /// Whether the heard face may play now: the screen on top and uncovered,
-    /// the map seen, the app active, no voice holding the floor.
+    /// the map seen, the app active, no voice holding the floor — and not a
+    /// moment's free move (two fingers, a long press): the lasting free mode
+    /// plays on (#2809, the owner 2026-12-09: the sound went with it).
     var heardFaceMayPlay: Bool {
         guard let mapbox = canvas as? MapboxCanvas, isViewLoaded, view.window != nil, !isHeardSuspended,
               presentedViewController == nil, offerSheet == nil, !heardFace.voiceHoldsFloor,
-              !mapbox.snappedIsFree else { return false }
+              !mapbox.snappedIsFree || mapbox.snappedIsFreeLocked else { return false }
         if let navigationController, navigationController.topViewController !== self { return false }
         return mapbox.heardFaceMayPlay
     }

@@ -1,4 +1,5 @@
 import CoreLocation
+import CoreModels
 @preconcurrency import MapboxMaps
 import MediaCore
 import UIKit
@@ -72,6 +73,11 @@ final class MapboxCanvas: NSObject, MapCanvas {
     let facesTapDelegate = MapFacesTapDelegate()
     /// The top three's pick, waiting for the map to rest (#2637).
     lazy var topThreeRest = MapRestPick()
+    /// When the free mode's loupe last picked while the map moved (#2809).
+    var loupePickedAt: CFTimeInterval = 0
+    /// Whether a post has a sound the map can play (#2809): the largest of
+    /// the three is the best one that does. Nil: none is told apart.
+    var postHasSound: ((PostID) -> Bool)?
     /// The room the screen's chrome takes over the map, in its view: the
     /// pick looks inside the rest, the free map (#2766).
     var topThreeChrome: (() -> UIEdgeInsets)?
@@ -95,6 +101,11 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The snapped gestures' delegate (#2803): they recognise alongside the
     /// map's.
     let snappedGestureDelegate = MapSnappedGestureDelegate()
+    /// The lasting free mode (#2809): the ground's double tap's delegate,
+    /// and the frame or pill it wears.
+    let freeToggleDelegate = MapFreeToggleDelegate()
+    var freeIndicator: (any MapFreeIndicator)?
+    var freeGlow: (any MapFreeIndicator)?
     /// The posts in a region, asked aside (`MapsViewModel.probe`): where a
     /// snapped reach looks farther (#2803). Nil: no reach, a rebound.
     var snappedProbe: ((MapViewport) async -> [MapSnappedReach.Post])?

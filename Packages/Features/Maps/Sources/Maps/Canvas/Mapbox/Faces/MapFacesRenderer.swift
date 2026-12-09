@@ -11,6 +11,8 @@ struct MapFacesDrawList {
     /// The heard face's halo on its way to the next one (#2769), drawn
     /// beneath the faces.
     var handoff: MapHaloHandoffUniforms?
+    /// The free mode's ripple (#2809), drawn first: the faces stay sharp on it.
+    var wave: MapFreeWaveUniforms?
     static let empty = MapFacesDrawList(instances: [])
 }
 
@@ -56,6 +58,9 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     private var pipeline: MTLRenderPipelineState?
     /// The halo's handoff (#2769): a second draw in the same pass.
     private var handoffPipeline: MTLRenderPipelineState?
+    /// The free mode's ripple (#2809) and the copy of the map it samples.
+    private var wavePipeline: MTLRenderPipelineState?
+    private var waveCopy: MTLTexture?
     private var pipelineSamples = 0
     private var depthState: MTLDepthStencilState?
     private var sampler: MTLSamplerState?
@@ -109,6 +114,10 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         one.usage = .shaderRead
         placeholder2D = metalDevice.makeTexture(descriptor: one)
         pipelineSamples = 0
+        // The ripple's pipeline now (#2809): made on its first frame, it held
+        // that frame long enough to lose half the ripple.
+        let waveKey = MapFacesShaderCache.Key(color: colorFormat, depth: depthFormat, samples: 1)
+        wavePipeline = MapFacesShaderCache.shared.pipeline(device: metalDevice, key: waveKey, program: .wave)
     }
 
     func render(
@@ -131,6 +140,9 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             if !landed.isEmpty { cellsLanded?(landed) }
             if let sheetSlot { sheetLanded?(sheetSlot) }
             return prepare?(frame) ?? .empty
+        }
+        if let wave = list.wave {
+            encodeWave(wave, frame: frame, commandBuffer: mtlCommandBuffer, descriptor: mtlRenderPassDescriptor)
         }
         if !list.instances.isEmpty {
             var uniforms = frame.uniforms(
@@ -166,6 +178,8 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     func renderingWillEnd() {
         pipeline = nil
         handoffPipeline = nil
+        wavePipeline = nil
+        waveCopy = nil
         buffers = []
         capacity = 0
         atlas.dropTexture()
@@ -254,6 +268,49 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             let semaphore = inFlight
             commandBuffer.addCompletedHandler { _ in semaphore.signal() }
         }
+    }
+
+    /// The ripple (#2809): the map drawn so far copied, then one full-screen
+    /// quad that redraws only where it lifts the map. An unreadable drawable
+    /// (or a multisampled one) draws no ripple: the edge light still shows.
+    private func encodeWave(
+        _ wave: MapFreeWaveUniforms, frame: MapFacesFrame, commandBuffer: MTLCommandBuffer,
+        descriptor: MTLRenderPassDescriptor
+    ) {
+        guard let device, let source = descriptor.colorAttachments[0].texture,
+              MapFacesBackdrop.canRead(source) else { return }
+        if waveCopy?.width != source.width || waveCopy?.height != source.height
+            || waveCopy?.pixelFormat != source.pixelFormat {
+            let copy = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: source.pixelFormat, width: source.width, height: source.height, mipmapped: false
+            )
+            copy.usage = .shaderRead
+            copy.storageMode = .private
+            waveCopy = device.makeTexture(descriptor: copy)
+        }
+        if wavePipeline == nil {
+            let key = MapFacesShaderCache.Key(color: colorFormat, depth: depthFormat, samples: source.sampleCount)
+            wavePipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .wave)
+        }
+        guard let copy = waveCopy, let wavePipeline, let blit = commandBuffer.makeBlitCommandEncoder() else { return }
+        blit.copy(from: source, to: copy)
+        blit.endEncoding()
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
+        encoder.label = "map-free-ripple"
+        encoder.setViewport(MTLViewport(
+            originX: 0, originY: 0, width: frame.width * pixelsPerPoint, height: frame.height * pixelsPerPoint,
+            znear: 0, zfar: 1
+        ))
+        if let depthState { encoder.setDepthStencilState(depthState) }
+        encoder.setCullMode(.none)
+        encoder.setRenderPipelineState(wavePipeline)
+        var values = wave
+        encoder.setVertexBytes(&values, length: MemoryLayout<MapFreeWaveUniforms>.stride, index: 1)
+        encoder.setFragmentBytes(&values, length: MemoryLayout<MapFreeWaveUniforms>.stride, index: 1)
+        encoder.setFragmentTexture(copy, index: 0)
+        if let sampler { encoder.setFragmentSamplerState(sampler, index: 0) }
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        encoder.endEncoding()
     }
 
     private func makeBuffers(capacity count: Int) {

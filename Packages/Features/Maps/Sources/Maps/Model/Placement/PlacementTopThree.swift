@@ -146,6 +146,78 @@ enum PlacementTopThree {
         return picked.map(\.id)
     }
 
+    /// The lasting free mode's three (#2809, the owner 2026-12-09: a loupe):
+    /// the `count` candidates nearest `centre` in `viewport`, clear of each
+    /// other — a member held against a newcomer unless it is `hold` (20%)
+    /// nearer — then by popularity among themselves (the largest the most
+    /// popular, as `pick` ranks a class). Pure.
+    static func loupe(
+        _ candidates: [Candidate], centre: CGPoint, viewport: CGRect, current: [String], hold: Double = 0.2,
+        config: PlacementConfig = .default
+    ) -> [String] {
+        guard viewport.width > 0, viewport.height > 0 else { return [] }
+        let keep = viewport.insetBy(dx: -leaveOutset, dy: -leaveOutset)
+        let join = viewport.insetBy(dx: joinInset, dy: joinInset)
+        let members = Set(current)
+        let standing = candidates.filter { candidate in
+            members.contains(candidate.id) ? keep.contains(candidate.centre) : join.contains(candidate.centre)
+        }
+        func distance(_ candidate: Candidate) -> Double {
+            let raw = Double(hypot(candidate.centre.x - centre.x, candidate.centre.y - centre.y))
+            return members.contains(candidate.id) ? raw / (1 + hold) : raw
+        }
+        let nearest = standing.sorted { lhs, rhs in
+            let left = distance(lhs), right = distance(rhs)
+            return left != right ? left < right : lhs.id < rhs.id
+        }
+        var picked: [Candidate] = []
+        for candidate in nearest where picked.count < count && isClear(candidate, of: picked, config: config) {
+            picked.append(candidate)
+        }
+        return picked.sorted { lhs, rhs in
+            if lhs.priority.rank != rhs.priority.rank { return lhs.priority.rank < rhs.priority.rank }
+            if lhs.priority.score != rhs.priority.score { return lhs.priority.score > rhs.priority.score }
+            return lhs.id < rhs.id
+        }.map(\.id)
+    }
+
+    /// The three led by `lead` (#2809, the owner 2026-12-09: a sound always
+    /// plays from the largest face): `lead` first, then `ranked`'s others
+    /// clear of it, `count` at most. No lead: `ranked` as it is. Pure.
+    static func led(
+        by lead: String?, _ ranked: [String], candidates: [Candidate], config: PlacementConfig = .default
+    ) -> [String] {
+        guard let lead, ranked.first != lead, let leader = candidates.first(where: { $0.id == lead }) else {
+            return ranked
+        }
+        var picked = [leader]
+        for id in ranked where id != lead && picked.count < count {
+            guard let candidate = candidates.first(where: { $0.id == id }),
+                  isClear(candidate, of: picked, config: config) else { continue }
+            picked.append(candidate)
+        }
+        return picked.map(\.id)
+    }
+
+    /// The candidate nearest `centre` in `viewport` (the loupe's sound,
+    /// #2809), `current` held against another unless that one is `hold`
+    /// (20%) nearer. Pure.
+    static func nearest(
+        _ candidates: [Candidate], centre: CGPoint, viewport: CGRect, current: String?, hold: Double = 0.2
+    ) -> String? {
+        let keep = viewport.insetBy(dx: -leaveOutset, dy: -leaveOutset)
+        let join = viewport.insetBy(dx: joinInset, dy: joinInset)
+        return candidates.filter { $0.id == current ? keep.contains($0.centre) : join.contains($0.centre) }
+            .min { lhs, rhs in
+                func distance(_ candidate: Candidate) -> Double {
+                    let raw = Double(hypot(candidate.centre.x - centre.x, candidate.centre.y - centre.y))
+                    return candidate.id == current ? raw / (1 + hold) : raw
+                }
+                let left = distance(lhs), right = distance(rhs)
+                return left != right ? left < right : lhs.id < rhs.id
+            }?.id
+    }
+
     /// Each candidate's score and centre factor in `freeMap`, for the run's
     /// lines (`-map-top-three-run`).
     static func scoring(
