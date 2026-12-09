@@ -238,6 +238,13 @@ public final class MapsViewModel {
         apply(decorate(refined))
     }
 
+    /// The pins in `viewport`, asked aside (#2803, snapped navigation's
+    /// reach): nothing is applied to the map or kept on the device; the
+    /// active filter holds. Empty when the query fails.
+    public func probe(_ viewport: MapViewport) async -> [MapPin] {
+        (try? await repository.queryTile(viewport, filter: activeFilter))?.pins ?? []
+    }
+
     /// One more failed query in a row; reported when the run reaches the
     /// threshold, and only the first time it does.
     private func recordQueryFailure(_ error: any Error) {

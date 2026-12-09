@@ -33,6 +33,8 @@ extension MapFacesScene {
     /// cannot reach) fades it out — then `id` wears it in place.
     func setHaloFace(_ id: String?) {
         guard id != haloID else { return }
+        haloRidesEntry = false
+        haloLanding = nil
         let previous = haloID
         let level = heardHalo.level
         haloID = id
@@ -42,6 +44,57 @@ extension MapFacesScene {
         handHalo(from: previous, to: id, level: level)
         setHaloFlag(haloHandoff?.isHeading(to: id) == true ? nil : id)
         setNeedsFrame()
+    }
+
+    /// A reach's landing (#2803): the halo travels from the old face to
+    /// `id` as on a step, but sets off with `id`'s first frame (`id` may not
+    /// be placed yet) — the drop flies while the face grows, and lands as
+    /// its size settles (the drop lands on the face's growing shape): they
+    /// start and end together (the owner 2026-12-09: it set off from the old
+    /// face once the new one had grown, then — riding the face with no
+    /// drop — it did not travel at all). Where the drop cannot travel (the
+    /// old face off the screen, too far, Reduce Motion), the halo rides the
+    /// face's entrance in place: its size and brightness grow with it.
+    func landHalo(on id: String) {
+        guard id != haloID else { return }
+        let previous = haloHandoff == nil ? haloID : nil
+        haloHandoff = nil
+        haloID = id
+        haloRidesEntry = false
+        heardHalo.reset()
+        renderer.haloLevel = heardHalo.level
+        heardHaloStep = 0
+        haloLanding = HaloLanding(from: previous)
+        setHaloFlag(nil)
+        setNeedsFrame()
+    }
+
+    /// The landing's first frame with its face drawn: the drop sets off from
+    /// the old face, else the halo rides the face's entrance. Nothing till
+    /// then.
+    private func startLanding(_ frame: MapFacesFrame, at now: CFTimeInterval) {
+        guard let landing = haloLanding, let id = haloID, let slot = place(id, in: frame) else { return }
+        haloLanding = nil
+        haloFade.show()
+        if let from = landing.from, let handoff = MapHaloHandoff.begin(
+            from: (from, place(from, in: frame)), to: (id, slot), level: heardHalo.level,
+            reduceMotion: model.reduceMotion, viewSize: CGSize(width: frame.width, height: frame.height), now: now
+        ) {
+            haloHandoff = handoff
+            return
+        }
+        haloRidesEntry = !model.reduceMotion
+        setHaloFlag(id)
+    }
+
+    /// How far the halo's face has grown to its size, 0…1, while the halo
+    /// rides its entrance; 1 once it has (the ride ends there).
+    private func entryGrowth(of id: String) -> Float {
+        guard haloRidesEntry, let record = model.records[id] else { return 1 }
+        let target = record.motion.target.scale
+        let growth = target > 0 ? min(1, max(0, record.current.scale / target)) : 1
+        if growth >= 0.999 { haloRidesEntry = false }
+        return Float(growth)
     }
 
     /// The halo's way from `previous` to `id` (the last frame's places): a
@@ -79,6 +132,7 @@ extension MapFacesScene {
     /// One frame of the handoff: what the shader draws, or nil — and once it
     /// lands, its face wears its halo; once it has faded out, it is gone.
     func stepHandoff(_ frame: MapFacesFrame, at now: CFTimeInterval) -> MapHaloHandoffUniforms? {
+        startLanding(frame, at: now)
         guard var handoff = haloHandoff else { return nil }
         let outcome = handoff.step(
             at: now, leavingSlot: place(handoff.leaving.id, in: frame),
@@ -124,6 +178,7 @@ extension MapFacesScene {
     /// One frame's step of the halo's breath: steady, whatever the sound.
     func stepHalo(at now: CFTimeInterval) {
         let wasGone = haloFade.progress < 0.05
+        stepHaloLean(elapsed: haloFadeStep == 0 ? 0 : now - haloFadeStep)
         haloFade.step(shown: haloIsShown, elapsed: haloFadeStep == 0 ? 0 : now - haloFadeStep)
         haloFadeStep = now
         renderer.haloFade = haloFade.value
@@ -148,11 +203,16 @@ extension MapFacesScene {
     /// .resting`); faded with the face's lift-off (#2773). Nil while the halo
     /// travels, with no halo, or with its face off the screen.
     func restingHalo(_ frame: MapFacesFrame) -> MapHaloHandoffUniforms? {
-        guard haloHandoff == nil, let haloID, haloFade.value > 0.002,
-              let slot = model.slot(of: haloID, includingHidden: true, placing: { frame.placed($0) }),
+        guard haloHandoff == nil, haloLanding == nil, let haloID, haloFade.value > 0.002 else { return nil }
+        // A face that joined the map after its halo (a reach's landing).
+        if model.records[haloID]?.wearsHalo == false { setHaloFlag(haloID) }
+        guard let slot = model.slot(of: haloID, includingHidden: true, placing: { frame.placed($0) }),
               !slot.isDot else { return nil }
+        var shape = MapHaloShape(slot)
+        shape.centre.x += haloLean.dx
+        shape.centre.y += haloLean.dy
         var uniforms = MapHaloHandoffUniforms.resting(
-            on: MapHaloShape(slot), level: heardHalo.level, brightness: haloFade.value,
+            on: shape, level: heardHalo.level, brightness: haloFade.value * entryGrowth(of: haloID),
             viewSize: CGSize(width: frame.width, height: frame.height)
         )
         uniforms.cuts.w = Float(renderer.pixelsPerPoint)
@@ -163,7 +223,31 @@ extension MapFacesScene {
     /// (its twin flying in its place, #2773).
     var haloIsShown: Bool {
         guard let haloID else { return true }
-        return model.records[haloID]?.isConcealed != true
+        return !haloSuppressed && model.records[haloID]?.isConcealed != true
+    }
+
+    /// The resting halo leans by `offset` (#2803), eased there frame by frame.
+    func setHaloLean(_ offset: CGVector) {
+        guard offset != haloLeanTarget else { return }
+        haloLeanTarget = offset
+        setNeedsFrame()
+    }
+
+    /// One frame of the lean: a soft follow, snapped home once close.
+    func stepHaloLean(elapsed: Double) {
+        guard haloLean != haloLeanTarget else { return }
+        let follow = 1 - pow(0.7, max(0, min(elapsed, 0.1)) * 60)
+        haloLean.dx += (haloLeanTarget.dx - haloLean.dx) * follow
+        haloLean.dy += (haloLeanTarget.dy - haloLean.dy) * follow
+        if hypot(haloLeanTarget.dx - haloLean.dx, haloLeanTarget.dy - haloLean.dy) < 0.05 { haloLean = haloLeanTarget }
+    }
+
+    /// The halo out (it fades, `haloFade`) while the map is free, back on its
+    /// face once snapped (#2803).
+    func setHaloSuppressed(_ suppressed: Bool) {
+        guard suppressed != haloSuppressed else { return }
+        haloSuppressed = suppressed
+        setNeedsFrame()
     }
 
     /// Whether the heard face shows its live picture now. Tests and the HUD.

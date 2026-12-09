@@ -89,6 +89,18 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The tilt that follows the zoom (#2668, `-map-zoom-tilt`,
     /// `MapboxCanvas+ZoomTilt`); nil with the flag off: the map stays flat.
     var zoomTilt: MapZoomTiltDriver?
+    /// Snapped navigation between posts (#2803, `-map-snapped-nav`,
+    /// `MapboxCanvas+Snapped`); nil with the flag off: the map is today's.
+    var snappedNav: MapSnappedNavigator?
+    /// The snapped gestures' delegate (#2803): they recognise alongside the
+    /// map's.
+    let snappedGestureDelegate = MapSnappedGestureDelegate()
+    /// The posts in a region, asked aside (`MapsViewModel.probe`): where a
+    /// snapped reach looks farther (#2803). Nil: no reach, a rebound.
+    var snappedProbe: ((MapViewport) async -> [MapSnappedReach.Post])?
+    /// A reach's flight begins, to the region it lands on: the feature asks
+    /// for that region's posts at once, and none on the way.
+    var onSnappedFlight: ((MapRegion) -> Void)?
     /// Where the running quick zoom began: the point it zooms about.
     var tiltQuickZoomAnchor: CGPoint?
 
@@ -98,7 +110,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
         previewCatalog: AnimatedIconCatalog?,
         style: MapboxBaseStyle = .launch(),
         edgeZooms: Bool = MapFlags.drawsEdgeZoom(),
-        zoomTilts: Bool = MapFlags.drawsZoomTilt()
+        zoomTilts: Bool = MapFlags.drawsZoomTilt(),
+        snappedNavs: Bool = MapFlags.drawsSnappedNav()
     ) {
         self.style = style
         // ⚠️ BEFORE ANY MAPBOX OBJECT: the SDK starts its events service with
@@ -127,6 +140,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         observeMap()
         if zoomTilts { installZoomTilt() }
         if edgeZooms { installEdgeZoom() }
+        if snappedNavs { installSnappedNav() }
     }
 
     var view: UIView { container }
@@ -157,14 +171,18 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The viewport's region, from Mapbox's own bounds of the camera
     /// (`coordinateBounds(for:)`, unwrapped across the antimeridian): what the
     /// viewport query and the banding read.
-    var region: MapRegion {
-        let state = map.cameraState
+    var region: MapRegion { region(for: CameraOptions(cameraState: map.cameraState)) }
+
+    /// The region `camera` would show (`region`'s rule): where a camera move
+    /// lands, before it starts.
+    func region(for camera: CameraOptions) -> MapRegion {
+        let center = camera.center ?? map.cameraState.center
         guard container.bounds.width > 0 else {
-            return MapRegion(center: state.center, span: MapSpan(latitudeDelta: 0, longitudeDelta: 0))
+            return MapRegion(center: center, span: MapSpan(latitudeDelta: 0, longitudeDelta: 0))
         }
-        let bounds = map.coordinateBoundsUnwrapped(for: CameraOptions(cameraState: state))
+        let bounds = map.coordinateBoundsUnwrapped(for: camera)
         return MapRegion(
-            center: state.center,
+            center: center,
             span: MapSpan(
                 latitudeDelta: max(0, min(180, bounds.northeast.latitude - bounds.southwest.latitude)),
                 longitudeDelta: max(0, min(360, bounds.northeast.longitude - bounds.southwest.longitude))

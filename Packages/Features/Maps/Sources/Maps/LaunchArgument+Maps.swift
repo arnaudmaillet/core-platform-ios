@@ -38,6 +38,7 @@ extension LaunchArgument {
     static let mapsLogGate = LaunchArgument("-maps-log-gate")
     static let mapsLogSheets = LaunchArgument("-maps-log-sheets")
     static let mapsLongTitles = LaunchArgument("-maps-long-titles")
+    static let mapsMockAntipodes = LaunchArgument("-maps-mock-antipodes")
     static let mapsNavDrag = LaunchArgument("-maps-nav-drag")
     static let mapsNavSweep = LaunchArgument("-maps-nav-sweep")
     static let mapsOfferCountry = LaunchArgument("-maps-offer-country")

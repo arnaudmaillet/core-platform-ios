@@ -109,6 +109,7 @@ extension MapboxCanvas: MapEdgeZoomHost {
     /// a zoom the viewer chose).
     func edgeZoomWillMove() {
         countryLayer.onMapGesture?()
+        snappedNav?.zoomGestureBegan() // Always free (#2803).
         beginMoving()
     }
 

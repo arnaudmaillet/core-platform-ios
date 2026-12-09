@@ -85,7 +85,31 @@ final class MapboxAccessibility {
             elements += [ornaments.logoView, ornaments.attributionButton, ornaments.compassView]
         }
         mapView.accessibilityElements = elements
+        mapView.accessibilityCustomRotors = canvas.snappedNav == nil ? nil : [postsRotor(built, in: canvas)]
         if dumps { dump(mapView) }
+    }
+
+    /// Snapped navigation's rotor (#2803): "Posts" steps through the posts
+    /// by distance from the focused one; each step focuses the post, glides
+    /// to it and says where it is.
+    private func postsRotor(_ built: [(MapboxAccessibilitySpec.Item, Any)], in canvas: MapboxCanvas)
+        -> UIAccessibilityCustomRotor {
+        let markers: [(id: String, label: String, element: NSObject)] = built.compactMap { item, element in
+            guard case .marker(let id) = item.target, let element = element as? NSObject else { return nil }
+            return (id, item.label, element)
+        }
+        return UIAccessibilityCustomRotor(name: "Posts") { [weak canvas] predicate in
+            guard let canvas else { return nil }
+            let order = canvas.snappedRotorOrder(markers.map(\.id))
+            let current = markers.first { $0.element === predicate.currentItem.targetElement }?.id
+                ?? canvas.snappedNav?.focusedID
+            let index = current.flatMap { order.firstIndex(of: $0) }
+            let next = predicate.searchDirection == .next ? (index ?? -1) + 1 : (index ?? order.count) - 1
+            guard order.indices.contains(next),
+                  let marker = markers.first(where: { $0.id == order[next] }) else { return nil }
+            canvas.snappedRotorStep(to: marker.id, label: marker.label)
+            return UIAccessibilityCustomRotorItemResult(targetElement: marker.element, targetRange: nil)
+        }
     }
 
     private func element(for item: MapboxAccessibilitySpec.Item, in canvas: MapboxCanvas) -> Any? {

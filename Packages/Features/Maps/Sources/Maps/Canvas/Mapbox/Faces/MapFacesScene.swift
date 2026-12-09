@@ -125,6 +125,19 @@ final class MapFacesScene {
     var haloFadeStep: CFTimeInterval = 0
     /// The halo on its way to the next heard face, if it is (`MapHaloHandoff`).
     var haloHandoff: MapHaloHandoff?
+    /// The halo goes out while the map is free (#2803, snapped navigation).
+    var haloSuppressed = false
+    /// The halo landed on a face still entering (#2803, a reach's landing):
+    /// it grows and brightens with the face's scale, till that settles.
+    var haloRidesEntry = false
+    /// A reach's landing waits for its face's first frame to set off
+    /// (`landHalo`): the face it leaves (nil: none).
+    var haloLanding: HaloLanding?
+    struct HaloLanding { let from: String? }
+    /// How far the resting halo leans now, and where it is going (#2803:
+    /// thrown in a swipe's direction while it is read, relaxed after).
+    var haloLean = CGVector.zero
+    var haloLeanTarget = CGVector.zero
 
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
@@ -323,7 +336,8 @@ final class MapFacesScene {
     /// pass or an index under way.
     var isAnimating: Bool {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
-            || haloHandoff != nil || haloFade.isMoving(shown: haloIsShown)
+            || haloHandoff != nil || haloLanding != nil || haloFade.isMoving(shown: haloIsShown)
+            || haloLean != haloLeanTarget
     }
 
     /// The pace frames are asked for at: every display frame while

@@ -33,10 +33,24 @@ extension MapsViewController {
     /// the camera changed the answer — a new zoom band, the screen out of the
     /// last area asked for — at most every `MapFollowConfig.movingQueryInterval`.
     func queryWhileMoving() {
-        guard !isGuestLocked else { return }
+        // A snapped reach asked for its landing already (#2803): the regions
+        // on the way would swap the faces under it.
+        guard !isGuestLocked, (canvas as? MapboxCanvas)?.snappedIsFlying != true else { return }
         let viewport = currentViewport
         guard movingQueries.shouldAskWhileMoving(viewport, now: CACurrentMediaTime()) else { return }
         pendingQuery?.cancel()
+        viewModel.viewportChanged(viewport)
+    }
+
+    /// A snapped reach's flight (#2803): its landing's posts, asked at once.
+    func queryFlightLanding(_ region: MapRegion) {
+        guard !isGuestLocked else { return }
+        let viewport = MapViewport.make(
+            centerLat: region.center.latitude, centerLng: region.center.longitude,
+            latitudeSpan: region.span.latitudeDelta, longitudeSpan: region.span.longitudeDelta
+        )
+        pendingQuery?.cancel()
+        movingQueries.noteAsked(viewport, at: CACurrentMediaTime())
         viewModel.viewportChanged(viewport)
     }
 

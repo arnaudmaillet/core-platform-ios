@@ -49,6 +49,10 @@ public enum DebugFlags {
              detail: "The Mapbox map tilts as you zoom in: flat to Neighbourhood, 45° at Street, the 3D buildings "
                 + "only while tilted; zooming out lays it flat (#2668)",
              appliesAtLaunch: true),
+        Flag(argument: "-map-snapped-nav", title: "Map: snapped navigation",
+             detail: "A short swipe on the Mapbox map steps the halo, its sound and its preview to the next post in "
+                + "that direction; a long drag pans freely, and snapped comes back after a second at rest (#2803)",
+             appliesAtLaunch: true),
         Flag(argument: "-viewport-share", title: "Viewport share trace",
              detail: "Logs the half-the-display playback measure (#1914)", appliesAtLaunch: false),
         Flag(argument: "-pull-refresh-trace", title: "Pull to refresh trace",

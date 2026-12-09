@@ -12,8 +12,15 @@ extension MapsViewController {
     /// sound to the faces, the voice's floor.
     func wireHeardFace() {
         guard let mapbox = canvas as? MapboxCanvas else { return }
-        mapbox.onTopThreeChange = { [weak self] in
-            self?.refreshHeardFace()
+        mapbox.onTopThreeChange = { [weak self, weak mapbox] in
+            // Snapped navigation (#2803): free stops the sound at once; a
+            // focus waits its dwell, so a run of fast steps starts no sound
+            // but the last one's.
+            if let navigator = mapbox?.snappedNav, !navigator.mode.isFree {
+                navigator.afterDwell { self?.refreshHeardFace() }
+            } else {
+                self?.refreshHeardFace()
+            }
             // Its posts warm first, and the face is chosen again after.
             self?.prewarmVisiblePosts()
         }
@@ -23,13 +30,28 @@ extension MapsViewController {
         }
         heardFace.onFrame = { [weak mapbox] faceID, frame in mapbox?.faces.heardFrame(frame, for: faceID) }
         heardFace.followVoiceFloor { [weak self] in self?.refreshHeardFace() }
+        // Snapped navigation's reach (#2803) asks the feature for the posts
+        // farther that way, then for its landing's. Open countries' only: a
+        // locked country's face is a teaser no step lands on (the owner
+        // 2026-12-09: the halo went back to the post playing).
+        mapbox.onSnappedFlight = { [weak self] region in self?.queryFlightLanding(region) }
+        mapbox.snappedProbe = { [weak self] viewport in
+            guard let self else { return [] }
+            return await viewModel.probe(viewport).filter { self.isInUnlockedCountry($0) }.map { pin in
+                MapSnappedReach.Post(
+                    id: pin.postID.rawValue,
+                    point: MapSnappedReach.Point(latitude: pin.latitude, longitude: pin.longitude)
+                )
+            }
+        }
     }
 
     /// Whether the heard face may play now: the screen on top and uncovered,
     /// the map seen, the app active, no voice holding the floor.
     var heardFaceMayPlay: Bool {
         guard let mapbox = canvas as? MapboxCanvas, isViewLoaded, view.window != nil, !isHeardSuspended,
-              presentedViewController == nil, offerSheet == nil, !heardFace.voiceHoldsFloor else { return false }
+              presentedViewController == nil, offerSheet == nil, !heardFace.voiceHoldsFloor,
+              !mapbox.snappedIsFree else { return false }
         if let navigationController, navigationController.topViewController !== self { return false }
         return mapbox.heardFaceMayPlay
     }

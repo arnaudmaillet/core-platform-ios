@@ -238,6 +238,10 @@ struct MapFaceHaloFade: Equatable {
 
     /// Whether it still has a way to go towards `shown`.
     func isMoving(shown: Bool) -> Bool { shown ? progress < 1 : progress > 0 }
+
+    /// Fully shown at once: a halo riding its face's entrance (#2803) takes
+    /// its brightness from the face's growth instead.
+    mutating func show() { progress = 1 }
 }
 
 /// The halo of the top three's largest face (#2769, the owner's picks over

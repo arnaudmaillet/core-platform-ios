@@ -203,7 +203,10 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     public init(dependencies: Dependencies) {
         let storageScope = dependencies.storageScope
         let localStore = dependencies.localStore
-        self.pinsCache = localStore.map(MapPinsLocalCache.init(store:))
+        // `-maps-mock-antipodes` (the mock's two-post world, #2803): no stored
+        // pins, or the last session's markers come back around the two.
+        self.pinsCache = LaunchArgument.mapsMockAntipodes.isPassed()
+            ? nil : localStore.map(MapPinsLocalCache.init(store:))
         self.peopleCache = localStore.map(MapPeopleLocalCache.init(store:))
         self.isMember = dependencies.isMember
         self.analyticsConsent = dependencies.analyticsConsent
