@@ -41,6 +41,34 @@ extension MapFacesScene {
         return true
     }
 
+    /// The post faces drawn now, where the last frame draws them (#2803):
+    /// what a step may land on — placed as faces, with their picture, open,
+    /// staying. A face hiding a group (#2794) is one.
+    func drawnFaces() -> [MapSnappedPick.Candidate] {
+        guard let frame = lastFrame, let layout = lastLayout else { return [] }
+        return layout.entries.compactMap { entry in
+            guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
+                  record.hasPicture, let anchor = frame.screenPoint(record.anchor) else { return nil }
+            return MapSnappedPick.Candidate(
+                id: entry.id, centre: CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy)
+            )
+        }
+    }
+
+    /// The faces the map holds but does not draw because they are off the
+    /// screen, where the last frame's projection puts them (#2803): where a
+    /// step goes when nothing on screen lies that way.
+    func offscreenFaces() -> [MapSnappedPick.Candidate] {
+        guard let frame = lastFrame else { return [] }
+        let drawn = Set(lastLayout?.entries.map(\.id) ?? [])
+        let screen = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
+        return model.records.compactMap { id, record in
+            guard !drawn.contains(id), !record.isLeaving, !record.isLocked,
+                  let point = frame.screenPoint(record.anchor), !screen.contains(point) else { return nil }
+            return MapSnappedPick.Candidate(id: id, centre: point)
+        }
+    }
+
     // MARK: - Sheets
 
     /// Each top face that is a video animates its sheet once it is on the

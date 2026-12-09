@@ -24,6 +24,22 @@ enum MapFlags {
         isDebugBuild && flagOn
     }
 
+    /// Whether the map has snapped navigation between posts (#2803): DEBUG
+    /// and the flag on. Pure, for tests.
+    static func snappedNav(flagOn: Bool, isDebugBuild: Bool) -> Bool {
+        isDebugBuild && flagOn
+    }
+
+    /// Whether this launch's map steps between posts.
+    static func drawsSnappedNav() -> Bool {
+        #if DEBUG
+        // `-map-snapped-nav`: a short swipe steps post to post (#2803).
+        snappedNav(flagOn: DebugFlags.isOn("-map-snapped-nav"), isDebugBuild: true)
+        #else
+        false
+        #endif
+    }
+
     /// Whether this launch's map has the edge zoom.
     static func drawsEdgeZoom() -> Bool {
         #if DEBUG

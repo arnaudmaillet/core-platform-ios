@@ -33,7 +33,18 @@ extension MapboxCanvas {
               let candidates = faces.topThreeCandidates(camera: map.cameraState) else { return }
         let posts = candidates.filter { store.entry($0.id) != nil }
         let viewport = topThreeViewport
-        let picked = PlacementTopThree.pick(posts, viewport: viewport, current: faces.topIDs)
+        var picked = PlacementTopThree.pick(posts, viewport: viewport, current: faces.topIDs)
+        // The focused post first (#2803), while the map is snapped: drawn in
+        // the resting layout or only thanks to its boost (⚠️ the resting
+        // layout leaves the boost out: a focus a neighbour hides there lost
+        // its place, and the halo went back to the old face, the owner
+        // 2026-12-09), else the face hiding it.
+        if let navigator = snappedNav, !navigator.mode.isFree,
+           let focus = snappedShownFocus(drawn: Set(posts.map(\.id)).union(snappedCandidates().map(\.id))) {
+            picked = MapSnappedOrder.three(focus: focus, ranked: picked)
+            if focus != navigator.focusID { navigator.follow(focus) }
+            if navigator.arrivingID == focus { faces.landHalo(on: focus) }
+        }
         if Self.logsTopThree { topThreeScores = PlacementTopThree.scoring(posts, in: viewport) }
         guard faces.setTopThree(picked) else { return }
         accessibility.setNeedsRebuild()

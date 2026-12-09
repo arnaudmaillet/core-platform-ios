@@ -221,6 +221,7 @@ extension MapboxCanvas {
         // The three keep their sizes while the map moves (#2637), and the
         // map draws at its full rate again (`facesPaceChanged`).
         topThreeRest.cancel()
+        snappedNav?.mapMoved()
         mapView.preferredFrameRateRange = Self.mapFrameRateRange
         guard !instantRestPending else { return }
         delegate?.canvasWillMove(self)
@@ -262,6 +263,7 @@ extension MapboxCanvas {
         // At rest: the faces' last pass runs at the exact camera (#2628).
         faces.setNeedsFrame()
         scheduleTopThreePick()
+        snappedNav?.mapRested()
         delegate?.canvasDidRest(self)
         accessibility.setNeedsRebuild()
     }
@@ -322,6 +324,9 @@ extension MapboxCanvas: GestureManagerDelegate {
         guard gestureType != .singleTap else { return }
         MainActor.assumeIsolated {
             countryLayer.onMapGesture?()
+            // Two fingers (the pan needs two with snapped navigation), a
+            // pinch or the quick zoom: always free (#2803).
+            snappedNav?.zoomGestureBegan()
             beginMoving()
             // A pinch or a pan stops the edge zoom's glide (#2668).
             edgeZoom?.interrupt()

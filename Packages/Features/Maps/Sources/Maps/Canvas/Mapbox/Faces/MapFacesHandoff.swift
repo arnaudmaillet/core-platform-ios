@@ -508,7 +508,8 @@ struct MapHaloHandoffUniforms: Equatable {
 /// LESS its badge's cut (`cuts`), measured to where the face visibly ends.
 /// The travelling drop melts into it, the resting halo glows round it.
 struct MapHaloShape: Equatable {
-    let centre: CGPoint
+    /// Its centre; a resting halo leans off it while a swipe is read (#2803).
+    var centre: CGPoint
     /// Its outline, and where the face visibly ends (points): a bare face's
     /// picture stops a rim inside its outline (`MapFaceSlot.visibleRadius`).
     let outlineRadius: Double

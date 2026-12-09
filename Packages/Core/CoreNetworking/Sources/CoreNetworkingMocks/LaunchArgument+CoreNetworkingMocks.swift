@@ -8,6 +8,7 @@ extension LaunchArgument {
     static let countriesReset = LaunchArgument("-countries-reset")
     static let mapsLogPins = LaunchArgument("-maps-log-pins")
     static let mapsLogPlacePosts = LaunchArgument("-maps-log-place-posts")
+    static let mapsMockAntipodes = LaunchArgument("-maps-mock-antipodes")
     static let mapsMockDensity = LaunchArgument("-maps-mock-density")
     static let mapsMockPitch = LaunchArgument("-maps-mock-pitch")
     static let mockAccountRestricted = LaunchArgument("-mock-account-restricted")
