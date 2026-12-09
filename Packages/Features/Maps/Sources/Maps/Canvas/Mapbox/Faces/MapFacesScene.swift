@@ -307,7 +307,9 @@ final class MapFacesScene {
         stepHalo(at: now)
         // ONE halo pass (#2792): the drop in flight, else the halo at rest.
         let handoff = stepHandoff(frame, at: now) ?? restingHalo(frame)
-        let instances = model.instances()
+        // The halo over every other face, and its faces over it (#2814).
+        model.lifted = haloLift
+        let (instances, aboveHalo) = model.layeredInstances()
         var rate: Float = 0
         for instance in instances {
             if instance.cell != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.cell), frame: frameCount) }
@@ -325,6 +327,7 @@ final class MapFacesScene {
         let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()
         var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, handoff: handoff)
+        list.aboveHalo = aboveHalo
         list.wave = stepWave(frame, at: now)
         return list
     }

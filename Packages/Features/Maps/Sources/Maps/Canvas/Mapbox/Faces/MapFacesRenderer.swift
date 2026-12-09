@@ -13,6 +13,9 @@ struct MapFacesDrawList {
     var handoff: MapHaloHandoffUniforms?
     /// The free mode's ripple (#2809), drawn first: the faces stay sharp on it.
     var wave: MapFreeWaveUniforms?
+    /// Where the faces over the halo begin (#2814): the halo's pass is drawn
+    /// after `instances[..<aboveHalo]` and before the rest.
+    var aboveHalo: Int?
     static let empty = MapFacesDrawList(instances: [])
 }
 
@@ -165,7 +168,8 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
                                 commandBuffer: mtlCommandBuffer, device: $0)
             } ?? false
             encode(list.instances, uniforms: uniforms, frame: frame, commandBuffer: mtlCommandBuffer,
-                   descriptor: mtlRenderPassDescriptor, live: liveFrame, handoff: list.handoff)
+                   descriptor: mtlRenderPassDescriptor, live: liveFrame, handoff: list.handoff,
+                   aboveHalo: list.aboveHalo ?? list.instances.count)
         }
         let isSheetFrame = list.isSheetFrame
         stats.recordCPU((CACurrentMediaTime() - started) * 1000, at: started, sheetFrame: isSheetFrame)
@@ -194,7 +198,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     private func encode(
         _ instances: [MapFaceInstance], uniforms: MapFaceUniforms, frame: MapFacesFrame,
         commandBuffer: MTLCommandBuffer, descriptor: MTLRenderPassDescriptor, live: MapFacesLive.Bound?,
-        handoff: MapHaloHandoffUniforms?
+        handoff: MapHaloHandoffUniforms?, aboveHalo: Int
     ) {
         let samples = descriptor.colorAttachments[0].texture?.sampleCount ?? 1
         if samples != pipelineSamples || pipeline == nil, let device {
@@ -235,18 +239,16 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         ))
         if let depthState { encoder.setDepthStencilState(depthState) }
         encoder.setCullMode(.none)
-        // The halo on its way (#2769), beneath the faces: they cover it.
-        if var handoff, let handoffPipeline {
-            encoder.setRenderPipelineState(handoffPipeline)
-            encoder.setVertexBytes(&handoff, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
-            encoder.setFragmentBytes(&handoff, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-        }
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setVertexBuffer(buffer, offset: 0, index: 0)
+        // The faces' state, set once; the halo's pass only swaps the
+        // pipeline and its own bytes at index 1.
         var values = uniforms
-        encoder.setVertexBytes(&values, length: MemoryLayout<MapFaceUniforms>.stride, index: 1)
-        encoder.setFragmentBytes(&values, length: MemoryLayout<MapFaceUniforms>.stride, index: 1)
+        func bindFaces() {
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setVertexBytes(&values, length: MemoryLayout<MapFaceUniforms>.stride, index: 1)
+            encoder.setFragmentBytes(&values, length: MemoryLayout<MapFaceUniforms>.stride, index: 1)
+        }
+        bindFaces()
+        encoder.setVertexBuffer(buffer, offset: 0, index: 0)
         encoder.setFragmentTexture(texture, index: 0)
         // No sheet texture (not asked for, or not made yet): the atlas stands
         // in, never sampled — no instance names a sheet then.
@@ -262,7 +264,28 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         let stand = placeholder2D ?? backdropTexture
         if let luma = live?.luma ?? stand { encoder.setFragmentTexture(luma, index: 3) }
         if let chroma = live?.chroma ?? live?.luma ?? stand { encoder.setFragmentTexture(chroma, index: 4) }
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances.count)
+        // ⚠️ THE HALO ABOVE THE FACES (#2814, the owner 2026-12-09: the
+        // neighbours covered it): every other face first, then the halo —
+        // at rest or travelling —, then the faces it lifts (`aboveHalo` on).
+        let split = min(max(aboveHalo, 0), instances.count)
+        if var handoff, let handoffPipeline {
+            if split > 0 {
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: split)
+            }
+            encoder.setRenderPipelineState(handoffPipeline)
+            encoder.setVertexBytes(&handoff, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
+            encoder.setFragmentBytes(&handoff, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            if split < instances.count {
+                bindFaces()
+                encoder.drawPrimitives(
+                    type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances.count - split,
+                    baseInstance: split
+                )
+            }
+        } else {
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances.count)
+        }
         encoder.endEncoding()
         if acquired {
             let semaphore = inFlight

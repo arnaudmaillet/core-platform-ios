@@ -59,6 +59,10 @@ struct MapHaloHandoff: Equatable {
     private(set) var span: Double
     /// Since when it fades out, if it does.
     private(set) var fadingSince: CFTimeInterval?
+    /// Whether the drop has cleared the face it leaves (#2814): that face
+    /// stays lifted over the others till then, then goes back to its place
+    /// — once, for this face.
+    private(set) var hasClearedLeaving = false
     let started: CFTimeInterval
     private(set) var time: CFTimeInterval
     /// The old halo's pulse when it set off (`MapFaceHalo.level`).
@@ -156,6 +160,7 @@ struct MapHaloHandoff: Equatable {
         let arriving = arrivingRadius
         guard let current = to, arriving > leavingRadius(at: now) else { return }
         leaving = Leaving(id: current, slot: target, radius: arriving, since: now)
+        hasClearedLeaving = false
     }
 
     // MARK: - The motion
@@ -206,6 +211,10 @@ struct MapHaloHandoff: Equatable {
             if let targetSlot { target = targetSlot } else { fade(at: now) }
         }
         integrate(elapsed)
+        if !hasClearedLeaving {
+            let away = hypot(position.x - leaving.slot.centre.x, position.y - leaving.slot.centre.y)
+            hasClearedLeaving = Double(away) > leaving.slot.radius + max(radius, 0)
+        }
         carry *= exp(-elapsed / Self.carryTime)
         let shown = look(at: now) + carry
         radius = shown.x
