@@ -99,6 +99,12 @@ final class MapSnappedNavigator: NSObject {
     /// halo lands on it from nowhere (no drop from the old face) and, if
     /// it is not drawn yet, waits on it and rides its entrance.
     private(set) var arrivingID: String?
+    /// The face an edge zoom zooms about, from its start to its rest (#2808):
+    /// the post stays put under the zoom and keeps the halo.
+    private(set) var zoomAnchorID: String?
+    /// How far the edge zoom has centred that post, 0 to 1
+    /// (`MapSnappedCamera.centringProgress`).
+    var zoomCentring = 0.0
 
     /// The clock, the haptics and the scheduler: injected by the tests.
     var now: () -> TimeInterval = { CACurrentMediaTime() }
@@ -219,12 +225,43 @@ final class MapSnappedNavigator: NSObject {
         pressTime = now()
     }
 
-    /// Two fingers, a pinch, the quick zoom or the edge zoom: free.
+    /// Two fingers, a pinch, the quick zoom, or the edge zoom with the halo
+    /// out: free.
     func zoomGestureBegan() {
         goFree()
     }
 
+    /// The edge zoom begins (#2808, the owner 2026-12-09). With the halo lit
+    /// on a drawn face it zooms about that post and keeps it: no free, its
+    /// sound and preview carry on, nothing is picked again at rest. With the
+    /// halo out (free, a reach in flight, nothing drawn), free as before.
+    func edgeZoomBegan() {
+        guard !mode.isFree, flight == nil, let id = focusedID,
+              host.snappedCandidates().contains(where: { $0.id == id }) else {
+            zoomAnchorID = nil
+            return zoomGestureBegan()
+        }
+        host.snappedLean(.zero)
+        zoomAnchorID = id
+        zoomCentring = 0
+        // Chosen, not the largest by default: the largest changes as the
+        // map scales; the post the viewer looks at does not.
+        if focusID != id { focus(id) }
+    }
+
+    /// The edge zoom is over, glide included. The focus hidden by the zoom
+    /// out went to the face hiding it (`follow`); hidden by none, it goes
+    /// to the largest face.
+    func edgeZoomEnded() {
+        guard zoomAnchorID != nil else { return }
+        zoomAnchorID = nil
+        guard !mode.isFree, let id = focusID,
+              !host.snappedCandidates().contains(where: { $0.id == id }) else { return }
+        focus(nil)
+    }
+
     private func goFree() {
+        zoomAnchorID = nil
         reachToken += 1
         landing = nil
         flight = nil

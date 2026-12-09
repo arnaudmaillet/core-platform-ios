@@ -79,6 +79,11 @@ struct MapSnappedNavTuning: Equatable {
     /// Where the focus sits in the free map: its horizontal middle, this far
     /// down (the upper middle).
     var focusSpotHeight: CGFloat = 0.42
+    /// The edge zoom centring the focused post (#2808):
+    /// it reaches the middle over this many levels zoomed in, on a smoothstep
+    /// — slow to leave, slow to arrive (the owner 2026-12-09: two levels on
+    /// a decay was too quick); zooming out leaves it where it is.
+    var zoomCentringRange: Double = 4
     /// The comfort zone (the owner 2026-12-08: the map moving at every step
     /// tires the eye): the free map less this share of its width and height
     /// on each side. A step whose post lands inside moves only the halo; one
@@ -233,6 +238,31 @@ struct MapSnappedNavMode: Equatable {
 /// comfort zone, else the post re-centred on the focus spot. Pure: the
 /// camera's new centre in the view, nil to stay.
 enum MapSnappedCamera {
+    /// How far along its centring an edge zoom is (#2808), 0 to 1: the
+    /// levels zoomed in since it began over `zoomCentringRange`. Zooming out
+    /// takes nothing back.
+    static func centringProgress(
+        _ progress: Double, zoomGain: Double, tuning: MapSnappedNavTuning = .standard
+    ) -> Double {
+        guard zoomGain > 0, tuning.zoomCentringRange > 0 else { return progress }
+        return min(1, progress + zoomGain / tuning.zoomCentringRange)
+    }
+
+    /// Where the focused post goes as the centring moves from `progress` to
+    /// `next` (#2808): the gap to `middle` follows `1 − smoothstep`, so a
+    /// zoom split in frames lands where one zoom would.
+    static func centring(_ point: CGPoint, towards middle: CGPoint, from progress: Double, to next: Double) -> CGPoint {
+        guard next > progress else { return point }
+        let left = 1 - smoothstep(progress)
+        let keep = left > 1e-9 ? CGFloat((1 - smoothstep(next)) / left) : 0
+        return CGPoint(x: middle.x + (point.x - middle.x) * keep, y: middle.y + (point.y - middle.y) * keep)
+    }
+
+    private static func smoothstep(_ value: Double) -> Double {
+        let t = min(1, max(0, value))
+        return t * t * (3 - 2 * t)
+    }
+
     static func centre(
         target: CGPoint, spot: CGPoint, free: CGRect, viewCentre: CGPoint, tuning: MapSnappedNavTuning = .standard
     ) -> CGPoint? {

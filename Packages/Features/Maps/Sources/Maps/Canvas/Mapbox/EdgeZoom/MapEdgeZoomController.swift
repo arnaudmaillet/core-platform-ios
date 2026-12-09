@@ -19,7 +19,8 @@ protocol MapEdgeZoomHost: AnyObject {
     var edgeZoomLeftEdgeZooms: Bool { get }
     /// Whether a pinch, a pan or a rotation of the map's runs.
     var edgeZoomMapGestureUnderWay: Bool { get }
-    /// Sets the camera's zoom about the centre of the visible map.
+    /// Sets the camera's zoom about what the viewer looks at: the focused
+    /// post with the halo lit (#2808), else the centre of the visible map.
     func edgeZoomApply(_ zoom: Double)
     /// The map starts moving (calm motion, the faces: as for a pinch).
     func edgeZoomWillMove()

@@ -86,20 +86,47 @@ extension MapboxCanvas: MapEdgeZoomHost {
         mapGestures.contains { MapEdgeZoomArbitration.isUnderWay($0.state) }
     }
 
-    /// The zoom about the centre of the visible map — the area between the
-    /// bars: what the viewer looks at stays put. The camera's bounds clamp it
-    /// (`maxZoom`, the depth ceiling).
+    /// The zoom about what the viewer looks at: the focused post with the
+    /// halo lit (#2808), brought to the middle as it zooms in; else the centre
+    /// of the visible map, the area between the bars, which stays put. The
+    /// camera's bounds clamp it (`maxZoom`, the depth ceiling).
     func edgeZoomApply(_ zoom: Double) {
         // A camera held still for 2 s is called at rest (`watchForLostRest`):
         // a thumb that paused on the strip moves the map again.
         if movers == 0 { beginMoving() }
         let band = edgeZoomBand
-        let anchor = CGPoint(x: container.bounds.midX, y: (band.lowerBound + band.upperBound) / 2)
+        let visibleCentre = CGPoint(x: container.bounds.midX, y: (band.lowerBound + band.upperBound) / 2)
+        let middle = mapView.convert(visibleCentre, from: container)
+        let before = Double(map.cameraState.zoom)
+        let focus = edgeZoomFocusPoint
         // With the zoom tilt (#2668), the zoom's pitch in the same set, about
         // the same anchor: one camera change, nothing left to correct.
         map.setCamera(to: CameraOptions(
-            anchor: mapView.convert(anchor, from: container), zoom: CGFloat(zoom), pitch: tiltPitch(forEdgeZoom: zoom)
+            anchor: focus ?? middle, zoom: CGFloat(zoom), pitch: tiltPitch(forEdgeZoom: zoom)
         ))
+        // The post, still under the anchor, slides towards the middle by what
+        // this frame zoomed in (#2808, the owner 2026-12-09: kept over the
+        // post staying put).
+        guard let focus, let navigator = snappedNav else { return }
+        let progress = navigator.zoomCentring
+        let next = MapSnappedCamera.centringProgress(
+            progress, zoomGain: Double(map.cameraState.zoom) - before, tuning: navigator.tuning
+        )
+        navigator.zoomCentring = next
+        let goal = MapSnappedCamera.centring(focus, towards: middle, from: progress, to: next)
+        let centre = map.point(for: map.cameraState.center)
+        let shifted = CGPoint(x: centre.x + focus.x - goal.x, y: centre.y + focus.y - goal.y)
+        map.setCamera(to: CameraOptions(center: map.coordinate(for: shifted)))
+    }
+
+    /// The focused post's point on the map view while the edge zoom zooms
+    /// about it (#2808); nil off the screen or behind the globe.
+    private var edgeZoomFocusPoint: CGPoint? {
+        guard let id = snappedNav?.zoomAnchorID, let coordinate = store.entry(id)?.marker.coordinate else { return nil }
+        let point = map.point(for: coordinate)
+        guard point.x.isFinite, point.y.isFinite, point != CGPoint(x: -1, y: -1),
+              mapView.bounds.contains(point) else { return nil }
+        return point
     }
 
     /// Moving, as for a pinch: calm motion (#2599) holds its pick, the
@@ -109,11 +136,13 @@ extension MapboxCanvas: MapEdgeZoomHost {
     /// a zoom the viewer chose).
     func edgeZoomWillMove() {
         countryLayer.onMapGesture?()
-        snappedNav?.zoomGestureBegan() // Always free (#2803).
+        // Free, but with the halo lit: about the focused post (#2808).
+        snappedNav?.edgeZoomBegan()
         beginMoving()
     }
 
     func edgeZoomDidRest() {
+        snappedNav?.edgeZoomEnded()
         guard movers > 0 else { return }
         endMoving()
     }
