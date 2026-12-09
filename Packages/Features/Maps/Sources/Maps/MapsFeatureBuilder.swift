@@ -182,6 +182,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     /// has ever lived. Handed OUT through `profileFavorites` so the
     /// composition root can give the same instance to another feature.
     private let favorites: MapFavoritesStore
+    /// Whose map posts the viewer has seen (#2813), on the device.
+    private let seenPeople: MapSeenPeopleStore
     /// The interface-typed seam the composition root hands to other features.
     public var profileFavorites: any MapProfileFavoriting { favorites }
     /// Whether a person has posts on the map (#2713): the search's "View on
@@ -227,6 +229,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.openPlace = dependencies.openPlace
         self.authorPosts = dependencies.authorPosts
         self.favorites = MapFavoritesStore(scope: storageScope)
+        self.seenPeople = MapSeenPeopleStore(scope: storageScope)
         #if DEBUG
         favorites.resetIfAsked()
         #endif
@@ -317,6 +320,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             rowPeople: rowPeople,
             followEvents: followEvents,
             favorites: favorites,
+            seenPeople: seenPeople,
             imagePipeline: imagePipeline,
             iconCatalog: iconCatalog,
             previewCatalog: previewCatalog,

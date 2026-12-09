@@ -6,7 +6,12 @@ import UIKit
 ///
 /// - **no post** on the map: nothing to show — the toast, and no selection;
 /// - **at least 3** of their posts already in view: the camera stays;
-/// - otherwise **one flight to their most active group**: their geotagged
+/// - else **a zoom out from where the map is** (#2813, the owner
+///   2026-12-10: "dézoomer de l'endroit actuel jusqu'à ce qu'il y ait
+///   quelques résultats"): the centre kept, just far enough out to take in
+///   3 of their posts (all of them with fewer), at most `maxZoomOut`;
+/// - only when that is not enough, **one flight to their most active
+///   group**: their geotagged
 ///   posts grouped by proximity (about 50 km), the group with the most posts
 ///   in the last 30 days (else the largest) framed in the band the chrome
 ///   leaves — never all of them: one post in Tokyo and ten in Paris would
@@ -29,18 +34,46 @@ enum MapAuthorFlight: Equatable {
     /// The room left around a framed group, as a share of its size, so the
     /// outermost posts are not on the band's very edge.
     static let groupMargin = 0.15
+    /// The farthest a selection zooms out from where the map is before it
+    /// flies instead: 4 zoom levels. Past it the posts are not "around here".
+    static let maxZoomOut = 16.0
+    /// The room a zoom out leaves past the farthest post it takes in.
+    static let zoomOutMargin = 0.12
 
     /// The decision for `posts`, the map showing `visible` (the band the
     /// chrome leaves, in map points), in a view of `size` with the chrome's
     /// `insets`.
+    /// `view`: the whole view's visible rect, which a zoom out scales about
+    /// the band's centre; nil, no zoom out (straight to the flight).
     static func decide(
-        posts: [MapAuthorPost], visible: MapRect, size: CGSize, insets: UIEdgeInsets, now: Date
+        posts: [MapAuthorPost], visible: MapRect, size: CGSize, insets: UIEdgeInsets, now: Date,
+        view: MapRect? = nil
     ) -> MapAuthorFlight {
         guard !posts.isEmpty else { return .noPosts }
         let inView = posts.filter { visible.contains(MapPoint($0.coordinate)) }.count
-        if inView >= enoughInView { return .stay }
+        if inView >= min(enoughInView, posts.count) { return .stay }
+        if let view, let wider = zoomedOut(posts, band: visible, view: view) { return .fly(wider) }
         guard let group = mostActiveGroup(posts, now: now) else { return .noPosts }
         return .fly(frame(group.map(\.coordinate), size: size, insets: insets))
+    }
+
+    /// The whole view zoomed out about the band's centre, just far enough
+    /// for the band to take in `enoughInView` of `posts` (all of them with
+    /// fewer), with `zoomOutMargin`; nil past `maxZoomOut` or the world.
+    static func zoomedOut(_ posts: [MapAuthorPost], band: MapRect, view: MapRect) -> MapRect? {
+        guard band.width > 0, band.height > 0, !posts.isEmpty else { return nil }
+        let centre = (x: band.x + band.width / 2, y: band.y + band.height / 2)
+        let reach = posts.map { post -> Double in
+            let point = MapPoint(post.coordinate)
+            return max(abs(point.x - centre.x) / (band.width / 2), abs(point.y - centre.y) / (band.height / 2))
+        }.sorted()
+        let wanted = min(enoughInView, posts.count)
+        let factor = max(1, reach[wanted - 1] * (1 + zoomOutMargin))
+        guard factor <= maxZoomOut, view.width * factor <= WebMercator.worldSide else { return nil }
+        return MapRect(
+            x: centre.x - (centre.x - view.x) * factor, y: centre.y - (centre.y - view.y) * factor,
+            width: view.width * factor, height: view.height * factor
+        )
     }
 
     /// The posts grouped by proximity: each post joins the first group whose

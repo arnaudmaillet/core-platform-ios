@@ -1290,22 +1290,13 @@ final class OutlinedTickerLabel: EmoteLabel {
             super.drawText(in: textRect)
             return
         }
-        // 1. The outline under its shadow.
-        context.saveGState()
-        context.setShadow(offset: .zero, blur: TickerBubbleView.shadowBlur, color: TickerBubbleView.shadowColor.cgColor)
-        context.beginTransparencyLayer(auxiliaryInfo: nil)
-        context.setTextDrawingMode(.stroke)
-        context.setLineWidth(outline.width * 2)
-        context.setLineJoin(.round)
-        super.drawText(in: textRect)
-        // The stroke was drawn in the text's white: the ink takes its place,
-        // keeping its coverage.
-        context.setBlendMode(.sourceIn)
-        context.setFillColor(outline.color.cgColor)
-        context.fill(rect)
-        context.endTransparencyLayer()
-        context.restoreGState()
-        // 2. The white letters, whole, over it.
-        super.drawText(in: textRect)
+        // The outline under its shadow, then the white letters whole over it:
+        // the shared drawing (`OutlinedText`, also the map row's name, #2813).
+        OutlinedText.draw(
+            in: context, rect: rect, width: outline.width, ink: outline.color,
+            shadowColor: TickerBubbleView.shadowColor, shadowBlur: TickerBubbleView.shadowBlur
+        ) {
+            super.drawText(in: textRect)
+        }
     }
 }

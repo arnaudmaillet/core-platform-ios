@@ -58,7 +58,7 @@ struct MapRowBubbleMenuTests {
         let cell = try #require(bar.debugCell(of: .place(Self.paris.url)))
         cell.debugBubble.sendActions(for: .primaryActionTriggered)
         #expect(changes.count == 1)
-        #expect(try #require(bar.debugCell(of: .place(Self.paris.url))).isFilled)
+        #expect(try #require(bar.debugCell(of: .place(Self.paris.url))).isChosen)
         // The collection view's own selection never routes a second tap.
         let index = try #require(bar.debugItems.firstIndex(of: .place(Self.paris.url)))
         #expect(!bar.collectionView(bar.debugScrollView, shouldSelectItemAt: IndexPath(item: index, section: 0)))

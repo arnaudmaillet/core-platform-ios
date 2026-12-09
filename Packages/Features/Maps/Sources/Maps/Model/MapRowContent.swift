@@ -21,6 +21,9 @@ struct MapRowContent: Equatable {
         let isFriend: Bool
         /// A map favourite: the long press offers "Remove from Favourites".
         let isFavorite: Bool
+        /// They have a map post the viewer hasn't seen (#2813): the face wears
+        /// the brand ring (`MapRowUnseen`).
+        var hasUnseen = false
         var id: ProfileID { favorite.profileID }
     }
 

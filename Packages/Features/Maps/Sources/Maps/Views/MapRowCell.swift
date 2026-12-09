@@ -14,11 +14,13 @@ import UIKit
 /// - a **place** is the app's rounded tile (`AvatarShape.roundedTile`, #2673)
 ///   with its glyph — no place carries a cover yet — in a rounded-square
 ///   bubble;
-/// - the **selection** fills the bubble with the primary colour (the owner
-///   2026-12-04: "mettre tous les avatar dans des bulle liquidglass
-///   individuelles que l'on fill en couleur primaire a la selection (du coup
-///   retirer le liseré couleur primaire)") — the rings are gone, the
-///   favourite's thin one with them;
+/// - **no selection fill** any more (#2813, the owner 2026-12-09): a
+///   selected person folds the row onto them (`MapRowFoldView`), and the
+///   primary fill of 2026-12-04 goes;
+/// - a person with a **map post the viewer hasn't seen** wears the brand's
+///   ring round the FACE only (#2813, `Palette.storyRingGradient`), broken
+///   around the friend's oval through the shared mark contract
+///   (`AvatarMarkCut.ringPath`) — never round the badge;
 /// - a **friend** wears a dark oval at the bottom of the face with the
 ///   friends glyph in it (`core.friends.fill`, #2603), set in a cut-out of
 ///   the face (#2726): the corner badge stuck out of the circle and made
@@ -27,10 +29,11 @@ import UIKit
 ///   decoupe dans l'avatar plutot que de superposer").
 ///
 /// ⚠️ THE GLASS IS NEVER TRANSFORMED, NEVER FADED, NEVER TINTED (the app's
-/// glass rules, `HoldRingDiscView`): the selection is a primary FILL laid
-/// over the glass, which fades freely. The glass is INTERACTIVE (the owner,
+/// glass rules, `HoldRingDiscView`): the ring is laid over the glass and
+/// fades freely; the bubble leaves the folded row by the glass's own
+/// dematerialisation (`setPresent`). The glass is INTERACTIVE (the owner,
 /// 2026-12-04: "rendre les bulles liquidglass et leur contenu interagissable
-/// (effet d'etirement au grab)"): the fill and the face ride in it, so the
+/// (effet d'etirement au grab)"): the ring and the face ride in it, so the
 /// system's stretch under the finger carries them with it; no press dip of
 /// our own on top.
 ///
@@ -41,7 +44,7 @@ import UIKit
 /// lifted the bubble on top of the glass's own stretch: two scales in a
 /// row, then a blur as the glass re-materialised in the lift (the owner's
 /// recording, 2026-12-06: "la bulle fais 2 effet de scale a la suite"). The
-/// fill, the face and the oval sit in the button's background view, which
+/// ring, the face and the oval sit in the button's background view, which
 /// UIKit lays in the glass and stretches with it. The configuration is
 /// made on window attach — never off a window (#46).
 final class MapRowCell: UICollectionViewCell {
@@ -62,17 +65,21 @@ final class MapRowCell: UICollectionViewCell {
     /// 44 pt is ≈ 17 pt) out by the rim.
     static let placeCornerRadius: CGFloat = 21
     // The friend's oval (#2726), its gap and its tips are the shared mark
-    // cut into an avatar (`AvatarMarkCut`, #2756): the cut shows the glass,
-    // or the selection's fill, behind it.
-    /// The fill's fade, either way.
+    // cut into an avatar (`AvatarMarkCut`, #2756): the cut shows the glass
+    // behind it.
+    /// The ring's and the oval's fades, either way.
     static let fillDuration: TimeInterval = 0.2
+    /// The unseen ring (#2813): this wide, this far off the face — it ends
+    /// inside the bubble's 4 pt rim of glass.
+    static let ringWidth: CGFloat = 2
+    static let ringGap: CGFloat = 1.5
 
     private(set) var kind: Kind?
     private(set) var isChosen = false
 
     /// The bubble: the system's glass button (#2757).
     private let bubble = UIButton(type: .custom)
-    /// What the glass carries — the fill, the face and the oval — as the
+    /// What the glass carries — the ring, the face and the oval — as the
     /// button's background view, so the glass's stretch scales it too.
     private let content = UIView()
     /// A tap on the bubble, its primary action.
@@ -82,8 +89,10 @@ final class MapRowCell: UICollectionViewCell {
         get { bubble.menu }
         set { bubble.menu = newValue }
     }
-    private let fill = UIView()
-    private let fillShape = CAShapeLayer()
+    /// The unseen ring (#2813): the brand gradient through the ring's shape.
+    private let ring = CAGradientLayer()
+    private let ringShape = CAShapeLayer()
+    private(set) var hasUnseen = false
     private let face = UIView()
     private let avatar = AvatarView(diameter: MapRowCell.faceSide, size: .avatar)
     private let tile = UIView()
@@ -102,10 +111,13 @@ final class MapRowCell: UICollectionViewCell {
         clipsToBounds = false
         contentView.clipsToBounds = false
 
-        // The fill is a shape, not a background colour: a plain fill beside
-        // glass loses its corner to the glass's repaint (PLATFORM_TRAPS).
-        fill.layer.addSublayer(fillShape)
-        fill.alpha = 0
+        // The ring is a gradient through a shape, not a border: a plain
+        // colour beside glass is repainted as its ink (PLATFORM_TRAPS).
+        ring.mask = ringShape
+        ring.startPoint = Palette.brandGradientStart
+        ring.endPoint = Palette.brandGradientEnd
+        ring.locations = Palette.storyRingGradientLocations
+        ring.opacity = 0
 
         tile.backgroundColor = .secondarySystemBackground
         tile.layer.mask = tileMask
@@ -129,26 +141,26 @@ final class MapRowCell: UICollectionViewCell {
         faceMask.addSublayer(wholeFace)
         face.layer.mask = faceMask
 
-        // The fill and the face ride in the button's background view, so the
+        // The ring and the face ride in the button's background view, so the
         // interactive glass's stretch carries them (#2712). The face is a
-        // photo or a filled tile, and the fill a shape layer: no template
+        // photo or a filled tile, and the ring a gradient layer: no template
         // ink for the glass to turn vibrant (the initials are a bitmap,
         // #2051). The button takes the touches: a tap is its action, a long
         // press its menu (#2757); the bar's scroller still pans from it.
         content.isUserInteractionEnabled = false
-        content.addSubview(fill)
         content.addSubview(face)
         content.addSubview(dome)
+        content.layer.addSublayer(ring)
         contentView.addSubview(bubble)
         bubble.showsMenuAsPrimaryAction = false
         bubble.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .primaryActionTriggered)
         // The button is the accessibility element: its menu comes with it.
         isAccessibilityElement = false
-        // The primary is a dynamic colour; a layer keeps a resolved one.
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: MapRowCell, _) in
-            cell.updateFillColor()
+        // The ring's stops are dynamic colours; a layer keeps resolved ones.
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
+            (cell: MapRowCell, _) in cell.updateRingColors()
         }
-        updateFillColor()
+        updateRingColors()
     }
 
     @available(*, unavailable)
@@ -158,7 +170,7 @@ final class MapRowCell: UICollectionViewCell {
         super.didMoveToWindow()
         // The glass materialises on a window only (#46). A glass button's
         // glass is interactive: the stretch is the system's.
-        if window != nil, bubble.configuration == nil {
+        if window != nil, bubble.configuration == nil, isPresent {
             var configuration = UIButton.Configuration.glass()
             configuration.background.customView = content
             bubble.configuration = configuration
@@ -172,18 +184,18 @@ final class MapRowCell: UICollectionViewCell {
         kind = nil
     }
 
-    func configure(_ kind: Kind, selected: Bool, pipeline: ImagePipeline?) {
+    func configure(_ kind: Kind, selected: Bool, unseen: Bool = false, pipeline: ImagePipeline?) {
         let samePerson: Bool = {
             if case .person(let old, _)? = self.kind, case .person(let new, _) = kind {
                 return old.profileID == new.profileID && old.avatarURL == new.avatarURL
             }
             return false
         }()
-        let sameItem = samePerson || (self.kind != nil && self.kind == kind)
         self.kind = kind
         avatar.isHidden = true
         tile.isHidden = true
         var isFriend = false
+        var unseen = unseen
         switch kind {
         case .person(let person, let friend):
             isFriend = friend
@@ -192,15 +204,18 @@ final class MapRowCell: UICollectionViewCell {
                 avatar.setMonogram(MonogramAvatarView.monogram(name: person.title, handle: person.handle ?? ""))
                 avatar.setPicture(person.avatarURL, pipeline: pipeline)
             }
-            bubble.accessibilityLabel = isFriend ? "\(person.title), friend" : person.title
+            bubble.accessibilityLabel = Self.label(person.title, friend: isFriend, unseen: unseen)
         case .place(let place):
+            // People only: a place carries no ring.
+            unseen = false
             tile.isHidden = false
             tileGlyph.image = UIImage.symbol(named: Self.glyph(for: place))
             bubble.accessibilityLabel = "\(place.name), place"
         }
-        // A tap on the item on show fades its fill; a reused cell takes its
-        // new state at once.
-        setChosen(selected, animated: sameItem && window != nil)
+        // A reused cell takes its new state at once.
+        setChosen(selected)
+        // A ring that comes or goes on a bubble on show fades, in place.
+        setUnseen(unseen, animated: samePerson && window != nil)
         // A friendship that changes on a bubble on show fades its dome in or
         // out, never pops (a fade: kept under Reduce Motion).
         setFriend(isFriend, animated: samePerson && window != nil)
@@ -208,20 +223,58 @@ final class MapRowCell: UICollectionViewCell {
         setNeedsLayout()
     }
 
-    private func setChosen(_ chosen: Bool, animated: Bool) {
+    /// A bubble's VoiceOver label: "Léa", "Léa, friend", "Léa, new posts".
+    static func label(_ name: String, friend: Bool, unseen: Bool) -> String {
+        ([name] + (friend ? ["friend"] : []) + (unseen ? ["new posts"] : [])).joined(separator: ", ")
+    }
+
+    /// Chosen draws nothing of its own any more (#2813): the row folds.
+    private func setChosen(_ chosen: Bool) {
         isChosen = chosen
         bubble.accessibilityTraits = chosen ? [.button, .selected] : .button
-        let change = { self.fill.alpha = chosen ? 1 : 0 }
-        // A fade, not a motion: kept under Reduce Motion.
-        if animated {
-            UIView.animate(
-                withDuration: Self.fillDuration, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState],
-                animations: change
-            )
-        } else {
-            change()
-        }
     }
+
+    private func setUnseen(_ unseen: Bool, animated: Bool) {
+        hasUnseen = unseen
+        let opacity: Float = unseen ? 1 : 0
+        guard ring.opacity != opacity else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        CATransaction.setAnimationDuration(Self.fillDuration)
+        ring.opacity = opacity
+        CATransaction.commit()
+    }
+
+    /// The bubble stays (present) or leaves through the glass's own
+    /// dematerialisation (#2813: the folded row) — the glass goes and comes
+    /// back with its configuration, never faded or transformed; what it
+    /// carries fades with it.
+    func setPresent(_ present: Bool, animated: Bool, duration: TimeInterval = 0.15) {
+        guard isPresent != present else { return }
+        isPresent = present
+        let change = {
+            if present {
+                var configuration = UIButton.Configuration.glass()
+                configuration.background.customView = self.content
+                self.bubble.configuration = configuration
+                self.applyCorner()
+            } else {
+                var configuration = UIButton.Configuration.plain()
+                configuration.background.customView = self.content
+                self.bubble.configuration = configuration
+            }
+            self.content.alpha = present ? 1 : 0
+        }
+        bubble.isUserInteractionEnabled = present
+        guard animated, window != nil else { return change() }
+        UIView.animate(
+            withDuration: duration, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState],
+            animations: change
+        )
+    }
+
+    /// Whether the bubble is in the row (`setPresent`). Tests.
+    private(set) var isPresent = true
 
     private func setFriend(_ friend: Bool, animated: Bool) {
         let alpha: CGFloat = friend ? 1 : 0
@@ -250,8 +303,19 @@ final class MapRowCell: UICollectionViewCell {
     /// Whether the dome is fading in or out right now. Tests.
     var isFadingFriendDome: Bool { !(dome.layer.animationKeys() ?? []).isEmpty }
 
-    /// Whether the bubble wears the primary fill: the selection. Tests.
-    var isFilled: Bool { fill.alpha > 0.5 }
+    /// Whether the face wears the unseen ring. Tests.
+    var showsUnseenRing: Bool { ring.opacity > 0.5 }
+    /// The ring's shape, in the bubble's space. Tests.
+    var debugRingPath: CGPath? { ringShape.path }
+    /// Whether anything in the bubble is filled with the primary: the old
+    /// selection fill (#2813: gone). Tests.
+    var debugWearsPrimaryFill: Bool {
+        let primary = Palette.tint.resolvedColor(with: traitCollection).cgColor
+        return (content.layer.sublayers ?? []).contains { layer in
+            (layer as? CAShapeLayer)?.fillColor == primary
+                || layer.sublayers?.contains { ($0 as? CAShapeLayer)?.fillColor == primary } == true
+        }
+    }
     /// Whether the bubble's glass has materialised. Tests.
     var hasGlass: Bool { bubble.configuration != nil }
     /// Whether the glass stretches under the finger, carrying the face and
@@ -259,7 +323,7 @@ final class MapRowCell: UICollectionViewCell {
     /// Tests.
     var stretchesWithContent: Bool {
         bubble.configuration?.background.customView === content
-            && face.superview === content && fill.superview === content
+            && face.superview === content && ring.superlayer === content.layer
     }
     /// The bubble's corner: a capsule for a person, the place's fixed
     /// corner for a place. Tests.
@@ -319,8 +383,8 @@ final class MapRowCell: UICollectionViewCell {
         return image.withRenderingMode(.alwaysOriginal)
     }
 
-    private func updateFillColor() {
-        fillShape.fillColor = Palette.tint.resolvedColor(with: traitCollection).cgColor
+    private func updateRingColors() {
+        ring.colors = Palette.storyRingGradient.map { $0.resolvedColor(with: traitCollection).cgColor }
     }
 
     override func layoutSubviews() {
@@ -333,11 +397,6 @@ final class MapRowCell: UICollectionViewCell {
         // The background view takes the button's bounds: lay its content
         // out on them now, not on the frame UIKit gives it later.
         let inside = CGRect(origin: .zero, size: bubbleFrame.size)
-        fill.frame = inside
-        let isPlace = if case .place = kind { true } else { false }
-        fillShape.path = (isPlace
-            ? UIBezierPath(roundedRect: fill.bounds, cornerRadius: Self.placeCornerRadius)
-            : UIBezierPath(ovalIn: fill.bounds)).cgPath
         face.bounds = CGRect(x: 0, y: 0, width: Self.faceSide, height: Self.faceSide)
         face.center = CGPoint(x: inside.midX, y: inside.midY)
         avatar.frame = face.bounds
@@ -351,6 +410,16 @@ final class MapRowCell: UICollectionViewCell {
         cutFace.frame = face.bounds
         cutFace.path = Self.faceCut.cgPath
         wholeFace.frame = face.bounds
+        // The ring round the face, in the face's space moved to the
+        // bubble's; broken round the oval when the face is cut for it.
+        ring.frame = inside
+        ringShape.frame = inside
+        let ringPath = AvatarMarkCut.ringPath(
+            side: Self.faceSide, width: Self.ringWidth, ringGap: Self.ringGap, cut: showsFriendDome
+        )
+        ringPath.apply(CGAffineTransform(translationX: face.frame.minX, y: face.frame.minY))
+        ringShape.path = ringPath.cgPath
+        ringShape.fillRule = ringPath.usesEvenOddFillRule ? .evenOdd : .nonZero
         CATransaction.commit()
     }
 

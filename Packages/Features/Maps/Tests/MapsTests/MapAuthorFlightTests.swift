@@ -34,6 +34,67 @@ struct MapAuthorFlightTests {
 
     private static let world = MapRect.world
 
+    // MARK: - The zoom out (#2813, the owner 2026-12-10)
+
+    /// The view on central Paris at a neighbourhood's zoom, and its band.
+    private static func parisView(zoom: Double = 14) -> (view: MapRect, band: MapRect) {
+        let scale = MapAuthorFlight.scale(atZoom: zoom)
+        let centre = MapPoint(CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522))
+        let view = MapRect(
+            x: centre.x - (insets.left + (size.width - insets.left - insets.right) / 2) * scale,
+            y: centre.y - (insets.top + (size.height - insets.top - insets.bottom) / 2) * scale,
+            width: size.width * scale, height: size.height * scale
+        )
+        return (view, MapAuthorFlight.band(of: view, size: size, insets: insets))
+    }
+
+    /// Posts a little outside the view: the camera zooms out from where it
+    /// is — its centre kept — just far enough to take 3 of them in, instead
+    /// of flying to their most active group.
+    @Test func postsAroundTheViewZoomOutFromHere() throws {
+        let (view, band) = Self.parisView()
+        let around = [Self.post(48.90, 2.35), Self.post(48.82, 2.30), Self.post(48.86, 2.42), Self.tokyo]
+        let decision = MapAuthorFlight.decide(
+            posts: around, visible: band, size: Self.size, insets: Self.insets, now: Self.now,
+            view: view
+        )
+        guard case .fly(let rect) = decision else {
+            Issue.record("expected a zoom out, got \(decision)")
+            return
+        }
+        let wider = MapAuthorFlight.band(of: rect, size: Self.size, insets: Self.insets)
+        #expect(abs(wider.midX - band.midX) < 1 && abs(wider.midY - band.midY) < 1, "the centre stays")
+        #expect(rect.width > view.width && rect.width <= view.width * MapAuthorFlight.maxZoomOut)
+        #expect(around.prefix(3).allSatisfy { wider.contains(MapPoint($0.coordinate)) }, "3 of them in")
+        #expect(!wider.contains(MapPoint(Self.tokyo.coordinate)))
+    }
+
+    /// Too far for a zoom out (past 4 levels): the flight to their most
+    /// active group, as before.
+    @Test func postsFarAwayStillFly() throws {
+        let (view, band) = Self.parisView()
+        let decision = MapAuthorFlight.decide(
+            posts: [Self.tokyo, Self.post(35.70, 139.70), Self.post(35.65, 139.75)], visible: band,
+            size: Self.size, insets: Self.insets, now: Self.now, view: view
+        )
+        guard case .fly(let rect) = decision else {
+            Issue.record("expected a flight, got \(decision)")
+            return
+        }
+        #expect(abs(Self.centre(rect).latitude - 35.68) < 0.1, "flown to Tokyo")
+        #expect(MapAuthorFlight.zoomedOut([Self.tokyo], band: band, view: view) == nil)
+    }
+
+    /// One post, in view: the camera stays.
+    @Test func aLonePostInViewStays() {
+        let (view, band) = Self.parisView()
+        let decision = MapAuthorFlight.decide(
+            posts: [Self.post(48.8566, 2.3522)], visible: band, size: Self.size, insets: Self.insets, now: Self.now,
+            view: view
+        )
+        #expect(decision == .stay)
+    }
+
     // MARK: - The decision
 
     /// THE TOKYO + PARIS CASE: one post in Tokyo (the newest) and ten in
@@ -64,7 +125,9 @@ struct MapAuthorFlightTests {
         ) == .noPosts)
     }
 
-    /// Three posts in view already: the camera stays; two are not enough.
+    /// Three posts in view already: the camera stays. A person with only two
+    /// posts, both in view, stays too (#2813, the owner 2026-12-10: the
+    /// camera moves only when it must); two in view of many are not enough.
     @Test func threeInViewStays() {
         let visible = MapRect(
             x: MapPoint(CLLocationCoordinate2D(latitude: 49.0, longitude: 2.3)).x,
@@ -77,10 +140,14 @@ struct MapAuthorFlightTests {
             posts: Self.paris, visible: visible, size: Self.size, insets: Self.insets, now: Self.now
         ) == .stay)
         let two = Array(inView.prefix(2))
-        guard case .fly = MapAuthorFlight.decide(
+        #expect(MapAuthorFlight.decide(
             posts: two, visible: visible, size: Self.size, insets: Self.insets, now: Self.now
+        ) == .stay)
+        guard case .fly = MapAuthorFlight.decide(
+            posts: two + [Self.tokyo, Self.post(35.70, 139.70)], visible: visible, size: Self.size,
+            insets: Self.insets, now: Self.now
         ) else {
-            Issue.record("two posts in view should still fly")
+            Issue.record("two posts in view of four should still move")
             return
         }
     }

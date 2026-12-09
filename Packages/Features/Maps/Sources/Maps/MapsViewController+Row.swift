@@ -17,6 +17,17 @@ extension MapsViewController {
         filterBar.onToggleFavorite = { [weak self] item in self?.favorites.toggle(item) }
         filterBar.onToggleMute = { [weak self] id in self?.mutedPeople.toggleMute(id) }
         filterBar.isMuted = { [weak self] id in self?.mutedPeople.isMuted(id) ?? false }
+        // A chip of the folded row flies to its posts (#2813).
+        filterBar.onChip = { [weak self] chip in self?.selectionFollower.fly(to: chip.posts) }
+    }
+
+    /// A person's posts landed (#2813): the folded row's chips, and their
+    /// ring goes — every one of their map posts is on show now.
+    func rowLanded(_ selection: MapRowSelection, posts: [MapAuthorPost]) {
+        filterBar.setChips(MapRowChips.make(posts, place: MapRowChips.country(of:)), for: selection)
+        guard case .person(let id) = selection, let seenPeople else { return }
+        seenPeople.markSeen(id)
+        rowFeed.seenChanged()
     }
 
     /// The feed behind the row: the source's pages, the favourites, the
@@ -30,6 +41,9 @@ extension MapsViewController {
             isMember: isMember
         )
         feed.onChange = { [weak self] content in self?.filterBar.setContent(content) }
+        // The rings (#2813): a person whose latest map post is newer than the
+        // last time the viewer saw their posts.
+        if let seenPeople { feed.seenAt = { seenPeople.seenAt($0) } }
         return feed
     }
 
