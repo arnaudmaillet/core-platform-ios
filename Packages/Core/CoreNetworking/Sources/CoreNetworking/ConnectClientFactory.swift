@@ -33,14 +33,14 @@ public enum ConnectClientFactory {
         wire: RPCWireProtocol = .connect,
         httpClient: HTTPClientInterface = URLSessionHTTPClient()
     ) -> ProtocolClientInterface {
-        ProtocolClient(
+        CancellationSafeClient(wrapping: ProtocolClient(
             httpClient: httpClient,
             config: ProtocolClientConfig(
                 host: host,
                 networkProtocol: wire.networkProtocol,
                 codec: ProtoCodec()
             )
-        )
+        ))
     }
 
     public static func makeAuthenticated(
@@ -49,7 +49,9 @@ public enum ConnectClientFactory {
         wire: RPCWireProtocol = .connect,
         httpClient: HTTPClientInterface = URLSessionHTTPClient()
     ) -> ProtocolClientInterface {
-        ProtocolClient(
+        // A call cancelled while the interceptor fetches the token returns
+        // `.canceled` instead of hanging for ever (#2810).
+        CancellationSafeClient(wrapping: ProtocolClient(
             httpClient: httpClient,
             config: ProtocolClientConfig(
                 host: host,
@@ -57,6 +59,6 @@ public enum ConnectClientFactory {
                 codec: ProtoCodec(),
                 interceptors: [InterceptorFactory { _ in AuthInterceptor(tokenProvider: tokenProvider) }]
             )
-        )
+        ))
     }
 }
