@@ -267,12 +267,12 @@ final class SnapFeedViewController: UIViewController {
     /// Whether this screen installs the side list — every vertical feed does
     /// (#1473); a test sets its own before the view loads.
     var installsSideList = true
-    /// The current posts the side list samples from (#1425). Nil: an empty
-    /// list.
+    /// The current posts the side list samples from (#1425). Nil: empty.
     public var sideListEntries: (@MainActor () async -> [FeedEntry])?
-    /// The share sheet's quick-send row (#1710): the people the viewer can
-    /// send a post to — the profile sheet's own source, handed in.
+    /// The share sheet's quick-send row (#1710): the profile sheet's people.
     var shareTargeting: (any ShareTargeting)?
+    /// A text page's bell, its post's new comments (#2715).
+    let commentBell = SnapCommentBell()
     /// The one owner of the pager's `isScrollEnabled`: the sheet, the
     /// resting panel and a dismissal grab each hold it for a reason of their
     /// own (`SnapPagerScrollLock`). Built on first use.

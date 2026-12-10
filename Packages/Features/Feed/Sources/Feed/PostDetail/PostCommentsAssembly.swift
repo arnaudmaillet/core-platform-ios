@@ -29,6 +29,8 @@ struct PostCommentsAssembly {
     /// face inert.
     private let makeProfileSwitcher: @MainActor () -> (any ProfileSwitcherPresenting)?
     private let unavailablePosts: UnavailablePosts
+    /// Commenting turns the post's bell on (#2715); nil: no bell.
+    private let commentFollows: PostCommentFollowStore?
 
     init(dependencies: FeedFeatureBuilder.Dependencies) {
         repository = dependencies.repository
@@ -39,6 +41,7 @@ struct PostCommentsAssembly {
         imagePipeline = dependencies.imagePipeline
         makeProfileSwitcher = dependencies.makeProfileSwitcher
         unavailablePosts = dependencies.unavailablePosts
+        commentFollows = dependencies.commentFollows
     }
 
     /// The panel factory a snap feed hands its pages: one panel per page,
@@ -55,6 +58,7 @@ struct PostCommentsAssembly {
         // a stored property inside it would capture the whole builder.
         let makeProfileSwitcher = makeProfileSwitcher
         let viewerEvents = unavailablePosts.viewerEvents
+        let commentFollows = commentFollows
         let makePanel: (PostID, Bool) -> UIViewController = { postID, threadChrome in
             Self.makeCommentsPanel(
                 viewModel: PostDetailViewModel(
@@ -70,7 +74,8 @@ struct PostCommentsAssembly {
                 makeProfileSwitcher: makeProfileSwitcher,
                 // The page's: the page ends them when it leaves.
                 stakes: stakes.map { .page($0) },
-                viewerEvents: viewerEvents
+                viewerEvents: viewerEvents,
+                commentFollows: commentFollows
             )
         }
         return makePanel
@@ -85,7 +90,8 @@ struct PostCommentsAssembly {
         imagePipeline: ImagePipeline,
         makeProfileSwitcher: @MainActor () -> (any ProfileSwitcherPresenting)?,
         stakes: PostDetailStakes?,
-        viewerEvents: ViewerEvents
+        viewerEvents: ViewerEvents,
+        commentFollows: PostCommentFollowStore? = nil
     ) -> PostDetailViewController {
         let panel = PostDetailViewController(
             viewModel: viewModel,
@@ -101,6 +107,16 @@ struct PostCommentsAssembly {
         )
         // A reading screen: nothing plays in it (`AvatarMotionPolicy`).
         panel.traitOverrides.avatarMotionScreen = .comments
+        // Commenting turns the post's bell on, unless the viewer turned it
+        // off there, and says so once (#2715).
+        if let commentFollows {
+            viewModel.onViewerCommented = { [weak panel, weak viewModel] authorID in
+                guard let postID = viewModel?.postID else { return }
+                PostCommentNotifications.didComment(
+                    on: postID.rawValue, authorID: authorID?.rawValue, store: commentFollows, from: panel
+                )
+            }
+        }
         return panel
     }
 }

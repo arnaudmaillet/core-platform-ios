@@ -29,6 +29,9 @@ protocol SnapPostActionsHost: UIViewController {
     /// The screen's layout: the default one's Follow never undoes itself,
     /// and its footer has no repost (#2651).
     var layout: SnapPageLayout { get }
+    /// The post's new comments' state (#2715): its store, shared with the
+    /// text page's bell.
+    var commentBell: SnapCommentBell { get }
 }
 
 /// The full-screen feed's actions on a post (#2514): its share sheet — the
@@ -147,6 +150,7 @@ final class SnapPostActions {
         // The author line's Follow never undoes itself (#2651) — Unfollow is
         // here, and on the profile.
         if let unfollow = unfollowAction(for: id) { actions.append(unfollow) }
+        if let notifications = commentNotificationsAction(for: id) { actions.append(notifications) }
         actions.append(ShareSheetAction(title: "Not interested", symbol: "hand.thumbsdown") { [weak self] in
             self?.markNotInterested(id)
         })
@@ -156,6 +160,20 @@ final class SnapPostActions {
             })
         }
         return actions
+    }
+
+    /// "Turn on / off notifications" for a media post's new comments
+    /// (#2715): the media page's ⋯ menu is this sheet since #2407. A text
+    /// page has its bell, and its card's ⋯.
+    private func commentNotificationsAction(for id: PostID) -> ShareSheetAction? {
+        guard let model = host.modelsByID[id], model.mediaURL != nil,
+              let row = PostCommentNotifications.menuRow(
+                  postID: id.rawValue, authorID: model.authorID.rawValue, store: host.commentBell.store, from: host.view
+              ),
+              case .commentNotifications(let isOn, let perform) = row else { return nil }
+        return ShareSheetAction(title: row.title, symbol: (isOn ? AppSymbol.bellSlash : .bell).rawValue) {
+            perform()
+        }
     }
 
     /// Unfollow, for a media post whose author the viewer follows, under the

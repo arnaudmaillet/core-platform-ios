@@ -109,6 +109,21 @@ public final class MockNotificationService: @unchecked Sendable {
     /// mode rather than fail against an unrouted path.
     private var devices: [String: [String: Notification_V1_RegisterDeviceRequest]] = [:]
 
+    /// Each profile's choices on following a post's new comments (#2715),
+    /// by profile then post id: absent where the profile made none. Ahead of
+    /// the contract (backend#1002): the app reaches it directly in mock mode.
+    private var postFollows: [String: [String: Bool]] = [:]
+
+    /// Turns `profileID`'s following of `postID`'s new comments on or off.
+    public func setPostFollow(profileID: String, postID: String, isOn: Bool) {
+        preferencesLock.withLock { postFollows[profileID, default: [:]][postID] = isOn }
+    }
+
+    /// `profileID`'s choice on `postID`'s new comments; nil: none made.
+    public func postFollow(profileID: String, postID: String) -> Bool? {
+        preferencesLock.withLock { postFollows[profileID]?[postID] }
+    }
+
     /// The registration a profile holds for a device, if any.
     public func registeredDevice(profileID: String, deviceID: String) -> Notification_V1_RegisterDeviceRequest? {
         preferencesLock.withLock { devices[profileID]?[deviceID] }

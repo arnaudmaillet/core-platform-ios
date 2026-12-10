@@ -33,6 +33,10 @@ public enum DebugFlags {
         Flag(argument: "-voice-posts", title: "Voice posts",
              detail: "A text post's caption can be a voice: drawn on every surface, recorded in the composer (#2204)",
              appliesAtLaunch: true),
+        Flag(argument: "-post-comment-bell", title: "Post comment bell",
+             detail: "A text post's top bar gets a bell that follows its new comments, every post menu a "
+                + "\"Turn on / off notifications\" row, and commenting turns the bell on (#2715)",
+             appliesAtLaunch: true),
         Flag(argument: "-snap-layout-classic", title: "Snap: classic layout",
              detail: "A media post's full-screen page as it was before #2651: the like pill and the emote wheel in "
                  + "the column, the danmaku on the page, the author and actions in the toolbar",
