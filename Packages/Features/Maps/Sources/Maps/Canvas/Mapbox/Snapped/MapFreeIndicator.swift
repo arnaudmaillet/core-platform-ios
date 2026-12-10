@@ -19,7 +19,7 @@ final class MapFreePillView: UIView, MapFreeIndicator {
     var onTap: (() -> Void)?
     private let glass = UIVisualEffectView(effect: UIGlassEffect())
     private let label = UILabel()
-    private let icon = UIImageView(image: UIImage(systemName: "arrow.up.and.down.and.arrow.left.and.right"))
+    private let icon = UIImageView(image: UIImage.symbol(named: "arrow.up.and.down.and.arrow.left.and.right"))
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -28,7 +28,7 @@ final class MapFreePillView: UIView, MapFreeIndicator {
         accessibilityLabel = "Free navigation"
         accessibilityHint = "Leaves free navigation"
         label.text = "Free"
-        label.font = .preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
+        label.font = .appFont(forTextStyle: .subheadline).withWeight(.semibold)
         label.adjustsFontForContentSizeCategory = true
         icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .small)
         icon.tintColor = .label

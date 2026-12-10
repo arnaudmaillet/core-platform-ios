@@ -1,3 +1,4 @@
+import DesignSystem
 import LaunchArguments
 import QuartzCore
 import UIKit
@@ -58,12 +59,9 @@ struct MapFreeModeTuning {
 /// drifting points, and the soft edge's swaying outline.
 enum MapFreeGlowLook {
     /// Our colours (the halo's violet → cyan, through its clear blue, with
-    /// lighter and deeper steps between) where the prototype had a rainbow.
-    static let colours: [UInt32] = [
-        0x9D7BFF, 0x7235FF, 0x398DFA,
-        0x00E5F5, 0x5B5BFF, 0x6FC3FF,
-        0x4B1FD6, 0x00C2E0, 0xB59CFF,
-    ]
+    /// lighter and deeper steps between) where the prototype had a rainbow:
+    /// the theme's (`BrandGlows`).
+    static let colours: [UInt32] = BrandGlows.mapFreeMesh
 
     /// The mesh's nine points, in the gradient's unit square: the top row
     /// fixed, the rest drifting, each on its own slow sine within its own
