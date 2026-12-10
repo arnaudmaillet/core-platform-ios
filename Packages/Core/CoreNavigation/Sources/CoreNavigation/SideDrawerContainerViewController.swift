@@ -56,9 +56,9 @@ import UIKit
 ///   under the finger WAIT for it to fail, so a horizontal scroller at the
 ///   edge (a pager, the map) never steals an edge swipe — and, because it
 ///   only receives touches that land in the edge band, never delays a drag
-///   that starts anywhere else. With `openRegion = .hostDriven` (#1739) it
-///   takes no touch at all: the host's own drag drives the drawer instead,
-///   through `LeadingPullTarget` (a tab pager pulled past its first tab).
+///   that starts anywhere else. With `openRegion = .none` (#2821) it takes no
+///   touch at all: only the host opens the drawer (`open(animated:)`, the
+///   bell).
 /// - `closePan` — once open, a horizontal drag anywhere (sliver or drawer)
 ///   moves the main screen back with the finger — but where the drawer's
 ///   screen claims the drag (a row's swipe action, `SideDrawerDragClaiming`).
@@ -101,11 +101,11 @@ public final class SideDrawerContainerViewController: UIViewController {
     public enum OpenRegion: Equatable, Sendable {
         /// The drawer's own pan, from the left edge band.
         case leadingEdge
-        /// The host's drag only, through `LeadingPullTarget` — the drawer as
-        /// "page −1" before a tab pager's first page (#1739, the owner
-        /// 2026-10-25: reached by the tabs' own gesture, with their priority
-        /// over the content). The edge pan takes no touch.
-        case hostDriven
+        /// None: the host alone opens it (`open(animated:)`) — the bell, the
+        /// notifications drawer's only way in (#2821, the owner 2026-12-10).
+        /// The edge pan takes no touch. It was "page −1" of the tab pagers
+        /// (#1739) until the pagers' ends switched tabs instead.
+        case none
     }
 
     public var openRegion: OpenRegion = .leadingEdge
@@ -720,33 +720,6 @@ public final class SideDrawerContainerViewController: UIViewController {
         }
     }
     #endif
-}
-
-// MARK: - Host-driven open (#1739)
-
-extension SideDrawerContainerViewController: LeadingPullTarget {
-    /// A tab pager pulled past its first page: the drawer follows the finger
-    /// as the page before it — gated as the edge swipe is (`canOpenInteractively`).
-    public func beginLeadingPull() -> Bool {
-        guard edgeOpenIsAllowed else { return false }
-        beginTracking()
-        return true
-    }
-
-    public func updateLeadingPull(_ distance: CGFloat) {
-        guard phase == .tracking else { return }
-        updateTracking(translation: distance)
-    }
-
-    public func endLeadingPull(velocity: CGFloat) {
-        guard phase == .tracking else { return }
-        endTracking(velocity: velocity)
-    }
-
-    public func cancelLeadingPull() {
-        guard phase == .tracking else { return }
-        cancelTracking()
-    }
 }
 
 // MARK: - Gesture arbitration
