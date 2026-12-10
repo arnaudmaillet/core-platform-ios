@@ -27,6 +27,9 @@ final class ShellTabBarController: UITabBarController, StakeShopOpening, MemberG
     /// The app's one gate (`AppContainer.memberGate`), set by the shell before
     /// any screen can ask for it.
     var memberGate: any MemberGating = MemberGate()
+    /// The swipe to the tab beside under way (#2821), one at a time
+    /// (`ShellTabBarController+TabSwitch`).
+    var tabSwitchUnderWay: TabSwitchTransition?
 
     override func viewDidLoad() {
         super.viewDidLoad()

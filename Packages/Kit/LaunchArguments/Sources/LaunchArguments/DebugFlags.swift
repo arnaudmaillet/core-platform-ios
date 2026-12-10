@@ -57,6 +57,10 @@ public enum DebugFlags {
              detail: "A short swipe on the Mapbox map steps the halo, its sound and its preview to the next post in "
                 + "that direction; a long drag pans freely, and snapped comes back after a second at rest (#2803)",
              appliesAtLaunch: true),
+        Flag(argument: "-tab-swipe", title: "Swipe between tabs",
+             detail: "Past the ends of Messages' and Profile's tabs, and from the map's right edge, a swipe brings "
+                + "the tab beside, on black with the display's rounded corners (#2821)",
+             appliesAtLaunch: true),
         Flag(argument: "-viewport-share", title: "Viewport share trace",
              detail: "Logs the half-the-display playback measure (#1914)", appliesAtLaunch: false),
         Flag(argument: "-pull-refresh-trace", title: "Pull to refresh trace",

@@ -214,9 +214,11 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         pagerView = HorizontalPagerView(lazyPages: surfaces.map { surface in { surface.view } }, initialIndex: startIndex)
         pagerView.pin(to: view)
         // A root has no back swipe: the tabs' own gesture from the very edge.
-        // Past Chats it rubber-bands; the notifications drawer opens from the
-        // bell only (#2821).
+        // Past its ends, the tab beside (#2821, `-tab-swipe`): the shell says
+        // which, this screen names neither. Off, it rubber-bands. The
+        // notifications drawer opens from the bell only.
         pagerView.reservesLeadingEdge = false
+        pagerView.endPullTarget = makeTabSwitchPull()
         // ⚠️ AFTER the pager, every time. `configureSearch` runs first and adds the
         // search host, so the pager lands on top of it — the bar was mounted,
         // inset for, and completely invisible behind an opaque page.
@@ -931,4 +933,12 @@ extension MessagesInboxViewController: TabReselectScrolling {
         guard list.contentOffset.y > top + 0.5 else { return }
         list.setContentOffset(CGPoint(x: list.contentOffset.x, y: top), animated: animated)
     }
+}
+
+// MARK: - Swiping between the main tabs (#2821)
+
+/// Messages' root is left past either end of its pager: past Chats, the tab
+/// before; past the last category, the tab after. Which tabs, the shell says.
+extension MessagesInboxViewController: TabSwitchParticipant {
+    var tabSwitchExits: Set<PagerEnd> { [.leading, .trailing] }
 }

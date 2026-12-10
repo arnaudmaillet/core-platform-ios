@@ -61,28 +61,37 @@ public final class HorizontalPagerView: UIView {
         set { scrollView.yieldsPastEnds = newValue }
     }
 
-    /// What a drag pulling PAST the first page drives — "page −1" (#1739: a
-    /// tab root's notifications drawer). Set, a rightward drag on the first
-    /// page is this pager's own (never yielded past the end) and pulls the
-    /// target instead of rubber-banding. Nil: unchanged.
-    public var leadingPullTarget: (any LeadingPullTarget)? {
-        get { leadingPull.target }
+    /// What a drag pulling PAST either end drives — the main tab beside a
+    /// tab root (#2821). Set, a drag past an end in `endPullEnds` is this
+    /// pager's own (never yielded past the end) and pulls the target instead
+    /// of rubber-banding. Nil: unchanged.
+    public var endPullTarget: (any PagerEndPullTarget)? {
+        get { endPull.target }
         set {
-            leadingPull.target = newValue
-            scrollView.pullsPastLeadingEdge = newValue != nil
+            endPull.target = newValue
+            scrollView.pullsPastEnds = newValue == nil ? [] : endPull.ends
+        }
+    }
+
+    /// The ends that pull (`endPullTarget`): both by default.
+    public var endPullEnds: Set<PagerEnd> {
+        get { endPull.ends }
+        set {
+            endPull.ends = newValue
+            if endPull.target != nil { scrollView.pullsPastEnds = newValue }
         }
     }
 
     /// Whether a drag starting in the leading strip is left to the navigation
     /// stack's back swipe (`PagedScreenDismissalPolicy.edgeZone`). On by
     /// default; a stack ROOT has no back swipe and turns it off, so its tabs
-    /// page — and reach "page −1" — from the very edge too (#1739).
+    /// page — and reach the tab before — from the very edge too (#1739, #2821).
     public var reservesLeadingEdge: Bool {
         get { scrollView.reservesLeadingEdge }
         set { scrollView.reservesLeadingEdge = newValue }
     }
 
-    private let leadingPull = LeadingPullTracker()
+    private let endPull = PagerEndPullTracker()
 
     /// The paging scroll view as a plain `UIScrollView`. Tests drive
     /// fractional offsets through it, which is the only way to exercise the
@@ -408,7 +417,7 @@ public final class HorizontalPagerView: UIView {
 extension HorizontalPagerView: UIScrollViewDelegate {
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard bounds.width > 0 else { return }
-        leadingPull.scrollViewDidScroll(scrollView)
+        endPull.scrollViewDidScroll(scrollView)
         installPages(around: progress)
         onProgress?(progress)
     }
@@ -420,14 +429,14 @@ extension HorizontalPagerView: UIScrollViewDelegate {
     /// A drag released without enough velocity to decelerate still lands on a
     /// page; without this the header would keep the old selection.
     public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        leadingPull.scrollViewDidEndDragging(scrollView)
+        endPull.scrollViewDidEndDragging(scrollView)
         if !decelerate { settle() }
     }
 
     public func scrollViewWillEndDragging(
         _ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>
     ) {
-        leadingPull.scrollViewWillEndDragging(scrollView, targetContentOffset: targetContentOffset)
+        endPull.scrollViewWillEndDragging(scrollView, targetContentOffset: targetContentOffset)
     }
 
     public func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
@@ -469,8 +478,8 @@ extension HorizontalPagerView: UIScrollViewDelegate {
 public final class HorizontalPagerScrollView: UIScrollView {
     /// See `HorizontalPagerView.yieldsPastEnds`.
     public var yieldsPastEnds = false
-    /// See `HorizontalPagerView.leadingPullTarget`.
-    public var pullsPastLeadingEdge = false
+    /// The ends a drag pulls past (`HorizontalPagerView.endPullTarget`).
+    public var pullsPastEnds: Set<PagerEnd> = []
     /// See `HorizontalPagerView.reservesLeadingEdge`.
     public var reservesLeadingEdge = true
     /// Set by the titled contract (`prefersSoftTopEdge`, #2240): this scroll
@@ -553,10 +562,10 @@ public final class HorizontalPagerScrollView: UIScrollView {
         // velocity at that single moment; nothing re-asks it later.
         // Past its own ends, the drag can only rubber-band here: given away
         // when the owner asked (`yieldsPastEnds`).
-        // A rightward drag on the first page pulls "page −1" instead, when
-        // there is one (`pullsPastLeadingEdge`, #1739).
+        // A drag past an end that pulls the tab beside instead keeps it
+        // (`pullsPastEnds`, #2821).
         if yieldsPastEnds, velocity.x != 0, !Self.hasTravel(self, towardsVelocityX: velocity.x),
-           !(pullsPastLeadingEdge && velocity.x > 0) {
+           !pullsPastEnds.contains(velocity.x > 0 ? .leading : .trailing) {
             return true
         }
         // Something around this pager, or inside its page, that holds
