@@ -181,9 +181,16 @@ struct PagerGestureYieldingTests {
         #expect(shouldBegin(pager, at: point, velocity: Self.rightward), "a drag back to the first page was given away")
     }
 
-    /// #1739: with a "page −1" before the first page (a tab root's drawer),
-    /// a rightward drag on the first page is the pager's own — it pulls the
-    /// drawer — even when the pager yields past its ends; a root that has no
+    private final class Target: PagerEndPullTarget {
+        func beginEndPull(_ end: PagerEnd) -> Bool { true }
+        func updateEndPull(_ end: PagerEnd, distance: CGFloat) {}
+        func endEndPull(_ end: PagerEnd, velocity: CGFloat) {}
+        func cancelEndPull(_ end: PagerEnd) {}
+    }
+
+    /// #2821 (was #1739's drawer): with the tab before past the first page,
+    /// a rightward drag on the first page is the pager's own — it pulls that
+    /// tab — even when the pager yields past its ends; a root that has no
     /// back swipe pages from the very edge too.
     @Test func aPageBeforeTheFirstKeepsTheRightwardDrag() {
         let pager = twoPagePager(onLast: false)
@@ -191,20 +198,26 @@ struct PagerGestureYieldingTests {
         let point = CGPoint(x: 200, y: 300)
         #expect(!shouldBegin(pager, at: point, velocity: Self.rightward), "premise: yielded past the first page")
 
-        final class Target: LeadingPullTarget {
-            func beginLeadingPull() -> Bool { true }
-            func updateLeadingPull(_ distance: CGFloat) {}
-            func endLeadingPull(velocity: CGFloat) {}
-            func cancelLeadingPull() {}
-        }
-        let target = Target()
-        pager.leadingPullTarget = target
-        #expect(shouldBegin(pager, at: point, velocity: Self.rightward), "the pull towards page −1 was given away")
+        pager.endPullTarget = Target()
+        #expect(shouldBegin(pager, at: point, velocity: Self.rightward), "the pull towards the tab before was given away")
 
         let edge = CGPoint(x: 10, y: 300)
         #expect(!shouldBegin(pager, at: edge, velocity: Self.rightward), "the leading strip is the back swipe's by default")
         pager.reservesLeadingEdge = false
         #expect(shouldBegin(pager, at: edge, velocity: Self.rightward), "a root kept the leading strip back")
+    }
+
+    /// #2821: the same past the LAST page — a leftward drag there pulls the
+    /// tab after; with only the leading end pulling, it is yielded as before.
+    @Test func aPageAfterTheLastKeepsTheLeftwardDrag() {
+        let pager = twoPagePager(onLast: true)
+        pager.yieldsPastEnds = true
+        let point = CGPoint(x: 390 + 200, y: 300)
+        #expect(!shouldBegin(pager, at: point, velocity: Self.leftward), "premise: yielded past the last page")
+        pager.endPullTarget = Target()
+        #expect(shouldBegin(pager, at: point, velocity: Self.leftward), "the pull towards the tab after was given away")
+        pager.endPullEnds = [.leading]
+        #expect(!shouldBegin(pager, at: point, velocity: Self.leftward), "a leading-only pull kept the last page's drag")
     }
 
     // MARK: - A claim around or inside the pager (#2007)

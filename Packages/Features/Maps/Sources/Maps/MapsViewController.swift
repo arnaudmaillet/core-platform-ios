@@ -679,6 +679,7 @@ final class MapsViewController: UIViewController {
         installChromeTrace()
         #endif
         wireEdgeZoomChrome()
+        installTabSwitchExit()
         wireTopThreeChrome()
         wireHeardFace()
         configureFilterBar()

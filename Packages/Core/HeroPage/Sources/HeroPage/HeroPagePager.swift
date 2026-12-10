@@ -112,15 +112,15 @@ open class HeroPagePager<Tab: Equatable>: UIView {
     /// the whole surface when there is no page to the left.
     public var activePageIndex: Int { activeIndex }
 
-    /// What a drag pulling past the FIRST page drives — "page −1" (#1739: the
-    /// profile tab root's notifications drawer), with this pager's own pan.
-    /// Nil by default: a pushed profile's first tab belongs to its dismissal.
-    public var leadingPullTarget: (any LeadingPullTarget)? {
-        get { scrollDelegate.leadingPull.target }
+    /// What a drag pulling past either end drives — the main tab beside the
+    /// profile tab root (#2821), with this pager's own pan. Nil by default: a
+    /// pushed profile's first tab belongs to its dismissal.
+    public var endPullTarget: (any PagerEndPullTarget)? {
+        get { scrollDelegate.endPull.target }
         set {
-            scrollDelegate.leadingPull.target = newValue
+            scrollDelegate.endPull.target = newValue
             // One tab is one page of content: without the bounce the pan
-            // would never move, and "page −1" could not be reached.
+            // would never move, and the tab beside could not be reached.
             scrollView.alwaysBounceHorizontal = newValue != nil
         }
     }
@@ -818,8 +818,8 @@ extension HeroPagePager {
 /// Forwards the paging scroll view's callbacks to its generic pager.
 @MainActor
 private final class PagerScrollDelegate: NSObject, UIScrollViewDelegate {
-    /// Overscroll past the first page as a pull (`HeroPagePager.leadingPullTarget`).
-    let leadingPull = LeadingPullTracker()
+    /// Overscroll past either end as a pull (`HeroPagePager.endPullTarget`).
+    let endPull = PagerEndPullTracker()
     private var scroll: ((UIScrollView) -> Void)?
     private var endDragging: ((UIScrollView, Bool) -> Void)?
     private var endDecelerating: ((UIScrollView) -> Void)?
@@ -833,16 +833,16 @@ private final class PagerScrollDelegate: NSObject, UIScrollViewDelegate {
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        leadingPull.scrollViewDidScroll(scrollView)
+        endPull.scrollViewDidScroll(scrollView)
         scroll?(scrollView)
     }
     func scrollViewWillEndDragging(
         _ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>
     ) {
-        leadingPull.scrollViewWillEndDragging(scrollView, targetContentOffset: targetContentOffset)
+        endPull.scrollViewWillEndDragging(scrollView, targetContentOffset: targetContentOffset)
     }
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        leadingPull.scrollViewDidEndDragging(scrollView)
+        endPull.scrollViewDidEndDragging(scrollView)
         endDragging?(scrollView, decelerate)
     }
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { endDecelerating?(scrollView) }
