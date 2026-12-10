@@ -124,6 +124,46 @@ public final class MockNotificationService: @unchecked Sendable {
         preferencesLock.withLock { postFollows[profileID]?[postID] }
     }
 
+    /// A followed post's newest comments by others, newest first, up to its
+    /// third commenter (`MockCommentService.newestComments`), for its grouped
+    /// row (#2715). Unset: followed posts make no rows.
+    public var followedPostComments: (@Sendable (_ postID: String, _ viewer: String) -> [(authorID: String, createdAtMs: Int64)])?
+    /// The choices the device keeps for a profile (#2715): the fleet keeps
+    /// none yet (backend#1002), so after a relaunch the mock reads them back
+    /// from the app; a change made since (`setPostFollow`) wins.
+    public var deviceFollows: (@Sendable (_ profileID: String) -> [String: Bool])?
+    /// How many people a followed post's row names at most.
+    static let followedPostPeople = 3
+
+    /// One row per post `profileID` follows and doesn't own (#2715): "Lena
+    /// Klein and 2 others commented on Wes Bramley's post", the newest
+    /// commenter first, at the newest comment's time. Replies and comments
+    /// on the viewer's own posts keep their own rows (`specs`), bell or not.
+    private func followedPostRows(profileID: String) -> [Notification_V1_NotificationView] {
+        guard let followedPostComments else { return [] }
+        let made = preferencesLock.withLock { postFollows[profileID] ?? [:] }
+        let followed = (deviceFollows?(profileID) ?? [:]).merging(made) { _, since in since }
+        return followed.filter(\.value).keys.sorted().compactMap { postID in
+            guard let author = dataset.post(for: postID)?.authorProfileID, author != profileID else { return nil }
+            let comments = followedPostComments(postID, profileID)
+            guard let newest = comments.first else { return nil }
+            var people: [String] = []
+            for comment in comments where !people.contains(comment.authorID) { people.append(comment.authorID) }
+            var view = Notification_V1_NotificationView()
+            view.notificationID = "notif-follow-\(postID)-\(newest.createdAtMs)"
+            view.targetProfileID = profileID
+            view.senderProfileID = newest.authorID
+            view.sampleSenderIds = people.count > 1 ? people : []
+            view.senderCount = Int32(people.count)
+            view.kind = .comment
+            view.subjectKind = .post
+            view.subjectID = postID
+            view.createdAtMs = newest.createdAtMs
+            view.isRead = readState.isRead(view.notificationID)
+            return view
+        }
+    }
+
     /// The registration a profile holds for a device, if any.
     public func registeredDevice(profileID: String, deviceID: String) -> Notification_V1_RegisterDeviceRequest? {
         preferencesLock.withLock { devices[profileID]?[deviceID] }
@@ -238,7 +278,9 @@ public final class MockNotificationService: @unchecked Sendable {
                 response.unreadCount = other
                 return .success(response)
             }
-            response.unreadCount = readState.allRead ? 0 : Int64(Self.specs.enumerated().filter { offset, spec in
+            let followed = followedPostRows(profileID: request.profileID)
+                .filter { !$0.isRead && !readState.isCleared($0.notificationID) }.count
+            response.unreadCount = readState.allRead ? 0 : Int64(followed + Self.specs.enumerated().filter { offset, spec in
                 !spec.isRead && !readState.isRead("notif-\(offset)") && !readState.isCleared("notif-\(offset)")
             }.count)
             return .success(response)
@@ -309,8 +351,9 @@ public final class MockNotificationService: @unchecked Sendable {
             view.isRead = readState.isRead(view.notificationID)
             return view
         }
-        let notifications: [Notification_V1_NotificationView] = (notices.isEmpty
-            ? posts : (posts + notices).sorted { $0.createdAtMs > $1.createdAtMs })
+        let others = notices + followedPostRows(profileID: request.profileID)
+        let notifications: [Notification_V1_NotificationView] = (others.isEmpty
+            ? posts : (posts + others).sorted { $0.createdAtMs > $1.createdAtMs })
             .filter { !readState.isCleared($0.notificationID) }
 
         // Paged (#608): at most `limit` from where `page_token` left off, with

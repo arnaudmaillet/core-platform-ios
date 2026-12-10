@@ -91,6 +91,10 @@ struct PostCommentFollowStoreTests {
         scope.owner = .member(account: "acct-1", profile: "prof-other")
         #expect(!store.isFollowing("p-theirs", authorID: "prof-lena"))
         #expect(store.isFollowing("p-other", authorID: "prof-other"), "the new profile's own post")
+        #expect(store.explicitChoices(of: "prof-me").isEmpty, "another profile's choices: none while it isn't active")
+        #expect(store.explicitChoices(of: "prof-other").isEmpty)
+        scope.owner = .member(account: "acct-1", profile: "prof-me")
+        #expect(store.explicitChoices(of: "prof-me") == ["p-theirs": true])
         scope.owner = .guest
         #expect(!store.appliesToViewer)
     }

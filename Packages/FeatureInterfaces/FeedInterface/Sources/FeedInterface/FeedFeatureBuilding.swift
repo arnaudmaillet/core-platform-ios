@@ -115,6 +115,14 @@ public protocol FeedFeatureBuilding: TextPostScreenBuilding {
         postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
         beneath: ((UIViewController) -> UIViewController)?, opening: SnapFeedOpeningPage?
     )
+    /// The same push for a followed post's grouped notification (#2715): a
+    /// text page opens on Recent at the first comment the viewer hasn't
+    /// seen — counting back from the newest, the one that brings
+    /// `newCommenters` people other than the viewer. Nil: as the push above.
+    func pushSnapFeed(
+        postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
+        beneath: ((UIViewController) -> UIViewController)?, opening: SnapFeedOpeningPage?, newCommenters: Int?
+    )
     /// The same push, opened as a WINDOW growing out of `origin` rather than as
     /// a slide from the edge.
     ///
@@ -300,6 +308,15 @@ public protocol FeedPlaybackWarm: AnyObject {
 }
 
 extension FeedFeatureBuilding {
+    /// A builder with no comments to land on pushes as usual (#2715).
+    @MainActor
+    public func pushSnapFeed(
+        postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
+        beneath: ((UIViewController) -> UIViewController)?, opening: SnapFeedOpeningPage?, newCommenters: Int?
+    ) {
+        pushSnapFeed(postIDs: postIDs, from: presenter, sourceIsComplete: sourceIsComplete, beneath: beneath, opening: opening)
+    }
+
     /// A builder that holds nothing synchronously answers nil.
     @MainActor
     public func heldGalleryPost(_ id: PostID) -> GalleryPost? { nil }

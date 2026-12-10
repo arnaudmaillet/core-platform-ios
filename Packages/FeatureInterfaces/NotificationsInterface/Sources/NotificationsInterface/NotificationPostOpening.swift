@@ -16,11 +16,17 @@ public struct NotificationPostOpening {
     /// The row's still, for the feed to grow out of; nil when the row shows
     /// none (a text post), and the feed slides in instead.
     public let thumbnail: Thumbnail?
+    /// A followed post's grouped row (#2715): how many people commented
+    /// since — the page opens on Recent at the first comment the viewer
+    /// hasn't seen, the one that brings that many commenters counting back
+    /// from the newest. Nil: the page opens as usual.
+    public let newCommenters: Int?
 
-    public init(postID: String, presenter: UIViewController, thumbnail: Thumbnail?) {
+    public init(postID: String, presenter: UIViewController, thumbnail: Thumbnail?, newCommenters: Int? = nil) {
         self.postID = postID
         self.presenter = presenter
         self.thumbnail = thumbnail
+        self.newCommenters = newCommenters
     }
 
     /// The row's thumbnail, read live: the row can scroll or be recycled

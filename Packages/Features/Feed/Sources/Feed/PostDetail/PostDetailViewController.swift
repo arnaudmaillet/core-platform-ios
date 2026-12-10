@@ -44,8 +44,7 @@ final class PostDetailViewController: UIViewController {
     /// the tab a panel opens on, once the post has enough comments to rank
     /// (`CommentSortPolicy`; the owner, 2026-11-01).
     private(set) lazy var popular = CommentStream(host: self, kind: .popular)
-    /// The post's comments as a conversation — the only stream below the
-    /// threshold.
+    /// The post's comments as a conversation — the only stream below the threshold.
     private(set) lazy var recent = CommentStream(host: self, kind: .recent)
     /// Every stream the panel holds.
     var streams: [CommentStream] { [popular, recent] }
@@ -59,7 +58,7 @@ final class PostDetailViewController: UIViewController {
     private lazy var pager: HorizontalPagerView = {
         let pager = HorizontalPagerView(
             pages: [popularPageView, recent.pageView],
-            initialIndex: showsPopular ? Self.popularPage : Self.recentPage
+            initialIndex: showsPopular && unseenLanding == nil ? Self.popularPage : Self.recentPage
         )
         // A drag past either end is the page's (the side list, the grab):
         // the pager claims only the drags that change its tab (#2008).
@@ -93,17 +92,18 @@ final class PostDetailViewController: UIViewController {
     /// the opener's, or Recent's. Once there, it stays for the panel's life.
     private(set) var showsPopular = false
 
-    /// Whether the tab the panel opens on is decided: Popular came, or the
-    /// reader scrolled or changed tabs. Until then, Popular arriving — the
-    /// opener's count, or a first page past the threshold after a preview of
-    /// a few — opens on it; after, it leaves the reader where they are.
-    private var hasChosenOpeningTab = false
+    /// Whether the tab the panel opens on is decided: Popular came, the reader
+    /// scrolled or changed tabs, or a notification asked for Recent (#2715).
+    /// Until then, Popular arriving — the opener's count, or a first page past
+    /// the threshold after a preview — opens on it; after, it leaves the reader.
+    var hasChosenOpeningTab = false
+    /// The new commenters a notification lands on, until found (#2715, `landOnUnseenComments`).
+    var unseenLanding: Int?
 
-    /// The reader scrolled a stream: the opening tab is theirs now.
-    func readerDidScroll() { hasChosenOpeningTab = true }
+    /// The reader scrolled a stream: the opening tab is theirs, and so is the place.
+    func readerDidScroll() { hasChosenOpeningTab = true; unseenLanding = nil }
 
-    /// The pager's fractional position — 0 Popular, 1 Recent — for the
-    /// selector that follows it.
+    /// The pager's fractional position — 0 Popular, 1 Recent — for the selector that follows it.
     var onStreamProgress: ((CGFloat) -> Void)?
     /// The tab on screen settled.
     var onVisibleStreamChange: ((CommentStream.Kind) -> Void)?
@@ -197,8 +197,7 @@ final class PostDetailViewController: UIViewController {
         if CommentSortPolicy.isAvailable(commentCount: count) { popularBecameAvailable() }
     }
 
-    /// The tab on screen changed: the way back, the day under the bar and the
-    /// pull-down follow it.
+    /// The tab on screen changed: the way back, the day under the bar and the pull-down follow it.
     private func visibleStreamDidChange() {
         guard lastSettledStream !== stream else { return }
         lastSettledStream = stream
@@ -528,6 +527,7 @@ final class PostDetailViewController: UIViewController {
         // Popular's "See all n comments" says the post's count (#2298), and the card its 💬 (#2704).
         if cutsStreamsToRoom, isViewLoaded { popular.syncLinkRows() }
         if captionCard != nil { streams.forEach { $0.reconfigureCaption() } }
+        landOnUnseenIfPending()
     }
 
     /// The composer's text, for a host that keeps drafts of it.

@@ -382,7 +382,7 @@ final class CommentStream: NSObject {
 
     /// The threaded stream as last loaded — kept so expansion re-renders
     /// without a refetch.
-    private var latestComments: [CommentDisplayModel] = []
+    private(set) var latestComments: [CommentDisplayModel] = []
 
     /// Re-fits a shown empty page to the current geometry and text size.
     ///
@@ -578,7 +578,7 @@ final class CommentStream: NSObject {
     /// until the reader scrolls away from it, and again once they come back
     /// (`scrollViewDidScroll`). Popular's top keeps itself (UIKit holds the
     /// offset); Recent's end is held here (`keepRestingEnd`).
-    private(set) var holdsRest = true
+    var holdsRest = true
 
     /// Set while the paging rows are being laid out at an offset the stream
     /// is about to leave: they must not ask for a page then.

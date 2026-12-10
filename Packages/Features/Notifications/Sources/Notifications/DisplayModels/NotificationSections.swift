@@ -190,6 +190,7 @@ enum NotificationGrouping {
             sampleSenders: Array(named.dropFirst()),
             postSubjectID: newer.postSubjectID,
             subjectPreview: newer.subjectPreview ?? older.subjectPreview,
+            subjectAuthor: newer.subjectAuthor ?? older.subjectAuthor,
             isRead: newer.isRead,
             createdAt: newer.createdAt
         )

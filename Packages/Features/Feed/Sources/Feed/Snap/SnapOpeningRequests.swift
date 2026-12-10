@@ -41,6 +41,22 @@ final class SnapOpeningRequests {
     /// The post that must open ALREADY SHOWING its comments — see
     /// `openComments(for:)`.
     private(set) var pendingCommentsID: PostID?
+    /// A followed post's grouped notification (#2715): its text page opens on
+    /// Recent at the first unseen comment, once its panel is installed.
+    private var pendingUnseenLanding: (id: PostID, newCommenters: Int)?
+
+    /// Lands `id`'s text page on its first unseen comment — the one that
+    /// brings `newCommenters` people, counting back from the newest.
+    func landOnUnseenComments(_ newCommenters: Int, for id: PostID) {
+        pendingUnseenLanding = (id, newCommenters)
+    }
+
+    /// The landing waiting for `id`'s panel, taken once.
+    func takeUnseenLanding(for id: PostID) -> Int? {
+        guard let pending = pendingUnseenLanding, pending.id == id else { return nil }
+        pendingUnseenLanding = nil
+        return pending.newCommenters
+    }
 
     /// Opens one post's carousel on a page other than its first.
     ///

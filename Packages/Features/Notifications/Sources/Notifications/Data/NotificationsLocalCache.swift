@@ -138,11 +138,15 @@ final class NotificationsLocalCache: Sendable {
         /// The other side of a supervision (#1106). Optional, so a row stored
         /// before it existed still reads (format unchanged).
         var subjectAccountID: String?
+        /// A followed post's author (#2715). Optional, so a row stored
+        /// before it still reads.
+        var subjectAuthor: Actor?
         var isRead: Bool
         var createdAt: Date
 
         init(_ item: NotificationItem) {
             subjectAccountID = item.subjectAccountID
+            subjectAuthor = item.subjectAuthor.map { Actor(id: $0.id.rawValue, name: $0.name, avatarURL: $0.avatarURL) }
             id = item.id
             action = item.action.storedName
             sender = Actor(id: item.senderID.rawValue, name: item.senderName, avatarURL: item.senderAvatarURL)
@@ -169,9 +173,11 @@ final class NotificationsLocalCache: Sendable {
                 sampleSenders: sampleSenders.map { NotificationActor(id: ProfileID($0.id), name: $0.name, avatarURL: $0.avatarURL) },
                 postSubjectID: postSubjectID.map { PostID($0) },
                 subjectPreview: hasPreview ? NotificationSubjectPreview(
-                    thumbnailURL: thumbnailURL, excerpt: excerpt, voice: voice, embed: embed
+                    thumbnailURL: thumbnailURL, excerpt: excerpt, voice: voice, embed: embed,
+                    authorID: subjectAuthor.map { ProfileID($0.id) }
                 ) : nil,
                 subjectAccountID: subjectAccountID,
+                subjectAuthor: subjectAuthor.map { NotificationActor(id: ProfileID($0.id), name: $0.name, avatarURL: $0.avatarURL) },
                 isRead: isRead,
                 createdAt: createdAt
             )

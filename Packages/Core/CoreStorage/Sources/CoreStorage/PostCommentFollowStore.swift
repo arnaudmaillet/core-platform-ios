@@ -65,6 +65,14 @@ public final class PostCommentFollowStore: @unchecked Sendable {
         defaults.dictionary(forKey: key) as? [String: Bool] ?? [:]
     }
 
+    /// `profileID`'s choices, by post id, while it is the active profile
+    /// (#2715): what the device holds until the server keeps them
+    /// (backend#1002) — the mock reads them back after a relaunch.
+    public func explicitChoices(of profileID: String) -> [String: Bool] {
+        guard viewerProfile == profileID else { return [:] }
+        return choices(in: key)
+    }
+
     /// Whether the viewer can follow a post at all: a member's profile. A
     /// guest gets no notifications, so no bell and no menu row.
     public var appliesToViewer: Bool { viewerProfile != nil }

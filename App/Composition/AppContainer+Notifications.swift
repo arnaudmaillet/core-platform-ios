@@ -78,7 +78,16 @@ extension AppContainer {
             sync = MockPostCommentFollowSync(service: mockBackend.notificationService, scope: storageScope)
         }
         #endif
-        return PostCommentFollowStore(scope: storageScope, sync: sync)
+        let store = PostCommentFollowStore(scope: storageScope, sync: sync)
+        #if MOCK_BACKEND
+        // A relaunch: the mock reads back what the device keeps (#2715).
+        if environment == .mock {
+            mockBackend.notificationService.deviceFollows = { [weak store] profileID in
+                store?.explicitChoices(of: profileID) ?? [:]
+            }
+        }
+        #endif
+        return store
     }
 
     func makePushNotifications() -> PushNotifications {

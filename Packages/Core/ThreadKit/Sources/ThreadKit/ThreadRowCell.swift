@@ -250,10 +250,11 @@ public final class ThreadRowCell: UICollectionViewCell {
         liftPlate.convert(liftPlate.bounds, to: self).contains(point)
     }
 
-    /// A brief wash over the row — where a quote tap lands.
-    public func flash() {
+    /// A brief wash over the row — where a quote tap lands: held `hold`
+    /// seconds, then faded over `fade`.
+    public func flash(hold: TimeInterval = 0.25, fade: TimeInterval = 0.6) {
         liftPlate.backgroundColor = .tertiarySystemFill
-        UIView.animate(withDuration: 0.6, delay: 0.25, options: [.allowUserInteraction]) {
+        UIView.animate(withDuration: fade, delay: hold, options: [.allowUserInteraction]) {
             self.liftPlate.backgroundColor = .clear
         }
     }

@@ -69,8 +69,7 @@ protocol SnapCommentsCoordinatorHost: UIViewController {
 /// ⚠️ SYNCHRONOUS WITH ITS SCREEN. Every entry point runs in the caller's
 /// turn, and the screen calls them where it always did: the settle's
 /// reconcile, the cell's display, the flight's landing, the render. What
-/// waits — the staged warm, the idle warm, a landing's mount — waits on its
-/// own, as it did.
+/// waits — the staged warm, the idle warm, a landing's mount — waits on its own, as it did.
 @MainActor
 final class SnapCommentsCoordinator {
     private unowned let host: any SnapCommentsCoordinatorHost
@@ -148,8 +147,7 @@ final class SnapCommentsCoordinator {
 
     /// A post's comments, asked for (a comment surface, a card's count, a
     /// push): a media post's open in the sheet (#2087); a text post's ARE
-    /// its page, mounted at its settle (the resting path), so there is
-    /// nothing to open.
+    /// its page, mounted at its settle (the resting path), so there is nothing to open.
     func presentComments(for id: PostID, animated: Bool = true) {
         guard host.modelsByID[id]?.mediaURL != nil else { return }
         presentCommentsSheet(for: id, animated: animated)
@@ -243,8 +241,7 @@ final class SnapCommentsCoordinator {
     /// construction 6–9 ms, the view 22–31 ms. Each step re-asks: the same page, still active, no
     /// sheet open, the screen still; a step that finds the screen moving
     /// hands over to the idle warm, which waits for quiet. A tap on the
-    /// comments before the second step builds the sheet then, as it would
-    /// without a warm.
+    /// comments before the second step builds the sheet then, as it would without a warm.
     private func stageCommentsSheetWarm(for id: PostID) {
         guard needsCommentsSheetWarm(id), stagedCommentsWarm != id else { return }
         stagedCommentsWarm = id
@@ -321,8 +318,7 @@ final class SnapCommentsCoordinator {
     /// cases that matter — the current page is a text page and is holding the
     /// slot with its own resting panel, or the current media page has had its
     /// tap-to-comments panel warmed into it — so the guard declined precisely
-    /// when the next page needed building, and the black rectangle came back
-    /// unchanged.
+    /// when the next page needed building, and the black rectangle came back unchanged.
     func prewarmRestingComments(for id: PostID) {
         guard !host.flight.isAwaitingAnyFlight,
               !restingWarm.contains(id),
@@ -672,6 +668,10 @@ final class SnapCommentsCoordinator {
         }
         // The count the feed knows: no comment bones for a post with none.
         detail?.seedCommentCount(host.modelsByID[id]?.cardMetrics?.comments)
+        // A followed post's notification lands on its first unseen comment (#2715).
+        if let people = (host as? SnapFeedViewController)?.openingRequests.takeUnseenLanding(for: id) {
+            detail?.landOnUnseenComments(newCommenters: people)
+        }
         // No close handler — a resting page is undismissable; the swipe
         // handler pages the feed (the only way off a text post).
         detail?.setEngagedPageSwipeHandler({ [weak self] phase, translation, velocity in
