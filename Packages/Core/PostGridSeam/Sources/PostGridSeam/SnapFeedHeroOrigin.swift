@@ -442,6 +442,21 @@ public struct SnapFeedHeroOrigin {
     /// the source follows it and the close lands on the page the viewer is
     /// looking at. `nil`: the source does not follow.
     public let followMediaPage: ((PostID, Int) -> Void)?
+    /// Whether a source that follows the pages can SHOW page `page` (0-based)
+    /// itself. A shared gallery's grid shows its first nine; its veiled 9th
+    /// stands for the rest (#2820). A close on a page it cannot show lands on
+    /// a different picture, so it dissolves from the page on screen into the
+    /// source's own (`SettledDeparture`, #1326), as a tile's close does —
+    /// the owner, 2026-12-10. `nil`: every page it follows.
+    public let showsMediaPage: ((Int) -> Bool)?
+    /// The source never flies a player: what it shows moving is a baked
+    /// preview sheet, not a clip — a shared gallery's video tile (#2820). So
+    /// the page decodes from take-off instead of holding its playback back
+    /// for the landing, and the flight brings the page's first frame into
+    /// the card mid-air: the map marker's route (`ZoomTransitionSource
+    /// .zoomFlightCarriesLivePlayer`). The owner, 2026-12-10: a tile's clip
+    /// started a second and a half after the landing.
+    public let fliesNoPlayer: Bool
     /// How the feed goes on past `stream` — the source's next posts, in its
     /// order (#638). `nil`: the window is the whole set (a place, a sound, a
     /// claim), and the feed ends where it does.
@@ -483,6 +498,8 @@ public struct SnapFeedHeroOrigin {
         willStageDismissal: @escaping () -> Void = {},
         mediaPage: Int? = nil,
         followMediaPage: ((PostID, Int) -> Void)? = nil,
+        showsMediaPage: ((Int) -> Bool)? = nil,
+        fliesNoPlayer: Bool = false,
         currentCover: (() -> UIImage?)? = nil,
         continuation: SnapFeedContinuation? = nil,
         opensWithNativePush: Bool = false
@@ -514,6 +531,8 @@ public struct SnapFeedHeroOrigin {
         self.willStageDismissal = willStageDismissal
         self.mediaPage = mediaPage
         self.followMediaPage = followMediaPage
+        self.showsMediaPage = showsMediaPage
+        self.fliesNoPlayer = fliesNoPlayer
         self.currentCover = currentCover
         self.continuation = continuation
         self.opensWithNativePush = opensWithNativePush

@@ -84,9 +84,15 @@ extension ConversationThreadViewController {
                 mediaFrame: view.convert(view.videoMediaRect, to: list)
             )
         }
+        // A shared gallery with video tiles competes for the live place (#2820).
+        let galleries = list.visibleCells.compactMap { cell -> ConversationBubbleAutoplay.GalleryBubble? in
+            guard let view = (cell as? ThreadRowCell)?.postView, view.galleryHasSheets,
+                  let preview = view.sharedPost?.preview else { return nil }
+            return .init(postID: PostID(preview.postID), view: view, mediaFrame: view.convert(view.videoMediaRect, to: list))
+        }
         // What the conversation shows: under the bars' insets is behind them.
         let viewport = list.bounds.inset(by: list.adjustedContentInset)
-        bubbleAutoplay.reconcile(bubbles, in: viewport, allowingStarts: allowingStarts)
+        bubbleAutoplay.reconcile(bubbles, galleries: galleries, in: viewport, allowingStarts: allowingStarts)
     }
 
     /// The hooks a held video's flight carries, when its bubble can play.

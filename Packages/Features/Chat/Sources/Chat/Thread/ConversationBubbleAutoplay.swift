@@ -29,6 +29,13 @@ import UIKit
 ///
 /// Never sound: the pool's tiles are muted and ambient, so the viewer's music
 /// keeps playing. The sound comes on in the full-screen post.
+///
+/// **A shared gallery takes part** (#2820, the owner 2026-12-10): its video
+/// tiles play baked preview sheets, never a player, but it competes for the
+/// one live place by the same rule — admitted with half its grid on screen,
+/// ranked by its distance from the middle. Live, its sheets play and every
+/// video bubble pauses; another bubble live, its sheets hold their frames;
+/// off the screen, they go (`ThreadSharedPostView.unloadGallerySheets`).
 @MainActor
 final class ConversationBubbleAutoplay: NSObject {
     /// One bubble plays at a time.
@@ -49,6 +56,16 @@ final class ConversationBubbleAutoplay: NSObject {
         let mediaFrame: CGRect
     }
 
+    /// A shared gallery's bubble on screen with video tiles to animate.
+    struct GalleryBubble {
+        let postID: PostID
+        let view: ThreadSharedPostView
+        /// The grid in the list's coordinate space.
+        let mediaFrame: CGRect
+    }
+
+    /// The gallery whose sheets play, while it is the live media.
+    private weak var liveGallery: ThreadSharedPostView?
     let playback: GridVideoPlaybackCoordinator
     private let pool: VideoPlaybackController
     /// The viewer's Autoplay, the network, Low Power Mode (`SharedPostReader.autoplays`).
@@ -102,6 +119,10 @@ final class ConversationBubbleAutoplay: NSObject {
 
     private func applyVisibility() {
         let visible = isActive && !isInBackground
+        if !visible {
+            liveGallery?.setGallerySheetsLive(false)
+            liveGallery = nil
+        }
         // A post opening from a bubble: its scope owns the surface's
         // visibility until the way back (`endOpen`).
         guard !playback.isHandingOff else { return }
@@ -158,13 +179,51 @@ final class ConversationBubbleAutoplay: NSObject {
         return (playing.map { [$0] } ?? []) + paused
     }
 
-    /// Reconciles the bubble's player against `bubbles`, measured in the
-    /// list, whose visible part is `viewport`. Cheap and idempotent: called
-    /// as the conversation scrolls, as a cover lands, as the screen appears.
-    func reconcile(_ bubbles: [Bubble], in viewport: CGRect, allowingStarts: Bool = true) {
-        let candidates = allowsAutoplay()
+    /// The gallery that is the live media, if one is: the admitted gallery
+    /// nearest the middle, when it is nearer than the video that would play
+    /// (`playing`'s distance). Pure.
+    static func liveGallery(
+        _ galleries: [GalleryBubble], in viewport: CGRect, againstVideoAt playing: CGFloat?
+    ) -> GalleryBubble? {
+        let nearest = galleries
+            .filter { GridPlaybackVisibility.autoplays($0.mediaFrame, in: viewport) }
+            .map { ($0, GridAutoplayRanking.distance(of: $0.mediaFrame, in: viewport, from: .verticalCentre)) }
+            .min { $0.1 < $1.1 }
+        guard let nearest else { return nil }
+        if let playing, playing <= nearest.1 { return nil }
+        return nearest.0
+    }
+
+    /// Reconciles the bubble's player against `bubbles`, and the galleries'
+    /// sheets against `galleries`, measured in the list, whose visible part
+    /// is `viewport`. Cheap and idempotent: called as the conversation
+    /// scrolls, as a cover lands, as the screen appears.
+    func reconcile(
+        _ bubbles: [Bubble], galleries: [GalleryBubble] = [], in viewport: CGRect, allowingStarts: Bool = true
+    ) {
+        var candidates = allowsAutoplay()
             ? Self.candidates(from: bubbles, in: viewport) { [playback] in playback.loanedCell($0.postID) === $0.view }
             : []
+        // The one live place (#2820): a gallery nearer the middle takes it,
+        // and the video that would have played holds its frame — or, never
+        // played, stays a poster. During a fling a gallery not yet live waits.
+        let gallery = allowsAutoplay() && isActive && !isInBackground
+            ? Self.liveGallery(galleries, in: viewport, againstVideoAt: candidates.first { !$0.isPaused }?.distanceFromCentre)
+            : nil
+        let live = allowingStarts || gallery?.view === liveGallery ? gallery : nil
+        if live != nil {
+            candidates = candidates.compactMap { candidate in
+                guard !candidate.isPaused else { return candidate }
+                guard playback.loanedCell(candidate.id) === candidate.cell else { return nil }
+                return .init(
+                    id: candidate.id, url: candidate.url, cell: candidate.cell,
+                    distanceFromCentre: candidate.distanceFromCentre, isPaused: true
+                )
+            }
+        }
+        if liveGallery !== live?.view { liveGallery?.setGallerySheetsLive(false) }
+        liveGallery = live?.view
+        live?.view.setGallerySheetsLive(true)
         #if DEBUG
         trace(candidates.map(\.id))
         #endif
@@ -194,6 +253,8 @@ final class ConversationBubbleAutoplay: NSObject {
     /// scroll is doing.
     func stop(_ view: ThreadSharedPostView) {
         playback.stop(cell: view)
+        view.unloadGallerySheets()
+        if liveGallery === view { liveGallery = nil }
     }
 
     // MARK: - The tap (#2721)

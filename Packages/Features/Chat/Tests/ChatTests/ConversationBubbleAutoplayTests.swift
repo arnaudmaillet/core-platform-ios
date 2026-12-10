@@ -240,6 +240,26 @@ struct ConversationBubbleAutoplayTests {
         #expect(ConversationBubbleAutoplay.concurrentPlayers == 1)
     }
 
+    /// A shared gallery competes for the one live place (#2820, the owner
+    /// 2026-12-10): by the videos' own rule — half its grid on screen, the
+    /// nearest the middle — and against the video that would play.
+    @Test func aGalleryTakesTheLivePlaceWhenItIsNearestTheMiddle() {
+        let viewport = CGRect(x: 0, y: 0, width: 390, height: 800)
+        func gallery(_ id: String, y: CGFloat) -> ConversationBubbleAutoplay.GalleryBubble {
+            .init(postID: PostID(id), view: ThreadSharedPostView(), mediaFrame: CGRect(x: 60, y: y, width: 330, height: 220))
+        }
+        let middle = gallery("middle", y: 290) // centred on 400
+        let edge = gallery("edge", y: 700) // a third on screen: not admitted
+        #expect(ConversationBubbleAutoplay.liveGallery([edge, middle], in: viewport, againstVideoAt: nil)?.postID
+                == PostID("middle"), "no video: the gallery nearest the middle")
+        #expect(ConversationBubbleAutoplay.liveGallery([middle], in: viewport, againstVideoAt: 200)?.postID
+                == PostID("middle"), "nearer than the video that would play")
+        #expect(ConversationBubbleAutoplay.liveGallery([gallery("far", y: 40)], in: viewport, againstVideoAt: 20) == nil,
+                "a video nearer the middle keeps the place")
+        #expect(ConversationBubbleAutoplay.liveGallery([edge], in: viewport, againstVideoAt: nil) == nil,
+                "not half on screen: never live")
+    }
+
     /// A bubble that played and leaves the middle keeps its player, paused,
     /// its last frame up, while any of it is on screen; off the screen it is
     /// let go (the owner 2026-12-05: the poster coming back cut the picture).

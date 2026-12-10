@@ -41,7 +41,7 @@ public struct SharedPostPreview: Sendable, Equatable, Hashable, Codable {
     /// The post's first page, as a bubble draws it.
     public enum Content: Sendable, Equatable, Hashable, Codable {
         /// A photo, a video or a carousel: the first page's cover, a video's
-        /// length, and how many pages a carousel holds.
+        /// length, how many pages a carousel holds and its first pages.
         case media(Media)
         /// A text post: its opening lines, whether its caption is a voice
         /// (#2204), and whether it is a channel's showcase (#2216).
@@ -65,10 +65,40 @@ public struct SharedPostPreview: Sendable, Equatable, Hashable, Codable {
         public let duration: TimeInterval?
         /// How many pages the post holds: 1 but for a carousel.
         public let pageCount: Int
+        /// A carousel's first pages, in order, at most `gridPageLimit` (#2820):
+        /// the bubble's grid draws one tile each. Empty: unknown (an old
+        /// message, or not a carousel) — the bubble draws the cover alone.
+        public let pages: [Page]
+
+        /// The most pages a shared carousel carries: the grid's 3 × 3.
+        public static let gridPageLimit = 9
+
+        /// One page of a shared carousel, as its grid tile draws it (#2820).
+        public struct Page: Sendable, Equatable, Hashable, Codable {
+            public enum Kind: String, Sendable, Codable, CaseIterable {
+                case photo
+                case video
+            }
+
+            public let kind: Kind
+            /// The page's still: a photo, or a video's poster.
+            public let thumbnailURL: URL?
+            /// A video page's baked preview sheet (the map's annotations wear
+            /// the same, #2645), played on its grid tile (#2820, the owner
+            /// 2026-12-10). Nil for a photo, and for a clip with none: the tile
+            /// keeps its still.
+            public let previewSheetID: String?
+
+            public init(kind: Kind, thumbnailURL: URL?, previewSheetID: String? = nil) {
+                self.kind = kind
+                self.thumbnailURL = thumbnailURL
+                self.previewSheetID = kind == .video ? previewSheetID : nil
+            }
+        }
 
         public init(
             kind: Kind, coverURL: URL?, pixelWidth: Int = 0, pixelHeight: Int = 0,
-            duration: TimeInterval? = nil, pageCount: Int = 1
+            duration: TimeInterval? = nil, pageCount: Int = 1, pages: [Page] = []
         ) {
             self.kind = kind
             self.coverURL = coverURL
@@ -76,6 +106,25 @@ public struct SharedPostPreview: Sendable, Equatable, Hashable, Codable {
             self.pixelHeight = pixelHeight
             self.duration = duration
             self.pageCount = max(1, pageCount)
+            self.pages = Array(pages.prefix(min(Self.gridPageLimit, max(1, pageCount))))
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case kind, coverURL, pixelWidth, pixelHeight, duration, pageCount, pages
+        }
+
+        /// A preview stored before #2820 has no `pages`: it reads as unknown.
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(
+                kind: try container.decode(Kind.self, forKey: .kind),
+                coverURL: try container.decodeIfPresent(URL.self, forKey: .coverURL),
+                pixelWidth: try container.decode(Int.self, forKey: .pixelWidth),
+                pixelHeight: try container.decode(Int.self, forKey: .pixelHeight),
+                duration: try container.decodeIfPresent(TimeInterval.self, forKey: .duration),
+                pageCount: try container.decode(Int.self, forKey: .pageCount),
+                pages: try container.decodeIfPresent([Page].self, forKey: .pages) ?? []
+            )
         }
     }
 

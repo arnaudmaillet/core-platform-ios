@@ -59,13 +59,17 @@ struct FeedPlaybackWarms {
     /// yet (the map warms visible posts' DATA on every settle, so it usually
     /// is), when it is not a single clip, when autoplay is off, or without a
     /// player pool. The caller ends it: see `FlightPlaybackWarm.end(opened:)`.
+    /// `page`: a collection's page (a shared gallery's tile, #2820); the
+    /// head by default.
     @MainActor
-    public func warmPlayback(of postID: PostID, at seconds: TimeInterval?) -> (any FeedPlaybackWarm)? {
+    public func warmPlayback(
+        of postID: PostID, at seconds: TimeInterval?, page: Int = 0
+    ) -> (any FeedPlaybackWarm)? {
         let entry = repository.peekPost(postID)
         // Not gated on autoplay (#702): the flight lands on a full-screen post,
         // which plays whatever Autoplay says.
         guard let videoPlayback, let entry,
-              let clip = FlightPlaybackWarm.warmableClip(of: entry) else {
+              let clip = FlightPlaybackWarm.warmableClip(of: entry, page: page) else {
             #if DEBUG
             if LaunchArgument.zoomLiveLog.isPassed() {
                 print("[zoom-live] warm refused \(postID.rawValue): pool=\(videoPlayback != nil) "

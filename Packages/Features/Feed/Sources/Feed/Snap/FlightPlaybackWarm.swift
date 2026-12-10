@@ -145,9 +145,13 @@ public final class FlightPlaybackWarm: FeedPlaybackWarm {
     /// page, which plays that clip under the post's scope like a single one.
     /// The URL and the scope the page itself will ask for. Nil for a photo or
     /// a text post, or a collection that starts on a photo. Pure, for tests.
-    static func warmableClip(of entry: FeedEntry) -> (url: URL, scope: String)? {
-        guard let head = entry.post.attachments.first,
-              MediaKind(mimeType: head.mimeType) == .video, let url = head.url else { return nil }
+    /// `page`: which attachment, in the author's order (a collection's
+    /// page, #2820); the head by default. A page's player runs under the
+    /// post's scope, as the carousel's own does.
+    static func warmableClip(of entry: FeedEntry, page: Int = 0) -> (url: URL, scope: String)? {
+        let attachments = entry.post.attachments
+        guard attachments.indices.contains(page), MediaKind(mimeType: attachments[page].mimeType) == .video,
+              let url = attachments[page].url else { return nil }
         return (url, entry.post.id.rawValue)
     }
 }

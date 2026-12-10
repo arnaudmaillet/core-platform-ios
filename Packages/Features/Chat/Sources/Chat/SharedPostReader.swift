@@ -1,4 +1,5 @@
 import CoreModels
+import MediaCore
 import MediaPlayback
 import PostGrid
 import UIKit
@@ -31,6 +32,15 @@ public struct SharedPostReader {
     /// network, Low Power Mode — every grid's rule (#580, which Feed points
     /// at its playback policy).
     public var autoplays: @MainActor () -> Bool
+    /// The baked preview sheets a gallery's video tiles play (#2820) — the
+    /// map's catalogue. Nil: the tiles keep their stills.
+    public var previewSheets: (any AnimatedIconProviding)?
+    /// Starts page `page`'s player of that post NOW, off screen — a gallery's
+    /// video tile tapped (#2820, the owner 2026-12-10: the clip started late):
+    /// the page it opens on joins the running player and has a frame at once,
+    /// as a map marker's touch-down does (#646). Returns how to let go —
+    /// `true` once the post has opened — or nil when the page is no clip.
+    public var warmPlayback: @MainActor (_ postID: PostID, _ page: Int) -> (@MainActor (_ opened: Bool) -> Void)?
 
     public init(
         heldPost: @escaping @MainActor (PostID) -> GalleryPost?,
@@ -38,7 +48,9 @@ public struct SharedPostReader {
         openHero: @escaping @MainActor (PostID, UIViewController, SnapFeedHeroOrigin) -> Void,
         push: @escaping @MainActor (_ postID: PostID, _ presenter: UIViewController, _ isText: Bool) -> Void,
         videoPlayback: VideoPlaybackController? = nil,
-        autoplays: @escaping @MainActor () -> Bool = { GridVideoPlaybackCoordinator.allowsAutoplay() }
+        autoplays: @escaping @MainActor () -> Bool = { GridVideoPlaybackCoordinator.allowsAutoplay() },
+        previewSheets: (any AnimatedIconProviding)? = nil,
+        warmPlayback: @escaping @MainActor (_ postID: PostID, _ page: Int) -> (@MainActor (_ opened: Bool) -> Void)? = { _, _ in nil }
     ) {
         self.heldPost = heldPost
         self.prewarm = prewarm
@@ -46,5 +58,7 @@ public struct SharedPostReader {
         self.push = push
         self.videoPlayback = videoPlayback
         self.autoplays = autoplays
+        self.previewSheets = previewSheets
+        self.warmPlayback = warmPlayback
     }
 }
