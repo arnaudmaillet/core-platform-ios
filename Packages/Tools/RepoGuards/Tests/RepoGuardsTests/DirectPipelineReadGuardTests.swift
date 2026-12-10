@@ -28,6 +28,7 @@ struct DirectPipelineReadGuardTests {
         "SnapSideListAutoplay.swift": "the autoplay's cache probe",
         "SoundSheetAutoplay.swift": "the autoplay's cache probe",
         "MapsViewController.swift": "a returning flight's cover",
+        "MapHeardCovers.swift": "the heard face's sharp cover, handed to the GPU as a frame (#2811): the map's faces draw in Metal, no view to hold a slot",
         "ProfileFeatureBuilder.swift": "an account switcher's face, handed to a menu",
         "ProfileSwitcherMenuFactory.swift": "a menu row's image (UIMenu draws no view of ours)",
         // Pictures drawn as an IMAGE (a list configuration, a button

@@ -43,7 +43,24 @@ extension MapboxCanvas: MapSnappedNavHost {
     var snappedIsFreeLocked: Bool { snappedNav?.isFreeLocked ?? false }
 
     func snappedCandidates() -> [MapSnappedPick.Candidate] {
-        faces.drawnFaces().filter { store.entry($0.id).map { $0.marker is MapAnnotation } ?? false }
+        let drawn = faces.drawnFaces().filter { store.entry($0.id).map { $0.marker is MapAnnotation } ?? false }
+        // The posts the focused face alone hides stay within a step (#2811:
+        // a heard media this large covers its neighbours), where they stand.
+        guard let focus = snappedNav?.focusedID else { return drawn }
+        let shown = Set(drawn.map(\.id))
+        let hidden = faces.hiddenPosts(by: focus).filter {
+            !shown.contains($0.id) && (store.entry($0.id).map { $0.marker is MapAnnotation } ?? false)
+        }
+        return drawn + hidden
+    }
+
+    /// The half size `id`'s face takes once heard (#2811): a media among the
+    /// three a third of the screen wide, 4:5; anything else, none.
+    func heardFaceHalves(of id: String) -> CGSize {
+        guard MapFacesScene.heardMediaLarge, faces.model.records[id]?.shape == .square,
+              let side = faces.model.placement.topMediaDiameters?.first else { return .zero }
+        let halves = PlacementShape.halves(radius: side / 2, aspect: 4.0 / 5)
+        return CGSize(width: halves.width, height: halves.height)
     }
 
     func snappedOffscreenCandidates() -> [MapSnappedPick.Candidate] {
@@ -85,6 +102,7 @@ extension MapboxCanvas: MapSnappedNavHost {
                 accessibility.setNeedsRebuild()
             }
         }
+        refreshHeardCover()
         onTopThreeChange?()
     }
 
@@ -93,8 +111,10 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// it to (#2794: the face hiding it stands for it); else none.
     func snappedShownFocus(drawn: Set<String>) -> String? {
         guard let navigator = snappedNav, let id = navigator.focusID else { return nil }
-        if drawn.contains(id) || id == navigator.arrivingID { return id }
-        return faces.lastLayout?.groups.first { $0.value.contains(id) }?.key
+        return MapSnappedFocus.shown(
+            id, drawn: drawn, arriving: navigator.arrivingID,
+            hider: faces.lastLayout?.groups.first { $0.value.contains(id) }?.key, first: faces.topIDs.first
+        )
     }
 
     /// The step's glide: the camera carries on in the swipe's direction till
@@ -102,7 +122,7 @@ extension MapboxCanvas: MapSnappedNavHost {
     func snappedGlide(to target: MapSnappedPick.Candidate) {
         let centre = MapSnappedCamera.centre(
             target: target.centre, spot: snappedFocusSpot, free: topThreeViewport,
-            viewCentre: CGPoint(x: mapView.bounds.midX, y: mapView.bounds.midY),
+            viewCentre: CGPoint(x: mapView.bounds.midX, y: mapView.bounds.midY), face: heardFaceHalves(of: target.id),
             tuning: snappedNav?.tuning ?? .standard
         )
         #if DEBUG

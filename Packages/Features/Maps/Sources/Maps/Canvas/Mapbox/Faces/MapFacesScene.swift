@@ -115,6 +115,8 @@ final class MapFacesScene {
     // The heard face (#2769, `MapFacesScene+Heard`).
     /// The face of the three that plays with its sound, if any.
     var heardID: String?
+    /// The face the sharp cover is for (#2811): the halo's, a media.
+    var stillID: String?
     /// The face wearing the halo (or the halo on its way to it): the
     /// largest of the three, whatever its post (the owner, 2026-12-07).
     var haloID: String?
@@ -135,6 +137,13 @@ final class MapFacesScene {
     var haloLanding: HaloLanding?
     /// The free mode's wave under way (#2809).
     var freeWave: MapFreeWave?
+    /// The width the media sizes were set for (#2811).
+    var heardWidth: Double = 0
+    /// The free map, in the view's points: what the heard face keeps a
+    /// margin inside (#2811). Nil: no edge shift.
+    var freeArea: CGRect?
+    /// `-map-heard-media-large`, read once.
+    nonisolated static let heardMediaLarge = MapFlags.heardMediaLarge()
     struct HaloLanding { let from: String? }
     /// How far the resting halo leans now, and where it is going (#2803:
     /// thrown in a swipe's direction while it is read, relaxed after).
@@ -300,9 +309,17 @@ final class MapFacesScene {
     private func prepare(_ frame: MapFacesFrame) -> MapFacesDrawList {
         frameCount += 1
         lastFrame = frame
+        // `-map-heard-media-large` (#2811): the media sizes follow the
+        // screen's width — a third of it for the first.
+        if Self.heardMediaLarge, frame.width > 0, heardWidth != frame.width {
+            heardWidth = frame.width
+            model.placement.topMediaDiameters = PlacementTopThree.mediaDiameters(screenWidth: frame.width)
+        }
         let now = CACurrentMediaTime()
         if atlasEpochChanged() { resetPictures() }
         schedulePlacement(frame, now: now)
+        // The heard face grows away from the screen's edge (#2811).
+        model.setEdgeShift(heardEdgeShift(frame), at: now)
         model.step(at: now)
         stepHalo(at: now)
         // ONE halo pass (#2792): the drop in flight, else the halo at rest.

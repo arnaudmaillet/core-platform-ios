@@ -54,10 +54,14 @@ extension MapboxCanvas {
         if Self.logsTopThree { topThreeScores = PlacementTopThree.scoring(posts, in: viewport) }
         let changed = faces.setTopThree(picked)
         if changed { accessibility.setNeedsRebuild() }
+        // The heard face grows away from the screen's edge: the free map it
+        // keeps a margin inside (#2811).
+        faces.freeArea = viewport
         // At rest the loupe's heard face is chosen again even when its three
         // already followed the finger (#2809): the live picture and the
         // sound change only now.
         guard changed || loupe else { return }
+        refreshHeardCover()
         onTopThreeChange?()
         if Self.logsTopThree { print("MAPFACES top3 pick \(topThreeLine())") }
     }
@@ -81,6 +85,7 @@ extension MapboxCanvas {
         let picked = ledBySound(loupe, among: candidates, loupe: true, viewport: topThreeViewport)
         guard faces.setTopThree(picked) else { return }
         accessibility.setNeedsRebuild()
+        refreshHeardCover()
         onTopThreeChange?()
     }
 
@@ -101,6 +106,23 @@ extension MapboxCanvas {
             ? PlacementTopThree.nearest(sounding, centre: snappedFocusSpot, viewport: viewport, current: current)
             : PlacementTopThree.pick(sounding, viewport: viewport, current: current.map { [$0] } ?? []).first
         return PlacementTopThree.led(by: lead, ranked, candidates: candidates)
+    }
+
+    /// The halo face's sharp cover and the next ones (#2811,
+    /// `-map-heard-media-large`): the first of the three, when its post is a
+    /// media, loads its cover at the heard size; the other two are fetched
+    /// ahead.
+    func refreshHeardCover() {
+        guard MapFacesScene.heardMediaLarge else { return }
+        let media: (String) -> URL? = { [store] id in
+            guard let pin = (store.entry(id)?.marker as? MapAnnotation)?.pin, !pin.isText else { return nil }
+            return pin.thumbnailURL
+        }
+        let tops = faces.topIDs
+        let first = tops.first.flatMap { id in media(id).map { (id: id, url: $0) } }
+        heardCovers.update(first: first, ahead: tops.dropFirst().compactMap(media)) { [weak faces] id, buffer in
+            faces?.setStill(buffer, for: id)
+        }
     }
 
     /// The three by rank, as faces of posts (#2769): a group's face, or a

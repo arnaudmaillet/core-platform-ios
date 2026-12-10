@@ -58,8 +58,9 @@ final class MapFacesLive: @unchecked Sendable {
     }
 
     /// A converted frame's short side, in pixels: the top face's 88 pt at
-    /// 3x, with room.
-    static let convertedSide = 360
+    /// 3x, with room — the heard media's 134 pt at 3x with
+    /// `-map-heard-media-large` (#2811).
+    static let convertedSide = MapFacesScene.heardMediaLarge ? 420 : 360
 
     // Main thread only.
     private var cache: CVMetalTextureCache?
@@ -69,6 +70,9 @@ final class MapFacesLive: @unchecked Sendable {
     private var poolSize: (width: Int, height: Int) = (0, 0)
     /// Whether the latest frame is one this converted.
     private(set) var isConverted = false
+    /// The halo face's sharp cover (#2811), drawn while no frame is: a BGRA
+    /// frame of its post's cover (`MapHeardCovers`).
+    private(set) var still: CVPixelBuffer?
     /// Frames handed over since the heard face started. Tests and the HUD.
     private(set) var frameCount = 0
 
@@ -148,9 +152,17 @@ final class MapFacesLive: @unchecked Sendable {
         return out
     }
 
-    /// Whether the latest frame can be drawn.
+    /// The halo face's sharp cover, or nil (#2811).
+    func setStill(_ buffer: CVPixelBuffer?) {
+        still = buffer
+    }
+
+    /// What a draw shows: the clip's latest frame, else the sharp cover.
+    private var drawn: CVPixelBuffer? { frame ?? still }
+
+    /// Whether the latest frame (or the sharp cover) can be drawn.
     var canDraw: Bool {
-        guard let frame else { return false }
+        guard let frame = drawn else { return false }
         return Format(pixelFormat: CVPixelBufferGetPixelFormatType(frame)) != .none
     }
 
@@ -173,7 +185,7 @@ final class MapFacesLive: @unchecked Sendable {
     /// The latest frame's textures for this draw; nil with none, or a
     /// format the shader does not read.
     func bind() -> Bound? {
-        guard let frame, let cache else { return nil }
+        guard let frame = drawn, let cache else { return nil }
         let format = Format(pixelFormat: CVPixelBufferGetPixelFormatType(frame))
         let width = CVPixelBufferGetWidth(frame), height = CVPixelBufferGetHeight(frame)
         let fill = Self.fill(width: width, height: height)
