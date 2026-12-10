@@ -391,6 +391,94 @@ struct MapSnappedNavTests {
         #expect(!nav.mode.isFree && nav.focusID == nil && nav.focusedID == "big")
     }
 
+    /// The edge zoom with the halo lit (#2808): about the focused post,
+    /// which it keeps — snapped, silent, the largest by default pinned as
+    /// chosen, nothing picked again at rest however the zoom changed.
+    @Test func anEdgeZoomWithTheHaloKeepsThePost() {
+        let host = Host(), clock = Clock()
+        host.candidates = [candidate("a", 200, 300), candidate("b", 50, 50)]
+        host.snappedDefaultFocus = "a"
+        var haptics: [Haptic] = []
+        let nav = navigator(host, clock) { haptics.append($0) }
+        nav.edgeZoomBegan()
+        #expect(!nav.mode.isFree && nav.zoomAnchorID == "a" && nav.focusID == "a")
+        host.snappedDefaultFocus = "b"
+        host.snappedZoom = 16
+        nav.mapMoved()
+        clock.now = 0.5
+        nav.mapRested()
+        nav.edgeZoomEnded()
+        clock.run(until: 3)
+        #expect(!nav.mode.isFree && nav.focusedID == "a" && nav.zoomAnchorID == nil, "the zoom lost the post")
+        #expect(haptics.isEmpty)
+    }
+
+    /// The edge zoom's centring (#2808): the post reaches the middle over
+    /// four levels zoomed in, slow to leave and slow to arrive (smoothstep);
+    /// a zoom in frames lands where one zoom would; zooming out takes
+    /// nothing back.
+    @Test func theEdgeZoomCentresThePostAsItZoomsIn() {
+        let middle = CGPoint(x: 200, y: 400), post = CGPoint(x: 300, y: 200)
+        #expect(MapSnappedCamera.centringProgress(0, zoomGain: 2) == 0.5)
+        #expect(MapSnappedCamera.centringProgress(0.5, zoomGain: -1) == 0.5, "zooming out took it back")
+        #expect(MapSnappedCamera.centringProgress(0.9, zoomGain: 3) == 1)
+        let half = MapSnappedCamera.centring(post, towards: middle, from: 0, to: 0.5)
+        #expect(abs(half.x - 250) < 1e-6 && abs(half.y - 300) < 1e-6, "half way at two levels")
+        let early = MapSnappedCamera.centring(post, towards: middle, from: 0, to: 0.1)
+        #expect(hypot(early.x - post.x, early.y - post.y) < 0.03 * hypot(100, 200), "slow to leave")
+        var stepped = post, progress = 0.0
+        for _ in 0..<40 {
+            let next = MapSnappedCamera.centringProgress(progress, zoomGain: 0.1)
+            stepped = MapSnappedCamera.centring(stepped, towards: middle, from: progress, to: next)
+            progress = next
+        }
+        #expect(abs(stepped.x - middle.x) < 1e-6 && abs(stepped.y - middle.y) < 1e-6, "at the middle after four levels")
+        let partway = MapSnappedCamera.centring(post, towards: middle, from: 0, to: 0.3)
+        let split = MapSnappedCamera.centring(
+            MapSnappedCamera.centring(post, towards: middle, from: 0, to: 0.1), towards: middle, from: 0.1, to: 0.3
+        )
+        #expect(abs(partway.x - split.x) < 1e-6 && abs(partway.y - split.y) < 1e-6, "frames add up")
+        #expect(MapSnappedCamera.centring(post, towards: middle, from: 0.4, to: 0.4) == post)
+    }
+
+    /// With the halo out — free, nothing drawn, a reach in flight — the
+    /// edge zoom is free as before: no anchor, the largest face at rest.
+    @Test func anEdgeZoomWithTheHaloOutIsFree() {
+        let host = Host(), clock = Clock()
+        let nav = navigator(host, clock) { _ in }
+        nav.edgeZoomBegan()
+        #expect(nav.mode.isFree && nav.zoomAnchorID == nil, "nothing drawn")
+        host.candidates = [candidate("a", 200, 300)]
+        host.snappedDefaultFocus = "a"
+        nav.zoomGestureBegan()
+        nav.edgeZoomBegan()
+        #expect(nav.mode.isFree && nav.zoomAnchorID == nil, "already free")
+    }
+
+    /// The zoom out hides the focused post: it passes to the face hiding it
+    /// (`follow`, the host's); hidden by none, to the largest face once the
+    /// zoom is over.
+    @Test func aPostTheEdgeZoomHidesHandsItsFocusOn() {
+        let host = Host(), clock = Clock()
+        host.candidates = [candidate("a", 200, 300), candidate("group", 210, 310)]
+        host.snappedDefaultFocus = "group"
+        let nav = navigator(host, clock) { _ in }
+        nav.follow("a")
+        nav.edgeZoomBegan()
+        host.candidates = [candidate("group", 205, 305)]
+        nav.follow("group")
+        nav.edgeZoomEnded()
+        #expect(nav.focusedID == "group" && !nav.mode.isFree, "the face hiding it")
+
+        host.candidates = [candidate("a", 200, 300), candidate("big", 50, 50)]
+        host.snappedDefaultFocus = "big"
+        nav.follow("a")
+        nav.edgeZoomBegan()
+        host.candidates = [candidate("big", 60, 60)]
+        nav.edgeZoomEnded()
+        #expect(nav.focusID == nil && nav.focusedID == "big" && !nav.mode.isFree, "hidden by none")
+    }
+
     /// Nothing on screen that way: the nearest post off the screen in the
     /// cone, within reach (1.5 × 800 pt), is focused and glided in; one
     /// farther is the reach's (here: none, a rebound). A post on screen in the cone always wins.
