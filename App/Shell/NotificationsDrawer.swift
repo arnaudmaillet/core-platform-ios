@@ -14,13 +14,12 @@ import UIKit
 ///
 /// ## How a finger opens it
 ///
-/// ⚠️ AS "PAGE −1" OF THE TAB ROOTS' PAGERS (#1739, the owner 2026-10-25), not
-/// by an edge swipe: For You, Messages and Profile page between tabs, and
-/// pulling past the FIRST tab opens the drawer with that same gesture
-/// (`DrawerPull`, `LeadingPullTarget`) — the tabs' own pan, with their
-/// priority over the content. Home (the map) opens it from the bell only.
+/// ⚠️ IT DOESN'T: THE BELL IS THE ONLY WAY IN (#2821, the owner 2026-12-10).
+/// It was "page −1" of the tab roots' pagers (#1739); the pagers' ends now
+/// switch between the main tabs, and no swipe opens the drawer
+/// (`openRegion = .none`). Its closing gestures are unchanged.
 ///
-/// And only on a tab ROOT at rest:
+/// The bell opens it only on a tab ROOT at rest:
 /// - on a pushed screen the edge is the stack's own back swipe (see
 ///   `NativePopGestureEnabler`), and the drawer must not compete with it;
 /// - with anything presented over the shell (a sheet, the composer, a
@@ -49,8 +48,7 @@ final class NotificationsDrawer {
         BottomEdgeBlurView.install(in: navigation)
         container = SideDrawerContainerViewController(main: tabBarController, drawer: navigation)
         container.dimmingAccessibilityLabel = "Close notifications"
-        container.openRegion = .hostDriven
-        DrawerPull.shared.drawer = container
+        container.openRegion = .none
         // The screen it slides aside is still on screen but not watched: its
         // media pauses (#1703, the owner: the feed played on behind it).
         container.onDidOpen = { [weak self] in self?.onSetAsideChange?(true) }

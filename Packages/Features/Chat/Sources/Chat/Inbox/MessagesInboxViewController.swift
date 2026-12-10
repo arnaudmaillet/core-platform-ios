@@ -213,9 +213,9 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         pendingCategory = nil
         pagerView = HorizontalPagerView(lazyPages: surfaces.map { surface in { surface.view } }, initialIndex: startIndex)
         pagerView.pin(to: view)
-        // The notifications drawer is "page −1": pulled past Chats with the
-        // tabs' own gesture, from the very edge (a root has no back swipe) (#1739).
-        pagerView.leadingPullTarget = DrawerPull.shared
+        // A root has no back swipe: the tabs' own gesture from the very edge.
+        // Past Chats it rubber-bands; the notifications drawer opens from the
+        // bell only (#2821).
         pagerView.reservesLeadingEdge = false
         // ⚠️ AFTER the pager, every time. `configureSearch` runs first and adds the
         // search host, so the pager lands on top of it — the bar was mounted,

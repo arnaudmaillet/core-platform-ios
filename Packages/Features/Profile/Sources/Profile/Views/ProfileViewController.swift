@@ -387,11 +387,11 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        // The profile TAB's root: the notifications drawer is "page −1", pulled
-        // past the first tab with the tabs' own gesture, from the very edge
-        // (#1739). A pushed profile keeps its first-tab dismissal and its back swipe.
+        // The profile TAB's root pages from the very edge (it has no back
+        // swipe); past its first tab it rubber-bands — the notifications
+        // drawer opens from the bell only (#2821). A pushed profile keeps its
+        // first-tab dismissal and its back swipe.
         let isTabRoot = navigationController?.viewControllers.first === self
-        galleryPager.leadingPullTarget = isTabRoot ? DrawerPull.shared : nil
         galleryPager.reservesLeadingEdge = !isTabRoot
         // A guest is known only once a gate is up the chain (#2014): their
         // toolbar has no bell (#2302).

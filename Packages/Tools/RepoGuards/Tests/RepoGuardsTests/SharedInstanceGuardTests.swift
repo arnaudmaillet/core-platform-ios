@@ -21,7 +21,6 @@ struct SharedInstanceGuardTests {
     static let baseline: [String: Int] = [
         "App/Composition/AppContainer.swift": 1,
         "Packages/Core/CacheKit/Sources/CacheKit/UIAssetCaches.swift": 1,
-        "Packages/Core/CoreNavigation/Sources/CoreNavigation/DrawerPull.swift": 1,
         "Packages/Core/CoreNavigation/Sources/DebugDashboard/ConsoleCapture.swift": 1,
         "Packages/Core/CoreNavigation/Sources/DebugDashboard/DebugInterfaceTools.swift": 3,
         "Packages/Core/CoreNavigation/Sources/DebugDashboard/FrameRateOverlay.swift": 1,
