@@ -27,10 +27,27 @@ private struct MapFreeGlowUniforms {
     /// (the rim's blur and the display's corner, should the rim come back).
     var edge: SIMD4<Float>
     /// The nine points (xy, view points) and colours (rgb).
-    var points: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
-                 SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
-    var colours: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>,
-                  SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
+    var points: MapFreeGlowNine
+    var colours: MapFreeGlowNine
+}
+
+/// Nine `float4`s laid out as the shader's `float4 x[9]`: nine stored
+/// SIMD4s, contiguous and 16-byte aligned, as a tuple would be.
+private struct MapFreeGlowNine {
+    var v0, v1, v2, v3, v4, v5, v6, v7, v8: SIMD4<Float>
+
+    init(_ values: [SIMD4<Float>]) {
+        let value = { (index: Int) in values.indices.contains(index) ? values[index] : .zero }
+        v0 = value(0)
+        v1 = value(1)
+        v2 = value(2)
+        v3 = value(3)
+        v4 = value(4)
+        v5 = value(5)
+        v6 = value(6)
+        v7 = value(7)
+        v8 = value(8)
+    }
 }
 
 /// The edge light, drawn by Metal.
@@ -178,9 +195,8 @@ final class MapFreeGlowMetalView: UIView, MapFreeIndicator {
                 Float(blur), Float(tuning.edgeInset), Float(tuning.rimBlur),
                 Float(MapFreeGlowLook.displayCorner(of: self))
             ),
-            points: (points[0], points[1], points[2], points[3], points[4], points[5], points[6], points[7], points[8]),
-            colours: (colours[0], colours[1], colours[2], colours[3], colours[4], colours[5], colours[6], colours[7],
-                      colours[8])
+            points: MapFreeGlowNine(points),
+            colours: MapFreeGlowNine(colours)
         )
     }
 
