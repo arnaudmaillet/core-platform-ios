@@ -20,10 +20,10 @@ import UIKit
 /// are managed from a profile's menu, a place page, and the long press here.
 ///
 /// **One selection.** Nothing selected is everyone, the default; a tap selects
-/// a person or a place (its bubble fills with the primary colour), a tap on
-/// another switches, a second tap on the selected one returns to everyone
-/// (`MapRowSelection.afterTap`). No names in the row: a long press says who
-/// or what, with the item's menu.
+/// a person or a place and the row FOLDS onto it (#2813, `MapRowFoldView`):
+/// [avatar] [name over @username] [place chips] [×]. The cross returns to
+/// everyone and the row comes back at its old scroll. No names in the row:
+/// a long press says who or what, with the item's menu.
 ///
 /// Clipping: bar and collection view never clip, so the glass breathes; the
 /// vertical room lives in the section's insets.
@@ -39,8 +39,23 @@ final class MapFilterBarView: UIView {
     var onToggleFavorite: ((MapFavoriteItem) -> Void)?
     var onToggleMute: ((ProfileID) -> Void)?
     var isMuted: ((ProfileID) -> Bool)?
+    /// A chip of the folded row (#2813): fly to its posts.
+    var onChip: ((MapRowChip) -> Void)?
     /// Decodes the faces (`AvatarView`).
-    var imagePipeline: ImagePipeline?
+    var imagePipeline: ImagePipeline? {
+        didSet { fold.imagePipeline = imagePipeline }
+    }
+
+    /// The row folded onto the selection (#2813).
+    let fold = MapRowFoldView()
+    /// The row's scroll when it folded: where it comes back.
+    private var restOffset: CGPoint?
+    /// The selected item's own cell, hidden while its avatar is the fold's.
+    private var foldedItem: MapRowContent.Item?
+    /// The item whose avatar is sliding back into the row: its cell stays
+    /// hidden till the fold's avatar has landed on it (the owner's
+    /// recording, 2026-12-09: the two showed at once during the close).
+    private var returningItem: MapRowContent.Item?
 
     private(set) var content = MapRowContent.empty
     private(set) var selection: MapRowSelection?
@@ -63,6 +78,7 @@ final class MapFilterBarView: UIView {
     init() {
         super.init(frame: .zero)
         configureCollectionView()
+        configureFold()
         apply(animated: false)
     }
 
@@ -107,7 +123,13 @@ final class MapFilterBarView: UIView {
 
     private func configure(_ cell: MapRowCell, for item: MapRowContent.Item) {
         guard let kind = kind(for: item) else { return }
-        cell.configure(kind, selected: MapRowSelection(item) == selection, pipeline: imagePipeline)
+        cell.configure(
+            kind, selected: MapRowSelection(item) == selection, unseen: hasUnseen(item), pipeline: imagePipeline
+        )
+        // Folded: the bubbles are out of the row, the selected one is the
+        // fold's avatar.
+        cell.setPresent(foldedItem == nil, animated: false)
+        cell.isHidden = foldedItem == item || returningItem == item
         cell.onTap = { [weak self] in self?.tap(item) }
         cell.menu = bubbleMenu(for: item)
     }
@@ -145,6 +167,7 @@ final class MapFilterBarView: UIView {
         apply(animated: window != nil)
         if let selection, !content.contains(selection) {
             self.selection = nil
+            unfold(from: selection, animated: false)
             reconfigureVisible()
             onSelectionChanged?(nil)
         }
@@ -155,13 +178,15 @@ final class MapFilterBarView: UIView {
     /// Programmatic selection (no callback), revealing the item.
     func setSelection(_ selection: MapRowSelection?, animated: Bool = true) {
         guard selection != self.selection else { return }
+        let previous = self.selection
         self.selection = selection
-        reconfigureVisible()
-        guard let selection, let indexPath = dataSource.indexPath(for: selection.item), !isUserScrolling else { return }
-        collectionView.layoutIfNeeded()
-        if let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame {
-            collectionView.scrollRectToVisible(frame.insetBy(dx: -Spacing.lg, dy: 0), animated: animated)
+        let animated = animated && window != nil
+        if let selection {
+            foldOnto(selection, animated: animated)
+        } else {
+            unfold(from: previous, animated: animated)
         }
+        reconfigureVisible()
     }
 
     /// A finger on the row, or the flick it left decelerating. Nothing but
@@ -187,6 +212,120 @@ final class MapFilterBarView: UIView {
         Haptics.play(.tick)
         setSelection(next)
         onSelectionChanged?(next)
+    }
+
+    // MARK: - Folding (#2813)
+
+    private func configureFold() {
+        addSubview(fold)
+        fold.pin(to: self)
+        fold.onClose = { [weak self] in
+            guard let self else { return }
+            setSelection(nil)
+            onSelectionChanged?(nil)
+        }
+        fold.onOpen = { [weak self] in
+            guard let self, let subject = fold.subject else { return }
+            switch subject {
+            case .person(let person, _): onOpenProfile?(person)
+            case .place(let place): onOpenPlace?(place)
+            }
+        }
+        fold.onChip = { [weak self] chip in
+            guard let self else { return }
+            if chip.id == MapRowFoldView.openPlaceID, case .place(let place)? = fold.subject {
+                onOpenPlace?(place)
+            } else {
+                onChip?(chip)
+            }
+        }
+    }
+
+    /// The fold's subject for `selection`, from the row's content.
+    private func foldSubject(for selection: MapRowSelection) -> MapRowFoldView.Subject? {
+        switch selection {
+        case .person(let id): content.person(id).map { .person($0.favorite, isFriend: $0.isFriend) }
+        case .place(let url): content.place(url).map { .place($0) }
+        }
+    }
+
+    /// `item`'s bubble in the bar's space, when the row lays it out.
+    private func bubbleFrame(of item: MapRowContent.Item) -> CGRect? {
+        guard let indexPath = dataSource.indexPath(for: item),
+              let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame else { return nil }
+        let shown = convert(frame, from: collectionView)
+        return bounds.insetBy(dx: -shown.width, dy: -bounds.height).intersects(shown) ? shown : nil
+    }
+
+    /// The row folds onto `selection` (§4): its avatar slides from its place
+    /// to the leading margin, the other bubbles leave in place through the
+    /// glass's dematerialisation.
+    private func foldOnto(_ selection: MapRowSelection, animated: Bool) {
+        guard let subject = foldSubject(for: selection) else { return }
+        // A fold reopened mid-close owns the view again: the cell sliding
+        // back is no longer waited for (`reconfigureVisible` shows it).
+        returningItem = nil
+        let menu = bubbleMenu(for: selection.item)
+        if fold.isOpen, let item = foldedItem {
+            // Another selection while folded: the fold changes subject.
+            foldedItem = selection.item
+            collectionView.cellForItem(at: dataSource.indexPath(for: item) ?? IndexPath())?.isHidden = false
+            fold.open(
+                subject, unseen: hasUnseen(selection.item), menu: menu, from: fold.restingAvatarFrame, animated: false
+            )
+            return
+        }
+        collectionView.layoutIfNeeded()
+        restOffset = collectionView.contentOffset
+        let start = bubbleFrame(of: selection.item) ?? fold.restingAvatarFrame
+        foldedItem = selection.item
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            guard let cell = collectionView.cellForItem(at: indexPath) as? MapRowCell else { continue }
+            if dataSource.itemIdentifier(for: indexPath) == selection.item {
+                cell.isHidden = true
+            } else {
+                cell.setPresent(false, animated: animated)
+            }
+        }
+        collectionView.isUserInteractionEnabled = false
+        fold.open(subject, unseen: hasUnseen(selection.item), menu: menu, from: start, animated: animated)
+    }
+
+    /// Back to the row (the cross, or a selection cleared): the avatar slides
+    /// back to its place at the row's old scroll, the bubbles rematerialise.
+    private func unfold(from previous: MapRowSelection?, animated: Bool) {
+        guard fold.isOpen else { return }
+        if let restOffset { collectionView.setContentOffset(restOffset, animated: false) }
+        restOffset = nil
+        collectionView.layoutIfNeeded()
+        let item = foldedItem
+        let end = previous.flatMap { bubbleFrame(of: $0.item) } ?? fold.restingAvatarFrame
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            guard dataSource.itemIdentifier(for: indexPath) != item,
+                  let cell = collectionView.cellForItem(at: indexPath) as? MapRowCell else { continue }
+            cell.setPresent(true, animated: animated)
+        }
+        foldedItem = nil
+        returningItem = item
+        collectionView.isUserInteractionEnabled = true
+        fold.close(to: end, unseen: item.map(hasUnseen) ?? false, animated: animated) { [weak self] in
+            guard let self, returningItem == item else { return }
+            returningItem = nil
+            guard let item, foldedItem != item, let indexPath = dataSource.indexPath(for: item) else { return }
+            collectionView.cellForItem(at: indexPath)?.isHidden = false
+        }
+    }
+
+    /// Whether `item`'s bubble wears the unseen ring now.
+    private func hasUnseen(_ item: MapRowContent.Item) -> Bool {
+        if case .person(let id) = item { return content.person(id)?.hasUnseen ?? false }
+        return false
+    }
+
+    /// The selection's chips (#2813), once its posts are known.
+    func setChips(_ chips: [MapRowChip], for selection: MapRowSelection) {
+        guard selection == self.selection, fold.isOpen else { return }
+        fold.setChips(chips, animated: window != nil)
     }
 
     // MARK: - Long press

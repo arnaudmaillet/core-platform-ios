@@ -44,6 +44,8 @@ final class MapSelectionFollower {
         var flyToPlace: (String) -> Void
         var revert: (MapRowSelection?) -> Void
         var toast: (String) -> Void
+        /// A person's posts landed (#2813): the folded row's chips.
+        var landed: (MapRowSelection, [MapAuthorPost]) -> Void = { _, _ in }
     }
 
     /// The toast's words: the search's too (#2713).
@@ -109,7 +111,7 @@ final class MapSelectionFollower {
         let shown = actions.viewport()
         let band = MapAuthorFlight.band(of: shown.visible, size: shown.size, insets: shown.insets)
         let decision = MapAuthorFlight.decide(
-            posts: posts, visible: band, size: shown.size, insets: shown.insets, now: now()
+            posts: posts, visible: band, size: shown.size, insets: shown.insets, now: now(), view: shown.visible
         )
         switch decision {
         case .noPosts:
@@ -121,6 +123,7 @@ final class MapSelectionFollower {
         case .stay:
             applied = selection
             actions.applyFilter(selection.filter, posts)
+            actions.landed(selection, posts)
         case .fly(let rect):
             applied = selection
             // The filter first: the map shows only their posts before the
@@ -128,6 +131,17 @@ final class MapSelectionFollower {
             // l'utilisateur selectionne l'avatar").
             actions.applyFilter(selection.filter, posts)
             actions.move(rect, Self.flight)
+            actions.landed(selection, posts)
         }
+    }
+
+    /// A chip of the folded row (#2813): the camera flies to its posts —
+    /// "All" fits them all, a place fits its own. A flight the viewer did
+    /// not make: closing still returns to the camera from before.
+    func fly(to posts: [MapAuthorPost]) {
+        guard !posts.isEmpty else { return }
+        let shown = actions.viewport()
+        let rect = MapAuthorFlight.frame(posts.map(\.coordinate), size: shown.size, insets: shown.insets)
+        actions.move(rect, Self.flight)
     }
 }

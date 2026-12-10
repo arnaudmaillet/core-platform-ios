@@ -45,6 +45,8 @@ final class MapsViewController: UIViewController {
     /// one store, shared with a profile's menu and a place page so they
     /// cannot disagree about who is one. Internal for the extensions.
     let favorites: MapFavoritesStore
+    /// Whose map posts the viewer has seen (#2813): the row's rings. Nil: none.
+    let seenPeople: MapSeenPeopleStore?
     let imagePipeline: ImagePipeline
     /// The baked animated-icon catalogue, or `nil` where the surface has none.
     ///
@@ -320,6 +322,7 @@ final class MapsViewController: UIViewController {
         rowPeople: any MapRowPeopleSource,
         followEvents: FollowGraphEvents?,
         favorites: MapFavoritesStore,
+        seenPeople: MapSeenPeopleStore? = nil,
         imagePipeline: ImagePipeline,
         iconCatalog: (any AnimatedIconProviding)? = nil,
         previewCatalog: AnimatedIconCatalog? = nil,
@@ -351,6 +354,7 @@ final class MapsViewController: UIViewController {
         self.rowPeople = rowPeople
         self.followEvents = followEvents
         self.favorites = favorites
+        self.seenPeople = seenPeople
         self.imagePipeline = imagePipeline
         self.iconCatalog = iconCatalog
         self.previewCatalog = previewCatalog
@@ -640,7 +644,9 @@ final class MapsViewController: UIViewController {
             toast: { [weak self] message in
                 guard let self else { return }
                 Feedback.info(message, from: self, id: "map.noPosts")
-            }
+            },
+            // The folded row's chips, and the person seen (#2813).
+            landed: { [weak self] selection, posts in self?.rowLanded(selection, posts: posts) }
         ))
     }
 

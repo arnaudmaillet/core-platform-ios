@@ -139,8 +139,9 @@ struct MapRowRoster: Equatable {
         }
     }
 
-    /// The row at `now`, in the owner's order (`MapRowOrder`).
-    func content(now: Date) -> MapRowContent {
+    /// The row at `now`, in the owner's order (`MapRowOrder`). `unseen`
+    /// says who has a map post the viewer hasn't seen (#2813); nil: no one.
+    func content(now: Date, unseen: ((MapRowPerson) -> Bool)? = nil) -> MapRowContent {
         let favoriteIDs = MapFavoriteItem.unique(favorites).compactMap(\.profileID)
         let favoriteSet = Set(favoriteIDs)
         // Everyone the row may show, the stream's order first: the order a
@@ -160,21 +161,28 @@ struct MapRowRoster: Equatable {
         }, now: now)
         let recentIDs = Set(recent.map(\.id))
 
-        var entries = recent.map { MapRowContent.Entry.person(row($0, isFavorite: favoriteSet.contains($0.id))) }
+        var entries = recent.map {
+            MapRowContent.Entry.person(row($0, isFavorite: favoriteSet.contains($0.id), unseen: unseen))
+        }
         if hasPassedRecentFollows(now: now) {
             // The favourites: people most recently active first (a tie keeps
             // the viewer's order), then the places, in the viewer's order.
             let favoritePeople = favoriteIDs.filter { !recentIDs.contains($0) }.compactMap { person($0) }
             entries += MapRowOrder.sorted(favoritePeople, favorites: favoriteSet, now: now)
-                .map { .person(row($0, isFavorite: true)) }
+                .map { .person(row($0, isFavorite: true, unseen: unseen)) }
             entries += favorites.compactMap(\.place).map { .place($0) }
         }
         let others = people.filter { !recentIDs.contains($0.id) && !favoriteSet.contains($0.id) }
-        entries += MapRowOrder.sorted(others, now: now).map { .person(row($0, isFavorite: false)) }
+        entries += MapRowOrder.sorted(others, now: now).map { .person(row($0, isFavorite: false, unseen: unseen)) }
         return MapRowContent(entries: entries)
     }
 
-    private func row(_ person: MapRowPerson, isFavorite: Bool) -> MapRowContent.Person {
-        MapRowContent.Person(favorite: person.person, isFriend: person.isFriend, isFavorite: isFavorite)
+    private func row(
+        _ person: MapRowPerson, isFavorite: Bool, unseen: ((MapRowPerson) -> Bool)?
+    ) -> MapRowContent.Person {
+        MapRowContent.Person(
+            favorite: person.person, isFriend: person.isFriend, isFavorite: isFavorite,
+            hasUnseen: unseen?(person) ?? false
+        )
     }
 }

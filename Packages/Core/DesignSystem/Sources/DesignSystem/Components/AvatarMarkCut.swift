@@ -71,6 +71,41 @@ public enum AvatarMarkCut {
     /// The round `side` face less the mark grown by its gap, each tip an arc
     /// tangent to both the circle and the cut. Built analytically; the
     /// distance below agrees with it.
+    /// A ring round a round `side` face (#2813, the map row's unseen
+    /// ring): `width` wide, `ringGap` off the face's outline. With `cut`,
+    /// it follows the face only and breaks where the face is cut for the
+    /// mark — its ends level with the cut's tips, rounded, kept off the
+    /// cut by the cut's own `gap` — and never wraps the mark. A filled
+    /// path in the face's space (it reaches past the face's bounds).
+    public static func ringPath(
+        side: CGFloat, width: CGFloat = 2, ringGap: CGFloat = gap, cut: Bool
+    ) -> UIBezierPath {
+        let centre = CGPoint(x: side / 2, y: side / 2)
+        let radius = side / 2 + ringGap + width / 2
+        guard cut else {
+            let outer = UIBezierPath(ovalIn: CGRect(
+                x: centre.x - radius - width / 2, y: centre.y - radius - width / 2,
+                width: (radius + width / 2) * 2, height: (radius + width / 2) * 2
+            ))
+            let inner = UIBezierPath(ovalIn: CGRect(
+                x: centre.x - radius + width / 2, y: centre.y - radius + width / 2,
+                width: (radius - width / 2) * 2, height: (radius - width / 2) * 2
+            ))
+            outer.append(inner)
+            outer.usesEvenOddFillRule = true
+            return outer
+        }
+        // The cut's tips on the face's circle, then back by the round cap and
+        // the cut's gap, so each end keeps clear of the cut as the face does.
+        let tip = CutGeometry(side: side).rightTip().circleAngle
+        let back = (width / 2 + gap * scale(side: side)) / radius
+        let arc = UIBezierPath(
+            arcCenter: centre, radius: radius, startAngle: tip - back, endAngle: .pi - tip + back, clockwise: false
+        )
+        let ring = arc.cgPath.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1)
+        return UIBezierPath(cgPath: ring)
+    }
+
     public static func cutPath(side: CGFloat) -> UIBezierPath {
         let geometry = CutGeometry(side: side)
         let right = geometry.rightTip()

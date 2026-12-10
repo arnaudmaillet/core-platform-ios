@@ -7,8 +7,8 @@ import UIKit
 
 /// The map's ONE row (#2703, #2712): every item in its own glass bubble,
 /// round people and square places, no 🔍 and no separator, and a single
-/// selection — a tap selects (the bubble fills with the primary colour), a
-/// tap on another switches, a second tap returns to everyone.
+/// selection — a tap selects (the row folds onto it, #2813), a tap on
+/// another switches, a second tap returns to everyone.
 @MainActor
 struct MapRowTests {
     private static let paris = MapFavoritePlace(url: "https://example.test/place/city:paris", name: "Paris")
@@ -78,22 +78,27 @@ struct MapRowTests {
         #expect(recorder.played == [.tick, .tick, .tick], "\(recorder.played)")
     }
 
-    /// THE BUBBLES: nothing filled at rest — a favourite wears nothing of its
-    /// own any more — and the selection fills its bubble alone; a switch
-    /// moves the fill, a second tap empties it.
-    @Test func theSelectionFillsItsBubble() throws {
+    /// THE BUBBLES (#2813): no primary fill, at rest or selected — the row
+    /// folds onto the selection instead: its own cell hides behind the
+    /// fold's avatar, the others leave the row; a switch changes the fold's
+    /// subject, a second tap unfolds.
+    @Test func theSelectionFoldsTheRowAndFillsNoBubble() throws {
         let bar = makeBar()
         let ada = try #require(bar.debugCell(of: .person(ProfileID("ada"))))
         let paris = try #require(bar.debugCell(of: .place(Self.paris.url)))
         let bea = try #require(bar.debugCell(of: .person(ProfileID("bea"))))
-        #expect(!ada.isFilled && !paris.isFilled && !bea.isFilled)
+        #expect(![ada, paris, bea].contains { $0.debugWearsPrimaryFill })
         bar.tap(.person(ProfileID("bea")))
-        #expect(bea.isFilled)
-        #expect(!ada.isFilled && !paris.isFilled)
+        #expect(bar.fold.isOpen && !bar.fold.isHidden)
+        #expect(bar.fold.subject?.title == "Bea")
+        #expect(bea.isHidden && bea.isChosen && !bea.debugWearsPrimaryFill)
+        #expect(!ada.isPresent && !paris.isPresent)
         bar.tap(.place(Self.paris.url))
-        #expect(paris.isFilled && !bea.isFilled)
+        #expect(bar.fold.subject?.title == "Paris" && !bea.isHidden && paris.isHidden)
         bar.tap(.place(Self.paris.url))
-        #expect(!paris.isFilled)
+        #expect(!bar.fold.isOpen && bar.fold.isHidden)
+        #expect(ada.isPresent && bea.isPresent && !paris.isHidden)
+        #expect(![ada, paris, bea].contains { $0.debugWearsPrimaryFill })
         // The old row's 44 pt photo in a 4 pt rim of glass (the owner,
         // 2026-12-04: "plus grand, comme on avait avant").
         #expect(MapRowCell.faceSide == 44 && MapRowCell.side == 52 && MapFilterBarView.barHeight == 56)

@@ -192,8 +192,23 @@ final class MapRowFeed {
         reload()
     }
 
+    /// When the viewer last saw each person's map posts (#2813), or nil:
+    /// no rings. A person whose latest map post is newer wears the ring
+    /// (`MapRowUnseen`).
+    var seenAt: ((ProfileID) -> Date?)? {
+        didSet { publish() }
+    }
+
+    /// Someone was seen (#2813): their ring goes, in place.
+    func seenChanged() {
+        publish()
+    }
+
     private func publish() {
-        let next = roster.content(now: now())
+        let unseen: ((MapRowPerson) -> Bool)? = seenAt.map { seenAt in
+            { MapRowUnseen.hasUnseen(lastActive: $0.lastActive, seenAt: seenAt($0.id)) }
+        }
+        let next = roster.content(now: now(), unseen: unseen)
         guard next != content else { return }
         content = next
         onChange?(next)
