@@ -452,9 +452,11 @@ struct PlacementPass {
         // Two rings past the fill's for the satellites pushed out, laid on
         // the ground: curved on the globe.
         let inverse = land?.inverse ?? Self.localInverse(at: around.mapAnchor, point: anchor.point, projection: projection)
+        // The cells round the face as it is now — a big face, the focus,
+        // is hugged, not pushed into (#2829).
         let cells = PlacementSpread.curve(
-            PlacementSpread.cells(of: comb, around: cell, rings: spread.maxRings + Self.pushRings),
-            inner: PlacementSpread.cells(of: comb, around: cell, rings: spread.maxRings).count,
+            PlacementSpread.cells(of: comb, hugging: outline, rings: spread.maxRings + Self.pushRings),
+            inner: PlacementSpread.cells(of: comb, hugging: outline, rings: spread.maxRings).count,
             centre: around.centre, truePoint: around.truePoint, mapAnchor: around.mapAnchor, comb: comb,
             inverse: inverse, project: { projection.screenPoint($0) }
         )
@@ -471,8 +473,8 @@ struct PlacementPass {
             spreadMemory.offsets[id] = CGVector(dx: point.x - at.point.x, dy: point.y - at.point.y)
             spreadMemory.faceOf[id] = face.id
         }
-        remember(face.id, order: order, homes: homes, cells: cells, around: around, inverse: inverse,
-                 projection: projection)
+        remember(face.id, outline: outline, order: order, homes: homes, cells: cells, around: around,
+                 inverse: inverse, projection: projection, allowance: spread.allowance)
         var placed: [String] = []
         var pusher = around.centre
         if let focus, let at = placedAt[focus], let home = homes.cell(of: focus),
@@ -488,8 +490,10 @@ struct PlacementPass {
     /// Keeps a face's honeycomb as laid, pinned to the map
     /// (`PlacementSpread.Comb`), for the passes its focus holds it in.
     private mutating func remember(
-        _ face: String, order: [String], homes: PlacementSpreadLattice, cells: PlacementSpread.Cells,
-        around: SpreadAround, inverse: PlacementSpread.LocalInverse?, projection: PlacementProjection
+        _ face: String, outline: PlacementSpread.Outline, order: [String], homes: PlacementSpreadLattice,
+        cells: PlacementSpread.Cells,
+        around: SpreadAround, inverse: PlacementSpread.LocalInverse?, projection: PlacementProjection,
+        allowance: Double
     ) {
         let maps = cells.maps.compactMap(\.self)
         let laid = order.filter { homes.cell(of: $0) != nil }
@@ -500,7 +504,7 @@ struct PlacementPass {
         spreadMemory.combs[face] = PlacementSpread.Comb(
             centre: MapPoint(x: around.mapAnchor.x + offset.dx, y: around.mapAnchor.y + offset.dy), cells: maps,
             homes: Dictionary(uniqueKeysWithValues: laid.compactMap { id in homes.cell(of: id).map { (id, $0) } }),
-            order: laid, scale: scale
+            order: laid, scale: scale, allowance: allowance, face: outline
         )
     }
 
@@ -517,87 +521,163 @@ struct PlacementPass {
 
     // MARK: - The frozen honeycomb (#2822)
 
-    /// What a frozen honeycomb placed: its face, its slots, its satellites
-    /// (the focus among them when it is one) and the face each stands round.
+    /// What the frozen honeycombs placed: their faces, their slots, their
+    /// satellites (the focus among them when it is one) and the face each
+    /// stands round.
     struct Frozen {
-        let face: String
+        var faces: Set<String> = []
         var slots: Set<Int> = []
         var members: Set<String> = []
         var spreadOf: [String: String] = [:]
     }
 
-    /// The honeycomb the focus is in, first, as it was laid (the owner
-    /// 2026-12-11: steps through it must be predictable): its face on its
-    /// centre, every satellite on its home, pinned to the map — the rest of
-    /// the map makes room for it, never the reverse. The focus is the one
-    /// big face: on its own cell, the satellites it covers pushed outward
-    /// away from it, home again once it moves on. What stands where depends
-    /// on the honeycomb and the focus only: the same step, the same layout.
-    /// Nil: it does not hold — its face is not on the screen, or the zoom
-    /// changed (`PlacementSpread.frozenScales`); the pass lays it again.
+    /// A honeycomb as it was laid (the owner 2026-12-11: steps must be
+    /// predictable, no satellite comes or goes): its face on its centre,
+    /// every satellite on its home, pinned to the map, placed before every
+    /// marker that is not in a honeycomb. Nothing is laid again:
+    ///
+    /// - A face grown past the size it was laid round (the focus, a top)
+    ///   moves each satellite straight out by the difference in its
+    ///   direction (#2829): the honeycomb hugs it, its order kept.
+    /// - A focused satellite (`focus`, the honeycomb the focus is in) grows
+    ///   on its own cell, stepping just clear of the face; the satellites it
+    ///   covers push outward away from it, home again once it moves on.
+    /// - A satellite whose spot another honeycomb took moves to its own
+    ///   honeycomb's nearest free cell; with none, it waits hidden till that
+    ///   honeycomb moves off (never on top of another). The focus's own
+    ///   honeycomb, placed first, keeps every satellite.
+    ///
+    /// What stands where depends on the honeycombs and the focus only: the
+    /// same step, the same layout. Through a little zoom it keeps its size
+    /// on the screen (#2829). Nil: its face is not on the screen, or the
+    /// zoom went past `PlacementSpread.frozenScales`, or another honeycomb
+    /// took its face's spot; the pass lays it again.
     mutating func placeFrozen(
-        _ spread: PlacementSpread, focus: String, face: String, comb: PlacementSpread.Comb,
-        placedAt: [String: SpreadPlace], projection: PlacementProjection
+        _ spread: PlacementSpread, focus: String?, face: String, comb: PlacementSpread.Comb,
+        placedAt: [String: SpreadPlace], projection: PlacementProjection, taken: Set<String> = []
     ) -> Frozen? {
         guard let anchor = placedAt[face], let centre = projection.screenPoint(comb.centre),
-              let local = Self.localScale(at: candidates[anchor.slot].anchor, point: anchor.point, projection: projection),
-              PlacementSpread.frozenScales.contains(local / comb.scale) else { return nil }
+              let local = Self.localScale(at: candidates[anchor.slot].anchor, point: anchor.point, projection: projection)
+        else { return nil }
         scale = anchor.scale
         let gap = spread.gap * scale
         let radius = (spread.satelliteDiameter ?? config.largeDiameter) * scale / 2
         let cell = PlacementSpread.Outline(halfWidth: radius, halfHeight: radius, corner: radius)
         guard let honeycomb = PlacementSpread.honeycomb(around: cell, gap: gap, satellite: 2 * radius) else { return nil }
-        let projected = comb.cells.map { projection.screenPoint($0) }
+        guard PlacementSpread.frozenScales.contains(local / comb.scale) else { return nil }
+        let held = comb.scale / local
+        let projected = comb.cells.map { cell in
+            projection.screenPoint(cell).map {
+                CGPoint(x: centre.x + ($0.x - centre.x) * held, y: centre.y + ($0.y - centre.y) * held)
+            }
+        }
         // A cell past the horizon stands nowhere.
         let cells = projected.map { $0 ?? CGPoint(x: -1e9, y: -1e9) }
-        let faceTier = focus == face ? topTiers[anchor.slot] ?? .topFirst : ceiling(of: anchor.slot)
-        var big: (slot: Int, centre: CGPoint)
-        if focus == face {
-            big = (anchor.slot, centre)
-        } else {
-            guard let at = placedAt[focus], let home = comb.homes[focus], let point = projected[home] else { return nil }
-            big = (at.slot, point)
+        let faceTier = topTiers[anchor.slot] ?? ceiling(of: anchor.slot)
+        // Another honeycomb took its face's spot: this one is laid again.
+        let faceOffset = CGVector(dx: centre.x - anchor.point.x, dy: centre.y - anchor.point.y)
+        guard fits(slot: anchor.slot, anchor.point, faceOffset, tier: faceTier, clearance: config.spacing) else {
+            return nil
         }
-        let bigTier = topTiers[big.slot] ?? .topFirst
-        let bigRadius = scaledRadius(slot: big.slot, tier: bigTier)
-        let bigHalf = halves(slot: big.slot, tier: bigTier) ?? (bigRadius, bigRadius)
-        if focus != face {
-            // A focus beside the face steps straight out just clear of it.
-            big.centre = Self.clear(big.centre, of: outline(slot: anchor.slot, tier: faceTier), at: centre,
-                                    radius: max(bigHalf.width, bigHalf.height), gap: gap, limit: 2 * honeycomb.pitch)
-        }
-        let covers = outline(slot: big.slot, tier: bigTier)
-        let room = cells.indices.map { index in
-            projected[index] != nil && covers.clearance(
-                of: CGVector(dx: cells[index].x - big.centre.x, dy: cells[index].y - big.centre.y), radius: radius
-            ) >= gap - PlacementSpread.touch
-        }
+        let focused = focus.flatMap { $0 != face && comb.homes[$0] != nil && placedAt[$0] != nil ? $0 : nil }
         let members = comb.order.filter { id in
-            id != focus && placedAt[id] != nil && comb.homes[id].map { projected[$0] != nil } == true
+            id != focused && !taken.contains(id) && placedAt[id] != nil
+                && comb.homes[id].map { projected[$0] != nil } == true
         }
-        let lattice = Self.frozenLattice(
-            members, homes: comb.homes, cells: cells, pitch: honeycomb.pitch, room: room, pusher: big.centre
-        )
-        var frozen = Frozen(face: face)
-        commit(slot: anchor.slot, tier: faceTier,
-               offset: CGVector(dx: centre.x - anchor.point.x, dy: centre.y - anchor.point.y), anchor: anchor.point)
+        var spots: [String: CGPoint] = [:]
+        var big: (slot: Int, tier: PlacementTier, centre: CGPoint)?
+        if let focused, let at = placedAt[focused], let home = comb.homes[focused], let point = projected[home] {
+            let tier = topTiers[at.slot] ?? .topFirst
+            let half = halves(slot: at.slot, tier: tier).map { max($0.width, $0.height) }
+                ?? scaledRadius(slot: at.slot, tier: tier)
+            // A focus beside the face steps straight out just clear of it.
+            let spot = Self.clear(point, of: outline(slot: anchor.slot, tier: faceTier), at: centre,
+                                  radius: half, gap: gap, limit: 2 * honeycomb.pitch)
+            let covers = outline(slot: at.slot, tier: tier)
+            let room = cells.indices.map { index in
+                projected[index] != nil && covers.clearance(
+                    of: CGVector(dx: cells[index].x - spot.x, dy: cells[index].y - spot.y), radius: radius
+                ) >= gap - PlacementSpread.touch
+            }
+            let lattice = Self.frozenLattice(
+                members, homes: comb.homes, cells: cells, pitch: honeycomb.pitch, room: room, pusher: spot
+            )
+            for id in members { spots[id] = lattice.cell(of: id).map { cells[$0] } }
+            big = (at.slot, tier, spot)
+        } else {
+            let now = outline(slot: anchor.slot, tier: faceTier)
+            for id in members {
+                guard let home = comb.homes[id] else { continue }
+                spots[id] = Self.inflate(cells[home], round: centre, from: comb.face, to: now)
+            }
+        }
+        var frozen = Frozen(faces: [face])
+        commit(slot: anchor.slot, tier: faceTier, offset: faceOffset, anchor: anchor.point)
         frozen.slots.insert(anchor.slot)
-        if focus != face, let at = placedAt[focus] {
-            commit(slot: at.slot, tier: bigTier,
+        if let big, let focused, let at = placedAt[focused] {
+            commit(slot: at.slot, tier: big.tier,
                    offset: CGVector(dx: big.centre.x - at.point.x, dy: big.centre.y - at.point.y), anchor: at.point)
             frozen.slots.insert(at.slot)
-            frozen.members.insert(focus)
-            frozen.spreadOf[focus] = face
+            frozen.members.insert(focused)
+            frozen.spreadOf[focused] = face
         }
         for id in members {
-            guard let spot = lattice.cell(of: id), let at = placedAt[id] else { continue }
-            commitSatellite(slot: at.slot, at: cells[spot], anchor: at.point, radius: radius)
+            guard let wanted = spots[id], let at = placedAt[id],
+                  let spot = freeSpot(near: wanted, cells: cells, projected: projected, radius: radius)
+                    ?? (focus != nil ? wanted : nil) else { continue }
+            commitSatellite(slot: at.slot, at: spot, anchor: at.point, radius: radius)
             frozen.slots.insert(at.slot)
             frozen.members.insert(id)
             frozen.spreadOf[id] = face
         }
         rememberFrozen(face, comb: comb, projected: projected, placedAt: placedAt)
         return frozen
+    }
+
+    /// `wanted` when nothing placed covers it; else the nearest of `cells`
+    /// nothing covers; nil: every one is covered.
+    private func freeSpot(near wanted: CGPoint, cells: [CGPoint], projected: [CGPoint?], radius: Double) -> CGPoint? {
+        let touch = PlacementSpread.touch
+        guard !grid.isFree(x: wanted.x, y: wanted.y, radius: radius, clearance: touch) else { return wanted }
+        let near = cells.indices.filter { projected[$0] != nil }.sorted {
+            let one = hypot(cells[$0].x - wanted.x, cells[$0].y - wanted.y)
+            let other = hypot(cells[$1].x - wanted.x, cells[$1].y - wanted.y)
+            return (one, $0) < (other, $1)
+        }
+        let free = near.first { grid.isFree(x: cells[$0].x, y: cells[$0].y, radius: radius, clearance: touch) }
+        return free.map { cells[$0] }
+    }
+
+    /// `point` moved straight away from `centre` by how much farther `now`
+    /// reaches than `laid` that way (#2829); unmoved when it reaches no
+    /// farther. The difference turns smoothly round a rounded rectangle, so
+    /// neighbours move out nearly alike, their order kept.
+    static func inflate(
+        _ point: CGPoint, round centre: CGPoint, from laid: PlacementSpread.Outline, to now: PlacementSpread.Outline
+    ) -> CGPoint {
+        let dx = point.x - centre.x, dy = point.y - centre.y
+        let length = (dx * dx + dy * dy).squareRoot()
+        guard length > 1e-9 else { return point }
+        let unit = CGVector(dx: dx / length, dy: dy / length)
+        let grow = edge(of: now, along: unit) - edge(of: laid, along: unit)
+        guard grow > 0 else { return point }
+        return CGPoint(x: centre.x + unit.dx * (length + grow), y: centre.y + unit.dy * (length + grow))
+    }
+
+    /// How far `outline`'s edge stands from its centre along `unit`:
+    /// bisection, so the same on every device.
+    static func edge(of outline: PlacementSpread.Outline, along unit: CGVector) -> Double {
+        var low = 0.0
+        var high = 2 * max(outline.halfWidth, outline.halfHeight) + 1
+        for _ in 0..<40 {
+            let middle = (low + high) / 2
+            if outline.clearance(of: CGVector(dx: unit.dx * middle, dy: unit.dy * middle), radius: 0) < 0 {
+                low = middle
+            } else {
+                high = middle
+            }
+        }
+        return high
     }
 
     /// A frozen honeycomb's satellites on its cells: each on its home, those

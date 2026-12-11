@@ -93,21 +93,38 @@ struct PlacementSpread: Sendable {
         var order: [String]
         /// The map's scale where it was laid: screen points per map point.
         var scale: Double
+        /// The zoom's allowance where it was laid.
+        var allowance: Double
+        /// Its face's outline where it was laid, in points: a face grown
+        /// past it moves the satellites out by the difference (#2829).
+        var face: Outline
     }
 
-    /// The scales, over a frozen honeycomb's, it holds at: a zoom past them
-    /// lays it again. Below 0.95 its satellites, pinned to the map, would
-    /// close on each other.
-    static let frozenScales = 0.95...1.15
+    /// How far the allowance may drop under a frozen honeycomb's before the
+    /// pass lays it again (#2829): about a zoom level between zoom 6 and 10.
+    static let frozenAllowanceSlack = 0.25
+
+    /// The map scales, over a frozen honeycomb's, through which it keeps its
+    /// size on the screen (#2829): about half a zoom level either way. Past
+    /// them the pass lays it again — zoomed out, places far apart come
+    /// together on the screen, and honeycombs held at their size would pile
+    /// on each other (the owner 2026-12-11).
+    static let frozenScales = (1 / 1.5)...1.5
+
+    /// Whether a honeycomb laid at `comb.allowance` still holds: the zoom
+    /// has not taken a quarter of the allowance away since.
+    func holds(_ comb: Comb) -> Bool {
+        allowance > 0 && maxRings > 0 && allowance >= comb.allowance - Self.frozenAllowanceSlack
+    }
 
     /// The honeycomb the focus (the top three's first) is in — as its face,
-    /// or one of its satellites — when the last layout laid one: it holds.
+    /// or one of its satellites — when the last layout laid one: it holds,
+    /// first.
     func frozen(topIDs: [String]) -> (face: String, comb: Comb)? {
-        guard allowance > 0, maxRings > 0, let focus = topIDs.first else { return nil }
-        if let comb = memory.combs[focus] { return (focus, comb) }
-        guard let face = memory.faceOf[focus], let comb = memory.combs[face], comb.homes[focus] != nil else {
-            return nil
-        }
+        guard let focus = topIDs.first else { return nil }
+        if let comb = memory.combs[focus] { return holds(comb) ? (focus, comb) : nil }
+        guard let face = memory.faceOf[focus], let comb = memory.combs[face], comb.homes[focus] != nil,
+              holds(comb) else { return nil }
         return (face, comb)
     }
 
@@ -259,6 +276,35 @@ struct PlacementSpread: Sendable {
         }
         return cells.sorted { $0.shell != $1.shell ? $0.shell < $1.shell : $0.turn < $1.turn }.map(\.offset)
     }
+
+    /// The satellites' offsets round a face of any size (#2829): the cells
+    /// of `comb`'s lattice that stand `gap` clear of `outline`, `rings`
+    /// layers deep from it — a layer a lattice row, measured from the
+    /// outline, so a larger face keeps as deep a honeycomb round it — filled
+    /// nearest the outline first, each circle clockwise from the top. Round
+    /// a face of the satellites' own size on one cell, the same cells in the
+    /// same order as `cells(of:around:rings:)` for the fill's two rings.
+    static func cells(of comb: Honeycomb, hugging outline: Outline, rings: Int) -> [CGVector] {
+        guard rings > 0 else { return [] }
+        let depth = comb.gap + comb.radius + Double(rings - 1) * comb.pitch * rowFactor + layerSlack * comb.pitch
+        let reach = depth + max(outline.halfWidth, outline.halfHeight)
+        let last = Int((reach / (comb.pitch * rowFactor)).rounded(.up)) + 1
+        var cells: [(shell: Int, turn: Double, offset: CGVector)] = []
+        for ring in 1...max(last, 1) {
+            for cell in ringCells(ring) {
+                let offset = offset(cell, pitch: comb.pitch)
+                let away = outline.clearance(of: offset, radius: 0)
+                guard away <= depth + 1e-9,
+                      outline.clearance(of: offset, radius: comb.radius) >= comb.gap - 1e-6 else { continue }
+                cells.append((Int((away / comb.pitch * 1_000).rounded()), clockwise(offset), offset))
+            }
+        }
+        return cells.sorted { $0.shell != $1.shell ? $0.shell < $1.shell : $0.turn < $1.turn }.map(\.offset)
+    }
+
+    /// How far past the last layer's row the hugging honeycomb reaches, in
+    /// pitches: a full row's corners in, short of the next row.
+    static let layerSlack = 0.5
 
     private static func length(_ vector: CGVector) -> Double {
         (vector.dx * vector.dx + vector.dy * vector.dy).squareRoot()

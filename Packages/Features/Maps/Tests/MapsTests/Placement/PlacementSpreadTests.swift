@@ -344,45 +344,212 @@ struct PlacementSpreadTests {
         }
     }
 
-    /// A zoom past the frozen scales lays the honeycomb again, at the new
-    /// scale: pinned to the map, its satellites would close on each other.
-    @Test func aZoomLaysTheHoneycombAgain() throws {
+    /// Through a little zoom the selected honeycomb keeps its size on the
+    /// screen (#2829): no re-lay, every satellite the same offset from its
+    /// face.
+    @Test func aZoomHoldsTheHoneycombsSizeOnTheScreen() throws {
+        let candidates = Self.pile("paris", at: Self.city, count: 14)
+        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
+        let spread = PlacementSpread(allowance: 1, memory: before.spreadMemory)
+        let held = Self.layout(candidates, spread: spread, topIDs: ["paris-top"])
+        let zoomed = PlacementEngine.layout(PlacementSnapshot(
+            index: PlacementIndex(candidates), region: Self.region,
+            projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: 0.75), topIDs: ["paris-top"],
+            spread: spread
+        ))
+        #expect(zoomed.spreadMemory.combs["paris-top"] == before.spreadMemory.combs["paris-top"], "not laid again")
+        func offsets(_ layout: PlacementLayout, scale: Double) throws -> [String: CGVector] {
+            let face = try #require(layout.entries.first { $0.id == "paris-top" })
+            var result: [String: CGVector] = [:]
+            for entry in layout.entries where entry.diameter != nil {
+                let anchor = try #require(candidates.first { $0.id == entry.id }?.anchor)
+                let faceAnchor = try #require(candidates.first { $0.id == "paris-top" }?.anchor)
+                result[entry.id] = CGVector(
+                    dx: (anchor.x - faceAnchor.x) * scale + entry.offset.dx - face.offset.dx,
+                    dy: (anchor.y - faceAnchor.y) * scale + entry.offset.dy - face.offset.dy
+                )
+            }
+            return result
+        }
+        let near = try offsets(held, scale: 1)
+        let far = try offsets(zoomed, scale: 0.75)
+        #expect(near.keys.sorted() == far.keys.sorted(), "no satellite comes or goes")
+        for (id, offset) in near {
+            let other = try #require(far[id])
+            #expect(abs(other.dx - offset.dx) < 1e-6 && abs(other.dy - offset.dy) < 1e-6, "\(id) moved on the screen")
+        }
+    }
+
+    /// Zoomed out past half a zoom level, the honeycomb is laid again (the
+    /// owner 2026-12-11: held, places coming together piled up).
+    @Test func zoomingOutFarLaysTheHoneycombAgain() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
         let zoomed = PlacementEngine.layout(PlacementSnapshot(
             index: PlacementIndex(candidates), region: Self.region,
-            projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: 0.8), topIDs: ["paris-top"],
+            projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: 0.5), topIDs: ["paris-top"],
             spread: PlacementSpread(allowance: 1, memory: before.spreadMemory)
         ))
         let comb = try #require(zoomed.spreadMemory.combs["paris-top"])
-        #expect(abs(comb.scale - 0.8) < 1e-9, "laid again at the new scale")
+        #expect(abs(comb.scale - 0.5) < 1e-9, "laid again at the new scale")
     }
 
-    /// Boxed in (the owner's Barcelona, 2026-12-10: the sea, a border and
-    /// another place all round): a land of a small box west of the city,
-    /// its cells all taken. The focus grows; the satellites it covers find no
-    /// cell on the land, and take the nearest free one off it rather than
-    /// vanish.
-    @Test func aBoxedHoneycombLosesNoSatelliteToTheFocus() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 45)
-        let east = MapPoint(x: Self.city.x, y: Self.city.y).coordinate.longitude
-        let west = MapPoint(x: Self.city.x - 90, y: Self.city.y).coordinate.longitude
-        let north = MapPoint(x: Self.city.x, y: Self.city.y - 100).coordinate.latitude
-        let south = MapPoint(x: Self.city.x, y: Self.city.y + 100).coordinate.latitude
-        let strip: @Sendable (CLLocationCoordinate2D) -> (@Sendable (CLLocationCoordinate2D) -> Bool)? = { _ in
-            { $0.longitude <= east + 1e-9 && $0.longitude >= west && $0.latitude <= north && $0.latitude >= south }
+    /// Zooming in by a zoom level's allowance, the honeycomb is laid again
+    /// (#2829): the reach stays honest down to the city.
+    @Test func zoomingInPastTheAllowanceLaysTheHoneycombAgain() throws {
+        let candidates = Self.pile("paris", at: Self.city, count: 14)
+        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
+        let near = Self.layout(
+            candidates, spread: PlacementSpread(allowance: 0.8, memory: before.spreadMemory), topIDs: ["paris-top"]
+        )
+        #expect(near.spreadMemory.combs["paris-top"]?.allowance == 1, "a little zoom holds it")
+        let far = Self.layout(
+            candidates, spread: PlacementSpread(allowance: 0.7, memory: before.spreadMemory), topIDs: ["paris-top"]
+        )
+        #expect(far.spreadMemory.combs["paris-top"]?.allowance == 0.7, "laid again")
+    }
+
+    /// A big face is hugged, not pushed into (#2829, the owner 2026-12-11:
+    /// the heard media covered both rings): the first layer closes on the
+    /// face at the gap, the satellites keep their size, none overlaps it.
+    @Test func aBigFaceIsHuggedByItsHoneycomb() throws {
+        let base = Self.circle(24)
+        let comb = try #require(PlacementSpread.honeycomb(around: base, gap: 4, satellite: 48))
+        #expect(PlacementSpread.cells(of: comb, hugging: base, rings: 2)
+            == PlacementSpread.cells(of: comb, around: base, rings: 2), "round a default face: today's honeycomb")
+        let media = PlacementSpread.Outline(halfWidth: 67, halfHeight: 84, corner: 16)
+        let cells = PlacementSpread.cells(of: comb, hugging: media, rings: 2)
+        let clearances = cells.map { media.clearance(of: $0, radius: comb.radius) }
+        #expect(clearances.allSatisfy { $0 >= 4 - 1e-6 }, "none over the face")
+        #expect(cells.count >= 24, "a bigger face, a longer honeycomb: \(cells.count)")
+        let firstLayer = clearances.filter { $0 < comb.pitch - comb.gap }
+        #expect(firstLayer.count >= 8, "a first layer round the face: \(firstLayer.count)")
+        let distances = cells.map { media.clearance(of: $0, radius: 0) }
+        // A circle's cells share a shell to a thousandth of a pitch.
+        #expect(zip(distances, distances.dropFirst()).allSatisfy { $0 <= $1 + comb.pitch / 1_000 },
+                "nearest the outline first")
+    }
+
+    /// Where each placed marker stands on the screen, by id.
+    private static func spots(_ layout: PlacementLayout, in candidates: [PlacementCandidate]) -> [String: CGPoint] {
+        var result: [String: CGPoint] = [:]
+        for entry in layout.entries {
+            result[entry.id] = point(of: entry.id, in: candidates, layout: layout)
         }
-        let before = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, land: strip), topIDs: ["paris-top"]
+        return result
+    }
+
+    /// Entering a honeycomb on its face, nothing is laid again (#2829, the
+    /// owner 2026-12-11: no satellite comes or goes): the face grows, and
+    /// each satellite moves straight out from it, clear of it.
+    @Test func enteringOnTheFaceMovesItsSatellitesOutAndLaysNothingAgain() throws {
+        let candidates = Self.pile("paris", at: Self.city, count: 14)
+        let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
+        let laid = try #require(resting.spreadMemory.combs["paris-top"])
+        let entered = Self.layout(
+            candidates, spread: PlacementSpread(allowance: 1, memory: resting.spreadMemory), topIDs: ["paris-top"]
         )
-        let satellites = before.entries.filter { $0.diameter != nil }
-        #expect(satellites.count == before.spreadMemory.offsets.count, "the big face lost none of its satellites")
-        let focus = try #require(satellites.first?.id)
-        let after = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: before.spreadMemory, land: strip),
-            topIDs: [focus, "paris-top"]
+        #expect(entered.spreadMemory.combs["paris-top"] == laid, "not laid again")
+        let before = Self.spots(resting, in: candidates)
+        let after = Self.spots(entered, in: candidates)
+        #expect(Set(before.keys) == Set(after.keys), "no satellite comes or goes")
+        let face = try #require(entered.entries.first { $0.id == "paris-top" })
+        #expect(face.tier == .topFirst)
+        let faceRadius = PlacementConfig.default.radius(of: .topFirst)
+        for (id, was) in before where id != "paris-top" {
+            let now = try #require(after[id])
+            let out = CGVector(dx: was.x - Self.city.x, dy: was.y - Self.city.y)
+            let moved = CGVector(dx: now.x - Self.city.x, dy: now.y - Self.city.y)
+            // The same direction from the face, never nearer it.
+            #expect(abs(out.dx * moved.dy - out.dy * moved.dx) < 1e-6 * max(1, Self.length(out) * Self.length(moved)))
+            #expect(Self.length(moved) >= Self.length(out) - 1e-6)
+            #expect(Self.length(moved) - 24 >= faceRadius - 0.001, "\(id) under the face")
+        }
+    }
+
+    /// Close cities, steps from face to face and satellite to satellite,
+    /// little zooms, media heard large (the owner 2026-12-11: faces piled on
+    /// each other): no two placed markers ever overlap.
+    @Test(arguments: 0..<6) func closeHoneycombsNeverOverlapThroughStepsAndZooms(seed: Int) throws {
+        var random = UInt64(seed + 1) &* 0x9E37_79B9_7F4A_7C15
+        func next() -> Double {
+            random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double(random >> 11) / Double(1 << 53)
+        }
+        let names = ["paris", "cergy", "evry", "versailles", "meaux"]
+        var candidates: [PlacementCandidate] = []
+        var media: Set<String> = []
+        for (index, name) in names.enumerated() {
+            let centre = CGPoint(x: Self.city.x + (next() - 0.5) * 220, y: Self.city.y + (next() - 0.5) * 220)
+            for candidate in Self.pile(name, at: centre, count: 6 + Int(next() * 10), top: 1_000 - 40 * Double(index)) {
+                guard next() < 0.4 else { candidates.append(candidate); continue }
+                var shaped = candidate
+                shaped.shape = PlacementShape(corner: 0.25, aspect: 0.8)
+                media.insert(candidate.id)
+                candidates.append(shaped)
+            }
+        }
+        var config = PlacementConfig.default
+        config.topMediaDiameters = PlacementTopThree.mediaDiameters(screenWidth: 402)
+        // The circle inside each marker: a lower bound on its footprint.
+        func radius(_ entry: PlacementEntry) -> Double {
+            if let diameter = entry.diameter { return diameter / 2 }
+            let side = config.radius(of: entry.tier, media: media.contains(entry.id))
+            guard media.contains(entry.id), entry.tier.isTop else { return side }
+            let halves = PlacementShape.halves(radius: side, aspect: 0.8)
+            return min(halves.width, halves.height)
+        }
+        var memory = PlacementSpread.Memory.empty
+        let ids = candidates.map(\.id)
+        for step in 0..<24 {
+            let focus = ids[Int(next() * Double(ids.count))]
+            let zoom = step % 5 == 4 ? 0.85 + next() * 0.4 : 1
+            let layout = PlacementEngine.layout(PlacementSnapshot(
+                index: PlacementIndex(candidates), region: Self.region,
+                projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: zoom), topIDs: [focus],
+                config: config, spread: PlacementSpread(allowance: 1, memory: memory)
+            ))
+            memory = layout.spreadMemory
+            let placed = layout.entries.compactMap { entry -> (PlacementEntry, CGPoint)? in
+                guard let anchor = candidates.first(where: { $0.id == entry.id })?.anchor else { return nil }
+                return (entry, CGPoint(x: anchor.x * zoom + entry.offset.dx, y: anchor.y * zoom + entry.offset.dy))
+            }
+            for (index, (one, at)) in placed.enumerated() {
+                for (other, there) in placed.dropFirst(index + 1) {
+                    #expect(hypot(at.x - there.x, at.y - there.y) + 0.5 >= radius(one) + radius(other),
+                            "seed \(seed) step \(step) focus \(focus): \(one.id) overlaps \(other.id)")
+                }
+            }
+        }
+    }
+
+    /// A change of selection moves no other honeycomb (the owner
+    /// 2026-12-11): Lyon's satellites stand still while Paris is focused,
+    /// and Paris's go home when Lyon is.
+    @Test func anotherHoneycombHoldsWhenTheSelectionMoves() throws {
+        let lyon = CGPoint(x: Self.city.x + 500, y: Self.city.y)
+        let candidates = Self.pile("paris", at: Self.city, count: 14) + Self.pile("lyon", at: lyon, count: 10, top: 900)
+        let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
+        let paris = Self.layout(
+            candidates, spread: PlacementSpread(allowance: 1, memory: resting.spreadMemory), topIDs: ["paris-top"]
         )
-        #expect(after.entries.count == before.entries.count, "\(before.entries.count) → \(after.entries.count)")
+        let lyonFocused = Self.layout(
+            candidates, spread: PlacementSpread(allowance: 1, memory: paris.spreadMemory), topIDs: ["lyon-top"]
+        )
+        let rest = Self.spots(resting, in: candidates)
+        let one = Self.spots(paris, in: candidates)
+        let other = Self.spots(lyonFocused, in: candidates)
+        func close(_ lhs: CGPoint?, _ rhs: CGPoint?) -> Bool {
+            guard let lhs, let rhs else { return false }
+            return hypot(lhs.x - rhs.x, lhs.y - rhs.y) < 1e-6
+        }
+        for (id, was) in rest {
+            if id.hasPrefix("lyon") { #expect(close(one[id], was), "\(id) moved while Paris was focused") }
+            if id.hasPrefix("paris"), id != "paris-top" {
+                #expect(close(other[id], was), "\(id) not home once Lyon was focused")
+            }
+        }
+        #expect(Set(one.keys) == Set(rest.keys) && Set(other.keys) == Set(rest.keys), "no satellite comes or goes")
     }
 
     /// The lattice's push: a satellite that lost its cell takes the next one
