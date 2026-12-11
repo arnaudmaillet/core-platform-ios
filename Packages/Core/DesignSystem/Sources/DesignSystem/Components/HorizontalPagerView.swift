@@ -564,7 +564,7 @@ public final class HorizontalPagerScrollView: UIScrollView {
         // when the owner asked (`yieldsPastEnds`).
         // A drag past an end that pulls the tab beside instead keeps it
         // (`pullsPastEnds`, #2821).
-        if yieldsPastEnds, velocity.x != 0, !Self.hasTravel(self, towardsVelocityX: velocity.x),
+        if yieldsPastEnds, velocity.x != 0, !DragContentWalk.hasTravel(self, towardsVelocityX: velocity.x),
            !pullsPastEnds.contains(velocity.x > 0 ? .leading : .trailing) {
             return true
         }
@@ -572,41 +572,12 @@ public final class HorizontalPagerScrollView: UIScrollView {
         // horizontal drags right now — a side list open over the page — closes
         // with this one (`HorizontalDragClaiming`, #2007).
         if Self.ancestorClaimsHorizontalDrag(of: self, velocity: velocity) { return true }
+        // Content between the touch and this pager that owns the drag, or
+        // scrolls that way: the one walk the swipe contract asks too
+        // (`DragContentWalk`).
         if let hit = hitTest(point, with: nil),
-           Self.ownsHorizontalDrag(hit, within: self, velocity: velocity) {
+           DragContentWalk.hold(under: hit, within: self, velocity: velocity) != nil {
             return true
-        }
-        return false
-    }
-
-    /// Whether `view` sits inside something — other than `container` — that owns
-    /// a horizontal drag heading the way `velocity` says: a scroll view with
-    /// travel left in that direction, or a view that declares it owns drags.
-    ///
-    /// The travel test matters twice over. The feed's own vertical collection
-    /// view is a scroll view on this path too, and its content is exactly as
-    /// wide as it is — without a width test the pager would refuse every drag in
-    /// the list. And a carousel parked against one of its ends is that same
-    /// case, in one direction only.
-    ///
-    /// ⚠️ THE DECLARED CASE IS UNCONDITIONAL, and must stay so: a control that
-    /// scrubs with a pan recognizer rather than by scrolling has no content size
-    /// and no offset to interrogate, so there is no direction in which it can be
-    /// shown to have "nothing left". Asking it the travel question would answer
-    /// from a `contentOffset` of zero it never moves, and silently take every
-    /// rightward drag away from it.
-    private static func ownsHorizontalDrag(
-        _ view: UIView, within container: UIView, velocity: CGPoint
-    ) -> Bool {
-        var node: UIView? = view
-        while let current = node, current !== container {
-            if current is HorizontalDragOwning { return true }
-            if Self.claims(current, velocity: velocity) { return true }
-            if let scrollView = current as? UIScrollView,
-               hasTravel(scrollView, towardsVelocityX: velocity.x) {
-                return true
-            }
-            node = current.superview
         }
         return false
     }
@@ -623,41 +594,6 @@ public final class HorizontalPagerScrollView: UIScrollView {
             responder = current.next
         }
         return false
-    }
-
-    /// Whether `view`, or the controller whose view it is, claims the drag.
-    private static func claims(_ view: UIView, velocity: CGPoint) -> Bool {
-        if let claimer = view as? HorizontalDragClaiming, claimer.claimsHorizontalDrag(velocity: velocity) { return true }
-        if let owner = view.next as? UIViewController, owner.viewIfLoaded === view,
-           let claimer = owner as? HorizontalDragClaiming, claimer.claimsHorizontalDrag(velocity: velocity) {
-            return true
-        }
-        return false
-    }
-
-    /// The slack every travel test allows, so a sub-point offset left behind by
-    /// a snap does not read as somewhere to go.
-    private static let travelSlack: CGFloat = 0.5
-
-    /// Whether `scrollView` can still move horizontally under a finger pushing
-    /// it at `velocityX`.
-    ///
-    /// ⚠️ The signs run opposite, which is the easy thing to get backwards: a
-    /// RIGHTWARD finger (`velocityX > 0`) drags the content back towards its
-    /// start, so it needs offset BEHIND the current one; a leftward finger needs
-    /// room before the maximum.
-    ///
-    /// Zero is "direction unknown" and answers the older, weaker question — is
-    /// there anywhere to go at all.
-    private static func hasTravel(
-        _ scrollView: UIScrollView, towardsVelocityX velocityX: CGFloat
-    ) -> Bool {
-        let maximum = scrollView.contentSize.width - scrollView.bounds.width
-        guard maximum > travelSlack else { return false }
-        let offset = scrollView.contentOffset.x
-        if velocityX > 0 { return offset > travelSlack }
-        if velocityX < 0 { return offset < maximum - travelSlack }
-        return true
     }
 }
 

@@ -1,0 +1,41 @@
+import DesignSystem
+import UIKit
+
+public extension SwipeContent {
+    /// The content input for a drag in `slot` starting at `point`, in
+    /// `space`'s coordinates (the screen's view): what the content under the
+    /// finger does with a drag that way.
+    ///
+    /// The screen's claim comes first (a list row's native swipe, which no
+    /// walk can see), then the ONE hit-test walk the tab pager yields by
+    /// (`DragContentWalk`), from the view under the finger up to `space`.
+    /// The slot's direction gives the walk its axis and sign: an edge slot
+    /// asks as its interior slot.
+    @MainActor
+    static func probe(
+        at point: CGPoint, slot: SwipeSlot, in space: UIView, claimer: (any SwipeContentClaiming)? = nil
+    ) -> SwipeContent {
+        if claimer?.claimsSwipe(slot, at: point, in: space) == true { return .owns }
+        guard let hit = space.hitTest(point, with: nil) else { return .none }
+        let drag = Self.drag(for: slot)
+        switch DragContentWalk.hold(under: hit, within: space, velocity: drag.velocity, axis: drag.axis) {
+        case .owns: return .owns
+        case .scrolls: return .scrolls
+        case nil: return .none
+        }
+    }
+
+    /// A unit velocity in `slot`'s direction, and its axis, for the walk.
+    ///
+    /// ⚠️ LEFT-TO-RIGHT TERMS: the walk reads physical scroll offsets, and a
+    /// slot is in reading terms. Mirroring them for right-to-left is left for
+    /// the day the app supports it (0018's non-goals).
+    private static func drag(for slot: SwipeSlot) -> (velocity: CGPoint, axis: DragContentWalk.Axis) {
+        switch slot.interior {
+        case .leftward: (CGPoint(x: -1, y: 0), .horizontal)
+        case .rightward: (CGPoint(x: 1, y: 0), .horizontal)
+        case .upward: (CGPoint(x: 0, y: -1), .vertical)
+        default: (CGPoint(x: 0, y: 1), .vertical)
+        }
+    }
+}

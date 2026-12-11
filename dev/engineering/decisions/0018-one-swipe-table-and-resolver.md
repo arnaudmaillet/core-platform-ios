@@ -1,8 +1,8 @@
 # 0018. One swipe table per screen, one pure resolver (design doc)
 
-Issue: #2842 (epic #2840, step 2) · Author: Claude (agent session), for the owner · Status: in review · Read at `develop` `0d1d70da9` (2026-12-11), with the inventory and the owner's 11 decisions in [`GESTURES.md`](../GESTURES.md)
+Issue: #2842 (epic #2840, step 2) · Author: Claude (agent session), for the owner · Status: Accepted (the owner, 2026-12-11: every recommendation taken) · Read at `develop` `0d1d70da9` (2026-12-11), with the inventory and the owner's 11 decisions in [`GESTURES.md`](../GESTURES.md)
 
-This is a design doc ([template](../DESIGN_DOC_TEMPLATE.md)) kept with the decision records, as #2842 asks. Once approved, its § Design is the decision and the record's status becomes Accepted.
+This is a design doc ([template](../DESIGN_DOC_TEMPLATE.md)) kept with the decision records, as #2842 asks. The owner approved it on 2026-12-11 and answered its six questions (§ Decisions needed): its § Design is the decision.
 
 Path prefixes are those of [`GESTURES.md` § Legend](../GESTURES.md#legend): `CN/` CoreNavigation, `Tr/` Transitions, `DS/` DesignSystem components, `Snap/`, `Maps/`, `Shell/` (`App/Shell/`).
 
@@ -45,7 +45,7 @@ Non-goals:
 | `TabSwitchPull` (`CN/TabSwitch.swift`) | Forwards a pull to the shell if the exits contain the end | **Gate.** It stays the transport from a pager or the edge recogniser to the shell. Its check becomes "the resolver names `switchTab`" | — |
 | `TabSwitching`, `TabNeighbours`, `TabSwitchTransition` (`CN/TabSwitch*.swift`, `Shell/ShellTabBarController+TabSwitch.swift`) | The shell owns the bar order and the motion | **Kept.** They are the shell container's answer and its executor | — |
 | `PagerEndPullTarget` / `PagerEndPullTracker` (`DS/PagerEndPull.swift`) | The pager's own pan past an end feeds a target | **Kept.** DesignSystem stays unaware of the contract: the pager's pan carries the container's action | — |
-| `TabSwitchEdgeRecognizer` (`CN/TabSwitchEdgeRecognizer.swift`, `Maps/Canvas/Mapbox/MapboxCanvas+TabExit.swift`) | An edge strip and an 8 pt start decide the exit | **Gate.** It executes an edge-slot action that no pan carries (the map's). Its strip width comes from the contract (Q2) | — |
+| `TabSwitchEdgeRecognizer` (`CN/TabSwitchEdgeRecognizer.swift`, `Maps/Canvas/Mapbox/MapboxCanvas+TabExit.swift`) | An edge strip and an 8 pt start decide the exit | **Gate.** It executes an edge-slot action that no pan carries (the map's). Its strip goes to 28 pt, with the edge zoom's (Q2) | — |
 | `SwipeStageArbiter` / `SwipeStageHosting` (`CN/SwipeStageArbiter.swift`; hosts: Snap feed, conversation thread) | Per screen, `swipeStage(for:at:)` picks a panel or a push | **Adapter**, unchanged. Both hosts are step-3 screens, and the side list has no equivalent until decision 2's button | **Absorbed** into the table. The arbiter stays as the executor of `openPanel` / `push` |
 | `HorizontalDragClaiming` (`DS/HorizontalPagerView.swift:678`; Snap side list, `SnapCaptionLabel`) | An ancestor in a state, or a view, holds horizontal drags; the pager yields | **Adapter**, unchanged | The side list's state becomes a runtime table change; the caption becomes content that owns its drag |
 | `HorizontalDragOwning` (`DS/HorizontalPagerView.swift:690`) | A view that drags without scrolling declares it | **Kept for good.** It is how content says it *owns* a drag (see `SwipeContent`) | Kept |
@@ -59,8 +59,8 @@ Non-goals:
 | `DismissalArbiter` (`Tr/DismissalArbiter.swift`) | Which carrier performs a close (hero or card) | **Kept**, outside. It picks the carrier of a close the resolver granted | Kept |
 | `VerticalPullClosing` (`Tr/InteractiveSlideDismissal.swift:1184`) | A plain-pushed post closes by a pull | Untouched | **Gate.** `beginPull` asks the resolver |
 | `SnapVerticalDragRouter` (`Snap/SnapVerticalDragRouter.swift`) | Pager or dismissal for a downward drag | Untouched | **Absorbed.** Its `Situation` becomes the post's content input (is there a previous post?) against the container's close |
-| `MapEdgeZoomArbitration` (`Maps/Canvas/Mapbox/EdgeZoom/MapEdgeZoomGesture.swift:77`) | Inside the map: the edge zoom against Mapbox's own gestures | **Kept.** It is the canvas's own content. Its strip width follows Q2 | Allowlisted by the guard |
-| `PagedScreenDismissalPolicy.edgeZone` / `.trailingEdgeZone` (`DS/PagedScreenDismissalPolicy.swift:38, 53`) | The 28 pt and 44 pt strips | **Kept** as the one definition, which the contract reads (Q3) | Kept |
+| `MapEdgeZoomArbitration` (`Maps/Canvas/Mapbox/EdgeZoom/MapEdgeZoomGesture.swift:77`) | Inside the map: the edge zoom against Mapbox's own gestures | **Kept.** It is the canvas's own content. Its strip goes to 28 pt with the tab exit (Q2) | Allowlisted by the guard |
+| `PagedScreenDismissalPolicy.edgeZone` / `.trailingEdgeZone` (`DS/PagedScreenDismissalPolicy.swift:38, 53`) | The 28 pt and 44 pt strips | **Kept** as the one definition, which the contract reads: 28 pt for every strip (Q3) | Kept. 44 pt only for the full-screen post's right edge, its one declared exception (Q3) |
 
 ## Design
 
@@ -114,7 +114,7 @@ public struct SwipeTable {                  // every slot `.passThrough` unless 
 }
 ```
 
-- **Slots.** The epic lists ← and → from each edge and from the interior. ← from the leading edge and → from the trailing edge cannot be drawn: the finger leaves the glass at once ([`GESTURES.md` § Slots](../GESTURES.md#slots)). They fold into the interior slot of their direction, as does a vertical drag from an edge strip. `SwipeSlot.classify(origin:velocity:bounds:layoutDirection:)` is pure. It reads the strips from `PagedScreenDismissalPolicy` and mirrors right-to-left as `SwipeStageArbiter.direction` does. The top and bottom edges are the system's and have no slot.
+- **Slots.** The epic lists ← and → from each edge and from the interior. ← from the leading edge and → from the trailing edge cannot be drawn: the finger leaves the glass at once ([`GESTURES.md` § Slots](../GESTURES.md#slots)). They fold into the interior slot of their direction, as does a vertical drag from an edge strip. `SwipeSlot.classify(origin:velocity:bounds:layoutDirection:)` is pure. It reads the strips from `PagedScreenDismissalPolicy`: 28 pt (`edgeZone`) for both, unless the screen declares the wider trailing strip (`trailingEdgeZone`, 44 pt), which only the full-screen post does, in step 3 (Q3). It mirrors right-to-left as `SwipeStageArbiter.direction` does. The top and bottom edges are the system's and have no slot.
 - **An action names its equivalent.** `SwipeAction` cannot be built without one, and `SwipeEquivalent` has no `none` case: a gesture-only action does not compile. Content is not an action, so a carousel, a map pan or a scrub needs no equivalent (decision 7).
 - **Runtime changes** are the table's own computed answer: Profile in select mode, Messages in search mode, the map pushed or at its root. `switchTab` on a screen is a request to the container. When the container's tab switch is unavailable (flag off, something presented, a switch under way, the screen not its stack's root), it reads as `passThrough`. So `-tab-swipe` is read in one place, the shell's context.
 - **Features never name another screen.** Kinds are verbs (`switchTab(.next)`, `back`, `refresh`). A `push` (step 3) carries a maker from the feature's own router, as `SwipeStage.push` does today.
@@ -138,7 +138,7 @@ public struct SwipeResolution: Equatable { public var winner: Winner; public var
 // Level: .content, .fixedRule, .edgeSlot, .interiorSlot, .container, .rubberBand
 ```
 
-The order, most specific first. The first level that answers `action` or `block` wins:
+The order, most specific first (the owner, Q1). The first level that answers `action` or `block` wins:
 
 1. **The system.** It is not an input: UIKit's system gate runs before any recogniser of ours, there is no top or bottom slot, and no screen defers a system edge.
 2. **Content that owns its drag** (`.owns`: a `HorizontalDragOwning` view, a slider, a crop surface, a row's swipe claimed through `SwipeContentClaiming`) → content.
@@ -147,13 +147,13 @@ The order, most specific first. The first level that answers `action` or `block`
 5. **Content that scrolls that way** (`.scrolls`: a carousel, a shelf or a pager page with travel, a list not at its top) → content.
 6. **The screen's interior slot.** An edge slot that passes through is read here as its direction's interior slot. That is the owner's rule.
 7. **The container.**
-   - Tab root: ← and → are `switchTab` when available.
+   - Tab root: ← and → are `switchTab` when available and a tab stands that way. With no tab beside, nothing answers and the content's own rubber band shows (Q4).
    - Pushed: → is `back` (UIKit's full-surface pop, gated as today).
    - Presented or full screen: ↓ is `close`. This is fixed rule F2: the screen escapes it only with its own interior action (a previous post) or a `block` with a reason.
    - Drawer: ← and → are `close`.
 8. **Nothing answered** → the rubber band.
 
-Levels 2 and 5 split the epic's "content" level. That matches today: every edge that acts beats a scroller under the finger, which gives up its strip (`reservesLeadingEdge`, `EdgeYieldingScrollView`, `ShopShelfRowScrollView.keepsDrag`). Only a control that owns its drag keeps the edge. This is Q1 for the owner.
+Levels 2 and 5 split the epic's "content" level. That matches today: every edge that acts beats a scroller under the finger, which gives up its strip (`reservesLeadingEdge`, `EdgeYieldingScrollView`, `ShopShelfRowScrollView.keepsDrag`). Only a control that owns its drag keeps the edge. The owner took this order on 2026-12-11 (Q1).
 
 The **content input** comes from one UIKit-side probe, `SwipeContent.probe(at:slot:in:)`. It is `HorizontalPagerScrollView`'s hit-test walk (`ownsHorizontalDrag`, `hasTravel`, `DS/HorizontalPagerView.swift:598-661`) made public in DesignSystem and extended to vertical travel, plus the screen's `SwipeContentClaiming`. There is one walk, used by the pager and the resolver alike ([ADR 0007](0007-one-implementation-per-concept.md)).
 
@@ -183,13 +183,15 @@ The tables below reproduce today's inventory cells (§§ 1–4, 6, 7). Empty mea
 | Screen | → L-edge | ← T-edge | ← in | → in | ↑ in | ↓ in |
 |---|---|---|---|---|---|---|
 | Map | | `switchTab(.next)`, `.tabBar` | block "map canvas" | block "map canvas" | block "map canvas" | block "map canvas" |
-| Messages | | | | | | `refresh`, VO "Refresh" (Q6) |
+| Messages | | | | | | `refresh`, VO "Refresh" (Q6, PR C) |
 | Messages, searching | | | block "search covers the pager" | same | | |
-| Profile (root or pushed) | | | | | | `refresh`, VO "Refresh" (Q6) |
+| Profile (root or pushed) | | | | | | `refresh`, VO "Refresh" (Q6, PR C) |
 | Profile, selecting | | | block "select mode" | same | | |
-| Settings (guest root) | | | block "takes no part" (Q5) | same | | |
+| Settings (guest root) | | | | | | |
 | Settings (member, pushed) | (F1 back) | | | | | |
-| Notifications list (drawer) | | | | | | `refresh`, VO "Refresh" (Q6) |
+| Notifications list (drawer) | | | | | | `refresh`, VO "Refresh" (Q6, PR C) |
+
+Guest Settings declares nothing: it joins the tab swipe, and the shell's `switchTab` answers its ← and → (Q5).
 
 The containers answer the rest:
 - The shell gives `switchTab` with `.tabBar` as its equivalent.
@@ -203,7 +205,7 @@ The containers answer the rest:
 - **One master recogniser per screen that owns every drag and forwards it** (Telegram's shape). Rejected: it would have to replace UIKit's pops and the sheet's dismissal, which [ADR 0005](0005-native-chrome-belongs-to-uikit.md) and the owner (2026-11-05) forbid. It would also put our latency in front of scroll views.
 - **Priorities as numbers on recognisers** (an arena with weights). Rejected: precedence would still be set at each meeting point, which is the problem.
 - **The contract in DesignSystem, beside `StackScreen`**, so the pagers could read it. Rejected: every declaring screen already sees CoreNavigation, and the pagers need only a Bool.
-- **The epic's order taken literally** (all content before the edge slot). Rejected for now: carousels and shelves at the left edge of a pushed screen would take back's strip (Q1).
+- **The epic's order taken literally** (all content before the edge slot). Rejected (the owner, Q1): carousels and shelves at the left edge of a pushed screen would take back's strip.
 
 ## Risks and measurements
 
@@ -230,10 +232,12 @@ The containers answer the rest:
    - `SideDrawerDragClaiming` becomes `SwipeContentClaiming`;
    - the dead edge pan is removed;
    - the drawer's stack gets the enabler (decision 3; nothing is pushed there today, so nothing visible);
-   - the map's exit at 28 pt (decision 1; with the edge zoom if Q2 says so).
+   - the map's exit and the edge zoom at 28 pt together (decision 1, Q2);
+   - past the last tab, the content's own rubber band instead of the screen alone on black (Q4);
+   - guest Settings joins the tab swipe (Q5).
 
    Packages: CoreNavigation, Maps, Chat, Profile, Settings, Notifications, App. Debug app build locally. CI runs the selected lanes.
-3. **C: equivalents on step 2's screens** (Q6): VO "Refresh" on Messages, Profile and the notifications list, and VO "Zoom" on the map without `-map-edge-zoom` (decisions 7, 8).
+3. **C: equivalents on step 2's screens** (Q6, its own small pull request): VO "Refresh" on Messages, Profile and the notifications list, and VO "Zoom" on the map without `-map-edge-zoom` (decisions 7, 8).
 
 ### Tests (Swift Testing, `Packages/Core/CoreNavigation/Tests/CoreNavigationTests/SwipeResolverTests.swift`, pure, no window)
 
@@ -267,7 +271,7 @@ The containers answer the rest:
   - ← from the leading edge → interior.
 - **No behaviour change (old against new):**
   - a sweep of `NativePopPolicy`'s inputs, where the enabler's old answer equals the resolver's;
-  - each step-2 root (Messages, Profile root, pushed and selecting, map root and pushed, guest Settings), where the old `tabSwitchExits` equals the ends the table now lets the container take;
+  - each step-2 root (Messages, Profile root, pushed and selecting, map root and pushed), where the old `tabSwitchExits` equals the ends the table now lets the container take; guest Settings (Q5) and the ends with no tab beside (Q4) are the owner's two changes, tested as such;
   - `-tab-swipe` on and off.
 - **Kept suites stay green:**
   - `TabSwitchTests`, `SideDrawerContainerTests` (the edge-pan cases go with the edge pan);
@@ -279,19 +283,21 @@ The containers answer the rest:
 
 | # | Decision | Lands |
 |---|---|---|
-| 1 | The map's tab exit as its edge slot, 28 pt | **Step 2** (B), with Q2 |
+| 1 | The map's tab exit as its edge slot, 28 pt | **Step 2** (B), with the edge zoom's strip (Q2) |
 | 2 | ← opens the side list on every media post, with a button | Step 3 |
 | 3 | One back policy on every stack | **Step 2**: F1 in the resolver, and the drawer's stack joins. **Step 3**: the upload stack, the sheet stacks, a Shop over a full-screen presentation |
 | 4 | Upload editor and finalisation: → in at the first item is back | Step 3 |
 | 5 | A route-opened post closes on ↓ (first post) and ↑ (last post) | Step 3 |
 | 6 | ↓ on a picker holding a selection asks first | Step 3 |
-| 7 | Equivalents for screen actions, not for content | **Step 2**: the types enforce it, and the map's zoom gets VO "Zoom" without its flag (Q6). **Step 3**: next and previous post, the side list |
-| 8 | VO "Refresh" on refreshable screens | **Step 2**: Messages, Profile, notifications (Q6). **Step 3**: the place page, person lists, relationships, group info |
+| 7 | Equivalents for screen actions, not for content | **Step 2**: the types enforce it (A), and the map's zoom gets VO "Zoom" without its flag (C, Q6). **Step 3**: next and previous post, the side list |
+| 8 | VO "Refresh" on refreshable screens | **Step 2**: Messages, Profile, notifications (C, Q6). **Step 3**: the place page, person lists, relationships, group info |
 | 9 | A hero-opened text page with no landing falls back to the slide close | Step 3 |
 | 10 | The composer bar's vertical swipe passes through where it has nothing to page | Step 3 |
 | 11 | The drawer opens by the bell only, as a rule | **Step 2**: the edge pan is removed, and table validation enforces it |
 
 ## Decisions needed
+
+The owner answered all six on 2026-12-11, in the working session: "tout reco", every recommendation taken (#2842). Each answer follows its question, and § Design, § Plan and the tests above apply it.
 
 1. **Edges before scrolling content (Q1).** The epic's order puts the content under the finger before the screen's edge slot. Today, every edge that does something beats a scroller under it:
    - a pushed screen's back from the left edge beats a carousel, a shelf or a pager, which give up their 28 pt strip;
@@ -299,12 +305,24 @@ The containers answer the rest:
    - the map's right edge beats the map.
 
    Only controls that drag (a crop surface, a slider, the upload editor's band) keep the edge. *Recommend:* write the order as system → content that owns its drag → the screen's edge slot → content that scrolls → interior slot → container → rubber band. This keeps today's behaviour. *Alternative:* the epic's order as written, where a carousel at the left edge of a pushed screen would take the back swipe.
+
+   **The owner, 2026-12-11: recommendation taken.** The order is system → content that owns its drag → F1 (a pushed screen's leading edge is back) → the edge slot → content that scrolls → the interior slot → the container → the rubber band, as § The resolver writes it.
 2. **One strip on the map (Q2).** Decision 1 widens the map's tab exit from 22 to 28 pt. That strip is shared with the edge zoom (`-map-edge-zoom`), and the first 8 pt of movement decide between them: leftward switches tab, vertical zooms. *Recommend:* both move to 28 pt together. Otherwise, between 22 and 28 pt a leftward drag switches tab but a vertical one pans the map instead of zooming. *Alternative:* only the exit widens.
+
+   **The owner, 2026-12-11: recommendation taken.** The map's tab exit and its edge zoom share one 28 pt strip.
 3. **The full-screen post's 44 pt right edge (Q3).** Decision 1 says one edge width, 28 pt. On 2026-10-22 you widened the full-screen post's right strip to 44 pt because your thumb landed past 28 ("44 again"). *Recommend:* 28 pt everywhere, with the post's right edge as the one declared exception at 44 pt, since its trailing column is the edge there. It is settled in step 3 with the post. *Alternatives:* (a) 28 pt there too; (b) 44 pt for every right-edge strip, the map's exit included.
+
+   **The owner, 2026-12-11: recommendation taken.** Every strip is 28 pt. The full-screen post's right edge stays at 44 pt, declared as the one exception, and is settled with the post in step 3.
 4. **Past the last tab (Q4).** With `-tab-swipe`, a swipe past Profile's last tab, or a guest's swipe from the map's right edge, slides the whole screen alone on black and springs back. Past any other end, the content's own rubber band shows. *Recommend:* when no tab stands beside, nothing answers and the content's own rubber band shows, as everywhere else (inventory inconsistency 8). The black stage then appears only when a tab really comes in. It lands in step 2 with the shell. *Alternative:* keep the band on black.
+
+   **The owner, 2026-12-11: recommendation taken.** With no tab beside, nothing answers and the content's own rubber band shows. It lands in step 2 (PR B).
 5. **Guest Settings and the tab swipe (Q5).** A guest's bar is Map · Settings. Settings takes no part today: from the map's right edge a guest gets the band on black, and on Settings a sideways swipe does nothing. The grammar says a tab root's ← and → reach the next and previous tab. *Recommend:* Settings joins. The map's right edge goes to Settings, and a rightward swipe anywhere on Settings goes back to the map, in step 2. *Alternative:* keep it out, declared as a block with that reason.
+
+   **The owner, 2026-12-11: recommendation taken.** Guest Settings joins the tab swipe in step 2 (PR B): the map's right edge reaches Settings, and → on Settings reaches the map.
 6. **Step 2's equivalents (Q6).** Decisions 7 and 8 give every screen action a way without the gesture. On step 2's screens that means:
    - VoiceOver "Refresh" on Messages' pages, the Profile tab and the notifications list;
    - VoiceOver "Zoom" on the map without `-map-edge-zoom`.
 
    *Recommend:* land them in step 2, in their own small pull request (C), so the tables declared in step 2 are complete. *Alternative:* in step 2, treat pull-to-refresh as content (no equivalent needed yet) and move every equivalent to step 3.
+
+   **The owner, 2026-12-11: recommendation taken.** VoiceOver "Refresh" on Messages, Profile and the notifications list, and "Zoom" on the map without `-map-edge-zoom`, land in step 2, in their own small pull request (C).

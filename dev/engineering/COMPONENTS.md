@@ -97,6 +97,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | Notification observer tokens | `NotificationTokens` | CoreModels | `SharedHelperGuardTests` |
 | A launch argument | `LaunchArgument` | LaunchArguments | `LaunchArgumentReadGuardTests` |
 | Closing a screen | `StackArbiter`, `closeScreen()` | CoreNavigation, DesignSystem | `StackCloseGuardTests` |
+| Who takes a swipe: a screen's swipe table, the one order, the content under the finger | `SwipeTable` (`SwipeDeclaring`), `SwipeResolver`, `SwipeContent.probe` over `DragContentWalk`, [ADR 0018](decisions/0018-one-swipe-table-and-resolver.md); screens adopt it from #2842's adoption on | CoreNavigation, DesignSystem | |
 | Loader timing | `LoaderGate` | DesignSystem | `LoaderTimerGuardTests` |
 | A short count ("1.2k") | `CountFormatter` | DesignSystem | `SharedHelperGuardTests` |
 | Waiting in a test for main-actor work | `settle(looks:isolation:until:)` | TestSupport | `SharedHelperGuardTests` |
