@@ -1,0 +1,384 @@
+# Gestures: the inventory
+
+What every screen does today with each swipe, slot by slot: who decides, and the way to do the same thing without the gesture. Then the inconsistencies, a proposed app-wide grammar and the owner's questions.
+
+This is step 1 of the gesture contract epic [#2840](https://github.com/arnaudmaillet/core-platform-ios/issues/2840), issue [#2841](https://github.com/arnaudmaillet/core-platform-ios/issues/2841). Step 2 ([#2842](https://github.com/arnaudmaillet/core-platform-ios/issues/2842)) starts from the grammar the owner fixes at the end of this page.
+
+**How it was made:** the code on `origin/develop` was read on 2026-12-11 (`540bf2f08`). Nothing was run: the simulator does not accept injected touches (see `NativePopPolicy`'s header), and the Mac is shared. A cell the code does not settle is marked **?**, with what was read and why it stays open.
+
+## Slots
+
+Swipes only. Taps, long presses, pinches and double taps belong to their element and are out of scope; they are named only where they change a swipe. The top and bottom edges are the system's. Left-to-right layout throughout. `SwipeStageArbiter` mirrors its directions in right-to-left layouts; the rest of the app was not checked for right-to-left.
+
+| Slot | Meaning |
+|---|---|
+| **→ L-edge** | Rightward, starting in the leading (left) edge strip |
+| **← T-edge** | Leftward, starting in the trailing (right) edge strip |
+| **← in** | Leftward, starting in the interior |
+| **→ in** | Rightward, starting in the interior |
+| **↑ in** | The finger moves up |
+| **↓ in** | The finger moves down |
+
+The epic's other two horizontal slots, leftward from the leading edge and rightward from the trailing edge, cannot be drawn: the finger leaves the glass at once, and no recogniser in the app looks at them. They are left out of every table.
+
+**Edge strips have five widths today:** 20 pt (upload, `CarouselBackSwipe.edgeWidth`), 22 pt (map strips, `MapEdgeZoomGesture`), 28 pt (pagers and carousels, `PagedScreenDismissalPolicy.edgeZone`), 36 pt (selector strips, `PagedTabBar` / `IconSelectorBar` `edgeZone`), 44 pt (the full-screen post's trailing edge, `PagedScreenDismissalPolicy.trailingEdgeZone`). UIKit's own edge pop is about 20 pt, which is not in our code.
+
+## Legend
+
+**Today:**
+- **action**: named (back, close, previous tab, next page, push profile, …).
+- **nothing → band**: nothing happens; the content or the screen rubber-bands.
+- **nothing → container**: the screen does nothing, and the container's gesture takes it (named).
+- **block**: consumed, does nothing, nothing below gets it.
+
+**Decided by:** **N** = native (UIKit's pop, sheet dismissal, scroll view, Mapbox's own gestures), **O** = ours. Path prefixes:
+
+| Prefix | Folder |
+|---|---|
+| `CN/` | `Packages/Core/CoreNavigation/Sources/CoreNavigation/` |
+| `Tr/` | `Packages/Core/CoreNavigation/Sources/Transitions/` |
+| `DS/` | `Packages/Core/DesignSystem/Sources/DesignSystem/Components/` |
+| `HP/` | `Packages/Core/HeroPage/Sources/HeroPage/` |
+| `TK/` | `Packages/Core/ThreadKit/Sources/ThreadKit/` |
+| `Snap/` | `Packages/Features/Feed/Sources/Feed/Snap/` |
+| `PD/` | `Packages/Features/Feed/Sources/Feed/PostDetail/` |
+| `Maps/` | `Packages/Features/Maps/Sources/Maps/` |
+| `Chat/` | `Packages/Features/Chat/Sources/Chat/` |
+| `Up/` | `Packages/Features/Upload/Sources/Upload/Views/` |
+| `Shell/` | `App/Shell/` |
+
+**Equivalent:** the button, menu item or VoiceOver action that does the same, or **none**. "VO" = VoiceOver.
+
+**Flags:** launch flags that change the cell (`DebugFlags`, `Packages/Kit/LaunchArguments/Sources/LaunchArguments/DebugFlags.swift`, or a feature's `LaunchArgument`). QA-only openers and log flags are not listed. `-snap-layout-v2` and `-snap-layout-1` no longer exist: #2651's layout is the default, `-snap-layout-classic` brings the old one back.
+
+## The pieces that decide
+
+Every table below points at one of these.
+
+| Piece | What it owns | Where |
+|---|---|---|
+| UIKit's edge pop | → L-edge on a pushed screen. Its delegate is taken by `NativePopGestureEnabler`, which asks `NativePopPolicy`: never at a root, never mid-transition, only when `StackScreen.leaving == .nativeBack`, never under a hero destination that owns its dismissal | N + O policy. `Shell/NativePopGestureEnabler.swift`, `CN/NativePopPolicy.swift`, `Packages/Core/DesignSystem/Sources/DesignSystem/Foundation/StackScreen.swift` |
+| UIKit's full-surface pop (iOS 26, the app's minimum) | → in on a pushed screen. `ContentPopDelegateProxy` stands in front of UIKit's delegate (it lifts one private veto), adds the same policy, then the screen's `ContentPopGating` | N + O. `CN/ContentPopDelegateProxy.swift` |
+| Both pops: on tab stacks only | The enabler is installed on the three tab stacks (`Shell/MainTabCoordinator.swift:298`). Sheet stacks (wallet, new message, sound sheet) keep UIKit's default delegate. The upload stack has its own edge-only gate. The drawer's stack has none | — |
+| Custom back poppers | `InteractiveSlideDismissal` (full-surface slide, the text reveal's window, pulls) and `ZoomDismissInteractionController` (the hero grab). UIKit's pops `require(toFail:)` them (`NativePopSubordination`); `DismissalArbiter.heroCarries` says which of the two closes | O. `Tr/InteractiveSlideDismissal.swift`, `Tr/ZoomDismissInteractionController.swift`, `CN/NativePopSubordination.swift`, `Tr/DismissalArbiter.swift` |
+| Tab switch (#2821, `-tab-swipe`) | A tab root declares `tabSwitchExits`; the shell finds the neighbour from the bar's order (member: Map · Messages · Profile; guest: Map · Settings, where Settings takes no part). Fed by a pager's end-pull, or the map's edge recogniser. With no neighbour, the transition still starts and the screen rubber-bands alone on black | O. `CN/TabSwitch.swift`, `CN/TabSwitchTransition.swift`, `CN/TabSwitchEdgeRecognizer.swift`, `DS/PagerEndPull.swift`, `Shell/ShellTabBarController+TabSwitch.swift` |
+| Pagers | `HorizontalPagerView` and `HeroPagePager` refuse drags born in the 28 pt leading strip (`reservesLeadingEdge`, true by default; tab roots set false) and feed `endPullTarget` past their ends. `HorizontalDragClaiming` (an ancestor claims) and `HorizontalDragOwning` (a descendant owns) settle them against the screen | O on N scroll. `DS/HorizontalPagerView.swift`, `HP/HeroPagePager.swift` |
+| `SwipeStageArbiter` (#1525) | One pan per screen for horizontal stages: a panel, or an interactive push. Used by the full-screen post (side list, author push) and the conversation thread (peer profile push) | O. `CN/SwipeStageArbiter.swift` |
+| `SnapVerticalDragRouter` (#2056) | Who owns a downward drag on the full-screen post: the pager (previous post) or the close | O. `Snap/SnapVerticalDragRouter.swift` |
+| Side drawer | The notifications drawer. `openRegion = .none` since #2821: the bell only. Its `closePan` and dim tap close it | O. `CN/SideDrawerContainerViewController.swift`, `Shell/NotificationsDrawer.swift` |
+| Pull to refresh | One rule (`PullRefreshRule`: 160 pt, fires during the drag, from the top only, never a fling): `AppRefreshControl` on lists, `HeroPullToRefreshView` on hero pages | O. `DS/Loader/PullRefreshRule.swift` |
+| Mapbox | Its own pan, pinch, rotate, quick zoom and two-finger tap. Changed: no double-tap zoom, no pitch (`Maps/Canvas/Mapbox/MapboxCanvas+Events.swift:29-30`) | N (Mapbox 11.36) |
+
+## Inventory
+
+### 1. The shell
+
+The tab bar and the system edges take no part in the slots. A horizontal drag along the iOS 26 tab bar moves its selection lens between tabs; that is UIKit's own, and is not in our code. The tab bar never minimises on scroll (only DebugTools' LensLab arms `tabBarMinimizeBehavior`). The drawer opens from the bell only, on a tab root at rest with nothing presented (`NotificationsDrawer.edgeBelongsToDrawer`); a guest has no bell. While a tab switch, a push or a presentation runs, nothing else may start.
+
+### 2. Map (tab root)
+
+`MapsViewController`, the Mapbox canvas. The answer depends on where the finger lands: **on the map**, or **on the row** (`MapFilterBarView`, a horizontal collection view above the tab bar, a sibling of the map). With `-map-snapped-nav` the map has three modes: **snapped** (one finger steps between posts), **free for a moment** (after a pinch, a quick zoom or a long press; snapped again about 1 s after rest), **free until turned off** (a double tap on the ground, #2809). The edge strips are 22 pt wide and run from the top safe area to the row (to the bottom safe area with the edge zoom off).
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | Same as → in. No back (root), no drawer (`openRegion = .none`), no tab exit (exits `[.trailing]`). With the edge zoom on, the strip waits 8 pt; a horizontal start fails it and the pan/step follows | N Mapbox; O `MapEdgeZoomRecognizer`, `Maps/Canvas/Mapbox/EdgeZoom/MapEdgeZoomGesture.swift` | As → in | `-map-edge-zoom`, `-map-snapped-nav` |
+| ← T-edge | **Member: switch to Messages**, interactive. The first 8 pt decide (leftward ≥ vertical). **Guest:** Settings takes no part, so no neighbour: the screen rubber-bands alone on black. **Flag off:** not installed, same as ← in. With something presented over the shell: the shell refuses, same as ← in. **?** Whether the country offer sheet counts as presented for the shell (`presentedViewController == nil`) depends on UIKit's presentation context, which the code does not settle | O `TabSwitchEdgeRecognizer` (`CN/TabSwitchEdgeRecognizer.swift`, `Maps/Canvas/Mapbox/MapboxCanvas+TabExit.swift`) | Tab bar | `-tab-swipe` |
+| ← in | **Map, default:** pans, with inertia. **Snapped:** one finger never drags; at release (≥ 40 pt or ≥ 250 pt/s) the focus steps to the post on the right; none that way → flies on to find one, or nudges back with a boundary haptic; shorter → the halo leans and straightens. On the widest globe (no faces) one finger pans. **Free:** pans. **Row:** the row scrolls, snapping (`MapBarSnap`); the fold's chips rubber-band | N Mapbox; O `MapSnappedNavigator.swipeMoved` (`Maps/Canvas/Mapbox/Snapped/MapSnappedNavigator.swift:135`); N row | Pan: none. Step: VO "Posts" rotor (`Maps/Canvas/Mapbox/MapboxAccessibility.swift:101`) | `-map-snapped-nav` |
+| → in | Mirror of ← in (snapped: the post on the left) | Same | Same | Same |
+| ↑ in | **Map:** pans up; after a tap (tap, hold, drag) **quick zoom out**. **Snapped:** steps to the post below. **In a strip with the edge zoom:** **zoom in**, one level per 40 pt, about the focused post (#2808). **Row:** nothing (horizontal-only) | N Mapbox; O `MapEdgeZoomController` / `MapEdgeZoomRecognizer`, `MapSnappedNavigator` | Zoom: VO adjustable "Zoom", only with `-map-edge-zoom` (`MapEdgeZoomController.swift:384-407`). Pan: none | `-map-edge-zoom`, `-map-snapped-nav` |
+| ↓ in | Mirror of ↑: pans down; after a tap **quick zoom in**; snapped: the post above; strip: zoom out | Same | Same | Same |
+
+Two fingers always pan, pinch and rotate through Mapbox, and make a snapped map free. A pushed map (not its stack's root) has no tab exit and no left-strip zoom; it was not inventoried further.
+
+### 3. Messages inbox (tab root)
+
+`Chat/Inbox/MessagesInboxViewController.swift`; a `HorizontalPagerView` of Chats · Requests · Suggestions with `reservesLeadingEdge = false` and `endPullTarget = makeTabSwitchPull()` (`:220-221`); exits `[.leading, .trailing]` (`:943`). No row swipe actions (refused on purpose, `ConversationListViewController.swift:23-26`; row actions are the long-press menu). Search mode covers the pager: horizontal drags do nothing there.
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | Same as → in (the pager owns the edge at the root; the pop refuses at a root) | O pager | As → in | `-tab-swipe` |
+| ← T-edge | Same as ← in | O pager | As ← in | `-tab-swipe` |
+| ← in | Chats, Requests: next page. **Suggestions: switch to Profile**; flag off: band | O `HorizontalPagerScrollView`, `PagerEndPullTracker` | Selector segments in the bar (`PagedTabBar`, `:239-260`); Profile tab | `-tab-swipe` |
+| → in | Requests, Suggestions: previous page. **Chats: switch to Map**; flag off: band | O | Segments; Map tab | `-tab-swipe` |
+| ↑ in | The page's list scrolls; the stacked search field folds into the bar | N table view, `hidesSearchBarWhenScrolling` (`:548-556`) | VO scroll (N) | — |
+| ↓ in | Scrolls back; at the top, **refresh** that page | N scroll; O `AppRefreshControl` per page | No button; pages refresh when paged to and on return (`:298-306`) | — |
+
+### 4. Profile (tab root, own profile)
+
+`Packages/Features/Profile/Sources/Profile/Views/ProfileViewController.swift` (a `HeroPageViewController`), pager `HP/HeroPagePager.swift`. At the root `applyTabRootEdges()` sets `reservesLeadingEdge = false` and the end-pull (`ProfileViewController+TabSwitch.swift`); exits `[.leading, .trailing]`. Posts alone until the other sources answer: with one page and the flag off, a horizontal drag does nothing. Select mode (History, Saved) turns paging off: both horizontal slots do nothing, the tab switch included (`ProfilePileSelection.swift:160`).
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | Same as → in | O `HeroPagePager.PagerScrollView` (`:872-907`) | As → in | `-tab-swipe` |
+| ← T-edge | Same as ← in | O | As ← in | `-tab-swipe` |
+| ← in | Next tab. **Last tab:** flag on → rubber-bands alone on black (no tab after Profile); off → band. A carousel with a photo to its right keeps the drag | O pager + `MediaCarouselTouchRouting`; `TabSwitchTransition` | Selector (`PagedTabBar`, in the header, then the bar) | `-tab-swipe`, `-profile-many-tabs`, `-channels` (add tabs) |
+| → in | Previous tab. **First tab: switch to Messages**; off → band. A carousel with a photo to its left keeps it | O | Selector; Messages tab | Same |
+| ↑ in | The page scrolls; the header docks under the bar, the selector moves into it | O `HeroPageViewController.applyHeaderOffsetNow` (`:518-531`) on N scroll | VO scroll (N) | — |
+| ↓ in | Scrolls back; at the top the banner stretches, then **refresh** at 160 pt | O `HeroPullToRefreshView` → `heroPageRefresh()` (`ProfileViewController.swift:801`) | **None** (only "Try Again" in the failed state) | — |
+
+### 5. Someone else's profile (pushed), and the person lists
+
+Same controller, pushed. `.nativeBack` (`:1063`) and `ContentPopGating` (`:1048-1059`, `ProfileDismissalPolicy`): the full-surface pop only on the first tab, and not through a carousel with a photo to its left. Exits `[]`, no end-pull. The pager's pan `require(toFail:)` both pops (`:567-578`) and refuses its first 28 pt.
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | **Back**, on every tab. **?** Past the first tab, the pager refuses 0–28 pt and the gate refuses the full-surface pop, so 20–28 pt belongs only to UIKit's edge pop, whose width is not in our code: a dead band may exist there | N edge pop + O enabler | Back chevron | — |
+| ← T-edge | Same as ← in | O | Selector | `-profile-many-tabs`, `-channels` |
+| ← in | Next tab; last tab → band | O pager | Selector | Same |
+| → in | **First tab: back** (full-surface). A carousel with a photo to its left pages instead. **Later tabs:** previous tab | N content pop + O `allowsContentPop` | Chevron; selector | — |
+| ↑ in | As the tab root | O | VO scroll | — |
+| ↓ in | As the tab root (stretch, refresh) | O | None | — |
+
+**Relationships** (`ProfileRelationshipsViewController`) and **person lists** (`HP/Lists/PersonListsViewController.swift`) follow the same pattern with a `HorizontalPagerView` that keeps its 28 pt edge and has no end-pull: → L-edge back; → in back on the first tab only (Relationships: not while searching), previous tab after; ← last tab band; ↓ at the top `AppRefreshControl`, no button. The same **?** dead band past the first tab applies.
+
+### 6. Settings (member pushed, guest tab root)
+
+`Packages/Features/Settings/Sources/Settings/Views/Settings/SettingsViewController.swift`: a vertical list, `.nativeBack` (`:412`), no `ContentPopGating`, not a `TabSwitchParticipant`. Member: pushed on the Profile stack by the gear (`ProfileViewController.pushSettings`, `:721-724`). Guest: the root of the second tab (`Shell/ProfileTabCoordinator.swift:90-111`).
+
+| Slot | Member (pushed) | Guest (tab root) | Decided by | Equivalent | Flags |
+|---|---|---|---|---|---|
+| → L-edge | **Back** | Nothing (no recogniser takes it) | N edge pop + O enabler (refuses at a root) | Chevron; guest: tab bar | — |
+| ← T-edge | Nothing | Nothing | — | — | — |
+| ← in | Nothing | Nothing (**no tab switch**: guest Settings declares no exits) | — | Guest: tab bar | — |
+| → in | **Back** (full-surface, ungated) | Nothing | N content pop via O proxy | Chevron | — |
+| ↑ in | Scroll; large title folds | Same | N | VO scroll | — |
+| ↓ in | Scroll; large title stretches. No refresh | Same | N | — | — |
+
+Sub-screens are ordinary `.nativeBack` pushes. Some lists carry native row swipe actions: trailing Remove, Unmute, Unblock, Unrestrict, Restore, Log Out (Security), Delete (follow requests); **leading Confirm** on `FollowRequestsViewController.swift:53`, a rightward interior swipe on a pushed screen.
+
+### 7. Side drawer (bell) and the notifications list
+
+`CN/SideDrawerContainerViewController.swift`, `Shell/NotificationsDrawer.swift`, list `Packages/Features/Notifications/Sources/Notifications/Views/NotificationsViewController(+Select).swift`. **Closed: no slot opens it** (`edgePan.shouldReceive` is false with `openRegion == .none`, `:728-736`). Open: `closePan` takes any horizontal drag, on the sliver or in the drawer, and every drag recogniser inside the drawer waits for it (`shouldBeRequiredToFailBy`, `:771-797`). Row swipe "Clear" and select mode exist only with the mock backend (`App/Composition/AppContainer+Notifications.swift:38-66`). Nothing is pushed on the drawer's own stack today: routes close the drawer and push on a tab stack.
+
+| Slot | Today (open) | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | **block**: `closePan` takes it, the main screen rubber-bands past open and settles back | O `closePan`, `SideDrawerMotion` | — | — |
+| ← T-edge | From the sliver: **close**, following the finger | O `closePan` | Tap the sliver (`dimTap`); VO button "Close notifications"; VO escape (`:829-866`) | — |
+| ← in | **Close**. Mock: on a row offering Clear, the row's swipe instead (full swipe clears, with Undo) | O `closePan`, `SideDrawerDragClaiming` (`+Select.swift:226-233`); N row swipe | Close: as above. Clear: Select → Clear (n) / Clear All (mock). **?** whether UIKit exposes the row's swipe actions to VO is UIKit's, not in our code | (mock backend) |
+| → in | **block** (rubber-band, as → L-edge) | O | — | — |
+| ↑ in | In the drawer: the list scrolls (`closePan` refuses vertical, `:762-767`). On the sliver: **block** (the dim takes every touch) | N / O | VO scroll | — |
+| ↓ in | In the drawer: scroll; at the top **refresh** + large title. Sliver: block | N / O `AppRefreshControl` | Each reveal reloads | — |
+
+### 8. Full-screen media post
+
+`Snap/SnapFeedViewController.swift` and friends. `leaving = .ownGesture` (`:2858`), so `NativePopPolicy` refuses UIKit's pops; the edge pop is also disabled outright (`setNativePopSuppressed`, `:232`). The **opening** decides the close:
+
+| Opening | From | Close on →, ↓ (first post), ↑ (last post) |
+|---|---|---|
+| **H** hero | Grid, profile, Discover tile (`Snap/SnapFeedAssembly+HeroOpening.swift`); map pin (`Maps/MapsViewController+Canvas.swift:476`) | Media: `ZoomDismissInteractionController` flies the picture home. Text page reached by paging: card close (`InteractiveSlideDismissal`) when a landing exists, else **no drag close** |
+| **W** window | A text row with the reveal (`Snap/SnapFeedAssembly+PlainOpening.swift:130`) | `InteractiveSlideDismissal`, closes as the reveal window |
+| **P** plain push | `pushSnapFeed`, text map markers, Reduce Motion, `-no-text-reveal` | Slide: → scrubs the pop 1:1; ↓/↑ is a **pull** with an indicator, past a threshold (`SnapPagerDrive.pullToClose`) |
+| **R** route push | Notification, deep link (`App/RouteResolver.swift:290-325`, `ownsInteractiveDismissal: false`) | → is UIKit's **full-surface pop** gated by `ContentPopGating` (`:2818`). ↓ on the first post and ↑ on the last: **block** (the pager yields, no driver) |
+
+Default layout (`authorOnTop`, #2651), side list closed unless said.
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge (28 pt) | **Close** per opening, even on a carousel with photos to the left (the carousel yields the strip). Side list open: **closes the list**. **?** A caption slide starting inside 28 pt: the screen's pans `require(toFail:)` it and the caption's leading x was not measured | O `SnapZoomDestination.zoomHorizontalDismissalPermitted` (`Snap/SnapZoomDestination.swift:909`); carousel `EdgeYieldingScrollView` (`Packages/Core/PostGrid/Sources/PostGrid/Cells/MediaCarouselView.swift`); R: N content pop; list: `SwipeStageArbiter` `.panel` (`Snap/SnapSideListSession.swift:164`) | Back ‹ (`Snap/SnapNavigationBarComposer.swift`); list: tap the card | — |
+| ← T-edge (44 pt, or on the trailing column) | Single picture or clip: **push the author's profile**, following the finger. Carousel: **open the side list** (#1720). List open: push the card's author. **?** On the footer emote strip, the trailing 44 pt meets the arbiter's edge rule before any owner check, and the arbiter recognises simultaneously: both may run | O `SnapSideListSession.swipeStage` (`:112-190`), `InteractivePushDriver`; carousel `yieldsLeftwardDrag` (`MediaCarouselView.swift:268`) | Author: tap the author line (VO button) or the pill (classic). Side list: **none** | `-snap-layout-classic` (the trailing column is the rail) |
+| ← in | Carousel with pages to the right: next photo. Otherwise **open the side list**. Emote strip: scrolls. Caption / media strip: scrub or browse. List open: author push from the card. Keyboard up or pager decelerating: block | O arbiter + `MediaCarouselTouchRouting`; `Snap/SnapChromeView.swift:560-610`, `Snap/SnapMediaPageBarView.swift` | Photos: strip segment tap, VO adjustable "Photo n of N". Side list: **none** | Classic: no emote strip; the danmaku ticker scrubs (`Snap/SnapCommentTickerView.swift:1099`) |
+| → in | Carousel with photos to the left: previous photo. Otherwise **close** per opening. Emote strip: scrolls / band. List open: closes it. **?** R opening: UIKit's content pop does not wait for the caption slide or the strip scrub, and its gate ignores the carousel; whether it yields to a carousel with travel is UIKit's | O `zoomHorizontalDismissalPermitted` + `yieldsRightwardDrag` (`MediaCarouselView.swift:252`); R: N content pop | Back ‹ | Classic: ticker |
+| ↑ in | **Next post** (native paging). Last post at rest: **close upward** (H, W, P; P as a pull). R: **block**. List open on the last post: closes the list | N paging gated by O `SnapFeedCollectionView.gestureRecognizerShouldBegin` (`:28-52`), `zoomUpwardDismissalPermitted` (`SnapZoomDestination.swift:833`); `Snap/SnapSideListEdgePull.swift` | Next post: **none** (no custom action, no `accessibilityScroll` in Feed). Close: back ‹ | — |
+| ↓ in | Later post: **previous post** (#2056). First post: **close** (H, W, P; P as a pull); R: **block**. Keyboard up or classic rail: refused | O `SnapVerticalDragRouter.downwardOwner`, asked by the pager and `zoomVerticalDismissalPermitted` (`SnapZoomDestination.swift:772`) | Previous post: **none**. Close: back ‹ | — |
+
+### 9. Text post page
+
+The same feed, on a text post: the pager is off (`isScrollEnabled = false`) and pages move by the drive (`Snap/SnapPagerDrive.swift`); comments are a resting `PD/PostDetailViewController.swift` with Popular · Recent tabs. Openings as in §8. No layout flag: #2704's page is unconditional; `-snap-layout-classic` does not touch text pages.
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | **Close** per opening. H with no landing: **nothing** | O as §8; the tabs pager reserves the strip | Back ‹ | `-no-text-reveal` (W becomes P; H loses its landing) |
+| ← T-edge | **Push the author's profile** (no side list on text). Not from the composer or with the keyboard up | O `swipeStage` → `authorPushStage` | Author face or name on the card (`Snap/SnapFeedViewController+TextPage.swift`) | — |
+| ← in | On Popular: **Recent tab**. On Recent, or no Popular: **author push** | O `HorizontalPagerScrollView` (`yieldsPastEnds`, `PD/PostDetailViewController.swift:58-70`) | Sort item in the bar; author on the card | — |
+| → in | On Recent with Popular: **Popular tab**. Otherwise **close** per opening (H no landing: nothing). **?** R opening: UIKit's content pop against the tabs pager is not settled in our code | O pager vs `zoomHorizontalDismissalPermitted` | Sort item; back ‹ | — |
+| ↑ in | Stream fits: **next post** (drive). Stream scrolls: scrolls; a pull past the bottom arms a pill, then the next post. Band or composer: next post. Last post: **close upward** (H, W, P). Keyboard up: nothing. **?** R opening, last post: no driver behind the gate; expected no close, not traced end to end | O `PD/CommentStream.swift`, `PD/PostPull.swift`, `PD/PostDetailFeedPaging.swift`, `Snap/SnapCommentsEngagement.swift:270-310`, `TK/CommentsInputBar.swift:1641-1670` | **VO "Next post"** (`PD/PostDetailFeedPaging.swift:75-78`) | — |
+| ↓ in | Later post: **previous post** (drive, or a pull past the stream's top). First post: **close** (H, W, P). First post on the composer: the drive's band only. Mid-stream: scrolls. Keyboard up: interactive keyboard dismiss. **?** R opening, first post: as ↑ | O `SnapVerticalDragRouter`, `SnapZoomDestination.verticalCloseTerritoryPermits`, `SnapPagerDrive.postPullTarget` | **VO "Previous post"**; back ‹ | — |
+
+### 10. Comments sheet (media posts)
+
+A native `.pageSheet` (`Snap/SnapCommentsSheet.swift:178-300`): a collapsed detent sized by the media's shape, an expanded one for tall shapes and long threads (then the only one), grabber, undimmed up to expanded. Closing is refused while the keyboard is up, which goes away instead (`presentationControllerShouldDismiss`, `:1532`). The feed's pager is held and its back button hidden.
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | Nothing (the tabs pager yields the strip; no back in a sheet) | O / N | — | — |
+| ← T-edge | Nothing | — | — | — |
+| ← in | Popular → **Recent**; past the end nothing | O `HorizontalPagerScrollView` (`yieldsPastEnds`) | Tabs selector | — |
+| → in | Recent → **Popular**; past the end nothing | O | Tabs selector | — |
+| ↑ in | On the bar, grabber or a stream at its top: **expand** when offered, else band; a long stream scrolls | N detents (`prefersScrollingExpandsWhenScrolledToEdge`) | Focusing the field expands | `-comments-sheet-shapes` |
+| ↓ in | **Close** (from expanded, straight to closed); a long stream scrolls first. Keyboard up: refused, keyboard goes | N sheet + O delegate; `PD/PostDetailSheetEdges.swift:43` | ✕ "Close comments"; tap the media above | `-comments-sheet-shapes` |
+
+Also: the empty field's voice hold (← cancels, ↑ locks; VO "Record voice message" records locked, `TK/CommentsInputBar.swift:2764`); the floating preview's drag to a corner or stash (`SnapCommentsPreview`, `:905`; tap un-stashes). **?** Swipes on the media above the undimmed sheet: no code vetoes them (the catcher has a tap only, the feed's pans never check for a presented sheet); whether UIKit delivers those touches to the presenter decides whether a close or the side list can start.
+
+### 11. Conversation thread
+
+`Chat/Thread/ConversationThreadViewController.swift`, pushed on a tab stack, `.nativeBack` (`:2499`), no `ContentPopGating`, system Back button. `SwipeStageArbiter` only in `.full` mode (`:413`), with one stage: `.push(peer profile)` leftward (`:2472`). No swipe-to-reply (Reply is a body tap and the context menu).
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | **Back**. On a voice bubble the bubble's holds must fail first (`Packages/Core/VoiceKit/Sources/VoiceKitUI/VoiceView.swift:1513-1557`) | N edge pop + O enabler | Back button | — |
+| ← T-edge | Same as ← in (the arbiter knows no edge) | O | As ← in | As ← in |
+| ← in | 1:1 with the peer known: **push the peer's profile**, following the finger. Declined (nothing, no band) on the composer, a text view, a voice panel, a sideways scroller (`ownsHorizontalDrag`, `:2486`), in a group or channel, peer loading, preview. Voice waveform: seeks; rest of the panel: **block** | O `SwipeStageArbiter` + `InteractivePushDriver` | Tap the peer pill (`didTapIdentity`, `:936`); group: pill → group info. Seek: VO adjustable ±5 s | `-group-chats`, `-channels` (no push stage) |
+| → in | **Back** (full-surface). Voice bubble: seek / block. **?** On the composer: no code keeps the content pop off the field's text selection | N content pop via O proxy | Back button | — |
+| ↑ in | Scrolls to newer; band at the bottom. **Composer bar: block** (`CommentsInputBar.swipeRecognizer` begins on a vertical drag and does nothing: `onPageSwipe` is nil here, `TK/CommentsInputBar.swift:1641, 1945`). **?** That pan against a multi-line field's own scroll: no simultaneity rule. Holding the empty field: slide up **locks** the recording | N scroll; O bar pan; O `TK/VoiceComposer.swift`, `TK/VoiceHoldGesture.swift` | Lock: VO "Record voice message" | — |
+| ↓ in | Scrolls to older; near the top **loads older** (`:2296`); no pull to refresh (removed, `:568`). Keyboard up: interactive dismiss (`:559`). Composer bar: block | N scroll + keyboard; O loader | Keyboard: tap the stream | — |
+
+Holding the field and sliding ← cancels the recording (100 pt, or released past 55 %); once locked, the strip's buttons and the bin. **Group info** (`-group-chats`, `ConversationInfoPageViewController`, a one-tab hero page): → L-edge and → in back, ← nothing, ↑ scrolls, ↓ at the top fires `heroPageRefresh()`. **?** Nothing in Chat ends that refresh (`pullIndicator.endRefreshing()` is never called): the spinner may never stop; not run.
+
+### 12. Place page
+
+`Packages/Features/Place/Sources/Place/PlaceProfileViewController.swift`: a hero page with one tab, pushed by `App/RouteResolver.swift:276-283` (from the map: the row's menu, the fold's "Open place"). `.nativeBack` (`:1856`), no `ContentPopGating`. Left by the native back only: the downward landing on a place page went with the clusters (#2689, `Maps/MapsViewController+Canvas.swift:521`).
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | **Back** to the map (the pager refuses the strip, `HP/HeroPagePager.swift:882`) | N edge pop + O enabler | Back button | — |
+| ← T-edge | Same as ← in | — | — | — |
+| ← in | On a shelf row: scrolls. On a Recent card's carousel: next photo. Elsewhere nothing (one page, no end-pull, no bounce) | N scroll views; `MediaCarouselView` | Rows: VO scroll | — |
+| → in | **Back** (full-surface). **?** On a shelf or carousel with room to the right, UIKit's arbitration decides; no code of ours does | N content pop via O proxy | Back button | — |
+| ↑ in | Scrolls; the header climbs; loads more near the end | N | VO scroll | — |
+| ↓ in | Scrolls back; at the top the banner stretches, then **refresh** | O `HeroPullToRefreshView` (`:1031`) | **None** ("Try Again" when failed) | — |
+
+### 13. Shop
+
+`Packages/Features/Maps/Sources/Maps/Countries/ShopStorefrontViewController.swift`, list `CountryShopViewController.swift`. Always a push (`StakeShop.push`, `DS/StakeShopOpening.swift:56-71`) on the topmost full-screen stack; the wallet sheet comes down first. `.nativeBack` (`:1564`), no `ContentPopGating`. Pushed on a stack other than a tab stack (over a full-screen presentation), it gets UIKit's default back rules, not the enabler.
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | **Back** (shelf rows give up the first 28 pt) | N edge pop + O `ShopShelfRowScrollView.keepsDrag` (`:1451-1478`) | Chevron | — |
+| ← T-edge | Same as ← in | — | — | — |
+| ← in | On a shelf with room: scrolls. **?** At the shelf's end or off a shelf, no recogniser of ours takes it; whether the outer vertical scroll view takes a horizontal pan is UIKit's | O row / ? | Countries: "See all"; other shelves: none | — |
+| → in | Shelf scrolled: scrolls back. At its start or off a shelf: **back** | O row + N content pop | Chevron | — |
+| ↑ / ↓ in | Scroll, no refresh; the country list's search dismisses the keyboard on drag | N | — | — |
+
+### 14. Wallet sheet
+
+`Packages/Features/Wallet/Sources/Wallet/WalletSheetViewController.swift` (`wrappedInSheet`, `:171-216`): `.pageSheet` in a plain navigation controller, small and large detents, starts small, grabber, scrolling expands. No `isModalInPresentation`. Pushes inside (Stakes, Activity, How it works) use UIKit's own back; Stakes and Activity switch by a segmented control, taps only.
+
+| Slot | Today (sheet root) | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge, ← T-edge, ← in | Nothing | — | — | — |
+| → in | Nothing; on a pushed screen inside: back | N | Chevron | — |
+| ↑ in | Small: **grows to large**; large: scrolls | N sheet | **?** No button in our code; whether VO can operate the grabber is UIKit's | `-wallet-sheet-large` (large only) |
+| ↓ in | Large at top: to small. Small at top: **close**. Scrolled: scrolls | N sheet | ✕ (`:540-545`) | `-wallet-sheet-large` (a drag closes outright) |
+
+### 15. Upload flow
+
+"Upload Media" and the camera are `UploadNavigationController`s presented `.fullScreen` (`Packages/Features/Upload/Sources/Upload/UploadFeatureBuilder.swift:90-97, 173-178`): **no swipe-down**. Attaching media in a thread opens the same picker as a `.pageSheet` with `[.large]` (`UploadFeatureBuilder+Send.swift:63-75`). Back is **ours**: `Up/UploadNavigationController.swift` takes UIKit's full-width pan and lets it begin only within 20 pt of the edge, never inside `MediaEditorBandView` (`:150-243`); it does not read `leaving` or `NativePopPolicy`.
+
+**Picker** (stack root, `Up/MediaPickerViewController.swift`): albums are pages of a `HorizontalPagerView`, album strip `PagedTabBar`.
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | **Nothing, even on album 2 and later**: the stack gate refuses at depth 1 (`:161`) and the pager yields its 28 pt edge (`reservesLeadingEdge` default) | O both | Strip tap | — |
+| ← T-edge | Same as ← in | O | — | — |
+| ← in | Next album; last → band. Selection tray: long press then drag reorders (`SelectedMediaTrayView.swift:150`) | N paging in O pager; O tray | Album: strip tap or pill drag. Reorder: **none** | — |
+| → in | Previous album; first → band | Same | Strip tap | — |
+| ↑ in | Grid scrolls | N | VO scroll | — |
+| ↓ in | Grid scrolls; at the top: band when full screen; **close** in the thread sheet, without the "Discard N items?" that Cancel asks | N | Cancel (asks first; VO escape = Cancel, `:367`) | — |
+
+**Editor** (pushed, `Up/MediaEditorViewController.swift`; canvas `Up/CarouselCollectionView.swift`, horizontal paging).
+
+| Slot | Today | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge (20 pt) | First item: **back** to the picker (`CarouselBackSwipe.yields`, `:54-89`). Later item: previous item. In the band: the band's control. Crop or overlay lock, or a touch on the strip: stack pans off (`:1903-1985`) | O gate on N pan | Back chevron (`:1301`) | — |
+| ← T-edge, ← in | Next item; last → band | N paging | **None** found (page dots not interactive) | — |
+| → in | Previous item; first → band. **Never back** (the gate is edge-only) | N paging | Back chevron | — |
+| ↑ / ↓ in | Nothing (horizontal-only canvas) | — | — | — |
+
+Content that **blocks** every slot it covers: crop surface (`Up/MediaCropSurfaceView.swift:121`), overlay item (`Up/MediaOverlayItemView.swift:63`, VO Move/Bigger/Rotate), timeline track (`Up/MediaTimelineTrackView.swift:453-496`, adjustable), value ruler (`Up/MediaValueRulerView.swift:121`, adjustable), straighten dial (`Up/StraightenDialView.swift:172`, adjustable), `IconSelectorBar`, `MediaEditorBandView`. **Post finalisation** (`Up/NewPostViewController.swift`): → L-edge back; ←/→ in: the media strip scrolls, nothing elsewhere (never back); ↓ interactive keyboard dismissal.
+
+### 16. Presented sheets and overlays with their own drag
+
+| Sheet | File | Presentation | ↓ closes? | Close control |
+|---|---|---|---|---|
+| Country offer | `Maps/Countries/CountryUnlockSheetViewController.swift:84-98` | pageSheet, one detent, map undimmed | N. **?** ↑ on a one-detent sheet is UIKit's. A Mapbox gesture behind closes it (no fly-back); a one-finger **snapped step does not** (it skips `onMapGesture`) | ✕ |
+| Comments | §10 | pageSheet, custom detents | N; refused with the keyboard up | ✕ |
+| Wallet | §14 | pageSheet, small + large | N | ✕ |
+| Sound sheet | `Snap/Sound/SoundSheetViewController.swift:440-480` | pageSheet in a nav controller; pushes get UIKit's own back | N; the header's scrub makes ancestor pans wait (`Snap/PlayheadBar.swift:233-245`) | Close |
+| Share sheet (and the QR card) | `Packages/Core/ShareSheet/Sources/ShareSheet/ShareSheetViewController.swift:204-243` | pageSheet, content detent | N; **blocked while searching** (`isModalInPresentation`, `:758`) | Close |
+| Text-post composer | `Packages/Features/Feed/Sources/Feed/TextPost/TextPostAssembly.swift:146` | pageSheet [resting, large] | Guarded: asks when unsaved or publishing (`TextPostComposerViewController.swift:468, 951`) | Cancel |
+| New message | `Chat/ChatFeatureBuilder+NewMessage.swift:20-24` | pageSheet [.large], plain nav controller; pushes get UIKit's own back | N, unguarded | ✕ |
+| Thread media picker | §15 | pageSheet [.large] | N, **unguarded** (drops a selection) | Cancel (asks) |
+| Search filters | `Packages/Features/Search/Sources/Search/Views/SearchFilterSheetViewController.swift:102-118` | pageSheet, content detent | N; **off while a segment is touched** (`setSheetDragEnabled`, `:276`) | Cancel / Done |
+| Full toast message | `DS/ToastMessageSheet.swift:77` | pageSheet | N | Close |
+| Sticker picker | `Up/Editor/MediaEditorOverlayMode.swift:254` | sheet [.medium, .large] | N | ? not found |
+| Appeal | Settings `DecisionDetailViewController.swift:405` | `isModalInPresentation = true` | **block** | Cancel |
+| Upload, camera, thread photo viewer | `UploadFeatureBuilder.swift`, `Chat/Thread/ThreadMediaViewer.swift:34` | fullScreen | No | Cancel / ✕ / tap |
+| Thread video | `ThreadMediaViewer.swift:27` | `AVPlayerViewController` | ? AVKit's own | AVKit's |
+| Profile switcher | `Packages/Features/Profile/Sources/Profile/Views/ProfileSwitcherMenuView.swift:68` | overFullScreen | ? not settled | VO escape (`:217`) |
+| Quick composer | `TK/QuickComposer.swift:141` | overlay, not a sheet | O `UISwipeGestureRecognizer(.down)` on the bar; a touch outside | **None**; no VO escape found |
+| Toast | `DS/ToastView.swift:1319, 1728` | overlay at the top | O pan: **↑ dismisses**, other directions band | VO "Dismiss" + escape only |
+
+Search results (pushed, Posts/Users pager): a finger on the selector suspends page and stack pans (`SearchResultsViewController.swift:664-761`) unless `-search-no-gesture-gate`; the same probe is in `HeroPageViewController.swift:723-748`. Search entry is `.controlsOnly`: no back swipe.
+
+## Inconsistencies
+
+**Same slot, different meaning on comparable screens**
+
+1. **→ in on a pushed screen** is back on the thread, Settings, the Shop, the place page, group info and a pushed profile's first tab; the previous tab on a pushed profile's later tabs; the previous item or nothing in the upload editor and finalisation, where back is edge-only (`UploadNavigationController` gate); a custom close on the full-screen post.
+2. **← T-edge** means nothing of its own everywhere except two screens, which disagree: on the map it switches tab; on the full-screen post it pushes the author on a single media but opens the side list on a carousel.
+3. **← in on a content screen** opens the side list on a media post, pushes the author on a text page (after the Recent tab), pushes the peer in a 1:1 thread and does nothing in a group thread. "Open the author" is a ← in on two screens and an edge-only swipe on the third.
+4. **↓ on what is presented**: native sheets close; the full-screen post closes on its first post when opened by a hero, a window or a plain push, but **blocks** when opened by a route (notification, deep link), ↑ on the last post likewise; the full-screen upload picker has no swipe-down at all, while the same picker as a sheet closes on a swipe and skips Cancel's discard question; the quick composer closes by our own swipe recogniser; a toast closes ↑ (it sits at the top).
+5. **A hero-opened text page with no landing** has no drag close on any axis: back ‹ only.
+6. **Composer bar ↕**: pages the feed on the full-screen post (`onPageSwipe`), is consumed doing nothing in the thread and the comments sheet, closes the quick composer.
+7. **↓ at the top**: refresh on Messages, Profile, the place page, notifications and the person lists; none on Settings, the Shop, the wallet; older history in the thread; a refresh that may never end in group info (**?** above).
+8. **No neighbour**: past Profile's last tab and on a guest's map right edge, the tab switch rubber-bands the screen alone on black; everywhere else past an end it is the content's own rubber band.
+
+**An edge that does nothing where the interior acts (the owner's case)**
+
+9. **Upload picker, → L-edge**: nothing at any album, while → in pages back. The pager yields its strip to a back swipe the root does not have.
+10. **Map, ← in vs ← T-edge**: the interior pans or steps, and only a 22 pt strip reaches Messages; Messages' leading end reaches the map from anywhere on its first page. The reverse case of the owner's rule: the interior is the content's, so the edge carries the screen's action.
+11. **Pushed profile and person lists past the first tab** (**?**): the pager refuses 0–28 pt and the gate refuses the full-surface pop, so only UIKit's ~20 pt edge pop is left; 20–28 pt may do nothing.
+12. **Five edge widths** (20, 22, 28, 36, 44 pt), and the emote strip starts taking touches at 24 pt (`backSwipeEdge`) inside the 28 pt close strip.
+
+**Two recognisers for one slot**
+
+13. Full-screen post: the emote strip's trailing 44 pt against the arbiter's edge rule (both may run); the emote strip's 24–28 pt band against the close; the caption slide against the leading edge; the feed's pans under the open comments sheet; R opening's content pop against the carousel, caption, strip and the text page's tabs pager. All **?** above.
+14. Thread: the arbiter recognises simultaneously with the stream's scroll, so a diagonal leftward drag can scroll and push at once (inferred from `shouldRecognizeSimultaneouslyWith` returning true, `CN/SwipeStageArbiter.swift:113`); the composer bar's pan against the field's scroll (**?**); nothing suspends the back swipes during a voice hold (**?**).
+15. Quick composer: its swipe-down and the bar's own vertical pan, both on the bar, no delegate (**?**).
+16. Map with the country offer open: a Mapbox gesture closes the offer, a one-finger snapped step (same slot, flag on) does not.
+17. Settings → follow requests: the leading row swipe (Confirm) against the full-surface back swipe; no code of ours settles it.
+18. Back is decided in four ways: the enabler on tab stacks; the upload stack's own edge gate; UIKit's default on sheet stacks (wallet, new message, sound sheet) and on a Shop pushed over a full-screen presentation; none on the drawer's stack. The full-screen post also disables UIKit's edge pop outright and closes with its own gesture.
+
+**Gesture-only actions**
+
+19. Media post: next and previous post (the text page has VO "Next post" / "Previous post"); opening the side list.
+20. Map: pan, rotate; zoom except with `-map-edge-zoom` (VO "Zoom"); the snapped step for sighted users (VO has the "Posts" rotor).
+21. Pull to refresh on Profile, the place page and the person lists (no button; Messages and notifications at least refresh on their own).
+22. Upload: tray reorder, the editor's paging between items; timeline piece reorder (**?**, only seam actions found).
+23. Toast dismissal without VO; the quick composer has no VO escape.
+24. Shop shelves other than Countries (no "See all").
+
+Stale doc comments met on the way, for whoever touches them: `ConversationListViewController.swift:19-24` (multi-selection editing that does not exist), `PostHistoryRowCell.swift:31` (a trailing swipe with no provider), `NotificationsDrawer.swift:47` (a screen pushed in the drawer).
+
+## Proposed grammar
+
+One meaning per slot, app-wide, in the epic's resolution order (system → content under the finger → edge slot → interior slot → container → rubber band). "Changes" names the screens that would move.
+
+| Slot | Meaning | Changes |
+|---|---|---|
+| **→ L-edge** | Pushed screen: **back**, always, on every stack, UIKit's pop (a screen that closes with its own gesture, the hero or the slide, gives the edge the same meaning). Tab root: **pass through** to → in. Presented root: pass through | Upload stack, sheet stacks and the drawer's stack join the one back policy; the picker's pager stops reserving its edge at the root (→ L-edge = previous album); pushed profile and person lists: no dead band |
+| **← T-edge** | **Pass through** to ← in. The one declared exception: a screen whose interior is content that blocks (the map) puts its tab exit on this edge | Full-screen post: one meaning from the edge and the interior |
+| **← in** | Content first. Then the screen's forward action: tab root → next page, then **next tab**; a post or a 1:1 thread → **open the author** (push); otherwise pass through → band | Full-screen post (side list moves to a button, see Q2); group thread unchanged (nothing) |
+| **→ in** | Content first. Then: tab root → previous page, then **previous tab**; pushed screen → previous page, then **back**; full-screen post → **close** | Upload editor and finalisation (back at the first item); text page and comments keep their tabs first |
+| **↑ in** | Content first (scroll, next post). At the end of a full-screen feed: **close**. Otherwise band | Route-opened post (closes instead of blocking) |
+| **↓ in** | Content first (scroll, previous post). At the top: **refresh** where the screen refreshes; on anything presented or full screen: **close**, unless the screen blocks for a stated reason or asks first because work would be lost | Route-opened post; full-screen upload picker (↓ closes, asking first as Cancel does); thread media picker (asks first) |
+
+Fixed with it: every declared action has its equivalent (§ Inconsistencies 19–24 get one, or are declared content); one edge width (28 pt) for every strip of ours.
+
+## Questions for the owner
+
+1. **The map's tab exit.** The interior is the map's (pan, steps), so the tab switch stands on a 22 pt right edge only. *Recommend:* keep it on the edge, declared as the map's edge slot, at the app's one width (28 pt). *Alternatives:* (a) no swipe out of the map, tab bar only; (b) a two-finger horizontal swipe.
+2. **The full-screen post's leftward swipe.** Today: side list from the interior; author push from the edge on a single media, side list from the edge on a carousel. *Recommend:* ← (edge and interior alike) opens the side list on every media post, which gets a button as its equivalent; the author stays a tap. *Alternatives:* (a) ← pushes the author everywhere, as on the text page and the thread, the side list by its button only; (b) keep today's split.
+3. **One back gesture rule for every stack.** The upload stack (edge only), the sheet stacks (UIKit's default) and the drawer's stack (none) each go their own way. *Recommend:* one policy on every navigation stack, the enabler's: edge and full-surface, gated by the screen's content. *Alternatives:* (a) keep the upload stack edge-only, as the editor's canvas is all content; (b) change nothing.
+4. **Back from the interior in the upload editor and finalisation.** *Recommend:* → in at the first item goes back, as on every pushed screen. *Alternative:* keep back on the edge only (the canvas is mostly content).
+5. **A post opened from a notification or a link (R).** ↓ on the first post and ↑ on the last are dead. *Recommend:* they close, as from every other door. *Alternative:* keep them blocked and state why.
+6. **Swipe-down on a full-screen or sheet picker holding a selection.** *Recommend:* ↓ closes the full-screen picker too, and both ask "Discard N items?" first, as Cancel does. *Alternatives:* (a) the full-screen picker keeps no swipe-down (declared block); (b) the sheet keeps closing without asking.
+7. **Are content gestures held to the equivalent rule?** Map pan and rotate, carousels, scrubs, shelf scrolls. *Recommend:* no: content declares `block` or scrolls natively, and VO's own scrolling stands for it; screen actions do need an equivalent (next/previous post on the media page, the side list, refresh, the map's zoom without its flag). *Alternative:* every gesture, content included, gets an action.
+8. **Pull to refresh with no button.** *Recommend:* a VO custom action "Refresh" on refreshable screens, no visible button. *Alternatives:* (a) a visible button; (b) refresh on appear, as Messages does, and leave the pull gesture-only.
+9. **A hero-opened text page with no landing.** *Recommend:* fall back to the plain slide close, so every opening closes by a swipe. *Alternative:* keep back ‹ only.
+10. **The composer bar's vertical swipe.** *Recommend:* where it has nothing to page (thread, comments sheet), it passes through instead of being consumed. *Alternative:* keep it consumed (no accidental scroll from the bar).
+11. **The drawer.** Opened by the bell only since 2026-12-10. *Recommend:* keep it, and record it as the grammar's rule (no swipe opens a panel that a tab swipe could own). *Alternative:* → L-edge on the map, the one root whose leading edge has nothing to do.
+
+## Owner's decisions (date)
+
+*To be filled with the owner's answers, and their date, before step 2 (#2842) starts.*
