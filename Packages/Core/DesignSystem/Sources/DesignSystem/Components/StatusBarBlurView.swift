@@ -48,6 +48,12 @@ import UIKit
 ///   only removing the title, or leaving the navigation controller's
 ///   hierarchy altogether, gave the Map's. A window subview is outside every
 ///   navigation controller, so titled screens get the Map's band too.
+///   ⚠️ MEASURED AGAIN ON 2026-12-11 (#2827): moved into each stack's view,
+///   then into each screen's, it took the TOP screen's bar — on the owner's
+///   device Settings' title disappeared under a 156pt frost once scrolled,
+///   and the inbox's header stayed frosted for a whole pop from a
+///   conversation; a search field in the bar (the inbox) does it too, 170pt.
+///   Only a band outside every stack keeps the Map's look on every screen.
 /// - **Sheets.** A large sheet's top sits at the foot of the status band (62pt
 ///   on an iPhone 18 Pro, iOS 27), so the band lies over what the sheet
 ///   leaves visible behind the clock — the presenting screen — just as it
@@ -58,6 +64,37 @@ import UIKit
 ///   Messages thread (a frosted top of its own). Kept on purpose: one more
 ///   backdrop over 62pt, and no rule about which screen is on top to get
 ///   wrong mid-transition. (The map: the band is the only blur there.)
+///
+/// ## The tab swipe: a band on each moving screen (#2827, the owner 2026-12-11)
+///
+/// The window's band stays still, so during a swipe between the main tabs
+/// (#2821) it lay over both moving screens and blurred the black seam and
+/// their corners. The swipe's stage (`TabSwitchTransition`) is outside every
+/// stack too: it lays a band of its own on each screen it moves
+/// (`install(over:)`) — they slide with them, under the seam's black
+/// corners — and fades the window's out until the stage goes, landed or
+/// cancelled. Never two over one point (`-status-bar-blur-audit`: `stage`,
+/// `DOUBLE`).
+///
+/// ## Strength, screen by screen (#2827, the owner 2026-12-11)
+///
+/// Each screen states how strong the band is over it, 0…1
+/// (`StatusBandDeclaring`; 1, the Map's band, when it states nothing): the
+/// effect's opacity, which UIKit honours (one offscreen pass while below 1).
+/// Size is not UIKit's to give, nor the style: out of a stack only
+/// `.automatic` is the status band — `.soft` blurs the bar's items, `.hard`
+/// lays a 102pt slab (measured 2026-12-11). The MODE is each screen's own
+/// list edge (`applyTopEdge(for:)`), which moves with the screen.
+///
+/// The band follows the screen in front (`follow(_:alongside:)`): a chevron
+/// stack hands it its screen on top as it pushes, pops — alongside the
+/// transition, an interactive back swipe's finger included, and back if it
+/// is let go — and appears. A sheet leaves it at its presenter's strength
+/// (the band lies over what the presenter shows behind the clock); a stack
+/// presented over the whole screen sets it, and gives back the strength it
+/// found as it is dismissed. A presentation that is no chevron stack (the
+/// upload flow, the feed over a sheet, a thread's photo) keeps the strength
+/// of the screen under it.
 ///
 /// ## Light and dark
 ///
@@ -93,7 +130,8 @@ import UIKit
 /// 0), and nothing of it in a screen's presentation turn any more.
 ///
 /// Verify with `-status-bar-blur-audit` (every frame: there, frontmost,
-/// style, accessibility, touch) and `-status-bar-blur-audit-deep` (filters).
+/// strength, the stage's bands, style, accessibility, touch) and
+/// `-status-bar-blur-audit-deep` (filters).
 public final class StatusBarBlurView: UIView {
 
     /// Adds the band to `window`, over everything the app draws in it; a no-op
@@ -113,6 +151,63 @@ public final class StatusBarBlurView: UIView {
     /// The band `window` carries, if any.
     public static func installed(in window: UIWindow?) -> StatusBarBlurView? {
         window?.subviews.lazy.compactMap { $0 as? StatusBarBlurView }.first
+    }
+
+    /// A band of its own over `host`, a view OUTSIDE every navigation
+    /// controller (#2827): the tab swipe's stage lays one on each screen it
+    /// moves, so each band slides with its screen while the window's waits,
+    /// faded out. Outside a stack it stays the Map's band whatever the
+    /// screen's bar holds — inside one, UIKit makes it the whole header's
+    /// frost under a title or a search field, over the bar's title.
+    @discardableResult
+    public static func install(over host: UIView) -> StatusBarBlurView {
+        if let existing = host.subviews.lazy.compactMap({ $0 as? StatusBarBlurView }).first { return existing }
+        let blur = StatusBarBlurView()
+        blur.frame = host.bounds
+        blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        host.addSubview(blur)
+        return blur
+    }
+
+    // MARK: - Strength (#2827, the owner 2026-12-11)
+
+    /// How strong the band is, 0…1: the edge effect's opacity, which UIKit
+    /// honours (one offscreen pass while below 1). 0 is no band. Each
+    /// screen states its own (`StatusBandDeclaring`); the band follows the
+    /// screen in front (`follow(_:alongside:)`).
+    ///
+    /// Kept as stated, not read back from the opacity: UIKit stores an
+    /// alpha in single precision on iOS 26 (0.7 reads 0.69999998).
+    public var strength: CGFloat = 1 {
+        didSet {
+            strength = min(max(strength, 0), 1)
+            edgeScrollView.alpha = strength
+        }
+    }
+
+    /// Takes the strength `screen` declares (1 when it states none) — see
+    /// `follow(strength:alongside:)`.
+    public func follow(_ screen: UIViewController?, alongside coordinator: UIViewControllerTransitionCoordinator?) {
+        follow(strength: screen?.declaredStatusBandStrength ?? 1, alongside: coordinator)
+    }
+
+    /// Takes `target` — alongside `coordinator`'s transition when it is
+    /// animated, so an interactive pop's finger drives it, and back to the
+    /// strength it had if the transition is cancelled; at once otherwise.
+    public func follow(strength target: CGFloat, alongside coordinator: UIViewControllerTransitionCoordinator?) {
+        let target = min(max(target, 0), 1)
+        guard target != strength else { return }
+        guard let coordinator, coordinator.isAnimated else {
+            strength = target
+            return
+        }
+        let before = strength
+        coordinator.animate(
+            alongsideTransition: { [weak self] _ in self?.strength = target },
+            completion: { [weak self] context in
+                if context.isCancelled { self?.strength = before }
+            }
+        )
     }
 
     // MARK: - Arithmetic
@@ -233,4 +328,20 @@ final class InertEdgeScrollView: UIScrollView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+}
+
+/// A screen that states how strong the status band is over it (#2827, the
+/// owner 2026-12-11): 1 is the Map's band (every screen's default), 0 none,
+/// in between a lighter one. The band follows the screen in front — pushes,
+/// pops, the tab swipe.
+@MainActor
+public protocol StatusBandDeclaring: UIViewController {
+    var statusBandStrength: CGFloat { get }
+}
+
+public extension UIViewController {
+    /// What this screen states (`StatusBandDeclaring`), or 1.
+    var declaredStatusBandStrength: CGFloat {
+        (self as? StatusBandDeclaring)?.statusBandStrength ?? 1
+    }
 }

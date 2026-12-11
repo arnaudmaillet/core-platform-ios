@@ -26,6 +26,9 @@ struct StackCloseGuardTests {
         // The sign-in form's stack (#2022): the override, and its `super`
         // call — it only refuses UIKit's pop while a call runs.
         "ContentFittingNavigationController.swift": "holds UIKit's pop while a sign-in call runs",
+        // The chevron stack (#2827): the override, and its `super` call — it
+        // only hands the status band the screen a pop reveals.
+        "ChevronBackNavigationController.swift": "follows the status band after UIKit's pop",
         "PresentationClose.swift": "the guarded presentation close",
         "LatencyBench.swift": "the DEBUG latency bench (#2116): UIKit's own pop and dismiss, unarbitrated on purpose",
         "DebugDashboard.swift": "the DEBUG dashboard (#2131) closes its own sheet in its own window, off the app's stacks",

@@ -88,6 +88,25 @@ public final class TabSwitchTransition: PagerEndPullTarget {
     }
 
     private var width: CGFloat { host.bounds.width }
+
+    /// The window's status band, faded out while the stage is up (#2827).
+    private weak var windowStatusBand: StatusBarBlurView?
+
+    /// Each screen on the stage carries a status band of its own (#2827): it
+    /// slides with its screen, and the black seam and its corners (over the
+    /// bands) stay sharp; the window's, which would stay still over both,
+    /// waits faded out until the stage goes. Each wears its screen's
+    /// strength (`StatusBandDeclaring`).
+    private func carryStatusBands(over snapshot: UIView) {
+        let window = StatusBarBlurView.installed(in: host.window)
+        StatusBarBlurView.install(over: snapshot).strength = window?.strength ?? 1
+        if let frame = neighbourFrame {
+            let top = (neighbour as? UINavigationController)?.topViewController ?? neighbour
+            StatusBarBlurView.install(over: frame).strength = top?.declaredStatusBandStrength ?? 1
+        }
+        window?.alpha = 0
+        windowStatusBand = window
+    }
     private var hasNeighbour: Bool { lent != nil || neighbourStill != nil }
 
     public func beginEndPull(_ end: PagerEnd) -> Bool {
@@ -115,6 +134,7 @@ public final class TabSwitchTransition: PagerEndPullTarget {
             neighbourFrame = frame
             neighbourCaps = Self.caps(over: frame.frame, radius: radius, in: stage)
         }
+        carryStatusBands(over: snapshot)
         insert(stage)
         if let neighbour, let view = lent?.view {
             // In the window first: the stack lays its bar out on appearing.
@@ -222,6 +242,8 @@ public final class TabSwitchTransition: PagerEndPullTarget {
             commit()
         }
         stage?.removeFromSuperview()
+        windowStatusBand?.alpha = 1
+        windowStatusBand = nil
         stage = nil
         snapshot = nil
         neighbourStill = nil

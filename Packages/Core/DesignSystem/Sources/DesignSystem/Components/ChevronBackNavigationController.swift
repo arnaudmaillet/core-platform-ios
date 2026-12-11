@@ -34,6 +34,72 @@ open class ChevronBackNavigationController: UINavigationController {
         topViewController.map(screenJoins)
         screenJoins(viewController)
         super.pushViewController(viewController, animated: animated)
+        followStatusBand()
+    }
+
+    override open func popViewController(animated: Bool) -> UIViewController? {
+        let popped = super.popViewController(animated: animated)
+        followStatusBand()
+        return popped
+    }
+
+    override open func popToRootViewController(animated: Bool) -> [UIViewController]? {
+        let popped = super.popToRootViewController(animated: animated)
+        followStatusBand()
+        return popped
+    }
+
+    override open func popToViewController(_ viewController: UIViewController, animated: Bool) -> [UIViewController]? {
+        let popped = super.popToViewController(viewController, animated: animated)
+        followStatusBand()
+        return popped
+    }
+
+    override open func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        followStatusBand()
+    }
+
+    override open func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        handBackStatusBand()
+    }
+
+    // MARK: - The status band's strength (#2827, the owner 2026-12-11)
+
+    /// The strength the band had under this stack, kept while the stack is
+    /// presented full screen over it, handed back as it is dismissed.
+    private var statusBandStrengthBeneath: CGFloat?
+
+    /// Whether this stack's screen on top sets the window's status band:
+    /// a stack in front — nothing presented over it — that is the app's own
+    /// (a tab's, the drawer's) or presented over the whole screen. A sheet
+    /// leaves the band, which lies over what its presenter shows behind the
+    /// clock, at its presenter's strength.
+    var setsStatusBand: Bool {
+        guard presentedViewController == nil else { return false }
+        guard presentingViewController != nil else { return true }
+        return modalPresentationStyle == .fullScreen || modalPresentationStyle == .overFullScreen
+    }
+
+    /// The window's status band takes the strength the screen on top states
+    /// (`StatusBandDeclaring`), alongside the push, the pop — an interactive
+    /// one's finger included — or the appearance that brings it.
+    private func followStatusBand() {
+        guard setsStatusBand, let band = StatusBarBlurView.installed(in: view.window) else { return }
+        if presentingViewController != nil, statusBandStrengthBeneath == nil {
+            statusBandStrengthBeneath = band.strength
+        }
+        band.follow(topViewController, alongside: transitionCoordinator)
+    }
+
+    /// A full-screen stack going away gives the band back the strength it
+    /// found — an `.overFullScreen` presenter is never told it reappears.
+    private func handBackStatusBand() {
+        guard isBeingDismissed, let beneath = statusBandStrengthBeneath,
+              let band = StatusBarBlurView.installed(in: view.window) else { return }
+        statusBandStrengthBeneath = nil
+        band.follow(strength: beneath, alongside: transitionCoordinator)
     }
 
     override open var viewControllers: [UIViewController] {
@@ -43,6 +109,7 @@ open class ChevronBackNavigationController: UINavigationController {
     override open func setViewControllers(_ viewControllers: [UIViewController], animated: Bool) {
         viewControllers.forEach(screenJoins)
         super.setViewControllers(viewControllers, animated: animated)
+        followStatusBand()
     }
 
     /// Every screen, as it joins the stack (and again when it is re-set).
