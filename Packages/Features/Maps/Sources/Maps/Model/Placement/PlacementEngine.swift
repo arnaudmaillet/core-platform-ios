@@ -167,8 +167,8 @@ enum PlacementEngine {
             scales.append(placed.scale.isFinite ? min(max(placed.scale, 0.05), 1) : 1)
         }
         var pass = PlacementPass(snapshot: snapshot, points: points)
-        // The honeycomb the focus is in goes first, as it was laid (#2822).
-        let frozen = frozenHoneycomb(snapshot, pass: &pass, slots: slots, points: points, scales: scales)
+        // The honeycombs go first, as they were laid (#2822, #2829).
+        let frozen = frozenHoneycombs(snapshot, pass: &pass, slots: slots, points: points, scales: scales)
         // A top that stood as a satellite stays where it stood: the spread
         // places it, not its true point (#2822).
         let held = Set((snapshot.spread?.held(topIDs: snapshot.topIDs) ?? []).compactMap(snapshot.index.slot(of:)))
@@ -188,7 +188,7 @@ enum PlacementEngine {
         )
         guard let spread = snapshot.spread else { return (base, base, pass.circleTests) }
         var spreading = groups
-        if let face = frozen?.face { spreading[face] = nil }
+        for face in frozen?.faces ?? [] { spreading[face] = nil }
         var spreadOf = pass.spread(
             spread, groups: spreading, slots: slots, points: points, scales: scales, projection: snapshot.projection,
             held: held
@@ -210,20 +210,38 @@ enum PlacementEngine {
         return (base, layout, pass.circleTests)
     }
 
-    /// The honeycomb the focus is in, placed before every other marker as
-    /// it was laid (`PlacementPass.placeFrozen`). Nil: none holds.
-    private static func frozenHoneycomb(
+    /// The honeycombs as they were laid, placed before every marker in none
+    /// (`PlacementPass.placeFrozen`): the one the focus is in first, then
+    /// the others by their faces' priority (the owner 2026-12-11: a change
+    /// of selection moves no other honeycomb). Nil: none holds.
+    private static func frozenHoneycombs(
         _ snapshot: PlacementSnapshot, pass: inout PlacementPass, slots: [Int], points: [CGPoint], scales: [Double]
     ) -> PlacementPass.Frozen? {
-        guard let spread = snapshot.spread, let focus = snapshot.topIDs.first,
-              let held = spread.frozen(topIDs: snapshot.topIDs) else { return nil }
+        guard let spread = snapshot.spread, !spread.memory.combs.isEmpty else { return nil }
         var placedAt: [String: PlacementPass.SpreadPlace] = [:]
         for index in slots.indices {
             placedAt[snapshot.index.candidates[slots[index]].id] = (slots[index], points[index], scales[index])
         }
-        return pass.placeFrozen(
-            spread, focus: focus, face: held.face, comb: held.comb, placedAt: placedAt, projection: snapshot.projection
-        )
+        let selected = spread.frozen(topIDs: snapshot.topIDs)
+        var queue: [(face: String, comb: PlacementSpread.Comb, focus: String?)] = []
+        if let selected { queue.append((selected.face, selected.comb, snapshot.topIDs.first)) }
+        for slot in slots {
+            let id = snapshot.index.candidates[slot].id
+            guard id != selected?.face, let comb = spread.memory.combs[id], spread.holds(comb) else { continue }
+            queue.append((id, comb, nil))
+        }
+        var all = PlacementPass.Frozen()
+        for (face, comb, focus) in queue where !all.members.contains(face) && !all.faces.contains(face) {
+            guard let one = pass.placeFrozen(
+                spread, focus: focus, face: face, comb: comb, placedAt: placedAt, projection: snapshot.projection,
+                taken: all.members.union(all.faces)
+            ) else { continue }
+            all.faces.formUnion(one.faces)
+            all.slots.formUnion(one.slots)
+            all.members.formUnion(one.members)
+            all.spreadOf.merge(one.spreadOf) { own, _ in own }
+        }
+        return all.faces.isEmpty ? nil : all
     }
 
     /// The groups once posts have spread (#2822): a face's group stays
