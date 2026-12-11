@@ -211,8 +211,9 @@ struct SnapLayoutsTests {
 
     /// A media page arriving leaves the stack's bar hidden — even one another
     /// screen left up — so a profile popped off it takes its bar with it; a
-    /// text page has no bar either: its composer is the bottom bar (#2704).
-    @Test func noPageShowsTheStacksBar() throws {
+    /// text page shows the stack's bar with its three items, in place of its
+    /// composer (#2844).
+    @Test func onlyTheTextPageShowsTheStacksBar() throws {
         let media = Self.screen(onScreen: true)
         let mediaStack = try #require(media.feed.navigationController)
         Self.settle(media.feed, on: [Self.model()])
@@ -226,14 +227,19 @@ struct SnapLayoutsTests {
         let textStack = try #require(text.feed.navigationController)
         Self.settle(text.feed, on: [Self.model(media: false)])
         text.feed.toolbarComposer.presentToolbar()
-        #expect(textStack.isToolbarHidden, "the text page shows a bar")
-        #expect(Self.toolbarIDs(text.feed).isEmpty, "the text page has toolbar items")
+        #expect(!textStack.isToolbarHidden, "the text page hides its bar")
+        #expect(
+            Self.toolbarIDs(text.feed) == [
+                SnapTextPageToolbar.ID.jump, SnapTextPageToolbar.ID.more, SnapTextPageToolbar.ID.comment,
+            ],
+            "the text page's toolbar holds \(Self.toolbarIDs(text.feed))"
+        )
         withExtendedLifetime((media.window, text.window)) {}
     }
 
     /// Paging from a text page to a media page and back: the stack's bar
-    /// never shows (#2704), and each page finds its bottom safe area where it
-    /// left it — the media page holds the bar's zone itself
+    /// shows on the text page only (#2844), and each page finds its bottom
+    /// safe area where it left it — the media page holds the bar's zone itself
     /// (`SnapToolbarZone`), so the caption, the strip and the column stay put.
     @Test func eachPagesBottomSafeAreaHoldsAcrossAPageChange() throws {
         let zone = SnapToolbarZone.height
@@ -248,7 +254,7 @@ struct SnapLayoutsTests {
         feed.toolbarComposer.presentToolbar()
         stack.view.layoutIfNeeded()
         let textBottom = feed.view.safeAreaInsets.bottom
-        #expect(stack.isToolbarHidden, "the text page shows the stack's bar")
+        #expect(!stack.isToolbarHidden, "the text page hides the stack's bar")
 
         feed.settledPageChrome.updateBarChrome(at: 1)
         stack.view.layoutIfNeeded()
@@ -257,7 +263,7 @@ struct SnapLayoutsTests {
 
         feed.settledPageChrome.updateBarChrome(at: 0)
         stack.view.layoutIfNeeded()
-        #expect(stack.isToolbarHidden)
+        #expect(!stack.isToolbarHidden)
         #expect(feed.view.safeAreaInsets.bottom == textBottom, "the text page's bottom moved")
 
         feed.settledPageChrome.updateBarChrome(at: 1)

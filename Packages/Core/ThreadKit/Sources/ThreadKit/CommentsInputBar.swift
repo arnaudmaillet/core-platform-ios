@@ -105,7 +105,7 @@ public final class CommentsInputBar: UIView {
 
     /// The voice hold (#2102, #2183): the empty field's long press, wherever
     /// the host's voice records (`speaksFromField`).
-    enum VoiceHoldEvent: Equatable {
+    public enum VoiceHoldEvent: Equatable {
         /// The empty field's long press began.
         case began
         /// The finger's travel from touch-down: `leading` toward the leading

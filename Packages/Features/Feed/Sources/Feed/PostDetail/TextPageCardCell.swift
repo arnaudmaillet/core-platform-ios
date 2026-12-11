@@ -52,16 +52,82 @@ final class TextPageCardCell: UICollectionViewCell {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// The post, whole: a page never truncates its post (#2042).
-    func configure(with post: GalleryPost, imagePipeline: ImagePipeline) {
+    /// A text page's cap on its post (#2844, `TextPagePostCap`): past
+    /// `limit`, its words are cut on a whole line ending in "… See more",
+    /// which unfolds them in place and calls `onUnfold`.
+    struct Fold {
+        /// Half the page's room between the bar and the toolbar.
+        var limit: CGFloat
+        /// The reader unfolded the post since arriving.
+        var unfolded: Bool
+        var onUnfold: () -> Void
+    }
+
+    /// The cap on the post; nil shows it whole (a page outside its feed).
+    private var fold: Fold?
+    /// The cap last decided, and what it was decided for.
+    private struct DecidedCap {
+        var width: CGFloat
+        var caption: String
+        var limit: CGFloat
+        var lines: Int?
+    }
+    private var decidedCap: DecidedCap?
+    private var caption = ""
+
+    /// The post: whole, or capped at half the page while `fold` says so.
+    func configure(with post: GalleryPost, imagePipeline: ImagePipeline, fold: Fold? = nil) {
         card.configure(with: post, imagePipeline: imagePipeline, captionExpanded: true)
+        caption = post.caption
+        self.fold = fold
+        decidedCap = nil
+        card.onRevealFullCaption = { [weak self] in
+            self?.fold?.unfolded = true
+            self?.decidedCap = nil
+            self?.fold?.onUnfold()
+        }
         setNeedsLayout()
+    }
+
+    /// The row's height at `width` (the row's own), its post capped as
+    /// `fold` says: what the stream's cut measures.
+    func height(atWidth width: CGFloat) -> CGFloat {
+        let cardWidth = width + 2 * Self.bleed
+        return cardHeight(width: cardWidth) + Self.ruleGap + Surface.hairline(for: traitCollection) + Self.afterRule
     }
 
     private var cardWidth: CGFloat { bounds.width + 2 * Self.bleed }
 
-    /// The card's height at `width` (the card's own), as a list measures its row.
+    /// Caps the words for a card `width` wide (`TextPagePostCap`): measured
+    /// whole, then cut to the lines that keep the card within the fold's
+    /// limit. Decided once per width, words and limit.
+    private func applyFold(width: CGFloat) {
+        guard width > 0 else { return }
+        guard let fold, !fold.unfolded else {
+            if decidedCap?.lines != nil { card.capCaption(atLines: nil, revealTitle: TextPagePostCap.revealTitle) }
+            decidedCap = DecidedCap(width: width, caption: caption, limit: 0, lines: nil)
+            return
+        }
+        if let decided = decidedCap, abs(decided.width - width) < 0.5, decided.caption == caption,
+           abs(decided.limit - fold.limit) < 0.5 { return }
+        card.capCaption(atLines: nil, revealTitle: TextPagePostCap.revealTitle)
+        let whole = PostGridListRowCell.captionLineCount(caption, cardWidth: width, compatibleWith: traitCollection)
+        let lines = TextPagePostCap.captionLines(
+            cardHeight: measuredCardHeight(width: width), captionLines: whole,
+            lineHeight: PostGridListRowCell.captionLineHeight(compatibleWith: traitCollection), limit: fold.limit
+        )
+        if let lines { card.capCaption(atLines: lines, revealTitle: TextPagePostCap.revealTitle) }
+        decidedCap = DecidedCap(width: width, caption: caption, limit: fold.limit, lines: lines)
+    }
+
+    /// The card's height at `width` (the card's own), as a list measures its
+    /// row, its words capped as the fold says.
     private func cardHeight(width: CGFloat) -> CGFloat {
+        applyFold(width: width)
+        return measuredCardHeight(width: width)
+    }
+
+    private func measuredCardHeight(width: CGFloat) -> CGFloat {
         let attributes = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: 0, section: 0))
         attributes.frame = CGRect(x: 0, y: 0, width: width, height: 200)
         return card.preferredLayoutAttributesFitting(attributes).frame.height

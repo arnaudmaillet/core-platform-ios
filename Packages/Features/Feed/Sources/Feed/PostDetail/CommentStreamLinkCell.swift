@@ -24,8 +24,7 @@ import UIKit
 /// - **Left-aligned on the comments' text column** (where the names and the
 ///   words start, `CommentRowView.replyIndent`): a centred line would break
 ///   the list's column, and centred is for empty states. No capsule: at the
-///   bottom it would compete with the composer's glass and look like the
-///   pull's pill.
+///   bottom it would compete with the composer's glass.
 /// - **A 44 pt target**, the words centred in it; 16 pt of air between it
 ///   and the thread on its other side (the thread row's own air above "See
 ///   all"; `Spacing.lg` under "Earlier comments", at the stream's top).

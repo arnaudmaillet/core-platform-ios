@@ -53,10 +53,12 @@ enum StreamItem: Hashable {
     case comment(String)
     case seam(CommentThreadToggleRow.Kind, parentID: String)
     /// Popular's last row when it shows less than there is (#2298): "See all
-    /// n comments", which turns to Recent.
+    /// n comments", which turns to Recent. The comments sheet's only: a text
+    /// page loads from its toolbar (#2844).
     case seeAll
     /// Recent's first row while older comments are still to load (#2298):
-    /// "Earlier comments", which loads the page before what it holds.
+    /// "Earlier comments", which loads the page before what it holds. The
+    /// comments sheet's only, as `seeAll`.
     case earlier
 }
 
@@ -133,7 +135,9 @@ final class CommentStream: NSObject {
         host.restingComposerHeight(for: category)
     }
     private var isViewLoaded: Bool { host.isViewLoaded }
-    private var pagesBackFromTop: Bool { host.pagesBackFromStreamTop?() == true }
+    var pagesBackFromTop: Bool { host.feedPage?.pagesBack() == true }
+    /// A text page in its feed (#2844): no link rows — its toolbar loads.
+    var readsFromToolbar: Bool { host.feedPage != nil }
 
     /// Builds the list: its bounce, its taps, its menus and its rows.
     func configure() {
@@ -378,7 +382,7 @@ final class CommentStream: NSObject {
     /// What the failed row says: the view model's words, "You're offline"
     /// when that is why (#794).
     private var commentsFailureText = PostDetailViewModel.commentsFailureMessage
-    private var streamModels: [String: CommentDisplayModel] = [:]
+    private(set) var streamModels: [String: CommentDisplayModel] = [:]
 
     /// The threaded stream as last loaded — kept so expansion re-renders
     /// without a refetch.
@@ -446,8 +450,8 @@ final class CommentStream: NSObject {
     /// vertical slide-to-dismiss may claim the touch instead on the first
     /// post (the sheet idiom; see
     /// `SnapFeedViewController.zoomVerticalDismissalPermitted`); on a later
-    /// post, a pull past it goes back (#2298). Same top test the pull-dismiss
-    /// arming uses.
+    /// post, a drag starting there goes back (#2844). Same top test the
+    /// pull-dismiss arming uses.
     var streamIsAtTop: Bool {
         collectionView.contentOffset.y <= -collectionView.contentInset.top + 0.5
     }
@@ -646,7 +650,7 @@ final class CommentStream: NSObject {
 
     /// A scroll of the stream's own — a day's chip: where it ends decides
     /// whether the stream still holds its resting end.
-    private func scrollProgrammatically(to y: CGFloat, animated: Bool) {
+    func scrollProgrammatically(to y: CGFloat, animated: Bool) {
         isScrollingProgrammatically = animated
         collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: y), animated: animated)
         if !animated { holdsRest = isAtRest }
@@ -1348,8 +1352,9 @@ final class CommentStream: NSObject {
             return items + cutPopular(comments, ordered: ordered, lead: items)
         case .recent:
             // Older comments still to load: the row that loads them leads,
-            // in the caption's place (#2298).
-            return (viewModel.hasOlderComments ? [.earlier] : []) + items + comments
+            // in the caption's place (#2298) — in the sheet; a text page's
+            // toolbar loads them (#2844).
+            return (viewModel.hasOlderComments && !readsFromToolbar ? [.earlier] : []) + items + comments
         }
     }
 
@@ -1365,22 +1370,34 @@ final class CommentStream: NSObject {
         }
     }
 
-    /// The drag on a stream its room holds whole (#2298 § 1): it pages the
-    /// feed, as the composer's swipe does, while the stream stays where it
-    /// rests (`beginFittingStreamSwipe`). Nil for any other drag.
-    private var pageDrive: (rest: CGFloat, handler: (CommentsInputBar.PageSwipePhase, CGFloat, CGFloat) -> Void)?
+    /// A drag that turns the page (`TextPageDragRule`, #2844): the feed's
+    /// drive takes the finger while the stream stays where it rests
+    /// (`beginEdgeSwipe`). Nil for any other drag.
+    var pageDrive: (rest: CGFloat, handler: (CommentsInputBar.PageSwipePhase, CGFloat, CGFloat) -> Void)?
     /// Set while the stream's offset is put back where it is held.
-    private var isHoldingEdge = false
+    var isHoldingEdge = false
+    /// Where a locked list is held through a drag that turns nothing (#2844).
+    var lockedHold: CGFloat?
 
-    // MARK: - The pull (#2298 § 2)
+    // MARK: - The toolbar's loads (#2844)
 
-    /// The pull past the stream's ends, read frame by frame.
-    private var pull = PostPullTracker()
-    /// Its pill, built on the first pull, over the stream in its page.
-    private var pullPill: PostPullPill?
-    /// A committed pull: the offset the stream is held at while the feed
-    /// changes page, the content kept where it stood by a translation.
-    private var pullHold: CGFloat?
+    /// Popular's threads past its room's cut, ten per tap of the toolbar's
+    /// centre (`TextPageToolbarRule.threadsPerLoad`).
+    var extraThreads = 0
+    /// How many threads Popular's last cut showed, and how many it held.
+    var cutThreads: (shown: Int, held: Int) = (0, 0)
+    /// The comments Popular's last cut showed, their folded replies counted.
+    var cutComments = 0
+    /// The thread the list lands on once it is in (an append past what was
+    /// held waits for the next ranked page); nil when none is awaited.
+    var landsOnThread: Int?
+    /// Recent's older pages the reader asked for from the toolbar.
+    var earlierPagesAsked = 0
+    #if DEBUG
+    /// Every offset the toolbar scrolled the list to, in order: a test host
+    /// runs no animated scroll to its end. Tests.
+    var debugGentleTargets: [CGFloat] = []
+    #endif
 
     // MARK: - The room (#2298)
 
@@ -1437,7 +1454,9 @@ final class CommentStream: NSObject {
     ///
     /// The rest leaves out the replies the viewer sent here (#2572): opening a
     /// thread or replying to one never takes a thread away — the page scrolls
-    /// instead, its pull at its end (#2298 § 2).
+    /// instead. On a text page (#2844) no "See all": the threads run on to the
+    /// page's end, under the toolbar (`PopularCommentsCut.threads(reaching:)`),
+    /// and the toolbar appends.
     private func cutPopular(_ comments: [StreamItem], ordered: [CommentDisplayModel], lead: [StreamItem]) -> [StreamItem] {
         let room = popularRoom
         let width = streamRowWidth
@@ -1455,17 +1474,25 @@ final class CommentStream: NSObject {
         let sent = viewModel.repliesSentHere
         let unsent = ordered.filter { !sent.contains($0.id) }
         let atRest = PopularCommentsCut.threads(of: Self.rows(of: unsent, expanded: []), startsThread: startsThread)
-        let cut = PopularCommentsCut(
-            threadHeights: atRest.map(threadHeight),
-            room: room,
-            lead: lead.reduce(0) { $0 + rowHeight($1) },
-            seeAllHeight: seeAllRowHeight(width: width),
-            sourceHasMore: viewModel.hasMorePopularComments
-        )
+        let heights = atRest.map(threadHeight)
+        let leadHeight = lead.reduce(0) { $0 + rowHeight($1) }
         appliedCut = (room, width, traitCollection.preferredContentSizeCategory)
         // The same threads as they stand, a fold the reader opened included.
         let standing = PopularCommentsCut.threads(of: comments, startsThread: startsThread)
-        return standing.prefix(cut.shownThreads).flatMap { $0 } + (cut.showsSeeAll ? [.seeAll] : [])
+        guard readsFromToolbar else {
+            let cut = PopularCommentsCut(
+                threadHeights: heights, room: room, lead: leadHeight, seeAllHeight: seeAllRowHeight(width: width),
+                sourceHasMore: viewModel.hasMorePopularComments
+            )
+            return standing.prefix(cut.shownThreads).flatMap { $0 } + (cut.showsSeeAll ? [.seeAll] : [])
+        }
+        // To the page's end, under the toolbar; the toolbar's appends below (#2844).
+        let reach = room + (engagedStreamInsets?.bottom ?? 0)
+        let opening = PopularCommentsCut.threads(reaching: reach, lead: leadHeight, threadHeights: heights)
+        let shown = Array(standing.prefix(opening + extraThreads))
+        cutThreads = (shown.count, standing.count)
+        cutComments = shown.joined().reduce(0) { count, item in count + Self.commentsCounted(by: item) }
+        return shown.flatMap { $0 }
     }
 
     private func threadHeight(_ thread: [StreamItem]) -> CGFloat {
@@ -1540,6 +1567,8 @@ final class CommentStream: NSObject {
     /// The link rows redrawn in place: "Earlier comments" loading, failed or
     /// idle again; either's count moved.
     func syncLinkRows() {
+        // A text page's toolbar says the load instead (#2844).
+        if readsFromToolbar { host.syncTextPageToolbar() }
         guard streamDataSource != nil else { return }
         var snapshot = streamDataSource.snapshot()
         let links = [StreamItem.seeAll, .earlier].filter { snapshot.indexOfItem($0) != nil }
@@ -1584,7 +1613,7 @@ final class CommentStream: NSObject {
             let card: String = shownEmbed.map { "\u{1}embed\($0.hashValue)" } ?? ""
             let words: String = latestPost?.caption ?? seededCaption?.text ?? ""
             let voiceKey: String = speaks ? "\u{1}voice" : ""
-            let caption = words + voiceKey + card
+            let caption = words + voiceKey + card + captionFoldKey
             if let known = captionHeight, known.caption == caption { return known.height }
             let height = captionRowHeight(width: width)
             captionHeight = (caption, height)
@@ -1703,6 +1732,7 @@ final class CommentStream: NSObject {
         } else if holdsRest, kind == .recent {
             pinToTail(animated: animated && collectionView.window != nil)
         }
+        followToolbarApply()
     }
 
     /// The rows that ask for the next page when one of them comes on screen
@@ -1794,7 +1824,7 @@ final class CommentStream: NSObject {
     /// The view's own height is the stable term (it does not animate); the
     /// collection view's is not, and is used only in the un-engaged case,
     /// where nothing is in flight.
-    private var availableStreamHeight: CGFloat {
+    var availableStreamHeight: CGFloat {
         if let engaged = engagedStreamInsets {
             return view.bounds.height - engaged.top - engaged.bottom
         }
@@ -1990,6 +2020,7 @@ final class CommentStream: NSObject {
     /// from what the layout will produce.
     private func captionRowHeight(width: CGFloat) -> CGFloat {
         guard width > 0 else { return 0 }
+        if let card = captionCardRowHeight(width: width) { return card }
         let sizingCell = captionSizingCell
         // The SAME count the real row gets: this cell exists to answer how tall
         // the caption row will be, and a closing line it was not given is a
@@ -2030,6 +2061,8 @@ final class CommentStream: NSObject {
     /// Offscreen, never in the hierarchy — it exists to be measured. Held
     /// rather than rebuilt so a re-fit costs a layout pass, not a view tree.
     private lazy var captionSizingCell = CaptionBubbleCell()
+    /// The text page's card, offscreen, for `captionCardRowHeight` (#2844).
+    lazy var cardSizingCell = TextPageCardCell(frame: CGRect(x: 0, y: 0, width: 360, height: 200))
 
     func lastDayGoneUnderTheTop() -> Date? {
         guard let streamDataSource, collectionView.window != nil || collectionView.bounds.height > 0 else { return nil }
@@ -2083,6 +2116,7 @@ final class CommentStream: NSObject {
     /// for (#637), which lands as a second apply. Tapped again while the
     /// thread is open, the seam asks for the page after.
     private func expandThread(_ parentID: String) {
+        host.textPage.unlock(.moreReplies)
         expandedReplyParents.insert(parentID)
         applyStream(animated: true)
         viewModel.loadMoreReplies(parentID: parentID)
@@ -2203,53 +2237,11 @@ extension CommentStream: UICollectionViewDelegate {
         PostDetailViewController.commentRow(in: cell)?.attachmentLeftScreen()
     }
 
-    /// A drag begins: a row's text selection ends, and on a stream its room
-    /// holds whole the feed takes the drag (`beginFittingStreamSwipe`).
+    /// A drag begins: a row's text selection ends, and on a text page a drag
+    /// starting at the stream's end turns the page (`beginEdgeSwipe`).
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         if threadChrome { rowContextMenu.endTextSelection() }
-        beginFittingStreamSwipe(scrollView)
-    }
-
-    // MARK: - A stream that fits pages with the feed (#2298 § 1)
-
-    /// ⚠️ A STREAM ITS ROOM HOLDS WHOLE DOES NOT SCROLL (#2298 § 1, the owner
-    /// 2026-11-11): a Popular that fits, a short Recent. On a page in a
-    /// vertical feed, with the keyboard down, a vertical drag on it is the
-    /// feed's own paging, following the finger exactly as on a media post —
-    /// up to the next post; down to the previous one on a later post only:
-    /// the feed's router answers (`pagesBackFromTop`), so the first post
-    /// keeps its close (the text page's dismissal, #2058).
-    ///
-    /// A stream that scrolls has no such hand-off any more (the edge decided
-    /// at the drag's start, #2042/#2058, is gone): its ends go on with the
-    /// pull (`readPull`).
-    private func beginFittingStreamSwipe(_ scrollView: UIScrollView) {
-        pageDrive = nil
-        guard cutsToRoom, pullHold == nil, let handler = composeBar.onPageSwipe, !composeBar.isKeyboardOpen,
-              streamFitsItsRoom else { return }
-        let pan = scrollView.panGestureRecognizer
-        guard PostPullRule.fittingStreamSwipe(
-            velocity: pan.velocity(in: scrollView), translation: pan.translation(in: scrollView),
-            pagesBack: pagesBackFromTop
-        ) != nil else { return }
-        pageDrive = (scrollView.contentOffset.y, handler)
-        handler(.began, 0, 0)
-    }
-
-    /// The page drive's frame: the stream held where it rests, the finger's
-    /// travel handed to the feed.
-    private func drivePage(_ scrollView: UIScrollView) {
-        guard let drive = pageDrive, !isHoldingEdge else { return }
-        holdOffset(scrollView, at: drive.rest)
-        let pan = scrollView.panGestureRecognizer
-        drive.handler(.changed, pan.translation(in: scrollView.superview).y, pan.velocity(in: scrollView.superview).y)
-    }
-
-    private func holdOffset(_ scrollView: UIScrollView, at offset: CGFloat) {
-        guard abs(scrollView.contentOffset.y - offset) > 0.01 else { return }
-        isHoldingEdge = true
-        scrollView.contentOffset.y = offset
-        isHoldingEdge = false
+        beginEdgeSwipe(scrollView)
     }
 
     func scrollViewWillEndDragging(
@@ -2260,24 +2252,15 @@ extension CommentStream: UICollectionViewDelegate {
             targetContentOffset.pointee.y = drive.rest
             let pan = scrollView.panGestureRecognizer
             drive.handler(.ended, pan.translation(in: scrollView.superview).y, pan.velocity(in: scrollView.superview).y)
-            return
         }
-        releasePull(
-            scrollView, targetContentOffset: targetContentOffset,
-            velocity: scrollView.panGestureRecognizer.velocity(in: scrollView.superview).y
-        )
-    }
-
-    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        // A committed pull stays held, whatever UIKit set out to do.
-        if let held = pullHold { holdOffset(scrollView, at: held) }
+        if let hold = lockedHold { lockedHold = nil; targetContentOffset.pointee.y = hold }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         if pageDrive != nil { return drivePage(scrollView) }
-        guard !isHoldingEdge else { return }
-        if let held = pullHold { return holdOffset(scrollView, at: held) }
-        readPull(scrollView, isTracking: scrollView.isTracking)
+        guard !isHoldingEdge, !holdsLockedDrag(scrollView) else { return }
+        // The toolbar's arrow follows where the reader is (#2844).
+        if readsFromToolbar { host.syncTextPageToolbar() }
         // The reader's own scroll decides whether the stream holds its
         // resting end (#2007): away from it, the rows stay where they are.
         if scrollView.isTracking || scrollView.isDecelerating {
@@ -2298,172 +2281,6 @@ extension CommentStream: UICollectionViewDelegate {
         finishLanding(landingGeneration)
     }
 
-}
-
-// MARK: - The pull to the next / previous post (#2298 § 2)
-
-extension CommentStream {
-    /// Whether the stream's room holds it whole: it does not scroll (#2298
-    /// § 1). Read from the geometry, never from the offset, so it holds
-    /// through a bounce.
-    var streamFitsItsRoom: Bool {
-        let insets = collectionView.adjustedContentInset
-        return collectionView.contentSize.height + insets.top + insets.bottom <= collectionView.bounds.height + 0.5
-    }
-
-    /// ⚠️ THE PULL PAST THE ENDS OF A STREAM THAT SCROLLS (#2298 § 2, the
-    /// owner 2026-11-11), replacing the edge decided at the drag's start
-    /// (#2042, #2058): the list rubber-bands — UIKit's own bounce, untouched
-    /// — and the pill comes out of the edge with the target post's author,
-    /// filling with the overscroll (`PostPullRule`). Only under the finger: a
-    /// fling reaching the end bounces with no pill (`PostPullTracker`). No
-    /// pill with nowhere to go — the feed's last post, the first post's top
-    /// (its close), the keyboard up (`PostDetailViewController
-    /// .postPullTarget`), a stream that fits (its swipe is the feed's), the
-    /// comments sheet (no pull wired).
-    func readPull(_ scrollView: UIScrollView, isTracking: Bool) {
-        guard cutsToRoom, host.postPull != nil else { return }
-        let insets = scrollView.adjustedContentInset
-        let over = PostPullRule.overscroll(
-            offsetY: scrollView.contentOffset.y, topInset: insets.top, bottomInset: insets.bottom,
-            contentHeight: scrollView.contentSize.height, viewport: scrollView.bounds.height
-        )
-        let fits = streamFitsItsRoom
-        var beginning: PostPullTarget?
-        let reading = pull.update(top: over.top, bottom: over.bottom, isTracking: isTracking) { direction in
-            guard !fits, let target = host.postPullTarget(direction) else { return false }
-            beginning = target
-            return true
-        }
-        guard let reading else {
-            pullPill?.retract()
-            return
-        }
-        let pill = pullPill ?? makePullPill()
-        if let beginning {
-            pill.configure(direction: reading.direction, target: beginning, pipeline: imagePipeline)
-            pill.prepare()
-        }
-        placePullPill(pill, direction: reading.direction)
-        pill.apply(reading, room: pullPillRoom(direction: reading.direction, pulled: reading.pulled))
-    }
-
-    private func makePullPill() -> PostPullPill {
-        let pill = PostPullPill()
-        pageView.addSubview(pill)
-        pullPill = pill
-        return pill
-    }
-
-    /// ⚠️ THE PILL STANDS `PostPullRule.footGap` (16 pt) OFF THE EDGE IT WAS
-    /// PULLED PAST, AND STAYS THERE (#2349): its foot above the composer for
-    /// the next post (the stream's bottom edge, where the composer starts),
-    /// its head under the bar for the previous one. It never moves toward
-    /// the composer: it grows away from the edge with the pull and shrinks
-    /// back toward its foot (`PostPullPill`). Its box is as wide as the page
-    /// allows; the capsule is drawn inside, centred.
-    private func placePullPill(_ pill: PostPullPill, direction: PostPullDirection) {
-        let bounds = pageView.bounds
-        let insets = collectionView.adjustedContentInset
-        let height = PostPullPill.height
-        let y: CGFloat
-        switch direction {
-        case .next: y = bounds.maxY - insets.bottom - PostPullRule.footGap - height
-        case .previous: y = bounds.minY + insets.top + PostPullRule.footGap
-        }
-        let frame = CGRect(x: bounds.minX + Spacing.lg, y: y, width: max(0, bounds.width - 2 * Spacing.lg), height: height)
-        guard pill.frame != frame else { return }
-        UIView.performWithoutAnimation {
-            pill.frame = frame
-            pill.layoutIfNeeded()
-        }
-    }
-
-    /// The height the gap the pull opens leaves the pill, between its foot's
-    /// place and the rows: the overscroll, plus the section's own air at that
-    /// end (the last row ends `streamSectionVerticalInsets` above the
-    /// content's end; the first starts at its top), less the foot's gap.
-    private func pullPillRoom(direction: PostPullDirection, pulled: CGFloat) -> CGFloat {
-        let air = direction == .next ? streamSectionVerticalInsets : 0
-        return pulled + air - PostPullRule.footGap
-    }
-
-    /// The finger lets go. Armed: the feed's own page change to that post,
-    /// continuing from where the content stands — the stream held at its end
-    /// and the content kept in place by a translation of the overscroll, so
-    /// nothing springs back first and nothing jumps; the page leaves as it
-    /// is, its pill with it. Short of the threshold: UIKit's spring back,
-    /// the pill retracting with it (`readPull`), and nothing else.
-    func releasePull(
-        _ scrollView: UIScrollView, targetContentOffset: UnsafeMutablePointer<CGPoint>, velocity: CGFloat
-    ) {
-        guard let direction = pull.release() else { return }
-        guard let postPull = host.postPull else { return }
-        let insets = scrollView.adjustedContentInset
-        let top = -insets.top
-        let tail = max(top, scrollView.contentSize.height + insets.bottom - scrollView.bounds.height)
-        let end = direction == .next ? tail : top
-        let displacement = end - scrollView.contentOffset.y
-        pullHold = end
-        targetContentOffset.pointee.y = end
-        holdOffset(scrollView, at: end)
-        collectionView.transform = CGAffineTransform(translationX: 0, y: displacement)
-        postPull.commit(direction, velocity) { [weak self] in self?.finishPull() }
-    }
-
-    /// The committed pull's page change settled: the stream given back as it
-    /// rests, its pill gone.
-    private func finishPull() {
-        guard pullHold != nil else { return }
-        pullHold = nil
-        pull.reset()
-        pullPill?.clear()
-        guard collectionView.transform != .identity else { return }
-        // Off screen by now when the page changed; on screen, the content
-        // settles back to its end.
-        guard collectionView.window != nil, !MotionPreference.reducesMotion else {
-            collectionView.transform = .identity
-            return
-        }
-        UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-                       options: [.beginFromCurrentState, .allowUserInteraction]) {
-            self.collectionView.transform = .identity
-        }
-    }
-
-    #if DEBUG
-    /// The stream moved to `offset` as a finger (`isTracking`) or a fling
-    /// would leave it, and the pull read there. Tests.
-    func debugPull(to offset: CGFloat, isTracking: Bool) {
-        holdOffset(collectionView, at: offset)
-        readPull(collectionView, isTracking: isTracking)
-    }
-
-    /// The finger lets go of the pull. Tests.
-    func debugReleasePull(velocity: CGFloat = 0) {
-        var target = collectionView.contentOffset
-        releasePull(collectionView, targetContentOffset: &target, velocity: velocity)
-    }
-
-    /// The pull's pill, once built. Tests.
-    var debugPullPill: PostPullPill? { pullPill }
-    /// The pill's capsule, in the stream's page. Tests.
-    var debugPullPillCapsule: CGRect? {
-        guard let pill = pullPill else { return nil }
-        pill.layoutIfNeeded()
-        return pageView.convert(pill.debugGlassFrame, from: pill)
-    }
-    /// The stream's edges in its page: under the bar, and where the composer
-    /// starts. Tests.
-    var debugStreamEdges: (top: CGFloat, bottom: CGFloat) {
-        let insets = collectionView.adjustedContentInset
-        return (pageView.bounds.minY + insets.top, pageView.bounds.maxY - insets.bottom)
-    }
-    /// Whether a committed pull holds the stream. Tests.
-    var debugHoldsPull: Bool { pullHold != nil }
-    /// The offset that shows the last row. Tests.
-    var debugTailOffset: CGFloat { tailOffset }
-    #endif
 }
 
 /// A gesture delegate that lets its recogniser see only the touches whose

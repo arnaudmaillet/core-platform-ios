@@ -133,12 +133,13 @@ final class PostDetailViewController: UIViewController {
 
     /// Whether the streams read in the panel's room (#2298, the owner
     /// 2026-11-11): Popular shows the caption and the whole threads that fit
-    /// between the bar and the composer, then "See all n comments"; Recent
-    /// loads its older pages only on its "Earlier comments" row. On the text
-    /// page in a vertical feed (`setEngagedPageSwipeHandler`) and in the
-    /// comments sheet (`SnapCommentsSheetViewController.prepare`); elsewhere
-    /// (the published text post's sheet) both scroll through all they hold
-    /// and page as the reader nears an end, as before.
+    /// between the bar and the composer; Recent loads its older pages only
+    /// when asked. In the comments sheet (`SnapCommentsSheetViewController
+    /// .prepare`), Popular then ends on "See all n comments" and Recent
+    /// starts on "Earlier comments"; on a text page in its feed (`joinFeed`)
+    /// the screen's toolbar loads both (#2844). Elsewhere (the published text
+    /// post's sheet) both scroll through all they hold and page as the reader
+    /// nears an end, as before.
     private(set) var cutsStreamsToRoom = false
 
     /// Turns `cutsStreamsToRoom` on, for good.
@@ -149,8 +150,9 @@ final class PostDetailViewController: UIViewController {
         streams.filter(\.hasAppliedStream).forEach { $0.applyStream(animated: false) }
     }
 
-    /// Popular's "See all n comments": Recent, as a tap on its tab would
-    /// show it — the pager's own change, the selector following (#2298).
+    /// Popular's "See all n comments" (the comments sheet's): Recent, as a
+    /// tap on its tab would show it — the pager's own change, the selector
+    /// following (#2298).
     func seeAllComments() {
         showStream(.recent, animated: !MotionPreference.reducesMotion)
     }
@@ -526,6 +528,7 @@ final class PostDetailViewController: UIViewController {
         onCommentCountChange?(count)
         // Popular's "See all n comments" says the post's count (#2298), and the card its 💬 (#2704).
         if cutsStreamsToRoom, isViewLoaded { popular.syncLinkRows() }
+        syncTextPageToolbar()
         if captionCard != nil { streams.forEach { $0.reconfigureCaption() } }
         landOnUnseenIfPending()
     }
@@ -607,11 +610,13 @@ final class PostDetailViewController: UIViewController {
         )
     }
 
-    /// A comment that didn't go: its text comes back, and the notice says
-    /// whether the author limits comments (#397) or it simply failed.
+    /// A comment that didn't go: its text comes back — a text page's
+    /// composer kept it (#2844) — and the notice says whether the author
+    /// limits comments (#397) or it simply failed.
     private func restoreUnsent(_ text: String, refused: Bool) {
         let typedSince = composeBar.draftText.trimmingCharacters(in: .whitespacesAndNewlines)
-        composeBar.draftText = typedSince.isEmpty ? text : text + "\n" + composeBar.draftText
+        let restored = typedSince.isEmpty ? text : text + "\n" + composeBar.draftText
+        if !textPage.sendFailed() { composeBar.draftText = restored }
         let notice = Self.commentFailureNotice(refused: refused)
         presentNotice(notice.title, notice.message)
     }
@@ -646,21 +651,14 @@ final class PostDetailViewController: UIViewController {
         engagedLayout.installComposer()
     }
 
-    /// The feed's paging: the composer's page swipe, the pull past the
-    /// streams' ends and the page's VoiceOver actions
+    /// The feed around a text page: the drive a drag at the streams' end
+    /// hands the finger to, and the page's VoiceOver actions
     /// (`PostDetailFeedPaging`). Built on first use; building it does
     /// nothing else.
     private(set) lazy var feedPaging = PostDetailFeedPaging(host: self)
-    func setEngagedPageSwipeHandler(
-        _ handler: @escaping (CommentsInputBar.PageSwipePhase, CGFloat, CGFloat) -> Void,
-        pagesBack: @escaping () -> Bool
-    ) {
-        feedPaging.setEngagedPageSwipeHandler(handler, pagesBack: pagesBack)
-    }
-    var pagesBackFromStreamTop: (() -> Bool)? { feedPaging.pagesBackFromStreamTop }
-    var postPull: PostPull? { feedPaging.postPull }
-    func setPostPull(_ pull: PostPull) { feedPaging.setPostPull(pull) }
-    func postPullTarget(_ direction: PostPullDirection) -> PostPullTarget? { feedPaging.postPullTarget(direction) }
+    /// A text page's toolbar and composer (`PostDetailTextPage`, #2844).
+    /// Built on first use; building it does nothing else.
+    private(set) lazy var textPage = PostDetailTextPage(host: self)
 
     /// The engaged layout: the composer's rest line, lift and entrance, its
     /// soft edge, the engaged insets and the keyboard's lift
@@ -754,7 +752,8 @@ final class PostDetailViewController: UIViewController {
             // it is sent, the server refuses the stake and the outbox's
             // answer puts it back (`settleCommittedStake`, #676).
         }
-        composeBar.isHidden = !shown
+        // A text page's composer bar stays gone: its toolbar's (#2844).
+        composeBar.isHidden = !shown || feedPage != nil
         engagedLayout.updateBottomEdge()
         // The host draws post actions of its own — the snap page's like,
         // boost and sound column (#1409): it is told, once per screen.
@@ -915,11 +914,8 @@ final class PostDetailViewController: UIViewController {
     /// Whether it points down: Recent's start is its newest (#2007).
     var scrollAwayReturnsDown: Bool { stream.returnsDown }
     /// The composer's rail slot (`PostDetailRailSlot`), the only writer of
-    /// `composeBar.railFace`; a slotless text page's way back floats above the
-    /// own bubble instead (#2488). Built on first use, doing nothing else.
+    /// `composeBar.railFace`. Built on first use, doing nothing else.
     private(set) lazy var rail = PostDetailRailSlot(host: self)
-    private(set) lazy var wayBackBubble = PostDetailWayBackBubble(host: self)
-    func setWayBackAboveOwnBubble(_ above: Bool) { wayBackBubble.isEnabled = above }
     /// The composer's slot as the way back stands (`PostDetailRailSlot`).
     func applyRailWayBack() { rail.applyRailWayBack() }
     func setRailShare(_ action: (() -> Void)?, holdArms: Bool = false) { rail.setRailShare(action, holdArms: holdArms) }
@@ -1051,6 +1047,8 @@ final class PostDetailViewController: UIViewController {
     /// the tapped author, the payload binds to the THREAD parent, and the
     /// keyboard rises into the field.
     func enterReplyState(for model: CommentDisplayModel) {
+        // A text page's reply opens its quick composer (#2844).
+        guard feedPage == nil else { return textPage.openComposer(replyingTo: model) }
         replyTarget = (parentID: model.parentID ?? model.id, name: model.authorName)
         composeBar.setReplyPlaceholder(name: model.authorName)
         composeBar.focusComposer()
@@ -1096,6 +1094,7 @@ final class PostDetailViewController: UIViewController {
 
     private func renderComposing(_ composing: Bool) {
         composeBar.isSending = composing
+        if !composing { textPage.composingEnded() }
         onComposingChange?(composing)
     }
 

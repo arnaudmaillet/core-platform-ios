@@ -58,6 +58,9 @@ public final class QuickComposer {
     /// The view the composer stands in, over the window: where a voice
     /// recorder floats its mic and lock (`VoiceComposer.attach`).
     public var surface: UIView { host }
+    /// Whether the tray leads with "View comments": off where the comments
+    /// are the page the composer stands over (a text page, #2844).
+    public var offersViewComments = true
 
     /// The dim over the post: light, so the clip still reads under it; set
     /// against a white picture (#2760's measure), the composer's edge still
@@ -180,8 +183,11 @@ public final class QuickComposer {
 
     /// The composer up over `window` for `id`, its draft back, the keys
     /// asked for at once — grown out of `source`, the field that opened it,
-    /// when there is one on screen.
-    public func present(for id: String, commentCount: Int, in window: UIWindow, from source: UIView? = nil) {
+    /// when there is one on screen. `raisesKeys` false: up without them, for
+    /// a voice hold begun elsewhere (`relayVoiceHold`).
+    public func present(
+        for id: String, commentCount: Int, in window: UIWindow, from source: UIView? = nil, raisesKeys: Bool = true
+    ) {
         guard targetID == nil else { return }
         targetID = id
         let sourceFrame = source.flatMap { $0.window === window ? $0.convert($0.bounds, to: window) : nil }
@@ -208,7 +214,7 @@ public final class QuickComposer {
         host.addSubview(bar)
         // "View comments 12", one bubble, leads the row, then the emotes
         // (the owner, 2026-12-08).
-        emoteRow.setLeadingItem(viewComments)
+        if offersViewComments { emoteRow.setLeadingItem(viewComments) } else { emoteRow.setLeadingItem(nil) }
         let guide = host.keyboardLayoutGuide
         guide.usesBottomSafeArea = false
         let trailing = bar.trailingAnchor.constraint(
@@ -241,8 +247,15 @@ public final class QuickComposer {
         bar.draftText = drafts[id] ?? ""
         host.layoutIfNeeded()
         standGhost()
-        if followsSystemKeyboard { bar.focusComposer() }
+        if followsSystemKeyboard, raisesKeys { bar.focusComposer() }
         onPresentedChange?(true)
+    }
+
+    /// A voice hold begun outside the field — a bar's 💬 held (#2844) —
+    /// recorded in the composer's field as its own hold would be: the
+    /// finger's events, relayed to the field's recorder.
+    public func relayVoiceHold(_ event: CommentsInputBar.VoiceHoldEvent) {
+        bar.onVoiceHold?(event)
     }
 
     /// The keys away; the composer goes with them.

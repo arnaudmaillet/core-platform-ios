@@ -32,7 +32,11 @@ extension PostDetailViewController {
         else { return }
         unseenLanding = nil
         // After this render's apply: the row is in the list on the next turn.
-        DispatchQueue.main.async { [weak self] in self?.recent.reveal(commentID: id) }
+        // Landed mid-list, the list scrolls (#2844, the owner 2026-12-11).
+        DispatchQueue.main.async { [weak self] in
+            self?.textPage.unlock(.landing)
+            self?.recent.reveal(commentID: id)
+        }
     }
 
     /// The comment a row of `newCommenters` people starts at: counting back

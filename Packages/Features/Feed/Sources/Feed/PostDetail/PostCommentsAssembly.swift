@@ -60,15 +60,19 @@ struct PostCommentsAssembly {
         let viewerEvents = unavailablePosts.viewerEvents
         let commentFollows = commentFollows
         let makePanel: (PostID, Bool) -> UIViewController = { postID, threadChrome in
-            Self.makeCommentsPanel(
-                viewModel: PostDetailViewModel(
-                    postID: postID,
-                    repository: repository,
-                    engagementProvider: engagementProvider,
-                    commentsProvider: commentsProvider,
-                    router: router,
-                    entities: entities
-                ),
+            let viewModel = PostDetailViewModel(
+                postID: postID,
+                repository: repository,
+                engagementProvider: engagementProvider,
+                commentsProvider: commentsProvider,
+                router: router,
+                entities: entities
+            )
+            // A text page's resting panel opens on one screenful of Popular
+            // (#2844, `TextPageOpening`), sized as the request leaves.
+            if threadChrome { viewModel.popular.firstPageLimit = TextPageOpening.screenfulLimit }
+            return Self.makeCommentsPanel(
+                viewModel: viewModel,
                 threadChrome: threadChrome,
                 imagePipeline: imagePipeline,
                 makeProfileSwitcher: makeProfileSwitcher,

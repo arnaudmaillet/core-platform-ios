@@ -560,6 +560,32 @@ struct CommentsPagingTests {
         #expect(repository.cachedTopComments(for: post)?.count == 30)
     }
 
+    /// A text page's opening asks for one screenful (#2844, `TextPageOpening`)
+    /// in the request's own `limit`, in either order; that page is never the
+    /// warmed first page another surface opens on.
+    @Test func aPageOfItsOwnSizeIsAskedInTheLimitAndNeverKept() async throws {
+        let dataset = MockSocialDataset()
+        let bff = MockBFF()
+        MockSocialServices(dataset: dataset).register(on: bff)
+        MockCommentService(dataset: dataset).register(on: bff)
+        let client = ConnectClientFactory.makeUnauthenticated(host: "https://mock.bff.local", httpClient: bff)
+        let repository = CommentsRepository(
+            commentClient: Comment_V1_CommentServiceClient(client: client),
+            profileClient: Profile_V1_ProfileServiceClient(client: client),
+            authSession: PagingSessionStub(),
+            pageSize: 30
+        )
+        let post = PostID("post-0011")
+        let opening = try await repository.loadCommentsPage(for: post, after: nil, order: .recent, limit: 15)
+        #expect(opening.entries.count == 15)
+        #expect(opening.nextPageToken != nil)
+        #expect(repository.cachedTopComments(for: post) == nil, "a page of its own size became the warmed first page")
+        let ranked = try await repository.loadCommentsPage(for: post, after: nil, order: .popular, limit: 12)
+        #expect(ranked.entries.count == 12)
+        let shared: Int = try await repository.loadCommentsPage(for: post, after: nil).entries.count
+        #expect(shared == 30, "the source's own page size moved")
+    }
+
     /// The cached first pages were filtered for their reader (blocks, hidden
     /// words, held comments): a viewer change drops them, so the next
     /// viewer's panel loads its own (#892).

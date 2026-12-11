@@ -1,36 +1,36 @@
 import ThreadKit
 import UIKit
 
-/// What the feed's paging asks of its panel (#2523): the composer, whose
-/// pan pages the feed, and the cut of the streams to their room.
+/// What the feed's paging asks of its panel (#2523): the cut of the streams
+/// to their room.
 ///
 /// A view controller: the page's VoiceOver actions sit on its view.
 @MainActor
 protocol PostDetailFeedPagingHost: UIViewController {
-    var composeBar: CommentsInputBar { get }
     func cutStreamsToRoom()
 }
 
 extension PostDetailViewController {
-    // MARK: - The pull to the next / previous post (#2298 § 2)
-
-    /// What the feed gives the page's pull (#2298 § 2): where a pull that way
-    /// goes — the post's author, nil for nowhere (the feed's last post, the
-    /// first post's top, which keeps its close) — and the page change itself.
-    struct PostPull {
-        /// The post a pull that way would go to; nil for no pill.
-        var target: (PostPullDirection) -> PostPullTarget?
-        /// The feed's own page change to that post, from where the page
-        /// stands now, at `velocity` (pt/s, the finger's), then `completion`
-        /// once it has settled (or did not go).
-        var commit: (_ direction: PostPullDirection, _ velocity: CGFloat, _ completion: @escaping () -> Void) -> Void
+    /// The vertical feed around a text page (#2844): its page drive, which a
+    /// drag starting at the stream's end hands the finger to; whether a
+    /// downward drag goes back (the feed's router, so the first post keeps
+    /// its close); and a turn of its own, for VoiceOver.
+    struct FeedPage {
+        /// The feed's hand-moved page change: each phase of the drag, its
+        /// vertical translation and velocity (up, negative, is the next post).
+        var drive: (CommentsInputBar.PageSwipePhase, _ translation: CGFloat, _ velocity: CGFloat) -> Void
+        /// Whether a downward drag beginning now goes to the previous post.
+        var pagesBack: () -> Bool
+        /// The feed's page change that way, from where the page stands; false
+        /// when there is nowhere to go.
+        var turn: (TextPageTurn) -> Bool
     }
 }
 
-/// The feed's paging from a page's panel, out of `PostDetailViewController`
-/// (#2523): the composer's interactive page swipe, the pull past the
-/// streams' ends to the next or previous post (#2298 § 2), and the page's
-/// VoiceOver actions.
+/// The feed's paging from a text page's panel, out of
+/// `PostDetailViewController` (#2523): the drive a drag starting at the
+/// stream's end hands the finger to (`TextPageDragRule`, #2844) and the
+/// page's VoiceOver actions.
 @MainActor
 final class PostDetailFeedPaging {
     private unowned let host: any PostDetailFeedPagingHost
@@ -39,38 +39,16 @@ final class PostDetailFeedPaging {
         self.host = host
     }
 
-    /// Wires the composer's INTERACTIVE page-swipe — the bar forwards each
-    /// pan phase (began/changed/ended) with the raw vertical translation and
-    /// velocity, and the host drives the feed pager's `contentOffset` in
-    /// real time (finger-linked paging), settling on release.
-    ///
-    /// `pagesBack` answers, as a downward drag begins on a stream its room
-    /// holds whole (#2298 § 1), whether it goes to the previous post — the
-    /// feed's router, so the first post keeps its close there.
-    func setEngagedPageSwipeHandler(
-        _ handler: @escaping (CommentsInputBar.PageSwipePhase, CGFloat, CGFloat) -> Void,
-        pagesBack: @escaping () -> Bool
-    ) {
-        host.composeBar.onPageSwipe = handler
-        pagesBackFromStreamTop = pagesBack
-        // A page in a vertical feed: its streams read in its room (#2298).
-        // One that fits pages with the feed's swipe; one that scrolls goes on
-        // with the pull past its ends (`setPostPull`).
+    /// The feed around the page; nil outside a vertical feed (the comments
+    /// sheet, a pushed post), where nothing pages.
+    private(set) var page: PostDetailViewController.FeedPage?
+
+    /// The page joins its feed: its streams read in its room (#2298) and
+    /// load from the toolbar (#2844), a drag starting at their end pages the
+    /// feed, and VoiceOver offers "Next post" and "Previous post".
+    func join(_ page: PostDetailViewController.FeedPage) {
+        self.page = page
         host.cutStreamsToRoom()
-    }
-    /// Whether a downward drag on a stream that fits goes to the previous
-    /// post. Nil outside a vertical feed.
-    private(set) var pagesBackFromStreamTop: (() -> Bool)?
-
-    /// The feed's side of the pull; nil outside a vertical feed (the comments
-    /// sheet has no pull, #2298 § 5).
-    private(set) var postPull: PostDetailViewController.PostPull?
-
-    /// Wires the pull past the streams' ends to the feed, and the page's
-    /// VoiceOver actions with it: "Next post", "Previous post" — no pull
-    /// needed.
-    func setPostPull(_ pull: PostDetailViewController.PostPull) {
-        postPull = pull
         host.loadViewIfNeeded()
         host.view.accessibilityCustomActions = [
             UIAccessibilityCustomAction(name: "Next post") { [weak self] _ in self?.goToPost(.next) ?? false },
@@ -78,21 +56,47 @@ final class PostDetailFeedPaging {
         ]
     }
 
-    /// Where a pull that way would go now: nil with the keyboard up, or with
-    /// nowhere to go.
-    func postPullTarget(_ direction: PostPullDirection) -> PostPullTarget? {
-        guard let postPull, !host.composeBar.isKeyboardOpen else { return nil }
-        return postPull.target(direction)
-    }
-
-    /// The page's VoiceOver action: the post that way, as a committed pull
-    /// would go to it. False (VoiceOver says so) when there is none.
+    /// The page's VoiceOver action: the feed's own page change. False
+    /// (VoiceOver says so) when there is nowhere to go.
     @discardableResult
-    func goToPost(_ direction: PostPullDirection) -> Bool {
-        guard let postPull, postPull.target(direction) != nil else { return false }
-        postPull.commit(direction, 0) {}
-        return true
+    func goToPost(_ turn: TextPageTurn) -> Bool {
+        page?.turn(turn) ?? false
     }
 }
 
-extension PostDetailViewController: PostDetailFeedPagingHost {}
+extension PostDetailViewController: PostDetailFeedPagingHost {
+    /// The feed around the page; nil outside a vertical feed.
+    var feedPage: FeedPage? { feedPaging.page }
+
+    /// ⚠️ A TEXT PAGE IN ITS FEED HAS NO COMPOSER BAR (#2844): the screen's
+    /// toolbar stands in its place and loads the comments, and 💬 opens the
+    /// quick composer (`textPage`). The streams' bottom clears the toolbar
+    /// (`PostDetailEngagedLayout.engagedFooterClearance`).
+    func joinFeed(_ page: FeedPage) {
+        let clearance = engagedFooterClearance
+        feedPaging.join(page)
+        composeBar.isHidden = true
+        // Its soft edge on the page's own pocket, worn on the composer already or not.
+        if bottomEdge.isWorn { engagedLayout.installPagePocket() }
+        engagedLayout.updateBottomEdge()
+        guard let engaged = engagedStreamInsets else { return }
+        setEngagedInsets(top: engaged.top, bottomInset: engaged.bottom - clearance)
+    }
+
+    /// The stream moved, loaded or counted: a text page's toolbar reads it
+    /// again (#2844).
+    func syncTextPageToolbar() {
+        guard feedPage != nil, isViewLoaded else { return }
+        textPage.syncToolbar()
+    }
+
+    /// Whether a downward drag on the page is the screen's, not the list's:
+    /// the list at its top, or held still (`TextPageScrollLock`) — the first
+    /// post's close takes it.
+    var yieldsDownwardDrag: Bool { textPage.holdsList || streamIsAtTop }
+
+    /// Whether an upward drag on the page is the screen's: the list at its
+    /// end, or held still — a page opened on its own closes on a swipe up,
+    /// the end of its one-post feed (#628), locked or not.
+    var yieldsUpwardDrag: Bool { textPage.holdsList || streamIsAtBottom }
+}
