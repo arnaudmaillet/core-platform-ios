@@ -379,6 +379,18 @@ Fixed with it: every declared action has its equivalent (§ Inconsistencies 19�
 10. **The composer bar's vertical swipe.** *Recommend:* where it has nothing to page (thread, comments sheet), it passes through instead of being consumed. *Alternative:* keep it consumed (no accidental scroll from the bar).
 11. **The drawer.** Opened by the bell only since 2026-12-10. *Recommend:* keep it, and record it as the grammar's rule (no swipe opens a panel that a tab swipe could own). *Alternative:* → L-edge on the map, the one root whose leading edge has nothing to do.
 
-## Owner's decisions (date)
+## Owner's decisions (2026-12-11)
 
-*To be filled with the owner's answers, and their date, before step 2 (#2842) starts.*
+The owner, in the working session, on 2026-12-11: "fais tes recommendations pour tous les points". Every question takes its recommendation, so the proposed grammar above stands as written.
+
+1. **The map's tab exit** stays on the map's trailing edge, declared as the map's edge slot, at the app's one width (28 pt).
+2. **The full-screen post's ←**, from the edge and the interior alike, opens the side list on every media post. The side list gets a button as its equivalent. The author stays a tap.
+3. **One back policy for every navigation stack**, the enabler's: edge and full surface, gated by the screen's content. The upload stack, the sheet stacks and the drawer's stack join it.
+4. **The upload editor and finalisation**: → in at the first item goes back, as on every pushed screen.
+5. **A post opened from a notification or a link**: ↓ on the first post and ↑ on the last close it, as from every other door.
+6. **Swipe-down on a picker holding a selection**: ↓ closes the full-screen picker too, and both the full-screen picker and the sheet ask "Discard N items?" first, as Cancel does.
+7. **The equivalent rule** binds screen actions, not content. Content declares `block` or scrolls natively, and VoiceOver's own scrolling stands for it. Screen actions get an equivalent: next and previous post on the media page, the side list, refresh, and the map's zoom without its flag.
+8. **Pull to refresh**: a VoiceOver custom action "Refresh" on refreshable screens, no visible button.
+9. **A hero-opened text page with no landing** falls back to the plain slide close, so every opening closes by a swipe.
+10. **The composer bar's vertical swipe** passes through where it has nothing to page (the thread, the comments sheet).
+11. **The drawer** opens by the bell only. Recorded as a rule of the grammar: no swipe opens a panel that a tab swipe could own.
