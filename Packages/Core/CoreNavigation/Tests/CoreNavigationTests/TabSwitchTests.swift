@@ -164,6 +164,7 @@ struct TabSwitchTests {
 
     // MARK: - The transition
 
+    @MainActor
     private struct Stage {
         let window: UIWindow
         let host: UIView
@@ -171,7 +172,9 @@ struct TabSwitchTests {
         let current: UIView
         let neighbour: UIViewController
 
-        init() {
+        // An optional, not a `UIViewController()` default: Xcode 26 rejects a
+        // main-actor default value here.
+        init(neighbour: UIViewController? = nil) {
             window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
             let controller = UIViewController()
             window.rootViewController = controller
@@ -182,13 +185,15 @@ struct TabSwitchTests {
             host.addSubview(current)
             tabBar = UIView(frame: CGRect(x: 0, y: 790, width: 402, height: 84))
             host.addSubview(tabBar)
-            neighbour = UIViewController()
+            let neighbour = neighbour ?? UIViewController()
+            self.neighbour = neighbour
             neighbour.loadViewIfNeeded()
             window.layoutIfNeeded()
         }
 
         func close() {
             window.rootViewController = nil
+            window.subviews.forEach { $0.removeFromSuperview() }
             window.isHidden = true
         }
     }
@@ -253,6 +258,85 @@ struct TabSwitchTests {
         #expect(await settle { finished })
         #expect(commits == 1, "selected once")
         #expect(stage.host.subviews.count == 2)
+    }
+
+    // MARK: - The status bands (#2827)
+
+    /// A neighbour stating how strong the status band is over it.
+    private final class Declaring: UIViewController, StatusBandDeclaring {
+        var statusBandStrength: CGFloat { 0.4 }
+    }
+
+    /// The bands on the stage, besides the window's.
+    private static func stageBands(in view: UIView) -> [StatusBarBlurView] {
+        view.subviews.flatMap { sub in (sub as? StatusBarBlurView).map { [$0] } ?? stageBands(in: sub) }
+    }
+
+    /// Each moving screen carries a band of its own — the current one at the
+    /// window band's strength, the neighbour at its own — and the window's,
+    /// which would stay still over the seam, waits faded out.
+    @Test func eachScreenOnTheStageCarriesItsOwnBand() {
+        let stage = Stage(neighbour: Declaring())
+        defer { stage.close() }
+        let band = StatusBarBlurView.install(in: stage.window)
+        band.strength = 0.7
+        let transition = transition(stage)
+        #expect(transition.beginEndPull(.trailing))
+        let bands = Self.stageBands(in: stage.host)
+        #expect(bands.count == 2, "one per screen")
+        let strengths: [CGFloat] = bands.map(\.strength).sorted()
+        #expect(strengths == [0.4, 0.7], "the neighbour's own, the current one's from the window's")
+        #expect(band.alpha == 0, "the window's waits")
+        #expect(band.strength == 0.7, "its strength untouched")
+        let frame = stage.neighbour.view.superview
+        #expect(bands.contains { $0.superview === frame }, "the neighbour's moves with its frame")
+    }
+
+    @Test func aCancelledSwipeGivesTheWindowItsBandBack() async throws {
+        let stage = Stage()
+        defer { stage.close() }
+        let band = StatusBarBlurView.install(in: stage.window)
+        var finished = false
+        let transition = TabSwitchTransition(
+            host: stage.host, tabBar: stage.tabBar, current: stage.current, neighbour: stage.neighbour,
+            reducesMotion: { true }, commit: {}, finish: { finished = true }
+        )
+        #expect(transition.beginEndPull(.leading))
+        #expect(band.alpha == 0)
+        transition.updateEndPull(.leading, distance: 80)
+        transition.endEndPull(.leading, velocity: 0)
+        #expect(await settle { finished })
+        #expect(band.alpha == 1)
+        #expect(Self.stageBands(in: stage.host).isEmpty, "gone with the stage")
+    }
+
+    @Test func aLandedSwipeGivesTheWindowItsBandBack() async throws {
+        let stage = Stage()
+        defer { stage.close() }
+        let band = StatusBarBlurView.install(in: stage.window)
+        var finished = false
+        let transition = TabSwitchTransition(
+            host: stage.host, tabBar: stage.tabBar, current: stage.current, neighbour: stage.neighbour,
+            reducesMotion: { true }, commit: {}, finish: { finished = true }
+        )
+        #expect(transition.beginEndPull(.trailing))
+        transition.updateEndPull(.trailing, distance: 60)
+        transition.endEndPull(.trailing, velocity: 1200)
+        #expect(band.alpha == 0, "still settling")
+        #expect(await settle { finished })
+        #expect(band.alpha == 1)
+        #expect(Self.stageBands(in: stage.host).isEmpty)
+    }
+
+    /// No band in the window (a test host, the launch): the stage still
+    /// carries the screens' own, at full strength.
+    @Test func withNoWindowBandTheStageStillCarriesBands() {
+        let stage = Stage()
+        defer { stage.close() }
+        let transition = transition(stage)
+        #expect(transition.beginEndPull(.trailing))
+        let strengths: [CGFloat] = Self.stageBands(in: stage.host).map(\.strength)
+        #expect(strengths == [1, 1])
     }
 
     // MARK: - The haptic (#2830)

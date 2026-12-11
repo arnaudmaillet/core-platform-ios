@@ -9,10 +9,16 @@ import UIKit
 ///
 /// Every frame (cheap facts only), printed on change:
 ///
-///     [sbb] +5310ms top=MapsViewController moving band=on front=Y h=62 style=light own=1 offscreen=0 ax=hidden touch=off bottom=62 bottomStyle=light
+///     [sbb] +5310ms top=MapsViewController moving band=on front=Y h=62 strength=1.00 drawn=1.00 shown=1.00 stage=0 style=light own=1 offscreen=0 ax=hidden touch=off bottom=62 bottomStyle=light
 ///
 /// `band=on` = installed and not hidden; `front=Y` = no window sibling draws
-/// over it (`zPosition`); `h` = the height its edge effect covers; `own` = the
+/// over it (`zPosition`); `h` = the height its edge effect covers;
+/// `strength` = what the screen in front declares (#2827,
+/// `StatusBandDeclaring`), `drawn` = what is on screen this frame (a pop
+/// drives it with the finger); `shown` = the band's own alpha, 0 while a tab
+/// swipe's stage carries a band on each moving screen; `stage` = those
+/// bands (2 during a swipe with a neighbour, else 0) — `DOUBLE` when the
+/// window's shows over them; `own` = the
 /// filtered backdrop layers inside the band (1 in light, 2 in dark);
 /// `offscreen` = its `HeroScrollFrameProbe.Census` count; `ax` / `touch` =
 /// whether VoiceOver or a touch could ever land on it; `bottom` = how far
@@ -84,7 +90,16 @@ public final class StatusBarBlurAudit {
             let height = backdrops.map(\.frame.maxY).max() ?? 0
             let style = band.traitCollection.userInterfaceStyle == .dark ? "dark" : "light"
             let census = HeroScrollFrameProbe.Census(of: band.layer)
+            let stage = Self.stageBands(in: window, besides: band)
+            // What the screen shows mid-transition: the strength's own value
+            // jumps to its target, the presentation follows the finger.
+            let effect = band.subviews.first?.layer
+            let drawn = CGFloat(effect?.presentation()?.opacity ?? effect?.opacity ?? 1)
+            let doubled = band.alpha > 0 && !stage.isEmpty
             line += " band=\(band.isHidden ? "off" : "on") front=\(front ? "Y" : "N") h=\(Int(height.rounded()))"
+                + " strength=\(String(format: "%.2f", band.strength)) drawn=\(String(format: "%.2f", drawn))"
+                + " shown=\(String(format: "%.2f", band.alpha))"
+                + " stage=\(stage.count)\(doubled ? " DOUBLE" : "")"
                 + " style=\(style) own=\(backdrops.count) offscreen=\(census.offscreen)"
                 + " ax=\(band.accessibilityElementsHidden && !band.isAccessibilityElement ? "hidden" : "EXPOSED")"
                 + " touch=\(band.isUserInteractionEnabled ? "ON" : "off")"
@@ -133,6 +148,15 @@ public final class StatusBarBlurAudit {
         }
         if LaunchArgument.statusBarBlurAuditDeep.isPassed() {
             Self.dumpEdgeEffects(in: window)
+        }
+    }
+
+    /// The bands a tab swipe's stage lays on its screens (#2827): every
+    /// `StatusBarBlurView` in the window but its own.
+    private static func stageBands(in view: UIView, besides band: StatusBarBlurView) -> [StatusBarBlurView] {
+        view.subviews.flatMap { sub -> [StatusBarBlurView] in
+            if let other = sub as? StatusBarBlurView { return other === band ? [] : [other] }
+            return stageBands(in: sub, besides: band)
         }
     }
 
