@@ -433,23 +433,63 @@ struct SnapMediaPageBarTests {
         window.addSubview(view)
         view.configure(count: 1, current: 0, clipPages: [0])
         view.setPlayhead(playhead)
+        // Past the first playhead's fade (#2833).
+        view.debugFinishTweens()
         view.layoutIfNeeded()
         return view
     }
 
     /// ⚠️ THE INDICATOR APPEARS AT ONCE, AT ITS POSITION (#1537, the owner
     /// 2026-10-21): no growth from the bar's start (#1305 is reversed), even
-    /// inside a transition, even once the chrome shows.
+    /// inside a transition, even once the chrome shows. Its OPACITY fades in
+    /// (#2833, the owner 2026-12-11), never its width.
     @Test func theIndicatorAppearsAtOnceWithoutGrowing() throws {
         let view = clipBarOnScreen(playhead: nil)
         #expect(view.debugFillFrame(0) == nil)
         view.setPlayhead(0.5)
         #expect(view.debugFillIsAnimating(0) == false, "the indicator grew in")
         let bar = try #require(view.debugSegmentFrame(0))
-        #expect(abs(try #require(view.debugFillFrame(0)).width - bar.width * 0.5) < 1,
+        #expect(abs(try #require(view.debugFillWidth(0)) - bar.width * 0.5) < 1,
                 "not at the playhead on its first frame")
         UIView.performWithoutAnimation { view.setPlayhead(0.7) }
         #expect(view.debugFillIsAnimating(0) == false)
+    }
+
+    /// The fill fades in when the page's playhead goes from none to a value
+    /// (#2833): from 0, at its true width, to its ink.
+    @Test func theFillFadesInWhenItsFirstPlayheadArrives() throws {
+        let view = clipBarOnScreen(playhead: nil)
+        view.setPlayhead(0.6)
+        #expect(try #require(view.debugFillAlpha(0)) < 0.01, "it popped in")
+        let bar = try #require(view.debugSegmentFrame(0))
+        #expect(abs(try #require(view.debugFillWidth(0)) - bar.width * 0.6) < 1, "it swept in")
+        view.debugFinishTweens()
+        #expect(try #require(view.debugFillAlpha(0)) > 0.99)
+    }
+
+    /// No fade while it plays, at a loop's wrap to 0, or after a scrub
+    /// (#2833): a value to a value draws at once.
+    @Test func aPlayingFillNeverFadesAgain() throws {
+        let view = clipBarOnScreen(playhead: 0.8)
+        view.setPlayhead(0.9)
+        #expect(try #require(view.debugFillAlpha(0)) > 0.99)
+        view.setPlayhead(0)
+        #expect(try #require(view.debugFillAlpha(0)) > 0.99, "a loop's restart faded")
+        view.debugScrub(.began, atX: 100)
+        view.debugScrub(.ended, atX: 100)
+        view.setPlayhead(0.3)
+        #expect(try #require(view.debugFillAlpha(0)) > 0.99, "a scrub's end faded")
+    }
+
+    /// A fill dropped mid-fade starts from 0 the next time, never half lit
+    /// (#2833).
+    @Test func aFillDroppedMidFadeStartsFromNothingNextTime() throws {
+        let view = clipBarOnScreen(playhead: nil)
+        view.setPlayhead(0.5)
+        view.setPlayhead(nil)
+        view.configure(count: 1, current: 0, clipPages: [0])
+        view.setPlayhead(0.2)
+        #expect(try #require(view.debugFillAlpha(0)) < 0.01, "half lit")
     }
 
     /// ⚠️ THE INDICATOR IS DIMMER AT REST (#1537, the owner: "too visible"),

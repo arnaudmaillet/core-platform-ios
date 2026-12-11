@@ -305,6 +305,7 @@ final class SnapMediaPageBarView: UIView {
         awakeness.settle(at: 0)
         isBrowsing = false
         clipHold.settle(at: 0)
+        fillAppearance.settle(at: playhead == nil ? 0 : 1)
         pageCount = count
         isHidden = !hasStrip
         guard hasStrip else { return }
@@ -381,7 +382,10 @@ final class SnapMediaPageBarView: UIView {
     func setPlayhead(_ fraction: Double?) {
         let moved = playhead != fraction
         let wasHeld = heldPlayhead != nil
+        let appears = playhead == nil && fraction != nil && !wasHeld
         playhead = fraction
+        if fraction == nil { fillAppearance.settle(at: 0) }
+        if appears { fadeInFill() }
         // Asked on every feed, moved or not: a paused clip that has landed
         // exactly where the thumb let go feeds the same value again and again,
         // and that IS the player agreeing.
@@ -690,7 +694,7 @@ final class SnapMediaPageBarView: UIView {
         // rest animating it lands on this same value.
         let played = renderer.drawPlayed(
             in: segments[index], fraction: playhead, width: width,
-            alpha: clipness * proximity(toPage: index), ink: fillInk
+            alpha: clipness * proximity(toPage: index) * (heldPlayhead == nil ? fillAppearance.value : 1), ink: fillInk
         )
         layoutCursor(onPage: index, played: played, track: segments[index].bounds.height, alpha: renderer.fill.alpha)
     }
@@ -711,74 +715,7 @@ final class SnapMediaPageBarView: UIView {
 
     // MARK: - The bar's two tweens (#1544)
 
-    /// A value eased toward a target over a duration — driven by a display
-    /// link because the bar is laid out by hand, 30 times a second by the
-    /// playhead feed, and a `UIView` animation of its frames would be cut
-    /// by the next feed.
-    struct Tween {
-        /// How the value travels: an ease-out, or a short spring that
-        /// overshoots its target once and settles (#2252, the line's release).
-        enum Curve {
-            case easeOut
-            case spring
-        }
-
-        private(set) var value: CGFloat = 0
-        private var from: CGFloat = 0
-        private var to: CGFloat = 0
-        private var start: CFTimeInterval = 0
-        private var duration: CFTimeInterval = 0
-        private var curve: Curve = .easeOut
-        /// Whether the value has reached its target. A flag rather than
-        /// `value != to`: a spring passes through its target on the way to
-        /// the overshoot, and must not stop there.
-        private var arrived = true
-
-        var isMoving: Bool { !arrived }
-
-        mutating func settle(at target: CGFloat) {
-            value = target
-            from = target
-            to = target
-            duration = 0
-            arrived = true
-        }
-
-        mutating func move(
-            to target: CGFloat, duration: CFTimeInterval, now: CFTimeInterval, curve: Curve = .easeOut
-        ) {
-            guard target != to || value != target else { return }
-            guard duration > 0 else { return settle(at: target) }
-            from = value
-            to = target
-            start = now
-            self.duration = duration
-            self.curve = curve
-            arrived = false
-        }
-
-        /// Advances to `now`, along the move's curve.
-        mutating func step(now: CFTimeInterval) {
-            guard isMoving else { return }
-            let progress = min(max((now - start) / duration, 0), 1)
-            let eased: Double = curve == .spring ? Self.springProgress(progress) : 1 - pow(1 - progress, 3)
-            if progress >= 1 {
-                value = to
-                arrived = true
-            } else {
-                value = from + (to - from) * CGFloat(eased)
-            }
-        }
-
-        /// A damped spring over the move's duration: 0 at the start, exactly
-        /// 1 at the end (the cosine's quarter-turn lands there), one overshoot
-        /// of about 9 % around 40 % of the way.
-        static func springProgress(_ progress: Double) -> Double {
-            let damping: Double = 6
-            let frequency: Double = 2.5 * .pi
-            return 1 - exp(-damping * progress) * cos(frequency * progress)
-        }
-    }
+    // The tweens' easing: `Tween` (SnapMediaPageBarTween.swift).
 
     /// How handled the bar is: 1 while a finger is on it.
     private var handling = Tween()
@@ -786,7 +723,26 @@ final class SnapMediaPageBarView: UIView {
     private var awakeness = Tween()
     /// How far a clip's bar is held back as segments: 1 while browsing.
     private var clipHold = Tween()
+    /// How far the fill has faded in since it started drawing (#2833).
+    private var fillAppearance = Tween()
     private var tweenLink: CADisplayLink?
+    private var tweensMove: Bool {
+        handling.isMoving || awakeness.isMoving || clipHold.isMoving || fillAppearance.isMoving
+    }
+
+    /// The fill fades in at its true position when the page's playhead goes
+    /// from none to a value (#2833, the owner 2026-12-11: it popped in, often
+    /// already long, the sound carried over from the map): opacity only,
+    /// never the width; shortened, not dropped, under Reduce Motion. Off a
+    /// window, at once.
+    private func fadeInFill() {
+        fillAppearance.settle(at: window == nil ? 1 : 0)
+        let duration = UIAccessibility.isReduceMotionEnabled ? Self.fillFadeReduced : Self.fillFade
+        fillAppearance.move(to: 1, duration: duration, now: CACurrentMediaTime())
+        runTweens()
+    }
+    static let fillFade: TimeInterval = 0.3
+    static let fillFadeReduced: TimeInterval = 0.15
 
     private func animate(
         _ tween: ReferenceWritableKeyPath<SnapMediaPageBarView, Tween>, to target: CGFloat,
@@ -794,7 +750,11 @@ final class SnapMediaPageBarView: UIView {
     ) {
         let moves = window != nil && !UIAccessibility.isReduceMotionEnabled
         self[keyPath: tween].move(to: target, duration: moves ? duration : 0, now: CACurrentMediaTime(), curve: curve)
-        guard handling.isMoving || awakeness.isMoving || clipHold.isMoving else { return layoutSegments() }
+        runTweens()
+    }
+
+    private func runTweens() {
+        guard tweensMove else { return layoutSegments() }
         guard tweenLink == nil else { return }
         let link = CADisplayLink(target: TweenTarget(self), selector: #selector(TweenTarget.tick))
         link.add(to: .main, forMode: .common)
@@ -806,8 +766,9 @@ final class SnapMediaPageBarView: UIView {
         handling.step(now: now)
         awakeness.step(now: now)
         clipHold.step(now: now)
+        fillAppearance.step(now: now)
         layoutSegments()
-        guard !handling.isMoving, !awakeness.isMoving, !clipHold.isMoving else { return }
+        guard !tweensMove else { return }
         tweenLink?.invalidate()
         tweenLink = nil
     }
@@ -831,6 +792,8 @@ final class SnapMediaPageBarView: UIView {
         tweenLink = nil
         handling.settle(at: 0)
         clipHold.settle(at: isBrowsing ? 1 : 0)
+        // Never left half lit.
+        fillAppearance.settle(at: playhead == nil ? 0 : 1)
     }
 
     // MARK: - Loading (#1537)
@@ -1377,6 +1340,7 @@ final class SnapMediaPageBarView: UIView {
         handling.step(now: later)
         awakeness.step(now: later)
         clipHold.step(now: later)
+        fillAppearance.step(now: later)
         tweenLink?.invalidate()
         tweenLink = nil
         layoutSegments()
@@ -1386,6 +1350,12 @@ final class SnapMediaPageBarView: UIView {
     private func debugFill(_ index: Int) -> UIView? {
         guard segments.indices.contains(index) else { return nil }
         return renderer.fill(on: segments[index])
+    }
+
+    /// The fill's width on `index`, however faded in (#2833). Tests.
+    func debugFillWidth(_ index: Int) -> CGFloat? {
+        guard let fill = debugFill(index), !fill.isHidden else { return nil }
+        return fill.bounds.width
     }
 
     func debugFillFrame(_ index: Int) -> CGRect? {
