@@ -1,4 +1,5 @@
 import DesignSystem
+import TestSupport
 import Testing
 import UIKit
 @testable import CoreNavigation
@@ -224,8 +225,8 @@ struct TabSwitchTests {
         #expect(transition.beginEndPull(.leading))
         transition.updateEndPull(.leading, distance: 80)
         transition.endEndPull(.leading, velocity: 0)
-        try await Task.sleep(for: .milliseconds(600))
-        #expect(finished)
+        // On the settle's completion, never a fixed time (a slow runner).
+        #expect(await settle { finished })
         #expect(!committed)
         #expect(stage.neighbour.view.superview == nil, "back where it was")
         #expect(stage.neighbour.view.layer.cornerRadius == 0)
@@ -249,8 +250,7 @@ struct TabSwitchTests {
         #expect(!finished, "while the screens still settle")
         #expect(stage.neighbour.view.superview == nil, "handed back to its tab before the selection")
         #expect(stage.host.subviews.count == 3, "the stage settles on stills")
-        try await Task.sleep(for: .milliseconds(600))
-        #expect(finished)
+        #expect(await settle { finished })
         #expect(commits == 1, "selected once")
         #expect(stage.host.subviews.count == 2)
     }
@@ -305,7 +305,7 @@ struct TabSwitchTests {
         #expect(transition.beginEndPull(.trailing))
         #expect(tabs.probe.log == ["willAppear", "didAppear"], "it appears as it comes in: \(tabs.probe.log)")
         transition.cancelEndPull(.trailing)
-        try await Task.sleep(for: .milliseconds(600))
+        #expect(await settle { tabs.probe.log.count >= 4 })
         #expect(tabs.probe.log == ["willAppear", "didAppear", "willDisappear", "didDisappear"], "\(tabs.probe.log)")
         #expect(tabs.bar.selectedIndex == 0)
     }
@@ -332,15 +332,15 @@ struct TabSwitchTests {
     @Test func withNothingBesideItRubberBandsAndNeverCommits() async throws {
         let stage = Stage()
         defer { stage.close() }
-        var committed = false
+        var committed = false, finished = false
         let transition = TabSwitchTransition(
             host: stage.host, tabBar: stage.tabBar, current: stage.current, neighbour: nil,
-            reducesMotion: { true }, commit: { committed = true }, finish: {}
+            reducesMotion: { true }, commit: { committed = true }, finish: { finished = true }
         )
         #expect(transition.beginEndPull(.trailing))
         transition.updateEndPull(.trailing, distance: 300)
         transition.endEndPull(.trailing, velocity: 2000)
-        try await Task.sleep(for: .milliseconds(600))
+        #expect(await settle { finished })
         #expect(!committed)
     }
 }

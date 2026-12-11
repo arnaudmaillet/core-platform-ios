@@ -6,6 +6,7 @@ import Foundation
 import MediaCore
 import MediaCoreFixtures
 import PostGrid
+import TestSupport
 import Testing
 import UIKit
 @testable import Feed
@@ -102,12 +103,11 @@ struct PostCommentBellTests {
     /// Waits for `condition`, up to 30 s. A deadline, not a count of turns:
     /// the store's write runs on the shared executor, which a loaded CI
     /// runner (every suite in parallel) can hold off for seconds.
+    /// ⚠️ A BUDGET OF LOOKS, never a clock (`settle`, #2392): a 30 s
+    /// deadline ran out on a starved hosted runner while the main actor
+    /// was held (CI 2026-12-11, 261 s).
     private func wait(_ condition: () -> Bool) async {
-        let deadline = Date().addingTimeInterval(30)
-        while !condition(), Date() < deadline {
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await TestSupport.settle { condition() }
     }
 
     // MARK: - The bell in the bar
