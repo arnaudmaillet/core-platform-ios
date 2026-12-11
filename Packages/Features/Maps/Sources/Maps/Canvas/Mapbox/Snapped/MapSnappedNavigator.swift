@@ -49,6 +49,11 @@ protocol MapSnappedNavHost: AnyObject {
     func snappedPanBegan()
     func snappedPan(by delta: CGVector)
     func snappedPanEnded(velocity: CGVector)
+    /// The lasting free mode turned on or off (#2809), from a double tap at
+    /// `point` (nil: from VoiceOver's action or the pill): the ripple, the
+    /// edge light, the announcement. Turned off, `landing` is the face the
+    /// halo goes back to, where the ripple closes in from the edges.
+    func snappedFreeLockChanged(_ isOn: Bool, at point: CGPoint?, landing: MapSnappedPick.Candidate?)
 }
 
 /// Snapped navigation's live half (#2803, the owner 2026-12-08: no delay for
@@ -105,6 +110,10 @@ final class MapSnappedNavigator: NSObject {
     /// How far the edge zoom has centred that post, 0 to 1
     /// (`MapSnappedCamera.centringProgress`).
     var zoomCentring = 0.0
+    /// The lasting free mode (#2809): a double tap on the map's ground turns
+    /// it on, the next one off. One finger pans as a classic map; nothing
+    /// snaps back at rest.
+    private(set) var isFreeLocked = false
 
     /// The clock, the haptics and the scheduler: injected by the tests.
     var now: () -> TimeInterval = { CACurrentMediaTime() }
@@ -129,7 +138,7 @@ final class MapSnappedNavigator: NSObject {
         case .began:
             // A long press's drag is the press's: no step at its release.
             swipeAbandoned = pressPoint != nil
-            pansByHand = !swipeAbandoned && host.snappedCandidates().isEmpty
+            pansByHand = !swipeAbandoned && (isFreeLocked || host.snappedCandidates().isEmpty)
             if pansByHand {
                 goFree()
                 host.snappedPanBegan()
@@ -223,6 +232,31 @@ final class MapSnappedNavigator: NSObject {
         pressPoint = point
         pressVelocity = .zero
         pressTime = now()
+    }
+
+    // MARK: - The lasting free mode (#2809)
+
+    /// A double tap on the map's ground at `point` (nil: VoiceOver's action
+    /// or the pill): free until the next one, with `.toggleOn`; back to
+    /// snapped, silently (the owner 2026-10-29), on the post nearest the
+    /// focus spot.
+    func toggleFreeLock(at point: CGPoint?) {
+        if isFreeLocked {
+            isFreeLocked = false
+            let candidates = host.snappedCandidates()
+            let landing = MapSnappedPick.nearest(to: host.snappedFocusSpot, among: candidates)
+            host.snappedFreeLockChanged(false, at: point, landing: candidates.first { $0.id == landing })
+            mode.snappedBack()
+            zoomAtFree = nil
+            focus(landing)
+        } else {
+            // Locked before it frees the map: the heard face sees the
+            // lasting mode at once and plays on, with no break.
+            isFreeLocked = true
+            goFree()
+            playHaptic(.toggleOn)
+            host.snappedFreeLockChanged(true, at: point, landing: nil)
+        }
     }
 
     /// Two fingers, a pinch, the quick zoom, or the edge zoom with the halo
@@ -471,13 +505,13 @@ final class MapSnappedNavigator: NSObject {
             if landing != nil { return land() }
             return confirmArrival(post, token: reachToken)
         }
-        guard mode.isFree else { return }
+        guard mode.isFree, !isFreeLocked else { return }
         guard landing == nil else { return land() }
         after(mode.delay(tuning) + 0.02) { [weak self] in self?.snapBackIfDue() }
     }
 
     private func snapBackIfDue() {
-        guard mode.snapsBack(at: now(), tuning: tuning) else { return }
+        guard !isFreeLocked, mode.snapsBack(at: now(), tuning: tuning) else { return }
         mode.snappedBack()
         let zoomed = zoomAtFree.map { abs(host.snappedZoom - $0) > tuning.zoomChange } ?? false
         zoomAtFree = nil

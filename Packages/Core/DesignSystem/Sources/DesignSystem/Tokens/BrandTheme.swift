@@ -210,3 +210,15 @@ public enum BrandCosmetics {
     /// Aurora: green into cyan, violet and pink, and round again.
     public static let frameAurora: [UInt32] = [0x34D399, 0x22D3EE, 0xA78BFA, 0xF472B6, 0x34D399]
 }
+
+/// Lights drawn from the brand's signature (#2809).
+public enum BrandGlows {
+    /// The map's free-mode edge light, its mesh's nine colours: the halo's
+    /// violet → cyan, through its clear blue, with lighter and deeper steps
+    /// between, where the prototype had a rainbow.
+    public static let mapFreeMesh: [UInt32] = [
+        0x9D7BFF, 0x7235FF, 0x398DFA,
+        0x00E5F5, 0x5B5BFF, 0x6FC3FF,
+        0x4B1FD6, 0x00C2E0, 0xB59CFF,
+    ]
+}
