@@ -263,6 +263,20 @@ extension MapFacesScene {
         setNeedsFrame()
     }
 
+    /// The faces the halo lifts over every other (#2814, the owner
+    /// 2026-12-09: the neighbours covered the halo), bottom to top around
+    /// its pass: travelling, the face being left stays under it till the
+    /// drop has cleared it and the face it heads for rises over it from the
+    /// take-off; at rest — or fading out — the face wearing it, till the fade
+    /// ends. No halo: none.
+    var haloLift: (belowHalo: [String], aboveHalo: [String]) {
+        if let handoff = haloHandoff {
+            return (handoff.hasClearedLeaving ? [] : [handoff.leaving.id], handoff.to.map { [$0] } ?? [])
+        }
+        guard let haloID, haloLanding != nil || haloFade.value > 0.002 else { return ([], []) }
+        return ([], [haloID])
+    }
+
     /// Whether the heard face shows its live picture now. Tests and the HUD.
     var heardIsLive: Bool {
         guard let heardID else { return false }

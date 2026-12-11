@@ -80,6 +80,40 @@ struct MapFacesModelTests {
         #expect(MapFacesQA.overlaps(model.slots(project: project(zoomed)).filter { !$0.isDot }) == 0)
     }
 
+    /// The halo's faces over every other (#2814): drawn last, the one
+    /// wearing it above the halo's pass, the one being left under it — and
+    /// the taps follow what is drawn on top.
+    @Test func theHaloLiftsItsFacesAboveTheOthers() throws {
+        let candidates = Array(field.prefix(40))
+        var model = model(candidates)
+        model.apply(layout(candidates, camera: camera), at: 0)
+        model.step(at: 4)
+        let order = model.drawOrder
+        let project = project(camera)
+        // The two lowest faces drawn: lifting them shows.
+        let bottomUp = model.slots(project: project).map(\.id).reversed()
+        let worn = try #require(bottomUp.first)
+        let drawn = model.instances().count
+
+        model.lifted = ([], [worn])
+        #expect(model.layeredOrder.last == worn)
+        let resting = model.layeredInstances()
+        #expect(resting.instances.count == drawn && resting.aboveHalo == drawn - 1, "the halo under its face only")
+        #expect(model.slots(project: project).first?.id == worn, "a tap in the overlap missed the haloed face")
+
+        let left = try #require(bottomUp.dropFirst().first)
+        model.lifted = ([left], [worn])
+        #expect(Array(model.layeredOrder.suffix(2)) == [left, worn])
+        #expect(model.layeredInstances().aboveHalo == drawn - 1, "the face left must stay under the halo")
+
+        model.lifted = ([], [])
+        #expect(model.layeredOrder == order)
+        #expect(model.layeredInstances().aboveHalo == drawn, "no halo, nothing above it")
+
+        model.lifted = ([], ["gone"])
+        #expect(model.layeredOrder == order && model.layeredInstances().aboveHalo == drawn)
+    }
+
     @Test func aFaceEntersFromNothingAtItsSlot() {
         let candidates = Array(field.prefix(40))
         var model = model(candidates)

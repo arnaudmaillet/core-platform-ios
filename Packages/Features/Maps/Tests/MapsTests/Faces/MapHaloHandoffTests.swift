@@ -61,6 +61,18 @@ struct MapHaloHandoffTests {
 
     /// In place instead: Reduce Motion, a face missing or off the screen,
     /// the old one a dot, the two too far apart or one on the other.
+    /// The face it leaves stays lifted over the others (#2814) till the
+    /// drop has cleared its outline — then for good, before it lands.
+    @Test func itClearsTheFaceItLeavesOnceAndBeforeLanding() throws {
+        var handoff = try #require(Self.begin(Self.slot("a", 100, 300), Self.slot("b", 260, 520)))
+        #expect(!handoff.hasClearedLeaving, "cleared at the take-off")
+        let slots = ["a": Self.slot("a", 100, 300), "b": Self.slot("b", 260, 520)]
+        let moments = Self.run(&handoff) { slots[$0] }
+        let cleared = try #require(moments.firstIndex { $0.handoff.hasClearedLeaving })
+        #expect(moments[cleared...].allSatisfy { $0.handoff.hasClearedLeaving }, "it went back under")
+        #expect(cleared < moments.count - 1, "it cleared only at the landing")
+    }
+
     @Test func otherwiseTheHaloComesUpInPlace() {
         let a = Self.slot("a", 100, 300), b = Self.slot("b", 250, 420)
         #expect(Self.begin(a, b, reduceMotion: true) == nil)

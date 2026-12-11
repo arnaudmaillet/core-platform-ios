@@ -413,7 +413,7 @@ enum MapFacesShaders {
 
         float4 color = mix(face, dotColor, in.dotMix);
         // ⚠️ NO HALO HERE (#2792, the owner on the device 2026-12-08): the
-        // halo is ONE component, its own pass beneath the faces, travelling
+        // halo is ONE component, its own pass among the faces, travelling
         // or at rest (`handoffFragment`, `MapHaloHandoffUniforms.resting`).
         // Drawn here too, the travelling halo handed over to this one as it
         // landed — another glow, pulse and edge: the landing jumped.
@@ -436,8 +436,9 @@ enum MapFacesShaders {
         return color * in.alpha;
     }
 
-    // THE HALO (#2769, #2792): one pass beneath the faces, travelling or at
-    // rest. Travelling (the owner's ask, 2026-12-07), the heard face's halo
+    // THE HALO (#2769, #2792): one pass, travelling or at rest, drawn over
+    // every other face and under the faces it lifts — the one wearing it,
+    // or the one the drop heads for (#2814). Travelling (the owner's ask, 2026-12-07), the heard face's halo
     // goes to the next one as a drop of light; at rest it is the same pass
     // with the drop landed on its face, round the face's arrival shape
     // (`MapHaloShape`: circle, rounded square, either less its badge's cut),

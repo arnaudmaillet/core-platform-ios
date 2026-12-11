@@ -184,6 +184,11 @@ struct MapFacesModel {
     /// Bottom first: what the layout left out, then the layout from its
     /// lowest priority up.
     private(set) var drawOrder: [String] = []
+    /// The faces the halo lifts over every other (#2814), bottom first:
+    /// `belowHalo` under the halo's pass (a handoff's face being left, till
+    /// the drop has cleared it), `aboveHalo` over it (the face wearing it,
+    /// or the one the drop heads for). The scene sets them each frame.
+    var lifted: (belowHalo: [String], aboveHalo: [String]) = ([], [])
     /// The records whose springs move.
     private(set) var active: Set<String> = []
     /// The rim's width, in points: faces and dots — 1.5 and 1 since #2648
@@ -469,15 +474,39 @@ struct MapFacesModel {
     /// `keepingHalo`, a hidden face that wears the halo stays in, flagged
     /// hidden: the shader draws its halo alone while it fades out (#2773).
     func instances(keepingHalo: Bool = false) -> [MapFaceInstance] {
+        layeredInstances(keepingHalo: keepingHalo).instances
+    }
+
+    /// The instances in draw order with the lifted faces last (#2814), and
+    /// where the faces above the halo begin: the halo's pass is drawn
+    /// between `instances[..<aboveHalo]` and the rest.
+    func layeredInstances(keepingHalo: Bool = false) -> (instances: [MapFaceInstance], aboveHalo: Int) {
         var out: [MapFaceInstance] = []
         out.reserveCapacity(drawOrder.count)
-        for id in drawOrder {
+        let order = layeredOrder
+        let split = order.count - liftedAbove.count
+        var aboveHalo = 0
+        for (index, id) in order.enumerated() {
+            if index == split { aboveHalo = out.count }
             guard let record = records[id] else { continue }
             let haloOnly = keepingHalo && record.isHidden && record.wearsHalo && isOnTheMap(record)
             guard isDrawn(record) || haloOnly else { continue }
             out.append(Self.instance(of: record, size: Float(largestDiameter)))
         }
-        return out
+        if split == order.count { aboveHalo = out.count }
+        return (out, aboveHalo)
+    }
+
+    /// The faces above the halo that are on the map now.
+    private var liftedAbove: [String] { lifted.aboveHalo.filter { records[$0] != nil } }
+
+    /// Bottom first: every face in its priority place, then those lifted
+    /// under the halo, then those over it (#2814).
+    var layeredOrder: [String] {
+        let above = liftedAbove
+        let below = lifted.belowHalo.filter { records[$0] != nil && !above.contains($0) }
+        let raised = Set(above + below)
+        return drawOrder.filter { !raised.contains($0) } + below + above
     }
 
     /// One record's instance.
@@ -522,7 +551,9 @@ struct MapFacesModel {
     /// The same, each face at its size where it lands: smaller in the
     /// distance on a tilted camera (#2668), as the shader draws it.
     func slots(placing: (MapFaceAnchor) -> MapFacePlaced?) -> [MapFaceSlot] {
-        drawOrder.reversed().compactMap { slot(of: $0, placing: placing) }
+        // Topmost first, as drawn: a tap where the haloed face overlaps a
+        // neighbour opens the haloed face (#2814).
+        layeredOrder.reversed().compactMap { slot(of: $0, placing: placing) }
     }
 
     /// Face `id` where it stands now, if it is placed and drawn.
