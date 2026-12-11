@@ -1,7 +1,9 @@
 import CoreModels
 import CoreVideo
 import FeedInterface
+import DesignSystem
 import Testing
+import TestSupport
 import UIKit
 @testable import Maps
 
@@ -13,6 +15,8 @@ struct MapHeardFaceTests {
         let sound: FeedHeardSound
         let postID: PostID
         private(set) var ended: [Bool] = []
+        private(set) var holds = 0
+        private(set) var playsOn = 0
         var onFrame: ((CVPixelBuffer) -> Void)?
         var hasPicture: Bool { false }
 
@@ -28,6 +32,8 @@ struct MapHeardFaceTests {
         func resume(at seconds: TimeInterval?) {}
         func pause() {}
         func unmirror(from surface: UIView) {}
+        func hold() { holds += 1 }
+        func playOn() { playsOn += 1 }
     }
 
     /// A feed whose posts are heard by `sounds`; it records each start.
@@ -106,7 +112,7 @@ struct MapHeardFaceTests {
     }
 
     /// Every stop gives the player back: the face leaving the three, the map
-    /// covered or left (`mayPlay` false), and a stop asked outright.
+    /// left (`mayPlay` false, not covered), and a stop asked outright.
     @Test func everyStopGivesThePlayerBack() {
         let feed = Feed()
         feed.sounds = [PostID("a"): .clip, PostID("b"): .track]
@@ -120,7 +126,7 @@ struct MapHeardFaceTests {
 
         heard.update(tops: Self.tops("b"), mayPlay: true)
         heard.update(tops: Self.tops("b"), mayPlay: false)
-        #expect(feed.started[1].ended == [false], "a covered map kept the player")
+        #expect(feed.started[1].ended == [false], "a map left kept the player")
 
         heard.update(tops: Self.tops("a"), mayPlay: true)
         heard.stop()
@@ -215,5 +221,99 @@ struct MapHeardFaceTests {
         #expect(heard.voiceHoldsFloor && changes == 1)
         center.post(name: AudioFocus.voiceDidRelease, object: nil)
         #expect(!heard.voiceHoldsFloor && changes == 2)
+    }
+
+    // MARK: - Covers (#2839)
+
+    /// A cover over the map holds the face on its frame — no end, no "none"
+    /// for the scene, the halo stays — and its end plays it on: the same
+    /// playback, no new start, without a camera move.
+    @Test func aCoverHoldsTheFaceAndItsEndPlaysItOn() {
+        let feed = Feed()
+        feed.sounds = [PostID("a"): .clip]
+        let heard = Self.make(feed)
+        var faces: [String?] = []
+        heard.onFaceChange = { id, _ in faces.append(id) }
+        heard.update(tops: Self.tops("a"), mayPlay: true)
+        heard.update(tops: Self.tops("a"), mayPlay: false, covered: true)
+        let playback = feed.started[0]
+        #expect(playback.holds == 1 && playback.ended.isEmpty)
+        #expect(heard.isHeld && !heard.isPlaying && heard.faceID == "face-a")
+        // The poll's next look under the same cover changes nothing.
+        heard.update(tops: Self.tops("a"), mayPlay: false, covered: true)
+        #expect(playback.holds == 1)
+
+        heard.update(tops: Self.tops("a"), mayPlay: true)
+        #expect(playback.playsOn == 1 && heard.isPlaying)
+        #expect(feed.started.count == 1, "the cover's end started the clip again")
+        #expect(faces == ["face-a"])
+    }
+
+    /// The three changed under the cover: the held face ends, and the cover's
+    /// end plays the new largest, not the old.
+    @Test func anotherPickUnderTheCoverPlaysTheNewFaceAfter() {
+        let feed = Feed()
+        feed.sounds = [PostID("a"): .clip, PostID("b"): .clip]
+        let heard = Self.make(feed)
+        heard.update(tops: Self.tops("a"), mayPlay: true)
+        heard.update(tops: Self.tops("a"), mayPlay: false, covered: true)
+        heard.update(tops: Self.tops("b", "a"), mayPlay: false, covered: true)
+        #expect(feed.started[0].ended == [false])
+        #expect(heard.current == nil && !heard.isHeld)
+        heard.update(tops: Self.tops("b", "a"), mayPlay: true)
+        #expect(feed.started.map(\.postID) == [PostID("a"), PostID("b")])
+        #expect(feed.started[1].holds == 0 && feed.started[1].playsOn == 0)
+    }
+
+    /// Left while held (a push, the background): it ends, and the way back
+    /// is a fresh start, as before.
+    @Test func leavingWhileHeldEndsIt() {
+        let feed = Feed()
+        feed.sounds = [PostID("a"): .track]
+        let heard = Self.make(feed)
+        heard.update(tops: Self.tops("a"), mayPlay: true)
+        heard.update(tops: Self.tops("a"), mayPlay: false, covered: true)
+        heard.update(tops: Self.tops("a"), mayPlay: false)
+        #expect(feed.started[0].ended == [false] && !heard.isHeld)
+        heard.update(tops: Self.tops("a"), mayPlay: true)
+        #expect(feed.started.count == 2 && feed.started[1].playsOn == 0)
+    }
+
+    /// Opened while held: the page gets a playing player.
+    @Test func openingAHeldFacePlaysItOnFirst() {
+        let feed = Feed()
+        feed.sounds = [PostID("a"): .clip]
+        let heard = Self.make(feed)
+        heard.update(tops: Self.tops("a"), mayPlay: true)
+        heard.update(tops: Self.tops("a"), mayPlay: false, covered: true)
+        #expect(heard.takeForOpen(PostID("a")) === feed.started[0])
+        #expect(feed.started[0].playsOn == 1 && feed.started[0].ended == [true])
+        #expect(!heard.isHeld)
+    }
+
+    /// The app inactive and active again (Notification or Control Centre)
+    /// is told at once; a presentation joining or leaving this window, a
+    /// turn later and once; another window's, never.
+    @Test func theCoversAreFollowed() async {
+        let center = NotificationCenter()
+        let window = UIWindow(), other = UIWindow()
+        var changes = 0
+        let watch = MapHeardCoverWatch(center: center, window: { window }) { changes += 1 }
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        #expect(changes == 2)
+
+        center.post(name: AppWindow.subviewsDidChange, object: window)
+        center.post(name: AppWindow.subviewsDidChange, object: window)
+        #expect(changes == 2, "told before the chain settled")
+        #expect(await settle { changes == 3 })
+        center.post(name: AppWindow.subviewsDidChange, object: other)
+        // The main queue is in order: a turn the watch would have taken has
+        // run by the time this one does.
+        var turned = false
+        DispatchQueue.main.async { turned = true }
+        #expect(await settle { turned })
+        #expect(changes == 3, "another window's presentation was told")
+        withExtendedLifetime(watch) {}
     }
 }

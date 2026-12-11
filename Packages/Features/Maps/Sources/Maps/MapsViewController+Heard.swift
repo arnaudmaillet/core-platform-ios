@@ -35,6 +35,11 @@ extension MapsViewController {
         }
         heardFace.onFrame = { [weak mapbox] faceID, frame in mapbox?.faces.heardFrame(frame, for: faceID) }
         heardFace.followVoiceFloor { [weak self] in self?.refreshHeardFace() }
+        // A sheet or Notification Centre gone, the face held under it plays
+        // on now — a sheet's dismissal calls no appearance method (#2839).
+        heardFace.followCovers(window: { [weak self] in self?.viewIfLoaded?.window }) { [weak self] in
+            self?.refreshHeardFace()
+        }
         // Snapped navigation's reach (#2803) asks the feature for the posts
         // farther that way, then for its landing's. Open countries' only: a
         // locked country's face is a teaser no step lands on (the owner
@@ -63,11 +68,22 @@ extension MapsViewController {
         return mapbox.heardFaceMayPlay
     }
 
+    /// Whether the map, on top and in front, is only covered for a while
+    /// (#2839): a sheet over it, the offer, a voice holding the floor, the
+    /// app inactive (Notification or Control Centre, a call's banner). The
+    /// heard face holds on its frame then, rather than stopping.
+    var heardFaceIsCovered: Bool {
+        guard isViewLoaded, view.window != nil, !isHeardSuspended else { return false }
+        if let navigationController, navigationController.topViewController !== self { return false }
+        return presentedViewController != nil || offerSheet != nil || heardFace.voiceHoldsFloor
+            || UIApplication.shared.applicationState == .inactive
+    }
+
     /// The heard face, chosen again: the three, and whether the map plays.
     func refreshHeardFace() {
         guard let mapbox = canvas as? MapboxCanvas else { return }
         let tops = mapbox.topThreeTops, mayPlay = heardFaceMayPlay
-        heardFace.update(tops: tops, mayPlay: mayPlay)
+        heardFace.update(tops: tops, mayPlay: mayPlay, covered: !mayPlay && heardFaceIsCovered)
         #if DEBUG
         if MapboxCanvas.logsTopThree {
             let picks = tops.map { "\($0.postID.rawValue):\(heardSound($0.postID).map { "\($0)" } ?? "-")" }
@@ -75,9 +91,10 @@ extension MapsViewController {
                 + "heard=\(heardFace.faceID ?? "-")")
         }
         #endif
+        // The backstop: a cover no signal told of (#2839).
         heardFace.watchWhilePlaying { [weak self] in
-            guard let self, !self.heardFaceMayPlay else { return }
-            self.refreshHeardFace()
+            guard let self, heardFaceMayPlay != heardFace.isPlaying else { return }
+            refreshHeardFace()
         }
     }
 }

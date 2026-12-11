@@ -1,3 +1,5 @@
+import CoreMedia
+import CoreVideo
 import Foundation
 import MediaPlayback
 import Testing
@@ -99,5 +101,31 @@ struct FeedClipHandoffTests {
         another.start()
         #expect(!FeedClipHandoff.isParked, "another post's face left the clip parked")
         #expect(pool.currentAudibleSurface == nil, "the clip nobody took is still heard")
+    }
+
+    /// Held under a cover (#2839): the face is heard no more and leaves the
+    /// pool's level whole; played on, its next frame takes the sound again
+    /// from silence, faded in — never cut in at full level.
+    @Test func aHeldClipGivesTheSoundBackAndTakesItAgainFadedIn() async throws {
+        FeedClipHandoff.reset()
+        let pool = VideoPlaybackController(source: StubSource(), poolSize: 2, capacity: 2)
+        let page = await Self.leavingPage(pool)
+        FeedClipHandoff.didOpen(Self.clip)
+        #expect(FeedClipHandoff.handBack(from: page, pool: pool))
+        let fader = HeardSoundFade()
+        let heard = HeardClipPlayback(pool: pool, url: Self.clip, scope: "post-2798", rules: Self.rules(), fader: fader)
+        defer { heard.end(opened: false); fader.finish(); FeedClipHandoff.reset(); pool.stop(page) }
+        heard.start()
+        #expect(pool.currentAudibleSurface === heard.debugSurface)
+
+        heard.hold()
+        #expect(pool.currentAudibleSurface == nil, "a held face is still heard")
+
+        heard.playOn()
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 4, 4, kCVPixelFormatType_32BGRA, nil, &buffer)
+        heard.consume(try #require(buffer), at: .zero)
+        #expect(pool.currentAudibleSurface === heard.debugSurface, "played on, the face stayed silent")
+        #expect(fader.level < 1, "the sound came back at full level")
     }
 }
