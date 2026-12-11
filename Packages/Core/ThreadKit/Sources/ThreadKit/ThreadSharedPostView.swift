@@ -20,8 +20,12 @@ import UIKit
 /// ```
 ///
 /// - **Media:** the cover alone at its shape (4:5, or narrower down to
-///   9:16), the author's chip over it, a video's ▶ and length, a carousel's
-///   count. A held video plays here muted, on a loop, while the conversation
+///   9:16), the author's chip over it, a video's ▶ and length.
+/// - **A carousel:** a full rectangle of square tiles whose shape follows
+///   the page count, the pages past it behind the last tile's "+N" (#2820,
+///   `ThreadSharedGalleryView`); a tile opens the post at its page
+///   (`onOpenPage`). An old message without its pages keeps the cover and
+///   its "1/5" count. A held video plays here muted, on a loop, while the conversation
 ///   ranks it nearest the middle (#2742, `GridPlaybackCell`): the ▶ goes and
 ///   the length counts down.
 /// - **Text:** a grey card — the author's line, five lines of the opening
@@ -49,6 +53,8 @@ public final class ThreadSharedPostView: UIView {
 
     /// The post tapped: open it. Never for an unavailable one.
     public var onOpen: (() -> Void)?
+    /// A carousel's tile tapped (#2820): open the post at that page, 0-based.
+    public var onOpenPage: ((Int) -> Void)?
     /// The author's chip tapped: open their profile.
     public var onOpenAuthor: ((SharedPostPreview.Author) -> Void)?
 
@@ -65,6 +71,9 @@ public final class ThreadSharedPostView: UIView {
     private var fixedWidth: NSLayoutConstraint?
     /// A text card's trailing edge, the messages' text's own (#2778).
     private var columnTrailing: NSLayoutConstraint?
+    /// A gallery's: the column too, under its cap (#2820).
+    private var galleryTrailing: NSLayoutConstraint?
+    private var galleryCap: NSLayoutConstraint?
     private var post: SharedPost?
     /// The video's whole length, as the preview gives it.
     private var videoDuration: TimeInterval?
@@ -72,6 +81,8 @@ public final class ThreadSharedPostView: UIView {
     // Media.
     let mediaBox = UIView()
     private let imageView = UIImageView()
+    /// A carousel's grid (#2820), over the cover's place.
+    let gallery = ThreadSharedGalleryView()
     /// The cover and the live surface over it (#2742): the grids' plumbing
     /// (`MediaSurface`), so the bubble plays through the app's one pool and
     /// the zoom carries its moving picture.
@@ -138,13 +149,17 @@ public final class ThreadSharedPostView: UIView {
         width.priority = .required - 1
         fixedWidth = width
         columnTrailing = frameView.trailingAnchor.constraint(equalTo: trailingAnchor)
+        let galleryTrailing = frameView.trailingAnchor.constraint(equalTo: trailingAnchor)
+        galleryTrailing.priority = .defaultHigh
+        self.galleryTrailing = galleryTrailing
+        galleryCap = frameView.widthAnchor.constraint(lessThanOrEqualToConstant: ThreadSharedGalleryLayout.maxWidth)
         NSLayoutConstraint.activate([
             leading, width,
             frameView.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
             frameView.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.xs),
             frameView.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        frameView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        frameView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
         frameView.isAccessibilityElement = true
         chipOpening.open = { [weak self] in self?.openAuthor() }
         cardOpening.open = { [weak self] in self?.openAuthor() }
@@ -156,13 +171,16 @@ public final class ThreadSharedPostView: UIView {
 
     override public func layoutSubviews() {
         super.layoutSubviews()
+        // A grid's tiles wear their own corners and edges: the cells it
+        // leaves empty are the conversation's ground, never a frame.
+        frameView.layer.mask = showsGallery ? nil : tileMask
         tileMask.frame = frameView.bounds
         tileMask.path = AvatarShape.roundedTile.path(in: frameView.bounds, cornerSide: Self.tileCornerSide).cgPath
         edge.frame = frameView.frame
         edge.path = tileMask.path
         edge.strokeColor = Self.edgeInk.resolvedColor(with: traitCollection).cgColor
         edge.lineWidth = 1 / max(traitCollection.displayScale, 1)
-        edge.isHidden = post?.preview?.content.isMedia != true || frameView.alpha == 0
+        edge.isHidden = post?.preview?.content.isMedia != true || frameView.alpha == 0 || showsGallery
         // Above the tile and whatever was added after it.
         layer.addSublayer(edge)
     }
@@ -175,24 +193,63 @@ public final class ThreadSharedPostView: UIView {
 
     /// The media's picture as drawn now: the flight's first frame. Nil for a
     /// card, a tile, or a cover still loading.
-    public var coverImage: UIImage? {
+    public var coverImage: UIImage? { coverImage(page: nil) }
+
+    /// The picture standing for `page` as drawn now: a carousel's tile for
+    /// it (#2820), or the cover. Nil for a card, a tile, or a picture still
+    /// loading.
+    public func coverImage(page: Int?) -> UIImage? {
         guard !isHidden, !mediaBox.isHidden else { return nil }
-        return imageView.image
+        guard showsGallery else { return imageView.image }
+        return gallery.image(forPage: page ?? 0)
     }
+
+    /// Whether a carousel draws its grid (#2820): its tiles are the flight's
+    /// ends, one per page.
+    public var showsGallery: Bool { !mediaBox.isHidden && !gallery.isHidden }
+
+    /// Whether the grid shows `page` on a tile of its own; a page behind the
+    /// last tile's veil does not, and a close from it dissolves (#2820).
+    public func galleryShows(page: Int) -> Bool { gallery.shows(page: page) }
+
+    /// Whether the grid has video tiles with preview sheets to play: a
+    /// candidate for the conversation's live media (#2820).
+    public var galleryHasSheets: Bool { showsGallery && gallery.hasSheets }
+
+    /// The grid is (or is no longer) the conversation's live media: its
+    /// video tiles play their sheets, or hold their frames.
+    public func setGallerySheetsLive(_ live: Bool) { gallery.setSheetsLive(live) }
+
+    /// The grid left the screen: its sheets go, back to the stills.
+    public func unloadGallerySheets() { gallery.unloadSheets() }
 
     /// The media's frame in `space`: where the flight leaves from and lands.
     /// Nil when no media is drawn.
-    public func mediaFrame(in space: UICoordinateSpace) -> CGRect? {
+    public func mediaFrame(in space: UICoordinateSpace) -> CGRect? { mediaFrame(in: space, page: nil) }
+
+    /// The frame standing for `page` in `space`: a carousel's tile for it,
+    /// the veiled last past it (#2820), or the whole media.
+    public func mediaFrame(in space: UICoordinateSpace, page: Int?) -> CGRect? {
         guard !isHidden, !mediaBox.isHidden, window != nil else { return nil }
         layoutIfNeeded()
-        return frameView.convert(frameView.bounds, to: space)
+        guard showsGallery else { return frameView.convert(frameView.bounds, to: space) }
+        return gallery.tileFrame(forPage: page ?? 0, in: space)
     }
 
     /// Hides the media while the flight's card stands for it, and shows it
     /// again once the card has landed back. A configure shows it.
-    public func setMediaConcealed(_ concealed: Bool) {
-        frameView.alpha = concealed ? 0 : 1
-        edge.isHidden = concealed || post?.preview?.content.isMedia != true
+    public func setMediaConcealed(_ concealed: Bool) { setMediaConcealed(concealed, page: nil) }
+
+    /// As `setMediaConcealed(_:)`, for a carousel's grid only `page`'s tile
+    /// (#2820): the others stay in the conversation.
+    public func setMediaConcealed(_ concealed: Bool, page: Int?) {
+        guard showsGallery else {
+            frameView.alpha = concealed ? 0 : 1
+            edge.isHidden = concealed || post?.preview?.content.isMedia != true
+            return
+        }
+        frameView.alpha = 1
+        gallery.conceal(page: concealed ? page ?? 0 : nil)
     }
 
     /// The video's mark while it plays (#2742): the ▶ goes and the length
@@ -207,12 +264,18 @@ public final class ThreadSharedPostView: UIView {
 
     // MARK: - Configure
 
-    /// Draws `post` (nil hides the view).
-    public func configure(_ post: SharedPost?, pipeline: ImagePipeline?) {
+    /// Draws `post` (nil hides the view); a gallery's video tiles play their
+    /// preview sheets from `previewSheets` (#2820).
+    public func configure(
+        _ post: SharedPost?, pipeline: ImagePipeline?, previewSheets: (any AnimatedIconProviding)? = nil
+    ) {
         defer { setNeedsLayout() }  // the edge follows the kind drawn
         // Another post (or none): whoever lent this bubble a player takes it
         // back, or the next post's cover would wear the last one's clip.
-        if post?.preview?.postID != self.post?.preview?.postID { endPlaybackForReuse() }
+        if post?.preview?.postID != self.post?.preview?.postID {
+            endPlaybackForReuse()
+            gallery.unloadSheets()
+        }
         self.post = post
         setMediaConcealed(false)
         guard let post else {
@@ -227,7 +290,8 @@ public final class ThreadSharedPostView: UIView {
             media.reset()
         case .available(let preview):
             switch preview.content {
-            case .media(let media): configureMedia(media, author: preview.author, pipeline: pipeline)
+            case .media(let media):
+                configureMedia(media, author: preview.author, pipeline: pipeline, previewSheets: previewSheets)
             case .text(let text): configureCard(text, preview: preview, pipeline: pipeline)
             }
         }
@@ -235,15 +299,17 @@ public final class ThreadSharedPostView: UIView {
         frameView.accessibilityTraits = post.preview == nil ? .staticText : .button
         frameView.accessibilityHint = post.preview == nil ? nil : "Double-tap to open the post."
         chip.accessibilityLabel = post.preview.map { "\($0.author.displayName)'s profile" }
-        accessibilityElements = post.preview?.content.isMedia == true ? [frameView, chip] : [frameView]
+        // A grid reads the chip, then each tile in order (#2820).
+        accessibilityElements = showsGallery ? [chip] + gallery.accessibilityTiles
+            : post.preview?.content.isMedia == true ? [frameView, chip] : [frameView]
         setNeedsLayout()
     }
 
     private func configureMedia(
-        _ media: SharedPostPreview.Media, author: SharedPostPreview.Author, pipeline: ImagePipeline?
+        _ media: SharedPostPreview.Media, author: SharedPostPreview.Author, pipeline: ImagePipeline?,
+        previewSheets: (any AnimatedIconProviding)?
     ) {
         show(mediaBox)
-        setRatio(Self.clampedRatio(width: media.pixelWidth, height: media.pixelHeight))
         // One letter: a 20 pt disc holds no more (the share sheet's quick targets').
         chipAvatar.setMonogram(
             MonogramAvatarView.monogram(name: author.displayName, handle: author.handle, maxLetters: 1)
@@ -251,6 +317,8 @@ public final class ThreadSharedPostView: UIView {
         chipAvatar.setPicture(author.avatarURL, pipeline: pipeline)
         chipHandle.text = author.handle
         chipFriend.isHidden = !author.isFriend
+        if configureGallery(media, pipeline: pipeline, previewSheets: previewSheets) { return }
+        setRatio(Self.clampedRatio(width: media.pixelWidth, height: media.pixelHeight))
         videoMark.isHidden = media.kind != .video
         videoDuration = media.duration
         showRemaining(nil)
@@ -258,6 +326,44 @@ public final class ThreadSharedPostView: UIView {
         pageMark.text = "1/\(media.pageCount)"
         guard let url = media.coverURL else { return self.media.reset() }
         self.media.loadCover(url, pipeline: pipeline, item: url)
+    }
+
+    /// A carousel whose pages are known draws its grid (#2820): true when it
+    /// does. Anything else hides it and draws the cover.
+    private func configureGallery(
+        _ media: SharedPostPreview.Media, pipeline: ImagePipeline?, previewSheets: (any AnimatedIconProviding)?
+    ) -> Bool {
+        guard media.kind == .carousel, media.pages.count >= 2 else {
+            gallery.isHidden = true
+            gallery.reset()
+            imageView.isHidden = false
+            frameView.backgroundColor = Surface.cardOnPlainPage
+            return false
+        }
+        gallery.isHidden = false
+        imageView.isHidden = true
+        frameView.backgroundColor = .clear
+        self.media.reset()
+        videoMark.isHidden = true
+        videoDuration = nil
+        // The grid already says how many pages there are: no "1/5".
+        pagePlate.isHidden = true
+        gallery.configure(
+            pages: media.pages, pageCount: media.pageCount, pipeline: pipeline, previewSheets: previewSheets
+        )
+        // The column's width, capped (the owner, 2026-12-10: too small at a
+        // photo's 240 pt), and exactly its rows' height at that width.
+        fixedWidth?.isActive = false
+        galleryTrailing?.isActive = true
+        galleryCap?.isActive = true
+        let line = ThreadSharedGalleryLayout.heightLine(pages: max(media.pageCount, media.pages.count))
+        ratioConstraint?.isActive = false
+        let height = mediaBox.heightAnchor.constraint(
+            equalTo: mediaBox.widthAnchor, multiplier: line.multiplier, constant: line.constant
+        )
+        height.isActive = true
+        ratioConstraint = height
+        return true
     }
 
     private func configureCard(_ text: SharedPostPreview.Text, preview: SharedPostPreview, pipeline: ImagePipeline?) {
@@ -282,8 +388,15 @@ public final class ThreadSharedPostView: UIView {
         for view in [mediaBox, card, unavailableRow] as [UIView] {
             view.isHidden = view !== content
         }
+        if content !== mediaBox {
+            gallery.isHidden = true
+            frameView.backgroundColor = Surface.cardOnPlainPage
+        }
         ratioConstraint?.isActive = content === mediaBox
-        // A text card spans the column; the others keep a photo's width.
+        // A text card spans the column; the others keep a photo's width (a
+        // gallery takes the column again, `configureGallery`).
+        galleryTrailing?.isActive = false
+        galleryCap?.isActive = false
         fixedWidth?.isActive = content !== card
         columnTrailing?.isActive = content === card
     }
@@ -295,9 +408,15 @@ public final class ThreadSharedPostView: UIView {
         ratioConstraint = constraint
     }
 
-    @objc private func tapped() {
+    @objc private func tapped(_ recognizer: UITapGestureRecognizer? = nil) {
         guard post?.preview != nil else { return }
-        onOpen?()
+        guard showsGallery else {
+            onOpen?()
+            return
+        }
+        // A tile opens its page; the ground between and around them, nothing.
+        guard let recognizer, let page = gallery.page(at: recognizer.location(in: gallery)) else { return }
+        onOpenPage?(page)
     }
 
     private func openAuthor() {
@@ -383,6 +502,11 @@ private extension ThreadSharedPostView {
         imageView.translatesAutoresizingMaskIntoConstraints = false
         mediaBox.addSubview(imageView)
         imageView.pin(to: mediaBox)
+        gallery.translatesAutoresizingMaskIntoConstraints = false
+        gallery.isHidden = true
+        gallery.onOpenPage = { [weak self] page in self?.onOpenPage?(page) }
+        mediaBox.addSubview(gallery)
+        gallery.pin(to: mediaBox)
 
         // The author's chip: a soft dark plate, so it reads on any picture.
         chip.backgroundColor = UIColor.black.withAlphaComponent(0.38)
@@ -544,6 +668,21 @@ public extension ThreadSharedPostView {
     var debugShowsPlayGlyph: Bool { debugShowsVideoMark && !playGlyph.isHidden }
     var debugVideoLength: String? { videoLength.isHidden ? nil : videoLength.text }
     var debugPageMark: String? { pagePlate.isHidden ? nil : pageMark.text }
+    /// The grid's tiles, in order (#2820); empty when it draws the cover.
+    var debugGalleryTileFrames: [CGRect] { showsGallery ? gallery.debugTileFrames : [] }
+    var debugGalleryVeil: String? { showsGallery ? gallery.debugVeil : nil }
+    var debugGalleryVideoTiles: [Int] { showsGallery ? gallery.debugVideoTiles : [] }
+    var debugGalleryConcealedTile: Int? { gallery.debugConcealedTile }
+    var debugGallerySheetsLive: Bool { gallery.debugSheetsLive }
+    var debugAccessibilityElements: [Any] { accessibilityElements ?? [] }
+    /// Taps tile `page` as a finger would.
+    func debugTapGallery(page: Int) {
+        guard showsGallery else { return }
+        layoutIfNeeded()
+        guard let frame = gallery.tileFrame(forPage: page, in: gallery),
+              let found = gallery.page(at: CGPoint(x: frame.midX, y: frame.midY)) else { return }
+        onOpenPage?(found)
+    }
     var debugShowsFriend: Bool { !chipFriend.isHidden }
     var debugExcerptLines: Int { excerptLabel.numberOfLines }
     var debugMetaLine: String? { cardMeta.text }

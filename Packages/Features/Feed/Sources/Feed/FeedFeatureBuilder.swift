@@ -257,6 +257,11 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         warms.warmPlayback(of: postID, at: seconds)
     }
 
+    @MainActor
+    public func warmPlayback(of postID: PostID, page: Int) -> (any FeedPlaybackWarm)? {
+        warms.warmPlayback(of: postID, at: nil, page: page)
+    }
+
     public func prewarmPosts(_ ids: [PostID]) async {
         await warms.prewarmPosts(ids)
     }

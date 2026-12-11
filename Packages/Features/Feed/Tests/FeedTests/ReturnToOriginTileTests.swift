@@ -97,6 +97,31 @@ struct ReturnToOriginTileTests {
         #expect(onHead.debugDeparture.picture == nil, "page 1 is the tile's own picture: nothing to blend")
     }
 
+    /// A source that follows the pages but cannot SHOW the one on screen —
+    /// a shared gallery's grid, whose veiled 9th stands for page 10 on
+    /// (#2820) — lands on another picture, so it dissolves from the page
+    /// into its own (the owner, 2026-12-10). A page it shows still lands
+    /// worn, with nothing to fade.
+    @Test func aSourceThatCannotShowThePageDissolvesIntoItsOwn() {
+        let tapped = Self.post("tapped")
+        let page10 = Self.picture()
+        let grid = SnapFeedHeroOrigin(
+            post: tapped, cover: Self.picture(), style: .listMedia,
+            frame: { _ in .zero }, isOnScreen: { true }, setConcealed: { _ in },
+            followMediaPage: { _, _ in }, showsMediaPage: { $0 < 9 }
+        )
+        let past = ExternalHeroZoomSource(origin: grid, settle: { (id: tapped.id, cover: page10, page: 9) })
+        past.zoomSourceWillStageDismissal()
+        #expect(past.debugDeparture.picture === page10, "the close flew page 10 onto the 9th tile's picture")
+        #expect(past.debugDeparture.landingCover == nil)
+        #expect(!past.debugDeparture.landsOnAnotherPost)
+
+        let shown = ExternalHeroZoomSource(origin: grid, settle: { (id: tapped.id, cover: page10, page: 4) })
+        shown.zoomSourceWillStageDismissal()
+        #expect(shown.debugDeparture.picture == nil, "a page the grid shows fades into nothing")
+        #expect(shown.debugDeparture.landingCover === page10)
+    }
+
     /// ⚠️ A ROW REMEMBERS ITS PAGE (#1332). Filmed: open a carousel from a
     /// row, page to 2, swipe on to another post, close — the card dissolved
     /// into page 1, the picture captured at the tap, while the row it landed

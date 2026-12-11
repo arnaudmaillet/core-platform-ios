@@ -201,7 +201,15 @@ extension AppContainer {
             },
             // A shared video's bubble plays through the app's one pool, under
             // every grid's autoplay rule (#2742).
-            videoPlayback: videoPlayback
+            videoPlayback: videoPlayback,
+            // A shared gallery's video tiles play the map's baked preview
+            // sheets (#2820)...
+            previewSheets: Self.mapPreviewProvider,
+            // ...and a tapped one's page player starts at the tap.
+            warmPlayback: { [unowned self] (id: PostID, page: Int) -> (@MainActor (Bool) -> Void)? in
+                guard let warm = self.feedFeature.warmPlayback(of: id, page: page) else { return nil }
+                return { (opened: Bool) in warm.end(opened: opened) }
+            }
         )
     }
 }

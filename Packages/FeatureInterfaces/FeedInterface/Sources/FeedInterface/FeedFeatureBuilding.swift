@@ -185,6 +185,10 @@ public protocol FeedFeatureBuilding: TextPostScreenBuilding {
     /// ⚠️ A REQUIREMENT, read through `any FeedFeatureBuilding`; the default
     /// warms nothing.
     func warmPlayback(of postID: PostID, at seconds: TimeInterval?) -> (any FeedPlaybackWarm)?
+    /// The same for page `page` (0-based) of a collection, from its start —
+    /// a shared gallery's video tile tapped (#2820): the page opened on it
+    /// joins the running player. Nil when that page is no clip.
+    func warmPlayback(of postID: PostID, page: Int) -> (any FeedPlaybackWarm)?
     /// What `postID` is heard by on the map (#2769): its clip, its track, or
     /// nil — a text post, a voice post, a photograph with no track, a post
     /// not hydrated yet, Autoplay off or Low Power Mode on.
@@ -322,6 +326,8 @@ extension FeedFeatureBuilding {
     public func heldGalleryPost(_ id: PostID) -> GalleryPost? { nil }
 
     public func warmPlayback(of postID: PostID, at seconds: TimeInterval?) -> (any FeedPlaybackWarm)? { nil }
+
+    public func warmPlayback(of postID: PostID, page: Int) -> (any FeedPlaybackWarm)? { nil }
 
     public func heardSound(of postID: PostID) -> FeedHeardSound? { nil }
 

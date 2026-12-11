@@ -108,6 +108,7 @@ public final class ThreadRowCell: UICollectionViewCell {
         mediaView.onTap = nil
         postView.configure(nil, pipeline: nil)
         postView.onOpen = nil
+        postView.onOpenPage = nil
         postView.onOpenAuthor = nil
         postView.onCoverLoaded = nil
         // Never another message's progress (#2104).

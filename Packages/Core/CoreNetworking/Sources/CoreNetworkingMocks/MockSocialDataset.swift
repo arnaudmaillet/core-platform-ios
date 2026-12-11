@@ -1161,6 +1161,6 @@ public struct MockSocialDataset: Sendable {
     }
 
     public func post(for postID: String) -> PostRecord? {
-        posts.first { $0.postID == postID }
+        posts.first { $0.postID == postID } ?? shareGalleries.first { $0.postID == postID }
     }
 }

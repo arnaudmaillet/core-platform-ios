@@ -12,10 +12,14 @@ extension ConversationThreadViewController {
     /// The row's shared post, drawn under it; a tap opens the post, the
     /// author's chip their profile.
     func configurePost(_ cell: ThreadRowCell, for message: ConversationThreadMessage) {
-        cell.postView.configure(message.sharedPost, pipeline: imagePipeline)
+        cell.postView.configure(
+            message.sharedPost, pipeline: imagePipeline, previewSheets: driver.postReader?.previewSheets
+        )
         guard let post = message.sharedPost else { return }
         let messageID = message.id
         cell.postView.onOpen = { [weak self] in self?.openSharedPost(post, messageID: messageID) }
+        // A carousel's tile opens the post at its page (#2820).
+        cell.postView.onOpenPage = { [weak self] page in self?.openSharedPost(post, messageID: messageID, page: page) }
         // Warmed as it is drawn (#2721): a media post is held at the tap and
         // flies, a text post's page arrives with its post and first comments.
         if let preview = post.preview {

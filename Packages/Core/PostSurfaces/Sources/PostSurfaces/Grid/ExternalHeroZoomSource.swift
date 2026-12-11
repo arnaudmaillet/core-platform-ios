@@ -136,8 +136,11 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
         // page, so there is nothing to dissolve — the card simply wears the
         // page on screen (`landingCover`). The owner: "le media est le même,
         // pas besoin de fade". Only a source that keeps showing the head (a
-        // tile, a face) blends from the page into its own picture.
-        if settled.id == origin.post.id, origin.followMediaPage != nil {
+        // tile, a face) blends from the page into its own picture — and one
+        // that follows but cannot show THAT page (a gallery's veiled 9th
+        // standing for page 10 on, #2820): the picture differs, so it fades.
+        if settled.id == origin.post.id, origin.followMediaPage != nil,
+           origin.showsMediaPage?(settled.page ?? 0) ?? true {
             landingCover = settled.cover
             departurePicture = nil
             return
@@ -280,8 +283,11 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
     /// other source that flies no player of its own. Every source that CAN
     /// donate keeps the default: its card is, or is about to be, flying the
     /// page's player, and a page starting its own would blank it.
+    ///
+    /// And false for a source that SAYS it flies none (`fliesNoPlayer`): a
+    /// shared gallery's video tile plays a baked sheet, never a clip (#2820).
     public var zoomFlightCarriesLivePlayer: Bool {
-        !(drawsFace && origin.donateLiveMedia == nil)
+        !(origin.fliesNoPlayer || drawsFace && origin.donateLiveMedia == nil)
     }
 
     /// A close's landing: the item takes the surface the card was flying, so

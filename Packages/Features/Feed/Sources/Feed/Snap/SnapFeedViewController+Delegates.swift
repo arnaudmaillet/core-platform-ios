@@ -68,6 +68,12 @@ extension SnapFeedViewController: UICollectionViewDelegate {
             // flight would never be released.
             if flight.isAwaitingZoomPresentation { (cell as? SnapFeedCell)?.setChromeHeldForFlight(true) }
             (cell as? SnapCellLifecycle)?.willBecomeActive()
+            // ⚠️ AND THE TOP BAR'S "2/5" FOLLOWS ITS STRIP NOW (#2784): the
+            // page settled before this cell existed — a post opened on a
+            // later page of its gallery (a shared gallery's tile, #2820) —
+            // followed none, and read "1/n" until the first page crossed
+            // (traced, 2026-12-10).
+            if let strip = (cell as? SnapFeedCell)?.chrome.mediaStrip { layoutBars.followGallery(of: strip) }
         }
         // A text page's resting interface PRE-RENDERS on visibility (not
         // the settle-quantized active seam): the instant its cell begins

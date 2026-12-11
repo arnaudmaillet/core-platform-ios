@@ -114,7 +114,10 @@ final class AppContainer {
             groupGoesPrivateAfter: Self.groupGoesPrivateAfter,
             // Shared posts in Messages (#2717, the default since the owner's
             // call, 2026-12-06): seeded, and resolved for the reader at every read.
-            seedsSharedPosts: true
+            seedsSharedPosts: true,
+            // Each video page of a shared gallery wears its own clip's
+            // preview sheet, as the map's annotations do (#2820).
+            previewSheets: Self.mapPreviewCatalog.ids
         )
         backend.bff.faults = mockNetworkFaults
         #if DEBUG

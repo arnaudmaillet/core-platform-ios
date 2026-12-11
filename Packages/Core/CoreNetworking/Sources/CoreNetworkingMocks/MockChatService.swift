@@ -538,7 +538,8 @@ public final class MockChatService: @unchecked Sendable {
             : otherMember[conversationID] ?? viewer
         let shares = sharedPosts.map {
             Self.seededSharedPosts(
-                in: conversationID, seeds: $0.seeds, other: other, viewer: viewer, now: nowMs, minute: 60_000
+                in: conversationID, seeds: $0.seeds, galleries: $0.galleries, other: other, viewer: viewer,
+                now: nowMs, minute: 60_000
             )
         } ?? []
         return shares.isEmpty ? base : (base + shares).sorted { $0.createdAtMs < $1.createdAtMs }

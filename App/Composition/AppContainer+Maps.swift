@@ -248,8 +248,9 @@ extension AppContainer {
     }
 
     /// `mapPreviewCatalog`, or under `-map-previews-unavailable` a catalogue
-    /// that resolves nothing.
-    private static var mapPreviewProvider: AnimatedIconCatalog {
+    /// that resolves nothing. The map's markers and a shared gallery's video
+    /// tiles (#2820) play from it.
+    static var mapPreviewProvider: AnimatedIconCatalog {
         #if DEBUG
         if previewsUnavailable { return unavailableIconCatalog }
         #endif

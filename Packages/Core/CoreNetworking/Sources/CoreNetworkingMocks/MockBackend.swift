@@ -53,7 +53,8 @@ public struct MockBackend: Sendable {
         seedsChannels: Bool = false,
         drawsVoicePosts: Bool = false,
         groupGoesPrivateAfter: TimeInterval? = nil,
-        seedsSharedPosts: Bool = false
+        seedsSharedPosts: Bool = false,
+        previewSheets: [String] = []
     ) {
         // The world beyond France (`MockWorldSeed`) rides the same decision
         // as the European seed: it is what the map's places are for.
@@ -249,7 +250,7 @@ public struct MockBackend: Sendable {
         // Shared posts (#2718), when seeded: read as `GetPost`
         // reads a post for a stranger to its author — deleted, taken down,
         // a private author the reader doesn't follow or a block hide it.
-        sharedPosts: seedsSharedPosts ? .corpus(dataset, mayRead: { postID, reader in
+        sharedPosts: seedsSharedPosts ? .corpus(dataset, previewSheets: previewSheets, mayRead: { postID, reader in
             socialServices.mayReadPost(postID, readers: [reader], privacy: true)
         }, areFriends: { reader, author in
             socialGraph.isFollowing(reader, author) && socialGraph.isFollowing(author, reader)

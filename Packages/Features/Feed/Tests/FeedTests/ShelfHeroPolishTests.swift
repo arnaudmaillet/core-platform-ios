@@ -342,6 +342,14 @@ struct ShelfHeroPolishTests {
             .zoomFlightCarriesLivePlayer == false, "a story held the page's playback back for a player it never flies")
         #expect(ExternalHeroZoomSource(origin: origin(face: false, donates: true)).zoomFlightCarriesLivePlayer)
         #expect(ExternalHeroZoomSource(origin: origin(face: false, donates: false)).zoomFlightCarriesLivePlayer)
+        // A shared gallery's tile says it flies none (#2820): the page decodes
+        // from take-off, as for a face.
+        let tile = SnapFeedHeroOrigin(
+            post: post, cover: Self.picture(.systemYellow), style: .listMedia,
+            frame: { _ in nil }, isOnScreen: { false }, setConcealed: { _ in }, fliesNoPlayer: true
+        )
+        #expect(ExternalHeroZoomSource(origin: tile).zoomFlightCarriesLivePlayer == false,
+                "a gallery tile held the page's playback back for a player it never flies")
     }
 
     /// The page's player, MIRRORED onto a face's card mid-flight, is the far

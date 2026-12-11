@@ -15,6 +15,8 @@ import SwiftProtobuf
 /// - **On `Chat_V1_MessageView` / `Chat_V1_MessagePreview`, the post resolved
 ///   for the reader:**
 ///   `cpshare://v1/media?id=&k=<photo|video|carousel>&c=<cover>&w=&h=&d=<seconds>&n=<pages>` + author,
+///   and for a carousel up to nine `g=<p|v>:<still>`, its first pages in
+///   order (#2820, the bubble's grid),
 ///   `cpshare://v1/text?id=&t=<excerpt>&v=<1 voice>&s=<1 showcase>` + author,
 ///   `cpshare://v1/unavailable?id=` — nothing of the post;
 ///   the author is `ai=<profile>&ah=<handle>&an=<name>&aa=<avatar>&af=<1 friends>`.
@@ -92,6 +94,7 @@ public enum SharedPostWire {
                     URLQueryItem(name: "n", value: String(media.pageCount)),
                 ]
                 if let duration = media.duration { items.append(URLQueryItem(name: "d", value: String(duration))) }
+                items += media.pages.map { URLQueryItem(name: "g", value: encodePage($0)) }
             case .text(let text):
                 components.path = "/text"
                 items += [
@@ -145,7 +148,8 @@ public enum SharedPostWire {
             let media = SharedPostPreview.Media(
                 kind: kind, coverURL: url("c"),
                 pixelWidth: value("w").flatMap { Int($0) } ?? 0, pixelHeight: value("h").flatMap { Int($0) } ?? 0,
-                duration: value("d").flatMap { TimeInterval($0) }, pageCount: value("n").flatMap { Int($0) } ?? 1
+                duration: value("d").flatMap { TimeInterval($0) }, pageCount: value("n").flatMap { Int($0) } ?? 1,
+                pages: (components.queryItems ?? []).filter { $0.name == "g" }.compactMap { $0.value.flatMap(decodePage) }
             )
             return .resolved(.available(SharedPostPreview(
                 postID: postID, author: author, content: .media(media), publishedAt: published
@@ -164,5 +168,34 @@ public enum SharedPostWire {
             // unavailable, never as something it isn't.
             return .resolved(.unavailable(postID: postID))
         }
+    }
+
+    // MARK: - A carousel's pages (#2820)
+
+    /// `p:<still>` for a photo, `v:<poster>` for a video; the still may be
+    /// empty (unknown).
+    /// `p:<still>`, `v:<still>`, or `v@<sheet>:<still>` for a video page with
+    /// a preview sheet (a sheet id holds no `:`).
+    static func encodePage(_ page: SharedPostPreview.Media.Page) -> String {
+        let sheet = page.previewSheetID.map { "@" + $0 } ?? ""
+        return (page.kind == .video ? "v" : "p") + sheet + ":" + (page.thumbnailURL?.absoluteString ?? "")
+    }
+
+    /// A page `encodePage` wrote; anything else is skipped.
+    static func decodePage(_ value: String) -> SharedPostPreview.Media.Page? {
+        let kind: SharedPostPreview.Media.Page.Kind
+        switch value.first {
+        case "p": kind = .photo
+        case "v": kind = .video
+        default: return nil
+        }
+        guard let colon = value.firstIndex(of: ":") else { return nil }
+        let head = value[value.index(after: value.startIndex)..<colon]
+        guard head.isEmpty || head.first == "@" else { return nil }
+        let sheet = head.isEmpty ? nil : String(head.dropFirst())
+        let still = String(value[value.index(after: colon)...])
+        return SharedPostPreview.Media.Page(
+            kind: kind, thumbnailURL: still.isEmpty ? nil : URL(string: still), previewSheetID: sheet
+        )
     }
 }
