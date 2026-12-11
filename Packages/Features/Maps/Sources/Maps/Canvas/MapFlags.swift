@@ -51,6 +51,16 @@ enum MapFlags {
         #endif
     }
 
+    /// Whether a city's hidden posts spread around its face at region zoom
+    /// (#2822, `-map-spread-hidden`).
+    static func spreadHidden() -> Bool {
+        #if DEBUG
+        DebugFlags.isOn("-map-spread-hidden")
+        #else
+        false
+        #endif
+    }
+
     /// Whether this launch's map has the edge zoom.
     static func drawsEdgeZoom() -> Bool {
         #if DEBUG

@@ -144,6 +144,17 @@ final class MapFacesScene {
     var freeArea: CGRect?
     /// `-map-heard-media-large`, read once.
     nonisolated static let heardMediaLarge = MapFlags.heardMediaLarge()
+    /// `-map-spread-hidden` (#2822), read once.
+    nonisolated static let spreadHidden = MapFlags.spreadHidden()
+
+    /// A face's land for the spread (#2822): its country's outline, so its
+    /// hidden posts never cross a border or stand on the sea. Nil: a face on
+    /// the sea spreads nothing.
+    nonisolated static let spreadLand: @Sendable (CLLocationCoordinate2D) -> (@Sendable (CLLocationCoordinate2D) -> Bool)? = {
+        anchor in
+        guard let country = CountryAtlas.shared.country(containing: anchor) else { return nil }
+        return { country.contains($0) }
+    }
     struct HaloLanding { let from: String? }
     /// How far the resting halo leans now, and where it is going (#2803:
     /// thrown in a swipe's direction while it is read, relaxed after).
@@ -517,7 +528,12 @@ extension MapFacesScene {
             }),
             // The top three are placed first at their ranks' sizes, and the
             // passes chain from the resting layout, without the three.
-            topIDs: topIDs, previous: restingLayout ?? lastLayout, config: model.placement
+            topIDs: topIDs, previous: restingLayout ?? lastLayout, config: model.placement,
+            // A city's hidden posts around its face, at region zoom (#2822).
+            spread: Self.spreadHidden ? PlacementSpread(
+                allowance: PlacementSpread.allowance(zoom: camera.zoom), memory: lastLayout?.spreadMemory ?? .empty,
+                freeArea: freeArea, land: Self.spreadLand
+            ) : nil
         )
         isPlacing = true
         Task { [weak self] in

@@ -9,6 +9,9 @@ struct PlacementEntry: Sendable, Equatable {
     let id: String
     let tier: PlacementTier
     let offset: CGVector
+    /// Its diameter at scale 1, in points, when it is not its tier's: a
+    /// spread satellite, at its honeycomb's size (#2822). Nil: its tier's.
+    var diameter: Double?
 }
 
 /// A pass's answer: the placed markers in placement order (highest priority
@@ -27,6 +30,8 @@ struct PlacementLayout: Sendable, Equatable {
     /// order — the order they come back in as the map zooms in. A face that
     /// hides nothing is absent. A tap opens the face's post, then these.
     let groups: [String: [String]]
+    /// What the spread laid out (#2822): the next pass keeps it.
+    var spreadMemory = PlacementSpread.Memory.empty
 
     init(entries: [PlacementEntry], region: MapRect, considered: Int, groups: [String: [String]] = [:]) {
         self.entries = entries
@@ -53,10 +58,13 @@ struct PlacementSnapshot: Sendable {
     /// The last layout, for the hysteresis. Nil places from scratch.
     let previous: PlacementLayout?
     let config: PlacementConfig
+    /// The hidden posts spread around their faces (#2822,
+    /// `-map-spread-hidden`). Nil: none, today's layout.
+    let spread: PlacementSpread?
 
     init(
         index: PlacementIndex, region: MapRect, projection: PlacementProjection, topIDs: [String] = [],
-        previous: PlacementLayout? = nil, config: PlacementConfig = .default
+        previous: PlacementLayout? = nil, config: PlacementConfig = .default, spread: PlacementSpread? = nil
     ) {
         self.index = index
         self.region = region
@@ -64,10 +72,19 @@ struct PlacementSnapshot: Sendable {
         self.topIDs = topIDs
         self.previous = previous
         self.config = config
+        self.spread = spread
     }
 
     /// The same pass with another top three and last layout.
     func with(topIDs: [String], previous: PlacementLayout?) -> PlacementSnapshot {
+        PlacementSnapshot(
+            index: index, region: region, projection: projection, topIDs: topIDs, previous: previous, config: config,
+            spread: spread
+        )
+    }
+
+    /// The same pass without the spread: what the neighbours rest on.
+    var withoutSpread: PlacementSnapshot {
         PlacementSnapshot(
             index: index, region: region, projection: projection, topIDs: topIDs, previous: previous, config: config
         )
@@ -107,11 +124,16 @@ enum PlacementEngine {
     /// then, when three faces are boosted, the shown layout from the resting
     /// one: each neighbour keeps its resting slot unless a disc covers it,
     /// nudged out on its springs, else smaller, else hidden.
+    ///
+    /// The spread (#2822) is the shown layout's only: the neighbours rest
+    /// where the pass alone puts them, so a spread face goes back to its
+    /// true point once the zoom leaves no room.
     static func layouts(_ snapshot: PlacementSnapshot) -> PlacementRoomLayouts {
-        let resting = layout(snapshot.with(topIDs: [], previous: snapshot.previous))
         guard !snapshot.topIDs.isEmpty else {
-            return PlacementRoomLayouts(shown: resting, resting: resting)
+            let pass = run(snapshot.with(topIDs: [], previous: snapshot.previous))
+            return PlacementRoomLayouts(shown: pass.spread, resting: pass.base)
         }
+        let resting = layout(snapshot.with(topIDs: [], previous: snapshot.previous).withoutSpread)
         let shown = layout(snapshot.with(topIDs: snapshot.topIDs, previous: resting))
         return PlacementRoomLayouts(shown: shown, resting: resting)
     }
@@ -119,6 +141,14 @@ enum PlacementEngine {
     /// The layout, and the exact circle tests the pass made to reach it: the
     /// work the cost tests bound, deterministic where a wall clock is not.
     static func measured(_ snapshot: PlacementSnapshot) -> (layout: PlacementLayout, circleTests: Int) {
+        let pass = run(snapshot)
+        return (pass.spread, pass.circleTests)
+    }
+
+    /// The pass, before the spread (`base`) and after it (`spread`, the same
+    /// layout when there is none).
+    private static func run(_ snapshot: PlacementSnapshot)
+        -> (base: PlacementLayout, spread: PlacementLayout, circleTests: Int) {
         let order = placementOrder(snapshot)
         var slots: [Int] = []
         var points: [CGPoint] = []
@@ -137,16 +167,74 @@ enum PlacementEngine {
             scales.append(placed.scale.isFinite ? min(max(placed.scale, 0.05), 1) : 1)
         }
         var pass = PlacementPass(snapshot: snapshot, points: points)
-        for index in slots.indices {
+        // The honeycomb the focus is in goes first, as it was laid (#2822).
+        let frozen = frozenHoneycomb(snapshot, pass: &pass, slots: slots, points: points, scales: scales)
+        // A top that stood as a satellite stays where it stood: the spread
+        // places it, not its true point (#2822).
+        let held = Set((snapshot.spread?.held(topIDs: snapshot.topIDs) ?? []).compactMap(snapshot.index.slot(of:)))
+        let skipped = held.union(frozen?.slots ?? [])
+        for index in slots.indices where !skipped.contains(slots[index]) {
             pass.place(slot: slots[index], at: points[index], scale: scales[index])
         }
+        // A frozen satellite owns no group: what is hidden goes to the faces.
+        let members = frozen?.members ?? []
+        let grouped = slots.indices.filter { !members.contains(snapshot.index.candidates[slots[$0]].id) }
         let groups = hiddenGroups(
-            entries: pass.entries, ids: slots.map { snapshot.index.candidates[$0].id }, points: points
+            entries: pass.entries.filter { !members.contains($0.id) },
+            ids: grouped.map { snapshot.index.candidates[slots[$0]].id }, points: grouped.map { points[$0] }
         )
-        let layout = PlacementLayout(
+        let base = PlacementLayout(
             entries: pass.entries, region: snapshot.region, considered: slots.count, groups: groups
         )
-        return (layout, pass.circleTests)
+        guard let spread = snapshot.spread else { return (base, base, pass.circleTests) }
+        var spreading = groups
+        if let face = frozen?.face { spreading[face] = nil }
+        var spreadOf = pass.spread(
+            spread, groups: spreading, slots: slots, points: points, scales: scales, projection: snapshot.projection,
+            held: held
+        )
+        spreadOf.merge(frozen?.spreadOf ?? [:]) { own, _ in own }
+        // A held top the spread could not keep goes to its true point, as
+        // any top would.
+        let placed = Set(pass.entries.map(\.id))
+        for index in slots.indices where held.contains(slots[index])
+            && !placed.contains(snapshot.index.candidates[slots[index]].id) {
+            pass.place(slot: slots[index], at: points[index], scale: scales[index])
+        }
+        guard !spreadOf.isEmpty || !held.isEmpty || frozen != nil else { return (base, base, pass.circleTests) }
+        var layout = PlacementLayout(
+            entries: pass.entries, region: snapshot.region, considered: slots.count,
+            groups: spreadGroups(groups, spreadOf: spreadOf)
+        )
+        layout.spreadMemory = pass.spreadMemory
+        return (base, layout, pass.circleTests)
+    }
+
+    /// The honeycomb the focus is in, placed before every other marker as
+    /// it was laid (`PlacementPass.placeFrozen`). Nil: none holds.
+    private static func frozenHoneycomb(
+        _ snapshot: PlacementSnapshot, pass: inout PlacementPass, slots: [Int], points: [CGPoint], scales: [Double]
+    ) -> PlacementPass.Frozen? {
+        guard let spread = snapshot.spread, let focus = snapshot.topIDs.first,
+              let held = spread.frozen(topIDs: snapshot.topIDs) else { return nil }
+        var placedAt: [String: PlacementPass.SpreadPlace] = [:]
+        for index in slots.indices {
+            placedAt[snapshot.index.candidates[slots[index]].id] = (slots[index], points[index], scales[index])
+        }
+        return pass.placeFrozen(
+            spread, focus: focus, face: held.face, comb: held.comb, placedAt: placedAt, projection: snapshot.projection
+        )
+    }
+
+    /// The groups once posts have spread (#2822): a face's group stays
+    /// whole, and a spread face's tap opens its post, then its face and the
+    /// rest of that face's group.
+    static func spreadGroups(_ groups: [String: [String]], spreadOf: [String: String]) -> [String: [String]] {
+        var result = groups
+        for (member, face) in spreadOf {
+            result[member] = [face] + (groups[face] ?? []).filter { $0 != member }
+        }
+        return result
     }
 
     /// Each hidden marker given to the placed face nearest it on screen

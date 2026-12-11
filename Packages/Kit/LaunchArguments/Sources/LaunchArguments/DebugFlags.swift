@@ -65,6 +65,11 @@ public enum DebugFlags {
              detail: "The map's heard post, when it is a media, takes a third of the screen's width (4:5); the "
                 + "other two of the top three a quarter more (#2811)",
              appliesAtLaunch: true),
+        Flag(argument: "-map-spread-hidden", title: "Map: hidden posts spread",
+             detail: "At region zoom, the posts a city's face hides spread into the free room around it, the most "
+                + "popular nearest, never past a border or onto another place; they glide back as the map zooms in "
+                + "(#2822)",
+             appliesAtLaunch: true),
         Flag(argument: "-viewport-share", title: "Viewport share trace",
              detail: "Logs the half-the-display playback measure (#1914)", appliesAtLaunch: false),
         Flag(argument: "-pull-refresh-trace", title: "Pull to refresh trace",
