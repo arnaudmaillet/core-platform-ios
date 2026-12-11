@@ -43,6 +43,8 @@ struct MapFaceRecord {
     /// Its place in the last layout; nil when the layout left it out.
     var tier: PlacementTier?
     var offset: CGVector = .zero
+    /// Its diameter when not its tier's: a spread satellite's (#2822).
+    var diameter: Double?
     /// It left the map: it springs out, then goes.
     var isLeaving = false
     var motion: MapFaceMotion
@@ -351,6 +353,7 @@ struct MapFacesModel {
             before.updateValue(records[entry.id]?.tier, forKey: entry.id)
             records[entry.id]?.tier = entry.tier
             records[entry.id]?.offset = entry.offset
+            records[entry.id]?.diameter = entry.diameter
         }
         for (id, record) in records where !placed.contains(id) && record.tier != nil {
             before.updateValue(record.tier, forKey: id)
@@ -381,7 +384,8 @@ struct MapFacesModel {
         let showsFace = tier.isFace && record.hasPicture
         // A media among the top three takes the heard size (#2811).
         let media = record.shape == .square
-        let diameter = showsFace ? placement.radius(of: tier, media: media) * 2 : placement.dotDiameter
+        let diameter = showsFace
+            ? record.diameter ?? placement.radius(of: tier, media: media) * 2 : placement.dotDiameter
         let shift = edgeShift?.id == record.id ? edgeShift?.shift ?? .zero : .zero
         return MapFaceMotion.Sample(
             dx: Double(record.offset.dx + shift.dx), dy: Double(record.offset.dy + shift.dy),

@@ -46,7 +46,10 @@ extension MapboxCanvas: MapSnappedNavHost {
         let drawn = faces.drawnFaces().filter { store.entry($0.id).map { $0.marker is MapAnnotation } ?? false }
         // The posts the focused face alone hides stay within a step (#2811:
         // a heard media this large covers its neighbours), where they stand.
-        guard let focus = snappedNav?.focusedID else { return drawn }
+        // Not with the spread (#2822, the owner 2026-12-11): a step lands
+        // only on a face drawn on the screen, never on a post that pops up
+        // there — the honeycomb shows what the face hides.
+        guard !MapFacesScene.spreadHidden, let focus = snappedNav?.focusedID else { return drawn }
         let shown = Set(drawn.map(\.id))
         let hidden = faces.hiddenPosts(by: focus).filter {
             !shown.contains($0.id) && (store.entry($0.id).map { $0.marker is MapAnnotation } ?? false)
