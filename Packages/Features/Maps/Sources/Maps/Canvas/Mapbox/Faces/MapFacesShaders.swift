@@ -594,8 +594,10 @@ enum MapFacesShaders {
         d = handoffUnion(d, dTo, h.head.w);
         float glow = handoffGlow(d, h.view.w) * h.view.z; // dimmer midway, bright at either face
         // The signature gradient across it, as round a face — on a face's
-        // scale even while the head is a spark, so the tail keeps both ends.
-        float g = clamp(0.5 + (rel.x - rel.y) / max(h.head.z, 24.0) * 0.3536, 0.0, 1.0);
+        // scale even while the head is a spark, so the tail keeps both ends —
+        // along its axis, turning slowly round the face (#2831).
+        float2 axis = length(h.aspects.zw) > 0.5 ? h.aspects.zw : float2(0.70710678, -0.70710678);
+        float g = clamp(0.5 + dot(rel, axis) / max(h.head.z, 24.0) * 0.5, 0.0, 1.0);
         return float4(mix(kHaloStart, kHaloEnd, g) * glow, glow);
     }
 

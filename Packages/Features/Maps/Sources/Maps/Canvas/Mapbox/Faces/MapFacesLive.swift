@@ -281,6 +281,26 @@ struct MapFaceHalo: Equatable {
 
     /// One beat, in seconds: rest, full, rest — a slow breath's, calm.
     static let period: Double = 3.5
+
+    /// One turn of its gradient round the face, in seconds (#2831, the owner
+    /// 2026-12-11: "une rotation animée de façon lente"): steady, clockwise,
+    /// no easing — the eye forgets it. Never in step with the beat.
+    static let turnPeriod: Double = 11
+    /// The gradient's axis before the turn: violet bottom left, cyan top
+    /// right (y down) — where it starts, and where Reduce Motion keeps it.
+    static let restingAxis = SIMD2<Float>(0.70710678, -0.70710678)
+
+    /// The gradient's axis at `time`, in seconds on the frame's clock — one
+    /// clock for the whole halo, the travelling drop included, so nothing
+    /// jumps when it changes face: a unit vector turning clockwise once per
+    /// `turnPeriod`, the colours going its way. Pure.
+    static func axis(at time: Double, reducesMotion: Bool) -> SIMD2<Float> {
+        guard !reducesMotion, time.isFinite else { return restingAxis }
+        var turn = time.truncatingRemainder(dividingBy: turnPeriod) / turnPeriod
+        if turn < 0 { turn += 1 }
+        let angle = -Double.pi / 4 + 2 * Double.pi * turn
+        return SIMD2(Float(cos(angle)), Float(sin(angle)))
+    }
     /// How fast it follows the beat, and settles to rest when the face falls
     /// silent, at 60 Hz: soft enough that no change jumps.
     static let follow: Float = 0.3

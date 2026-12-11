@@ -441,7 +441,9 @@ struct MapHaloHandoffUniforms: Equatable {
     /// face it leaves, y where it visibly ends; z, w the face it joins'.
     var outlines = SIMD4<Float>()
     /// The faces' shapes (#2785): x the width over the height of the face it
-    /// leaves, y the face it joins' (1 a square or a circle); zw unused.
+    /// leaves, y the face it joins' (1 a square or a circle); zw the
+    /// gradient's axis, turning (#2831, `MapFaceHalo.axis`) — zero: today's
+    /// diagonal.
     var aspects = SIMD4<Float>(1, 1, 0, 0)
 
     /// Until the frame says (`MapFacesScene.stepHandoff` sets it).

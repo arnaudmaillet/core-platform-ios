@@ -334,7 +334,13 @@ final class MapFacesScene {
         model.step(at: now)
         stepHalo(at: now)
         // ONE halo pass (#2792): the drop in flight, else the halo at rest.
-        let handoff = stepHandoff(frame, at: now) ?? restingHalo(frame)
+        var handoff = stepHandoff(frame, at: now) ?? restingHalo(frame)
+        // Its gradient turns on the frame's clock (#2831): no frame of its own.
+        if handoff != nil {
+            let axis = MapFaceHalo.axis(at: now, reducesMotion: model.reduceMotion)
+            handoff?.aspects.z = axis.x
+            handoff?.aspects.w = axis.y
+        }
         // The halo over every other face, and its faces over it (#2814).
         model.lifted = haloLift
         let (instances, aboveHalo) = model.layeredInstances()
