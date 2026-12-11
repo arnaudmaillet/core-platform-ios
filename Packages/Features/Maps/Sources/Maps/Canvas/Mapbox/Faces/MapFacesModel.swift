@@ -195,6 +195,8 @@ struct MapFacesModel {
     /// from the edge, a margin inside, and the camera stays (the owner,
     /// 2026-12-10: no second movement after a zoom out).
     private(set) var edgeShift: (id: String, shift: CGVector)?
+    /// The swipe's target, lifted (#2832): its growth and its shadow.
+    var lifts = MapFaceLifts()
 
     /// The heard face's move off the edge changes: its springs take it (and
     /// the face it left, back to its slot). Half a point is no change.
@@ -531,7 +533,9 @@ struct MapFacesModel {
             guard let record = records[id] else { continue }
             let haloOnly = keepingHalo && record.isHidden && record.wearsHalo && isOnTheMap(record)
             guard isDrawn(record) || haloOnly else { continue }
-            out.append(Self.instance(of: record, size: Float(largestDiameter)))
+            out.append(Self.instance(
+                of: record, size: Float(largestDiameter), lift: lifts.level(of: id), growth: liftGrowth
+            ))
         }
         if split == order.count { aboveHalo = out.count }
         return (out, aboveHalo)
@@ -549,8 +553,15 @@ struct MapFacesModel {
         return drawOrder.filter { !raised.contains($0) } + below + above
     }
 
-    /// One record's instance.
-    static func instance(of record: MapFaceRecord, size: Float) -> MapFaceInstance {
+    /// How much a lifted face grows (#2832): none under Reduce Motion, where
+    /// its shadow alone fades.
+    private var liftGrowth: Float {
+        reduceMotion ? 0 : Float(MapSnappedAimTuning.standard.liftScale - 1)
+    }
+
+    /// One record's instance, `lift` its lift (#2832) and `growth` how much
+    /// a full lift grows it.
+    static func instance(of record: MapFaceRecord, size: Float, lift: Float = 0, growth: Float = 0) -> MapFaceInstance {
         let split = MapFacesGeo.split(record.anchor.mercator)
         let ecef = record.anchor.ecef
         let now = record.current
@@ -573,10 +584,11 @@ struct MapFacesModel {
         }
         return MapFaceInstance(
             mercHi: split.hi, mercLo: split.lo, ecef: SIMD4(Float(ecef.x), Float(ecef.y), Float(ecef.z), 0),
-            offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale), size: size,
+            offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale) * (1 + growth * lift), size: size,
             alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell, badge: record.badge,
             flags: flags, rim: rim, sheet: animates ? record.sheet : MapFaceInstance.noCell,
-            sheetRate: animates ? record.sheetRate : 0, aspect: Float(now.aspect), content: Float(record.aspect.ratio)
+            sheetRate: animates ? record.sheetRate : 0, aspect: Float(now.aspect), content: Float(record.aspect.ratio),
+            lift: lift
         )
     }
 

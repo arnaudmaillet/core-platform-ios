@@ -51,6 +51,37 @@ enum MapFlags {
         #endif
     }
 
+    /// Whether a snapped swipe shows its target while the finger is down
+    /// (#2832, `-map-swipe-target`): the face lifts, the halo leans to it, an
+    /// arc of the edge light points to one off the screen.
+    static func swipeTarget() -> Bool {
+        #if DEBUG
+        DebugFlags.isOn("-map-swipe-target")
+        #else
+        false
+        #endif
+    }
+
+    /// Whether a longer snapped swipe aims farther, one candidate per detent
+    /// (#2832, `-map-swipe-draw`: drawing the bow), a tick at each.
+    static func swipeDraw() -> Bool {
+        #if DEBUG
+        DebugFlags.isOn("-map-swipe-draw")
+        #else
+        false
+        #endif
+    }
+
+    /// Whether the swipe's target ticks at each change (#2832,
+    /// `-map-swipe-target-tick`).
+    static func swipeTargetTick() -> Bool {
+        #if DEBUG
+        DebugFlags.isOn("-map-swipe-target-tick")
+        #else
+        false
+        #endif
+    }
+
     /// Whether a city's hidden posts spread around its face at region zoom
     /// (#2822, `-map-spread-hidden`).
     static func spreadHidden() -> Bool {

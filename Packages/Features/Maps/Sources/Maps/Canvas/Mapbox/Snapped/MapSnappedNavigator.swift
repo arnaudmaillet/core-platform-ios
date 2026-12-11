@@ -43,6 +43,10 @@ protocol MapSnappedNavHost: AnyObject {
     func snappedRebound(_ direction: CGVector)
     /// The halo leans by `offset` while a swipe is read (zero: upright).
     func snappedLean(_ offset: CGVector)
+    /// What the swipe aims at while the finger is down (#2832), from the
+    /// focused face at `origin`: the target lifts, or — off the screen, or
+    /// the reach — a short arc of the edge light points to it. Nil: nothing.
+    func snappedAim(_ aim: MapSnappedAim.Aim?, from origin: CGPoint?)
     /// A free pan driven by hand (a long press then a drag, or one finger
     /// where no face is drawn): begins, moves the map by `delta`, ends with
     /// the finger's `velocity` (an inertia).
@@ -114,6 +118,18 @@ final class MapSnappedNavigator: NSObject {
     /// it on, the next one off. One finger pans as a classic map; nothing
     /// snaps back at rest.
     private(set) var isFreeLocked = false
+    /// The swipe's target shown while the finger is down (#2832,
+    /// `-map-swipe-target`); the bow — a longer swipe aims farther, one
+    /// candidate per detent (`-map-swipe-draw`); a tick at each change of
+    /// target (`-map-swipe-target-tick`, always on with the bow).
+    var aimsLive = MapFlags.swipeTarget()
+    var drawsBow = MapFlags.swipeDraw()
+    var ticksAim = MapFlags.swipeTargetTick()
+    var aimTuning = MapSnappedAimTuning.standard
+    /// What the swipe aims at now, as a key (target and detent), to tick on
+    /// a change; nil, nothing aimed.
+    private var aimKey: String?
+    private var aiming: Bool { aimsLive || drawsBow }
 
     /// The clock, the haptics and the scheduler: injected by the tests.
     var now: () -> TimeInterval = { CACurrentMediaTime() }
@@ -152,11 +168,16 @@ final class MapSnappedNavigator: NSObject {
             } else if recognizer.numberOfTouches > 1 || swipeAbandoned || pressPoint != nil {
                 swipeAbandoned = true
                 host.snappedLean(.zero)
+                clearAim()
+            } else if aiming, !mode.isFree {
+                let velocity = recognizer.velocity(in: view)
+                showAim(translation: translation, speed: Self.length(velocity))
             } else {
                 host.snappedLean(lean(forTranslation: translation))
             }
         case .ended:
             host.snappedLean(.zero)
+            clearAim()
             let velocity = recognizer.velocity(in: view)
             if pansByHand {
                 pansByHand = false
@@ -169,6 +190,7 @@ final class MapSnappedNavigator: NSObject {
             released(translation: CGVector(dx: translation.x, dy: translation.y), speed: Self.length(velocity))
         case .cancelled, .failed:
             host.snappedLean(.zero)
+            clearAim()
             if pansByHand {
                 pansByHand = false
                 host.snappedPanEnded(velocity: .zero)
@@ -193,7 +215,63 @@ final class MapSnappedNavigator: NSObject {
             arrivingID = nil
             focusID = MapSnappedPick.nearest(to: host.snappedFocusSpot, among: host.snappedCandidates())
         }
-        step(MapSwipeClassifier.stepDirection(forTranslation: translation))
+        // The bow (#2832): the candidate its detent holds, as it showed.
+        guard drawsBow, let aim = aim(translation: translation, speed: speed) else {
+            return step(MapSwipeClassifier.stepDirection(forTranslation: translation))
+        }
+        stepped()
+        land(aim.target, direction: aim.direction)
+    }
+
+    // MARK: - The aim (#2832)
+
+    /// What a swipe of `translation` at `speed` aims at now, from the
+    /// focused face: the release's own rule (`MapSnappedAim.aim`).
+    func aim(translation: CGVector, speed: CGFloat) -> MapSnappedAim.Aim? {
+        let candidates = host.snappedCandidates()
+        let focused = focusedID
+        let swipe = MapSnappedAim.Swipe(
+            translation: translation, speed: speed, origin: aimOrigin(candidates), onScreen: candidates,
+            offScreen: { self.host.snappedOffscreenCandidates() }, reach: tuning.offscreenReach * host.snappedViewSide,
+            focused: focused, seen: seen, draws: drawsBow
+        )
+        return MapSnappedAim.aim(swipe, tuning: tuning, aimTuning: aimTuning)
+    }
+
+    /// Where a step starts: the focused face, else the focus spot.
+    private func aimOrigin(_ candidates: [MapSnappedPick.Candidate]) -> CGPoint {
+        let focused = focusedID
+        return candidates.first { $0.id == focused }?.centre ?? host.snappedFocusSpot
+    }
+
+    /// The aim while the finger is down: the target lifts (or the edge's
+    /// arc points to it), the halo leans toward it — drawn, more so — and a
+    /// change of target ticks when asked. No target: the lean with the
+    /// finger, as before.
+    func showAim(translation: CGPoint, speed: CGFloat) {
+        let aim = aim(translation: CGVector(dx: translation.x, dy: translation.y), speed: speed)
+        let origin = aimOrigin(host.snappedCandidates())
+        host.snappedAim(aim, from: origin)
+        if let target = aim?.target {
+            let dx = target.centre.x - origin.x, dy = target.centre.y - origin.y
+            let length = hypot(dx, dy)
+            let tension = drawsBow
+                ? min(aimTuning.maxTension, 1 + aimTuning.tensionPerDetent * CGFloat(aim?.detent ?? 0)) : 1
+            let amount = tuning.lean * tension
+            host.snappedLean(length > 0 ? CGVector(dx: dx / length * amount, dy: dy / length * amount) : .zero)
+        } else {
+            host.snappedLean(lean(forTranslation: translation))
+        }
+        let key = aim.map { "\($0.target?.id ?? "reach")#\($0.detent)" }
+        if let key, key != aimKey, drawsBow || ticksAim { playHaptic(.tick) }
+        aimKey = key
+    }
+
+    /// Nothing aimed any more: the lift settles, the arc fades.
+    private func clearAim() {
+        guard aiming else { return }
+        aimKey = nil
+        host.snappedAim(nil, from: nil)
     }
 
     // MARK: - Free
@@ -295,6 +373,7 @@ final class MapSnappedNavigator: NSObject {
     }
 
     private func goFree() {
+        clearAim()
         zoomAnchorID = nil
         reachToken += 1
         landing = nil
@@ -309,26 +388,30 @@ final class MapSnappedNavigator: NSObject {
 
     // MARK: - The step
 
-    /// One step in `direction` from the focused post.
-    func step(_ direction: CGVector) {
+    /// A step begins: the reach under way and its landing go.
+    private func stepped() {
         mode.stepped()
         reachToken += 1
         flight = nil
         arrivingID = nil
-        let candidates = host.snappedCandidates()
-        let focused = focusedID
-        let origin = candidates.first { $0.id == focused }?.centre ?? host.snappedFocusSpot
-        let reach = tuning.offscreenReach * host.snappedViewSide
-        guard let target = Self.next(
-            from: origin, direction: direction, onScreen: candidates,
-            offScreen: { self.host.snappedOffscreenCandidates() }, reach: reach, excluding: focused, seen: seen,
-            tuning: tuning
-        ) else {
-            reachFarther(direction)
-            return
-        }
+    }
+
+    /// The step lands on `target`, else reaches farther that way.
+    private func land(_ target: MapSnappedPick.Candidate?, direction: CGVector) {
+        guard let target else { return reachFarther(direction) }
         focus(target.id)
         host.snappedGlide(to: target)
+    }
+
+    /// One step in `direction` from the focused post.
+    func step(_ direction: CGVector) {
+        stepped()
+        let candidates = host.snappedCandidates()
+        land(Self.next(
+            from: aimOrigin(candidates), direction: direction, onScreen: candidates,
+            offScreen: { self.host.snappedOffscreenCandidates() }, reach: tuning.offscreenReach * host.snappedViewSide,
+            excluding: focusedID, seen: seen, tuning: tuning
+        ), direction: direction)
     }
 
     /// Nothing that way, on the screen or within reach (the owner
@@ -457,16 +540,12 @@ final class MapSnappedNavigator: NSObject {
         offScreen: () -> [MapSnappedPick.Candidate], reach: CGFloat, excluding focused: String?,
         seen: Set<String>, tuning: MapSnappedNavTuning
     ) -> MapSnappedPick.Candidate? {
-        if let id = MapSnappedPick.next(
-            from: origin, direction: direction, among: onScreen, excluding: focused, seen: seen, tuning: tuning
-        ) {
-            return onScreen.first { $0.id == id }
-        }
-        let near = offScreen().filter { hypot($0.centre.x - origin.x, $0.centre.y - origin.y) <= reach }
-        guard let id = MapSnappedPick.next(
-            from: origin, direction: direction, among: near, excluding: focused, seen: seen, tuning: tuning
-        ) else { return nil }
-        return near.first { $0.id == id }
+        // The live aim's ranking, its first (#2832): what the swipe shows
+        // while the finger is down is what the release lands on.
+        MapSnappedAim.ranked(
+            from: origin, direction: direction, onScreen: onScreen, offScreen: offScreen, reach: reach,
+            excluding: focused, seen: seen, tuning: tuning, whole: false
+        ).first
     }
 
     /// The rotor's step (VoiceOver, #2803): focus `id` and glide to it.

@@ -5,7 +5,7 @@ import simd
 // Pure: no Metal, no Mapbox. The vertex shader (`MapFacesShaders`) declares
 // the same two structs; `MapFacesGeometryTests` pins their layout.
 
-/// One face or dot on the GPU: 88 bytes, a 96-byte stride, the MSL
+/// One face or dot on the GPU: 92 bytes, a 96-byte stride, the MSL
 /// `FaceInstance`, field for field (a `float2` aligns on 8, a `float4` on
 /// 16, as Swift's SIMD types).
 struct MapFaceInstance: Equatable {
@@ -47,6 +47,10 @@ struct MapFaceInstance: Equatable {
     /// in their square cells (`MapFacePicture.draw`, `MapFacesSheets`): the
     /// shader fills the face's rectangle from them (`MapFaceAspect.fill`).
     var content: Float = 1
+    /// How lifted it is as the swipe's target (#2832), 0…1: its soft
+    /// shadow's strength (its growth is in `scale`). In the stride's spare
+    /// bytes: 92 bytes, still a 96-byte stride.
+    var lift: Float = 0
 
     static let noCell: UInt32 = 0xFFFF_FFFF
 
