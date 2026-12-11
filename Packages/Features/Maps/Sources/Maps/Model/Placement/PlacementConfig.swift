@@ -73,6 +73,11 @@ struct PlacementConfig: Sendable, Equatable {
     var dotDiameter: Double = 8
     /// The top three's diameters by rank (#2637): `PlacementTopThree`'s.
     var topDiameters: [Double] = PlacementTopThree.diameters
+    /// The top three's diameters by rank when their post is a media (#2811,
+    /// `-map-heard-media-large`; the side of their square's area): the
+    /// first a third of the screen's width in 4:5, the others a quarter
+    /// larger (`PlacementTopThree.mediaDiameters`). Nil: `topDiameters`.
+    var topMediaDiameters: [Double]?
 
     /// The largest tier each class may take. All large by default: priority
     /// alone decides who stays big, as in the reference video.
@@ -142,9 +147,19 @@ struct PlacementConfig: Sendable, Equatable {
         PlacementTier.allCases.filter { !$0.isTop }.map(radius(of:)).max() ?? 0
     }
 
-    /// The largest radius any tier has, the top three's included.
+    /// The largest radius any tier has, the top three's included — a
+    /// media's (#2811).
     var largestTopRadius: Double {
-        PlacementTier.allCases.map(radius(of:)).max() ?? 0
+        max(PlacementTier.allCases.map(radius(of:)).max() ?? 0, (topMediaDiameters?.max() ?? 0) / 2)
+    }
+
+    /// `tier`'s radius for a face whose post is a `media` or not (#2811): a
+    /// media among the top three takes `topMediaDiameters`.
+    func radius(of tier: PlacementTier, media: Bool) -> Double {
+        guard media, tier.isTop, let diameters = topMediaDiameters, tier.ordinal < diameters.count else {
+            return radius(of: tier)
+        }
+        return diameters[tier.ordinal] / 2
     }
 
     /// A top tier's diameter; the large face's when none is set for it.

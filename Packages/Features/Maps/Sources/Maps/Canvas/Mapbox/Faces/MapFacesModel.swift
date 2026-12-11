@@ -189,6 +189,21 @@ struct MapFacesModel {
     /// the drop has cleared it), `aboveHalo` over it (the face wearing it,
     /// or the one the drop heads for). The scene sets them each frame.
     var lifted: (belowHalo: [String], aboveHalo: [String]) = ([], [])
+    /// The heard face's move off the screen's edge (#2811): it grows away
+    /// from the edge, a margin inside, and the camera stays (the owner,
+    /// 2026-12-10: no second movement after a zoom out).
+    private(set) var edgeShift: (id: String, shift: CGVector)?
+
+    /// The heard face's move off the edge changes: its springs take it (and
+    /// the face it left, back to its slot). Half a point is no change.
+    mutating func setEdgeShift(_ new: (id: String, shift: CGVector)?, at time: Double) {
+        let old = edgeShift
+        let oldShift = old?.shift ?? .zero, newShift = new?.shift ?? .zero
+        guard old?.id != new?.id || abs(oldShift.dx - newShift.dx) >= 0.5 || abs(oldShift.dy - newShift.dy) >= 0.5
+        else { return }
+        edgeShift = new
+        for id in Set([old?.id, new?.id].compactMap { $0 }) { retarget(id, at: time) }
+    }
     /// The records whose springs move.
     private(set) var active: Set<String> = []
     /// The rim's width, in points: faces and dots — 1.5 and 1 since #2648
@@ -364,11 +379,32 @@ struct MapFacesModel {
             ).cornered(now.corner).aspected(now.aspect)
         }
         let showsFace = tier.isFace && record.hasPicture
-        let diameter = showsFace ? placement.radius(of: tier) * 2 : placement.dotDiameter
+        // A media among the top three takes the heard size (#2811).
+        let media = record.shape == .square
+        let diameter = showsFace ? placement.radius(of: tier, media: media) * 2 : placement.dotDiameter
+        let shift = edgeShift?.id == record.id ? edgeShift?.shift ?? .zero : .zero
         return MapFaceMotion.Sample(
-            dx: Double(record.offset.dx), dy: Double(record.offset.dy),
+            dx: Double(record.offset.dx + shift.dx), dy: Double(record.offset.dy + shift.dy),
             scale: diameter / largestDiameter, opacity: 1, dot: showsFace ? 0 : 1
-        ).cornered(record.shape.outline.corner).aspected(Self.aspect(of: record, tier: tier, showsFace: showsFace))
+        ).cornered(corner(of: record, tier: tier, media: media && showsFace))
+            .aspected(Self.aspect(of: record, tier: tier, showsFace: showsFace))
+    }
+
+    /// How far a heard face of half size `halves` round `centre` moves so it
+    /// sits `margin` inside `free`: the opposite of the camera's least move
+    /// (`MapSnappedCamera.nudge`) — the face comes in, the map stays. Nil
+    /// when it already sits there. Pure.
+    static func edgeShift(centre: CGPoint, halves: CGSize, free: CGRect, margin: CGFloat) -> CGVector? {
+        MapSnappedCamera.nudge(target: centre, face: halves, free: free, margin: margin)
+            .map { CGVector(dx: -$0.dx, dy: -$0.dy) }
+    }
+
+    /// `record`'s corner at `tier`: its shape's, a little tighter for the
+    /// heard media at its large size (#2811, `PlacementTopThree
+    /// .heardMediaCorner`).
+    func corner(of record: MapFaceRecord, tier: PlacementTier, media: Bool) -> Double {
+        guard media, tier == .topFirst, placement.topMediaDiameters != nil else { return record.shape.outline.corner }
+        return PlacementTopThree.heardMediaCorner
     }
 
     /// The width over the height `record` takes at `tier` (#2785): its

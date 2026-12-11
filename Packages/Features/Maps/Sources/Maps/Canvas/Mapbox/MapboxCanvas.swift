@@ -52,6 +52,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// markers since #2676 — no symbol layer, no flag.
     let faces: MapFacesScene
     let store: MapboxMarkerStore
+    /// The heard face's sharp cover (#2811).
+    let heardCovers: MapHeardCovers
     var cancelables = Set<AnyCancelable>()
 
     // MARK: State the extensions keep
@@ -135,6 +137,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         mapView = MapView(frame: .zero, mapInitOptions: options)
         faces = MapFacesScene(map: mapView.mapboxMap)
         countryLayer = MapboxCountryLayer(map: mapView.mapboxMap)
+        heardCovers = MapHeardCovers(pipeline: imagePipeline)
         store = MapboxMarkerStore(
             faces: faces, imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog
         )

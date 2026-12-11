@@ -55,11 +55,19 @@ enum MapFaceShape: Sendable, Equatable, Hashable, CaseIterable {
     /// The square's corner over its radius, as the flags carry it: 0.80.
     static var squareCorner: Double { 2 * cornerRatio }
 
+    /// The squarest corner a face takes, and the exponent's step past the
+    /// tile's there (#2811: the heard media's corner, a little tighter, the
+    /// owner 2026-12-10: "réduire un peu le radius, garder l'effet ellipse").
+    static let squarestCorner = 0.5
+    static var maxCornerStep: Double { (1 - squarestCorner) / (1 - squareCorner) }
+
     /// The super-ellipse's exponent for a corner the flags carry: 2 (the
     /// circle) at a corner of 1, the tile's 2.6 at the square's 0.80, and in
-    /// between while a square turns into a dot's circle (#2648).
+    /// between while a square turns into a dot's circle (#2648); past the
+    /// tile, a tighter super-ellipse — still no straight corner — down to
+    /// `squarestCorner` (3.5).
     static func exponent(corner: Double) -> Double {
-        let t = min(max((1 - corner) / (1 - squareCorner), 0), 1)
+        let t = min(max((1 - corner) / (1 - squareCorner), 0), maxCornerStep)
         return 2 + (tileExponent - 2) * t
     }
 

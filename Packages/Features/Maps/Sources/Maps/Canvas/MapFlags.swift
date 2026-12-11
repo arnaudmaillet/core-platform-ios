@@ -40,6 +40,17 @@ enum MapFlags {
         #endif
     }
 
+    /// Whether the map's top three take the heard size when their post is a
+    /// media (#2811, `-map-heard-media-large`): the first a third of the
+    /// screen's width.
+    static func heardMediaLarge() -> Bool {
+        #if DEBUG
+        DebugFlags.isOn("-map-heard-media-large")
+        #else
+        false
+        #endif
+    }
+
     /// Whether this launch's map has the edge zoom.
     static func drawsEdgeZoom() -> Bool {
         #if DEBUG

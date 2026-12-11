@@ -23,7 +23,23 @@ extension MapFacesScene {
         guard id != heardID else { return }
         heardID = id
         renderer.live.setFrame(nil)
-        setLiveFlag(id, false)
+        refreshLiveOwner()
+    }
+
+    /// `id`'s sharp cover (#2811, nil: none): drawn on that face through the
+    /// live path till the heard clip's first frame takes over.
+    func setStill(_ buffer: CVPixelBuffer?, for id: String?) {
+        stillID = buffer == nil ? nil : id
+        renderer.live.setStill(buffer)
+        refreshLiveOwner()
+    }
+
+    /// The face the live path draws on: the heard one once its clip has a
+    /// frame, else the one whose sharp cover it holds; none when it can draw
+    /// neither.
+    func refreshLiveOwner() {
+        let owner = renderer.live.frame != nil ? heardID : stillID
+        setLiveFlag(owner, owner != nil && renderer.live.canDraw)
         setNeedsFrame()
     }
 
@@ -168,6 +184,7 @@ extension MapFacesScene {
     func heardFrame(_ buffer: CVPixelBuffer, for id: String) {
         guard id == heardID else { return }
         let wasDrawn = renderer.live.canDraw
+        let hadFrame = renderer.live.frame != nil
         renderer.live.setFrame(buffer)
         if renderer.live.frameCount == 1, MapboxCanvas.logsTopThree {
             let type = CVPixelBufferGetPixelFormatType(buffer)
@@ -178,9 +195,9 @@ extension MapFacesScene {
                 + "converted=\(renderer.live.isConverted ? 1 : 0) drawable=\(renderer.live.canDraw ? 1 : 0) "
                 + "bound=\(renderer.live.bind() == nil ? 0 : 1)")
         }
-        if !wasDrawn, renderer.live.canDraw {
-            setLiveFlag(id, true)
-            setNeedsFrame()
+        // The first frame takes the face from its sharp cover (#2811).
+        if !wasDrawn || !hadFrame, renderer.live.canDraw {
+            refreshLiveOwner()
         }
     }
 

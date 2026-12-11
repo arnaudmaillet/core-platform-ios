@@ -89,6 +89,8 @@ struct MapSnappedNavTuning: Equatable {
     /// on each side. A step whose post lands inside moves only the halo; one
     /// outside re-centres the post on the focus spot, in one glide.
     var comfortInset: CGFloat = 0.2
+    /// The room a heard face keeps off the free map's edge (#2811).
+    var faceMargin: CGFloat = 16
 
     static let standard = MapSnappedNavTuning()
 }
@@ -263,12 +265,56 @@ enum MapSnappedCamera {
         return t * t * (3 - 2 * t)
     }
 
+    /// `face`: the focused face's half width and height once it is heard
+    /// (#2811: a media a third of the screen wide) — the comfort zone keeps
+    /// it wholly inside the free map.
     static func centre(
-        target: CGPoint, spot: CGPoint, free: CGRect, viewCentre: CGPoint, tuning: MapSnappedNavTuning = .standard
+        target: CGPoint, spot: CGPoint, free: CGRect, viewCentre: CGPoint, face: CGSize = .zero,
+        tuning: MapSnappedNavTuning = .standard
     ) -> CGPoint? {
         let comfort = free.insetBy(dx: free.width * tuning.comfortInset, dy: free.height * tuning.comfortInset)
-        guard !comfort.contains(target) else { return nil }
+        // The face wholly inside, and a margin off the free map's edge (the
+        // owner's recording, 2026-12-10: the heard face landed against it).
+        let margin = face == .zero ? 0 : tuning.faceMargin
+        let wholly = free.insetBy(dx: face.width + margin, dy: face.height + margin)
+        guard !(comfort.contains(target) && wholly.contains(target)) else { return nil }
         return CGPoint(x: viewCentre.x + target.x - spot.x, y: viewCentre.y + target.y - spot.y)
+    }
+}
+
+extension MapSnappedCamera {
+    /// How far the view moves (in screen points) so a heard face of half
+    /// size `face` round `target` sits `margin` inside `free`; nil when it
+    /// already does (#2811, the owner 2026-12-10: a face chosen at rest after
+    /// a zoom out landed against the screen's edge). The least move, not a
+    /// recentring; too large to fit, it is centred.
+    static func nudge(target: CGPoint, face: CGSize, free: CGRect, margin: CGFloat) -> CGVector? {
+        guard face != .zero, free.width > 0, free.height > 0 else { return nil }
+        func axis(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat, _ mid: CGFloat) -> CGFloat {
+            guard low <= high else { return value - mid }
+            return value < low ? value - low : value > high ? value - high : 0
+        }
+        let dx = axis(target.x, free.minX + face.width + margin, free.maxX - face.width - margin, free.midX)
+        let dy = axis(target.y, free.minY + face.height + margin, free.maxY - face.height - margin, free.midY)
+        return dx == 0 && dy == 0 ? nil : CGVector(dx: dx, dy: dy)
+    }
+}
+
+/// Which face the focus is shown on (#2803). Pure.
+enum MapSnappedFocus {
+    /// `focus` when it is drawn, arriving, or hidden by the first of the
+    /// three — the heard face — itself; else the face hiding it, if any.
+    ///
+    /// ⚠️ HIDDEN BY THE HEARD FACE ITSELF (#2811): a step past the large face
+    /// reached a post it covers; it comes forward as the first and is drawn.
+    /// Sent back to the hider, the step went nowhere and the map was stuck on
+    /// the large face (the owner's recording, 2026-12-10).
+    static func shown(
+        _ focus: String, drawn: Set<String>, arriving: String?, hider: String?, first: String?
+    ) -> String? {
+        if drawn.contains(focus) || focus == arriving { return focus }
+        if let hider, hider == first { return focus }
+        return hider
     }
 }
 

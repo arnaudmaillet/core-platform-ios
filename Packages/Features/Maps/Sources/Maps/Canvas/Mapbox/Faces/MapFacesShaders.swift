@@ -151,7 +151,7 @@ enum MapFacesShaders {
     // The outline's exponent for a corner the flags carry: 2, the circle,
     // to the tile's (`MapFaceShape.exponent(corner:)`).
     static float faceExponent(float corner) {
-        float t = clamp((1.0 - corner) / (1.0 - \(MapFaceShape.squareCorner)), 0.0, 1.0);
+        float t = clamp((1.0 - corner) / (1.0 - \(MapFaceShape.squareCorner)), 0.0, \(MapFaceShape.maxCornerStep));
         return 2.0 + (\(MapFaceShape.tileExponent) - 2.0) * t;
     }
 
@@ -257,7 +257,7 @@ enum MapFacesShaders {
     // divided by its gradient so the rim stays one width all round.
     // `MapFaceShape.outlineDistance` is its Swift twin, line for line.
     static float outline(float2 p, float corner) {
-        float t = clamp((1.0 - corner) / (1.0 - \(MapFaceShape.squareCorner)), 0.0, 1.0);
+        float t = clamp((1.0 - corner) / (1.0 - \(MapFaceShape.squareCorner)), 0.0, \(MapFaceShape.maxCornerStep));
         float n = 2.0 + (\(MapFaceShape.tileExponent) - 2.0) * t;
         float2 a = abs(p);
         if (n < 2.0001) { return length(p) - 1.0; }

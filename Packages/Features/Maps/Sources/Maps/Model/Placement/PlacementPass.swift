@@ -128,7 +128,8 @@ struct PlacementPass {
         let start = PlacementTier(rawValue: Int(last)).map { max($0, top) } ?? top
         // A marker the last pass hid comes back only with room to spare at
         // its full size, so dots do not blink in every gap a step opens.
-        let comeback = last == Self.hidden && !privileged ? config.promotionMargin * scaledRadius(of: top) : 0
+        let margin = config.promotionMargin * scaledRadius(slot: slot, tier: top)
+        let comeback = last == Self.hidden && !privileged ? margin : 0
         var tier: PlacementTier? = start
         while let current = tier {
             if allows(current, privileged: privileged),
@@ -158,6 +159,12 @@ struct PlacementPass {
         config.radius(of: tier) * scale
     }
 
+    /// `slot`'s radius at `tier`: a media face among the top three takes the
+    /// heard size (#2811, `PlacementConfig.topMediaDiameters`).
+    private func scaledRadius(slot: Int, tier: PlacementTier) -> Double {
+        config.radius(of: tier, media: !candidates[slot].shape.isCircle) * scale
+    }
+
     /// `tier`'s displaced slots for the candidate being placed, at its scale.
     private func spiral(of tier: PlacementTier) -> [CGVector] {
         let offsets = spirals[tier.ordinal]
@@ -184,7 +191,7 @@ struct PlacementPass {
         let offset = previousOffset[slot]
         var bigger = ceiling(of: slot)
         while bigger < tier {
-            let clearance = config.spacing + config.promotionMargin * scaledRadius(of: bigger)
+            let clearance = config.spacing + config.promotionMargin * scaledRadius(slot: slot, tier: bigger)
             if allows(bigger, privileged: privileged), reaches(offset, tier: bigger),
                fits(slot: slot, anchor, offset, tier: bigger, clearance: clearance) {
                 commit(slot: slot, tier: bigger, offset: offset, anchor: anchor)
@@ -213,7 +220,7 @@ struct PlacementPass {
         _ offset: CGVector, slot: Int, at anchor: CGPoint, tier: PlacementTier
     ) -> CGVector? {
         guard reaches(offset, tier: tier) else { return nil }
-        let radius = scaledRadius(of: tier)
+        let radius = scaledRadius(slot: slot, tier: tier)
         let corner = corner(slot: slot, tier: tier)
         let halves = halves(slot: slot, tier: tier)
         let position = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
@@ -252,7 +259,7 @@ struct PlacementPass {
     private mutating func search(
         slot: Int, at anchor: CGPoint, tier: PlacementTier, clearance: Double, near: CGVector
     ) -> Bool {
-        let radius = scaledRadius(of: tier)
+        let radius = scaledRadius(slot: slot, tier: tier)
         // Every slot lies within `reach` of the anchor: a marker covering the
         // anchor that deep blocks them all, so one query rules the tier out.
         let reach = radius * max(config.maxDisplacement, 0) + 0.5
@@ -298,8 +305,8 @@ struct PlacementPass {
     ) -> Bool {
         let centre = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
         return grid.isFree(
-            x: centre.x, y: centre.y, radius: scaledRadius(of: tier), corner: corner(slot: slot, tier: tier),
-            halves: halves(slot: slot, tier: tier), clearance: clearance
+            x: centre.x, y: centre.y, radius: scaledRadius(slot: slot, tier: tier),
+            corner: corner(slot: slot, tier: tier), halves: halves(slot: slot, tier: tier), clearance: clearance
         )
     }
 
@@ -309,7 +316,8 @@ struct PlacementPass {
     private func corner(slot: Int, tier: PlacementTier) -> Double? {
         let shape = candidates[slot].shape
         guard !shape.isCircle, tier.isFace else { return nil }
-        let half = halves(slot: slot, tier: tier).map { min($0.width, $0.height) } ?? scaledRadius(of: tier)
+        let half = halves(slot: slot, tier: tier).map { min($0.width, $0.height) }
+            ?? scaledRadius(slot: slot, tier: tier)
         return half * shape.corner
     }
 
@@ -319,7 +327,7 @@ struct PlacementPass {
     private func halves(slot: Int, tier: PlacementTier) -> (width: Double, height: Double)? {
         let shape = candidates[slot].shape
         guard shape.aspect != 1, tier.isTop else { return nil }
-        return PlacementShape.halves(radius: scaledRadius(of: tier), aspect: shape.aspect)
+        return PlacementShape.halves(radius: scaledRadius(slot: slot, tier: tier), aspect: shape.aspect)
     }
 
     /// Whether the caps leave room for one more of `tier`. The top three are
@@ -338,7 +346,7 @@ struct PlacementPass {
 
     private mutating func commit(slot: Int, tier: PlacementTier, offset: CGVector, anchor: CGPoint) {
         grid.insert(
-            x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: scaledRadius(of: tier),
+            x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: scaledRadius(slot: slot, tier: tier),
             corner: corner(slot: slot, tier: tier), halves: halves(slot: slot, tier: tier)
         )
         entries.append(PlacementEntry(id: candidates[slot].id, tier: tier, offset: offset))
