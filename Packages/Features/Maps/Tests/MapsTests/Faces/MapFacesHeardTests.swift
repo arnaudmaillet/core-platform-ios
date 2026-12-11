@@ -157,6 +157,27 @@ struct MapFacesHeardTests {
     /// In the signature gradient; it fades out inside the face's quad
     /// at the smallest top face (60 pt) and grows wider and stronger at the
     /// top of its pulse.
+    /// Its gradient turns round the face (#2831): from today's diagonal, a
+    /// steady clockwise turn once per `turnPeriod` (a quarter turn takes
+    /// up-right to down-right, y down), wrapping at a full turn, a unit
+    /// vector all the way, and still under Reduce Motion.
+    @Test func theHalosGradientTurnsSlowlyClockwise() {
+        let period = MapFaceHalo.turnPeriod
+        func close(_ lhs: SIMD2<Float>, _ rhs: SIMD2<Float>) -> Bool { simd_length(lhs - rhs) < 1e-5 }
+        #expect((10...12).contains(period), "about 10–12 s a turn")
+        #expect(period.truncatingRemainder(dividingBy: MapFaceHalo.period) != 0, "in step with the beat")
+        #expect(close(MapFaceHalo.axis(at: 0, reducesMotion: false), MapFaceHalo.restingAxis))
+        #expect(close(MapFaceHalo.axis(at: period / 4, reducesMotion: false), SIMD2(0.70710678, 0.70710678)),
+                "a quarter turn clockwise")
+        #expect(close(MapFaceHalo.axis(at: period * 3.3, reducesMotion: false),
+                      MapFaceHalo.axis(at: period * 0.3, reducesMotion: false)), "wraps at a full turn")
+        for step in 0..<40 {
+            #expect(abs(simd_length(MapFaceHalo.axis(at: Double(step) * 0.37, reducesMotion: false)) - 1) < 1e-5)
+        }
+        #expect(close(MapFaceHalo.axis(at: period / 4, reducesMotion: true), MapFaceHalo.restingAxis),
+                "Reduce Motion keeps today's diagonal")
+    }
+
     @Test func theHaloWearsTheSignatureAndFits() {
         #expect(MapFaceHalo.colour(0x7235FF) == SIMD3<Float>(0x72, 0x35, 0xFF) / 255)
         #expect(MapFaceHalo.start == MapFaceHalo.colour(0x7235FF))
