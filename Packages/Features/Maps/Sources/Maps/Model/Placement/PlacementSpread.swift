@@ -505,13 +505,19 @@ struct PlacementSpreadLattice {
         var mover = id
         var at = cell
         while true {
-            let dx = cells[at].x - pusher.x, dy = cells[at].y - pusher.y
+            let dx = Double(cells[at].x - pusher.x), dy = Double(cells[at].y - pusher.y)
             let length = (dx * dx + dy * dy).squareRoot()
-            let unit = length > 1e-9 ? (x: dx / length, y: dy / length) : (x: 0.0, y: -1.0)
+            let unit: (x: Double, y: Double) = length > 1e-9 ? (x: dx / length, y: dy / length) : (x: 0, y: -1)
             let ahead = neighbours[at].compactMap { next -> (cell: Int, along: Double)? in
-                let along = (cells[next].x - cells[at].x) * unit.x + (cells[next].y - cells[at].y) * unit.y
-                return room[next] && along > 0.25 * pitch ? (next, along) : nil
-            }.sorted { ($1.along, $0.cell) < ($0.along, $1.cell) }
+                let stepX = Double(cells[next].x - cells[at].x)
+                let stepY = Double(cells[next].y - cells[at].y)
+                let along: Double = stepX * unit.x + stepY * unit.y
+                guard room[next], along > 0.25 * pitch else { return nil }
+                return (cell: next, along: along)
+            }.sorted { lhs, rhs in
+                // Farthest ahead first; the lower cell on a tie.
+                lhs.along != rhs.along ? lhs.along > rhs.along : lhs.cell < rhs.cell
+            }
             if let free = ahead.first(where: { occupant[$0.cell] == nil && $0.along >= 0.5 * pitch })
                 ?? ahead.first(where: { occupant[$0.cell] == nil }) {
                 place(mover, on: free.cell)

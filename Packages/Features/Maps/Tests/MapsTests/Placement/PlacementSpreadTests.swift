@@ -22,12 +22,15 @@ struct PlacementSpreadTests {
     /// A city: its top post and `count` more within 3 points of it, each
     /// less liked than the last.
     private static func pile(_ name: String, at centre: CGPoint, count: Int, top: Double = 1_000) -> [PlacementCandidate] {
-        [candidate("\(name)-top", x: centre.x, y: centre.y, score: top)] + (0..<count).map { index in
-            candidate(
-                "\(name)-\(index)", x: centre.x + Double(index % 3) - 1, y: centre.y + Double(index / 3 % 3) - 1,
-                score: top - 1 - Double(index)
-            )
+        let x = Double(centre.x), y = Double(centre.y)
+        var pile = [candidate("\(name)-top", x: x, y: y, score: top)]
+        for index in 0..<count {
+            let dx = Double(index % 3) - 1
+            let dy = Double(index / 3 % 3) - 1
+            let score = top - 1 - Double(index)
+            pile.append(candidate("\(name)-\(index)", x: x + dx, y: y + dy, score: score))
         }
+        return pile
     }
 
     private static func layout(
@@ -409,7 +412,8 @@ struct PlacementSpreadTests {
         #expect(after.groups["paris-top"] == whole, "the face's group stays the anchor's")
         let group = try #require(after.groups["paris-0"])
         #expect(group.first == "paris-top")
-        #expect(group.dropFirst() == ArraySlice(whole.filter { $0 != "paris-0" }))
+        let rest: [String] = whole.filter { $0 != "paris-0" }
+        #expect(Array(group.dropFirst()) == rest)
     }
 
     /// At a city's zoom (no allowance), or where nothing collapses, the
