@@ -8,11 +8,22 @@ import Testing
 /// A token that keeps the call waiting till the test lets it go.
 private actor HeldToken: AuthTokenProviding {
     private var waiting: [CheckedContinuation<String?, Never>] = []
+    private var watchers: [CheckedContinuation<Void, Never>] = []
     private(set) var asked = 0
 
     func validAccessToken() async throws -> String? {
         asked += 1
+        watchers.forEach { $0.resume() }
+        watchers = []
         return await withCheckedContinuation { waiting.append($0) }
+    }
+
+    /// Returns once the call has asked for the token — suspended, never
+    /// spinning: a spin held a thread of a starved hosted runner's pool,
+    /// and both tests outran the suite's limit (CI 2026-12-10/11).
+    func untilAsked() async {
+        guard asked == 0 else { return }
+        await withCheckedContinuation { watchers.append($0) }
     }
 
     func release(_ token: String?) {
@@ -23,7 +34,11 @@ private actor HeldToken: AuthTokenProviding {
 
 /// #2810: an async RPC cancelled while the auth interceptor fetches the token
 /// returned never (connect-swift dropped it and leaked its continuation).
-@Suite(.timeLimit(.minutes(1)))
+///
+/// The limit catches that hang; three minutes leave room for a hosted
+/// runner whose pool is starved by the rest of the run (CI 2026-12-10/11:
+/// both calls outran one minute while the whole run took 95 s).
+@Suite(.timeLimit(.minutes(3)))
 struct CancellationSafeClientTests {
     /// A bare mock BFF answering `GetPost` alone. ⚠️ NOT `MockBackend()`: it
     /// builds the whole mock world, and three of them at once on a hosted
@@ -52,7 +67,7 @@ struct CancellationSafeClientTests {
             host: "https://mock.bff.local", tokenProvider: token, httpClient: bff
         ))
         let call = Task { await read(client) }
-        while await token.asked == 0 { await Task.yield() }
+        await token.untilAsked()
         call.cancel()
         #expect(await call.value == Code.canceled)
         await token.release("member-token")
@@ -69,7 +84,7 @@ struct CancellationSafeClientTests {
             host: "https://mock.bff.local", tokenProvider: token, httpClient: bff
         ))
         let call = Task { await read(client) }
-        while await token.asked == 0 { await Task.yield() }
+        await token.untilAsked()
         await token.release("member-token")
         #expect(await call.value != Code.canceled)
         let sent = bff.recordedRequests.first { $0.path.hasSuffix("/GetPost") }

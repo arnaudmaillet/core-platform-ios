@@ -25,7 +25,9 @@ let package = Package(
         .package(path: "../../Kit/CoreModels"),
         // `MotionPreference`: the hero motion policy and the drawer honour the
         // app-level Reduce Motion alongside the iOS setting (#468).
-        .package(path: "../DesignSystem")
+        .package(path: "../DesignSystem"),
+        // The tests' wait for a condition (#2389).
+        .package(path: "../../Tools/TestSupport")
     ],
     targets: [
         .target(name: "Instrumentation", dependencies: ["LaunchArguments", "CoreModels", "DesignSystem"]),
@@ -43,7 +45,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CoreNavigationTests",
-            dependencies: ["CoreNavigation", "Transitions", "Instrumentation", "DebugDashboard"]
+            dependencies: ["CoreNavigation", "Transitions", "Instrumentation", "DebugDashboard", "TestSupport"]
         )
     ]
 )

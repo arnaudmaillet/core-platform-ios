@@ -8,6 +8,8 @@ let package = Package(
         .library(name: "Feed", targets: ["Feed"])
     ],
     dependencies: [
+        // The tests' wait for a condition (#2389).
+        .package(path: "../../Tools/TestSupport"),
         .package(path: "../../Kit/LaunchArguments"),
         .package(path: "../../FeatureInterfaces/FeedInterface"),
         .package(path: "../../FeatureInterfaces/AuthInterface"),
@@ -84,6 +86,7 @@ let package = Package(
         .testTarget(
             name: "FeedTests",
             dependencies: [
+                "TestSupport",
                 // Mock media (#2516): the offline fetchers the suites draw with.
                 .product(name: "MediaCoreFixtures", package: "MediaCore"),
                 .product(name: "MediaUI", package: "MediaCore"),
