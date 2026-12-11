@@ -9,17 +9,23 @@ import UIKit
 /// bounce-back, a refresh already running — says nothing either: the caller
 /// tells it whether a finger is on the list.
 ///
-/// It plays `armed` (#1881): a drag crossing its commit point.
+/// It plays `armed` (#1881): a drag crossing its commit point — or the role
+/// its caller names: the main screens' swipe (#2830) plays `step`, a whole
+/// screen changing under the finger.
 @MainActor
 public final class PullThresholdFeedback {
     /// Past the threshold right now, and already said so.
     public private(set) var isArmed = false
+    /// What a crossing plays.
+    public let role: Haptic
 
-    public init() {}
+    public init(role: Haptic = .armed) {
+        self.role = role
+    }
 
     /// Warms the generator when a pull begins, so the tick is not late.
     public func prepare() {
-        Haptics.prepare(.armed)
+        Haptics.prepare(role)
     }
 
     /// Re-reads the pull. Returns whether this call ticked.
@@ -31,7 +37,16 @@ public final class PullThresholdFeedback {
         }
         guard !isArmed, isTracking else { return false }
         isArmed = true
-        Haptics.play(.armed)
+        Haptics.play(role)
         return true
+    }
+
+    /// A release that commits with the threshold never crossed — a flick
+    /// short of it: plays once, as the crossing would have. Nothing when the
+    /// crossing already played.
+    public func commitWithoutCrossing() {
+        guard !isArmed else { return }
+        isArmed = true
+        Haptics.play(role)
     }
 }

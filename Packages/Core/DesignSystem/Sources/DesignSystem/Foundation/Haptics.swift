@@ -106,6 +106,10 @@ private final class HapticNotification {
 /// Silent on purpose (the owner's decisions, 2026-10-29): turning a state
 /// OFF (unfollow, unlike, unbookmark, a boost's undo), tab taps and pager
 /// settles, sending a message or a comment, transport controls, map taps.
+/// One exception (the owner, 2026-12-11, #2830): a SWIPE between two main
+/// screens (`TabSwitchTransition`) plays `step` the moment it decides to
+/// land — the whole space changes without the viewer looking at the tab
+/// bar. A tab tap and every inner pager's settle stay silent.
 public enum Haptic: Sendable, CaseIterable {
     /// A fine step under the finger: a ruler notch, the dial, the timeline,
     /// a choice in a list or a picker row.

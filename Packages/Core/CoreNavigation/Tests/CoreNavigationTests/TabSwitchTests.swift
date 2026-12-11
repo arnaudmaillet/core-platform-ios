@@ -255,6 +255,102 @@ struct TabSwitchTests {
         #expect(stage.host.subviews.count == 2)
     }
 
+    // MARK: - The haptic (#2830)
+
+    /// The roles played while `body` runs, on this test's own recorder and
+    /// clock (never a global: suites run side by side).
+    private func haptics(_ body: (_ tick: () -> Void) -> Void) -> [Haptic] {
+        var now: TimeInterval = 100
+        let recorder = HapticRecorder()
+        recorder.clock = { now }
+        Haptics.$recorder.withValue(recorder) { body { now += 0.2 } }
+        return recorder.played
+    }
+
+    private func transition(_ stage: Stage, neighbour: Bool = true) -> TabSwitchTransition {
+        TabSwitchTransition(
+            host: stage.host, tabBar: stage.tabBar, current: stage.current,
+            neighbour: neighbour ? stage.neighbour : nil, reducesMotion: { true }, commit: {}, finish: {}
+        )
+    }
+
+    /// The landing point is half the way: 0.5 × (402 + the gap).
+    private static let past: CGFloat = 0.5 * TabSwitchMotion.travel(width: 402) + 10
+    private static let short: CGFloat = 0.5 * TabSwitchMotion.travel(width: 402) - 40
+
+    /// One `step` the instant the pull crosses the landing point, finger
+    /// down; none holding past it, none falling back under it, one more
+    /// crossing it again; none at a release that lands after a crossing.
+    @Test func theSwipePlaysAStepOncePerCrossingOfTheLandingPoint() {
+        let stage = Stage()
+        defer { stage.close() }
+        let played = haptics { tick in
+            let transition = transition(stage)
+            #expect(transition.beginEndPull(.trailing))
+            transition.updateEndPull(.trailing, distance: 60)
+            #expect(Haptics.recorder?.played.isEmpty == true, "nothing short of the point")
+            transition.updateEndPull(.trailing, distance: Self.past)
+            tick()
+            transition.updateEndPull(.trailing, distance: Self.past + 40)
+            transition.updateEndPull(.trailing, distance: Self.short)
+            tick()
+            transition.updateEndPull(.trailing, distance: Self.past)
+            tick()
+            transition.endEndPull(.trailing, velocity: 0)
+        }
+        #expect(played == [.step, .step], "one per crossing, none at the landing release")
+    }
+
+    /// A release that cancels — under the point, or a backward flick after a
+    /// crossing — plays nothing more.
+    @Test func aCancelPlaysNothing() {
+        let under = Stage()
+        defer { under.close() }
+        let quiet = haptics { _ in
+            let transition = transition(under)
+            #expect(transition.beginEndPull(.leading))
+            transition.updateEndPull(.leading, distance: Self.short)
+            transition.endEndPull(.leading, velocity: 0)
+        }
+        #expect(quiet.isEmpty)
+        let back = Stage()
+        defer { back.close() }
+        let crossed = haptics { tick in
+            let transition = transition(back)
+            #expect(transition.beginEndPull(.leading))
+            transition.updateEndPull(.leading, distance: Self.past)
+            tick()
+            transition.endEndPull(.leading, velocity: -900)
+        }
+        #expect(crossed == [.step], "the crossing's, nothing for the cancel")
+    }
+
+    /// A flick that commits short of the point plays once, at its release.
+    @Test func aFlickThatCommitsShortOfThePointPlaysOnceAtTheRelease() {
+        let stage = Stage()
+        defer { stage.close() }
+        let played = haptics { _ in
+            let transition = transition(stage)
+            #expect(transition.beginEndPull(.trailing))
+            transition.updateEndPull(.trailing, distance: 60)
+            transition.endEndPull(.trailing, velocity: 1200)
+        }
+        #expect(played == [.step])
+    }
+
+    /// No neighbour that way: the rubber band alone, silent.
+    @Test func aPullWithNoNeighbourIsSilent() {
+        let stage = Stage()
+        defer { stage.close() }
+        let played = haptics { _ in
+            let transition = transition(stage, neighbour: false)
+            #expect(transition.beginEndPull(.leading))
+            transition.updateEndPull(.leading, distance: Self.past + 200)
+            transition.endEndPull(.leading, velocity: 1200)
+        }
+        #expect(played.isEmpty)
+    }
+
     /// Counts the appearance callbacks the incoming tab receives.
     private final class AppearanceProbe: UIViewController {
         var log: [String] = []
