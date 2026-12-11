@@ -38,7 +38,12 @@ import UIKit
 ///   against that frame exactly as against the display at rest; moved
 ///   across the stage by itself, it read square at the seam (the owner's
 ///   device check, 2026-12-10).
-/// - No haptic: a page change is silent.
+/// - **A `step` haptic the moment the swipe decides** (#2830, the owner's
+///   one exception to silent page changes, `Haptic`): when the pull crosses
+///   the point a release would land from, finger still down — once per
+///   crossing, silent falling back under it — or, for a flick that commits
+///   short of it, at that release. Never at the settle's end, never on a
+///   cancel, never twice for one commit, never with no neighbour.
 @MainActor
 public final class TabSwitchTransition: PagerEndPullTarget {
     private let host: UIView
@@ -63,6 +68,8 @@ public final class TabSwitchTransition: PagerEndPullTarget {
     /// The frame the neighbour rides, with the display's corners.
     private var neighbourFrame: UIView?
     private var committed = false
+    /// The haptic at the landing point (#2830).
+    private let landing = PullThresholdFeedback(role: .step)
     private var end: PagerEnd = .leading
     private var distance: CGFloat = 0
 
@@ -118,18 +125,26 @@ public final class TabSwitchTransition: PagerEndPullTarget {
         self.stage = stage
         self.snapshot = snapshot
         place(shift: 0)
+        if hasNeighbour { landing.prepare() }
         return true
     }
 
     public func updateEndPull(_ end: PagerEnd, distance: CGFloat) {
         self.distance = distance
         place(shift: TabSwitchMotion.shift(distance: distance, width: width, hasNeighbour: hasNeighbour))
+        guard hasNeighbour, !committed else { return }
+        landing.update(
+            pulled: TabSwitchMotion.progress(distance: distance, width: width),
+            threshold: TabSwitchMotion.commitProgress, isTracking: true
+        )
     }
 
     public func endEndPull(_ end: PagerEnd, velocity: CGFloat) {
         let lands = TabSwitchMotion.commits(
             distance: distance, width: width, velocity: velocity, hasNeighbour: hasNeighbour
         )
+        // A flick that lands short of the point plays at its release.
+        if lands, stage != nil { landing.commitWithoutCrossing() }
         settle(lands: lands, velocity: velocity)
     }
 

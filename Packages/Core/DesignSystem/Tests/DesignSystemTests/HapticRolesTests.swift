@@ -191,6 +191,25 @@ struct HapticRolesTests {
         #expect(played == [.armed, .armed])
     }
 
+    /// A pull may name its role (#2830: the main screens' swipe plays
+    /// `step`); a commit short of the threshold plays once, never after a
+    /// crossing already did.
+    @Test func aPullPlaysItsOwnRoleAndACommitShortOfTheThresholdOnce() {
+        let played = recording { clock in
+            let crossed = PullThresholdFeedback(role: .step)
+            crossed.update(pulled: 80, threshold: 60, isTracking: true)
+            clock.now += 0.2
+            crossed.commitWithoutCrossing()
+            let short = PullThresholdFeedback(role: .step)
+            short.update(pulled: 20, threshold: 60, isTracking: true)
+            clock.now += 0.2
+            short.commitWithoutCrossing()
+            clock.now += 0.2
+            short.commitWithoutCrossing()
+        }
+        #expect(played == [.step, .step])
+    }
+
     // MARK: - AppControl
 
     /// A tap plays the control's role; a plain control plays nothing.
