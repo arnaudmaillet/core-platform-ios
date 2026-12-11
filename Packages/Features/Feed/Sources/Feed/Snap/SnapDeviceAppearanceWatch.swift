@@ -26,7 +26,7 @@ final class SnapDeviceAppearanceWatch {
 
     /// Where the device's appearance is heard, for the one thing this screen
     /// styles with it explicitly — the text page built ahead of time
-    /// (`prewarmRestingComments`). The pages themselves listen on their own
+    /// (`SnapRestingPanelStaging`). The pages themselves listen on their own
     /// (`SnapFeedCell.observeDeviceAppearance`, whose note says why it has to
     /// be the WINDOW); the bars need nothing, since a text page leaves them
     /// `.unspecified` and a media page pins them dark whatever the device says.

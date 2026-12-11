@@ -63,6 +63,8 @@ struct SnapCommentsDayBarTests {
         controller.view.layoutIfNeeded()
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
+        // The quiet turns after it, which build the text pages either side (#2855).
+        controller.debugRunStagedPanels()
         return controller
     }
 
@@ -96,11 +98,15 @@ struct SnapCommentsDayBarTests {
         let collection = try pager(of: feed)
         collection.setContentOffset(.zero, animated: false)
         feed.scrollViewDidEndDecelerating(collection)
+        // The quiet turns after it, which build the text pages either side (#2855).
+        feed.debugRunStagedPanels()
         #expect(feed.authorBar.commentsDay == Self.today, "a cancelled swipe left the bar without a's day")
 
         // The swipe commits: b is promoted, and the bar says b's day.
         collection.setContentOffset(CGPoint(x: 0, y: collection.bounds.height), animated: false)
         feed.scrollViewDidEndDecelerating(collection)
+        // The quiet turns after it, which build the text pages either side (#2855).
+        feed.debugRunStagedPanels()
         feed.debugLeaveCell(at: 0)
         #expect(feed.debugRestingCommentsID == PostID("b"), "the premise: b was promoted")
         #expect(feed.authorBar.commentsDay == Self.yesterday,

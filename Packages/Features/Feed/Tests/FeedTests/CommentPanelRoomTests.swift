@@ -221,7 +221,8 @@ struct CommentPanelRoomTests {
                 guard log.offers.contains(turn) else { return false }
                 log.turns.append(turn)
                 return true
-            }
+            },
+            homeIndicator: { 0 }
         )
     }
 
@@ -931,5 +932,120 @@ struct CommentPanelRoomTests {
     @Test func theBodyWidthIsTheRowsLessItsColumn() {
         #expect(CommentRowView.bodyWidth(rowWidth: 370, indent: 0, avatar: 39) == 370 - 39 - Spacing.sm)
         #expect(CommentRowView.bodyWidth(rowWidth: 370, indent: 47, avatar: 39) == 370 - 47 - 39 - Spacing.sm)
+    }
+
+    // MARK: - The hidden stream (#2855)
+
+    /// A text page in its feed, its post drawn as its card and its count known
+    /// before its view loads — as the feed builds one ahead: it opens on Popular.
+    private func textPage(_ provider: PagedComments, comments: Int64) -> (PostDetailViewController, UIWindow) {
+        let controller = PostDetailViewController(
+            viewModel: PostDetailViewModel(postID: PostID("p"), repository: NoPostFeed(), commentsProvider: provider),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher())
+        )
+        controller.captionCard = TextPageCaptionCard { _ in }
+        controller.seedCommentCount(comments)
+        let window = UIWindow(frame: CGRect(origin: .zero, size: Self.pro))
+        window.rootViewController = controller
+        window.isHidden = false
+        controller.setEngagedInsets(top: 100, bottomInset: 34)
+        controller.joinFeed(feedPage(FeedLog()))
+        controller.seedCaption("A text post", timestamp: "2h", authorName: "Ava Moreau")
+        return (controller, window)
+    }
+
+    /// ⚠️ RECENT, HIDDEN BESIDE POPULAR, DRAWS NOTHING UNTIL SHOWN: its first
+    /// page arrives and is counted, and nothing is applied or laid out — the
+    /// 0.4–1.5 s that the feed's staged builds spent on it.
+    @Test func aTextPagesHiddenRecentDrawsNothingUntilShown() async {
+        let (controller, window) = textPage(PagedComments(count: 30, pageSize: 20), comments: 30)
+        defer { window.isHidden = true }
+        #expect(controller.visibleStreamKind == .popular, "the premise: the page opens on Popular")
+        #expect(await settle { controller.commentCount == 20 }, "Recent's page never arrived")
+        #expect(await settle { controller.popular.commentsLoaded })
+
+        let recent = controller.recent
+        #expect(recent.debugApplyCount == 0, "the hidden stream applied \(recent.debugApplyCount) times")
+        #expect(!recent.commentsLoaded, "the hidden stream rendered its comments")
+        #expect(recent.debugHoldsHiddenWork, "the hidden stream holds nothing for its showing")
+        #expect(recent.collectionView.numberOfSections == 0 || recent.collectionView.numberOfItems(inSection: 0) == 0)
+    }
+
+    /// The tab's switch draws it at once, from what it held: no bones, nothing asked.
+    @Test func switchingToRecentDrawsItAtOnceFromWhatItHeld() async {
+        let provider = PagedComments(count: 30, pageSize: 20)
+        let (controller, window) = textPage(provider, comments: 30)
+        defer { window.isHidden = true }
+        #expect(await settle { controller.commentCount == 20 })
+
+        controller.showStream(.recent, animated: false)
+
+        let recent = controller.recent
+        #expect(controller.visibleStreamKind == .recent)
+        #expect(recent.commentsLoaded, "the switch showed Recent without its comments")
+        #expect(recent.debugCommentCount == 20)
+        #expect(recent.debugSkeletonRowCount == 0, "the switch showed bones over held comments")
+        #expect(!recent.debugHoldsHiddenWork)
+        // Shown once, it holds nothing again: back on Popular, it keeps up.
+        controller.showStream(.popular, animated: false)
+        recent.applyStream(animated: false)
+        #expect(!recent.debugHoldsHiddenWork, "a stream shown once held its work again")
+    }
+
+    /// A notification's landing on Recent (#2715) still lands: the page opens
+    /// on Recent, which draws and finds the first unseen comment.
+    @Test func theUnseenLandingStillLandsOnRecent() async {
+        let (controller, window) = textPage(PagedComments(count: 30, pageSize: 20), comments: 30)
+        defer { window.isHidden = true }
+        #expect(await settle { controller.commentCount == 20 })
+
+        controller.landOnUnseenComments(newCommenters: 1)
+
+        #expect(controller.visibleStreamKind == .recent, "the landing did not open on Recent")
+        #expect(controller.recent.commentsLoaded, "Recent had nothing to land on")
+        #expect(controller.unseenLanding == nil, "the landing never found its comment")
+    }
+
+    /// ⚠️ THE PANEL MOUNTED OVER ITS STAND-IN REPLAYS NOTHING (the owner's
+    /// device, 2026-12-12): the rows the stand-in drew stay as they are, and
+    /// only those that take the place of its bones rise in.
+    @Test func thePanelOverItsStandInRevealsOnlyWhatReplacedItsBones() async throws {
+        let (controller, window) = textPage(PagedComments(count: 30, pageSize: 20), comments: 30)
+        defer { window.isHidden = true }
+        let stream = controller.popular
+        #expect(await settle { Self.cut(stream) })
+        let visible = stream.collectionView.indexPathsForVisibleItems.sorted().compactMap { path -> String? in
+            guard case .comment(let id) = stream.streamDataSource.itemIdentifier(for: path) else { return nil }
+            return id
+        }
+        try #require(visible.count > 2, "the premise: rows on screen")
+
+        controller.revealRowsPastStandIn(drawn: Set(visible))
+        #expect(stream.debugRevealedRows.isEmpty, "rows the stand-in drew arrived again: \(stream.debugRevealedRows)")
+        #expect(stream.debugPlayedArrivals.isEmpty)
+
+        let drawn = Set(visible.prefix(2))
+        controller.revealRowsPastStandIn(drawn: drawn)
+        #expect(!stream.debugRevealedRows.isEmpty, "the rows over its bones never rose in")
+        #expect(stream.debugRevealedRows.allSatisfy { !drawn.contains($0) })
+    }
+
+    /// The comments sheet (a media post's) and any panel that does not draw
+    /// the post as its card keep both streams drawn as before.
+    @Test func aPanelWithoutTheCardHoldsNothing() async {
+        let controller = PostDetailViewController(
+            viewModel: PostDetailViewModel(
+                postID: PostID("p"), repository: NoPostFeed(), commentsProvider: PagedComments(count: 30, pageSize: 20)
+            ),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher())
+        )
+        controller.seedCommentCount(30)
+        let window = UIWindow(frame: CGRect(origin: .zero, size: Self.pro))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        #expect(controller.visibleStreamKind == .popular)
+        #expect(await settle { controller.recent.commentsLoaded }, "the sheet's Recent waited to be shown")
+        #expect(controller.recent.debugApplyCount > 0)
     }
 }

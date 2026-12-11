@@ -40,6 +40,8 @@ struct MaskedRevealGroundTests {
         controller.view.layoutIfNeeded()
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
+        // The quiet turns after it, which build the text pages either side (#2855).
+        controller.debugRunStagedPanels()
         controller.debugRealizeVisibleCells()
         return controller
     }

@@ -74,6 +74,8 @@ struct SnapComposerKeyboardCeilingTests {
         controller.view.layoutIfNeeded()
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
+        // The quiet turns after it, which build the text pages either side (#2855).
+        controller.debugRunStagedPanels()
         return controller
     }
 
@@ -100,6 +102,8 @@ struct SnapComposerKeyboardCeilingTests {
         let collection = try pager(of: feed)
         collection.setContentOffset(CGPoint(x: 0, y: collection.bounds.height - 1), animated: false)
         feed.scrollViewDidEndDecelerating(collection)
+        // The quiet turns after it, which build the text pages either side (#2855).
+        feed.debugRunStagedPanels()
         #expect(feed.debugPreviewRestingID == PostID("b"), "the premise: the settle did not promote b")
 
         // a's last pixel leaves: b is promoted, and is the page being read.

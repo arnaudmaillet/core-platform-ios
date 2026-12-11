@@ -26,11 +26,10 @@ protocol SnapPagerDriveHost: AnyObject {
     var activePostID: PostID? { get }
     /// `SnapVerticalDragRouter`'s owner of a downward drag beginning now.
     var downwardDragOwner: SnapVerticalDragRouter.DownwardOwner { get }
-    /// The ceiling the drive clamps to — prepares the next page, then answers.
+    /// The ceiling the drive clamps to: the last page whose post has
+    /// arrived. It builds nothing (#2855).
     func reachableCeiling() -> Int
-    func isPageReady(_ index: Int) -> Bool
     func isTextPage(_ id: PostID?) -> Bool
-    func prewarmRestingComments(for id: PostID)
     func setEngagedChrome(_ engaged: Bool, hasMedia: Bool, animated: Bool)
     /// The settle's landing: the active item, recomputed.
     func updateActiveItem()
@@ -58,6 +57,9 @@ final class SnapPagerDrive {
     /// Where a page-change animation started, for as long as it is running.
     /// Nil at rest — see `isPostOnScreen`.
     private(set) var settleFromOffset: CGFloat?
+    /// Whether the drive moves the pager now: a finger on it, or its settle
+    /// running. The staged builds wait for it (#2855).
+    var isMoving: Bool { pageDriveStartOffset != nil || settleFromOffset != nil }
     /// The pull-to-close under way on a native push (#2045, #2046): where the
     /// page rested, and the indicator in the gap it opens.
     private var pullBaseOffset: CGFloat?
@@ -144,11 +146,8 @@ final class SnapPagerDrive {
         let page = host.pager.bounds.height
         let origin = page > 0 ? Int((start / page).rounded()) : 0
         let floor = CGFloat(SnapPageDrive.floorIndex(origin: origin)) * page
-        // The previous page made ready as the finger heads to it: the warm
-        // holds one panel, the next page's until now (`reachableCeiling`).
-        if dy > 0, origin > 0, !host.isPageReady(origin - 1) {
-            host.prewarmRestingComments(for: host.orderedIDs[origin - 1])
-        }
+        // ⚠️ NOTHING IS BUILT IN A DRAG'S FRAME (#2855): the previous page was
+        // staged at the settle, and one not built yet shows its stand-in.
         host.pager.contentOffset.y = rubberBandedOffset(start - dy, floor: floor)
     }
 
@@ -235,8 +234,8 @@ final class SnapPagerDrive {
     /// Whether a text page can turn that way now: the page must be the
     /// settled one, engaged, at rest, with no close under way and the keys
     /// down.
-    /// - `.next`: the page after it, made ready as it is asked (the ceiling
-    ///   prepares it); none on the feed's last post (its upward close, #628,
+    /// - `.next`: the page after it, whatever its panel (#2855: a page not
+    ///   built yet shows its stand-in); none on the feed's last post (its upward close, #628,
     ///   stays as it is);
     /// - `.previous`: the router's answer (`downwardDragOwner`), so the first
     ///   post keeps its close (#2058).

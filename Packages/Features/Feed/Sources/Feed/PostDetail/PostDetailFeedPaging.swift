@@ -24,6 +24,9 @@ extension PostDetailViewController {
         /// The feed's page change that way, from where the page stands; false
         /// when there is nowhere to go.
         var turn: (TextPageTurn) -> Bool
+        /// The feed's home indicator: the page's floor while it is laid out
+        /// off any window, staged ahead of its mount (#2855).
+        var homeIndicator: () -> CGFloat
     }
 }
 

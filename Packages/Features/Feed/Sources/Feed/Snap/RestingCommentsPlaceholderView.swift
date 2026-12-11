@@ -1,14 +1,23 @@
+import CoreModels
 import DesignSystem
 import MediaCore
 import MediaUI
+import PostGrid
 import PostSurfaces
 import ThreadKit
 import UIKit
 
-/// What a text page shows where its resting comments panel will be, for the
-/// duration of the flight that brings the page on.
+/// What a text page shows where its resting comments panel will be, until
+/// the panel is built: a page swiped onto before its panel was staged
+/// (#2855, `SnapRestingPanelStaging`), or the flight that brings the page
+/// on behind `-defer-resting-comments`.
 ///
-/// ⚠️ **BEHIND `-defer-resting-comments` (charter PR 5b), AND THE REASON IS A
+/// ⚠️ **THE TEXT PAGE'S OWN LAYOUT (#2704, #2844)**: the post as its card,
+/// capped at half the page's room as the page caps it, the hairline under
+/// it, then the comments — so the panel that replaces it on the next quiet
+/// turn lands on the same pixels.
+///
+/// ⚠️ **THE FLIGHT'S USE IS BEHIND A FLAG, AND THE REASON IS A
 /// MEASUREMENT.** A text page's caption lives INSIDE its comments panel, so
 /// the page used to mount a whole `PostDetailViewController` — a collection
 /// view, a composer bar, a stream — in `willDisplay`, inside the run-loop
@@ -32,6 +41,10 @@ final class RestingCommentsPlaceholderView: UIView {
     /// The caption's row as the panel's is: its author's face wearing the
     /// relation mark (#2300), so the swap to the real panel changes nothing.
     private let caption = CommentRowView(installsContextMenu: false, marksAuthor: true)
+    /// The post's card on a text page (#2704), in place of the caption row.
+    private var card: (cell: TextPageCardCell, height: NSLayoutConstraint, width: CGFloat)?
+    /// The text page's room under the stream: the card's cap is half of it.
+    private let streamBottom: CGFloat
     private var rows: [CommentSkeletonRowView] = []
     /// The held top-level comments, drawn once the viewport is known.
     private let held: [CommentDisplayModel]
@@ -42,14 +55,33 @@ final class RestingCommentsPlaceholderView: UIView {
     /// The post's comment count when the feed knows it: no bones for none.
     private let knownComments: Int64?
 
+    /// The text page's card (#2704): what the panel's seed carries past the
+    /// words, and its stream's bottom inset in its feed
+    /// (`PostDetailEngagedLayout.textPageStreamBottom`).
+    struct TextCard {
+        var voice: PostVoice?
+        var embed: PostEmbed?
+        /// The page's binding of its card (`TextPageCaptionCard.bind`).
+        var bind: ((PostGridListRowCell) -> Void)?
+        var streamBottom: CGFloat
+        /// The post as the source holds it, projected as the panel's card
+        /// projects it (`DiscoverRepository.galleryPost`): its handle and its
+        /// date. Nil: the seed, as the panel draws it before its post lands.
+        var post: GalleryPost?
+        /// The count the panel's card shows: the comments its Recent holds,
+        /// else the feed's.
+        var commentCount: Int64?
+    }
+
     init(
         model: FeedItemDisplayModel, imagePipeline: ImagePipeline, safeAreaTop: CGFloat,
-        heldComments: [CommentEntry] = [], authorMark: PersonRelationMark = .none
+        heldComments: [CommentEntry] = [], authorMark: PersonRelationMark = .none, textCard: TextCard? = nil
     ) {
         knownComments = model.cardMetrics?.comments
         let now = Date()
         held = heldComments.map { CommentDisplayModel(entry: $0, now: now) }.filter { !$0.isReply }
         self.imagePipeline = imagePipeline
+        streamBottom = textCard?.streamBottom ?? 0
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         clipsToBounds = true
@@ -69,7 +101,9 @@ final class RestingCommentsPlaceholderView: UIView {
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
         ])
 
-        if let text = model.caption, !text.isEmpty {
+        if let textCard {
+            installCard(model: model, textCard: textCard)
+        } else if let text = model.caption, !text.isEmpty {
             caption.configureAsPostCaption(
                 authorName: model.authorName,
                 timestamp: model.timestampText,
@@ -88,7 +122,66 @@ final class RestingCommentsPlaceholderView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    /// The card as the panel's seed draws it (`CommentStream.captionCardPost`):
+    /// the same words, face and counts.
+    private func installCard(model: FeedItemDisplayModel, textCard: TextCard) {
+        var post = textCard.post ?? GalleryPost(
+            id: model.id, kind: .text, isRepost: false, thumbnailURL: nil, caption: model.caption ?? "",
+            publishedAtMS: 0, authorName: model.authorName, authorHandle: model.authorHandle,
+            authorAvatarURL: model.avatarURL
+        )
+        if textCard.post == nil {
+            post.voice = textCard.voice
+            post.embed = textCard.embed
+        }
+        post.reactionCount = model.cardMetrics?.reactions ?? model.likeCount
+        post.commentCount = textCard.commentCount ?? 0
+        #if DEBUG
+        debugCardPost = post
+        #endif
+        let cell = TextPageCardCell(frame: CGRect(x: 0, y: 0, width: 360, height: 200))
+        cell.isUserInteractionEnabled = false
+        cell.configure(with: post, imagePipeline: imagePipeline, fold: TextPageCardCell.Fold(limit: 0, unfolded: false) {})
+        textCard.bind?(cell.card)
+        // The seed's date, as the panel's seed draws it — after the binding,
+        // which draws the band again. A held post carries its own.
+        if textCard.post == nil { cell.card.overrideAgeText(model.timestampText) }
+        // In a plain row: a stack view would take the cell's autoresizing,
+        // which UIKit refuses a collection view cell.
+        let row = UIView()
+        cell.frame = row.bounds
+        cell.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        row.addSubview(cell)
+        let height = row.heightAnchor.constraint(equalToConstant: 0)
+        height.isActive = true
+        stack.addArrangedSubview(row)
+        card = (cell, height, 0)
+    }
+
+    /// The card's cap and height at the stack's width: half the room
+    /// between the stream's insets, as `CommentStream.captionFold` decides.
+    private func fitCard() {
+        guard let card else { return }
+        let width = bounds.width - 2 * Spacing.lg
+        guard width > 0, abs(width - card.width) > 0.5 else { return }
+        let room = bounds.height - topInset.constant - streamBottom
+        let fold = TextPageCardCell.Fold(limit: max(0, room / 2), unfolded: false) {}
+        card.cell.updateFold(fold)
+        card.height.constant = card.cell.height(atWidth: width)
+        self.card?.width = width
+    }
+
+    /// The comments drawn as rows: the panel's mount shows them with no
+    /// arrival (`CommentStream.revealRowsPastStandIn`).
+    var drawnCommentIDs: Set<String> { Set(held.prefix(heldRows.count).map(\.id)) }
+    /// The bones standing for comments not held yet, as laid out.
+    var boneRowCount: Int { rows.count }
+
     #if DEBUG
+    /// The post the card draws. Tests.
+    private(set) var debugCardPost: GalleryPost?
+    /// The card standing in for the post, when it is a text page's.
+    var debugCardHeight: CGFloat? { card?.height.constant }
     /// The comment bones standing in — what a test reads.
     var debugBoneCount: Int { rows.count }
     /// The held comments drawn as rows, by id.
@@ -98,9 +191,13 @@ final class RestingCommentsPlaceholderView: UIView {
     /// Updates the stream's top inset once the cell knows its safe area.
     func setSafeAreaTop(_ safeAreaTop: CGFloat) {
         topInset.constant = SnapCommentsLayout.commentsTopInset(topInset: safeAreaTop)
+        card?.width = 0
+        setNeedsLayout()
     }
 
     override func layoutSubviews() {
+        // The card's height, before the stack lays out at it.
+        fitCard()
         super.layoutSubviews()
         // Enough bones to reach the bottom edge, the way the panel counts
         // its placeholders against the viewport.

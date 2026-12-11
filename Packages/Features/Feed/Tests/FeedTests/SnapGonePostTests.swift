@@ -255,6 +255,7 @@ struct SnapGonePostTests {
         "SnapToolbarComposer.swift", "SnapAuthorBar.swift",
         "SnapSoundSheetPresenter.swift", "SnapWarmPlanner.swift", "SnapPostActions.swift",
         "SnapSideListSession.swift", "SnapPageReadiness.swift", "SnapSettledPageChrome.swift",
+        "SnapCommentsCoordinator+RestingPanels.swift", "SnapRestingPanelStaging.swift",
     ])
     func noCheckReadsAMissingModelAsText(in file: String) throws {
         let source = URL(fileURLWithPath: #filePath)

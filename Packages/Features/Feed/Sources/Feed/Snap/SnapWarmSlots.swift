@@ -37,6 +37,11 @@ final class SnapWarmSlots<Key: Hashable, Value: AnyObject> {
         if entries.count > capacity { entries.removeFirst(entries.count - capacity) }
     }
 
+    /// `key`'s value, kept where it is.
+    func value(for key: Key) -> Value? {
+        entries.first { $0.key == key }?.value
+    }
+
     /// Hands `key`'s value over and forgets it (it is about to be mounted).
     func take(_ key: Key) -> Value? {
         guard let index = entries.firstIndex(where: { $0.key == key }) else { return nil }

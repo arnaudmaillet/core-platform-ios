@@ -15,10 +15,15 @@ import UIKit
 ///
 /// The full-screen pager grew three cooperating mechanisms in one day: a panel
 /// built before its cell exists, a panel mounted into a cell that does not yet
-/// own the engagement, and a ceiling that refuses to page onto anything not
+/// own the engagement, and a ceiling that refused to page onto anything not
 /// ready. Each is right on its own and each was reported broken, because they
 /// share one question — where is this page's panel — and answering it in one
-/// place and not another is invisible until a finger meets it.
+/// place and not another is invisible until a finger meets it. The ceiling no
+/// longer asks it (#2855): a page not built shows its stand-in.
+///
+/// The panels are built on the quiet turns after a settle
+/// (`SnapRestingPanelStaging`); the helpers take those turns at once
+/// (`debugRunStagedPanels`), as the screen at rest would.
 ///
 /// The invariant the whole suite serves: **for any feed, paging from the first
 /// post eventually reaches the last one.** A page that cannot be reached is the
@@ -67,6 +72,7 @@ struct SnapPageReadinessTests {
         controller.view.layoutIfNeeded()
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
+        controller.debugRunStagedPanels()
         return controller
     }
 
@@ -85,6 +91,7 @@ struct SnapPageReadinessTests {
         )
         feed.scrollViewDidEndDecelerating(collection)
         feed.debugLeaveCell(at: index)
+        feed.debugRunStagedPanels()
     }
 
     // MARK: - Reachability
@@ -112,8 +119,8 @@ struct SnapPageReadinessTests {
         let feed = feed(models, panels: panels)
 
         for index in 0..<(shape.count - 1) {
-            // The ceiling the PAGER uses prepares before it answers, so this
-            // asks the same question the gesture does.
+            // The ceiling the PAGER uses, so this asks the same question the
+            // gesture does.
             #expect(feed.debugReachableCeiling() > index,
                     Comment(rawValue: "the pager refused to leave page \(index) of \(shape)"))
             // ⚠️ WHAT `willDisplay` DOES AS THE NEXT PAGE SCROLLS IN, and
@@ -128,7 +135,7 @@ struct SnapPageReadinessTests {
             if shape[index + 1] == "text" {
                 feed.debugMountRestingComments(for: PostID("p\(index + 1)"))
             }
-            #expect(feed.lastReachablePage > index,
+            #expect(feed.debugReachableCeiling() > index,
                     Comment(rawValue: "stranded on page \(index) of \(shape)"))
             advance(feed, from: index)
         }
@@ -136,18 +143,16 @@ struct SnapPageReadinessTests {
         #expect(feed.activePostID == PostID("p\(shape.count - 1)"))
     }
 
-    /// The ceiling exists to stop ONE thing: landing on a page that has to
-    /// assemble itself in front of the viewer. A page whose panel is anywhere —
-    /// built ahead, mounted as a preview, or owning the engagement — is not
-    /// that page.
-    @Test func aPageIsReadyWhereverItsPanelIs() {
+    /// A page whose panel is anywhere — built ahead, mounted as a preview, or
+    /// owning the engagement — keeps it, built once.
+    @Test func aPageKeepsItsPanelWhereverItIs() {
         let panels = Panels()
         let feed = feed([media("a"), text("b")], panels: panels)
 
-        // Built ahead by the settle.
+        // Built ahead on the turns after the settle.
         advance(feed, from: 0)
 
-        #expect(feed.isPageReady(1))
+        #expect(feed.debugHasRestingPanel(at: 1))
         #expect(panels.count("b") == 1, "the panel was built once, not once per question")
     }
 
@@ -305,10 +310,10 @@ struct SnapPageReadinessTests {
         let feed = feed([text("a"), text("b"), text("c")], panels: panels)
 
         advance(feed, from: 0)
-        #expect(feed.isPageReady(0), "the page just left is not ready for the way back")
+        #expect(feed.debugHasRestingPanel(at: 0), "the page just left is not ready for the way back")
         advance(feed, from: 1)
-        #expect(feed.isPageReady(1), "the page just left is not ready for the way back")
-        #expect(feed.isPageReady(0) == false, "two pages back is past the window")
+        #expect(feed.debugHasRestingPanel(at: 1), "the page just left is not ready for the way back")
+        #expect(feed.debugHasRestingPanel(at: 0) == false, "two pages back is past the window")
         #expect(panels.count("a") == 1 && panels.count("b") == 1, "a page was built twice")
     }
 
@@ -321,7 +326,7 @@ struct SnapPageReadinessTests {
         advance(feed, from: 0)
 
         #expect(panels.count("b") == 0, "a media page was given a resting panel")
-        #expect(feed.isPageReady(2), "the text page after it was never warmed")
+        #expect(feed.debugHasRestingPanel(at: 2), "the text page after it was never warmed")
     }
 }
 

@@ -87,6 +87,8 @@ struct SnapDismissalKindTests {
         // call the paging cases green for the wrong reason.
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
+        // The quiet turns after the opening's settle (#2855).
+        controller.debugRunStagedPanels()
         return controller
     }
 
@@ -101,6 +103,8 @@ struct SnapDismissalKindTests {
             CGPoint(x: 0, y: collection.bounds.height * CGFloat(index)), animated: false
         )
         feed.scrollViewDidEndDecelerating(collection)
+        // …and the quiet turns after it, which build the pages either side.
+        feed.debugRunStagedPanels()
     }
 
     /// A post with media has something for a hero to carry.
@@ -329,48 +333,40 @@ struct SnapDismissalKindTests {
                 "the page being left was emptied while it was still on screen")
     }
 
-    // MARK: - The readiness ceiling
+    // MARK: - The ceiling
 
-    /// ⚠️ A PAGE THAT IS NOT READY READS AS THE END OF THE FEED.
-    ///
-    /// Rather than landing on a post that assembles itself while the viewer
-    /// watches, the pager stops at the last page that is ready and shows the
-    /// same loader the end of a loaded batch shows — because to the viewer it
-    /// is the same situation: there is more, and it is not here yet.
-    @Test func theCeilingStopsAtTheFirstUnreadyPage() {
+    /// ⚠️ A PAGE NOT BUILT IS NOT THE END OF THE FEED (#2855): it shows its
+    /// stand-in, and the swipe never waits on it. Only the page ahead is
+    /// built; the one past it is reachable all the same.
+    @Test func aPageNotBuiltIsReachable() {
         let panels = PanelBuilds()
-        // Two text pages ahead: only the first can be built.
         let feed = feed([media("a"), text("b"), text("c")], panels: panels)
 
         page(feed, to: 0)
 
-        #expect(feed.isPageReady(1), "the page ahead was built and is reachable")
-        #expect(feed.isPageReady(2) == false, "two text pages ahead is a guess, not a warm")
-        #expect(feed.lastReachablePage == 1)
+        #expect(feed.debugHasRestingPanel(at: 1), "the page ahead was not built")
+        #expect(feed.debugHasRestingPanel(at: 2) == false, "two text pages ahead is a guess, not a warm")
+        #expect(feed.debugReachableCeiling() == 2, "a page not built stopped the pager")
     }
 
-    /// Media pages are ready as soon as their model is: the cover arrives into
-    /// a laid-out card, and the page is legible without it. Gating them would
-    /// turn an ordinary feed into a one-page-at-a-time crawl.
+    /// Media pages are reachable as soon as their post is.
     @Test func mediaPagesDoNotWaitForAnything() {
         let feed = feed([media("a"), media("b"), media("c"), media("d")])
 
         page(feed, to: 0)
 
-        #expect(feed.lastReachablePage == 3)
+        #expect(feed.debugReachableCeiling() == 3)
     }
 
-    /// ⚠️ A HOST WITH NO PANEL FACTORY HAS READY TEXT PAGES BY DEFINITION.
-    ///
-    /// Without this, every text post is permanently unreachable on any surface
-    /// that does not supply one — a far worse failure than the pop-in, and a
-    /// silent one.
+    /// ⚠️ A HOST WITH NO PANEL FACTORY HAS REACHABLE TEXT PAGES: without this,
+    /// every text post is permanently unreachable on any surface that does not
+    /// supply one — the gate's second stranding.
     @Test func textPagesAreReachableWhereNoPanelCanBeBuilt() {
         let feed = feed([media("a"), text("b"), text("c")])
 
         page(feed, to: 0)
 
-        #expect(feed.lastReachablePage == 2)
+        #expect(feed.debugReachableCeiling() == 2)
     }
 
     /// The ceiling never falls behind the page the viewer is on — a corpus that
@@ -381,7 +377,7 @@ struct SnapDismissalKindTests {
 
         page(feed, to: 2)
 
-        #expect(feed.lastReachablePage == 2)
+        #expect(feed.debugReachableCeiling() == 2)
     }
 
     /// A media page ahead is warmed by its cover, not by a panel — building one

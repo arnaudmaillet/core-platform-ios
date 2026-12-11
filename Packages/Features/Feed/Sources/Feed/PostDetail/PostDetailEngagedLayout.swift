@@ -327,10 +327,26 @@ final class PostDetailEngagedLayout {
     /// FRAME (#2844): the page mounts before the stack's toolbar is up over
     /// it, and the safe area grows only once it is. Without that floor, the
     /// first room was the home indicator's and Popular was cut to it.
+    ///
+    /// ⚠️ THE FEED'S HOME INDICATOR WHILE THE PAGE IS OFF ANY WINDOW (#2855):
+    /// a page staged ahead is laid out before it is mounted, and its rows
+    /// must end where they will once it is.
     private func toolbarFloor(_ bottomInset: CGFloat) -> CGFloat {
-        guard host.feedPage != nil else { return bottomInset }
-        let indicator = host.view.window?.safeAreaInsets.bottom ?? 0
-        return max(bottomInset, indicator + SnapToolbarZone.height)
+        guard let page = host.feedPage else { return bottomInset }
+        let indicator = host.view.window?.safeAreaInsets.bottom ?? page.homeIndicator()
+        return Self.textPageFloor(bottomInset: bottomInset, indicator: indicator)
+    }
+
+    /// A text page's floor in its feed: over the toolbar's zone.
+    static func textPageFloor(bottomInset: CGFloat, indicator: CGFloat) -> CGFloat {
+        max(bottomInset, indicator + SnapToolbarZone.height)
+    }
+
+    /// A text page's stream bottom inset in its feed: its floor and the
+    /// breath above the toolbar (`engagedFooterClearance`) — what its
+    /// stand-in caps the post against (#2855).
+    static func textPageStreamBottom(bottomInset: CGFloat, indicator: CGFloat) -> CGFloat {
+        textPageFloor(bottomInset: max(0, bottomInset), indicator: indicator) + composerTopBreath - Spacing.lg
     }
 
     /// How far the keyboard lifts the composer's input row above where it

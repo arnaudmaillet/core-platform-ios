@@ -89,6 +89,14 @@ final class TextPageCardCell: UICollectionViewCell {
         setNeedsLayout()
     }
 
+    /// A new cap on the same post, decided at the next measure: a stand-in
+    /// learns the page's room after it was configured (#2855).
+    func updateFold(_ fold: Fold?) {
+        self.fold = fold
+        decidedCap = nil
+        setNeedsLayout()
+    }
+
     /// The row's height at `width` (the row's own), its post capped as
     /// `fold` says: what the stream's cut measures.
     func height(atWidth width: CGFloat) -> CGFloat {

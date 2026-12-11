@@ -67,6 +67,8 @@ final class CommentStream: NSObject {
     /// The panel the stream belongs to: its post, its composer and the
     /// geometry they share. The panel owns the stream.
     unowned let host: PostDetailViewController
+    /// A text page's stream off screen holds its work until shown (#2855, `CommentStream+Hidden`).
+    var hiddenWork = HiddenStreamWork()
 
     /// Which of the panel's streams this is (#2007).
     enum Kind {
@@ -276,10 +278,10 @@ final class CommentStream: NSObject {
     }
 
     #if DEBUG
-    /// Whether the last apply animated. Tests.
-    private(set) var debugLastApplyAnimated = false
-    /// The comments the stream holds. Tests.
-    var debugCommentCount: Int { latestComments.count }
+    /// Whether the last apply animated, and how many ran (#2855). Tests.
+    private(set) var debugLastApplyAnimated = false { didSet { debugApplyCount += 1 } }
+    private(set) var debugApplyCount = 0
+    var debugCommentCount: Int { latestComments.count } // The comments it holds. Tests.
     /// Whether the empty page's row says the first page is taking longer.
     var debugShowsTakingLonger: Bool {
         streamItems().contains(.emptyState) && emptyPageCopy == PostDetailViewController.commentsTakingLongerPageCopy
@@ -308,12 +310,8 @@ final class CommentStream: NSObject {
             config.showsSeparators = false
             config.backgroundColor = .clear
             let section = NSCollectionLayoutSection.list(using: config, layoutEnvironment: environment)
-            // Symmetric margins: the stream owns the full width. (The
-            // trailing inset used to carry an exclusion for the shortcut
-            // rail's column; the engagement fades the rail now, so there is
-            // no column to leave clear.)
-            // NO TOP INSET: the stream leads with the caption row, and the
-            // caption row already carries one.
+            // Symmetric margins: the stream owns the full width.
+            // NO TOP INSET: the stream leads with the caption row, which already carries one.
             //
             // It is the CARD's `captionTopInset`, reproduced deliberately so
             // that a reveal opening the gallery row into this page finds its
@@ -371,7 +369,7 @@ final class CommentStream: NSObject {
     /// loaded comments: those cells fade in, staggered, instead of popping.
     /// A post whose comments were cached never shows bones and never sets
     /// this, so its rows are there at once (charter P7, P10).
-    private var revealsLoadedRows = false
+    var revealsLoadedRows = false
     /// Views staged for the reveal, played once the apply is over — see
     /// `playStagedReveal`.
     private var stagedReveals: [UIView] = []
@@ -728,6 +726,7 @@ final class CommentStream: NSObject {
     }()
 
     func renderComments(_ state: PostDetailViewModel.CommentsState) {
+        if holdRenderIfHidden(state) { return }
         // ⚠️ THE FIRST PAGE WAITS OUT ITS BONES' MINIMUM (#1770) — the
         // newest answer, once; the staged reveal plays when it lands.
         if !commentsLoaded, state != .loading {
@@ -736,7 +735,7 @@ final class CommentStream: NSObject {
         renderCommentsNow(state)
     }
 
-    private func renderCommentsNow(_ state: PostDetailViewModel.CommentsState) {
+    func renderCommentsNow(_ state: PostDetailViewModel.CommentsState) {
         let models: [CommentDisplayModel]
         switch state {
         case .loaded(let loaded):
@@ -940,8 +939,10 @@ final class CommentStream: NSObject {
     }
 
     #if DEBUG
-    /// The comments whose arrival played, in order. Tests.
+    /// The comments whose arrival played, in order; and the rows revealed
+    /// over a stand-in (#2855). Tests.
     var debugPlayedArrivals: [String] = []
+    var debugRevealedRows: [String] = []
     /// A posted comment's landing, step by step (#921): `scroll:`, `insert:`,
     /// `arrive:`. Tests.
     var debugLandingEvents: [String] = []
@@ -968,33 +969,6 @@ final class CommentStream: NSObject {
         revealsLoadedRows = true
         applyStream(animated: false)
         collectionView.layoutIfNeeded()
-        revealsLoadedRows = false
-        playStagedReveal()
-    }
-
-    /// The comments already on screen arrive as a reveal — for a panel
-    /// mounted over a stand-in that was showing bones where they are
-    /// (`SnapFeedViewController.installRestingPanel`). A panel still loading
-    /// shows its own bones and reveals when they are replaced; the caption
-    /// row never moves (it is on the same pixels as the stand-in's).
-    func revealVisibleComments() {
-        guard commentsLoaded, collectionView.window != nil else { return }
-        let rows = collectionView.indexPathsForVisibleItems.sorted()
-            .compactMap { indexPath -> UIView? in
-                guard let item = streamDataSource.itemIdentifier(for: indexPath) else { return nil }
-                switch item {
-                case .comment, .seam: return collectionView.cellForItem(at: indexPath)?.contentView
-                default: return nil
-                }
-            }
-        let pills = collectionView.indexPathsForVisibleSupplementaryElements(
-            ofKind: DayPillHeaderView.elementKind
-        ).compactMap {
-            collectionView.supplementaryView(forElementKind: DayPillHeaderView.elementKind, at: $0)
-        }
-        guard !rows.isEmpty else { return }
-        revealsLoadedRows = true
-        (pills + rows).forEach(revealLoadedRow)
         revealsLoadedRows = false
         playStagedReveal()
     }
@@ -1026,7 +1000,7 @@ final class CommentStream: NSObject {
     /// `UIView.animate` issued from the cell registration there is swallowed,
     /// and the rows simply appeared (measured: three rows staged, none seen
     /// fading). `playStagedReveal` animates them once the apply is over.
-    private func revealLoadedRow(_ target: UIView) {
+    func revealLoadedRow(_ target: UIView) {
         guard revealsLoadedRows else { return }
         target.alpha = 0
         if !MotionPreference.reducesMotion {
@@ -1044,7 +1018,7 @@ final class CommentStream: NSObject {
     /// PRESENTATION layer, where a reused view is still at rest — the start
     /// staged in this same turn is not there yet, and the animation would run
     /// end → end, invisibly.
-    private func playStagedReveal() {
+    func playStagedReveal() {
         let staged = stagedReveals
         stagedReveals.removeAll()
         for (order, target) in staged.enumerated() {
@@ -1682,6 +1656,7 @@ final class CommentStream: NSObject {
     func applyStream(
         animated: Bool, reconfiguring: [StreamItem] = [], completion: (() -> Void)? = nil
     ) {
+        if deferApplyIfHidden() { return completion?() ?? () }
         var snapshot = NSDiffableDataSourceSnapshot<StreamSection, StreamItem>()
         let sections = streamSections()
         for (section, items) in sections {

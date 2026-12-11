@@ -10,6 +10,9 @@ protocol SnapTextPageToolbarHost: UIViewController {
     /// The resting panel showing `id`: the engagement's, or the preview's
     /// while the page scrolls in.
     func textPagePanel(for id: PostID) -> PostDetailViewController?
+    /// The toolbar a page standing in shows: the panel's, as near as the
+    /// stand-in knows it (#2855).
+    func standInToolbarState(for id: PostID) -> TextPageToolbarState?
 }
 
 /// A text page's toolbar (#2844, the owner 2026-12-11), in place of its
@@ -71,7 +74,7 @@ final class SnapTextPageToolbar: NSObject {
     /// same instances on every call (R3).
     func items(for id: PostID) -> [UIBarButtonItem] {
         postID = id
-        let state = host.textPagePanel(for: id)?.stream.toolbarState ?? .resting
+        let state = host.textPagePanel(for: id)?.stream.toolbarState ?? host.standInToolbarState(for: id) ?? .resting
         let jump = store.item(ID.jump) {
             BarItems.icon(id: ID.jump, image: nil, label: "") { [weak self] in self?.panel?.textPage.jump() }
         } update: { [weak self] item in
