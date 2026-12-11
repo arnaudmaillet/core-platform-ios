@@ -19,6 +19,9 @@ protocol PostDetailEngagedLayoutHost: AnyObject {
     var bottomEdge: SoftBottomEdge { get }
     var showsPostActions: Bool { get }
     var keyboardHeightFromBottom: CGFloat? { get }
+    /// The feed around a text page (#2844): its toolbar stands where the
+    /// composer would.
+    var feedPage: PostDetailViewController.FeedPage? { get }
 }
 
 /// The engaged layout, out of `PostDetailViewController` (#2523): the
@@ -157,13 +160,69 @@ final class PostDetailEngagedLayout {
     /// pocket over the stream on screen, as a conversation's and the inbox's
     /// (#2744) — no frost band, and no veil on any format (a text post's
     /// washed its comments grey-white). On a window only, once
-    /// (`SoftBottomEdge`); the comments sheet wears the same (#2087).
+    /// (`SoftBottomEdge`); the comments sheet wears the same (#2087). A text
+    /// page in its feed wears it on its own pocket (`pagePocket`).
     func wearBottomEdge() {
         guard host.view.window != nil, !host.bottomEdge.isWorn else { return }
         updateBottomEdge()
+        let pocket: UIView = host.feedPage == nil ? host.composeBar : installPagePocket()
         host.bottomEdge.wear(
-            pocket: host.composeBar, over: host.streams.map(\.collectionView), visible: host.stream.collectionView
+            pocket: pocket, over: host.streams.map(\.collectionView), visible: host.stream.collectionView
         )
+    }
+
+    /// ⚠️ A TEXT PAGE'S FADE IS THE PAGE'S OWN (#2844, the owner 2026-12-11):
+    /// its composer bar is gone, and the screen's toolbar is fixed to the
+    /// screen — a fade drawn under it stayed with the screen while the
+    /// pages slid, and the leaving page's list ended sharp above the
+    /// separator between posts. So the page carries its own pocket: an inert
+    /// view over the toolbar's zone at the page's foot, which UIKit's soft
+    /// scroll edge stands over (`SoftBottomEdge`), sliding with the page,
+    /// arriving or leaving. The toolbar names no list for its own edge, so
+    /// a settled page wears one fade, its own.
+    ///
+    /// ⚠️ THE POCKET MUST HOLD CONTENT for UIKit to draw the edge
+    /// (`BottomEdgeBlurView`): a clear one-space label.
+    private(set) lazy var pagePocket: UIView = {
+        let pocket = UIView()
+        pocket.isUserInteractionEnabled = false
+        pocket.accessibilityElementsHidden = true
+        let element = UILabel()
+        element.text = " "
+        element.textColor = .clear
+        element.isAccessibilityElement = false
+        pocket.addSubview(element)
+        return pocket
+    }()
+    private var pagePocketHeight: NSLayoutConstraint?
+
+    /// The page's pocket at its foot, as tall as the toolbar's zone; handed
+    /// the edge when it was worn on the composer before the page joined its
+    /// feed. Returns the pocket.
+    @discardableResult
+    func installPagePocket() -> UIView {
+        let pocket = pagePocket
+        if pocket.superview !== host.view {
+            pocket.translatesAutoresizingMaskIntoConstraints = false
+            host.view.addSubview(pocket)
+            let height = pocket.heightAnchor.constraint(equalToConstant: pagePocketZone)
+            pagePocketHeight = height
+            NSLayoutConstraint.activate([
+                pocket.leadingAnchor.constraint(equalTo: host.view.leadingAnchor),
+                pocket.trailingAnchor.constraint(equalTo: host.view.trailingAnchor),
+                pocket.bottomAnchor.constraint(equalTo: host.view.bottomAnchor),
+                height,
+            ])
+        }
+        host.bottomEdge.move(to: pocket)
+        return pocket
+    }
+
+    /// The toolbar's zone at the page's foot: the engaged bottom inset less
+    /// the rows' breath over it.
+    private var pagePocketZone: CGFloat {
+        guard let engaged = engagedStreamInsets else { return SnapToolbarZone.height }
+        return max(0, engaged.bottom - engagedFooterClearance)
     }
 
     /// Extra bottom room so resting content clears the composer: the bar's
@@ -177,8 +236,13 @@ final class PostDetailEngagedLayout {
     /// breath, the comments rested ~24 pt higher over the composer than a
     /// conversation's messages over theirs (the owner, 2026-10-30). The two
     /// streams now keep the same `Spacing.sm` there.
+    ///
+    /// A text page in its feed has no composer (#2844): its rows clear the
+    /// screen's toolbar, held in its zone (`SnapToolbarZone`), by the breath
+    /// alone.
     var engagedFooterClearance: CGFloat {
-        composerRestingGap + restingComposerHeight(for: .large) + Self.composerTopBreath
+        guard host.feedPage == nil else { return Self.composerTopBreath - streamSectionVerticalInsets }
+        return composerRestingGap + restingComposerHeight(for: .large) + Self.composerTopBreath
             - streamSectionVerticalInsets
     }
 
@@ -225,11 +289,10 @@ final class PostDetailEngagedLayout {
         // Recorded so the empty page can be sized against the SETTLED
         // geometry on frame 0 — the stream is still growing into these
         // numbers while the transition runs.
-        engagedStreamInsets = (
-            top: max(0, top),
-            bottom: max(0, bottomInset) + engagedFooterClearance
-        )
-        host.streams.forEach { $0.applyEngagedInsets(top: max(0, top), bottom: max(0, bottomInset) + engagedFooterClearance) }
+        let bottom = toolbarFloor(max(0, bottomInset)) + engagedFooterClearance
+        engagedStreamInsets = (top: max(0, top), bottom: bottom)
+        pagePocketHeight?.constant = pagePocketZone
+        host.streams.forEach { $0.applyEngagedInsets(top: max(0, top), bottom: bottom) }
         updateBottomEdge()
         // Z-ORDER, load-bearing: the scroll view is added AFTER the compose
         // bar at build time (harmless while it ended at the bar's top), so
@@ -260,12 +323,23 @@ final class PostDetailEngagedLayout {
         rest.isActive = true
     }
 
+    /// ⚠️ A TEXT PAGE'S ROWS END OVER THE TOOLBAR'S ZONE FROM THE FIRST
+    /// FRAME (#2844): the page mounts before the stack's toolbar is up over
+    /// it, and the safe area grows only once it is. Without that floor, the
+    /// first room was the home indicator's and Popular was cut to it.
+    private func toolbarFloor(_ bottomInset: CGFloat) -> CGFloat {
+        guard host.feedPage != nil else { return bottomInset }
+        let indicator = host.view.window?.safeAreaInsets.bottom ?? 0
+        return max(bottomInset, indicator + SnapToolbarZone.height)
+    }
+
     /// How far the keyboard lifts the composer's input row above where it
     /// rests: the room a short stream gives up, so it rises with the row
     /// rather than going behind the keys (#1799). The keyboard never touches
-    /// the stream's insets (`currentEmptyPageFit`).
+    /// the stream's insets (`currentEmptyPageFit`). None on a text page: its
+    /// quick composer covers the page (#2844).
     var keyboardLift: CGFloat {
-        guard composerTracksKeyboard, let covered = host.keyboardHeightFromBottom,
+        guard composerTracksKeyboard, !host.composeBar.isHidden, let covered = host.keyboardHeightFromBottom,
               let engaged = engagedStreamInsets else { return 0 }
         let category = host.traitCollection.preferredContentSizeCategory
         let restingBottomInset = engaged.bottom - engagedFooterClearance
@@ -299,9 +373,10 @@ final class PostDetailEngagedLayout {
 
     /// The soft edge shows in the engaged context (`setEngagedInsets`) under
     /// a composer that is on stage — never under one an unavailable post took
-    /// away (#1404).
+    /// away (#1404) — and at a text page's foot (`pagePocket`).
     func updateBottomEdge() {
-        host.bottomEdge.setShown(host.showsPostActions && engagedStreamInsets != nil && !composerOffstage)
+        let onStage = host.feedPage != nil || !composerOffstage
+        host.bottomEdge.setShown(host.showsPostActions && engagedStreamInsets != nil && onStage)
     }
 
     /// The engaged context's own insets, kept so the settled geometry can be

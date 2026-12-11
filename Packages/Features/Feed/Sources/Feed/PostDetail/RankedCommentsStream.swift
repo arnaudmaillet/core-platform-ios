@@ -31,6 +31,10 @@ final class RankedCommentsStream {
     private(set) var hasFailed = false
     /// Called when what the stream shows changed.
     var onChange: (() -> Void)?
+    /// The first page's size, asked as it leaves: a text page's screenful
+    /// (#2844, `TextPageOpening`); nil, the source's page size. Later pages
+    /// are the source's own.
+    var firstPageLimit: (@MainActor () -> Int?)?
 
     /// What the tab shows: the viewer's own first, then the ranking.
     var shown: [CommentEntry] {
@@ -66,8 +70,9 @@ final class RankedCommentsStream {
         guard load == nil, !hasAnswered else { return }
         let asked = generation
         hasFailed = false
+        let limit = firstPageLimit?()
         load = Task { [weak self] in
-            let page = try? await provider.loadCommentsPage(for: postID, after: nil, order: .popular)
+            let page = try? await provider.loadCommentsPage(for: postID, after: nil, order: .popular, limit: limit)
             guard let self, self.generation == asked else { return }
             self.load = nil
             guard let page else {
@@ -87,7 +92,7 @@ final class RankedCommentsStream {
         guard load == nil, hasAnswered, let token = nextToken else { return }
         let asked = generation
         load = Task { [weak self] in
-            let page = try? await provider.loadCommentsPage(for: postID, after: token, order: .popular)
+            let page = try? await provider.loadCommentsPage(for: postID, after: token, order: .popular, limit: nil)
             guard let self, self.generation == asked else { return }
             self.load = nil
             guard let page else { return }

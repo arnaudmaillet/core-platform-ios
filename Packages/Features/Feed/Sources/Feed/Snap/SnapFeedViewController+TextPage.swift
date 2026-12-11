@@ -8,8 +8,8 @@ import UIKit
 /// A text post's page (#2704, the owner 2026-12-04), the screen's side: the
 /// post drawn as its list card, wired to the page's own actions — the same
 /// stake, save, share and follow a media page's column and bars use, so a
-/// like on the card is the page's like. The page's bars carry no balance and
-/// no toolbar, and its composer rests as the bottom bar.
+/// like on the card is the page's like. The page's bars carry no balance,
+/// and its toolbar is its own (#2844, `SnapTextPageToolbar`): no composer bar.
 extension SnapFeedViewController {
     /// The card `id`'s comments panel draws in place of its caption row, nil
     /// on a media page.
@@ -21,15 +21,32 @@ extension SnapFeedViewController {
     }
 
     /// Dresses `content`, `id`'s comments panel, for its page: on a text page
-    /// its caption row is the post's card and its composer stands as the
-    /// bottom bar, in the toolbar's zone; a media page's panel keeps its
+    /// its caption row is the post's card; a media page's panel keeps its
     /// caption row. Before the panel's first layout, so a page built ahead
     /// wears its card from its first frame.
     func applyTextPageCard(to content: UIViewController?, for id: PostID) {
         guard let detail = content as? PostDetailViewController else { return }
         detail.captionCard = textCaptionCard(for: id)
-        guard detail.captionCard != nil else { return }
-        detail.setComposerLift(SnapToolbarZone.composerRestingLift - SnapActionColumn.inputRestingGap)
+    }
+
+    /// The text page `id`'s panel (#2844): the engagement's, or the preview's
+    /// while the page scrolls in.
+    func textPagePanel(for id: PostID) -> PostDetailViewController? {
+        if commentsEngagedID == id { return commentsContentVC as? PostDetailViewController }
+        guard commentsCoordinator.previewRestingID == id else { return nil }
+        return commentsCoordinator.previewRestingVC as? PostDetailViewController
+    }
+
+    /// Page `id`'s panel arrived (#2844): locked again at its top, its post
+    /// folded (`TextPageScrollLock`), and the toolbar follows it — a change
+    /// it tells, or its tab's, is dressed in place while the toolbar is that
+    /// page's. Its soft bottom edge is the page's own, sliding with it
+    /// (`PostDetailEngagedLayout.pagePocket`): the screen's toolbar names no
+    /// list for an edge of its own.
+    func followTextPageToolbar(of detail: PostDetailViewController?, for id: PostID) {
+        detail?.textPage.onToolbarChange = { [weak self] _ in self?.textPageToolbar.refresh(for: id) }
+        detail?.onVisibleStreamChange = { [weak detail] _ in detail?.syncTextPageToolbar() }
+        detail?.textPage.arrive()
     }
 
     /// The card's controls, the page's actions on `id`.
@@ -55,10 +72,8 @@ extension SnapFeedViewController {
             }
         }
         card.onShareTapped = { [weak self] in self?.presentShareSheet(for: id) }
-        // 💬: the composer, focused — the comments are this page.
-        card.onCommentsTapped = { [weak self] in
-            (self?.commentsContentVC as? PostDetailViewController)?.composeBar.focusComposer()
-        }
+        // 💬: the quick composer, as the toolbar's (#2844) — the comments are this page.
+        card.onCommentsTapped = { [weak self] in self?.textPagePanel(for: id)?.textPage.openComposer() }
         card.authorMenuActions = { [weak self] in self?.captionCardMenuActions(for: id) ?? [] }
         bindCaptionCardAuthor(card, to: id)
         // The bell (#2715), now that the post is known: a page engaged
@@ -116,3 +131,5 @@ extension SnapFeedViewController {
         return actions
     }
 }
+
+extension SnapFeedViewController: SnapTextPageToolbarHost {}

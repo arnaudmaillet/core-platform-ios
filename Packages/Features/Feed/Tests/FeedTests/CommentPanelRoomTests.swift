@@ -70,12 +70,16 @@ private actor PagedComments: CommentsProviding {
 }
 
 /// **The comments panel read in its room (#2298).** Popular shows the caption
-/// and the whole threads that fit between the bar and the composer, then "See
-/// all n comments", which turns to Recent; it is never paged. Recent loads
-/// its older pages only on its "Earlier comments" row, without moving the
-/// list. The tiers (#2042) and the edge hand-off decided at the drag's start
-/// are gone: a stream that fits pages with the feed, one that scrolls goes on
-/// with the pull past its ends (`PostPullTests` for its rule).
+/// and the whole threads that fit between the bar and the composer; Recent
+/// loads its older pages only when asked, without moving the list.
+///
+/// - **On a text page in its feed (#2844)** the list opens locked, its
+///   threads running on under the toolbar to the page's end; the screen's
+///   toolbar loads the comments into the same list and unlocks it, and a
+///   drag that starts at the stream's end turns the page
+///   (`TextPageDragRuleTests`, `TextPageScrollLockTests` for the rules).
+/// - **In the comments sheet**, Popular ends on "See all n comments", which
+///   turns to Recent, and Recent starts on its "Earlier comments" row.
 @MainActor
 @Suite(.serialized)
 struct CommentPanelRoomTests {
@@ -188,10 +192,43 @@ struct CommentPanelRoomTests {
     nonisolated private static let pro = CGSize(width: 402, height: 874)
     nonisolated private static let se = CGSize(width: 375, height: 667)
 
-    /// A text page in a vertical feed (a page swipe handler: the room's
-    /// rules on), in a window of `size`.
+    /// Where a panel reads its comments.
+    private enum Room {
+        /// A text page in its vertical feed (#2844): cut to the room, loaded
+        /// from the screen's toolbar.
+        case feed
+        /// The comments sheet's: cut to the room, "See all" and "Earlier
+        /// comments" in the list (#2298).
+        case sheet
+        /// Off the feed (the published text post's sheet): nothing cut.
+        case none
+    }
+
+    /// What the feed was asked to do by the page.
+    private final class FeedLog {
+        var turns: [TextPageTurn] = []
+        var drives: [CommentsInputBar.PageSwipePhase] = []
+        var offers: Set<TextPageTurn> = [.next, .previous]
+        var pagesBack = false
+    }
+
+    /// The feed around a text page, recording what it is asked.
+    private func feedPage(_ log: FeedLog) -> PostDetailViewController.FeedPage {
+        PostDetailViewController.FeedPage(
+            drive: { phase, _, _ in log.drives.append(phase) },
+            pagesBack: { log.pagesBack },
+            turn: { turn in
+                guard log.offers.contains(turn) else { return false }
+                log.turns.append(turn)
+                return true
+            }
+        )
+    }
+
+    /// A panel in `room`, in a window of `size`.
     private func panel(
-        _ provider: PagedComments, size: CGSize = Self.pro, caption: String = "A text post", inFeed: Bool = true
+        _ provider: PagedComments, size: CGSize = Self.pro, caption: String = "A text post", room: Room = .feed,
+        log: FeedLog = FeedLog()
     ) -> (PostDetailViewController, UIWindow) {
         let controller = PostDetailViewController(
             viewModel: PostDetailViewModel(postID: PostID("p"), repository: NoPostFeed(), commentsProvider: provider),
@@ -201,7 +238,11 @@ struct CommentPanelRoomTests {
         window.rootViewController = controller
         window.isHidden = false
         controller.setEngagedInsets(top: 100, bottomInset: 34)
-        if inFeed { controller.setEngagedPageSwipeHandler({ _, _, _ in }, pagesBack: { false }) }
+        switch room {
+        case .feed: controller.joinFeed(feedPage(log))
+        case .sheet: controller.cutStreamsToRoom()
+        case .none: break
+        }
         controller.seedCaption(caption, timestamp: "2h", authorName: "Ava Moreau")
         return (controller, window)
     }
@@ -211,6 +252,11 @@ struct CommentPanelRoomTests {
         stream.collectionView.layoutIfNeeded()
         return stream.commentsLoaded && stream.collectionView.bounds.height > 0
             && stream.collectionView.contentSize.height > 0
+    }
+
+    /// A text page's Popular, cut to its room at last.
+    private static func cut(_ stream: CommentStream) -> Bool {
+        laidOut(stream) && stream.cutThreads.held > 0
     }
 
     private static func topLevelCount(_ items: [StreamItem]) -> Int {
@@ -238,11 +284,385 @@ struct CommentPanelRoomTests {
         return nil
     }
 
-    /// ⚠️ POPULAR FITS ITS ROOM, whole threads only, "See all" last — on a
-    /// Pro Max, a Pro and an SE, measured against the device's own room.
+    /// Where `item` stands on screen in `stream`, nil when it is not in it.
+    private static func screenY(of item: StreamItem, in stream: CommentStream) -> CGFloat? {
+        let view = stream.collectionView
+        view.layoutIfNeeded()
+        guard let index = stream.debugItems.firstIndex(of: item) else { return nil }
+        // One section with the day pills off (no thread chrome here).
+        let path = IndexPath(item: index, section: 0)
+        return view.layoutAttributesForItem(at: path).map { $0.frame.minY - view.contentOffset.y }
+    }
+
+    /// The `index`th top-level comment of `stream`.
+    private static func topLevelItem(_ index: Int, in stream: CommentStream) -> StreamItem? {
+        let items = stream.debugItems.filter { item in
+            guard case .comment(let id) = item else { return false }
+            return stream.streamModels[id]?.parentID == nil
+        }
+        return items.indices.contains(index) ? items[index] : nil
+    }
+
+    // MARK: The text page opens locked (#2844 § 1, the owner 2026-12-11)
+
+    /// ⚠️ A TEXT PAGE OPENS LOCKED, ITS THREADS RUNNING ON TO THE PAGE'S END:
+    /// the card and the most popular threads, past the room between the bar
+    /// and the toolbar to the page's foot, under the toolbar, no "See all" —
+    /// and nothing scrolls: a swipe up is the next post, the ↑↓ greyed. On a
+    /// Pro Max, a Pro and an SE.
+    @Test(arguments: [Self.proMax, Self.pro, Self.se])
+    func aTextPageOpensLockedWithItsThreadsRunningOnToThePagesEnd(_ size: CGSize) async {
+        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40), size: size)
+        defer { window.isHidden = true }
+        let stream = controller.popular
+        #expect(await settle { Self.cut(stream) })
+        let items = stream.debugItems
+        #expect(items.first == .caption, "\(size): the caption leads")
+        let shown = Self.topLevelCount(items)
+        #expect(shown > 0 && shown < 40, "\(size): \(shown) threads")
+        #expect(!items.contains(.seeAll), "\(size): a text page ends on See all")
+        let reach = stream.debugCutRoom + (controller.engagedStreamInsets?.bottom ?? 0)
+        #expect(await settle { Self.rowsHeight(stream, controller) >= reach - 1 },
+                "\(size): \(Self.rowsHeight(stream, controller)) of rows short of the page's end at \(reach)")
+        #expect(!stream.streamFitsItsRoom, "\(size): nothing runs on under the toolbar")
+        #expect(controller.textPage.holdsList, "\(size): the page opened unlocked")
+        #expect(stream.streamIsAtTop && !stream.streamIsAtBottom)
+        let up = stream.debugBeginDrag(velocity: CGPoint(x: 0, y: -600))
+        #expect(up == .next, "\(size): a locked list kept a swipe up")
+        controller.syncTextPageToolbar()
+        #expect(!controller.textPage.toolbarState.arrowEnabled, "\(size): the arrow is live on a locked list")
+        #expect(controller.textPage.toolbarState.moreEnabled, "\(size): the centre cannot unlock the list")
+    }
+
+    /// The opening's request is sized on the smallest row a comment can be
+    /// (`TextPageOpening`): never taller than a one-line comment really
+    /// stands, or the screen would not fill.
+    @Test func theOpeningsSmallestRowIsNoTallerThanAOneLineComment() async throws {
+        let (controller, window) = panel(PagedComments(count: 6, pageSize: 40), size: Self.proMax)
+        defer { window.isHidden = true }
+        let stream = controller.popular
+        #expect(await settle { Self.laidOut(stream) && Self.topLevelCount(stream.debugItems) == 6 })
+        let index = try #require(stream.debugItems.firstIndex(of: .comment("c1")), "no one-line comment")
+        let row = try #require(stream.collectionView.layoutAttributesForItem(at: IndexPath(item: index, section: 0)))
+        #expect(row.frame.height >= TextPageOpening.smallestCommentRow - 0.5,
+                "a one-line comment stands \(row.frame.height), counted \(TextPageOpening.smallestCommentRow)")
+    }
+
+    /// ⚠️ EVERY ARRIVAL LOCKS AGAIN, AT THE TOP: the threads the toolbar
+    /// appended let go, the list back at its top.
+    @Test func everyArrivalLocksThePageAgainAtItsTop() async {
+        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40))
+        defer { window.isHidden = true }
+        let stream = controller.popular
+        #expect(await settle { Self.cut(stream) })
+        let opening = Self.topLevelCount(stream.debugItems)
+        controller.textPage.loadMore()
+        #expect(!controller.textPage.holdsList, "the centre left the list locked")
+        #expect(Self.topLevelCount(stream.debugItems) > opening)
+        stream.debugScroll(to: stream.debugTailOffset, userScroll: true)
+
+        controller.textPage.arrive()
+        #expect(controller.textPage.holdsList, "the arrival left the list unlocked")
+        #expect(Self.topLevelCount(stream.debugItems) == opening, "the appended threads stayed")
+        #expect(stream.streamIsAtTop, "the page arrived off its top")
+    }
+
+    /// ⚠️ AN ARRIVAL ON A PAGE THAT DRAWS ITS CARD (the device crash of
+    /// 2026-12-11): the card is reconfigured once, never listed twice — UIKit
+    /// aborts on a duplicate identifier.
+    @Test func anArrivalOnAPageWithItsCardReconfiguresTheCardOnce() async {
+        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40))
+        defer { window.isHidden = true }
+        controller.captionCard = TextPageCaptionCard(bind: { _ in })
+        let stream = controller.popular
+        #expect(await settle { Self.cut(stream) && stream.debugItems.contains(.caption) })
+        controller.textPage.loadMore()
+        controller.textPage.arrive()
+        #expect(controller.textPage.holdsList)
+        #expect(stream.debugItems.filter { $0 == .caption }.count == 1)
+    }
+
+    /// ⚠️ LOCKED, THE PAGE'S DRAGS ARE THE SCREEN'S: the first post's close
+    /// down, and up the close of a page opened on its own (#628) — though
+    /// the list runs on under the toolbar. Unlocked mid-list, they are the
+    /// list's.
+    @Test func aLockedPageYieldsItsDragsToTheScreensCloses() async {
+        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40))
+        defer { window.isHidden = true }
+        let stream = controller.popular
+        #expect(await settle { Self.cut(stream) })
+        #expect(!stream.streamIsAtBottom)
+        #expect(controller.yieldsUpwardDrag, "a locked page kept a swipe up from its close")
+        #expect(controller.yieldsDownwardDrag)
+        controller.textPage.loadMore()
+        let top = -stream.collectionView.adjustedContentInset.top
+        stream.debugScroll(to: (top + stream.debugTailOffset) / 2, userScroll: true)
+        #expect(!controller.yieldsUpwardDrag && !controller.yieldsDownwardDrag, "mid-list, the screen took a drag")
+    }
+
+    /// ⚠️ A PAGE HOLDING EVERY COMMENT, MORE THAN ITS ROOM SHOWS, STILL
+    /// UNLOCKS: the centre ("All n comments") stays live while locked, and
+    /// its tap unlocks onto the first thread the toolbar hid.
+    @Test func aLockedPageHoldingEverythingUnlocksOntoTheHiddenThreads() async throws {
+        var found: (PostDetailViewController, UIWindow)?
+        for count in 4...12 where found == nil {
+            let made = panel(PagedComments(count: count, pageSize: 40), size: Self.se)
+            let stream = made.0.popular
+            if await settle({ Self.laidOut(stream) && Self.topLevelCount(stream.debugItems) == count }),
+               !stream.streamFitsItsRoom {
+                found = made
+            } else {
+                made.1.isHidden = true
+            }
+        }
+        let (controller, window) = try #require(found, "no count fills an SE past its room")
+        defer { window.isHidden = true }
+        let stream = controller.popular
+        controller.syncTextPageToolbar()
+        #expect(controller.textPage.toolbarState.moreEnabled, "a locked page with hidden rows has no way in")
+        controller.textPage.loadMore()
+        #expect(!controller.textPage.holdsList)
+        #expect(stream.debugGentleTargets.last.map { $0 > -stream.collectionView.adjustedContentInset.top } == true,
+                "the list did not head for the hidden threads")
+    }
+
+    /// A Pro Max holds more threads than an SE.
+    @Test func aLargerRoomHoldsMoreThreads() async {
+        func shown(_ size: CGSize) async -> Int {
+            let (controller, window) = panel(PagedComments(count: 40, pageSize: 40), size: size)
+            defer { window.isHidden = true }
+            let stream = controller.popular
+            _ = await settle { Self.cut(stream) }
+            return Self.topLevelCount(stream.debugItems)
+        }
+        let large = await shown(Self.proMax)
+        let small = await shown(Self.se)
+        #expect(large > small, "Pro Max \(large), SE \(small)")
+    }
+
+    /// When it all fits: every comment, nothing to load, the stream no
+    /// taller than its room.
+    @Test func aPopularThatFitsShowsEverything() async {
+        let (controller, window) = panel(PagedComments(count: 3, pageSize: 40))
+        defer { window.isHidden = true }
+        let stream = controller.popular
+        #expect(await settle { Self.laidOut(stream) && Self.topLevelCount(stream.debugItems) == 3 })
+        #expect(!stream.debugItems.contains(.seeAll))
+        #expect(stream.streamIsAtTop && stream.streamIsAtBottom, "a stream that fits is at both edges")
+        #expect(stream.streamFitsItsRoom, "a stream that fits scrolls")
+        controller.seedCommentCount(3)
+        controller.syncTextPageToolbar()
+        #expect(controller.textPage.toolbarState.moreTitle == "All 3 comments")
+        #expect(!controller.textPage.toolbarState.moreEnabled, "everything is shown and the centre still loads")
+        #expect(!controller.textPage.toolbarState.arrowEnabled, "the arrow is live on a list that fits")
+    }
+
+    /// ⚠️ NO COMPOSER BAR ON A TEXT PAGE: the screen's toolbar stands in its
+    /// place. The sheet's composer stays.
+    @Test func aTextPageHasNoComposerBar() {
+        let (page, pageWindow) = panel(PagedComments(count: 3, pageSize: 40))
+        defer { pageWindow.isHidden = true }
+        #expect(page.composeBar.isHidden, "a text page kept its composer bar")
+        let (sheet, sheetWindow) = panel(PagedComments(count: 3, pageSize: 40), room: .sheet)
+        defer { sheetWindow.isHidden = true }
+        #expect(!sheet.composeBar.isHidden, "the sheet lost its composer")
+    }
+
+    /// ⚠️ THE PAGE CARRIES ITS OWN SOFT EDGE (#2844, the owner's second
+    /// check): UIKit's soft scroll edge stands on a pocket at the page's own
+    /// foot, as tall as the toolbar's zone, so it slides with the page; the
+    /// streams wear it, the one on screen under the pocket.
+    @Test func aTextPageWearsItsOwnSoftEdgeAtItsFoot() async {
+        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40))
+        defer { window.isHidden = true }
+        #expect(await settle { Self.cut(controller.popular) })
+        controller.view.layoutIfNeeded()
+        let edge = controller.bottomEdge
+        let pocket = controller.engagedLayout.pagePocket
+        #expect(edge.isWorn && edge.isShown, "the page wears no soft edge")
+        #expect(edge.pocket === pocket, "the edge stands on \(String(describing: edge.pocket))")
+        #expect(pocket.superview === controller.view, "the pocket is not the page's")
+        #expect(edge.scrollView === controller.stream.collectionView)
+        let zone = (controller.engagedStreamInsets?.bottom ?? 0) - controller.engagedFooterClearance
+        #expect(abs(pocket.frame.maxY - controller.view.bounds.maxY) < 0.5, "the pocket is off the page's foot")
+        #expect(abs(pocket.frame.height - zone) < 0.5, "the pocket is \(pocket.frame.height) tall, the zone \(zone)")
+        #expect(controller.popular.collectionView.bottomEdgeEffect.style == .soft)
+    }
+
+    // MARK: The toolbar's loads (#2844 § 3, § 5)
+
+    /// ⚠️ THE CENTRE APPENDS IN PLACE AND LANDS ON THE FIRST NEW COMMENT:
+    /// about ten threads more, below; the rows on screen stay where they
+    /// were, then the list scrolls to the first new thread. The words follow
+    /// the counts: "n more comments", then "Load more · n left".
+    @Test func appendKeepsThePlaceAndLandsOnTheFirstNewComment() async throws {
+        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40))
+        defer { window.isHidden = true }
+        controller.seedCommentCount(40)
+        let stream = controller.popular
+        #expect(await settle { Self.cut(stream) })
+        let before = Self.topLevelCount(stream.debugItems)
+        controller.syncTextPageToolbar()
+        #expect(controller.textPage.toolbarState.moreTitle == "\(40 - before) more comments")
+        let firstComment = try #require(Self.topLevelItem(0, in: stream))
+        let firstY = try #require(Self.screenY(of: firstComment, in: stream))
+
+        controller.textPage.loadMore()
+        #expect(Self.topLevelCount(stream.debugItems) == before + TextPageToolbarRule.threadsPerLoad)
+        let kept = try #require(Self.screenY(of: firstComment, in: stream))
+        #expect(abs(kept - firstY) < 1, "the append moved the list: \(firstY) → \(kept)")
+        let left = 40 - before - TextPageToolbarRule.threadsPerLoad
+        #expect(controller.textPage.toolbarState.moreTitle == "Load more · \(left) left")
+
+        let firstNew = try #require(Self.topLevelItem(before, in: stream))
+        let view = stream.collectionView
+        func target() -> CGFloat? {
+            view.layoutIfNeeded()
+            guard let index = stream.debugItems.firstIndex(of: firstNew),
+                  let frame = view.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+            else { return nil }
+            return TextPageToolbarRule.landingOffset(
+                rowMinY: frame.minY, topInset: view.adjustedContentInset.top, tail: stream.debugTailOffset,
+                breath: Spacing.sm
+            )
+        }
+        // The landing animates on screen; a test host runs none to its end.
+        let landing = try #require(stream.debugGentleTargets.last, "the list did not head for the new comments")
+        let expected = try #require(target())
+        #expect(abs(landing - expected) < 1, "the list headed for \(landing), the first new comment is at \(expected)")
+        #expect(!stream.streamFitsItsRoom, "the list does not scroll after a load")
+        #expect(!controller.textPage.holdsList, "the centre left the list locked")
+    }
+
+    /// ⚠️ RECENT PREPENDS WITHOUT MOVING: the centre adds the older page
+    /// above, and the row on screen stays where it was; no "Earlier
+    /// comments" row on a text page.
+    @Test func recentPrependsTheOlderPageWithoutMovingTheList() async throws {
+        let provider = PagedComments(count: 30, pageSize: 12)
+        let (controller, window) = panel(provider)
+        defer { window.isHidden = true }
+        controller.showStream(.recent, animated: false)
+        let stream = controller.recent
+        #expect(await settle { Self.laidOut(stream) && stream.debugCommentCount == 12 })
+        #expect(!stream.debugItems.contains(.earlier), "a text page shows Earlier comments")
+        let view = stream.collectionView
+        stream.debugScroll(to: -view.adjustedContentInset.top, userScroll: true)
+        let firstComment = try #require(stream.debugItems.first { if case .comment = $0 { true } else { false } })
+        let before = try #require(Self.screenY(of: firstComment, in: stream))
+        controller.textPage.loadMore()
+        #expect(await settle { stream.debugCommentCount == 24 })
+        _ = await settle { Self.screenY(of: firstComment, in: stream).map { abs($0 - before) < 1 } ?? false }
+        let after = try #require(Self.screenY(of: firstComment, in: stream))
+        #expect(abs(after - before) < 1, "the list moved: \(before) → \(after)")
+        #expect(await provider.olderPagesAsked == 1)
+    }
+
+    /// The next ranked page is asked for ahead, so the tap is instant: as
+    /// soon as what is held runs short of another tap's worth — once the
+    /// reader reads on. Locked, the page holds the screenful it asked for.
+    @Test func aTextPageAsksForTheNextRankedPageAheadOnceUnlocked() async {
+        let provider = PagedComments(count: 60, pageSize: 12)
+        let (controller, window) = panel(provider)
+        defer { window.isHidden = true }
+        #expect(await settle { Self.cut(controller.popular) })
+        #expect(await provider.rankedPagesAsked == 1, "a locked page asked for a page ahead")
+        controller.textPage.loadMore()
+        #expect(await settle { await provider.rankedPagesAsked >= 2 }, "no page asked for ahead")
+    }
+
+    // MARK: The drag at the end turns the page (#2844 § 1, § 2)
+
+    /// ⚠️ A STREAM THAT FITS TURNS ON ANY VERTICAL DRAG: up to the next post;
+    /// down to the previous where the feed has one, the first post's close
+    /// otherwise.
+    @Test func aStreamThatFitsTurnsOnAnyVerticalDrag() async {
+        let log = FeedLog()
+        let (controller, window) = panel(PagedComments(count: 3, pageSize: 40), log: log)
+        defer { window.isHidden = true }
+        let stream = controller.popular
+        #expect(await settle { Self.laidOut(stream) && Self.topLevelCount(stream.debugItems) == 3 })
+        #expect(stream.streamFitsItsRoom)
+        #expect(stream.debugBeginDrag(velocity: CGPoint(x: 0, y: -600)) == .next)
+        #expect(stream.debugBeginDrag(velocity: CGPoint(x: 0, y: 600)) == nil, "the first post went back")
+        log.pagesBack = true
+        #expect(stream.debugBeginDrag(velocity: CGPoint(x: 0, y: 600)) == .previous)
+        #expect(stream.debugBeginDrag(velocity: CGPoint(x: 600, y: 100)) == nil, "a sideways drag turned the page")
+    }
+
+    /// ⚠️ ONCE THE LIST SCROLLS, ONLY A DRAG THAT STARTS AT AN END TURNS: at
+    /// the bottom up to the next post, at the top down to the previous; a
+    /// drag mid-list, or one that caught a fling at the end, stays the list's.
+    @Test func onceTheListScrollsOnlyADragStartedAtAnEndTurns() async throws {
+        let log = FeedLog()
+        log.pagesBack = true
+        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40), log: log)
+        defer { window.isHidden = true }
+        let stream = controller.popular
+        #expect(await settle { Self.cut(stream) })
+        controller.textPage.loadMore()
+        #expect(await settle { !stream.streamFitsItsRoom })
+        let view = stream.collectionView
+        let top = -view.adjustedContentInset.top
+        let up = CGPoint(x: 0, y: -600), down = CGPoint(x: 0, y: 600)
+        stream.debugScroll(to: stream.debugTailOffset, userScroll: true)
+        #expect(stream.debugBeginDrag(velocity: up) == .next, "a drag starting at the end stayed on the post")
+        #expect(stream.debugBeginDrag(velocity: up, isMoving: true) == nil, "a fling reaching the end turned the page")
+        #expect(stream.debugBeginDrag(velocity: down) == nil, "a drag down from the end left the list")
+        stream.debugScroll(to: (top + stream.debugTailOffset) / 2, userScroll: true)
+        #expect(stream.debugBeginDrag(velocity: up) == nil, "a drag mid-list turned the page")
+        #expect(stream.debugBeginDrag(velocity: down) == nil, "a drag mid-list turned the page")
+        stream.debugScroll(to: top, userScroll: true)
+        #expect(stream.debugBeginDrag(velocity: down) == .previous)
+        #expect(stream.debugBeginDrag(velocity: up) == nil)
+    }
+
+    /// The arrow follows the reader once the list scrolls: ↓ in its upper
+    /// part, ↑ once down.
+    @Test func theArrowFollowsTheReader() async throws {
+        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40))
+        defer { window.isHidden = true }
+        let stream = controller.popular
+        #expect(await settle { Self.cut(stream) })
+        controller.syncTextPageToolbar()
+        #expect(!controller.textPage.toolbarState.arrowEnabled, "the arrow is live on a locked list")
+        controller.textPage.loadMore()
+        #expect(await settle { !stream.streamFitsItsRoom })
+        let view = stream.collectionView
+        stream.debugScroll(to: -view.adjustedContentInset.top, userScroll: true)
+        controller.syncTextPageToolbar()
+        #expect(controller.textPage.toolbarState.arrow == .down && controller.textPage.toolbarState.arrowEnabled)
+        stream.debugScroll(to: stream.debugTailOffset, userScroll: true)
+        controller.syncTextPageToolbar()
+        #expect(controller.textPage.toolbarState.arrow == .up)
+        controller.textPage.jump()
+        // The scroll animates on screen; a test host runs none to its end.
+        #expect(stream.debugGentleTargets.last == -view.adjustedContentInset.top, "the arrow did not head for the top")
+    }
+
+    /// VoiceOver: the page offers "Next post" and "Previous post" — the
+    /// feed's own page change — and says so when there is nowhere to go.
+    @Test func voiceOverOffersTheNextAndThePreviousPost() throws {
+        let log = FeedLog()
+        let (controller, window) = panel(PagedComments(count: 3, pageSize: 40), log: log)
+        defer { window.isHidden = true }
+        let actions = try #require(controller.view.accessibilityCustomActions)
+        #expect(actions.map(\.name) == ["Next post", "Previous post"])
+        #expect(actions[0].actionHandler?(actions[0]) == true)
+        #expect(actions[1].actionHandler?(actions[1]) == true)
+        #expect(log.turns == [.next, .previous])
+        log.offers = [.next]
+        #expect(actions[1].actionHandler?(actions[1]) == false, "the first post went back")
+        #expect(log.turns == [.next, .previous])
+    }
+
+    // MARK: The comments sheet keeps its links (#2298)
+
+    /// ⚠️ THE SHEET'S POPULAR FITS ITS ROOM, whole threads only, "See all"
+    /// last — on a Pro Max, a Pro and an SE, measured against the device's
+    /// own room.
     @Test(arguments: [Self.proMax, Self.pro, Self.se])
     func popularShowsTheWholeThreadsThatFitThenSeeAll(_ size: CGSize) async {
-        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40), size: size)
+        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40), size: size, room: .sheet)
         defer { window.isHidden = true }
         let stream = controller.popular
         #expect(await settle { Self.laidOut(stream) && stream.debugItems.last == .seeAll })
@@ -259,33 +679,6 @@ struct CommentPanelRoomTests {
         #expect(stream.debugCommentCount == 40)
     }
 
-    /// A Pro Max holds more threads than an SE.
-    @Test func aLargerRoomHoldsMoreThreads() async {
-        func shown(_ size: CGSize) async -> Int {
-            let (controller, window) = panel(PagedComments(count: 40, pageSize: 40), size: size)
-            defer { window.isHidden = true }
-            let stream = controller.popular
-            _ = await settle { Self.laidOut(stream) && stream.debugItems.last == .seeAll }
-            return Self.topLevelCount(stream.debugItems)
-        }
-        let large = await shown(Self.proMax)
-        let small = await shown(Self.se)
-        #expect(large > small, "Pro Max \(large), SE \(small)")
-    }
-
-    /// When it all fits: every comment, no "See all", the stream no taller
-    /// than its room — it doesn't scroll, and the feed's paging takes any
-    /// vertical drag on it (`beginFittingStreamSwipe`).
-    @Test func aPopularThatFitsShowsEverythingWithoutSeeAll() async {
-        let (controller, window) = panel(PagedComments(count: 3, pageSize: 40))
-        defer { window.isHidden = true }
-        let stream = controller.popular
-        #expect(await settle { Self.laidOut(stream) && Self.topLevelCount(stream.debugItems) == 3 })
-        #expect(!stream.debugItems.contains(.seeAll))
-        #expect(stream.streamIsAtTop && stream.streamIsAtBottom, "a stream that fits is at both edges")
-        #expect(stream.streamFitsItsRoom, "a stream that fits scrolls")
-    }
-
     /// ⚠️ THE CAPTION IS NEVER CUT, AND POPULAR NEVER SHOWS ZERO: taller than
     /// the room, the caption whole, then the first thread, then "See all".
     @Test(arguments: [Self.pro, Self.se])
@@ -293,7 +686,9 @@ struct CommentPanelRoomTests {
         let caption = Array(
             repeating: "A caption that goes on and on about the light over the harbour at dawn.", count: 40
         ).joined(separator: " ")
-        let (controller, window) = panel(PagedComments(count: 20, pageSize: 20), size: size, caption: caption)
+        let (controller, window) = panel(
+            PagedComments(count: 20, pageSize: 20), size: size, caption: caption, room: .sheet
+        )
         defer { window.isHidden = true }
         let stream = controller.popular
         #expect(await settle { Self.laidOut(stream) && stream.debugItems.last == .seeAll })
@@ -302,10 +697,10 @@ struct CommentPanelRoomTests {
         #expect(Self.topLevelCount(items) == 1, "\(size): \(items)")
     }
 
-    /// Popular is not paged on this page: its first ranked page only.
+    /// The sheet's Popular is not paged: its first ranked page only.
     @Test func popularAsksForItsFirstPageOnly() async {
         let provider = PagedComments(count: 60, pageSize: 12)
-        let (controller, window) = panel(provider)
+        let (controller, window) = panel(provider, room: .sheet)
         defer { window.isHidden = true }
         let stream = controller.popular
         #expect(await settle { Self.laidOut(stream) && stream.debugItems.last == .seeAll })
@@ -321,7 +716,7 @@ struct CommentPanelRoomTests {
 
     /// "See all n comments" turns to Recent, and says the post's count.
     @Test func seeAllTurnsToRecent() async throws {
-        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40))
+        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40), room: .sheet)
         defer { window.isHidden = true }
         controller.seedCommentCount(40)
         let stream = controller.popular
@@ -341,13 +736,13 @@ struct CommentPanelRoomTests {
         return Self.cell(for: item, in: stream) as? CommentStreamLinkCell
     }
 
-    /// Recent in its room: its newest page, "Earlier comments" at its top;
-    /// older pages only on the row's tap — never by themselves as the reader
-    /// scrolls up — and once all is in, the row goes and the caption is the
-    /// top.
+    /// The sheet's Recent in its room: its newest page, "Earlier comments" at
+    /// its top; older pages only on the row's tap — never by themselves as
+    /// the reader scrolls up — and once all is in, the row goes and the
+    /// caption is the top.
     @Test func recentLoadsOlderPagesOnlyOnTheRowsTap() async throws {
         let provider = PagedComments(count: 30, pageSize: 12)
-        let (controller, window) = panel(provider)
+        let (controller, window) = panel(provider, room: .sheet)
         defer { window.isHidden = true }
         controller.showStream(.recent, animated: false)
         let stream = controller.recent
@@ -371,11 +766,11 @@ struct CommentPanelRoomTests {
         #expect(!stream.debugItems.contains(.earlier))
     }
 
-    /// ⚠️ AN OLDER PAGE LANDS WITHOUT MOVING THE LIST: the row on screen under
-    /// "Earlier comments" stays where it was.
+    /// ⚠️ THE SHEET'S OLDER PAGE LANDS WITHOUT MOVING THE LIST: the row on
+    /// screen under "Earlier comments" stays where it was.
     @Test func anOlderPageLandsWithoutMovingTheList() async throws {
         let provider = PagedComments(count: 30, pageSize: 12)
-        let (controller, window) = panel(provider)
+        let (controller, window) = panel(provider, room: .sheet)
         defer { window.isHidden = true }
         controller.showStream(.recent, animated: false)
         let stream = controller.recent
@@ -385,20 +780,13 @@ struct CommentPanelRoomTests {
         let row = try #require(await settleCell(.earlier, in: stream))
         // The first comment under the row, and where it stands on screen.
         let firstComment = try #require(stream.debugItems.first { if case .comment = $0 { true } else { false } })
-        func screenY() -> CGFloat? {
-            view.layoutIfNeeded()
-            guard let index = stream.debugItems.firstIndex(of: firstComment) else { return nil }
-            // One section with the day pills off (no thread chrome here).
-            let path = IndexPath(item: index, section: 0)
-            return view.layoutAttributesForItem(at: path).map { $0.frame.minY - view.contentOffset.y }
-        }
-        let before = try #require(screenY())
+        let before = try #require(Self.screenY(of: firstComment, in: stream))
         _ = row.accessibilityActivate()
         #expect(await settle { stream.debugCommentCount == 24 })
         // The hold refines over a few layout passes (the rows realised at the
         // new offset settle their heights): read once it has stayed.
-        _ = await settle { screenY().map { abs($0 - before) < 1 } ?? false }
-        let after = try #require(screenY())
+        _ = await settle { Self.screenY(of: firstComment, in: stream).map { abs($0 - before) < 1 } ?? false }
+        let after = try #require(Self.screenY(of: firstComment, in: stream))
         #expect(abs(after - before) < 1, "the list moved: \(before) → \(after)")
     }
 
@@ -406,7 +794,7 @@ struct CommentPanelRoomTests {
     @Test func aFailedOlderPageOffersARetryInPlace() async throws {
         let provider = PagedComments(count: 30, pageSize: 12)
         await provider.setFailsOlderPages(true)
-        let (controller, window) = panel(provider)
+        let (controller, window) = panel(provider, room: .sheet)
         defer { window.isHidden = true }
         controller.showStream(.recent, animated: false)
         let stream = controller.recent
@@ -444,219 +832,15 @@ struct CommentPanelRoomTests {
         #expect(await settle { Self.rowsHeight(stream, detail) <= stream.debugCutRoom + 1 })
     }
 
-    /// Off the vertical feed (no page swipe: the published text post's
-    /// sheet), nothing is cut, and Recent pages as before.
+    /// Off the vertical feed (the published text post's sheet), nothing is
+    /// cut, and Recent pages as before.
     @Test func withoutAFeedAroundNothingIsCut() async {
-        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40), inFeed: false)
+        let (controller, window) = panel(PagedComments(count: 40, pageSize: 40), room: .none)
         defer { window.isHidden = true }
         #expect(await settle { Self.laidOut(controller.popular) && Self.topLevelCount(controller.popular.debugItems) == 40 })
         #expect(!controller.popular.debugItems.contains(.seeAll))
         #expect(!controller.recent.debugItems.contains(.earlier))
-    }
-
-    // MARK: - The pull to the next / previous post (#2298 § 2)
-
-    /// What the feed was asked to do with the panel's pull.
-    private final class PullLog {
-        var commits: [PostPullDirection] = []
-        var pending: [() -> Void] = []
-        var offers: Set<PostPullDirection> = [.next, .previous]
-    }
-
-    /// Wires a pull whose feed offers `log.offers` and records each commit,
-    /// its completion held until the test lets the page settle.
-    private func wirePull(_ controller: PostDetailViewController, _ log: PullLog) {
-        controller.setPostPull(PostDetailViewController.PostPull(
-            target: { direction in
-                log.offers.contains(direction) ? PostPullTarget(authorName: "Kai Tanaka", monogram: "KT") : nil
-            },
-            commit: { direction, _, completion in
-                log.commits.append(direction)
-                log.pending.append(completion)
-            }
-        ))
-    }
-
-    /// Recent with more than its room holds: it scrolls.
-    private func scrollingRecent(_ log: PullLog) async -> (PostDetailViewController, UIWindow, CommentStream) {
-        let (controller, window) = panel(PagedComments(count: 40, pageSize: 30))
-        wirePull(controller, log)
-        controller.showStream(.recent, animated: false)
-        let stream = controller.recent
-        _ = await settle { Self.laidOut(stream) && stream.debugItems.first == .earlier && !stream.streamFitsItsRoom }
-        return (controller, window, stream)
-    }
-
-    /// ⚠️ A FINGER'S PULL PAST RECENT'S END, PAST THE THRESHOLD, GOES TO THE
-    /// NEXT POST: the pill out of the edge, "Next post", then "Release for the
-    /// next post"; on release the feed's page change, the stream held at its
-    /// end (the content kept where it stood) until the page has settled.
-    @Test func aFingersPullPastTheEndGoesToTheNextPost() async throws {
-        let log = PullLog()
-        let (_, window, stream) = await scrollingRecent(log)
-        defer { window.isHidden = true }
-        #expect(!stream.streamFitsItsRoom, "Recent of 30 comments fits its room")
-        let tail = stream.debugTailOffset
-        stream.debugPull(to: tail + 40, isTracking: true)
-        let pill = try #require(stream.debugPullPill, "no pill past the end")
-        #expect(pill.isShown && pill.direction == .next)
-        #expect(pill.debugLine == "Next post")
-        stream.debugPull(to: tail + PostPullRule.threshold + 10, isTracking: true)
-        #expect(pill.isArmed)
-        #expect(pill.debugLine == "Release for the next post")
-        stream.debugReleasePull()
-        #expect(log.commits == [.next])
-        #expect(stream.debugHoldsPull, "the stream was not held while the page changes")
-        #expect(abs(stream.collectionView.contentOffset.y - tail) < 1, "the stream is not held at its end")
-        #expect(stream.collectionView.transform.ty < 0, "the content did not stay where it stood")
-        log.pending.forEach { $0() }
-        #expect(!stream.debugHoldsPull)
-        #expect(!pill.isShown, "the pill outlived the page change")
-    }
-
-    /// ⚠️ THE PILL STANDS 16 PT OFF THE EDGE IT WAS PULLED PAST (#2349): its
-    /// foot `PostPullRule.footGap` above the stream's bottom edge (where the
-    /// composer starts) however far the pull goes, never taller than the gap
-    /// the pull opens; the previous post's head as far under the top edge.
-    @Test func thePillStandsSixteenPointsOffTheEdge() async throws {
-        let log = PullLog()
-        let (_, window, stream) = await scrollingRecent(log)
-        defer { window.isHidden = true }
-        #expect(PostPullRule.footGap == 16)
-        let tail = stream.debugTailOffset
-        for pulled in [CGFloat(20), 60, PostPullRule.threshold - 1, PostPullRule.threshold + 10] {
-            stream.debugPull(to: tail + pulled, isTracking: true)
-            let capsule = try #require(stream.debugPullPillCapsule)
-            let edge = stream.debugStreamEdges.bottom
-            #expect(abs(capsule.maxY - (edge - PostPullRule.footGap)) < 0.5,
-                    "pulled \(pulled): the foot is \(edge - capsule.maxY) pt above the edge")
-            #expect(capsule.height <= pulled + 0.5, "pulled \(pulled): taller than the gap, over the rows")
-        }
-        stream.debugPull(to: tail, isTracking: true)
-        let top = -stream.collectionView.adjustedContentInset.top
-        stream.debugPull(to: top, isTracking: true)
-        stream.debugPull(to: top - 80, isTracking: true)
-        let pill = try #require(stream.debugPullPill)
-        #expect(pill.direction == .previous && pill.isShown)
-        let capsule = try #require(stream.debugPullPillCapsule)
-        #expect(abs(capsule.minY - (stream.debugStreamEdges.top + PostPullRule.footGap)) < 0.5)
-    }
-
-    /// Let go short of the threshold: nothing — no commit, the pill goes back.
-    @Test func aPullLetGoShortOfTheThresholdDoesNothing() async throws {
-        let log = PullLog()
-        let (_, window, stream) = await scrollingRecent(log)
-        defer { window.isHidden = true }
-        let tail = stream.debugTailOffset
-        stream.debugPull(to: tail + 30, isTracking: true)
-        stream.debugPull(to: tail + PostPullRule.threshold - 20, isTracking: true)
-        stream.debugReleasePull()
-        #expect(log.commits.isEmpty)
-        #expect(!stream.debugHoldsPull)
-        // The spring back, home.
-        stream.debugPull(to: tail + 20, isTracking: false)
-        stream.debugPull(to: tail, isTracking: false)
-        #expect(stream.debugPullPill?.isShown != true)
-    }
-
-    /// ⚠️ A FLING NEVER GOES: the list carried past its end with no finger on
-    /// it shows no pill and changes no post.
-    @Test func aFlingToTheEndShowsNoPill() async {
-        let log = PullLog()
-        let (_, window, stream) = await scrollingRecent(log)
-        defer { window.isHidden = true }
-        let tail = stream.debugTailOffset
-        stream.debugPull(to: tail + 60, isTracking: false)
-        stream.debugPull(to: tail + PostPullRule.threshold + 30, isTracking: false)
-        stream.debugReleasePull()
-        #expect(stream.debugPullPill?.isShown != true)
-        #expect(log.commits.isEmpty)
-    }
-
-    /// Recent's top — above its "Earlier comments" row — is an edge too: a
-    /// pull down past it goes to the previous post.
-    @Test func aPullPastTheTopGoesToThePreviousPost() async throws {
-        let log = PullLog()
-        let (_, window, stream) = await scrollingRecent(log)
-        defer { window.isHidden = true }
-        let top = -stream.collectionView.adjustedContentInset.top
-        stream.debugPull(to: top, isTracking: true)
-        stream.debugPull(to: top - 40, isTracking: true)
-        let pill = try #require(stream.debugPullPill)
-        #expect(pill.direction == .previous)
-        #expect(pill.debugLine == "Previous post")
-        stream.debugPull(to: top - PostPullRule.threshold - 10, isTracking: true)
-        #expect(pill.debugLine == "Release for the previous post")
-        stream.debugReleasePull()
-        #expect(log.commits == [.previous])
-        #expect(stream.collectionView.transform.ty > 0)
-    }
-
-    /// ⚠️ NO PILL WITH NOWHERE TO GO: the feed's last post (no next), the
-    /// first post's top (its close).
-    @Test func nowhereToGoShowsNoPill() async {
-        let log = PullLog()
-        log.offers = []
-        let (_, window, stream) = await scrollingRecent(log)
-        defer { window.isHidden = true }
-        let tail = stream.debugTailOffset
-        stream.debugPull(to: tail + 30, isTracking: true)
-        stream.debugPull(to: tail + PostPullRule.threshold + 10, isTracking: true)
-        stream.debugReleasePull()
-        let top = -stream.collectionView.adjustedContentInset.top
-        stream.debugPull(to: top - 30, isTracking: true)
-        stream.debugPull(to: top - PostPullRule.threshold - 10, isTracking: true)
-        stream.debugReleasePull()
-        #expect(stream.debugPullPill?.isShown != true)
-        #expect(log.commits.isEmpty)
-    }
-
-    /// A stream that fits has no pull: its swipe is the feed's paging.
-    @Test func aStreamThatFitsHasNoPull() async {
-        let log = PullLog()
-        let (controller, window) = panel(PagedComments(count: 3, pageSize: 40))
-        defer { window.isHidden = true }
-        wirePull(controller, log)
-        let stream = controller.popular
-        #expect(await settle { Self.laidOut(stream) && Self.topLevelCount(stream.debugItems) == 3 })
-        #expect(stream.streamFitsItsRoom)
-        let tail = stream.debugTailOffset
-        stream.debugPull(to: tail + 30, isTracking: true)
-        stream.debugPull(to: tail + PostPullRule.threshold + 10, isTracking: true)
-        stream.debugReleasePull()
-        #expect(stream.debugPullPill?.isShown != true)
-        #expect(log.commits.isEmpty)
-    }
-
-    /// The comments sheet (and any panel off the vertical feed) has no pull.
-    @Test func noPullWithoutTheFeed() async {
-        let (controller, window) = panel(PagedComments(count: 40, pageSize: 30), inFeed: false)
-        defer { window.isHidden = true }
-        controller.showStream(.recent, animated: false)
-        let stream = controller.recent
-        _ = await settle { Self.laidOut(stream) }
-        let tail = stream.debugTailOffset
-        stream.debugPull(to: tail + 30, isTracking: true)
-        stream.debugPull(to: tail + PostPullRule.threshold + 10, isTracking: true)
-        #expect(stream.debugPullPill == nil)
         #expect(controller.view.accessibilityCustomActions?.isEmpty ?? true)
-    }
-
-    /// VoiceOver: the page offers "Next post" and "Previous post" — no pull
-    /// needed — and says so when there is nowhere to go.
-    @Test func voiceOverOffersTheNextAndThePreviousPost() throws {
-        let log = PullLog()
-        let (controller, window) = panel(PagedComments(count: 3, pageSize: 40))
-        defer { window.isHidden = true }
-        wirePull(controller, log)
-        let actions = try #require(controller.view.accessibilityCustomActions)
-        #expect(actions.map(\.name) == ["Next post", "Previous post"])
-        #expect(actions[0].actionHandler?(actions[0]) == true)
-        #expect(actions[1].actionHandler?(actions[1]) == true)
-        #expect(log.commits == [.next, .previous])
-        log.offers = [.next]
-        #expect(actions[1].actionHandler?(actions[1]) == false, "the first post went back")
-        #expect(log.commits == [.next, .previous])
     }
 
     // MARK: - The stream links (#2349)

@@ -296,7 +296,7 @@ struct VoiceCommentRowTests {
             window.isHidden = false
             defer { window.isHidden = true }
             controller.setEngagedInsets(top: 100, bottomInset: 34)
-            controller.setEngagedPageSwipeHandler({ _, _, _ in }, pagesBack: { false })
+            controller.cutStreamsToRoom()
             controller.seedCaption("A text post", timestamp: "2h", authorName: "Ava Moreau")
             let stream = controller.popular
             _ = await settle {

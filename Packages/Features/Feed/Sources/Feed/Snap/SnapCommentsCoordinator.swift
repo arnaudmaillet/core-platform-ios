@@ -50,6 +50,8 @@ protocol SnapCommentsCoordinatorHost: UIViewController {
     func markPostUnavailable(_ id: PostID, recording: Bool)
     func applyRailSlot(to panel: UIViewController?, hostedByPage: Bool)
     func applyTextPageCard(to content: UIViewController?, for id: PostID)
+    /// The text page's toolbar follows `detail`, the page `id`'s panel (#2844).
+    func followTextPageToolbar(of detail: PostDetailViewController?, for id: PostID)
     func observeCommentCount(of detail: PostDetailViewController?)
     func observeCommentsDay(of detail: PostDetailViewController?)
     func syncCommentsDay()
@@ -631,12 +633,24 @@ final class SnapCommentsCoordinator {
         content.view.backgroundColor = .clear
         // Inherited, exactly like the media panel — the cell decides.
         content.overrideUserInterfaceStyle = .unspecified
-        // A text page's card and bottom-bar composer (#2704).
+        // A text page's card (#2704).
         host.applyTextPageCard(to: content, for: id)
         host.addChild(content)
         cell.installComments(content.view)
         content.didMove(toParent: host)
         let detail = content as? PostDetailViewController
+        // The feed around it, before its insets: no composer, the screen's
+        // toolbar in its place (#2844). A drag starting at its stream's end
+        // turns the page; VoiceOver's Next / Previous post are the feed's own
+        // page change. No close handler — a resting page is undismissable.
+        detail?.joinFeed(PostDetailViewController.FeedPage(
+            drive: { [weak self] phase, translation, velocity in
+                self?.host.pagerDrive.drivePageSwipe(phase, translation: translation, velocity: velocity)
+            },
+            pagesBack: { [weak self] in self?.host.downwardDragOwner == .pager },
+            turn: { [weak self] turn in self?.host.pagerDrive.turnPage(turn, from: id) ?? false }
+        ))
+        host.followTextPageToolbar(of: detail, for: id)
         detail?.setEngagedInsets(
             top: cell.engagedCommentsTopInset(safeAreaTop: host.view.safeAreaInsets.top),
             bottomInset: host.view.safeAreaInsets.bottom
@@ -672,20 +686,6 @@ final class SnapCommentsCoordinator {
         if let people = (host as? SnapFeedViewController)?.openingRequests.takeUnseenLanding(for: id) {
             detail?.landOnUnseenComments(newCommenters: people)
         }
-        // No close handler — a resting page is undismissable; the swipe
-        // handler pages the feed (the only way off a text post).
-        detail?.setEngagedPageSwipeHandler({ [weak self] phase, translation, velocity in
-            self?.host.pagerDrive.drivePageSwipe(phase, translation: translation, velocity: velocity)
-        }, pagesBack: { [weak self] in self?.host.downwardDragOwner == .pager })
-        // The pull past the stream's ends (#2298 § 2), and the page's
-        // VoiceOver actions: the feed's own page change, from this page.
-        detail?.setPostPull(PostDetailViewController.PostPull(
-            target: { [weak self] direction in self?.host.pagerDrive.postPullTarget(direction, from: id) },
-            commit: { [weak self] direction, velocity, completion in
-                guard let self else { return completion() }
-                host.pagerDrive.commitPostPull(direction, from: id, velocity: velocity, completion: completion)
-            }
-        ))
         host.observeCommentCount(of: detail)
         host.observeCommentsDay(of: detail)
         // INSTANT: composer already onstage, cell engaged synchronously —

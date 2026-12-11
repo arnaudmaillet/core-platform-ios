@@ -26,10 +26,6 @@ protocol SnapPagerDriveHost: AnyObject {
     var activePostID: PostID? { get }
     /// `SnapVerticalDragRouter`'s owner of a downward drag beginning now.
     var downwardDragOwner: SnapVerticalDragRouter.DownwardOwner { get }
-    /// The shown page's comment composer, which a still text page's pull
-    /// indicator floats above.
-    var pullComposerBar: UIView? { get }
-    func displayModel(for id: PostID) -> FeedItemDisplayModel?
     /// The ceiling the drive clamps to — prepares the next page, then answers.
     func reachableCeiling() -> Int
     func isPageReady(_ index: Int) -> Bool
@@ -157,19 +153,17 @@ final class SnapPagerDrive {
     }
 
     /// - Parameters:
-    ///   - step: the step to settle, decided by the caller (a committed pull,
-    ///     #2298); nil for the drag's own (`SnapPageDrive.step`).
-    ///   - reducesMotion: the settle without its spring (a pull's commit
-    ///     under Reduce Motion).
-    ///   - completion: once the settle has ended, whatever it did.
+    ///   - step: the step to settle, decided by the caller (a text page's
+    ///     VoiceOver turn, #2844); nil for the drag's own (`SnapPageDrive.step`).
+    ///   - reducesMotion: the settle without its spring (that turn under
+    ///     Reduce Motion).
     private func endPageDrive(
-        translation dy: CGFloat, velocity vy: CGFloat, step decided: Int? = nil, reducesMotion: Bool = false,
-        completion: (() -> Void)? = nil
+        translation dy: CGFloat, velocity vy: CGFloat, step decided: Int? = nil, reducesMotion: Bool = false
     ) {
-        guard let start = pageDriveStartOffset else { completion?(); return }
+        guard let start = pageDriveStartOffset else { return }
         pageDriveStartOffset = nil
         let page = host.pager.bounds.height
-        guard page > 0 else { completion?(); return }
+        guard page > 0 else { return }
         let startIndex = Int((start / page).rounded())
         let step = decided ?? SnapPageDrive.step(translation: dy, velocity: vy, page: page)
         let target = SnapPageDrive.target(origin: startIndex, step: step, ceiling: host.orderedIDs.count - 1)
@@ -214,7 +208,6 @@ final class SnapPagerDrive {
             }
             #endif
             self?.settleFromOffset = nil
-            defer { completion?() }
             guard finished else { return }
             // Now the target page is settled: recompute the active item,
             // which fires the resign→teardown / activate legs (the landed
@@ -237,54 +230,38 @@ final class SnapPagerDrive {
         }
     }
 
-    // MARK: - The pull to the next / previous post (#2298 § 2)
+    // MARK: - A text page's turn (#2844)
 
-    /// Where a text page's pull goes (#2298 § 2): the post that way, as its
-    /// pill shows it — nil when there is nowhere to go, so no pill. The page
-    /// must be the settled one, at rest, with no close under way:
-    /// - `.next`: the page after it, made ready as the pull begins (the
-    ///   ceiling prepares it); none on the feed's last post (its upward close,
-    ///   #628, stays as it is);
+    /// Whether a text page can turn that way now: the page must be the
+    /// settled one, engaged, at rest, with no close under way and the keys
+    /// down.
+    /// - `.next`: the page after it, made ready as it is asked (the ceiling
+    ///   prepares it); none on the feed's last post (its upward close, #628,
+    ///   stays as it is);
     /// - `.previous`: the router's answer (`downwardDragOwner`), so the first
-    ///   post keeps its close (#2058) and shows no pill.
-    func postPullTarget(_ direction: PostPullDirection, from id: PostID) -> PostPullTarget? {
+    ///   post keeps its close (#2058).
+    func canTurn(_ turn: TextPageTurn, from id: PostID) -> Bool {
         guard host.commentsEngagedID == id, !pageDriveYieldsToClose, !host.isKeyboardOnScreen,
-              let index = host.orderedIDs.firstIndex(of: id), index == host.settledPageIndex else { return nil }
-        let target: Int
-        switch direction {
-        case .next:
-            guard host.reachableCeiling() > index else { return nil }
-            target = index + 1
-        case .previous:
-            guard index > 0, host.downwardDragOwner == .pager else { return nil }
-            target = index - 1
+              let index = host.orderedIDs.firstIndex(of: id), index == host.settledPageIndex else { return false }
+        switch turn {
+        case .next: return host.reachableCeiling() > index
+        case .previous: return index > 0 && host.downwardDragOwner == .pager
         }
-        guard let model = host.displayModel(for: host.orderedIDs[target]) else { return nil }
-        return PostPullTarget(
-            authorName: model.authorName, monogram: CommentsInputBar.monogram(model.authorName),
-            avatarURL: model.avatarURL
-        )
     }
 
-    /// A committed pull (or the page's VoiceOver action): the feed's own page
-    /// change — the drive's settle, the composer's swipe's — from where the
-    /// page stands, one step that way at the finger's velocity. Under Reduce
-    /// Motion, the settle without its spring.
-    func commitPostPull(
-        _ direction: PostPullDirection, from id: PostID, velocity vy: CGFloat, completion: @escaping () -> Void
-    ) {
-        guard postPullTarget(direction, from: id) != nil else { return completion() }
+    /// A text page's VoiceOver turn ("Next post", "Previous post"): the
+    /// feed's own page change — the drive's settle — one step that way, from
+    /// rest. Under Reduce Motion, the settle without its spring. False when
+    /// there is nowhere to go.
+    @discardableResult
+    func turnPage(_ turn: TextPageTurn, from id: PostID) -> Bool {
+        guard canTurn(turn, from: id) else { return false }
         beginPageDrive()
-        guard pageDriveStartOffset != nil else { return completion() }
-        let step = direction == .next ? 1 : -1
-        // The finger's velocity, only where it heads the page's way: a
-        // release drifting back starts the settle from rest.
-        let heading = direction == .next ? min(0, vy) : max(0, vy)
+        guard pageDriveStartOffset != nil else { return false }
+        let step = turn == .next ? 1 : -1
         let travel = CGFloat(-step) * host.pager.bounds.height
-        endPageDrive(
-            translation: travel, velocity: heading, step: step,
-            reducesMotion: MotionPreference.reducesMotion, completion: completion
-        )
+        endPageDrive(translation: travel, velocity: 0, step: step, reducesMotion: MotionPreference.reducesMotion)
+        return true
     }
 
     /// UIScrollView-style rubber-band past `floor`/last page: the drive
@@ -378,8 +355,7 @@ final class SnapPagerDrive {
     /// the lift behind either (the owner's recording, 2026-11-05).
     ///
     /// A still text page (#2187) opens no gap: pulled up, the indicator floats
-    /// over the comments just above the page's own composer — over the toolbar
-    /// it sat ON the field, its label cut, on the simulator.
+    /// just above its toolbar (#2844).
     private func placePullIndicator(lift: CGFloat, axis: ZoomDismissAxis) {
         guard let indicator = pullIndicator else { return }
         let view = host.pagerHostView
@@ -388,10 +364,7 @@ final class SnapPagerDrive {
         let centreY: CGFloat
         if axis == .upward {
             let pageBottom = view.bounds.maxY - lift
-            var toolbarTop = pullChromeEdge(bottom: true) ?? view.bounds.maxY - view.safeAreaInsets.bottom
-            if !pullLiftsPage, let composerTop = pullComposerTop() {
-                toolbarTop = min(toolbarTop, composerTop)
-            }
+            let toolbarTop = pullChromeEdge(bottom: true) ?? view.bounds.maxY - view.safeAreaInsets.bottom
             centreY = min(toolbarTop - size.height / 2 - Spacing.sm, (pageBottom + toolbarTop) / 2)
         } else {
             let barBottom = pullChromeEdge(bottom: false) ?? view.safeAreaInsets.top
@@ -399,13 +372,6 @@ final class SnapPagerDrive {
         }
         indicator.bounds = CGRect(origin: .zero, size: CGSize(width: width, height: size.height))
         indicator.center = CGPoint(x: view.bounds.midX, y: centreY)
-    }
-
-    /// The top of the shown page's comment composer, in the page's space.
-    private func pullComposerTop() -> CGFloat? {
-        guard let bar = host.pullComposerBar,
-              bar.window != nil, !bar.isHidden, bar.alpha > 0.01, bar.bounds.height > 0 else { return nil }
-        return bar.convert(bar.bounds, to: host.pagerHostView).minY
     }
 
     /// The navigation bar's bottom, or the shown toolbar's top, in the

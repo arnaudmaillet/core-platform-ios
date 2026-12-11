@@ -99,16 +99,6 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         return captionEnd
     }
 
-    /// Whether a FIXED-height card's caption is cut short by its line cap
-    /// (`fixedCaptionLines`) — the label's own ellipsis, which leaves no
-    /// "Show more" range to say so.
-    private var isFixedCaptionCut: Bool {
-        guard let cap = fixedCaptionLines, !isCaptionExpanded else { return false }
-        let available = bounds.width - Self.captionInset * 2
-        guard available > 0 else { return false }
-        return Self.lineCount(Self.plain(fullCaption, font: captionLabel.font), width: available) > cap
-    }
-
     /// How far below this card's top its CAPTION begins.
     ///
     /// Zero without an author band, and the band plus its gap with one. It is
@@ -503,6 +493,10 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// Emoji and `:code:` emotes animate in the caption (`plain` marks them).
     let captionLabel = EmoteLabel()
     var isCaptionExpanded = false
+    /// The caption's cap in lines on a card sized to its content, and its
+    /// affordance's words (`capCaption`); nil: the list's four, "Show more".
+    var captionLineCap: Int?
+    var captionRevealTitle: String?
     /// The caption as the post carries it. The label shows a SHORTENED version
     /// while truncated, so the label's own text is not a copy of this and
     /// cannot be used in its place.
@@ -1091,6 +1085,8 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         // post it is actually bound to.
         isCaptionExpanded = false
         fixedCaptionLines = nil
+        captionLineCap = nil
+        captionRevealTitle = nil
         captionLabel.numberOfLines = Self.captionLineLimit
         captionLabel.lineBreakMode = .byWordWrapping
         showMoreRange = nil
@@ -1225,7 +1221,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     ) {
         fixedCaptionLines = captionLines
         isCaptionExpanded = captionExpanded && captionLines == nil
-        captionLabel.numberOfLines = isCaptionExpanded ? 0 : (captionLines ?? Self.captionLineLimit)
+        captionLabel.numberOfLines = isCaptionExpanded ? 0 : (captionLines ?? captionLineCap ?? Self.captionLineLimit)
         // The fixed card's label cuts its own tail; the list's card writes
         // its ellipsis and "Show more" into the text (`composeCaption`).
         captionLabel.lineBreakMode = captionLines == nil ? .byWordWrapping : .byTruncatingTail

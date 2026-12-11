@@ -811,7 +811,7 @@ final class SnapZoomDestination {
                 // and an OPEN panel never reaches this line (the guard
                 // above).
                 let stream = host.commentsContentVC as? PostDetailViewController
-                return host.commentsEngagementIsResting && stream?.streamIsAtTop == true
+                return host.commentsEngagementIsResting && stream?.yieldsDownwardDrag == true
             }
         }
         return true
@@ -853,7 +853,7 @@ final class SnapZoomDestination {
             return true
         case .streamDecides:
             let stream = host.commentsContentVC as? PostDetailViewController
-            return host.commentsEngagementIsResting && stream?.streamIsAtBottom == true
+            return host.commentsEngagementIsResting && stream?.yieldsUpwardDrag == true
         }
     }
 

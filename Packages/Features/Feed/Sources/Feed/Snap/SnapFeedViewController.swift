@@ -294,6 +294,8 @@ final class SnapFeedViewController: UIViewController {
     /// front and the bar's presence (`SnapToolbarComposer`), the only writer of
     /// `toolbarItems`. Built on first use; building it does nothing else.
     private(set) lazy var toolbarComposer = SnapToolbarComposer(host: self)
+    /// A text page's toolbar items (`SnapTextPageToolbar`, #2844), which the composer hands over.
+    private(set) lazy var textPageToolbar = SnapTextPageToolbar(host: self)
     /// The author pill: the pill itself, its landing install, the follow,
     /// both bars' pill widths and the comments' day (`SnapAuthorBar`). Built
     /// on first use; building it does nothing else.
@@ -1818,11 +1820,10 @@ final class SnapFeedViewController: UIViewController {
         detail.setActionColumnHostedByPage(hostedByPage, foldsIntoSlot: true)
         // ⚠️ THE SLOT'S ONE DECISION (#1999, #2488): a media page: Share (its
         // sound in the footer); a text page: NO slot — Share is its card's
-        // (#2704), the field widens, the way back floats above the own bubble.
+        // (#2704), and its composer bar is its toolbar now (#2844).
         let shares = slotSharesPost(model)
         detail.setRailShare(shares ? { [weak self] in self?.presentShareSheet(for: id) } : nil, holdArms: shares)
         detail.setRailSoundFace(soundFace(for: model), keepsSlot: shares)
-        detail.setWayBackAboveOwnBubble(!shares)
         // The composer on the page's breath (#1716, #1722).
         detail.setComposerLift(SnapActionColumn.bottomBreath)
         // A remote cover loads in the rail's own slot (#1772).
@@ -1903,8 +1904,8 @@ final class SnapFeedViewController: UIViewController {
     /// Walks the page swipe a finger drives on a text page, animated settle
     /// included.
     ///
-    /// The only gesture that moves a text page belongs to the composer bar, and
-    /// a synthetic drag cannot produce it — so the window that matters most
+    /// The only gesture that moves a text page is its stream's drag at an end
+    /// (#2844), and a synthetic drag cannot produce it — so the window that matters most
     /// here, the half-second while the settle animates and the model has
     /// already arrived at the destination, had no scripted route at all. Every
     /// defect reported inside it had to be found by watching a recording.
@@ -2883,8 +2884,6 @@ extension SnapFeedViewController: SnapPagerDriveHost {
     var pager: UIScrollView { collectionView }
 
     var pagerHostView: UIView { view }
-
-    var pullComposerBar: UIView? { (commentsContentVC as? PostDetailViewController)?.composeBar }
 }
 
 // MARK: - The comments' host (#2387)

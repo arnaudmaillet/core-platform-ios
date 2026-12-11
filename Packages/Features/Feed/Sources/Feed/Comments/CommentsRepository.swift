@@ -67,6 +67,12 @@ public protocol CommentsProviding: Sendable {
     /// POPULARITY (#977) — most liked first, ties to the newest. A ranked
     /// page is never the warmed first page: that one is Recent's.
     func loadCommentsPage(for postID: PostID, after pageToken: String?, order: CommentSortOrder) async throws -> CommentPage
+    /// The same page at most `limit` top-level comments long, in the
+    /// request's own `limit` (#2844): a text page asks for one screenful at
+    /// its opening (`TextPageOpening`). Nil: the source's page size.
+    func loadCommentsPage(
+        for postID: PostID, after pageToken: String?, order: CommentSortOrder, limit: Int?
+    ) async throws -> CommentPage
     /// A page of one thread's replies, most popular first (#637): the first
     /// when `pageToken` is nil, otherwise the one that token starts. The
     /// page's `nextPageToken` is where the thread continues.
@@ -148,6 +154,12 @@ public extension CommentsProviding {
     /// Providers with no ranking answer every order with Recent's pages.
     func loadCommentsPage(for postID: PostID, after pageToken: String?, order: CommentSortOrder) async throws -> CommentPage {
         try await loadCommentsPage(for: postID, after: pageToken)
+    }
+    /// Providers with no page size of their own answer with their pages.
+    func loadCommentsPage(
+        for postID: PostID, after pageToken: String?, order: CommentSortOrder, limit: Int?
+    ) async throws -> CommentPage {
+        try await loadCommentsPage(for: postID, after: pageToken, order: order)
     }
     /// Providers that load every reply with its page have no more to give.
     func loadReplies(for postID: PostID, to parentID: String, after pageToken: String?) async throws -> CommentPage {
@@ -359,6 +371,12 @@ public actor CommentsRepository: CommentsProviding {
     }
 
     public func loadCommentsPage(for postID: PostID, after pageToken: String?, order: CommentSortOrder) async throws -> CommentPage {
+        try await loadCommentsPage(for: postID, after: pageToken, order: order, limit: nil)
+    }
+
+    public func loadCommentsPage(
+        for postID: PostID, after pageToken: String?, order: CommentSortOrder, limit: Int?
+    ) async throws -> CommentPage {
         let ranked = order != .recent
         // ⚠️ ONE PAGINATION FOR THE BAND AND THE PANEL (#2005): a page past
         // the first that either already loaded is not asked for again.
@@ -367,7 +385,9 @@ public actor CommentsRepository: CommentsProviding {
         let writer = topPages.viewer
         var request = Comment_V1_ListTopLevelRequest()
         request.postID = postID.rawValue
-        request.limit = pageSize
+        // A page of its own size (#2844) never stands for the shared one: it
+        // is not the warmed first page, nor a later page another surface reads.
+        request.limit = limit.map { Int32(clamping: $0) } ?? pageSize
         request.pageToken = pageToken ?? ""
         // The ranked stream (#2007, #977); a token belongs to the order that
         // minted it.
@@ -389,7 +409,7 @@ public actor CommentsRepository: CommentsProviding {
         // parent, never a sunk thread.
         let client = commentClient
         let postIDValue = postID.rawValue
-        let limit = Self.repliesShownWithAPage
+        let replyLimit = Self.repliesShownWithAPage
         let replies: [String: (views: [Comment_V1_CommentView], next: String)] = await withTaskGroup(
             of: (String, [Comment_V1_CommentView], String).self
         ) { group in
@@ -398,7 +418,7 @@ public actor CommentsRepository: CommentsProviding {
                     var request = Comment_V1_ListRepliesRequest()
                     request.postID = postIDValue
                     request.commentID = top.commentID
-                    request.limit = limit
+                    request.limit = replyLimit
                     request.sort = .popularity
                     let response = await client.listReplies(request: request, headers: [:])
                     switch response.result {
@@ -423,13 +443,13 @@ public actor CommentsRepository: CommentsProviding {
         // prefetch: a page opened once and returned to should render
         // instantly the second time for the same reason it should the first.
         // Recent's alone: the warmed first page is what a post opens on.
-        if pageToken == nil, !ranked { topPages.set(entries, for: postID, persistingAs: writer) }
+        if pageToken == nil, !ranked, limit == nil { topPages.set(entries, for: postID, persistingAs: writer) }
         let page = CommentPage(
             entries: entries, nextPageToken: nextToken.isEmpty ? nil : nextToken, replyTokens: replyTokens
         )
         // Kept for this viewer's session, for whichever surface asks next —
         // and only while the viewer that asked is still the one signed in.
-        if let pageToken, writer == topPages.viewer {
+        if let pageToken, limit == nil, writer == topPages.viewer {
             laterPages[Self.laterPageKey(postID, pageToken, ranked: ranked)] = page
         }
         return page

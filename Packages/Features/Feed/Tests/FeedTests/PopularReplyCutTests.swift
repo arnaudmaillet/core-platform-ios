@@ -76,7 +76,7 @@ struct PopularReplyCutTests {
         return condition()
     }
 
-    /// A text page in a vertical feed: the room's rules on.
+    /// A panel cut to its room, as the comments sheet cuts it ("See all" last).
     private func page() -> (PostDetailViewController, UIWindow) {
         let controller = Self.controller()
         // ⚠️ NOT THE SYSTEM KEYBOARD (#2392): the reply focuses the field.
@@ -85,7 +85,7 @@ struct PopularReplyCutTests {
         window.rootViewController = controller
         window.isHidden = false
         controller.setEngagedInsets(top: 100, bottomInset: 34)
-        controller.setEngagedPageSwipeHandler({ _, _, _ in }, pagesBack: { false })
+        controller.cutStreamsToRoom()
         controller.seedCaption("A text post", timestamp: "2h", authorName: "Ava Moreau")
         return (controller, window)
     }

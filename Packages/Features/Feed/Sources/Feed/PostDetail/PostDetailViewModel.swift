@@ -216,7 +216,7 @@ public final class PostDetailViewModel {
     /// row are walked through before giving up until the next approach.
     static let maxEmptyPagesInARow = 5
     /// The Popular tab's stream (#2007), beside Recent's (`comments`).
-    private let popular = RankedCommentsStream()
+    let popular = RankedCommentsStream()
     /// The comments' likes, from the server (#637): point stakes like a
     /// post's, read with engagement's `BatchGetLikes` as comments arrive and
     /// moved optimistically by the viewer's taps. Living in the VIEW MODEL,
@@ -230,7 +230,7 @@ public final class PostDetailViewModel {
     private var commentLiking: (any CommentLiking)? { engagementProvider as? any CommentLiking }
     /// Held comments whose review is on its way to the server.
     private var reviewing: Set<String> = []
-    private var isComposing = false
+    private(set) var isComposing = false
 
     private var recovery: RecoveryObservation?
     /// The monitor whose recoveries reload this store — the shared one; a

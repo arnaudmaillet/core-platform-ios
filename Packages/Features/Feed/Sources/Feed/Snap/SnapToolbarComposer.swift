@@ -33,6 +33,8 @@ protocol SnapToolbarComposerHost: UIViewController {
     var layout: SnapPageLayout { get }
     /// #2651's bars: the default layout's footer.
     var layoutBars: SnapLayoutBars { get }
+    /// A text page's toolbar items (#2844).
+    var textPageToolbar: SnapTextPageToolbar { get }
     func soundFace(for model: FeedItemDisplayModel) -> SnapSoundFace?
     func presentSoundSheet()
     func snapCell(for id: PostID) -> SnapFeedCell?
@@ -41,11 +43,11 @@ protocol SnapToolbarComposerHost: UIViewController {
 /// The full-screen feed's bottom toolbar (#2387): its one set of items, built
 /// once — the author pill's item, save, repost, the post's sound — their
 /// faces for the page in front, and the bar's presence across pushes and
-/// pops. A text page has none (#2704, `refreshTextPage`).
+/// pops. A text page has its own (#2844, `SnapTextPageToolbar`).
 ///
 /// ⚠️ THE ONLY WRITER OF THE SCREEN'S `toolbarItems`. The item set is built
 /// once (`configureToolbarItems`), the author's item is re-minted in its slot
-/// (`reinstallAuthorItem`), and a text page empties the run
+/// (`reinstallAuthorItem`), and a text page swaps in its run
 /// (`refreshTextPage`). Every other change is made IN PLACE, on the item
 /// that stays (bar contract, #2331).
 ///
@@ -252,7 +254,9 @@ final class SnapToolbarComposer {
         nav.toolbar.standardAppearance = appearance
         nav.toolbar.compactAppearance = appearance
         nav.toolbar.scrollEdgeAppearance = appearance
-        nav.toolbar.tintColor = .white
+        nav.toolbar.tintColor = Self.tint(onTextPage: textPageID != nil)
+        // The 💬's hold, back on the shared bar with the text page (#2844).
+        if textPageID != nil { host.textPageToolbar.attachHold() }
 
         // ⚠️ ONLY A PAGE WITH ITEMS SHOWS THE BAR (#2667): a media page has
         // none (#2651) and leaves it hidden — the profile popped off it hid
@@ -277,9 +281,9 @@ final class SnapToolbarComposer {
     }
 
     /// The bar's presence for the page in front, once its items changed
-    /// (#2667): up over a page with items (the classic layout's media page),
-    /// down over the others — a text page (#2704), the default layout's
-    /// media page — animated by UIKit.
+    /// (#2667): up over a page with items (a text page's own, #2844; the
+    /// classic layout's media page), down over the default layout's media
+    /// page — animated by UIKit.
     ///
     /// ⚠️ ALSO WHILE THE SCREEN ARRIVES: a text post opened cold is a media
     /// page until its first settle (`arrivalHasMedia`), which lands inside
@@ -298,9 +302,8 @@ final class SnapToolbarComposer {
     /// Keeps the bar's zone in the page's bottom safe area (`SnapToolbarZone`):
     /// a media page's while the bar is down, and the classic layout's while
     /// its bar is up but UIKit has not given the zone yet (the bar's inset
-    /// lands a layout pass after the bar: 86 → 34 → 86 pt, measured). A text
-    /// page keeps none: its composer rests in the zone's place itself
-    /// (#2704). The page's own inset is what UIKit's leaves out. Called from
+    /// lands a layout pass after the bar: 86 → 34 → 86 pt, measured), a text
+    /// page's too (#2844). The page's own inset is what UIKit's leaves out. Called from
     /// every safe-area change, so a bar shown or hidden by another screen is
     /// matched in the same layout pass.
     func holdToolbarZone() {
@@ -335,6 +338,7 @@ final class SnapToolbarComposer {
     /// navigation bar's own item cross-fade on that leg). A cancelled close
     /// re-appears this screen, and `presentToolbar` puts it back the same way.
     func concealToolbar() {
+        host.textPageToolbar.detachHold()
         guard let nav = host.navigationController, !nav.isToolbarHidden else { return }
         // Hand the bar over intact when the incoming screen is a toolbar
         // owner too (the profile's filter tray): it adopts the shared
@@ -356,6 +360,7 @@ final class SnapToolbarComposer {
         // Same handover rule as concealToolbar: a successor that shows its
         // own toolbar owns the bar now — settling it hidden would strand
         // that screen's chrome.
+        host.textPageToolbar.detachHold()
         if successorUsesToolbar(on: nav) { return }
         nav.setToolbarHidden(true, animated: false)
     }
@@ -380,7 +385,7 @@ final class SnapToolbarComposer {
         repostToolbarItem?.isEnabled = available
         footerSoundItem?.isEnabled = available
         footerSoundButton.isUserInteractionEnabled = available
-        // The settled page's toolbar: none on a text page (#2704).
+        // The settled page's toolbar: a text page's own (#2844).
         refreshTextPage(for: host.modelsByID[id], animated: true)
     }
 
@@ -407,31 +412,49 @@ final class SnapToolbarComposer {
         footerSoundButton.setFace(host.soundFace(for: model), pipeline: host.imagePipeline)
     }
 
-    // MARK: - A text page: no toolbar (#2704)
+    // MARK: - A text page's own toolbar (#2844)
 
-    /// The text page in front, nil on a media page. ⚠️ A TEXT PAGE HAS NO
-    /// TOOLBAR (#2704, the owner 2026-12-04): its post's card holds the like,
-    /// the star and the share and names the author, and its composer is the
-    /// bottom bar, resting in the toolbar's zone
-    /// (`SnapToolbarZone.composerRestingLift`).
+    /// The text page in front, nil on a media page. ⚠️ A TEXT PAGE HAS ITS
+    /// OWN TOOLBAR (#2844, the owner 2026-12-11), in place of the composer
+    /// bar it had (#2704): `[↑↓] [══ load more comments ══] [💬]`
+    /// (`SnapTextPageToolbar`). Its card still holds the like, the star and
+    /// the share and names the author.
     private(set) var textPageID: PostID?
 
-    /// Points the toolbar at `model`: empty on a text page, the footer on a
-    /// media one. Only a change hands the run over, animated where the bar
-    /// can be seen (R3).
+    /// Points the toolbar at `model`: a text page's own run, or the media
+    /// footer. Only a change of list hands the run over, animated where the
+    /// bar can be seen (R3).
     func refreshTextPage(for model: FeedItemDisplayModel?, animated: Bool) {
         let id = model.flatMap { $0.mediaURL == nil ? $0.id : nil }
         guard id != textPageID else { return }
         textPageID = id
-        host.setToolbarItems(footerToolbarItems(), animated: animated && host.canAnimateBarItems)
+        let items = footerToolbarItems()
+        if !(host.toolbarItems ?? []).elementsEqual(items, by: ===) {
+            host.setToolbarItems(items, animated: animated && host.canAnimateBarItems)
+        }
+        // Its glyphs in the page's ink: white over a media page's black, the
+        // label's over a text page's ground.
+        host.navigationController?.toolbar.tintColor = Self.tint(onTextPage: id != nil)
+        if id == nil {
+            host.textPageToolbar.leave()
+            host.textPageToolbar.detachHold()
+        } else {
+            host.textPageToolbar.attachHold()
+        }
         showToolbarIfItHasItems(animated: animated)
     }
 
-    /// The footer as it stands: none on a text page; the default layout's
+    /// The footer as it stands: a text page's own run; the default layout's
     /// media footer is the page's (#2651), the classic layout's the items.
     func footerToolbarItems() -> [UIBarButtonItem] {
-        guard textPageID == nil, !defaultToolbarItems.isEmpty else { return [] }
+        guard !defaultToolbarItems.isEmpty else { return [] }
+        if let textPageID { return host.textPageToolbar.items(for: textPageID) }
         return host.layoutBars.toolbarItems() ?? defaultToolbarItems
+    }
+
+    /// The bar's glyphs' ink for the page in front.
+    static func tint(onTextPage: Bool) -> UIColor {
+        onTextPage ? .label : .white
     }
 
     /// #2651's bars changed (the page): the footer

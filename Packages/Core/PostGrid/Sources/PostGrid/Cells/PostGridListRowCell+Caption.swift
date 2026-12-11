@@ -45,16 +45,59 @@ extension PostGridListRowCell {
         // height, or a Dynamic Type step silently changes which captions are
         // considered long.
         let whole = Self.plain(fullCaption, font: font)
-        guard Self.lineCount(whole, width: available) > Self.captionLineLimit else {
+        let cap = captionLineCap ?? Self.captionLineLimit
+        guard Self.lineCount(whole, width: available) > cap else {
             showMoreRange = nil
             captionLabel.attributedText = whole
             return
         }
         let composed = Self.truncated(
-            fullCaption, font: font, width: available, capLines: Self.captionLineLimit
+            fullCaption, font: font, width: available, capLines: cap, title: captionRevealTitle ?? Self.showMoreTitle
         )
         captionLabel.attributedText = composed.text
         showMoreRange = composed.showMore
+    }
+
+    /// Caps the caption at `lines` whole lines, the last ending in
+    /// "… `revealTitle`", which reveals the rest (`onRevealFullCaption`); nil
+    /// shows it whole. For a surface that caps a post by its own measure — a
+    /// text post's page caps it at half its height (#2844) — in place of the
+    /// list's four lines. The card composes it at its next sizing pass.
+    public func capCaption(atLines lines: Int?, revealTitle: String) {
+        guard fixedCaptionLines == nil else { return }
+        captionLineCap = lines
+        captionRevealTitle = revealTitle
+        isCaptionExpanded = lines == nil
+        captionLabel.numberOfLines = lines ?? 0
+        showMoreRange = nil
+        captionLabel.attributedText = Self.plain(fullCaption, font: captionLabel.font)
+        setNeedsLayout()
+    }
+
+    /// How many lines `caption` takes whole on a card `cardWidth` wide, at
+    /// `traits`' text size: what a surface capping it measures.
+    public static func captionLineCount(
+        _ caption: String, cardWidth: CGFloat, compatibleWith traits: UITraitCollection
+    ) -> Int {
+        let available = cardWidth - captionInset * 2
+        guard available > 0 else { return 0 }
+        let font = UIFont.appFont(forTextStyle: .body, compatibleWith: traits)
+        return lineCount(plain(caption, font: font), width: available)
+    }
+
+    /// One caption line's height at `traits`' text size.
+    public static func captionLineHeight(compatibleWith traits: UITraitCollection) -> CGFloat {
+        UIFont.appFont(forTextStyle: .body, compatibleWith: traits).lineHeight
+    }
+
+    /// Whether a FIXED-height card's caption is cut short by its line cap
+    /// (`fixedCaptionLines`) — the label's own ellipsis, which leaves no
+    /// "Show more" range to say so.
+    var isFixedCaptionCut: Bool {
+        guard let cap = fixedCaptionLines, !isCaptionExpanded else { return false }
+        let available = bounds.width - Self.captionInset * 2
+        guard available > 0 else { return false }
+        return Self.lineCount(Self.plain(fullCaption, font: captionLabel.font), width: available) > cap
     }
 
     private static let showMoreTitle = "Show more"
@@ -131,7 +174,7 @@ extension PostGridListRowCell {
     /// a rendering fault rather than as an interruption, and there are far
     /// fewer of them to search.
     private static func truncated(
-        _ text: String, font: UIFont, width: CGFloat, capLines: Int
+        _ text: String, font: UIFont, width: CGFloat, capLines: Int, title: String
     ) -> (text: NSAttributedString, showMore: NSRange) {
         // Cut from the MARKED caption, so a `:code:` is one glyph that a word
         // boundary can never split, and the emotes a prefix keeps stay marked.
@@ -153,7 +196,7 @@ extension PostGridListRowCell {
         func compose(_ prefix: NSAttributedString) -> NSAttributedString {
             let composed = NSMutableAttributedString(attributedString: prefix)
             composed.append(NSAttributedString(string: ellipsis, attributes: attributes(font: font)))
-            composed.append(NSAttributedString(string: showMoreTitle, attributes: [
+            composed.append(NSAttributedString(string: title, attributes: [
                 .font: font,
                 .foregroundColor: UIColor.tintColor
             ]))
@@ -183,20 +226,20 @@ extension PostGridListRowCell {
             let bodyLines = lineCount(body, width: width)
             let composedLines = lineCount(composed, width: width)
             if composedLines == bodyLines, composedLines <= capLines {
-                return (composed, showMoreRange(in: composed))
+                return (composed, showMoreRange(in: composed, title: title))
             }
             index -= 1
         }
         // Nothing fits beside it — a first word wider than the row. Show the
         // affordance alone rather than nothing at all.
         let composed = compose(prefix(upTo: boundaries[0]))
-        return (composed, showMoreRange(in: composed))
+        return (composed, showMoreRange(in: composed, title: title))
     }
 
-    static func showMoreRange(in composed: NSAttributedString) -> NSRange {
+    static func showMoreRange(in composed: NSAttributedString, title: String) -> NSRange {
         NSRange(
-            location: composed.length - (showMoreTitle as NSString).length,
-            length: (showMoreTitle as NSString).length
+            location: composed.length - (title as NSString).length,
+            length: (title as NSString).length
         )
     }
 

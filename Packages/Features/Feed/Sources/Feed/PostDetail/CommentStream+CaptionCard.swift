@@ -41,7 +41,8 @@ extension CommentStream {
     func makeCaptionCardRegistration() -> UICollectionView.CellRegistration<TextPageCardCell, StreamItem> {
         UICollectionView.CellRegistration<TextPageCardCell, StreamItem> { [weak self] cell, _, _ in
             guard let self, let card = host.captionCard, let drawn = captionCardPost() else { return }
-            cell.configure(with: drawn.post, imagePipeline: host.imagePipeline)
+            // Capped at half the page on a text page in its feed (#2844).
+            cell.configure(with: drawn.post, imagePipeline: host.imagePipeline, fold: captionFold)
             if let age = drawn.seededAge { cell.card.overrideAgeText(age) }
             card.bind(cell.card)
         }

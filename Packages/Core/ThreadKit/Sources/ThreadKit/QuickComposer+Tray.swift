@@ -122,13 +122,14 @@ final class QuickComposerEmoteRow: UIScrollView {
 
     override func touchesShouldCancel(in view: UIView) -> Bool { true }
 
-    /// The row's first item: "View comments 12".
-    func setLeadingItem(_ view: UIView) {
+    /// The row's first item: "View comments 12"; nil for none.
+    func setLeadingItem(_ view: UIView?) {
         if leadingItem !== view { leadingItem?.removeFromSuperview() }
         leadingItem = view
+        setNeedsLayout()
+        guard let view else { return }
         view.translatesAutoresizingMaskIntoConstraints = true
         addSubview(view)
-        setNeedsLayout()
     }
 
     @available(*, unavailable)

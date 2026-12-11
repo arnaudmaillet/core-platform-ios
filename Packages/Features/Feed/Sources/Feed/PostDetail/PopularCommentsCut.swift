@@ -2,16 +2,16 @@ import CoreGraphics
 
 /// POPULAR, CUT TO ITS ROOM (#2298, the owner 2026-11-11): on the text page
 /// and in the comments sheet, Popular shows the caption, then as many WHOLE
-/// threads as fit the room between the bar and the composer, then stops —
-/// its last row "See all n comments" turning to Recent whenever there is
-/// more than it shows. It is not paged: the server's first ranked page is
-/// all it reads.
+/// threads as fit the room between the bar and the composer, then stops. In
+/// the sheet its last row "See all n comments" turns to Recent whenever there
+/// is more than it shows, and it is not paged; on a text page its toolbar
+/// appends the next threads instead (#2844, `seeAllHeight` 0).
 ///
 /// - **A thread** is the way it stands at rest: a top-level comment with its
 ///   reply fold (`CommentThreadPresentation`, nothing expanded), without
 ///   the replies the viewer sent from this panel (#2572): a reply never
 ///   changes which threads show, nor does opening a thread. The stream
-///   grows past its room and scrolls instead, its pull at its end.
+///   grows past its room and scrolls instead.
 /// - **When everything fits** and the server holds no more, there is no
 ///   "See all": the stream doesn't scroll.
 /// - **Never zero:** the first thread always shows, even when the caption
@@ -22,6 +22,10 @@ import CoreGraphics
 /// Pure arithmetic on measured heights, for tests: the room, the lead (the
 /// caption) and the threads are measured per device and per text size by
 /// the stream (`CommentStream.cutPopular`).
+///
+/// ⚠️ A TEXT PAGE IS CUT PAST ITS ROOM (#2844, the owner 2026-12-11): its
+/// threads run on under the toolbar to the page's end, into the page's own
+/// soft edge, while the list is locked (`threads(reaching:)`).
 struct PopularCommentsCut: Equatable {
     /// How many threads show, from Popular's top.
     let shownThreads: Int
@@ -62,6 +66,19 @@ struct PopularCommentsCut: Equatable {
         }
         shownThreads = max(1, count)
         showsSeeAll = shownThreads < threadHeights.count || sourceHasMore
+    }
+
+    /// How many threads a text page opens on: the fewest whose rows, after
+    /// the lead, reach `reach` — the page's end, under the toolbar — the one
+    /// crossing it included; every thread when they all stop short. Never
+    /// zero while there is one.
+    static func threads(reaching reach: CGFloat, lead: CGFloat, threadHeights: [CGFloat]) -> Int {
+        var used = lead
+        for (index, height) in threadHeights.enumerated() {
+            used += height
+            if used >= reach - tolerance { return index + 1 }
+        }
+        return threadHeights.count
     }
 
     /// `items` cut into threads, in order: a top-level comment starts one,

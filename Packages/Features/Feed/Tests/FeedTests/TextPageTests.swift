@@ -12,10 +12,10 @@ import UIKit
 @testable import PostSurfaces
 @testable import ThreadKit
 
-/// A text post's page (#2704, the owner 2026-12-04): no balance and no
-/// toolbar, the post drawn as its list card wired to the page's actions, the
-/// author once, in the card, and no like pill floating over the composer. A
-/// media page in the same feed keeps its bars and its pill.
+/// A text post's page (#2704, the owner 2026-12-04): no balance, its own
+/// toolbar (#2844), the post drawn as its list card wired to the page's
+/// actions, the author once, in the card, and no like pill floating over it.
+/// A media page in the same feed keeps its bars and its pill.
 @MainActor
 struct TextPageTests {
     private final class Posts: FeedProviding, @unchecked Sendable {
@@ -98,10 +98,30 @@ struct TextPageTests {
 
     // MARK: - The bars
 
-    @Test func aTextPageHasNoToolbarAndNoBalanceAndAMediaPageKeepsItsBars() throws {
+    /// The text page's own toolbar (#2844): `[↑↓] [══ centre ══] [💬]`, each
+    /// in its own bubble, in place of its composer bar.
+    private static let textPageItems = [
+        SnapTextPageToolbar.ID.jump, SnapTextPageToolbar.ID.more, SnapTextPageToolbar.ID.comment,
+    ]
+
+    private func identifiers(_ feed: SnapFeedViewController) -> [String] {
+        (feed.toolbarItems ?? []).compactMap(\.identifier)
+    }
+
+    @Test func aTextPageWearsItsOwnToolbarAndNoBalanceAndAMediaPageKeepsItsBars() throws {
         let feed = makeFeed([text("a"), media("b")])
         try settle(feed, on: 0)
-        #expect(feed.toolbarItems?.isEmpty != false, "a text page wears a toolbar: \(feed.toolbarItems?.map { $0.identifier ?? "-" } ?? [])")
+        #expect(identifiers(feed) == Self.textPageItems, "a text page's toolbar: \(identifiers(feed))")
+        #expect(feed.toolbarItems?.count == 5, "the items share a bubble: \(feed.toolbarItems?.count ?? 0)")
+        let centre = feed.toolbarItems?[2].customView as? StretchedBarLabel
+        #expect(centre?.stretches == true, "the centre does not stretch")
+        // 💬 is the comment glyph, the action row's — not the private messages' (#2844).
+        let comment = feed.toolbarItems?.first { $0.identifier == SnapTextPageToolbar.ID.comment }
+        let glyph = comment?.image?.pngData()
+        #expect(glyph != nil && glyph == AppSymbol.comment.image()?.pngData(), "💬 is not the comment glyph")
+        #expect(glyph != AppSymbol.message.image()?.pngData(), "💬 is the private messages' glyph")
+        // The fade under it is the page's own (#2844): the bar names no list.
+        #expect(feed.contentScrollView(for: .bottom) == nil, "the toolbar draws an edge of its own")
         #expect(feed.walletBadgeItem == nil, "a text page wears the balance")
         try settle(feed, on: 1)
         #expect(feed.toolbarItems?.contains { $0.identifier == SnapFooterToolbar.ID.save } == true, "a media page lost its toolbar")
@@ -118,15 +138,16 @@ struct TextPageTests {
         try settle(feed, on: 0)
         let collection = try pager(of: feed)
         let height = collection.bounds.height
-        for (fraction, hasBar) in [(0.4, false), (0.6, true), (0.45, false)] as [(CGFloat, Bool)] {
+        for (fraction, onText) in [(0.4, true), (0.6, false), (0.45, true)] as [(CGFloat, Bool)] {
             collection.setContentOffset(CGPoint(x: 0, y: height * fraction), animated: false)
             feed.scrollViewDidScroll(collection)
-            #expect((feed.toolbarItems?.isEmpty == false) == hasBar, "at \(fraction) of a page the toolbar is \(hasBar ? "missing" : "up")")
+            #expect((identifiers(feed) == Self.textPageItems) == onText,
+                    "at \(fraction) of a page the toolbar is \(identifiers(feed))")
         }
         withExtendedLifetime(feed) {}
     }
 
-    /// The like is the card's: no pill floats over a text page's composer,
+    /// The like is the card's: no pill floats over a text page,
     /// and Repost is the share sheet's. A media page keeps its pill, and its
     /// toolbar repost.
     @Test func aTextPageFloatsNoLikePillAndItsSheetReposts() throws {
@@ -137,7 +158,7 @@ struct TextPageTests {
         func page(_ id: String) throws -> SnapFeedCell {
             try #require(collection.visibleCells.compactMap { $0 as? SnapFeedCell }.first { $0.representedPostID == PostID(id) })
         }
-        #expect(try page("a").debugChrome.debugBoostButton.isHidden, "a pill floats over the text page's composer")
+        #expect(try page("a").debugChrome.debugBoostButton.isHidden, "a pill floats over the text page")
         #expect(feed.shareSheetActions(for: PostID("a")).contains { $0.title == "Repost" }, "no repost in the sheet")
         try settle(feed, on: 1)
         collection.layoutIfNeeded()
