@@ -36,4 +36,10 @@ public protocol FeedHeardPlayback: FeedPlaybackWarm {
     /// A view joined to the same player, showing its picture — the hero's
     /// card flies it (a clip only). Nil for a track.
     func makeLiveView() -> UIView?
+    /// Held under a cover (#2839: a sheet, Notification Centre): the picture
+    /// stays on its last frame, the sound goes, the player is kept.
+    func hold()
+    /// A held playback plays on from where it held, its sound faded in as at
+    /// a start — never cut in at full level.
+    func playOn()
 }

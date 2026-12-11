@@ -210,6 +210,29 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         fader.fade(to: level, over: duration) { pool.setAudibleVolume($0) }
     }
 
+    func hold() {
+        guard !hasEnded else { return }
+        warm.pause()
+        // The fade's level to silence: the take after starts from there.
+        fader.fade(to: 0, over: 0) { _ in }
+        tookSound = false
+        // A page's carrier, still unbound, goes too: the first frame after
+        // takes the sound as at a start.
+        releaseCarrier()
+        // The pool's level is one number: a held face is not heard, and
+        // leaves it whole for whoever is.
+        guard pool.currentAudibleSurface === warm.surface else { return }
+        pool.setAudibleSurface(nil)
+        pool.setAudibleVolume(1)
+    }
+
+    func playOn() {
+        guard !hasEnded else { return }
+        warm.resume(at: nil)
+        // Before its first frame, that frame takes the sound (`consume`).
+        if hasFrame { takeSound() }
+    }
+
     func makeLiveView() -> UIView? {
         let view = VideoRenderView()
         view.videoGravity = .resizeAspectFill
@@ -332,6 +355,23 @@ final class HeardTrackPlayback: FeedHeardPlayback {
     }
 
     func makeLiveView() -> UIView? { nil }
+
+    /// The song pauses where it is (`FeedSongPlayer.play(nil)` keeps it).
+    func hold() {
+        guard !hasEnded else { return }
+        let song = song
+        // Silent, so `playOn` fades in from 0.
+        fader.fade(to: 0, over: 0) { song.volume = $0 }
+        song.play(nil)
+    }
+
+    func playOn() {
+        guard !hasEnded else { return }
+        tookSound = rules.mayTakeSound
+        song.volume = 0
+        song.play(url)
+        if tookSound { fadeSound(to: 1, over: HeardClipPlayback.fadeIn) }
+    }
 
     // MARK: FeedPlaybackWarm
 

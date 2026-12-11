@@ -260,6 +260,8 @@ extension MapsViewController {
     private func offerDidClose(_ country: CountryAtlas.Country) {
         offerSheet = nil
         offerState.closed()
+        // The heard face held under the offer plays on (#2839).
+        refreshHeardFace()
         guard countryAccess?.isUnlocked(country.code) ?? false else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             guard self?.countryLayer.selectedCode == country.code else { return }

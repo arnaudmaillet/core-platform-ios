@@ -2,6 +2,7 @@ import CoreModels
 import CoreVideo
 import FeedInterface
 import Foundation
+import UIKit
 
 /// The heard face (#2769, the owner 2026-12-06): of the map's top three,
 /// the first — the largest, the one wearing the halo — plays live with its
@@ -18,7 +19,9 @@ import Foundation
 ///   three keep their places through a gesture. A new pick on another face
 ///   hands the sound over (the old one fades out first). It stops — sound
 ///   out, player back to the pool — when its face leaves the three, when the
-///   map is covered or left, the app leaves, or a voice takes the floor.
+///   map is left or the app leaves. Under a cover that will go — a sheet,
+///   Notification Centre, a voice holding the floor — it holds on its last
+///   frame and plays on when the cover ends (#2839).
 /// - **One stack**: the playback is the feed's (`FeedHeardPlayback`): the
 ///   posts' pool, decoder, byte cache and sound rules. No player here, no
 ///   video view over the map.
@@ -57,10 +60,21 @@ final class MapHeardFace {
     }
 
     /// The three now, by rank, and whether the map may play (on screen,
-    /// uncovered, the app active, no voice holding the floor).
-    func update(tops: [Top], mayPlay: Bool) {
-        guard mayPlay, let heard = Self.pick(tops, sound: sound) else { return stop() }
+    /// uncovered, the app active, no voice holding the floor). `covered`:
+    /// it may not only for a cover over the map that will go — a sheet,
+    /// Notification Centre, a voice (#2839) — and the face heard holds on
+    /// its frame meanwhile, to play on from there.
+    func update(tops: [Top], mayPlay: Bool, covered: Bool = false) {
+        guard let heard = Self.pick(tops, sound: sound) else { return stop() }
+        guard mayPlay else {
+            guard covered, let current, current.top.postID == heard.postID else { return stop() }
+            return hold(current.playback)
+        }
         if let current, current.top.postID == heard.postID {
+            if isHeld {
+                isHeld = false
+                current.playback.playOn()
+            }
             // The same post, maybe under another face id (a re-keyed group):
             // it plays on.
             guard current.top.faceID != heard.faceID else { return }
@@ -92,6 +106,19 @@ final class MapHeardFace {
     /// Whether the face heard has drawn a frame of its clip yet.
     private(set) var hasFrame = false
 
+    /// Whether the face heard is held under a cover (#2839): paused on its
+    /// last frame — never black, the halo on — its player kept.
+    private(set) var isHeld = false
+
+    /// Whether a face plays now: heard, not held.
+    var isPlaying: Bool { current != nil && !isHeld }
+
+    private func hold(_ playback: any FeedHeardPlayback) {
+        guard !isHeld else { return }
+        isHeld = true
+        playback.hold()
+    }
+
     /// Whether `postID`'s face plays live now (#2805): heard, a frame drawn.
     func drawsLive(_ postID: PostID?) -> Bool { isHeard(postID) && hasFrame }
 
@@ -102,6 +129,7 @@ final class MapHeardFace {
     private func stop(notifying: Bool) {
         guard let current else { return }
         self.current = nil
+        isHeld = false
         current.playback.end(opened: false)
         if notifying { onFaceChange?(nil, nil) }
     }
@@ -112,6 +140,10 @@ final class MapHeardFace {
     func takeForOpen(_ postID: PostID?) -> (any FeedHeardPlayback)? {
         guard let current, current.top.postID == postID else { return nil }
         self.current = nil
+        if isHeld {
+            isHeld = false
+            current.playback.playOn()
+        }
         onFaceChange?(nil, nil)
         current.playback.end(opened: true)
         return current.playback
@@ -138,8 +170,22 @@ final class MapHeardFace {
         }
     }
 
-    /// While a face plays, `check` runs every `interval` seconds: a sheet
-    /// laid over the map tells nobody, and the check sees it.
+    /// The covers over the map, followed (#2839): `changed` as one comes or
+    /// goes, so a face held under it plays on the moment it ends.
+    private var coverWatch: MapHeardCoverWatch?
+
+    /// Follows the covers of `window` on `center`, once.
+    func followCovers(
+        on center: NotificationCenter = .default,
+        window: @escaping @MainActor () -> UIWindow?,
+        changed: @escaping @MainActor () -> Void
+    ) {
+        guard coverWatch == nil else { return }
+        coverWatch = MapHeardCoverWatch(center: center, window: window, changed: changed)
+    }
+
+    /// While a face plays or holds, `check` runs every `interval` seconds: a
+    /// backstop to the covers' own signals (`MapHeardCoverWatch`, #2839).
     func watchWhilePlaying(every interval: TimeInterval = 0.5, _ check: @escaping @MainActor () -> Void) {
         guard current != nil else {
             watch?.invalidate()
