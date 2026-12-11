@@ -11,6 +11,7 @@ The rules every change to this repository follows, whoever writes it: a develope
 | [Testing](TESTING.md) | What each layer tests, where test helpers live, what runs where |
 | [Platform traps](PLATFORM_TRAPS.md) | UIKit, bars and glass, Core Animation, gestures, Swift concurrency, AVFoundation and text behaviour that cost a bug, and what to do instead |
 | [Test traps](TEST_TRAPS.md) | Why a test went red outside the code under test, or stayed green over a bug: parallel suites, waits, the test host, Xcode 26 on CI |
+| [Gestures](GESTURES.md) | Every screen's swipes, slot by slot: who decides, the non-gesture equivalent, the inconsistencies and the proposed grammar (#2840 step 1) |
 | [Design doc template](DESIGN_DOC_TEMPLATE.md) | The document a core or large feature starts from |
 | [Decisions](decisions/README.md) | Architecture decision records: why the code is the way it is |
 
