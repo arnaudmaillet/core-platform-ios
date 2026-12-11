@@ -2219,12 +2219,12 @@ final class CommentStream: NSObject {
 extension CommentStream: UICollectionViewDelegate {
     /// Paging, not dismissal: one of the stream's last rows coming on screen
     /// asks for the next page of comments (#589) — except in a panel whose
-    /// streams read in its room (#2298), where Popular is its first page cut
-    /// to the room and Recent's older pages come on its "Earlier comments"
-    /// row only.
+    /// streams read in its room (#2298), where Popular is its first page cut to the room and Recent's older pages
+    /// come on its "Earlier comments" row only; and in a text page's Popular, whose loads are its toolbar's (#2844):
+    /// ⚠️ ITS WARMED OPENING (#2855) IS LAID OUT BEFORE THE PAGE JOINS ITS FEED, and would ask the next page there.
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
-        guard !suppressesPaging, !cutsToRoom, let item = streamDataSource.itemIdentifier(for: indexPath),
-              pagingItems.contains(item) else { return }
+        guard !suppressesPaging, !cutsToRoom, !(threadChrome && kind == .popular),
+              let item = streamDataSource.itemIdentifier(for: indexPath), pagingItems.contains(item) else { return }
         switch kind {
         case .recent: viewModel.loadMoreComments()
         case .popular: viewModel.loadMorePopularComments()

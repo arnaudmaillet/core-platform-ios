@@ -101,6 +101,9 @@ final class MapsViewController: UIViewController {
         (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry
     /// Warms the given posts into the shared cache so a tap opens instantly.
     let prewarm: ([PostID]) async -> Void
+    /// Warms the openings of the text posts among them (#2855): the comments
+    /// a text page opens on.
+    let prewarmTextOpenings: ([PostID]) -> Void
     /// Opens someone's profile (the sub-filter sheet's Profile swipe). A
     /// closure, not a router: the Maps package stays navigation-agnostic —
     /// the shell decides that this means the `.profile` route, exactly as it
@@ -332,6 +335,7 @@ final class MapsViewController: UIViewController {
         makeRevealGeometry: @escaping
             (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry,
         prewarm: @escaping ([PostID]) async -> Void,
+        prewarmTextOpenings: @escaping ([PostID]) -> Void,
         warmPlayback: @escaping (PostID, TimeInterval?) -> (any FeedPlaybackWarm)? = { _, _ in nil },
         heardSound: @escaping (PostID) -> FeedHeardSound? = { _ in nil },
         startHeardPlayback: @escaping (PostID) -> (any FeedHeardPlayback)? = { _ in nil },
@@ -363,6 +367,7 @@ final class MapsViewController: UIViewController {
         self.pushPlainSnapFeed = pushPlainSnapFeed
         self.makeRevealGeometry = makeRevealGeometry
         self.prewarm = prewarm
+        self.prewarmTextOpenings = prewarmTextOpenings
         self.warmPlayback = warmPlayback
         self.heardSound = heardSound
         self.startHeardPlayback = startHeardPlayback

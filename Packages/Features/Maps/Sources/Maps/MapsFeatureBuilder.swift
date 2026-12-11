@@ -354,6 +354,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
                 )
             },
             prewarm: { ids in await feedFeature().prewarmPosts(ids) },
+            prewarmTextOpenings: { ids in feedFeature().prewarmTextOpenings(ids) },
             warmPlayback: { id, seconds in feedFeature().warmPlayback(of: id, at: seconds) },
             heardSound: { id in feedFeature().heardSound(of: id) },
             startHeardPlayback: { id in feedFeature().startHeardPlayback(of: id) },

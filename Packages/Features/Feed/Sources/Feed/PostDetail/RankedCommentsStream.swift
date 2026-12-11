@@ -7,7 +7,9 @@ import ThreadKit
 /// ties to the newest — beside Recent's, which `PostDetailViewModel` keeps.
 ///
 /// - **Loaded when the panel mounts,** right after Recent's first page, so
-///   its first page is there before the viewer can reach the tab.
+///   its first page is there before the viewer can reach the tab. A text
+///   page's screenful warmed ahead (#2855, `cachedOpening`) is shown at once
+///   instead, with nothing asked.
 /// - **Paged downward;** the ranking is read again per page, so a comment
 ///   whose likes moved between two pages can come back: it is dropped.
 /// - **The viewer's own comments,** sent while the panel is open, lead it
@@ -65,12 +67,27 @@ final class RankedCommentsStream {
         hasFailed = false
     }
 
-    /// The first ranked page, once.
+    /// The first ranked page, once: the opening held for this size when
+    /// there is one, otherwise asked.
     func loadFirst(postID: PostID, from provider: any CommentsProviding) {
         guard load == nil, !hasAnswered else { return }
         let asked = generation
         hasFailed = false
         let limit = firstPageLimit?()
+        // ⚠️ IN THIS TURN, with nothing awaited (#2855): the panel mounts
+        // inside a layout pass, and a page it has to await is a skeleton on
+        // screen. Only a sized opening is read here — the shared first page
+        // is Recent's, never Popular's.
+        // ⚠️ AND NOT REFRESHED BEHIND IT, unlike Recent and unlike design doc
+        // #2855's first wording (the owner, 2026-12-11, on #2855): a ranking
+        // that moves under the locked page (#2844) is a jump. An opening
+        // older than `CommentOpeningCache.freshFor` (300 s) is no hit, and
+        // the opening asks as before.
+        if let limit, let held = provider.cachedOpening(for: postID, order: .popular, limit: limit) {
+            Self.trace(postID, limit: limit)
+            show(held)
+            return
+        }
         load = Task { [weak self] in
             let page = try? await provider.loadCommentsPage(for: postID, after: nil, order: .popular, limit: limit)
             guard let self, self.generation == asked else { return }
@@ -80,11 +97,23 @@ final class RankedCommentsStream {
                 self.onChange?()
                 return
             }
-            self.hasAnswered = true
-            self.nextToken = page.nextPageToken
-            self.ranked = Self.appending(page.entries, to: [])
-            self.onChange?()
+            self.show(page)
         }
+    }
+
+    /// The first page, answered.
+    private func show(_ page: CommentPage) {
+        hasAnswered = true
+        nextToken = page.nextPageToken
+        ranked = Self.appending(page.entries, to: [])
+        onChange?()
+    }
+
+    /// `-comments-log`: an opening shown from what the warm held.
+    private static func trace(_ postID: PostID, limit: Int) {
+        #if DEBUG
+        if CommentsRepository.logsRequests { print("[comments] opening held \(postID.rawValue) limit=\(limit)") }
+        #endif
     }
 
     /// The next ranked page, when there is one and none is on its way.

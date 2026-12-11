@@ -15,17 +15,22 @@ struct FeedPlaybackWarms {
     private let videoPlayback: VideoPlaybackController?
     /// The builder's one warm of a post's first comments (#2002).
     private let postOpenWarm: PostOpenWarm?
+    /// The builder's one warm of text pages' openings (#2855).
+    private let textOpeningWarm: PostOpenWarm?
     /// The tracks a photograph or a carousel is set to (#1849).
     private let soundProvider: (any PostSoundProviding)?
     /// The map's heard clips' one fade (#2769): the pool's audible volume is
     /// one number.
     private let heardFade = HeardSoundFade()
 
-    init(dependencies: FeedFeatureBuilder.Dependencies, postOpenWarm: PostOpenWarm?) {
+    init(
+        dependencies: FeedFeatureBuilder.Dependencies, postOpenWarm: PostOpenWarm?, textOpeningWarm: PostOpenWarm?
+    ) {
         repository = dependencies.repository
         videoPlayback = dependencies.videoPlayback
         soundProvider = dependencies.soundProvider
         self.postOpenWarm = postOpenWarm
+        self.textOpeningWarm = textOpeningWarm
     }
 
     /// What `postID` is heard by on the map (#2769), when the post is held.
@@ -95,6 +100,16 @@ struct FeedPlaybackWarms {
         // comments too, queued behind what is on screen elsewhere (#2002).
         postOpenWarm?.warmLater(ids)
         await repository.prewarm(ids)
+    }
+
+    /// The map's text markers' openings (#2855): queued, one post at a time,
+    /// behind what is already asked — each screenful fans out to its
+    /// threads' replies.
+    func prewarmTextOpenings(_ ids: [PostID]) {
+        #if DEBUG
+        guard !Self.isColdOpenForced else { return }
+        #endif
+        textOpeningWarm?.warmLater(ids)
     }
 
     #if DEBUG

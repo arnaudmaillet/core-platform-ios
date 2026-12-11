@@ -89,12 +89,14 @@ struct SnapFeedAssembly {
     private let shareTargeting: (any ShareTargeting)?
     /// The builder's one warm of a post's first comments (#2002).
     private let postOpenWarm: PostOpenWarm?
+    /// The builder's one warm of text pages' openings (#2855).
+    private let textOpeningWarm: PostOpenWarm?
     private let comments: PostCommentsAssembly
     private let heldPosts: FeedHeldPosts
 
     init(
         dependencies: FeedFeatureBuilder.Dependencies, postOpenWarm: PostOpenWarm?,
-        comments: PostCommentsAssembly, heldPosts: FeedHeldPosts
+        textOpeningWarm: PostOpenWarm?, comments: PostCommentsAssembly, heldPosts: FeedHeldPosts
     ) {
         repository = dependencies.repository
         engagementProvider = dependencies.engagementProvider
@@ -123,6 +125,7 @@ struct SnapFeedAssembly {
         discovery = dependencies.discovery
         shareTargeting = dependencies.shareTargeting
         self.postOpenWarm = postOpenWarm
+        self.textOpeningWarm = textOpeningWarm
         self.comments = comments
         self.heldPosts = heldPosts
     }
@@ -322,6 +325,8 @@ struct SnapFeedAssembly {
         // The side list's and the sound sheet's posts warm their first
         // comments (#2002).
         feed.postOpenWarm = postOpenWarm
+        // Its window's text pages warm their openings at each settle (#2855).
+        feed.textOpeningWarm = textOpeningWarm
         return feed
     }
 

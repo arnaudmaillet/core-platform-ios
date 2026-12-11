@@ -8,7 +8,7 @@ import ThreadKit
 
 /// The comments' two orders (#2007): Recent, the server's chronology; Popular,
 /// its ranking (`ListTopLevel` POPULARITY) — each a tab of the panel.
-public enum CommentSortOrder: Sendable, Equatable {
+public enum CommentSortOrder: Sendable, Hashable {
     case recent
     case popular
 }

@@ -382,9 +382,9 @@ final class SnapFeedViewController: UIViewController {
     /// Loads posts into the repository's cache, after which `galleryPost`
     /// answers for them — the sound sheet's tiles outside this feed.
     private let prewarmPosts: (@Sendable ([PostID]) async -> Void)?
-    /// Warms the first comments of the posts this feed lists beside its own:
-    /// the side list's, the sound sheet's (#2002).
+    /// Warm the side list's and sound sheet's first comments (#2002); its window's text openings (#2855).
     var postOpenWarm: PostOpenWarm?
+    var textOpeningWarm: PostOpenWarm?
 
     init(
         viewModel: FeedViewModel,
