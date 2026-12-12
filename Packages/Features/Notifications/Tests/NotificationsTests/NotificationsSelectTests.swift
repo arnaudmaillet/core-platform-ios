@@ -456,6 +456,17 @@ struct NotificationsSelectModeTests {
         }
     }
 
+    /// VoiceOver's "Refresh" (#2842, the owner's decision 8): the list's
+    /// pull to refresh, without the pull.
+    @Test func voiceOversRefreshRefreshesTheList() async throws {
+        try await hosting(threeRows) { controller, _, list in
+            let refresh = try #require(controller.view.accessibilityCustomActions?.first { $0.name == "Refresh" })
+            #expect(controller.swipeTable(at: .zero)[.downward] == .action(.refresh))
+            #expect(refresh.actionHandler?(refresh) == true)
+            #expect(list.refreshControl?.isRefreshing == true, "the loader turns as for a pull")
+        }
+    }
+
     /// The first toast up in `view`'s tree: in a package test host,
     /// `Feedback` draws it in the screen (no scene overlay).
     private static func firstToast(under view: UIView) -> ToastView? {

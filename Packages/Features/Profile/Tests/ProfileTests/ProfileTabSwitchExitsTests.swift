@@ -61,7 +61,24 @@ struct ProfileTabSwitchExitsTests {
         #expect(Self.exits(selecting).isEmpty, "no tab beside, either way")
         #expect(selecting[.rightward] == .block(reason: "select mode"))
         #expect(selecting[.fromLeadingEdge] == .passThrough, "a pushed profile's edge stays back (F1)")
-        #expect(ProfileViewController.swipeTable(selecting: false) == SwipeTable())
+        #expect(selecting[.downward] == .action(.refresh), "the pull still refreshes")
+        #expect(ProfileViewController.swipeTable(selecting: false) == SwipeTable([.downward: .action(.refresh)]))
+    }
+
+    /// VoiceOver's "Refresh" (#2842, the owner's decision 8): the header's
+    /// pull to refresh, without the pull, root or pushed.
+    @Test func voiceOversRefreshTurnsTheHeadersLoader() throws {
+        let root = screen()
+        let stack = UINavigationController(rootViewController: root)
+        root.loadViewIfNeeded()
+        root.applyTabRootEdges()
+        root.applyTabRootEdges()
+        let refreshes = root.view.accessibilityCustomActions?.filter { $0.name == "Refresh" } ?? []
+        #expect(refreshes.count == 1, "offered once, every appearance")
+        let refresh = try #require(refreshes.first)
+        #expect(refresh.actionHandler?(refresh) == true)
+        #expect(root.pullIndicator.debugIsRefreshing)
+        _ = stack
     }
 }
 

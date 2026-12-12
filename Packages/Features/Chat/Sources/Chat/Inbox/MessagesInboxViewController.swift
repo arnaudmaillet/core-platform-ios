@@ -224,6 +224,9 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         // inset for, and completely invisible behind an opaque page.
 
         for surface in surfaces { surface.didMove(toParent: self) }
+        // VoiceOver's "Refresh" (#2842, the owner's decision 8): the shown
+        // page's pull, without the pull.
+        installSwipeEquivalents { [weak self] kind in self?.performSwipeAction(kind) ?? false }
 
         // ⚠️ **THE STRIP IS BACK IN THIS BAR (#2337), AND NO BAND AT THE
         // FOOT.** No `SelectorAccessory`, nothing installed on appear or
@@ -939,8 +942,9 @@ extension MessagesInboxViewController: TabReselectScrolling {
 
 /// Messages' root is left past either end of its pager (#2821): past Chats,
 /// the tab before; past the last category, the tab after. Which tabs, the
-/// shell says. Searching, the results cover the pager: no page and no tab
-/// beside, either way.
+/// shell says. At a page's top, ↓ refreshes it, with VoiceOver's "Refresh"
+/// (the owner's decision 8). Searching, the results cover the pager: no
+/// page, no tab beside and no refresh.
 extension MessagesInboxViewController: SwipeDeclaring {
     func swipeTable(at origin: CGPoint) -> SwipeTable {
         Self.swipeTable(searching: isSearching)
@@ -948,8 +952,18 @@ extension MessagesInboxViewController: SwipeDeclaring {
 
     /// The table with search on or off. Pure, for tests.
     static func swipeTable(searching: Bool) -> SwipeTable {
-        guard searching else { return SwipeTable() }
+        guard searching else {
+            return SwipeTable([.downward: .action(.refresh)])
+        }
         let held = SwipeAnswer.block(reason: "search covers the pager")
         return SwipeTable([.leftward: held, .rightward: held])
+    }
+
+    /// A declared action, without its swipe: the shown page's refresh.
+    func performSwipeAction(_ kind: SwipeAction.Kind) -> Bool {
+        guard kind == .refresh, surfaces.indices.contains(pagerView.activeIndex),
+              let page = surfaces[pagerView.activeIndex].viewIfLoaded,
+              let control = AppRefreshControl.first(in: page) else { return false }
+        return control.refreshOnRequest()
     }
 }
