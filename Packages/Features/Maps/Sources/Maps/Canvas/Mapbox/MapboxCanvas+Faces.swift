@@ -97,7 +97,15 @@ extension MapboxCanvas {
         guard let slots = faces.slots(camera: map.cameraState) else { return nil }
         // Only a face with a post behind it takes the tap: a synthetic face
         // (`-map-faces-synthetic`) leaves it to the map.
-        return MapFacesModel.hitTest(point, in: slots.filter { store.entry($0.id) != nil })
+        let posts = slots.filter { store.entry($0.id) != nil }
+        // A face takes the tap first; then a flower's dot (#2863: it opens
+        // its anchor's post, then the group); then the nearest face within
+        // a 44-point target.
+        if let face = posts.first(where: { !$0.isDot && $0.contains(point) }) { return face.id }
+        if let anchor = MapFlowerShadows.hitTest(point, in: faces.flowerDots), store.entry(anchor) != nil {
+            return anchor
+        }
+        return MapFacesModel.hitTest(point, in: posts)
     }
 
     @objc func facesTapped(_ recognizer: MapFacesTapRecognizer) {

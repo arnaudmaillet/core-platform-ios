@@ -69,6 +69,11 @@ final class MapFacesScene {
     /// that made room go back to their slots once a face leaves the three
     /// (#2629's room chain), and what the three's pick reads.
     private(set) var restingLayout: PlacementLayout?
+    /// Flowers the last layout dropped (#2863): drawn while their petals
+    /// glide home, by anchor.
+    var closingFlowers: [String: [String]] = [:]
+    /// The flowers' dots drawn in the last frame: a tap's targets (#2863).
+    var flowerDots: [MapFlowerShadows.Dot] = []
     private var isPlacing = false
     /// The map's bearing at the last pass.
     private var layoutBearing = 0.0
@@ -365,6 +370,7 @@ final class MapFacesScene {
         let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()
         var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, handoff: handoff)
+        list.flowers = flowerInstances(frame)
         list.aboveHalo = aboveHalo
         list.wave = stepWave(frame, at: now)
         return list
@@ -560,6 +566,7 @@ extension MapFacesScene {
             guard let self else { return }
             renderer.stats.recordPlacement((CACurrentMediaTime() - started) * 1000)
             isPlacing = false
+            noteClosingFlowers(from: lastLayout, to: layouts.shown)
             lastLayout = layouts.shown
             restingLayout = layouts.resting
             model.apply(layouts.shown, at: CACurrentMediaTime())

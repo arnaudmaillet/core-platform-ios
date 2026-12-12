@@ -16,6 +16,8 @@ struct MapFacesDrawList {
     /// Where the faces over the halo begin (#2814): the halo's pass is drawn
     /// after `instances[..<aboveHalo]` and before the rest.
     var aboveHalo: Int?
+    /// The flowers' shadows and dots (#2863), drawn under every face.
+    var flowers: [MapFlowerInstance] = []
     static let empty = MapFacesDrawList(instances: [])
 }
 
@@ -61,6 +63,8 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     private var pipeline: MTLRenderPipelineState?
     /// The halo's handoff (#2769): a second draw in the same pass.
     private var handoffPipeline: MTLRenderPipelineState?
+    /// The flowers' shadows and dots (#2863): drawn first in the same pass.
+    private var flowerPipeline: MTLRenderPipelineState?
     /// The free mode's ripple (#2809) and the copy of the map it samples.
     private var wavePipeline: MTLRenderPipelineState?
     private var waveCopy: MTLTexture?
@@ -169,7 +173,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             } ?? false
             encode(list.instances, uniforms: uniforms, frame: frame, commandBuffer: mtlCommandBuffer,
                    descriptor: mtlRenderPassDescriptor, live: liveFrame, handoff: list.handoff,
-                   aboveHalo: list.aboveHalo ?? list.instances.count)
+                   aboveHalo: list.aboveHalo ?? list.instances.count, flowers: list.flowers)
         }
         let isSheetFrame = list.isSheetFrame
         stats.recordCPU((CACurrentMediaTime() - started) * 1000, at: started, sheetFrame: isSheetFrame)
@@ -182,6 +186,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     func renderingWillEnd() {
         pipeline = nil
         handoffPipeline = nil
+        flowerPipeline = nil
         wavePipeline = nil
         waveCopy = nil
         buffers = []
@@ -198,13 +203,14 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     private func encode(
         _ instances: [MapFaceInstance], uniforms: MapFaceUniforms, frame: MapFacesFrame,
         commandBuffer: MTLCommandBuffer, descriptor: MTLRenderPassDescriptor, live: MapFacesLive.Bound?,
-        handoff: MapHaloHandoffUniforms?, aboveHalo: Int
+        handoff: MapHaloHandoffUniforms?, aboveHalo: Int, flowers: [MapFlowerInstance] = []
     ) {
         let samples = descriptor.colorAttachments[0].texture?.sampleCount ?? 1
         if samples != pipelineSamples || pipeline == nil, let device {
             let key = MapFacesShaderCache.Key(color: colorFormat, depth: depthFormat, samples: samples)
             pipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key)
             handoffPipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .handoff)
+            flowerPipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .flower)
             pipelineSamples = samples
         }
         guard let pipeline, let texture = atlas.texture else { return }
@@ -239,6 +245,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         ))
         if let depthState { encoder.setDepthStencilState(depthState) }
         encoder.setCullMode(.none)
+        encodeFlowers(flowers, frame: frame, encoder: encoder)
         // The faces' state, set once; the halo's pass only swaps the
         // pipeline and its own bytes at index 1.
         var values = uniforms
@@ -291,6 +298,25 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             let semaphore = inFlight
             commandBuffer.addCompletedHandler { _ in semaphore.signal() }
         }
+    }
+
+    /// The flowers' shadow cones and dots (#2863), under every face: one
+    /// instanced quad per shape. Their few instances go in a buffer of their
+    /// own, made per frame — only while a flower is on the map, under the
+    /// DEBUG flag.
+    private func encodeFlowers(_ flowers: [MapFlowerInstance], frame: MapFacesFrame, encoder: MTLRenderCommandEncoder) {
+        guard !flowers.isEmpty, let flowerPipeline, let device,
+              let buffer = flowers.withUnsafeBytes({ bytes in
+                  bytes.baseAddress.flatMap {
+                      device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared)
+                  }
+              }) else { return }
+        encoder.setRenderPipelineState(flowerPipeline)
+        encoder.setVertexBuffer(buffer, offset: 0, index: 0)
+        var view = SIMD4<Float>(Float(frame.width), Float(frame.height), Float(MapFlowerShadows.feather), 0)
+        encoder.setVertexBytes(&view, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+        encoder.setFragmentBytes(&view, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: flowers.count)
     }
 
     /// The ripple (#2809): the map drawn so far copied, then one full-screen
