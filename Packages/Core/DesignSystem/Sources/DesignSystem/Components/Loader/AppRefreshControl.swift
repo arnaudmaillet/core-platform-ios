@@ -260,6 +260,32 @@ public final class AppRefreshControl: UIRefreshControl {
         loader.stopAnimating()
     }
 
+    /// A refresh asked for without the pull (#2842, the owner's decision 8:
+    /// VoiceOver's "Refresh"): the same refresh as a finger's — the loader
+    /// turns, the host hears `onRefresh` and ends it as it ends any. False
+    /// when one is already under way.
+    @discardableResult
+    public func refreshOnRequest() -> Bool {
+        guard !isRefreshing else { return false }
+        beginRefreshing()
+        onRefresh?()
+        return true
+    }
+
+    /// The refresh control of the first list under `view` (itself
+    /// included), depth first: a pager's shown page. Read from the list's
+    /// own property, not the view tree: UIKit hosts the control outside a
+    /// list a navigation bar tracks (#2686).
+    public static func first(in view: UIView) -> AppRefreshControl? {
+        if let list = view as? UIScrollView, let control = list.refreshControl as? AppRefreshControl {
+            return control
+        }
+        for subview in view.subviews {
+            if let control = first(in: subview) { return control }
+        }
+        return nil
+    }
+
     private func started() {
         generation += 1
         startedAt = CACurrentMediaTime()

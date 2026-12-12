@@ -1,4 +1,5 @@
 import CoreModels
+import CoreNavigation
 import DesignSystem
 import LaunchArguments
 import MediaCore
@@ -142,6 +143,7 @@ final class NotificationsViewController: UIViewController {
         view.backgroundColor = Surface.page
         configureCollectionView()
         configureStatusViews()
+        installSwipeEquivalents { [weak self] kind in self?.performSwipeAction(kind) ?? false }
 
         viewModel.onPhaseChange = { [weak self] phase in self?.render(phase) }
         viewModel.onRefreshFailed = { [weak self] message in
