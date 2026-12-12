@@ -270,19 +270,22 @@ struct MapEdgeZoomGestureTests {
         #expect(start.verdict(at: CGPoint(x: 392, y: 396)) == .undecided)
     }
 
-    @Test func theStripsAre22PointsOnEachEdgeBetweenTheBars() {
+    /// 28 pt, the app's one edge width (0018 Q2): 22 pt before #2842.
+    @Test func theStripsAre28PointsOnEachEdgeBetweenTheBars() {
         let strips = MapEdgeZoomStrips(
             bounds: CGRect(x: 0, y: 0, width: 402, height: 874), band: band, leftEdgeZooms: true
         )
         #expect(strips.side(at: CGPoint(x: 395, y: 400)) == .right)
-        #expect(strips.side(at: CGPoint(x: 381, y: 400)) == .right)
+        #expect(strips.side(at: CGPoint(x: 375, y: 400)) == .right)
         #expect(strips.side(at: CGPoint(x: 6, y: 400)) == .left)
+        #expect(strips.side(at: CGPoint(x: 27, y: 400)) == .left)
         #expect(strips.side(at: CGPoint(x: 200, y: 400)) == nil)
-        #expect(strips.side(at: CGPoint(x: 379, y: 400)) == nil)
+        #expect(strips.side(at: CGPoint(x: 373, y: 400)) == nil)
+        #expect(strips.side(at: CGPoint(x: 29, y: 400)) == nil)
         // Above the band: the bar's items; below: the pills and the tab bar.
         #expect(strips.side(at: CGPoint(x: 395, y: 100)) == nil)
         #expect(strips.side(at: CGPoint(x: 395, y: 700)) == nil)
-        #expect(strips.frame(.right) == CGRect(x: 380, y: 120, width: 22, height: 560))
+        #expect(strips.frame(.right) == CGRect(x: 374, y: 120, width: 28, height: 560))
     }
 
     /// On a pushed map the left edge is the back swipe's.
@@ -530,7 +533,48 @@ struct MapEdgeZoomControllerTests {
             element.accessibilityIncrement()
             #expect(host.zoom == 22)
             controller.layout()
-            #expect(element.frame == CGRect(x: 380, y: 120, width: 22, height: 560))
+            #expect(element.frame == CGRect(x: 374, y: 120, width: 28, height: 560))
+        }
+    }
+
+    /// ⚠️ VOICEOVER'S "ZOOM" WITHOUT THE FLAG (#2842, 0018 Q6): the map's
+    /// zoom has an equivalent with or without `-map-edge-zoom`; only the
+    /// thumb's gesture is the flag's.
+    @Test func voiceOversZoomIsThereWithoutTheThumbsGesture() {
+        let (controller, host) = controller(zoom: 10.5)
+        let container = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let map = UIView(frame: container.bounds)
+        container.addSubview(map)
+        withExtendedLifetime((controller, host)) {
+            controller.install(over: container, gestureOn: nil, holding: [])
+            #expect(!controller.hasGesture)
+            #expect(controller.installedRecognizer == nil)
+            #expect(controller.recognizer.view == nil, "no thumb's gesture on the map")
+            #expect((map.gestureRecognizers ?? []).isEmpty)
+            let element = controller.accessibilityElement
+            #expect(element.isDescendant(of: container))
+            #expect(element.isAccessibilityElement && element.accessibilityLabel == "Zoom")
+            controller.ruler.setNeedsLayout()
+            container.layoutIfNeeded()
+            #expect(element.frame == CGRect(x: 374, y: 120, width: 28, height: 560), "on the right strip")
+            element.accessibilityIncrement()
+            #expect(host.zoom == 11.5)
+            #expect(!controller.ruler.isShown, "VoiceOver's step shows no ruler")
+        }
+    }
+
+    /// With the flag, the thumb's gesture joins it on the map.
+    @Test func withTheFlagTheThumbsGestureJoinsIt() {
+        let (controller, host) = controller(zoom: 10.5)
+        let container = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let map = UIView(frame: container.bounds)
+        container.addSubview(map)
+        withExtendedLifetime((controller, host)) {
+            controller.install(over: container, gestureOn: map, holding: [])
+            #expect(controller.hasGesture)
+            #expect(controller.installedRecognizer === controller.recognizer)
+            #expect(controller.recognizer.view === map)
+            #expect(controller.accessibilityElement.isDescendant(of: container))
         }
     }
 

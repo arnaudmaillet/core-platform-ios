@@ -31,32 +31,6 @@ public enum TabSwitchFlag {
     public static var isOn: Bool { DebugFlags.isOn("-tab-swipe") }
 }
 
-/// ⚠️ THE CONTRACT BEFORE #2842, KEPT AS A THIN ADAPTER FOR THE MAP ALONE: a
-/// tab root that lists the ends it can be left by. The map's code is being
-/// rewritten elsewhere; once it declares its table (`SwipeDeclaring`: its
-/// trailing edge `switchTab(.next)`, its interior the canvas's block, 0018
-/// § Step 2's tables), this protocol and `SwipeTable.tabSwitchExits` go.
-/// Every other root declares a table.
-@MainActor
-public protocol TabSwitchParticipant: AnyObject {
-    /// `leading`: a rightward swipe past its start; `trailing`: a leftward
-    /// swipe past its end.
-    var tabSwitchExits: Set<PagerEnd> { get }
-}
-
-public extension SwipeTable {
-    /// The table a `TabSwitchParticipant` stands for: an end it is not left
-    /// by is blocked, the others pass through to the shell.
-    static func tabSwitchExits(_ exits: Set<PagerEnd>) -> SwipeTable {
-        var table = SwipeTable()
-        for end in [PagerEnd.leading, .trailing] where !exits.contains(end) {
-            table[end.slot(fromEdge: false)] = .block(reason: "not an exit of this root")
-            table[end.slot(fromEdge: true)] = .block(reason: "not an exit of this root")
-        }
-        return table
-    }
-}
-
 public extension PagerEnd {
     /// The tab a pull past this end reaches: the previous one before the
     /// first page, the next one past the last.
@@ -90,15 +64,10 @@ public extension PagerEnd {
 /// table it answers with.
 @MainActor
 public enum TabSwitchRoots {
-    /// The table `root` declares at `origin` — its own, or the map's adapter
-    /// — or nil: it takes no part, and the tab beside it is reached by the
-    /// tab bar only.
+    /// The table `root` declares at `origin`, or nil: it takes no part, and
+    /// the tab beside it is reached by the tab bar only.
     public static func table(of root: UIViewController, at origin: CGPoint) -> SwipeTable? {
-        if let declaring = root as? any SwipeDeclaring { return declaring.swipeTable(at: origin).checked(at: .tabRoot) }
-        if let participant = root as? any TabSwitchParticipant, !participant.tabSwitchExits.isEmpty {
-            return .tabSwitchExits(participant.tabSwitchExits)
-        }
-        return nil
+        (root as? any SwipeDeclaring)?.swipeTable(at: origin).checked(at: .tabRoot)
     }
 
     /// Whether a tab's root takes part: it declares its swipes.
