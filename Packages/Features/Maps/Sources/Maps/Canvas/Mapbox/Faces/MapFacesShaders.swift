@@ -661,6 +661,9 @@ enum MapFacesShaders {
     }
     """
 
+    /// The whole library: the faces', and the flowers' (#2863).
+    static var library: String { source + MapFlowerShaders.source }
+
     static let vertexName = "faceVertex"
     static let fragmentName = "faceFragment"
     static let handoffVertexName = "handoffVertex"
@@ -688,12 +691,15 @@ final class MapFacesShaderCache: @unchecked Sendable {
         case handoff
         /// The free mode's ripple (#2809).
         case wave
+        /// The flowers' shadows and dots (#2863).
+        case flower
 
         var functions: (vertex: String, fragment: String) {
             switch self {
             case .faces: (MapFacesShaders.vertexName, MapFacesShaders.fragmentName)
             case .handoff: (MapFacesShaders.handoffVertexName, MapFacesShaders.handoffFragmentName)
             case .wave: (MapFacesShaders.waveVertexName, MapFacesShaders.waveFragmentName)
+            case .flower: (MapFlowerShaders.vertexName, MapFlowerShaders.fragmentName)
             }
         }
     }
@@ -719,7 +725,7 @@ final class MapFacesShaderCache: @unchecked Sendable {
         guard !started, let device = MTLCreateSystemDefaultDevice() else { return }
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             let begin = CACurrentMediaTime()
-            guard let compiled = try? device.makeLibrary(source: MapFacesShaders.source, options: nil) else { return }
+            guard let compiled = try? device.makeLibrary(source: MapFacesShaders.library, options: nil) else { return }
             lock.lock()
             if library == nil { library = compiled }
             compileMs = (CACurrentMediaTime() - begin) * 1000
@@ -729,6 +735,7 @@ final class MapFacesShaderCache: @unchecked Sendable {
             // The free mode's ripple (#2809) too: made on its first frame, its
             // pipeline held that frame long enough to lose half the ripple.
             _ = pipeline(device: device, key: usual, program: .wave)
+            if MapFacesScene.spreadHidden { _ = pipeline(device: device, key: usual, program: .flower) }
         }
     }
 
@@ -741,7 +748,7 @@ final class MapFacesShaderCache: @unchecked Sendable {
         }
         lock.unlock()
         let begin = CACurrentMediaTime()
-        guard let compiled = try? device.makeLibrary(source: MapFacesShaders.source, options: nil) else {
+        guard let compiled = try? device.makeLibrary(source: MapFacesShaders.library, options: nil) else {
             print("[faces] shader compile failed")
             return nil
         }
