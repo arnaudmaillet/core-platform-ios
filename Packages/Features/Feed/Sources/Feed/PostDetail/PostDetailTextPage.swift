@@ -83,8 +83,13 @@ final class PostDetailTextPage {
     /// The toolbar as last told.
     private(set) var toolbarState = TextPageToolbarState.resting
 
+    /// After each apply of the stream on screen (`syncToolbar`): a stand-in
+    /// still over the panel goes once its rows land (#2855).
+    var onStreamApplied: (() -> Void)?
+
     /// Reads the stream on screen again, and tells a change.
     func syncToolbar() {
+        onStreamApplied?()
         let state = host.stream.toolbarState
         guard state != toolbarState else { return }
         toolbarState = state

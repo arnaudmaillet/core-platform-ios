@@ -382,6 +382,9 @@ final class SnapCommentsCoordinator {
             return
         }
         guard let content = restingPanel(for: id, on: cell) else { return }
+        #if DEBUG
+        SnapSwipeTrace.log("engage \(id.rawValue) (mount)")
+        #endif
         commentsEngagedID = id
         commentsContentVC = content
         commentsEngagementIsResting = true
@@ -423,6 +426,9 @@ final class SnapCommentsCoordinator {
         previewRestingID = nil
         previewRestingVC = nil
         previewRestingCell = nil
+        #if DEBUG
+        SnapSwipeTrace.log("engage \(id.rawValue) (promoted)")
+        #endif
         commentsEngagedID = id
         commentsContentVC = content
         commentsEngagementIsResting = true
@@ -499,10 +505,15 @@ final class SnapCommentsCoordinator {
         _ content: UIViewController, for id: PostID, host cell: SnapFeedCell
     ) {
         // Whatever path mounts the real panel, a placeholder standing on this
-        // cell goes NOW, not on a fade: the panel draws the same caption and
-        // either real rows or its own bones, and bones showing through under
-        // real rows is exactly what a cross-fade produced on a device.
-        mountRestingPanel(content, for: id, on: cell, replacingStandIn: takeStandIn(on: cell))
+        // cell goes without a fade: bones showing through under real rows is
+        // exactly what a cross-fade produced on a device. It goes NOW over a
+        // panel with rows, and when they land over one still on its bones.
+        let lingering = restingStaging.standIn(on: cell).flatMap { shown in
+            Self.panelHasRows(content) ? nil : shown.standIn.placeholder
+        }
+        let drawn = lingering == nil ? takeStandIn(on: cell) : takeStandInBooks(on: cell)
+        mountRestingPanel(content, for: id, on: cell, replacingStandIn: drawn)
+        if let lingering { linger(lingering, over: content) }
     }
 
     /// Builds a MEDIA page's comments panel on the settle seam, so the tap
@@ -708,6 +719,10 @@ final class SnapCommentsCoordinator {
         // take the pager down with it. A page showing only its stand-in
         // holds nothing: the swipe stays the viewer's until its panel is in
         // (#2855).
+        #if DEBUG
+        SnapSwipeTrace.log("settle \(activeID?.rawValue ?? "-") text=\(activeIsText) standIn=\(isStoodIn(activeID))"
+            + " engaged=\(commentsEngagedID?.rawValue ?? "-")")
+        #endif
         host.pagerScrollLock.followSettledPage(isText: activeIsText && !isStoodIn(activeID))
         // And the bar wears the page's chrome while it stands in (#2855).
         followStandInChrome(activeID: activeID)
