@@ -4,12 +4,13 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// A city's hidden posts spread around its face at region zoom (#2822,
-/// `-map-spread-hidden`): hidden posts only, one size, on a honeycomb round
-/// the face — the first ring closing on it, the most popular there, clockwise
-/// from the top; never over another face, past the reach, nearer another
-/// place, across the border or under the chrome; none at a city's zoom, where
-/// the layout is the pass's exactly.
+/// A place's hidden posts spread round its true point as a flower (#2863,
+/// `-map-spread-hidden`): a dot on the point, the anchor face and its first
+/// hidden posts on one ring round it — ten at most, each its own shape, 6 pt
+/// apart and 16 pt clear of the dot, the anchor facing the most room; never
+/// over another face, nearer another place, across the border, on the sea or
+/// under the chrome; closing as the map zooms in, the layout the pass's at a
+/// city's zoom; held as laid (#2829).
 @MainActor
 struct PlacementSpreadTests {
     private static let region = MapRect(x: -2000, y: -2000, width: 4000, height: 4000)
@@ -34,21 +35,30 @@ struct PlacementSpreadTests {
     }
 
     private static func layout(
-        _ candidates: [PlacementCandidate], spread: PlacementSpread?, topIDs: [String] = []
+        _ candidates: [PlacementCandidate], spread: PlacementSpread?, topIDs: [String] = [], scale: Double = 1
     ) -> PlacementLayout {
         PlacementEngine.layout(PlacementSnapshot(
             index: PlacementIndex(candidates), region: region,
-            projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: 1), topIDs: topIDs, spread: spread
+            projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: scale), topIDs: topIDs,
+            spread: spread
         ))
     }
 
-    private static func point(of id: String, in candidates: [PlacementCandidate], layout: PlacementLayout) -> CGPoint? {
+    private static func point(
+        of id: String, in candidates: [PlacementCandidate], layout: PlacementLayout, scale: Double = 1
+    ) -> CGPoint? {
         guard let entry = layout.entries.first(where: { $0.id == id }),
               let anchor = candidates.first(where: { $0.id == id })?.anchor else { return nil }
-        return CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy)
+        return CGPoint(x: anchor.x * scale + entry.offset.dx, y: anchor.y * scale + entry.offset.dy)
     }
 
-    // MARK: - The allowance
+    private static func circle(_ radius: Double) -> PlacementSpread.Outline { .circle(radius) }
+
+    private static func length(_ vector: CGVector) -> Double {
+        (Double(vector.dx) * Double(vector.dx) + Double(vector.dy) * Double(vector.dy)).squareRoot()
+    }
+
+    // MARK: - The allowance and the bloom
 
     @Test func theAllowanceIsWholeAtARegionAndNoneAtACity() {
         #expect(PlacementSpread.allowance(zoom: 4) == 1)
@@ -59,281 +69,344 @@ struct PlacementSpreadTests {
         #expect(PlacementSpread.allowance(zoom: .nan) == 0)
     }
 
-    // MARK: - The honeycomb
-
-    private static func circle(_ radius: Double) -> PlacementSpread.Outline {
-        PlacementSpread.Outline(halfWidth: radius, halfHeight: radius, corner: radius)
+    /// Wide open from a region to zoom 8, shut near a city's zoom, gradual
+    /// between.
+    @Test func theFlowerOpensAtARegionAndShutsNearACity() {
+        #expect(PlacementSpread.bloom(allowance: 1) == 1)
+        #expect(PlacementSpread.bloom(allowance: PlacementSpread.openAllowance) == 1)
+        #expect(PlacementSpread.bloom(allowance: PlacementSpread.shutAllowance) == 0)
+        #expect(PlacementSpread.bloom(allowance: 0) == 0)
+        let middle = PlacementSpread.bloom(allowance: 0.3)
+        #expect(middle > 0.4 && middle < 0.6)
+        #expect(PlacementSpread.bloom(allowance: .nan) == 0)
     }
 
-    private static func length(_ vector: CGVector) -> Double {
-        (vector.dx * vector.dx + vector.dy * vector.dy).squareRoot()
-    }
+    // MARK: - The ring
 
-    @Test func aRingHasSixCellsPerStep() {
-        #expect(PlacementSpread.ringCells(0).count == 1)
-        #expect((1...4).map { PlacementSpread.ringCells($0).count } == [6, 12, 18, 24])
-    }
-
-    /// A 72 pt face takes the seven-cell core: twelve satellites of about
-    /// 26 pt close on it, every one the same gap from it, neighbours the same
-    /// gap apart.
-    @Test func theFirstRingClosesOnTheFaceAtOneGap() throws {
-        let face = Self.circle(36)
-        let comb = try #require(PlacementSpread.honeycomb(around: face, gap: 3, satellite: 26))
-        #expect(comb.core == 1)
-        #expect(abs(2 * comb.radius - 26) < 3, "about 26 pt: \(2 * comb.radius)")
-        let cells = PlacementSpread.cells(of: comb, around: face, rings: 1)
-        #expect(cells.count == 12)
-        let clearances = cells.map { face.clearance(of: $0, radius: comb.radius) }
-        #expect(clearances.allSatisfy { $0 >= 3 - 1e-6 }, "never nearer the face than the gap")
-        #expect((clearances.min() ?? 0) < 3.01, "the ring touches the face at the gap")
-        for (index, one) in cells.enumerated() {
-            for other in cells.dropFirst(index + 1) {
-                let apart = Self.length(CGVector(dx: one.dx - other.dx, dy: one.dy - other.dy)) - 2 * comb.radius
-                #expect(apart >= 3 - 1e-6, "two satellites nearer than the gap")
+    /// Checks a ring's rules: every pair `gap` apart, every petal `clearance`
+    /// from the dot's edge, and the radius the smallest that keeps them.
+    private static func expectRing(
+        _ ring: PlacementSpread.Ring, _ petals: [PlacementSpread.Outline], gap: Double = 6, clearance: Double = 16
+    ) {
+        let spots = ring.spots
+        for index in petals.indices {
+            #expect(PlacementSpread.dotGap(petals[index], at: spots[index]) >= clearance - 1e-6,
+                    "petal \(index) nearer the dot than \(clearance)")
+            for other in petals.indices where other > index {
+                #expect(PlacementSpread.gap(petals[index], at: spots[index], petals[other], at: spots[other])
+                    >= gap - 1e-6, "petals \(index) and \(other) nearer than \(gap)")
             }
         }
     }
 
-    /// Cells fill a circle at a time, nearest first, each clockwise from the
-    /// top; the outer ring loses its corners, so the honeycomb grows round.
-    @Test func cellsFillCircleByCircleAndTheOuterRingLosesItsCorners() throws {
-        let face = Self.circle(36)
-        let comb = try #require(PlacementSpread.honeycomb(around: face, gap: 3, satellite: 26))
-        let cells = PlacementSpread.cells(of: comb, around: face, rings: 2)
-        #expect(cells.count == 12 + 12, "the second ring's six corners gone")
-        let distances = cells.map(Self.length)
-        #expect(zip(distances, distances.dropFirst()).allSatisfy { $0 <= $1 + 1e-6 }, "nearest first")
-        #expect((distances.max() ?? 0) < 3 * comb.pitch - 1e-6, "no hex corner")
-        let shell = Array(cells.prefix(6))
-        let top = try #require(shell.first)
-        #expect(top.dy < 0 && abs(top.dx) < 1e-9, "the first cell straight above the face")
-        let turns = shell.map(PlacementSpread.clockwise)
-        #expect(turns == turns.sorted(), "clockwise")
-        #expect(shell[1].dx > 0, "turning right first")
-        // One ring round the core keeps its corners: a full ring of twelve.
-        #expect(PlacementSpread.cells(of: comb, around: face, rings: 1).count == 12)
-    }
-
-    /// The face keeps its size; the core follows it, so satellites stay
-    /// about the size asked.
-    @Test func aBiggerFaceTakesABiggerCore() throws {
-        let small = try #require(PlacementSpread.honeycomb(around: Self.circle(12), gap: 3, satellite: 26))
-        let big = try #require(PlacementSpread.honeycomb(around: Self.circle(84), gap: 3, satellite: 26))
-        #expect(small.core < big.core)
-        #expect(abs(2 * big.radius - 26) < 8)
-        #expect(PlacementSpread.honeycomb(around: Self.circle(0), gap: 3, satellite: 26) == nil, "a face of no size")
-    }
-
-    /// Laid on the ground (the owner 2026-12-10: curved on the globe): on a
-    /// flat map the lattice is the same; past the horizon a cell goes; where
-    /// the ground crowds, satellites shrink to keep the gap, and a cell too
-    /// crowded goes.
-    @Test func theLatticeIsLaidOnTheGround() throws {
-        let face = Self.circle(36)
-        let comb = try #require(PlacementSpread.honeycomb(around: face, gap: 3, satellite: 26))
-        let offsets = PlacementSpread.cells(of: comb, around: face, rings: 2)
-        let identity = try #require(PlacementSpread.LocalInverse(
-            at: .zero, east: CGPoint(x: 1_024, y: 0), south: CGPoint(x: 0, y: 1_024), step: 1_024
-        ))
-        func curve(_ project: @escaping (MapPoint) -> CGPoint?) -> PlacementSpread.Cells {
-            PlacementSpread.curve(
-                offsets, inner: 12, centre: .zero, truePoint: .zero, mapAnchor: MapPoint(x: 0, y: 0), comb: comb,
-                inverse: identity, project: project
-            )
+    /// Ten default faces: one ring, 6 pt between neighbours, 16 pt from the
+    /// dot, the smallest radius that keeps both — a point less breaks one.
+    @Test func tenFacesCloseOnOneRingAtTheGap() throws {
+        let petals = Array(repeating: Self.circle(24), count: 10)
+        let ring = try #require(PlacementSpread.ring(petals, start: 0, gap: 6, clearance: 16))
+        Self.expectRing(ring, petals)
+        #expect(ring.angles.first == 0, "the anchor at its heading")
+        let spots = ring.spots
+        let gaps = petals.indices.map { index in
+            PlacementSpread.gap(petals[index], at: spots[index], petals[(index + 1) % 10], at: spots[(index + 1) % 10])
         }
-        let flat = curve { CGPoint(x: $0.x, y: $0.y) }
-        #expect(flat.points.count == offsets.count && flat.inner == 12)
-        for (point, offset) in zip(flat.points, offsets) {
-            #expect(abs(point.x - offset.dx) < 1e-6 && abs(point.y - offset.dy) < 1e-6)
-        }
-        #expect(flat.radii.allSatisfy { abs($0 - comb.radius) < 1e-9 }, "one size on a flat map")
-        let horizon = curve { $0.x > 40 ? nil : CGPoint(x: $0.x, y: $0.y) }
-        #expect(horizon.points.count < offsets.count && horizon.points.allSatisfy { $0.x <= 40 })
-        let crowded = curve { CGPoint(x: $0.x * 0.8, y: $0.y) }
-        #expect(crowded.radii.allSatisfy { $0 < comb.radius + 1e-9 } && crowded.radii.contains { $0 < comb.radius - 1 })
-        for (index, one) in crowded.points.enumerated() {
-            for (other, there) in crowded.points.enumerated() where other > index {
-                #expect(hypot(one.x - there.x, one.y - there.y) + 1e-6 >= crowded.radii[index] + crowded.radii[other],
-                        "two satellites overlap where the ground crowds")
-            }
-        }
+        #expect((gaps.min() ?? 0) < 6.01, "packed at the gap: \(gaps)")
+        let smaller = PlacementSpread.Ring(radius: ring.radius - 1, angles: ring.angles)
+        let tight = smaller.spots
+        #expect(petals.indices.contains { index in
+            PlacementSpread.gap(petals[index], at: tight[index], petals[(index + 1) % 10], at: tight[(index + 1) % 10])
+                < 6
+        }, "a smaller ring breaks the gap")
+        let turns = ring.angles
+        #expect(zip(turns, turns.dropFirst()).allSatisfy { $0 < $1 }, "clockwise")
     }
 
-    @Test func theClockwiseTurnStartsUpAndGoesRight() {
-        let turns = [CGVector(dx: 0, dy: -1), CGVector(dx: 1, dy: -1), CGVector(dx: 1, dy: 0), CGVector(dx: 0, dy: 1),
-                     CGVector(dx: -1, dy: 0), CGVector(dx: -1, dy: -1)].map(PlacementSpread.clockwise)
-        #expect(turns == turns.sorted())
-        #expect(turns.first == 0)
+    /// Two petals stand opposite, each 16 pt from the dot: the ring is as
+    /// small as the dot's clearance allows.
+    @Test func twoPetalsStandOppositeAtTheDotsClearance() throws {
+        let petals = [Self.circle(24), Self.circle(24)]
+        let ring = try #require(PlacementSpread.ring(petals, start: 0, gap: 6, clearance: 16))
+        Self.expectRing(ring, petals)
+        #expect(abs(ring.radius - (24 + 16 + PlacementSpread.dotDiameter / 2)) < 0.01, "\(ring.radius)")
+        #expect(abs(ring.angles[1] - Double.pi) < 1e-6, "opposite")
+        #expect(PlacementSpread.ring([Self.circle(24)], start: 0, gap: 6, clearance: 16) == nil, "under two petals")
     }
 
-    // MARK: - The spread
+    /// A large anchor (the heard media's 4:5) takes the room it needs: the
+    /// ring keeps it 16 pt from the dot, and its neighbours stand farther
+    /// round than two small petals stand from each other.
+    @Test func aLargeAnchorTakesTheRoomItNeeds() throws {
+        let media = PlacementSpread.Outline(halfWidth: 67, halfHeight: 84, corner: 16)
+        let petals = [media] + Array(repeating: Self.circle(24), count: 7)
+        let ring = try #require(PlacementSpread.ring(petals, start: Double.pi / 2, gap: 6, clearance: 16))
+        Self.expectRing(ring, petals)
+        let angles = ring.angles
+        let afterAnchor = angles[1] - angles[0]
+        let between = angles[3] - angles[2]
+        #expect(afterAnchor > between + 0.05, "the anchor covers more of the turn: \(afterAnchor) vs \(between)")
+        #expect(abs(angles[0] - Double.pi / 2) < 1e-12, "the anchor at its heading")
+    }
 
-    /// Before: one face for the city. With the spread: its hidden posts round
-    /// it, all one size, the most liked on the first ring, no overlap, none
-    /// past the reach.
-    @Test func aCityShowsItsHiddenPostsAroundItsFace() throws {
+    /// Petals keep their own shapes: a rounded square's corners, not its
+    /// bounding circle, set its gap.
+    @Test func roundedSquaresAreSpacedByTheirOwnOutline() throws {
+        let square = PlacementSpread.Outline(halfWidth: 24, halfHeight: 24, corner: 6)
+        let petals = [Self.circle(24), square, Self.circle(24), square]
+        let ring = try #require(PlacementSpread.ring(petals, start: 0, gap: 6, clearance: 16))
+        Self.expectRing(ring, petals)
+    }
+
+    @Test func theAnchorFacesTheMostRoomAndTheFreeMapsCentreOnATie() {
+        var room = Array(repeating: 40.0, count: 16)
+        room[5] = 200
+        #expect(abs(PlacementSpread.heading(room: room, towards: nil) - 5 * Double.pi / 8) < 1e-12)
+        let even = Array(repeating: 100.0, count: 16)
+        // Towards the right (east): heading a quarter turn clockwise.
+        #expect(abs(PlacementSpread.heading(room: even, towards: CGVector(dx: 1, dy: 0)) - Double.pi / 2) < 1e-12)
+        #expect(PlacementSpread.heading(room: even, towards: nil) == 0, "straight up by default")
+    }
+
+    /// A grown petal steps out from the dot, and pushes its neighbours
+    /// straight out just enough; nothing else moves.
+    @Test func aGrownPetalPushesItsNeighboursStraightOut() throws {
+        let petals = Array(repeating: Self.circle(24), count: 8)
+        let ring = try #require(PlacementSpread.ring(petals, start: 0, gap: 6, clearance: 16))
+        let ids = (0..<8).map { "p\($0)" }
+        let spots = Dictionary(uniqueKeysWithValues: zip(ids, ring.spots))
+        let laid = Dictionary(uniqueKeysWithValues: zip(ids, petals))
+        var now = laid
+        now["p0"] = Self.circle(40)
+        let grown = PlacementSpread.grown(spots, petals: ids, now: now, laid: laid, gap: 6, clearance: 16)
+        let big = try #require(grown["p0"])
+        #expect(PlacementSpread.dotGap(Self.circle(40), at: big) >= 16 - 1e-6, "the grown petal keeps the dot clear")
+        for id in ids.dropFirst() {
+            let was = try #require(spots[id]), moved = try #require(grown[id])
+            #expect(abs(was.dx * moved.dy - was.dy * moved.dx) < 1e-6 * max(1, Self.length(was) * Self.length(moved)),
+                    "\(id) moved straight out")
+            #expect(Self.length(moved) >= Self.length(was) - 1e-9)
+            #expect(PlacementSpread.gap(Self.circle(24), at: moved, Self.circle(40), at: big) >= 6 - 1e-6)
+        }
+        #expect(grown["p4"] == spots["p4"], "the far side does not move")
+        #expect(PlacementSpread.grown(spots, petals: ids, now: laid, laid: laid, gap: 6, clearance: 16) == spots)
+    }
+
+    // MARK: - The flower
+
+    private struct Flower {
+        let dot: CGPoint
+        let petals: [(id: String, point: CGPoint, radius: Double)]
+    }
+
+    private static func flower(
+        _ name: String, at dot: CGPoint, in candidates: [PlacementCandidate], layout: PlacementLayout
+    ) throws -> Flower {
+        let ids = try #require(layout.flowers["\(name)-top"])
+        let config = PlacementConfig.default
+        let petals = try ids.map { id in
+            let entry = try #require(layout.entries.first { $0.id == id })
+            let point = try #require(Self.point(of: id, in: candidates, layout: layout))
+            return (id, point, (entry.diameter ?? 2 * config.radius(of: entry.tier)) / 2)
+        }
+        return Flower(dot: dot, petals: petals)
+    }
+
+    /// Before: one face for the city. With the spread: a flower — the face
+    /// and nine of its hidden posts on one ring round the city's point, the
+    /// most liked first, each a petal's size, 6 pt apart, 16 pt clear of the
+    /// dot, the rest still reached through the group.
+    @Test func aCityBecomesAFlowerOfTenAtMost() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let before = Self.layout(candidates, spread: nil)
         #expect(before.entries.filter(\.tier.isFace).map(\.id) == ["paris-top"], "one face for the city")
+        #expect(before.flowers.isEmpty)
         let after = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
-        let shownBefore = Set(before.entries.map(\.id))
-        let spread = after.entries.filter { !shownBefore.contains($0.id) }
-        #expect(spread.count == 14, "every hidden post finds a cell")
-        #expect(after.entries.first?.id == "paris-top" && after.entries.first == before.entries.first,
-                "the city's face keeps its place and size")
-        #expect(spread.map(\.id) == (0..<14).map { "paris-\($0)" }, "the most liked first")
-        let diameter = try #require(spread.first?.diameter)
-        #expect(spread.allSatisfy { $0.diameter == diameter }, "one size")
-        let config = PlacementConfig.default
-        let reach = 2.5 * config.largeDiameter
-        func radius(_ entry: PlacementEntry) -> Double { (entry.diameter ?? 2 * config.radius(of: entry.tier)) / 2 }
-        let placed = try after.entries.map { entry in
-            (entry, try #require(Self.point(of: entry.id, in: candidates, layout: after)))
-        }
-        for (entry, point) in placed where entry.id != "paris-top" {
-            #expect(hypot(point.x - Self.city.x, point.y - Self.city.y) <= reach + 0.001, "\(entry.id) past the reach")
-        }
-        for (index, (one, at)) in placed.enumerated() {
-            for (other, there) in placed.dropFirst(index + 1) {
-                let gap = hypot(at.x - there.x, at.y - there.y)
-                #expect(gap + 0.001 >= radius(one) + radius(other), "\(one.id) overlaps \(other.id)")
+        let flower = try Self.flower("paris", at: Self.city, in: candidates, layout: after)
+        #expect(flower.petals.count == 10, "ten petals, the anchor included")
+        #expect(flower.petals.map(\.id) == ["paris-top"] + (0..<9).map { "paris-\($0)" }, "the most liked first")
+        #expect(after.entries.count == 10, "the posts past ten stay hidden")
+        let distances = flower.petals.map { hypot($0.point.x - Self.city.x, $0.point.y - Self.city.y) }
+        let ring = try #require(distances.first)
+        #expect(distances.allSatisfy { abs($0 - ring) < 1e-6 }, "one ring")
+        for (index, one) in flower.petals.enumerated() {
+            #expect(hypot(one.point.x - Self.city.x, one.point.y - Self.city.y) - one.radius
+                    >= 16 + PlacementSpread.dotDiameter / 2 - 1e-6, "\(one.id) nearer the dot than 16 pt")
+            for other in flower.petals.dropFirst(index + 1) {
+                #expect(hypot(one.point.x - other.point.x, one.point.y - other.point.y) - one.radius - other.radius
+                        >= 6 - 1e-6, "\(one.id) nearer \(other.id) than 6 pt")
             }
         }
-        // Satellites the size of a face shown by default: round a large face,
-        // the one-cell core, six on the first ring, nearer than the rest.
-        #expect(abs(diameter - config.largeDiameter) < 0.01)
-        let distances = placed.dropFirst().map { hypot($0.1.x - Self.city.x, $0.1.y - Self.city.y) }
-        #expect((distances.prefix(6).max() ?? 0) < (distances.dropFirst(6).min() ?? .infinity))
+        #expect(after.groups["paris-top"] == before.groups["paris-top"], "the group stays whole")
     }
 
-    // MARK: - Snapped steps through the honeycomb
-
-    /// A step onto a satellite (the owner 2026-12-10): it grows where it
-    /// stood — not to the city's point — the city's face shrinks to a face's
-    /// size in place, and the other satellites move as little as they can:
-    /// most keep their cell, the ones it covers push outward; none vanishes.
-    @Test func aFocusedSatelliteGrowsWhereItStoodAndTheRestBarelyMove() throws {
+    /// A petal's tap opens its post, then its anchor and the rest of the
+    /// anchor's group; the anchor's own group stays whole.
+    @Test func aPetalOpensItsPostThenItsAnchorsGroup() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
-        let focus = "paris-4"
-        // Its home: where it stands when the city's big face does not push it.
-        let home = try #require(before.spreadMemory.offsets[focus], "remembered")
-        let anchor = try #require(candidates.first { $0.id == focus }?.anchor)
-        let stood = CGPoint(x: anchor.x + home.dx, y: anchor.y + home.dy)
-        let after = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: before.spreadMemory),
-            topIDs: [focus, "paris-top"]
-        )
-        let entry = try #require(after.entries.first { $0.id == focus })
-        #expect(entry.tier == .topFirst && entry.diameter == nil, "it grows to the focus's size")
-        let now = try #require(Self.point(of: focus, in: candidates, layout: after))
-        let moved = hypot(now.x - stood.x, now.y - stood.y)
-        let cityBefore = hypot(stood.x - Self.city.x, stood.y - Self.city.y)
-        #expect(hypot(now.x - Self.city.x, now.y - Self.city.y) >= cityBefore - 0.001, "never towards the city")
-        #expect(moved < 40, "pushed out just enough: \(moved)")
-        let face = try #require(after.entries.first { $0.id == "paris-top" })
-        #expect(face.tier == .large && face.offset == .zero, "the city's face shrinks to a face's size in place")
-        #expect(after.entries.count == before.entries.count, "no satellite vanishes")
-        // Every home stays: only the display moves round the focus.
-        #expect(Self.sameHomes(after.spreadMemory, before.spreadMemory), "a focus never moves a home")
-        // Nothing overlaps.
-        let config = PlacementConfig.default
-        func radius(_ entry: PlacementEntry) -> Double { (entry.diameter ?? 2 * config.radius(of: entry.tier)) / 2 }
-        let placed = try after.entries.map { ($0, try #require(Self.point(of: $0.id, in: candidates, layout: after))) }
-        for (index, (one, at)) in placed.enumerated() {
-            for (other, there) in placed.dropFirst(index + 1) {
-                #expect(hypot(at.x - there.x, at.y - there.y) + 0.001 >= radius(one) + radius(other),
-                        "\(one.id) overlaps \(other.id)")
-            }
-        }
-        // The next step: the old focus goes back to a satellite near where
-        // it was, the new one grows.
-        let next = "paris-5"
-        let third = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: after.spreadMemory),
-            topIDs: [next, focus, "paris-top"]
-        )
-        let old = try #require(third.entries.first { $0.id == focus })
-        #expect(old.diameter != nil, "the old focus shrinks back to a satellite")
-        #expect(third.entries.first { $0.id == next }?.tier == .topFirst)
-        let back = try #require(Self.point(of: focus, in: candidates, layout: third))
-        #expect(hypot(back.x - stood.x, back.y - stood.y) < 60, "back near its cell")
+        let before = Self.layout(candidates, spread: nil)
+        let after = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
+        let whole = try #require(before.groups["paris-top"])
+        #expect(after.groups["paris-top"] == whole)
+        let group = try #require(after.groups["paris-0"])
+        #expect(group.first == "paris-top")
+        #expect(Array(group.dropFirst()) == whole.filter { $0 != "paris-0" })
     }
 
-    /// Without the memory, the focus would leave its cell for the city's
-    /// point: the memory is what keeps it.
-    @Test func withoutMemoryTheFocusGoesToItsTruePoint() throws {
+    /// With something in the way above the city, the anchor does not face it.
+    @Test func theAnchorFacesAwayFromWhatIsInTheWay() throws {
+        let pile = Self.pile("paris", at: Self.city, count: 6)
+        let wall = (0..<5).map { index in
+            Self.candidate("wall-\(index)", x: Double(Self.city.x) - 120 + Double(index) * 60,
+                           y: Double(Self.city.y) - 110, score: 5_000 - Double(index))
+        }
+        let candidates = pile + wall
+        let layout = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
+        let anchor = try #require(Self.point(of: "paris-top", in: candidates, layout: layout))
+        #expect(layout.flowers["paris-top"] != nil)
+        #expect(anchor.y > Self.city.y, "the anchor faces the free room below: \(anchor)")
+    }
+
+    /// Room for fewer petals: fewer; room for under two: no flower, the face
+    /// on its point and no dot.
+    @Test func fewerPetalsWhenTheRoomIsShortAndNoneUnderTwo() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let layout = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-4", "paris-top"])
-        let point = try #require(Self.point(of: "paris-4", in: candidates, layout: layout))
-        #expect(hypot(point.x - Self.city.x, point.y - Self.city.y) < 5)
+        let tight = CGRect(x: Self.city.x - 110, y: Self.city.y - 110, width: 220, height: 220)
+        let some = Self.layout(candidates, spread: PlacementSpread(allowance: 1, freeArea: tight))
+        let petals = try #require(some.flowers["paris-top"])
+        #expect(petals.count >= 2 && petals.count < 10, "\(petals.count) petals")
+        let none = CGRect(x: Self.city.x - 40, y: Self.city.y - 40, width: 80, height: 80)
+        let shut = Self.layout(candidates, spread: PlacementSpread(allowance: 1, freeArea: none))
+        #expect(shut.flowers.isEmpty)
+        #expect(shut == Self.layout(candidates, spread: nil), "the face stands on its point")
     }
 
-    /// A dense city, its cells full: the focus pushes the satellites it covers
-    /// outward, past the fill's rings, and none vanishes.
-    @Test func aDenseHoneycombPushesOutwardAndKeepsEverySatellite() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 45)
-        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
-        let focus = try #require(before.entries.first { $0.diameter != nil }?.id)
-        let after = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: before.spreadMemory),
-            topIDs: [focus, "paris-top"]
-        )
-        #expect(after.entries.count == before.entries.count, "\(before.entries.count) → \(after.entries.count)")
-        #expect(after.entries.first { $0.id == focus }?.tier == .topFirst)
-        // The focus back on the city's face: every satellite where it stood
-        // the last time the face was the focus — a push never moves a home.
-        let held = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: before.spreadMemory), topIDs: ["paris-top"]
-        )
-        let back = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: after.spreadMemory), topIDs: ["paris-top"]
-        )
-        #expect(back.entries == held.entries)
-        #expect(held.entries.count == before.entries.count)
-    }
-
-    /// Whether two memories hold the same homes, to a millionth of a point:
-    /// a home pinned to the map comes back through the projection.
-    private static func sameHomes(_ one: PlacementSpread.Memory, _ other: PlacementSpread.Memory) -> Bool {
-        one.offsets.keys.sorted() == other.offsets.keys.sorted() && one.offsets.allSatisfy { id, offset in
-            other.offsets[id].map { abs($0.dx - offset.dx) < 1e-6 && abs($0.dy - offset.dy) < 1e-6 } ?? false
+    /// Zooming in closes the flower: each petal stands part way from its
+    /// own true point to its spot on the ring; shut, the layout is the pass's.
+    @Test func zoomingInClosesTheFlower() throws {
+        let candidates = Self.pile("paris", at: Self.city, count: 14)
+        let open = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
+        let half = Self.layout(candidates, spread: PlacementSpread(allowance: 0.3))
+        let bloom = PlacementSpread.bloom(allowance: 0.3)
+        #expect(half.flowers["paris-top"] == open.flowers["paris-top"], "the same petals")
+        for id in try #require(open.flowers["paris-top"]) {
+            let ring = try #require(Self.point(of: id, in: candidates, layout: open))
+            let now = try #require(Self.point(of: id, in: candidates, layout: half))
+            let own = try #require(candidates.first { $0.id == id }?.anchor)
+            #expect(abs(Double(now.x) - (own.x + (Double(ring.x) - own.x) * bloom)) < 1e-6, "\(id) off its path")
+            #expect(abs(Double(now.y) - (own.y + (Double(ring.y) - own.y) * bloom)) < 1e-6, "\(id) off its path")
         }
+        let pass = Self.layout(candidates, spread: nil)
+        #expect(Self.layout(candidates, spread: PlacementSpread(allowance: 0.05)) == pass)
+        #expect(Self.layout(candidates, spread: PlacementSpread(allowance: 0)) == pass)
     }
 
-    /// The selected honeycomb holds (the owner 2026-12-11: steps through it
-    /// must be predictable): what stands where depends on the focus only —
-    /// the same step, the same layout; no satellite comes or goes.
-    @Test func theSelectedHoneycombHoldsStepAfterStep() throws {
+    /// Where nothing collapses, the layout is the pass's exactly.
+    @Test func nothingHiddenIsTodaysLayout() {
+        let apart = (0..<6).map { Self.candidate("p\($0)", x: Double($0) * 120, y: 0, score: Double($0)) }
+        #expect(Self.layout(apart, spread: PlacementSpread(allowance: 1)) == Self.layout(apart, spread: nil))
+    }
+
+    // MARK: - Held (#2829)
+
+    /// The selected flower holds: the same step, the same layout; no petal
+    /// comes or goes; the focus grows in place.
+    @Test func theSelectedFlowerHoldsStepAfterStep() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         var memory = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"]).spreadMemory
-        let laid = try #require(memory.combs["paris-top"], "the honeycomb is kept as laid")
+        let laid = try #require(memory.flowers["paris-top"], "the flower is kept as laid")
         var seen: [String: PlacementLayout] = [:]
         var counts: Set<Int> = []
-        for focus in ["paris-top", "paris-2", "paris-3", "paris-9", "paris-2", "paris-top", "paris-9"] {
-            let layout = Self.layout(
-                candidates, spread: PlacementSpread(allowance: 1, memory: memory), topIDs: [focus]
-            )
+        for focus in ["paris-top", "paris-2", "paris-3", "paris-8", "paris-2", "paris-top", "paris-8"] {
+            let layout = Self.layout(candidates, spread: PlacementSpread(allowance: 1, memory: memory), topIDs: [focus])
             #expect(layout.entries.first { $0.id == focus }?.tier == .topFirst, "\(focus) grows")
             if let earlier = seen[focus] { #expect(layout.entries == earlier.entries, "\(focus): the same layout") }
             seen[focus] = layout
             counts.insert(layout.entries.count)
-            #expect(layout.spreadMemory.combs["paris-top"] == laid, "the honeycomb never changes")
+            #expect(layout.spreadMemory.flowers["paris-top"] == laid, "the flower never changes")
+            #expect(layout.flowers["paris-top"] == laid.petals)
             memory = layout.spreadMemory
         }
-        #expect(counts.count == 1, "no satellite comes or goes: \(counts)")
+        #expect(counts.count == 1, "no petal comes or goes: \(counts)")
     }
 
-    /// The selected honeycomb comes first: a post that turns up on one of
-    /// its cells makes room for it, never the reverse.
-    @Test func theRestOfTheMapMakesRoomForTheSelectedHoneycomb() throws {
+    /// Focusing a petal: it grows, keeping the dot clear; every other petal
+    /// keeps its direction from the dot, never nearer, clear of it.
+    @Test func aFocusedPetalGrowsAndPushesTheOthersStraightOut() throws {
+        let candidates = Self.pile("paris", at: Self.city, count: 14)
+        let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
+        let focused = Self.layout(
+            candidates, spread: PlacementSpread(allowance: 1, memory: resting.spreadMemory), topIDs: ["paris-3"]
+        )
+        let before = try Self.flower("paris", at: Self.city, in: candidates, layout: resting)
+        let after = try Self.flower("paris", at: Self.city, in: candidates, layout: focused)
+        #expect(Set(before.petals.map(\.id)) == Set(after.petals.map(\.id)), "no petal comes or goes")
+        let big = try #require(after.petals.first { $0.id == "paris-3" })
+        #expect(big.radius > 24, "it grew")
+        for petal in after.petals where petal.id != "paris-3" {
+            let was = try #require(before.petals.first { $0.id == petal.id })
+            let out = CGVector(dx: was.point.x - Self.city.x, dy: was.point.y - Self.city.y)
+            let now = CGVector(dx: petal.point.x - Self.city.x, dy: petal.point.y - Self.city.y)
+            #expect(abs(Double(out.dx * now.dy - out.dy * now.dx)) < 1e-6 * max(1, Self.length(out) * Self.length(now)))
+            #expect(Self.length(now) >= Self.length(out) - 1e-6)
+            if petal.id != "paris-top" {
+                #expect(hypot(petal.point.x - big.point.x, petal.point.y - big.point.y) - petal.radius - big.radius
+                        >= 6 - 0.01, "\(petal.id) under the focus")
+            }
+        }
+    }
+
+    /// Through a little zoom the selected flower keeps its size on the
+    /// screen: no re-lay, every petal the same offset from the dot.
+    @Test func aZoomHoldsTheFlowersSizeOnTheScreen() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
         let spread = PlacementSpread(allowance: 1, memory: before.spreadMemory)
         let held = Self.layout(candidates, spread: spread, topIDs: ["paris-top"])
-        let satellite = try #require(held.entries.last { $0.diameter != nil })
-        let spot = try #require(Self.point(of: satellite.id, in: candidates, layout: held))
+        let zoomed = Self.layout(candidates, spread: spread, topIDs: ["paris-top"], scale: 0.75)
+        #expect(zoomed.spreadMemory.flowers["paris-top"] == before.spreadMemory.flowers["paris-top"], "not laid again")
+        let dot = CGPoint(x: Self.city.x * 0.75, y: Self.city.y * 0.75)
+        for id in try #require(held.flowers["paris-top"]) {
+            let near = try #require(Self.point(of: id, in: candidates, layout: held))
+            let far = try #require(Self.point(of: id, in: candidates, layout: zoomed, scale: 0.75))
+            #expect(abs((near.x - Self.city.x) - (far.x - dot.x)) < 1e-6
+                && abs((near.y - Self.city.y) - (far.y - dot.y)) < 1e-6, "\(id) moved on the screen")
+        }
+    }
+
+    /// Zoomed out past half a zoom level, the flower is laid again.
+    @Test func zoomingOutFarLaysTheFlowerAgain() throws {
+        let candidates = Self.pile("paris", at: Self.city, count: 14)
+        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
+        let zoomed = Self.layout(
+            candidates, spread: PlacementSpread(allowance: 1, memory: before.spreadMemory), topIDs: ["paris-top"],
+            scale: 0.5
+        )
+        let flower = try #require(zoomed.spreadMemory.flowers["paris-top"])
+        #expect(abs(flower.scale - 0.5) < 1e-9, "laid again at the new scale")
+    }
+
+    /// The allowance dropping by a quarter lays the flower again (#2829).
+    @Test func zoomingInPastTheAllowanceLaysTheFlowerAgain() throws {
+        let candidates = Self.pile("paris", at: Self.city, count: 14)
+        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
+        let near = Self.layout(
+            candidates, spread: PlacementSpread(allowance: 0.8, memory: before.spreadMemory), topIDs: ["paris-top"]
+        )
+        #expect(near.spreadMemory.flowers["paris-top"]?.allowance == 1, "a little zoom holds it")
+        let far = Self.layout(
+            candidates, spread: PlacementSpread(allowance: 0.7, memory: before.spreadMemory), topIDs: ["paris-top"]
+        )
+        #expect(far.spreadMemory.flowers["paris-top"]?.allowance == 0.7, "laid again")
+    }
+
+    /// The selected flower comes first: a post that turns up on a petal's
+    /// spot makes room for it, never the reverse.
+    @Test func theRestOfTheMapMakesRoomForTheSelectedFlower() throws {
+        let candidates = Self.pile("paris", at: Self.city, count: 14)
+        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
+        let spread = PlacementSpread(allowance: 1, memory: before.spreadMemory)
+        let held = Self.layout(candidates, spread: spread, topIDs: ["paris-top"])
+        let petal = try #require(held.entries.last { $0.diameter != nil })
+        let spot = try #require(Self.point(of: petal.id, in: candidates, layout: held))
         let late = Self.candidate("late", x: spot.x, y: spot.y, score: 5_000)
         let after = Self.layout(candidates + [late], spread: spread, topIDs: ["paris-top"])
         for entry in held.entries {
@@ -344,306 +417,61 @@ struct PlacementSpreadTests {
         }
     }
 
-    /// Through a little zoom the selected honeycomb keeps its size on the
-    /// screen (#2829): no re-lay, every satellite the same offset from its
-    /// face.
-    @Test func aZoomHoldsTheHoneycombsSizeOnTheScreen() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
-        let spread = PlacementSpread(allowance: 1, memory: before.spreadMemory)
-        let held = Self.layout(candidates, spread: spread, topIDs: ["paris-top"])
-        let zoomed = PlacementEngine.layout(PlacementSnapshot(
-            index: PlacementIndex(candidates), region: Self.region,
-            projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: 0.75), topIDs: ["paris-top"],
-            spread: spread
-        ))
-        #expect(zoomed.spreadMemory.combs["paris-top"] == before.spreadMemory.combs["paris-top"], "not laid again")
-        func offsets(_ layout: PlacementLayout, scale: Double) throws -> [String: CGVector] {
-            let face = try #require(layout.entries.first { $0.id == "paris-top" })
-            var result: [String: CGVector] = [:]
-            for entry in layout.entries where entry.diameter != nil {
-                let anchor = try #require(candidates.first { $0.id == entry.id }?.anchor)
-                let faceAnchor = try #require(candidates.first { $0.id == "paris-top" }?.anchor)
-                result[entry.id] = CGVector(
-                    dx: (anchor.x - faceAnchor.x) * scale + entry.offset.dx - face.offset.dx,
-                    dy: (anchor.y - faceAnchor.y) * scale + entry.offset.dy - face.offset.dy
-                )
-            }
-            return result
-        }
-        let near = try offsets(held, scale: 1)
-        let far = try offsets(zoomed, scale: 0.75)
-        #expect(near.keys.sorted() == far.keys.sorted(), "no satellite comes or goes")
-        for (id, offset) in near {
-            let other = try #require(far[id])
-            #expect(abs(other.dx - offset.dx) < 1e-6 && abs(other.dy - offset.dy) < 1e-6, "\(id) moved on the screen")
-        }
-    }
+    // MARK: - The limits (#2822)
 
-    /// Zoomed out past half a zoom level, the honeycomb is laid again (the
-    /// owner 2026-12-11: held, places coming together piled up).
-    @Test func zoomingOutFarLaysTheHoneycombAgain() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
-        let zoomed = PlacementEngine.layout(PlacementSnapshot(
-            index: PlacementIndex(candidates), region: Self.region,
-            projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: 0.5), topIDs: ["paris-top"],
-            spread: PlacementSpread(allowance: 1, memory: before.spreadMemory)
-        ))
-        let comb = try #require(zoomed.spreadMemory.combs["paris-top"])
-        #expect(abs(comb.scale - 0.5) < 1e-9, "laid again at the new scale")
-    }
-
-    /// Zooming in by a zoom level's allowance, the honeycomb is laid again
-    /// (#2829): the reach stays honest down to the city.
-    @Test func zoomingInPastTheAllowanceLaysTheHoneycombAgain() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
-        let near = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 0.8, memory: before.spreadMemory), topIDs: ["paris-top"]
-        )
-        #expect(near.spreadMemory.combs["paris-top"]?.allowance == 1, "a little zoom holds it")
-        let far = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 0.7, memory: before.spreadMemory), topIDs: ["paris-top"]
-        )
-        #expect(far.spreadMemory.combs["paris-top"]?.allowance == 0.7, "laid again")
-    }
-
-    /// A big face is hugged, not pushed into (#2829, the owner 2026-12-11:
-    /// the heard media covered both rings): the first layer closes on the
-    /// face at the gap, the satellites keep their size, none overlaps it.
-    @Test func aBigFaceIsHuggedByItsHoneycomb() throws {
-        let base = Self.circle(24)
-        let comb = try #require(PlacementSpread.honeycomb(around: base, gap: 4, satellite: 48))
-        #expect(PlacementSpread.cells(of: comb, hugging: base, rings: 2)
-            == PlacementSpread.cells(of: comb, around: base, rings: 2), "round a default face: today's honeycomb")
-        let media = PlacementSpread.Outline(halfWidth: 67, halfHeight: 84, corner: 16)
-        let cells = PlacementSpread.cells(of: comb, hugging: media, rings: 2)
-        let clearances = cells.map { media.clearance(of: $0, radius: comb.radius) }
-        #expect(clearances.allSatisfy { $0 >= 4 - 1e-6 }, "none over the face")
-        #expect(cells.count >= 24, "a bigger face, a longer honeycomb: \(cells.count)")
-        let firstLayer = clearances.filter { $0 < comb.pitch - comb.gap }
-        #expect(firstLayer.count >= 8, "a first layer round the face: \(firstLayer.count)")
-        let distances = cells.map { media.clearance(of: $0, radius: 0) }
-        // A circle's cells share a shell to a thousandth of a pitch.
-        #expect(zip(distances, distances.dropFirst()).allSatisfy { $0 <= $1 + comb.pitch / 1_000 },
-                "nearest the outline first")
-    }
-
-    /// Where each placed marker stands on the screen, by id.
-    private static func spots(_ layout: PlacementLayout, in candidates: [PlacementCandidate]) -> [String: CGPoint] {
-        var result: [String: CGPoint] = [:]
-        for entry in layout.entries {
-            result[entry.id] = point(of: entry.id, in: candidates, layout: layout)
-        }
-        return result
-    }
-
-    /// Entering a honeycomb on its face, nothing is laid again (#2829, the
-    /// owner 2026-12-11: no satellite comes or goes): the face grows, and
-    /// each satellite moves straight out from it, clear of it.
-    @Test func enteringOnTheFaceMovesItsSatellitesOutAndLaysNothingAgain() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
-        let laid = try #require(resting.spreadMemory.combs["paris-top"])
-        let entered = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: resting.spreadMemory), topIDs: ["paris-top"]
-        )
-        #expect(entered.spreadMemory.combs["paris-top"] == laid, "not laid again")
-        let before = Self.spots(resting, in: candidates)
-        let after = Self.spots(entered, in: candidates)
-        #expect(Set(before.keys) == Set(after.keys), "no satellite comes or goes")
-        let face = try #require(entered.entries.first { $0.id == "paris-top" })
-        #expect(face.tier == .topFirst)
-        let faceRadius = PlacementConfig.default.radius(of: .topFirst)
-        for (id, was) in before where id != "paris-top" {
-            let now = try #require(after[id])
-            let out = CGVector(dx: was.x - Self.city.x, dy: was.y - Self.city.y)
-            let moved = CGVector(dx: now.x - Self.city.x, dy: now.y - Self.city.y)
-            // The same direction from the face, never nearer it.
-            #expect(abs(out.dx * moved.dy - out.dy * moved.dx) < 1e-6 * max(1, Self.length(out) * Self.length(moved)))
-            #expect(Self.length(moved) >= Self.length(out) - 1e-6)
-            #expect(Self.length(moved) - 24 >= faceRadius - 0.001, "\(id) under the face")
-        }
-    }
-
-    /// Close cities, steps from face to face and satellite to satellite,
-    /// little zooms, media heard large (the owner 2026-12-11: faces piled on
-    /// each other): no two placed markers ever overlap.
-    @Test(arguments: 0..<6) func closeHoneycombsNeverOverlapThroughStepsAndZooms(seed: Int) throws {
-        var random = UInt64(seed + 1) &* 0x9E37_79B9_7F4A_7C15
-        func next() -> Double {
-            random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Double(random >> 11) / Double(1 << 53)
-        }
-        let names = ["paris", "cergy", "evry", "versailles", "meaux"]
-        var candidates: [PlacementCandidate] = []
-        var media: Set<String> = []
-        for (index, name) in names.enumerated() {
-            let centre = CGPoint(x: Self.city.x + (next() - 0.5) * 220, y: Self.city.y + (next() - 0.5) * 220)
-            for candidate in Self.pile(name, at: centre, count: 6 + Int(next() * 10), top: 1_000 - 40 * Double(index)) {
-                guard next() < 0.4 else { candidates.append(candidate); continue }
-                var shaped = candidate
-                shaped.shape = PlacementShape(corner: 0.25, aspect: 0.8)
-                media.insert(candidate.id)
-                candidates.append(shaped)
-            }
-        }
-        var config = PlacementConfig.default
-        config.topMediaDiameters = PlacementTopThree.mediaDiameters(screenWidth: 402)
-        // The circle inside each marker: a lower bound on its footprint.
-        func radius(_ entry: PlacementEntry) -> Double {
-            if let diameter = entry.diameter { return diameter / 2 }
-            let side = config.radius(of: entry.tier, media: media.contains(entry.id))
-            guard media.contains(entry.id), entry.tier.isTop else { return side }
-            let halves = PlacementShape.halves(radius: side, aspect: 0.8)
-            return min(halves.width, halves.height)
-        }
-        var memory = PlacementSpread.Memory.empty
-        let ids = candidates.map(\.id)
-        for step in 0..<24 {
-            let focus = ids[Int(next() * Double(ids.count))]
-            let zoom = step % 5 == 4 ? 0.85 + next() * 0.4 : 1
-            let layout = PlacementEngine.layout(PlacementSnapshot(
-                index: PlacementIndex(candidates), region: Self.region,
-                projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: zoom), topIDs: [focus],
-                config: config, spread: PlacementSpread(allowance: 1, memory: memory)
-            ))
-            memory = layout.spreadMemory
-            let placed = layout.entries.compactMap { entry -> (PlacementEntry, CGPoint)? in
-                guard let anchor = candidates.first(where: { $0.id == entry.id })?.anchor else { return nil }
-                return (entry, CGPoint(x: anchor.x * zoom + entry.offset.dx, y: anchor.y * zoom + entry.offset.dy))
-            }
-            for (index, (one, at)) in placed.enumerated() {
-                for (other, there) in placed.dropFirst(index + 1) {
-                    #expect(hypot(at.x - there.x, at.y - there.y) + 0.5 >= radius(one) + radius(other),
-                            "seed \(seed) step \(step) focus \(focus): \(one.id) overlaps \(other.id)")
-                }
-            }
-        }
-    }
-
-    /// A change of selection moves no other honeycomb (the owner
-    /// 2026-12-11): Lyon's satellites stand still while Paris is focused,
-    /// and Paris's go home when Lyon is.
-    @Test func anotherHoneycombHoldsWhenTheSelectionMoves() throws {
-        let lyon = CGPoint(x: Self.city.x + 500, y: Self.city.y)
-        let candidates = Self.pile("paris", at: Self.city, count: 14) + Self.pile("lyon", at: lyon, count: 10, top: 900)
-        let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
-        let paris = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: resting.spreadMemory), topIDs: ["paris-top"]
-        )
-        let lyonFocused = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: paris.spreadMemory), topIDs: ["lyon-top"]
-        )
-        let rest = Self.spots(resting, in: candidates)
-        let one = Self.spots(paris, in: candidates)
-        let other = Self.spots(lyonFocused, in: candidates)
-        func close(_ lhs: CGPoint?, _ rhs: CGPoint?) -> Bool {
-            guard let lhs, let rhs else { return false }
-            return hypot(lhs.x - rhs.x, lhs.y - rhs.y) < 1e-6
-        }
-        for (id, was) in rest {
-            if id.hasPrefix("lyon") { #expect(close(one[id], was), "\(id) moved while Paris was focused") }
-            if id.hasPrefix("paris"), id != "paris-top" {
-                #expect(close(other[id], was), "\(id) not home once Lyon was focused")
-            }
-        }
-        #expect(Set(one.keys) == Set(rest.keys) && Set(other.keys) == Set(rest.keys), "no satellite comes or goes")
-    }
-
-    /// The lattice's push: a satellite that lost its cell takes the next one
-    /// outward, and the one there the next, to a free cell.
-    @Test func thePushRunsOutwardToAFreeCell() {
-        // A row of cells along x, a pitch apart: 0 1 2 3.
-        let cells = (0..<4).map { CGPoint(x: Double($0) * 10, y: 0) }
-        var lattice = PlacementSpreadLattice(cells: cells, pitch: 10, room: [false, true, true, true])
-        let tookA = lattice.take(1, for: "a")
-        let tookB = lattice.take(2, for: "b")
-        let tookC = lattice.take(0, for: "c")
-        #expect(tookA && tookB)
-        #expect(!tookC, "no room on cell 0")
-        lattice.push("c", from: 0, away: CGPoint(x: -10, y: 0))
-        #expect(lattice.cell(of: "c") == 1)
-        #expect(lattice.cell(of: "a") == 2)
-        #expect(lattice.cell(of: "b") == 3)
-    }
-
-    /// A spread face's tap opens its post, then its face and the rest of the
-    /// face's group; the face's own group stays whole.
-    @Test func aSpreadFaceOpensItsPostThenItsFacesGroup() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let before = Self.layout(candidates, spread: nil)
-        let after = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
-        let whole = try #require(before.groups["paris-top"])
-        #expect(after.groups["paris-top"] == whole, "the face's group stays the anchor's")
-        let group = try #require(after.groups["paris-0"])
-        #expect(group.first == "paris-top")
-        let rest: [String] = whole.filter { $0 != "paris-0" }
-        #expect(Array(group.dropFirst()) == rest)
-    }
-
-    /// At a city's zoom (no allowance), or where nothing collapses, the
-    /// layout is the pass's exactly.
-    @Test func noRoomOrNothingHiddenIsTodaysLayout() {
-        let pile = Self.pile("paris", at: Self.city, count: 14)
-        #expect(Self.layout(pile, spread: PlacementSpread(allowance: 0)) == Self.layout(pile, spread: nil))
-        let apart = (0..<6).map { Self.candidate("p\($0)", x: Double($0) * 120, y: 0, score: Double($0)) }
-        #expect(Self.layout(apart, spread: PlacementSpread(allowance: 1)) == Self.layout(apart, spread: nil))
-    }
-
-    /// Half the room, half the reach.
-    @Test func theReachShrinksWithTheAllowance() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let half = Self.layout(candidates, spread: PlacementSpread(allowance: 0.5))
-        let reach = 0.5 * 2.5 * PlacementConfig.default.largeDiameter
-        for entry in half.entries where entry.id != "paris-top" {
-            let point = try #require(Self.point(of: entry.id, in: candidates, layout: half))
-            #expect(hypot(point.x - Self.city.x, point.y - Self.city.y) <= reach + 0.001)
-        }
-    }
-
-    /// Two cities side by side: none of one's spread posts stands nearer
-    /// the other's posts than its own city's point.
-    @Test func noSpreadPostStandsNearerAnotherPlace() throws {
+    /// Two cities side by side: no petal of one stands nearer the other's
+    /// posts than its own dot, and no two petals overlap.
+    @Test func noPetalStandsNearerAnotherPlace() throws {
         let paris = Self.pile("paris", at: Self.city, count: 14)
         let lille = Self.pile("lille", at: CGPoint(x: 400 + 150, y: 400), count: 14, top: 900)
         let candidates = paris + lille
         let layout = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
         let lillePoints = lille.map { CGPoint(x: $0.anchor.x, y: $0.anchor.y) }
-        for entry in layout.entries where entry.id.hasPrefix("paris-") && entry.id != "paris-top" {
+        for entry in layout.entries where entry.id.hasPrefix("paris-") {
             let point = try #require(Self.point(of: entry.id, in: candidates, layout: layout))
             let own = hypot(point.x - Self.city.x, point.y - Self.city.y)
             #expect(lillePoints.allSatisfy { hypot(point.x - $0.x, point.y - $0.y) >= own },
                     "\(entry.id) stands nearer Lille than Paris")
         }
+        let config = PlacementConfig.default
+        let placed = try layout.entries.map { entry in
+            (entry, try #require(Self.point(of: entry.id, in: candidates, layout: layout)))
+        }
+        func radius(_ entry: PlacementEntry) -> Double { (entry.diameter ?? 2 * config.radius(of: entry.tier)) / 2 }
+        for (index, (one, at)) in placed.enumerated() {
+            for (other, there) in placed.dropFirst(index + 1) {
+                #expect(hypot(at.x - there.x, at.y - there.y) + 0.001 >= radius(one) + radius(other),
+                        "\(one.id) overlaps \(other.id)")
+            }
+        }
     }
 
-    /// The border: a land that ends at the city's meridian keeps every
-    /// spread post west of it; a city on the sea spreads nothing.
-    @Test func theSpreadStaysInTheCitysCountryAndOffTheSea() throws {
+    /// The border: a land that ends at the city's meridian keeps every petal
+    /// west of it; a city on the sea spreads nothing.
+    @Test func theFlowerStaysInTheCitysCountryAndOffTheSea() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let west = PlacementSpread(allowance: 1, land: { anchor in
             let border = anchor.longitude
             return { $0.longitude <= border + 1e-9 }
         })
         let layout = Self.layout(candidates, spread: west)
-        let spread = layout.entries.filter { $0.id != "paris-top" }
-        #expect(!spread.isEmpty)
-        for entry in spread {
-            let point = try #require(Self.point(of: entry.id, in: candidates, layout: layout))
-            #expect(point.x <= Self.city.x + 0.001, "\(entry.id) crossed the border")
+        let petals = try #require(layout.flowers["paris-top"])
+        #expect(petals.count >= 2)
+        for id in petals {
+            let point = try #require(Self.point(of: id, in: candidates, layout: layout))
+            #expect(point.x <= Self.city.x + 0.001, "\(id) crossed the border")
         }
         let sea = PlacementSpread(allowance: 1, land: { _ in nil })
         #expect(Self.layout(candidates, spread: sea) == Self.layout(candidates, spread: nil), "a face on the sea")
     }
 
-    /// The chrome: nothing spreads outside the free map.
-    @Test func theSpreadStaysOffTheChrome() throws {
+    /// The chrome: no petal stands outside the free map.
+    @Test func theFlowerStaysOffTheChrome() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let free = CGRect(x: 0, y: 390, width: 1000, height: 1000)
+        let free = CGRect(x: 0, y: 330, width: 1000, height: 1000)
         let layout = Self.layout(candidates, spread: PlacementSpread(allowance: 1, freeArea: free))
-        for entry in layout.entries where entry.id != "paris-top" {
+        #expect(layout.flowers["paris-top"] != nil)
+        for entry in layout.entries {
             let point = try #require(Self.point(of: entry.id, in: candidates, layout: layout))
             let radius = (entry.diameter ?? 2 * PlacementConfig.default.radius(of: entry.tier)) / 2
             #expect(point.y - radius >= free.minY - 0.001, "\(entry.id) under the bar")
@@ -652,7 +480,7 @@ struct PlacementSpreadTests {
 
     /// The resting layout never holds the spread: the neighbours come back
     /// to where the pass alone puts them.
-    @Test func theRestingLayoutHoldsNoSpread() {
+    @Test func theRestingLayoutHoldsNoFlower() {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let snapshot = PlacementSnapshot(
             index: PlacementIndex(candidates), region: Self.region,
