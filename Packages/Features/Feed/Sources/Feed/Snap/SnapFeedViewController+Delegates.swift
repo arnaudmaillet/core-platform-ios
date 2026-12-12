@@ -300,6 +300,8 @@ extension SnapFeedViewController: UICollectionViewDelegate {
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         updateActiveItem()
+        // A lock that waited for the pager to stop (`SnapPagerScrollLock`).
+        if scrollView === collectionView { pagerScrollLock.reapply() }
         pageLoaders.updatePagingFooter(for: scrollView)
     }
 
@@ -314,6 +316,7 @@ extension SnapFeedViewController: UICollectionViewDelegate {
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         if !decelerate {
             updateActiveItem()
+            if scrollView === collectionView { pagerScrollLock.reapply() }
         }
         pageLoaders.updatePagingFooter(for: scrollView)
     }
