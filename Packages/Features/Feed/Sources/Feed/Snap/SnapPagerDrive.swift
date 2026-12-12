@@ -78,14 +78,19 @@ final class SnapPagerDrive {
     private var pullLiftsPage = true
     /// The drive's settle: an ease-out that ends on the page.
     static let settleDuration: TimeInterval = 0.35
+    /// The settle's motion, stepped frame by frame (#2864): the page being
+    /// left slides away with it, never recycled under its own pixels.
+    let settleMotion = SnapPagerSettle()
 
     init(host: any SnapPagerDriveHost) {
         self.host = host
     }
 
-    /// Forgets a drive under way — a repoint resets the pager under it.
+    /// Forgets a drive under way — a repoint resets the pager under it, and
+    /// its settle stops there.
     func dropPageDrive() {
         pageDriveStartOffset = nil
+        settleMotion.stop()
     }
 
     // MARK: - The page drive (#2056, #2058)
@@ -143,9 +148,10 @@ final class SnapPagerDrive {
     private func beginPageDrive() {
         guard host.commentsEngagedID != nil, !pageDriveYieldsToClose else { return }
         // Interrupt any in-flight settle: seize the CURRENT on-screen offset
-        // (presentation layer) so a re-grab mid-settle doesn't jump.
-        let live = host.pager.layer.presentation()?.bounds.origin.y ?? host.pager.contentOffset.y
+        // so a re-grab mid-settle doesn't jump.
+        let live = liveOffset
         regrabOrigin = settleFromOffset != nil ? settleTarget : nil
+        settleMotion.stop()
         host.pager.layer.removeAllAnimations()
         host.pager.contentOffset.y = live
         pageDriveStartOffset = live
@@ -229,7 +235,6 @@ final class SnapPagerDrive {
         // whatever the model says — see `isPostOnScreen`.
         settleFromOffset = host.pager.contentOffset.y
         settleTarget = target
-        let settle = { self.host.pager.contentOffset.y = targetOffset }
         let settled: (Bool) -> Void = { [weak self] finished in
             #if DEBUG
             if LaunchArgument.grabLog.isPassed(), let self {
@@ -246,24 +251,24 @@ final class SnapPagerDrive {
             // torn down as it resigns).
             self?.host.updateActiveItem()
         }
-        if reducesMotion {
-            UIView.animate(
-                withDuration: 0.25, delay: 0, options: [.curveEaseInOut, .allowUserInteraction],
-                animations: settle, completion: settled
-            )
-        } else {
-            // ⚠️ THE PAGE LANDS, AND STAYS (#2855, the owner's device check:
-            // "the comments shift slightly at the end of the swipe"). The
-            // 0.4 s spring at damping 0.9 overshot the page by ~0.9 pt and was
-            // cut at 0.4 s still 0.6 pt past it, so the page jumped back when
-            // the animation was removed (`-swipe-trace`, sampled every frame);
-            // even a critically damped one is cut ~0.5 pt short. An ease-out
-            // ends exactly on the page.
-            UIView.animate(
-                withDuration: Self.settleDuration, delay: 0, options: [.curveEaseOut, .allowUserInteraction],
-                animations: settle, completion: settled
-            )
-        }
+        // ⚠️ THE PAGE LANDS, AND STAYS (#2855, the owner's device check:
+        // "the comments shift slightly at the end of the swipe"). The 0.4 s
+        // spring at damping 0.9 overshot the page by ~0.9 pt and was cut at
+        // 0.4 s still 0.6 pt past it, so the page jumped back when the
+        // animation was removed (`-swipe-trace`, sampled every frame); even a
+        // critically damped one is cut ~0.5 pt short. An ease-out ends
+        // exactly on the page.
+        //
+        // ⚠️ AND THE PAGE LEFT SLIDES AWAY WITH IT (#2864): stepped a frame at
+        // a time (`SnapPagerSettle`), never set inside an animation block,
+        // where the collection view recycled it on the first frame and it
+        // showed black.
+        settleMotion.run(
+            host.pager, to: targetOffset,
+            duration: reducesMotion ? 0.25 : Self.settleDuration,
+            curve: reducesMotion ? .easeInOut : .easeOut,
+            completion: settled
+        )
     }
 
     /// The pager's own pan taking the page mid-spring: the spring stops where
@@ -272,6 +277,14 @@ final class SnapPagerDrive {
     /// The page a seized settle was going to: the native pan's page of
     /// origin, read once at its release (`takeSeizedOrigin`).
     private var seizedOrigin: Int?
+
+    /// The offset the pager shows: the model, which the stepped settle keeps
+    /// on screen (#2864) — the presentation only under an animation of the
+    /// layer's own (the pull's), and a presentation read at rest can be stale.
+    private var liveOffset: CGFloat {
+        guard host.pager.layer.animationKeys()?.isEmpty == false else { return host.pager.contentOffset.y }
+        return host.pager.layer.presentation()?.bounds.origin.y ?? host.pager.contentOffset.y
+    }
 
     func takeSeizedOrigin() -> Int? {
         defer { seizedOrigin = nil }
@@ -282,7 +295,8 @@ final class SnapPagerDrive {
         seizedOrigin = nil
         guard settleFromOffset != nil else { return }
         seizedOrigin = settleTarget
-        let live = host.pager.layer.presentation()?.bounds.origin.y ?? host.pager.contentOffset.y
+        let live = liveOffset
+        settleMotion.stop()
         host.pager.layer.removeAllAnimations()
         host.pager.contentOffset.y = live
         settleFromOffset = nil

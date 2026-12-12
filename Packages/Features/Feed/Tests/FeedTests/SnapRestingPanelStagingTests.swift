@@ -313,33 +313,84 @@ struct SnapRestingPanelStagingTests {
         #expect(!feed.debugPagerIsLocked, "a stand-in held the pager")
     }
 
+    /// A text page's drive from page `from`, released a page `step` away
+    /// (1 forward, -1 back), its settle stepped by the test
+    /// (`SnapPagerSettle`).
+    private func drive(
+        _ shape: [FeedItemDisplayModel], from: Int = 0, step: Int = 1, turns: Turns = Turns()
+    ) throws -> (SnapFeedViewController, UICollectionView, SnapPagerSettle) {
+        let feed = feed(shape, panels: Panels(), turns: turns)
+        feed.debugWillDisplayCell(at: from)
+        try settle(feed, on: from)
+        turns.runAll()
+        let pager = try pager(of: feed)
+        try #require(feed.commentsEngagedID == shape[from].id, "the premise: the text page is engaged")
+        let motion = feed.pagerDrive.settleMotion
+        motion.stepsItself = false
+        let travel = CGFloat(-300 * step)
+        feed.pagerDrive.drivePageSwipe(.began, translation: 0, velocity: 0)
+        feed.pagerDrive.drivePageSwipe(.changed, translation: travel, velocity: travel * 10)
+        feed.pagerDrive.drivePageSwipe(.ended, translation: travel, velocity: travel * 10)
+        return (feed, pager, motion)
+    }
+
     /// ⚠️ A TEXT PAGE'S ROWS DO NOT MOVE ONCE ITS PAGE LANDS (#2855, the
     /// owner's device check: "the comments shift slightly at the end of the
     /// swipe"). The drive's settle never carries the page past its target —
-    /// a spring cut while overshooting jumped back when it was removed.
+    /// a spring cut while overshooting jumped back when it was removed — and
+    /// its last frame is exactly on the page.
     @Test func aDriveLandsOnItsPageWithoutOvershoot() throws {
-        let turns = Turns()
-        let feed = feed([text("a"), text("b"), media("c")], panels: Panels(), turns: turns)
-        feed.debugWillDisplayCell(at: 0)
-        try settle(feed, on: 0)
-        turns.runAll()
-        let pager = try pager(of: feed)
+        let (feed, pager, motion) = try drive([text("a"), text("b"), media("c")])
+        let start = try #require(motion.startTime, "nothing settles the page")
+        let page = pager.bounds.height
+        var shown: [CGFloat] = [pager.contentOffset.y]
+        for frame in 1...24 {
+            motion.step(at: start + SnapPagerDrive.settleDuration * Double(frame) / 20)
+            shown.append(pager.contentOffset.y)
+        }
+        #expect(zip(shown, shown.dropFirst()).allSatisfy { $0 <= $1 }, "the settle went back: \(shown)")
+        #expect(shown.allSatisfy { $0 <= page }, "the settle passed the page: \(shown)")
+        #expect(pager.contentOffset.y == page, "the drive did not land on the page")
+        #expect(!motion.isRunning)
+        withExtendedLifetime(feed) {}
+    }
 
-        feed.pagerDrive.drivePageSwipe(.began, translation: 0, velocity: 0)
-        feed.pagerDrive.drivePageSwipe(.changed, translation: -300, velocity: -3000)
-        feed.pagerDrive.drivePageSwipe(.ended, translation: -300, velocity: -3000)
-        #expect(pager.contentOffset.y == pager.bounds.height, "the drive did not turn the page")
-        let keys = pager.layer.animationKeys() ?? []
-        let moves = keys.compactMap { pager.layer.animation(forKey: $0) as? CABasicAnimation }
-            .filter { $0.keyPath?.hasPrefix("bounds.origin") == true || $0.keyPath == "bounds" }
-        let move = try #require(moves.first, "nothing settles the page: \(keys)")
-        // A spring overshoots or is cut short of the page, and the page snaps
-        // when it is removed: the settle is a curve that ends on the page.
-        #expect(!(move is CASpringAnimation), "the page settles on a spring, which snaps at its end")
-        var low: [Float] = [0, 0], high: [Float] = [0, 0]
-        move.timingFunction?.getControlPoint(at: 1, values: &low)
-        move.timingFunction?.getControlPoint(at: 2, values: &high)
-        #expect(low[1] <= 1 && high[1] <= 1, "the settle's curve passes the page")
+    /// ⚠️ THE PAGE BEING LEFT SLIDES AWAY WITH THE DRIVE (#2864): the settle
+    /// set the target offset inside an animation, and the collection view
+    /// recycled the leaving page on the first frame — black under pixels
+    /// still sliding. Half-way through the settle, both pages are cells on
+    /// the pager, the offset between them: text to text, to a media page and
+    /// back to one, forward and back.
+    @Test(arguments: [
+        ("text → text", 0, 1), ("text → media", 1, 1), ("text ← text", 2, -1), ("media ← text", 3, -1),
+    ])
+    func thePageLeftSlidesAwayWithTheDrive(_ name: String, shapeIndex: Int, step: Int) throws {
+        let shapes = [
+            [text("a"), text("b"), media("c")],
+            [text("a"), media("b"), media("c")],
+            [text("a"), text("b"), media("c")],
+            [media("a"), text("b"), media("c")],
+        ]
+        let from = step > 0 ? 0 : 1
+        let (feed, pager, motion) = try drive(shapes[shapeIndex], from: from, step: step)
+        let start = try #require(motion.startTime, "nothing settles the page")
+        let page = pager.bounds.height
+        let leaving = CGFloat(from) * page
+        let arriving = CGFloat(from + step) * page
+
+        motion.step(at: start + SnapPagerDrive.settleDuration / 2)
+        pager.layoutIfNeeded()
+
+        let offset = pager.contentOffset.y
+        #expect(offset > min(leaving, arriving) && offset < max(leaving, arriving),
+                "\(name): the offset is not between the two pages: \(offset)")
+        let shown = Set(pager.indexPathsForVisibleItems.map(\.item))
+        #expect(shown.isSuperset(of: [from, from + step]), "\(name): a page is gone mid-settle: \(shown.sorted())")
+        let left = pager.cellForItem(at: IndexPath(item: from, section: 0))
+        #expect(left?.isHidden == false, "\(name): the page left is not drawn")
+        motion.step(at: start + SnapPagerDrive.settleDuration)
+        #expect(pager.contentOffset.y == arriving, "\(name): the drive did not land on its page")
+        withExtendedLifetime(feed) {}
     }
 
     /// A stand-in whose page leaves before its panel comes goes with it: the
