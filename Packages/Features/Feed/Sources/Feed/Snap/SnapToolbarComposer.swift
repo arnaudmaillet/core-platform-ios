@@ -294,7 +294,20 @@ final class SnapToolbarComposer {
         guard let nav = host.navigationController, nav.topViewController === host else { return }
         let hidden = (host.toolbarItems ?? []).isEmpty
         if nav.isToolbarHidden != hidden {
-            nav.setToolbarHidden(hidden, animated: animated && host.view.window != nil)
+            if hidden {
+                nav.setToolbarHidden(true, animated: animated && host.view.window != nil)
+            } else {
+                // ⚠️ SHOWN WHERE IT STANDS, NOT ANIMATED IN (#2855, the owner's
+                // device check 2026-12-12). A hidden bar spans the whole screen
+                // (measured: {0, 0, 402, 874}), and its new run took its first
+                // layout inside UIKit's show animation: "All 2 comments" and its
+                // glyphs flew in from mid-page or the top-left. Laid out here,
+                // unanimated, the run is in place on its first frame.
+                UIView.performWithoutAnimation {
+                    nav.setToolbarHidden(false, animated: false)
+                    nav.view.layoutIfNeeded()
+                }
+            }
         }
         holdToolbarZone()
     }
