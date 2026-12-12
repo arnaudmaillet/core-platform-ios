@@ -2,6 +2,7 @@ import AuthInterface
 import CoreContracts
 import CoreModels
 import CoreNetworking
+import DesignSystem
 import Foundation
 
 /// What a person row shows beyond the name the search response gave it.
@@ -13,11 +14,16 @@ public struct ProfileRowMetadata: Equatable, Sendable {
     /// `nil` when the read-model had nothing — the row says nothing rather
     /// than claiming zero followers.
     public let followerCount: Int?
+    /// False when the relation could not be read (no viewer yet, a failed
+    /// call): `isFollowed` false and no count then mean "unknown", not "a
+    /// stranger with no count" (#2853).
+    public let relationIsKnown: Bool
 
-    public init(avatarURL: URL?, isFollowed: Bool, followerCount: Int?) {
+    public init(avatarURL: URL?, isFollowed: Bool, followerCount: Int?, relationIsKnown: Bool = true) {
         self.avatarURL = avatarURL
         self.isFollowed = isFollowed
         self.followerCount = followerCount
+        self.relationIsKnown = relationIsKnown
     }
 
     /// The same person after a follow or an unfollow the graph accepted. The
@@ -25,6 +31,26 @@ public struct ProfileRowMetadata: Equatable, Sendable {
     /// while the viewer does not follow them.
     public func following(_ isFollowed: Bool) -> ProfileRowMetadata {
         ProfileRowMetadata(avatarURL: avatarURL, isFollowed: isFollowed, followerCount: followerCount)
+    }
+
+    /// What a row says about this person.
+    ///
+    /// **Following wins over the count.** "You already follow them" is the
+    /// more actionable of the two — it is the difference between a stranger
+    /// and someone the viewer knows — and showing both would put two competing
+    /// labels at the end of one row.
+    public var rowContext: ProfileRowContext {
+        if isFollowed { return .following }
+        if let followerCount { return .followerCount(followerCount) }
+        return .none
+    }
+
+    /// A read that says nothing about the relation (it failed, or there was
+    /// no viewer yet), or nothing at all: no picture, no edge, no count. Its
+    /// context overrules nothing a row already says, and is never kept
+    /// (the device's last context, #893, #2853).
+    public var saysNothing: Bool {
+        !relationIsKnown || (avatarURL == nil && !isFollowed && followerCount == nil)
     }
 }
 
@@ -136,7 +162,8 @@ public actor ProfileMetadataRepository: ProfileMetadataProviding {
             )
             let (url, status) = await (avatar, relation)
             return ProfileRowMetadata(
-                avatarURL: url, isFollowed: status.isFollowed, followerCount: status.followers
+                avatarURL: url, isFollowed: status?.isFollowed ?? false, followerCount: status?.followers,
+                relationIsKnown: status != nil
             )
         }
         inFlight[id] = task
@@ -161,13 +188,14 @@ public actor ProfileMetadataRepository: ProfileMetadataProviding {
         to id: ProfileID,
         socialGraphClient: any SocialGraph_V1_SocialGraphServiceClientInterface,
         viewerID: @Sendable () async -> ProfileID?
-    ) async -> (isFollowed: Bool, followers: Int?) {
-        guard let viewer = await viewerID() else { return (false, nil) }
+    ) async -> (isFollowed: Bool, followers: Int?)? {
+        // Nil: no viewer yet, or the read failed — unknown, not "a stranger".
+        guard let viewer = await viewerID() else { return nil }
         var request = SocialGraph_V1_GetRelationStatusRequest()
         request.actorID = viewer.rawValue
         request.targetID = id.rawValue
         let response = await socialGraphClient.getRelationStatus(request: request, headers: [:])
-        guard case .success(let view) = response.result else { return (false, nil) }
+        guard case .success(let view) = response.result else { return nil }
         // `.followedBy` is THEM following the viewer, which is not what the row
         // claims — only the viewer's own outbound edge counts as "Following".
         let isFollowed = view.status == .following || view.status == .mutual

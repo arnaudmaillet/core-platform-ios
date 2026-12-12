@@ -129,6 +129,8 @@ public final class SearchViewModel {
     /// they turn up in the history or in a result.
     private var resolvedMetadata: [ProfileID: ProfileRowMetadata] = [:]
     private var metadataTask: Task<Void, Never>?
+    /// Who the task in flight asks about: a newer ask replaces the task, never these people (#2853).
+    private var metadataPending: Set<ProfileID> = []
     /// The app's follow channel (#896): a follow or an unfollow accepted on any
     /// screen re-draws the person's row ("Following", or their followers).
     private var followSubscription: FollowGraphSubscription?
@@ -230,6 +232,7 @@ public final class SearchViewModel {
     func viewerDidChange() {
         metadataTask?.cancel()
         metadataTask = nil
+        metadataPending = []
         resolvedMetadata = [:]
         switch phase {
         case .explore:
@@ -673,13 +676,21 @@ public final class SearchViewModel {
     /// A persisted URL wins over a resolved one — it is what the row was
     /// recorded with, and re-resolving is for filling gaps and replacing links
     /// that have gone stale, not for overruling.
+    ///
+    /// ⚠️ Unread (or a failed read), a person wears what their row LAST said, from the device (#2853):
+    /// a late "Following" grew the row 48 → 56 pt under the eye, and moved every row below it.
     private func withResolvedAvatars(_ rows: [SearchRowDisplayModel]) -> [SearchRowDisplayModel] {
-        rows.map { row in
-            guard case .openProfile(let id, _, _, _) = row.action else { return row }
-            guard let known = resolvedMetadata[id] else { return row }
+        let unread = rows.compactMap(\.profileID).filter { resolvedMetadata[$0]?.saysNothing ?? true }
+        let stored = localCache?.contexts(for: unread) ?? [:]
+        return rows.map { row in
+            guard let id = row.profileID else { return row }
             var filled = row
-            if filled.avatarURL == nil { filled.avatarURL = known.avatarURL }
-            filled.context = Self.context(for: known)
+            if filled.avatarURL == nil { filled.avatarURL = resolvedMetadata[id]?.avatarURL }
+            if let known = resolvedMetadata[id], !known.saysNothing {
+                filled.context = known.rowContext
+            } else if let last = stored[id] {
+                filled.context = last
+            }
             return filled
         }
     }
@@ -688,35 +699,17 @@ public final class SearchViewModel {
     private func withResolvedContext(_ state: TrendingState) -> TrendingState {
         guard case .loaded(let creators) = state else { return state }
         return .loaded(creators: creators.map { creator in
-            guard let known = resolvedMetadata[creator.id] else { return creator }
-            // An answer that says nothing (a failed read: no picture, no
-            // edge, no count) leaves what the row already said, the device's
-            // context offline (#893), rather than blanking it.
-            guard known.avatarURL != nil || known.isFollowed || known.followerCount != nil else { return creator }
+            // A failed read leaves what the row already said (the device's context, #893).
+            guard let known = resolvedMetadata[creator.id], !known.saysNothing else { return creator }
             var filled = creator
-            filled.context = Self.context(for: known)
+            filled.context = known.rowContext
             return filled
         })
     }
 
-    /// What a row says about a person, from what came back about them.
-    ///
-    /// **Following wins over the count.** "You already follow them" is the
-    /// more actionable of the two — it is the difference between a stranger
-    /// and someone the viewer knows — and showing both would put two competing
-    /// labels at the end of one row.
-    private static func context(for metadata: ProfileRowMetadata) -> ProfileRowContext {
-        if metadata.isFollowed { return .following }
-        if let followers = metadata.followerCount { return .followerCount(followers) }
-        return .none
-    }
-
     /// The people on screen who still have no picture.
     private func peopleNeedingAvatars(in rows: [SearchRowDisplayModel]) -> [ProfileID] {
-        rows.compactMap { row in
-            guard case .openProfile(let id, _, _, _) = row.action else { return nil }
-            return resolvedMetadata[id] == nil ? id : nil
-        }
+        rows.compactMap(\.profileID).filter { resolvedMetadata[$0] == nil }
     }
 
     /// Resolves the pictures for `ids` and re-renders whatever is showing.
@@ -728,10 +721,17 @@ public final class SearchViewModel {
     private func resolveAvatars(for ids: [ProfileID]) {
         guard let metadata, !ids.isEmpty else { return }
         metadataTask?.cancel()
-        metadataTask = Task { [weak self] in
-            let found = await metadata.metadata(for: ids)
-            guard let self, !Task.isCancelled, !found.isEmpty else { return }
+        // ⚠️ The ask it replaces is carried (#2853): Suggestions' used to drop the history's people.
+        let asked = metadataPending.union(ids).filter { resolvedMetadata[$0] == nil }
+        metadataPending = asked
+        metadataTask = Task { [weak self, writer = localCache?.viewer] in
+            let found = await metadata.metadata(for: Array(asked))
+            guard let self, !Task.isCancelled else { return }
+            self.metadataPending = []
+            guard !found.isEmpty else { return }
             self.resolvedMetadata.merge(found) { current, _ in current }
+            // What each row says now, for its first frame next time (#2853).
+            self.localCache?.storeContexts(found.filter { !$0.value.saysNothing }.mapValues(\.rowContext), as: writer)
             self.rerenderWithAvatars()
             // The trending rows' contexts, kept with them for the next launch.
             self.persistTrending()
@@ -743,7 +743,7 @@ public final class SearchViewModel {
         guard let known = resolvedMetadata[model.id] else { return model }
         var filled = model
         if filled.avatarURL == nil { filled.avatarURL = known.avatarURL }
-        filled.context = Self.context(for: known)
+        filled.context = known.rowContext
         return filled
     }
 

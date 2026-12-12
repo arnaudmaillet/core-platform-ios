@@ -47,8 +47,10 @@ public struct SearchRowDisplayModel: Equatable, Sendable, Identifiable {
     /// Nil is not "no avatar" — it is "none known yet", and the disc falls
     /// back to initials until one arrives.
     public var avatarURL: URL?
-    /// Social context, filled in by `ProfileMetadataProviding`. Never
-    /// persisted — see `RecentSearchStore`.
+    /// Social context, filled in by `ProfileMetadataProviding`. Never kept
+    /// with the history (`RecentSearchStore` is the device's, not the
+    /// viewer's): the viewer's last one per person is `SearchLocalCache`'s
+    /// (#2853).
     public var context: ProfileRowContext = .none
     /// One or two letters behind the picture.
     public let monogram: String

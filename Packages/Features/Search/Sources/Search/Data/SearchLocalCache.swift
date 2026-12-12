@@ -57,6 +57,57 @@ final class SearchLocalCache: Sendable {
         )
     }
 
+    // MARK: - What each person's row last said (#2853)
+
+    static let contextType = "search.context"
+
+    /// The context each person's row last said ("Following", "12 followers"),
+    /// read on the caller's thread: a person not read yet this session opens
+    /// on it.
+    ///
+    /// ⚠️ **Its line count is the row's height.** A remembered person whose
+    /// name is their handle is one line (48 pt) until "Following" lands and
+    /// two (56 pt) after: drawn from the network alone, the row grew under
+    /// the eye a beat after the list appeared, face down, name up, and every
+    /// row below it moved. Viewer-scoped, like the trending people: "Following"
+    /// is the viewer's edge, never the history's (`RecentSearchStore` is the
+    /// device's, so it keeps no context).
+    func contexts(for ids: [ProfileID]) -> [ProfileID: ProfileRowContext] {
+        guard !ids.isEmpty else { return [:] }
+        let decoder = JSONDecoder()
+        // Not a use: it is read on every render of the list, and rewritten on every read.
+        let keys = ids.map { LocalEntityKey(type: Self.contextType, id: $0.rawValue) }
+        let entities = store.entities(keys, countsAsUse: false)
+        return entities.reduce(into: [:]) { found, entry in
+            guard entry.value.format == Self.format,
+                  let record = try? decoder.decode(ContextRecord.self, from: entry.value.payload) else { return }
+            found[ProfileID(entry.key.id)] = record.rowContext
+        }
+    }
+
+    /// Keeps what each person's row says now, as `viewer`'s, captured before
+    /// the read.
+    func storeContexts(_ contexts: [ProfileID: ProfileRowContext], as viewer: LocalStoreViewer?) {
+        guard !contexts.isEmpty else { return }
+        let store = store
+        let logger = logger
+        queue.async {
+            let encoder = JSONEncoder()
+            let writes = contexts.compactMap { id, context -> LocalEntityWrite? in
+                guard let payload = try? encoder.encode(ContextRecord(context)) else { return nil }
+                return LocalEntityWrite(
+                    key: LocalEntityKey(type: Self.contextType, id: id.rawValue), payload: payload,
+                    format: Self.format, lifetime: LocalStorePolicy.profileLifetime
+                )
+            }
+            do {
+                try store.write(writes, as: viewer)
+            } catch {
+                logger.error("search cache write failed: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
     // MARK: - Hashtags (#1776)
 
     static let hashtagType = "search.hashtag"
@@ -145,27 +196,42 @@ final class SearchLocalCache: Sendable {
             handle = creator.handle
             monogram = creator.monogram
             avatarURL = creator.avatarURL
-            switch creator.context {
-            case .following:
-                context = "following"
-            case .followerCount(let count):
-                context = "followers"
-                followerCount = count
-            case .none, .newPostsCount:
-                context = nil
-            }
+            let stored = ContextRecord(creator.context)
+            context = stored.context
+            followerCount = stored.followerCount
         }
 
         var creator: ExploreCreator {
             var creator = ExploreCreator(
                 id: ProfileID(id), displayName: displayName, handle: handle, monogram: monogram, avatarURL: avatarURL
             )
-            switch (context, followerCount) {
-            case ("following", _): creator.context = .following
-            case ("followers", let count?): creator.context = .followerCount(count)
-            default: creator.context = .none
-            }
+            creator.context = ContextRecord(context: context, followerCount: followerCount).rowContext
             return creator
+        }
+    }
+
+    /// One row's context as stored: a fixed word, never the case order.
+    struct ContextRecord: Codable, Equatable {
+        /// "following", "followers" (with `followerCount`), or absent.
+        var context: String?
+        var followerCount: Int?
+
+        var rowContext: ProfileRowContext {
+            switch (context, followerCount) {
+            case ("following", _): .following
+            case ("followers", let count?): .followerCount(count)
+            default: .none
+            }
+        }
+    }
+}
+
+extension SearchLocalCache.ContextRecord {
+    init(_ context: ProfileRowContext) {
+        switch context {
+        case .following: self.init(context: "following", followerCount: nil)
+        case .followerCount(let count): self.init(context: "followers", followerCount: count)
+        case .none, .newPostsCount: self.init(context: nil, followerCount: nil)
         }
     }
 }
