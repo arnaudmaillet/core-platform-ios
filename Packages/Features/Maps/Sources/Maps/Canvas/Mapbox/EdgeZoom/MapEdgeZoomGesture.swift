@@ -1,3 +1,4 @@
+import DesignSystem
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
@@ -7,12 +8,19 @@ enum MapEdgeZoomSide: Equatable, Sendable {
     case right
 }
 
-/// The two strips the edge zoom listens in (#2668): about 22 pt wide on
-/// each edge, between the top bar's items and the bottom chrome. On a pushed
-/// map the left strip is off: a horizontal start there is the back swipe,
-/// and a vertical one must not take it. Pure, for tests.
+/// The two strips the edge zoom listens in (#2668), between the top bar's
+/// items and the bottom chrome. On a pushed map the left strip is off: a
+/// horizontal start there is the back swipe, and a vertical one must not
+/// take it. Pure, for tests.
+///
+/// ⚠️ THE APP'S ONE EDGE WIDTH, 28 pt (`PagedScreenDismissalPolicy.edgeZone`;
+/// the owner, 2026-12-11, design doc 0018 Q2 and Q3): the right strip is
+/// also the tab exit's (`MapboxCanvas+TabExit`), and the swipe contract
+/// reads the edge slot at that width (`SwipeSlot.classify`). One number, so
+/// a leftward start in the strip is always the edge's, a vertical one
+/// always the zoom's. It was 22 pt before #2842.
 struct MapEdgeZoomStrips: Equatable {
-    static let width: CGFloat = 22
+    static let width: CGFloat = PagedScreenDismissalPolicy.edgeZone
 
     let bounds: CGRect
     /// The band between the bars, in the same space as `bounds`.

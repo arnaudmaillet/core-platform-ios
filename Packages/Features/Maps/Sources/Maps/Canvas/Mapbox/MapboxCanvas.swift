@@ -88,8 +88,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var topThreeScores: [String: (score: Double, factor: Double)] = [:]
     /// The three changed (#2769): the heard face is chosen again.
     var onTopThreeChange: (() -> Void)?
-    /// The edge zoom (#2668, `-map-edge-zoom`, `MapboxCanvas+EdgeZoom`);
-    /// nil with the flag off.
+    /// The edge zoom (#2668, `MapboxCanvas+EdgeZoom`): VoiceOver's "Zoom"
+    /// always (#2842); the thumb's gesture only with `-map-edge-zoom`
+    /// (`hasGesture`).
     var edgeZoom: MapEdgeZoomController?
     /// Where the map screen's bottom chrome (the filter pills) starts, in
     /// the container: the edge zoom's strips end above it.
@@ -155,7 +156,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         configureMapView()
         observeMap()
         if zoomTilts { installZoomTilt() }
-        if edgeZooms { installEdgeZoom() }
+        installEdgeZoom(gesture: edgeZooms)
         if snappedNavs { installSnappedNav() }
     }
 

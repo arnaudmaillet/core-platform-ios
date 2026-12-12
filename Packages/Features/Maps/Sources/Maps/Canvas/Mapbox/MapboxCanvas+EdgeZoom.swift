@@ -4,10 +4,12 @@ import UIKit
 
 // The edge zoom on the Mapbox map (#2668, part 1, `-map-edge-zoom`): the
 // recogniser on the map view, Mapbox's own gestures waiting for it to fail,
-// the ruler over the map, and the camera it drives.
+// the ruler over the map, and the camera it drives. VoiceOver's "Zoom" is
+// there without the flag too (#2842, 0018 Q6).
 
 extension MapboxCanvas {
-    /// Sets the edge zoom up, once (`init`, the flag on).
+    /// Sets the zoom up, once (`init`): VoiceOver's "Zoom" always, the
+    /// thumb's gesture only with the flag (`gesture`).
     ///
     /// ⚠️ ONE ZOOM AT A TIME: Mapbox's pan, pinch, rotation and quick zoom
     /// wait for the edge zoom's recogniser to fail. It fails at the
@@ -15,7 +17,7 @@ extension MapboxCanvas {
     /// there; in a strip it decides within 8 pt. Once it has begun, a second
     /// finger is ignored and the pinch never starts; a pinch already under
     /// way keeps the map (`edgeZoomMapGestureUnderWay`): the first wins.
-    func installEdgeZoom() {
+    func installEdgeZoom(gesture: Bool) {
         let controller = MapEdgeZoomController()
         controller.host = self
         edgeZoom = controller
@@ -23,15 +25,8 @@ extension MapboxCanvas {
         // The bubble names the angle once the map tilts (#2668, part 2).
         if zoomTilt != nil { ruler.tilt = { MapZoomTilt.pitch(atZoom: $0) } }
         ruler.logsReveal = LaunchArgument.mapEdgeZoomRevealLog.isPassed()
-        ruler.frame = container.bounds
-        ruler.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        ruler.addSubview(controller.accessibilityElement)
-        ruler.onLayout = { [weak controller] in controller?.layout() }
-        ruler.onWindow = { [weak controller] in controller?.didAppear() }
-        container.addSubview(ruler)
-        mapView.addGestureRecognizer(controller.recognizer)
-        for gesture in mapGestures { gesture.require(toFail: controller.recognizer) }
-        if LaunchArgument.mapEdgeZoomDemo.isPassed() {
+        controller.install(over: container, gestureOn: gesture ? mapView : nil, holding: mapGestures)
+        if gesture, LaunchArgument.mapEdgeZoomDemo.isPassed() {
             let outward = LaunchArgument.mapEdgeZoomDemo.value() == "out"
             Task { @MainActor [weak controller] in
                 try? await Task.sleep(for: .seconds(5))
