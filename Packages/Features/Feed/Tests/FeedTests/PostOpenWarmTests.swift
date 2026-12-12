@@ -177,12 +177,21 @@ struct RestingStandInHeldRowsTests {
         return view
     }
 
-    /// Held top-level comments are real rows, in order, replies left out;
-    /// with every comment held, no bone.
+    /// Held comments are real rows, in order, their replies under them as
+    /// the panel shows them (#2855: the swap adds nothing above a drawn
+    /// row); with every comment held, no bone.
     @Test func heldCommentsAreRowsAndNoBoneWhenAllAreHeld() {
         let view = standIn(held: [comment("a"), comment("r", parent: "a"), comment("b")], known: 2)
-        #expect(view.debugHeldRowIDs == ["a", "b"])
+        #expect(view.debugHeldRowIDs == ["a", "r", "b"])
         #expect(view.debugBoneCount == 0)
+    }
+
+    /// A thread is folded as the panel folds it: two replies, then its seam.
+    @Test func aLongThreadIsFoldedAsThePanelFoldsIt() {
+        let replies = (1...4).map { comment("r\($0)", parent: "a") }
+        let view = standIn(held: [comment("a")] + replies + [comment("b")], known: 2)
+        #expect(view.debugHeldRowIDs == ["a", "r1", "r2", "b"])
+        #expect(view.drawnCommentIDs == ["a", "r1", "r2", "b"])
     }
 
     /// Bones stand only for what is not held yet.

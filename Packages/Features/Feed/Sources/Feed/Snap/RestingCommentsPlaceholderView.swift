@@ -28,7 +28,11 @@ import UIKit
 /// ⚠️ THE HELD COMMENTS ARE REAL ROWS (#2002): the first page the warm
 /// already holds is drawn as the panel draws it (the same `CommentRowView`,
 /// the same model), as many as the viewport shows, and bones stand only for
-/// what is not held yet. Their likes are the load's.
+/// what is not held yet. Their likes are the load's. Their threads too, as
+/// the panel folds them (`CommentThreadPresentation`): the replies it shows
+/// and its "View N more replies" seam — the panel that replaces it adds
+/// nothing above a row it drew, so nothing moves or rises (the owner's
+/// device check, 2026-12-12).
 ///
 /// No collection view, no view controller, no data source: a stack of views
 /// built once. It is removed once the real panel has been mounted over it.
@@ -42,10 +46,15 @@ final class RestingCommentsPlaceholderView: UIView {
     /// The text page's room under the stream: the card's cap is half of it.
     private let streamBottom: CGFloat
     private var rows: [CommentSkeletonRowView] = []
-    /// The held top-level comments, drawn once the viewport is known.
-    private let held: [CommentDisplayModel]
+    /// The held comments, threads folded as the panel folds them, drawn once
+    /// the viewport is known.
+    private let held: [CommentStreamItem]
+    /// The held top-level comments: what the bones' count leaves out.
+    private let heldTopLevel: Int
     private let imagePipeline: ImagePipeline
-    private var heldRows: [CommentRowView] = []
+    private var heldRows: [UIView] = []
+    /// The comments drawn as rows, replies included, in order.
+    private var drawnIDs: [String] = []
     private var didPlaceHeld = false
     private var topInset: NSLayoutConstraint!
     /// The post's comment count when the feed knows it: no bones for none.
@@ -75,7 +84,9 @@ final class RestingCommentsPlaceholderView: UIView {
     ) {
         knownComments = model.cardMetrics?.comments
         let now = Date()
-        held = heldComments.map { CommentDisplayModel(entry: $0, now: now) }.filter { !$0.isReply }
+        let models = heldComments.map { CommentDisplayModel(entry: $0, now: now) }
+        held = CommentThreadPresentation.items(from: models, expanded: [])
+        heldTopLevel = models.filter { !$0.isReply }.count
         self.imagePipeline = imagePipeline
         streamBottom = textCard?.streamBottom ?? 0
         super.init(frame: .zero)
@@ -169,7 +180,7 @@ final class RestingCommentsPlaceholderView: UIView {
 
     /// The comments drawn as rows: the panel's mount shows them with no
     /// arrival (`CommentStream.revealRowsPastStandIn`).
-    var drawnCommentIDs: Set<String> { Set(held.prefix(heldRows.count).map(\.id)) }
+    var drawnCommentIDs: Set<String> { Set(drawnIDs) }
     /// The bones standing for comments not held yet, as laid out.
     var boneRowCount: Int { rows.count }
 
@@ -188,7 +199,7 @@ final class RestingCommentsPlaceholderView: UIView {
     /// The comment bones standing in — what a test reads.
     var debugBoneCount: Int { rows.count }
     /// The held comments drawn as rows, by id.
-    var debugHeldRowIDs: [String] { Array(held.prefix(heldRows.count).map(\.id)) }
+    var debugHeldRowIDs: [String] { drawnIDs }
     #endif
 
     /// Updates the stream's top inset once the cell knows its safe area.
@@ -207,7 +218,7 @@ final class RestingCommentsPlaceholderView: UIView {
         guard bounds.height > 0 else { return }
         placeHeldRowsIfNeeded()
         let needed = Self.boneCount(
-            viewportHeight: bounds.height, knownComments: knownComments, held: held.count
+            viewportHeight: bounds.height, knownComments: knownComments, held: heldTopLevel
         )
         guard needed != rows.count else { return }
         rows.forEach { $0.superview?.removeFromSuperview() }
@@ -221,14 +232,22 @@ final class RestingCommentsPlaceholderView: UIView {
         guard !didPlaceHeld else { return }
         didPlaceHeld = true
         let fits = SnapCommentsLayout.skeletonPlaceholderCount(viewportHeight: bounds.height)
-        heldRows = held.prefix(fits).map { model in
-            let row = CommentRowView(installsContextMenu: false)
-            row.variant = .comment
-            // A voice comment (#2309) at rest: the stand-in plays nothing,
-            // the panel that replaces it does.
-            row.bindsVoicePlayback = false
-            row.configure(with: model, imagePipeline: imagePipeline)
-            return row
+        heldRows = held.prefix(fits).map { item -> UIView in
+            switch item {
+            case .comment(let model):
+                drawnIDs.append(model.id)
+                let row = CommentRowView(installsContextMenu: false)
+                row.variant = .comment
+                // A voice comment (#2309) at rest: the stand-in plays nothing,
+                // the panel that replaces it does.
+                row.bindsVoicePlayback = false
+                row.configure(with: model, imagePipeline: imagePipeline)
+                return row
+            case .viewMoreReplies(let parentID, let hidden):
+                return CommentThreadToggleRow(kind: .expand(hidden: hidden), parentID: parentID)
+            case .collapseReplies(let parentID):
+                return CommentThreadToggleRow(kind: .collapse, parentID: parentID)
+            }
         }
         heldRows.forEach { stack.addArrangedSubview(Self.gapped($0)) }
     }
