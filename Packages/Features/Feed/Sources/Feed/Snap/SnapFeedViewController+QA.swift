@@ -116,6 +116,16 @@ extension SnapFeedViewController {
     }
 
     private func debugFlingOnePage(_ remaining: Int, back: Int = 0, upward: Bool = false) {
+        // `-snap-fling-drive` (#2855): an engaged text page turns through its
+        // drive, as a finger does — the spring the scroll used to run inside.
+        if !upward, LaunchArgument.snapFlingDrive.isPassed(),
+           let id = commentsEngagedID, id == activePostID, pagerDrive.turnPage(.next, from: id) {
+            print("[fling] drive turn from \(id.rawValue)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + 0.3) { [weak self] in
+                self?.debugFlingPages(remaining - 1, back: back)
+            }
+            return
+        }
         let page = collectionView.bounds.height
         let start = collectionView.contentOffset.y
         let target = upward

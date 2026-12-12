@@ -54,6 +54,7 @@ extension LaunchArgument {
     static let snapFling = LaunchArgument("-snap-fling")
     static let snapFlingBack = LaunchArgument("-snap-fling-back")
     static let snapFlingDwell = LaunchArgument("-snap-fling-dwell")
+    static let snapFlingDrive = LaunchArgument("-snap-fling-drive")
     static let snapFlingSteps = LaunchArgument("-snap-fling-steps")
     static let snapPageBackDemo = LaunchArgument("-snap-page-back-demo")
     static let snapPageDemo = LaunchArgument("-snap-page-demo")

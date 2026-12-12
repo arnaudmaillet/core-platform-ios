@@ -242,6 +242,20 @@ extension SnapFeedViewController: UICollectionViewDelegate {
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // ⚠️ NEVER UNDER SOMEONE ELSE'S ANIMATION (#2855, the owner's device
+        // check 2026-12-12). A text page's drive and its pull-to-close set the
+        // offset INSIDE `UIView.animate`, and UIKit calls this from that
+        // setter, so everything below ran in the spring: the toolbar's new
+        // run laid out from a zero frame and flew in from the top-left, the
+        // media page's player grew from the side, a classic bar showed. The
+        // offset there is already the target's: its turn comes next, outside.
+        if UIView.inheritedAnimationDuration > 0 {
+            DispatchQueue.main.async { [weak self, weak scrollView] in
+                guard let self, let scrollView else { return }
+                scrollViewDidScroll(scrollView)
+            }
+            return
+        }
         // ⚠️ NO ACTIVATION HERE. Activating at the halfway mark was tried, to
         // start a video as soon as its page owned most of the screen, and it
         // moved the SCROLL: activation runs the settle's whole choreography —
