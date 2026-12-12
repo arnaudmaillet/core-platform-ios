@@ -49,6 +49,8 @@ final class MapFacesScene {
     weak var host: (any MapFacesSceneHost)?
     let renderer = MapFacesRenderer()
     private(set) var model: MapFacesModel
+    /// The swipe's target's lift's last step (#2832).
+    private var liftStep: CFTimeInterval = 0
     private(set) var isInstalled = false
     private weak var map: MapboxMap?
     /// The last frame drawn: the projection the taps, VoiceOver and the hero
@@ -333,6 +335,8 @@ final class MapFacesScene {
         model.setEdgeShift(heardEdgeShift(frame), at: now)
         model.step(at: now)
         stepHalo(at: now)
+        model.lifts.step(elapsed: liftStep == 0 ? 0 : now - liftStep)
+        liftStep = now
         // ONE halo pass (#2792): the drop in flight, else the halo at rest.
         var handoff = stepHandoff(frame, at: now) ?? restingHalo(frame)
         // Its gradient turns on the frame's clock (#2831): no frame of its own.
@@ -373,12 +377,20 @@ final class MapFacesScene {
         updateRepaintLink()
     }
 
+    /// The swipe aims at face `id` (#2832): it lifts, the one it left
+    /// settles back. Nil: none.
+    func setAimLift(_ id: String?) {
+        guard model.lifts.target != id else { return }
+        model.lifts.target = id
+        setNeedsFrame()
+    }
+
     /// Whether something still moves: springs, pictures on their way, a
     /// pass or an index under way.
     var isAnimating: Bool {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
             || haloHandoff != nil || haloLanding != nil || haloFade.isMoving(shown: haloIsShown) || freeWave != nil
-            || haloLean != haloLeanTarget
+            || haloLean != haloLeanTarget || model.lifts.isMoving
     }
 
     /// The pace frames are asked for at: every display frame while

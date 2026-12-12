@@ -70,6 +70,17 @@ public enum DebugFlags {
                 + "popular nearest, never past a border or onto another place; they glide back as the map zooms in "
                 + "(#2822)",
              appliesAtLaunch: true),
+        Flag(argument: "-map-swipe-target", title: "Map: the swipe's target",
+             detail: "While a snapped swipe is read, its target face lifts and the halo leans to it; a target off "
+                + "the screen gets a short arc of the edge light (#2832)",
+             appliesAtLaunch: true),
+        Flag(argument: "-map-swipe-draw", title: "Map: draw the bow",
+             detail: "A longer snapped swipe aims farther, one post per detent, a tick at each; a flick still "
+                + "steps to the neighbour (#2832)",
+             appliesAtLaunch: true),
+        Flag(argument: "-map-swipe-target-tick", title: "Map: tick on the swipe's target",
+             detail: "A tick each time the swipe's target changes under the finger (#2832)",
+             appliesAtLaunch: true),
         Flag(argument: "-viewport-share", title: "Viewport share trace",
              detail: "Logs the half-the-display playback measure (#1914)", appliesAtLaunch: false),
         Flag(argument: "-pull-refresh-trace", title: "Pull to refresh trace",

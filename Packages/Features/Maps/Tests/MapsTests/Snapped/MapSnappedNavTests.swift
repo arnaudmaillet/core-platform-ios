@@ -183,7 +183,10 @@ struct MapSnappedNavTests {
             flights.append(target.id)
         }
         func snappedRebound(_ direction: CGVector) { rebounds += 1 }
-        func snappedLean(_ offset: CGVector) {}
+        private(set) var leans: [CGVector] = []
+        func snappedLean(_ offset: CGVector) { leans.append(offset) }
+        private(set) var aims: [MapSnappedAim.Aim?] = []
+        func snappedAim(_ aim: MapSnappedAim.Aim?, from origin: CGPoint?) { aims.append(aim) }
         func snappedPanBegan() {}
         func snappedPan(by delta: CGVector) {}
         func snappedPanEnded(velocity: CGVector) {}
@@ -217,6 +220,53 @@ struct MapSnappedNavTests {
         navigator.playHaptic = haptics
         navigator.after = { delay, body in clock.pending.append((clock.now + delay, body)) }
         return navigator
+    }
+
+    // MARK: - The swipe's target (#2832)
+
+    /// While the finger is down the target shows — the halo leaning to it —
+    /// and the release lands on exactly that face; a tick per change of
+    /// target only when asked.
+    @Test func theSwipeShowsItsTargetAndTheReleaseLandsOnIt() throws {
+        let host = Host(), clock = Clock()
+        host.candidates = [candidate("a", 200, 300), candidate("b", 260, 420), candidate("c", 140, 420)]
+        host.snappedDefaultFocus = "a"
+        var haptics: [Haptic] = []
+        let nav = navigator(host, clock) { haptics.append($0) }
+        nav.aimsLive = true
+        nav.drawsBow = false
+        nav.ticksAim = false
+        nav.showAim(translation: CGPoint(x: 0, y: -10), speed: 0)
+        #expect(host.aims.last == .some(nil), "too short: no target")
+        nav.showAim(translation: CGPoint(x: -20, y: -60), speed: 0)
+        let shown = try #require(host.aims.last ?? nil)
+        #expect(shown.target?.id == "b" && shown.onScreen)
+        let lean = try #require(host.leans.last)
+        #expect(lean.dx > 0 && lean.dy > 0, "the halo leans toward b, not the finger")
+        nav.released(translation: CGVector(dx: -20, dy: -60), speed: 0)
+        #expect(nav.focusedID == "b" && host.glides == ["b"])
+        #expect(haptics.isEmpty, "no tick unless asked")
+    }
+
+    /// The bow: a slow long draw lands one candidate farther per detent, a
+    /// tick at each; a flick lands on the neighbour.
+    @Test func drawingTheBowLandsFartherAndTicksAtEachDetent() {
+        let host = Host(), clock = Clock()
+        host.candidates = [candidate("a", 200, 100), candidate("b", 200, 220), candidate("c", 200, 340),
+                           candidate("d", 200, 460)]
+        host.snappedDefaultFocus = "a"
+        var haptics: [Haptic] = []
+        let nav = navigator(host, clock) { haptics.append($0) }
+        nav.drawsBow = true
+        nav.showAim(translation: CGPoint(x: 0, y: -60), speed: 0)
+        nav.showAim(translation: CGPoint(x: 0, y: -130), speed: 0)
+        nav.showAim(translation: CGPoint(x: 0, y: -135), speed: 0)
+        nav.showAim(translation: CGPoint(x: 0, y: -180), speed: 0)
+        #expect(haptics == [.tick, .tick, .tick], "a tick per detent, none within one")
+        nav.released(translation: CGVector(dx: 0, dy: -180), speed: 0)
+        #expect(nav.focusedID == "d", "the third candidate, as aimed")
+        nav.released(translation: CGVector(dx: 0, dy: 400), speed: 1_500)
+        #expect(nav.focusedID == "c", "a flick back: the neighbour")
     }
 
     /// A step focuses the next post and glides to it, silently; nothing

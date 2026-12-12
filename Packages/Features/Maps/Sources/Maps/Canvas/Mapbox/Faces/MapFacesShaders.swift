@@ -24,7 +24,7 @@ enum MapFacesShaders {
         float2 offset; float scale; float size;
         float alpha; float dot; uint cell; uint badge;
         uint flags; float rim; uint sheet; float sheetRate;
-        float aspect; float content;
+        float aspect; float content; float lift;
     };
 
     struct FaceUniforms {
@@ -86,11 +86,18 @@ enum MapFacesShaders {
         float2 box [[flat]];
         float markY [[flat]];
         float content [[flat]];
+        // The swipe's target's lift (#2832), 0…1: its shadow's strength.
+        float lift [[flat]];
     };
 
     // Room around the disc, in radii. (It held the corner badge and a soft
     // shadow until #2756 and #2670; the quad keeps its size, so nothing moves.)
     constant float kMargin = 1.45;
+    // The swipe's target's shadow (#2832): its drop and blur (points), its
+    // strength at full lift.
+    constant float kLiftDrop = 3.0;
+    constant float kLiftBlur = 8.0;
+    constant float kLiftShadow = 0.3;
     // The mark cut into a badged face (#2756, `AvatarMarkCut.unit`): its
     // centre, radii, gap and tip rounding in the face's radii, y down; the
     // tip's least rounding in pixels; its ground, #48484A.
@@ -222,6 +229,7 @@ enum MapFacesShaders {
         o.box = faceHalf(f.aspect);
         o.markY = kMarkCentreY + o.box.y - 1.0;
         o.content = f.content;
+        o.lift = f.lift;
         o.tipCentre = float2(0.0); o.tipToOutline = float2(1.0, 0.0); o.tipToCut = float2(-1.0, 0.0);
         o.tipRadius = kMarkTip; o.tipInset = 0.0;
         if (f.badge != kNoCell && o.radiusPx > 0.0) {
@@ -347,7 +355,8 @@ enum MapFacesShaders {
         float dpxFace = outlineBox(in.local, corner, in.box) * in.radiusPx;
         float aDisc = coverage(dpxFace);
         // No shadow behind a face or a dot (#2670, the owner, 2026-12-02):
-        // nothing is drawn outside it.
+        // nothing is drawn outside it — but the swipe's target, lifted
+        // (#2832), below.
 
         // The face: a rim, the picture inside it — less the mark's cut on a
         // badged face, whose gap shows the rim's colour as the row's shows
@@ -432,6 +441,15 @@ enum MapFacesShaders {
             float3 art = mix(cell, kMarkGround, smoothstep(0.8, 1.0, abs(bl.x)));
             float4 mark = float4(art * aMark, aMark);
             color = mark + color * (1.0 - mark.a);
+        }
+        // The swipe's target, lifted (#2832, the owner 2026-12-11): a soft
+        // shadow beneath it, a little low — the one face that wears one.
+        if (in.lift > 0.001 && in.radiusPx > 0.0) {
+            float drop = kLiftDrop * u.view.z / in.radiusPx;
+            float blur = kLiftBlur * u.view.z;
+            float dShadow = outlineBox(in.local - float2(0.0, drop), corner, in.box) * in.radiusPx;
+            float aShadow = in.lift * kLiftShadow * (1.0 - smoothstep(-0.4 * blur, blur, dShadow));
+            color = color + float4(0.0, 0.0, 0.0, aShadow) * (1.0 - color.a);
         }
         return color * in.alpha;
     }

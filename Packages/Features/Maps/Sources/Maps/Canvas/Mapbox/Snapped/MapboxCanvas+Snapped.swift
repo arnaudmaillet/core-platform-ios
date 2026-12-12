@@ -216,6 +216,38 @@ extension MapboxCanvas: MapSnappedNavHost {
         faces.setHaloLean(UIAccessibility.isReduceMotionEnabled ? .zero : offset)
     }
 
+    /// The swipe's target (#2832): on the screen it lifts; off it — or the
+    /// reach — a short arc of the edge light where the line from the focused
+    /// face toward it leaves the screen.
+    func snappedAim(_ aim: MapSnappedAim.Aim?, from origin: CGPoint?) {
+        faces.setAimLift(aim?.onScreen == true ? aim?.target?.id : nil)
+        guard let aim, !aim.onScreen, let origin else {
+            aimArc?.hideArc()
+            return
+        }
+        let towards = aim.target.map { CGVector(dx: $0.centre.x - origin.x, dy: $0.centre.y - origin.y) } ?? aim.direction
+        let arc = aimArc ?? makeAimArc()
+        guard let point = MapSnappedAim.edgePoint(
+            from: origin, direction: towards, in: arc.bounds, corner: MapFreeGlowLook.displayCorner(of: arc)
+        ) else {
+            arc.hideArc()
+            return
+        }
+        arc.showArc(at: point)
+    }
+
+    /// The arc's light, as the free mode's edge light: over the map, under
+    /// the chrome.
+    private func makeAimArc() -> MapFreeGlowMetalView {
+        let arc = MapFreeGlowMetalView(arcLength: MapSnappedAimTuning.standard.arcLength)
+        arc.frame = container.bounds
+        arc.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.addSubview(arc)
+        arc.layoutIfNeeded()
+        aimArc = arc
+        return arc
+    }
+
     // MARK: - The reach
 
     /// From the focused post (else the camera's centre), the swipe as a

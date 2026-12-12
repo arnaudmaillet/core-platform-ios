@@ -26,6 +26,9 @@ private struct MapFreeGlowUniforms {
     /// x: the soft edge's blur (points); y: the edge's inset; z, w: unused
     /// (the rim's blur and the display's corner, should the rim come back).
     var edge: SIMD4<Float>
+    /// The swipe's arc (#2832): xy the point on the edge, z its half
+    /// length (points), w 1 when only that stretch of the light shows.
+    var arc: SIMD4<Float>
     /// The nine points (xy, view points) and colours (rgb).
     var points: MapFreeGlowNine
     var colours: MapFreeGlowNine
@@ -68,9 +71,17 @@ final class MapFreeGlowMetalView: UIView, MapFreeIndicator {
     private var since: CFTimeInterval = 0
     private var settled: (() -> Void)?
     private let reduceMotion = UIAccessibility.isReduceMotionEnabled
+    /// A short stretch of the light only (#2832): the swipe's arc toward a
+    /// target off the screen, at `arcPoint` on the edge. Never the free
+    /// mode's frame: whole at once, no scaling in.
+    private let isArc: Bool
+    private var arcPoint = CGPoint.zero
+    private let arcLength: CGFloat
 
-    init(tuning: MapFreeModeTuning = .standard) {
+    init(tuning: MapFreeModeTuning = .standard, arcLength: CGFloat? = nil) {
         self.tuning = tuning
+        isArc = arcLength != nil
+        self.arcLength = arcLength ?? 0
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         isAccessibilityElement = false
@@ -107,6 +118,25 @@ final class MapFreeGlowMetalView: UIView, MapFreeIndicator {
         transition(to: 0)
     }
 
+    // MARK: - The swipe's arc (#2832)
+
+    /// The arc at `point` on the edge: it fades in, then slides with the
+    /// point.
+    func showArc(at point: CGPoint) {
+        arcPoint = point
+        if to != 1 { return transition(to: 1) }
+        if link == nil { draw(at: CACurrentMediaTime()) }
+    }
+
+    /// The arc fades out.
+    func hideArc() {
+        guard to != 0 else { return }
+        transition(to: 0)
+    }
+
+    /// The transition's length: the arc's quick, the frame's the tuning's.
+    private var span: Double { isArc ? 0.18 : (reduceMotion ? 0.25 : tuning.transition) }
+
     private func transition(to target: Double) {
         let now = CACurrentMediaTime()
         from = progress(at: now)
@@ -117,7 +147,6 @@ final class MapFreeGlowMetalView: UIView, MapFreeIndicator {
 
     /// 0 off … 1 on, eased in and out over `transition`.
     private func progress(at now: CFTimeInterval) -> Double {
-        let span = reduceMotion ? 0.25 : tuning.transition
         let t = span > 0 ? (now - since) / span : 1
         return from + (to - from) * MapFreeGlowLook.easeInOut(t)
     }
@@ -135,7 +164,6 @@ final class MapFreeGlowMetalView: UIView, MapFreeIndicator {
         let now = CACurrentMediaTime()
         draw(at: now)
         // Off and settled: nothing more to draw till the next time.
-        let span = reduceMotion ? 0.25 : tuning.transition
         if to == 0, now - since >= span {
             link?.invalidate()
             link = nil
@@ -186,15 +214,16 @@ final class MapFreeGlowMetalView: UIView, MapFreeIndicator {
             )
         }
         // The soft edge scaled about the centre, 1.2 off → 1 on, its blur 8 → 28.
-        let scale = tuning.edgeScaleOff + (1 - tuning.edgeScaleOff) * CGFloat(p)
-        let blur = tuning.edgeBlurOff + (tuning.edgeBlurOn - tuning.edgeBlurOff) * CGFloat(p)
-        _ = scale
+        // The arc is the whole light's stretch: never scaled or blurred in.
+        let shape = isArc ? 1 : CGFloat(p)
+        let blur = tuning.edgeBlurOff + (tuning.edgeBlurOn - tuning.edgeBlurOff) * shape
         return MapFreeGlowUniforms(
             view: SIMD4(Float(size.width), Float(size.height), tuning.softness, Float(p) * tuning.glowOpacity),
             edge: SIMD4(
                 Float(blur), Float(tuning.edgeInset), Float(tuning.rimBlur),
                 Float(MapFreeGlowLook.displayCorner(of: self))
             ),
+            arc: SIMD4(Float(arcPoint.x), Float(arcPoint.y), Float(arcLength / 2), isArc ? 1 : 0),
             points: MapFreeGlowNine(points),
             colours: MapFreeGlowNine(colours)
         )
@@ -206,7 +235,7 @@ final class MapFreeGlowMetalView: UIView, MapFreeIndicator {
         let size = bounds.size
         let p = progress(at: now)
         let t = reduceMotion ? 0 : (now - epoch) * tuning.drift
-        let scale = tuning.edgeScaleOff + (1 - tuning.edgeScaleOff) * CGFloat(p)
+        let scale = isArc ? 1 : tuning.edgeScaleOff + (1 - tuning.edgeScaleOff) * CGFloat(p)
         let centre = CGPoint(x: size.width / 2, y: size.height / 2)
         let corner = MapFreeGlowLook.displayCorner(of: self) - tuning.edgeInset
         return MapFreeGlowLook.edge(
@@ -241,13 +270,14 @@ final class MapFreeGlowMetalView: UIView, MapFreeIndicator {
         pipeline = try? device.makeRenderPipelineState(descriptor: descriptor)
     }
 
-    private static let source = """
+    static let source = """
     #include <metal_stdlib>
     using namespace metal;
 
     struct GlowUniforms {
         float4 view;         // xy: points; z: the soft fade, in blurs; w: opacity
         float4 edge;         // x: the soft edge's blur; y: its inset from the screen
+        float4 arc;          // xy: the swipe's arc's point; z: its half length; w: 1 the arc only
         float4 points[9];
         float4 colours[9];
     };
@@ -297,6 +327,12 @@ final class MapFreeGlowMetalView: UIView, MapFreeIndicator {
         float light = smoothstep(-soft, u.edge.y, outlineDistance(p, outline));
         light *= light;
         float alpha = light * u.view.w;
+        // The swipe's arc (#2832): only the light near its point on the
+        // edge, fading out at both ends — it follows a corner's curve.
+        if (u.arc.w > 0.5) {
+            float2 off = (p - u.arc.xy) / max(u.arc.z, 1.0);
+            alpha *= exp(-dot(off, off) * 2.0);
+        }
         if (alpha < 0.002) { discard_fragment(); }
         // The mesh: each colour weighs by its point's nearness.
         float3 colour = float3(0.0);

@@ -108,6 +108,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     let freeToggleDelegate = MapFreeToggleDelegate()
     var freeIndicator: (any MapFreeIndicator)?
     var freeGlow: (any MapFreeIndicator)?
+    /// The swipe's arc toward a target off the screen (#2832).
+    var aimArc: MapFreeGlowMetalView?
     /// The posts in a region, asked aside (`MapsViewModel.probe`): where a
     /// snapped reach looks farther (#2803). Nil: no reach, a rebound.
     var snappedProbe: ((MapViewport) async -> [MapSnappedReach.Post])?
