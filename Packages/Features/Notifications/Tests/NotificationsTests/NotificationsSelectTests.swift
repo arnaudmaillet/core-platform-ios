@@ -442,6 +442,9 @@ struct NotificationsSelectModeTests {
             let cell = try #require(controller.cell(forRow: "n1"))
             let onRow = cell.convert(CGPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: controller.view)
             #expect(controller.debugClaimsDrag(at: onRow))
+            #expect(controller.claimsSwipe(.rightward, at: onRow, in: controller.view))
+            #expect(!controller.claimsSwipe(.downward, at: onRow, in: controller.view),
+                    "a vertical drag is the list's scroll, never claimed (#2842)")
             let header = try #require(list.supplementaryView(
                 forElementKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: 0)
             ))

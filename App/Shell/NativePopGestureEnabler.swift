@@ -18,15 +18,25 @@ import UIKit
 /// suppression) plus this app's one exclusion: snap surfaces own their
 /// dismissal gestures and must never race a competing edge pop.
 ///
-/// One enabler per tab stack, installed by `MainTabCoordinator` and retained
-/// for the stack's lifetime — the policy is evaluated per swipe, so no
-/// install/uninstall choreography is needed around pushes.
+/// One enabler per tab stack, installed by `MainTabCoordinator`, and one on
+/// the notifications drawer's (#2842, the owner's decision 3: one back policy
+/// on every stack), each retained for the stack's lifetime — the policy is
+/// evaluated per swipe, so no install/uninstall choreography is needed
+/// around pushes.
+///
+/// ⚠️ ON THE SWIPE CONTRACT (#2842, design doc 0018): both pops begin only
+/// when the resolver names `back` and UIKit carries it (`NativePopGate`), the
+/// stack being the top screen's container. `NativePopPolicy` stays the input
+/// it was: whether back is available now, and who carries it.
 @MainActor
 final class NativePopGestureEnabler: NSObject {
     private weak var navigationController: UINavigationController?
+    /// Where the stack's root stands: a tab root, the drawer.
+    private let rootPlace: SwipeContext.Place
 
-    init(taking navigationController: UINavigationController) {
+    init(taking navigationController: UINavigationController, rootPlace: SwipeContext.Place = .tabRoot) {
         self.navigationController = navigationController
+        self.rootPlace = rootPlace
         super.init()
         // The recognizer is created in the nav's viewDidLoad; force the load
         // so installation at shell start() can't silently no-op on a tab
@@ -60,26 +70,45 @@ final class NativePopGestureEnabler: NSObject {
     /// Held here: a recognizer's delegate is weak.
     private var contentPopProxy: ContentPopDelegateProxy?
 
-    /// The edge's policy, then the screen's gate at the touch's origin.
+    /// The full-surface pop: the stack's back, the screen's table, and the
+    /// screen's gate at the touch's origin standing for its content.
     private func contentPopShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-        guard gestureRecognizerShouldBegin(recognizer),
-              let top = navigationController?.topViewController else { return false }
-        guard let gate = top as? any ContentPopGating else { return true }
-        return gate.allowsContentPop(beginningAt: recognizer.location(in: top.view), in: top.view)
+        guard case let (top, context)? = topAndContext() else { return false }
+        let origin = recognizer.location(in: top.view)
+        let table = Self.table(of: top, at: origin, place: context.place)
+        return NativePopGate.contentPopBegins(screen: table, context: context) {
+            (top as? any ContentPopGating)?.allowsContentPop(beginningAt: origin, in: top.view) ?? true
+        }
+    }
+
+    /// The top screen and the stack's context for it.
+    private func topAndContext() -> (UIViewController, SwipeContext)? {
+        guard let nav = navigationController, let top = nav.topViewController else { return nil }
+        let context = NativePopGate.context(isAtRoot: nav.viewControllers.count <= 1, rootPlace: rootPlace) {
+            NativePopPolicy.backAnswer(
+                isTransitioning: nav.transitionCoordinator != nil,
+                hidesBackButton: top.navigationItem.hidesBackButton,
+                ownsInteractiveDismissal: (top as? any ZoomTransitionDestination)?.zoomOwnsInteractiveDismissal,
+                hasCustomLeadingItem: top.navigationItem.leftBarButtonItem != nil,
+                leadingItemsSupplementBackButton: top.navigationItem.leftItemsSupplementBackButton,
+                declaredLeaving: (top as? any StackScreen)?.leaving
+            )
+        }
+        return (top, context)
+    }
+
+    /// The table `screen` declares at `origin` where it stands, or none.
+    private static func table(
+        of screen: UIViewController, at origin: CGPoint, place: SwipeContext.Place
+    ) -> SwipeTable {
+        (screen as? any SwipeDeclaring)?.swipeTable(at: origin).checked(at: place) ?? SwipeTable()
     }
 }
 
 extension NativePopGestureEnabler: UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let nav = navigationController, let top = nav.topViewController else { return false }
-        return NativePopPolicy.shouldBegin(
-            isAtRoot: nav.viewControllers.count <= 1,
-            isTransitioning: nav.transitionCoordinator != nil,
-            hidesBackButton: top.navigationItem.hidesBackButton,
-            ownsInteractiveDismissal: (top as? any ZoomTransitionDestination)?.zoomOwnsInteractiveDismissal,
-            hasCustomLeadingItem: top.navigationItem.leftBarButtonItem != nil,
-            leadingItemsSupplementBackButton: top.navigationItem.leftItemsSupplementBackButton,
-            declaredLeaving: (top as? any StackScreen)?.leaving
-        )
+        guard case let (top, context)? = topAndContext() else { return false }
+        let table = Self.table(of: top, at: gestureRecognizer.location(in: top.view), place: context.place)
+        return NativePopGate.edgePopBegins(screen: table, context: context)
     }
 }
