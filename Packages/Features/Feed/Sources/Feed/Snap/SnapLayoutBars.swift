@@ -71,9 +71,19 @@ final class SnapLayoutBars {
     var ownsToolbar: Bool { wearsLayout }
 
     /// The toolbar over a media page under the default layout: no items, so
-    /// no bar (#2667); nil otherwise.
-    func toolbarItems() -> [UIBarButtonItem]? {
-        ownsToolbar ? [] : nil
+    /// no bar (#2667); nil otherwise. Over `model` when given: the page the
+    /// viewport hands the bar to, before it settles (#2855, the owner's
+    /// device check: the settled TEXT page answered nil, and the classic
+    /// bar showed over the media page arriving).
+    func toolbarItems(over model: FeedItemDisplayModel? = nil) -> [UIBarButtonItem]? {
+        ownsToolbar(over: model) ? [] : nil
+    }
+
+    /// Whether the layout's footer owns the bar over `model` — the page the
+    /// bar is handed to — or, with none, over the settled page (`ownsToolbar`).
+    func ownsToolbar(over model: FeedItemDisplayModel?) -> Bool {
+        guard let model else { return ownsToolbar }
+        return host.layout.hasPageFooter && model.mediaURL != nil
     }
 
     /// The settled page (`SnapSettledPageChrome.updateBarChrome`).
