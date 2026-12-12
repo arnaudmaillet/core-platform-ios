@@ -32,14 +32,6 @@ public final class FeedViewModel {
         case failed(message: String)
     }
 
-    public nonisolated struct RenderState: Sendable {
-        public let phase: Phase
-        public let items: [FeedItemDisplayModel]
-        /// True while the backend reported a cold feed (cache warming); the UI
-        /// shows a transient banner and the next refresh clears it.
-        public let isColdRefreshing: Bool
-    }
-
     public nonisolated struct EngagementState: Equatable, Sendable {
         public var likeCount: Int64
         public var isLiked: Bool
@@ -97,6 +89,9 @@ public final class FeedViewModel {
     private var authorStubs: [ProfileID: ProfileIdentityStub] = [:]
     private var isColdRefreshing = false
     private var nextPageToken: String?
+    /// The cursor whose page failed (#2855): the hold offers its retry until
+    /// the cursor moves on (a page landed, a refresh, a repoint).
+    private var failedPageToken: String?
     /// Whether the source has nothing after the last post loaded (#628) — the
     /// one moment a swipe up past the end may close the feed.
     ///
@@ -110,6 +105,14 @@ public final class FeedViewModel {
     /// Whether posts are on their way — the first page, or a next one (#761):
     /// until they land, the last post loaded is not the end of the list.
     public var isLoadingNextPage: Bool { pagingLoad != nil || initialLoad != nil }
+
+    /// Where the next page stands (#2855, `Pagination`), read live by the
+    /// hold: a page asked from `willDisplay` publishes nothing then.
+    public var pagination: Pagination {
+        if isLoadingNextPage { return .loading }
+        if failedPageToken != nil, failedPageToken == nextPageToken { return .failed }
+        return nextPageToken == nil ? .exhausted : .idle
+    }
 
     /// The last index a cell displayed at — so the near-end check can run
     /// again once a cursor arrives (a seeded feed opened on its last tile
@@ -593,6 +596,9 @@ public final class FeedViewModel {
         pagingLoad = Task { await loadNextPage() }
     }
 
+    /// The next page, asked at a settle near the end or by the hold (#2855).
+    func askNextPage(near index: Int) { startPagingIfNearEnd(index) }
+
     // MARK: - Loading
 
     /// Renders a projection the caller already has, before any fetch.
@@ -754,7 +760,7 @@ public final class FeedViewModel {
                 isColdRefreshing = page.isCold
             }
         } catch {
-            // Silent: the trigger fires again on further scrolling.
+            failedPageToken = token // The hold offers a retry (#2855); a scroll asks again too.
         }
         // A cancelled page (a `repoint`) leaves the slot to its successor.
         if !Task.isCancelled { pagingLoad = nil }
@@ -984,7 +990,9 @@ public final class FeedViewModel {
     }
 
     private func emit() {
-        onStateChange?(RenderState(phase: phase, items: items, isColdRefreshing: isColdRefreshing))
+        onStateChange?(RenderState(
+            phase: phase, items: items, isColdRefreshing: isColdRefreshing, pagination: pagination
+        ))
     }
 }
 

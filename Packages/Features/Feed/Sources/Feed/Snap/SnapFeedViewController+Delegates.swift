@@ -239,6 +239,8 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         if targetContentOffset.pointee.y > ceiling {
             targetContentOffset.pointee.y = ceiling
         }
+        // Past the last post loaded, a "next" waits for the page (#2855).
+        pageLoaders.pagerReleased(scrollView, velocityY: velocity.y)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {

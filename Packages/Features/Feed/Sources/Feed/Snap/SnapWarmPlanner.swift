@@ -25,6 +25,8 @@ protocol SnapWarmPlannerHost: AnyObject {
     /// (`SnapRestingPanelStaging`), and lets go of what left `window`.
     func stageRestingPanels(_ ids: [PostID], window: Set<PostID>)
     func lifecycleCell(at index: Int) -> SnapCellLifecycle?
+    /// The hold past the last loaded post, told of the settle (#2855).
+    func pagingHoldSettled(on index: Int)
 }
 
 /// The full-screen feed's warm planner (#2514): what is made ready around the
@@ -271,6 +273,8 @@ final class SnapWarmPlanner {
         let neighbours = [active + 1, active - 1].filter { host.orderedIDs.indices.contains($0) }
         host.stageRestingPanels(neighbours.map { host.orderedIDs[$0] }, window: kept)
         warmCaptionEmotes(around: active)
+        // And the next page of posts near the end (design doc #2855 § 5).
+        host.pagingHoldSettled(on: active)
         #if DEBUG
         // What the settle actually warmed. The window itself is pure and tested
         // on its own; this is how a test reaches the WIRING — that the settle
