@@ -123,6 +123,17 @@ public final class HeroPullToRefreshView: UIView {
         loader.startAnimating()
     }
 
+    /// A refresh asked for without the pull (#2842, the owner's decision 8:
+    /// VoiceOver's "Refresh"): the loader turns and the host hears
+    /// `onRefresh`, as at the threshold. False when one is under way.
+    @discardableResult
+    public func refreshOnRequest() -> Bool {
+        guard !isRefreshing else { return false }
+        beginRefreshing()
+        onRefresh?()
+        return true
+    }
+
     /// How long the loader turns at least once a refresh starts
     /// (`PullRefreshTiming`). Tests set 0.
     public var minimumShown = PullRefreshTiming.minimumShown
