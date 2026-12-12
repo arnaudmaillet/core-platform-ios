@@ -76,6 +76,8 @@ final class SnapPagerDrive {
     /// Whether the pull under way lifts the page: a media page's does; a text
     /// page's lifts nothing (#2187), read once at the pull's first step.
     private var pullLiftsPage = true
+    /// The drive's settle: an ease-out that ends on the page.
+    static let settleDuration: TimeInterval = 0.35
 
     init(host: any SnapPagerDriveHost) {
         self.host = host
@@ -227,8 +229,6 @@ final class SnapPagerDrive {
         // whatever the model says — see `isPostOnScreen`.
         settleFromOffset = host.pager.contentOffset.y
         settleTarget = target
-        let distance = abs(host.pager.contentOffset.y - targetOffset)
-        let springVelocity = distance > 0 ? min(3, abs(vy) / distance) : 0
         let settle = { self.host.pager.contentOffset.y = targetOffset }
         let settled: (Bool) -> Void = { [weak self] finished in
             #if DEBUG
@@ -252,10 +252,15 @@ final class SnapPagerDrive {
                 animations: settle, completion: settled
             )
         } else {
+            // ⚠️ THE PAGE LANDS, AND STAYS (#2855, the owner's device check:
+            // "the comments shift slightly at the end of the swipe"). The
+            // 0.4 s spring at damping 0.9 overshot the page by ~0.9 pt and was
+            // cut at 0.4 s still 0.6 pt past it, so the page jumped back when
+            // the animation was removed (`-swipe-trace`, sampled every frame);
+            // even a critically damped one is cut ~0.5 pt short. An ease-out
+            // ends exactly on the page.
             UIView.animate(
-                withDuration: 0.4, delay: 0,
-                usingSpringWithDamping: 0.9, initialSpringVelocity: springVelocity,
-                options: [.curveEaseOut, .allowUserInteraction],
+                withDuration: Self.settleDuration, delay: 0, options: [.curveEaseOut, .allowUserInteraction],
                 animations: settle, completion: settled
             )
         }
