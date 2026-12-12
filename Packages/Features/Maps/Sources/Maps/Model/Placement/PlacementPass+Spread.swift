@@ -90,12 +90,10 @@ extension PlacementPass {
         let footprint = footprints[anchor.slot]
         if let footprint { grid.retire(footprint) }
         let faceOutline = outline(slot: anchor.slot, tier: face.tier)
-        // As far as rule 2 puts the anchor: the farthest petal.
-        let rule = spread.distanceRule.scaled(scale)
-        let anchorDistance = rule.distance(of: faceOutline)
+        // Past where rule 2 puts any anchor (the heard media about 200 pt).
         let headings = PlacementSpread.headings(
             room: headingRoom(around: around, reach: max(faceOutline.halfWidth, faceOutline.halfHeight),
-                              farthest: max(240, anchorDistance), neighbours: neighbours),
+                              farthest: 240, neighbours: neighbours),
             towards: spread.freeArea.map { CGVector(dx: $0.midX - anchor.point.x, dy: $0.midY - anchor.point.y) }
         )
         let gap = spread.petalGap * scale
@@ -116,7 +114,10 @@ extension PlacementPass {
                 id == face.id
                     ? faceOutline : petalOutline(slot: placedAt[id]?.slot ?? anchor.slot, focused: id == focus)
             }
-            if let ring = PlacementSpread.ring(outlines, start: 0, gap: gap, clearance: clearance, dot: dot) {
+            if let ring = PlacementSpread.ring(outlines, start: 0, gap: gap, clearance: clearance, dot: dot),
+               let reach = PlacementSpread.reach(
+                   outlines, rule: spread.distanceRule, petalSize: petalSize, gap: gap, clearance: clearance, dot: dot
+               ) {
                 // The ring round the dot at each heading; then, against a
                 // coast, a border or the chrome, the petals packed into one
                 // arc facing that way.
@@ -127,7 +128,7 @@ extension PlacementPass {
                 }
                 for turned in turns {
                     guard let spots = petalSpots(
-                        turned, ids: ids, outlines: outlines, rule: rule, rules: (gap, clearance, dot),
+                        turned, ids: ids, outlines: outlines, reach: reach, rules: (gap, clearance, dot),
                         around: around, neighbours: neighbours, grows: focus.flatMap { ids.firstIndex(of: $0) }
                     ) else { continue }
                     let laid = PlacementSpread.Flower(
@@ -147,7 +148,7 @@ extension PlacementPass {
     }
 
     /// Where `turned`'s petals stand round the dot: each on its own ray at
-    /// rule 2's distance for its size (`rule`, at this map's scale), or slid
+    /// rule 2's distance for its size and their count (`reach`), or slid
     /// in along it to clear what is in the way (`PlacementSpread.organic`;
     /// the focus at `grows` grows in place on the free map if nothing
     /// clears); failing that, all on the ring's radius, as the ring was
@@ -155,7 +156,7 @@ extension PlacementPass {
     /// heading, an arc, one petal fewer).
     private func petalSpots(
         _ turned: PlacementSpread.Ring, ids: [String], outlines: [PlacementSpread.Outline],
-        rule: PlacementSpread.DistanceRule, rules: (gap: Double, clearance: Double, dot: Double), around: SpreadAround,
+        reach: PlacementSpread.Reach, rules: (gap: Double, clearance: Double, dot: Double), around: SpreadAround,
         neighbours: PlacementSpreadNeighbours, grows: Int?
     ) -> [CGVector]? {
         func allowed(_ index: Int, _ offset: CGVector) -> Bool {
@@ -168,7 +169,7 @@ extension PlacementPass {
             Self.onFreeMap(outlines[index], at: offset, around: around)
         }
         if let organic = PlacementSpread.organic(
-            turned, ids: ids, petals: outlines, rule: rule, gap: rules.gap, clearance: rules.clearance,
+            turned, ids: ids, petals: outlines, reach: reach, gap: rules.gap, clearance: rules.clearance,
             dot: rules.dot, allowed: allowed, grows: grows, onMap: onMap
         ) {
             return organic
@@ -255,6 +256,10 @@ extension PlacementPass {
             halfWidth: radius, halfHeight: radius, corner: shape.isCircle ? radius : radius * shape.corner
         )
     }
+
+    /// A default petal's size for rule 2, R, in points: the satellite's
+    /// radius at this map's scale. A petal larger is held near the dot.
+    private var petalSize: Double { config.largeDiameter * scale / 2 }
 
     /// `slot`'s outline at `tier`.
     private func outline(slot: Int, tier: PlacementTier) -> PlacementSpread.Outline {
@@ -387,21 +392,24 @@ extension PlacementPass {
         }
         let gap = spread.petalGap * scale, clearance = spread.dotClearance * scale
         let dot = PlacementSpread.dotDiameter / 2 * scale
-        // Rule 2 on the drawn size: one that shrank (an anchor that left
-        // the three) slides in to its distance; one that grew grows in place
-        // and pushes the others straight out.
-        let rule = spread.distanceRule.scaled(scale)
+        // Rule 2 on the drawn size, off the ring those sizes pack into: one
+        // that shrank (an anchor that left the three) slides in to its
+        // distance; one that grew grows in place and pushes the others
+        // straight out.
+        guard let limits = PlacementSpread.distances(
+            held: flower.spots, petals: petals, now: now, rule: spread.distanceRule, petalSize: petalSize, gap: gap,
+            clearance: clearance, dot: dot
+        ), let anchorLimit = limits[face] else { return nil }
         var held = flower
         held.petals = petals
         held.spots = PlacementSpread.grown(
             PlacementSpread.shrunk(
-                flower.spots, petals: petals, now: now, rule: rule, gap: gap, clearance: clearance, dot: dot
+                flower.spots, petals: petals, now: now, limits: limits, gap: gap, clearance: clearance, dot: dot
             ),
             petals: petals, now: now, laid: flower.outlines, gap: gap, clearance: clearance, dot: dot
         )
         held.outlines = now
-        guard let anchorNow = now[face] else { return nil }
-        let farthest = PlacementSpread.farthest(anchor: anchorNow, rule: rule)
+        let farthest = PlacementSpread.farthestShare * anchorLimit
         for id in petals {
             guard let offset = held.spots[id], let outline = now[id], let laid = flower.spots[id] else { return nil }
             // No petal stranded far out, none pushed off the free map: it

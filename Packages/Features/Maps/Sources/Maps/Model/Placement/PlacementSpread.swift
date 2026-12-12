@@ -21,16 +21,19 @@ import Foundation
 ///   between neighbouring petals and every petal's nearest edge
 ///   `dotClearance` from the dot's edge. Petals are spaced by the angle their
 ///   own outlines cover as seen from the dot, not by equal angles; what room
-///   is left over is shared evenly between them. It sets each petal's ray,
-///   and is the nearest a petal stands.
+///   is left over is shared evenly between them. It sets each petal's ray;
+///   a small petal beside a large one may stand inside it.
 /// - **Bigger, farther** (`organic`, the owner's rule 2): each petal stands
-///   on its own ray at `distanceRule`'s `d0 + k · R` from the dot, R
-///   its size (`size(of:)`), so the largest — the anchor — stands the
-///   farthest and every branch flares late; every petal but the anchor a
-///   little in from it, by a share seeded from its post's id (`inset`), out
-///   and in by turns. A petal refused there slides in along its ray, down to
-///   the ring's radius, to the farthest spot that clears what is in the way,
-///   before the ring turns or a petal is dropped.
+///   on its own ray at `distanceRule`'s `r_N + k(N) · R` from the dot, r_N
+///   the ring N default petals pack into, k growing with the count N (few
+///   petals, a tight flower), R its size (`size(of:)`), so a larger petal
+///   stands farther and every branch flares late — but one larger than a
+///   default petal no farther than 1.5 R off the dot's edge; every petal
+///   but the anchor a little in from it, by a share seeded from its post's
+///   id (`inset`), out and in by turns. A petal refused there slides in
+///   along its ray to the farthest spot that clears what is in the way
+///   (the room caps the length), before the ring turns or a petal is
+///   dropped.
 /// - **The anchor** faces the most free room (towards the free map's centre
 ///   on a tie); the others follow it clockwise by priority.
 /// - **Never** over another face, nearer another place's posts than its own
@@ -60,8 +63,9 @@ struct PlacementSpread: Sendable {
     /// points: every shadow shows.
     var dotClearance = 16.0
     /// Rule 2 (the owner 2026-12-12: bigger faces farther from the point,
-    /// for a later flare): a petal of size R stands `d0 + k · R` points from
-    /// the dot, never nearer than the ring's radius (`organic`).
+    /// for a later flare; few faces close in): a petal of size R in a flower
+    /// of N stands `r_N + k(N) · R` points from the dot, r_N the ring N
+    /// default petals pack into (`organic`).
     var distanceRule = DistanceRule.owners
     /// A petal's size other than the anchor's, in points. Nil: the large
     /// tier's, a face's default size.
