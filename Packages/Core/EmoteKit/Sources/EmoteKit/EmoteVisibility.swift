@@ -181,9 +181,9 @@ public enum EmoteVisibility {
 final class EmoteVisibilityMonitor {
     static let shared = EmoteVisibilityMonitor()
 
-    /// How often labels are re-checked. A label that scrolls INTO view shows
-    /// its glyph for at most this long before animating; one that leaves
-    /// gives its slot back within it.
+    /// How often labels are re-checked. A label that scrolls INTO view holds
+    /// its stills (`EmoteStandIns`) for at most this long before animating;
+    /// one that leaves gives its slot back within it.
     static let interval: TimeInterval = 0.25
 
     private let labels = NSHashTable<EmoteLabel>.weakObjects()

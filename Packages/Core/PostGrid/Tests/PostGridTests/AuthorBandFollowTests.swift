@@ -197,6 +197,35 @@ struct AuthorBandFollowTests {
         #expect(button.isSelected)
     }
 
+    /// AN ANSWER THAT LANDS ON SCREEN brings Follow back in WHERE IT STANDS,
+    /// left of the "…": a bounce and a fade, never a slide from the "…" (a
+    /// text page's card, the owner's device 2026-12-12). Read on a frozen
+    /// clock, from the presentation.
+    @Test func followBackComesInWhereItStands() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
+        window.isHidden = false
+        window.layer.speed = 0
+        defer { window.isHidden = true }
+        let band = Self.band()
+        window.addSubview(band)
+        band.layoutIfNeeded()
+
+        band.setFollowOffer(.followBack, animated: true)
+        CATransaction.flush()
+        let button = band.debugFollowButton
+        #expect(button.events.last == .bounceIn)
+        let final = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: band)
+        for time in [0, 0.05, 0.15] as [CFTimeInterval] {
+            window.layer.timeOffset = time
+            CATransaction.flush()
+            let stack = try #require(button.superview)
+            let shownStack = stack.layer.presentation() ?? stack.layer
+            let shownButton = button.layer.presentation() ?? button.layer
+            let seen = shownStack.frame.minX + shownButton.position.x - shownStack.bounds.minX
+            #expect(abs(seen - final.x) < 0.5, "at \(time) s: Follow back at \(seen), not at \(final.x)")
+        }
+    }
+
     /// A ROW FILLED AFRESH draws its offer at once: no confirmation, no
     /// fold, on screen or not.
     @Test func aRowFilledAfreshDrawsItsOfferAtOnce() {

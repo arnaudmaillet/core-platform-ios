@@ -9,12 +9,14 @@ import UIKit
 ///
 /// ## The rules, on every surface
 ///
-/// - **Only while art is PENDING.** Art in memory installs in the same pass
-///   and never shows one. Art that is only READ — a bundled seed
-///   (`EmoteSeeds`), a sheet on disk, a map icon — leaves the place empty
-///   for the few frames the read takes, and shows the skeleton only if the
-///   read is late (`EmoteEngine.skeletonDelay`). Art that must be BAKED
-///   shows it at once.
+/// - **Only while art is PENDING, and from the first frame.** Art in memory
+///   installs in the same pass and never shows one. Art on its way shows it
+///   AT ONCE — never an empty square (the owner's device, 2026-12-12: a
+///   caption's emotes missing while their read landed). Art that is only
+///   READ — a bundled seed (`EmoteSeeds`), a sheet on disk, a map icon —
+///   lands within a few frames and takes the square straight, with no
+///   arrival (`EmoteEngine.quietArrival`); art that must be BAKED, or a
+///   read that is late, bounces in.
 /// - **The emote's own square.** Exactly where the art goes — the em box
 ///   inline, the tile's square — so the swap moves nothing.
 /// - **No glyph in between.** The art goes in over the skeleton in the same
@@ -41,8 +43,8 @@ import UIKit
 /// spring — while the skeleton fades and shrinks a little from under it. Both
 /// carry one begin time, so they start in the same frame, on the same square.
 ///
-/// - **Only over a skeleton.** Art in memory and art read before the
-///   skeleton's grace was up never bounce.
+/// - **Only over a skeleton the reader waited on.** Art in memory never
+///   bounces, nor art read within the quiet window (`show`'s `quietFor`).
 /// - **The shimmer's gates.** Under any of them (`Conditions.stillsShimmer`:
 ///   Reduce Motion, Low Power Mode, idle calm) the art takes the square at once
 ///   and the skeleton goes with no fade: a straight swap.
@@ -138,9 +140,6 @@ final class EmoteSkeleton {
     private(set) var revealCount = 0
     /// Whether an arrival is in flight.
     var isRevealing: Bool { leavingBone != nil || arrivingArt != nil }
-    /// Bumped by every show and hide, so a delayed show that was overtaken
-    /// does nothing.
-    private var generation = 0
     /// Where the square goes, in the host's coordinates.
     var frame: CGRect = .zero {
         didSet {
@@ -154,30 +153,26 @@ final class EmoteSkeleton {
     var isShowing: Bool { bone != nil }
     /// Whether the bone on show is a failed load's still one (`showFailed`).
     private(set) var isFailed = false
-    /// Whether a show is waiting out its delay.
-    private(set) var isScheduled = false
+    /// Until when art that lands takes the square straight, with no arrival
+    /// (`show`'s `quietFor`); 0 for none.
+    private var quietUntil: CFTimeInterval = 0
     /// The bone on show. Tests.
     var boneView: SkeletonBoneView? { bone }
 
     /// Shows the skeleton in `host`, under `sibling` (the art's player, so the
-    /// art lands over it), at once or after `delay`.
-    func show(in host: UIView, below sibling: UIView, after delay: TimeInterval, engine: EmoteEngine) {
+    /// art lands over it), AT ONCE: an emote's square is never empty (the
+    /// owner's device, 2026-12-12).
+    ///
+    /// `quietFor`: art that lands within it — a read a few frames away, a
+    /// bundled seed or a sheet on disk (`EmoteEngine.quietArrival`) — takes
+    /// the square straight, with no arrival; art that kept the reader
+    /// waiting longer bounces in (`reveal`, #1071).
+    func show(in host: UIView, below sibling: UIView, quietFor quiet: TimeInterval, engine: EmoteEngine) {
         endReveal()
-        generation += 1
         self.engine = engine
+        quietUntil = quiet > 0 ? CACurrentMediaTime() + quiet : 0
         guard bone == nil else { return }
-        guard delay > 0 else {
-            install(in: host, below: sibling, engine: engine)
-            return
-        }
-        let expected = generation
-        isScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak host, weak sibling, weak engine] in
-            guard let self, self.generation == expected else { return }
-            self.isScheduled = false
-            guard let host, let sibling, let engine, sibling.superview === host else { return }
-            self.install(in: host, below: sibling, engine: engine)
-        }
+        install(in: host, below: sibling, engine: engine)
     }
 
     /// Takes the skeleton away: fading out (a failed load: the glyph takes the
@@ -185,8 +180,7 @@ final class EmoteSkeleton {
     /// An arrival in flight ends at rest either way.
     func hide(fading: Bool = false) {
         endReveal()
-        generation += 1
-        isScheduled = false
+        quietUntil = 0
         isFailed = false
         guard let bone else { return }
         self.bone = nil
@@ -208,8 +202,7 @@ final class EmoteSkeleton {
     /// rest (#580). A shimmering bone on show is swapped for a still one.
     func showFailed(in host: UIView, below sibling: UIView, engine: EmoteEngine) {
         endReveal()
-        generation += 1
-        isScheduled = false
+        quietUntil = 0
         self.engine = engine
         guard !isFailed || bone == nil else { return }
         bone?.removeFromSuperview()
@@ -221,7 +214,8 @@ final class EmoteSkeleton {
     /// Hands the square over to `art` — the art's view, dressed and shown, a
     /// sibling over the skeleton in the same square — with the arrival above
     /// if a skeleton is on show; otherwise there is nothing to hand over and
-    /// the art simply stays (a pending show is called off).
+    /// the art simply stays. Art that lands inside the show's quiet window (a
+    /// read) takes the square straight, the skeleton gone in the same pass.
     ///
     /// Every animation carries the same explicit begin time and explicit
     /// from-values: nothing is read from a presentation layer (a staged start
@@ -232,8 +226,8 @@ final class EmoteSkeleton {
     /// - Returns: whether the arrival plays.
     @discardableResult
     func reveal(_ art: UIView) -> Bool {
-        generation += 1
-        isScheduled = false
+        let quiet = CACurrentMediaTime() < quietUntil
+        quietUntil = 0
         // No skeleton: nothing to hand over, and an arrival still in flight
         // (the art dressed again, a playback slot freed) plays on.
         guard let bone else { return false }
@@ -241,7 +235,7 @@ final class EmoteSkeleton {
         self.bone = nil
         isFailed = false
         let conditions = engine?.skeletonConditions() ?? .current
-        guard bone.window != nil, art.window != nil, art.superview === bone.superview,
+        guard !quiet, bone.window != nil, art.window != nil, art.superview === bone.superview,
               !conditions.stillsShimmer else {
             bone.removeFromSuperview()
             return false

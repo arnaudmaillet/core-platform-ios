@@ -49,7 +49,7 @@ public final class EmoteEngine {
         let engine = EmoteEngine(seeds: seeds, registry: .shared)
         engine.hotSet = EmoteHotSet(defaults: .standard)
         // The disk's index, read off the main thread before the first emote
-        // asks: it says which sheets are a read away (`skeletonDelay`).
+        // asks: it says which sheets are a read away (`quietArrival`).
         engine.openDiskInBackground()
         // And the emotes shown last, into memory before anything asks (#1504).
         Task { await engine.warmHotSet() }
@@ -107,11 +107,12 @@ public final class EmoteEngine {
     /// (`warmHotSet`, #1504). Nil keeps no list: a test's engine.
     var hotSet: EmoteHotSet?
 
-    /// How long a place waiting on art that is only READ (a seed, a sheet on
-    /// disk, a map icon) stays empty before its skeleton shows (#987). A read
-    /// lands in a few frames, which a skeleton would only flash through; one
-    /// that is late, or falls through to a bake (a sheet gone from disk),
-    /// still gets its skeleton.
+    /// How long art that is only READ (a seed, a sheet on disk, a map icon)
+    /// may take to land and still take its square straight, with no arrival
+    /// (#987): a read lands in a few frames, and a bounce for each would only
+    /// make a caption fizz. Its skeleton holds the square meanwhile, from the
+    /// first frame (the owner's device, 2026-12-12). One that is late, or
+    /// falls through to a bake (a sheet gone from disk), bounces in.
     var localArtGrace: TimeInterval = 0.4
 
     /// What stills the skeletons' shimmer (`EmoteSkeleton`). Per engine, so a
@@ -254,11 +255,12 @@ public final class EmoteEngine {
         }
     }
 
-    /// How long a place waiting on this art stays empty before its skeleton
-    /// shows (#987), when the art is not in memory: at once for art that
-    /// must be baked — the bake delay alone outlasts a glance — and
-    /// `localArtGrace` for art a read away (`isLocal`).
-    func skeletonDelay(for emote: Emote, pixelSide: Int, motion: Motion) -> TimeInterval {
+    /// How long art not in memory may take to land over its skeleton and
+    /// still take the square straight, with no arrival (#987,
+    /// `EmoteSkeleton.show`): none for art that must be baked — the bake
+    /// delay alone outlasts a glance — and `localArtGrace` for art a read
+    /// away (`isLocal`).
+    func quietArrival(for emote: Emote, pixelSide: Int, motion: Motion) -> TimeInterval {
         isLocal(emote, pixelSide: pixelSide, motion: motion) ? localArtGrace : 0
     }
 
