@@ -143,25 +143,12 @@ final class SnapFeedViewController: UIViewController {
     /// re-stated on every present, because this controller is reused.
     var flight = SnapFlightPhase() {
         didSet {
-            // The flight is over, one way or another: a text page that stood
-            // on its placeholder gets its real panel now (charter PR 5b).
+            // The flight is over, one way or another: a text page standing in
+            // gets its panel built first (#2855).
             if !flight.isAwaitingZoomPresentation, oldValue.isAwaitingZoomPresentation {
-                commentsCoordinator.landDeferredRestingComments()
+                commentsCoordinator.landRestingStandIns()
             }
         }
-    }
-
-    /// `-defer-resting-comments` (DEBUG): a text page arriving by a flight
-    /// shows a placeholder where its comments panel will be, and mounts the
-    /// panel once the flight has landed — instead of building a whole
-    /// `PostDetailViewController` inside the turn that sets the flight up.
-    /// Off by default until the film and the number say otherwise.
-    static var defersRestingCommentsForFlight: Bool {
-        #if DEBUG
-        LaunchArgument.deferRestingComments.isPassed()
-        #else
-        false
-        #endif
     }
 
     /// A text reveal is about to push this screen (`SnapFlightPhase`).
@@ -908,11 +895,9 @@ final class SnapFeedViewController: UIViewController {
         // and would spend the engagement's layout inside the flight's last
         // frames — the one place this screen refuses to spend it.
         if flight.isAwaitingRevealPresentation {
-            // The reveal's landing: the deferred panel goes in BEFORE the
-            // pending comments are applied, so a card opened on its comments
-            // finds its panel exactly as it would have without the deferral.
+            // The reveal's landing: the page standing in is built first.
             flight.isAwaitingRevealPresentation = false
-            commentsCoordinator.landDeferredRestingComments()
+            commentsCoordinator.landRestingStandIns()
             // The reveal held no chrome, so the band's train was laid during
             // the flight, unseen behind the replica: it enters now.
             activeSnapCell?.replayCommentBandEntrance()
@@ -2415,6 +2400,7 @@ extension SnapFeedViewController: ZoomTransitionDestination {
     /// anchor.
     public func revealCaptionAnchor(in space: UICoordinateSpace) -> CGRect? {
         (commentsContentVC as? PostDetailViewController)?.revealCaptionAnchor(in: space)
+            ?? commentsCoordinator.standInCardFrame(for: activePostID, in: space)
     }
 
     /// The text reveal's veil and borrowed author band (`SnapRevealScenery`),
@@ -2455,6 +2441,14 @@ extension SnapFeedViewController: ZoomTransitionDestination {
     public func presentLoadingPage() {
         loadViewIfNeeded()
         commentsCoordinator.presentLoadingPage()
+    }
+
+    /// The loading page of a plain push, drawn once the push has landed
+    /// (#2855): never a panel built in the tap's turn. A corpus that lands
+    /// first needs none — its page stands in.
+    func presentLoadingPageAfterLanding() {
+        loadViewIfNeeded()
+        commentsCoordinator.presentLoadingPageWhenQuiet()
     }
 
     /// The tone to wear before there is anything to show — the fill of the

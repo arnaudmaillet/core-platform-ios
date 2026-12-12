@@ -332,7 +332,13 @@ over a drawn map.
 - Profile's first load never reads `ProfileCache` (only account switching
   does); a revisit should render the cached profile at frame 0 and refresh.
 
-### PR 5b — The snap feed's first layout (P13) — behind `-defer-resting-comments`
+### PR 5b — The snap feed's first layout (P13) — the rule since #2855
+
+Since #2855 (PR 4) this is no longer behind a flag: every text page without
+its panel built — the opening page of a push or a flight included — shows
+the stand-in, and its panel is built over the quiet turns after the landing
+(`SnapRestingPanelStaging`); `-defer-resting-comments` is gone. The history
+below is kept for its measurements.
 
 Found by the instrument: whatever opens the snap feed (a For You tile, a
 profile tile, a map pin), its first layout inside the hero's setup is the

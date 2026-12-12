@@ -401,7 +401,9 @@ extension SnapFeedAssembly {
         // resolve the text ground to black.
         feed.opensOnText = true
         feed.setEmptyGround(.systemBackground)
-        feed.presentLoadingPage()
+        // ⚠️ AFTER THE LANDING, never in the tap's turn (#2855): the loading
+        // page is a whole panel.
+        feed.presentLoadingPageAfterLanding()
     }
 }
 

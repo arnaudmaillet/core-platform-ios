@@ -8,26 +8,22 @@ import ThreadKit
 import UIKit
 
 /// What a text page shows where its resting comments panel will be, until
-/// the panel is built: a page swiped onto before its panel was staged
-/// (#2855, `SnapRestingPanelStaging`), or the flight that brings the page
-/// on behind `-defer-resting-comments`.
+/// the panel is built (#2855, `SnapRestingPanelStaging`): a page swiped onto
+/// before its panel was staged, and the first page of a feed being opened —
+/// by a push or a flight, whose turn builds no panel.
 ///
 /// ⚠️ **THE TEXT PAGE'S OWN LAYOUT (#2704, #2844)**: the post as its card,
 /// capped at half the page's room as the page caps it, the hairline under
 /// it, then the comments — so the panel that replaces it on the next quiet
-/// turn lands on the same pixels.
+/// turn lands on the same pixels, and a text reveal lands on its card
+/// (`cardFrame`).
 ///
-/// ⚠️ **THE FLIGHT'S USE IS BEHIND A FLAG, AND THE REASON IS A
-/// MEASUREMENT.** A text page's caption lives INSIDE its comments panel, so
-/// the page used to mount a whole `PostDetailViewController` — a collection
-/// view, a composer bar, a stream — in `willDisplay`, inside the run-loop
-/// turn that sets the hero flight up. `-presentation-budget` put that mount
-/// at roughly a fifth of the largest screen turn in the app. This view is
-/// what stands in its place until the flight lands: the caption as a real
-/// row (the same `CommentRowView` the panel's first row is, configured the
-/// same way, so the text reveal lands on the same pixels) and the comment
-/// rows as the same bones the panel draws while its comments load — at the
-/// stream's own insets, so the swap to the real panel moves nothing.
+/// ⚠️ **THE REASON IS A MEASUREMENT** (charter PR 5b, the rule since #2855).
+/// A text page's caption lives INSIDE its comments panel, so the page used
+/// to mount a whole `PostDetailViewController` — a collection view, a
+/// composer bar, a stream — in `willDisplay`, inside the run-loop turn that
+/// sets the flight up or makes the push: up to 2 s on the simulator, the
+/// map frozen before the page appeared (the owner's device, 2026-12-11).
 ///
 /// ⚠️ THE HELD COMMENTS ARE REAL ROWS (#2002): the first page the warm
 /// already holds is drawn as the panel draws it (the same `CommentRowView`,
@@ -176,6 +172,13 @@ final class RestingCommentsPlaceholderView: UIView {
     var drawnCommentIDs: Set<String> { Set(held.prefix(heldRows.count).map(\.id)) }
     /// The bones standing for comments not held yet, as laid out.
     var boneRowCount: Int { rows.count }
+
+    /// The card's row in `space` — where the panel's stream draws its
+    /// caption row; nil with no card.
+    func cardFrame(in space: UICoordinateSpace) -> CGRect? {
+        guard let row = card?.cell.superview, row.bounds.height > 0 else { return nil }
+        return row.convert(row.bounds, to: space)
+    }
 
     #if DEBUG
     /// The post the card draws. Tests.

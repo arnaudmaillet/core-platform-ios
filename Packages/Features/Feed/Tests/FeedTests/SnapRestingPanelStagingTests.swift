@@ -1,5 +1,6 @@
 import CoreModels
 import CoreStorage
+import FeedInterface
 import MediaCore
 import MediaCoreFixtures
 import MediaPlayback
@@ -129,7 +130,8 @@ struct SnapRestingPanelStagingTests {
     @Test func theSettleOnlyAsksAndEachTurnTakesOneStage() {
         let panels = Panels()
         let turns = Turns()
-        let feed = feed([text("a"), text("b"), text("c")], panels: panels, turns: turns)
+        // A media page first: its own panel is not one of the stages read.
+        let feed = feed([media("a"), text("b"), text("c")], panels: panels, turns: turns)
 
         #expect(panels.count("b") == 0, "the page ahead was built in the settle's turn")
         #expect(!turns.pending.isEmpty, "the settle asked no turn")
@@ -367,6 +369,76 @@ struct SnapRestingPanelStagingTests {
         #expect(feed.debugRestingCommentsID == PostID("b"), "the panel never replaced its stand-in")
         #expect((feed.navigationItem.leftBarButtonItems ?? []).elementsEqual(leading, by: ===), "the sort changed at the swap")
         #expect((feed.navigationItem.rightBarButtonItems ?? []).elementsEqual(trailing, by: ===), "the bell changed at the swap")
+    }
+
+    // MARK: - The opening (#2855, part 6)
+
+    /// ⚠️ NOTHING IS BUILT IN THE TURN THAT OPENS THE FEED: its first layout
+    /// — inside the map's tap, the push, the flight — stands the first text
+    /// page in, and its panel is built on the quiet turns after.
+    @Test func theOpeningPageStandsInAndIsBuiltOnceQuiet() {
+        let panels = Panels()
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([text("a"), text("b")], panels: panels, turns: turns)
+
+        #expect(panels.count("a") == 0, "the opening built its first panel in its own turn")
+        #expect(feed.debugStoodInIDs.contains(PostID("a")), "the opening page showed nothing")
+        #expect(feed.debugPagerIsLocked == false, "a stand-in held the pager")
+
+        turns.quiet = true
+        turns.runAll()
+        #expect(panels.count("a") == 1)
+        #expect(feed.debugRestingCommentsID == PostID("a"), "the opening page never got its panel")
+        #expect(feed.debugPagerIsLocked, "the opening text page's panel did not take the pager")
+        #expect(!feed.debugStoodInIDs.contains(PostID("a")))
+    }
+
+    /// ⚠️ THE TEXT REVEAL LANDS ON THE STAND-IN'S CARD: the anchor it reads is
+    /// the card the stand-in draws, at the row the panel's stream draws it.
+    @Test func theRevealAnchorsOnTheStandInsCardThenThePanels() throws {
+        let panels = Panels(makesDetail: true)
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([text("a"), media("b")], panels: panels, turns: turns)
+        feed.view.layoutIfNeeded()
+
+        let standIn = try #require(feed.revealCaptionAnchor(in: feed.view), "no anchor while the page stands in")
+        #expect(standIn.height > 0)
+
+        turns.quiet = true
+        turns.runAll()
+        feed.view.layoutIfNeeded()
+        let panel = try #require(feed.revealCaptionAnchor(in: feed.view), "no anchor once the panel is in")
+        #expect(abs(panel.minY - standIn.minY) < 1, "the stand-in's card stands at \(standIn.minY), the panel's at \(panel.minY)")
+        #expect(abs(panel.minX - standIn.minX) < 1)
+    }
+
+    /// ⚠️ A COLD TEXT OPENING'S LOADING PAGE IS A WHOLE PANEL: drawn on the
+    /// first quiet turn after the push, never in the tap's turn.
+    @Test func aColdTextOpeningDrawsItsLoadingPageAfterTheTapsTurn() {
+        let turns = Turns()
+        let panels = Panels()
+        let controller = SnapFeedViewController(
+            viewModel: FeedViewModel(repository: MuteProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
+            makeCommentsPanelContent: { id in panels.make(id) },
+            bookmarks: PostBookmarkStore(scope: StorageScope()),
+            savedSounds: SavedSoundStore(scope: StorageScope()),
+            viewer: { nil }
+        )
+        controller.debugPanelStaging.schedule = { turns.pending.append($0) }
+        controller.debugPanelStaging.isQuiet = { turns.quiet }
+        controller.armLoadingPage(for: PostID("a"))
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+
+        SnapFeedAssembly.groundColdOpening(controller, opening: .text)
+
+        #expect(!controller.debugShowsLoadingPage, "the loading page was built in the tap's turn")
+        #expect(panels.count("a") == 0)
+        turns.runAll()
+        #expect(controller.debugShowsLoadingPage, "the landing never drew the loading page")
     }
 
     // MARK: - Every page can be reached

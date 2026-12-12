@@ -8,7 +8,6 @@ extension LaunchArgument {
     static let commentsLog = LaunchArgument("-comments-log")
     static let danmakuOutlineInk = LaunchArgument("-danmaku-outline-ink")
     static let danmakuOutlineWidth = LaunchArgument("-danmaku-outline-width")
-    static let deferRestingComments = LaunchArgument("-defer-resting-comments")
     static let dismissLockLog = LaunchArgument("-dismiss-lock-log")
     static let dockTrace = LaunchArgument("-dock-trace")
     static let dumpBars = LaunchArgument("-dump-bars")
