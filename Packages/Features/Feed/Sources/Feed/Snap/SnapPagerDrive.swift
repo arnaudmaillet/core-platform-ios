@@ -34,6 +34,9 @@ protocol SnapPagerDriveHost: AnyObject {
     /// A "next" past the last post loaded: the hold takes it while the next
     /// page loads (#2855, `SnapPageLoaders.askNext`).
     func holdTakesNext() -> Bool
+    /// The drive committed to `index`: the pager's lock follows that page now,
+    /// not at the spring's end (#2855, `lockFollowsPage`).
+    func lockFollowsPage(at index: Int)
     /// The settle's landing: the active item, recomputed.
     func updateActiveItem()
 }
@@ -63,6 +66,12 @@ final class SnapPagerDrive {
     /// Whether the drive moves the pager now: a finger on it, or its settle
     /// running. The staged builds wait for it (#2855).
     var isMoving: Bool { pageDriveStartOffset != nil || settleFromOffset != nil }
+    /// The page the running settle goes to: a swipe that takes the page
+    /// mid-spring goes on from THAT page (#2855) — read from where the
+    /// spring shows, it re-chose the page the first swipe already chose.
+    private var settleTarget: Int?
+    /// The re-grabbed drive's page of origin (`settleTarget` when it began).
+    private var regrabOrigin: Int?
     /// The pull-to-close under way on a native push (#2045, #2046): where the
     /// page rested, and the indicator in the gap it opens.
     private var pullBaseOffset: CGFloat?
@@ -106,6 +115,14 @@ final class SnapPagerDrive {
                 + " settled=\(host.settledPageIndex) engaged=\(host.commentsEngagedID?.rawValue ?? "nil")")
         }
         #endif
+        #if DEBUG
+        if phase == .began {
+            SnapSwipeTrace.log("drive began engaged=\(host.commentsEngagedID?.rawValue ?? "NONE: refused")"
+                + " settling=\(settleFromOffset != nil)")
+        } else if phase == .ended {
+            SnapSwipeTrace.log("drive ended dy=\(Int(dy)) vy=\(Int(vy)) live=\(pageDriveStartOffset != nil)")
+        }
+        #endif
         switch phase {
         case .began: beginPageDrive()
         case .changed: updatePageDrive(translation: dy)
@@ -129,6 +146,7 @@ final class SnapPagerDrive {
         // Interrupt any in-flight settle: seize the CURRENT on-screen offset
         // (presentation layer) so a re-grab mid-settle doesn't jump.
         let live = host.pager.layer.presentation()?.bounds.origin.y ?? host.pager.contentOffset.y
+        regrabOrigin = settleFromOffset != nil ? settleTarget : nil
         host.pager.layer.removeAllAnimations()
         host.pager.contentOffset.y = live
         pageDriveStartOffset = live
@@ -166,11 +184,15 @@ final class SnapPagerDrive {
         pageDriveStartOffset = nil
         let page = host.pager.bounds.height
         guard page > 0 else { return }
-        let startIndex = Int((start / page).rounded())
+        let startIndex = SnapPageDrive.origin(start: start, page: page, settlingTo: regrabOrigin)
+        regrabOrigin = nil
         let step = decided ?? SnapPageDrive.step(translation: dy, velocity: vy, page: page)
         // Past the last post loaded, a "next" waits for the page (#2855).
         if step > 0, startIndex == host.orderedIDs.count - 1 { _ = host.holdTakesNext() }
         let target = SnapPageDrive.target(origin: startIndex, step: step, ceiling: host.orderedIDs.count - 1)
+        #if DEBUG
+        SnapSwipeTrace.log("drive commit from=\(startIndex) step=\(step) target=\(target)")
+        #endif
         let targetOffset = CGFloat(target) * page
         // FOOTER MORPH, timed with the settle: if this drive commits to a
         // page that will NOT re-engage into the sort toolbar — i.e. a media
@@ -186,6 +208,14 @@ final class SnapPagerDrive {
         if changesPage && !targetReEngages {
             host.setEngagedChrome(false, hasMedia: true, animated: true)
         }
+        // ⚠️ THE ARRIVING PAGE TAKES THE NEXT SWIPE AT ONCE (#2855, the owner's
+        // device check: "one swipe in three does not count"). The lock used to
+        // follow the page at the settle — the spring's completion, 0.4 s on —
+        // so a swipe on a media page arriving from a text page met a disabled
+        // pager and nothing else (`-swipe-trace`: `touch pager enabled=false`,
+        // no pan). The native pan that takes it seizes the spring
+        // (`seizeSettle`).
+        if changesPage { host.lockFollowsPage(at: target) }
         #if DEBUG
         // `-grab-log`: what the drive resolved to, and what the scroll view
         // will actually accept. A committed step that never moves the page is
@@ -201,6 +231,7 @@ final class SnapPagerDrive {
         // The page being left is on screen for the whole of this animation,
         // whatever the model says — see `isPostOnScreen`.
         settleFromOffset = host.pager.contentOffset.y
+        settleTarget = target
         let distance = abs(host.pager.contentOffset.y - targetOffset)
         let springVelocity = distance > 0 ? min(3, abs(vy) / distance) : 0
         let settle = { self.host.pager.contentOffset.y = targetOffset }
@@ -212,6 +243,7 @@ final class SnapPagerDrive {
             }
             #endif
             self?.settleFromOffset = nil
+            self?.settleTarget = nil
             guard finished else { return }
             // Now the target page is settled: recompute the active item,
             // which fires the resign→teardown / activate legs (the landed
@@ -232,6 +264,29 @@ final class SnapPagerDrive {
                 animations: settle, completion: settled
             )
         }
+    }
+
+    /// The pager's own pan taking the page mid-spring: the spring stops where
+    /// it shows, and the finger goes on from there. Its completion settles
+    /// nothing — the pan's own settle does.
+    /// The page a seized settle was going to: the native pan's page of
+    /// origin, read once at its release (`takeSeizedOrigin`).
+    private var seizedOrigin: Int?
+
+    func takeSeizedOrigin() -> Int? {
+        defer { seizedOrigin = nil }
+        return seizedOrigin
+    }
+
+    func seizeSettle() {
+        seizedOrigin = nil
+        guard settleFromOffset != nil else { return }
+        seizedOrigin = settleTarget
+        let live = host.pager.layer.presentation()?.bounds.origin.y ?? host.pager.contentOffset.y
+        host.pager.layer.removeAllAnimations()
+        host.pager.contentOffset.y = live
+        settleFromOffset = nil
+        settleTarget = nil
     }
 
     // MARK: - A text page's turn (#2844)

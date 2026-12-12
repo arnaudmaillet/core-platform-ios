@@ -43,6 +43,9 @@ extension CommentStream {
     func beginEdgeSwipe(_ scrollView: UIScrollView) {
         pageDrive = nil
         lockedHold = nil
+        #if DEBUG
+        SnapSwipeTrace.log("panel drag joined=\(host.feedPage?.drive != nil) keys=\(host.composeBar.isKeyboardOpen)")
+        #endif
         guard let handler = host.feedPage?.drive, !host.composeBar.isKeyboardOpen else { return }
         let pan = scrollView.panGestureRecognizer
         let locked = holdsList

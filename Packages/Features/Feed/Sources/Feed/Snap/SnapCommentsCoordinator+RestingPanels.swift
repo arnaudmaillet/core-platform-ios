@@ -129,6 +129,15 @@ extension SnapCommentsCoordinator {
         detail.textPage.onStreamApplied?()
     }
 
+    /// A page change committed to `index` before its settle (a text page's
+    /// drive): the pager's lock is that page's already, as the settle will
+    /// make it (`followSettledPage`).
+    func lockFollowsPage(at index: Int) {
+        guard host.orderedIDs.indices.contains(index) else { return }
+        let id = host.orderedIDs[index]
+        host.pagerScrollLock.followSettledPage(isText: host.isTextPage(id) && !isStoodIn(id))
+    }
+
     /// `cell` left the screen: its stand-in goes with it, and the cell is
     /// bare again for the next post it shows.
     func dropStandIn(on cell: SnapFeedCell) {

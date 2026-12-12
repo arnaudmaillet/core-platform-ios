@@ -382,6 +382,9 @@ final class SnapCommentsCoordinator {
             return
         }
         guard let content = restingPanel(for: id, on: cell) else { return }
+        #if DEBUG
+        SnapSwipeTrace.log("engage \(id.rawValue) (mount)")
+        #endif
         commentsEngagedID = id
         commentsContentVC = content
         commentsEngagementIsResting = true
@@ -423,6 +426,9 @@ final class SnapCommentsCoordinator {
         previewRestingID = nil
         previewRestingVC = nil
         previewRestingCell = nil
+        #if DEBUG
+        SnapSwipeTrace.log("engage \(id.rawValue) (promoted)")
+        #endif
         commentsEngagedID = id
         commentsContentVC = content
         commentsEngagementIsResting = true
@@ -713,6 +719,10 @@ final class SnapCommentsCoordinator {
         // take the pager down with it. A page showing only its stand-in
         // holds nothing: the swipe stays the viewer's until its panel is in
         // (#2855).
+        #if DEBUG
+        SnapSwipeTrace.log("settle \(activeID?.rawValue ?? "-") text=\(activeIsText) standIn=\(isStoodIn(activeID))"
+            + " engaged=\(commentsEngagedID?.rawValue ?? "-")")
+        #endif
         host.pagerScrollLock.followSettledPage(isText: activeIsText && !isStoodIn(activeID))
         // And the bar wears the page's chrome while it stands in (#2855).
         followStandInChrome(activeID: activeID)
