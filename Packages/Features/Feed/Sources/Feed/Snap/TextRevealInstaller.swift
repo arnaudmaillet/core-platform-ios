@@ -142,7 +142,7 @@ enum TextRevealInstaller {
         (feed as? SnapFeedViewController)?.presentLoadingPage()
         // A reveal is a push with its own animator and never reaches the zoom
         // hooks; this is the feed's only notice that a flight is coming
-        // (charter PR 5b, `-defer-resting-comments`).
+        // (charter PR 5b; a text page stands in until it lands, #2855).
         (feed as? SnapFeedViewController)?.beginRevealPresentation()
         return RevealGeometry(
             sourceFrame: origin.rowFrame,

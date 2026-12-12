@@ -139,6 +139,22 @@ final class SnapRestingPanelStaging {
         parking?.subviews.forEach { $0.removeFromSuperview() }
     }
 
+    /// `body` on the first quiet turn after this one: asked again a little
+    /// later while the screen moves, and run anyway past `attempts` (3 s).
+    func whenQuiet(attempts: Int = 30, _ body: @escaping @MainActor () -> Void) {
+        schedule { [weak self] in
+            guard let self else { return }
+            guard isQuiet() || attempts <= 0 else {
+                Task { [weak self] in
+                    try? await Task.sleep(for: Self.busyRetryDelay)
+                    self?.whenQuiet(attempts: attempts - 1, body)
+                }
+                return
+            }
+            body()
+        }
+    }
+
     // MARK: - Stand-ins
 
     func setStandIn(_ standIn: StandIn, for id: PostID) {

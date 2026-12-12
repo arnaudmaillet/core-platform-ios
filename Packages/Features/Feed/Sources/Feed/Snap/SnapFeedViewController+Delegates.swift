@@ -105,12 +105,7 @@ extension SnapFeedViewController: UICollectionViewDelegate {
             // on the quiet turns after the last settle; a page not built yet
             // shows its stand-in, and nothing is built in this turn.
             if let model = modelsByID[id], model.mediaURL == nil {
-                if Self.defersRestingCommentsForFlight, flight.isAwaitingAnyFlight,
-                   commentsEngagedID == nil, commentsContentVC == nil {
-                    commentsCoordinator.installRestingPlaceholder(for: id, model: model, host: snapCell)
-                } else {
-                    commentsCoordinator.presentRestingComments(for: id, host: snapCell)
-                }
+                commentsCoordinator.presentRestingComments(for: id, host: snapCell)
             }
             // PHASE 2, when this cell is ALREADY the active page.
             //

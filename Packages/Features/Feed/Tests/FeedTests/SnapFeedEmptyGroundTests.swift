@@ -168,16 +168,22 @@ struct SnapFeedEmptyGroundTests {
     /// ⚠️ THE FILMED ONE: a map text marker's plain push, cold. The reader was
     /// pushed with no pages on its black floor and slid in as a black page
     /// for ~130 ms. Told it opens on a text page, it wears the text page's
-    /// ground on both floors, with the arrival's loading page drawn on it,
-    /// before the push lays it out.
+    /// ground on both floors before the push lays it out — and the arrival's
+    /// loading page, a whole panel, is drawn on the first quiet turn after
+    /// the tap's, never in it (#2855).
     @Test func aColdTextPushSlidesInOnTheTextGroundWithItsLoadingPage() throws {
         let feed = feed()
+        var turns: [@MainActor () -> Void] = []
+        feed.debugPanelStaging.schedule = { turns.append($0) }
+        feed.debugPanelStaging.isQuiet = { true }
         feed.armLoadingPage(for: PostID("a"))
 
         SnapFeedAssembly.groundColdOpening(feed, opening: .text)
 
         #expect(feed.view.backgroundColor == .systemBackground)
         #expect(try #require(collection(feed)).backgroundColor == .systemBackground)
+        #expect(!feed.debugShowsLoadingPage, "the loading page was built in the tap's turn")
+        turns.forEach { $0() }
         #expect(feed.debugShowsLoadingPage)
     }
 

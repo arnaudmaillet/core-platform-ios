@@ -104,9 +104,6 @@ final class SnapCommentsCoordinator {
     /// cancelled, so a render can still land on a screen that has gone.
     private var loadingPageDisarmed = false
 
-    /// The page whose panel is waiting for the flight to land.
-    private var deferredResting: (id: PostID, cell: SnapFeedCell, placeholder: RestingCommentsPlaceholderView)?
-
     private(set) var commentsEngagedID: PostID?
     /// A media post's comments, a native sheet, while one is up (#2087): the
     /// engagement above is a text page's and stays nil meanwhile.
@@ -360,61 +357,6 @@ final class SnapCommentsCoordinator {
             frost?.alpha = 0
         }, completion: { _ in strip() })
     }
-    /// The stand-in, for the flight's duration (charter PR 5b).
-    func installRestingPlaceholder(for id: PostID, model: FeedItemDisplayModel, host cell: SnapFeedCell) {
-        if let current = deferredResting {
-            cell.commentsEngagement.removeRestingPlaceholder(current.placeholder)
-        }
-        let placeholder = restingPlaceholder(for: id, model: model)
-        cell.commentsEngagement.installRestingPlaceholder(placeholder)
-        deferredResting = (id, cell, placeholder)
-        #if DEBUG
-        print("[defer-resting] placeholder installed for \(id.rawValue) bounds=\(placeholder.bounds) container=\(placeholder.superview?.frame ?? .zero) hidden=\(placeholder.superview?.isHidden ?? true) alpha=\(placeholder.superview?.alpha ?? -1)")
-        #endif
-    }
-
-    /// The flight has landed. A card opened ON its comments needs its panel
-    /// in this very turn, before the pending comments are applied, so it
-    /// finds it exactly as it would have without the deferral. Every other
-    /// landing lets the landing frame commit first and mounts on the next
-    /// turn: measured, the mount is ~160 ms (debug sim), and spent inside the
-    /// landing frame it would hold the animation's last frame back.
-    func landDeferredRestingComments() {
-        guard let deferred = deferredResting else { return }
-        #if DEBUG
-        print("[defer-resting] landing \(deferred.id.rawValue) pending=\(host.pendingCommentsID?.rawValue ?? "none")")
-        #endif
-        if host.pendingCommentsID != nil {
-            mountDeferredRestingComments()
-        } else {
-            DispatchQueue.main.async { [weak self] in self?.mountDeferredRestingComments() }
-        }
-    }
-
-    /// The real panel goes in over the stand-in, on the same pixels, and the
-    /// stand-in fades.
-    private func mountDeferredRestingComments() {
-        guard let deferred = deferredResting else { return }
-        deferredResting = nil
-        guard deferred.cell.window != nil, host.orderedIDs.contains(deferred.id) else {
-            #if DEBUG
-            print("[defer-resting] mount skipped: window=\(deferred.cell.window != nil) known=\(host.orderedIDs.contains(deferred.id))")
-            #endif
-            deferred.cell.commentsEngagement.removeRestingPlaceholder(deferred.placeholder)
-            return
-        }
-        // `installRestingPanel` takes the placeholder down as it mounts; the
-        // removal below covers the paths that mount nothing (the preview
-        // branch, a slot already held).
-        deferredResting = deferred
-        presentRestingComments(for: deferred.id, host: deferred.cell)
-        #if DEBUG
-        print("[defer-resting] mounted engaged=\(commentsEngagedID?.rawValue ?? "none") content=\(commentsContentVC != nil) preview=\(previewRestingID?.rawValue ?? "none")")
-        #endif
-        deferredResting = nil
-        deferred.cell.commentsEngagement.removeRestingPlaceholder(deferred.placeholder, animated: false)
-    }
-
     func presentRestingComments(for id: PostID, host cell: SnapFeedCell) {
         // ⚠️ A PARKED WARM IS NOT AN ENGAGEMENT, and treating it as one is the
         // black page.
@@ -540,19 +482,14 @@ final class SnapCommentsCoordinator {
         restingStaging.want([id])
     }
 
-    /// The panel for a post: the one built ahead when it matches; else its
-    /// stand-in, and nil — or, where a panel is still built in its turn (the
-    /// opening, a flight: `buildsPanelsInTheirTurn`), a fresh one.
+    /// The panel for a post: the one built ahead; else its stand-in, and nil
+    /// — never one built in this turn (#2855): not in a swipe, not in the
+    /// push or the flight that opens the feed.
     private func restingPanel(for id: PostID, on cell: SnapFeedCell) -> UIViewController? {
         if let warmed = restingWarm.take(id) { return warmed }
-        guard let make = host.makeRestingCommentsPanelContent ?? host.makeCommentsPanelContent else { return nil }
-        guard buildsPanelsInTheirTurn else {
-            standIn(for: id, on: cell)
-            return nil
-        }
-        let panel = make(id)
-        host.applyRailSlot(to: panel, hostedByPage: true)
-        return panel
+        guard host.makeCommentsPanelContent != nil else { return nil }
+        standIn(for: id, on: cell)
+        return nil
     }
 
     /// Everything a resting panel needs once it has a cell — identical whether
@@ -565,13 +502,7 @@ final class SnapCommentsCoordinator {
         // cell goes NOW, not on a fade: the panel draws the same caption and
         // either real rows or its own bones, and bones showing through under
         // real rows is exactly what a cross-fade produced on a device.
-        var drawn = takeStandIn(on: cell)
-        if let deferred = deferredResting, deferred.cell === cell {
-            deferredResting = nil
-            drawn = deferred.placeholder.drawnCommentIDs
-            cell.commentsEngagement.removeRestingPlaceholder(deferred.placeholder, animated: false)
-        }
-        mountRestingPanel(content, for: id, on: cell, replacingStandIn: drawn)
+        mountRestingPanel(content, for: id, on: cell, replacingStandIn: takeStandIn(on: cell))
     }
 
     /// Builds a MEDIA page's comments panel on the settle seam, so the tap
@@ -709,11 +640,9 @@ final class SnapCommentsCoordinator {
         }
         // The settled text page owns the interface: promote what is already
         // mounted, or mount it.
-        // ⚠️ NOT WHILE A PLACEHOLDER STANDS FOR THIS PAGE. The settle can land
-        // here mid-flight, and mounting the real panel then put real rows
-        // over the placeholder's bones for the rest of the flight (filmed on
-        // a device, 25 September 2026). The landing mounts it.
-        if activeIsText, let activeID, deferredResting?.id != activeID,
+        // A page with no panel built stands in (`restingPanel`); its panel
+        // takes the stand-in down as it mounts — never rows over bones.
+        if activeIsText, let activeID,
            !promoteRestingPreview(for: activeID),
            commentsEngagedID == nil,
            let cell = host.collectionView.cellForItem(
