@@ -212,11 +212,15 @@ final class RestingCommentsPlaceholderView: UIView {
     override func layoutSubviews() {
         // The card's height, before the stack lays out at it.
         fitCard()
+        // The held rows and their heights, before the stack lays them out.
+        if bounds.height > 0 {
+            placeHeldRowsIfNeeded()
+            fitHeldRows(width: bounds.width - 2 * Spacing.lg)
+        }
         super.layoutSubviews()
         // Enough bones to reach the bottom edge, the way the panel counts
         // its placeholders against the viewport.
         guard bounds.height > 0 else { return }
-        placeHeldRowsIfNeeded()
         let needed = Self.boneCount(
             viewportHeight: bounds.height, knownComments: knownComments, held: heldTopLevel
         )
@@ -249,8 +253,43 @@ final class RestingCommentsPlaceholderView: UIView {
                 return CommentThreadToggleRow(kind: .collapse, parentID: parentID)
             }
         }
-        heldRows.forEach { stack.addArrangedSubview(Self.gapped($0)) }
+        for row in heldRows {
+            let host = Self.gapped(row)
+            heldHeights.append(host.heightAnchor.constraint(equalToConstant: 0))
+            stack.addArrangedSubview(host)
+        }
     }
+
+    /// Each held row's height as the panel's stream lays it out
+    /// (`CommentStream.rowHeight`): its fitting height rounded up to a whole
+    /// point, then its gap.
+    ///
+    /// ⚠️ THE PANEL ROUNDS UP, SO THE STAND-IN DOES (#2855, the owner's device
+    /// check: "the comments shift, mostly on the first post"). At their own
+    /// heights the stand-in's rows were 0.67 pt short each (57.33 against
+    /// 58.00 pt, measured at the swap), and the panel that replaced them
+    /// moved every row by as much again — 5.33 pt by the ninth.
+    private var heldHeights: [NSLayoutConstraint] = []
+    private var fittedWidth: CGFloat = 0
+
+    private func fitHeldRows(width: CGFloat) {
+        guard width > 0, abs(width - fittedWidth) > 0.5 else { return }
+        fittedWidth = width
+        for (row, height) in zip(heldRows, heldHeights) {
+            row.bounds.size.width = width
+            let fitting = row.systemLayoutSizeFitting(
+                CGSize(width: width, height: 0),
+                withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+            ).height
+            height.constant = ceil(fitting) + Spacing.lg
+            height.isActive = true
+        }
+    }
+
+    #if DEBUG
+    /// The held rows' heights with their gaps, as laid out. Tests.
+    var debugHeldRowHeights: [CGFloat] { heldRows.compactMap { $0.superview?.frame.height } }
+    #endif
 
     /// Bones for the comments not held yet: the panel's count (the viewport,
     /// never more than the post's known comments) less those held. With

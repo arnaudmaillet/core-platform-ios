@@ -194,6 +194,27 @@ struct RestingStandInHeldRowsTests {
         #expect(view.drawnCommentIDs == ["a", "r1", "r2", "b"])
     }
 
+    /// ⚠️ THE ROWS STAND WHERE THE PANEL'S WILL (#2855, the owner's device
+    /// check: every row shifted at the swap, 0.67 pt more each). Each held
+    /// row is as tall as the panel's stream makes it — its fitting height
+    /// rounded up to a whole point, then its gap — so the swap moves none.
+    @Test func eachHeldRowIsAsTallAsThePanelsRow() {
+        let held = [
+            comment("a"), comment("r", parent: "a"), comment("b"),
+            CommentEntry(
+                id: "c", authorID: ProfileID("prof-1"), authorName: "Ava", authorHandle: "ava",
+                body: "A longer comment that wraps onto a second line at this width ✨",
+                createdAt: Date(timeIntervalSince1970: 1000)
+            ),
+        ]
+        let view = standIn(held: held, known: 4)
+        let heights = view.debugHeldRowHeights
+        #expect(heights.count == 4)
+        for height in heights {
+            #expect(abs(height - height.rounded()) < 0.01, "a held row is \(height) pt: the panel's is a whole point")
+        }
+    }
+
     /// Bones stand only for what is not held yet.
     @Test func bonesOnlyForTheRest() {
         let view = standIn(held: [comment("a"), comment("b")], known: 5)
