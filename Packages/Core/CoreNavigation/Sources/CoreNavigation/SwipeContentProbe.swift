@@ -21,8 +21,22 @@ public extension SwipeContent {
         switch DragContentWalk.hold(under: hit, within: space, velocity: drag.velocity, axis: drag.axis) {
         case .owns: return .owns
         case .scrolls: return .scrolls
-        case nil: return .none
+        case nil: return isDraggedControl(hit, within: space) ? .owns : .none
         }
+    }
+
+    /// Whether `view`, or an ancestor below `space`, is a system control a
+    /// finger drags: a switch flicked sideways, a slider (0018: "a slider"
+    /// owns its drag). They track touches themselves, so no walk declares
+    /// them; a swipe that began on one is the control's, never the screen's.
+    @MainActor
+    private static func isDraggedControl(_ view: UIView, within space: UIView) -> Bool {
+        var node: UIView? = view
+        while let current = node, current !== space {
+            if current is UISwitch || current is UISlider { return true }
+            node = current.superview
+        }
+        return false
     }
 
     /// A unit velocity in `slot`'s direction, and its axis, for the walk.

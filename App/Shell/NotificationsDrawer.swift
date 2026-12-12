@@ -16,22 +16,29 @@ import UIKit
 ///
 /// ⚠️ IT DOESN'T: THE BELL IS THE ONLY WAY IN (#2821, the owner 2026-12-10).
 /// It was "page −1" of the tab roots' pagers (#1739); the pagers' ends now
-/// switch between the main tabs, and no swipe opens the drawer
-/// (`openRegion = .none`). Its closing gestures are unchanged.
+/// switch between the main tabs, and no swipe opens the drawer — a rule of
+/// the swipe grammar since #2842 (the owner's decision 11), and the
+/// container has no opening swipe any more. Its closing gestures are
+/// unchanged.
 ///
 /// The bell opens it only on a tab ROOT at rest:
-/// - on a pushed screen the edge is the stack's own back swipe (see
-///   `NativePopGestureEnabler`), and the drawer must not compete with it;
+/// - on a pushed screen the bell is not there: the drawer belongs to the tab
+///   roots;
 /// - with anything presented over the shell (a sheet, the composer, a
 ///   wallet), the drawer is covered and must not open under it;
 /// - mid-push, mid-pop or mid tab switch, nothing may start.
 ///
-/// The bell stands only on those same roots, so the button and the edge agree
+/// The bell stands only on those same roots, so the button and its gate agree
 /// on where notifications are reachable.
 @MainActor
 final class NotificationsDrawer {
     let container: SideDrawerContainerViewController
     private unowned let tabBarController: UITabBarController
+    /// The drawer's stack keeps the one back policy of every stack (#2842,
+    /// the owner's decision 3): nothing is pushed on it today. Installed at
+    /// the first open, never before: the drawer's views load when it is
+    /// first revealed, not at launch.
+    private var popGestureEnabler: NativePopGestureEnabler?
 
     /// - Parameters:
     ///   - list: the notifications screen. Wrapped in its own navigation
@@ -48,25 +55,26 @@ final class NotificationsDrawer {
         BottomEdgeBlurView.install(in: navigation)
         container = SideDrawerContainerViewController(main: tabBarController, drawer: navigation)
         container.dimmingAccessibilityLabel = "Close notifications"
-        container.openRegion = .none
         // The screen it slides aside is still on screen but not watched: its
         // media pauses (#1703, the owner: the feed played on behind it).
-        container.onDidOpen = { [weak self] in self?.onSetAsideChange?(true) }
+        container.onDidOpen = { [weak self] in
+            self?.installPopGestureIfNeeded()
+            self?.onSetAsideChange?(true)
+        }
         container.onDidClose = { [weak self] in self?.onSetAsideChange?(false) }
         // And as it moves (#1914): the clip fades with the share of the
         // screen left showing, and pauses at half — the rule of every screen
         // that covers another.
         container.onMainShareChange = { [weak self] share in self?.onMainShareChange?(share) }
-        // A guest has no notifications: the edge swipe stays shut for them (the
-        // bell asks them to sign up instead). The bell's own `open()` is left
-        // ungated, so it opens the drawer once they have.
-        container.canOpenInteractively = { [weak self, weak tabBarController] in
-            guard let self, let tabBarController else { return false }
-            return edgeBelongsToDrawer && MemberGates.gate(from: tabBarController)?.isMember != false
-        }
     }
 
     var isOpen: Bool { container.isOpen }
+
+    private func installPopGestureIfNeeded() {
+        guard popGestureEnabler == nil,
+              let stack = container.drawerViewController as? UINavigationController else { return }
+        popGestureEnabler = NativePopGestureEnabler(taking: stack, rootPlace: .drawer)
+    }
 
     /// The main screen was set aside (true: the drawer is opening or open) or
     /// brought back (false: closed).

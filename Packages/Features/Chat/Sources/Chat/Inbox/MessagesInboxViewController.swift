@@ -935,10 +935,21 @@ extension MessagesInboxViewController: TabReselectScrolling {
     }
 }
 
-// MARK: - Swiping between the main tabs (#2821)
+// MARK: - Its swipes (#2842, design doc 0018)
 
-/// Messages' root is left past either end of its pager: past Chats, the tab
-/// before; past the last category, the tab after. Which tabs, the shell says.
-extension MessagesInboxViewController: TabSwitchParticipant {
-    var tabSwitchExits: Set<PagerEnd> { [.leading, .trailing] }
+/// Messages' root is left past either end of its pager (#2821): past Chats,
+/// the tab before; past the last category, the tab after. Which tabs, the
+/// shell says. Searching, the results cover the pager: no page and no tab
+/// beside, either way.
+extension MessagesInboxViewController: SwipeDeclaring {
+    func swipeTable(at origin: CGPoint) -> SwipeTable {
+        Self.swipeTable(searching: isSearching)
+    }
+
+    /// The table with search on or off. Pure, for tests.
+    static func swipeTable(searching: Bool) -> SwipeTable {
+        guard searching else { return SwipeTable() }
+        let held = SwipeAnswer.block(reason: "search covers the pager")
+        return SwipeTable([.leftward: held, .rightward: held])
+    }
 }

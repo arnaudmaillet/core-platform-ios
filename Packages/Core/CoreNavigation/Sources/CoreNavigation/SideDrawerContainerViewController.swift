@@ -47,21 +47,16 @@ import UIKit
 ///
 /// ## Gestures
 ///
-/// - `edgePan` — a rightward drag that STARTS in the left edge band opens the
-///   drawer following the finger (a plain pan, not a screen-edge recogniser:
-///   see the property for why). It asks `canOpenInteractively` on every
-///   touch, so the host decides where the edge belongs to the drawer (a tab
-///   ROOT) and where it belongs to the navigation stack's own back swipe (a
-///   pushed screen) or to nobody (a sheet up). It makes every competing drag
-///   under the finger WAIT for it to fail, so a horizontal scroller at the
-///   edge (a pager, the map) never steals an edge swipe — and, because it
-///   only receives touches that land in the edge band, never delays a drag
-///   that starts anywhere else. With `openRegion = .none` (#2821) it takes no
-///   touch at all: only the host opens the drawer (`open(animated:)`, the
-///   bell).
+/// - **No swipe opens it**: the host alone does (`open(animated:)`, the
+///   bell). The rule of the swipe grammar since #2842 (the owner's decision
+///   11, 2026-12-11: no swipe opens a panel that a tab swipe could own); the
+///   edge pan that did, dead since #2821, is gone.
 /// - `closePan` — once open, a horizontal drag anywhere (sliver or drawer)
-///   moves the main screen back with the finger — but where the drawer's
-///   screen claims the drag (a row's swipe action, `SideDrawerDragClaiming`).
+///   moves the main screen back with the finger. Its gate asks the swipe
+///   contract's resolver (design doc 0018) as the drawer container
+///   (`closeResolution`): a drawer's ← and → close it, but where the drawer's
+///   screen claims the drag (a row's swipe action, `SwipeContentClaiming`),
+///   and a → that a screen pushed in the drawer's stack takes back.
 /// - `dimTap` — a tap on the sliver closes.
 ///
 /// A release settles by `SideDrawerMotion.shouldOpen` (velocity first, then
@@ -93,22 +88,6 @@ public final class SideDrawerContainerViewController: UIViewController {
     public let mainViewController: UIViewController
     public let drawerViewController: UIViewController
 
-    /// Whether a left-edge swipe may open the drawer RIGHT NOW. Asked on every
-    /// touch that lands in the edge band, so keep it cheap.
-    public var canOpenInteractively: () -> Bool = { true }
-
-    /// Where an interactive open comes from.
-    public enum OpenRegion: Equatable, Sendable {
-        /// The drawer's own pan, from the left edge band.
-        case leadingEdge
-        /// None: the host alone opens it (`open(animated:)`) — the bell, the
-        /// notifications drawer's only way in (#2821, the owner 2026-12-10).
-        /// The edge pan takes no touch. It was "page −1" of the tab pagers
-        /// (#1739) until the pagers' ends switched tabs instead.
-        case none
-    }
-
-    public var openRegion: OpenRegion = .leadingEdge
     /// The drawer settled open.
     public var onDidOpen: (() -> Void)?
     /// The drawer settled closed.
@@ -149,10 +128,6 @@ public final class SideDrawerContainerViewController: UIViewController {
     /// How far into the parallax the drawer starts: a quarter of its width to
     /// the left, arriving with the main screen.
     static let drawerParallax: CGFloat = 0.25
-    /// The band along the left edge in which a touch can become an edge swipe.
-    /// A touch that lands anywhere else is never shown to `edgePan`, so it
-    /// never makes a scroller wait on it.
-    static let edgeTouchBand: CGFloat = 28
     /// The settle spring. Critically damped: a drawer that bounces reads as a
     /// toy, and neither reference app overshoots.
     static let settleDuration: TimeInterval = 0.42
@@ -162,24 +137,7 @@ public final class SideDrawerContainerViewController: UIViewController {
     private let dimView = DimmingView()
     private let drawerHost = DrawerHostView()
 
-    /// The edge swipe: a PLAIN pan, held to the edge by where its touch landed
-    /// (`shouldReceive`) and to a rightward horizontal drag (`shouldBegin`).
-    ///
-    /// ⚠️ NOT a `UIScreenEdgePanGestureRecognizer`, which was the first build.
-    /// Measured on the iOS 27 simulator with injected drags starting at x = 8:
-    /// the recogniser was SHOWN the touch (`shouldReceive` fired) and then
-    /// failed on its own — `shouldBegin` never asked, no failure requirement
-    /// ever queried — while the map under it panned. It decides edge-ness
-    /// from the touch's own edge flags, not from its position, and a touch
-    /// without them never qualifies. A plain pan decides from the position
-    /// this class can see, so the same drag behaves the same wherever it comes
-    /// from. (`-drawer-trace` prints each decision.)
-    private(set) lazy var edgePan: UIPanGestureRecognizer = {
-        let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-        recognizer.maximumNumberOfTouches = 1
-        recognizer.delegate = self
-        return recognizer
-    }()
+    /// The drag back (`-drawer-trace` prints its states).
     private(set) lazy var closePan: UIPanGestureRecognizer = {
         let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         recognizer.delegate = self
@@ -270,7 +228,6 @@ public final class SideDrawerContainerViewController: UIViewController {
             name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil
         )
 
-        view.addGestureRecognizer(edgePan)
         view.addGestureRecognizer(closePan)
     }
 
@@ -381,9 +338,9 @@ public final class SideDrawerContainerViewController: UIViewController {
         if phase == .tracking {
             // Toggling `isEnabled` cancels the recogniser; its `.cancelled`
             // arrives later and finds the phase already settling, and ignores it.
-            for recognizer in [edgePan, closePan] as [UIGestureRecognizer] where recognizer.state != .possible {
-                recognizer.isEnabled = false
-                recognizer.isEnabled = true
+            if closePan.state != .possible {
+                closePan.isEnabled = false
+                closePan.isEnabled = true
             }
         }
         interruptSettle()
@@ -424,15 +381,6 @@ public final class SideDrawerContainerViewController: UIViewController {
         settle(open: trackingStartProgress >= 0.5, velocity: 0, animated: animated)
     }
 
-    /// True while an edge swipe may begin: the drawer is closed (or on its way
-    /// there) and the host allows it.
-    var edgeOpenIsAllowed: Bool {
-        switch phase {
-        case .closed, .settling(open: false): canOpenInteractively()
-        case .tracking, .open, .settling(open: true): false
-        }
-    }
-
     /// True while the close gestures (drag back, tap on the sliver) are live.
     var closeGesturesAreArmed: Bool { isOpen }
 
@@ -445,7 +393,7 @@ public final class SideDrawerContainerViewController: UIViewController {
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
         if recognizer.state != .changed {
-            Self.trace("\(recognizer === edgePan ? "edge" : "close") pan state \(recognizer.state.rawValue)")
+            Self.trace("close pan state \(recognizer.state.rawValue)")
         }
         switch recognizer.state {
         case .began:
@@ -726,18 +674,10 @@ public final class SideDrawerContainerViewController: UIViewController {
 
 extension SideDrawerContainerViewController: UIGestureRecognizerDelegate {
     public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        if gestureRecognizer === edgePan {
-            // Only touches that land in the edge band — anywhere else this
-            // recogniser takes no part, and nothing waits on it.
-            let x = touch.location(in: view).x
-            guard openRegion == .leadingEdge, x <= Self.edgeTouchBand else { return false }
-            let allowed = edgeOpenIsAllowed
-            Self.trace("edge receive x=\(Int(x)) allowed=\(allowed)")
-            return allowed
-        }
         if gestureRecognizer === closePan {
-            // A row's own swipe (#2730, `SideDrawerDragClaiming`) is the
-            // screen's, not a drag back.
+            // A row's own swipe (#2730, `SwipeContentClaiming`) is the
+            // screen's, not a drag back: such a touch is never shown to it,
+            // so the row's swipe does not wait on it.
             return closeGesturesAreArmed && !closePanLeavesDrag(at: touch.location(in: view))
         }
         if gestureRecognizer === dimTap {
@@ -747,23 +687,14 @@ extension SideDrawerContainerViewController: UIGestureRecognizerDelegate {
     }
 
     public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if gestureRecognizer === edgePan {
-            // Rightward and mostly horizontal: a vertical drag from the edge
-            // is the screen scrolling, and a leftward one is nothing of ours.
-            let velocity = edgePan.velocity(in: view)
-            let translation = edgePan.translation(in: view)
-            let dx = translation.x != 0 ? translation.x : velocity.x
-            let dy = translation.y != 0 ? translation.y : velocity.y
-            let allowed = edgeOpenIsAllowed && Self.isRightwardSwipe(dx: dx, dy: dy)
-            Self.trace("edge shouldBegin \(allowed) dx=\(Int(dx)) dy=\(Int(dy))")
-            return allowed
-        }
         if gestureRecognizer === closePan {
             guard closeGesturesAreArmed else { return false }
-            // Horizontal only: a vertical drag in the drawer is its list
-            // scrolling, and this pan steps aside for it.
-            let velocity = closePan.velocity(in: view)
-            return abs(velocity.x) > abs(velocity.y)
+            // The resolver, as the drawer container: ← and → close; a vertical
+            // drag is the drawer's list scrolling, and this pan steps aside.
+            let location = closePan.location(in: view)
+            let translation = closePan.translation(in: view)
+            let origin = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
+            return closeResolution(origin: origin, velocity: closePan.velocity(in: view))?.winner == .action(.close)
         }
         return true
     }
@@ -772,38 +703,17 @@ extension SideDrawerContainerViewController: UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        guard Self.competesForDrag(otherGestureRecognizer) else {
-            if gestureRecognizer === edgePan {
-                Self.trace("edge leaves alone: \(type(of: otherGestureRecognizer))")
-            }
-            return false
-        }
-        let otherIsInDrawer = otherGestureRecognizer.view?.isDescendant(of: drawerHost) == true
-        // The edge swipe beats every drag on the main screen that starts in
-        // the band: a pager at its first page would bounce, a map would pan.
-        if gestureRecognizer === edgePan {
-            // Only the main screen's own drags: UIKit's window-level gates
-            // (`_UISystemGestureGateGestureRecognizer` turned up here) are the
-            // system's to schedule, not ours.
-            let otherIsInMain = otherGestureRecognizer.view?.isDescendant(of: mainHost) == true
-            Self.trace("edge makes wait: \(type(of: otherGestureRecognizer)) → \(otherIsInMain)")
-            return otherIsInMain
-        }
+        guard Self.competesForDrag(otherGestureRecognizer) else { return false }
         // The drag back beats the drawer's own list for a horizontal drag; it
         // fails at once for a vertical one, and the list scrolls.
-        if gestureRecognizer === closePan { return otherIsInDrawer }
+        if gestureRecognizer === closePan {
+            return otherGestureRecognizer.view?.isDescendant(of: drawerHost) == true
+        }
         return false
     }
 
-    /// A drag heading right, within 45° of the horizontal.
-    static func isRightwardSwipe(dx: CGFloat, dy: CGFloat) -> Bool {
-        dx > 0 && dx >= abs(dy)
-    }
-
-    /// `-drawer-trace` (DEBUG): the edge swipe's decisions, one line each —
-    /// which touches it was shown, whether it began, whom it made wait. A
-    /// null edge swipe has three causes (never shown, refused, beaten) and
-    /// only these lines tell them apart.
+    /// `-drawer-trace` (DEBUG): the drag back's states, one line each. Its
+    /// begin decisions are the resolver's, under `-swipe-trace`.
     static func trace(_ line: @autoclosure () -> String) {
         #if DEBUG
         if isTracing { print("[drawer] \(line())") }
@@ -815,8 +725,8 @@ extension SideDrawerContainerViewController: UIGestureRecognizerDelegate {
     #endif
 
     /// Whether `other` is a DRAG that would fight for the same finger. Taps
-    /// and presses are left alone: made to wait, a long press at the edge
-    /// would never fire, because an edge pan under a still finger never fails.
+    /// and presses are left alone: made to wait, a long press would never
+    /// fire, because a pan under a still finger never fails.
     static func competesForDrag(_ other: UIGestureRecognizer) -> Bool {
         !(other is UITapGestureRecognizer)
             && !(other is UILongPressGestureRecognizer)

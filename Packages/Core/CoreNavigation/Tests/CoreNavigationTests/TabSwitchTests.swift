@@ -5,8 +5,8 @@ import UIKit
 @testable import CoreNavigation
 
 /// Swiping between the main tabs (#2821): the neighbours from the tab order,
-/// the motion's numbers, an edge strip's start, the pull's forwarding, and
-/// the transition's stage.
+/// the motion's numbers, an edge strip's start, the pull's forwarding on the
+/// swipe contract (#2842), and the transition's stage.
 ///
 /// ⚠️ Each UIKit test hosts its OWN window and takes it down before
 /// returning (`visible-window-suite-release-crash`).
@@ -33,9 +33,23 @@ struct TabSwitchTests {
         #expect(Self.neighbour(.profile, .trailing, Self.member) == nil, "nothing after the last tab")
     }
 
-    @Test func aGuestsSettingsTakesNoPart() {
-        #expect(Self.neighbour(.home, .trailing, Self.guest) == nil, "Map ↔ Settings: the tab bar only")
+    @Test func aTabThatTakesNoPartIsNoNeighbour() {
+        #expect(Self.neighbour(.home, .trailing, Self.guest) == nil, "reached by the tab bar only")
         #expect(Self.neighbour(.home, .leading, Self.guest) == nil)
+    }
+
+    /// The shell's answer (`SwipeContext.TabSwitchAnswer`): the steps a tab
+    /// stands at. A guest's Settings takes part since 0018 Q5.
+    @Test func theStepsATabStandsAtComeFromTheBarsOrder() {
+        let all: (Place) -> Bool = { _ in true }
+        #expect(TabNeighbours.steps(of: Place.home, order: Self.member, participates: all) == [.next])
+        #expect(TabNeighbours.steps(of: Place.messages, order: Self.member, participates: all) == [.previous, .next])
+        #expect(TabNeighbours.steps(of: Place.profile, order: Self.member, participates: all) == [.previous],
+                "nothing after the last tab (Q4: the content's own band)")
+        #expect(TabNeighbours.steps(of: Place.home, order: Self.guest, participates: all) == [.next],
+                "a guest's map reaches Settings (Q5)")
+        #expect(TabNeighbours.steps(of: Place.settings, order: Self.guest, participates: all) == [.previous],
+                "and Settings the map")
     }
 
     @Test func reorderingTheTabsMovesTheNeighboursWithNoScreenTouched() {
@@ -97,15 +111,24 @@ struct TabSwitchTests {
         #expect(leading.verdict(at: CGPoint(x: 14, y: 400)) == .exit)
     }
 
-    // MARK: - The pull
+    // MARK: - The pull, on the resolver (#2842)
 
-    private final class Root: UIViewController, TabSwitchParticipant {
-        var tabSwitchExits: Set<PagerEnd> = [.leading, .trailing]
+    /// A root that declares its swipes, the way Messages and Profile do.
+    private final class Root: UIViewController, SwipeDeclaring {
+        var table = SwipeTable()
+        func swipeTable(at origin: CGPoint) -> SwipeTable { table }
+    }
+
+    /// The map's adapter: a root that lists its exits (`TabSwitchParticipant`).
+    private final class ExitsRoot: UIViewController, TabSwitchParticipant {
+        var tabSwitchExits: Set<PagerEnd> = [.trailing]
     }
 
     private final class Shell: UIViewController, TabSwitching {
+        var context = SwipeContext(place: .tabRoot, tabSwitch: .available(neighbours: [.previous, .next]))
         var asked: [PagerEnd] = []
         var target: Recorder?
+        func tabSwitchContext(for root: UIViewController) -> SwipeContext { context }
         func tabSwitch(from root: UIViewController, end: PagerEnd) -> (any PagerEndPullTarget)? {
             asked.append(end)
             return target
@@ -120,10 +143,10 @@ struct TabSwitchTests {
         func cancelEndPull(_ end: PagerEnd) { events.append("cancel") }
     }
 
-    @Test func thePullFindsTheShellAndForwardsToItsSwitch() {
+    /// Hosts `root` under a shell in its own window, runs `body`, takes it down.
+    private func hosting<R: UIViewController>(_ root: R, _ body: (Shell, R) -> Void) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         let shell = Shell()
-        let root = Root()
         shell.addChild(root)
         shell.view.addSubview(root.view)
         root.didMove(toParent: shell)
@@ -133,33 +156,121 @@ struct TabSwitchTests {
             window.rootViewController = nil
             window.isHidden = true
         }
-        let recorder = Recorder()
-        shell.target = recorder
-        let pull = TabSwitchPull(root: root)
-        #expect(pull.beginEndPull(.trailing))
-        #expect(pull.isSwitching)
-        pull.updateEndPull(.trailing, distance: 42)
-        pull.endEndPull(.trailing, velocity: 0)
-        #expect(recorder.events == ["begin", "update 42", "end"])
-        #expect(!pull.isSwitching)
+        body(shell, root)
+    }
 
-        root.tabSwitchExits = [.trailing]
-        #expect(!pull.beginEndPull(.leading), "not an exit of this root")
-        #expect(shell.asked == [.trailing], "the shell is not even asked")
-        shell.target = nil
-        #expect(!pull.beginEndPull(.trailing), "the shell answers none: the pager rubber-bands")
+    @Test func thePullFindsTheShellAndForwardsToItsSwitch() {
+        hosting(Root()) { shell, root in
+            let recorder = Recorder()
+            shell.target = recorder
+            let pull = TabSwitchPull(root: root)
+            #expect(pull.beginEndPull(.trailing))
+            #expect(pull.isSwitching)
+            pull.updateEndPull(.trailing, distance: 42)
+            pull.endEndPull(.trailing, velocity: 0)
+            #expect(recorder.events == ["begin", "update 42", "end"])
+            #expect(!pull.isSwitching)
+            shell.target = nil
+            #expect(!pull.beginEndPull(.trailing), "the shell answers none: the pager rubber-bands")
+        }
+    }
+
+    /// The resolver decides before the shell is asked for a switch: a block
+    /// in the root's table, a switch the shell says is unavailable (the
+    /// swipe off, something presented), no tab that way (Q4).
+    @Test func thePullBeginsOnlyWhenTheResolverNamesTheSwitch() {
+        hosting(Root()) { shell, root in
+            shell.target = Recorder()
+            let pull = TabSwitchPull(root: root)
+            root.table = SwipeTable([.leftward: .block(reason: "search covers the pager")])
+            #expect(!pull.beginEndPull(.trailing), "a block keeps it from the shell")
+            #expect(pull.beginEndPull(.leading), "the other way is free")
+            pull.cancelEndPull(.leading)
+            root.table = SwipeTable()
+            shell.context = SwipeContext(place: .tabRoot, tabSwitch: .unavailable)
+            #expect(!pull.beginEndPull(.trailing), "-tab-swipe off, or something presented")
+            shell.context = SwipeContext(place: .tabRoot, tabSwitch: .available(neighbours: [.previous]))
+            #expect(!pull.beginEndPull(.trailing), "no tab after the last: the pager's own band (Q4)")
+            #expect(shell.asked == [.leading], "the shell is asked only for the granted switch")
+        }
+    }
+
+    /// From an edge strip, the edge slot is read first: the map's table has
+    /// its exit there and the canvas's block inside.
+    @Test func anEdgePullReadsTheEdgeSlot() {
+        hosting(Root()) { shell, root in
+            shell.target = Recorder()
+            let pull = TabSwitchPull(root: root)
+            root.table = SwipeTable([
+                .fromTrailingEdge: .action(SwipeAction(.switchTab(.next), equivalent: .tabBar)),
+                .leftward: .block(reason: "map canvas")
+            ])
+            #expect(!pull.beginEndPull(.trailing), "from the interior, the canvas's")
+            #expect(pull.beginPull(.trailing, slot: .fromTrailingEdge, content: .none, origin: nil))
+            pull.cancelEndPull(.trailing)
+            #expect(!pull.beginPull(.trailing, slot: .fromTrailingEdge, content: .owns, origin: nil),
+                    "content that owns its drag keeps even the edge")
+        }
+    }
+
+    /// The map's adapter reads as the table its exits stand for: an end that
+    /// is not an exit is blocked, the shell never asked.
+    @Test func aParticipantsExitsReadAsATable() {
+        #expect(SwipeTable.tabSwitchExits([.leading, .trailing]) == SwipeTable())
+        let trailingOnly = SwipeTable.tabSwitchExits([.trailing])
+        #expect(trailingOnly[.rightward] != .passThrough)
+        #expect(trailingOnly[.fromLeadingEdge] != .passThrough)
+        #expect(trailingOnly[.leftward] == .passThrough)
+        hosting(ExitsRoot()) { shell, root in
+            shell.target = Recorder()
+            let pull = TabSwitchPull(root: root)
+            #expect(!pull.beginEndPull(.leading), "not an exit of this root")
+            #expect(pull.beginEndPull(.trailing))
+            pull.cancelEndPull(.trailing)
+            #expect(shell.asked == [.trailing])
+            root.tabSwitchExits = []
+            #expect(!TabSwitchRoots.participates(root), "no exit: no part")
+        }
+        #expect(TabSwitchRoots.participates(Root()), "a root that declares its swipes takes part")
+        #expect(!TabSwitchRoots.participates(UIViewController()))
     }
 
     /// The one way a root joins (`makeTabSwitchPull`): with the swipe off
     /// (`-tab-swipe` not passed), nothing — the gesture stays as it was.
     @Test func withTheSwipeOffARootJoinsNothing() {
         #expect(Root().makeTabSwitchPull() == nil)
+        let root = Root()
+        root.loadViewIfNeeded()
+        #expect(root.installTabSwitchSurface(holding: []).isEmpty, "no surface either")
     }
 
     @Test func aRootOffScreenNeverPulls() {
         let root = Root()
         root.loadViewIfNeeded()
         #expect(!TabSwitchPull(root: root).beginEndPull(.leading))
+    }
+
+    /// A root with no pager joins from its whole surface (a guest's
+    /// Settings, Q5): one recogniser per end, the lists waiting on them, and
+    /// only while the screen is its stack's root.
+    @Test func aSurfaceJoinsOnlyAtItsStacksRoot() {
+        let root = Root()
+        let list = UIScrollView()
+        root.loadViewIfNeeded()
+        root.view.addSubview(list)
+        let stack = UINavigationController(rootViewController: root)
+        let recognizers = root.installTabSwitchSurface(holding: [list], pull: TabSwitchPull(root: root))
+        #expect(recognizers.map(\.end) == [.leading, .trailing])
+        #expect(recognizers.allSatisfy { $0.view === root.view })
+        #expect(recognizers.allSatisfy { $0.inStrip(CGPoint(x: 200, y: 400)) }, "anywhere on the root")
+        stack.pushViewController(UIViewController(), animated: false)
+        #expect(recognizers.allSatisfy { !$0.inStrip(CGPoint(x: 200, y: 400)) }, "covered: the stack's back")
+        let pushed = Root()
+        pushed.loadViewIfNeeded()
+        stack.pushViewController(pushed, animated: false)
+        let pushedRecognizers = pushed.installTabSwitchSurface(holding: [], pull: TabSwitchPull(root: pushed))
+        #expect(pushedRecognizers.allSatisfy { !$0.inStrip(CGPoint(x: 200, y: 400)) },
+                "pushed (a member's Settings): never, UIKit's back swipe untouched")
     }
 
     // MARK: - The transition

@@ -82,6 +82,8 @@ let package = Package(
                 "CacheKit",
                 "CoreContracts",
                 "CoreModels",
+                // The swipe contract's types (#2842).
+                "CoreNavigation",
                 "CoreNetworking",
                 .product(name: "CoreNetworkingMocks", package: "CoreNetworking"),
                 "CoreStorage",

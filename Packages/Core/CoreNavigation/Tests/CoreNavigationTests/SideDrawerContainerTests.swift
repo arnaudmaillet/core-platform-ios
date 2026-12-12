@@ -265,41 +265,24 @@ struct SideDrawerContainerTests {
         }
     }
 
-    /// The edge swipe is live only while the drawer is closed AND the host
-    /// allows it; the close gestures only while it is open.
-    @Test func gesturesAreGatedByPhaseAndByTheHost() {
+    /// The close gestures are live only while the drawer is open; no swipe
+    /// opens it (#2842, the owner's decision 11): only the host does.
+    @Test func theCloseGesturesAreGatedByPhaseAndNoSwipeOpens() {
         hosting { container, _, _ in
-            var hostAllows = true
-            container.canOpenInteractively = { hostAllows }
-
-            #expect(container.edgeOpenIsAllowed)
             #expect(!container.closeGesturesAreArmed)
             #expect(!container.gestureRecognizerShouldBegin(container.closePan))
-            // Only a rightward, mostly horizontal drag becomes the swipe.
-            #expect(SideDrawerContainerViewController.isRightwardSwipe(dx: 12, dy: 3))
-            #expect(!SideDrawerContainerViewController.isRightwardSwipe(dx: 5, dy: 14))
-            #expect(!SideDrawerContainerViewController.isRightwardSwipe(dx: -12, dy: 0))
-
-            hostAllows = false // a pushed screen, a sheet up…
-            #expect(!container.edgeOpenIsAllowed)
-            #expect(!container.gestureRecognizerShouldBegin(container.edgePan))
-
-            hostAllows = true
+            let pans = container.view.gestureRecognizers?.filter { $0 is UIPanGestureRecognizer } ?? []
+            #expect(pans.count == 1 && pans.first === container.closePan, "the drag back alone: no edge pan")
             container.open(animated: false)
-            #expect(!container.edgeOpenIsAllowed, "the edge is inside an open drawer")
             #expect(container.closeGesturesAreArmed)
-
-            container.beginTracking()
-            #expect(!container.edgeOpenIsAllowed, "nothing starts under a finger")
-            container.endTracking(velocity: -900, animated: false)
-            #expect(container.edgeOpenIsAllowed)
+            container.close(animated: false)
+            #expect(!container.isOpen, "only the host opens and closes it without a finger")
         }
     }
 
-    /// Drags on the main screen wait for the edge swipe to fail (a pager or a
-    /// map at the edge never steals it); drags in the drawer wait for the drag
-    /// back. Taps and presses are never made to wait.
-    @Test func competingDragsWaitForTheDrawersOwnGestures() {
+    /// Drags in the drawer wait for the drag back; the main screen's do not,
+    /// and taps and presses are never made to wait.
+    @Test func drawerDragsWaitForTheDragBack() {
         hosting { container, main, drawer in
             container.open(animated: false)
             let mainPager = UIPanGestureRecognizer()
@@ -307,27 +290,59 @@ struct SideDrawerContainerTests {
             let drawerScroll = UIPanGestureRecognizer()
             drawer.view.addGestureRecognizer(drawerScroll)
             let press = UILongPressGestureRecognizer()
-            main.view.addGestureRecognizer(press)
-
-            #expect(container.gestureRecognizer(container.edgePan, shouldBeRequiredToFailBy: mainPager))
-            #expect(!container.gestureRecognizer(container.edgePan, shouldBeRequiredToFailBy: drawerScroll))
-            #expect(!container.gestureRecognizer(container.edgePan, shouldBeRequiredToFailBy: press))
-            // A window-level recogniser (UIKit's system gesture gate) is not ours to delay.
-            let windowGate = UIPanGestureRecognizer()
-            container.view.window?.addGestureRecognizer(windowGate)
-            #expect(!container.gestureRecognizer(container.edgePan, shouldBeRequiredToFailBy: windowGate))
+            drawer.view.addGestureRecognizer(press)
             #expect(container.gestureRecognizer(container.closePan, shouldBeRequiredToFailBy: drawerScroll))
             #expect(!container.gestureRecognizer(container.closePan, shouldBeRequiredToFailBy: mainPager))
+            #expect(!container.gestureRecognizer(container.closePan, shouldBeRequiredToFailBy: press))
         }
     }
 
-    /// A drawer screen claiming a row's swipe (#2730): the drag back leaves
-    /// the touches it claims, and keeps every other one.
+    /// The drag back's begin decision is the resolver's, as the drawer
+    /// container: ← and → close from the sliver and the drawer, a vertical
+    /// drag is the list's.
+    @Test func theDragBackClosesSidewaysOnly() {
+        hosting { container, _, _ in
+            container.open(animated: false)
+            let inDrawer = CGPoint(x: 100, y: 400)
+            let onSliver = CGPoint(x: container.drawerWidth + 20, y: 400)
+            let close = SwipeResolution.Winner.action(.close)
+            for origin in [inDrawer, onSliver] {
+                #expect(container.closeResolution(origin: origin, velocity: CGPoint(x: -600, y: 40))?.winner == close)
+                #expect(container.closeResolution(origin: origin, velocity: CGPoint(x: 600, y: -40))?.winner == close,
+                        "the rightward overshoot is the drag back's own band past open")
+                #expect(container.closeResolution(origin: origin, velocity: CGPoint(x: 40, y: 600))?.winner != close)
+            }
+            let fromStrip = container.closeResolution(origin: CGPoint(x: 10, y: 400), velocity: CGPoint(x: 600, y: 0))
+            #expect(fromStrip?.winner == close, "→ from the leading strip: the drawer's, as before")
+            let still: SwipeResolution? = container.closeResolution(origin: inDrawer, velocity: .zero)
+            #expect(still == nil, "no direction yet")
+        }
+    }
+
+    /// The containers in the drawer: ← and → close it; once a screen is
+    /// pushed on its own stack (decision 3), → is that stack's back.
+    @Test func aScreenPushedInTheDrawerTakesTheRightwardDragForBack() {
+        typealias Container = SideDrawerContainerViewController
+        #expect(Container.closeContext(slot: .rightward, showsPushedScreen: false) == SwipeContext(place: .drawer))
+        #expect(Container.closeContext(slot: .fromLeadingEdge, showsPushedScreen: true)
+            == SwipeContext(place: .pushed, back: .available(.native)))
+        #expect(Container.closeContext(slot: .leftward, showsPushedScreen: true) == SwipeContext(place: .drawer),
+                "← still closes the drawer")
+        let pushedRight = SwipeResolver.resolve(
+            .rightward, content: .none, screen: SwipeTable(),
+            context: Container.closeContext(slot: .rightward, showsPushedScreen: true)
+        )
+        #expect(pushedRight.winner == .action(.back), "the drag back steps aside for UIKit's pop")
+    }
+
+    /// A drawer screen claiming a row's swipe (#2730), as content that owns
+    /// its drag: the drag back leaves the touches it claims, and keeps every
+    /// other one.
     @Test func aDrawerScreenClaimingADragKeepsItFromTheDragBack() {
-        final class Claimer: UIViewController, SideDrawerDragClaiming {
+        final class Claimer: UIViewController, SwipeContentClaiming {
             var claimed: CGRect = .zero
-            func claimsHorizontalDrag(at point: CGPoint, in space: UIView) -> Bool {
-                claimed.contains(space.convert(point, to: view))
+            func claimsSwipe(_ slot: SwipeSlot, at point: CGPoint, in space: UIView) -> Bool {
+                slot.isHorizontal && claimed.contains(space.convert(point, to: view))
             }
         }
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
@@ -349,13 +364,14 @@ struct SideDrawerContainerTests {
         let offRow = claimer.view.convert(CGPoint(x: 150, y: 400), to: container.view)
         #expect(container.closePanLeavesDrag(at: onRow))
         #expect(!container.closePanLeavesDrag(at: offRow))
+        #expect(container.closeResolution(origin: onRow, velocity: CGPoint(x: -600, y: 0))?.winner == .content)
+        #expect(container.closeResolution(origin: offRow, velocity: CGPoint(x: -600, y: 0))?.winner == .action(.close))
     }
 
-    /// #2821: the bell is the notifications drawer's only way in — with no
-    /// open region the host opens it, and its closing gestures still work.
-    @Test func withNoOpenRegionOnlyTheHostOpensIt() {
+    /// #2821: the bell is the notifications drawer's only way in — the host
+    /// opens it, and its closing gestures still work.
+    @Test func onlyTheHostOpensIt() {
         hosting { container, _, _ in
-            container.openRegion = .none
             #expect(!container.isOpen)
             container.open(animated: false)
             #expect(container.isOpen, "the bell's open was refused")

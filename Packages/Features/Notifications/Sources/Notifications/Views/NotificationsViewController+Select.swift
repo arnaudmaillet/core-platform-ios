@@ -192,7 +192,7 @@ extension NotificationsViewController {
     #if DEBUG
     /// Whether the drawer's drag back leaves a drag at `point` (in this
     /// screen's view) to the row's swipe. Tests.
-    func debugClaimsDrag(at point: CGPoint) -> Bool { claimsHorizontalDrag(at: point, in: view) }
+    func debugClaimsDrag(at point: CGPoint) -> Bool { claimsSwipe(.leftward, at: point, in: view) }
     /// The corner's items as the bar holds them now. Tests.
     var debugSelectItem: UIBarButtonItem? { ownTrailingBarItems.first { $0.identifier == Self.selectItemID } }
     var debugClearItem: UIBarButtonItem? { ownTrailingBarItems.first { $0.identifier == Self.clearItemID } }
@@ -220,11 +220,13 @@ extension NotificationsViewController {
 
 // The row swipe beats the drawer's drag back (#2730): the drawer closes with a
 // horizontal drag anywhere in it, which would take every row's swipe first.
-// A drag that starts on a row offering Clear is the row's; the drawer still
-// closes from the sliver, a tap on it, or a drag on a title or past the rows.
-extension NotificationsViewController: SideDrawerDragClaiming {
-    func claimsHorizontalDrag(at point: CGPoint, in space: UIView) -> Bool {
-        guard offersSelect, !isSelecting, isViewLoaded, view.window != nil else { return false }
+// A drag that starts on a row offering Clear is the row's — content that
+// owns its drag, for the swipe contract (#2842, design doc 0018); the drawer
+// still closes from the sliver, a tap on it, or a drag on a title or past
+// the rows.
+extension NotificationsViewController: SwipeContentClaiming {
+    func claimsSwipe(_ slot: SwipeSlot, at point: CGPoint, in space: UIView) -> Bool {
+        guard slot.isHorizontal, offersSelect, !isSelecting, isViewLoaded, view.window != nil else { return false }
         let local = space.convert(point, to: collectionView)
         guard collectionView.bounds.contains(local), let path = collectionView.indexPathForItem(at: local),
               case .row = dataSource.itemIdentifier(for: path) else { return false }

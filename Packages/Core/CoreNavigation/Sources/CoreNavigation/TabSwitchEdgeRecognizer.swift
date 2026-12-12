@@ -41,14 +41,19 @@ public struct TabSwitchEdgeStart: Equatable, Sendable {
 }
 
 /// A tab root's exit from an edge strip (#2821: the map's right edge, a
-/// leftward swipe to Messages). One finger landing in the strip (`inStrip`),
-/// decided by its first points (`TabSwitchEdgeStart`); it fails at once
-/// anywhere else, so gestures that wait for it are not delayed outside the
-/// strip. Once begun it drives `pullTarget` — a `TabSwitchPull` — and the
-/// screen's own gestures, waiting for it to fail, are held till the lift.
+/// leftward swipe to Messages), or from its whole surface (a root with no
+/// pager, `installTabSwitchSurface`). One finger landing in the strip
+/// (`inStrip`), decided by its first points (`TabSwitchEdgeStart`); it fails
+/// at once anywhere else, so gestures that wait for it are not delayed
+/// outside the strip. Once begun it drives `pullTarget` — a `TabSwitchPull` —
+/// and the screen's own gestures, waiting for it to fail, are held till the
+/// lift.
 ///
-/// It begins only if `pullTarget` takes the pull: with the swipe off, or
-/// nothing beside, it fails and the touch is the screen's again.
+/// It begins only if `pullTarget` takes the pull. A `TabSwitchPull` asks the
+/// resolver (#2842) with the drag's own slot — the edge's when it started in
+/// a 28 pt strip (`SwipeSlot.classify`) — and the content under its start
+/// (`SwipeContent.probe`): with the swipe off, a block, content that owns the
+/// drag, or nothing beside, it fails and the touch is the screen's again.
 public final class TabSwitchEdgeRecognizer: UIGestureRecognizer {
     /// Whether a touch-down point (in the recogniser's view) is in the strip.
     public var inStrip: (CGPoint) -> Bool = { _ in false }
@@ -94,7 +99,7 @@ public final class TabSwitchEdgeRecognizer: UIGestureRecognizer {
                 state = .failed
                 return
             case .exit:
-                guard pullTarget?.beginEndPull(end) == true else {
+                guard beginPull(towards: point, from: start.origin) else {
                     state = .failed
                     return
                 }
@@ -133,6 +138,24 @@ public final class TabSwitchEdgeRecognizer: UIGestureRecognizer {
         tracked = nil
         start = nil
         samples = []
+    }
+
+    /// Hands the decided drag to `pullTarget`: a `TabSwitchPull` with the
+    /// drag's slot and content, any other target as a plain end-pull.
+    private func beginPull(towards point: CGPoint, from origin: CGPoint) -> Bool {
+        guard let pullTarget else { return false }
+        guard let pull = pullTarget as? TabSwitchPull, let view, let window = view.window else {
+            return pullTarget.beginEndPull(end)
+        }
+        let local = view.convert(origin, from: window)
+        let delta = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+        let slot = SwipeSlot.classify(
+            origin: local, velocity: delta, bounds: view.bounds,
+            layoutDirection: view.effectiveUserInterfaceLayoutDirection
+        ) ?? end.slot(fromEdge: false)
+        let content = SwipeContent.probe(at: local, slot: slot, in: view)
+        let rootOrigin = pull.rootView.map { view.convert(local, to: $0) }
+        return pull.beginPull(end, slot: slot, content: content, origin: rootOrigin)
     }
 
     private func record(_ distance: CGFloat, at time: TimeInterval) {
