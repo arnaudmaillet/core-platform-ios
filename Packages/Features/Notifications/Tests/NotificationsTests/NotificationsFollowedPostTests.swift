@@ -58,6 +58,10 @@ struct NotificationsFollowedPostTests {
         let world = world()
         world.notifications.setPostFollow(profileID: Self.viewer, postID: Self.followed, isOn: true)
 
+        // The mock's seeds are relative to now, so the two reads below (the
+        // row's and the newest comment's) differ by the wall-clock time
+        // between them: seconds on a starved runner, not a fixed budget.
+        let readStart = Date()
         let items = try await world.repository.loadNotifications(limit: 100)
 
         let rows = items.filter { $0.postSubjectID == PostID(Self.followed) }
@@ -67,6 +71,7 @@ struct NotificationsFollowedPostTests {
         #expect(row.otherSenderCount == 2)
         #expect(!row.isRead)
         let newest = try #require(world.comments.newestComments(on: Self.followed, excluding: Self.viewer, people: 3).first)
+        let readsApart = Date().timeIntervalSince(readStart)
         #expect(row.senderID == ProfileID(newest.authorID), "the newest commenter leads")
         #expect(row.sampleSenders.count == 2, "the second face is named")
 
@@ -77,9 +82,11 @@ struct NotificationsFollowedPostTests {
         // The post's author can lead the row: "their post", not their name twice.
         let post = row.senderID.rawValue == authorID ? "their post" : "\(author.displayName)'s post"
         #expect(model.text == "\(row.senderName) and 2 others commented on \(post)")
-        // The mock's seeds are relative to now: two reads differ by the time between them.
+        // At the newest comment's time, give or take the time between the
+        // two reads (plus a second of rounding to the millisecond).
         let newestAt = Date(timeIntervalSince1970: TimeInterval(newest.createdAtMs) / 1000)
-        #expect(abs(row.createdAt.timeIntervalSince(newestAt)) < 5, "at the newest comment's time")
+        let drift = abs(row.createdAt.timeIntervalSince(newestAt))
+        #expect(drift <= readsApart + 1, "at the newest comment's time: \(drift) s apart, reads \(readsApart) s apart")
         #expect(try await world.repository.unreadCount() == items.filter { !$0.isRead }.count)
     }
 
