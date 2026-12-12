@@ -595,6 +595,15 @@ open class AppControl: UIButton {
     /// top-left corner — a button that looked not laid out (the owner,
     /// 2026-10-23). The frame changes the layout gave it and its insides are
     /// dropped, so only the bounce and the fade run.
+    ///
+    /// ⚠️ NOR DOES ITS HOST'S (the owner's device, 2026-12-12). A stack pinned
+    /// by its TRAILING edge — a list row's author band, `[Follow][•••]` —
+    /// grows to the left as it takes the button, and the stack's own frame
+    /// animates: the button, at its place in the stack, rode it in from the
+    /// "•••", a slide where the media page's leading-pinned line showed the
+    /// bounce in place. So the move of the host in the layout root is taken
+    /// back off the button, on the same curve: it stands where it will stand
+    /// from the first frame (`hostShift`).
     public func appear(animated: Bool) {
         ghost?.removeFromSuperview()
         guard animated, window != nil else {
@@ -609,22 +618,54 @@ open class AppControl: UIButton {
         host?.bringSubviewToFront(self)
         let root = layoutRoot
         let before = host?.bounds.size ?? .zero
-        let kind = AppearMotion.appear(self, reducesMotion: reducesMotion(), pivot: groundOffset) {
+        let hostOrigin = Self.origin(of: host, in: root)
+        let reduced = reducesMotion()
+        let kind = AppearMotion.appear(self, reducesMotion: reduced, pivot: groundOffset) {
             self.isHidden = false
             root?.layoutIfNeeded()
         }
         dropLayoutAnimations()
         // Its middle follows the row's as the row grows to take it, so it
-        // comes in centred on its neighbours, which are on their way too.
-        let shift = Self.midlineShift(in: host, from: before)
+        // comes in centred on its neighbours, which are on their way too;
+        // and wherever the row itself goes, it stays put.
+        let shift = Self.hostShift(
+            midline: Self.midlineShift(in: host, from: before),
+            hostMove: Self.offset(from: hostOrigin, to: Self.origin(of: host, in: root))
+        )
         if shift != .zero {
             let final = center
             UIView.performWithoutAnimation { center = CGPoint(x: final.x - shift.x, y: final.y - shift.y) }
-            UIView.animate(springDuration: AppearMotion.appearDuration, bounce: AppearMotion.appearBounce, options: [.allowUserInteraction]) {
-                self.center = final
+            // The curve the layout ran on, so the two cancel out frame by frame.
+            if reduced {
+                UIView.animate(withDuration: AppearMotion.fadeDuration, delay: 0, options: [.allowUserInteraction]) {
+                    self.center = final
+                }
+            } else {
+                UIView.animate(
+                    springDuration: AppearMotion.appearDuration, bounce: AppearMotion.appearBounce,
+                    options: [.allowUserInteraction]
+                ) { self.center = final }
             }
         }
         record(Self.event(kind))
+    }
+
+    /// How far an appearing view starts from its final centre, in its host:
+    /// the neighbours' midline move (`midlineShift`), less the host's own
+    /// move in the layout root — which the view, inside the host, would ride.
+    static func hostShift(midline: CGPoint, hostMove: CGPoint) -> CGPoint {
+        CGPoint(x: midline.x - hostMove.x, y: midline.y - hostMove.y)
+    }
+
+    /// Where `host`'s bounds start in `root`, as the model has it: zero for
+    /// no host, or a host that is the root.
+    private static func origin(of host: UIView?, in root: UIView?) -> CGPoint {
+        guard let host, let root, host !== root else { return .zero }
+        return host.convert(CGPoint.zero, to: root)
+    }
+
+    private static func offset(from start: CGPoint, to end: CGPoint) -> CGPoint {
+        CGPoint(x: end.x - start.x, y: end.y - start.y)
     }
 
     /// Goes: scales out and fades WHERE IT STOOD, about its ground's middle,

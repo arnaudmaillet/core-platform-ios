@@ -21,6 +21,14 @@ import UIKit
 ///   answer that lands later makes the button come in, never the name jump.
 /// A row filled afresh draws its offer at once (`animated: false`).
 ///
+/// ONE ENTRANCE FOR EVERY FOLLOW (the owner's device, 2026-12-12): the
+/// button comes in through the app's appear (`AppControl.appear`), a bounce
+/// from smaller with a fade WHERE IT WILL STAND — in a list row's band and a
+/// text page's card (trailing, beside the "…"), a text page's caption row, a
+/// media page's author line (leading, after the name) alike. Never a slide:
+/// the band's trailing stack grows to the left to take it, and that move is
+/// the appear's to cancel, not the button's to ride.
+///
 /// Two sizes, one button: `.row`, the band's, at its pill height; `.compact`,
 /// a text page's caption row's (#2419, the owner 2026-11-28), set in that
 /// row's footnote line, left of its ♥ count, as tall as the line: the host
