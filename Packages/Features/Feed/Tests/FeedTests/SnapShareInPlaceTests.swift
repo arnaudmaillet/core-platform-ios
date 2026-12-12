@@ -1,12 +1,13 @@
 import CoreModels
 import CoreNavigation
 import CoreStorage
-import DesignSystem
 import Foundation
 import MediaCore
 import MediaCoreFixtures
 import Testing
+import TestSupport
 import UIKit
+@testable import DesignSystem
 @testable import Feed
 @testable import PostSurfaces
 @testable import ShareSheet
@@ -34,10 +35,15 @@ struct SnapShareInPlaceTests {
     }
 
     /// Messages' send, recorded: it fails for `failing` the first time.
+    /// Locked: the send runs on the shared executor while the test reads
+    /// `sends` on the main actor.
     private final class Sharing: PostSharing, @unchecked Sendable {
+        typealias Send = (post: SharedPost, note: String?, targets: [ShareTarget])
         let people: [ShareTarget]
-        var failing: Set<ShareTarget>
-        var sends: [(post: SharedPost, note: String?, targets: [ShareTarget])] = []
+        private let lock = NSLock()
+        private var failing: Set<ShareTarget>
+        private var _sends: [Send] = []
+        var sends: [Send] { lock.withLock { _sends } }
 
         init(people: [ShareTarget], failing: Set<ShareTarget> = []) {
             self.people = people
@@ -47,10 +53,12 @@ struct SnapShareInPlaceTests {
         func shareTargets(limit: Int) async -> [ShareTarget] { people }
         func searchTargets(query: String, limit: Int) async -> [ShareTarget] { [] }
         func send(_ post: SharedPost, note: String?, to targets: [ShareTarget]) async -> [ShareTarget] {
-            sends.append((post, note, targets))
-            let failed = targets.filter { failing.contains($0) }
-            failing.subtract(failed)
-            return failed
+            lock.withLock {
+                _sends.append((post, note, targets))
+                let failed = targets.filter { failing.contains($0) }
+                failing.subtract(failed)
+                return failed
+            }
         }
     }
 
@@ -106,23 +114,6 @@ struct SnapShareInPlaceTests {
         return (controller, window)
     }
 
-    /// Waits for `condition`, up to 30 s. A deadline, not a count of turns: a
-    /// send runs its Task on the shared executor, which a loaded CI runner
-    /// (every suite in parallel) can hold off for seconds — the Retry's send
-    /// once missed a 400-turn budget on run 47553341459. And a count of
-    /// turns too, once the deadline has passed: a runner that starves the
-    /// main actor lets the 30 s go by in a handful of turns, before the send
-    /// has had one (run 47655286313, the suite at 4 min).
-    private func settle(_ condition: () -> Bool) async {
-        let deadline = Date().addingTimeInterval(30)
-        var turns = 0
-        while !condition(), Date() < deadline || turns < 400 {
-            turns += 1
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     /// The post's sheet, opened as its share button opens it.
     private func openSheet(_ feed: SnapFeedViewController) throws -> ShareSheetViewController {
         feed.postActions.presentShareSheet(for: PostID("a"))
@@ -174,6 +165,12 @@ struct SnapShareInPlaceTests {
 
     /// Tom fails: the toast names him alone, and Retry sends to him alone,
     /// with the same post and note.
+    ///
+    /// Retry runs through the toast's own action, not a tap: a tap on a toast
+    /// already leaving is ignored, and the failure toast leaves on the live
+    /// clock (4 s) — which a loaded runner let run out before the test got
+    /// its turn, so Retry never sent (run 48907677791, the test at 325 s).
+    /// When the toast may leave is DesignSystem's to test.
     @Test func aPartialFailureRetriesTheOnesItMissed() async throws {
         let sharing = Sharing(people: [Self.lena, Self.tom], failing: [Self.tom])
         let (feed, window) = makeFeed(targeting: sharing, routes: Routes())
@@ -181,14 +178,17 @@ struct SnapShareInPlaceTests {
         sheet.qaTap(Self.lena)
         sheet.qaTap(Self.tom)
         try send(sheet, note: "Look")
-        await settle { feed.postActions.debugLastToast != nil }
-        #expect(feed.postActions.debugLastToast?.message == "Couldn't send to Tom")
+        try #require(await settle { feed.postActions.debugLastToast != nil }, "the send said nothing")
+        let failure = try #require(feed.postActions.debugLastToast)
+        #expect(failure.message == "Couldn't send to Tom")
+        let retry = try #require(failure.toast.action, "the failure offers no Retry")
+        #expect(retry.title == "Retry")
 
-        feed.postActions.debugLastToast?.toast.debugTapAction()
-        await settle { sharing.sends.count == 2 }
+        retry.handler()
+        try #require(await settle { sharing.sends.count == 2 }, "Retry sent nothing")
         #expect(sharing.sends.last?.targets == [Self.tom])
         #expect(sharing.sends.last?.note == "Look")
-        await settle { feed.postActions.debugLastToast?.message == "Sent to Tom" }
+        #expect(await settle { feed.postActions.debugLastToast?.message == "Sent to Tom" })
         #expect(feed.postActions.debugLastToast?.message == "Sent to Tom")
         withExtendedLifetime(window) {}
     }

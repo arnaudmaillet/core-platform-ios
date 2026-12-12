@@ -2,6 +2,7 @@ import CoreModels
 import CoreNetworking
 import Foundation
 import Testing
+import TestSupport
 @testable import Maps
 
 /// The filter/viewport query choreography: which (viewport, filter) pairs the
@@ -86,14 +87,20 @@ struct MapsViewModelTests {
 
     /// The row's ONE selection (#2703): a person, then another — each query
     /// carries exactly the person selected, never a merge of the two.
-    @Test func switchingPeopleSendsOnlyTheNewOne() async {
+    ///
+    /// Each query is sent once the one before it has reached the provider:
+    /// two queries sent in one turn run their tasks on the shared executor,
+    /// in no set order, and a loaded runner recorded the person's before
+    /// the viewport's (`[ada, nil, lena]`, run 48907677791).
+    @Test func switchingPeopleSendsOnlyTheNewOne() async throws {
         let provider = FakeGeoProvider()
         let viewModel = MapsViewModel(repository: provider)
         viewModel.viewportChanged(Self.paris)
+        try #require(await waitUntil { provider.calls.count == 1 }, "the viewport's query never went")
         viewModel.filterChanged(MapRowSelection.person(ProfileID("ada")).filter)
-        await waitUntil { provider.calls.count == 2 }
+        try #require(await waitUntil { provider.calls.count == 2 }, "Ada's query never went")
         viewModel.filterChanged(MapRowSelection.person(ProfileID("lena")).filter)
-        await waitUntil { provider.calls.count == 3 }
+        try #require(await waitUntil { provider.calls.count == 3 }, "Lena's query never went")
 
         #expect(provider.calls.map(\.filter) == [nil, .profile(ProfileID("ada")), .profile(ProfileID("lena"))])
     }
@@ -226,10 +233,12 @@ struct MapsViewModelTests {
         #expect(reports == 2, "a new run is reported afresh")
     }
 
-    /// Bounded yield-polling: the fake answers synchronously, so the query
-    /// task only needs scheduler turns, never wall-clock time.
-    private func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0..<1000 where !condition() { await Task.yield() }
+    /// Waits for `condition` on a budget of looks (`settle`), never a clock
+    /// and never a bare count of yields: the query's task runs on the shared
+    /// executor, which a loaded runner holds off while the main actor spins.
+    @discardableResult
+    private func waitUntil(_ condition: () -> Bool) async -> Bool {
+        await settle(until: condition)
     }
 }
 
