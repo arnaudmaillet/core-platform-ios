@@ -5,6 +5,7 @@ import MediaCore
 import MediaCoreFixtures
 import MediaPlayback
 import Testing
+import TestSupport
 import ThreadKit
 import UIKit
 @testable import Feed
@@ -247,6 +248,32 @@ struct SnapRestingPanelStagingTests {
         #expect(feed.debugRestingCommentsID == PostID("b"), "the panel did not replace its stand-in")
         #expect(feed.debugPagerIsLocked, "the settled text page's panel did not take the pager")
         #expect(panels.count("b") == 1)
+    }
+
+    /// ⚠️ BONES NEVER REPLACE BONES (#2855, the owner's device check): a
+    /// panel mounted before its comments land keeps the stand-in over it, and
+    /// the stand-in goes once the panel's rows are in.
+    @Test func aStandInStaysOverAPanelOnItsBonesUntilItsRowsLand() async throws {
+        let panels = Panels(makesDetail: true)
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([media("a"), text("b"), media("c")], panels: panels, turns: turns)
+        feed.debugWillDisplayCell(at: 1)
+        try settle(feed, on: 1)
+        turns.quiet = true
+        turns.runAll()
+
+        let detail = try #require(panels.last("b") as? PostDetailViewController)
+        try #require(!detail.stream.commentsLoaded, "the premise: the panel is on its bones")
+        #expect(feed.debugStoodInIDs.isEmpty, "the staging still counts the stand-in")
+        #expect(Self.standIns(in: feed.view) == 1, "the stand-in left a panel on its bones")
+
+        detail.stream.renderCommentsNow(.loaded([]))
+        #expect(await TestSupport.settle { Self.standIns(in: feed.view) == 0 }, "the stand-in outlived the panel's rows")
+    }
+
+    private static func standIns(in view: UIView) -> Int {
+        (view is RestingCommentsPlaceholderView ? 1 : 0) + view.subviews.reduce(0) { $0 + standIns(in: $1) }
     }
 
     /// A stand-in whose page leaves before its panel comes goes with it: the
