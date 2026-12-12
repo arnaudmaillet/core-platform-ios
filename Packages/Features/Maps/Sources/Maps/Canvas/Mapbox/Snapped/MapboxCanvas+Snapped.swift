@@ -25,7 +25,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         press.allowableMovement = 12
         for recognizer in [swipe, press] as [UIGestureRecognizer] {
             recognizer.delegate = snappedGestureDelegate
-            if let edge = edgeZoom?.recognizer { recognizer.require(toFail: edge) }
+            if let edge = edgeZoom?.installedRecognizer { recognizer.require(toFail: edge) }
             mapView.addGestureRecognizer(recognizer)
         }
         installFreeToggle()

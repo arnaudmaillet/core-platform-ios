@@ -43,7 +43,7 @@ extension MapboxCanvas {
         camera(paris, zoom: 10.5, .instant)
         await pause(4)
         logTilt("city")
-        if throughEdge, let edgeZoom {
+        if throughEdge, let edgeZoom, edgeZoom.hasGesture {
             // City → Street: six levels, 240 pt of thumb.
             await phase("edge-zoom", seconds: 11) { await edgeZoom.playDemo(outward: false, points: 240) }
         } else {

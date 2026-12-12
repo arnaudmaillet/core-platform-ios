@@ -45,7 +45,11 @@ protocol MapEdgeZoomHost: AnyObject {
 ///   without speed leaves the zoom where it is. Reduce Motion: no glide.
 /// - **Haptics**: a tick on each named stop, a firmer one at either end
 ///   (`MapEdgeZoomDetents`).
-/// - **VoiceOver**: one adjustable "Zoom" element, a level per swipe.
+/// - **VoiceOver**: one adjustable "Zoom" element, a level per swipe. It is
+///   the map's zoom without a gesture (the owner's decision 7, design doc
+///   0018 Q6), so it is there WITH OR WITHOUT the flag, Release included:
+///   only the thumb's gesture, the ruler's showing and the hint are the
+///   flag's (`install(over:gestureOn:holding:)`).
 /// - **The first run**: one glow along the right edge, never again.
 @MainActor
 final class MapEdgeZoomController: NSObject {
@@ -104,6 +108,32 @@ final class MapEdgeZoomController: NSObject {
             return MapEdgeZoomScale.levelName(at: accessibilityTarget ?? host.edgeZoomCurrent)
         }
         accessibilityElement.step = { [weak self] levels in self?.step(levels: levels) }
+    }
+
+    /// Whether the thumb's gesture is installed (`-map-edge-zoom`). Without
+    /// it, VoiceOver's "Zoom" still is (#2842).
+    private(set) var hasGesture = false
+
+    /// The thumb's recogniser once installed, for the map's other gestures
+    /// to wait on; nil without the flag (one in no view never fails).
+    var installedRecognizer: MapEdgeZoomRecognizer? { hasGesture ? recognizer : nil }
+
+    /// Puts the zoom over the map, once: the ruler over `container` and, on
+    /// it, VoiceOver's "Zoom" — always (#2842, 0018 Q6: the equivalent of
+    /// the map's zoom gestures). With the flag (`gestureView` given), the
+    /// thumb's gesture on `gestureView` too, `gestures` (the map's own)
+    /// waiting for it to fail, and the first run's hint.
+    func install(over container: UIView, gestureOn gestureView: UIView?, holding gestures: [UIGestureRecognizer]) {
+        ruler.frame = container.bounds
+        ruler.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        ruler.addSubview(accessibilityElement)
+        ruler.onLayout = { [weak self] in self?.layout() }
+        container.addSubview(ruler)
+        guard let gestureView else { return }
+        hasGesture = true
+        ruler.onWindow = { [weak self] in self?.didAppear() }
+        gestureView.addGestureRecognizer(recognizer)
+        for gesture in gestures { gesture.require(toFail: recognizer) }
     }
 
     /// The strips as the host's map has them now.

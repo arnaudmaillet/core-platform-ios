@@ -537,6 +537,47 @@ struct MapEdgeZoomControllerTests {
         }
     }
 
+    /// ⚠️ VOICEOVER'S "ZOOM" WITHOUT THE FLAG (#2842, 0018 Q6): the map's
+    /// zoom has an equivalent with or without `-map-edge-zoom`; only the
+    /// thumb's gesture is the flag's.
+    @Test func voiceOversZoomIsThereWithoutTheThumbsGesture() {
+        let (controller, host) = controller(zoom: 10.5)
+        let container = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let map = UIView(frame: container.bounds)
+        container.addSubview(map)
+        withExtendedLifetime((controller, host)) {
+            controller.install(over: container, gestureOn: nil, holding: [])
+            #expect(!controller.hasGesture)
+            #expect(controller.installedRecognizer == nil)
+            #expect(controller.recognizer.view == nil, "no thumb's gesture on the map")
+            #expect((map.gestureRecognizers ?? []).isEmpty)
+            let element = controller.accessibilityElement
+            #expect(element.isDescendant(of: container))
+            #expect(element.isAccessibilityElement && element.accessibilityLabel == "Zoom")
+            controller.ruler.setNeedsLayout()
+            container.layoutIfNeeded()
+            #expect(element.frame == CGRect(x: 374, y: 120, width: 28, height: 560), "on the right strip")
+            element.accessibilityIncrement()
+            #expect(host.zoom == 11.5)
+            #expect(!controller.ruler.isShown, "VoiceOver's step shows no ruler")
+        }
+    }
+
+    /// With the flag, the thumb's gesture joins it on the map.
+    @Test func withTheFlagTheThumbsGestureJoinsIt() {
+        let (controller, host) = controller(zoom: 10.5)
+        let container = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let map = UIView(frame: container.bounds)
+        container.addSubview(map)
+        withExtendedLifetime((controller, host)) {
+            controller.install(over: container, gestureOn: map, holding: [])
+            #expect(controller.hasGesture)
+            #expect(controller.installedRecognizer === controller.recognizer)
+            #expect(controller.recognizer.view === map)
+            #expect(controller.accessibilityElement.isDescendant(of: container))
+        }
+    }
+
     /// With motion, the step glides: its value already reads where it goes.
     @Test func aGlidingStepReadsItsDestination() {
         let (controller, host) = controller(zoom: 12.6, reducesMotion: false)
