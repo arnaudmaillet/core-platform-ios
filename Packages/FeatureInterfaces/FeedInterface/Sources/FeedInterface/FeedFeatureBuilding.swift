@@ -177,6 +177,15 @@ public protocol FeedFeatureBuilding: TextPostScreenBuilding {
     /// the network — used by Maps to prefetch the visible pins on viewport
     /// settle, eliminating the metadata desync on tap. Safe for ids never opened.
     func prewarmPosts(_ ids: [PostID]) async
+    /// Warms the OPENING of these text posts' pages (#2855): the comments a
+    /// text page opens on, so a tap lands on them with nothing asked. Text
+    /// posts only — a media post opens on the comments `prewarmPosts` warms.
+    /// Queued, one post at a time; a post already held is skipped.
+    ///
+    /// ⚠️ A REQUIREMENT, read through `any FeedFeatureBuilding`; the default
+    /// warms nothing.
+    @MainActor
+    func prewarmTextOpenings(_ ids: [PostID])
     /// Starts `postID`'s page player NOW, at `seconds` into its clip, because a
     /// finger has landed on that post's map marker (#646): when the post opens,
     /// its page joins the running player and has a frame at once. Nil when
@@ -326,6 +335,9 @@ extension FeedFeatureBuilding {
     public func heldGalleryPost(_ id: PostID) -> GalleryPost? { nil }
 
     public func warmPlayback(of postID: PostID, at seconds: TimeInterval?) -> (any FeedPlaybackWarm)? { nil }
+
+    @MainActor
+    public func prewarmTextOpenings(_ ids: [PostID]) {}
 
     public func warmPlayback(of postID: PostID, page: Int) -> (any FeedPlaybackWarm)? { nil }
 

@@ -43,7 +43,8 @@ extension MapsViewController {
     /// Warms the visible posts' data, the top three's first: the heard face
     /// (#2769) is chosen among posts the feed knows, so once they are warm
     /// it is chosen again — a three picked before its posts arrived would
-    /// otherwise stay silent until it changed.
+    /// otherwise stay silent until it changed. The text posts among them
+    /// warm their page's opening too (#2855, `textOpenings`).
     func prewarmVisiblePosts() {
         let visible = canvas.markers(in: canvas.visibleRect)
         var ids: [PostID] = []
@@ -59,6 +60,7 @@ extension MapsViewController {
         guard !ids.isEmpty else { return }
 
         let batch = Array(ids.prefix(Self.prewarmCap))
+        prewarmTextOpenings(Self.textOpenings(among: batch, pins: pins, opens: isInUnlockedCountry))
         prewarmTask?.cancel()
         let prewarm = self.prewarm
         prewarmTask = Task { [weak self] in
@@ -66,5 +68,18 @@ extension MapsViewController {
             guard !Task.isCancelled else { return }
             self?.refreshHeardFace()
         }
+    }
+
+    /// The posts whose text page's OPENING is warmed (#2855, the owner
+    /// 2026-12-11): the text markers among the top three and the visible
+    /// markers, in the sweep's order — the top three first. A media marker
+    /// keeps the first comments every marker warms: it opens on its media,
+    /// not on a screenful of comments. A post in a locked country never
+    /// opens (`opens`), so it warms nothing. Pure, for tests.
+    ///
+    /// ⚠️ TEXT ONLY, AND WITHIN THE SWEEP'S CAP: a screenful asks the replies
+    /// of every thread it shows, one request each.
+    static func textOpenings(among ids: [PostID], pins: [PostID: MapPin], opens: (MapPin) -> Bool) -> [PostID] {
+        ids.filter { id in pins[id].map { $0.isText && opens($0) } ?? false }
     }
 }

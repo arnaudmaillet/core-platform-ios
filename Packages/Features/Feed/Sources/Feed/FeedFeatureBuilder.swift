@@ -175,6 +175,9 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
     /// A class, so every copy of this builder shares it.
     /// Shared with the place page (#2381).
     public let postOpenWarm: PostOpenWarm?
+    /// The text pages' openings warmed ahead (#2855, `textOpenings`): the
+    /// feed's data window and the map's text markers, one instance.
+    let textOpeningWarm: PostOpenWarm?
 
     /// The lists' author bands' relation mark and "+" (#2300): ONE binding
     /// for every surface this root builds — For You, the place page, a post
@@ -216,17 +219,23 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
                 previews: { ids in await provider.prefetchPreviews(for: ids) }
             )
         }
+        textOpeningWarm = dependencies.commentsProvider.map { provider in
+            PostOpenWarm.textOpenings(of: provider, limit: TextPageOpening.screenfulLimit)
+        }
         heldPosts = FeedHeldPosts(dependencies: dependencies)
         let comments = PostCommentsAssembly(dependencies: dependencies)
         snapFeed = SnapFeedAssembly(
-            dependencies: dependencies, postOpenWarm: postOpenWarm, comments: comments, heldPosts: heldPosts
+            dependencies: dependencies, postOpenWarm: postOpenWarm, textOpeningWarm: textOpeningWarm,
+            comments: comments, heldPosts: heldPosts
         )
         grids = PostGridsAssembly(
             dependencies: dependencies, postOpenWarm: postOpenWarm, authorMarks: authorMarks,
             snapFeed: snapFeed, heldPosts: heldPosts
         )
         textPost = TextPostAssembly(dependencies: dependencies)
-        warms = FeedPlaybackWarms(dependencies: dependencies, postOpenWarm: postOpenWarm)
+        warms = FeedPlaybackWarms(
+            dependencies: dependencies, postOpenWarm: postOpenWarm, textOpeningWarm: textOpeningWarm
+        )
         Self.forgetRetiredForYouModes(in: .standard)
         // Every grid's tiles follow the feed's playback policy — Autoplay,
         // the network, Low Power Mode — For You's and a profile's alike (#580).
@@ -264,6 +273,11 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
 
     public func prewarmPosts(_ ids: [PostID]) async {
         await warms.prewarmPosts(ids)
+    }
+
+    @MainActor
+    public func prewarmTextOpenings(_ ids: [PostID]) {
+        warms.prewarmTextOpenings(ids)
     }
 
     @MainActor

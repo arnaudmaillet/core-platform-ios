@@ -4,6 +4,7 @@ import CoreModels
 import CoreNetworking
 import CryptoKit
 import Foundation
+import LaunchArguments
 import LocalStore
 import ThreadKit
 
@@ -91,6 +92,16 @@ public protocol CommentsProviding: Sendable {
     /// their own; an empty set (a failure, or a provider with no batch) leaves
     /// each to `prefetchTopComments`.
     func prefetchPreviews(for postIDs: [PostID]) async -> Set<PostID>
+    /// The sized first page `postID` OPENS on (#2855) — a text page's Popular
+    /// screenful (`TextPageOpening`) — when one is held and fresh; nil
+    /// otherwise. Synchronous, as `cachedTopComments` is. ⚠️ Never the shared
+    /// first page: only the opening that asks for this order and this `limit`
+    /// reads it (`CommentOpeningCache`).
+    nonisolated func cachedOpening(for postID: PostID, order: CommentSortOrder, limit: Int) -> CommentPage?
+    /// Loads that page into the cache `cachedOpening` reads, unless it is
+    /// held. Best-effort; a load of the same page already on its way is
+    /// joined, never asked twice.
+    func prefetchOpening(for postID: PostID, order: CommentSortOrder, limit: Int) async
     /// Whether anything is held for `postID` — a first page, or a preview,
     /// even an empty one: what a warm skips.
     nonisolated func holdsComments(for postID: PostID) -> Bool
@@ -171,6 +182,10 @@ public extension CommentsProviding {
     nonisolated func cachedTopComments(for postID: PostID) -> [CommentEntry]? { nil }
     /// Default: no batch — every post warms on its own.
     func prefetchPreviews(for postIDs: [PostID]) async -> Set<PostID> { [] }
+    /// Default: no opening held — the opening asks for its page as it mounts.
+    nonisolated func cachedOpening(for postID: PostID, order: CommentSortOrder, limit: Int) -> CommentPage? { nil }
+    /// Default: nothing to warm.
+    func prefetchOpening(for postID: PostID, order: CommentSortOrder, limit: Int) async {}
     nonisolated func holdsComments(for postID: PostID) -> Bool { cachedTopComments(for: postID) != nil }
     /// Default: nothing held — the bars fill in when the identity resolves.
     nonisolated func cachedViewerIdentity() -> ViewerIdentity? { nil }
@@ -254,6 +269,14 @@ public actor CommentsRepository: CommentsProviding {
     /// page. Filtered for one viewer, so wiped on a viewer change, and never
     /// written to the device.
     private nonisolated let previews = CommentPreviewCache()
+    /// The sized first pages posts open on (#2855): a text page's Popular
+    /// screenful, warmed ahead. Apart from `topPages` on purpose.
+    private nonisolated let openings = CommentOpeningCache()
+    /// The openings on their way, by page: a warm and a mount asking for the
+    /// same one share one request. `id` tells a load from the one that
+    /// replaced it after a viewer change.
+    private var openingLoads: [CommentOpeningKey: (id: Int, task: Task<CommentPage, any Error>)] = [:]
+    private var openingLoadCount = 0
     /// Bumped by every viewer change: a batch that left before it lands
     /// nothing.
     private var viewerGeneration = 0
@@ -310,6 +333,20 @@ public actor CommentsRepository: CommentsProviding {
 
     public nonisolated func holdsComments(for postID: PostID) -> Bool {
         topPages.value(for: postID) != nil || previews.value(for: postID) != nil
+    }
+
+    public nonisolated func cachedOpening(for postID: PostID, order: CommentSortOrder, limit: Int) -> CommentPage? {
+        openings.value(for: CommentOpeningKey(postID: postID, order: order, limit: limit))
+    }
+
+    public func prefetchOpening(for postID: PostID, order: CommentSortOrder, limit: Int) async {
+        guard cachedOpening(for: postID, order: order, limit: limit) == nil else { return }
+        do {
+            _ = try await loadCommentsPage(for: postID, after: nil, order: order, limit: limit)
+        } catch {
+            // A failed warm leaves the opening to ask as it mounts.
+            Self.traceFailedWarm(postID, error)
+        }
     }
 
     /// How many comments a preview carries per post (#2003): enough for the
@@ -377,6 +414,35 @@ public actor CommentsRepository: CommentsProviding {
     public func loadCommentsPage(
         for postID: PostID, after pageToken: String?, order: CommentSortOrder, limit: Int?
     ) async throws -> CommentPage {
+        guard pageToken == nil, let limit else {
+            return try await fetchPage(for: postID, after: pageToken, order: order, limit: limit)
+        }
+        return try await loadOpening(CommentOpeningKey(postID: postID, order: order, limit: limit))
+    }
+
+    /// A sized first page (#2855): one request per page however many ask —
+    /// the warm and the opening that mounts while it is out join it — kept
+    /// for the openings only, and only while the viewer that asked is the
+    /// one signed in.
+    private func loadOpening(_ key: CommentOpeningKey) async throws -> CommentPage {
+        if let running = openingLoads[key] { return try await running.task.value }
+        let generation = viewerGeneration
+        openingLoadCount += 1
+        let id = openingLoadCount
+        let task = Task {
+            try await self.fetchPage(for: key.postID, after: nil, order: key.order, limit: key.limit)
+        }
+        openingLoads[key] = (id, task)
+        let result = await task.result
+        if openingLoads[key]?.id == id { openingLoads[key] = nil }
+        let page = try result.get()
+        if generation == viewerGeneration { openings.set(page, for: key) }
+        return page
+    }
+
+    private func fetchPage(
+        for postID: PostID, after pageToken: String?, order: CommentSortOrder, limit: Int?
+    ) async throws -> CommentPage {
         let ranked = order != .recent
         // ⚠️ ONE PAGINATION FOR THE BAND AND THE PANEL (#2005): a page past
         // the first that either already loaded is not asked for again.
@@ -386,12 +452,14 @@ public actor CommentsRepository: CommentsProviding {
         var request = Comment_V1_ListTopLevelRequest()
         request.postID = postID.rawValue
         // A page of its own size (#2844) never stands for the shared one: it
-        // is not the warmed first page, nor a later page another surface reads.
+        // is not the warmed first page, nor a later page another surface
+        // reads. A first one is a post's opening (`loadOpening`, #2855).
         request.limit = limit.map { Int32(clamping: $0) } ?? pageSize
         request.pageToken = pageToken ?? ""
         // The ranked stream (#2007, #977); a token belongs to the order that
         // minted it.
         if ranked { request.sort = .popularity }
+        Self.trace(request, ranked: ranked)
         let response = await commentClient.listTopLevel(request: request, headers: [:])
         let views: [Comment_V1_CommentView]
         let nextToken: String
@@ -410,6 +478,7 @@ public actor CommentsRepository: CommentsProviding {
         let client = commentClient
         let postIDValue = postID.rawValue
         let replyLimit = Self.repliesShownWithAPage
+        Self.traceReplies(postID, threads: views.filter { $0.replyCount > 0 }.count)
         let replies: [String: (views: [Comment_V1_CommentView], next: String)] = await withTaskGroup(
             of: (String, [Comment_V1_CommentView], String).self
         ) { group in
@@ -454,6 +523,33 @@ public actor CommentsRepository: CommentsProviding {
         }
         return page
     }
+
+    /// `-comments-log`: every `ListTopLevel` asked, and the replies it fans
+    /// out to — what a mount or a warm costs the network.
+    private static func trace(_ request: Comment_V1_ListTopLevelRequest, ranked: Bool) {
+        #if DEBUG
+        guard logsRequests else { return }
+        let page = request.pageToken.isEmpty ? "first" : "later"
+        print("[comments] ListTopLevel \(request.postID) \(ranked ? "popular" : "recent") limit=\(request.limit) \(page)")
+        #endif
+    }
+
+    private static func traceReplies(_ postID: PostID, threads: Int) {
+        #if DEBUG
+        guard logsRequests, threads > 0 else { return }
+        print("[comments] ListReplies \(postID.rawValue) x\(threads)")
+        #endif
+    }
+
+    private static func traceFailedWarm(_ postID: PostID, _ error: any Error) {
+        #if DEBUG
+        if logsRequests { print("[comments] opening warm failed \(postID.rawValue): \(error)") }
+        #endif
+    }
+
+    #if DEBUG
+    static let logsRequests = LaunchArgument.commentsLog.isPassed()
+    #endif
 
     /// Pages past the first, by post and token, for this viewer (#2005).
     private var laterPages: [String: CommentPage] = [:]
@@ -510,6 +606,9 @@ public actor CommentsRepository: CommentsProviding {
         let response = await commentClient.createComment(request: request, headers: [:])
         switch response.result {
         case .success(let created):
+            // The next opening counts it (#2855): a screenful held from before
+            // would leave it out.
+            openings.removeAll(for: postID)
             await hydrateAuthors(for: [viewer])
             let author = authorCache[viewer] ?? (name: "You", handle: "", avatarURL: nil, frameID: nil)
             return CommentEntry(
@@ -815,6 +914,10 @@ extension CommentsRepository: ViewerScoped {
         laterPages.removeAll()
         // The previews were filtered for that viewer too (#2003).
         previews.removeAll()
+        // The openings were filtered for that viewer too (#2855); a load on
+        // its way stores nothing and is joined by no one.
+        openings.removeAll()
+        openingLoads.removeAll()
         viewerGeneration += 1
     }
 }

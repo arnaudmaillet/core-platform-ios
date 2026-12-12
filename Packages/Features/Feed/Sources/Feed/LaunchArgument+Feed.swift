@@ -5,6 +5,7 @@ import LaunchArguments
 extension LaunchArgument {
     static let carouselAudit = LaunchArgument("-carousel-audit")
     static let commentStreamsDelay = LaunchArgument("-comment-streams-delay")
+    static let commentsLog = LaunchArgument("-comments-log")
     static let danmakuOutlineInk = LaunchArgument("-danmaku-outline-ink")
     static let danmakuOutlineWidth = LaunchArgument("-danmaku-outline-width")
     static let deferRestingComments = LaunchArgument("-defer-resting-comments")

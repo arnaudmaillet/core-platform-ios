@@ -59,6 +59,32 @@ enum SnapWarmWindow {
         indices(around: active, count: count, ahead: contentAhead, behind: contentBehind)
     }
 
+    /// ⚠️ A FAST SWIPE WARMS NO TEXT OPENING PAST +1 (#2855, the owner
+    /// 2026-12-11): a text page's opening is a screenful that asks the replies
+    /// of every thread it shows, and a reader paging every 0.3 s outruns +2 —
+    /// measured, a fast `-snap-fling` warming +2 at each settle asked 44
+    /// `ListTopLevel` and 29 replies against 26 and 8. A settle less than this
+    /// long after the previous one is fast: the fast fling settles about every
+    /// 0.3 s, the gentle one about every 1.5 s, and a reader reading a page
+    /// spends seconds on it.
+    static let fastSettleInterval: TimeInterval = 0.6
+
+    /// How far ahead the text openings are warmed: +2 at a reader's pace, +1
+    /// while the settles come faster than `fastSettleInterval`. The first
+    /// settle (nil) is a reader's.
+    static func openingsAhead(sincePreviousSettle interval: TimeInterval?) -> Int {
+        guard let interval, interval < fastSettleInterval else { return contentAhead }
+        return 1
+    }
+
+    /// The text openings' window (#2855): the content window, narrowed to
+    /// ±1 during a fast swipe (`openingsAhead`).
+    static func openings(around active: Int, count: Int, sincePreviousSettle interval: TimeInterval?) -> [Int] {
+        indices(
+            around: active, count: count, ahead: openingsAhead(sincePreviousSettle: interval), behind: contentBehind
+        )
+    }
+
     /// The player window: the immediate neighbours, and nothing else.
     static func players(around active: Int, count: Int) -> [Int] {
         indices(around: active, count: count, ahead: playersEitherSide, behind: playersEitherSide)
