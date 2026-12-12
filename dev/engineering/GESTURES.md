@@ -21,7 +21,7 @@ Swipes only. Taps, long presses, pinches and double taps belong to their element
 
 The epic's other two horizontal slots, leftward from the leading edge and rightward from the trailing edge, cannot be drawn: the finger leaves the glass at once, and no recogniser in the app looks at them. They are left out of every table.
 
-**Edge strips have five widths today:** 20 pt (upload, `CarouselBackSwipe.edgeWidth`), 22 pt (map strips, `MapEdgeZoomGesture`), 28 pt (pagers and carousels, `PagedScreenDismissalPolicy.edgeZone`), 36 pt (selector strips, `PagedTabBar` / `IconSelectorBar` `edgeZone`), 44 pt (the full-screen post's trailing edge, `PagedScreenDismissalPolicy.trailingEdgeZone`). UIKit's own edge pop is about 20 pt, which is not in our code.
+**Edge strips have four widths today:** 20 pt (upload, `CarouselBackSwipe.edgeWidth`), 28 pt (pagers and carousels, `PagedScreenDismissalPolicy.edgeZone`, and since #2842 the map's strips too, `MapEdgeZoomStrips.width`; they were 22 pt), 36 pt (selector strips, `PagedTabBar` / `IconSelectorBar` `edgeZone`), 44 pt (the full-screen post's trailing edge, `PagedScreenDismissalPolicy.trailingEdgeZone`). UIKit's own edge pop is about 20 pt, which is not in our code.
 
 ## Legend
 
@@ -61,7 +61,7 @@ Every table below points at one of these.
 | UIKit's full-surface pop (iOS 26, the app's minimum) | → in on a pushed screen. `ContentPopDelegateProxy` stands in front of UIKit's delegate (it lifts one private veto), adds the same policy, then the screen's `ContentPopGating` | N + O. `CN/ContentPopDelegateProxy.swift` |
 | Both pops: on tab stacks only | The enabler is installed on the three tab stacks (`Shell/MainTabCoordinator.swift:298`). Sheet stacks (wallet, new message, sound sheet) keep UIKit's default delegate. The upload stack has its own edge-only gate. The drawer's stack has none | — |
 | Custom back poppers | `InteractiveSlideDismissal` (full-surface slide, the text reveal's window, pulls) and `ZoomDismissInteractionController` (the hero grab). UIKit's pops `require(toFail:)` them (`NativePopSubordination`); `DismissalArbiter.heroCarries` says which of the two closes | O. `Tr/InteractiveSlideDismissal.swift`, `Tr/ZoomDismissInteractionController.swift`, `CN/NativePopSubordination.swift`, `Tr/DismissalArbiter.swift` |
-| Tab switch (#2821, `-tab-swipe`) | A tab root declares `tabSwitchExits`; the shell finds the neighbour from the bar's order (member: Map · Messages · Profile; guest: Map · Settings, where Settings takes no part). Fed by a pager's end-pull, or the map's edge recogniser. With no neighbour, the transition still starts and the screen rubber-bands alone on black | O. `CN/TabSwitch.swift`, `CN/TabSwitchTransition.swift`, `CN/TabSwitchEdgeRecognizer.swift`, `DS/PagerEndPull.swift`, `Shell/ShellTabBarController+TabSwitch.swift` |
+| Tab switch (#2821, `-tab-swipe`) | Since #2842 a tab root declares its swipe table (`SwipeDeclaring`; `TabSwitchParticipant` and `tabSwitchExits` are gone) and the shell asks `SwipeResolver`; it finds the neighbour from the bar's order (member: Map · Messages · Profile; guest: Map · Settings, where Settings now takes part from its whole surface). Fed by a pager's end-pull, the map's edge recogniser or Settings' surface recognisers. With no neighbour nothing answers: the content shows its own rubber band (Q4) | O. `CN/TabSwitch.swift`, `CN/TabSwitchTransition.swift`, `CN/TabSwitchEdgeRecognizer.swift`, `DS/PagerEndPull.swift`, `Shell/ShellTabBarController+TabSwitch.swift` |
 | Pagers | `HorizontalPagerView` and `HeroPagePager` refuse drags born in the 28 pt leading strip (`reservesLeadingEdge`, true by default; tab roots set false) and feed `endPullTarget` past their ends. `HorizontalDragClaiming` (an ancestor claims) and `HorizontalDragOwning` (a descendant owns) settle them against the screen | O on N scroll. `DS/HorizontalPagerView.swift`, `HP/HeroPagePager.swift` |
 | `SwipeStageArbiter` (#1525) | One pan per screen for horizontal stages: a panel, or an interactive push. Used by the full-screen post (side list, author push) and the conversation thread (peer profile push) | O. `CN/SwipeStageArbiter.swift` |
 | `SnapVerticalDragRouter` (#2056) | Who owns a downward drag on the full-screen post: the pager (previous post) or the close | O. `Snap/SnapVerticalDragRouter.swift` |
@@ -77,7 +77,7 @@ The tab bar and the system edges take no part in the slots. A horizontal drag al
 
 ### 2. Map (tab root)
 
-`MapsViewController`, the Mapbox canvas. The answer depends on where the finger lands: **on the map**, or **on the row** (`MapFilterBarView`, a horizontal collection view above the tab bar, a sibling of the map). With `-map-snapped-nav` the map has three modes: **snapped** (one finger steps between posts), **free for a moment** (after a pinch, a quick zoom or a long press; snapped again about 1 s after rest), **free until turned off** (a double tap on the ground, #2809). The edge strips are 22 pt wide and run from the top safe area to the row (to the bottom safe area with the edge zoom off).
+`MapsViewController`, the Mapbox canvas. The answer depends on where the finger lands: **on the map**, or **on the row** (`MapFilterBarView`, a horizontal collection view above the tab bar, a sibling of the map). With `-map-snapped-nav` the map has three modes: **snapped** (one finger steps between posts), **free for a moment** (after a pinch, a quick zoom or a long press; snapped again about 1 s after rest), **free until turned off** (a double tap on the ground, #2809). The edge strips are 28 pt wide (22 pt before #2842) and run from the top safe area to the row (to the bottom safe area with the edge zoom off).
 
 | Slot | Today | Decided by | Equivalent | Flags |
 |---|---|---|---|---|
@@ -133,7 +133,7 @@ Same controller, pushed. `.nativeBack` (`:1063`) and `ContentPopGating` (`:1048-
 
 ### 6. Settings (member pushed, guest tab root)
 
-`Packages/Features/Settings/Sources/Settings/Views/Settings/SettingsViewController.swift`: a vertical list, `.nativeBack` (`:412`), no `ContentPopGating`, not a `TabSwitchParticipant`. Member: pushed on the Profile stack by the gear (`ProfileViewController.pushSettings`, `:721-724`). Guest: the root of the second tab (`Shell/ProfileTabCoordinator.swift:90-111`).
+`Packages/Features/Settings/Sources/Settings/Views/Settings/SettingsViewController.swift`: a vertical list, `.nativeBack` (`:412`), no `ContentPopGating`; since #2842 it declares an empty swipe table, so a guest's Settings joins the tab swipe. Member: pushed on the Profile stack by the gear (`ProfileViewController.pushSettings`, `:721-724`). Guest: the root of the second tab (`Shell/ProfileTabCoordinator.swift:90-111`).
 
 | Slot | Member (pushed) | Guest (tab root) | Decided by | Equivalent | Flags |
 |---|---|---|---|---|---|
