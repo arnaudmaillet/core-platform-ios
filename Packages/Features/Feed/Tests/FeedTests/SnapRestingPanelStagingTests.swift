@@ -5,6 +5,7 @@ import MediaCore
 import MediaCoreFixtures
 import MediaPlayback
 import Testing
+import TestSupport
 import ThreadKit
 import UIKit
 @testable import Feed
@@ -247,6 +248,98 @@ struct SnapRestingPanelStagingTests {
         #expect(feed.debugRestingCommentsID == PostID("b"), "the panel did not replace its stand-in")
         #expect(feed.debugPagerIsLocked, "the settled text page's panel did not take the pager")
         #expect(panels.count("b") == 1)
+    }
+
+    /// ⚠️ BONES NEVER REPLACE BONES (#2855, the owner's device check): a
+    /// panel mounted before its comments land keeps the stand-in over it, and
+    /// the stand-in goes once the panel's rows are in.
+    @Test func aStandInStaysOverAPanelOnItsBonesUntilItsRowsLand() async throws {
+        let panels = Panels(makesDetail: true)
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([media("a"), text("b"), media("c")], panels: panels, turns: turns)
+        feed.debugWillDisplayCell(at: 1)
+        try settle(feed, on: 1)
+        turns.quiet = true
+        turns.runAll()
+
+        let detail = try #require(panels.last("b") as? PostDetailViewController)
+        try #require(!detail.stream.commentsLoaded, "the premise: the panel is on its bones")
+        #expect(feed.debugStoodInIDs.isEmpty, "the staging still counts the stand-in")
+        #expect(Self.standIns(in: feed.view) == 1, "the stand-in left a panel on its bones")
+
+        detail.stream.renderCommentsNow(.loaded([]))
+        #expect(await TestSupport.settle { Self.standIns(in: feed.view) == 0 }, "the stand-in outlived the panel's rows")
+    }
+
+    private static func standIns(in view: UIView) -> Int {
+        (view is RestingCommentsPlaceholderView ? 1 : 0) + view.subviews.reduce(0) { $0 + standIns(in: $1) }
+    }
+
+    /// ⚠️ THE ARRIVING PAGE TAKES THE NEXT SWIPE AT ONCE (#2855, the owner's
+    /// device check: one swipe in three did not count). A text page's drive
+    /// committing to a media page frees the pager there and then — not at
+    /// its spring's end — so the swipe that follows is the pager's.
+    @Test func aDriveOntoAMediaPageFreesThePagerAtItsCommit() throws {
+        let turns = Turns()
+        let feed = feed([text("a"), media("b"), media("c")], panels: Panels(), turns: turns)
+        feed.debugWillDisplayCell(at: 0)
+        try settle(feed, on: 0)
+        turns.runAll()
+        try #require(feed.debugPagerIsLocked, "the premise: the text page holds the pager")
+
+        feed.pagerDrive.drivePageSwipe(.began, translation: 0, velocity: 0)
+        feed.pagerDrive.drivePageSwipe(.changed, translation: -500, velocity: -3000)
+        feed.pagerDrive.drivePageSwipe(.ended, translation: -500, velocity: -3000)
+        #expect(!feed.debugPagerIsLocked, "the media page arriving keeps the pager locked through the spring")
+    }
+
+    /// ⚠️ A PAGE SHOWING ITS STAND-IN IS THE PAGER'S (#2855, the owner's
+    /// device check: 12 swipes over 4 s on such a page, none taken). Settled,
+    /// unbuilt — the staging never quiet while the reader swipes — a touch on
+    /// it is not claimed by its comments container, and the pager is free.
+    @Test func aSwipeOnAPageShowingItsStandInIsThePagers() throws {
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([media("a"), text("b"), media("c")], panels: Panels(), turns: turns)
+        feed.debugWillDisplayCell(at: 1)
+        try settle(feed, on: 1)
+        try #require(feed.debugStoodInIDs == [PostID("b")], "the premise: b stands in")
+
+        let pager = try pager(of: feed)
+        let point = CGPoint(x: pager.bounds.midX, y: pager.bounds.height * 1.5)
+        let hit = try #require(pager.hitTest(point, with: nil))
+        #expect(!SnapFeedCollectionView.claimsTouches(hit), "\(type(of: hit)) took the swipe from the pager")
+        #expect(!feed.debugPagerIsLocked, "a stand-in held the pager")
+    }
+
+    /// ⚠️ A TEXT PAGE'S ROWS DO NOT MOVE ONCE ITS PAGE LANDS (#2855, the
+    /// owner's device check: "the comments shift slightly at the end of the
+    /// swipe"). The drive's settle never carries the page past its target —
+    /// a spring cut while overshooting jumped back when it was removed.
+    @Test func aDriveLandsOnItsPageWithoutOvershoot() throws {
+        let turns = Turns()
+        let feed = feed([text("a"), text("b"), media("c")], panels: Panels(), turns: turns)
+        feed.debugWillDisplayCell(at: 0)
+        try settle(feed, on: 0)
+        turns.runAll()
+        let pager = try pager(of: feed)
+
+        feed.pagerDrive.drivePageSwipe(.began, translation: 0, velocity: 0)
+        feed.pagerDrive.drivePageSwipe(.changed, translation: -300, velocity: -3000)
+        feed.pagerDrive.drivePageSwipe(.ended, translation: -300, velocity: -3000)
+        #expect(pager.contentOffset.y == pager.bounds.height, "the drive did not turn the page")
+        let keys = pager.layer.animationKeys() ?? []
+        let moves = keys.compactMap { pager.layer.animation(forKey: $0) as? CABasicAnimation }
+            .filter { $0.keyPath?.hasPrefix("bounds.origin") == true || $0.keyPath == "bounds" }
+        let move = try #require(moves.first, "nothing settles the page: \(keys)")
+        // A spring overshoots or is cut short of the page, and the page snaps
+        // when it is removed: the settle is a curve that ends on the page.
+        #expect(!(move is CASpringAnimation), "the page settles on a spring, which snaps at its end")
+        var low: [Float] = [0, 0], high: [Float] = [0, 0]
+        move.timingFunction?.getControlPoint(at: 1, values: &low)
+        move.timingFunction?.getControlPoint(at: 2, values: &high)
+        #expect(low[1] <= 1 && high[1] <= 1, "the settle's curve passes the page")
     }
 
     /// A stand-in whose page leaves before its panel comes goes with it: the

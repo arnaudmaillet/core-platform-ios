@@ -213,6 +213,9 @@ extension SnapFeedViewController: UICollectionViewDelegate {
     // via the toolbar's more menu; the identity pill opens the profile.
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        #if DEBUG
+        SnapSwipeTrace.log("pan begin y=\(Int(scrollView.contentOffset.y)) settled=\(settledPageIndex)")
+        #endif
         // A landing cover still waiting for the page's picture is an inert
         // still of the post that opened; the viewer is now moving the pages
         // under it, so it goes, and adopts nothing (`ZoomLandingLeftovers`).
@@ -221,6 +224,8 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         // post on show's own list (#1580). The viewer's drag, never a settle
         // — the close's own re-settle passes through other posts.
         if scrollView === collectionView, !viewModel.isInSideListSession { sideListSession.forgetResume() }
+        // A text page's drive still springing onto this page: the finger takes it from where it shows.
+        if scrollView === collectionView { pagerDrive.seizeSettle() }
     }
 
     /// ⚠️ THE FLICK STOPS AT THE LAST POST THAT HAS ARRIVED, never at a
@@ -236,12 +241,38 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         let page = scrollView.bounds.height
         guard page > 0 else { return }
         let ceiling = CGFloat(reachableCeiling()) * page
+        #if DEBUG
+        SnapSwipeTrace.log(String(format: "pan end v=%.2f target=%.0f ceiling=%.0f y=%.0f",
+                                  velocity.y, targetContentOffset.pointee.y, ceiling, scrollView.contentOffset.y))
+        #endif
+        // ⚠️ A FLICK MOVES ONE PAGE (#2855): a swipe delivered late, after a
+        // long main-thread turn, arrives as a pan that began and ended in one
+        // turn, and UIKit's paging kept the page (`-swipe-trace`: v=4.54,
+        // target=0, y=0).
+        let origin = pagerDrive.takeSeizedOrigin() ?? settledPageIndex
+        targetContentOffset.pointee.y = SnapPageFlick.target(
+            proposed: targetContentOffset.pointee.y, velocity: velocity.y, settled: origin, page: page
+        )
         if targetContentOffset.pointee.y > ceiling {
             targetContentOffset.pointee.y = ceiling
         }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // ⚠️ NEVER UNDER SOMEONE ELSE'S ANIMATION (#2855, the owner's device
+        // check 2026-12-12). A text page's drive and its pull-to-close set the
+        // offset INSIDE `UIView.animate`, and UIKit calls this from that
+        // setter, so everything below ran in the spring: the toolbar's new
+        // run laid out from a zero frame and flew in from the top-left, the
+        // media page's player grew from the side, a classic bar showed. The
+        // offset there is already the target's: its turn comes next, outside.
+        if UIView.inheritedAnimationDuration > 0 {
+            DispatchQueue.main.async { [weak self, weak scrollView] in
+                guard let self, let scrollView else { return }
+                scrollViewDidScroll(scrollView)
+            }
+            return
+        }
         // ⚠️ NO ACTIVATION HERE. Activating at the halfway mark was tried, to
         // start a video as soon as its page owned most of the screen, and it
         // moved the SCROLL: activation runs the settle's whole choreography —
@@ -269,6 +300,8 @@ extension SnapFeedViewController: UICollectionViewDelegate {
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         updateActiveItem()
+        // A lock that waited for the pager to stop (`SnapPagerScrollLock`).
+        if scrollView === collectionView { pagerScrollLock.reapply() }
         pageLoaders.updatePagingFooter(for: scrollView)
     }
 
@@ -283,6 +316,7 @@ extension SnapFeedViewController: UICollectionViewDelegate {
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         if !decelerate {
             updateActiveItem()
+            if scrollView === collectionView { pagerScrollLock.reapply() }
         }
         pageLoaders.updatePagingFooter(for: scrollView)
     }
@@ -294,4 +328,9 @@ extension SnapFeedViewController: UICollectionViewDataSourcePrefetching {
         warmPlanner.warmPlayers(at: indexPaths.map(\.item))
     }
 
+}
+
+extension SnapFeedViewController {
+    /// The drive committed to `index` (`SnapPagerDrive.endPageDrive`).
+    func lockFollowsPage(at index: Int) { commentsCoordinator.lockFollowsPage(at: index) }
 }

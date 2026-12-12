@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import PostGrid
 import PostSurfaces
 import ThreadKit
@@ -92,6 +93,49 @@ extension SnapCommentsCoordinator {
         restingStaging.takeStandIn(for: shown.id)
         cell.commentsEngagement.removeRestingPlaceholder(shown.standIn.placeholder, animated: false)
         return shown.standIn.placeholder.drawnCommentIDs
+    }
+
+    /// The stand-in `cell` shows, out of the staging's books but left on
+    /// screen (`linger`): the comments it drew as rows.
+    func takeStandInBooks(on cell: SnapFeedCell) -> Set<String>? {
+        guard let shown = restingStaging.standIn(on: cell) else { return nil }
+        restingStaging.takeStandIn(for: shown.id)
+        return shown.standIn.placeholder.drawnCommentIDs
+    }
+
+    /// Whether `content`'s stream has drawn its comments (or its empty or
+    /// failed row): anything but its own bones.
+    static func panelHasRows(_ content: UIViewController) -> Bool {
+        guard let detail = content as? PostDetailViewController, detail.isViewLoaded else { return true }
+        return detail.stream.commentsLoaded
+    }
+
+    /// ⚠️ BONES NEVER REPLACE BONES (#2855, the owner's device check
+    /// 2026-12-12): a panel mounted before its comments land shows its own
+    /// bones, which fade in — the map open's stand-in blinked. The stand-in
+    /// stays over the panel until the panel's first rows land, then fades
+    /// out as every skeleton leaves (`fadeOutSkeleton`) while the rows rise:
+    /// the panel's arrival over bones, once. Gone at once, it left the page
+    /// blank for the rows' lead (measured: 3 frames).
+    func linger(_ placeholder: UIView, over content: UIViewController) {
+        guard let detail = content as? PostDetailViewController else { return placeholder.removeFromSuperview() }
+        placeholder.superview?.bringSubviewToFront(placeholder)
+        detail.textPage.onStreamApplied = { [weak detail, weak placeholder] in
+            guard let detail, Self.panelHasRows(detail) else { return }
+            detail.textPage.onStreamApplied = nil
+            placeholder?.fadeOutSkeleton(removing: true)
+        }
+        // Rows that landed during the mount itself told no one.
+        detail.textPage.onStreamApplied?()
+    }
+
+    /// A page change committed to `index` before its settle (a text page's
+    /// drive): the pager's lock is that page's already, as the settle will
+    /// make it (`followSettledPage`).
+    func lockFollowsPage(at index: Int) {
+        guard host.orderedIDs.indices.contains(index) else { return }
+        let id = host.orderedIDs[index]
+        host.pagerScrollLock.followSettledPage(isText: host.isTextPage(id) && !isStoodIn(id))
     }
 
     /// `cell` left the screen: its stand-in goes with it, and the cell is

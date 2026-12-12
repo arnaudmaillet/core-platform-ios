@@ -177,12 +177,42 @@ struct RestingStandInHeldRowsTests {
         return view
     }
 
-    /// Held top-level comments are real rows, in order, replies left out;
-    /// with every comment held, no bone.
+    /// Held comments are real rows, in order, their replies under them as
+    /// the panel shows them (#2855: the swap adds nothing above a drawn
+    /// row); with every comment held, no bone.
     @Test func heldCommentsAreRowsAndNoBoneWhenAllAreHeld() {
         let view = standIn(held: [comment("a"), comment("r", parent: "a"), comment("b")], known: 2)
-        #expect(view.debugHeldRowIDs == ["a", "b"])
+        #expect(view.debugHeldRowIDs == ["a", "r", "b"])
         #expect(view.debugBoneCount == 0)
+    }
+
+    /// A thread is folded as the panel folds it: two replies, then its seam.
+    @Test func aLongThreadIsFoldedAsThePanelFoldsIt() {
+        let replies = (1...4).map { comment("r\($0)", parent: "a") }
+        let view = standIn(held: [comment("a")] + replies + [comment("b")], known: 2)
+        #expect(view.debugHeldRowIDs == ["a", "r1", "r2", "b"])
+        #expect(view.drawnCommentIDs == ["a", "r1", "r2", "b"])
+    }
+
+    /// ⚠️ THE ROWS STAND WHERE THE PANEL'S WILL (#2855, the owner's device
+    /// check: every row shifted at the swap, 0.67 pt more each). Each held
+    /// row is as tall as the panel's stream makes it — its fitting height
+    /// rounded up to a whole point, then its gap — so the swap moves none.
+    @Test func eachHeldRowIsAsTallAsThePanelsRow() {
+        let held = [
+            comment("a"), comment("r", parent: "a"), comment("b"),
+            CommentEntry(
+                id: "c", authorID: ProfileID("prof-1"), authorName: "Ava", authorHandle: "ava",
+                body: "A longer comment that wraps onto a second line at this width ✨",
+                createdAt: Date(timeIntervalSince1970: 1000)
+            ),
+        ]
+        let view = standIn(held: held, known: 4)
+        let heights = view.debugHeldRowHeights
+        #expect(heights.count == 4)
+        for height in heights {
+            #expect(abs(height - height.rounded()) < 0.01, "a held row is \(height) pt: the panel's is a whole point")
+        }
     }
 
     /// Bones stand only for what is not held yet.

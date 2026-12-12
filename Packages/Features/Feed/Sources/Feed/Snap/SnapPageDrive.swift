@@ -37,6 +37,14 @@ enum SnapPageDrive {
 
     /// The lowest page a drive from `origin` may reach: the previous post,
     /// never past the first.
+    /// The page a drive starts from: the page a spring still running was
+    /// going to (#2855) — read off where the spring shows, a re-grab early in
+    /// it re-chose the first swipe's page — else the page nearest `start`.
+    static func origin(start: CGFloat, page: CGFloat, settlingTo: Int?) -> Int {
+        if let settlingTo { return settlingTo }
+        return page > 0 ? Int((start / page).rounded()) : 0
+    }
+
     static func floorIndex(origin: Int) -> Int {
         max(0, origin - 1)
     }

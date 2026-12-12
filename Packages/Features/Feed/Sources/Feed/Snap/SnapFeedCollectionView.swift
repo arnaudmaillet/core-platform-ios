@@ -25,9 +25,26 @@ final class SnapFeedCollectionView: UICollectionView {
     /// too. Nil: the dismissal's, as on a feed with nothing to page back to.
     var ownsDownwardTouch: (() -> Bool)?
 
+    #if DEBUG
+    private var tracedTouch: TimeInterval = 0
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        if SnapSwipeTrace.isOn, let event, event.type == .touches, event.timestamp != tracedTouch {
+            tracedTouch = event.timestamp
+            SnapSwipeTrace.watchStalls()
+            SnapSwipeTrace.log("touch pager enabled=\(isScrollEnabled) y=\(Int(contentOffset.y))"
+                + " hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil")")
+        }
+        return hit
+    }
+    #endif
+
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         let location = gestureRecognizer.location(in: self)
         if let hit = hitTest(location, with: nil), Self.claimsTouches(hit) {
+            #if DEBUG
+            SnapSwipeTrace.log("pager declines: \(String(describing: type(of: hit))) claims the touch")
+            #endif
             return false
         }
         // A DOWNWARD touch is the pager's only where the router says so
@@ -40,6 +57,9 @@ final class SnapFeedCollectionView: UICollectionView {
         if let pan = gestureRecognizer as? UIPanGestureRecognizer,
            Self.declinesDownwardPagingTouch(velocity: pan.velocity(in: self)),
            ownsDownwardTouch?() != true {
+            #if DEBUG
+            SnapSwipeTrace.log("pager declines: downward is not the pager's")
+            #endif
             return false
         }
         // And at the true end, the UPWARD touch too — handed to the close the
@@ -47,6 +67,9 @@ final class SnapFeedCollectionView: UICollectionView {
         if let pan = gestureRecognizer as? UIPanGestureRecognizer,
            Self.isUpwardTouch(velocity: pan.velocity(in: self)),
            yieldsUpwardTouch?(pan.location(in: self)) == true {
+            #if DEBUG
+            SnapSwipeTrace.log("pager declines: upward is the close's")
+            #endif
             return false
         }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
@@ -92,11 +115,24 @@ final class SnapFeedCollectionView: UICollectionView {
     static func claimsTouches(_ view: UIView) -> Bool {
         for current in sequence(first: view, next: { $0.superview }) {
             if current is CommentsInputBar { return false }
-            if current is SnapShortcutRailView || current is SnapWheelGlassView || current is SnapRailBoostButton
-                || current is SnapCommentsContainerView {
+            if current is SnapShortcutRailView || current is SnapWheelGlassView || current is SnapRailBoostButton {
                 return true
             }
+            // ⚠️ ONLY A CONTAINER WITH A PANEL IN IT (#2855, the owner's device
+            // check): a page showing its stand-in has no list to scroll and no
+            // drive to turn it — claimed, every swipe on it was nobody's
+            // (`-swipe-trace`: 12 touches over 4 s, `hit=SnapCommentsContainerView`,
+            // no pan). Unclaimed, the pager pages it as a media page.
+            if let container = current as? SnapCommentsContainerView { return container.hostsPanel }
         }
         return false
+    }
+}
+
+extension SnapCommentsContainerView {
+    /// Whether a panel is in it: anything but a page's stand-in, which takes
+    /// no touch (`RestingCommentsPlaceholderView`).
+    var hostsPanel: Bool {
+        subviews.contains { !($0 is RestingCommentsPlaceholderView) }
     }
 }

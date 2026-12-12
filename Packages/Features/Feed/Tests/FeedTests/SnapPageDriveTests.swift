@@ -47,4 +47,12 @@ struct SnapPageDriveTests {
         #expect(SnapPageDrive.target(origin: 3, step: 1, ceiling: 5) == 4)
         #expect(SnapPageDrive.target(origin: 5, step: 1, ceiling: 5) == 5, "past the last post")
     }
+
+    /// A text page's drive re-grabbed mid-spring starts from the page the
+    /// spring was going to, wherever the spring shows.
+    @Test func aDriveReGrabbedMidSpringStartsFromThePageTheSpringWentTo() {
+        #expect(SnapPageDrive.origin(start: CGFloat(262), page: 874, settlingTo: 1) == 1)
+        #expect(SnapPageDrive.origin(start: CGFloat(262), page: 874, settlingTo: nil) == 0)
+        #expect(SnapPageDrive.origin(start: CGFloat(1398), page: 874, settlingTo: nil) == 2)
+    }
 }
