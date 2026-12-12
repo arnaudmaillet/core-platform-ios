@@ -87,6 +87,17 @@ extension PlacementSpread {
         return Double(hash >> 11) / Double(UInt64(1) << 53)
     }
 
+    /// The farthest a petal stands from the dot, as a share of the anchor's
+    /// rule-2 distance: a sanity cap, so no petal is stranded far out by a
+    /// size it no longer has or a grown neighbour's push.
+    static let farthestShare = 1.6
+
+    /// The farthest any petal of a flower whose anchor is `anchor` stands:
+    /// `farthestShare` of the anchor's rule-2 distance.
+    static func farthest(anchor: Outline, rule: DistanceRule) -> Double {
+        farthestShare * rule.distance(of: anchor)
+    }
+
     /// The stops a petal tries along its ray, between its distance and the
     /// packed ring's radius.
     static let rayStops = 16
@@ -107,8 +118,13 @@ extension PlacementSpread {
     /// there (another face, the chrome, the border, the sea), it slides in
     /// along its ray to the farthest spot `allowed` takes, still `gap` from
     /// the petals before it and `clearance` from the dot's edge. Angles never
-    /// change. Nil: a petal finds no such spot (the caller turns the ring,
-    /// packs it into an arc, or drops a petal). Pure.
+    /// change. No petal stands past `farthest` (the anchor's distance times
+    /// `farthestShare`). The petal at `grows` (the focus, at its top size)
+    /// that `allowed` refuses all along its ray grows in place: on its ray's
+    /// ring spot, kept to the petals' gaps and `onMap` only, rather than
+    /// fail the flower and go back small to its true point. Nil: a petal
+    /// finds no such spot (the caller turns the ring, packs it into an arc,
+    /// or drops a petal). Pure.
     ///
     /// ⚠️ THE RING'S OWN RAYS, NOT RAYS SPACED AGAIN FOR THE FAR DISTANCES:
     /// a large anchor far out covers less of the turn, and its neighbours
@@ -116,26 +132,79 @@ extension PlacementSpread {
     /// neighbour's branch).
     static func organic(
         _ ring: Ring, ids: [String], petals: [Outline], rule: DistanceRule, gap: Double, clearance: Double,
-        dot: Double = dotDiameter / 2, allowed: (_ index: Int, _ spot: CGVector) -> Bool
+        dot: Double = dotDiameter / 2, allowed: (_ index: Int, _ spot: CGVector) -> Bool,
+        grows: Int? = nil, onMap: (_ index: Int, _ spot: CGVector) -> Bool = { _, _ in true }
     ) -> [CGVector]? {
         guard !petals.isEmpty, ids.count == petals.count, ring.angles.count == petals.count else { return nil }
+        let cap = farthest(anchor: petals[0], rule: rule)
         var spots: [CGVector] = []
         for index in petals.indices {
-            let target = rule.distance(of: petals[index]) * (1 - inset(of: ids[index], at: index))
+            let target = min(rule.distance(of: petals[index]) * (1 - inset(of: ids[index], at: index)), cap)
             var found: CGVector?
+            var inPlace: CGVector?
             for radius in rayRadii(target: target, floor: ring.radius) {
                 let candidate = spot(angle: ring.angles[index], radius: radius)
                 guard dotGap(petals[index], at: candidate, dot: dot) >= clearance - 1e-6 else { continue }
                 let apart = spots.indices.allSatisfy { other in
                     Self.gap(petals[other], at: spots[other], petals[index], at: candidate) >= gap - 1e-6
                 }
-                guard apart, allowed(index, candidate) else { continue }
-                found = candidate
-                break
+                guard apart else { continue }
+                if allowed(index, candidate) {
+                    found = candidate
+                    break
+                }
+                // The nearest the ring wins: the last stop tried.
+                if index == grows, onMap(index, candidate) { inPlace = candidate }
             }
-            guard let found else { return nil }
-            spots.append(found)
+            guard let stand = found ?? inPlace else { return nil }
+            spots.append(stand)
         }
         return spots
+    }
+
+    /// A held flower's spots once its petals took their sizes now (#2863,
+    /// rule 2 on the size as DRAWN): a petal standing farther than its size
+    /// now calls for — an anchor that left the three, a petal laid as the
+    /// focus — slides in along its ray to `rule`'s distance for it (in by its
+    /// seeded share, as when laid), or as near it as keeps `gap` from every
+    /// other petal and `clearance` from the dot's edge. Never out; nothing
+    /// else moves. Pure.
+    static func shrunk(
+        _ spots: [String: CGVector], petals: [String], now: [String: Outline], rule: DistanceRule, gap: Double,
+        clearance: Double, dot: Double = dotDiameter / 2
+    ) -> [String: CGVector] {
+        var result = spots
+        for (index, id) in petals.enumerated() {
+            guard let spot = result[id], let outline = now[id] else { continue }
+            let length = Double(spot.dx * spot.dx + spot.dy * spot.dy).squareRoot()
+            let limit = rule.distance(of: outline)
+            guard length > limit + 1e-6 else { continue }
+            let target = limit * (1 - inset(of: id, at: index))
+            // From its distance out to where it stands: the nearest that keeps
+            // the rules.
+            for radius in rayRadii(target: length, floor: target).reversed() {
+                let factor = radius / length
+                let candidate = CGVector(dx: Double(spot.dx) * factor, dy: Double(spot.dy) * factor)
+                guard dotGap(outline, at: candidate, dot: dot) >= clearance - 1e-6 else { continue }
+                let apart = petals.allSatisfy { other in
+                    guard other != id, let there = result[other], let size = now[other] else { return true }
+                    return Self.gap(outline, at: candidate, size, at: there) >= gap - 1e-6
+                }
+                guard apart else { continue }
+                result[id] = candidate
+                break
+            }
+        }
+        return result
+    }
+
+    /// Whether `point` stands inside `flower` laid round `dot`: nearer the
+    /// dot than its nearest petal.
+    static func encloses(_ flower: Flower, dot: CGPoint, point: CGPoint) -> Bool {
+        guard let nearest = flower.spots.values.map({ Double($0.dx * $0.dx + $0.dy * $0.dy) }).min() else {
+            return false
+        }
+        let dx = Double(point.x - dot.x), dy = Double(point.y - dot.y)
+        return dx * dx + dy * dy < nearest
     }
 }

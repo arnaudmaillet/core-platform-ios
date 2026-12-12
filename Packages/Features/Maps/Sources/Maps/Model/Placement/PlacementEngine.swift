@@ -230,9 +230,17 @@ enum PlacementEngine {
         let selected = spread.frozen(topIDs: snapshot.topIDs)
         var queue: [(face: String, flower: PlacementSpread.Flower, focus: String?)] = []
         if let selected { queue.append((selected.face, selected.flower, snapshot.topIDs.first)) }
+        // The focus inside a flower it is no petal of (a post of the same
+        // place): that flower is laid again, after the focus has its top
+        // size — held, it keeps the room, and the focus stays small by its
+        // dot (#2863).
+        let focus = snapshot.topIDs.first
+        let focusPoint = focus.flatMap { placedAt[$0]?.point }
         for slot in slots {
             let id = snapshot.index.candidates[slot].id
             guard id != selected?.face, let flower = spread.memory.flowers[id], spread.holds(flower) else { continue }
+            if let focus, let focusPoint, !flower.petals.contains(focus), let dot = placedAt[id]?.point,
+               PlacementSpread.encloses(flower, dot: dot, point: focusPoint) { continue }
             queue.append((id, flower, nil))
         }
         var all = PlacementPass.Frozen()
