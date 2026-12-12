@@ -13,60 +13,51 @@ import Foundation
 /// - **The dot:** a small disc on the place's true point (the anchor face's
 ///   point), drawn by the faces layer (`MapFlowerShadows`): it says where.
 /// - **The petals:** the anchor face and the posts its group hides, in the
-///   group's priority order, `maxPetals` at most, the anchor included, on
-///   ONE ring round the dot. Each keeps its own size and shape: the anchor
+///   group's priority order, `maxPetals` at most, the anchor included,
+///   packed round the dot. Each keeps its own size and shape: the anchor
 ///   its tier's (a top can be large, and a rectangle), the others a face's
 ///   default size, round or a rounded square (#2785, #2648).
-/// - **The ring** (`ring`): the smallest radius that keeps `petalGap`
-///   between neighbouring petals and every petal's nearest edge
-///   `dotClearance` from the dot's edge. Petals are spaced by the angle their
-///   own outlines cover as seen from the dot, not by equal angles; what room
-///   is left over is shared evenly between them. It sets each petal's ray;
-///   a small petal beside a large one may stand inside it.
-/// - **Bigger, farther** (`organic`, the owner's rule 2): each petal stands
-///   on its own ray at `distanceRule`'s `r_N + k(N) · R` from the dot, r_N
-///   the ring N default petals pack into, k growing with the count N (few
-///   petals, a tight flower), R its size (`size(of:)`), so a larger petal
-///   stands farther and every branch flares late — but one larger than a
-///   default petal no farther than 1.5 R off the dot's edge; every petal
-///   but the anchor a little in from it, by a share seeded from its post's
-///   id (`inset`), out and in by turns. A petal refused there slides in
-///   along its ray to the farthest spot that clears what is in the way
-///   (the room caps the length), before the ring turns or a petal is
-///   dropped.
-/// - **The anchor** faces the most free room (towards the free map's centre
-///   on a tie); the others follow it clockwise by priority.
+/// - **The packing** (`pack`, the owner's device 2026-12-12: the least
+///   room that stays readable): the focus first, then the anchor, then the
+///   others by priority, each on the free spot nearest the dot that keeps
+///   `petalGap` from every petal before it (by their real outlines) and its
+///   nearest edge `dotClearance` from the dot's edge; among spots about as
+///   near, the snuggest against the petals placed, then the nearest the
+///   first petal's heading. The first ones close a ring round the dot, the
+///   next nest into its gaps: a second ring forms on its own. A petal
+///   refused there (another face, the chrome, the border, the sea, nearer
+///   another place) takes the next nearest spot, a few rows out at most
+///   (`farthestRows`).
+/// - **The first petal** (the focus, else the anchor) faces the most free
+///   room (towards the free map's centre on a tie); a flower of a few stands
+///   as one arc that way.
 /// - **Never** over another face, nearer another place's posts than its own
 ///   dot, across the anchor's country's border or on the sea (`land`), or
-///   under the chrome (`freeArea`): a petal refused, the flower tries one
-///   petal fewer. Under two petals, no flower: the face stands on its point.
+///   under the chrome (`freeArea`): a petal with no spot, the flower tries
+///   another heading, then one petal fewer. Under two petals, no flower: the
+///   face stands on its point.
 /// - **With the zoom** (`bloom`): as `allowance` falls the flower closes —
-///   each petal slides from its spot on the ring to its own true point, so
-///   its shadow shortens to nothing and the dot fades (both drawn from where
-///   the petals stand). At about a city's zoom the layout is the pass's.
+///   each petal slides from its spot to its own true point, so its shadow
+///   shortens to nothing and the dot fades (both drawn from where the
+///   petals stand). At about a city's zoom the layout is the pass's.
 /// - **Held** (#2829, `Flower`): a flower is laid once and held, pinned to
 ///   its dot; a petal that grows pushes the others straight out.
 ///
-/// Pure and deterministic, as the pass is: the ring's angles go through
-/// `sin` and `cos` (the same on every run), every search is a bisection with
-/// a fixed count, ties break on order.
+/// Pure and deterministic, as the pass is: the rays go through `sin` and
+/// `cos` (the same on every run), every search has a fixed count, ties break
+/// on order.
 struct PlacementSpread: Sendable {
     /// How much room the zoom allows, 0…1 (`allowance(zoom:)`). 0 spreads
     /// nothing.
     let allowance: Double
     /// The most petals on one flower, the anchor included (the owner
-    /// 2026-12-12: one ring of ten at most, read in a glance).
+    /// 2026-12-12: ten at most, read in a glance).
     var maxPetals = 10
-    /// The gap between two neighbouring petals, in points.
+    /// The least gap between two petals, in points.
     var petalGap = 6.0
     /// The least gap between a petal's nearest edge and the dot's edge, in
     /// points: every shadow shows.
     var dotClearance = 16.0
-    /// Rule 2 (the owner 2026-12-12: bigger faces farther from the point,
-    /// for a later flare; few faces close in): a petal of size R in a flower
-    /// of N stands `r_N + k(N) · R` points from the dot, r_N the ring N
-    /// default petals pack into (`organic`).
-    var distanceRule = DistanceRule.owners
     /// A petal's size other than the anchor's, in points. Nil: the large
     /// tier's, a face's default size.
     var satelliteDiameter: Double?
@@ -87,8 +78,8 @@ struct PlacementSpread: Sendable {
     /// in the faces' cap. Its size is its outline's (`PlacementEntry.diameter`).
     static let satelliteTier = PlacementTier.small
 
-    /// The clearance the grid asks of a petal, in points: the ring keeps its
-    /// own gaps; this only refuses a touch.
+    /// The clearance the grid asks of a petal, in points: the packing keeps
+    /// its own gaps; this only refuses a touch.
     static let touch = 0.5
 
     /// What a layout spread: where each petal (but the anchor) stood — its
@@ -109,7 +100,7 @@ struct PlacementSpread: Sendable {
     /// the pass lays it out from this, before every other marker, while the
     /// zoom has not moved far.
     struct Flower: Sendable, Equatable {
-        /// Its petals: the anchor first, then clockwise.
+        /// Its petals: the anchor first, then the others by priority.
         var petals: [String]
         /// Each petal's centre from the dot, open (`bloom` 1), in points.
         var spots: [String: CGVector]
@@ -185,7 +176,7 @@ struct PlacementSpread: Sendable {
     static let shutAllowance = 0.1
 
     /// How open a flower is at `allowance`, 0…1: each petal stands that far
-    /// along its way from its own true point to its spot on the ring.
+    /// along its way from its own true point to its spot round the dot.
     static func bloom(allowance: Double) -> Double {
         guard allowance.isFinite else { return 0 }
         return min(max((allowance - shutAllowance) / (openAllowance - shutAllowance), 0), 1)
@@ -195,7 +186,7 @@ struct PlacementSpread: Sendable {
     var bloom: Double { Self.bloom(allowance: allowance) }
 
     /// Where a petal stands at `bloom`: on the line from its own true point
-    /// (`own`) to its spot on the ring.
+    /// (`own`) to its spot round the dot.
     static func bloomed(own: CGPoint, spot: CGPoint, bloom: Double) -> CGPoint {
         CGPoint(x: own.x + (spot.x - own.x) * CGFloat(bloom), y: own.y + (spot.y - own.y) * CGFloat(bloom))
     }
@@ -243,122 +234,21 @@ struct PlacementSpread: Sendable {
         outline.clearance(of: CGVector(dx: -offset.dx, dy: -offset.dy), radius: dot)
     }
 
-    // MARK: - The ring
-
-    /// A flower's ring: its radius, and each petal's angle, clockwise from
-    /// straight up, in radians.
-    struct Ring: Sendable, Equatable {
-        let radius: Double
-        let angles: [Double]
-
-        /// Each petal's centre from the dot.
-        var spots: [CGVector] { angles.map { PlacementSpread.spot(angle: $0, radius: radius) } }
-    }
-
     /// The point `radius` from the dot at `angle`, clockwise from straight
     /// up (the screen's y going down).
     static func spot(angle: Double, radius: Double) -> CGVector {
         CGVector(dx: radius * sin(angle), dy: -radius * cos(angle))
     }
 
-    /// The ring for `petals` (the anchor first, then clockwise), the anchor
-    /// at `start`: the smallest radius at which every two neighbours keep
-    /// `gap` and every petal keeps `clearance` from the dot's edge (`dot`
-    /// its radius). Neighbours are packed by their own outlines; the angle
-    /// left over is shared evenly between the gaps. Nil: under two petals.
-    static func ring(
-        _ petals: [Outline], start: Double, gap: Double, clearance: Double, dot: Double = dotDiameter / 2
-    ) -> Ring? {
-        guard petals.count >= 2 else { return nil }
-        func fits(_ radius: Double) -> [Double]? {
-            guard let angles = packed(petals, start: start, radius: radius, gap: gap) else { return nil }
-            let spots = angles.map { spot(angle: $0, radius: radius) }
-            return keeps(spots, petals: petals, gap: gap, clearance: clearance, dot: dot) ? angles : nil
-        }
-        var high = petals.map { max($0.halfWidth, $0.halfHeight) }.reduce(0, +) + dot + clearance + gap
-        var doublings = 0
-        while fits(high) == nil {
-            high *= 2
-            doublings += 1
-            if doublings > 24 { return nil }
-        }
-        var low = 0.0
-        for _ in 0..<48 {
-            let middle = (low + high) / 2
-            if fits(middle) != nil { high = middle } else { low = middle }
-        }
-        guard let angles = fits(high) else { return nil }
-        return Ring(radius: high, angles: angles)
-    }
-
-    /// The same petals on `ring`'s radius packed into one arc, the angle left
-    /// over all in the gap that closes it, the arc's middle at `heading`:
-    /// a flower against a coast, a border or the chrome. Nil: they do not
-    /// keep the rules there.
-    static func arc(
-        _ ring: Ring, petals: [Outline], heading: Double, gap: Double, clearance: Double,
-        dot: Double = dotDiameter / 2
-    ) -> Ring? {
-        guard let angles = packed(petals, start: 0, radius: ring.radius, gap: gap, shared: false),
-              let last = angles.last else { return nil }
-        let turn = heading - last / 2
-        let arc = Ring(radius: ring.radius, angles: angles.map { $0 + turn })
-        return keeps(arc.spots, petals: petals, gap: gap, clearance: clearance, dot: dot) ? arc : nil
-    }
-
-    /// The petals' angles on a ring of `radius`: each the smallest step past
-    /// the last that keeps `gap` from it, then the angle left over shared
-    /// evenly between the gaps (`shared`; else none). Nil: they do not close
-    /// round the dot.
-    private static func packed(
-        _ petals: [Outline], start: Double, radius: Double, gap: Double, shared: Bool = true
-    ) -> [Double]? {
-        var steps: [Double] = []
-        var angle = start
-        for index in petals.indices {
-            let next = (index + 1) % petals.count
-            // The last petal's step closes on the anchor, which stands at
-            // `start`.
-            guard let step = step(from: petals[index], at: angle, to: petals[next], radius: radius, gap: gap)
-            else { return nil }
-            steps.append(step)
-            angle += step
-        }
-        let total = steps.reduce(0, +)
-        let turn = 2 * Double.pi
-        guard total <= turn + 1e-9 else { return nil }
-        let share = shared ? (turn - total) / Double(petals.count) : 0
-        var angles: [Double] = [start]
-        for index in 0..<(petals.count - 1) { angles.append(angles[index] + steps[index] + share) }
-        return angles
-    }
-
-    /// The smallest angle past `angle` at which `next` keeps `gap` from
-    /// `one`, both on a ring of `radius`: bisection, at most half a turn.
-    /// Nil: not even opposite.
-    private static func step(
-        from one: Outline, at angle: Double, to next: Outline, radius: Double, gap: Double
-    ) -> Double? {
-        let here = spot(angle: angle, radius: radius)
-        func clear(_ step: Double) -> Bool {
-            Self.gap(one, at: here, next, at: spot(angle: angle + step, radius: radius)) >= gap
-        }
-        guard clear(Double.pi) else { return nil }
-        var low = 0.0
-        var high = Double.pi
-        for _ in 0..<40 {
-            let middle = (low + high) / 2
-            if clear(middle) { high = middle } else { low = middle }
-        }
-        return high
-    }
-
     // MARK: - Holding
 
     /// A held flower's spots once its petals took their sizes now (#2829):
     /// a petal grown past its laid outline steps straight out from the dot
-    /// to keep `clearance`, and every other petal steps straight out, just
-    /// enough to keep `gap` from each grown one. Nothing else moves. Pure.
+    /// to keep `clearance`; then every other petal, the nearest the dot
+    /// first, steps straight out just enough to keep `gap` from each grown
+    /// one and each it comes after — in a packed flower, a pushed inner
+    /// petal pushes the outer one behind it. One clear of them all stays.
+    /// Pure.
     static func grown(
         _ spots: [String: CGVector], petals: [String], now: [String: Outline], laid: [String: Outline],
         gap: Double, clearance: Double, dot: Double = dotDiameter / 2
@@ -373,14 +263,24 @@ struct PlacementSpread: Sendable {
             guard let spot = result[id], let outline = now[id] else { continue }
             result[id] = outward(spot) { dotGap(outline, at: $0, dot: dot) >= clearance }
         }
-        for id in petals where !grown.contains(id) {
+        func distance(_ id: String) -> Double {
+            result[id].map { Double($0.dx * $0.dx + $0.dy * $0.dy) } ?? .infinity
+        }
+        // Nearest the dot first; on a tie, in the flower's order.
+        let rest = petals.enumerated().filter { !grown.contains($0.element) }.sorted { lhs, rhs in
+            let near = distance(lhs.element), far = distance(rhs.element)
+            return near != far ? near < far : lhs.offset < rhs.offset
+        }.map(\.element)
+        var settled = grown
+        for id in rest {
             guard let spot = result[id], let outline = now[id] else { continue }
             result[id] = outward(spot) { candidate in
-                grown.allSatisfy { other in
-                    guard let there = result[other], let big = now[other] else { return true }
-                    return Self.gap(outline, at: candidate, big, at: there) >= gap
+                settled.allSatisfy { other in
+                    guard let there = result[other], let size = now[other] else { return true }
+                    return Self.gap(outline, at: candidate, size, at: there) >= gap
                 }
             }
+            settled.append(id)
         }
         return result
     }
@@ -402,9 +302,9 @@ struct PlacementSpread: Sendable {
         return scaled(high)
     }
 
-    // MARK: - The anchor's angle
+    // MARK: - The heading
 
-    /// The directions the anchor may face, clockwise from straight up.
+    /// The directions the first petal may face, clockwise from straight up.
     static let headings = 16
 
     /// The heading among `room` (each heading's free room, in points, from
@@ -414,7 +314,7 @@ struct PlacementSpread: Sendable {
         headings(room: room, towards: towards).first ?? 0
     }
 
-    /// Every heading, the one the anchor prefers first (`heading`): the most
+    /// Every heading, the one the first petal prefers first (`heading`): the most
     /// room, then the nearest `towards`, then clockwise from straight up.
     static func headings(room: [Double], towards: CGVector?) -> [Double] {
         let step = 2 * Double.pi / Double(max(room.count, 1))
@@ -429,31 +329,6 @@ struct PlacementSpread: Sendable {
             return lhs.index < rhs.index
         }
         return ranked.map { Double($0.index) * step }
-    }
-
-    /// `ring` turned by `turn`, when its petals still keep `gap` between
-    /// them and `clearance` from the dot (a rectangle turned round the dot
-    /// meets its neighbours differently). Nil: they do not.
-    static func turned(
-        _ ring: Ring, by turn: Double, petals: [Outline], gap: Double, clearance: Double, dot: Double = dotDiameter / 2
-    ) -> Ring? {
-        let turned = Ring(radius: ring.radius, angles: ring.angles.map { $0 + turn })
-        return keeps(turned.spots, petals: petals, gap: gap, clearance: clearance, dot: dot) ? turned : nil
-    }
-
-    /// Whether `petals` at `spots` round the dot keep `gap` between every
-    /// two and `clearance` from the dot's edge.
-    static func keeps(
-        _ spots: [CGVector], petals: [Outline], gap: Double, clearance: Double, dot: Double = dotDiameter / 2
-    ) -> Bool {
-        for index in petals.indices {
-            guard dotGap(petals[index], at: spots[index], dot: dot) >= clearance - 1e-6 else { return false }
-            for other in petals.indices where other > index {
-                guard Self.gap(petals[index], at: spots[index], petals[other], at: spots[other]) >= gap - 1e-6
-                else { return false }
-            }
-        }
-        return true
     }
 
     /// The camera's local projection at an anchor, inverted: screen offsets

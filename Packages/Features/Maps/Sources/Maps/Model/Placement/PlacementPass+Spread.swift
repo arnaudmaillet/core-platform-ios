@@ -55,10 +55,11 @@ extension PlacementPass {
         return neighbours
     }
 
-    /// One face's flower: the face and the first of its hidden posts on one
-    /// ring round its true point, as many as keep every rule (one fewer at
-    /// a time, two at least). Returns the hidden posts placed; none, and the
-    /// face stays where the pass put it, when no flower fits.
+    /// One face's flower: the face and the first of its hidden posts packed
+    /// round its true point (`PlacementSpread.pack`), as many as keep every
+    /// rule (one fewer at a time, two at least). Returns the hidden posts
+    /// placed; none, and the face stays where the pass put it, when no
+    /// flower fits.
     private mutating func flower(
         _ face: PlacementEntry, anchor: SpreadPlace, members: [String], spread: PlacementSpread,
         placedAt: [String: SpreadPlace], neighbours: PlacementSpreadNeighbours, projection: PlacementProjection,
@@ -85,24 +86,26 @@ extension PlacementPass {
         let focus = order.first { id in
             placedAt[id].map { held.contains($0.slot) && topTiers[$0.slot] == .topFirst } ?? false
         }
-        // The face's own footprint is the dot's room now: it moves onto the
-        // ring, or comes back if no flower fits.
+        // The face's own footprint is the dot's room now: it moves into the
+        // flower, or comes back if no flower fits.
         let footprint = footprints[anchor.slot]
         if let footprint { grid.retire(footprint) }
         let faceOutline = outline(slot: anchor.slot, tier: face.tier)
-        // Past where rule 2 puts any anchor (the heard media about 200 pt).
+        // The first petal packed (the focus, else the anchor) faces the most
+        // room, measured past any flower's reach.
+        let first = focus.flatMap { placedAt[$0] }.map { petalOutline(slot: $0.slot, focused: true) } ?? faceOutline
         let headings = PlacementSpread.headings(
-            room: headingRoom(around: around, reach: max(faceOutline.halfWidth, faceOutline.halfHeight),
+            room: headingRoom(around: around, reach: max(first.halfWidth, first.halfHeight),
                               farthest: 240, neighbours: neighbours),
             towards: spread.freeArea.map { CGVector(dx: $0.midX - anchor.point.x, dy: $0.midY - anchor.point.y) }
         )
-        let gap = spread.petalGap * scale
-        let clearance = spread.dotClearance * scale
-        let dot = PlacementSpread.dotDiameter / 2 * scale
-        // The most petals first; for each count, the anchor's preferred
-        // heading first, then the others (a border or the chrome on one side
-        // turns the flower rather than thin it). The faces' cap holds: a
-        // petal is a face.
+        let rules = packing(spread)
+        // The most petals first; for each count, the preferred heading
+        // first, then the others while the first petal finds no spot (a
+        // border or the chrome on one side turns the flower rather than thin
+        // it); then the focus grown in place. A later petal refused searched
+        // every ray already: one petal fewer. The faces' cap holds: a petal
+        // is a face.
         var count = min(spread.maxPetals, 1 + order.count, 1 + max(config.maxFaces - faces, 0))
         while count >= 2 {
             var others = Array(order.prefix(count - 1))
@@ -114,23 +117,19 @@ extension PlacementPass {
                 id == face.id
                     ? faceOutline : petalOutline(slot: placedAt[id]?.slot ?? anchor.slot, focused: id == focus)
             }
-            if let ring = PlacementSpread.ring(outlines, start: 0, gap: gap, clearance: clearance, dot: dot),
-               let reach = PlacementSpread.reach(
-                   outlines, rule: spread.distanceRule, petalSize: petalSize, gap: gap, clearance: clearance, dot: dot
-               ) {
-                // The ring round the dot at each heading; then, against a
-                // coast, a border or the chrome, the petals packed into one
-                // arc facing that way.
-                let turns = headings.compactMap {
-                    PlacementSpread.turned(ring, by: $0, petals: outlines, gap: gap, clearance: clearance, dot: dot)
-                } + headings.compactMap {
-                    PlacementSpread.arc(ring, petals: outlines, heading: $0, gap: gap, clearance: clearance, dot: dot)
-                }
-                for turned in turns {
-                    guard let spots = petalSpots(
-                        turned, ids: ids, outlines: outlines, reach: reach, rules: (gap, clearance, dot),
-                        around: around, neighbours: neighbours, grows: focus.flatMap { ids.firstIndex(of: $0) }
-                    ) else { continue }
+            let focusIndex = focus.flatMap { ids.firstIndex(of: $0) }
+            let packOrder = PlacementSpread.packingOrder(count: ids.count, focus: focusIndex)
+            let growths: [Int?] = focusIndex.map { [nil, $0] } ?? [nil]
+            tries: for grows in growths {
+                for heading in headings {
+                    let packed = petalSpots(
+                        outlines, order: packOrder, heading: heading, rules: rules, around: around,
+                        neighbours: neighbours, grows: grows
+                    )
+                    guard case let .spots(spots) = packed else {
+                        if case let .refused(turn) = packed, turn > 0 { break tries }
+                        continue
+                    }
                     let laid = PlacementSpread.Flower(
                         petals: ids, spots: Dictionary(uniqueKeysWithValues: zip(ids, spots)),
                         outlines: Dictionary(uniqueKeysWithValues: zip(ids, outlines)),
@@ -147,41 +146,37 @@ extension PlacementPass {
         return []
     }
 
-    /// Where `turned`'s petals stand round the dot: each on its own ray at
-    /// rule 2's distance for its size and their count (`reach`), or slid
-    /// in along it to clear what is in the way (`PlacementSpread.organic`;
-    /// the focus at `grows` grows in place on the free map if nothing
-    /// clears); failing that, all on the ring's radius, as the ring was
-    /// packed. Nil: a petal is refused either way (the caller tries another
-    /// heading, an arc, one petal fewer).
+    /// Where `outlines`' petals stand round the dot, packed in `order` from
+    /// `heading` (`PlacementSpread.pack`), each where `petalAllowed` takes
+    /// it; the focus at `grows` grows in place on the free map if nothing
+    /// takes it.
     private func petalSpots(
-        _ turned: PlacementSpread.Ring, ids: [String], outlines: [PlacementSpread.Outline],
-        reach: PlacementSpread.Reach, rules: (gap: Double, clearance: Double, dot: Double), around: SpreadAround,
-        neighbours: PlacementSpreadNeighbours, grows: Int?
-    ) -> [CGVector]? {
-        func allowed(_ index: Int, _ offset: CGVector) -> Bool {
-            petalAllowed(
-                at: CGPoint(x: around.dot.x + offset.dx, y: around.dot.y + offset.dy), outline: outlines[index],
-                around: around, neighbours: neighbours
-            )
-        }
-        func onMap(_ index: Int, _ offset: CGVector) -> Bool {
-            Self.onFreeMap(outlines[index], at: offset, around: around)
-        }
-        if let organic = PlacementSpread.organic(
-            turned, ids: ids, petals: outlines, reach: reach, gap: rules.gap, clearance: rules.clearance,
-            dot: rules.dot, allowed: allowed, grows: grows, onMap: onMap
-        ) {
-            return organic
-        }
-        // ⚠️ A rectangle's gap can shrink as a neighbour steps out along
-        // its ray: the ring as packed is the floor, never worse than it.
-        let uniform = turned.spots
-        return uniform.indices.allSatisfy { allowed($0, uniform[$0]) } ? uniform : nil
+        _ outlines: [PlacementSpread.Outline], order: [Int], heading: Double, rules: PlacementSpread.Packing,
+        around: SpreadAround, neighbours: PlacementSpreadNeighbours, grows: Int?
+    ) -> PlacementSpread.Packed {
+        PlacementSpread.pack(
+            outlines, order: order, heading: heading, rules: rules,
+            allowed: { index, offset in
+                petalAllowed(
+                    at: CGPoint(x: around.dot.x + offset.dx, y: around.dot.y + offset.dy), outline: outlines[index],
+                    around: around, neighbours: neighbours
+                )
+            },
+            grows: grows,
+            onMap: { index, offset in Self.onFreeMap(outlines[index], at: offset, around: around) }
+        )
+    }
+
+    /// The packing's rules at this map's scale.
+    private func packing(_ spread: PlacementSpread) -> PlacementSpread.Packing {
+        PlacementSpread.Packing(
+            gap: spread.petalGap * scale, clearance: spread.dotClearance * scale,
+            dot: PlacementSpread.dotDiameter / 2 * scale, petalSize: config.largeDiameter * scale / 2
+        )
     }
 
     /// A flower's petals filed: each on the line from its own true point to
-    /// its spot on the ring, `bloom` along it; the face's entry moved there,
+    /// its spot round the dot, `bloom` along it; the face's entry moved there,
     /// the dot kept clear. Remembered as laid. Returns the hidden posts
     /// placed.
     private mutating func lay(
@@ -256,10 +251,6 @@ extension PlacementPass {
             halfWidth: radius, halfHeight: radius, corner: shape.isCircle ? radius : radius * shape.corner
         )
     }
-
-    /// A default petal's size for rule 2, R, in points: the satellite's
-    /// radius at this map's scale. A petal larger is held near the dot.
-    private var petalSize: Double { config.largeDiameter * scale / 2 }
 
     /// `slot`'s outline at `tier`.
     private func outline(slot: Int, tier: PlacementTier) -> PlacementSpread.Outline {
@@ -390,32 +381,27 @@ extension PlacementPass {
             let drawn = petalOutline(slot: slot, focused: id == focused)
             if id == focused || now[id].map({ $0.exceeds(drawn) }) ?? true { now[id] = drawn }
         }
-        let gap = spread.petalGap * scale, clearance = spread.dotClearance * scale
-        let dot = PlacementSpread.dotDiameter / 2 * scale
-        // Rule 2 on the drawn size, off the ring those sizes pack into: one
-        // that shrank (an anchor that left the three) slides in to its
-        // distance; one that grew grows in place and pushes the others
-        // straight out.
-        guard let limits = PlacementSpread.distances(
-            held: flower.spots, petals: petals, now: now, rule: spread.distanceRule, petalSize: petalSize, gap: gap,
-            clearance: clearance, dot: dot
-        ), let anchorLimit = limits[face] else { return nil }
+        let rules = packing(spread)
+        // The packing on the drawn size: one that shrank (an anchor that
+        // left the three) slides in as near the dot as the others let it;
+        // one that grew grows in place and pushes the others straight out.
         var held = flower
         held.petals = petals
         held.spots = PlacementSpread.grown(
-            PlacementSpread.shrunk(
-                flower.spots, petals: petals, now: now, limits: limits, gap: gap, clearance: clearance, dot: dot
-            ),
-            petals: petals, now: now, laid: flower.outlines, gap: gap, clearance: clearance, dot: dot
+            PlacementSpread.shrunk(flower.spots, petals: petals, now: now, laid: flower.outlines, rules: rules),
+            petals: petals, now: now, laid: flower.outlines, gap: rules.gap, clearance: rules.clearance,
+            dot: rules.dot
         )
         held.outlines = now
-        let farthest = PlacementSpread.farthestShare * anchorLimit
         for id in petals {
             guard let offset = held.spots[id], let outline = now[id], let laid = flower.spots[id] else { return nil }
             // No petal stranded far out, none pushed off the free map: it
             // is laid again, the focus kept in it.
             let length = Double(offset.dx * offset.dx + offset.dy * offset.dy).squareRoot()
-            guard length <= farthest + 1e-6 else { return nil }
+            if length > 1e-9 {
+                let unit = CGVector(dx: Double(offset.dx) / length, dy: Double(offset.dy) / length)
+                guard length <= PlacementSpread.farthest(outline, along: unit, rules: rules) + 1e-6 else { return nil }
+            }
             let grew = flower.outlines[id].map { outline.exceeds($0) } ?? false
             if offset != laid, !grew,
                !Self.onFreeMap(outline, at: offset, freeArea: spread.freeArea, dot: anchor.point) { return nil }

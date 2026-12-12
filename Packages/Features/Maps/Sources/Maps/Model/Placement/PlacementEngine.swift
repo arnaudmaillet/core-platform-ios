@@ -34,7 +34,8 @@ struct PlacementLayout: Sendable, Equatable {
     /// What the spread laid out (#2822): the next pass keeps it.
     var spreadMemory = PlacementSpread.Memory.empty
     /// The flowers it shows (#2863): each anchor's petals, the anchor first,
-    /// then clockwise. The faces' layer draws their dots and shadows.
+    /// then the others by priority. The faces' layer draws their dots and
+    /// shadows.
     var flowers: [String: [String]] = [:]
 
     init(entries: [PlacementEntry], region: MapRect, considered: Int, groups: [String: [String]] = [:]) {

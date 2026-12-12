@@ -59,7 +59,7 @@ struct PlacementPass {
     /// What the spread laid out (#2822): the next pass's memory.
     var spreadMemory = PlacementSpread.Memory.empty
     /// The flowers laid this pass (#2863): each anchor's petals, the anchor
-    /// first, then clockwise.
+    /// first, then the others by priority.
     var laidFlowers: [String: [String]] = [:]
     /// Each placed slot's footprint in the grid: a flower's anchor gives
     /// its own up to the dot (#2863).
