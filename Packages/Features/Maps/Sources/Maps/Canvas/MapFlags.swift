@@ -82,8 +82,8 @@ enum MapFlags {
         #endif
     }
 
-    /// Whether a city's hidden posts spread around its face at region zoom
-    /// (#2822, `-map-spread-hidden`).
+    /// Whether a city's hidden posts spread round its true point at region
+    /// zoom, as a flower (#2822, #2863, `-map-spread-hidden`).
     static func spreadHidden() -> Bool {
         #if DEBUG
         DebugFlags.isOn("-map-spread-hidden")

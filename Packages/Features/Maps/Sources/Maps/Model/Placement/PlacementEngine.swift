@@ -10,7 +10,8 @@ struct PlacementEntry: Sendable, Equatable {
     let tier: PlacementTier
     let offset: CGVector
     /// Its diameter at scale 1, in points, when it is not its tier's: a
-    /// spread satellite, at its honeycomb's size (#2822). Nil: its tier's.
+    /// flower's petal, at a face's default size (#2822, #2863). Nil: its
+    /// tier's.
     var diameter: Double?
 }
 
@@ -32,6 +33,9 @@ struct PlacementLayout: Sendable, Equatable {
     let groups: [String: [String]]
     /// What the spread laid out (#2822): the next pass keeps it.
     var spreadMemory = PlacementSpread.Memory.empty
+    /// The flowers it shows (#2863): each anchor's petals, the anchor first,
+    /// then clockwise. The faces' layer draws their dots and shadows.
+    var flowers: [String: [String]] = [:]
 
     init(entries: [PlacementEntry], region: MapRect, considered: Int, groups: [String: [String]] = [:]) {
         self.entries = entries
@@ -167,8 +171,8 @@ enum PlacementEngine {
             scales.append(placed.scale.isFinite ? min(max(placed.scale, 0.05), 1) : 1)
         }
         var pass = PlacementPass(snapshot: snapshot, points: points)
-        // The honeycombs go first, as they were laid (#2822, #2829).
-        let frozen = frozenHoneycombs(snapshot, pass: &pass, slots: slots, points: points, scales: scales)
+        // The flowers go first, as they were laid (#2829, #2863).
+        let frozen = frozenFlowers(snapshot, pass: &pass, slots: slots, points: points, scales: scales)
         // A top that stood as a satellite stays where it stood: the spread
         // places it, not its true point (#2822).
         let held = Set((snapshot.spread?.held(topIDs: snapshot.topIDs) ?? []).compactMap(snapshot.index.slot(of:)))
@@ -207,33 +211,34 @@ enum PlacementEngine {
             groups: spreadGroups(groups, spreadOf: spreadOf)
         )
         layout.spreadMemory = pass.spreadMemory
+        layout.flowers = pass.laidFlowers
         return (base, layout, pass.circleTests)
     }
 
-    /// The honeycombs as they were laid, placed before every marker in none
+    /// The flowers as they were laid, placed before every marker in none
     /// (`PlacementPass.placeFrozen`): the one the focus is in first, then
-    /// the others by their faces' priority (the owner 2026-12-11: a change
-    /// of selection moves no other honeycomb). Nil: none holds.
-    private static func frozenHoneycombs(
+    /// the others by their anchors' priority (the owner 2026-12-11: a change
+    /// of selection moves no other flower). Nil: none holds.
+    private static func frozenFlowers(
         _ snapshot: PlacementSnapshot, pass: inout PlacementPass, slots: [Int], points: [CGPoint], scales: [Double]
     ) -> PlacementPass.Frozen? {
-        guard let spread = snapshot.spread, !spread.memory.combs.isEmpty else { return nil }
+        guard let spread = snapshot.spread, !spread.memory.flowers.isEmpty else { return nil }
         var placedAt: [String: PlacementPass.SpreadPlace] = [:]
         for index in slots.indices {
             placedAt[snapshot.index.candidates[slots[index]].id] = (slots[index], points[index], scales[index])
         }
         let selected = spread.frozen(topIDs: snapshot.topIDs)
-        var queue: [(face: String, comb: PlacementSpread.Comb, focus: String?)] = []
-        if let selected { queue.append((selected.face, selected.comb, snapshot.topIDs.first)) }
+        var queue: [(face: String, flower: PlacementSpread.Flower, focus: String?)] = []
+        if let selected { queue.append((selected.face, selected.flower, snapshot.topIDs.first)) }
         for slot in slots {
             let id = snapshot.index.candidates[slot].id
-            guard id != selected?.face, let comb = spread.memory.combs[id], spread.holds(comb) else { continue }
-            queue.append((id, comb, nil))
+            guard id != selected?.face, let flower = spread.memory.flowers[id], spread.holds(flower) else { continue }
+            queue.append((id, flower, nil))
         }
         var all = PlacementPass.Frozen()
-        for (face, comb, focus) in queue where !all.members.contains(face) && !all.faces.contains(face) {
+        for (face, flower, focus) in queue where !all.members.contains(face) && !all.faces.contains(face) {
             guard let one = pass.placeFrozen(
-                spread, focus: focus, face: face, comb: comb, placedAt: placedAt, projection: snapshot.projection,
+                spread, focus: focus, face: face, flower: flower, placedAt: placedAt, projection: snapshot.projection,
                 taken: all.members.union(all.faces)
             ) else { continue }
             all.faces.formUnion(one.faces)
