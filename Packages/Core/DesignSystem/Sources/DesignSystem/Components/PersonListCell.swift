@@ -238,6 +238,7 @@ public final class PersonListCell: UICollectionViewListCell {
         // moment before its own picture arrives — or forever, if it has none.
         avatarHost.reset()
         onTrailingTap = nil
+        accessibilityCustomActions = nil
     }
 
     /// The picture for this row, once its caller has one. Rows without an
@@ -279,7 +280,7 @@ public final class PersonListCell: UICollectionViewListCell {
     }
 
     /// The row with one trailing button, or none: the history's ✕, the
-    /// search results' "View on map" (#2713).
+    /// search results' "View on map" (#2713), a completion's ↖ (#2854).
     public func configure(
         with model: PersonRowContent, trailing: PersonRowTrailingAction?, density: PersonRowDensity = .standard
     ) {
@@ -337,9 +338,21 @@ public final class PersonListCell: UICollectionViewListCell {
             .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
+        // The button is small: the row carries it as a custom action too, so
+        // a VoiceOver user does not have to find it (#2854).
+        accessibilityCustomActions = trailing.map { trailing in
+            [UIAccessibilityCustomAction(name: trailing.accessibilityLabel) { [weak self] _ in
+                guard let tap = self?.onTrailingTap else { return false }
+                tap()
+                return true
+            }]
+        }
     }
 
     #if DEBUG
+    /// The trailing button's label, nil without one, and a tap on it. Tests.
+    public var debugTrailingLabel: String? { onTrailingTap == nil ? nil : trailingHost.button.accessibilityLabel }
+    public func debugTapTrailing() { onTrailingTap?() }
     /// The density's geometry as configured: the slot and the gap to the
     /// text. Tests.
     public var debugSlot: CGFloat { avatarHost.intrinsicContentSize.width }
@@ -403,6 +416,17 @@ public struct PersonRowTrailingAction {
         Self(
             image: UIImage.symbol(named: "xmark"), tint: .tertiaryLabel,
             accessibilityLabel: "Remove \(displayName)", handler: handler
+        )
+    }
+
+    /// A search completion's ↖ (#2854): put `text` in the field to keep
+    /// typing from. The ✕'s sibling — the same size, weight and tint, the
+    /// same 44 pt target — so the two read as one family of accessories;
+    /// the system's arrow, the convention of every large search list.
+    public static func fillSearch(_ text: String, handler: @escaping () -> Void) -> Self {
+        Self(
+            image: UIImage.symbol(named: "arrow.up.left"), tint: .tertiaryLabel,
+            accessibilityLabel: "Fill search with “\(text)”", handler: handler
         )
     }
 }
