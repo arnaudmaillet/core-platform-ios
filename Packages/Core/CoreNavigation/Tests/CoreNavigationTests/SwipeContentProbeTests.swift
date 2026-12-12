@@ -46,6 +46,21 @@ struct SwipeContentProbeTests {
         SwipeContent.probe(at: point, slot: slot, in: space, claimer: claimer)
     }
 
+    /// A switch or a slider tracks its own touches (#2842): a swipe that
+    /// begins on one is the control's — a guest's Settings row keeps its
+    /// toggle under the tab swipe — and the screen around it is nothing.
+    @Test func aSwitchOrASliderOwnsItsDrag() {
+        let row = UIView(frame: CGRect(x: 0, y: 100, width: 400, height: 60))
+        let toggle = UISwitch(frame: CGRect(x: 320, y: 10, width: 60, height: 40))
+        row.addSubview(toggle)
+        let slider = UISlider(frame: CGRect(x: 20, y: 300, width: 300, height: 40))
+        space.addSubview(row)
+        space.addSubview(slider)
+        #expect(probe(.rightward, at: CGPoint(x: 345, y: 130)) == .owns)
+        #expect(probe(.leftward, at: CGPoint(x: 150, y: 320)) == .owns)
+        #expect(probe(.leftward, at: CGPoint(x: 150, y: 130)) == .none, "the row beside the switch")
+    }
+
     @Test func aCarouselScrollsOnlyTheWayItHasTravel() {
         _ = carousel(page: 0)
         let onIt = CGPoint(x: 200, y: 200)

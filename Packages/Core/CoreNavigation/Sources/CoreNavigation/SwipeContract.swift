@@ -193,6 +193,20 @@ public struct SwipeTable: Equatable, Sendable {
     }
 }
 
+public extension SwipeTable {
+    /// The table, once the DEBUG check of the rules it must keep where it
+    /// stands has passed (`violations(at:)`): a DEBUG build stops at the
+    /// first drag that reads a table breaking one. Every adopter's gate reads
+    /// tables through it.
+    func checked(at place: SwipeContext.Place) -> SwipeTable {
+        #if DEBUG
+        let found = violations(at: place)
+        assert(found.isEmpty, "a swipe table breaks \(found) where it stands (\(place))")
+        #endif
+        return self
+    }
+}
+
 /// A rule of the grammar a swipe table breaks.
 public enum SwipeTableViolation: Equatable, Sendable {
     /// Fixed rule F1: a pushed screen's leading edge is back, and the table

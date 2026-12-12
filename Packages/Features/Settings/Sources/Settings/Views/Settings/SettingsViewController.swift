@@ -1,4 +1,5 @@
 import CoreModels
+import CoreNavigation
 import DesignSystem
 import ProfileData
 import ProfileInterface
@@ -97,6 +98,9 @@ package final class SettingsViewController: UIViewController {
         configureCollectionView()
         configureDataSource()
         applySnapshot()
+        // A guest's tab root joins the swipe between the tabs (#2842, 0018
+        // Q5); pushed by a member's gear, the back swipe stays UIKit's.
+        installTabSwitchSurface(holding: [collectionView])
         activeProfileSubscription = viewerEvents?.onActiveProfileChange { [weak self] _ in
             self?.loadProfileScope()
         }
@@ -411,6 +415,15 @@ private final class SettingsMenuButtonCell: UICollectionViewListCell {
 
 extension SettingsViewController: StackScreen {
     package var leaving: ScreenLeaving { .nativeBack }
+}
+
+// MARK: - Its swipes (#2842, design doc 0018)
+
+/// Nothing of its own: pushed, the container's back answers (F1 and the
+/// full-surface pop); a guest's tab root, the shell's switch to the map
+/// (0018 Q5). The list scrolls natively, and a row's switch keeps its drag.
+extension SettingsViewController: SwipeDeclaring {
+    package func swipeTable(at origin: CGPoint) -> SwipeTable { SwipeTable() }
 }
 
 extension SettingsViewController: SettingsSectionOpening {
