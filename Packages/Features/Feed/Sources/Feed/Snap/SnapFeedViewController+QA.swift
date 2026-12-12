@@ -105,6 +105,12 @@ extension SnapFeedViewController {
             if back > 0 { debugFlingOnePage(back, upward: true) }
             return
         }
+        // At the hold (#2855): a release into it, as a finger would, once.
+        let count = orderedIDs.count
+        if SnapPaginationHold.holds(index: settledPageIndex, count: count, pagination: viewModel.pagination),
+           !pageLoaders.hold.wantsNext {
+            debugReleaseIntoHold()
+        }
         QAWait.until("-snap-fling (\(remaining) left)", { [weak self] in
             guard let self else { return false }
             let page = self.collectionView.bounds.height
@@ -113,6 +119,19 @@ extension SnapFeedViewController {
         }) { [weak self] in
             self?.debugFlingOnePage(remaining, back: back)
         }
+    }
+
+    /// A pull a third of a page past the last loaded post, released with a
+    /// flick: the hold's own path (`scrollViewWillEndDragging`).
+    private func debugReleaseIntoHold() {
+        let page = collectionView.bounds.height
+        let last = CGFloat(orderedIDs.count - 1) * page
+        collectionView.contentOffset.y = last + page / 3
+        scrollViewDidScroll(collectionView)
+        var target = CGPoint(x: 0, y: last + page)
+        scrollViewWillEndDragging(collectionView, withVelocity: CGPoint(x: 0, y: 2), targetContentOffset: &target)
+        print("[fling] into the hold at \(orderedIDs.count - 1) target=\(Int(target.y))")
+        collectionView.setContentOffset(target, animated: true)
     }
 
     private func debugFlingOnePage(_ remaining: Int, back: Int = 0, upward: Bool = false) {

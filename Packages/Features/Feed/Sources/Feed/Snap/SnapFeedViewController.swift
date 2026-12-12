@@ -298,8 +298,7 @@ final class SnapFeedViewController: UIViewController {
     /// How far the pager may go: the ceiling (`SnapPageReadiness`). Built on
     /// first use; building it does nothing else.
     private(set) lazy var pageReadiness = SnapPageReadiness(host: self)
-    /// The no-post loader and the paging footer (`SnapPageLoaders`). Built on
-    /// first use; building it does nothing else.
+    /// The no-post loader and the hold's foot (`SnapPageLoaders`), built on first use.
     private(set) lazy var pageLoaders = SnapPageLoaders(host: self)
     /// The text reveal's veil and borrowed author band (`SnapRevealScenery`).
     /// Built on first use; building it does nothing else.
@@ -1544,6 +1543,7 @@ final class SnapFeedViewController: UIViewController {
             // to black without waiting for a settle that may be a frame away.
             applyGrounds()
             commentsCoordinator.finishLoadingPageHandover()
+            pageLoaders.rendered(state) // The hold past the last post (#2855).
             // ⚠️ ANOTHER POST AT THE INDEX ON SHOW IS A PAGE CHANGE (#2048).
             // The tracker follows the INDEX, so a post that replaced the one on
             // show (a refresh, a window without it) was never activated: the

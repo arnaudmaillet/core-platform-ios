@@ -34,6 +34,9 @@ extension LaunchArgument {
     /// the feed first stages — a page swiped onto shows its stand-in, for
     /// the captures.
     static let panelStageHold = LaunchArgument("-panel-stage-hold")
+    /// `-paging-hold-log` (#2855): the hold past the last loaded post — each
+    /// ask, each page landed or failed, each move on — timed.
+    static let pagingHoldLog = LaunchArgument("-paging-hold-log")
     static let pillNoLandingInstall = LaunchArgument("-pill-no-landing-install")
     static let pillProbe = LaunchArgument("-pill-probe")
     static let richMedia = LaunchArgument("-rich-media")
