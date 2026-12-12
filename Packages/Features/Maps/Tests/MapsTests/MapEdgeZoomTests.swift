@@ -270,19 +270,22 @@ struct MapEdgeZoomGestureTests {
         #expect(start.verdict(at: CGPoint(x: 392, y: 396)) == .undecided)
     }
 
-    @Test func theStripsAre22PointsOnEachEdgeBetweenTheBars() {
+    /// 28 pt, the app's one edge width (0018 Q2): 22 pt before #2842.
+    @Test func theStripsAre28PointsOnEachEdgeBetweenTheBars() {
         let strips = MapEdgeZoomStrips(
             bounds: CGRect(x: 0, y: 0, width: 402, height: 874), band: band, leftEdgeZooms: true
         )
         #expect(strips.side(at: CGPoint(x: 395, y: 400)) == .right)
-        #expect(strips.side(at: CGPoint(x: 381, y: 400)) == .right)
+        #expect(strips.side(at: CGPoint(x: 375, y: 400)) == .right)
         #expect(strips.side(at: CGPoint(x: 6, y: 400)) == .left)
+        #expect(strips.side(at: CGPoint(x: 27, y: 400)) == .left)
         #expect(strips.side(at: CGPoint(x: 200, y: 400)) == nil)
-        #expect(strips.side(at: CGPoint(x: 379, y: 400)) == nil)
+        #expect(strips.side(at: CGPoint(x: 373, y: 400)) == nil)
+        #expect(strips.side(at: CGPoint(x: 29, y: 400)) == nil)
         // Above the band: the bar's items; below: the pills and the tab bar.
         #expect(strips.side(at: CGPoint(x: 395, y: 100)) == nil)
         #expect(strips.side(at: CGPoint(x: 395, y: 700)) == nil)
-        #expect(strips.frame(.right) == CGRect(x: 380, y: 120, width: 22, height: 560))
+        #expect(strips.frame(.right) == CGRect(x: 374, y: 120, width: 28, height: 560))
     }
 
     /// On a pushed map the left edge is the back swipe's.
@@ -530,7 +533,7 @@ struct MapEdgeZoomControllerTests {
             element.accessibilityIncrement()
             #expect(host.zoom == 22)
             controller.layout()
-            #expect(element.frame == CGRect(x: 380, y: 120, width: 22, height: 560))
+            #expect(element.frame == CGRect(x: 374, y: 120, width: 28, height: 560))
         }
     }
 

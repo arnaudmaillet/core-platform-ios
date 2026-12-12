@@ -4,12 +4,13 @@ import DesignSystem
 import UIKit
 
 // The map's way to the tab beside (#2821, `-tab-swipe`): a leftward swipe
-// from its right edge. The strip is the edge zoom's (#2668, about 22 pt,
-// under the top bar, above the bottom chrome), and the first 8 pt decide:
-// vertical is the edge zoom, leftward the tab switch. Without the edge zoom
-// the same strip carries the switch alone. The left edge does nothing: the
-// map is the first tab. Elsewhere one finger still steps between posts
-// (#2803) and two still pan.
+// from its right edge, the map's declared edge slot (#2842,
+// `MapsViewController+TabSwitch`). The strip is the edge zoom's (#2668,
+// 28 pt, the contract's edge width, under the top bar, above the bottom
+// chrome), and the first 8 pt decide: vertical is the edge zoom, leftward
+// the tab switch. Without the edge zoom the same strip carries the switch
+// alone. The left edge does nothing: the map is the first tab. Elsewhere one
+// finger still steps between posts (#2803) and two still pan.
 
 extension MapboxCanvas {
     /// Sets the exit up, once (the map's screen, the flag on). Every other

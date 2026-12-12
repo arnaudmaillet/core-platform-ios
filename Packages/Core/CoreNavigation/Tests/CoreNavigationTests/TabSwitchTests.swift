@@ -119,11 +119,6 @@ struct TabSwitchTests {
         func swipeTable(at origin: CGPoint) -> SwipeTable { table }
     }
 
-    /// The map's adapter: a root that lists its exits (`TabSwitchParticipant`).
-    private final class ExitsRoot: UIViewController, TabSwitchParticipant {
-        var tabSwitchExits: Set<PagerEnd> = [.trailing]
-    }
-
     private final class Shell: UIViewController, TabSwitching {
         var context = SwipeContext(place: .tabRoot, tabSwitch: .available(neighbours: [.previous, .next]))
         var asked: [PagerEnd] = []
@@ -213,25 +208,10 @@ struct TabSwitchTests {
         }
     }
 
-    /// The map's adapter reads as the table its exits stand for: an end that
-    /// is not an exit is blocked, the shell never asked.
-    @Test func aParticipantsExitsReadAsATable() {
-        #expect(SwipeTable.tabSwitchExits([.leading, .trailing]) == SwipeTable())
-        let trailingOnly = SwipeTable.tabSwitchExits([.trailing])
-        #expect(trailingOnly[.rightward] != .passThrough)
-        #expect(trailingOnly[.fromLeadingEdge] != .passThrough)
-        #expect(trailingOnly[.leftward] == .passThrough)
-        hosting(ExitsRoot()) { shell, root in
-            shell.target = Recorder()
-            let pull = TabSwitchPull(root: root)
-            #expect(!pull.beginEndPull(.leading), "not an exit of this root")
-            #expect(pull.beginEndPull(.trailing))
-            pull.cancelEndPull(.trailing)
-            #expect(shell.asked == [.trailing])
-            root.tabSwitchExits = []
-            #expect(!TabSwitchRoots.participates(root), "no exit: no part")
-        }
-        #expect(TabSwitchRoots.participates(Root()), "a root that declares its swipes takes part")
+    /// A tab root takes part exactly when it declares its swipes: the map,
+    /// Messages, Profile and Settings all do since #2842.
+    @Test func aRootTakesPartWhenItDeclaresItsSwipes() {
+        #expect(TabSwitchRoots.participates(Root()))
         #expect(!TabSwitchRoots.participates(UIViewController()))
     }
 

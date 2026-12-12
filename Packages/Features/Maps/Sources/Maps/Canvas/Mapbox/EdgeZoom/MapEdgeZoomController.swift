@@ -32,7 +32,7 @@ protocol MapEdgeZoomHost: AnyObject {
 /// either edge of the Mapbox map.
 ///
 /// - **The gesture** (`MapEdgeZoomRecognizer`): a mostly vertical start in a
-///   22 pt strip; up zooms in, one level per 40 pt the thumb travels from
+///   28 pt strip (`MapEdgeZoomStrips`); up zooms in, one level per 40 pt the thumb travels from
 ///   where it landed, from any height — the owner's relative model
 ///   ("comme Snapchat", 2026-12-02). The zoom never jumps at the grab
 ///   (`MapEdgeZoomTravel`).
