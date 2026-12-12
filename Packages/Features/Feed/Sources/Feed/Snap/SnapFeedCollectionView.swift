@@ -25,6 +25,20 @@ final class SnapFeedCollectionView: UICollectionView {
     /// too. Nil: the dismissal's, as on a feed with nothing to page back to.
     var ownsDownwardTouch: (() -> Bool)?
 
+    #if DEBUG
+    private var tracedTouch: TimeInterval = 0
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        if SnapSwipeTrace.isOn, let event, event.type == .touches, event.timestamp != tracedTouch {
+            tracedTouch = event.timestamp
+            SnapSwipeTrace.watchStalls()
+            SnapSwipeTrace.log("touch pager enabled=\(isScrollEnabled) y=\(Int(contentOffset.y))"
+                + " hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil")")
+        }
+        return hit
+    }
+    #endif
+
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         let location = gestureRecognizer.location(in: self)
         if let hit = hitTest(location, with: nil), Self.claimsTouches(hit) {

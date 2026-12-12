@@ -213,6 +213,9 @@ extension SnapFeedViewController: UICollectionViewDelegate {
     // via the toolbar's more menu; the identity pill opens the profile.
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        #if DEBUG
+        SnapSwipeTrace.log("pan begin y=\(Int(scrollView.contentOffset.y)) settled=\(settledPageIndex)")
+        #endif
         // A landing cover still waiting for the page's picture is an inert
         // still of the post that opened; the viewer is now moving the pages
         // under it, so it goes, and adopts nothing (`ZoomLandingLeftovers`).
@@ -221,6 +224,8 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         // post on show's own list (#1580). The viewer's drag, never a settle
         // — the close's own re-settle passes through other posts.
         if scrollView === collectionView, !viewModel.isInSideListSession { sideListSession.forgetResume() }
+        // A text page's drive still springing onto this page: the finger takes it from where it shows.
+        if scrollView === collectionView { pagerDrive.seizeSettle() }
     }
 
     /// ⚠️ THE FLICK STOPS AT THE LAST POST THAT HAS ARRIVED, never at a
@@ -236,6 +241,10 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         let page = scrollView.bounds.height
         guard page > 0 else { return }
         let ceiling = CGFloat(reachableCeiling()) * page
+        #if DEBUG
+        SnapSwipeTrace.log(String(format: "pan end v=%.2f target=%.0f ceiling=%.0f y=%.0f",
+                                  velocity.y, targetContentOffset.pointee.y, ceiling, scrollView.contentOffset.y))
+        #endif
         if targetContentOffset.pointee.y > ceiling {
             targetContentOffset.pointee.y = ceiling
         }
@@ -308,4 +317,9 @@ extension SnapFeedViewController: UICollectionViewDataSourcePrefetching {
         warmPlanner.warmPlayers(at: indexPaths.map(\.item))
     }
 
+}
+
+extension SnapFeedViewController {
+    /// The drive committed to `index` (`SnapPagerDrive.endPageDrive`).
+    func lockFollowsPage(at index: Int) { commentsCoordinator.lockFollowsPage(at: index) }
 }

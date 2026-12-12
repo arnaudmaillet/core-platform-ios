@@ -55,6 +55,9 @@ extension LaunchArgument {
     static let snapFlingBack = LaunchArgument("-snap-fling-back")
     static let snapFlingDwell = LaunchArgument("-snap-fling-dwell")
     static let snapFlingDrive = LaunchArgument("-snap-fling-drive")
+    /// `-swipe-trace` (#2855): every page gesture, its owner and its target,
+    /// and every main-thread stall (`SnapSwipeTrace`).
+    static let swipeTrace = LaunchArgument("-swipe-trace")
     static let snapFlingSteps = LaunchArgument("-snap-fling-steps")
     static let snapPageBackDemo = LaunchArgument("-snap-page-back-demo")
     static let snapPageDemo = LaunchArgument("-snap-page-demo")

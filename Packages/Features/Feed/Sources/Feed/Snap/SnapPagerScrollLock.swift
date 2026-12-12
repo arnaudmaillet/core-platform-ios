@@ -69,6 +69,9 @@ final class SnapPagerScrollLock {
     }
 
     private func apply() {
+        #if DEBUG
+        if pager()?.isScrollEnabled != holders.isEmpty { SnapSwipeTrace.log("lock \(holders.isEmpty ? "off" : "ON \(holders)")") }
+        #endif
         pager()?.isScrollEnabled = holders.isEmpty
     }
 }

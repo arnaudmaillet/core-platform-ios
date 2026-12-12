@@ -276,6 +276,24 @@ struct SnapRestingPanelStagingTests {
         (view is RestingCommentsPlaceholderView ? 1 : 0) + view.subviews.reduce(0) { $0 + standIns(in: $1) }
     }
 
+    /// ⚠️ THE ARRIVING PAGE TAKES THE NEXT SWIPE AT ONCE (#2855, the owner's
+    /// device check: one swipe in three did not count). A text page's drive
+    /// committing to a media page frees the pager there and then — not at
+    /// its spring's end — so the swipe that follows is the pager's.
+    @Test func aDriveOntoAMediaPageFreesThePagerAtItsCommit() throws {
+        let turns = Turns()
+        let feed = feed([text("a"), media("b"), media("c")], panels: Panels(), turns: turns)
+        feed.debugWillDisplayCell(at: 0)
+        try settle(feed, on: 0)
+        turns.runAll()
+        try #require(feed.debugPagerIsLocked, "the premise: the text page holds the pager")
+
+        feed.pagerDrive.drivePageSwipe(.began, translation: 0, velocity: 0)
+        feed.pagerDrive.drivePageSwipe(.changed, translation: -500, velocity: -3000)
+        feed.pagerDrive.drivePageSwipe(.ended, translation: -500, velocity: -3000)
+        #expect(!feed.debugPagerIsLocked, "the media page arriving keeps the pager locked through the spring")
+    }
+
     /// A stand-in whose page leaves before its panel comes goes with it: the
     /// cell is bare for the next post it shows.
     @Test func aStandInLeavesWithItsCell() throws {
