@@ -237,6 +237,57 @@ struct SnapLayoutsTests {
         withExtendedLifetime((media.window, text.window)) {}
     }
 
+    /// The viewport hands the bar to a media page before it settles (#2855,
+    /// the owner's device check 2026-12-12): the media page's empty bar,
+    /// never the classic one the settled text page answered for.
+    @Test func aMediaPageHandedTheBarBeforeItSettlesHasNoItems() {
+        let feed = Self.screen().feed
+        Self.settle(feed, on: [Self.model(media: false), Self.model(id: "p2")])
+        #expect(!Self.toolbarIDs(feed).isEmpty, "the text page's bar is empty")
+        feed.toolbarComposer.refreshTextPage(for: Self.model(id: "p2"), animated: false)
+        #expect(Self.toolbarIDs(feed).isEmpty, "the arriving media page's bar holds \(Self.toolbarIDs(feed))")
+        #expect(!(feed.toolbarItems ?? []).contains { $0.customView is SnapAuthorIdentityView })
+    }
+
+    /// ⚠️ A MEDIA PAGE'S ROW SITS ABOVE THE BOTTOM SAFE AREA AFTER ANY
+    /// SEQUENCE OF PAGE CHANGES (#2855, the owner's device check): the bar
+    /// handed to a media page before it settles — a swipe from a text page
+    /// — hides the bar while the settled page is still the text page; the
+    /// zone must hold anyway, and through the settle that follows.
+    @Test func aMediaPagesRowStaysAboveTheSafeAreaThroughAnyPageChanges() throws {
+        let zone = SnapToolbarZone.height
+        defer { SnapToolbarZone.height = zone }
+        let screen = Self.screen(onScreen: true)
+        let feed = screen.feed
+        let stack = try #require(feed.navigationController)
+        let pages = [Self.model(id: "t1", media: false), Self.model(id: "m1"),
+                     Self.model(id: "t2", media: false), Self.model(id: "m2")]
+        feed.seedProjection(pages)
+        feed.settledPageChrome.updateBarChrome(at: 1)
+        feed.toolbarComposer.presentToolbar()
+        stack.view.layoutIfNeeded()
+        // The bar's zone over the home indicator (its height learnt from the
+        // text page's bar as it goes).
+        let indicator = screen.window?.safeAreaInsets.bottom ?? 0
+        #expect(feed.view.safeAreaInsets.bottom > indicator, "the media page holds no zone")
+
+        // Handed over mid-swipe (the viewport), then settled — in every order.
+        let steps: [(handed: Int, settled: Int?)] = [
+            (0, 0), (1, 1), (2, 2), (3, 3), (2, nil), (3, 3), (0, 0), (1, nil), (1, 1), (2, nil), (3, nil), (3, 3),
+        ]
+        for (handed, settled) in steps {
+            feed.toolbarComposer.refreshTextPage(for: pages[handed], animated: false)
+            stack.view.layoutIfNeeded()
+            if let settled { feed.settledPageChrome.updateBarChrome(at: settled) }
+            stack.view.layoutIfNeeded()
+            guard pages[handed].mediaURL != nil else { continue }
+            let bottom = feed.view.safeAreaInsets.bottom, held = indicator + SnapToolbarZone.height
+            let page = pages[handed].id.rawValue
+            #expect(abs(bottom - held) < 0.5, "\(page) handed: bottom \(bottom), not \(held)")
+        }
+        withExtendedLifetime(screen.window) {}
+    }
+
     /// Paging from a text page to a media page and back: the stack's bar
     /// shows on the text page only (#2844), and each page finds its bottom
     /// safe area where it left it — the media page holds the bar's zone itself

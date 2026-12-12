@@ -317,7 +317,12 @@ final class SnapToolbarComposer {
             SnapToolbarZone.learn(provided: provided, indicator: indicator)
         }
         let extra = SnapToolbarZone.extraInset(
-            reserving: !defaultToolbarItems.isEmpty && (host.layoutBars.ownsToolbar || barUp),
+            // ⚠️ OVER THE PAGE HANDED THE BAR, NOT THE SETTLED ONE (#2855, the
+            // owner's device check): handed a media page mid-swipe, the bar went
+            // down while the settled page was still the text page left, the zone
+            // was let go, and no later change asked again — the media pages'
+            // action row sat on the home indicator, over their caption.
+            reserving: !defaultToolbarItems.isEmpty && (host.layoutBars.ownsToolbar(over: handedModel) || barUp),
             provided: provided, indicator: indicator, zone: SnapToolbarZone.height
         )
         #if DEBUG
@@ -414,6 +419,10 @@ final class SnapToolbarComposer {
 
     // MARK: - A text page's own toolbar (#2844)
 
+    /// The page the bar was last handed to (`refreshTextPage`): ahead of the
+    /// settled one through a page change, and the page whose zone is held.
+    private(set) var handedModel: FeedItemDisplayModel?
+
     /// The text page in front, nil on a media page. ⚠️ A TEXT PAGE HAS ITS
     /// OWN TOOLBAR (#2844, the owner 2026-12-11), in place of the composer
     /// bar it had (#2704): `[↑↓] [══ load more comments ══] [💬]`
@@ -425,10 +434,12 @@ final class SnapToolbarComposer {
     /// footer. Only a change of list hands the run over, animated where the
     /// bar can be seen (R3).
     func refreshTextPage(for model: FeedItemDisplayModel?, animated: Bool) {
+        if let model { handedModel = model }
         let id = model.flatMap { $0.mediaURL == nil ? $0.id : nil }
-        guard id != textPageID else { return }
+        // The zone follows the page handed the bar, run changed or not.
+        guard id != textPageID else { return holdToolbarZone() }
         textPageID = id
-        let items = footerToolbarItems()
+        let items = footerToolbarItems(over: model)
         if !(host.toolbarItems ?? []).elementsEqual(items, by: ===) {
             host.setToolbarItems(items, animated: animated && host.canAnimateBarItems)
         }
@@ -446,10 +457,10 @@ final class SnapToolbarComposer {
 
     /// The footer as it stands: a text page's own run; the default layout's
     /// media footer is the page's (#2651), the classic layout's the items.
-    func footerToolbarItems() -> [UIBarButtonItem] {
+    func footerToolbarItems(over model: FeedItemDisplayModel? = nil) -> [UIBarButtonItem] {
         guard !defaultToolbarItems.isEmpty else { return [] }
         if let textPageID { return host.textPageToolbar.items(for: textPageID) }
-        return host.layoutBars.toolbarItems() ?? defaultToolbarItems
+        return host.layoutBars.toolbarItems(over: model) ?? defaultToolbarItems
     }
 
     /// The bar's glyphs' ink for the page in front.
