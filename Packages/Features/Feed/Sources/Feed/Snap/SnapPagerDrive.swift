@@ -365,6 +365,9 @@ final class SnapPagerDrive {
             // has already moved it a little.
             base = pageDriveStartOffset ?? host.pager.contentOffset.y
             pullBaseOffset = base
+            #if DEBUG
+            SnapSwipeTrace.log("pull begin base=\(Int(base))")
+            #endif
             pullLiftsPage = !host.isTextPage(host.activePostID)
             let indicator = PullToGoBackIndicator(direction: axis == .upward ? .up : .down)
             indicator.prepare()
@@ -385,6 +388,9 @@ final class SnapPagerDrive {
     }
 
     func endPullToClose(commit: Bool) {
+        #if DEBUG
+        SnapSwipeTrace.log("pull end commit=\(commit) base=\(pullBaseOffset.map { Int($0) } ?? -1)")
+        #endif
         guard let base = pullBaseOffset else { return }
         pullBaseOffset = nil
         let indicator = pullIndicator

@@ -294,6 +294,25 @@ struct SnapRestingPanelStagingTests {
         #expect(!feed.debugPagerIsLocked, "the media page arriving keeps the pager locked through the spring")
     }
 
+    /// ⚠️ A PAGE SHOWING ITS STAND-IN IS THE PAGER'S (#2855, the owner's
+    /// device check: 12 swipes over 4 s on such a page, none taken). Settled,
+    /// unbuilt — the staging never quiet while the reader swipes — a touch on
+    /// it is not claimed by its comments container, and the pager is free.
+    @Test func aSwipeOnAPageShowingItsStandInIsThePagers() throws {
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([media("a"), text("b"), media("c")], panels: Panels(), turns: turns)
+        feed.debugWillDisplayCell(at: 1)
+        try settle(feed, on: 1)
+        try #require(feed.debugStoodInIDs == [PostID("b")], "the premise: b stands in")
+
+        let pager = try pager(of: feed)
+        let point = CGPoint(x: pager.bounds.midX, y: pager.bounds.height * 1.5)
+        let hit = try #require(pager.hitTest(point, with: nil))
+        #expect(!SnapFeedCollectionView.claimsTouches(hit), "\(type(of: hit)) took the swipe from the pager")
+        #expect(!feed.debugPagerIsLocked, "a stand-in held the pager")
+    }
+
     /// A stand-in whose page leaves before its panel comes goes with it: the
     /// cell is bare for the next post it shows.
     @Test func aStandInLeavesWithItsCell() throws {

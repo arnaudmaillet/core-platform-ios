@@ -2,6 +2,7 @@ import CoreModels
 import DesignSystem
 import EmoteKit
 import MediaCore
+import MediaCoreFixtures
 import MediaUI
 import PostGrid
 import Testing
@@ -329,6 +330,17 @@ struct SnapShortcutRailViewTests {
         #expect(SnapFeedCollectionView.claimsTouches(insideInput) == false)
         let caption = UILabel()
         #expect(SnapFeedCollectionView.claimsTouches(caption) == false)
+        // A page showing only its stand-in (#2855): no list, no drive — the
+        // pager's, or a swipe on it is nobody's.
+        let standingIn = SnapCommentsContainerView()
+        standingIn.addSubview(RestingCommentsPlaceholderView(
+            model: FeedItemDisplayModel(
+                id: PostID("t"), authorID: ProfileID("a"), authorName: "Ava", metaText: "", avatarURL: nil,
+                caption: "Text", mediaURL: nil, mediaKind: .image, thumbnailURL: nil, audioText: nil, likeCount: 0
+            ),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), safeAreaTop: 59
+        ))
+        #expect(SnapFeedCollectionView.claimsTouches(standingIn) == false, "a stand-in's container took the swipe")
     }
 
     /// ONE order on every post (#2004, the owner 2026-11-01): it was
