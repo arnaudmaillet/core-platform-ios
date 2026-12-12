@@ -8,9 +8,11 @@ import Testing
 
 // A remembered person's row opens whole (#2853): the context their row last
 // said comes from the device on the first frame, not a beat later from the
-// network. The compact list's rows are 48 pt on one line and 56 pt on two, so
+// network. A compact person row was 48 pt on one line and 56 pt on two, so
 // a "Following" landing late grew the row under the eye: the face slid down,
-// the name up, and every row below moved.
+// the name up, and every row below moved. It is 56 either way now
+// (`PersonRowDensity.reservedLines`, 2026-12-12); what is left to see is the
+// name gliding up, which a remembered context also spares.
 
 private final class StoreFolder: Sendable {
     let url = FileManager.default.temporaryDirectory

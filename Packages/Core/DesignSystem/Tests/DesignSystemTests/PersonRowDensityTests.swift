@@ -4,7 +4,7 @@ import UIKit
 
 /// The shared person row's two named densities (#2853): `compact` for
 /// Search's resting and typing lists (TikTok's search list: a 40 pt slot,
-/// 48 pt one-line rows, 56 pt two-line rows, a 32 pt glyph disc), and
+/// 56 pt person rows, 48 pt one-line rows for the rest, a 32 pt glyph disc), and
 /// `standard`, every other people list, unchanged (#2420: 56 / 72).
 @MainActor
 struct PersonRowDensityTests {
@@ -90,9 +90,11 @@ struct PersonRowDensityTests {
     private let person = PersonRowContent(displayName: "Ada Lovelace", handle: "ada", monogram: "AL")
     private let personOneLine = PersonRowContent(displayName: "ada", handle: "", monogram: "A")
 
+    /// A person is 56 with or without a second line (#2853, the owner
+    /// 2026-12-12; `PersonRowSteadyHeightTests`); a query is 48.
     @Test func aCompactListLaysQueriesAt48AndPeopleAt56() {
         let (heights, cells) = rowHeights([query, person, personOneLine], density: .compact)
-        #expect(lands(heights, on: [48, 56, 48]), "\(heights)")
+        #expect(lands(heights, on: [48, 56, 56]), "\(heights)")
         // One slot, one text margin, whatever the row holds.
         #expect(cells.map(\.debugSlot) == [40, 40, 40])
         #expect(cells.map(\.debugTextGap) == [12, 12, 12])
@@ -131,6 +133,8 @@ struct PersonRowDensityTests {
         ).height
         #expect(cell.debugAvatarSide == 40)
         #expect(height == PersonRowDensity.compact.rowHeight(lines: 2, compatibleWith: traits(.large)))
+        // A person row's one height, second line or not (#2853, 2026-12-12).
+        #expect(height == 56)
 
         cell.configure(at: 0)
         #expect(cell.debugAvatarSide == 56, "a recycled bone kept the compact face")

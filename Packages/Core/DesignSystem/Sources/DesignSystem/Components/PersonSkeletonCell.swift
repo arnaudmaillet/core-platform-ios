@@ -53,8 +53,9 @@ public final class PersonSkeletonCell: UICollectionViewListCell {
     private lazy var pillWidth = pill.widthAnchor.constraint(equalToConstant: 0)
     private lazy var dismissSide = dismiss.widthAnchor.constraint(equalToConstant: 0)
     /// The face's side: the density's slot (#2853). The row is the face and
-    /// 8 pt above and below, the loaded two-line row's height in both
-    /// densities (72 standard, 56 compact), so nothing jumps when it lands.
+    /// 8 pt above and below, the loaded person row's height in both
+    /// densities (72 standard, 56 compact, with or without its second line),
+    /// so nothing jumps when it lands.
     private lazy var avatarSide = avatar.widthAnchor.constraint(equalToConstant: Metrics.avatarSize)
 
     public override init(frame: CGRect) {

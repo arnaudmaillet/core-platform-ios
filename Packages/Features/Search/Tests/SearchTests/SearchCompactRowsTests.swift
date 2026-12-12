@@ -9,8 +9,9 @@ import UIKit
 @testable import Search
 
 /// The Search screen's resting and typing lists wear the shared row's
-/// `compact` density (#2853): a remembered query 48 pt, a remembered person
-/// 56 pt, "See more" 48 pt, a completion 48 pt, every slot 40 pt on one text
+/// `compact` density (#2853): a remembered query 48 pt, "See more" 48 pt, a
+/// query completion 48 pt, and a person 56 pt whether its second line is
+/// there yet or not (the owner, 2026-12-12) — every slot 40 pt on one text
 /// margin. The submitted People results keep `standard` (`SearchPeoplePage`).
 @MainActor
 struct SearchCompactRowsTests {
@@ -19,7 +20,10 @@ struct SearchCompactRowsTests {
             matching query: String, sort: SearchSortOrder, limit: Int32
         ) async throws -> [ProfileSearchResult] { [] }
         func suggestions(forPrefix prefix: String, limit: Int32) async throws -> [SearchSuggestion] {
-            [SearchSuggestion(text: prefix + " season", kind: .other, id: "")]
+            [
+                SearchSuggestion(text: prefix + " season", kind: .other, id: ""),
+                SearchSuggestion(text: prefix + "_fan", kind: .profile, id: "p9"),
+            ]
         }
     }
 
@@ -33,6 +37,9 @@ struct SearchCompactRowsTests {
             // More than the collapsed window, so Recent ends in "See more".
             for index in 0..<RecentSearchStore.collapsedLimit { store.recordQuery("query \(index)") }
             store.recordProfile(id: "p1", displayName: "Ada Lovelace", handle: "ada")
+            // A person whose name is their handle: one line until a context
+            // lands, and 56 all the same.
+            store.recordProfile(id: "p2", displayName: "lena_klein", handle: "lena_klein")
             let model = SearchViewModel(repository: Completions(), recentSearches: store, suggestDebounce: .zero)
             screen = SearchViewController(
                 viewModel: model, imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
@@ -99,11 +106,16 @@ struct SearchCompactRowsTests {
         let isSeeMore: (SearchItem) -> Bool = { if case .seeMoreRecents = $0 { true } else { false } }
         #expect(await settle { host.screen.debugItems.contains(where: isSeeMore) })
 
+        let people = ["profile:p1", "profile:p2"]
         let person = host.heights { $0 == .row("profile:p1") }
-        let queries = host.heights { if case .row(let id) = $0 { id != "profile:p1" } else { false } }
+        let oneLinePerson = host.heights { $0 == .row("profile:p2") }
+        let queries = host.heights { if case .row(let id) = $0 { !people.contains(id) } else { false } }
         let seeMore = host.heights(isSeeMore)
 
         #expect(person.count == 1 && person.allSatisfy { near($0, 56) }, "two-line person row: \(person)")
+        #expect(
+            oneLinePerson.count == 1 && oneLinePerson.allSatisfy { near($0, 56) }, "one-line person: \(oneLinePerson)"
+        )
         #expect(!queries.isEmpty && queries.allSatisfy { near($0, 48) }, "queries: \(queries)")
         #expect(seeMore.count == 1 && seeMore.allSatisfy { near($0, 48) }, "see more: \(seeMore)")
         let cells = host.personCells
@@ -116,8 +128,11 @@ struct SearchCompactRowsTests {
         host.type("jjk")
         #expect(await settle { host.screen.debugItems.contains(.row("jjk season")) })
 
-        let completions = host.heights { if case .row = $0 { true } else { false } }
+        let completions = host.heights { if case .row(let id) = $0 { id != "jjk_fan" } else { false } }
+        let person = host.heights { $0 == .row("jjk_fan") }
         #expect(!completions.isEmpty && completions.allSatisfy { near($0, 48) }, "completions: \(completions)")
+        // A person completion: one line (its handle), the person's 56.
+        #expect(person.count == 1 && person.allSatisfy { near($0, 56) }, "person completion: \(person)")
         #expect(host.personCells.allSatisfy { $0.debugSlot == 40 })
     }
 }

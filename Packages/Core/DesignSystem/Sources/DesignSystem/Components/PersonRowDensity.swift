@@ -13,8 +13,9 @@ import UIKit
 ///   There the person IS the content.
 /// - `compact` — Search's resting and typing lists (#2853, the owner
 ///   2026-12-11): shortcuts, scanned rather than read, so density wins. A
-///   40 pt slot, 48 pt one-line rows, 56 pt two-line rows — TikTok's search
-///   list, measured on the same 440 pt iPhone.
+///   40 pt slot, 56 pt person rows, 48 pt one-line rows for the rest (a
+///   query, a hashtag, "See more") — TikTok's search list, measured on the
+///   same 440 pt iPhone.
 ///
 /// Type is the same in both; both grow with Dynamic Type, text-bound, by
 /// widening the text column's pins (`PersonListCell.configure`).
@@ -71,11 +72,27 @@ public enum PersonRowDensity: Equatable, Sendable {
     /// `standard` lands every row on one pitch, whatever it holds (#2420): a
     /// remembered query's row is as tall as a person's. `compact` does not:
     /// one line is 48 (4 pt round the 40 pt slot), two are 56 (8 pt round it).
+    /// A person's row is always laid out for two (`reservedLines`).
     func slotAir(lines: Int) -> CGFloat {
         switch self {
         case .standard: Spacing.sm
         case .compact: lines > 1 ? Spacing.sm : Spacing.xs
         }
+    }
+
+    /// The lines a row's HEIGHT is laid out for, whatever it shows now.
+    ///
+    /// ⚠️ **A PERSON'S ROW IS ONE HEIGHT, WITH OR WITHOUT ITS SECOND LINE**
+    /// (#2853, the owner 2026-12-12). The handle or the context ("Following",
+    /// "N followers") often lands a beat after the row, and a compact row that
+    /// grew from 48 to 56 when it did moved the face and pushed every row
+    /// below down 8 pt. So a person reserves the second line from the first
+    /// frame (56 pt), its name centred until the line arrives
+    /// (`PersonListCell`). A row that is not a person never gets a second
+    /// line, so it keeps its own one-line height (48). `standard` reserves
+    /// two for every row already (#2420).
+    public func reservedLines(_ lines: Int, for subject: PersonRowContent.Subject) -> Int {
+        self == .standard || subject == .person ? 2 : min(max(lines, 1), 2)
     }
 
     /// The row's height for `lines` lines of type (one or two) at `traits`'

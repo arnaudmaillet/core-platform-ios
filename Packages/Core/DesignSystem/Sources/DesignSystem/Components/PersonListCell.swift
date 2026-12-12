@@ -191,7 +191,11 @@ public final class PersonListCell: UICollectionViewListCell {
         }
 
         subtitleRow.axis = .horizontal
-        subtitleRow.alignment = .firstBaseline
+        // ⚠️ `.fill`, not `.firstBaseline`: the three labels share one font,
+        // so their baselines meet either way, and a first-baseline stack
+        // holding the context alone came out a pixel taller than its label
+        // (49.33 for 49 at XXXL) — a row one pixel off its pitch (#2853).
+        subtitleRow.alignment = .fill
         subtitleRow.spacing = Spacing.xs
         textColumn.axis = .vertical
         textColumn.alignment = .leading
@@ -232,8 +236,64 @@ public final class PersonListCell: UICollectionViewListCell {
         return host
     }()
 
+    /// What the text column was last laid out for — its line count and the
+    /// row's height — so a reconfigure that only adds or drops the second
+    /// line can glide the name instead of snapping it. Nil on a fresh or
+    /// recycled cell: a row's first configure never animates.
+    private var shownText: (lines: Int, rowHeight: CGFloat)?
+
+    /// The name glides between the centre and the top line, and the second
+    /// line fades in, when THE SAME ROW gains or loses that line (#2853, the
+    /// owner 2026-12-12): the row's height and the face stay put, so this is
+    /// the only thing that moves.
+    ///
+    /// ⚠️ **Only a reconfigure of a row on screen.** A fresh dequeue and a
+    /// recycled cell have no `shownText` (`prepareForReuse`), a row off
+    /// screen has no window, and a row whose height changes with the line (a
+    /// compact query, which never has one) is the list's to move: none of
+    /// them glides. ⚠️ A TRANSFORM, not the pins: `layoutSubviews` lays the
+    /// column out without animation (see there), so the pins jump to their
+    /// new values and the transform carries the eye from the old place to the
+    /// new one over 0.2 s. Reduce Motion: no glide, the line still fades in.
+    private func glideText(from previousMargin: CGFloat, to margin: CGFloat, lines: Int, rowHeight: CGFloat) {
+        defer { shownText = (lines, rowHeight) }
+        guard let shown = shownText, shown.lines != lines, abs(shown.rowHeight - rowHeight) < 0.5,
+              window != nil else { return }
+        // Where the column is drawn now, mid-glide included, relative to where
+        // the new pins put it.
+        let drawnOffset = textColumn.layer.presentation()?.affineTransform().ty ?? textColumn.transform.ty
+        let offset = UIAccessibility.isReduceMotionEnabled ? 0 : previousMargin + drawnOffset - margin
+        UIView.performWithoutAnimation {
+            contentView.layoutIfNeeded()
+            textColumn.transform = CGAffineTransform(translationX: 0, y: offset)
+            if lines > 1 { subtitleRow.alpha = 0 }
+        }
+        UIView.animate(
+            withDuration: Self.textGlideDuration, delay: 0,
+            options: [.beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
+                      .curveEaseInOut, .allowUserInteraction]
+        ) {
+            self.textColumn.transform = .identity
+            self.subtitleRow.alpha = 1
+        }
+    }
+
+    /// The name's glide and the second line's fade (#2853).
+    static let textGlideDuration: TimeInterval = 0.2
+
+    private func pixelCeiled(_ value: CGFloat) -> CGFloat {
+        let scale = max(traitCollection.displayScale, 1)
+        return (value * scale).rounded(.up) / scale
+    }
+
     public override func prepareForReuse() {
         super.prepareForReuse()
+        // A recycled row starts still: no glide carried over, nothing to glide from.
+        shownText = nil
+        textColumn.layer.removeAllAnimations()
+        subtitleRow.layer.removeAllAnimations()
+        textColumn.transform = .identity
+        subtitleRow.alpha = 1
         // A recycled row must not wear the previous person's face for the
         // moment before its own picture arrives — or forever, if it has none.
         avatarHost.reset()
@@ -306,19 +366,29 @@ public final class PersonListCell: UICollectionViewListCell {
 
         // Whatever margin it takes to reach the target from THIS row's text —
         // more for a one-line row than a two-line one, which is exactly what
-        // makes the two land on the same height (`standard`), or on the
-        // density's one- and two-line heights (`compact`, 48 and 56, #2853).
+        // makes the two land on the same height: every row in `standard`, a
+        // person's in `compact` (56, its name centred until the second line
+        // lands, #2853), the rest on the density's one-line height (48).
         // ⚠️ THE LABELS' OWN HEIGHTS, not the fonts' line heights: a label
         // rounds its height up to the pixel, so the arithmetic landed every
         // row a pixel or two over its pitch (72.67, 56.67 on a 3× screen).
+        // The TARGET is the same sum for every state of the row — the name
+        // and a pixel-rounded line of the subtitle's type — so a row lands on
+        // one height with and without its second line at every text size.
         let lines = subtitleRow.isHidden ? 1 : 2
+        let reserved = density.reservedLines(lines, for: model.subject)
+        let nameHeight = nameLabel.intrinsicContentSize.height
+        let secondLine = pixelCeiled(handleLabel.font.lineHeight)
         let subtitleHeight = [handleLabel, contextLabel].filter { !$0.isHidden }
-            .map(\.intrinsicContentSize.height).max() ?? 0
-        let columnHeight = nameLabel.intrinsicContentSize.height
-            + (lines > 1 ? textColumn.spacing + subtitleHeight : 0)
-        let margin = max(density.textMargin, (density.rowHeight(lines: lines) - columnHeight) / 2)
+            .map(\.intrinsicContentSize.height).max() ?? secondLine
+        let columnHeight = nameHeight + (lines > 1 ? textColumn.spacing + subtitleHeight : 0)
+        let reservedColumn = nameHeight + (reserved > 1 ? textColumn.spacing + secondLine : 0)
+        let rowHeight = max(density.rowHeight(lines: reserved), reservedColumn + density.textMargin * 2)
+        let previousMargin = topPin?.constant ?? 0
+        let margin = (rowHeight - columnHeight) / 2
         topPin?.constant = margin
         bottomPin?.constant = margin
+        glideText(from: previousMargin, to: margin, lines: lines, rowHeight: rowHeight)
 
         // The disc, and a button only where the host asked for one. A row
         // that needs a whole action COLUMN is not this row — see
@@ -357,6 +427,16 @@ public final class PersonListCell: UICollectionViewListCell {
     /// text. Tests.
     public var debugSlot: CGFloat { avatarHost.intrinsicContentSize.width }
     public var debugTextGap: CGFloat { leadingPin?.constant ?? 0 }
+    /// The face's frame in the row, and the name's (as laid out, the glide's
+    /// transform left out). Tests.
+    public var debugFaceFrame: CGRect { avatarHost.convert(avatarHost.bounds, to: self) }
+    public var debugNameFrame: CGRect {
+        let size = textColumn.bounds.size
+        let column = CGPoint(x: textColumn.center.x - size.width / 2, y: textColumn.center.y - size.height / 2)
+        return contentView.convert(nameLabel.frame.offsetBy(dx: column.x, dy: column.y), to: self)
+    }
+    /// Whether the name is gliding between the centre and the top line. Tests.
+    public var debugIsGliding: Bool { textColumn.layer.animationKeys()?.isEmpty == false }
     #endif
 
     /// The name, with the verification seal inline after it.
