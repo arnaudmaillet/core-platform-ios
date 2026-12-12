@@ -313,6 +313,35 @@ struct SnapRestingPanelStagingTests {
         #expect(!feed.debugPagerIsLocked, "a stand-in held the pager")
     }
 
+    /// ⚠️ A TEXT PAGE'S ROWS DO NOT MOVE ONCE ITS PAGE LANDS (#2855, the
+    /// owner's device check: "the comments shift slightly at the end of the
+    /// swipe"). The drive's settle never carries the page past its target —
+    /// a spring cut while overshooting jumped back when it was removed.
+    @Test func aDriveLandsOnItsPageWithoutOvershoot() throws {
+        let turns = Turns()
+        let feed = feed([text("a"), text("b"), media("c")], panels: Panels(), turns: turns)
+        feed.debugWillDisplayCell(at: 0)
+        try settle(feed, on: 0)
+        turns.runAll()
+        let pager = try pager(of: feed)
+
+        feed.pagerDrive.drivePageSwipe(.began, translation: 0, velocity: 0)
+        feed.pagerDrive.drivePageSwipe(.changed, translation: -300, velocity: -3000)
+        feed.pagerDrive.drivePageSwipe(.ended, translation: -300, velocity: -3000)
+        #expect(pager.contentOffset.y == pager.bounds.height, "the drive did not turn the page")
+        let keys = pager.layer.animationKeys() ?? []
+        let moves = keys.compactMap { pager.layer.animation(forKey: $0) as? CABasicAnimation }
+            .filter { $0.keyPath?.hasPrefix("bounds.origin") == true || $0.keyPath == "bounds" }
+        let move = try #require(moves.first, "nothing settles the page: \(keys)")
+        // A spring overshoots or is cut short of the page, and the page snaps
+        // when it is removed: the settle is a curve that ends on the page.
+        #expect(!(move is CASpringAnimation), "the page settles on a spring, which snaps at its end")
+        var low: [Float] = [0, 0], high: [Float] = [0, 0]
+        move.timingFunction?.getControlPoint(at: 1, values: &low)
+        move.timingFunction?.getControlPoint(at: 2, values: &high)
+        #expect(low[1] <= 1 && high[1] <= 1, "the settle's curve passes the page")
+    }
+
     /// A stand-in whose page leaves before its panel comes goes with it: the
     /// cell is bare for the next post it shows.
     @Test func aStandInLeavesWithItsCell() throws {
