@@ -693,6 +693,10 @@ final class SearchViewController: UIViewController {
         viewModel.queryChanged(text)
     }
 
+    /// The rows' trailing buttons; the ↖ writes the field as typed (#2854).
+    private lazy var rowTrailing = SearchRowTrailing(field: searchField, list: { [weak self] in self?.collectionView },
+        mapAction: mapAction, forget: { [weak self] in self?.viewModel.didDeleteRecent($0) },
+        type: { [weak self] in self?.setFieldText($0); self?.report(query: $0) })
 
     private func configureCollectionView() {
         let layout = ExploreLayout.make { [weak self] index in
@@ -725,11 +729,9 @@ final class SearchViewController: UIViewController {
         let rowRegistration = UICollectionView.CellRegistration<PersonListCell, String> {
             [weak self] cell, _, id in
             guard let self, let model = self.recentsByID[id] else { return }
-            // Only the history is the viewer's to forget (a completion is not
-            // remembered); a person completion gets "View on map" (#2713).
-            cell.configure(with: model.rowContent, trailing: model.isRemovable
-                ? .remove(model.rowContent.displayName) { [weak self] in self?.viewModel.didDeleteRecent(id) }
-                : model.profileID.flatMap { self.mapAction?.trailing(for: $0, from: self) }, density: .compact)
+            // ✕ on history, "View on map" on a person (#2713), ↖ on the rest (#2854).
+            let trailing = rowTrailing.action(for: model, from: self)
+            cell.configure(with: model.rowContent, trailing: trailing, density: .compact)
             cell.avatar.setPicture(model.avatarURL, pipeline: self.imagePipeline)
         }
 
@@ -1179,9 +1181,7 @@ extension SearchViewController: UICollectionViewDelegate {
 }
 
 private extension Array {
-    subscript(safe index: Int) -> Element? {
-        indices.contains(index) ? self[index] : nil
-    }
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
 /// The dismissal's own choreography. Conformance is UNCONDITIONAL — the pill

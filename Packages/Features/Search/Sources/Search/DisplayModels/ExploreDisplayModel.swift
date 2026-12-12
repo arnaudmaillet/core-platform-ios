@@ -81,6 +81,26 @@ public struct SearchRowDisplayModel: Equatable, Sendable, Identifiable {
     }
 
     public var isRemovable: Bool { source == .history }
+
+    /// The row's one trailing button (`PersonRowTrailingAction`).
+    public enum TrailingAccessory: Equatable, Sendable {
+        /// ✕: forget this history row.
+        case remove
+        /// "View on map" (#2713): a person is a destination, not something
+        /// to refine.
+        case viewOnMap(ProfileID)
+        /// ↖ (#2854): this completion in the field, to keep typing from.
+        case fill
+    }
+
+    /// History keeps its ✕ (forgetting matters more on a remembered row); a
+    /// person completion keeps the map's; every other completion — a query,
+    /// a hashtag — wears the ↖.
+    public var trailingAccessory: TrailingAccessory {
+        if isRemovable { return .remove }
+        if let profileID { return .viewOnMap(profileID) }
+        return .fill
+    }
     /// The person a profile row opens; nil for a query or a hashtag.
     public var profileID: ProfileID? {
         if case .openProfile(let id, _, _, _) = action { id } else { nil }
