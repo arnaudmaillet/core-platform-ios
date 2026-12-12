@@ -68,10 +68,22 @@ final class SnapPagerScrollLock {
         apply()
     }
 
+    /// The lock as it stands, applied now unless the pager is moving
+    /// (`apply`): the pager's settle calls it once it stops.
+    func reapply() { apply() }
+
+    /// ⚠️ NEVER TAKEN FROM A FINGER (#2855, the owner's device check): a page
+    /// mounting its panel while the reader drags past it settled the lock
+    /// mid-pan, and disabling the pager cancelled the pan where it stood —
+    /// between two pages (`-swipe-trace`: `pan end v=0.00 target=2092`). A
+    /// lock waits for the pager to stop; letting go never waits.
     private func apply() {
+        guard let pager = pager() else { return }
+        let enabled = holders.isEmpty
+        if !enabled, pager.isTracking || pager.isDragging || pager.isDecelerating { return }
         #if DEBUG
-        if pager()?.isScrollEnabled != holders.isEmpty { SnapSwipeTrace.log("lock \(holders.isEmpty ? "off" : "ON \(holders)")") }
+        if pager.isScrollEnabled != enabled { SnapSwipeTrace.log("lock \(enabled ? "off" : "ON \(holders)")") }
         #endif
-        pager()?.isScrollEnabled = holders.isEmpty
+        pager.isScrollEnabled = enabled
     }
 }
