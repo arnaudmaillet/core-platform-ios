@@ -21,7 +21,7 @@ extension PlacementSpread {
         /// The dot's radius.
         let dot: Double
         /// A default petal's size (the satellite's radius): it sets how far
-        /// out a petal may stand (`farthest`).
+        /// out a petal may stand (`reach`).
         let petalSize: Double
 
         /// How far out past its innermost spot a petal may stand:
@@ -47,60 +47,68 @@ extension PlacementSpread {
     /// stranded far out.
     static let farthestRows = 3.0
 
-    /// The order a flower's petals are packed in, as indices into them (the
-    /// anchor 0, the others by priority): the focus first (`focus`), then
-    /// the anchor — the largest — then the others as they come.
-    static func packingOrder(count: Int, focus: Int?) -> [Int] {
-        guard count > 0 else { return [] }
-        guard let focus, focus > 0, focus < count else { return Array(0..<count) }
-        return [focus, 0] + (1..<count).filter { $0 != focus }
-    }
-
-    /// `petals` (the anchor 0) packed round the dot in `order`
-    /// (`packingOrder`): the first on `heading` (clockwise from straight up:
-    /// the direction with the most room), as near the dot as `allowed` takes
-    /// it; each next on the free spot nearest the dot that keeps `rules` with
-    /// every petal before it and that `allowed` takes (the free map, the
-    /// other markers, other places' posts, the land) — among spots about as
-    /// near (`nearTie`), the snuggest against the petals before it, then the
-    /// nearest the heading, clockwise on a tie. So a flower of three stands
-    /// as one arc facing the room, and a second ring nests into the first.
-    /// The petal at `grows` (the focus, at its top size) that `allowed`
-    /// refuses everywhere grows in place: on the nearest spot that keeps the
-    /// rules and `onMap` only, rather than fail the flower and go back small
-    /// to its true point. Pure: the rays go through `sin` and `cos`, every
-    /// search has a fixed count, ties break on the ray's index.
+    /// `petals` (the anchor 0, then the others by priority) packed round the
+    /// dot in that order, whoever is selected (#2829: a change of selection
+    /// lays nothing again): the first on `heading` (clockwise from straight
+    /// up: the direction with the most room), as near the dot as `allowed`
+    /// takes it; each next on the free spot nearest the dot that keeps
+    /// `rules` with every petal before it and that `allowed` takes (the free
+    /// map, the other markers, other places' posts, the land) — among spots
+    /// about as near (`nearTie`), the snuggest against the petals before it,
+    /// then the nearest the heading, clockwise on a tie. So a flower of three
+    /// stands as one arc facing the room, and a second ring nests into the
+    /// first. Pure: the rays go through `sin` and `cos`, every search has a
+    /// fixed count, ties break on the ray's index.
     static func pack(
-        _ petals: [Outline], order: [Int], heading: Double, rules: Packing,
-        allowed: (_ index: Int, _ spot: CGVector) -> Bool,
-        grows: Int? = nil, onMap: (_ index: Int, _ spot: CGVector) -> Bool = { _, _ in true }
+        _ petals: [Outline], heading: Double, rules: Packing, allowed: (_ index: Int, _ spot: CGVector) -> Bool
     ) -> Packed {
-        guard !petals.isEmpty, order.count == petals.count, Set(order) == Set(petals.indices) else {
-            return .refused(turn: 0)
-        }
-        var spots = [CGVector?](repeating: nil, count: petals.count)
+        guard !petals.isEmpty else { return .refused(turn: 0) }
+        var spots: [CGVector] = []
         var placed: [(outline: Outline, spot: CGVector)] = []
-        for (turn, index) in order.enumerated() {
+        for index in petals.indices {
             let place = Placing(
                 outline: petals[index], placed: placed, heading: heading, rules: rules,
-                rays: turn == 0 ? 0..<1 : 0..<packingRays
+                rays: index == 0 ? 0..<1 : 0..<packingRays
             )
-            guard let spot = place.spot(
-                allowed: { allowed(index, $0) }, grows: index == grows, onMap: { onMap(index, $0) }
-            ) else { return .refused(turn: turn) }
-            spots[index] = spot
+            guard let spot = place.spot(allowed: { allowed(index, $0) }, anywhere: false) else {
+                return .refused(turn: index)
+            }
+            spots.append(spot)
             placed.append((petals[index], spot))
         }
-        return .spots(spots.compactMap { $0 })
+        return .spots(spots)
+    }
+
+    /// The spot a focused post that is no petal of a held flower takes in it
+    /// (#2863): `outline` (its petal size) on the free spot nearest the dot
+    /// that keeps `rules` with every petal of `placed` (where they were
+    /// laid) and that `allowed` takes; if `allowed` takes none, the nearest
+    /// that keeps `rules` alone — it shows, and nothing else moves for it.
+    /// `heading`: the flower's first petal's. Nil only when every ray is
+    /// full.
+    static func added(
+        _ outline: Outline, to placed: [(outline: Outline, spot: CGVector)], heading: Double, rules: Packing,
+        allowed: (CGVector) -> Bool
+    ) -> CGVector? {
+        Placing(outline: outline, placed: placed, heading: heading, rules: rules, rays: 0..<packingRays)
+            .spot(allowed: allowed, anywhere: true)
+    }
+
+    /// The heading of `spot` from the dot, clockwise from straight up
+    /// (`spot(angle:radius:)` inverted); 0 on the dot.
+    static func heading(of spot: CGVector?) -> Double {
+        guard let spot, spot.dx * spot.dx + spot.dy * spot.dy > 1e-12 else { return 0 }
+        return atan2(Double(spot.dx), Double(-spot.dy))
     }
 
     /// What `pack` made of a flower.
     enum Packed: Equatable {
         /// Each petal's centre from the dot, in the petals' order.
         case spots([CGVector])
-        /// The petal packed at `turn` (0 the first) found no spot within
-        /// `farthest`: at 0, another heading may hold it; past 0, the others
-        /// searched every ray already, and the caller tries one petal fewer.
+        /// The petal packed at `turn` (0 the first) found no spot within its
+        /// reach (`Packing.reach`): at 0, another heading may hold it; past
+        /// 0, the others searched every ray already, and the caller tries one
+        /// petal fewer.
         case refused(turn: Int)
     }
 
@@ -128,10 +136,10 @@ extension PlacementSpread {
 
         /// The spot `allowed` takes nearest the dot (`pack`'s ties): first
         /// where each free stretch of each ray starts, then, if the room
-        /// refuses them all, out along the stretches by `roomStep`. When it
-        /// `grows` (the focus), the nearest spot `onMap` takes when `allowed`
-        /// takes none.
-        func spot(allowed: (CGVector) -> Bool, grows: Bool, onMap: (CGVector) -> Bool) -> CGVector? {
+        /// refuses them all, out along the stretches by `roomStep`. When
+        /// `anywhere` (a focused post added to a held flower, `added`), the
+        /// nearest spot of all when `allowed` takes none.
+        func spot(allowed: (CGVector) -> Bool, anywhere: Bool) -> CGVector? {
             let stretches = rays.map { ray in (ray: ray, free: free(along: unit(ray))) }
             let starts = stretches.flatMap { ray in ray.free.map { Candidate(ray: ray.ray, radius: $0.lowerBound) } }
             if let best = best(among: starts, allowed: allowed) { return at(best) }
@@ -142,8 +150,8 @@ extension PlacementSpread {
                 }
             }
             if let best = best(among: stepped, allowed: allowed) { return at(best) }
-            guard grows else { return nil }
-            return sorted(starts + stepped).lazy.map { at($0) }.first(where: onMap)
+            guard anywhere else { return nil }
+            return sorted(starts + stepped).first.map { at($0) }
         }
 
         func at(_ candidate: Candidate) -> CGVector {
@@ -189,7 +197,7 @@ extension PlacementSpread {
         }
 
         /// The stretches of the ray along `unit`, from the petal's innermost
-        /// spot out to its farthest (`farthest`), where it keeps the gap to
+        /// spot out `rules.reach` past it, where it keeps the gap to
         /// every petal placed.
         func free(along unit: CGVector) -> [ClosedRange<Double>] {
             let inner = PlacementSpread.innermost(outline, along: unit, rules: rules)
@@ -219,12 +227,6 @@ extension PlacementSpread {
             halfWidth: outline.halfWidth + grow, halfHeight: outline.halfHeight + grow, corner: outline.corner + grow
         )
         return span(along: unit, of: grown, at: CGVector(dx: 0, dy: 0))?.upperBound ?? 0
-    }
-
-    /// The farthest `outline` may stand from the dot along `unit`: its
-    /// innermost spot plus `farthestRows` rows of default petals.
-    static func farthest(_ outline: Outline, along unit: CGVector, rules: Packing) -> Double {
-        innermost(outline, along: unit, rules: rules) + rules.reach
     }
 
     /// The distances along `unit` from the dot at which `outline` stands
@@ -320,7 +322,9 @@ extension PlacementSpread {
     }
 
     /// Whether `point` stands inside `flower` laid round `dot`: nearer the
-    /// dot than its nearest petal.
+    /// dot than its nearest petal. It only finds the held flower a focused
+    /// post that is none of its petals joins (`added`); it never has a
+    /// flower laid again (#2829).
     static func encloses(_ flower: Flower, dot: CGPoint, point: CGPoint) -> Bool {
         guard let nearest = flower.spots.values.map({ Double($0.dx * $0.dx + $0.dy * $0.dy) }).min() else {
             return false

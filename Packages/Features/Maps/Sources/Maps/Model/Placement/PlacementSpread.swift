@@ -18,8 +18,9 @@ import Foundation
 ///   its tier's (a top can be large, and a rectangle), the others a face's
 ///   default size, round or a rounded square (#2785, #2648).
 /// - **The packing** (`pack`, the owner's device 2026-12-12: the least
-///   room that stays readable): the focus first, then the anchor, then the
-///   others by priority, each on the free spot nearest the dot that keeps
+///   room that stays readable): the anchor first, then the others by
+///   priority, whoever is selected, every petal but the anchor at a face's
+///   default size, each on the free spot nearest the dot that keeps
 ///   `petalGap` from every petal before it (by their real outlines) and its
 ///   nearest edge `dotClearance` from the dot's edge; among spots about as
 ///   near, the snuggest against the petals placed, then the nearest the
@@ -28,9 +29,9 @@ import Foundation
 ///   refused there (another face, the chrome, the border, the sea, nearer
 ///   another place) takes the next nearest spot, a few rows out at most
 ///   (`farthestRows`).
-/// - **The first petal** (the focus, else the anchor) faces the most free
-///   room (towards the free map's centre on a tie); a flower of a few stands
-///   as one arc that way.
+/// - **The first petal** (the anchor) faces the most free room (towards the
+///   free map's centre on a tie); a flower of a few stands as one arc that
+///   way.
 /// - **Never** over another face, nearer another place's posts than its own
 ///   dot, across the anchor's country's border or on the sea (`land`), or
 ///   under the chrome (`freeArea`): a petal with no spot, the flower tries
@@ -41,7 +42,13 @@ import Foundation
 ///   shortens to nothing and the dot fades (both drawn from where the
 ///   petals stand). At about a city's zoom the layout is the pass's.
 /// - **Held** (#2829, `Flower`): a flower is laid once and held, pinned to
-///   its dot; a petal that grows pushes the others straight out.
+///   its dot. A change of selection never lays one again, nor drops or
+///   moves a petal: the selected face grows in place and pushes its
+///   neighbours straight out, just enough, and they come back when the
+///   selection leaves. A focused post of the place that is none of its
+///   petals joins it while it is focused, on the nearest free spot
+///   (`added`). Only the zoom, or a pan that takes the dot off the screen,
+///   lays a flower again.
 ///
 /// Pure and deterministic, as the pass is: the rays go through `sin` and
 /// `cos` (the same on every run), every search has a fixed count, ties break
@@ -127,16 +134,6 @@ struct PlacementSpread: Sendable {
     /// since.
     func holds(_ flower: Flower) -> Bool {
         bloom > 0 && maxPetals > 1 && allowance >= flower.allowance - Self.frozenAllowanceSlack
-    }
-
-    /// The flower the focus (the top three's first) is in — as its anchor,
-    /// or one of its petals — when the last layout laid one that holds.
-    func frozen(topIDs: [String]) -> (face: String, flower: Flower)? {
-        guard let focus = topIDs.first else { return nil }
-        if let flower = memory.flowers[focus] { return holds(flower) ? (focus, flower) : nil }
-        guard let face = memory.faceOf[focus], let flower = memory.flowers[face], flower.petals.contains(focus),
-              holds(flower) else { return nil }
-        return (face, flower)
     }
 
     /// The top three's posts that stood as petals in the last layout

@@ -217,9 +217,14 @@ enum PlacementEngine {
     }
 
     /// The flowers as they were laid, placed before every marker in none
-    /// (`PlacementPass.placeFrozen`): the one the focus is in first, then
-    /// the others by their anchors' priority (the owner 2026-12-11: a change
-    /// of selection moves no other flower). Nil: none holds.
+    /// (`PlacementPass.holding`, `placeHeld`), in their anchors' priority
+    /// order — not the placement's, which the selection reorders (the top
+    /// three first). Whoever is selected, the same flowers hold with the
+    /// same petals on the same spots (the owner 2026-12-12, #2829: a change
+    /// of selection moves no face but the selected one and the petals it
+    /// pushes, and drops none). A focused post of a held flower's place that
+    /// is none of its petals joins it while focused (`host`); the flower is
+    /// not laid again. Nil: none holds.
     private static func frozenFlowers(
         _ snapshot: PlacementSnapshot, pass: inout PlacementPass, slots: [Int], points: [CGPoint], scales: [Double]
     ) -> PlacementPass.Frozen? {
@@ -228,34 +233,23 @@ enum PlacementEngine {
         for index in slots.indices {
             placedAt[snapshot.index.candidates[slots[index]].id] = (slots[index], points[index], scales[index])
         }
-        let selected = spread.frozen(topIDs: snapshot.topIDs)
-        var queue: [(face: String, flower: PlacementSpread.Flower, focus: String?)] = []
-        if let selected { queue.append((selected.face, selected.flower, snapshot.topIDs.first)) }
-        // The focus inside a flower it is no petal of (a post of the same
-        // place): that flower is laid again, after the focus has its top
-        // size — held, it keeps the room, and the focus stays small by its
-        // dot (#2863).
+        let anchors = slots.sorted().map { snapshot.index.candidates[$0].id }
+            .filter { spread.memory.flowers[$0] != nil }
+        let held = pass.holding(spread, anchors: anchors, placedAt: placedAt, projection: snapshot.projection)
+        guard !held.flowers.isEmpty else { return nil }
         let focus = snapshot.topIDs.first
-        let focusPoint = focus.flatMap { placedAt[$0]?.point }
-        for slot in slots {
-            let id = snapshot.index.candidates[slot].id
-            guard id != selected?.face, let flower = spread.memory.flowers[id], spread.holds(flower) else { continue }
-            if let focus, let focusPoint, !flower.petals.contains(focus), let dot = placedAt[id]?.point,
-               PlacementSpread.encloses(flower, dot: dot, point: focusPoint) { continue }
-            queue.append((id, flower, nil))
-        }
+        let host = focus.flatMap { pass.host(of: $0, in: held, placedAt: placedAt) }
         var all = PlacementPass.Frozen()
-        for (face, flower, focus) in queue where !all.members.contains(face) && !all.faces.contains(face) {
-            guard let one = pass.placeFrozen(
-                spread, focus: focus, face: face, flower: flower, placedAt: placedAt, projection: snapshot.projection,
-                taken: all.members.union(all.faces)
-            ) else { continue }
+        for holding in held.flowers {
+            let one = pass.placeHeld(
+                spread, holding, focus: focus, guest: holding.face == host, placedAt: placedAt, laid: held.laid
+            )
             all.faces.formUnion(one.faces)
             all.slots.formUnion(one.slots)
             all.members.formUnion(one.members)
             all.spreadOf.merge(one.spreadOf) { own, _ in own }
         }
-        return all.faces.isEmpty ? nil : all
+        return all
     }
 
     /// The groups once posts have spread (#2822): a face's group stays
