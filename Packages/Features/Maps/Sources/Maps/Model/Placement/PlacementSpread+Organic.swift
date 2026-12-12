@@ -1,28 +1,73 @@
 import CoreGraphics
 import Foundation
 
-// The organic ring (#2863, the owner 2026-12-12): petals on one ring at the
-// same distance from the dot look mechanical. Each petal but the anchor
-// stands a little farther out on its own ray, by a reach seeded from its
-// post's id, and a petal that would cover what is in the way slides along
-// its ray, within the band, to the spot that clears it.
+// The organic ring (#2863, the owner's construction rule 2, 2026-12-12): the
+// bigger a petal, the farther it stands from the dot, `d = d0 + k·R`, so its
+// branch stays thin over a long way and flares late (rule 3's flare power
+// grows with the branch's length). Petals of one size would stand on one
+// ring, which looks mechanical: each petal but the anchor stands a little in
+// from its distance, by a share seeded from its post's id, and a petal that
+// would cover what is in the way slides in along its ray, down to the
+// packed ring, to the spot that clears it.
 
 extension PlacementSpread {
-    /// Where an odd place round the ring (the first after the anchor, the
-    /// third…) stands in the band: its outer part.
-    static let outerReach = 0.6...1.0
-    /// Where an even place stands in the band: its inner part, never on the
-    /// radius, so the anchor stays the closest.
-    static let innerReach = 0.1...0.4
+    /// The owner's rule 2: a petal of size R stands `offset + slope · R`
+    /// points from the dot.
+    struct DistanceRule: Sendable, Equatable {
+        /// d0, in points.
+        var offset: Double
+        /// k: how much farther a petal stands per point of its size. A ratio.
+        var slope: Double
 
-    /// How far into the band past the ring's radius the petal `id` at
-    /// `index` round the ring (the anchor 0) stands, 0…1: the anchor on the
-    /// radius; the others out and in by turns (`outerReach`, `innerReach`),
-    /// each where its own seed puts it there. The same id at the same place
-    /// stands at the same reach on every frame, zoom and lay.
-    static func reach(of id: String, at index: Int) -> Double {
+        /// The owner's: d0 his 85 px at `MapFlowerBranch.unit` (1.2 pt per
+        /// px, the mapping rules 3 and 4 use), 102 pt; k his 2.2 as is. A
+        /// 48 pt petal stands 155 pt from the dot (d/R 6.45, his 20 px
+        /// leaf's), an 88 pt top 199 pt (4.5), the heard media's 4:5 263 pt
+        /// (3.6, his 66 px leaf's 3.5).
+        static let owners = DistanceRule(offset: 85 * MapFlowerBranch.unit, slope: 2.2)
+
+        /// `outline`'s distance from the dot, in points: `offset + slope ·
+        /// size(of: outline)`.
+        func distance(of outline: Outline) -> Double {
+            offset + slope * PlacementSpread.size(of: outline)
+        }
+
+        /// The rule on a map whose outlines are `scale` times their size: d0
+        /// scales with them, k is a ratio.
+        func scaled(_ scale: Double) -> DistanceRule {
+            DistanceRule(offset: offset * scale, slope: slope)
+        }
+    }
+
+    /// A petal's size for rule 2, R, in points: the square root of its half
+    /// width by its half height — a circle's radius, a rounded square's half
+    /// side, and for a 4:5 media the half side of the square of its area,
+    /// the size the top three's media are given by (#2811,
+    /// `PlacementConfig.topMediaDiameters`). Neither its long side (a tall
+    /// media would stand as far as a disc as wide as it is tall) nor its
+    /// short one.
+    static func size(of outline: Outline) -> Double {
+        (max(outline.halfWidth, 0) * max(outline.halfHeight, 0)).squareRoot()
+    }
+
+    /// How far in from its rule-2 distance an odd place round the ring (the
+    /// first after the anchor, the third…) stands, as a share of it: a
+    /// little.
+    static let outerInset = 0.02...0.05
+    /// How far in an even place stands: more, so the petals stand out and in
+    /// by turns. Small, under the step between two sizes (a focused petal's
+    /// top stands farther than any default petal).
+    static let innerInset = 0.07...0.12
+
+    /// How far in from its rule-2 distance the petal `id` at `index` round
+    /// the ring (the anchor 0) stands, as a share of it: the anchor none, so
+    /// it stands the farthest of its size; the others in by turns a little
+    /// (`outerInset`) and more (`innerInset`), each where its own seed puts
+    /// it. The same id at the same place stands in by the same share on
+    /// every frame, zoom and lay.
+    static func inset(of id: String, at index: Int) -> Double {
         guard index > 0 else { return 0 }
-        let range = index % 2 == 1 ? outerReach : innerReach
+        let range = index % 2 == 1 ? outerInset : innerInset
         return range.lowerBound + (range.upperBound - range.lowerBound) * seed(of: id)
     }
 
@@ -42,50 +87,43 @@ extension PlacementSpread {
         return Double(hash >> 11) / Double(UInt64(1) << 53)
     }
 
-    /// The stops a petal tries along its ray, between the radius and the
-    /// band's far edge.
+    /// The stops a petal tries along its ray, between its distance and the
+    /// packed ring's radius.
     static let rayStops = 16
 
     /// The distances from the dot a petal may stand at along its ray, the
-    /// nearest `target` first: `target` (kept in the band), then the band
-    /// from `radius` to `radius × (1 + band)` in `rayStops` steps; between
-    /// two as near, the first in that order.
-    static func rayRadii(target: Double, radius: Double, band: Double) -> [Double] {
-        let far = radius * (1 + max(band, 0))
-        let aim = min(max(target, radius), far)
-        var radii = [aim]
-        for stop in 0...rayStops {
-            radii.append(radius + (far - radius) * Double(stop) / Double(rayStops))
-        }
-        let ranked = radii.enumerated().sorted { lhs, rhs in
-            let left = abs(lhs.element - aim)
-            let right = abs(rhs.element - aim)
-            if abs(left - right) > 1e-9 { return left < right }
-            return lhs.offset < rhs.offset
-        }
-        return ranked.map(\.element)
+    /// farthest first: `target` (never under `floor`), then down to `floor`,
+    /// the packed ring's radius, in `rayStops` steps. A petal slides in, never
+    /// out past its distance.
+    static func rayRadii(target: Double, floor: Double) -> [Double] {
+        let aim = max(target, floor)
+        return (0...rayStops).map { stop in aim - (aim - floor) * Double(stop) / Double(rayStops) }
     }
 
     /// `ring`'s petals (`ids`, the anchor first) each on its own ray from
-    /// the dot: the anchor on the ring's radius; every other at its reach
-    /// (`reach`) into `band` — or, where `allowed` refuses it (another face,
-    /// the chrome, the border, the sea), at the nearest distance along its
-    /// ray within the band that `allowed` takes, still `gap` from the petals
-    /// before it and `clearance` from the dot's edge. Angles never change.
-    /// Nil: the anchor, or a petal, finds no such spot (the caller turns the
-    /// ring, packs it into an arc, or drops a petal). Pure.
+    /// the dot, at rule 2's distance (`rule`), the others but the anchor in
+    /// from it by their seeded share (`inset`) — never nearer than the
+    /// ring's radius. Where `allowed` refuses a petal
+    /// there (another face, the chrome, the border, the sea), it slides in
+    /// along its ray to the farthest spot `allowed` takes, still `gap` from
+    /// the petals before it and `clearance` from the dot's edge. Angles never
+    /// change. Nil: a petal finds no such spot (the caller turns the ring,
+    /// packs it into an arc, or drops a petal). Pure.
+    ///
+    /// ⚠️ THE RING'S OWN RAYS, NOT RAYS SPACED AGAIN FOR THE FAR DISTANCES:
+    /// a large anchor far out covers less of the turn, and its neighbours
+    /// would close on it over its branch (the owner's rule: no leaf touches a
+    /// neighbour's branch).
     static func organic(
-        _ ring: Ring, ids: [String], petals: [Outline], band: Double, gap: Double, clearance: Double,
+        _ ring: Ring, ids: [String], petals: [Outline], rule: DistanceRule, gap: Double, clearance: Double,
         dot: Double = dotDiameter / 2, allowed: (_ index: Int, _ spot: CGVector) -> Bool
     ) -> [CGVector]? {
         guard !petals.isEmpty, ids.count == petals.count, ring.angles.count == petals.count else { return nil }
-        let anchor = spot(angle: ring.angles[0], radius: ring.radius)
-        guard allowed(0, anchor) else { return nil }
-        var spots = [anchor]
-        for index in petals.indices.dropFirst() {
-            let target = ring.radius * (1 + band * reach(of: ids[index], at: index))
+        var spots: [CGVector] = []
+        for index in petals.indices {
+            let target = rule.distance(of: petals[index]) * (1 - inset(of: ids[index], at: index))
             var found: CGVector?
-            for radius in rayRadii(target: target, radius: ring.radius, band: band) {
+            for radius in rayRadii(target: target, floor: ring.radius) {
                 let candidate = spot(angle: ring.angles[index], radius: radius)
                 guard dotGap(petals[index], at: candidate, dot: dot) >= clearance - 1e-6 else { continue }
                 let apart = spots.indices.allSatisfy { other in

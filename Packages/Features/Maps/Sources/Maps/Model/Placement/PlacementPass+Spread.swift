@@ -90,9 +90,12 @@ extension PlacementPass {
         let footprint = footprints[anchor.slot]
         if let footprint { grid.retire(footprint) }
         let faceOutline = outline(slot: anchor.slot, tier: face.tier)
+        // As far as rule 2 puts the anchor: the farthest petal.
+        let rule = spread.distanceRule.scaled(scale)
+        let anchorDistance = rule.distance(of: faceOutline)
         let headings = PlacementSpread.headings(
             room: headingRoom(around: around, reach: max(faceOutline.halfWidth, faceOutline.halfHeight),
-                              neighbours: neighbours),
+                              farthest: max(240, anchorDistance), neighbours: neighbours),
             towards: spread.freeArea.map { CGVector(dx: $0.midX - anchor.point.x, dy: $0.midY - anchor.point.y) }
         )
         let gap = spread.petalGap * scale
@@ -120,7 +123,7 @@ extension PlacementPass {
                 }
                 for turned in turns {
                     guard let spots = petalSpots(
-                        turned, ids: ids, outlines: outlines, band: spread.radiusBand, rules: (gap, clearance, dot),
+                        turned, ids: ids, outlines: outlines, rule: rule, rules: (gap, clearance, dot),
                         around: around, neighbours: neighbours
                     ) else { continue }
                     let laid = PlacementSpread.Flower(
@@ -140,13 +143,14 @@ extension PlacementPass {
     }
 
     /// Where `turned`'s petals stand round the dot: each on its own ray at
-    /// its organic reach, or slid along it to clear what is in the way
-    /// (`PlacementSpread.organic`); failing that, all on the ring's radius,
-    /// as the ring was packed. Nil: a petal is refused either way (the
-    /// caller tries another heading, an arc, one petal fewer).
+    /// rule 2's distance for its size (`rule`, at this map's scale), or slid
+    /// in along it to clear what is in the way (`PlacementSpread.organic`);
+    /// failing that, all on the ring's radius, as the ring was packed. Nil: a
+    /// petal is refused either way (the caller tries another heading, an
+    /// arc, one petal fewer).
     private func petalSpots(
-        _ turned: PlacementSpread.Ring, ids: [String], outlines: [PlacementSpread.Outline], band: Double,
-        rules: (gap: Double, clearance: Double, dot: Double), around: SpreadAround,
+        _ turned: PlacementSpread.Ring, ids: [String], outlines: [PlacementSpread.Outline],
+        rule: PlacementSpread.DistanceRule, rules: (gap: Double, clearance: Double, dot: Double), around: SpreadAround,
         neighbours: PlacementSpreadNeighbours
     ) -> [CGVector]? {
         func allowed(_ index: Int, _ offset: CGVector) -> Bool {
@@ -156,7 +160,7 @@ extension PlacementPass {
             )
         }
         if let organic = PlacementSpread.organic(
-            turned, ids: ids, petals: outlines, band: band, gap: rules.gap, clearance: rules.clearance,
+            turned, ids: ids, petals: outlines, rule: rule, gap: rules.gap, clearance: rules.clearance,
             dot: rules.dot, allowed: allowed
         ) {
             return organic
@@ -208,11 +212,13 @@ extension PlacementPass {
     }
 
     /// The room each heading leaves the face from its true point, in points:
-    /// how far a disc of `reach` may go that way (to the screen's size)
-    /// before a marker, the chrome, the border or the sea stops it.
-    private func headingRoom(around: SpreadAround, reach: Double, neighbours: PlacementSpreadNeighbours) -> [Double] {
+    /// how far a disc of `reach` may go that way (to `farthest`, at least
+    /// where the anchor stands) before a marker, the chrome, the border or
+    /// the sea stops it.
+    private func headingRoom(
+        around: SpreadAround, reach: Double, farthest: Double, neighbours: PlacementSpreadNeighbours
+    ) -> [Double] {
         let step = 4.0
-        let farthest = 240.0
         return (0..<PlacementSpread.headings).map { index in
             let angle = Double(index) * 2 * Double.pi / Double(PlacementSpread.headings)
             let unit = PlacementSpread.spot(angle: angle, radius: 1)
