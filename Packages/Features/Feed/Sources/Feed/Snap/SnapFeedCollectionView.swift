@@ -24,6 +24,14 @@ final class SnapFeedCollectionView: UICollectionView {
     /// `SnapVerticalDragRouter`'s answer, which the dismissal's own gate asks
     /// too. Nil: the dismissal's, as on a feed with nothing to page back to.
     var ownsDownwardTouch: (() -> Bool)?
+    /// VoiceOver's page scroll past the last post loaded (#2855): the hold's
+    /// answer (`SnapPageLoaders.askNext`), nil to let the scroll view answer.
+    var scrollsPastEnd: ((UIAccessibilityScrollDirection) -> Bool?)?
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        if let answer = scrollsPastEnd?(direction) { return answer }
+        return super.accessibilityScroll(direction)
+    }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         let location = gestureRecognizer.location(in: self)

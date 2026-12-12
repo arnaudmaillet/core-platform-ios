@@ -31,6 +31,9 @@ protocol SnapPagerDriveHost: AnyObject {
     func reachableCeiling() -> Int
     func isTextPage(_ id: PostID?) -> Bool
     func setEngagedChrome(_ engaged: Bool, hasMedia: Bool, animated: Bool)
+    /// A "next" past the last post loaded: the hold takes it while the next
+    /// page loads (#2855, `SnapPageLoaders.askNext`).
+    func holdTakesNext() -> Bool
     /// The settle's landing: the active item, recomputed.
     func updateActiveItem()
 }
@@ -165,6 +168,8 @@ final class SnapPagerDrive {
         guard page > 0 else { return }
         let startIndex = Int((start / page).rounded())
         let step = decided ?? SnapPageDrive.step(translation: dy, velocity: vy, page: page)
+        // Past the last post loaded, a "next" waits for the page (#2855).
+        if step > 0, startIndex == host.orderedIDs.count - 1 { _ = host.holdTakesNext() }
         let target = SnapPageDrive.target(origin: startIndex, step: step, ceiling: host.orderedIDs.count - 1)
         let targetOffset = CGFloat(target) * page
         // FOOTER MORPH, timed with the settle: if this drive commits to a
@@ -254,7 +259,10 @@ final class SnapPagerDrive {
     /// there is nowhere to go.
     @discardableResult
     func turnPage(_ turn: TextPageTurn, from id: PostID) -> Bool {
-        guard canTurn(turn, from: id) else { return false }
+        guard canTurn(turn, from: id) else {
+            // VoiceOver's "Next post" past the last one loaded: the hold's.
+            return turn == .next && host.commentsEngagedID == id && host.holdTakesNext()
+        }
         beginPageDrive()
         guard pageDriveStartOffset != nil else { return false }
         let step = turn == .next ? 1 : -1
