@@ -582,7 +582,7 @@ final class EmoteAttachmentView: UIView {
         skeleton.frame = bounds
         skeleton.show(
             in: self, below: player,
-            after: engine.skeletonDelay(for: emote, pixelSide: side, motion: motion), engine: engine
+            quietFor: engine.quietArrival(for: emote, pixelSide: side, motion: motion), engine: engine
         )
     }
 
