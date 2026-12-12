@@ -153,6 +153,13 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
     /// tracked, so a mid-flick read is never stale.
     public private(set) var currentPage = 0
 
+    /// Whether the pages are moving under a finger or gliding (#1595).
+    public var isMoving: Bool { scrollView.isDragging || scrollView.isDecelerating }
+
+    /// Where the pages' coast is bent to (`scrollViewWillEndDragging`): the
+    /// rest a freeze settles on while they glide (#2849, `+Rest`).
+    var coastTarget: CGFloat?
+
     /// Whether the carousel can still travel `delta` pages — the question that
     /// decides whether a horizontal drag over it is the carousel's own or the
     /// surrounding surface's.
@@ -173,34 +180,6 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
     ///
     /// A delta of zero is "direction unknown", and answers the older, weaker
     /// question: is there anywhere to go at all.
-    /// Freezes the pages under the finger, for the length of a dismissal.
-    ///
-    /// ⚠️ A DISMISS GRAB AND THIS CAROUSEL WANT THE SAME DRAG. The grab is
-    /// horizontal and so is this, and this scroll view is directly under the
-    /// finger on any post whose media has more than one page — so a drag that
-    /// begins a dismissal also pages the media, and the two share a gesture
-    /// neither can finish. Filmed as the close tearing in half: the page frozen
-    /// part-way across with the grid showing beside it, the percent driver
-    /// having stopped receiving a gesture the scroll view had taken over.
-    ///
-    /// Deceleration is stopped as well as scrolling disabled: a carousel already
-    /// gliding when the dismissal stages would otherwise coast through it and
-    /// change the page under a flight that has already read which one it is.
-    /// Whether the pages are moving under a finger or gliding (#1595).
-    public var isMoving: Bool { scrollView.isDragging || scrollView.isDecelerating }
-
-    public func setScrollEnabled(_ enabled: Bool) {
-        guard scrollView.isScrollEnabled != enabled else { return }
-        if !enabled, scrollView.isDecelerating || scrollView.isDragging {
-            scrollView.setContentOffset(scrollView.contentOffset, animated: false)
-            // Halted where it stands, which is now its rest.
-            cardMotion.reset()
-        }
-        scrollView.isScrollEnabled = enabled
-    }
-
-    /// Whether the carousel can still travel `delta` pages — see the note
-    /// above `setScrollEnabled`, which is this method's.
     ///
     /// ⚠️ ON A CARD, FROM THE OFFSET — clamped to the run, which keeps the
     /// rubber-band answer above. Several items are on screen there and the
@@ -944,7 +923,7 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
     /// A `.page` carousel's resting offset for `index`: its page's origin,
     /// clamped so the last one lands flush. A card has no single answer — see
     /// `offset(revealing:)`.
-    private func offset(forPage index: Int) -> CGFloat {
+    func offset(forPage index: Int) -> CGFloat {
         min(CGFloat(index) * stride, offsetRange.upperBound)
     }
 
@@ -1032,7 +1011,7 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
         return first...last
     }
 
-    private func page(nearest offset: CGFloat) -> Int {
+    func page(nearest offset: CGFloat) -> Int {
         guard stride > 0 else { return 0 }
         let raw = Int((offset / stride).rounded())
         return min(max(raw, 0), max(pageViews.count - 1, 0))
@@ -1071,6 +1050,7 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
 
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         dragAnchorPage = page(nearest: scrollView.contentOffset.x)
+        coastTarget = nil
         if style == .card { beginCardDrag(scrollView) }
     }
 
@@ -1079,6 +1059,7 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
         withVelocity velocity: CGPoint,
         targetContentOffset: UnsafeMutablePointer<CGPoint>
     ) {
+        defer { coastTarget = targetContentOffset.pointee.x }
         if style == .card {
             snapCard(scrollView, velocity: velocity.x, targetContentOffset: targetContentOffset)
             return
