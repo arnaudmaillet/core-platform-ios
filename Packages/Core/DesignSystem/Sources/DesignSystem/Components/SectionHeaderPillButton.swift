@@ -265,25 +265,10 @@ public final class SectionHeaderPillButton: UIButton {
     public func setPresentation(_ presentation: Presentation, animated: Bool = true) {
         guard presentation != self.presentation else { return }
         self.presentation = presentation
-        Self.dissolve(self, animated: animated) {
-            applyConfiguration(for: presentation)
-        }
-        onPresentationChange?(presentation, animated)
-    }
-
-    /// Fires after the header changes shape, so what sits beside it can
-    /// change with it in the same dissolve — Search's "Clear all"
-    /// (`SectionHeaderActionButton`). Set once by the host that owns both.
-    public var onPresentationChange: ((Presentation, _ animated: Bool) -> Void)?
-
-    /// Re-dresses `view` as a plain opacity crossfade of its rendered result:
-    /// the view stays exactly where it is and one dressing dissolves into
-    /// the other. Without a window, or un-animated, the change cuts.
-    static func dissolve(_ view: UIView, animated: Bool, change: () -> Void) {
-        guard animated, view.window != nil else {
+        guard animated, window != nil else {
             return UIView.performWithoutAnimation {
-                change()
-                view.superview?.layoutIfNeeded()
+                applyConfiguration(for: presentation)
+                superview?.layoutIfNeeded()
             }
         }
         // ⚠️ The fade is added FIRST and everything under it is then changed
@@ -309,13 +294,13 @@ public final class SectionHeaderPillButton: UIButton {
         fade.type = .fade
         fade.duration = Metrics.morphDuration
         fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        view.layer.add(fade, forKey: morphAnimationKey)
+        layer.add(fade, forKey: Self.morphAnimationKey)
         UIView.performWithoutAnimation {
-            change()
+            applyConfiguration(for: presentation)
             // Settled inside the same pass, so the new width is in place before
             // the fade renders a single frame — the geometry cuts, the pixels
             // dissolve.
-            view.superview?.layoutIfNeeded()
+            superview?.layoutIfNeeded()
         }
     }
 
