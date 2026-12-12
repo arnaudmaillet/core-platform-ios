@@ -3,43 +3,15 @@ import Testing
 @testable import Maps
 
 /// A flower's dot and its petals' cast shadows (#2863), drawn from where the
-/// petals stand now: a cone from the dot to each petal's silhouette, under
-/// every face; the shadows and the dot fading as the petals close in.
+/// petals stand now: one field per flower, a branch from the dot to each
+/// petal (`MapFlowerBranchTests`), under every face; the shadows and the dot
+/// fading as the petals close in.
 struct MapFlowerShadowsTests {
     private static let dot = CGPoint(x: 200, y: 200)
 
     private static func petal(_ id: String, at centre: CGPoint, radius: Double = 24, corner: Double? = nil,
                               aspect: Double = 1) -> MapFaceSlot {
         MapFaceSlot(id: id, centre: centre, radius: radius, isDot: false, tier: .small, corner: corner, aspect: aspect)
-    }
-
-    /// A round petal's silhouette is its two tangents from the dot: each
-    /// point on the circle, at a right angle to the line from the dot.
-    @Test func aRoundPetalsShadowRunsAlongItsTangents() throws {
-        let centre = CGPoint(x: 200, y: 100)
-        let base = try #require(MapFlowerShadows.silhouette(of: Self.petal("p", at: centre), from: Self.dot))
-        for point in [base.left, base.right] {
-            #expect(abs(hypot(point.x - centre.x, point.y - centre.y) - 24) < 1e-6, "on the circle")
-            let toDot = CGVector(dx: Self.dot.x - point.x, dy: Self.dot.y - point.y)
-            let radius = CGVector(dx: point.x - centre.x, dy: point.y - centre.y)
-            #expect(abs(toDot.dx * radius.dx + toDot.dy * radius.dy) < 1e-6, "a tangent")
-        }
-        #expect((base.left.x - Self.dot.x) * (base.right.x - Self.dot.x) < 0, "one either side")
-    }
-
-    /// A rectangle's silhouette is its corners as seen from the dot: wider
-    /// than its inscribed circle's.
-    @Test func aRectanglesShadowIsAsWideAsItsCorners() throws {
-        let centre = CGPoint(x: 200, y: 60)
-        let wide = try #require(MapFlowerShadows.silhouette(
-            of: Self.petal("p", at: centre, radius: 40, corner: 8, aspect: 1.25), from: Self.dot
-        ))
-        let round = try #require(
-            MapFlowerShadows.silhouette(of: Self.petal("q", at: centre, radius: 40), from: Self.dot)
-        )
-        #expect(abs(wide.right.x - wide.left.x) > abs(round.right.x - round.left.x))
-        let inside = MapFlowerShadows.silhouette(of: Self.petal("in", at: Self.dot), from: Self.dot)
-        #expect(inside == nil, "the dot inside")
     }
 
     /// Open at the clearance an open flower keeps; shut once the petal
@@ -65,25 +37,23 @@ struct MapFlowerShadowsTests {
         let steps = (0...20).map { MapFlowerShadows.ramp(Double($0) / 20) }
         #expect(zip(steps, steps.dropFirst()).allSatisfy { $0 < $1 }, "darker all the way to the petal")
         #expect(MapFlowerShadows.ramp(0.5) < 0.4, "light half way: \(MapFlowerShadows.ramp(0.5))")
-        // A petal on an open ring: the cone's darkest point is the petal's
-        // nearest edge, as a share of the way to the silhouette's middle.
+        // A petal on an open ring: its branch is darkest at the petal's
+        // nearest edge, as dark as the shadow gets.
         let distance = 87.0
         let petal = Self.petal("p", at: CGPoint(x: Self.dot.x, y: Self.dot.y - distance))
-        let cone = try #require(
+        let branch = try #require(
             MapFlowerShadows.draw([MapFlowerShadows.Flower(anchor: "p", dot: Self.dot, petals: [petal])])
-                .instances.first
+                .pass.branches.first
         )
-        let middle = (distance * distance - 24 * 24) / distance
-        let darkest = (distance - 24) / middle
-        #expect(abs(Double(cone.extra.w) - darkest) < 1e-4, "\(cone.extra.w) vs \(darkest)")
-        #expect(abs(Double(cone.colour.w) - MapFlowerShadows.shadowOpacity) < 1e-6, "its darkest is the shadow's")
+        #expect(abs(Double(branch.span.z) - (distance - 24)) < 1e-4, "\(branch.span.z)")
+        #expect(abs(Double(branch.leaf.w) - MapFlowerShadows.shadowOpacity) < 1e-6, "its darkest is the shadow's")
         // At the dot's edge it is nearly clear.
         let atDotEdge = PlacementSpread.dotDiameter / 2 / (distance - 24)
         #expect(MapFlowerShadows.ramp(atDotEdge) < 0.05, "\(MapFlowerShadows.ramp(atDotEdge))")
     }
 
-    /// Every cone is drawn before every dot, so no shadow falls on a dot;
-    /// a shut flower draws nothing.
+    /// Every flower's field is drawn before every dot, so no shadow falls on
+    /// a dot; a field reads its own branches; a shut flower draws nothing.
     @Test func theShadowsAreDrawnUnderTheDots() {
         let clear = 24 + PlacementSpread.dotDiameter / 2 + 16
         let one = MapFlowerShadows.Flower(anchor: "a", dot: Self.dot, petals: [
@@ -94,12 +64,18 @@ struct MapFlowerShadowsTests {
             Self.petal("c", at: CGPoint(x: 500 + clear, y: 200))
         ])
         let drawn = MapFlowerShadows.draw([one, other])
-        let kinds = drawn.instances.map(\.extra.z)
-        #expect(kinds == [MapFlowerInstance.cone, MapFlowerInstance.cone, MapFlowerInstance.cone,
-                          MapFlowerInstance.dot, MapFlowerInstance.dot])
+        let kinds = drawn.pass.instances.map(\.extra.z)
+        let field = MapFlowerInstance.field, dot = MapFlowerInstance.dot
+        #expect(kinds == [field, field, dot, dot])
+        #expect(drawn.pass.instances.prefix(2).map { [$0.shape.z, $0.shape.w] } == [[0, 2], [2, 1]], "first, count")
+        #expect(drawn.pass.branches.count == 3)
         #expect(drawn.dots.map(\.anchor) == ["a", "c"])
+        // The field's quad holds the dot's core and every petal.
+        let bounds = drawn.pass.instances[0].bounds
+        #expect(bounds.x < Float(Self.dot.x - 24) && bounds.z > Float(Self.dot.x + 24))
+        #expect(bounds.y < Float(Self.dot.y - clear - 24) && bounds.w > Float(Self.dot.y + clear + 24))
         let shut = MapFlowerShadows.Flower(anchor: "s", dot: Self.dot, petals: [Self.petal("s", at: Self.dot)])
-        #expect(MapFlowerShadows.draw([shut]).instances.isEmpty)
+        #expect(MapFlowerShadows.draw([shut]).pass.isEmpty)
     }
 
     /// A tap within 22 points of a shown dot opens its anchor; a fading dot

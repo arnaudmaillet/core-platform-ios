@@ -370,7 +370,7 @@ final class MapFacesScene {
         let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()
         var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, handoff: handoff)
-        list.flowers = flowerInstances(frame)
+        list.flowers = flowerPass(frame)
         list.aboveHalo = aboveHalo
         list.wave = stepWave(frame, at: now)
         return list

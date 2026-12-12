@@ -3,38 +3,53 @@ import Foundation
 import simd
 
 /// One shape of a flower's pass (#2863), as the shader reads it
-/// (`MapFlowerShaders`, `FlowerInstance`): a shadow cone (a triangle from the
-/// dot to the petal's silhouette) or a dot. Points, y down.
+/// (`MapFlowerShaders`, `FlowerInstance`): a flower's shadow field (one quad
+/// over the whole flower, its branches in `MapFlowerPass.branches`) or a
+/// dot. Points, y down.
 struct MapFlowerInstance: Equatable {
     /// The quad drawn: min x, min y, max x, max y.
     var bounds: SIMD4<Float>
-    /// A cone: its apex (the dot) and one silhouette point; a dot: its
-    /// centre.
+    /// The dot's centre; a field's first branch and how many it has.
     var shape: SIMD4<Float>
-    /// A cone: its other silhouette point; z the kind (0 a cone, 1 a dot), w
-    /// a cone's darkest point (`ramp`'s end) as a share of the way from its
-    /// apex to its base, or a dot's radius.
+    /// A field: its core's radius and its fillet; z the kind (0 a field, 1 a
+    /// dot); w a dot's radius.
     var extra: SIMD4<Float>
-    /// Its opacity (w); rgb unused.
+    /// A dot's opacity (w); rgb unused. A field's darkness rides on its
+    /// branches.
     var colour: SIMD4<Float>
 
-    static let cone: Float = 0
+    static let field: Float = 0
     static let dot: Float = 1
+}
+
+/// A frame's flowers as the GPU draws them: every field, then every dot,
+/// and the branches the fields read.
+struct MapFlowerPass: Equatable {
+    var instances: [MapFlowerInstance] = []
+    var branches: [MapFlowerBranchInstance] = []
+
+    var isEmpty: Bool { instances.isEmpty }
 }
 
 /// A flower's dot and its petals' cast shadows (#2863), drawn by the faces'
 /// layer in one pass under every face (`MapFacesRenderer`): above the map
 /// and its labels, under the faces and the halo.
 ///
+/// The shadows are ONE field per flower (`MapFlowerBranch`, the owner's
+/// construction of 2026-12-12): the dot's core and a branch per petal —
+/// thin, flaring late into the petal, its sides curved — merged by a smooth
+/// minimum, evaluated per pixel on one quad over the flower.
+///
 /// Drawn from where the petals stand NOW (their springs), never from the
-/// layout: a petal that grows widens its cone, a petal that moves drags it,
-/// and as the flower closes (`PlacementSpread.bloom`) each petal slides in
-/// to its true point, its cone shortening to nothing, and the dot fades —
-/// both by how far the petals still stand from the dot (`openness`). Pure.
+/// layout: a petal that grows widens its branch, a petal that moves drags
+/// it, and as the flower closes (`PlacementSpread.bloom`) each petal slides
+/// in to its true point, its branch shortening to nothing, and the dot fades
+/// — both by how far the petals still stand from the dot (`openness`). Pure.
 enum MapFlowerShadows {
     /// A shadow's darkness at its fullest, where it meets its petal (the
-    /// owner 2026-12-12: about 20 % black, reading on the light style).
-    static let shadowOpacity = 0.24
+    /// owner 2026-12-12: about 20 % black, reading on the light style; a
+    /// little more since the branches are thinner than the cones were).
+    static let shadowOpacity = 0.28
     /// How wide a shadow's soft edge is, in points (about a 6 pt blur), on
     /// its sides.
     static let feather = 6.0
@@ -82,94 +97,70 @@ enum MapFlowerShadows {
         return open.isFinite ? min(max(open, 0), 1) : 0
     }
 
-    /// The two outermost points of `petal`'s outline as seen from `dot`:
-    /// its circle's tangents, or its rounded rectangle's corners' — the
-    /// cone's base. Nil: the dot stands inside the petal.
-    static func silhouette(of petal: MapFaceSlot, from dot: CGPoint) -> (left: CGPoint, right: CGPoint)? {
-        let half = petal.halves
-        let corner = min(petal.corner, half.width, half.height)
-        let axis = atan2(Double(petal.centre.y - dot.y), Double(petal.centre.x - dot.x))
-        var least: (turn: Double, point: CGPoint)?
-        var most: (turn: Double, point: CGPoint)?
-        for sx in [-1.0, 1.0] {
-            for sy in [-1.0, 1.0] {
-                let qx = Double(petal.centre.x) + sx * (half.width - corner) - Double(dot.x)
-                let qy = Double(petal.centre.y) + sy * (half.height - corner) - Double(dot.y)
-                let distance = (qx * qx + qy * qy).squareRoot()
-                guard distance > corner + 0.5 else { return nil }
-                let towards = atan2(qy, qx)
-                let spread = asin(corner / distance)
-                let reach = (distance * distance - corner * corner).squareRoot()
-                for side in [-1.0, 1.0] {
-                    let angle = towards + side * spread
-                    var turn = angle - axis
-                    while turn > Double.pi { turn -= 2 * Double.pi }
-                    while turn <= -Double.pi { turn += 2 * Double.pi }
-                    let point = CGPoint(x: Double(dot.x) + reach * cos(angle), y: Double(dot.y) + reach * sin(angle))
-                    if least.map({ turn < $0.turn }) ?? true { least = (turn, point) }
-                    if most.map({ turn > $0.turn }) ?? true { most = (turn, point) }
-                }
-            }
+    /// The branches of `flower`'s open petals, each as dark as its petal
+    /// stands open.
+    static func branches(of flower: Flower) -> (branches: [MapFlowerBranch], openness: [Double]) {
+        var branches: [MapFlowerBranch] = []
+        var open: [Double] = []
+        for petal in flower.petals {
+            let share = openness(of: petal, dot: flower.dot, scale: flower.scale)
+            open.append(share)
+            guard share > 0.001, let branch = MapFlowerBranch(
+                dot: flower.dot, petal: petal, scale: flower.scale, alpha: shadowOpacity * share
+            ) else { continue }
+            branches.append(branch)
         }
-        guard let least, let most else { return nil }
-        return (least.point, most.point)
+        return (branches, open)
     }
 
-    /// The pass for `flowers`: every cone first, then every dot — the
+    /// The pass for `flowers`: every field first, then every dot — the
     /// shadows under every dot and face — and the dots drawn.
-    static func draw(_ flowers: [Flower]) -> (instances: [MapFlowerInstance], dots: [Dot]) {
-        var cones: [MapFlowerInstance] = []
+    static func draw(_ flowers: [Flower]) -> (pass: MapFlowerPass, dots: [Dot]) {
+        var pass = MapFlowerPass()
+        var fields: [MapFlowerInstance] = []
         var dots: [MapFlowerInstance] = []
         var shown: [Dot] = []
         for flower in flowers {
-            var open: [Double] = []
-            for petal in flower.petals {
-                let openness = openness(of: petal, dot: flower.dot, scale: flower.scale)
-                open.append(openness)
-                guard openness > 0.001, let base = silhouette(of: petal, from: flower.dot) else { continue }
-                cones.append(cone(
-                    apex: flower.dot, left: base.left, right: base.right, alpha: shadowOpacity * openness,
-                    darkest: darkest(of: petal, dot: flower.dot, base: base)
+            let made = branches(of: flower)
+            if !made.branches.isEmpty {
+                fields.append(field(
+                    dot: flower.dot, petals: flower.petals, first: pass.branches.count, count: made.branches.count,
+                    scale: flower.scale
                 ))
+                pass.branches += made.branches.map(\.instance)
             }
-            guard !open.isEmpty else { continue }
-            let alpha = open.reduce(0, +) / Double(open.count)
+            guard !made.openness.isEmpty else { continue }
+            let alpha = made.openness.reduce(0, +) / Double(made.openness.count)
             guard alpha > 0.001 else { continue }
             let radius = PlacementSpread.dotDiameter / 2 * flower.scale
             dots.append(dot(at: flower.dot, radius: radius, alpha: alpha))
             shown.append(Dot(anchor: flower.anchor, point: flower.dot, alpha: alpha))
         }
-        return (cones + dots, shown)
+        pass.instances = fields + dots
+        return (pass, shown)
     }
 
-    /// Where `petal`'s shadow is darkest, as a share of the way from the dot
-    /// to its base's middle (`base`, its silhouette): at the petal's nearest
-    /// edge, which hides the rest of the cone.
-    static func darkest(of petal: MapFaceSlot, dot: CGPoint, base: (left: CGPoint, right: CGPoint)) -> Double {
-        let half = petal.halves
-        let outline = PlacementSpread.Outline(halfWidth: half.width, halfHeight: half.height, corner: petal.corner)
-        let near = PlacementSpread.dotGap(
-            outline, at: CGVector(dx: petal.centre.x - dot.x, dy: petal.centre.y - dot.y), dot: 0
-        )
-        let middle = CGPoint(x: (base.left.x + base.right.x) / 2, y: (base.left.y + base.right.y) / 2)
-        let length = Double(hypot(middle.x - dot.x, middle.y - dot.y))
-        guard length > 1e-6, near.isFinite else { return 1 }
-        return min(max(near / length, 0.05), 1)
-    }
-
-    /// A cone's instance: the triangle, its quad grown by the feather, and
-    /// where along it its gradient is darkest (`darkest`).
-    static func cone(
-        apex: CGPoint, left: CGPoint, right: CGPoint, alpha: Double, darkest: Double = 1
+    /// A flower's field: one quad over its dot's core and its petals, grown
+    /// by the soft edge and the fillets; the shader reads `count` branches
+    /// from `first`.
+    static func field(
+        dot: CGPoint, petals: [MapFaceSlot], first: Int, count: Int, scale: Double = 1
     ) -> MapFlowerInstance {
-        let grow = feather
-        let xs = [apex.x, left.x, right.x].map(Double.init), ys = [apex.y, left.y, right.y].map(Double.init)
+        let core = MapFlowerBranch.coreRadius * scale
+        var low = SIMD2(Double(dot.x) - core, Double(dot.y) - core)
+        var high = SIMD2(Double(dot.x) + core, Double(dot.y) + core)
+        for petal in petals {
+            let half = petal.halves
+            let centre = SIMD2(Double(petal.centre.x), Double(petal.centre.y))
+            low = simd_min(low, centre - SIMD2(half.width, half.height))
+            high = simd_max(high, centre + SIMD2(half.width, half.height))
+        }
+        let grow = feather + MapFlowerBranch.fillet * scale / 2
         return MapFlowerInstance(
-            bounds: SIMD4(Float((xs.min() ?? 0) - grow), Float((ys.min() ?? 0) - grow),
-                          Float((xs.max() ?? 0) + grow), Float((ys.max() ?? 0) + grow)),
-            shape: SIMD4(Float(apex.x), Float(apex.y), Float(left.x), Float(left.y)),
-            extra: SIMD4(Float(right.x), Float(right.y), MapFlowerInstance.cone, Float(darkest)),
-            colour: SIMD4(0, 0, 0, Float(alpha))
+            bounds: SIMD4(Float(low.x - grow), Float(low.y - grow), Float(high.x + grow), Float(high.y + grow)),
+            shape: SIMD4(Float(dot.x), Float(dot.y), Float(first), Float(count)),
+            extra: SIMD4(Float(core), Float(MapFlowerBranch.fillet * scale), MapFlowerInstance.field, 0),
+            colour: SIMD4(0, 0, 0, 1)
         )
     }
 
@@ -199,8 +190,8 @@ enum MapFlowerShadows {
 }
 
 /// The flowers' Metal source (#2863), compiled with the faces' library
-/// (`MapFacesShaderCache`): one instanced quad per cone or dot. Points, y
-/// down; premultiplied alpha.
+/// (`MapFacesShaderCache`): one instanced quad per flower's field or dot.
+/// Points, y down; premultiplied alpha. The field mirrors `MapFlowerBranch`.
 enum MapFlowerShaders {
     static let vertexName = "flowerVertex"
     static let fragmentName = "flowerFragment"
@@ -208,6 +199,11 @@ enum MapFlowerShaders {
     static let source = """
 
     struct FlowerInstance { float4 bounds; float4 shape; float4 extra; float4 colour; };
+    // axis: the petal's centre and the unit axis from the dot; leaf: half
+    // width, half height, corner, darkness; profile: neck, flare (0: no
+    // branch), flare's power, swell; span: start, landing, nearest edge,
+    // centre — along the axis from the dot (`MapFlowerBranchInstance`).
+    struct FlowerBranch { float4 axis; float4 leaf; float4 profile; float4 span; };
     // xy the screen in points, z the shadows' feather in points, w their
     // gradient's curve (`MapFlowerShadows.gradientCurve`).
     struct FlowerView { float4 view; };
@@ -234,37 +230,108 @@ enum MapFlowerShaders {
         return o;
     }
 
-    // A triangle's signed distance (iq's): negative inside.
-    static float flowerTriangle(float2 p, float2 p0, float2 p1, float2 p2) {
-        float2 e0 = p1 - p0; float2 e1 = p2 - p1; float2 e2 = p0 - p2;
-        float2 v0 = p - p0; float2 v1 = p - p1; float2 v2 = p - p2;
-        float2 pq0 = v0 - e0 * clamp(dot(v0, e0) / max(dot(e0, e0), 1e-6), 0.0, 1.0);
-        float2 pq1 = v1 - e1 * clamp(dot(v1, e1) / max(dot(e1, e1), 1e-6), 0.0, 1.0);
-        float2 pq2 = v2 - e2 * clamp(dot(v2, e2) / max(dot(e2, e2), 1e-6), 0.0, 1.0);
-        float s = sign(e0.x * e2.y - e0.y * e2.x);
-        float2 d = min(min(float2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
-                           float2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
-                       float2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
-        return -sqrt(d.x) * sign(d.y);
+    // A rounded rectangle's signed distance (`PlacementShape.roundedBoxDistance`).
+    static float flowerBox(float2 q, float2 extent, float corner) {
+        float2 v = abs(q) - (extent - corner);
+        return length(max(v, 0.0)) + min(max(v.x, v.y), 0.0) - corner;
     }
 
-    fragment float4 flowerFragment(FlowerOut in [[stage_in]], constant FlowerView &v [[buffer(1)]]) {
-        float alpha = in.colour.w;
+    // The polynomial smooth minimum over k, its blend in y (1: all of a).
+    static float2 flowerSmoothMin(float a, float b, float k) {
+        float h = clamp(0.5 + (b - a) / (2.0 * k), 0.0, 1.0);
+        return float2(b * (1.0 - h) + a * h - k * h * (1.0 - h), h);
+    }
+
+    // One branch and its leaf (`MapFlowerBranch.distance`, `.shade`): the
+    // signed distance in x, the shade in y.
+    static float2 flowerBranch(float2 p, float2 core, FlowerBranch b, float curve) {
+        float2 rel = p - core;
+        float2 e = b.axis.zw;
+        float along = rel.x * e.x + rel.y * e.y;
+        float across = -rel.x * e.y + rel.y * e.x;
+        float d = flowerBox(p - b.axis.xy, b.leaf.xy, b.leaf.z);
+        float start = b.span.x;
+        float end = b.span.y;
+        if (b.profile.y > 0.0) {
+            float span = max(end - start, 1e-3);
+            float u = clamp((along - start) / span, 0.0, 1.0);
+            float up = pow(max(u, 1e-6), b.profile.z);
+            float down = pow(1.0 - u, 6.0);
+            float w = b.profile.x + b.profile.y * up + b.profile.w * down * (1.0 - u);
+            float slope = (b.profile.y * b.profile.z * up / max(u, 1e-6) - b.profile.w * 7.0 * down) / span;
+            float side = (abs(across) - w) * rsqrt(1.0 + slope * slope);
+            float ends = abs(along - (start + end) * 0.5) - span * 0.5;
+            float branch = length(max(float2(ends, side), 0.0)) + min(max(ends, side), 0.0);
+            d = min(branch, d);
+        }
+        float t = clamp(along / max(b.span.z, 1e-3), 0.0, 1.0);
+        float past = smoothstep(0.0, 1.0, (along - end) / max(b.span.w - end, 1e-3));
+        return float2(d, b.leaf.w * pow(max(t, 1e-4), curve) * (1.0 - past));
+    }
+
+    // A cheap lower bound of `flowerBranch`'s distance where it is positive
+    // (`MapFlowerBranch.lowerBound`): the profile held under u² (or u) and
+    // (1 − u), divided by the steepest its slope gets.
+    static float flowerBound(float2 p, float2 core, FlowerBranch b) {
+        float leaf = flowerBox(p - b.axis.xy, b.leaf.xy, b.leaf.z);
+        if (b.profile.y <= 0.0) { return leaf; }
+        float2 rel = p - core;
+        float2 e = b.axis.zw;
+        float along = rel.x * e.x + rel.y * e.y;
+        float across = -rel.x * e.y + rel.y * e.x;
+        float start = b.span.x;
+        float end = b.span.y;
+        float span = max(end - start, 1e-3);
+        float u = clamp((along - start) / span, 0.0, 1.0);
+        float square = b.profile.z >= 2.0 ? 1.0 : 0.0;
+        float upper = b.profile.x + b.profile.w * (1.0 - u) + b.profile.y * mix(u, u * u, square);
+        float rise = (b.profile.y * max(b.profile.z, 2.0) + b.profile.w * 7.0) / span;
+        float side = (abs(across) - upper) * rsqrt(1.0 + rise * rise);
+        float ends = abs(along - (start + end) * 0.5) - span * 0.5;
+        return min(max(side, ends), leaf);
+    }
+
+    fragment float4 flowerFragment(FlowerOut in [[stage_in]], constant FlowerView &v [[buffer(1)]],
+                                   const device FlowerBranch *branches [[buffer(2)]]) {
         if (in.extra.z < 0.5) {
-            // The cone: black, feathered on its sides, clear at the dot and
-            // darkest at its petal (`MapFlowerShadows.ramp`): t runs from the
-            // apex to the base's middle, 1 at the petal's nearest edge.
-            float d = flowerTriangle(in.pt, in.shape.xy, in.shape.zw, in.extra.xy);
+            // The field: the core's disc and every branch, merged by the
+            // smooth minimum; black, its shade riding with it, its edge
+            // feathered. The nearest branch by its bound merges first, then
+            // the others in order, each skipped when it cannot change the
+            // field; a pixel out of every branch's reach draws nothing.
+            float2 core = in.shape.xy;
+            float fillet = in.extra.y;
             float edge = v.view.z * 0.5;
-            float2 axis = (in.shape.zw + in.extra.xy) * 0.5 - in.shape.xy;
-            float along = dot(in.pt - in.shape.xy, axis) / max(dot(axis, axis), 1e-6);
-            float t = clamp(along / max(in.extra.w, 1e-3), 0.0, 1.0);
-            float a = alpha * pow(max(t, 1e-4), v.view.w) * (1.0 - smoothstep(-edge, edge, d));
+            float d = length(in.pt - core) - in.extra.x;
+            uint first = uint(in.shape.z + 0.5);
+            uint count = min(uint(in.shape.w + 0.5), 16u);
+            float bounds[16];
+            uint best = 0u;
+            float nearest = 1e9;
+            for (uint i = 0u; i < count; i++) {
+                bounds[i] = flowerBound(in.pt, core, branches[first + i]);
+                if (bounds[i] < nearest) { nearest = bounds[i]; best = i; }
+            }
+            if (min(d, nearest) > edge + fillet) { discard_fragment(); }
+            float shade = 0.0;
+            for (uint turn = 0u; turn <= count; turn++) {
+                uint i = turn == 0u ? best : turn - 1u;
+                if (turn > 0u && i == best) { continue; }
+                if (i >= count) { break; }
+                if (bounds[i] > 0.0 && bounds[i] > d + fillet) { continue; }
+                float2 one = flowerBranch(in.pt, core, branches[first + i], v.view.w);
+                float2 merged = flowerSmoothMin(d, one.x, fillet);
+                shade = shade * merged.y + one.y * (1.0 - merged.y);
+                d = merged.x;
+            }
+            float a = shade * (1.0 - smoothstep(-edge, edge, d));
+            if (a < 0.001) { discard_fragment(); }
             return float4(0.0, 0.0, 0.0, a);
         }
         // The dot: a faint shadow a point below, a white disc, a dark
         // hairline round it — it reads on the light map, the satellite and
         // the globe alike.
+        float alpha = in.colour.w;
         float r = in.extra.w;
         float d = length(in.pt - in.shape.xy) - r;
         float shade = 0.18 * (1.0 - smoothstep(-1.0, 3.0, length(in.pt - in.shape.xy - float2(0.0, 1.0)) - r));
@@ -285,8 +352,8 @@ extension MapFacesScene {
     /// The frame's flower pass (#2863): the last layout's flowers, and those
     /// it dropped while their petals glide home, from where their faces
     /// stand now. Remembers the dots drawn, for the taps.
-    func flowerInstances(_ frame: MapFacesFrame) -> [MapFlowerInstance] {
-        guard Self.spreadHidden else { return [] }
+    func flowerPass(_ frame: MapFacesFrame) -> MapFlowerPass {
+        guard Self.spreadHidden else { return MapFlowerPass() }
         var flowers: [MapFlowerShadows.Flower] = []
         let open = lastLayout?.flowers ?? [:]
         for (anchor, petals) in open.merging(closingFlowers, uniquingKeysWith: { own, _ in own })
@@ -302,7 +369,7 @@ extension MapFacesScene {
         }
         let drawn = MapFlowerShadows.draw(flowers)
         flowerDots = drawn.dots
-        return drawn.instances
+        return drawn.pass
     }
 
     /// A layout landed: the flowers it no longer holds close as their petals

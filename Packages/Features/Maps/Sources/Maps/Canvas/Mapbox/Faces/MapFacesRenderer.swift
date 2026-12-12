@@ -17,7 +17,7 @@ struct MapFacesDrawList {
     /// after `instances[..<aboveHalo]` and before the rest.
     var aboveHalo: Int?
     /// The flowers' shadows and dots (#2863), drawn under every face.
-    var flowers: [MapFlowerInstance] = []
+    var flowers = MapFlowerPass()
     static let empty = MapFacesDrawList(instances: [])
 }
 
@@ -203,7 +203,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     private func encode(
         _ instances: [MapFaceInstance], uniforms: MapFaceUniforms, frame: MapFacesFrame,
         commandBuffer: MTLCommandBuffer, descriptor: MTLRenderPassDescriptor, live: MapFacesLive.Bound?,
-        handoff: MapHaloHandoffUniforms?, aboveHalo: Int, flowers: [MapFlowerInstance] = []
+        handoff: MapHaloHandoffUniforms?, aboveHalo: Int, flowers: MapFlowerPass
     ) {
         let samples = descriptor.colorAttachments[0].texture?.sampleCount ?? 1
         if samples != pipelineSamples || pipeline == nil, let device {
@@ -300,26 +300,38 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         }
     }
 
-    /// The flowers' shadow cones and dots (#2863), under every face: one
-    /// instanced quad per shape. Their few instances go in a buffer of their
-    /// own, made per frame — only while a flower is on the map, under the
-    /// DEBUG flag.
-    private func encodeFlowers(_ flowers: [MapFlowerInstance], frame: MapFacesFrame, encoder: MTLRenderCommandEncoder) {
-        guard !flowers.isEmpty, let flowerPipeline, let device,
-              let buffer = flowers.withUnsafeBytes({ bytes in
-                  bytes.baseAddress.flatMap {
-                      device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared)
-                  }
-              }) else { return }
+    /// The flowers' fields and dots (#2863), under every face: one instanced
+    /// quad per flower's field or dot, the fields reading their branches
+    /// from the same buffer, after the instances. That buffer is made per
+    /// frame, only while a flower is on the map, under the DEBUG flag.
+    private func encodeFlowers(_ flowers: MapFlowerPass, frame: MapFacesFrame, encoder: MTLRenderCommandEncoder) {
+        guard !flowers.isEmpty, let flowerPipeline, let device else { return }
+        let instanceBytes = MemoryLayout<MapFlowerInstance>.stride * flowers.instances.count
+        let branchBytes = MemoryLayout<MapFlowerBranchInstance>.stride * flowers.branches.count
+        guard let buffer = device.makeBuffer(length: instanceBytes + branchBytes, options: .storageModeShared) else {
+            return
+        }
+        flowers.instances.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            buffer.contents().copyMemory(from: base, byteCount: instanceBytes)
+        }
+        flowers.branches.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            buffer.contents().advanced(by: instanceBytes).copyMemory(from: base, byteCount: branchBytes)
+        }
         encoder.setRenderPipelineState(flowerPipeline)
         encoder.setVertexBuffer(buffer, offset: 0, index: 0)
+        // A frame of dots alone still binds the branches' slot.
+        encoder.setFragmentBuffer(buffer, offset: branchBytes > 0 ? instanceBytes : 0, index: 2)
         var view = SIMD4<Float>(
             Float(frame.width), Float(frame.height), Float(MapFlowerShadows.feather),
             Float(MapFlowerShadows.gradientCurve)
         )
         encoder.setVertexBytes(&view, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
         encoder.setFragmentBytes(&view, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: flowers.count)
+        encoder.drawPrimitives(
+            type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: flowers.instances.count
+        )
     }
 
     /// The ripple (#2809): the map drawn so far copied, then one full-screen
