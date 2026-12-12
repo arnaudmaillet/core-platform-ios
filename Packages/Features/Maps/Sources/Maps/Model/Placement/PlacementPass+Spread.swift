@@ -119,14 +119,10 @@ extension PlacementPass {
                     PlacementSpread.arc(ring, petals: outlines, heading: $0, gap: gap, clearance: clearance, dot: dot)
                 }
                 for turned in turns {
-                    let spots = turned.spots
-                    let allowed = ids.indices.allSatisfy { index in
-                        petalAllowed(
-                            at: CGPoint(x: anchor.point.x + spots[index].dx, y: anchor.point.y + spots[index].dy),
-                            outline: outlines[index], around: around, neighbours: neighbours
-                        )
-                    }
-                    guard allowed else { continue }
+                    guard let spots = petalSpots(
+                        turned, ids: ids, outlines: outlines, band: spread.radiusBand, rules: (gap, clearance, dot),
+                        around: around, neighbours: neighbours
+                    ) else { continue }
                     let laid = PlacementSpread.Flower(
                         petals: ids, spots: Dictionary(uniqueKeysWithValues: zip(ids, spots)),
                         outlines: Dictionary(uniqueKeysWithValues: zip(ids, outlines)),
@@ -141,6 +137,34 @@ extension PlacementPass {
         }
         if let footprint { grid.restore(footprint) }
         return []
+    }
+
+    /// Where `turned`'s petals stand round the dot: each on its own ray at
+    /// its organic reach, or slid along it to clear what is in the way
+    /// (`PlacementSpread.organic`); failing that, all on the ring's radius,
+    /// as the ring was packed. Nil: a petal is refused either way (the
+    /// caller tries another heading, an arc, one petal fewer).
+    private func petalSpots(
+        _ turned: PlacementSpread.Ring, ids: [String], outlines: [PlacementSpread.Outline], band: Double,
+        rules: (gap: Double, clearance: Double, dot: Double), around: SpreadAround,
+        neighbours: PlacementSpreadNeighbours
+    ) -> [CGVector]? {
+        func allowed(_ index: Int, _ offset: CGVector) -> Bool {
+            petalAllowed(
+                at: CGPoint(x: around.dot.x + offset.dx, y: around.dot.y + offset.dy), outline: outlines[index],
+                around: around, neighbours: neighbours
+            )
+        }
+        if let organic = PlacementSpread.organic(
+            turned, ids: ids, petals: outlines, band: band, gap: rules.gap, clearance: rules.clearance,
+            dot: rules.dot, allowed: allowed
+        ) {
+            return organic
+        }
+        // ⚠️ A rectangle's gap can shrink as a neighbour steps out along
+        // its ray: the ring as packed is the floor, never worse than it.
+        let uniform = turned.spots
+        return uniform.indices.allSatisfy { allowed($0, uniform[$0]) } ? uniform : nil
     }
 
     /// A flower's petals filed: each on the line from its own true point to

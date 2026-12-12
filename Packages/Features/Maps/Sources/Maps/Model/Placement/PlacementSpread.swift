@@ -22,6 +22,12 @@ import Foundation
 ///   `dotClearance` from the dot's edge. Petals are spaced by the angle their
 ///   own outlines cover as seen from the dot, not by equal angles; what room
 ///   is left over is shared evenly between them.
+/// - **Organic** (`organic`): the anchor stands on the ring's radius, the
+///   closest; every other petal stands farther out on its own ray, by a
+///   reach seeded from its post's id (`reach`), within `radiusBand`. A petal
+///   refused there slides along its ray, within the band, to the nearest
+///   spot that clears what is in the way, before the ring turns or a petal
+///   is dropped.
 /// - **The anchor** faces the most free room (towards the free map's centre
 ///   on a tie); the others follow it clockwise by priority.
 /// - **Never** over another face, nearer another place's posts than its own
@@ -50,6 +56,11 @@ struct PlacementSpread: Sendable {
     /// The least gap between a petal's nearest edge and the dot's edge, in
     /// points: every shadow shows.
     var dotClearance = 16.0
+    /// How far past the ring's radius a petal may stand, as a share of the
+    /// radius (the owner 2026-12-12: petals at the same distance look
+    /// mechanical): every petal stands between the radius and this much
+    /// farther (`organic`).
+    var radiusBand = 0.28
     /// A petal's size other than the anchor's, in points. Nil: the large
     /// tier's, a face's default size.
     var satelliteDiameter: Double?

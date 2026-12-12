@@ -54,6 +54,34 @@ struct MapFlowerShadowsTests {
         #expect(MapFlowerShadows.openness(of: shut, dot: Self.dot) == 0)
     }
 
+    /// A shadow is a gradient: clear at the dot, darker towards its petal,
+    /// darkest where it meets the petal's nearest edge — so ten cones that
+    /// meet at the dot no longer build a dark disc round it.
+    @Test func aShadowIsClearAtTheDotAndDarkestAtItsPetal() throws {
+        #expect(MapFlowerShadows.ramp(0) == 0)
+        #expect(MapFlowerShadows.ramp(-1) == 0)
+        #expect(MapFlowerShadows.ramp(1) == 1)
+        #expect(MapFlowerShadows.ramp(2) == 1, "under the petal")
+        let steps = (0...20).map { MapFlowerShadows.ramp(Double($0) / 20) }
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { $0 < $1 }, "darker all the way to the petal")
+        #expect(MapFlowerShadows.ramp(0.5) < 0.4, "light half way: \(MapFlowerShadows.ramp(0.5))")
+        // A petal on an open ring: the cone's darkest point is the petal's
+        // nearest edge, as a share of the way to the silhouette's middle.
+        let distance = 87.0
+        let petal = Self.petal("p", at: CGPoint(x: Self.dot.x, y: Self.dot.y - distance))
+        let cone = try #require(
+            MapFlowerShadows.draw([MapFlowerShadows.Flower(anchor: "p", dot: Self.dot, petals: [petal])])
+                .instances.first
+        )
+        let middle = (distance * distance - 24 * 24) / distance
+        let darkest = (distance - 24) / middle
+        #expect(abs(Double(cone.extra.w) - darkest) < 1e-4, "\(cone.extra.w) vs \(darkest)")
+        #expect(abs(Double(cone.colour.w) - MapFlowerShadows.shadowOpacity) < 1e-6, "its darkest is the shadow's")
+        // At the dot's edge it is nearly clear.
+        let atDotEdge = PlacementSpread.dotDiameter / 2 / (distance - 24)
+        #expect(MapFlowerShadows.ramp(atDotEdge) < 0.05, "\(MapFlowerShadows.ramp(atDotEdge))")
+    }
+
     /// Every cone is drawn before every dot, so no shadow falls on a dot;
     /// a shut flower draws nothing.
     @Test func theShadowsAreDrawnUnderTheDots() {

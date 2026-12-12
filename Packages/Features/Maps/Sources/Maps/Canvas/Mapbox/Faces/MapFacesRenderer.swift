@@ -313,7 +313,10 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
               }) else { return }
         encoder.setRenderPipelineState(flowerPipeline)
         encoder.setVertexBuffer(buffer, offset: 0, index: 0)
-        var view = SIMD4<Float>(Float(frame.width), Float(frame.height), Float(MapFlowerShadows.feather), 0)
+        var view = SIMD4<Float>(
+            Float(frame.width), Float(frame.height), Float(MapFlowerShadows.feather),
+            Float(MapFlowerShadows.gradientCurve)
+        )
         encoder.setVertexBytes(&view, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
         encoder.setFragmentBytes(&view, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: flowers.count)

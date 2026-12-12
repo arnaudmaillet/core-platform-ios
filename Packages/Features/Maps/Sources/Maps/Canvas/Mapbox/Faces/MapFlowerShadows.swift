@@ -12,7 +12,8 @@ struct MapFlowerInstance: Equatable {
     /// centre.
     var shape: SIMD4<Float>
     /// A cone: its other silhouette point; z the kind (0 a cone, 1 a dot), w
-    /// a dot's radius.
+    /// a cone's darkest point (`ramp`'s end) as a share of the way from its
+    /// apex to its base, or a dot's radius.
     var extra: SIMD4<Float>
     /// Its opacity (w); rgb unused.
     var colour: SIMD4<Float>
@@ -31,11 +32,25 @@ struct MapFlowerInstance: Equatable {
 /// to its true point, its cone shortening to nothing, and the dot fades —
 /// both by how far the petals still stand from the dot (`openness`). Pure.
 enum MapFlowerShadows {
-    /// A shadow's darkness at its fullest (the owner 2026-12-12: about 20 %
-    /// black; tune on the device).
-    static let shadowOpacity = 0.2
-    /// How wide a shadow's soft edge is, in points (about a 6 pt blur).
+    /// A shadow's darkness at its fullest, where it meets its petal (the
+    /// owner 2026-12-12: about 20 % black, reading on the light style).
+    static let shadowOpacity = 0.24
+    /// How wide a shadow's soft edge is, in points (about a 6 pt blur), on
+    /// its sides.
     static let feather = 6.0
+    /// The shadow's gradient from the dot to its petal (the owner
+    /// 2026-12-12: ten even cones built a dark disc round the dot): its
+    /// darkness is `shadowOpacity × ramp(t)`, `t` 0 at the dot and 1 at the
+    /// petal's nearest edge, rising as `t` to this power — clear at the dot,
+    /// a third of its darkest half way, darkest at the petal.
+    static let gradientCurve = 1.6
+
+    /// A shadow's darkness along it, 0…1 of `shadowOpacity`: 0 at the dot
+    /// (`t` 0), 1 at its petal's nearest edge (`t` 1) and under it. The
+    /// shader's (`flowerFragment`) rule.
+    static func ramp(_ t: Double) -> Double {
+        pow(min(max(t, 0), 1), gradientCurve)
+    }
 
     /// A flower as the frame draws it: its anchor, its dot on the screen,
     /// the scale there (a tilted camera's distance), and its petals drawn now.
@@ -113,7 +128,8 @@ enum MapFlowerShadows {
                 open.append(openness)
                 guard openness > 0.001, let base = silhouette(of: petal, from: flower.dot) else { continue }
                 cones.append(cone(
-                    apex: flower.dot, left: base.left, right: base.right, alpha: shadowOpacity * openness
+                    apex: flower.dot, left: base.left, right: base.right, alpha: shadowOpacity * openness,
+                    darkest: darkest(of: petal, dot: flower.dot, base: base)
                 ))
             }
             guard !open.isEmpty else { continue }
@@ -126,15 +142,33 @@ enum MapFlowerShadows {
         return (cones + dots, shown)
     }
 
-    /// A cone's instance: the triangle, its quad grown by the feather.
-    static func cone(apex: CGPoint, left: CGPoint, right: CGPoint, alpha: Double) -> MapFlowerInstance {
+    /// Where `petal`'s shadow is darkest, as a share of the way from the dot
+    /// to its base's middle (`base`, its silhouette): at the petal's nearest
+    /// edge, which hides the rest of the cone.
+    static func darkest(of petal: MapFaceSlot, dot: CGPoint, base: (left: CGPoint, right: CGPoint)) -> Double {
+        let half = petal.halves
+        let outline = PlacementSpread.Outline(halfWidth: half.width, halfHeight: half.height, corner: petal.corner)
+        let near = PlacementSpread.dotGap(
+            outline, at: CGVector(dx: petal.centre.x - dot.x, dy: petal.centre.y - dot.y), dot: 0
+        )
+        let middle = CGPoint(x: (base.left.x + base.right.x) / 2, y: (base.left.y + base.right.y) / 2)
+        let length = Double(hypot(middle.x - dot.x, middle.y - dot.y))
+        guard length > 1e-6, near.isFinite else { return 1 }
+        return min(max(near / length, 0.05), 1)
+    }
+
+    /// A cone's instance: the triangle, its quad grown by the feather, and
+    /// where along it its gradient is darkest (`darkest`).
+    static func cone(
+        apex: CGPoint, left: CGPoint, right: CGPoint, alpha: Double, darkest: Double = 1
+    ) -> MapFlowerInstance {
         let grow = feather
         let xs = [apex.x, left.x, right.x].map(Double.init), ys = [apex.y, left.y, right.y].map(Double.init)
         return MapFlowerInstance(
             bounds: SIMD4(Float((xs.min() ?? 0) - grow), Float((ys.min() ?? 0) - grow),
                           Float((xs.max() ?? 0) + grow), Float((ys.max() ?? 0) + grow)),
             shape: SIMD4(Float(apex.x), Float(apex.y), Float(left.x), Float(left.y)),
-            extra: SIMD4(Float(right.x), Float(right.y), MapFlowerInstance.cone, 0),
+            extra: SIMD4(Float(right.x), Float(right.y), MapFlowerInstance.cone, Float(darkest)),
             colour: SIMD4(0, 0, 0, Float(alpha))
         )
     }
@@ -174,7 +208,8 @@ enum MapFlowerShaders {
     static let source = """
 
     struct FlowerInstance { float4 bounds; float4 shape; float4 extra; float4 colour; };
-    // xy the screen in points, z the shadows' feather in points.
+    // xy the screen in points, z the shadows' feather in points, w their
+    // gradient's curve (`MapFlowerShadows.gradientCurve`).
     struct FlowerView { float4 view; };
 
     struct FlowerOut {
@@ -216,10 +251,15 @@ enum MapFlowerShaders {
     fragment float4 flowerFragment(FlowerOut in [[stage_in]], constant FlowerView &v [[buffer(1)]]) {
         float alpha = in.colour.w;
         if (in.extra.z < 0.5) {
-            // The cone: black, feathered.
+            // The cone: black, feathered on its sides, clear at the dot and
+            // darkest at its petal (`MapFlowerShadows.ramp`): t runs from the
+            // apex to the base's middle, 1 at the petal's nearest edge.
             float d = flowerTriangle(in.pt, in.shape.xy, in.shape.zw, in.extra.xy);
             float edge = v.view.z * 0.5;
-            float a = alpha * (1.0 - smoothstep(-edge, edge, d));
+            float2 axis = (in.shape.zw + in.extra.xy) * 0.5 - in.shape.xy;
+            float along = dot(in.pt - in.shape.xy, axis) / max(dot(axis, axis), 1e-6);
+            float t = clamp(along / max(in.extra.w, 1e-3), 0.0, 1.0);
+            float a = alpha * pow(max(t, 1e-4), v.view.w) * (1.0 - smoothstep(-edge, edge, d));
             return float4(0.0, 0.0, 0.0, a);
         }
         // The dot: a faint shadow a point below, a white disc, a dark
