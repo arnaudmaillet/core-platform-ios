@@ -154,7 +154,7 @@ public final class EmoteTileView: UIView {
         skeleton.frame = square
         skeleton.show(
             in: self, below: player,
-            after: engine.skeletonDelay(for: emote, pixelSide: Self.pixelSide, motion: motion), engine: engine
+            quietFor: engine.quietArrival(for: emote, pixelSide: Self.pixelSide, motion: motion), engine: engine
         )
     }
 

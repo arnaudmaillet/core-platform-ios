@@ -270,8 +270,8 @@ struct EmoteRevealTests {
         #expect(atRest(art), "art in memory bounced in: \(art.layer.animationKeys() ?? [])")
     }
 
-    /// Art READ before the skeleton's grace was up (a bundled seed) lands
-    /// plain: no skeleton showed, so there is nothing to hand over.
+    /// Art READ within the grace (a bundled seed) lands plain: its skeleton
+    /// held the square from the first frame, and the art takes it straight.
     @Test(arguments: [Surface.label, .tile])
     func artReadBeforeTheSkeletonArrivesWithNoBounce(_ surface: Surface) async throws {
         let gate = ArtGate()
@@ -283,16 +283,16 @@ struct EmoteRevealTests {
         }
         engine.skeletonConditions = { EmoteSkeleton.Conditions() }
         engine.localArtGrace = 600
-        // 😂 is seeded: a read, so its skeleton waits out the grace.
+        // 😂 is seeded: a read, so its skeleton takes no arrival.
         let place = try await makePlace(surface, engine: engine, emote: "noto:1f602")
         defer { place.window.isHidden = true }
-        try #require(!place.skeleton.isShowing && place.skeleton.isScheduled, "not a read: \(surface)")
+        try #require(place.skeleton.isShowing, "an empty square: \(surface)")
         freeze(place.window)
         gate.open()
         try #require(await settle { place.showsArt() }, "the read never landed")
         let art = try #require(place.art())
         #expect(place.skeleton.revealCount == 0)
-        #expect(!place.skeleton.isScheduled, "the skeleton still waits for art that is on show")
+        #expect(!place.skeleton.isShowing, "the skeleton stayed under art that is on show")
         #expect(atRest(art), "art read at once bounced in: \(art.layer.animationKeys() ?? [])")
         #expect(bones(in: place.host).isEmpty)
     }

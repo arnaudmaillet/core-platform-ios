@@ -27,8 +27,10 @@ import UIKit
 /// its way (`EmoteSkeleton`, #987), a still skeleton when no art can be had,
 /// the frame it was on while a flight is in the air (#922) — its art's poster
 /// frame, or its skeleton, for a label that arrives with the flight (#2580) —
-/// and nothing at all while the label cannot be seen. Only `animatesEmotes`
-/// off draws the glyphs.
+/// and a still while the label cannot be seen (`EmoteStandIns`: the poster
+/// frame of art in memory, else a still skeleton), so the frame it comes into
+/// view in is never a hole (2026-12-12). Only `animatesEmotes` off draws the
+/// glyphs.
 ///
 /// ## What it costs
 ///
@@ -36,7 +38,7 @@ import UIKit
 ///   window, no hidden or transparent ancestor, inside every clipping
 ///   ancestor's bounds — read from the presentation while Core Animation
 ///   moves or fades something above it): no players, no slots, no bakes — and
-///   a request still baking is cancelled. Nothing tells a label its cell was
+///   a request still baking is cancelled. Only the stills, which ask nothing. Nothing tells a label its cell was
 ///   hidden or its page scrolled away, so `EmoteVisibilityMonitor` re-checks a
 ///   few times a second and the label gives back what it held.
 /// - **Nothing per frame.** Playback is a `CAKeyframeAnimation` on the render
@@ -69,7 +71,10 @@ open class EmoteLabel: UILabel {
     }
 
     public var engine: EmoteEngine = .shared {
-        didSet { resetPlayers() }
+        didSet {
+            standIns.removeAll()
+            resetPlayers()
+        }
     }
 
     /// Off switch for a surface that wants the static glyphs only — the one
@@ -77,6 +82,7 @@ open class EmoteLabel: UILabel {
     public var animatesEmotes = true {
         didSet {
             guard animatesEmotes != oldValue else { return }
+            standIns.removeAll()
             resetPlayers()
             updateCoveredMarks()
             updateVisibilityMonitoring()
@@ -88,6 +94,8 @@ open class EmoteLabel: UILabel {
     private let textLayout = EmoteTextLayout()
     /// Per mark index.
     private var players: [Int: EmotePlayer] = [:]
+    /// The squares' stills while the label cannot be seen (`EmoteStandIns`).
+    private let standIns = EmoteStandIns()
     /// Mark indices whose glyph is NOT drawn: every emote's, whatever its
     /// square holds (#1504), unless the label does not animate emotes.
     private var coveredMarks: Set<Int> = []
@@ -245,6 +253,7 @@ open class EmoteLabel: UILabel {
     public var hasEmotes: Bool { !marks.isEmpty && !adjustsFontSizeToFitWidth }
 
     private func textDidChange() {
+        standIns.removeAll()
         resetPlayers()
         marks = EmoteText.marks(in: super.attributedText)
         if !marks.isEmpty { setNeedsLayout() }
@@ -347,6 +356,7 @@ open class EmoteLabel: UILabel {
     override open func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil {
+            standIns.removeAll()
             resetPlayers()
         } else if !marks.isEmpty {
             setNeedsLayout()
@@ -448,12 +458,15 @@ open class EmoteLabel: UILabel {
         if verdict == .awaitingPresentation { recheckNextTurn() }
         // A label laid out in a window and judged unseen — under a fade, a
         // presentation not yet rendered — asks again next turn, rather than
-        // waiting on the monitor's tick (#1504). Its square stays empty.
+        // waiting on the monitor's tick (#1504). Its squares hold stills.
         if verdict == .invisible, window != nil, hasEmotes, animatesEmotes { recheckNextTurn() }
         guard lastSeenVisible, configureLayout(for: textBox, lines: numberOfLines) else {
             resetPlayers()
+            placeStandIns(in: textBox)
             return
         }
+        // Seen: the players take the squares in this pass.
+        standIns.removeAll()
         let origin = textOrigin(in: textBox)
         let placements = textLayout.placements(for: marks)
         let policy = EmoteMotion.policy
@@ -508,6 +521,29 @@ open class EmoteLabel: UILabel {
         updateCoveredMarks()
     }
 
+    /// ⚠️ AN UNSEEN LABEL'S SQUARES ARE NEVER EMPTY (the owner's device,
+    /// 2026-12-12): a page swiped in showed its caption with holes where the
+    /// emotes go until the monitor's tick. Each square holds a still — the
+    /// art's poster frame from memory, else a still skeleton — and nothing is
+    /// asked, played or held (`EmoteStandIns`).
+    private func placeStandIns(in textBox: CGRect) {
+        guard window != nil, hasEmotes, animatesEmotes, configureLayout(for: textBox, lines: numberOfLines) else {
+            standIns.removeAll()
+            return
+        }
+        let origin = textOrigin(in: textBox)
+        let placements = textLayout.placements(for: marks)
+        let scale = traitCollection.displayScale
+        let places = marks.enumerated().compactMap { index, mark -> EmoteStandIns.Place? in
+            guard let placement = placements[index], let emote = engine.catalog.emote(id: mark.id) else { return nil }
+            let square = placement.square.offsetBy(dx: origin.x, dy: origin.y)
+            let side = EmoteEngine.pixelSide(forPoints: square.width, scale: scale)
+            return EmoteStandIns.Place(index: index, emote: emote, square: square, side: side)
+        }
+        let motion: EmoteEngine.Motion = EmoteMotion.policy == .still ? .still : .loop
+        standIns.place(places, motion: motion, engine: engine, in: self)
+    }
+
     private func start(_ player: EmotePlayer, index: Int) {
         if let art = engine.cachedArt(for: player.emote, pixelSide: player.side, motion: player.motion) {
             present(art, in: player, index: index)
@@ -533,10 +569,10 @@ open class EmoteLabel: UILabel {
         guard !answered else { return }
         player.request = request
         // The glyph goes (`updateCoveredMarks`) and the skeleton holds the
-        // square: at once for a bake, after a grace for a read (#987).
+        // square from this pass, a read's art taking it straight (#987).
         player.skeleton.show(
             in: self, below: player.view,
-            after: engine.skeletonDelay(for: player.emote, pixelSide: player.side, motion: player.motion),
+            quietFor: engine.quietArrival(for: player.emote, pixelSide: player.side, motion: player.motion),
             engine: engine
         )
     }
@@ -666,6 +702,10 @@ open class EmoteLabel: UILabel {
 
     /// How many emotes are placed (animating or waiting on art).
     var placedEmoteCount: Int { players.count }
+    /// How many squares hold a still while the label is unseen, and how many
+    /// of those are the art's poster frame (`EmoteStandIns`).
+    var standInCount: Int { standIns.count }
+    var standInArtCount: Int { standIns.artCount }
     /// Whether the text as last laid out ends its last line with an ellipsis.
     var drawsEllipsis: Bool {
         guard configureLayout(for: emoteTextRect(forBounds: bounds), lines: numberOfLines) else { return false }

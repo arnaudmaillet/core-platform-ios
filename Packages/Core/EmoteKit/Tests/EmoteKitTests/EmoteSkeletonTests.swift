@@ -300,40 +300,38 @@ struct EmoteSkeletonTests {
         #expect(Gate.allCases.allSatisfy { $0.conditions.stillsShimmer })
     }
 
-    // MARK: - Seeded and cached art: never a skeleton
+    // MARK: - Seeded and cached art: no arrival
 
-    /// Which art waits how long for its skeleton: a bake at once, a read
-    /// (seed, disk, map icon) only after the grace.
-    @Test func onlyArtThatMustBeBakedGetsASkeletonAtOnce() throws {
+    /// Which art takes its square straight: a read (seed, disk, map icon)
+    /// landing within the grace; a bake bounces in.
+    @Test func onlyAReadTakesItsSquareStraight() throws {
         let engine = EmoteEngine(diskCache: nil, seeds: .bundled, animationProvider: { _ in nil })
         let seeded = try emote("noto:1f602")
         let cold = try emote("noto:1f60e")
-        #expect(engine.skeletonDelay(for: seeded, pixelSide: EmoteSeeds.side, motion: .loop) == engine.localArtGrace)
-        #expect(engine.skeletonDelay(for: cold, pixelSide: EmoteSeeds.side, motion: .loop) == 0)
+        #expect(engine.quietArrival(for: seeded, pixelSide: EmoteSeeds.side, motion: .loop) == engine.localArtGrace)
+        #expect(engine.quietArrival(for: cold, pixelSide: EmoteSeeds.side, motion: .loop) == 0)
         // Seeds are one bucket, one motion.
-        #expect(engine.skeletonDelay(for: seeded, pixelSide: 96, motion: .loop) == 0)
-        #expect(engine.skeletonDelay(for: seeded, pixelSide: EmoteSeeds.side, motion: .still) == 0)
+        #expect(engine.quietArrival(for: seeded, pixelSide: 96, motion: .loop) == 0)
+        #expect(engine.quietArrival(for: seeded, pixelSide: EmoteSeeds.side, motion: .still) == 0)
         if let icon = EmoteCatalog.shared.all.first(where: { if case .icon = $0.source { true } else { false } }) {
-            #expect(engine.skeletonDelay(for: icon, pixelSide: 64, motion: .loop) == engine.localArtGrace)
+            #expect(engine.quietArrival(for: icon, pixelSide: 64, motion: .loop) == engine.localArtGrace)
         }
     }
 
-    /// A seeded emote on a tile, cold engine, no disk: from the bundle to the
-    /// art with no skeleton at any look.
-    @Test func aSeededTileNeverShowsASkeleton() async throws {
+    /// A seeded emote on a tile, cold engine, no disk: its skeleton holds the
+    /// square from the first frame (never empty, 2026-12-12), and the art
+    /// from the bundle takes it straight, with no arrival.
+    @Test func aSeededTileHoldsItsSkeletonAndTakesTheArtStraight() async throws {
         let engine = EmoteEngine(diskCache: nil, seeds: .bundled, animationProvider: { _ in nil })
         // Only the classification is under test, not the runner's speed.
         engine.localArtGrace = 600
         let (tile, window) = hostedTile()
         defer { window.isHidden = true }
         tile.configure(try emote("noto:1f602"), engine: engine, prefersAnimation: true)
-        var skeletonSeen = tile.showsSkeleton
-        let landed = await settle {
-            skeletonSeen = skeletonSeen || tile.showsSkeleton
-            return tile.isShowingArt
-        }
+        #expect(tile.isShowingArt || tile.showsSkeleton, "the tile's square is empty")
+        let landed = await settle { tile.isShowingArt }
         try #require(landed, "the seeded art never came")
-        #expect(!skeletonSeen, "a seeded emote showed a skeleton")
+        #expect(tile.bounceInCount == 0, "a seeded emote bounced in")
         #expect(engine.stats.seedHits == 1)
         #expect(!holdsABone(tile))
     }
@@ -341,7 +339,7 @@ struct EmoteSkeletonTests {
     /// The same on a label, at a bucket the seeds cover: 64 px on a 3× screen,
     /// 48 px on a 2× one (the iPhone SE, #2182), which the 64 px sheet covers
     /// drawn smaller (`EmoteSeeds.covers`, #1504).
-    @Test func aSeededLabelNeverShowsASkeleton() async throws {
+    @Test func aSeededLabelHoldsItsSkeletonAndTakesTheArtStraight() async throws {
         let engine = EmoteEngine(diskCache: nil, seeds: .bundled, animationProvider: { _ in nil })
         engine.localArtGrace = 600
         let (label, window) = hostedLabel("so 😂 good", engine: engine)
@@ -351,14 +349,13 @@ struct EmoteSkeletonTests {
             EmoteEngine.pixelSide(forPoints: square.width, scale: window.screen.scale) <= EmoteSeeds.side,
             "the host's scale draws 17 pt past the seeds' bucket"
         )
-        var skeletonSeen = label.skeletonCount > 0
+        #expect(label.showingEmoteCount == 1 || label.skeletonCount == 1, "the label's square is empty")
         let landed = await settle {
             label.layoutIfNeeded()
-            skeletonSeen = skeletonSeen || label.skeletonCount > 0
             return label.showingEmoteCount == 1
         }
         try #require(landed, "the seeded art never came")
-        #expect(!skeletonSeen, "a seeded emote showed a skeleton")
+        #expect(label.placeSkeletons.allSatisfy { $0.revealCount == 0 }, "a seeded emote bounced in")
         #expect(!holdsABone(label))
     }
 
@@ -386,9 +383,9 @@ struct EmoteSkeletonTests {
         #expect(field.emoteViews.allSatisfy { !$0.showsSkeleton })
     }
 
-    /// A sheet on disk (baked on an earlier launch): a read, so no skeleton
-    /// while it lands — on a label and a tile.
-    @Test func artOnDiskNeverShowsASkeleton() async throws {
+    /// A sheet on disk (baked on an earlier launch): a read, so it takes the
+    /// skeleton's square straight — on a label and a tile.
+    @Test func artOnDiskTakesItsSquareStraight() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let store = try UIAssetCaches.openDisk(root: root)
         let disk = EmoteDiskCache { store }
@@ -406,14 +403,13 @@ struct EmoteSkeletonTests {
         let (tile, w2) = hostedTile()
         defer { w2.isHidden = true }
         tile.configure(fire, engine: engine, prefersAnimation: true)
-        var skeletonSeen = false
         let landed = await settle {
             label.layoutIfNeeded()
-            skeletonSeen = skeletonSeen || label.skeletonCount > 0 || tile.showsSkeleton
             return label.showingEmoteCount == 1 && tile.isShowingArt
         }
         try #require(landed, "the disk's art never came")
-        #expect(!skeletonSeen, "a sheet on disk showed a skeleton")
+        #expect(label.placeSkeletons.allSatisfy { $0.revealCount == 0 }, "a sheet on disk bounced in")
+        #expect(tile.bounceInCount == 0, "a sheet on disk bounced in")
         #expect(engine.stats.diskHits >= 1)
         #expect(engine.stats.bakesStarted == 0)
     }
@@ -440,9 +436,9 @@ struct EmoteSkeletonTests {
         #expect(try #require(EmoteDiskCache.standard()).containsIfOpen(stem: stem))
     }
 
-    /// The safety net: a read that is LATE — it fell through to a bake, or
-    /// the device is starved — still gets its skeleton after the grace.
-    @Test func aLateReadGetsItsSkeletonAfterTheGrace() async throws {
+    /// A read that is LATE — it fell through to a bake, or the device is
+    /// starved — bounces in over the skeleton it kept the reader waiting on.
+    @Test func aLateReadBouncesIn() async throws {
         let gate = ArtGate()
         defer { gate.open() }
         let engine = EmoteEngine(diskCache: nil, seeds: .bundled, animationProvider: { _ in nil })
@@ -451,20 +447,23 @@ struct EmoteSkeletonTests {
             return EmoteLabelTests.syntheticArt(side: side)
         }
         engine.localArtGrace = 0.05
+        engine.skeletonConditions = { EmoteSkeleton.Conditions() }
         let (tile, window) = hostedTile()
         defer { window.isHidden = true }
+        let shown = CACurrentMediaTime()
         tile.configure(try emote("noto:1f602"), engine: engine, prefersAnimation: true)
-        #expect(!tile.showsSkeleton, "a seeded emote's skeleton came before its grace")
-        #expect(await settle { tile.showsSkeleton }, "a late read never got its skeleton")
+        #expect(tile.showsSkeleton, "a read's square is empty in its first frame")
+        // The grace runs out on the media clock, which the wait watches.
+        try #require(await settle { CACurrentMediaTime() > shown + 0.1 })
         gate.open()
         #expect(await settle { tile.isShowingArt })
-        #expect(!tile.showsSkeleton)
+        #expect(tile.bounceInCount == 1, "a late read took the square without its arrival")
     }
 
     /// #936 / #922: a hero landing un-hides the label and asks again; art
     /// still in memory plays in that pass, with no skeleton frame — and art
-    /// gone from memory but on disk leaves the square empty for its read,
-    /// with no skeleton either.
+    /// gone from memory but on disk holds the square with its skeleton for
+    /// its read, never empty (2026-12-12).
     @Test func aLandingNeverFlashesASkeletonForCachedArt() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let store = try UIAssetCaches.openDisk(root: root)
@@ -511,7 +510,7 @@ struct EmoteSkeletonTests {
         container.isHidden = false
         EmoteLabel.recheckVisibility()
         label.layoutIfNeeded()
-        #expect(label.skeletonCount == 0, "a skeleton frame at the landing, for art on disk")
+        #expect(label.skeletonCount == 2, "an empty square at the landing, for art on disk")
         #expect(label.coveredMarkIndices == [0, 1], "a glyph frame at the landing")
     }
 
