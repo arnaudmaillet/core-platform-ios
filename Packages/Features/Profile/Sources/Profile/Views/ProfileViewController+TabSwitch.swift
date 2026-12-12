@@ -10,25 +10,36 @@ import UIKit
 // takes no part: the stack's back answers its leading side.
 
 extension ProfileViewController: SwipeDeclaring {
-    /// Nothing of its own but in select mode (History, Saved), which holds
-    /// the viewer on the pile: no page and no tab beside, either way.
+    /// At the top, ↓ refreshes the profile, with VoiceOver's "Refresh" (the
+    /// owner's decision 8). In select mode (History, Saved), which holds the
+    /// viewer on the pile: no page and no tab beside, either way.
     func swipeTable(at origin: CGPoint) -> SwipeTable {
         Self.swipeTable(selecting: isSelectingPile)
     }
 
     /// The table for a select mode on or off. Pure, for tests.
     static func swipeTable(selecting: Bool) -> SwipeTable {
-        guard selecting else { return SwipeTable() }
+        var table = SwipeTable([.downward: .action(.refresh)])
+        guard selecting else { return table }
         let held = SwipeAnswer.block(reason: "select mode")
-        return SwipeTable([.leftward: held, .rightward: held])
+        table[.leftward] = held
+        table[.rightward] = held
+        return table
+    }
+
+    /// A declared action, without its swipe: the header's pull to refresh.
+    func performSwipeAction(_ kind: SwipeAction.Kind) -> Bool {
+        kind == .refresh && pullIndicator.refreshOnRequest()
     }
 
     private var isTabRoot: Bool { navigationController?.viewControllers.first === self }
 
     /// The pager's edges for where this profile stands (every appearance):
     /// a tab root has no back swipe to leave the leading strip to, and its
-    /// ends pull the tab beside.
+    /// ends pull the tab beside. And its swipes' VoiceOver equivalents, root
+    /// or pushed (idempotent).
     func applyTabRootEdges() {
+        installSwipeEquivalents { [weak self] kind in self?.performSwipeAction(kind) ?? false }
         let isTabRoot = isTabRoot
         galleryPager.reservesLeadingEdge = !isTabRoot
         // A pushed profile's first tab belongs to its dismissal: no pull.
