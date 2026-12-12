@@ -17,10 +17,9 @@ import UIKit
 /// action pill through `configure(at:trailing:)`.
 public final class PersonSkeletonCell: UICollectionViewListCell {
     private enum Metrics {
-        /// `MonogramAvatarView.rowDiameter` (copied, not referenced: this
-        /// nonisolated constant can't read a main-actor one). 56 since #2420,
+        /// The standard density's slot (`PersonRowDensity`): 56 since #2420,
         /// so a loading row stands on the loaded row's 72 pt pitch.
-        static let avatarSize: CGFloat = 56
+        static let avatarSize: CGFloat = PersonRowDensity.standard.slot
         static let nameHeight: CGFloat = 13
         static let handleHeight: CGFloat = 11
         /// What one row occupies, used to work out how many it takes to reach
@@ -32,6 +31,8 @@ public final class PersonSkeletonCell: UICollectionViewListCell {
     /// The face's side and a row's pitch (#2420). Tests.
     public static var debugAvatarSize: CGFloat { Metrics.avatarSize }
     public static var debugRowHeight: CGFloat { Metrics.rowHeight }
+    /// This row's face, as its density set it (#2853). Tests.
+    public var debugAvatarSide: CGFloat { avatarSide.constant }
     #endif
 
     /// How many rows of this height it takes to fill `height`, rounded up so
@@ -51,6 +52,10 @@ public final class PersonSkeletonCell: UICollectionViewListCell {
     private var handleWidth: NSLayoutConstraint!
     private lazy var pillWidth = pill.widthAnchor.constraint(equalToConstant: 0)
     private lazy var dismissSide = dismiss.widthAnchor.constraint(equalToConstant: 0)
+    /// The face's side: the density's slot (#2853). The row is the face and
+    /// 8 pt above and below, the loaded two-line row's height in both
+    /// densities (72 standard, 56 compact), so nothing jumps when it lands.
+    private lazy var avatarSide = avatar.widthAnchor.constraint(equalToConstant: Metrics.avatarSize)
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -77,8 +82,8 @@ public final class PersonSkeletonCell: UICollectionViewListCell {
             equalTo: textColumn.widthAnchor, multiplier: SkeletonLineWidths.fraction(SkeletonLineWidths.detail, at: 0)
         )
         NSLayoutConstraint.activate([
-            avatar.widthAnchor.constraint(equalToConstant: Metrics.avatarSize),
-            avatar.heightAnchor.constraint(equalToConstant: Metrics.avatarSize),
+            avatarSide,
+            avatar.heightAnchor.constraint(equalTo: avatar.widthAnchor),
             name.heightAnchor.constraint(equalToConstant: Metrics.nameHeight),
             handle.heightAnchor.constraint(equalToConstant: Metrics.handleHeight),
             nameWidth,
@@ -97,7 +102,11 @@ public final class PersonSkeletonCell: UICollectionViewListCell {
     /// pattern doesn't restart when the skeleton shrinks as content lands.
     /// `trailing` is the real row's trailing furniture — an action pill and a
     /// ✕ (`PersonListSkeletonView.Trailing`); a time bone is not a cell's.
-    public func configure(at index: Int, trailing: PersonListSkeletonView.Trailing = .none) {
+    /// `density`: the loaded rows' (#2853).
+    public func configure(
+        at index: Int, trailing: PersonListSkeletonView.Trailing = .none, density: PersonRowDensity = .standard
+    ) {
+        avatarSide.constant = density.slot
         if case .action(let width, let side) = trailing {
             pill.isHidden = false
             pillWidth.constant = width
