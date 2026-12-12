@@ -225,11 +225,16 @@ extension MapsViewController {
     @objc fileprivate func sampleChrome() {
         guard let window = view.window else { return }
         let bars = barsStack.convert(barsStack.bounds, to: window)
+        // The tab bar's state and its drawn top, so a move of the bars can be
+        // read against the bar's own arrival (#2852).
+        let tabs = tabBarController
+        let tabTop = tabs.map { $0.tabBar.convert($0.tabBar.bounds, to: window).minY } ?? -1
         print(String(
-            format: "[maps:%@] barsY=%.2f barsH=%.2f safeB=%.2f viewT=%@ mapT=%@",
-            activeTransition == nil ? "rest" : "flight",
+            format: "[maps:%@] %.3f barsY=%.2f barsH=%.2f safeB=%.2f tab=%@ tabY=%.2f viewX=%.2f",
+            activeTransition == nil ? "rest" : "flight", CACurrentMediaTime(),
             bars.minY, bars.height, view.safeAreaInsets.bottom,
-            NSCoder.string(for: view.transform), NSCoder.string(for: mapView.transform)
+            tabs.map { $0.isTabBarHidden ? "hidden" : "shown" } ?? "none", tabTop,
+            view.convert(view.bounds, to: window).minX
         ))
     }
 }

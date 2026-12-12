@@ -281,6 +281,8 @@ final class MapsViewController: UIViewController {
     var needsWorldView = false
     /// The bars' offset from the view's raw bottom edge; see `syncBarsPosition`.
     var barsBottomConstraint: NSLayoutConstraint!
+    /// The bottom the bars rest on: the one with the tab bar showing (#2852).
+    var barsRest = MapBarsRest()
     /// The row's people on the device (#1776): the screen opens on them,
     /// then revalidates. Set by the builder before the view loads; nil keeps
     /// them for the session.
@@ -453,11 +455,25 @@ final class MapsViewController: UIViewController {
         syncBarsPosition()
     }
 
-    /// Re-pins the filter bars to the CURRENT safe area, but only while no hero
-    /// flight is in progress — see `barsBottomConstraint` for why that matters.
+    /// Re-pins the filter bars to the bottom they rest on (`MapBarsRest`: the
+    /// safe area's bottom WITH the tab bar showing, #2852), but only while no
+    /// hero flight is in progress — see `barsBottomConstraint` for why that
+    /// matters.
+    ///
+    /// ⚠️ NOT THE CURRENT SAFE AREA while the bar is hidden. A text post's
+    /// close ran on the bar-less safe area and the bar came back only in
+    /// `viewDidAppear`, after the landing: traced, the bars sat at y 728
+    /// through the whole close, then the bottom went 34 → 83 in one frame and
+    /// they jumped to 679 over the bar.
     func syncBarsPosition() {
         guard activeTransition == nil else { return }
-        let target = -(view.safeAreaInsets.bottom + Spacing.sm)
+        let tabs = tabBarController
+        let bottom = barsRest.bottom(
+            safeAreaBottom: view.safeAreaInsets.bottom, width: view.bounds.width,
+            barShows: tabs.map { !$0.isTabBarHidden } ?? false,
+            hasTabBar: tabs != nil && navigationController?.viewControllers.first === self
+        )
+        let target = -(bottom + Spacing.sm)
         // Guarded: assigning inside a layout pass schedules another one.
         guard abs(barsBottomConstraint.constant - target) > 0.01 else { return }
         barsBottomConstraint.constant = target
