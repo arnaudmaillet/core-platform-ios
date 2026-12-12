@@ -9,40 +9,22 @@ import UIKit
 /// `SectionTitleView`) and how it morphs when it pins; this owns what sits
 /// beside it. A pinned capsule cannot carry a trailing accessory the way a
 /// flow title can (`SectionTitleView.trailingAccessory`), so the action
-/// stays a sibling of the pill, on the same surface inset from the far edge.
+/// stays a sibling of the pill, on the same surface inset from the far edge,
+/// and wears the pill's glass capsule whenever the pill does
+/// (`SectionHeaderActionButton`, owner on PR #2865).
 final class ExploreSectionHeaderView: UICollectionReusableView {
     /// Fires when the trailing action is tapped. Re-assigned on every
     /// configure, since the view is reused across sections.
     var onAction: (() -> Void)?
 
     private let pill = SectionHeaderPillButton()
-    private let actionButton = UIButton(type: .system)
-    private var actionTrailing: NSLayoutConstraint?
+    private let actionButton = SectionHeaderActionButton()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         pill.pinAsHeader(in: self)
-
-        var configuration = UIButton.Configuration.plain()
-        configuration.contentInsets = .zero
-        actionButton.configuration = configuration
-        actionButton.addAction(
-            UIAction { [weak self] _ in self?.onAction?() }, for: .primaryActionTriggered
-        )
-        // Centred on the PILL, not on this view: the pill floats from the
-        // header's top, and the header's bottom carries the title-to-rows
-        // gap — centring on the container would leave the action riding low.
-        let trailing = trailingAnchor.constraint(
-            equalTo: actionButton.trailingAnchor, constant: SectionTitleView.Metrics.surfaceInset
-        )
-        actionTrailing = trailing
-        actionButton.constrain(in: self) { _ in
-            trailing
-            actionButton.centerYAnchor.constraint(equalTo: pill.centerYAnchor)
-            actionButton.leadingAnchor.constraint(
-                greaterThanOrEqualTo: pill.trailingAnchor, constant: Spacing.sm
-            )
-        }
+        actionButton.attach(beside: pill, in: self)
+        actionButton.onTap = { [weak self] in self?.onAction?() }
     }
 
     @available(*, unavailable)
@@ -55,8 +37,7 @@ final class ExploreSectionHeaderView: UICollectionReusableView {
 
     override func layoutSubviews() {
         pill.alignToSurface()
-        let trailing = SectionTitleView.surfaceInsets(of: self).trailing
-        if actionTrailing?.constant != trailing { actionTrailing?.constant = trailing }
+        actionButton.alignToSurface()
         super.layoutSubviews()
     }
 
@@ -64,11 +45,11 @@ final class ExploreSectionHeaderView: UICollectionReusableView {
     /// action is just a header.
     func configure(title: String?, actionTitle: String? = nil) {
         pill.setPillTitle(title)
-
-        actionButton.isHidden = actionTitle == nil
-        guard let actionTitle else { return }
-        var attributes = AttributeContainer()
-        attributes.font = .appFont(forTextStyle: .subheadline)
-        actionButton.configuration?.attributedTitle = AttributedString(actionTitle, attributes: attributes)
+        actionButton.setActionTitle(actionTitle)
     }
+
+    #if DEBUG
+    var debugPill: SectionHeaderPillButton { pill }
+    var debugActionButton: SectionHeaderActionButton { actionButton }
+    #endif
 }
