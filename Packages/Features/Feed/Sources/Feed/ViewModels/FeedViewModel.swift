@@ -561,6 +561,10 @@ public final class FeedViewModel {
     }
     #endif
 
+    /// The post as the source holds it, synchronously: what a text page's
+    /// stand-in draws its card from, as the panel does (#2855).
+    func peekPost(_ id: PostID) -> FeedEntry? { repository.peekPost(id) }
+
     /// The post's first page of comments as the warm holds it, synchronously
     /// (#2002): what a text page's stand-in draws as rows during the flight.
     public func heldTopComments(for id: PostID) -> [CommentEntry] {

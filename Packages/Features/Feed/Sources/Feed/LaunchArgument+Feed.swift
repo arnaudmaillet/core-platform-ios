@@ -28,6 +28,13 @@ extension LaunchArgument {
     static let noTextReveal = LaunchArgument("-no-text-reveal")
     static let noToolbar = LaunchArgument("-no-toolbar")
     static let occlusionLog = LaunchArgument("-occlusion-log")
+    /// `-panel-stage-log` (#2855): each staged build of a text page's panel
+    /// and each mount, timed.
+    static let panelStageLog = LaunchArgument("-panel-stage-log")
+    /// `-panel-stage-hold <s>` (#2855): no staged build for that long after
+    /// the feed first stages — a page swiped onto shows its stand-in, for
+    /// the captures.
+    static let panelStageHold = LaunchArgument("-panel-stage-hold")
     static let pillNoLandingInstall = LaunchArgument("-pill-no-landing-install")
     static let pillProbe = LaunchArgument("-pill-probe")
     static let richMedia = LaunchArgument("-rich-media")

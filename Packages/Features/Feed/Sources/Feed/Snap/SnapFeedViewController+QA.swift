@@ -137,8 +137,11 @@ extension SnapFeedViewController {
             dwell = asked
         }
         print("[fling] begin from=\(Int(start)) to=\(Int(target))")
+        // A finger to the staged builds (#2855), until the settle.
+        commentsCoordinator.restingStaging.debugSimulatedGesture = true
         func step(_ index: Int) {
             guard index <= steps else {
+                commentsCoordinator.restingStaging.debugSimulatedGesture = false
                 self.scrollViewDidEndDecelerating(self.collectionView)
                 print("[fling] settle offsetY=\(Int(self.collectionView.contentOffset.y))")
                 DispatchQueue.main.asyncAfter(deadline: .now() + dwell) { [weak self] in
@@ -246,5 +249,28 @@ extension SnapFeedViewController {
     var debugPageCount: Int { orderedIDs.count }
     /// Whether a next page is on its way. Tests.
     var debugIsLoadingNextPage: Bool { viewModel.isLoadingNextPage }
+}
+#endif
+
+// MARK: - The staged panels (#2855)
+
+#if DEBUG
+extension SnapFeedViewController {
+    /// The text pages' panels built off the gesture (`SnapRestingPanelStaging`):
+    /// a test injects its turns and its quiet signal here.
+    var debugPanelStaging: SnapRestingPanelStaging { commentsCoordinator.restingStaging }
+
+    /// The staged turns, taken now while the screen is quiet: what the quiet
+    /// turns after a settle would have built.
+    func debugRunStagedPanels() { commentsCoordinator.restingStaging.debugRunTurns() }
+
+    /// Whether page `index`'s panel is anywhere: built ahead, a preview, or
+    /// engaged.
+    func debugHasRestingPanel(at index: Int) -> Bool {
+        orderedIDs.indices.contains(index) && commentsCoordinator.hasRestingPanel(orderedIDs[index])
+    }
+
+    /// The post whose stand-in a cell shows, by page.
+    var debugStoodInIDs: Set<PostID> { Set(commentsCoordinator.restingStaging.standIns.keys) }
 }
 #endif

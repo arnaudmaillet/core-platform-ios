@@ -81,6 +81,8 @@ struct SnapPageDisplaySpecTests {
         controller.view.layoutIfNeeded()
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
+        // The quiet turns after it, which build the text pages either side (#2855).
+        controller.debugRunStagedPanels()
         return controller
     }
 
@@ -103,6 +105,8 @@ struct SnapPageDisplaySpecTests {
         guard let collection = collection(feed) else { return }
         scroll(feed, toPageFraction: CGFloat(index))
         feed.scrollViewDidEndDecelerating(collection)
+        // The quiet turns after it, which build the text pages either side (#2855).
+        feed.debugRunStagedPanels()
     }
 
     // MARK: - What a text page shows

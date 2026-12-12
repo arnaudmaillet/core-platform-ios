@@ -89,6 +89,8 @@ struct PostCommentBellTests {
         controller.view.layoutIfNeeded()
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
+        // The quiet turns after it, which build the text pages either side (#2855).
+        controller.debugRunStagedPanels()
         return controller
     }
 
@@ -97,6 +99,8 @@ struct PostCommentBellTests {
         collection.setContentOffset(CGPoint(x: 0, y: CGFloat(index) * collection.bounds.height), animated: false)
         collection.layoutIfNeeded()
         feed.scrollViewDidEndDecelerating(collection)
+        // The quiet turns after it, which build the text pages either side (#2855).
+        feed.debugRunStagedPanels()
         feed.view.layoutIfNeeded()
     }
 

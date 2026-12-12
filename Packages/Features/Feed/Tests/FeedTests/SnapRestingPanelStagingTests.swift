@@ -1,0 +1,520 @@
+import CoreModels
+import CoreStorage
+import MediaCore
+import MediaCoreFixtures
+import MediaPlayback
+import Testing
+import ThreadKit
+import UIKit
+@testable import Feed
+@testable import PostSurfaces
+
+/// A text page's panel is built OFF THE GESTURE (#2855, the owner
+/// 2026-12-11: a tap or a swipe never waits on layout).
+///
+/// - the settle, `willDisplay`, the release of a drag, the ceiling and a
+///   drive's frames only ASK; the quiet turns after them build, one stage
+///   each (`SnapRestingPanelStaging`);
+/// - a panel built ahead is only re-parented at its mount;
+/// - a page not built yet shows its stand-in, which its panel replaces once
+///   the screen is quiet, and never stays;
+/// - and every page whose post has arrived can be reached: the readiness
+///   gate that stranded the viewer twice is gone.
+///
+/// The turns and the quiet signal are the test's own (`Turns`): nothing here
+/// waits on the run loop.
+@MainActor
+struct SnapRestingPanelStagingTests {
+    private func model(_ id: String, media: URL?) -> FeedItemDisplayModel {
+        FeedItemDisplayModel(
+            id: PostID(id), authorID: ProfileID("a"), authorName: "A", metaText: "",
+            avatarURL: nil, caption: "caption", mediaURL: media, mediaKind: .image,
+            thumbnailURL: nil, audioText: nil, likeCount: 0
+        )
+    }
+
+    private func media(_ id: String) -> FeedItemDisplayModel {
+        model(id, media: URL(string: "https://example.test/\(id).jpg"))
+    }
+
+    private func text(_ id: String) -> FeedItemDisplayModel { model(id, media: nil) }
+
+    /// A panel that counts its own layouts.
+    @MainActor
+    final class CountingPanel: UIViewController {
+        private(set) var layouts = 0
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            layouts += 1
+        }
+    }
+
+    /// Every panel built, per post, through the factory the app uses.
+    @MainActor
+    final class Panels {
+        private(set) var byPost: [PostID: [UIViewController]] = [:]
+        let makesDetail: Bool
+        init(makesDetail: Bool = false) { self.makesDetail = makesDetail }
+        func make(_ id: PostID) -> UIViewController {
+            let panel: UIViewController = makesDetail
+                ? PostDetailViewController(
+                    viewModel: PostDetailViewModel(postID: id, repository: MuteProvider()),
+                    imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher())
+                )
+                : CountingPanel()
+            byPost[id, default: []].append(panel)
+            return panel
+        }
+        func count(_ id: String) -> Int { byPost[PostID(id)]?.count ?? 0 }
+        func last(_ id: String) -> UIViewController? { byPost[PostID(id)]?.last }
+    }
+
+    /// The staging's turns and its quiet signal, the test's own.
+    @MainActor
+    final class Turns {
+        var pending: [@MainActor () -> Void] = []
+        var quiet = true
+        /// One turn, if one was asked.
+        @discardableResult
+        func runOne() -> Bool {
+            guard !pending.isEmpty else { return false }
+            pending.removeFirst()()
+            return true
+        }
+        /// Every turn asked, and the ones they ask in turn, up to `limit`.
+        func runAll(limit: Int = 50) {
+            for _ in 0..<limit where runOne() {}
+        }
+    }
+
+    private func feed(
+        _ models: [FeedItemDisplayModel], panels: Panels?, turns: Turns
+    ) -> SnapFeedViewController {
+        let controller = SnapFeedViewController(
+            viewModel: FeedViewModel(repository: MuteProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
+            makeCommentsPanelContent: panels.map { panels in { id in panels.make(id) } },
+            bookmarks: PostBookmarkStore(scope: StorageScope()),
+            savedSounds: SavedSoundStore(scope: StorageScope()),
+            viewer: { nil }
+        )
+        controller.debugPanelStaging.schedule = { turns.pending.append($0) }
+        controller.debugPanelStaging.isQuiet = { turns.quiet }
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        controller.seedProjection(models)
+        controller.view.layoutIfNeeded()
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        return controller
+    }
+
+    private func pager(of feed: SnapFeedViewController) throws -> UICollectionView {
+        try #require(feed.view.subviews.compactMap { $0 as? UICollectionView }.first)
+    }
+
+    /// The settle on page `index`, as a swipe's deceleration ends it.
+    private func settle(_ feed: SnapFeedViewController, on index: Int) throws {
+        let collection = try pager(of: feed)
+        collection.setContentOffset(CGPoint(x: 0, y: collection.bounds.height * CGFloat(index)), animated: false)
+        collection.layoutIfNeeded()
+        feed.scrollViewDidEndDecelerating(collection)
+    }
+
+    // MARK: - Built off the gesture
+
+    /// ⚠️ THE SETTLE ONLY ASKS: the page ahead is built on the turns after
+    /// it, one stage per turn, never in the settle's own turn — where a panel
+    /// built (67–70 ms) held the next swipe.
+    @Test func theSettleOnlyAsksAndEachTurnTakesOneStage() {
+        let panels = Panels()
+        let turns = Turns()
+        let feed = feed([text("a"), text("b"), text("c")], panels: panels, turns: turns)
+
+        #expect(panels.count("b") == 0, "the page ahead was built in the settle's turn")
+        #expect(!turns.pending.isEmpty, "the settle asked no turn")
+
+        var stages: [String] = []
+        for expected in ["make b", "load b", "join b", "finish b"] {
+            turns.runOne()
+            stages = feed.debugPanelStaging.debugStages
+            #expect(stages.last == expected, "one turn took \(stages)")
+        }
+        #expect(stages == ["make b", "load b", "join b", "finish b"])
+        #expect(feed.debugHasRestingPanel(at: 1), "the page ahead was not built")
+        #expect(panels.count("b") == 1)
+    }
+
+    /// ⚠️ NOTHING IS BUILT IN A GESTURE'S TURN, whatever the gesture asks:
+    /// `willDisplay`, the release of a drag, the ceiling, a drive's frames
+    /// and the settle — while the screen is busy, the turns build nothing
+    /// either; once it is quiet, they do.
+    @Test func noGestureHookBuildsAndABusyScreenWaits() throws {
+        let panels = Panels()
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([text("a"), text("b"), text("c")], panels: panels, turns: turns)
+        let collection = try pager(of: feed)
+        let page = collection.bounds.height
+
+        feed.debugWillDisplayCell(at: 1)
+        var target = CGPoint(x: 0, y: 2 * page)
+        feed.scrollViewWillEndDragging(collection, withVelocity: CGPoint(x: 0, y: 3), targetContentOffset: &target)
+        _ = feed.debugReachableCeiling()
+        try settle(feed, on: 0)
+        feed.debugDrivePageSwipe(steps: 6, distance: 200)
+        turns.runAll()
+
+        #expect(panels.count("b") == 0 && panels.count("c") == 0, "a gesture's turn built a panel")
+        #expect(feed.debugPanelStaging.debugStages.isEmpty, "a busy turn took a stage")
+
+        turns.quiet = true
+        feed.debugRunStagedPanels()
+        #expect(panels.count("b") == 1, "the quiet turns never built the page ahead")
+    }
+
+    // MARK: - The mount is a re-parent
+
+    /// ⚠️ A PANEL BUILT AHEAD IS ONLY RE-PARENTED: no stream applied again,
+    /// no layout of its own, at the moment its page scrolls in.
+    @Test func aPrebuiltPageMountsWithoutApplyingOrLayingOut() throws {
+        let panels = Panels(makesDetail: true)
+        let turns = Turns()
+        let feed = feed([text("a"), text("b")], panels: panels, turns: turns)
+        turns.runAll()
+        let detail = try #require(panels.last("b") as? PostDetailViewController)
+        let applies = applyCount(of: detail)
+        #expect(applies > 0, "the premise: the stage applied its streams")
+
+        feed.debugWillDisplayCell(at: 1)
+
+        #expect(feed.debugPreviewRestingID == PostID("b"), "the page scrolling in mounted nothing")
+        #expect(applyCount(of: detail) == applies, "the mount applied a stream again")
+        let mount = try #require(feed.debugPanelStaging.debugMounts.last)
+        #expect(mount.id == PostID("b") && mount.prebuilt, "the mount prepared the panel itself")
+        #expect(detail.parent === feed && detail.view.superview != nil)
+    }
+
+    private func applyCount(of detail: PostDetailViewController) -> Int {
+        var total = 0
+        for stream in detail.streams { total += stream.debugApplyCount }
+        return total
+    }
+
+    /// The same for a bare panel: its layouts are counted, and the mount adds
+    /// none.
+    @Test func aPrebuiltBarePanelIsNotLaidOutAgainAtItsMount() throws {
+        let panels = Panels()
+        let turns = Turns()
+        let feed = feed([text("a"), text("b")], panels: panels, turns: turns)
+        turns.runAll()
+        let panel = try #require(panels.last("b") as? CountingPanel)
+        let layouts = panel.layouts
+
+        feed.debugWillDisplayCell(at: 1)
+
+        #expect(panel.view.superview != nil, "the panel was not mounted")
+        #expect(panel.layouts == layouts, "the mount laid the panel out \(panel.layouts - layouts) times")
+        #expect(panels.count("b") == 1, "the mount built a second panel")
+    }
+
+    // MARK: - The stand-in
+
+    /// ⚠️ A PAGE NOT BUILT IN TIME SHOWS ITS STAND-IN, NEVER A BLOCKED
+    /// SWIPE: the stand-in holds no pager, and its panel replaces it on the
+    /// quiet turns after the settle — engaged, the pager held then.
+    @Test func aPageNotBuiltShowsItsStandInAndItsPanelReplacesIt() throws {
+        let panels = Panels()
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([media("a"), text("b"), media("c")], panels: panels, turns: turns)
+
+        feed.debugWillDisplayCell(at: 1)
+        #expect(feed.debugStoodInIDs == [PostID("b")], "the page scrolled in with nothing")
+        #expect(feed.debugPostsShowingComments.contains(PostID("b")), "the stand-in is not on screen")
+        #expect(panels.count("b") == 0)
+
+        try settle(feed, on: 1)
+        #expect(feed.debugPagerIsLocked == false, "a stand-in held the pager: the swipe waits on a build")
+        #expect(feed.debugStoodInIDs == [PostID("b")])
+
+        turns.quiet = true
+        turns.runAll()
+
+        #expect(feed.debugStoodInIDs.isEmpty, "the stand-in stayed")
+        #expect(feed.debugRestingCommentsID == PostID("b"), "the panel did not replace its stand-in")
+        #expect(feed.debugPagerIsLocked, "the settled text page's panel did not take the pager")
+        #expect(panels.count("b") == 1)
+    }
+
+    /// A stand-in whose page leaves before its panel comes goes with it: the
+    /// cell is bare for the next post it shows.
+    @Test func aStandInLeavesWithItsCell() throws {
+        let panels = Panels()
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([media("a"), text("b"), media("c")], panels: panels, turns: turns)
+        feed.debugWillDisplayCell(at: 1)
+        #expect(feed.debugStoodInIDs == [PostID("b")])
+
+        feed.debugLeaveCell(at: 1)
+
+        #expect(feed.debugStoodInIDs.isEmpty, "the stand-in outlived its cell")
+        #expect(!feed.debugPostsShowingComments.contains(PostID("b")))
+    }
+
+    /// The stand-in is the text page's layout (#2704, #2844): the post as
+    /// its card, capped at half the page's room.
+    @Test func theStandInDrawsThePostAsItsCard() throws {
+        let long = FeedItemDisplayModel(
+            id: PostID("b"), authorID: ProfileID("a"), authorName: "A", metaText: "", avatarURL: nil,
+            caption: String(repeating: "A long post that runs on and on. ", count: 80), mediaURL: nil,
+            mediaKind: .image, thumbnailURL: nil, audioText: nil, likeCount: 0
+        )
+        let card = RestingCommentsPlaceholderView.TextCard(voice: nil, embed: nil, bind: nil, streamBottom: 100)
+        let standIn = RestingCommentsPlaceholderView(
+            model: long, imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), safeAreaTop: 59,
+            textCard: card
+        )
+        standIn.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        standIn.layoutIfNeeded()
+
+        let height = try #require(standIn.debugCardHeight)
+        #expect(height > 0, "no card stands in for the post")
+        let room = CGFloat(844) - SnapCommentsLayout.commentsTopInset(topInset: 59) - 100
+        #expect(height < room / 2 + 120, "the card was not capped at half the page: \(height)")
+    }
+
+    // MARK: - The swap is invisible (the owner's device, 2026-12-12)
+
+    private func counted(_ id: String, comments: Int64) -> FeedItemDisplayModel {
+        FeedItemDisplayModel(
+            id: PostID(id), authorID: ProfileID("p"), authorName: "Ava", metaText: "", avatarURL: nil,
+            caption: "words", mediaURL: nil, mediaKind: .image, thumbnailURL: nil, audioText: nil, likeCount: 3,
+            timestampText: "28 weeks", cardMetrics: PostCardMetrics(reactions: 3, comments: comments)
+        )
+    }
+
+    /// ⚠️ THE STAND-IN'S CARD IS THE PANEL'S: drawn from the post the source
+    /// holds, as the panel's card projects it — its handle, its date (never
+    /// the feed's "28 weeks") — with the count the feed knows.
+    @Test func theStandInsCardIsThePanelsDateAndCount() throws {
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([media("a"), counted("b", comments: 2)], panels: Panels(), turns: turns)
+        feed.debugWillDisplayCell(at: 1)
+
+        let standIn = try #require(feed.debugPanelStaging.standIns[PostID("b")]?.placeholder)
+        let drawn = try #require(standIn.debugCardPost)
+        let held = try #require(MuteProvider().peekPost(PostID("b")))
+        let panels = DiscoverRepository.galleryPost(from: held)
+        #expect(drawn.publishedAtMS == panels.publishedAtMS, "the stand-in dates its card otherwise")
+        #expect(drawn.authorHandle == panels.authorHandle)
+        #expect(drawn.commentCount == 2, "the stand-in's card has no count")
+    }
+
+    /// Its toolbar's centre is the panel's: the rule the stream follows, on
+    /// the comments the stand-in shows — here two bones for a post of two.
+    @Test func theStandInsToolbarSaysWhatThePanelsWill() throws {
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([media("a"), counted("b", comments: 2)], panels: Panels(), turns: turns)
+        feed.debugWillDisplayCell(at: 1)
+        try settle(feed, on: 1)
+
+        let state = try #require(feed.standInToolbarState(for: PostID("b")))
+        #expect(state.moreTitle == "All 2 comments", "the stand-in's toolbar says \(state.moreTitle)")
+        #expect(!state.moreEnabled)
+    }
+
+    /// The rows a stand-in drew are its held comments, as they show.
+    @Test func theStandInNamesTheRowsItDrew() {
+        let held = (0..<3).map { index in
+            CommentEntry(
+                id: "c\(index)", authorID: ProfileID("o"), authorName: "Olu", authorHandle: "olu",
+                body: "Comment \(index)", createdAt: Date(timeIntervalSince1970: 1_780_000_000)
+            )
+        }
+        let standIn = RestingCommentsPlaceholderView(
+            model: counted("b", comments: 3), imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
+            safeAreaTop: 59, heldComments: held
+        )
+        standIn.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        standIn.layoutIfNeeded()
+        #expect(standIn.drawnCommentIDs == ["c0", "c1", "c2"])
+    }
+
+    /// ⚠️ THE BAR IS THE PAGE'S FROM ITS SETTLE: a settled page standing in
+    /// wears the sort and the bell its panel will, so the panel's lock
+    /// hands the bar the very same items — nothing fades in at the swap.
+    @Test func theBarIsThePagesFromItsSettleSoTheSwapChangesNothing() throws {
+        let panels = Panels(makesDetail: true)
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([media("a"), counted("b", comments: 30)], panels: panels, turns: turns)
+        feed.debugWillDisplayCell(at: 1)
+        try settle(feed, on: 1)
+        feed.debugLeaveCell(at: 0)
+        #expect(feed.debugStoodInIDs == [PostID("b")], "the premise: b stands in")
+        #expect(feed.isCommentSortAvailable, "a page standing in offered no sort")
+        let leading = feed.navigationItem.leftBarButtonItems ?? []
+        let trailing = feed.navigationItem.rightBarButtonItems ?? []
+        #expect(!leading.isEmpty)
+
+        turns.quiet = true
+        turns.runAll()
+
+        #expect(feed.debugRestingCommentsID == PostID("b"), "the panel never replaced its stand-in")
+        #expect((feed.navigationItem.leftBarButtonItems ?? []).elementsEqual(leading, by: ===), "the sort changed at the swap")
+        #expect((feed.navigationItem.rightBarButtonItems ?? []).elementsEqual(trailing, by: ===), "the bell changed at the swap")
+    }
+
+    // MARK: - Every page can be reached
+
+    /// ⚠️ A PAGE WHOSE POST HAS ARRIVED IS REACHABLE, BUILT OR NOT. The gate
+    /// that made an unbuilt text page read as the feed's end is gone, and
+    /// nothing is ever built here: every shape pages to its end with the
+    /// staging held busy throughout.
+    @Test(arguments: [
+        ["text", "text", "text", "text"],
+        ["text", "media", "text", "media"],
+        ["media", "text", "text", "media"],
+        ["media", "media", "text", "text"],
+    ])
+    func everyPageIsReachableWithNothingBuilt(shape: [String]) throws {
+        let panels = Panels()
+        let turns = Turns()
+        turns.quiet = false
+        let models = shape.enumerated().map { index, kind in kind == "text" ? text("p\(index)") : media("p\(index)") }
+        let feed = feed(models, panels: panels, turns: turns)
+
+        for index in 0..<(shape.count - 1) {
+            #expect(feed.debugReachableCeiling() == shape.count - 1,
+                    Comment(rawValue: "page \(index) of \(shape) could not reach the end"))
+            if shape[index + 1] == "text" { feed.debugWillDisplayCell(at: index + 1) }
+            try settle(feed, on: index + 1)
+            feed.debugLeaveCell(at: index)
+        }
+        #expect(feed.activePostID == PostID("p\(shape.count - 1)"))
+    }
+
+    /// ⚠️ THE FIRST STRANDING: a page mounted as a PREVIEW (its warm spent)
+    /// read as not ready, and two text posts in a row could not be paged
+    /// through.
+    @Test func aPageShownAsAPreviewIsReachable() throws {
+        let panels = Panels()
+        let turns = Turns()
+        let feed = feed([text("a"), text("b"), text("c")], panels: panels, turns: turns)
+        turns.runAll()
+        feed.debugWillDisplayCell(at: 1)
+        #expect(feed.debugPreviewRestingID == PostID("b"), "the premise: b is a preview")
+
+        #expect(feed.debugReachableCeiling() == 2, "the preview's page stopped the pager")
+    }
+
+    /// ⚠️ THE SECOND: a surface with no panel factory had every text post
+    /// unreachable.
+    @Test func textPagesAreReachableWhereNoPanelCanBeBuilt() throws {
+        let turns = Turns()
+        let feed = feed([media("a"), text("b"), text("c")], panels: nil, turns: turns)
+        turns.runAll()
+
+        #expect(feed.debugReachableCeiling() == 2)
+        #expect(feed.debugStoodInIDs.isEmpty, "a stand-in for a panel that can never come")
+    }
+
+    /// A release toward a page not built is not clamped short of it.
+    @Test func aReleaseTowardAnUnbuiltPageIsNotClamped() throws {
+        let turns = Turns()
+        turns.quiet = false
+        let feed = feed([media("a"), text("b"), text("c")], panels: Panels(), turns: turns)
+        let collection = try pager(of: feed)
+        var target = CGPoint(x: 0, y: collection.bounds.height * 2)
+
+        feed.scrollViewWillEndDragging(collection, withVelocity: CGPoint(x: 0, y: 4), targetContentOffset: &target)
+
+        #expect(target.y == collection.bounds.height * 2, "the release stopped at a page whose panel was not built")
+    }
+
+    // MARK: - ±1, at most three
+
+    /// The panels kept are the settled page's ±1 — three at most — and a
+    /// panel half built for a page that left the window is let go.
+    @Test func thePanelsKeptAreTheWindowAndAHalfBuiltOneLeavesWithIt() throws {
+        let panels = Panels()
+        let turns = Turns()
+        let models = (0..<6).map { text("p\($0)") }
+        let feed = feed(models, panels: panels, turns: turns)
+        for index in 1...3 {
+            turns.runAll()
+            try settle(feed, on: index)
+            feed.debugLeaveCell(at: index - 1)
+        }
+        turns.runAll()
+        let kept = Set(feed.restingWarm.keys)
+        #expect(kept.isSubset(of: [PostID("p2"), PostID("p3"), PostID("p4")]), "kept outside ±1: \(kept)")
+        #expect(feed.restingWarm.keys.count <= 3)
+
+        // p5 half built, then the viewer jumps back to p0.
+        try settle(feed, on: 4)
+        turns.runOne()
+        #expect(feed.debugPanelStaging.debugBuilding?.id == PostID("p5"), "the premise: p5 is being built")
+        try settle(feed, on: 0)
+        #expect(feed.debugPanelStaging.debugBuilding == nil, "a panel half built outside the window was kept")
+    }
+
+    // MARK: - #2844's arrival
+
+    /// ⚠️ EVERY ARRIVAL LOCKS THE PAGE AGAIN AT ITS TOP (#2844): a page the
+    /// reader unlocked and left is locked again before it is shown — on a
+    /// quiet turn, or at its mount when none came between.
+    @Test(arguments: [true, false])
+    func aPageLeftUnlockedIsLockedAgainOnItsArrival(quietTurnBetween: Bool) throws {
+        let panels = Panels(makesDetail: true)
+        let turns = Turns()
+        let feed = feed([text("a"), text("b")], panels: panels, turns: turns)
+        turns.runAll()
+        let detail = try #require(panels.last("a") as? PostDetailViewController)
+        #expect(detail.textPage.holdsList, "the premise: a opened locked")
+        detail.textPage.unlock(.moreComments)
+        #expect(!detail.textPage.holdsList)
+
+        try settle(feed, on: 1)
+        feed.debugLeaveCell(at: 0)
+        if quietTurnBetween { turns.runAll() }
+        try settle(feed, on: 0)
+        feed.debugLeaveCell(at: 1)
+        feed.debugWillDisplayCell(at: 0)
+
+        #expect(feed.debugRestingCommentsID == PostID("a") || feed.debugPreviewRestingID == PostID("a"))
+        #expect(detail.textPage.holdsList, "the page came back unlocked")
+        #expect(panels.count("a") == 1, "the page was built again")
+    }
+}
+
+/// Vends nothing: these are about what the screen builds, and when.
+private final class MuteProvider: FeedProviding, @unchecked Sendable {
+    func cachedFirstPage() async -> [FeedEntry]? { nil }
+    func loadFirstPage() async throws -> FeedPage {
+        FeedPage(entries: [], nextPageToken: nil, isCold: false)
+    }
+    func loadPage(afterToken token: String) async throws -> FeedPage {
+        FeedPage(entries: [], nextPageToken: nil, isCold: false)
+    }
+    func loadPost(_ id: PostID) async throws -> FeedEntry {
+        FeedEntry(
+            post: Post(id: id, authorID: ProfileID("p"), caption: "", attachments: [], publishedAt: Date(timeIntervalSince1970: 0)),
+            author: AuthorSummary(id: ProfileID("p"), handle: "ava", displayName: "Ava", avatarURL: nil),
+            likeCount: 0
+        )
+    }
+    /// "b" is held, as a source that read it ahead holds it.
+    func peekPost(_ id: PostID) -> FeedEntry? {
+        guard id == PostID("b") else { return nil }
+        return FeedEntry(
+            post: Post(id: id, authorID: ProfileID("p"), caption: "words", attachments: [], publishedAt: Date(timeIntervalSince1970: 1_780_000_000)),
+            author: AuthorSummary(id: ProfileID("p"), handle: "ava", displayName: "Ava", avatarURL: nil),
+            likeCount: 3
+        )
+    }
+}

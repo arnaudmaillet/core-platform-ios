@@ -66,12 +66,11 @@ final class PostDetailViewController: UIViewController {
         pager.isPagingEnabled = showsPopular
         if showsPopular { mountPopular() }
         pager.onSettled = { [weak self] _ in self?.visibleStreamDidChange() }
-        pager.onProgress = { [weak self] progress in self?.onStreamProgress?(progress) }
+        pager.onProgress = { [weak self] progress in self?.streamPagerMoved(progress) }
         return pager
     }()
 
-    /// Popular's page: empty, and off the hierarchy's work, until there is a
-    /// Popular tab — no bones shimmering where nobody can go.
+    /// Popular's page: empty until there is a Popular tab — no bones where nobody can go.
     private let popularPageView = UIView()
 
     private func mountPopular() {
@@ -108,8 +107,7 @@ final class PostDetailViewController: UIViewController {
     /// The tab on screen settled.
     var onVisibleStreamChange: ((CommentStream.Kind) -> Void)?
 
-    /// The visible tab: Popular or Recent.
-    var visibleStreamKind: CommentStream.Kind { stream.kind }
+    var visibleStreamKind: CommentStream.Kind { stream.kind } // The visible tab: Popular or Recent.
 
     /// Shows `kind`'s tab — a selector's tap.
     func showStream(_ kind: CommentStream.Kind, animated: Bool) {
@@ -117,6 +115,7 @@ final class PostDetailViewController: UIViewController {
         hasChosenOpeningTab = true
         let page = kind == .popular ? Self.popularPage : Self.recentPage
         let changes = pager.activeIndex != page
+        (kind == .popular ? popular : recent).showHeldWork()
         pager.setActivePage(page, animated: animated)
         // An unanimated page change settles off the pager's scroll, which a
         // pager not laid out yet never runs: told here, once.
@@ -203,6 +202,7 @@ final class PostDetailViewController: UIViewController {
     private func visibleStreamDidChange() {
         guard lastSettledStream !== stream else { return }
         lastSettledStream = stream
+        stream.showHeldWork()
         applyRailWayBack()
         onScrollAwayChange?(stream.showsScrollAwayReturn)
         syncDayUnderHeader()
@@ -251,7 +251,7 @@ final class PostDetailViewController: UIViewController {
     var bottomAnchorSlack: CGFloat { stream.bottomAnchorSlack }
     func scrollToStart(animated: Bool) { stream.scrollToStart(animated: animated) }
     func revealCaptionAnchor(in space: UICoordinateSpace) -> CGRect? { stream.revealCaptionAnchor(in: space) }
-    func revealVisibleComments() { stream.revealVisibleComments() }
+    func revealRowsPastStandIn(drawn: Set<String>) { stream.revealRowsPastStandIn(drawn: drawn) }
     func viewHeightShowingEmptyPage(contentSizeCategory: UIContentSizeCategory) -> CGFloat? {
         stream.viewHeightShowingEmptyPage(contentSizeCategory: contentSizeCategory)
     }

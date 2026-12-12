@@ -90,6 +90,8 @@ struct SnapViewportPlaybackSpecTests {
             feed.view.layoutIfNeeded()
             feed.beginAppearanceTransition(true, animated: false)
             feed.endAppearanceTransition()
+            // The quiet turns after it, which build the text pages either side (#2855).
+            feed.debugRunStagedPanels()
             pager = feed.view.subviews.compactMap { $0 as? UICollectionView }.first!
             announceNewCells()
         }
@@ -120,6 +122,8 @@ struct SnapViewportPlaybackSpecTests {
         func settle(on index: Int) {
             drag(to: CGFloat(index))
             feed.scrollViewDidEndDecelerating(pager)
+            // The quiet turns after it, which build the text pages either side (#2855).
+            feed.debugRunStagedPanels()
         }
 
         private func announceNewCells() {

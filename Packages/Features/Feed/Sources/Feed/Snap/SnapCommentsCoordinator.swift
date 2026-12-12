@@ -50,6 +50,10 @@ protocol SnapCommentsCoordinatorHost: UIViewController {
     func markPostUnavailable(_ id: PostID, recording: Bool)
     func applyRailSlot(to panel: UIViewController?, hostedByPage: Bool)
     func applyTextPageCard(to content: UIViewController?, for id: PostID)
+    /// The engaged bar for a settled page that stands in (#2855): the sort,
+    /// unbound, when the page will have one.
+    func wearStandInChrome(sortAvailable: Bool)
+    func textCaptionCard(for id: PostID) -> TextPageCaptionCard?
     /// The text page's toolbar follows `detail`, the page `id`'s panel (#2844).
     func followTextPageToolbar(of detail: PostDetailViewController?, for id: PostID)
     func observeCommentCount(of detail: PostDetailViewController?)
@@ -74,7 +78,7 @@ protocol SnapCommentsCoordinatorHost: UIViewController {
 /// waits — the staged warm, the idle warm, a landing's mount — waits on its own, as it did.
 @MainActor
 final class SnapCommentsCoordinator {
-    private unowned let host: any SnapCommentsCoordinatorHost
+    unowned let host: any SnapCommentsCoordinatorHost
 
     /// The arrival screen's own LOADING state, drawn while the corpus is in
     /// flight — a SUBVIEW, never a ground.
@@ -127,11 +131,14 @@ final class SnapCommentsCoordinator {
     /// `scheduleIdleCommentsWarm`. Held so leaving can call it off.
     private var idleCommentsWarm: DispatchWorkItem?
     /// The RESTING panels built ahead for text pages — see
-    /// `prewarmRestingComments`. Deliberately not the engagement slot. The
+    /// `SnapRestingPanelStaging`. Deliberately not the engagement slot. The
     /// window around the settled page (#2059): the next page's, the previous
     /// one's, and the page being landed on until it mounts its own — three,
     /// or keeping the page just left pushed out the page arriving.
     let restingWarm = SnapWarmSlots<PostID, UIViewController>(capacity: 3)
+    /// How a resting panel is built off the gesture, and stood in for until
+    /// it is (#2855, `SnapRestingPanelStaging`).
+    private(set) lazy var restingStaging = SnapRestingPanelStaging(host: self)
     /// The panel of a page that is scrolling IN while another still owns the
     /// engagement — see `previewRestingComments`.
     private(set) var previewRestingID: PostID?
@@ -283,77 +290,8 @@ final class SnapCommentsCoordinator {
         return commentsSheetWarm?.id == id ? commentsSheetWarm?.panel : nil
     }
 
-    /// The TEXT page's resting engagement, PHASE 1 (visual pre-render):
-    /// mounts the whole interface — glass card, collapsed slot, frost,
-    /// hosted stream, composer onstage — INSTANTLY and on VISIBILITY (the
-    /// cell's `willDisplay`, as it scrolls in), so a text page enters the
-    /// viewport 100% pre-assembled with zero reveal animation. Two things
-    /// the modal `presentComments` does are DEFERRED to settle (phase 2,
-    /// `lockRestingEngagement`): the pager freeze (disabling it here would
-    /// abort the very scroll bringing the cell in) and the engaged toolbar
-    /// swap (nav chrome follows the SETTLED page, not a half-scrolled one).
-    /// Idempotent by the slot guard; media pages never take this path.
-    /// A text page's interface, built BEFORE its cell exists.
-    ///
-    /// ⚠️ THE COST IS THE BUILD, NOT THE DATA. The stream is already warm by
-    /// the time a page scrolls in (see `warmContent`), and the page still
-    /// arrived as a black rectangle that filled itself in a beat later —
-    /// because what a text page IS is this panel, and it was constructed at
-    /// `willDisplay`, which is the same moment the black is on screen. Roughly
-    /// 100ms of layout, spent exactly when nothing can absorb it.
-    ///
-    /// ⚠️ HELD IN ITS OWN FIELD, and that is not tidiness. The engagement slot
-    /// (`commentsContentVC`) is what `presentRestingComments` guards on: a warm
-    /// parked there makes the mount decline, and the page then arrives blank
-    /// for good rather than late. That exact mistake is on the record; this
-    /// holds the built panel to one side and hands it over at the mount.
-    ///
-    /// Never during a flight, for the reason `prewarmComments` gives: this is
-    /// layout, and a hero's frame budget is not where it should be paid.
-    /// ⚠️ AND IT DOES NOT WAIT FOR THE ENGAGEMENT SLOT TO BE FREE, which the
-    /// first version of this did and which made it never run.
-    ///
-    /// Guarding on `commentsEngagedID`/`commentsContentVC` was copied from the
-    /// MOUNT, where those fields mean "something is already installed in a
-    /// cell". Building means nothing of the sort: this constructs into its own
-    /// field and touches neither. Their two most common values are exactly the
-    /// cases that matter — the current page is a text page and is holding the
-    /// slot with its own resting panel, or the current media page has had its
-    /// tap-to-comments panel warmed into it — so the guard declined precisely
-    /// when the next page needed building, and the black rectangle came back unchanged.
-    func prewarmRestingComments(for id: PostID) {
-        guard !host.flight.isAwaitingAnyFlight,
-              !restingWarm.contains(id),
-              host.isTextPage(id),
-              let makeCommentsPanelContent = host.makeCommentsPanelContent else { return }
-        let content = (host.makeRestingCommentsPanelContent ?? makeCommentsPanelContent)(id)
-        host.applyRailSlot(to: content, hostedByPage: true)
-        // Dressed before its first layout: a page built ahead wears its card
-        // from its first frame (#2704).
-        host.applyTextPageCard(to: content, for: id)
-        content.view.backgroundColor = .clear
-        // ⚠️ IN THE DEVICE'S THEME, not `.unspecified`.
-        //
-        // This view controller has no parent yet, so `.unspecified` resolves
-        // against nothing and it is laid out and rendered in whatever UIKit
-        // defaults to — then it is mounted into a cell and changes theme in
-        // front of the viewer. The whole point of building ahead is that
-        // nothing about the page changes when it arrives.
-        content.overrideUserInterfaceStyle = host.deviceInterfaceStyle
-        // Laid out at the size it will be mounted at, so the mount is a
-        // re-parent rather than a first layout. A view built and never measured
-        // saves nothing.
-        content.view.frame = host.view.bounds
-        content.view.layoutIfNeeded()
-        restingWarm.insert(content, for: id)
-        #if DEBUG
-        debugPrewarmedRestingID = id
-        #endif
-    }
-    /// One at a time: the pager moves on and the page two ahead is not worth a
-    /// second view controller's memory.
-    /// The exit: a HANDOVER when there is a text page to hand it to, a fade
-    /// otherwise.
+    /// The loading page's exit: a HANDOVER when there is a text page to hand
+    /// it to, a fade otherwise.
     ///
     /// ⚠️ KEYED ON ANY RENDER, not on the first one carrying items. `.empty`
     /// and `.failed` both render with zero items, so "wait for content" would
@@ -427,13 +365,7 @@ final class SnapCommentsCoordinator {
         if let current = deferredResting {
             cell.commentsEngagement.removeRestingPlaceholder(current.placeholder)
         }
-        let placeholder = RestingCommentsPlaceholderView(
-            model: model, imagePipeline: host.imagePipeline, safeAreaTop: host.view.safeAreaInsets.top,
-            // What the warm already holds flies in as real rows (#2002).
-            heldComments: host.viewModel.heldTopComments(for: id),
-            // The caption's name wears what the panel's will (#2300, #2603).
-            authorMark: host.followStore.mark(for: model.authorID)
-        )
+        let placeholder = restingPlaceholder(for: id, model: model)
         cell.commentsEngagement.installRestingPlaceholder(placeholder)
         deferredResting = (id, cell, placeholder)
         #if DEBUG
@@ -507,7 +439,7 @@ final class SnapCommentsCoordinator {
             previewRestingComments(for: id, host: cell)
             return
         }
-        guard let content = restingPanel(for: id) else { return }
+        guard let content = restingPanel(for: id, on: cell) else { return }
         commentsEngagedID = id
         commentsContentVC = content
         commentsEngagementIsResting = true
@@ -532,7 +464,7 @@ final class SnapCommentsCoordinator {
     /// resigns. The promotion is a field assignment: nothing is built twice.
     private func previewRestingComments(for id: PostID, host cell: SnapFeedCell) {
         guard previewRestingID != id, commentsEngagedID != id,
-              let content = restingPanel(for: id) else { return }
+              let content = restingPanel(for: id, on: cell) else { return }
         discardRestingPreview()
         previewRestingID = id
         previewRestingVC = content
@@ -604,20 +536,28 @@ final class SnapCommentsCoordinator {
         guard id != host.activePostID, let index = host.orderedIDs.firstIndex(of: id),
               abs(index - host.settledPageIndex) == 1 else { return }
         restingWarm.insert(content, for: id)
+        // Locked again at its top before it is shown, on a quiet turn (#2855).
+        restingStaging.want([id])
     }
 
-    /// The panel for a post: the one built ahead when it matches, a fresh one
-    /// otherwise.
-    private func restingPanel(for id: PostID) -> UIViewController? {
+    /// The panel for a post: the one built ahead when it matches; else its
+    /// stand-in, and nil — or, where a panel is still built in its turn (the
+    /// opening, a flight: `buildsPanelsInTheirTurn`), a fresh one.
+    private func restingPanel(for id: PostID, on cell: SnapFeedCell) -> UIViewController? {
         if let warmed = restingWarm.take(id) { return warmed }
-        let panel = (host.makeRestingCommentsPanelContent ?? host.makeCommentsPanelContent)?(id)
+        guard let make = host.makeRestingCommentsPanelContent ?? host.makeCommentsPanelContent else { return nil }
+        guard buildsPanelsInTheirTurn else {
+            standIn(for: id, on: cell)
+            return nil
+        }
+        let panel = make(id)
         host.applyRailSlot(to: panel, hostedByPage: true)
         return panel
     }
 
     /// Everything a resting panel needs once it has a cell — identical whether
     /// it is the engagement or a preview, because what the VIEWER gets must not
-    /// depend on which of the two it is.
+    /// depend on which of the two it is (`mountRestingPanel`).
     private func installRestingPanel(
         _ content: UIViewController, for id: PostID, host cell: SnapFeedCell
     ) {
@@ -625,86 +565,13 @@ final class SnapCommentsCoordinator {
         // cell goes NOW, not on a fade: the panel draws the same caption and
         // either real rows or its own bones, and bones showing through under
         // real rows is exactly what a cross-fade produced on a device.
-        let replacesStandIn = deferredResting?.cell === cell
+        var drawn = takeStandIn(on: cell)
         if let deferred = deferredResting, deferred.cell === cell {
             deferredResting = nil
+            drawn = deferred.placeholder.drawnCommentIDs
             cell.commentsEngagement.removeRestingPlaceholder(deferred.placeholder, animated: false)
         }
-        content.view.backgroundColor = .clear
-        // Inherited, exactly like the media panel — the cell decides.
-        content.overrideUserInterfaceStyle = .unspecified
-        // A text page's card (#2704).
-        host.applyTextPageCard(to: content, for: id)
-        host.addChild(content)
-        cell.installComments(content.view)
-        content.didMove(toParent: host)
-        let detail = content as? PostDetailViewController
-        // The feed around it, before its insets: no composer, the screen's
-        // toolbar in its place (#2844). A drag starting at its stream's end
-        // turns the page; VoiceOver's Next / Previous post are the feed's own
-        // page change. No close handler — a resting page is undismissable.
-        detail?.joinFeed(PostDetailViewController.FeedPage(
-            drive: { [weak self] phase, translation, velocity in
-                self?.host.pagerDrive.drivePageSwipe(phase, translation: translation, velocity: velocity)
-            },
-            pagesBack: { [weak self] in self?.host.downwardDragOwner == .pager },
-            turn: { [weak self] turn in self?.host.pagerDrive.turnPage(turn, from: id) ?? false }
-        ))
-        host.followTextPageToolbar(of: detail, for: id)
-        detail?.setEngagedInsets(
-            top: cell.engagedCommentsTopInset(safeAreaTop: host.view.safeAreaInsets.top),
-            bottomInset: host.view.safeAreaInsets.bottom
-        )
-        // The caption the FEED already has, so the row exists while the hero
-        // is in the air rather than arriving with the post fetch.
-        let seededVoice = VoicePosts.areDrawn ? host.modelsByID[id]?.voice : nil
-        // A showcase's card travels too (#2216): its page opens on it, with
-        // no comments.
-        let seededEmbed = PostEmbeds.shown(host.modelsByID[id]?.embed)
-        let carriesMore = seededVoice != nil || seededEmbed != nil
-        if let model = host.modelsByID[id], let caption = model.caption ?? (carriesMore ? "" : nil),
-           !caption.isEmpty || carriesMore {
-            // The AUTHOR travels with the caption: the row is an avatar beside
-            // a bubble for every post now, and this path — the text page's
-            // resting interface — is the one that mounts before any fetch, so
-            // without it the disc would sit empty for the whole reveal.
-            detail?.seedCaption(
-                caption,
-                timestamp: model.timestampText,
-                authorName: model.authorName,
-                monogram: CommentsInputBar.monogram(model.authorName),
-                avatarURL: model.avatarURL,
-                metrics: model.cardMetrics
-                    ?? PostCardMetrics(reactions: model.likeCount, comments: nil),
-                voice: seededVoice,
-                embed: seededEmbed
-            )
-        }
-        // The count the feed knows: no comment bones for a post with none.
-        detail?.seedCommentCount(host.modelsByID[id]?.cardMetrics?.comments)
-        // A followed post's notification lands on its first unseen comment (#2715).
-        if let people = (host as? SnapFeedViewController)?.openingRequests.takeUnseenLanding(for: id) {
-            detail?.landOnUnseenComments(newCommenters: people)
-        }
-        host.observeCommentCount(of: detail)
-        host.observeCommentsDay(of: detail)
-        // INSTANT: composer already onstage, cell engaged synchronously —
-        // no spring, no offstage→onstage slide. The interface simply IS,
-        // frame one, so scrolling it into view reveals it already formed.
-        detail?.setComposerEntranceState(offstage: false)
-        // ⚠️ AT THE MOUNT TOO, not only at the next settle.
-        //
-        // The reconcile derives this, but it runs when a page SETTLES — and the
-        // composer is on screen, and wrong, for the whole scroll before that.
-        // The rule is the same in both places: the ceiling belongs to the page
-        // being read, and a page mounting while another is settled is not it.
-        detail?.setComposerTracksKeyboard(id == host.activePostID)
-        cell.setCommentsEngaged(true)
-        cell.contentView.layoutIfNeeded()
-        // The stand-in's bones went at once (above); comments that were
-        // already loaded then arrive on the panel's own reveal rather than
-        // being there in the same frame the bones vanished.
-        if replacesStandIn { detail?.revealVisibleComments() }
+        mountRestingPanel(content, for: id, on: cell, replacingStandIn: drawn)
     }
 
     /// Builds a MEDIA page's comments panel on the settle seam, so the tap
@@ -764,14 +631,17 @@ final class SnapCommentsCoordinator {
         idleCommentsWarm = nil
     }
 
-    /// Nothing is moving that ~100 ms of layout could stall.
-    private var isQuietForCommentsWarm: Bool {
+    /// Nothing is moving that ~100 ms of layout could stall: the sheet's
+    /// warm and the text pages' staged panels (#2855) ask the same — no page
+    /// drive either, which moves the pager with its own pan off.
+    var isQuietForCommentsWarm: Bool {
         host.transitionCoordinator == nil
-            && !host.flight.isAwaitingZoomPresentation
+            && !host.flight.isAwaitingAnyFlight
             && !host.flight.isEngagedDismissalActive
             && !host.collectionView.isTracking
             && !host.collectionView.isDragging
             && !host.collectionView.isDecelerating
+            && !host.pagerDrive.isMoving
     }
 
     /// Warms the page that is active RIGHT NOW — the disengagement's tail,
@@ -906,8 +776,12 @@ final class SnapCommentsCoordinator {
         // A text page disables the pager because its own scroll view would
         // chain with it. That is a fact about the page on screen, so it is read
         // off the page on screen — an engagement that outlived its page cannot
-        // take the pager down with it.
-        host.pagerScrollLock.followSettledPage(isText: activeIsText)
+        // take the pager down with it. A page showing only its stand-in
+        // holds nothing: the swipe stays the viewer's until its panel is in
+        // (#2855).
+        host.pagerScrollLock.followSettledPage(isText: activeIsText && !isStoodIn(activeID))
+        // And the bar wears the page's chrome while it stands in (#2855).
+        followStandInChrome(activeID: activeID)
     }
 
     /// Whether the post still has PIXELS on screen.
@@ -1088,10 +962,11 @@ final class SnapCommentsCoordinator {
         handedOverLoadingPage = nil
         loadingPageID = id
         loadingPageDisarmed = false
+        restingStaging.cancelAll()
     }
 
     #if DEBUG
     /// The screen's `debugPrewarmedRestingID`.
-    private(set) var debugPrewarmedRestingID: PostID?
+    var debugPrewarmedRestingID: PostID?
     #endif
 }

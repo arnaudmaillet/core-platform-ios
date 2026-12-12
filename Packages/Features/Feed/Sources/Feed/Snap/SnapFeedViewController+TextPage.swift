@@ -20,6 +20,19 @@ extension SnapFeedViewController {
         }
     }
 
+    func standInToolbarState(for id: PostID) -> TextPageToolbarState? {
+        commentsCoordinator.standInToolbarState(for: id)
+    }
+
+    /// The engaged bar for a settled page standing in (#2855): the sort, on
+    /// Popular and bound to no panel yet, when the panel will offer it.
+    func wearStandInChrome(sortAvailable: Bool) {
+        commentTabs.bind(to: nil)
+        commentTabs.tabBar.select(PostDetailViewController.popularPage)
+        navigationBarComposer.setCommentTabsAvailable(sortAvailable)
+        setEngagedChrome(true, hasMedia: false, animated: true)
+    }
+
     /// Dresses `content`, `id`'s comments panel, for its page: on a text page
     /// its caption row is the post's card; a media page's panel keeps its
     /// caption row. Before the panel's first layout, so a page built ahead
@@ -37,16 +50,17 @@ extension SnapFeedViewController {
         return commentsCoordinator.previewRestingVC as? PostDetailViewController
     }
 
-    /// Page `id`'s panel arrived (#2844): locked again at its top, its post
-    /// folded (`TextPageScrollLock`), and the toolbar follows it — a change
-    /// it tells, or its tab's, is dressed in place while the toolbar is that
-    /// page's. Its soft bottom edge is the page's own, sliding with it
-    /// (`PostDetailEngagedLayout.pagePocket`): the screen's toolbar names no
-    /// list for an edge of its own.
+    /// Page `id`'s panel mounted: the toolbar follows it — a change it tells,
+    /// or its tab's, is dressed in place while the toolbar is that page's.
+    /// Its arrival (locked again at its top, its post folded,
+    /// `TextPageScrollLock`) was taken as it was built ahead, or as it
+    /// mounted (#2855). Its soft bottom edge is the page's own, sliding with
+    /// it (`PostDetailEngagedLayout.pagePocket`): the screen's toolbar names
+    /// no list for an edge of its own.
     func followTextPageToolbar(of detail: PostDetailViewController?, for id: PostID) {
         detail?.textPage.onToolbarChange = { [weak self] _ in self?.textPageToolbar.refresh(for: id) }
         detail?.onVisibleStreamChange = { [weak detail] _ in detail?.syncTextPageToolbar() }
-        detail?.textPage.arrive()
+        textPageToolbar.refresh(for: id)
     }
 
     /// The card's controls, the page's actions on `id`.
@@ -106,7 +120,8 @@ extension SnapFeedViewController {
     /// The engaged text page's bell (#2715), dressed for its post: nil over
     /// a media page, or with no bell.
     var commentBellItem: UIBarButtonItem? {
-        guard let id = commentsEngagedID, isTextPage(id) else { return nil }
+        // Its stand-in's too, so the panel's lock changes nothing (#2855).
+        guard let id = commentsEngagedID ?? commentsCoordinator.standInChromeID, isTextPage(id) else { return nil }
         return commentBell.barItem(for: id, authorID: modelsByID[id]?.authorID)
     }
 

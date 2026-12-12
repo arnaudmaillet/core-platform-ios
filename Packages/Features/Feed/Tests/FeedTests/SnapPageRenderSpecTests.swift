@@ -78,6 +78,8 @@ struct SnapPageRenderSpecTests {
         controller.view.layoutIfNeeded()
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
+        // The quiet turns after it, which build the text pages either side (#2855).
+        controller.debugRunStagedPanels()
         window.layoutIfNeeded()
         return (controller, window)
     }
@@ -212,6 +214,8 @@ struct SnapPageRenderSpecTests {
         // Settle on the last page, then open a gap below it.
         scroll(feed, toPageFraction: 1)
         feed.scrollViewDidEndDecelerating(collection)
+        // The quiet turns after it, which build the text pages either side (#2855).
+        feed.debugRunStagedPanels()
         collection.contentOffset.y += 300
         collection.layoutIfNeeded()
 
@@ -228,6 +232,8 @@ struct SnapPageRenderSpecTests {
 
         scroll(feed, toPageFraction: 1)
         feed.scrollViewDidEndDecelerating(collection)
+        // The quiet turns after it, which build the text pages either side (#2855).
+        feed.debugRunStagedPanels()
         collection.contentOffset.y += 300
         collection.layoutIfNeeded()
 
@@ -352,6 +358,8 @@ struct SnapPageRenderSpecTests {
 
         scroll(feed, toPageFraction: 1)
         feed.scrollViewDidEndDecelerating(collection)
+        // The quiet turns after it, which build the text pages either side (#2855).
+        feed.debugRunStagedPanels()
         scroll(feed, toPageFraction: 1.5)
 
         #expect(isLight(colour(of: window, at: CGPoint(x: 195, y: 200))),

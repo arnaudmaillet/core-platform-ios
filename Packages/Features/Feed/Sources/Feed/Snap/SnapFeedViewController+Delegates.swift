@@ -101,6 +101,9 @@ extension SnapFeedViewController: UICollectionViewDelegate {
             // undecorated, it is empty — white, no caption, no comments, just
             // chrome. `presentRestingComments` makes this decision properly:
             // engagement if the slot is free, preview if it is not.
+            // ⚠️ A RE-PARENT ONLY, OR A STAND-IN (#2855): the panel was built
+            // on the quiet turns after the last settle; a page not built yet
+            // shows its stand-in, and nothing is built in this turn.
             if let model = modelsByID[id], model.mediaURL == nil {
                 if Self.defersRestingCommentsForFlight, flight.isAwaitingAnyFlight,
                    commentsEngagedID == nil, commentsContentVC == nil {
@@ -184,6 +187,8 @@ extension SnapFeedViewController: UICollectionViewDelegate {
             // became active (a swiped-past page); its ticker must still stop.
             (cell as? SnapFeedCell)?.setTickerStreaming(false)
         }
+        // A page that left showing its stand-in: the cell is bare again.
+        if let snapCell = cell as? SnapFeedCell { commentsCoordinator.dropStandIn(on: snapCell) }
         // Free the resting engagement's slot when its pre-rendered cell
         // leaves WITHOUT settling — a text page scrolled in (pre-rendered
         // on visibility) then scrolled back out never activates, so the
@@ -223,16 +228,11 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         if scrollView === collectionView, !viewModel.isInSideListSession { sideListSession.forgetResume() }
     }
 
-    /// ⚠️ THE FLICK STOPS AT THE LAST PAGE THAT IS READY.
-    ///
-    /// The pager's own paging is what carries a media page, and it will happily
-    /// land on a post whose interface has not been built — which is the black
-    /// rectangle that fills itself in. Clamping the TARGET rather than the live
-    /// offset keeps the drag itself free: the viewer can pull the next page
-    /// into view and see the loader under it, and the release settles back.
-    ///
-    /// A page that is not ready reads as the end of the feed, because that is
-    /// what it is for the moment: more is coming and it is not here yet.
+    /// ⚠️ THE FLICK STOPS AT THE LAST POST THAT HAS ARRIVED, never at a
+    /// page whose panel is not built (#2855): that page shows its stand-in.
+    /// Clamping the TARGET rather than the live offset keeps the drag itself
+    /// free: the viewer can pull past the last post and see the loader under
+    /// it, and the release settles back. The ceiling builds nothing.
     func scrollViewWillEndDragging(
         _ scrollView: UIScrollView,
         withVelocity velocity: CGPoint,

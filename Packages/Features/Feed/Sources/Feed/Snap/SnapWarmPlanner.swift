@@ -21,8 +21,9 @@ protocol SnapWarmPlannerHost: AnyObject {
     /// The text pages' openings warm (#2855, `PostOpenWarm.textOpenings`).
     var textOpeningWarm: PostOpenWarm? { get }
     func isTextPage(_ id: PostID?) -> Bool
-    func isPageReady(_ index: Int) -> Bool
-    func prewarmRestingComments(for id: PostID)
+    /// Stages the panels of `ids` over the quiet turns after this one
+    /// (`SnapRestingPanelStaging`), and lets go of what left `window`.
+    func stageRestingPanels(_ ids: [PostID], window: Set<PostID>)
     func lifecycleCell(at index: Int) -> SnapCellLifecycle?
 }
 
@@ -262,11 +263,13 @@ final class SnapWarmPlanner {
         // The page being landed on stays in the window: its warm is mounted
         // after this. A page whose panel is anywhere already — warm, preview,
         // or the page just left still holding it — is never built twice.
+        // ⚠️ STAGED, NEVER BUILT HERE (#2855): this is the settle's own turn,
+        // and a panel built in it (67–70 ms) held the next swipe.
         let window = [active - 1, active, active + 1].filter { host.orderedIDs.indices.contains($0) }
-        host.restingWarm.keep(only: Set(window.map { host.orderedIDs[$0] }))
-        for index in [active + 1, active - 1] where host.orderedIDs.indices.contains(index) && !host.isPageReady(index) {
-            host.prewarmRestingComments(for: host.orderedIDs[index])
-        }
+        let kept = Set(window.map { host.orderedIDs[$0] })
+        host.restingWarm.keep(only: kept)
+        let neighbours = [active + 1, active - 1].filter { host.orderedIDs.indices.contains($0) }
+        host.stageRestingPanels(neighbours.map { host.orderedIDs[$0] }, window: kept)
         warmCaptionEmotes(around: active)
         #if DEBUG
         // What the settle actually warmed. The window itself is pure and tested

@@ -308,9 +308,8 @@ final class SnapFeedViewController: UIViewController {
     /// ahead (`SnapDeviceAppearanceWatch`). Built on first use; building it
     /// does nothing else.
     private(set) lazy var deviceAppearanceWatch = SnapDeviceAppearanceWatch(host: self)
-    /// How far the pager may go: page readiness and the ceiling
-    /// (`SnapPageReadiness`). Built on first use; building it does nothing
-    /// else.
+    /// How far the pager may go: the ceiling (`SnapPageReadiness`). Built on
+    /// first use; building it does nothing else.
     private(set) lazy var pageReadiness = SnapPageReadiness(host: self)
     /// The no-post loader and the paging footer (`SnapPageLoaders`). Built on
     /// first use; building it does nothing else.
@@ -1921,7 +1920,7 @@ final class SnapFeedViewController: UIViewController {
         pagerDrive.drivePageSwipe(.ended, translation: -distance, velocity: velocity)
     }
 
-    /// The ceiling the pager actually clamps to — prepares, then answers.
+    /// The ceiling the pager clamps to; it builds nothing (#2855).
     func debugReachableCeiling() -> Int { reachableCeiling() }
 
     /// The ⋯ menu's rows, as built for `id`. The menu itself is a deferred
@@ -1953,12 +1952,7 @@ final class SnapFeedViewController: UIViewController {
     }
 
     /// How far the pager may go (`SnapPageReadiness`), answered where the
-    /// page drive, the warm planner, the loaders, the scroll and the tests
-    /// ask the screen.
-    func isPageReady(_ index: Int) -> Bool { pageReadiness.isPageReady(index) }
-
-    var lastReachablePage: Int { pageReadiness.lastReachablePage }
-
+    /// page drive, the loaders, the scroll and the tests ask the screen.
     func reachableCeiling() -> Int { pageReadiness.reachableCeiling() }
 
     // MARK: - Active-item lifecycle
@@ -2994,7 +2988,8 @@ extension SnapFeedViewController {
     var previewRestingID: PostID? { commentsCoordinator.previewRestingID }
     private var previewRestingVC: UIViewController? { commentsCoordinator.previewRestingVC }
 
-    func prewarmRestingComments(for id: PostID) {
-        commentsCoordinator.prewarmRestingComments(for: id)
+    /// The text pages either side, staged over the quiet turns (#2855).
+    func stageRestingPanels(_ ids: [PostID], window: Set<PostID>) {
+        commentsCoordinator.stageRestingPanels(ids, window: window)
     }
 }
