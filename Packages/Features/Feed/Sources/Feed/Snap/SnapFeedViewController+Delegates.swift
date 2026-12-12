@@ -245,6 +245,14 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         SnapSwipeTrace.log(String(format: "pan end v=%.2f target=%.0f ceiling=%.0f y=%.0f",
                                   velocity.y, targetContentOffset.pointee.y, ceiling, scrollView.contentOffset.y))
         #endif
+        // ⚠️ A FLICK MOVES ONE PAGE (#2855): a swipe delivered late, after a
+        // long main-thread turn, arrives as a pan that began and ended in one
+        // turn, and UIKit's paging kept the page (`-swipe-trace`: v=4.54,
+        // target=0, y=0).
+        let origin = pagerDrive.takeSeizedOrigin() ?? settledPageIndex
+        targetContentOffset.pointee.y = SnapPageFlick.target(
+            proposed: targetContentOffset.pointee.y, velocity: velocity.y, settled: origin, page: page
+        )
         if targetContentOffset.pointee.y > ceiling {
             targetContentOffset.pointee.y = ceiling
         }
