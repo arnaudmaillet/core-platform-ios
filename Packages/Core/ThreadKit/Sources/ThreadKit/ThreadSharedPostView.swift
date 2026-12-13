@@ -629,7 +629,7 @@ private extension ThreadSharedPostView {
         // A blocked channel card's glyph (`ChannelEmbedCopy`): nothing of
         // the post, whatever kept it away.
         let glyph = UIImageView(image: UIImage.symbol(
-            named: "nosign", configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+            named: AppSymbol.emptyFrame.name(role: .mark), configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
         )?.withTintColor(.tertiaryLabel, renderingMode: .alwaysOriginal))
         glyph.setContentHuggingPriority(.required, for: .horizontal)
         let label = UILabel()

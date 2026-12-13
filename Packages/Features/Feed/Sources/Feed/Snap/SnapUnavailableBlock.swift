@@ -53,7 +53,7 @@ final class SnapUnavailableBlock {
         let ground = UIView()
         ground.backgroundColor = .systemBackground
         let block = EmptyStateView()
-        block.configure(symbolName: "eye.slash", title: PostDetailViewModel.unavailableMessage)
+        block.configure(symbolName: AppSymbol.emptyFrame.name(role: .mark), title: PostDetailViewModel.unavailableMessage)
         block.pin(to: ground)
         // VoiceOver reads the block, never the post under it.
         ground.accessibilityViewIsModal = true

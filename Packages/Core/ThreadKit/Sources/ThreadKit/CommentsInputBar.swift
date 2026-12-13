@@ -1400,7 +1400,7 @@ public final class CommentsInputBar: UIView {
             ]
         )
 
-        visibilityButton.configuration?.image = UIImage.symbol(named: "globe", configuration: Self.glyphConfiguration)
+        visibilityButton.configuration?.image = AppSymbol.globe.image(role: .control, Self.glyphConfiguration)
         visibilityButton.configuration?.cornerStyle = .capsule
         visibilityButton.accessibilityLabel = "Post visibility"
         visibilityButton.showsMenuAsPrimaryAction = true

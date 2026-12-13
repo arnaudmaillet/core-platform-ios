@@ -344,14 +344,14 @@ package final class SecuritySettingsViewController: UIViewController {
         case .twoStep:
             var content = UIListContentConfiguration.cell()
             content.text = "Two-Step Sign-In"
-            content.image = UIImage.symbol(named: "lock.shield")
+            content.image = AppSymbol.shieldCheck.image(role: .control)
             content.imageProperties.tintColor = .label
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
         case .passkeys:
             var content = UIListContentConfiguration.cell()
             content.text = PasskeysViewController.title
-            content.image = UIImage.symbol(named: "person.badge.key")
+            content.image = AppSymbol.key.image(role: .control)
             content.imageProperties.tintColor = .label
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
@@ -388,6 +388,8 @@ package final class SecuritySettingsViewController: UIViewController {
             var content = UIListContentConfiguration.cell()
             content.text = "Log Out of All Devices"
             content.textProperties.color = busy ? .secondaryLabel : .systemRed
+            content.image = AppSymbol.logout.image(role: .control)
+            content.imageProperties.tintColor = content.textProperties.color
             cell.contentConfiguration = content
             if busy { cell.accessories = [.busy()] }
         case .planned(let title):
@@ -479,6 +481,7 @@ package final class SecuritySettingsViewController: UIViewController {
             self?.revoke(session)
             done(true)
         }
+        action.image = AppSymbol.logout.image(role: .control)
         return UISwipeActionsConfiguration(actions: [action])
     }
 

@@ -99,7 +99,7 @@ package enum SecurityCheckup {
         items.append(SecurityCheckupItem(
             id: "twoFactor", title: "Two-factor authentication",
             detail: "Two-factor authentication isn't available in the app yet.",
-            symbolName: "lock.shield", state: .unavailable
+            symbolName: AppSymbol.shieldCheck.rawValue, state: .unavailable
         ))
         return items
     }

@@ -2478,7 +2478,7 @@ extension SnapFeedViewController: ZoomTransitionDestination {
         #if DEBUG
         debugUnavailableToastsShown += 1
         #endif
-        Feedback.info("This post isn't available", symbol: "eye.slash", from: self, id: "post-unavailable")
+        Feedback.info("This post isn't available", symbol: AppSymbol.emptyFrame.name(role: .mark), from: self, id: "post-unavailable")
     }
 
     /// Whether `id`'s page is a TEXT page — false while its model is unknown

@@ -52,6 +52,7 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | PostEmbedView.swift:480 | channel glyph by the title | mark | = fill (→ role API) |
 | PostEmbeds.swift:105 | deleted channel | mark | outline → **fill** |
 | PostEmbeds.swift:106, :113 | private channel lock, channel megaphone | mark | = fill (→ role API) |
+| PostEmbeds.swift:107 (`unavailableSymbol(.blocked)`) | blocked channel card | mark | `nosign` → **core.empty.fill** (#2894, the owner's choice 2026-12-13) |
 | DiscoverViewAllFooterView.swift:105, ShelfViewAllCell.swift:27 | chevron | control | = |
 | PostGridPageView.swift:3374 | empty grid's picture | mark | outline → **fill** |
 | PostMenuRows.swift:77 | "Text copied" toast | mark | outline → **fill** (toasts) |
@@ -63,6 +64,10 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | CommentStream.swift:1279, :1280 | copy, select text | menu | = |
 | CommentStream.swift:1481, :1490 | chevrons | control | = |
 | PostDetailViewController+StreamValues.swift:75 | draft's empty page | mark | outline → **fill** |
+| PostDetailViewController.swift:725, SnapUnavailableBlock.swift:56, SnapFeedViewController+EmptyStatus.swift:10, SnapFeedViewController.swift:2481 (toast) | "This post isn't available" | mark | `eye.slash` → **core.empty.fill** (#2894, the owner's choice 2026-12-13) |
+| SnapMediaCardView.swift:603 | "Couldn't load this photo" | mark | `photo` → **core.empty.fill** (#2894); the conversation's full-screen viewer keeps its `exclamationmark.triangle` (an error, not an empty frame) |
+| CommentsInputBar.swift:1403 | the audience's Public | control | `globe` → **core.globe** (#2894) |
+| TextPostComposerViewController.swift:447 | the audience menu's Public | menu | `globe` → **core.globe** (#2894) |
 | PostDetailViewController.swift:1085 | "Copied" toast | mark | = fill (→ role API) |
 | PostDetailVoiceComments.swift:55, TextPostComposerViewController.swift:181 | voice hint toast | mark | outline → **fill** (toasts) |
 | PostDetailWayBackBubble.swift:57 | chevrons | control | = |
@@ -100,6 +105,9 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | NewMessageViewController.swift:283, :295 | search prompts | mark | outline → **fill** |
 | GroupMemberPickerViewController.swift:179 | no results | mark | outline → **fill** |
 | GroupInfoViewController.swift:98 | visibility | menu | = |
+| GroupInfoViewController.swift:98, ChannelInfoViewController.swift:99 | visibility's Public | menu | `globe` → **core.globe** (#2894); a private channel keeps `hand.raised` |
+| GroupInfoViewController.swift:118, ChannelInfoViewController.swift:115, ConversationListViewController.swift:560 | Leave Group, Leave Channel | menu | `rectangle.portrait.and.arrow.right` → **core.logout** (#2894, the owner's choice 2026-12-13) |
+| ThreadSharedPostView.swift:629 | blocked channel card in a conversation | mark | `nosign` → **core.empty.fill** (#2894) |
 | InboxSearchResultsViewController.swift:178 | recent search row | control | = |
 | InboxSearchResultsViewController.swift:243, :263 | search prompts | mark | outline → **fill** |
 | HiddenRequestsRowView.swift:48, ChannelLinkRowView.swift:35 | chevron | control | = |
@@ -162,8 +170,9 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | MediaPlaybackFlashView.swift:82, MediaTimelineTrackView+Collapsed.swift:221 | ▶ / ❚❚ | overMedia / control | = |
 | MediaEditorOverlayMode.swift:59, MediaEditorViewController.swift:128 | Add sticker, the Stickers category | control | outline → **fill** (the emote, #2894) |
 | MediaEditorOverlayMode.swift:53, MediaTransitionCatalog.swift:21, :76, MediaSoundtrackToolsView.swift:43 | tools | control | = |
+| MediaEffectsToolsView.swift:46 | brightness | control | `sun.max` → **core.display** (#2894); the dip to white keeps `sun.max.fill` (a transition, not the display) |
 | MediaAccessNoticeView.swift:147, :150, MediaOverlayToolsView.swift:127 | menus | menu | = |
-| CreateBarItem.swift:77 | guest's Sign in, prominent | primary | = outline: the door's fill is new (#2894) and the bubble keeps the drawing it had; whether role 4 fills it, as it would, is the owner's call (the inbox's ✎, also prominent, took the outline) |
+| CreateBarItem.swift:77 (`signInSymbol`) | guest's Sign in, prominent | primary | outline → **fill**: the owner's door in fill, role 4 (the owner's choice, 2026-12-13, #2894) |
 | CreateBarItem.swift:103, CreateDestination.swift:37–40 | Create and its menu | control / menu | = |
 | SoundPillView.swift:68 | sound pill's plus | control | = |
 
@@ -193,11 +202,18 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 |---|---|---|---|
 | SettingsCatalog (every root row), SettingsViewController (Save Battery), SecuritySettings (Security Checkup), PrivacySection (Activity and Discovery), AppPreferences (App Language), StorageSettings (In Use), SettingsLinks (Help Center, Legal Notice) | the owner's Settings glyphs (#2894) | control | system → **the owner's outline** (the Emojis row keeps the emote's outline) |
 | AccountStatusViewController.swift:91 | "No restrictions" status | mark | `checkmark.shield` → **core.shield.check.fill** (#2894) |
+| SecuritySettingsViewController (Two-Step Sign-In row), SecurityCheckupViewController (two-factor item) | two-step sign-in | control | `lock.shield` → **core.shield.check** (#2894, the owner's choice 2026-12-13) |
+| SecuritySettingsViewController (Passkeys row), PasskeysViewController (a passkey's row), MethodSelectionViewController (sign in with a passkey) | passkey | control | `person.badge.key` → **core.key** (#2894); a staff passkey keeps `person.badge.shield.checkmark` |
+| SecuritySettingsViewController (a session's Log Out swipe, Log Out of All Devices) | log out | control | none → **core.logout** (#2894): the swipe's glyph on its red, the row's in the row's red; the Settings page's Log Out row stays words only, as Switch Profile beside it (iOS) |
+| SettingsLinksViewController (Privacy Policy, Terms of Service) | links | control | `hand.raised` → **core.lock**, `doc.text` → **core.legal** (#2894) |
+| AppearancePickerView (AppearancePreference) | System, Light, Dark | mark | `circle.lefthalf.filled` = (System: both modes; a second sun beside Light's read as the same choice), `sun.max.fill` → **core.display.fill** (Light, as Dark's `moon.fill`), `moon.fill` = (#2894) |
 | Every settings row's icon (ActivityDiscovery :145 :148, AppPreferences :328, DataTransparency :132–134, FamilyAndTeens :197 :199, NotificationSettings :280–296 :520 :525, PrivacySection :191 :227 :268 :269, SecurityCheckup :96, SecuritySettings :421, SettingsCatalog :92 :97 :99, Storage :105, YourActivity :193) | row icons | control | = |
 | TwoStepViewController.swift:774, :974 | copy buttons | control | = |
 | TwoStepViewController.swift:868, :1009 | "Copied" toasts | mark | = fill (→ role API) |
 | ActivityDiscoveryViewController.swift:336, SupervisionInviteViewController.swift:236 | toasts | mark | outline → **fill** (toasts) |
 | PasteButton.swift:12 | Paste | control | = |
+| AuthFormBar.swift:18 | the sign-in form's `?` | control | `questionmark` → **core.help** (#2894) |
+| WalletSheetViewController.swift:548 | the wallet sheet's `?` | control | `questionmark` → **core.help** (#2894) |
 | AppLock.swift:143 | the lock screen's lock | mark | = fill (→ role API) |
 
 ## Shared components

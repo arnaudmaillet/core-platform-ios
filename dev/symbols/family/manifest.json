@@ -607,14 +607,5 @@
       "why": "discarded variants"
     }
   ],
-  "awaitingPlaces": [
-    {
-      "symbol": "core.logout",
-      "why": "no Log Out in the app draws a glyph today (the Settings row, the sessions' swipe action, Log Out of All Devices); the owner says where it goes (#2894)"
-    },
-    {
-      "symbol": "core.empty",
-      "why": "the owner confirms its places before any swap (#2894): the candidates are listed on the pull request"
-    }
-  ]
+  "awaitingPlaces": []
 }

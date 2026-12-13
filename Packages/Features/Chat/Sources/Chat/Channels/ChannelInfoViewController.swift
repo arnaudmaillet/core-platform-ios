@@ -96,7 +96,7 @@ final class ChannelInfoViewController: ConversationInfoPageViewController {
             case .visibility:
                 plain.append(UIMenu(
                     title: "Who Can Join", subtitle: ChannelCopy.visibilityTitle(state.visibility),
-                    image: UIImage.symbol(named: state.visibility == .public ? "globe" : "hand.raised"),
+                    image: UIImage.symbol(named: state.visibility == .public ? AppSymbol.globe.rawValue : "hand.raised"),
                     children: ChannelCopy.choosableVisibilities.map { choice in
                         UIAction(
                             title: ChannelCopy.visibilityTitle(choice), subtitle: ChannelCopy.visibilityExplanation(choice),
@@ -112,7 +112,7 @@ final class ChannelInfoViewController: ConversationInfoPageViewController {
                 })
             case .leave:
                 ways.append(UIAction(
-                    title: "Leave Channel", image: UIImage.symbol(named: "rectangle.portrait.and.arrow.right"), attributes: .destructive
+                    title: "Leave Channel", image: AppSymbol.logout.image(role: .control), attributes: .destructive
                 ) { [weak self] _ in self?.confirmLeave() })
             case .unfollow:
                 break

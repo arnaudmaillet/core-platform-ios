@@ -444,7 +444,7 @@ final class TextPostComposerViewController: UIViewController {
         UIMenu(title: "Who can see this post", children: [
             UIAction(
                 title: "Everyone", subtitle: "Anyone can see it",
-                image: UIImage.symbol(named: "globe"), state: .on
+                image: AppSymbol.globe.image(role: .control), state: .on
             ) { _ in },
             UIAction(
                 title: "Followers", subtitle: "Coming soon",

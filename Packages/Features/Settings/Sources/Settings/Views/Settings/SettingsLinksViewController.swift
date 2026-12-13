@@ -75,8 +75,8 @@ package final class SettingsLinksViewController: UIViewController {
         SettingsLinksViewController(
             title: SettingsSection.legal.title,
             rows: [
-                .link("Terms of Service", symbol: "doc.text", url: links.termsOfService),
-                .link("Privacy Policy", symbol: "hand.raised", url: links.privacyPolicy),
+                .link("Terms of Service", symbol: AppSymbol.legal.rawValue, url: links.termsOfService),
+                .link("Privacy Policy", symbol: AppSymbol.lock.rawValue, url: links.privacyPolicy),
                 .link("Community Guidelines", symbol: "person.3", url: links.communityGuidelines),
                 .link("Legal Notice", symbol: AppSymbol.legal.rawValue, url: links.legalNotice),
                 .link("Copyright Report", symbol: "c.circle", url: links.copyrightReport),

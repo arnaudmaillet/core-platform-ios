@@ -344,7 +344,7 @@ extension SignInMethod {
         case .provider(.google): "g.circle"
         case .email: "envelope"
         case .phone: "phone"
-        case .passkey: "person.badge.key"
+        case .passkey: AppSymbol.key.rawValue
         }
     }
 

@@ -723,7 +723,7 @@ final class PostDetailViewController: UIViewController {
             // to act on it with (#1404).
             streamSurface.isHidden = true
             setPostActionsShown(false)
-            statusView.configure(symbolName: "eye.slash", title: message)
+            statusView.configure(symbolName: AppSymbol.emptyFrame.name(role: .mark), title: message)
             if composeBar.superview === view { view.insertSubview(statusView, belowSubview: composeBar) }
             statusView.isHidden = false
         }
