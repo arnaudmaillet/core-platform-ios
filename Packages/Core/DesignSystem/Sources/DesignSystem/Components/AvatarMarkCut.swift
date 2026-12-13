@@ -68,6 +68,11 @@ public enum AvatarMarkCut {
         markRect(side: side).height * glyphShare
     }
 
+    /// The rounding where a ring round the mark (#2915) turns from a face's
+    /// tip to the mark, over the mark's height: 1.2 pt at the reference
+    /// face (`MarkedRingGeometry`).
+    public static let ringCornerShare: CGFloat = 1.2 / 14
+
     /// A ring round a round `side` face (#2813, the map row's unseen
     /// ring): `width` wide, `ringGap` off the face's outline, ALWAYS CLOSED
     /// (#2899, the owner 2026-12-13: a status ring never breaks) — a friend's
@@ -75,7 +80,21 @@ public enum AvatarMarkCut {
     /// face's bottom, so the ring's inner edge passes `ringGap` under it: with
     /// the default, the cut's own gap. A filled even-odd path in the face's
     /// space (it reaches past the face's bounds).
-    public static func ringPath(side: CGFloat, width: CGFloat = 2, ringGap: CGFloat = gap) -> UIBezierPath {
+    ///
+    /// Round a face that wears the mark (`cut`, #2915), the ring embraces
+    /// the face and the mark: its inner edge is `cutPath(side:)` with the
+    /// mark, grown by `ringGap` — round each tip, then under the mark — so it
+    /// fills the two wedges beside the mark, with a rounded corner where a
+    /// tip meets the mark (no spike). The face itself never changes. Without
+    /// the mark, the plain closed ring.
+    public static func ringPath(
+        side: CGFloat, width: CGFloat = 2, ringGap: CGFloat = gap, cut: Bool = false
+    ) -> UIBezierPath {
+        if cut {
+            let path = UIBezierPath(cgPath: markedRing(side: side, width: width, ringGap: ringGap).ringPath())
+            path.usesEvenOddFillRule = true
+            return path
+        }
         let centre = CGPoint(x: side / 2, y: side / 2)
         let outerRadius = side / 2 + ringGap + width
         let innerRadius = side / 2 + ringGap
@@ -87,6 +106,17 @@ public enum AvatarMarkCut {
         )))
         outer.usesEvenOddFillRule = true
         return outer
+    }
+
+    /// The ring-with-the-mark construction at `side`, from the shared
+    /// numbers and `cutPath(side:)`'s own tip.
+    static func markedRing(side: CGFloat, width: CGFloat, ringGap: CGFloat) -> MarkedRingGeometry {
+        let mark = markRect(side: side)
+        let tip = CutGeometry(side: side).rightTip()
+        return MarkedRingGeometry(MarkedRingGeometry.Metrics(
+            side: side, width: width, ringGap: ringGap, mark: mark, tipCentre: tip.center, tipRadius: tip.radius,
+            corner: mark.height * ringCornerShare
+        ))
     }
 
     /// The round `side` face less the mark grown by its gap, each tip an arc
