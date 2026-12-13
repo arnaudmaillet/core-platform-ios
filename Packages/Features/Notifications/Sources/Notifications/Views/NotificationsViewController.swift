@@ -36,9 +36,10 @@ final class NotificationsViewController: UIViewController {
     private let refreshControl = AppRefreshControl()
     /// Rows where the rows will be, until the first page lands (charter P8).
     /// Rows under the list's section title, as the notifications land
-    /// (#1774).
+    /// (#1774), at the row's own pitch (#2880).
     private let skeleton = PersonListSkeletonView(
-        avatarSize: NotificationCell.Metrics.avatarArea, trailing: .timeBone, header: .sectionTitle
+        avatarSize: NotificationCell.Metrics.avatarArea, trailing: .timeBone, header: .sectionTitle,
+        rowPadding: NotificationCell.Metrics.verticalPadding
     )
     private let emptyState = EmptyStateView()
 
@@ -334,8 +335,20 @@ final class NotificationsViewController: UIViewController {
     }
 
     private func configureStatusViews() {
-        skeleton.pin(to: view)
+        // ⚠️ ON THE LIST'S GRID, NOT THE VIEW'S EDGES (#2880): the list's
+        // content starts at its safe-area inset — under the large title,
+        // above the Mute toolbar — and "New" a step below that. Pinned to
+        // the edges, the first rows ran under the title and the last under
+        // the toolbar. The guide follows the title as it folds or grows.
         skeleton.isHidden = true
+        skeleton.constrain(in: view) { parent in
+            skeleton.topAnchor.constraint(
+                equalTo: parent.safeAreaLayoutGuide.topAnchor, constant: Self.firstHeaderTopPadding
+            )
+            skeleton.leadingAnchor.constraint(equalTo: parent.leadingAnchor)
+            skeleton.trailingAnchor.constraint(equalTo: parent.trailingAnchor)
+            skeleton.bottomAnchor.constraint(equalTo: parent.safeAreaLayoutGuide.bottomAnchor)
+        }
         emptyState.pin(to: view)
         emptyState.isHidden = true
     }

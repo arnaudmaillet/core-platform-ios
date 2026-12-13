@@ -56,4 +56,28 @@ struct SearchPeopleSkeletonGateTests {
         page.render(.empty(query: "zz"))
         #expect(page.debugStatusTitle == "No results")
     }
+
+    /// The bones start where the first row does (#2880): the list runs
+    /// under the bar and the pills and keeps its first row clear by its
+    /// safe-area inset, so pinned to the view's top the skeleton's first
+    /// rows lay under the bar.
+    @Test func theBonesStartWhereTheFirstRowDoes() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let page = SearchPeoplePage(imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()))
+        // The results screen's bar and pills over the page, its toolbar under.
+        page.additionalSafeAreaInsets = UIEdgeInsets(top: 116, left: 0, bottom: 80, right: 0)
+        window.rootViewController = page
+        window.isHidden = false
+        window.layoutIfNeeded()
+        defer {
+            window.rootViewController = nil
+            window.isHidden = true
+        }
+        let list = try #require(page.view.subviews.lazy.compactMap { $0 as? UICollectionView }.first)
+        let skeleton = try #require(page.view.subviews.lazy.compactMap { $0 as? PersonListSkeletonView }.first)
+        let firstRowTop = list.frame.minY + list.adjustedContentInset.top
+        #expect(firstRowTop > 100, "the list is not inset under the bar")
+        #expect(abs(skeleton.frame.minY - firstRowTop) < 0.5, "the bones start under the bar")
+        #expect(abs(skeleton.frame.maxY - (list.frame.maxY - list.adjustedContentInset.bottom)) < 0.5)
+    }
 }

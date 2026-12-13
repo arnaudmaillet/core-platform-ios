@@ -16,6 +16,17 @@ import UIKit
 /// when that height changes. One for every people list (#1769): the
 /// messages inbox wears it with a preview line (`lines: .preview`) and a
 /// time bone.
+///
+/// ⚠️ **ON THE LIST'S OWN GRID, NEVER FLOWN IN ROW BY ROW (#2880).** A host
+/// lays it where its list's content starts — below the bars, from the
+/// safe area its list is inset by — never from the view's edge. Pinned to
+/// the edges in the notifications drawer, its rows ran under the large
+/// title and the Mute toolbar, and the bars' edge treatment drew them
+/// squeezed onto each other there (the owner's device, 2026-12-12; the
+/// trace showed every row frame at its pitch the whole time). And the rows
+/// are built and placed outside any animation, so a rebuild in an animated
+/// pass never flies them in from a zero frame: only the skeleton as a whole
+/// fades (`ScreenLoadingHost`, #1770).
 public final class PersonListSkeletonView: UIView {
     /// What stands at the row's trailing edge (#1774): the real row's own
     /// furniture, so the skeleton is the row's shape and not another's.
@@ -52,18 +63,38 @@ public final class PersonListSkeletonView: UIView {
     }
 
     /// A section header over the rows (#1774): the real list's own heading —
-    /// a band `height` tall with a title bone `titleHeight` tall in it.
+    /// a band `height` tall with a title bone `titleHeight` tall in it,
+    /// `titleInset` from the leading edge.
     public struct SectionHeader: Equatable, Sendable {
         public var height: CGFloat
         public var titleHeight: CGFloat
+        public var titleInset: CGFloat
+        /// The band is `SectionTitleView`'s bar at the text size
+        /// (`barHeight(traits:)`) rather than `height`, so the rows under it
+        /// start where the list's first row does at every size (#2880).
+        var followsSectionTitle = false
 
-        public init(height: CGFloat, titleHeight: CGFloat) {
+        public init(height: CGFloat, titleHeight: CGFloat, titleInset: CGFloat = Spacing.lg) {
             self.height = height
             self.titleHeight = titleHeight
+            self.titleInset = titleInset
         }
 
-        /// `SectionTitleView`'s heading (the notifications' sections).
-        public static let sectionTitle = SectionHeader(height: SectionTitleView.Metrics.height, titleHeight: 14)
+        /// The band's height at `traits`' text size.
+        func bandHeight(traits: UITraitCollection) -> CGFloat {
+            followsSectionTitle ? SectionTitleView.barHeight(traits: traits) : height
+        }
+
+        /// `SectionTitleView`'s heading (the notifications' sections): its
+        /// bar's height and its title's inset.
+        public static let sectionTitle: SectionHeader = {
+            var header = SectionHeader(
+                height: SectionTitleView.Metrics.height, titleHeight: 14,
+                titleInset: SectionTitleView.Metrics.surfaceInset
+            )
+            header.followsSectionTitle = true
+            return header
+        }()
         /// The inbox's large inline title (`SectionHeaderPillButton`).
         public static let largeTitle = SectionHeader(height: 48, titleHeight: 20)
     }
@@ -72,10 +103,12 @@ public final class PersonListSkeletonView: UIView {
     private let trailing: Trailing
     private let lines: Lines
     private let header: SectionHeader?
+    private let rowPadding: CGFloat
     /// The action pill's height: an `AppButton` at `.row` size.
     static let pillHeight: CGFloat = 30
     private let rows = UIStackView()
-    private var builtRowCount = 0
+    /// What the stack holds now: rebuilt only when one of the two changes.
+    private var built: (rowCount: Int, bandHeight: CGFloat)?
 
     /// - Parameters:
     ///   - avatarSize: the disc the real row draws (56 for a person row, 40
@@ -91,11 +124,17 @@ public final class PersonListSkeletonView: UIView {
     ///   - trailing: the real row's trailing furniture (#1774).
     ///   - lines: the two lines' rhythm (#1769).
     ///   - header: the list's section heading over the rows (#1774).
-    public init(avatarSize: CGFloat = MonogramAvatarView.rowDiameter, trailing: Trailing, lines: Lines = .person, header: SectionHeader? = nil) {
+    ///   - rowPadding: the space above and below the avatar: the real
+    ///     row's own, so a skeleton row is its pitch to the point (#2880).
+    public init(
+        avatarSize: CGFloat = MonogramAvatarView.rowDiameter, trailing: Trailing, lines: Lines = .person,
+        header: SectionHeader? = nil, rowPadding: CGFloat = Spacing.sm
+    ) {
         self.avatarSize = avatarSize
         self.trailing = trailing
         self.lines = lines
         self.header = header
+        self.rowPadding = rowPadding
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         clipsToBounds = true
@@ -109,38 +148,58 @@ public final class PersonListSkeletonView: UIView {
             rows.leadingAnchor.constraint(equalTo: leadingAnchor),
             rows.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
+        // The section title's bar grows with the text size: the band follows.
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+            self.setNeedsLayout()
+        }
     }
 
     @available(*, unavailable)
     public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    private var rowHeight: CGFloat { avatarSize + Spacing.sm * 2 }
+    /// A row's pitch: the avatar and the padding above and below it.
+    var rowHeight: CGFloat { avatarSize + rowPadding * 2 }
 
     public override func layoutSubviews() {
-        super.layoutSubviews()
-        rebuildRowsIfNeeded()
+        guard let needed = neededStack() else { return super.layoutSubviews() }
+        // ⚠️ NOT INSIDE THIS PASS'S ANIMATION (#2880): a layout pass run in
+        // an animation block (a drawer's slide, a title folding) would
+        // animate every new row from its zero frame, the rows flying in one
+        // by one from the top and piling up. Built and placed here, the rows
+        // stand at their final frames from their first frame on screen.
+        UIView.performWithoutAnimation {
+            rebuildRows(needed)
+            super.layoutSubviews()
+            rows.layoutIfNeeded()
+        }
     }
 
-    private func rebuildRowsIfNeeded() {
+    /// The stack this height and text size need, or nil when it is built.
+    private func neededStack() -> (rowCount: Int, bandHeight: CGFloat)? {
         let height = bounds.height
-        guard height > 0 else { return }
-        let count = max(1, Int(((height - (header?.height ?? 0)) / rowHeight).rounded(.up)))
-        guard count != builtRowCount else { return }
-        builtRowCount = count
+        guard height > 0 else { return nil }
+        let band = header?.bandHeight(traits: traitCollection) ?? 0
+        let count = max(1, Int(((height - band) / rowHeight).rounded(.up)))
+        if let built, built.rowCount == count, built.bandHeight == band { return nil }
+        return (count, band)
+    }
+
+    private func rebuildRows(_ needed: (rowCount: Int, bandHeight: CGFloat)) {
+        built = needed
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        if let header { rows.addArrangedSubview(makeHeader(header)) }
-        (0..<count).forEach { rows.addArrangedSubview(makeRow(at: $0)) }
+        if let header { rows.addArrangedSubview(makeHeader(header, height: needed.bandHeight)) }
+        (0..<needed.rowCount).forEach { rows.addArrangedSubview(makeRow(at: $0)) }
     }
 
     /// The section heading's band: a short title bone where the title stands.
-    private func makeHeader(_ header: SectionHeader) -> UIView {
+    private func makeHeader(_ header: SectionHeader, height: CGFloat) -> UIView {
         let band = UIView()
         let title = SkeletonBoneView(rounding: .capsule)
         title.translatesAutoresizingMaskIntoConstraints = false
         band.addSubview(title)
         NSLayoutConstraint.activate([
-            band.heightAnchor.constraint(equalToConstant: header.height),
-            title.leadingAnchor.constraint(equalTo: band.leadingAnchor, constant: Spacing.lg),
+            band.heightAnchor.constraint(equalToConstant: height),
+            title.leadingAnchor.constraint(equalTo: band.leadingAnchor, constant: header.titleInset),
             title.centerYAnchor.constraint(equalTo: band.centerYAnchor),
             title.heightAnchor.constraint(equalToConstant: header.titleHeight),
             title.widthAnchor.constraint(equalTo: band.widthAnchor, multiplier: SkeletonLineWidths.fraction(SkeletonLineWidths.detail, at: 0)),
@@ -192,7 +251,7 @@ public final class PersonListSkeletonView: UIView {
         row.spacing = Spacing.md
         row.isLayoutMarginsRelativeArrangement = true
         row.directionalLayoutMargins = NSDirectionalEdgeInsets(
-            top: Spacing.sm, leading: Spacing.lg, bottom: Spacing.sm, trailing: Spacing.lg
+            top: rowPadding, leading: Spacing.lg, bottom: rowPadding, trailing: Spacing.lg
         )
 
         NSLayoutConstraint.activate([
@@ -225,5 +284,21 @@ public final class PersonListSkeletonView: UIView {
     }
     /// Whether the section heading's band leads the rows.
     var debugHasHeader: Bool { header != nil && rows.arrangedSubviews.first?.subviews.first is SkeletonBoneView }
+    /// The heading's band (when there is one), then each row, in `space`: what
+    /// a host's test lays over its list's header and rows (#2880).
+    public func debugBandFrames(in space: UICoordinateSpace) -> [CGRect] {
+        layoutIfNeeded()
+        return rows.arrangedSubviews.map { $0.convert($0.bounds, to: space) }
+    }
+    /// The stack's views that carry a frame animation: none, whatever the
+    /// pass they were built in (#2880).
+    var debugFrameAnimationCount: Int {
+        func count(in view: UIView) -> Int {
+            let keys = view.layer.animationKeys() ?? []
+            let own = keys.contains { $0.hasPrefix("position") || $0.hasPrefix("bounds") } ? 1 : 0
+            return view.subviews.reduce(own) { $0 + count(in: $1) }
+        }
+        return count(in: rows)
+    }
     #endif
 }
