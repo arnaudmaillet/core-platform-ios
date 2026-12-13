@@ -398,7 +398,8 @@ struct PlacementSpreadTests {
     @Test func aCityBecomesACompactFlowerOfTenAtMost() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let before = Self.layout(candidates, spread: nil)
-        #expect(before.entries.filter(\.tier.isFace).map(\.id) == ["paris-top"], "one face for the city")
+        let faces = before.entries.filter(\.tier.isFace).map(\.id)
+        #expect(faces == ["paris-top"], "one face for the city")
         #expect(before.flowers.isEmpty)
         let after = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
         let flower = try Self.flower("paris", at: Self.city, in: candidates, layout: after)

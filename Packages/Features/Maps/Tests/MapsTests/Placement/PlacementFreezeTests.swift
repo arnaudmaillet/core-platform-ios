@@ -81,9 +81,14 @@ struct PlacementFreezeTests {
         // exactly the glide (the lens's pushes aside, kept in `undisplaced`).
         let before = Self.centres(laid, index: held.index, projection: held.camera.projection)
         let after = Self.centres(drawn, index: held.index, projection: glided.projection)
-        let drift = before.map { id, was in
-            after[id].map { hypot($0.x - was.x + Self.glide.dx, $0.y - was.y + Self.glide.dy) } ?? .infinity
-        }.max() ?? 0
+        // Spelled out: Xcode 26 cannot type-check the one-line version in time.
+        var drift: Double = 0
+        for (id, was) in before {
+            guard let now = after[id] else { drift = .infinity; break }
+            let dx = Double(now.x - was.x) + Double(Self.glide.dx)
+            let dy = Double(now.y - was.y) + Double(Self.glide.dy)
+            drift = max(drift, hypot(dx, dy))
+        }
         #expect(drift < 1e-6, "a face left its spot on the map: \(drift) pt")
         // None larger but the focus, drawn first at its full size.
         let focus = try #require(drawn.entries.first)
