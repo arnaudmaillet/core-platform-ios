@@ -119,4 +119,10 @@ final class ExploreSectionHeaderView: UICollectionReusableView {
         attributes.font = .appFont(forTextStyle: .subheadline)
         actionButton.configuration?.attributedTitle = AttributedString(actionTitle, attributes: attributes)
     }
+
+    #if DEBUG
+    /// Internal for tests: the pinned title and the action that scrolls away.
+    var debugPill: SectionHeaderPillButton { pill }
+    var debugActionButton: UIButton { actionButton }
+    #endif
 }
