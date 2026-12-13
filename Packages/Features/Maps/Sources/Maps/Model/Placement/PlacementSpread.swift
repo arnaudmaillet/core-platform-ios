@@ -46,17 +46,20 @@ import Foundation
 ///   (the owner's device 2026-12-13).
 /// - **Room** (the owner 2026-12-13): no petal ever overlaps another face —
 ///   a held flower takes its room in the pass's grid before any other
-///   marker, and a petal that grows (the focus, an anchor become a top)
+///   marker, and an anchor that grows into the second or third of the three
 ///   pushes only its own flower's petals, as far as the room lets them; past
 ///   that it grows no larger.
+/// - **The focus** (the owner's device 2026-12-13, "la loupe qui pousse"):
+///   the pass lays it at its laid size; the lens (`PlacementLens`) then
+///   grows it to its full size and pushes every face in its way aside —
+///   petals, other flowers', single faces — for as long as it is focused.
 /// - **Held** (#2829, `Flower`): a flower is laid once and held, pinned to
-///   its dot. A change of selection never lays one again, nor drops or
-///   moves a petal: the selected face grows in place and pushes its
-///   neighbours straight out, just enough, and they come back when the
-///   selection leaves. A focused post of the place that is none of its
-///   petals joins it while it is focused, on the nearest free spot
-///   (`added`). Only the zoom, or a pan that takes the dot off the screen,
-///   lays a flower again.
+///   its dot. A change of selection never lays one again, nor drops a
+///   petal: the lens moves the focus's neighbours aside, and they come
+///   back when the selection leaves. A focused post of the place that is
+///   none of its petals joins it while it is focused, on the nearest free
+///   spot (`added`). Only the zoom, or a pan that takes the dot off the
+///   screen, lays a flower again.
 ///
 /// Pure and deterministic, as the pass is: the rays go through `sin` and
 /// `cos` (the same on every run), every search has a fixed count, ties break

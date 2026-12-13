@@ -545,8 +545,8 @@ extension PlacementPass {
     /// be predictable, no petal comes or goes): each petal on its spot round
     /// the dot, through a little zoom at its size on the screen. Nothing is
     /// laid again and no petal drops for a change of selection (`settle`):
-    /// the selected face grows in place and pushes the others straight out,
-    /// as far as the room lets them. `focus` joins it when `guest`
+    /// the selected face keeps its laid size, and the lens grows it once
+    /// every marker stands (`PlacementLens`). `focus` joins it when `guest`
     /// (`host(of:in:placedAt:)`), on the nearest free spot among its petals
     /// as laid (`PlacementSpread.added`), on the free map, off every other
     /// face; none free, it does not join, and the pass places it as any top.
@@ -615,13 +615,16 @@ extension PlacementPass {
     /// (#2829, #2863), filed (`lay`): a petal drawn smaller than laid (an
     /// anchor that left the three, a petal laid as the focus) slides in
     /// along its ray as near as the others and the room let it (`shrunk`);
-    /// one drawn larger (the focus, an anchor become a top) grows in place
-    /// and pushes the others straight out, nearest the dot first, just
-    /// enough (`grown`) — as large as the room lets it (`roomy`). Both read
-    /// the flower as laid, so a face the selection leaves takes its laid
-    /// spot back, and so do the petals it pushed. `focus` at its top size;
-    /// when it is none of `petals`, it joins them at `guest` (nil: it does
-    /// not join). Remembered as laid. Returns the hidden posts placed.
+    /// one drawn larger (an anchor become the second or third of the three)
+    /// grows in place and pushes the others straight out, nearest the dot
+    /// first, just enough (`grown`) — as large as the room lets it
+    /// (`roomy`). Both read the flower as laid, so a face the selection
+    /// leaves takes its laid spot back, and so do the petals it pushed. The
+    /// focus (`focus`, or the anchor as the first of the three) keeps its
+    /// laid size: the lens grows it, once every marker stands
+    /// (`PlacementLens`). When `focus` is none of `petals`, it joins them at
+    /// `guest` (nil: it does not join). Remembered as laid. Returns the
+    /// hidden posts placed.
     private mutating func settle(
         _ flower: PlacementSpread.Flower, petals: [String], _ settling: Settling, focus: String?, guest: CGVector?,
         spread: PlacementSpread, placedAt: [String: SpreadPlace]
@@ -645,9 +648,19 @@ extension PlacementPass {
             if now[id].map({ $0.exceeds(drawn) }) ?? true { now[id] = drawn }
         }
         var growing: [Growing] = []
+        // The focus — the selected petal, or the anchor as the first of the
+        // three — keeps its laid size here: the lens grows it to its full
+        // size once every marker stands (`PlacementLens`, the owner's device
+        // 2026-12-13), so the pass lays the same with it as without.
+        var kept: [String: Double] = [:]
         for (id, tier) in [(face, settling.tier)] + (focused.map { [($0, PlacementTier.topFirst)] } ?? []) {
             guard let slot = placedAt[id]?.slot else { continue }
             let full = outline(slot: slot, tier: tier)
+            if tier == .topFirst, let was = laid.outlines[id], full.exceeds(was) {
+                now[id] = was
+                kept[id] = 2 * (was.halfWidth * was.halfHeight).squareRoot() / max(scale, 1e-6)
+                continue
+            }
             guard let was = laid.outlines[id], full.exceeds(was) else {
                 now[id] = full
                 continue
@@ -658,7 +671,7 @@ extension PlacementPass {
             growing.append(Growing(id: id, slot: slot, tier: tier, from: from, to: to))
         }
         let room = roomy(laid, now: now, growing: growing, dot: settling.anchor.point, rules: packing(spread))
-        var diameters: [String: Double] = [:]
+        var diameters = kept
         if room.share < 1 {
             for one in growing { diameters[one.id] = 2 * one.radius(room.share) / max(scale, 1e-6) }
         }

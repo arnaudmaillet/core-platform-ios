@@ -48,6 +48,10 @@ struct PlacementPass {
     let candidates: [PlacementCandidate]
     /// The top three's tiers, by slot.
     let topTiers: [Int: PlacementTier]
+    /// Whether the lens grows the focus (#2863, `PlacementLens`: the
+    /// flowers open): the pass then places it as any face, at its size, so
+    /// it lays the same with the focus as without.
+    let lensesFocus: Bool
     /// Each tier's spiral offsets, by `rawValue`: computed once per pass.
     private let spirals: [[CGVector]]
     var grid: PlacementCollisionGrid
@@ -90,6 +94,7 @@ struct PlacementPass {
             tops[slot] = tier
         }
         topTiers = tops
+        lensesFocus = snapshot.spread?.isOpen == true
         // By `ordinal`: `allCases` order.
         spirals = PlacementTier.allCases.map { tier in
             PlacementSpiral.offsets(
@@ -129,7 +134,8 @@ struct PlacementPass {
 
     mutating func place(slot: Int, at anchor: CGPoint, scale: Double = 1) {
         self.scale = scale
-        if let boosted = topTiers[slot], placeTop(slot: slot, at: anchor, tier: boosted) { return }
+        if let boosted = topTiers[slot], !(lensesFocus && boosted == .topFirst),
+           placeTop(slot: slot, at: anchor, tier: boosted) { return }
         let privileged = isFirst(slot)
         let top = ceiling(of: slot)
         let last = previousTier[slot]

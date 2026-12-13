@@ -13,7 +13,10 @@ import Testing
 /// circle, a rounded square, the heard media's 4:5) where it is drawn; no two
 /// overlap, two petals of one flower keep 6 pt, and nothing covers a
 /// flower's dot — from scratch at every zoom the flowers show at, and through
-/// a selection stepping round the flowers, as the snapped map steps.
+/// a selection stepping round the flowers, as the snapped map steps. The
+/// focus grows to its full size and pushes the faces in its way aside (the
+/// owner's device 2026-12-13, "la loupe qui pousse", `PlacementLens`): the
+/// only overlap allowed is a face's last resort, under the focus.
 @MainActor
 struct PlacementFlowerOverlapTests {
     private static let region = MapRect(x: -2000, y: -2000, width: 4000, height: 4000)
@@ -123,12 +126,13 @@ struct PlacementFlowerOverlapTests {
 
     /// Every overlap in `layout`: two faces over each other, two petals of
     /// one flower nearer than 6 pt, a face over a flower's dot or a petal
-    /// nearer its own dot than 16 pt.
-    private static func overlaps(_ layout: PlacementLayout, scale: Double = 1) -> [String] {
+    /// nearer its own dot than 16 pt. Under `focus` (the lens's last resort,
+    /// the focus drawn on top) none counts.
+    private static func overlaps(_ layout: PlacementLayout, scale: Double = 1, focus: String? = nil) -> [String] {
         let faces = drawn(layout, scale: scale)
         var found: [String] = []
         for (first, one) in faces.enumerated() {
-            for other in faces.dropFirst(first + 1) {
+            for other in faces.dropFirst(first + 1) where one.id != focus && other.id != focus {
                 let sameFlower = one.flower != nil && one.flower == other.flower
                 let least = sameFlower ? 6.0 : 0
                 let gap = PlacementSpread.gap(one.outline, at: one.centre, other.outline, at: other.centre)
@@ -141,7 +145,7 @@ struct PlacementFlowerOverlapTests {
             guard let slot = index.slot(of: anchor) else { continue }
             let point = index.candidates[slot].anchor
             let dot = CGVector(dx: point.x * scale, dy: point.y * scale)
-            for face in faces {
+            for face in faces where face.id != focus || face.flower == anchor {
                 let least = face.flower == anchor ? 16.0 : 0
                 let gap = PlacementSpread.dotGap(
                     face.outline, at: CGVector(dx: dot.dx - face.centre.dx, dy: dot.dy - face.centre.dy)
@@ -166,9 +170,9 @@ struct PlacementFlowerOverlapTests {
 
     /// Stepping the selection round the flowers — a petal, an anchor, a
     /// single face, a post hidden past a flower's ten, none — as the snapped
-    /// map does: no face ever overlaps another, and #2829 holds — no face
-    /// drops, and every petal of a flower the focus is not in stands where
-    /// it rested.
+    /// map does: no face ever overlaps another but under the focus, and
+    /// #2829 holds — no face drops, and every petal of a flower the focus is
+    /// not in was laid where it rested (the lens may push it aside).
     @Test(arguments: [1.0, 0.35])
     func noFaceOverlapsAnotherThroughASelection(allowance: Double) throws {
         var shown = Self.layouts(allowance: allowance, focus: nil, resting: nil)
@@ -186,16 +190,16 @@ struct PlacementFlowerOverlapTests {
                 allowance: allowance, memory: shown.shown.spreadMemory, focus: focus, resting: shown.resting
             )
             let label = "\(focus ?? "none") at \(allowance)"
-            let found = Self.overlaps(shown.shown)
+            let found = Self.overlaps(shown.shown, focus: focus)
             #expect(found.isEmpty, "\(label): \(found.count) overlaps: \(found.prefix(12))")
-            let after = Dictionary(uniqueKeysWithValues: Self.drawn(shown.shown, scale: 1).map { ($0.id, $0.centre) })
+            let after = Dictionary(uniqueKeysWithValues: Self.laid(shown.shown).map { ($0.id, $0.centre) })
             let dropped = Set(before.keys).subtracting(after.keys).sorted()
             #expect(dropped.isEmpty, "\(label): faces dropped: \(dropped)")
             if let focus { #expect(after[focus] != nil, "\(label): the focus drawn") }
             let host = focus.flatMap { id in shown.shown.flowers.first { $0.value.contains(id) }?.key }
             for (anchor, petals) in rested.flowers where anchor != host {
                 for id in petals {
-                    #expect(after[id] == before[id], "\(label): \(id) of \(anchor) moved")
+                    #expect(after[id] == before[id], "\(label): \(id) of \(anchor) laid elsewhere")
                 }
             }
         }
@@ -212,8 +216,90 @@ struct PlacementFlowerOverlapTests {
                 allowance: allowance, memory: shown.shown.spreadMemory, focus: "paris-2", resting: shown.resting,
                 scale: scale
             )
-            let found = Self.overlaps(shown.shown, scale: scale)
+            let found = Self.overlaps(shown.shown, scale: scale, focus: "paris-2")
             #expect(found.isEmpty, "scale \(scale): \(found.count) overlaps: \(found.prefix(12))")
+        }
+    }
+
+    // MARK: - The lens (the owner's device 2026-12-13)
+
+    /// Every drawn face where the pass laid it, before the lens pushed it
+    /// (`PlacementLayout.undisplaced`).
+    private static func laid(_ layout: PlacementLayout) -> [Drawn] {
+        let entries = layout.entries.map { entry in
+            PlacementEntry(
+                id: entry.id, tier: entry.tier, offset: layout.undisplaced[entry.id] ?? entry.offset,
+                diameter: entry.diameter
+            )
+        }
+        var result = PlacementLayout(
+            entries: entries, region: layout.region, considered: layout.considered, groups: layout.groups
+        )
+        result.flowers = layout.flowers
+        return drawn(result, scale: 1)
+    }
+
+    /// Each drawn face's frame: where, at what outline.
+    private static func frames(_ layout: PlacementLayout) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: drawn(layout, scale: 1).map { face in
+            let frame = String(
+                format: "%.4f %.4f %.4f %.4f", Double(face.centre.dx), Double(face.centre.dy),
+                face.outline.halfWidth, face.outline.halfHeight
+            )
+            return (face.id, frame)
+        })
+    }
+
+    /// Every face of the dense Paris scene focused in turn, from the layout
+    /// at rest: the focus at its full size and drawn on top; no face over
+    /// another, nor under the focus (the last resort is never needed here);
+    /// the same faces drawn as with no focus; and once the focus leaves,
+    /// every face back on its frame at rest.
+    @Test(arguments: [1.0, 0.35])
+    func theFocusGrowsWholeAndPushesTheFacesInItsWayAside(allowance: Double) throws {
+        let first = Self.layouts(allowance: allowance, focus: nil, resting: nil)
+        let rest = Self.layouts(
+            allowance: allowance, memory: first.shown.spreadMemory, focus: nil, resting: first.resting
+        )
+        let restFrames = Self.frames(rest.shown)
+        let faces = rest.shown.entries.filter(\.tier.isFace).map(\.id)
+        #expect(faces.count >= 30, "a dense scene: \(faces.count) faces")
+        var pushedAny = false
+        for focus in faces {
+            let label = "\(focus) at \(allowance)"
+            let focused = Self.layouts(
+                allowance: allowance, memory: rest.shown.spreadMemory, focus: focus, resting: rest.resting
+            ).shown
+            let entry = try #require(focused.entries.first { $0.id == focus }, "\(label): drawn")
+            #expect(entry.tier == .topFirst && entry.diameter == nil, "\(label): at its full size, \(entry)")
+            #expect(focused.entries.first?.id == focus, "\(label): drawn on top")
+            let found = Self.overlaps(focused, focus: focus)
+            #expect(found.isEmpty, "\(label): \(found.count) overlaps: \(found.prefix(12))")
+            let under = Self.under(focus, in: focused)
+            #expect(under.isEmpty, "\(label): under the focus (the last resort, never needed here): \(under)")
+            #expect(Set(focused.entries.map(\.id)) == Set(rest.shown.entries.map(\.id)),
+                    "\(label): the same faces drawn")
+            pushedAny = pushedAny || !focused.undisplaced.isEmpty
+            let back = Self.layouts(
+                allowance: allowance, memory: focused.spreadMemory, focus: nil, resting: rest.resting
+            ).shown
+            #expect(back.undisplaced.isEmpty, "\(label): nothing pushed once it leaves")
+            let moved = Self.frames(back).filter { restFrames[$0.key] != $0.value }.map(\.key).sorted()
+            #expect(moved.isEmpty && Set(restFrames.keys) == Set(Self.frames(back).keys),
+                    "\(label): back on their frames: \(moved)")
+        }
+        #expect(pushedAny, "the focus pushed some faces aside")
+    }
+
+    /// The faces under `focus` in `layout` (the lens's last resort), and how
+    /// deep, in points.
+    private static func under(_ focus: String, in layout: PlacementLayout) -> [(id: String, depth: Double)] {
+        let faces = drawn(layout, scale: 1)
+        guard let grown = faces.first(where: { $0.id == focus }) else { return [] }
+        return faces.compactMap { face in
+            guard face.id != focus else { return nil }
+            let gap = PlacementSpread.gap(grown.outline, at: grown.centre, face.outline, at: face.centre)
+            return gap < -1e-6 ? (face.id, -gap) : nil
         }
     }
 }

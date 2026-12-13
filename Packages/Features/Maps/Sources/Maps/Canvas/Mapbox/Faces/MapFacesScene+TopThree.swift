@@ -70,7 +70,7 @@ extension MapFacesScene {
         }
     }
 
-    /// The post faces drawn now, where the last frame draws them (#2803):
+    /// The post faces drawn now, where the last frame lays them (#2803):
     /// what a step may land on — placed as faces, with their picture, open,
     /// staying. A face hiding a group (#2794) is one.
     func drawnFaces() -> [MapSnappedPick.Candidate] {
@@ -78,8 +78,11 @@ extension MapFacesScene {
         return layout.entries.compactMap { entry in
             guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
                   record.hasPicture, let anchor = frame.screenPoint(record.anchor) else { return nil }
+            // Where the pass laid it, not where the focus pushed it (#2863,
+            // `PlacementLens`): a push never changes the steps' order.
+            let offset = layout.undisplaced[entry.id] ?? entry.offset
             return MapSnappedPick.Candidate(
-                id: entry.id, centre: CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy)
+                id: entry.id, centre: CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
             )
         }
     }

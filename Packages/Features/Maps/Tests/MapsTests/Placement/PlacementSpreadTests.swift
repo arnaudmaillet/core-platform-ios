@@ -542,11 +542,24 @@ struct PlacementSpreadTests {
         Self.pile("paris", at: Self.city, count: 14) + [Self.candidate("lyon", x: 1_100, y: 900, score: 500)]
     }
 
+    /// `layout` as the pass laid it, before the lens pushed anything aside
+    /// (`PlacementLayout.undisplaced`).
+    private static func unpushed(_ layout: PlacementLayout) -> PlacementLayout {
+        let entries = layout.entries.map { entry in
+            PlacementEntry(
+                id: entry.id, tier: entry.tier, offset: layout.undisplaced[entry.id] ?? entry.offset,
+                diameter: entry.diameter
+            )
+        }
+        return PlacementLayout(entries: entries, region: layout.region, considered: layout.considered)
+    }
+
     /// Checks `layout`, after a change of selection to `focus`, against
     /// `resting`, laid with none: the same faces drawn and the same flower
-    /// held as laid; every face where it rested but the focus and the faces
-    /// it pushes, each pushed straight out from the dot and kept 6 pt from
-    /// the focus; with no paris petal focused, every face where it rested.
+    /// held as laid; every face laid where it rested but the focus, and
+    /// drawn there unless the focus pushed it (`PlacementLens`): straight
+    /// away from the focus's centre, kept 6 pt from it — or, shrunk to its
+    /// last resort, under it.
     private static func expectOnlyTheFocusAndWhatItPushesMove(
         _ layout: PlacementLayout, focus: String?, resting: PlacementLayout, candidates: [PlacementCandidate],
         sourceLocation: SourceLocation = #_sourceLocation
@@ -563,19 +576,21 @@ struct PlacementSpreadTests {
                     sourceLocation: sourceLocation)
         }
         let grown = focus.flatMap { after[$0] }
-        let inFlower = focus.map { layout.flowers["paris-top"]?.contains($0) ?? false } ?? false
+        let unpushed = Self.drawn(Self.unpushed(layout), in: candidates)
         for (id, was) in before where id != focus {
-            let now = try #require(after[id], sourceLocation: sourceLocation)
-            let still = Self.distance(now.point, was.point) < 1e-6
-            guard laid.petals.contains(id), inFlower, let grown else {
-                #expect(still, "\(label): \(id) moved", sourceLocation: sourceLocation)
-                continue
-            }
-            let out = CGVector(dx: was.point.x - Self.city.x, dy: was.point.y - Self.city.y)
-            let there = CGVector(dx: now.point.x - Self.city.x, dy: now.point.y - Self.city.y)
-            #expect(still || Self.straightOut(out, there), "\(label): \(id) moved, not pushed straight out",
+            let laidNow = try #require(unpushed[id], sourceLocation: sourceLocation)
+            #expect(Self.distance(laidNow.point, was.point) < 1e-6, "\(label): \(id) laid elsewhere",
                     sourceLocation: sourceLocation)
-            #expect(Self.distance(now.point, grown.point) - now.radius - grown.radius >= 6 - 1e-6,
+            let now = try #require(after[id], sourceLocation: sourceLocation)
+            let still = Self.distance(now.point, was.point) < 1e-6 && abs(now.radius - was.radius) < 1e-6
+            guard !still else { continue }
+            let pushed = try #require(grown, "\(label): \(id) moved with no focus", sourceLocation: sourceLocation)
+            let out = CGVector(dx: was.point.x - pushed.point.x, dy: was.point.y - pushed.point.y)
+            let there = CGVector(dx: now.point.x - pushed.point.x, dy: now.point.y - pushed.point.y)
+            #expect(Self.straightOut(out, there), "\(label): \(id) moved, not pushed straight away from the focus",
+                    sourceLocation: sourceLocation)
+            let lastResort = abs(now.radius - 0.6 * was.radius) < 1e-6
+            #expect(lastResort || Self.distance(now.point, pushed.point) - now.radius - pushed.radius >= 6 - 1e-6,
                     "\(label): \(id) under the focus", sourceLocation: sourceLocation)
         }
     }
@@ -583,8 +598,8 @@ struct PlacementSpreadTests {
     /// Stepping from face to face — between petals of a flower, to its
     /// anchor, to another place and back — changes no face set and lays no
     /// flower again: only the selected face grows, in place, and the faces it
-    /// pushes move, straight out; every one takes its laid spot back once the
-    /// selection leaves.
+    /// pushes move, straight away from it; every one takes its laid spot back
+    /// once the selection leaves.
     @Test func aChangeOfSelectionMovesOnlyTheFocusAndWhatItPushes() throws {
         let candidates = Self.parisAndLyon()
         let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
@@ -673,13 +688,16 @@ struct PlacementSpreadTests {
             .mapValues(\.point), "every face back on its laid spot")
     }
 
-    /// The anchor laid as the top (88 pt) and drawn a face's size once the
-    /// selection leaves: it slides in along its ray, nearer the dot, the
-    /// rules kept, every other petal where it was laid; selected again, it
-    /// grows back on its laid spot.
+    /// The anchor laid as the second of the three (72 pt) and drawn a face's
+    /// size once it leaves them: it slides in along its ray, nearer the dot,
+    /// the rules kept, every other petal where it was laid; back among them,
+    /// it grows back on its laid spot. (The focus is laid at a face's size:
+    /// the lens grows it, `PlacementLens`.)
     @Test func anAnchorDrawnSmallerSlidesInAndGrowsBack() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let laid = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
+            + [Self.candidate("far", x: 1_400, y: 1_400, score: 10)]
+        let tops = ["far", "paris-top"]
+        let laid = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: tops)
         let flower = try #require(laid.spreadMemory.flowers["paris-top"])
         let left = Self.layout(candidates, spread: PlacementSpread(allowance: 1, memory: laid.spreadMemory))
         #expect(left.spreadMemory.flowers["paris-top"] == flower, "not laid again")
@@ -696,7 +714,7 @@ struct PlacementSpreadTests {
             #expect(stays, "\(id) stays")
         }
         let again = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: left.spreadMemory), topIDs: ["paris-top"]
+            candidates, spread: PlacementSpread(allowance: 1, memory: left.spreadMemory), topIDs: tops
         )
         #expect(Self.drawn(again, in: candidates).mapValues(\.point) == Self.drawn(laid, in: candidates)
             .mapValues(\.point), "grown back on its laid spot")
@@ -762,13 +780,13 @@ struct PlacementSpreadTests {
     /// makes room for it, never the reverse.
     @Test func theRestOfTheMapMakesRoomForTheHeldFlower() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
+        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
         let spread = PlacementSpread(allowance: 1, memory: before.spreadMemory)
-        let held = Self.layout(candidates, spread: spread, topIDs: ["paris-top"])
+        let held = Self.layout(candidates, spread: spread)
         let petal = try #require(held.entries.last { $0.diameter != nil })
         let spot = try #require(Self.point(of: petal.id, in: candidates, layout: held))
         let late = Self.candidate("late", x: spot.x, y: spot.y, score: 5_000)
-        let after = Self.layout(candidates + [late], spread: spread, topIDs: ["paris-top"])
+        let after = Self.layout(candidates + [late], spread: spread)
         for entry in held.entries {
             #expect(after.entries.contains(entry), "\(entry.id) holds its place")
         }

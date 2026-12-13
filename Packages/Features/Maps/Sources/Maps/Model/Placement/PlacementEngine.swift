@@ -37,6 +37,11 @@ struct PlacementLayout: Sendable, Equatable {
     /// then the others by priority. The faces' layer draws their dots and
     /// shadows.
     var flowers: [String: [String]] = [:]
+    /// Where each marker the lens moved was laid (#2863, `PlacementLens`):
+    /// its offset before the focus pushed it, or before the focus itself
+    /// stepped off its dot. The snapped steps read these, so a push never
+    /// changes their order. Empty: nothing moved.
+    var undisplaced: [String: CGVector] = [:]
 
     init(entries: [PlacementEntry], region: MapRect, considered: Int, groups: [String: [String]] = [:]) {
         self.entries = entries
@@ -209,14 +214,41 @@ enum PlacementEngine {
             && !placed.contains(snapshot.index.candidates[slots[index]].id) {
             pass.place(slot: slots[index], at: points[index], scale: scales[index])
         }
-        guard !spreadOf.isEmpty || !held.isEmpty || frozen != nil else { return (base, base, pass.circleTests) }
+        guard !spreadOf.isEmpty || !held.isEmpty || frozen != nil else {
+            return (base, lensed(base, snapshot, slots: slots, points: points, scales: scales), pass.circleTests)
+        }
         var layout = PlacementLayout(
             entries: pass.entries, region: snapshot.region, considered: slots.count,
             groups: spreadGroups(groups, spreadOf: spreadOf)
         )
         layout.spreadMemory = pass.spreadMemory
         layout.flowers = pass.laidFlowers
-        return (base, layout, pass.circleTests)
+        return (base, lensed(layout, snapshot, slots: slots, points: points, scales: scales), pass.circleTests)
+    }
+
+    /// The layout drawn through the lens (#2863, `PlacementLens`, the
+    /// owner's device 2026-12-13): the focus — the first of the three — at
+    /// its full size, the markers round it pushed aside while it is focused.
+    /// A post-pass: the pass, its memory and the resting layout never see
+    /// it. As is when the flowers are shut or nothing is focused.
+    private static func lensed(
+        _ layout: PlacementLayout, _ snapshot: PlacementSnapshot, slots: [Int], points: [CGPoint], scales: [Double]
+    ) -> PlacementLayout {
+        guard let spread = snapshot.spread, spread.isOpen, let focus = snapshot.topIDs.first else { return layout }
+        var places: [String: PlacementLens.Place] = [:]
+        for index in slots.indices {
+            let candidate = snapshot.index.candidates[slots[index]]
+            places[candidate.id] = PlacementLens.Place(
+                point: points[index], scale: scales[index], shape: candidate.shape
+            )
+        }
+        let rules = PlacementLens.Rules(
+            gap: spread.petalGap, spacing: snapshot.config.spacing, dotClearance: spread.dotClearance,
+            edgeMargin: Double(MapSnappedNavTuning.standard.faceMargin)
+        )
+        return PlacementLens.apply(
+            layout, focus: focus, places: places, config: snapshot.config, freeArea: spread.freeArea, rules: rules
+        )
     }
 
     /// The flowers as they were laid (`PlacementPass.holding`), in their
@@ -292,10 +324,13 @@ enum PlacementEngine {
 
     /// The candidates standing in the region: the top three by rank, then
     /// the rest by priority. A top face outside the region is not placed.
+    /// The focus the lens grows (#2863) keeps its place in the priority, so
+    /// the pass lays the same with it as without.
     private static func placementOrder(_ snapshot: PlacementSnapshot) -> [Int] {
         var order = snapshot.index.slots(in: snapshot.region)
         var first: [Int] = []
-        for id in snapshot.topIDs.prefix(PlacementTier.tops.count) {
+        let lensed = snapshot.spread?.isOpen == true ? snapshot.topIDs.first : nil
+        for id in snapshot.topIDs.prefix(PlacementTier.tops.count) where id != lensed {
             guard let slot = snapshot.index.slot(of: id), !first.contains(slot),
                   let position = order.firstIndex(of: slot) else { continue }
             order.remove(at: position)
