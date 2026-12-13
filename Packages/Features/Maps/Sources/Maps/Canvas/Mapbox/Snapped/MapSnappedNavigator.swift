@@ -44,8 +44,10 @@ protocol MapSnappedNavHost: AnyObject {
     /// The halo leans by `offset` while a swipe is read (zero: upright).
     func snappedLean(_ offset: CGVector)
     /// What the swipe aims at while the finger is down (#2832), from the
-    /// focused face at `origin`: the target lifts, or — off the screen, or
-    /// the reach — a short arc of the edge light points to it. Nil: nothing.
+    /// focused face at `origin`: the target wears a quiet pre-halo and a
+    /// dotted bridge runs to it (#2906), or — off the screen, or the reach —
+    /// a short arc of the edge light points to it, the bridge to the arc.
+    /// Nil: nothing.
     func snappedAim(_ aim: MapSnappedAim.Aim?, from origin: CGPoint?)
     /// A free pan driven by hand (a long press then a drag, or one finger
     /// where no face is drawn): begins, moves the map by `delta`, ends with
@@ -176,18 +178,17 @@ final class MapSnappedNavigator: NSObject {
                 host.snappedLean(lean(forTranslation: translation))
             }
         case .ended:
-            host.snappedLean(.zero)
-            clearAim()
             let velocity = recognizer.velocity(in: view)
             if pansByHand {
+                host.snappedLean(.zero)
+                clearAim()
                 pansByHand = false
                 host.snappedPanEnded(velocity: CGVector(dx: velocity.x, dy: velocity.y))
                 mode.freeReleased(at: now(), speed: Self.length(velocity), tuning: tuning)
                 return
             }
-            guard !swipeAbandoned, pressPoint == nil else { return }
             let translation = recognizer.translation(in: view)
-            released(translation: CGVector(dx: translation.x, dy: translation.y), speed: Self.length(velocity))
+            fingerLifted(translation: CGVector(dx: translation.x, dy: translation.y), speed: Self.length(velocity))
         case .cancelled, .failed:
             host.snappedLean(.zero)
             clearAim()
@@ -199,6 +200,16 @@ final class MapSnappedNavigator: NSObject {
         default:
             break
         }
+    }
+
+    /// The swiping finger lifts: the lean and the aim go, and the step runs
+    /// unless the swipe was given up. The aim goes first: its pre-halo
+    /// fades, and the step's halo takes it over (#2906).
+    func fingerLifted(translation: CGVector, speed: CGFloat) {
+        host.snappedLean(.zero)
+        clearAim()
+        guard !swipeAbandoned, pressPoint == nil else { return }
+        released(translation: translation, speed: speed)
     }
 
     /// A released swipe: a step if quick or long enough; a free map snaps
@@ -244,30 +255,22 @@ final class MapSnappedNavigator: NSObject {
         return candidates.first { $0.id == focused }?.centre ?? host.snappedFocusSpot
     }
 
-    /// The aim while the finger is down: the target lifts (or the edge's
-    /// arc points to it), the halo leans toward it — drawn, more so — and a
-    /// change of target ticks when asked. No target: the lean with the
+    /// The aim while the finger is down: the target wears its pre-halo and
+    /// the bridge runs to it (or to the edge's arc pointing to it), and a
+    /// change of target ticks when asked. ⚠️ NO LEAN ONCE IT AIMS (#2906,
+    /// the owner 2026-12-13: the bridge says it better, one effect fewer):
+    /// the halo stands upright. Below a step, no target: the lean with the
     /// finger, as before.
     func showAim(translation: CGPoint, speed: CGFloat) {
         let aim = aim(translation: CGVector(dx: translation.x, dy: translation.y), speed: speed)
-        let origin = aimOrigin(host.snappedCandidates())
-        host.snappedAim(aim, from: origin)
-        if let target = aim?.target {
-            let dx = target.centre.x - origin.x, dy = target.centre.y - origin.y
-            let length = hypot(dx, dy)
-            let tension = drawsBow
-                ? min(aimTuning.maxTension, 1 + aimTuning.tensionPerDetent * CGFloat(aim?.detent ?? 0)) : 1
-            let amount = tuning.lean * tension
-            host.snappedLean(length > 0 ? CGVector(dx: dx / length * amount, dy: dy / length * amount) : .zero)
-        } else {
-            host.snappedLean(lean(forTranslation: translation))
-        }
+        host.snappedAim(aim, from: aimOrigin(host.snappedCandidates()))
+        host.snappedLean(aim == nil ? lean(forTranslation: translation) : .zero)
         let key = aim.map { "\($0.target?.id ?? "reach")#\($0.detent)" }
         if let key, key != aimKey, drawsBow || ticksAim { playHaptic(.tick) }
         aimKey = key
     }
 
-    /// Nothing aimed any more: the lift settles, the arc fades.
+    /// Nothing aimed any more: the pre-halo, the bridge and the arc fade.
     private func clearAim() {
         guard aiming else { return }
         aimKey = nil

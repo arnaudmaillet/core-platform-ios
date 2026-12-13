@@ -5,7 +5,8 @@ import Foundation
 // the owner 2026-12-11): which face the release would land on, shown before
 // the finger lifts — and, drawing the bow (`-map-swipe-draw`), a longer
 // swipe aiming farther, one candidate per detent. Pure: the navigator feeds
-// it the gesture, the canvas draws what it answers.
+// it the gesture, the canvas draws what it answers: the target's quiet
+// pre-halo and the dotted bridge to it (#2906, `MapPreHalo`, `MapAimBridge`).
 
 /// Every number of the aim, tuned on the device.
 struct MapSnappedAimTuning: Equatable {
@@ -19,12 +20,6 @@ struct MapSnappedAimTuning: Equatable {
     /// A release this fast (points a second) is a flick: the neighbour,
     /// whatever its length — only the drawn distance adds reach.
     var flickSpeed: CGFloat = 900
-    /// The target face's lift: its growth, as a scale.
-    var liftScale: CGFloat = 1.08
-    /// How much farther the halo leans per detent drawn past the first, in
-    /// leans (a bowstring's tension), and the most it leans, in leans.
-    var tensionPerDetent: CGFloat = 0.35
-    var maxTension: CGFloat = 2.2
     /// The off-screen arc's length along the edge, in points.
     var arcLength: CGFloat = 120
 
@@ -42,8 +37,8 @@ enum MapSnappedAim {
         let direction: CGVector
         /// The detent drawn: 0 the neighbour.
         let detent: Int
-        /// Whether the target stands on the screen (lifted) or off it (the
-        /// edge's arc).
+        /// Whether the target stands on the screen (its pre-halo, #2906) or
+        /// off it (the edge's arc).
         let onScreen: Bool
     }
 

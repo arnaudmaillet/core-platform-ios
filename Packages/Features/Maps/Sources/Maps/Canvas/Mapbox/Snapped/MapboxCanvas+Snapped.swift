@@ -1,4 +1,5 @@
 import CoreLocation
+import LaunchArguments
 @preconcurrency import MapboxMaps
 import UIKit
 
@@ -30,7 +31,43 @@ extension MapboxCanvas: MapSnappedNavHost {
         }
         installFreeToggle()
         refreshFreeAction()
+        #if DEBUG
+        startSwipeHoldIfAsked()
+        #endif
     }
+
+    #if DEBUG
+    /// `-map-swipe-hold <dx>,<dy>[,<seconds>]` (#2906): a swipe held on the
+    /// focused face, re-aimed every quarter second as a finger held still
+    /// would be read, then lifted after `seconds` if given.
+    private func startSwipeHoldIfAsked() {
+        let numbers = LaunchArgument.mapSwipeHold.value()?.split(separator: ",").compactMap { Double($0) } ?? []
+        guard numbers.count >= 2 else { return }
+        let translation = CGPoint(x: numbers[0], y: numbers[1])
+        let seconds = numbers.count > 2 ? numbers[2] : nil
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            let started = CACurrentMediaTime()
+            print("MAPFACES swipe-hold down \(translation)")
+            var shown: String?
+            while let navigator = self?.snappedNav, seconds.map({ CACurrentMediaTime() - started < $0 }) ?? true {
+                navigator.showAim(translation: translation, speed: 0)
+                let aim = navigator.aim(translation: CGVector(dx: translation.x, dy: translation.y), speed: 0)
+                let said = aim.map {
+                    "\($0.target?.id ?? "reach") detent=\($0.detent) onScreen=\($0.onScreen)"
+                } ?? "none"
+                if said != shown, let faces = self?.faces {
+                    print("MAPFACES swipe-hold aims \(said) preHalo=\(faces.preHalo.id ?? "-") "
+                        + "bridge=\(faces.aimBridge.end.map { "\($0)" } ?? "-") halo=\(faces.haloID ?? "-")")
+                }
+                shown = said
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            print("MAPFACES swipe-hold lifted")
+            self?.snappedNav?.fingerLifted(translation: CGVector(dx: translation.x, dy: translation.y), speed: 0)
+        }
+    }
+    #endif
 
     /// Whether a reach's camera is under way (till its rest).
     var snappedIsFlying: Bool { snappedNav?.isFlying ?? false }
@@ -221,18 +258,20 @@ extension MapboxCanvas: MapSnappedNavHost {
         endMoving()
     }
 
-    /// The halo's lean while a swipe is read; none under Reduce Motion.
+    /// The halo's lean while a swipe is read; none under Reduce Motion, and
+    /// none once the swipe aims (#2906: the bridge says where it goes).
     func snappedLean(_ offset: CGVector) {
         faces.setHaloLean(UIAccessibility.isReduceMotionEnabled ? .zero : offset)
     }
 
-    /// The swipe's target (#2832): on the screen it lifts; off it — or the
+    /// The swipe's target (#2832): on the screen it wears the quiet
+    /// pre-halo and the dotted bridge runs to it (#2906); off it — or the
     /// reach — a short arc of the edge light where the line from the focused
-    /// face toward it leaves the screen.
+    /// face toward it leaves the screen, the bridge running to that arc.
     func snappedAim(_ aim: MapSnappedAim.Aim?, from origin: CGPoint?) {
-        faces.setAimLift(aim?.onScreen == true ? aim?.target?.id : nil)
         guard let aim, !aim.onScreen, let origin else {
             aimArc?.hideArc()
+            faces.setAim(target: aim?.onScreen == true ? aim?.target : nil, edge: nil)
             return
         }
         let towards = aim.target.map { CGVector(dx: $0.centre.x - origin.x, dy: $0.centre.y - origin.y) } ?? aim.direction
@@ -241,9 +280,11 @@ extension MapboxCanvas: MapSnappedNavHost {
             from: origin, direction: towards, in: arc.bounds, corner: MapFreeGlowLook.displayCorner(of: arc)
         ) else {
             arc.hideArc()
+            faces.setAim(target: nil, edge: nil)
             return
         }
         arc.showArc(at: point)
+        faces.setAim(target: nil, edge: arc.convert(point, to: mapView))
     }
 
     /// The arc's light, as the free mode's edge light: over the map, under

@@ -49,8 +49,6 @@ final class MapFacesScene {
     weak var host: (any MapFacesSceneHost)?
     let renderer = MapFacesRenderer()
     private(set) var model: MapFacesModel
-    /// The swipe's target's lift's last step (#2832).
-    private var liftStep: CFTimeInterval = 0
     private(set) var isInstalled = false
     private weak var map: MapboxMap?
     /// The last frame drawn: the projection the taps, VoiceOver and the hero
@@ -174,6 +172,13 @@ final class MapFacesScene {
     /// thrown in a swipe's direction while it is read, relaxed after).
     var haloLean = CGVector.zero
     var haloLeanTarget = CGVector.zero
+    // The swipe's target (#2906, `MapFacesScene+Aim`).
+    /// Its quiet pre-halo, the dotted bridge to it, the halo growing out of
+    /// the pre-halo in place, and their last step.
+    var preHalo = MapPreHalo()
+    var aimBridge = MapAimBridge()
+    var haloGrowth: MapHaloGrowth?
+    var aimStep: CFTimeInterval = 0
 
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
@@ -351,18 +356,19 @@ final class MapFacesScene {
         model.setEdgeShift(heardEdgeShift(frame), at: now)
         model.step(at: now)
         stepHalo(at: now)
-        model.lifts.step(elapsed: liftStep == 0 ? 0 : now - liftStep)
-        liftStep = now
-        // ONE halo pass (#2792): the drop in flight, else the halo at rest.
-        var handoff = stepHandoff(frame, at: now) ?? restingHalo(frame)
+        stepAim(at: now)
+        // ONE halo pass (#2792): the drop in flight, else the halo at rest;
+        // then the swipe's target's pre-halo (#2906), the same component.
+        var halos = [stepHandoff(frame, at: now) ?? restingHalo(frame), preHaloUniforms(frame)].compactMap { $0 }
         // Its gradient turns on the frame's clock (#2831): no frame of its own.
-        if handoff != nil {
-            let axis = MapFaceHalo.axis(at: now, reducesMotion: model.reduceMotion)
-            handoff?.aspects.z = axis.x
-            handoff?.aspects.w = axis.y
+        let axis = MapFaceHalo.axis(at: now, reducesMotion: model.reduceMotion)
+        for index in halos.indices {
+            halos[index].aspects.z = axis.x
+            halos[index].aspects.w = axis.y
         }
-        // The halo over every other face, and its faces over it (#2814).
-        model.lifted = haloLift
+        // The halo over every other face, and its faces over it (#2814) —
+        // the swipe's target's face over its pre-halo too (#2906).
+        model.lifted = aimLift(haloLift)
         let (instances, aboveHalo) = model.layeredInstances()
         var rate: Float = 0
         for instance in instances {
@@ -380,8 +386,9 @@ final class MapFacesScene {
         sheetPace = sheetsMayPlay ? rate : 0
         let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()
-        var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, handoff: handoff)
+        var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, halos: halos)
         list.flowers = flowerPass(frame)
+        list.bridge = bridgeUniforms(frame)
         list.aboveHalo = aboveHalo
         list.wave = stepWave(frame, at: now)
         return list
@@ -394,20 +401,12 @@ final class MapFacesScene {
         updateRepaintLink()
     }
 
-    /// The swipe aims at face `id` (#2832): it lifts, the one it left
-    /// settles back. Nil: none.
-    func setAimLift(_ id: String?) {
-        guard model.lifts.target != id else { return }
-        model.lifts.target = id
-        setNeedsFrame()
-    }
-
     /// Whether something still moves: springs, pictures on their way, a
     /// pass or an index under way.
     var isAnimating: Bool {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
             || haloHandoff != nil || haloLanding != nil || haloFade.isMoving(shown: haloIsShown) || freeWave != nil
-            || haloLean != haloLeanTarget || model.lifts.isMoving
+            || haloLean != haloLeanTarget || aimIsMoving
     }
 
     /// The pace frames are asked for at: every display frame while

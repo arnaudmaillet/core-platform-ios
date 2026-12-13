@@ -20,6 +20,12 @@ extension LaunchArgument {
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")
+    /// `-map-swipe-hold <dx>,<dy>[,<seconds>]`: with `-map-snapped-nav` and
+    /// `-map-swipe-target`, a one-finger swipe of (dx, dy) points held on the
+    /// focused face 10 s after launch — the target's pre-halo and the bridge
+    /// (#2906) — lifted after `seconds` if given, for the simulator's
+    /// captures, where no touch can be held.
+    static let mapSwipeHold = LaunchArgument("-map-swipe-hold")
     /// `-mapbox-road-labels-off`: the Mapbox base without its road names, for
     /// the owner to judge (#2612).
     static let mapboxRoadLabelsOff = LaunchArgument("-mapbox-road-labels-off")

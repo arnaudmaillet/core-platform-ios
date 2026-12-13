@@ -8,9 +8,10 @@ struct MapFacesDrawList {
     var instances: [MapFaceInstance]
     /// Drawn only for the top three's sheets (#2637): nothing else moves.
     var isSheetFrame = false
-    /// The heard face's halo on its way to the next one (#2769), drawn
-    /// beneath the faces.
-    var handoff: MapHaloHandoffUniforms?
+    /// The halo's passes (#2769, #2792), in order: the heard face's halo,
+    /// at rest or on its way to the next one, then the swipe's target's
+    /// quiet pre-halo (#2906) — the same component.
+    var halos: [MapHaloHandoffUniforms] = []
     /// The free mode's ripple (#2809), drawn first: the faces stay sharp on it.
     var wave: MapFreeWaveUniforms?
     /// Where the faces over the halo begin (#2814): the halo's pass is drawn
@@ -18,6 +19,9 @@ struct MapFacesDrawList {
     var aboveHalo: Int?
     /// The flowers' shadows and dots (#2863), drawn under every face.
     var flowers = MapFlowerPass()
+    /// The swipe's dotted bridge (#2906), drawn under every face, over the
+    /// flowers.
+    var bridge: MapAimBridgeUniforms?
     static let empty = MapFacesDrawList(instances: [])
 }
 
@@ -65,6 +69,8 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     private var handoffPipeline: MTLRenderPipelineState?
     /// The flowers' shadows and dots (#2863): drawn first in the same pass.
     private var flowerPipeline: MTLRenderPipelineState?
+    /// The swipe's dotted bridge (#2906): drawn after them.
+    private var bridgePipeline: MTLRenderPipelineState?
     /// The free mode's ripple (#2809) and the copy of the map it samples.
     private var wavePipeline: MTLRenderPipelineState?
     private var waveCopy: MTLTexture?
@@ -171,9 +177,8 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
                 backdrop.encode(from: mtlRenderPassDescriptor.colorAttachments[0].texture,
                                 commandBuffer: mtlCommandBuffer, device: $0)
             } ?? false
-            encode(list.instances, uniforms: uniforms, frame: frame, commandBuffer: mtlCommandBuffer,
-                   descriptor: mtlRenderPassDescriptor, live: liveFrame, handoff: list.handoff,
-                   aboveHalo: list.aboveHalo ?? list.instances.count, flowers: list.flowers)
+            encode(list, uniforms: uniforms, frame: frame, commandBuffer: mtlCommandBuffer,
+                   descriptor: mtlRenderPassDescriptor, live: liveFrame)
         }
         let isSheetFrame = list.isSheetFrame
         stats.recordCPU((CACurrentMediaTime() - started) * 1000, at: started, sheetFrame: isSheetFrame)
@@ -187,6 +192,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         pipeline = nil
         handoffPipeline = nil
         flowerPipeline = nil
+        bridgePipeline = nil
         wavePipeline = nil
         waveCopy = nil
         buffers = []
@@ -201,16 +207,17 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     // MARK: Encoding
 
     private func encode(
-        _ instances: [MapFaceInstance], uniforms: MapFaceUniforms, frame: MapFacesFrame,
-        commandBuffer: MTLCommandBuffer, descriptor: MTLRenderPassDescriptor, live: MapFacesLive.Bound?,
-        handoff: MapHaloHandoffUniforms?, aboveHalo: Int, flowers: MapFlowerPass
+        _ list: MapFacesDrawList, uniforms: MapFaceUniforms, frame: MapFacesFrame,
+        commandBuffer: MTLCommandBuffer, descriptor: MTLRenderPassDescriptor, live: MapFacesLive.Bound?
     ) {
+        let instances = list.instances
         let samples = descriptor.colorAttachments[0].texture?.sampleCount ?? 1
         if samples != pipelineSamples || pipeline == nil, let device {
             let key = MapFacesShaderCache.Key(color: colorFormat, depth: depthFormat, samples: samples)
             pipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key)
             handoffPipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .handoff)
             flowerPipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .flower)
+            bridgePipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .bridge)
             pipelineSamples = samples
         }
         guard let pipeline, let texture = atlas.texture else { return }
@@ -245,7 +252,8 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         ))
         if let depthState { encoder.setDepthStencilState(depthState) }
         encoder.setCullMode(.none)
-        encodeFlowers(flowers, frame: frame, encoder: encoder)
+        encodeFlowers(list.flowers, frame: frame, encoder: encoder)
+        encodeBridge(list.bridge, encoder: encoder)
         // The faces' state, set once; the halo's pass only swaps the
         // pipeline and its own bytes at index 1.
         var values = uniforms
@@ -274,15 +282,18 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         // ⚠️ THE HALO ABOVE THE FACES (#2814, the owner 2026-12-09: the
         // neighbours covered it): every other face first, then the halo —
         // at rest or travelling —, then the faces it lifts (`aboveHalo` on).
-        let split = min(max(aboveHalo, 0), instances.count)
-        if var handoff, let handoffPipeline {
+        let split = min(max(list.aboveHalo ?? instances.count, 0), instances.count)
+        if !list.halos.isEmpty, let handoffPipeline {
             if split > 0 {
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: split)
             }
             encoder.setRenderPipelineState(handoffPipeline)
-            encoder.setVertexBytes(&handoff, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
-            encoder.setFragmentBytes(&handoff, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            for halo in list.halos {
+                var haloValues = halo
+                encoder.setVertexBytes(&haloValues, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
+                encoder.setFragmentBytes(&haloValues, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            }
             if split < instances.count {
                 bindFaces()
                 encoder.drawPrimitives(
@@ -332,6 +343,16 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         encoder.drawPrimitives(
             type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: flowers.instances.count
         )
+    }
+
+    /// The swipe's dotted bridge (#2906): one quad round it, under every
+    /// face. Its pipeline's state is the faces' to come: they bind theirs.
+    private func encodeBridge(_ bridge: MapAimBridgeUniforms?, encoder: MTLRenderCommandEncoder) {
+        guard var values = bridge, let bridgePipeline else { return }
+        encoder.setRenderPipelineState(bridgePipeline)
+        encoder.setVertexBytes(&values, length: MemoryLayout<MapAimBridgeUniforms>.stride, index: 1)
+        encoder.setFragmentBytes(&values, length: MemoryLayout<MapAimBridgeUniforms>.stride, index: 1)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
     }
 
     /// The ripple (#2809): the map drawn so far copied, then one full-screen

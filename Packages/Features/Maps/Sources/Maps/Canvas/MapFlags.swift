@@ -52,8 +52,9 @@ enum MapFlags {
     }
 
     /// Whether a snapped swipe shows its target while the finger is down
-    /// (#2832, `-map-swipe-target`): the face lifts, the halo leans to it, an
-    /// arc of the edge light points to one off the screen.
+    /// (#2832, `-map-swipe-target`): the target wears a quiet pre-halo and a
+    /// dotted bridge runs to it from the selection (#2906); an arc of the
+    /// edge light points to one off the screen, the bridge running to it.
     static func swipeTarget() -> Bool {
         #if DEBUG
         DebugFlags.isOn("-map-swipe-target")

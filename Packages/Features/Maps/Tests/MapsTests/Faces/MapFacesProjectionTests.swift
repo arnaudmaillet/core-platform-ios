@@ -271,9 +271,9 @@ struct MapFacesGeometryTests {
         // the MSL `float aspect; float content;` after the sheet.
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.aspect) == 80)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.content) == 84)
-        // The swipe's target's lift (#2832), in the stride's spare bytes.
-        #expect(MemoryLayout<MapFaceInstance>.offset(of: \.lift) == 88)
-        let order = "uint flags; float rim; uint sheet; float sheetRate;\n    float aspect; float content; float lift;"
+        // The swipe's target's lift (#2832) went with #2906: the stride's
+        // spare bytes are free again.
+        let order = "uint flags; float rim; uint sheet; float sheetRate;\n    float aspect; float content;\n};"
         #expect(MapFacesShaders.source.contains(order))
     }
 

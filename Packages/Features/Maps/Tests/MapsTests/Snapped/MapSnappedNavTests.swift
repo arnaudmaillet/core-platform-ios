@@ -224,9 +224,10 @@ struct MapSnappedNavTests {
 
     // MARK: - The swipe's target (#2832)
 
-    /// While the finger is down the target shows — the halo leaning to it —
-    /// and the release lands on exactly that face; a tick per change of
-    /// target only when asked.
+    /// While the finger is down the target shows — the halo upright, no lean
+    /// once it aims (#2906: the bridge says where it goes) — and the release
+    /// lands on exactly that face; a tick per change of target only when
+    /// asked.
     @Test func theSwipeShowsItsTargetAndTheReleaseLandsOnIt() throws {
         let host = Host(), clock = Clock()
         host.candidates = [candidate("a", 200, 300), candidate("b", 260, 420), candidate("c", 140, 420)]
@@ -238,11 +239,11 @@ struct MapSnappedNavTests {
         nav.ticksAim = false
         nav.showAim(translation: CGPoint(x: 0, y: -10), speed: 0)
         #expect(host.aims.last == .some(nil), "too short: no target")
+        #expect(host.leans.last.map { $0.dy > 0 } == true, "too short: the halo leans with the finger, as before")
         nav.showAim(translation: CGPoint(x: -20, y: -60), speed: 0)
         let shown = try #require(host.aims.last ?? nil)
         #expect(shown.target?.id == "b" && shown.onScreen)
-        let lean = try #require(host.leans.last)
-        #expect(lean.dx > 0 && lean.dy > 0, "the halo leans toward b, not the finger")
+        #expect(host.leans.last == .zero, "aiming, the halo stands upright: the bridge points")
         nav.released(translation: CGVector(dx: -20, dy: -60), speed: 0)
         #expect(nav.focusedID == "b" && host.glides == ["b"])
         #expect(haptics.isEmpty, "no tick unless asked")
