@@ -14,7 +14,7 @@ struct SymbolRoleTests {
         #expect(AppSymbol.friendsFill.outline == .friends && AppSymbol.megaphone.filled == .megaphoneFill)
         // Drawn one way only: their own pair.
         #expect(AppSymbol.play.outline == .play && AppSymbol.play.filled == .play)
-        #expect(AppSymbol.bellBadge.filled == .bellBadge && AppSymbol.login.filled == .login)
+        #expect(AppSymbol.bellBadge.filled == .bellBadge && AppSymbol.login.filled == .loginFill)
         // A pair's two halves point at each other.
         for symbol in AppSymbol.allCases {
             #expect(symbol.outline.filled == symbol.filled, "\(symbol)")

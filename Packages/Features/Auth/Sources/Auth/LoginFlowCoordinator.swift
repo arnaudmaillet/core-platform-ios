@@ -643,7 +643,8 @@ final class LoginFlowCoordinator {
         }
         pushPlaceholder(
             title: "Create Account",
-            symbolName: "person.crop.circle.badge.plus",
+            // The owner's sign-up glyph (#2894), the page's picture: a mark.
+            symbolName: AppSymbol.signup.name(role: .mark),
             text: "Create Account",
             secondaryText: "Registration isn\u{2019}t available yet."
         )

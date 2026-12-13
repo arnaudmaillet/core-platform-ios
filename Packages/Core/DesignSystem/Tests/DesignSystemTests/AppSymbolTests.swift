@@ -50,7 +50,8 @@ struct AppSymbolTests {
             (.link, .linkFill), (.edit, .editFill), (.compose, .composeFill), (.sendMessage, .sendMessageFill),
             (.emote, .emoteFill), (.plus, .plusFill), (.qrcode, .qrcodeFill), (.selectText, .selectTextFill),
             (.timer, .timerFill), (.historyClear, .historyClearFill), (.unfollow, .unfollowFill),
-            (.friends, .friendsFill),
+            (.friends, .friendsFill), (.megaphone, .megaphoneFill),
+            (.login, .loginFill), (.logout, .logoutFill), (.signup, .signupFill), (.emptyFrame, .emptyFrameFill),
             (.chevronRight, .chevronRightFill), (.chevronLeft, .chevronLeftFill),
             (.chevronUp, .chevronUpFill), (.chevronDown, .chevronDownFill),
         ] {
@@ -117,6 +118,9 @@ struct AppSymbolTests {
         [.camera, .cameraFill], [.gallery, .galleryFill],
         [.trash, .trashFill], [.mic, .micFill], [.bookmark, .bookmarkFill],
         [.friends, .friendsFill],
+        // The owner's family, #2894: each fill in its outline's box.
+        [.like, .liked], [.megaphone, .megaphoneFill], [.login, .loginFill], [.logout, .logoutFill],
+        [.signup, .signupFill], [.emptyFrame, .emptyFrameFill], [.edit, .editFill], [.compose, .composeFill], [.emote, .emoteFill],
     ])
     func aFamilySharesOneBox(_ family: [AppSymbol]) throws {
         let configuration = AppSymbol.fixed(17)
@@ -189,7 +193,11 @@ struct AppSymbolSizeTests {
         (.repost, "arrow.trianglehead.2.clockwise.rotate.90"), (.crownFilled, "crown.fill"),
         (.play, "play.fill"), (.pause, "pause.fill"), (.playCircle, "play.circle.fill"),
         (.megaphoneFill, "megaphone.fill"), (.megaphone, "megaphone"),
-        (.login, "person.crop.circle.badge.plus"),
+        (.like, "heart"),
+        (.login, "person.crop.circle.badge.plus"), (.loginFill, "person.crop.circle.badge.plus"),
+        (.logout, "rectangle.portrait.and.arrow.right"), (.logoutFill, "rectangle.portrait.and.arrow.right"),
+        (.signup, "person.crop.circle.badge.plus"), (.signupFill, "person.crop.circle.badge.plus"),
+        (.emptyFrame, "photo.on.rectangle"), (.emptyFrameFill, "photo.on.rectangle"),
         (.home, "house"), (.homeFill, "house.fill"),
         (.message, "message"), (.messageFill, "message.fill"),
         (.settings, "gearshape"), (.settingsFill, "gearshape.fill"),

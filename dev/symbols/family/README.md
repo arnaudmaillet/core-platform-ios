@@ -45,6 +45,21 @@ Each is as tall as the system glyph it replaces at 100 pt semibold (0.6647 templ
 
 The faces' country and city badges are not part of this: no marker wears them since #2689.
 
+## Part 4: drawn glyphs for the traced ones, and three new (#2894)
+The owner drew, in the family, the glyphs that were traced from their PNGs or taken from Phosphor, and three new ones. Each folder's old recipe and tracings are retired; its `source/` holds the owner's two files. All six of the newer files are filled outlines of 5-unit strokes (the owner's `lisse.py`), so the recipe thins their ink as it does the pencils' (`filledOutlines`). Heights: the glyph each replaces, or the system glyph a new one stands for.
+
+| Folder | The owner's file | Symbols | Replaces | Height |
+|---|---|---|---|---|
+| `heart/` | `coeur` | `core.heart`, `.fill` | Phosphor's heart (#1128): the set's last Phosphor drawing, its licence gone | 71.83 |
+| `friends/` | `amis` | `core.friends`, `.fill` | the two people traced from a PNG (#2603) | 73.63 |
+| `megaphone/` | `channel` | `core.megaphone`, `.fill` | the megaphone traced from a PNG (#2415) | 81.37 |
+| `login/` | `connexion` | `core.login`, and a new `.fill` | the door rebuilt from a PNG (#2434) | 83.24 |
+| `logout/` | `deconnexion` | `core.logout`, `.fill` | new; no Log Out draws a glyph yet: its places wait for the owner (`awaitingPlaces`) | 83.09 (`rectangle.portrait.and.arrow.right`) |
+| `signup/` | `inscription` | `core.signup`, `.fill` | `person.crop.circle.badge.plus` on the "Create Account" page | 84.42 |
+| `empty/` | `vide` | `core.empty`, `.fill` (`AppSymbol.emptyFrame`) | new: "nothing here / unavailable"; the owner confirms its places first (`awaitingPlaces`) | 81.653 (the gallery's frame) |
+
+`manifest.json`'s `awaitingPlaces` lists the built glyphs no site draws yet, each with the reason; `IconFamilyGuardTests` lets them be unused and asks that one leave the list once drawn. Boards: `previews/part4-replaced.png` (`develop`'s then the owner's, at 17 and 28 pt, light and dark) and `previews/part4-new.png` (the three new beside the system glyphs they stand for).
+
 ## Part 3: the chevrons and the back button
 - **The chevrons** are sized like the others: right and left as tall as the system's `chevron.right` (70.46 units); up and down to the system's `chevron.up` image (41.2 units, the owner's chevron being wider than the system's at the same height). Every site that drew `chevron.right`, `.left`, `.up`, `.down`, `.forward` or `.backward` draws the owner's; `.forward` and `.backward` take right and left flipped for a right-to-left layout.
 - **The back button** (`BackIndicatorStyle`, DesignSystem): UIKit's button, with the owner's chevron as its indicator. A launch rule (`chevronAppWide()`) reaches every bar whose screen sets no appearance; a screen that sets its own makes it with `BackIndicatorStyle.barAppearance()`, since a bare `UINavigationBarAppearance()` brings the system's chevron back (`IconFamilyGuardTests` keeps bare ones out). Drawn at 16 pt regular, its alignment rect shifted 1.8 pt, its ink lands on the system's: same left edge, same height, centres 0.33 pt apart (`BackIndicatorStyleTests`). The swipe back, the long-press history and the glass are UIKit's.

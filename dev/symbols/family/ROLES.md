@@ -155,13 +155,14 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | CaptureShutterView.swift:329, :359 | record lock over the preview | overMedia | = fill (→ role API) |
 | CaptureControls.swift:237 | camera denied | mark | = fill (→ role API) |
 | CaptureOptions.swift:150 | timer | overMedia | = (kept, see above) |
+| LoginFlowCoordinator.swift:646 | "Create Account" page's picture | mark | `person.crop.circle.badge.plus` → **core.signup.fill** (#2894) |
 | MediaAlbumPageView.swift:244, MediaDraftsViewController.swift:28, MediaPickerViewController.swift:633, PendingScreenViewController.swift:33 | empty pages | mark | outline → **fill** |
 | MediaPickerViewController.swift:619 | no access | mark | = fill (→ role API) |
 | MediaPlaybackFlashView.swift:82, MediaTimelineTrackView+Collapsed.swift:221 | ▶ / ❚❚ | overMedia / control | = |
 | MediaEditorOverlayMode.swift:59, MediaEditorViewController.swift:128 | Add sticker, the Stickers category | control | outline → **fill** (the emote, #2894) |
 | MediaEditorOverlayMode.swift:53, MediaTransitionCatalog.swift:21, :76, MediaSoundtrackToolsView.swift:43 | tools | control | = |
 | MediaAccessNoticeView.swift:147, :150, MediaOverlayToolsView.swift:127 | menus | menu | = |
-| CreateBarItem.swift:77 | guest's Sign in, prominent | primary | = (the door has no fill yet) |
+| CreateBarItem.swift:77 | guest's Sign in, prominent | primary | = outline: the door's fill is new (#2894) and the bubble keeps the drawing it had; whether role 4 fills it, as it would, is the owner's call (the inbox's ✎, also prominent, took the outline) |
 | CreateBarItem.swift:103, CreateDestination.swift:37–40 | Create and its menu | control / menu | = |
 | SoundPillView.swift:68 | sound pill's plus | control | = |
 

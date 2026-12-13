@@ -12,7 +12,11 @@ import Testing
 ///   `Symbols.xcassets` and a case of `AppSymbol`, its two drawings copied
 ///   beside its recipe.
 /// - **Every icon is used**: each is drawn somewhere in the app (outline or
-///   fill), by its name or its `AppSymbol` case, outside `AppSymbol` itself.
+///   fill), by its name or its `AppSymbol` case, outside `AppSymbol` itself;
+///   unless it waits for the owner to name its places (`awaitingPlaces`,
+///   #2894: Log Out, which no site draws with a glyph yet, and the empty
+///   frame, whose places the owner confirms first). Once drawn, it leaves
+///   that list.
 /// - **One way in**: no call site loads a symbol with `UIImage(systemName:)`;
 ///   every glyph comes through `AppSymbol` or `UIImage.symbol(named:)`, which
 ///   finds the app's own and the system's alike. A name handed to a component
@@ -38,6 +42,13 @@ struct IconFamilyGuardTests {
         let folder: String
         let symbol: String
         let files: [String]
+    }
+
+    /// The built icons that wait for the owner to name their places.
+    static func awaitingPlaces() throws -> [String] {
+        let url = root.appendingPathComponent("dev/symbols/family/manifest.json")
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        return ((json["awaitingPlaces"] as? [[String: Any]]) ?? []).compactMap { $0["symbol"] as? String }
     }
 
     static func manifest() throws -> (entries: [Entry], pending: [String]) {
@@ -99,25 +110,39 @@ struct IconFamilyGuardTests {
         }
     }
 
+    /// Whether `entry` is drawn somewhere, by name or by case.
+    static func isUsed(_ entry: Entry, cases: [String: String], all: String, typed: String) -> Bool {
+        let names = [entry.symbol, entry.symbol + ".fill"]
+        let caseNames = names.compactMap { cases[$0] }
+        let byName = names.contains { all.contains("\"\($0)\"") }
+        let byCase = caseNames.contains { name in
+            all.range(of: #"AppSymbol\.\#(name)\b"#, options: .regularExpression) != nil
+                || typed.range(of: #"[\s(\[,:]\.\#(name)\b"#, options: .regularExpression) != nil
+        }
+        return byName || byCase
+    }
+
     @Test func everyIconOfTheFamilyIsUsed() throws {
         let (entries, _) = try Self.manifest()
+        let awaiting = Set(try Self.awaitingPlaces())
         let cases = try Self.cases()
         let files = try Self.sources().filter { $0.name != "AppSymbol.swift" }
         let all = files.map(\.text).joined(separator: "\n")
         /// The shorthand `.lock` counts only in a file that names `AppSymbol`.
         let typed = files.filter { $0.text.contains("AppSymbol") }.map(\.text).joined(separator: "\n")
-        var unused: [String] = []
+        var unused: [String] = [], placed: [String] = []
         for entry in entries {
-            let names = [entry.symbol, entry.symbol + ".fill"]
-            let caseNames = names.compactMap { cases[$0] }
-            let byName = names.contains { all.contains("\"\($0)\"") }
-            let byCase = caseNames.contains { name in
-                all.range(of: #"AppSymbol\.\#(name)\b"#, options: .regularExpression) != nil
-                    || typed.range(of: #"[\s(\[,:]\.\#(name)\b"#, options: .regularExpression) != nil
+            let used = Self.isUsed(entry, cases: cases, all: all, typed: typed)
+            if awaiting.contains(entry.symbol) {
+                if used { placed.append(entry.symbol) }
+            } else if !used {
+                unused.append("\(entry.symbol) (\(entry.file))")
             }
-            if !byName && !byCase { unused.append("\(entry.symbol) (\(entry.file))") }
         }
         #expect(unused.isEmpty, "these icons of the owner's family are drawn nowhere: \(unused)")
+        #expect(placed.isEmpty, "these icons are drawn now: drop them from the manifest's awaitingPlaces \(placed)")
+        let built = Set(entries.map(\.symbol))
+        #expect(awaiting.isSubset(of: built), "awaitingPlaces names an icon that is not built: \(awaiting.subtracting(built))")
     }
 
     @Test func noCallSiteLoadsASymbolAroundTheSet() throws {

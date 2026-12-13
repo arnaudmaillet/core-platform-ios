@@ -46,6 +46,13 @@ let setStroke: CGFloat = Double(env["STROKE"] ?? "").map { CGFloat($0) } ?? 6.4
 /// by the same amount so it keeps the outline's box.
 let filledShapes: Set<String> = ["core.bell"]
 
+/// The owner's newer files (#2894) are filled outlines of strokes drawn at
+/// their 5 (`lisse.py` in their folder's `sources/`): no stroke is left to
+/// weigh, so their ink is thinned all round as the pencils' is.
+let filledOutlines: Set<String> = [
+    "core.heart", "core.friends", "core.megaphone", "core.login", "core.logout", "core.signup",
+]
+
 /// The glyphs whose weight is not their strokes': a solid shape with a groove
 /// cut through it by a stroke (the pencils of Edit and Compose), a ring drawn
 /// as one filled band (the emote), a stroke beside solids (the timer). Scaling
@@ -54,7 +61,8 @@ let filledShapes: Set<String> = ["core.bell"]
 /// that 5 and the set's stroke, so every band of it reads the set's weight
 /// (the owner on the device, 2026-12-03: the pencils read heavier than the
 /// rest). The fill is thinned by the same amount and keeps the outline's box.
-let thinnedInk: Set<String> = ["core.edit", "core.compose", "core.emote", "core.timer"]
+let thinnedInk = Set(["core.edit", "core.compose", "core.emote", "core.timer"])
+    .union(filledOutlines)
 
 /// How much larger than its outline's box, in drawing units, a fill may be
 /// and keep its own size (#2894): the largest the set had (the repost, 1.2).
