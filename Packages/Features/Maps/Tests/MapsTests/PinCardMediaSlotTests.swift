@@ -1,7 +1,7 @@
 import Testing
 import UIKit
 import MediaCore
-import TestSupport
+import MediaUI
 @testable import Maps
 
 /// A marker's pictures on the media slot (#1505): the cover and a text
@@ -12,8 +12,36 @@ import TestSupport
 struct PinCardMediaSlotTests {
     private static let side: CGFloat = 56
 
+    /// The slots' clock, stepped by hand: the skeleton delay runs out when
+    /// the test says so, never on a starved runner's real clock.
+    @MainActor
+    final class ManualClock {
+        var now: TimeInterval = 0
+        private var pending: [(at: TimeInterval, work: @MainActor () -> Void)] = []
+
+        var clock: LoadingLadder.Clock {
+            // Weak: a slot can outlive the clock's owner.
+            LoadingLadder.Clock(now: { [weak self] in self?.now ?? 0 }, after: { [weak self] delay, work in
+                guard let self else { return }
+                pending.append((now + delay, work))
+            })
+        }
+
+        /// Moves time on, running what fell due, in order.
+        func advance(_ seconds: TimeInterval) {
+            now += seconds
+            let due = { self.pending.indices.filter { self.pending[$0].at <= self.now } }
+            while let index = due().min(by: { pending[$0].at < pending[$1].at }) {
+                pending.remove(at: index).work()
+            }
+        }
+    }
+
+    private let time = ManualClock()
+
     private func makeCard(_ face: PinCardView.Face) -> PinCardView {
         let card = PinCardView(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
+        card.loadingClock = time.clock
         card.setFace(face)
         return card
     }
@@ -29,21 +57,22 @@ struct PinCardMediaSlotTests {
         .sheet(AnimatedIconSheet(sheet: solid(.systemPink), frameCount: 1, columns: 1, frameDuration: 0.1))
     }
 
-    /// Lets the slot's skeleton delay run out on the real clock — on a budget
-    /// of looks (`settle`), never a 0.5 s wall clock, which a starved runner
-    /// spent before the delay's timer ever ran (develop, 567af843e).
-    private func waitForBone(_ shows: () -> Bool) async {
-        #expect(await settle { shows() }, "the bone never showed")
+    /// Runs the slot's skeleton delay out on the manual clock. On the real
+    /// clock, even a budget of looks (`settle`, #2895) ran dry on a starved
+    /// hosted runner before the delay's timer ran (#2907, #2909: 505 s).
+    private func waitForBone(_ shows: () -> Bool) {
+        time.advance(LoadingLadder.Policy.standard.skeletonDelay)
+        #expect(shows(), "the bone never showed")
     }
 
     /// A cover not in memory shows the bone after the delay — not the card's
     /// black ground — and a reset marker shows none.
-    @Test func aLateCoverWearsTheBone() async throws {
+    @Test func aLateCoverWearsTheBone() throws {
         let card = makeCard(.media)
         let pipeline = ImagePipeline(fetcher: SilentFetcher())
         card.coverSlot.load(try #require(URL(string: "mock://pin/late")), pipeline: pipeline, item: "p1")
         #expect(!card.coverSlot.showsBone, "a bone for a load that may land at once")
-        await waitForBone { card.coverSlot.showsBone }
+        waitForBone { card.coverSlot.showsBone }
         #expect(card.coverSlot.showsBone)
         card.resetCover()
         #expect(!card.coverSlot.showsBone)
@@ -65,11 +94,11 @@ struct PinCardMediaSlotTests {
     /// ⚠️ THE SHEET OUTRANKS THE WIRE: its frame zero, parked on the cover,
     /// takes the bone down and is never replaced by the thumbnail landing
     /// after it.
-    @Test func aPreviewSheetsFrameZeroOutranksTheThumbnail() async throws {
+    @Test func aPreviewSheetsFrameZeroOutranksTheThumbnail() throws {
         let card = makeCard(.media)
         let pipeline = ImagePipeline(fetcher: SilentFetcher())
         card.coverSlot.load(try #require(URL(string: "mock://pin/sheet")), pipeline: pipeline, item: "p1")
-        await waitForBone { card.coverSlot.showsBone }
+        waitForBone { card.coverSlot.showsBone }
         card.setPreviewSheet((art(), 0))
         #expect(card.imageView.image != nil, "frame zero never reached the cover")
         #expect(!card.coverSlot.showsBone, "the bone stayed over the sheet's frame zero")
@@ -79,11 +108,11 @@ struct PinCardMediaSlotTests {
     /// The avatar contract on a text marker: an author WITH a face shows the
     /// round bone, never the glyph first; a face that fails falls back to the
     /// glyph.
-    @Test func aTextMarkersFaceWearsTheBoneNeverTheGlyphFirst() async throws {
+    @Test func aTextMarkersFaceWearsTheBoneNeverTheGlyphFirst() throws {
         let card = makeCard(.text)
         card.loadTextAvatar(try #require(URL(string: "mock://pin/face")), pipeline: ImagePipeline(fetcher: SilentFetcher()))
         #expect(card.debugTextFaceGlyph.isHidden, "the glyph stood in for a face that exists")
-        await waitForBone { !card.debugTextFaceBone.isHidden }
+        waitForBone { !card.debugTextFaceBone.isHidden }
         #expect(!card.debugTextFaceBone.isHidden)
 
         let failing = makeCard(.text)
