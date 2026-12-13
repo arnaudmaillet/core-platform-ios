@@ -303,6 +303,10 @@ struct InboxComposeItemTests {
         #expect(item.style == .prominent)
         #expect(item.tintColor == Palette.prominentGlassTint)
         #expect(item.image != nil)
+        // The outline, the owner's exception to a primary button's fill (#2894).
+        #expect(MessagesInboxViewController.composeSymbol == .compose)
+        #expect(item.image?.pngData() == AppSymbol.compose.image()?.pngData(), "the outline pencil")
+        #expect(item.image?.pngData() != AppSymbol.composeFill.image()?.pngData())
         #expect(item.accessibilityLabel == "New message")
 
         screen.debugTapCompose()

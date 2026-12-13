@@ -56,6 +56,10 @@ let filledShapes: Set<String> = ["core.bell"]
 /// rest). The fill is thinned by the same amount and keeps the outline's box.
 let thinnedInk: Set<String> = ["core.edit", "core.compose", "core.emote", "core.timer"]
 
+/// How much larger than its outline's box, in drawing units, a fill may be
+/// and keep its own size (#2894): the largest the set had (the repost, 1.2).
+let fillTolerance: CGFloat = 1.5
+
 /// One glyph built: its outline, its fill, its scale and its writer.
 struct Built { let outline: CGPath; let filled: CGPath; let scale: CGFloat; let writer: TemplateWriter }
 
@@ -87,6 +91,17 @@ func build(_ g: Glyph) -> Built {
         scale = target / outline.boundingBoxOfPath.height
     }
     let box = outline.boundingBoxOfPath
+    // A fill drawn larger than its outline's box (the edit's heavier pencil
+    // and tip, #2894) is fitted into it, scaled about its middle, so an
+    // off/on swap never grows the image; a hair larger (the send glyph, the
+    // magnifier, the repost: 0.5 to 1.2 drawing units) keeps its own size.
+    let fillBox = filled.boundingBoxOfPath
+    if fillBox.width - box.width > fillTolerance || fillBox.height - box.height > fillTolerance {
+        let fit = min(box.width / fillBox.width, box.height / fillBox.height)
+        filled = transformed(filled, CGAffineTransform(translationX: box.midX, y: box.midY)
+            .scaledBy(x: fit, y: fit).translatedBy(x: -fillBox.midX, y: -fillBox.midY))
+        print("\(g.name).fill\(suffix): fitted into the outline's box, × \(fmt(fit))")
+    }
     print("\(g.name)\(suffix): scale \(fmt(scale)), stroke \(fmt(CGFloat(strokeWidth(outline)) * scale)) units measured, height \(fmt(box.height * scale)) (target \(fmt(target))); fill box off by \(fmt(filled.boundingBoxOfPath.width - box.width)) × \(fmt(filled.boundingBoxOfPath.height - box.height))")
     let writer = TemplateWriter(headPath: headPath, outDir: outDir, previewDir: g.previews, scale: scale, box: box)
     return Built(outline: outline, filled: filled, scale: scale, writer: writer)

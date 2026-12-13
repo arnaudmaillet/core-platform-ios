@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 
 /// The text rules of composing with emotes, kept pure so they are tested
@@ -33,7 +34,8 @@ public enum EmoteComposing {
     static func symbol(for section: EmoteSection) -> String {
         switch section {
         case .house: "sparkles"
-        case .smileys: "core.emote"
+        // The emote, filled as every emote button (#2894).
+        case .smileys: AppSymbol.emote.name(role: .control)
         case .people: "hand.wave"
         case .nature: "leaf"
         case .food: "fork.knife"

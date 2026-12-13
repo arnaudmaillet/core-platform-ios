@@ -623,9 +623,9 @@ struct VoiceComposerTests {
     /// The emote button is a step larger, in the field and in the bubble
     /// (the owner, 2026-11-08), and its widest face fits the field's slot.
     @Test func theEmoteButtonIsLargerAndFitsItsSlot() throws {
-        let small = try #require(AppSymbol.emote.image(UIImage.SymbolConfiguration(pointSize: 17, weight: .medium, scale: .large)))
+        let small = try #require(AppSymbol.emote.image(role: .control, UIImage.SymbolConfiguration(pointSize: 17, weight: .medium, scale: .large)))
         let keyboard = try #require(UIImage(systemName: "keyboard", withConfiguration: CommentsInputBar.emoteToggleConfiguration))
-        let smile = try #require(AppSymbol.emote.image(CommentsInputBar.emoteToggleConfiguration))
+        let smile = try #require(AppSymbol.emote.image(role: .control, CommentsInputBar.emoteToggleConfiguration))
         #expect(smile.size.width > small.size.width, "the face is no larger than at 17 pt")
         #expect(max(keyboard.size.width, smile.size.width) <= CommentsInputBar.Metrics.emoteToggleWidth,
                 "the widest face is \(max(keyboard.size.width, smile.size.width)) pt in a \(CommentsInputBar.Metrics.emoteToggleWidth) pt slot")
@@ -637,7 +637,7 @@ struct VoiceComposerTests {
     @Test func theAttachmentsDrawAtTheEmotesSize() throws {
         #expect(CommentsInputBar.attachmentConfiguration == CommentsInputBar.emoteToggleConfiguration)
         let gallery = try #require(AppSymbol.gallery.image(CommentsInputBar.attachmentConfiguration))
-        let smile = try #require(AppSymbol.emote.image(CommentsInputBar.emoteToggleConfiguration))
+        let smile = try #require(AppSymbol.emote.image(role: .control, CommentsInputBar.emoteToggleConfiguration))
         #expect(abs(gallery.size.height - smile.size.height) <= smile.size.height * 0.1,
                 "gallery \(gallery.size), emote \(smile.size)")
     }
