@@ -400,7 +400,9 @@ extension SnapFeedAssembly {
         // First: the arrival's theme reads it, and a screen lent dark would
         // resolve the text ground to black.
         feed.opensOnText = true
-        feed.setEmptyGround(.systemBackground)
+        // The text page's own floor, at its level (#2901): in the dark the
+        // elevated grey, never the media screen's black (#2723's flash).
+        feed.setEmptyGround(feed.textPageFloor)
         // ⚠️ AFTER THE LANDING, never in the tap's turn (#2855): the loading
         // page is a whole panel.
         feed.presentLoadingPageAfterLanding()

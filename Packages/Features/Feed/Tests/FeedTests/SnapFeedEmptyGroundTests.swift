@@ -107,6 +107,17 @@ struct SnapFeedEmptyGroundTests {
         #expect(try #require(collection(feed)).backgroundColor == .black)
     }
 
+    /// A text page's ground as the reader paints it (#2901): the page's
+    /// `systemBackground` at a content page's level, elevated in the dark.
+    private func isTextPageGround(_ color: UIColor?) -> Bool {
+        guard let color else { return false }
+        let light = UITraitCollection(userInterfaceStyle: .light)
+        let dark = UITraitCollection(userInterfaceStyle: .dark)
+        let elevated = dark.modifyingTraits { $0.userInterfaceLevel = .elevated }
+        return color.resolvedColor(with: light) == UIColor.systemBackground.resolvedColor(with: light)
+            && color.resolvedColor(with: dark) == UIColor.systemBackground.resolvedColor(with: elevated)
+    }
+
     /// …and a TEXT page keeps a light one, so the arrival is a tone change
     /// rather than a black frame.
     @Test func aTextPageKeepsALightGroundAcrossTheHandover() throws {
@@ -115,8 +126,8 @@ struct SnapFeedEmptyGroundTests {
 
         feed.seedProjection([model("a", media: nil)])
 
-        #expect(feed.view.backgroundColor == .systemBackground)
-        #expect(try #require(collection(feed)).backgroundColor == .systemBackground)
+        #expect(isTextPageGround(feed.view.backgroundColor))
+        #expect(isTextPageGround(try #require(collection(feed)).backgroundColor))
     }
 
     /// ⚠️ ONE DECISION, TWO CONSUMERS. The geometry's fill and the screen's
@@ -180,8 +191,8 @@ struct SnapFeedEmptyGroundTests {
 
         SnapFeedAssembly.groundColdOpening(feed, opening: .text)
 
-        #expect(feed.view.backgroundColor == .systemBackground)
-        #expect(try #require(collection(feed)).backgroundColor == .systemBackground)
+        #expect(isTextPageGround(feed.view.backgroundColor))
+        #expect(isTextPageGround(try #require(collection(feed)).backgroundColor))
         #expect(!feed.debugShowsLoadingPage, "the loading page was built in the tap's turn")
         turns.forEach { $0() }
         #expect(feed.debugShowsLoadingPage)
