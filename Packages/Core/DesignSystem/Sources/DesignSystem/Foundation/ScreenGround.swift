@@ -1,4 +1,3 @@
-import LaunchArguments
 import UIKit
 
 /// What a screen stands on (#2901, the owner 2026-12-13): words and
@@ -6,8 +5,7 @@ import UIKit
 /// screen is left and what it stands on are two subjects.
 public enum ScreenGround: Sendable, Equatable {
     /// Words, lists, forms, controls: the tabs' roots and what they push,
-    /// the reader's text page. In Dark Mode, with `-dark-elevated-ground`,
-    /// the elevated greys (ground #1C1C1E, its surfaces #2C2C2E).
+    /// the reader's text page. In Dark Mode, the elevated greys (ground #1C1C1E, its surfaces #2C2C2E).
     case content
     /// A picture full screen: the reader's media page, the gallery, the
     /// camera, the map. Pure black in Dark Mode, always.
@@ -47,9 +45,9 @@ public struct ScreenGroundRule: Sendable, Equatable {
         self.elevatesContent = elevatesContent
     }
 
-    /// The rule the flags ask for: `-dark-elevated-ground`, read once at
-    /// launch.
-    public static let current = ScreenGroundRule(elevatesContent: DebugFlags.isOn("-dark-elevated-ground"))
+    /// The app's rule: content elevated in Dark Mode (the owner kept it on
+    /// the device, 2026-12-13, and the `-dark-elevated-ground` flag went).
+    public static let current = ScreenGroundRule(elevatesContent: true)
 
     /// The level `ground` puts its screen on, or nil to leave the level to
     /// the system (the screen inherits it, as before #2901).
@@ -167,7 +165,7 @@ public struct ScreenGroundTrait: UITraitDefinition {
 
 public extension Surface {
     /// A sheet's or a menu's ground: `standing`, one step above the page with
-    /// `-dark-elevated-ground` in Dark Mode (`ScreenGroundRule.sheet(_:)`).
+    /// in Dark Mode (`ScreenGroundRule.sheet(_:)`).
     /// Every sheet that paints a ground paints this one.
     static func sheet(_ standing: UIColor) -> UIColor {
         ScreenGroundRule.current.sheet(standing)

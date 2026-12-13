@@ -42,7 +42,7 @@ public enum Surface {
     /// gutter shows and the floor a skeleton shimmers on, because they are
     /// the card.
     ///
-    /// On a sheet raised by `-dark-elevated-ground` (#2901), one step above
+    /// On a sheet raised by the elevated dark ground (#2901), one step above
     /// the sheet (`ScreenGroundRule.sheetSurface`).
     public static let card: UIColor = ScreenGroundRule.current.sheetSurface(.secondarySystemGroupedBackground)
 
@@ -68,7 +68,7 @@ public enum Surface {
     /// ramp (the owner, 2026-10-27). Visible on both the page and a card, in
     /// light and dark.
     ///
-    /// On a dark ground lifted off black (`-dark-elevated-ground`, #2901) a
+    /// On a dark ground lifted off black (the elevated ground, #2901) a
     /// step lighter, `systemGray4`: `systemGray5` is the elevated card's own
     /// grey.
     public static let skeleton: UIColor = ScreenGroundRule.current.offBlack(.systemGray5, raisedTo: .systemGray4)

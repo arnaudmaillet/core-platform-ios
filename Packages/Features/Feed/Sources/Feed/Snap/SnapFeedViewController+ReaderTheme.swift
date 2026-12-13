@@ -38,7 +38,7 @@ extension SnapFeedViewController: GroundedScreen {
 
 extension SnapReaderTheme {
     /// The ground rule the reader's pages go through: the app's
-    /// (`-dark-elevated-ground`), and content elevated anyway in a dark
+    /// (content elevated in Dark Mode, #2901), and content elevated anyway in a dark
     /// reader, whose text page has stood on the elevated greys since #2879.
     var groundRule: ScreenGroundRule {
         ScreenGroundRule(elevatesContent: ScreenGroundRule.current.elevatesContent || self == .dark)
@@ -50,7 +50,7 @@ extension SnapChromeTheme {
     /// one rule (`ScreenGroundRule`, #2901): a TEXT page is `.content`, a
     /// media page `.media`. So a dark reader's text page stands on the
     /// elevated dark greys, not on black (the owner, 2026-12-13), and on the
-    /// same grey as every content screen with `-dark-elevated-ground`.
+    /// same grey as every content screen (#2901).
     @MainActor
     static func dress(_ page: UIView, hasMedia: Bool, device: UIUserInterfaceStyle, reader: SnapReaderTheme) {
         page.overrideUserInterfaceStyle = style(hasMedia: hasMedia, device: device, reader: reader)

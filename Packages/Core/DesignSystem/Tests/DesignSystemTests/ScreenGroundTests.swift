@@ -2,7 +2,7 @@ import Testing
 import UIKit
 @testable import DesignSystem
 
-/// A screen's ground (#2901, `-dark-elevated-ground`): content stands on the
+/// A screen's ground (#2901, the app's default since the owner kept it): content stands on the
 /// elevated dark greys, media on pure black, a sheet one step above the page —
 /// and with the rule off, or in Light Mode, nothing changes.
 @MainActor

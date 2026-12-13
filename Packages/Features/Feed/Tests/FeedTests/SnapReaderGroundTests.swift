@@ -22,7 +22,7 @@ struct SnapReaderGroundTests {
     }
 
     /// The dark reader's rule is the app's rule turned on: its text page and
-    /// a content screen with `-dark-elevated-ground` stand on one level.
+    /// a content screen (the elevated ground, #2901) stand on one level.
     @Test func aDarkReaderAndTheAppRuleResolveOneLevelForContent() {
         let app = ScreenGroundRule(elevatesContent: true)
         #expect(SnapReaderTheme.dark.groundRule == app)

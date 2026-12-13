@@ -99,7 +99,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | Closing a screen | `StackArbiter`, `closeScreen()` | CoreNavigation, DesignSystem | `StackCloseGuardTests` |
 | Who takes a swipe: a screen's swipe table, the one order, the content under the finger | `SwipeTable` (`SwipeDeclaring`, `SwipeContentClaiming`), `SwipeResolver`, `SwipeContent.probe` over `DragContentWalk`, [ADR 0018](decisions/0018-one-swipe-table-and-resolver.md). Adopted by the shell (`TabSwitching.tabSwitchContext`), the tab roots, the drawer's drag back and UIKit's two pops (`NativePopGate`) since #2842; `-swipe-trace` logs each resolution | CoreNavigation, DesignSystem | |
 | A tab root joins the swipe between the tabs | Its pager's `endPullTarget = makeTabSwitchPull()`; with no pager, `installTabSwitchSurface(holding:)`; the shell finds the neighbour (#2821, #2842) | CoreNavigation | |
-| What a screen stands on: content or media, and a sheet's ground | `GroundedScreen` (`ScreenGround`), applied by `ScreenGroundRule` where the screen joins its stack or window; a sheet paints `Surface.sheet(_:)` (#2901, `-dark-elevated-ground`) | DesignSystem | `ScreenGroundGuardTests` |
+| What a screen stands on: content or media, and a sheet's ground | `GroundedScreen` (`ScreenGround`), applied by `ScreenGroundRule` where the screen joins its stack or window; a sheet paints `Surface.sheet(_:)` (#2901; the default in Dark Mode) | DesignSystem | `ScreenGroundGuardTests` |
 | Loader timing | `LoaderGate` | DesignSystem | `LoaderTimerGuardTests` |
 | A short count ("1.2k") | `CountFormatter` | DesignSystem | `SharedHelperGuardTests` |
 | Waiting in a test for main-actor work | `settle(looks:isolation:until:)` | TestSupport | `SharedHelperGuardTests` |
