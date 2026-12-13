@@ -6,15 +6,27 @@ import Testing
 
 /// A place's hidden posts spread round its true point as a flower (#2863,
 /// `-map-spread-hidden`): a dot on the point, the anchor face and its first
-/// hidden posts on one ring round it — ten at most, each its own shape, 6 pt
-/// apart and 16 pt clear of the dot, the anchor facing the most room; never
-/// over another face, nearer another place, across the border, on the sea or
-/// under the chrome; closing as the map zooms in, the layout the pass's at a
-/// city's zoom; held as laid (#2829).
+/// hidden posts packed round it — ten at most, each its own shape, 6 pt apart
+/// and 16 pt clear of the dot, the anchor first, facing the most room, the
+/// next nested into the first ring's gaps; never over another face, nearer
+/// another place, across the border, on the sea or under the chrome; closing
+/// as the map zooms in, the layout the pass's at a city's zoom. Held as laid
+/// (#2829): a change of selection lays no flower again, drops no face and
+/// moves none but the selected one and the faces it pushes.
 @MainActor
 struct PlacementSpreadTests {
     private static let region = MapRect(x: -2000, y: -2000, width: 4000, height: 4000)
     private static let city = CGPoint(x: 400, y: 400)
+    /// A default face's radius (48 pt), a top's (88 pt).
+    private static let petal = 24.0
+    private static let top = 44.0
+    /// The packing's rules at scale 1: 6 pt gaps, 16 pt off the dot's edge.
+    private static let rules = PlacementSpread.Packing(
+        gap: 6, clearance: 16, dot: PlacementSpread.dotDiameter / 2, petalSize: petal
+    )
+    /// Where a default petal stands nearest the dot: its radius, the
+    /// clearance and the dot's radius.
+    private static let innermost = petal + 16 + PlacementSpread.dotDiameter / 2
 
     private static func candidate(_ id: String, x: Double, y: Double, score: Double) -> PlacementCandidate {
         PlacementCandidate(id: id, anchor: MapPoint(x: x, y: y), priority: PlacementPriority(rank: .rest, score: score))
@@ -52,10 +64,74 @@ struct PlacementSpreadTests {
         return CGPoint(x: anchor.x * scale + entry.offset.dx, y: anchor.y * scale + entry.offset.dy)
     }
 
+    /// Every drawn marker's centre on the screen and its radius, by id.
+    private static func drawn(
+        _ layout: PlacementLayout, in candidates: [PlacementCandidate]
+    ) -> [String: (point: CGPoint, radius: Double)] {
+        var result: [String: (point: CGPoint, radius: Double)] = [:]
+        for entry in layout.entries {
+            guard let point = point(of: entry.id, in: candidates, layout: layout) else { continue }
+            result[entry.id] = (point, radius(entry))
+        }
+        return result
+    }
+
+    private static func radius(_ entry: PlacementEntry) -> Double {
+        (entry.diameter ?? 2 * PlacementConfig.default.radius(of: entry.tier)) / 2
+    }
+
     private static func circle(_ radius: Double) -> PlacementSpread.Outline { .circle(radius) }
 
     private static func length(_ vector: CGVector) -> Double {
         (Double(vector.dx) * Double(vector.dx) + Double(vector.dy) * Double(vector.dy)).squareRoot()
+    }
+
+    private static func distance(_ one: CGPoint, _ other: CGPoint) -> Double {
+        Double(hypot(one.x - other.x, one.y - other.y))
+    }
+
+    /// The heading of `spot` from the dot, in degrees clockwise from straight
+    /// up, 0..<360.
+    private static func degrees(_ spot: CGVector) -> Double {
+        let angle = PlacementSpread.heading(of: spot) * 180 / Double.pi
+        return angle < 0 ? angle + 360 : angle
+    }
+
+    /// Whether `moved` stands on `was`'s ray from the dot, no nearer it.
+    private static func straightOut(_ was: CGVector, _ moved: CGVector) -> Bool {
+        let cross = Double(was.dx * moved.dy - was.dy * moved.dx)
+        let along = Double(was.dx * moved.dx + was.dy * moved.dy)
+        return abs(cross) < 1e-6 * max(1, length(was) * length(moved)) && along > 0
+            && length(moved) >= length(was) - 1e-6
+    }
+
+    /// Every pair of `petals` at `spots` `gap` apart at least, every petal
+    /// `clearance` off the dot's edge.
+    private static func expectRules(
+        _ petals: [PlacementSpread.Outline], _ spots: [CGVector], gap: Double = 6, clearance: Double = 16,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        for index in petals.indices {
+            #expect(PlacementSpread.dotGap(petals[index], at: spots[index]) >= clearance - 1e-6,
+                    "petal \(index) nearer the dot than \(clearance)", sourceLocation: sourceLocation)
+            for other in petals.indices where other > index {
+                #expect(PlacementSpread.gap(petals[index], at: spots[index], petals[other], at: spots[other])
+                    >= gap - 1e-6, "petals \(index) and \(other) nearer than \(gap)", sourceLocation: sourceLocation)
+            }
+        }
+    }
+
+    private static func packed(
+        _ petals: [PlacementSpread.Outline], heading: Double = 0,
+        allowed: (Int, CGVector) -> Bool = { _, _ in true }
+    ) throws -> [CGVector] {
+        let packed = PlacementSpread.pack(petals, heading: heading, rules: rules, allowed: allowed)
+        return try #require(spots(of: packed), "the flower did not pack: \(packed)")
+    }
+
+    private static func spots(of packed: PlacementSpread.Packed) -> [CGVector]? {
+        guard case let .spots(spots) = packed else { return nil }
+        return spots
     }
 
     // MARK: - The allowance and the bloom
@@ -81,79 +157,105 @@ struct PlacementSpreadTests {
         #expect(PlacementSpread.bloom(allowance: .nan) == 0)
     }
 
-    // MARK: - The ring
+    // MARK: - The packing
 
-    /// Checks a ring's rules: every pair `gap` apart, every petal `clearance`
-    /// from the dot's edge, and the radius the smallest that keeps them.
-    private static func expectRing(
-        _ ring: PlacementSpread.Ring, _ petals: [PlacementSpread.Outline], gap: Double = 6, clearance: Double = 16
-    ) {
-        let spots = ring.spots
+    /// Ten default faces round the dot: the anchor first, on the heading, as
+    /// near the dot as the clearance lets it; five close a ring there, 6 pt
+    /// apart; the next five nest into its gaps, each against the two inner
+    /// faces beside it, nearer the dot than a face straight behind one.
+    @Test func tenFacesPackRoundTheDotTheSecondRingNestedInTheFirstsGaps() throws {
+        let petals = Array(repeating: Self.circle(Self.petal), count: 10)
+        let spots = try Self.packed(petals)
+        Self.expectRules(petals, spots)
+        let radii = spots.map(Self.length)
+        let headings = spots.map(Self.degrees)
+        #expect(abs(radii[0] - Self.innermost) < 1e-6 && abs(spots[0].dx) < 1e-9 && spots[0].dy < 0,
+                "the anchor first, straight up on its heading, 16 pt off the dot: \(spots[0])")
+        let inner = radii.indices.filter { abs(radii[$0] - Self.innermost) < 1e-6 }
+        #expect(inner == [0, 1, 2, 3, 4], "five close the first ring at the dot's clearance: \(radii)")
+        let ring = inner.map { headings[$0] }.sorted()
+        #expect(zip(ring, ring.dropFirst()).allSatisfy { abs($1 - $0 - 72) < 1e-6 }, "evenly closed: \(ring)")
+        let behind = Self.innermost + 2 * Self.petal + 6
+        for index in 5..<10 {
+            #expect(radii[index] > Self.innermost + 1 && radii[index] < behind - 10,
+                    "petal \(index) nests in, not behind: \(radii[index])")
+            let gaps = inner.map {
+                PlacementSpread.gap(petals[index], at: spots[index], petals[$0], at: spots[$0])
+            }.sorted()
+            #expect(gaps[0] < 6.01 && gaps[1] < 6.01, "petal \(index) against two inner faces: \(gaps)")
+            let between = headings[index].truncatingRemainder(dividingBy: 72)
+            #expect(abs(between - 36) < 1e-6, "petal \(index) in a gap of the first ring: \(headings[index])")
+        }
+    }
+
+    /// The packing is tight: every petal stands where a point nearer the
+    /// dot along its ray breaks a rule — the dot's clearance or a gap.
+    @Test func everyPetalStandsAsNearTheDotAsTheRulesAllow() throws {
+        let square = PlacementSpread.Outline(halfWidth: Self.petal, halfHeight: Self.petal, corner: 6)
+        let petals = (0..<10).map { $0 % 3 == 2 ? square : Self.circle(Self.petal) }
+        let spots = try Self.packed(petals, heading: 1)
+        Self.expectRules(petals, spots)
         for index in petals.indices {
-            #expect(PlacementSpread.dotGap(petals[index], at: spots[index]) >= clearance - 1e-6,
-                    "petal \(index) nearer the dot than \(clearance)")
-            for other in petals.indices where other > index {
-                #expect(PlacementSpread.gap(petals[index], at: spots[index], petals[other], at: spots[other])
-                    >= gap - 1e-6, "petals \(index) and \(other) nearer than \(gap)")
-            }
+            let length = Self.length(spots[index])
+            let share = CGFloat((length - 1) / length)
+            let nearer = CGVector(dx: spots[index].dx * share, dy: spots[index].dy * share)
+            let breaks = PlacementSpread.dotGap(petals[index], at: nearer) < 16
+                || petals.indices.prefix(index).contains {
+                    PlacementSpread.gap(petals[index], at: nearer, petals[$0], at: spots[$0]) < 6
+                }
+            #expect(breaks, "petal \(index) could stand a point nearer the dot")
         }
     }
 
-    /// Ten default faces: one ring, 6 pt between neighbours, 16 pt from the
-    /// dot, the smallest radius that keeps both — a point less breaks one.
-    @Test func tenFacesCloseOnOneRingAtTheGap() throws {
-        let petals = Array(repeating: Self.circle(24), count: 10)
-        let ring = try #require(PlacementSpread.ring(petals, start: 0, gap: 6, clearance: 16))
-        Self.expectRing(ring, petals)
-        #expect(ring.angles.first == 0, "the anchor at its heading")
-        let spots = ring.spots
-        let gaps = petals.indices.map { index in
-            PlacementSpread.gap(petals[index], at: spots[index], petals[(index + 1) % 10], at: spots[(index + 1) % 10])
+    /// A flower of three stands as one arc on the heading's side: the
+    /// anchor on it, one either side, 135 × 80 pt.
+    @Test func aFlowerOfThreeIsOneArcFacingTheHeading() throws {
+        let petals = Array(repeating: Self.circle(Self.petal), count: 3)
+        let spots = try Self.packed(petals)
+        Self.expectRules(petals, spots)
+        let xs = spots.map { Double($0.dx) }, ys = spots.map { Double($0.dy) }
+        let width = (xs.max() ?? 0) - (xs.min() ?? 0) + 2 * Self.petal
+        let height = (ys.max() ?? 0) - (ys.min() ?? 0) + 2 * Self.petal
+        #expect(abs(width - 135.5) < 1 && abs(height - 80) < 1, "\(width) × \(height)")
+        #expect(ys.allSatisfy { $0 < Self.petal }, "the arc stands on the heading's side")
+        #expect(abs(xs[1] + xs[2]) < 1e-6, "one either side of the anchor")
+    }
+
+    /// The same petals pack to the same spots, call after call.
+    @Test func thePackingIsDeterministic() throws {
+        let media = PlacementSpread.Outline(halfWidth: 65.47, halfHeight: 81.84, corner: 16)
+        let petals = [media] + (0..<9).map { $0 % 3 == 1 ? PlacementSpread.Outline(
+            halfWidth: Self.petal, halfHeight: Self.petal, corner: 19.2
+        ) : Self.circle(Self.petal) }
+        let one = try Self.packed(petals, heading: 2.1)
+        let other = try Self.packed(petals, heading: 2.1)
+        #expect(one == other)
+        Self.expectRules(petals, one)
+        let large = PlacementSpread.dotGap(media, at: one[0])
+        #expect(abs(large - 16) < 1e-6, "a large anchor too stands 16 pt off the dot: \(large)")
+    }
+
+    /// The room refuses half the dot's surroundings: every petal stands in
+    /// the other half, none dropped while there is room; a petal the room
+    /// refuses near the dot steps out, a few rows at most; one the room
+    /// refuses everywhere within that is refused, at its turn.
+    @Test func theRoomIsRespectedAndAPetalDropsOnlyWithNoRoomLeft() throws {
+        let petals = Array(repeating: Self.circle(Self.petal), count: 10)
+        let below = try Self.packed(petals, heading: Double.pi) { _, spot in Double(spot.dy) - Self.petal >= 0 }
+        Self.expectRules(petals, below)
+        #expect(below.allSatisfy { Double($0.dy) - Self.petal >= 0 }, "every petal below the line")
+        let far = try Self.packed(petals) { index, spot in index != 1 || Self.length(spot) >= 120 }
+        Self.expectRules(petals, far)
+        let reach = Self.rules.reach
+        #expect(Self.length(far[1]) >= 120 && Self.length(far[1]) <= Self.innermost + reach + 1e-6,
+                "stepped out within its reach: \(Self.length(far[1]))")
+        #expect(abs(reach - 3 * (2 * Self.petal + 6)) < 1e-9, "three rows of default petals")
+        let beyond = PlacementSpread.pack(petals, heading: 0, rules: Self.rules) { index, spot in
+            index != 3 || Self.length(spot) > Self.innermost + reach + 2
         }
-        #expect((gaps.min() ?? 0) < 6.01, "packed at the gap: \(gaps)")
-        let smaller = PlacementSpread.Ring(radius: ring.radius - 1, angles: ring.angles)
-        let tight = smaller.spots
-        #expect(petals.indices.contains { index in
-            PlacementSpread.gap(petals[index], at: tight[index], petals[(index + 1) % 10], at: tight[(index + 1) % 10])
-                < 6
-        }, "a smaller ring breaks the gap")
-        let turns = ring.angles
-        #expect(zip(turns, turns.dropFirst()).allSatisfy { $0 < $1 }, "clockwise")
-    }
-
-    /// Two petals stand opposite, each 16 pt from the dot: the ring is as
-    /// small as the dot's clearance allows.
-    @Test func twoPetalsStandOppositeAtTheDotsClearance() throws {
-        let petals = [Self.circle(24), Self.circle(24)]
-        let ring = try #require(PlacementSpread.ring(petals, start: 0, gap: 6, clearance: 16))
-        Self.expectRing(ring, petals)
-        #expect(abs(ring.radius - (24 + 16 + PlacementSpread.dotDiameter / 2)) < 0.01, "\(ring.radius)")
-        #expect(abs(ring.angles[1] - Double.pi) < 1e-6, "opposite")
-        #expect(PlacementSpread.ring([Self.circle(24)], start: 0, gap: 6, clearance: 16) == nil, "under two petals")
-    }
-
-    /// A large anchor (the heard media's 4:5) takes the room it needs: the
-    /// ring keeps it 16 pt from the dot, and its neighbours stand farther
-    /// round than two small petals stand from each other.
-    @Test func aLargeAnchorTakesTheRoomItNeeds() throws {
-        let media = PlacementSpread.Outline(halfWidth: 67, halfHeight: 84, corner: 16)
-        let petals = [media] + Array(repeating: Self.circle(24), count: 7)
-        let ring = try #require(PlacementSpread.ring(petals, start: Double.pi / 2, gap: 6, clearance: 16))
-        Self.expectRing(ring, petals)
-        let angles = ring.angles
-        let afterAnchor = angles[1] - angles[0]
-        let between = angles[3] - angles[2]
-        #expect(afterAnchor > between + 0.05, "the anchor covers more of the turn: \(afterAnchor) vs \(between)")
-        #expect(abs(angles[0] - Double.pi / 2) < 1e-12, "the anchor at its heading")
-    }
-
-    /// Petals keep their own shapes: a rounded square's corners, not its
-    /// bounding circle, set its gap.
-    @Test func roundedSquaresAreSpacedByTheirOwnOutline() throws {
-        let square = PlacementSpread.Outline(halfWidth: 24, halfHeight: 24, corner: 6)
-        let petals = [Self.circle(24), square, Self.circle(24), square]
-        let ring = try #require(PlacementSpread.ring(petals, start: 0, gap: 6, clearance: 16))
-        Self.expectRing(ring, petals)
+        #expect(beyond == .refused(turn: 3))
+        let first = PlacementSpread.pack(petals, heading: 0, rules: Self.rules) { index, _ in index != 0 }
+        #expect(first == .refused(turn: 0), "the anchor refused: another heading may hold it")
     }
 
     @Test func theAnchorFacesTheMostRoomAndTheFreeMapsCentreOnATie() {
@@ -164,212 +266,98 @@ struct PlacementSpreadTests {
         // Towards the right (east): heading a quarter turn clockwise.
         #expect(abs(PlacementSpread.heading(room: even, towards: CGVector(dx: 1, dy: 0)) - Double.pi / 2) < 1e-12)
         #expect(PlacementSpread.heading(room: even, towards: nil) == 0, "straight up by default")
+        let order = PlacementSpread.headings(room: room, towards: nil)
+        #expect(order.count == 16 && order.first == 5 * Double.pi / 8, "the most room first, then the others")
     }
 
-    /// A grown petal steps out from the dot, and pushes its neighbours
-    /// straight out just enough; nothing else moves.
-    @Test func aGrownPetalPushesItsNeighboursStraightOut() throws {
-        let petals = Array(repeating: Self.circle(24), count: 8)
-        let ring = try #require(PlacementSpread.ring(petals, start: 0, gap: 6, clearance: 16))
-        let ids = (0..<8).map { "p\($0)" }
-        let spots = Dictionary(uniqueKeysWithValues: zip(ids, ring.spots))
-        let laid = Dictionary(uniqueKeysWithValues: zip(ids, petals))
+    /// The exact ray tests the packing reads: a circle's span along a ray,
+    /// a ray that misses, the dot's clearance.
+    @Test func theRayTestsAreExact() throws {
+        let up = CGVector(dx: 0, dy: -1)
+        let span = try #require(PlacementSpread.span(along: up, of: Self.circle(10), at: CGVector(dx: 0, dy: -50)))
+        #expect(abs(span.lowerBound - 40) < 1e-9 && abs(span.upperBound - 60) < 1e-9)
+        #expect(PlacementSpread.span(along: up, of: Self.circle(10), at: CGVector(dx: 30, dy: -50)) == nil)
+        let blocked = try #require(PlacementSpread.blocked(
+            Self.circle(Self.petal), along: up, by: Self.circle(Self.petal), at: CGVector(dx: 0, dy: -100), gap: 6
+        ))
+        #expect(abs(blocked.lowerBound - 46) < 1e-9 && abs(blocked.upperBound - 154) < 1e-9)
+        #expect(abs(PlacementSpread.innermost(Self.circle(Self.petal), along: up, rules: Self.rules) - Self.innermost)
+            < 1e-9)
+    }
+
+    // MARK: - Holding (#2829)
+
+    private static let ids = ["top"] + (0..<9).map { "p\($0)" }
+
+    /// A grown petal (the focus) steps out to keep the dot clear and pushes
+    /// the others straight out, nearest the dot first, each just enough:
+    /// every gap holds, between any two petals, the pushed ones' too; one
+    /// clear of them all stays. Nothing grown: nothing moves.
+    @Test func aGrownPetalPushesTheOthersStraightOutAndKeepsEveryGap() throws {
+        let petals = Array(repeating: Self.circle(Self.petal), count: 10)
+        let spots = Dictionary(uniqueKeysWithValues: zip(Self.ids, try Self.packed(petals)))
+        let laid = Dictionary(uniqueKeysWithValues: zip(Self.ids, petals))
+        #expect(PlacementSpread.grown(spots, petals: Self.ids, now: laid, laid: laid, gap: 6, clearance: 16) == spots)
+        for focus in ["p0", "p6"] {
+            var now = laid
+            now[focus] = Self.circle(Self.top)
+            let grown = PlacementSpread.grown(spots, petals: Self.ids, now: now, laid: laid, gap: 6, clearance: 16)
+            Self.expectRules(Self.ids.compactMap { now[$0] }, Self.ids.compactMap { grown[$0] })
+            var moved = 0
+            for id in Self.ids {
+                let was = try #require(spots[id]), there = try #require(grown[id])
+                #expect(Self.straightOut(was, there), "\(focus): \(id) moved straight out")
+                guard id != focus, Self.length(there) > Self.length(was) + 1e-6 else { continue }
+                moved += 1
+                let touches = Self.ids.contains { other in
+                    guard other != id, let size = now[other], let at = grown[other] else { return false }
+                    return PlacementSpread.gap(Self.circle(Self.petal), at: there, size, at: at) < 6.01
+                }
+                #expect(touches, "\(focus): \(id) pushed just enough")
+            }
+            #expect(moved > 0 && moved < 9, "\(focus): its neighbours move, the far side stays (\(moved) moved)")
+        }
+    }
+
+    /// A petal drawn smaller than laid (an anchor that left the three)
+    /// slides in along its ray as near as the others let it, keeping every
+    /// rule; nothing else moves; one drawn its laid size stays.
+    @Test func aShrunkPetalSlidesInAlongItsRayAndNothingElseMoves() throws {
+        let petals = [Self.circle(Self.top)] + Array(repeating: Self.circle(Self.petal), count: 9)
+        let spots = Dictionary(uniqueKeysWithValues: zip(Self.ids, try Self.packed(petals)))
+        let laid = Dictionary(uniqueKeysWithValues: zip(Self.ids, petals))
+        #expect(PlacementSpread.shrunk(spots, petals: Self.ids, now: laid, laid: laid, rules: Self.rules) == spots)
         var now = laid
-        now["p0"] = Self.circle(40)
-        let grown = PlacementSpread.grown(spots, petals: ids, now: now, laid: laid, gap: 6, clearance: 16)
-        let big = try #require(grown["p0"])
-        #expect(PlacementSpread.dotGap(Self.circle(40), at: big) >= 16 - 1e-6, "the grown petal keeps the dot clear")
-        for id in ids.dropFirst() {
-            let was = try #require(spots[id]), moved = try #require(grown[id])
-            #expect(abs(was.dx * moved.dy - was.dy * moved.dx) < 1e-6 * max(1, Self.length(was) * Self.length(moved)),
-                    "\(id) moved straight out")
-            #expect(Self.length(moved) >= Self.length(was) - 1e-9)
-            #expect(PlacementSpread.gap(Self.circle(24), at: moved, Self.circle(40), at: big) >= 6 - 1e-6)
-        }
-        #expect(grown["p4"] == spots["p4"], "the far side does not move")
-        #expect(PlacementSpread.grown(spots, petals: ids, now: laid, laid: laid, gap: 6, clearance: 16) == spots)
+        now["top"] = Self.circle(Self.petal)
+        let shrunk = PlacementSpread.shrunk(spots, petals: Self.ids, now: now, laid: laid, rules: Self.rules)
+        let was = try #require(spots["top"]), there = try #require(shrunk["top"])
+        #expect(Self.straightOut(there, was) && Self.length(there) < Self.length(was) - 1,
+                "in along its ray: \(Self.length(was)) to \(Self.length(there))")
+        Self.expectRules(Self.ids.compactMap { now[$0] }, Self.ids.compactMap { shrunk[$0] })
+        for id in Self.ids.dropFirst() { #expect(shrunk[id] == spots[id], "\(id) stays") }
     }
 
-    // MARK: - Bigger, farther (the owner's rule 2)
-
-    private static let rule = PlacementSpread.DistanceRule.owners
-    /// The 4:5 heard media at the area of a 146.5 pt square (#2811).
-    private static let media = PlacementSpread.Outline(halfWidth: 65.47, halfHeight: 81.84, corner: 36)
-
-    /// Whether `spot` stands on `ray`'s line, on its side of the dot.
-    private static func onRay(_ spot: CGVector, _ ray: CGVector) -> Bool {
-        let cross = Double(spot.dx * ray.dy - spot.dy * ray.dx)
-        let along = Double(spot.dx * ray.dx + spot.dy * ray.dy)
-        return abs(cross) < 1e-6 * max(1, length(spot) * length(ray)) && along > 0
+    /// A focused post that is no petal joins a held flower on the nearest
+    /// free spot among its petals as laid, keeping every rule with them.
+    @Test func aGuestTakesTheNearestFreeSpotAmongThePetalsAsLaid() throws {
+        let petals = Array(repeating: Self.circle(Self.petal), count: 10)
+        let spots = try Self.packed(petals)
+        let placed = zip(petals, spots).map { (outline: $0, spot: $1) }
+        let guest = try #require(PlacementSpread.added(
+            Self.circle(Self.petal), to: placed, heading: 0, rules: Self.rules
+        ) { _ in true })
+        Self.expectRules(petals + [Self.circle(Self.petal)], spots + [guest])
+        let all = try Self.packed(petals + [Self.circle(Self.petal)])
+        #expect(Array(all.prefix(10)) == spots, "a packing goes petal by petal")
+        #expect(guest == all[10], "the spot the next petal packs on")
+        let forced = PlacementSpread.added(
+            Self.circle(Self.petal), to: placed, heading: 0, rules: Self.rules
+        ) { _ in false }
+        #expect(forced.map { abs(Self.length($0) - Self.length(guest)) <= PlacementSpread.nearTie + 1e-6 } == true,
+                "with no room allowed, still the nearest by the rules: it shows")
     }
 
-    /// The organic spots of `ids` on `ring`, nothing in the way.
-    private static func organic(_ ring: PlacementSpread.Ring, _ ids: [String], _ petals: [PlacementSpread.Outline])
-        -> [CGVector]? {
-        PlacementSpread.organic(
-            ring, ids: ids, petals: petals, rule: rule, gap: 6, clearance: 16
-        ) { _, _ in true }
-    }
-
-    /// Rule 2, d = d0 + k·R: the distance grows with the size, linearly;
-    /// the owner's figures as he gave them (85 px, 2.2, his table's leaves
-    /// within a pixel), mapped at 1.2 pt per px; a 48 pt petal at d/R 6.45,
-    /// an 88 pt top at 4.5, the heard media at 3.6. A shape's size is the
-    /// half side of the square of its area.
-    @Test func aPetalStandsFartherTheBiggerItIs() {
-        #expect(abs(Self.rule.offset - 85 * MapFlowerBranch.unit) < 1e-9 && Self.rule.slope == 2.2)
-        let half = Self.rule.scaled(0.5)
-        #expect(abs(half.offset - 51) < 1e-9 && half.slope == 2.2, "d0 scales with the map, k not")
-        let pixels = PlacementSpread.DistanceRule(offset: 85, slope: 2.2)
-        let table: [(radius: Double, distance: Double)] = [
-            (66, 230), (20, 129), (34, 160), (17, 122), (44, 182), (22, 133), (30, 151), (28, 147),
-        ]
-        for leaf in table {
-            let ruled = pixels.distance(of: .circle(leaf.radius))
-            #expect(abs(ruled - leaf.distance) < 1, "the owner's \(leaf.radius) px leaf: \(ruled) px")
-        }
-        var last = 0.0
-        for radius in stride(from: 12.0, through: 90, by: 6) {
-            let ruled = Self.rule.distance(of: Self.circle(radius))
-            #expect(ruled > last, "\(radius) pt farther than the size before")
-            last = ruled
-        }
-        func ratio(_ outline: PlacementSpread.Outline) -> Double {
-            Self.rule.distance(of: outline) / PlacementSpread.size(of: outline)
-        }
-        #expect(abs(ratio(Self.circle(24)) - 6.45) < 0.01, "a 48 pt petal: \(ratio(Self.circle(24)))")
-        #expect(abs(ratio(Self.circle(44)) - 4.52) < 0.01, "an 88 pt top: \(ratio(Self.circle(44)))")
-        #expect(abs(ratio(Self.media) - 3.59) < 0.01, "the heard media: \(ratio(Self.media))")
-        let square = PlacementSpread.Outline(halfWidth: 24, halfHeight: 24, corner: 6)
-        #expect(PlacementSpread.size(of: square) == 24 && PlacementSpread.size(of: Self.circle(24)) == 24)
-        #expect(abs(PlacementSpread.size(of: Self.media) - 73.2) < 0.01, "the half side of its area's square")
-    }
-
-    /// A petal's inset is its post's id's: the same on every call, a little
-    /// at odd places round the ring and more at even ones, none for the
-    /// anchor; ids spread over each range.
-    @Test func aPetalsInsetIsSeededByItsIDAndBounded() {
-        #expect(PlacementSpread.inset(of: "paris-3", at: 3) == PlacementSpread.inset(of: "paris-3", at: 3))
-        #expect(PlacementSpread.seed(of: "paris-3") == PlacementSpread.seed(of: "paris-3"))
-        #expect(PlacementSpread.inset(of: "paris-top", at: 0) == 0, "the anchor at its distance")
-        #expect(PlacementSpread.outerInset.upperBound < PlacementSpread.innerInset.lowerBound, "out and in by turns")
-        var seeds: Set<Double> = []
-        for index in 0..<400 {
-            let id = "post-\(index)"
-            let seed = PlacementSpread.seed(of: id)
-            #expect(seed >= 0 && seed < 1)
-            seeds.insert((seed * 10).rounded(.down))
-            let outer = PlacementSpread.inset(of: id, at: 1 + 2 * (index % 4))
-            let inner = PlacementSpread.inset(of: id, at: 2 + 2 * (index % 4))
-            #expect(PlacementSpread.outerInset.contains(outer), "\(id) out: \(outer)")
-            #expect(PlacementSpread.innerInset.contains(inner), "\(id) in: \(inner)")
-            #expect(outer > 0, "never at the anchor's distance")
-        }
-        #expect(seeds.count == 10, "ids that differ in their last characters spread over the range: \(seeds)")
-    }
-
-    /// Ten petals, nothing in the way: each on its own ray of the packed
-    /// ring at rule 2's distance — the anchor at it, the farthest; the others
-    /// a little in, out and in by turns, d/R about 6 — the gaps and the dot's
-    /// clearance kept; the same spots on every call.
-    @Test func theOrganicRingStandsAtRuleTwosDistances() throws {
-        let petals = Array(repeating: Self.circle(24), count: 10)
-        let ids = ["top"] + (0..<9).map { "p\($0)" }
-        let ring = try #require(PlacementSpread.ring(petals, start: 0, gap: 6, clearance: 16))
-        let spots = try #require(Self.organic(ring, ids, petals))
-        #expect(spots == Self.organic(ring, ids, petals), "deterministic")
-        #expect(PlacementSpread.keeps(spots, petals: petals, gap: 6, clearance: 16), "6 pt apart, 16 pt from the dot")
-        let radii = spots.map(Self.length)
-        let ruled = Self.rule.distance(of: Self.circle(24))
-        #expect(abs(radii[0] - ruled) < 1e-9, "the anchor at its distance: \(radii[0])")
-        for index in petals.indices {
-            #expect(Self.onRay(spots[index], ring.spots[index]), "petal \(index) off its ray")
-            #expect(radii[index] > ring.radius, "petal \(index) past the ring")
-            let share = radii[index] / 24
-            #expect(share >= 5.6 && share <= 6.46, "petal \(index): d/R \(share)")
-            if index > 0 { #expect(radii[index] < radii[0], "the anchor the farthest") }
-            // Out from its neighbours but the anchor, which stands the farthest.
-            if index % 2 == 1 {
-                let neighbours = [index - 1, (index + 1) % 10].filter { $0 != 0 }
-                #expect(neighbours.allSatisfy { radii[index] > radii[$0] },
-                        "petal \(index) stands out from its neighbours: \(radii)")
-            }
-        }
-    }
-
-    /// The heard media as the anchor, rounded squares and circles round it:
-    /// the anchor, the largest, stands the farthest, at rule 2's distance;
-    /// the rules hold; and its branch now lands tangent (rule 3's power past
-    /// its floor), its neighbours' flaring late.
-    @Test func aLargeAnchorStandsFarthestAndItsBranchLandsTangent() throws {
-        let square = PlacementSpread.Outline(halfWidth: 24, halfHeight: 24, corner: 19.2)
-        let mixed = [Self.media] + (0..<9).map { $0 % 3 == 1 ? square : Self.circle(24) }
-        let ids = ["top"] + (0..<9).map { "m\($0)" }
-        let ring = try #require(PlacementSpread.ring(mixed, start: 3 * Double.pi / 2, gap: 6, clearance: 16))
-        let spots = try #require(Self.organic(ring, ids, mixed))
-        #expect(PlacementSpread.keeps(spots, petals: mixed, gap: 6, clearance: 16))
-        let radii = spots.map(Self.length)
-        #expect(abs(radii[0] - Self.rule.distance(of: Self.media)) < 1e-9)
-        #expect(radii.dropFirst().allSatisfy { $0 < radii[0] - 80 }, "the anchor the farthest: \(radii)")
-        let dot = CGPoint(x: 400, y: 400)
-        let branches = try zip(mixed, spots).map { outline, spot in
-            try #require(MapFlowerBranch(
-                dot: dot, centre: CGPoint(x: dot.x + spot.dx, y: dot.y + spot.dy), outline: outline, alpha: 0.28
-            ))
-        }
-        let anchor = try #require(branches.first)
-        #expect(anchor.flareCurve > MapFlowerBranch.flareFloor, "tangent, not held at the floor: \(anchor.flareCurve)")
-        #expect(branches.dropFirst().allSatisfy { $0.flareCurve > 3.5 }, "the petals flare late")
-    }
-
-    /// A face outside the flower stands on a petal's spot: the petal slides
-    /// in along its own ray to clear it, never out past its distance; the
-    /// others keep their spots. Nothing between its distance and the ring
-    /// clears it: no organic spot (the ring turns).
-    @Test func aPetalSlidesInAlongItsRayToClearAnOutsideFace() throws {
-        let petals = Array(repeating: Self.circle(24), count: 8)
-        let ids = ["top"] + (0..<7).map { "p\($0)" }
-        let ring = try #require(PlacementSpread.ring(petals, start: 0, gap: 6, clearance: 16))
-        let free = try #require(Self.organic(ring, ids, petals))
-        func clearing(_ face: PlacementSpread.Outline, at centre: CGVector) -> (Int, CGVector) -> Bool {
-            { index, spot in
-                PlacementSpread.gap(petals[index], at: spot, face, at: centre) >= PlacementSpread.touch
-            }
-        }
-        // Just past petal 1's spot: it covers that spot.
-        let unit = CGVector(dx: free[1].dx / Self.length(free[1]), dy: free[1].dy / Self.length(free[1]))
-        let beyond = Self.length(free[1]) + 30
-        let outside = CGVector(dx: unit.dx * beyond, dy: unit.dy * beyond)
-        #expect(PlacementSpread.gap(petals[1], at: free[1], Self.circle(24), at: outside) < 0, "it covers the spot")
-        let slid = try #require(PlacementSpread.organic(
-            ring, ids: ids, petals: petals, rule: Self.rule, gap: 6, clearance: 16,
-            allowed: clearing(Self.circle(24), at: outside)
-        ))
-        #expect(Self.onRay(slid[1], ring.spots[1]), "along its own ray")
-        #expect(Self.length(slid[1]) < Self.length(free[1]) && Self.length(slid[1]) >= ring.radius - 1e-9, "in")
-        #expect(PlacementSpread.gap(petals[1], at: slid[1], Self.circle(24), at: outside) >= PlacementSpread.touch)
-        #expect(Array(slid.dropFirst(2)) == Array(free.dropFirst(2)) && slid[0] == free[0], "the others stay")
-        // The anchor too slides in rather than turn the flower.
-        let pastAnchor = Self.length(free[0]) + 30
-        let overAnchor = CGVector(dx: free[0].dx / Self.length(free[0]) * pastAnchor,
-                                  dy: free[0].dy / Self.length(free[0]) * pastAnchor)
-        let anchorIn = try #require(PlacementSpread.organic(
-            ring, ids: ids, petals: petals, rule: Self.rule, gap: 6, clearance: 16,
-            allowed: clearing(Self.circle(24), at: overAnchor)
-        ))
-        #expect(Self.onRay(anchorIn[0], ring.spots[0]) && Self.length(anchorIn[0]) < Self.length(free[0]))
-        // The radii a petal tries: its distance first, then in to the ring.
-        let stops = PlacementSpread.rayRadii(target: 150, floor: 90)
-        #expect(stops.first == 150 && stops.last == 90 && zip(stops, stops.dropFirst()).allSatisfy { $0 > $1 })
-        #expect(PlacementSpread.rayRadii(target: 60, floor: 90).allSatisfy { $0 == 90 }, "never under the ring")
-        // Nothing on its ray clears it: no organic spot.
-        let blocked = PlacementSpread.organic(
-            ring, ids: ids, petals: petals, rule: Self.rule, gap: 6, clearance: 16
-        ) { index, _ in index != 3 }
-        #expect(blocked == nil)
-    }
-
-    // MARK: - The flower
+    // MARK: - The flower on the map
 
     private struct Flower {
         let dot: CGPoint
@@ -381,113 +369,46 @@ struct PlacementSpreadTests {
         scale: Double = 1
     ) throws -> Flower {
         let ids = try #require(layout.flowers["\(name)-top"])
-        let config = PlacementConfig.default
         let petals = try ids.map { id in
             let entry = try #require(layout.entries.first { $0.id == id })
             let point = try #require(Self.point(of: id, in: candidates, layout: layout, scale: scale))
-            return (id, point, (entry.diameter ?? 2 * config.radius(of: entry.tier)) / 2)
+            return (id, point, Self.radius(entry))
         }
         return Flower(dot: dot, petals: petals)
     }
 
+    private static func expectRules(_ flower: Flower, sourceLocation: SourceLocation = #_sourceLocation) {
+        for (index, one) in flower.petals.enumerated() {
+            #expect(distance(one.point, flower.dot) - one.radius >= 16 + PlacementSpread.dotDiameter / 2 - 1e-6,
+                    "\(one.id) nearer the dot than 16 pt", sourceLocation: sourceLocation)
+            for other in flower.petals.dropFirst(index + 1) {
+                #expect(distance(one.point, other.point) - one.radius - other.radius >= 6 - 1e-6,
+                        "\(one.id) nearer \(other.id) than 6 pt", sourceLocation: sourceLocation)
+            }
+        }
+    }
+
     /// Before: one face for the city. With the spread: a flower — the face
-    /// and nine of its hidden posts round the city's point, the most liked
-    /// first, each a petal's size at rule 2's distance (the anchor at it, the
-    /// others a little in), 6 pt apart, 16 pt clear of the dot, the rest
-    /// still reached through the group.
-    @Test func aCityBecomesAFlowerOfTenAtMost() throws {
+    /// and nine of its hidden posts packed round the city's point, the most
+    /// liked first, the anchor nearest the dot, five on the first ring and
+    /// the rest nested, 6 pt apart, 16 pt clear of the dot; the rest still
+    /// reached through the group; the same flower on every call.
+    @Test func aCityBecomesACompactFlowerOfTenAtMost() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let before = Self.layout(candidates, spread: nil)
         #expect(before.entries.filter(\.tier.isFace).map(\.id) == ["paris-top"], "one face for the city")
         #expect(before.flowers.isEmpty)
         let after = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
         let flower = try Self.flower("paris", at: Self.city, in: candidates, layout: after)
-        #expect(flower.petals.count == 10, "ten petals, the anchor included")
         #expect(flower.petals.map(\.id) == ["paris-top"] + (0..<9).map { "paris-\($0)" }, "the most liked first")
         #expect(after.entries.count == 10, "the posts past ten stay hidden")
-        let distances = flower.petals.map { Double(hypot($0.point.x - Self.city.x, $0.point.y - Self.city.y)) }
-        let ruled = Self.rule.distance(of: Self.circle(24))
-        #expect(abs((distances.first ?? 0) - ruled) < 1e-6, "the anchor at its distance: \(distances)")
-        let inmost = 1 - PlacementSpread.innerInset.upperBound
-        #expect(distances.dropFirst().allSatisfy { $0 >= ruled * inmost - 1e-6 && $0 < ruled },
-                "each petal a little in from it: \(distances)")
-        for (index, one) in flower.petals.enumerated() {
-            #expect(hypot(one.point.x - Self.city.x, one.point.y - Self.city.y) - one.radius
-                    >= 16 + PlacementSpread.dotDiameter / 2 - 1e-6, "\(one.id) nearer the dot than 16 pt")
-            for other in flower.petals.dropFirst(index + 1) {
-                #expect(hypot(one.point.x - other.point.x, one.point.y - other.point.y) - one.radius - other.radius
-                        >= 6 - 1e-6, "\(one.id) nearer \(other.id) than 6 pt")
-            }
-        }
+        Self.expectRules(flower)
+        let radii = flower.petals.map { Self.distance($0.point, Self.city) }
+        #expect(abs(radii[0] - Self.innermost) < 1e-6, "the anchor nearest the dot: \(radii)")
+        #expect(radii.filter { abs($0 - Self.innermost) < 1e-6 }.count == 5, "five on the first ring: \(radii)")
+        #expect(radii.allSatisfy { $0 < Self.innermost + 2 * Self.petal + 6 - 10 }, "two rings, nested: \(radii)")
         #expect(after.groups["paris-top"] == before.groups["paris-top"], "the group stays whole")
-    }
-
-    /// Each petal's distance from the dot over the anchor's, in ring order.
-    private static func reaches(of flower: Flower) -> [Double] {
-        let radii = flower.petals.map { Double(hypot($0.point.x - flower.dot.x, $0.point.y - flower.dot.y)) }
-        return radii.map { $0 / max(radii.first ?? 1, 1e-9) }
-    }
-
-    /// The organic ring on the map: the anchor the farthest, its neighbours
-    /// out and in by turns, each a little in from it; laid again (another
-    /// layout, or another zoom), every petal at the same share of the
-    /// anchor's distance.
-    @Test func theFlowersPetalsStandAtTheirOwnDistances() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let open = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
-        let flower = try Self.flower("paris", at: Self.city, in: candidates, layout: open)
-        let reaches = Self.reaches(of: flower)
-        let inmost = 1 - PlacementSpread.innerInset.upperBound
-        #expect(reaches.dropFirst().allSatisfy { $0 < 1 - 1e-6 && $0 >= inmost - 1e-6 }, "\(reaches)")
-        for index in stride(from: 1, to: reaches.count, by: 2) {
-            let neighbours = [index - 1, (index + 1) % reaches.count].filter { $0 != 0 }
-            #expect(neighbours.allSatisfy { reaches[index] > reaches[$0] },
-                    "petal \(index) out from its neighbours but the anchor: \(reaches)")
-        }
-        #expect(Self.layout(candidates, spread: PlacementSpread(allowance: 1)) == open, "the same layout")
-        let zoomed = Self.layout(candidates, spread: PlacementSpread(allowance: 1), scale: 0.75)
-        let small = try Self.flower(
-            "paris", at: CGPoint(x: Self.city.x * 0.75, y: Self.city.y * 0.75), in: candidates, layout: zoomed,
-            scale: 0.75
-        )
-        #expect(small.petals.map(\.id) == flower.petals.map(\.id))
-        for (one, other) in zip(Self.reaches(of: small), reaches) {
-            #expect(abs(one - other) < 1e-6, "a petal's reach holds through a zoom: \(one) vs \(other)")
-        }
-    }
-
-    /// An enclave of another country over a petal's organic spot: the petal
-    /// slides along its own ray to clear it; the flower neither turns nor
-    /// loses a petal, and every other petal keeps its spot.
-    @Test func aPetalSlidesAlongItsRayRatherThanTurnTheFlower() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let open = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
-        let flower = try Self.flower("paris", at: Self.city, in: candidates, layout: open)
-        let spot = flower.petals[1].point
-        let enclave = PlacementSpread(allowance: 1, land: { _ in
-            { coordinate in
-                // ⚠️ NOT `MapPoint(coordinate)`: it clamps the latitude at 85°,
-                // and this test's map stands past it, at the world's top.
-                let side = WebMercator.worldSide
-                let x = (coordinate.longitude + 180) * side / 360
-                let stretch = log(tan(Double.pi / 4 + coordinate.latitude * Double.pi / 360))
-                let y = (0.5 - stretch / (2 * Double.pi)) * side
-                return hypot(x - Double(spot.x), y - Double(spot.y)) > 8
-            }
-        })
-        let around = Self.layout(candidates, spread: enclave)
-        let slid = try Self.flower("paris", at: Self.city, in: candidates, layout: around)
-        #expect(slid.petals.map(\.id) == flower.petals.map(\.id), "no petal dropped")
-        for (index, petal) in slid.petals.enumerated() where index != 1 {
-            let was = flower.petals[index].point
-            #expect(hypot(petal.point.x - was.x, petal.point.y - was.y) < 1e-6, "\(petal.id) stays")
-        }
-        let moved = slid.petals[1].point
-        #expect(hypot(moved.x - spot.x, moved.y - spot.y) > 8, "it clears the enclave")
-        let ray = CGVector(dx: spot.x - Self.city.x, dy: spot.y - Self.city.y)
-        #expect(Self.onRay(CGVector(dx: moved.x - Self.city.x, dy: moved.y - Self.city.y), ray), "along its own ray")
-        let wasAt = hypot(spot.x - Self.city.x, spot.y - Self.city.y)
-        #expect(hypot(moved.x - Self.city.x, moved.y - Self.city.y) < wasAt, "in from its distance")
+        #expect(Self.layout(candidates, spread: PlacementSpread(allowance: 1)) == after, "deterministic")
     }
 
     /// A petal's tap opens its post, then its anchor and the rest of the
@@ -517,10 +438,10 @@ struct PlacementSpreadTests {
         #expect(anchor.y > Self.city.y, "the anchor faces the free room below: \(anchor)")
     }
 
-    /// The city's top as the anchor, the largest face (88 pt): it stands the
-    /// farthest, at rule 2's distance (d/R 4.5), towards the most room — the
-    /// free map's centre, down and right, on a tie — every petal nearer.
-    @Test func theLargestFaceStandsFarthestTowardsTheMostRoom() throws {
+    /// The city's top as the anchor, the largest face (88 pt): packed first,
+    /// 16 pt off the dot, towards the most room — the free map's centre,
+    /// down and right, on a tie.
+    @Test func theAnchorStandsFirstTowardsTheMostRoom() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let free = CGRect(x: Self.city.x - 200, y: Self.city.y - 200, width: 800, height: 800)
         let layout = Self.layout(
@@ -528,24 +449,53 @@ struct PlacementSpreadTests {
         )
         let flower = try Self.flower("paris", at: Self.city, in: candidates, layout: layout)
         #expect(flower.petals.count == 10)
+        Self.expectRules(flower)
         let anchor = try #require(flower.petals.first)
-        #expect(anchor.id == "paris-top" && anchor.radius == 44, "the top, 88 pt")
-        let distances = flower.petals.map { Double(hypot($0.point.x - Self.city.x, $0.point.y - Self.city.y)) }
-        let ruled = Self.rule.distance(of: Self.circle(44))
-        #expect(abs(distances[0] - ruled) < 1e-6, "at its distance: \(distances[0]) vs \(ruled)")
-        #expect(distances.dropFirst().allSatisfy { $0 < distances[0] - 40 }, "the farthest: \(distances)")
+        #expect(anchor.id == "paris-top" && anchor.radius == Self.top, "the top, 88 pt")
+        let reach = Self.distance(anchor.point, Self.city)
+        #expect(abs(reach - (Self.top + 16 + PlacementSpread.dotDiameter / 2)) < 1e-6, "16 pt off the dot: \(reach)")
         let way = CGVector(dx: anchor.point.x - Self.city.x, dy: anchor.point.y - Self.city.y)
         #expect(abs(Double(way.dx - way.dy)) < 1e-6 && way.dx > 0, "down and right, the most room: \(way)")
+    }
+
+    /// An enclave of another country over a petal's spot: that petal finds
+    /// another spot, the flower drops none, and no petal stands on it.
+    @Test func anEnclaveMovesAPetalAndDropsNone() throws {
+        let candidates = Self.pile("paris", at: Self.city, count: 14)
+        let open = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
+        let flower = try Self.flower("paris", at: Self.city, in: candidates, layout: open)
+        let spot = flower.petals[1].point
+        let enclave = PlacementSpread(allowance: 1, land: { _ in
+            { coordinate in
+                // ⚠️ NOT `MapPoint(coordinate)`: it clamps the latitude at 85°,
+                // and this test's map stands past it, at the world's top.
+                let side = WebMercator.worldSide
+                let x = (coordinate.longitude + 180) * side / 360
+                let stretch = log(tan(Double.pi / 4 + coordinate.latitude * Double.pi / 360))
+                let y = (0.5 - stretch / (2 * Double.pi)) * side
+                return hypot(x - Double(spot.x), y - Double(spot.y)) > 8
+            }
+        })
+        let around = Self.layout(candidates, spread: enclave)
+        let moved = try Self.flower("paris", at: Self.city, in: candidates, layout: around)
+        #expect(Set(moved.petals.map(\.id)) == Set(flower.petals.map(\.id)), "no petal dropped")
+        Self.expectRules(moved)
+        #expect(moved.petals.allSatisfy { Self.distance($0.point, spot) > 8 }, "no petal on the enclave")
     }
 
     /// Room for fewer petals: fewer; room for under two: no flower, the face
     /// on its point and no dot.
     @Test func fewerPetalsWhenTheRoomIsShortAndNoneUnderTwo() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let tight = CGRect(x: Self.city.x - 110, y: Self.city.y - 110, width: 220, height: 220)
+        let tight = CGRect(x: Self.city.x - 90, y: Self.city.y - 90, width: 180, height: 180)
         let some = Self.layout(candidates, spread: PlacementSpread(allowance: 1, freeArea: tight))
         let petals = try #require(some.flowers["paris-top"])
         #expect(petals.count >= 2 && petals.count < 10, "\(petals.count) petals")
+        for id in petals {
+            let at = try #require(Self.point(of: id, in: candidates, layout: some))
+            let inside = CGFloat(Self.petal - 1e-6)
+            #expect(tight.insetBy(dx: inside, dy: inside).contains(at), "\(id) off the free map")
+        }
         let none = CGRect(x: Self.city.x - 40, y: Self.city.y - 40, width: 80, height: 80)
         let shut = Self.layout(candidates, spread: PlacementSpread(allowance: 1, freeArea: none))
         #expect(shut.flowers.isEmpty)
@@ -553,7 +503,8 @@ struct PlacementSpreadTests {
     }
 
     /// Zooming in closes the flower: each petal stands part way from its
-    /// own true point to its spot on the ring; shut, the layout is the pass's.
+    /// own true point to its spot round the dot; shut, the layout is the
+    /// pass's.
     @Test func zoomingInClosesTheFlower() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let open = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
@@ -561,11 +512,11 @@ struct PlacementSpreadTests {
         let bloom = PlacementSpread.bloom(allowance: 0.3)
         #expect(half.flowers["paris-top"] == open.flowers["paris-top"], "the same petals")
         for id in try #require(open.flowers["paris-top"]) {
-            let ring = try #require(Self.point(of: id, in: candidates, layout: open))
+            let spot = try #require(Self.point(of: id, in: candidates, layout: open))
             let now = try #require(Self.point(of: id, in: candidates, layout: half))
             let own = try #require(candidates.first { $0.id == id }?.anchor)
-            #expect(abs(Double(now.x) - (own.x + (Double(ring.x) - own.x) * bloom)) < 1e-6, "\(id) off its path")
-            #expect(abs(Double(now.y) - (own.y + (Double(ring.y) - own.y) * bloom)) < 1e-6, "\(id) off its path")
+            #expect(abs(Double(now.x) - (own.x + (Double(spot.x) - own.x) * bloom)) < 1e-6, "\(id) off its path")
+            #expect(abs(Double(now.y) - (own.y + (Double(spot.y) - own.y) * bloom)) < 1e-6, "\(id) off its path")
         }
         let pass = Self.layout(candidates, spread: nil)
         #expect(Self.layout(candidates, spread: PlacementSpread(allowance: 0.05)) == pass)
@@ -578,57 +529,180 @@ struct PlacementSpreadTests {
         #expect(Self.layout(apart, spread: PlacementSpread(allowance: 1)) == Self.layout(apart, spread: nil))
     }
 
-    // MARK: - Held (#2829)
+    // MARK: - A change of selection (#2829, the owner's rule)
 
-    /// The selected flower holds: the same step, the same layout; no petal
-    /// comes or goes; the focus grows in place.
-    @Test func theSelectedFlowerHoldsStepAfterStep() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 14)
-        var memory = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"]).spreadMemory
-        let laid = try #require(memory.flowers["paris-top"], "the flower is kept as laid")
-        var seen: [String: PlacementLayout] = [:]
-        var counts: Set<Int> = []
-        for focus in ["paris-top", "paris-2", "paris-3", "paris-8", "paris-2", "paris-top", "paris-8"] {
-            let layout = Self.layout(candidates, spread: PlacementSpread(allowance: 1, memory: memory), topIDs: [focus])
-            #expect(layout.entries.first { $0.id == focus }?.tier == .topFirst, "\(focus) grows")
-            if let earlier = seen[focus] { #expect(layout.entries == earlier.entries, "\(focus): the same layout") }
-            seen[focus] = layout
-            counts.insert(layout.entries.count)
-            #expect(layout.spreadMemory.flowers["paris-top"] == laid, "the flower never changes")
-            #expect(layout.flowers["paris-top"] == laid.petals)
+    /// Paris's pile and a city far off, with nothing hidden.
+    private static func parisAndLyon() -> [PlacementCandidate] {
+        Self.pile("paris", at: Self.city, count: 14) + [Self.candidate("lyon", x: 1_100, y: 900, score: 500)]
+    }
+
+    /// Checks `layout`, after a change of selection to `focus`, against
+    /// `resting`, laid with none: the same faces drawn and the same flower
+    /// held as laid; every face where it rested but the focus and the faces
+    /// it pushes, each pushed straight out from the dot and kept 6 pt from
+    /// the focus; with no paris petal focused, every face where it rested.
+    private static func expectOnlyTheFocusAndWhatItPushesMove(
+        _ layout: PlacementLayout, focus: String?, resting: PlacementLayout, candidates: [PlacementCandidate],
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let laid = try #require(resting.spreadMemory.flowers["paris-top"], sourceLocation: sourceLocation)
+        let before = Self.drawn(resting, in: candidates), after = Self.drawn(layout, in: candidates)
+        let label = focus ?? "none"
+        #expect(Set(after.keys) == Set(before.keys).union(focus.map { [$0] } ?? []),
+                "\(label): no face comes or goes", sourceLocation: sourceLocation)
+        #expect(layout.spreadMemory.flowers["paris-top"] == laid, "\(label): nothing laid again",
+                sourceLocation: sourceLocation)
+        if let focus {
+            #expect(layout.entries.first { $0.id == focus }?.tier == .topFirst, "\(label) grows",
+                    sourceLocation: sourceLocation)
+        }
+        let grown = focus.flatMap { after[$0] }
+        let inFlower = focus.map { layout.flowers["paris-top"]?.contains($0) ?? false } ?? false
+        for (id, was) in before where id != focus {
+            let now = try #require(after[id], sourceLocation: sourceLocation)
+            let still = Self.distance(now.point, was.point) < 1e-6
+            guard laid.petals.contains(id), inFlower, let grown else {
+                #expect(still, "\(label): \(id) moved", sourceLocation: sourceLocation)
+                continue
+            }
+            let out = CGVector(dx: was.point.x - Self.city.x, dy: was.point.y - Self.city.y)
+            let there = CGVector(dx: now.point.x - Self.city.x, dy: now.point.y - Self.city.y)
+            #expect(still || Self.straightOut(out, there), "\(label): \(id) moved, not pushed straight out",
+                    sourceLocation: sourceLocation)
+            #expect(Self.distance(now.point, grown.point) - now.radius - grown.radius >= 6 - 1e-6,
+                    "\(label): \(id) under the focus", sourceLocation: sourceLocation)
+        }
+    }
+
+    /// Stepping from face to face — between petals of a flower, to its
+    /// anchor, to another place and back — changes no face set and lays no
+    /// flower again: only the selected face grows, in place, and the faces it
+    /// pushes move, straight out; every one takes its laid spot back once the
+    /// selection leaves.
+    @Test func aChangeOfSelectionMovesOnlyTheFocusAndWhatItPushes() throws {
+        let candidates = Self.parisAndLyon()
+        let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
+        #expect(resting.flowers["paris-top"]?.count == 10)
+        var memory = resting.spreadMemory
+        var previous: [String: PlacementLayout] = [:]
+        for focus in ["paris-3", "paris-7", "paris-top", "lyon", "paris-3", "paris-0", nil] as [String?] {
+            let layout = Self.layout(
+                candidates, spread: PlacementSpread(allowance: 1, memory: memory), topIDs: focus.map { [$0] } ?? []
+            )
+            try Self.expectOnlyTheFocusAndWhatItPushesMove(
+                layout, focus: focus, resting: resting, candidates: candidates
+            )
+            Self.expectRules(try Self.flower("paris", at: Self.city, in: candidates, layout: layout))
+            if let focus, let earlier = previous[focus] {
+                #expect(layout.entries == earlier.entries, "\(focus): the same layout each time")
+            }
+            if let focus { previous[focus] = layout }
             memory = layout.spreadMemory
         }
-        #expect(counts.count == 1, "no petal comes or goes: \(counts)")
+        let back = Self.layout(candidates, spread: PlacementSpread(allowance: 1, memory: memory))
+        #expect(Self.drawn(back, in: candidates).mapValues(\.point) == Self.drawn(resting, in: candidates)
+            .mapValues(\.point), "every face back on its laid spot")
     }
 
-    /// Focusing a petal: it grows, keeping the dot clear; every other petal
-    /// keeps its direction from the dot, never nearer, clear of it.
-    @Test func aFocusedPetalGrowsAndPushesTheOthersStraightOut() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 14)
+    /// Snapped stepping (#2829): whichever drawn face a step lands on stays
+    /// drawn, and so does every other.
+    @Test func everyStepsTargetStaysDrawn() throws {
+        let candidates = Self.parisAndLyon()
         let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
-        let focused = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: resting.spreadMemory), topIDs: ["paris-3"]
-        )
-        let before = try Self.flower("paris", at: Self.city, in: candidates, layout: resting)
-        let after = try Self.flower("paris", at: Self.city, in: candidates, layout: focused)
-        #expect(Set(before.petals.map(\.id)) == Set(after.petals.map(\.id)), "no petal comes or goes")
-        let big = try #require(after.petals.first { $0.id == "paris-3" })
-        #expect(big.radius > 24, "it grew")
-        for petal in after.petals where petal.id != "paris-3" {
-            let was = try #require(before.petals.first { $0.id == petal.id })
-            let out = CGVector(dx: was.point.x - Self.city.x, dy: was.point.y - Self.city.y)
-            let now = CGVector(dx: petal.point.x - Self.city.x, dy: petal.point.y - Self.city.y)
-            #expect(abs(Double(out.dx * now.dy - out.dy * now.dx)) < 1e-6 * max(1, Self.length(out) * Self.length(now)))
-            #expect(Self.length(now) >= Self.length(out) - 1e-6)
-            if petal.id != "paris-top" {
-                #expect(hypot(petal.point.x - big.point.x, petal.point.y - big.point.y) - petal.radius - big.radius
-                        >= 6 - 0.01, "\(petal.id) under the focus")
-            }
+        let faces = resting.entries.map(\.id)
+        var memory = resting.spreadMemory
+        for target in faces + faces.reversed() {
+            let layout = Self.layout(
+                candidates, spread: PlacementSpread(allowance: 1, memory: memory), topIDs: [target]
+            )
+            #expect(layout.entries.contains { $0.id == target && $0.tier == .topFirst }, "\(target) drawn and grown")
+            #expect(Set(layout.entries.map(\.id)) == Set(faces), "\(target): no face comes or goes")
+            memory = layout.spreadMemory
         }
     }
 
-    /// Through a little zoom the selected flower keeps its size on the
-    /// screen: no re-lay, every petal the same offset from the dot.
+    /// A focused post of the place that is none of the flower's petals joins
+    /// it while focused, on a free spot among the petals as laid; no petal
+    /// leaves for it, the flower is not laid again, and once the focus goes
+    /// it leaves and every face takes its laid spot back.
+    @Test func aGuestJoinsWhileFocusedAndLeavesAfter() throws {
+        let candidates = Self.parisAndLyon()
+        let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
+        let laid = try #require(resting.flowers["paris-top"])
+        #expect(!laid.contains("paris-11"), "a hidden post, past the ten")
+        let focused = Self.layout(
+            candidates, spread: PlacementSpread(allowance: 1, memory: resting.spreadMemory), topIDs: ["paris-11"]
+        )
+        #expect(focused.flowers["paris-top"] == laid + ["paris-11"], "it joins, no petal leaves")
+        try Self.expectOnlyTheFocusAndWhatItPushesMove(
+            focused, focus: "paris-11", resting: resting, candidates: candidates
+        )
+        let guest = try #require(Self.point(of: "paris-11", in: candidates, layout: focused))
+        let radii = laid.compactMap { Self.point(of: $0, in: candidates, layout: resting) }
+            .map { Self.distance($0, Self.city) }
+        #expect(Self.distance(guest, Self.city) <= (radii.max() ?? 0) + 2 * Self.top + 6,
+                "among the petals, not far out: \(guest)")
+        let after = Self.layout(candidates, spread: PlacementSpread(allowance: 1, memory: focused.spreadMemory))
+        #expect(after.flowers["paris-top"] == laid, "it leaves")
+        #expect(Self.drawn(after, in: candidates).mapValues(\.point) == Self.drawn(resting, in: candidates)
+            .mapValues(\.point), "every face back on its laid spot")
+    }
+
+    /// The anchor laid as the top (88 pt) and drawn a face's size once the
+    /// selection leaves: it slides in along its ray, nearer the dot, the
+    /// rules kept, every other petal where it was laid; selected again, it
+    /// grows back on its laid spot.
+    @Test func anAnchorDrawnSmallerSlidesInAndGrowsBack() throws {
+        let candidates = Self.pile("paris", at: Self.city, count: 14)
+        let laid = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
+        let flower = try #require(laid.spreadMemory.flowers["paris-top"])
+        let left = Self.layout(candidates, spread: PlacementSpread(allowance: 1, memory: laid.spreadMemory))
+        #expect(left.spreadMemory.flowers["paris-top"] == flower, "not laid again")
+        let small = try Self.flower("paris", at: Self.city, in: candidates, layout: left)
+        Self.expectRules(small)
+        let was = try #require(Self.point(of: "paris-top", in: candidates, layout: laid))
+        let now = try #require(Self.point(of: "paris-top", in: candidates, layout: left))
+        let out = CGVector(dx: was.x - Self.city.x, dy: was.y - Self.city.y)
+        let into = CGVector(dx: now.x - Self.city.x, dy: now.y - Self.city.y)
+        #expect(Self.straightOut(into, out) && Self.length(into) < Self.length(out) - 1, "in along its ray")
+        for id in flower.petals.dropFirst() {
+            let stays = Self.point(of: id, in: candidates, layout: left)
+                == Self.point(of: id, in: candidates, layout: laid)
+            #expect(stays, "\(id) stays")
+        }
+        let again = Self.layout(
+            candidates, spread: PlacementSpread(allowance: 1, memory: left.spreadMemory), topIDs: ["paris-top"]
+        )
+        #expect(Self.drawn(again, in: candidates).mapValues(\.point) == Self.drawn(laid, in: candidates)
+            .mapValues(\.point), "grown back on its laid spot")
+    }
+
+    /// Two flowers side by side, held: whoever is selected — one's anchor,
+    /// the other's, a petal of either — the same flowers hold, read in their
+    /// anchors' priority order, with the same petals, never laid again.
+    @Test func heldFlowersKeepTheirPriorityOrderWhoeverIsSelected() throws {
+        let paris = Self.pile("paris", at: Self.city, count: 14)
+        let lille = Self.pile("lille", at: CGPoint(x: 400 + 260, y: 400), count: 14, top: 900)
+        let candidates = paris + lille
+        let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
+        let flowers = resting.flowers
+        #expect(flowers["paris-top"] != nil && flowers["lille-top"] != nil, "two flowers: \(flowers)")
+        var memory = resting.spreadMemory
+        for focus in ["lille-top", "lille-1", "paris-2", "paris-top", "lille-top"] {
+            let layout = Self.layout(candidates, spread: PlacementSpread(allowance: 1, memory: memory), topIDs: [focus])
+            #expect(layout.spreadMemory.flowers == resting.spreadMemory.flowers, "\(focus): nothing laid again")
+            for (anchor, petals) in flowers {
+                #expect(Set(layout.flowers[anchor] ?? []) == Set(petals), "\(focus): \(anchor) holds its petals")
+            }
+            #expect(Set(layout.entries.map(\.id)) == Set(resting.entries.map(\.id)), "\(focus): no face comes or goes")
+            memory = layout.spreadMemory
+        }
+    }
+
+    // MARK: - Held through the zoom (#2829)
+
+    /// Through a little zoom the flower keeps its size on the screen: no
+    /// re-lay, every petal the same offset from the dot.
     @Test func aZoomHoldsTheFlowersSizeOnTheScreen() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
@@ -645,18 +719,6 @@ struct PlacementSpreadTests {
         }
     }
 
-    /// Zoomed out past half a zoom level, the flower is laid again.
-    @Test func zoomingOutFarLaysTheFlowerAgain() throws {
-        let candidates = Self.pile("paris", at: Self.city, count: 14)
-        let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
-        let zoomed = Self.layout(
-            candidates, spread: PlacementSpread(allowance: 1, memory: before.spreadMemory), topIDs: ["paris-top"],
-            scale: 0.5
-        )
-        let flower = try #require(zoomed.spreadMemory.flowers["paris-top"])
-        #expect(abs(flower.scale - 0.5) < 1e-9, "laid again at the new scale")
-    }
-
     /// The allowance dropping by a quarter lays the flower again (#2829).
     @Test func zoomingInPastTheAllowanceLaysTheFlowerAgain() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
@@ -671,9 +733,9 @@ struct PlacementSpreadTests {
         #expect(far.spreadMemory.flowers["paris-top"]?.allowance == 0.7, "laid again")
     }
 
-    /// The selected flower comes first: a post that turns up on a petal's
-    /// spot makes room for it, never the reverse.
-    @Test func theRestOfTheMapMakesRoomForTheSelectedFlower() throws {
+    /// The held flower comes first: a post that turns up on a petal's spot
+    /// makes room for it, never the reverse.
+    @Test func theRestOfTheMapMakesRoomForTheHeldFlower() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let before = Self.layout(candidates, spread: PlacementSpread(allowance: 1), topIDs: ["paris-top"])
         let spread = PlacementSpread(allowance: 1, memory: before.spreadMemory)
@@ -686,14 +748,14 @@ struct PlacementSpreadTests {
             #expect(after.entries.contains(entry), "\(entry.id) holds its place")
         }
         if let moved = Self.point(of: "late", in: candidates + [late], layout: after) {
-            #expect(hypot(moved.x - spot.x, moved.y - spot.y) > 1, "the late post makes room")
+            #expect(Self.distance(moved, spot) > 1, "the late post makes room")
         }
     }
 
     // MARK: - The limits (#2822)
 
     /// Two cities side by side: no petal of one stands nearer the other's
-    /// posts than its own dot, and no two petals overlap.
+    /// posts than its own dot, and no two faces overlap.
     @Test func noPetalStandsNearerAnotherPlace() throws {
         let paris = Self.pile("paris", at: Self.city, count: 14)
         let lille = Self.pile("lille", at: CGPoint(x: 400 + 150, y: 400), count: 14, top: 900)
@@ -702,19 +764,14 @@ struct PlacementSpreadTests {
         let lillePoints = lille.map { CGPoint(x: $0.anchor.x, y: $0.anchor.y) }
         for entry in layout.entries where entry.id.hasPrefix("paris-") {
             let point = try #require(Self.point(of: entry.id, in: candidates, layout: layout))
-            let own = hypot(point.x - Self.city.x, point.y - Self.city.y)
-            #expect(lillePoints.allSatisfy { hypot(point.x - $0.x, point.y - $0.y) >= own },
-                    "\(entry.id) stands nearer Lille than Paris")
+            let own = Self.distance(point, Self.city)
+            #expect(lillePoints.allSatisfy { Self.distance(point, $0) >= own }, "\(entry.id) stands nearer Lille")
         }
-        let config = PlacementConfig.default
-        let placed = try layout.entries.map { entry in
-            (entry, try #require(Self.point(of: entry.id, in: candidates, layout: layout)))
-        }
-        func radius(_ entry: PlacementEntry) -> Double { (entry.diameter ?? 2 * config.radius(of: entry.tier)) / 2 }
-        for (index, (one, at)) in placed.enumerated() {
-            for (other, there) in placed.dropFirst(index + 1) {
-                #expect(hypot(at.x - there.x, at.y - there.y) + 0.001 >= radius(one) + radius(other),
-                        "\(one.id) overlaps \(other.id)")
+        let placed = Array(Self.drawn(layout, in: candidates))
+        for (index, one) in placed.enumerated() {
+            for other in placed.dropFirst(index + 1) {
+                #expect(Self.distance(one.value.point, other.value.point) + 0.001
+                    >= one.value.radius + other.value.radius, "\(one.key) overlaps \(other.key)")
             }
         }
     }
@@ -744,10 +801,8 @@ struct PlacementSpreadTests {
         let free = CGRect(x: 0, y: 330, width: 1000, height: 1000)
         let layout = Self.layout(candidates, spread: PlacementSpread(allowance: 1, freeArea: free))
         #expect(layout.flowers["paris-top"] != nil)
-        for entry in layout.entries {
-            let point = try #require(Self.point(of: entry.id, in: candidates, layout: layout))
-            let radius = (entry.diameter ?? 2 * PlacementConfig.default.radius(of: entry.tier)) / 2
-            #expect(point.y - radius >= free.minY - 0.001, "\(entry.id) under the bar")
+        for (id, one) in Self.drawn(layout, in: candidates) {
+            #expect(Double(one.point.y) - one.radius >= Double(free.minY) - 0.001, "\(id) under the bar")
         }
     }
 
