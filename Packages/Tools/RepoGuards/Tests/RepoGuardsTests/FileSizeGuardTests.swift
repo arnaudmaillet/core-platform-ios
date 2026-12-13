@@ -51,7 +51,7 @@ struct FileSizeGuardTests {
         "Packages/Core/ThreadKit/Sources/ThreadKit/CommentsInputBar.swift": 3102,
         "Packages/Core/VoiceKit/Sources/VoiceKitUI/VoiceView.swift": 2271,
         "Packages/Features/Chat/Sources/Chat/Data/ChatRepository.swift": 1006,
-        "Packages/Features/Chat/Sources/Chat/Thread/ConversationThreadViewController.swift": 2674,
+        "Packages/Features/Chat/Sources/Chat/Thread/ConversationThreadViewController.swift": 2662,
         "Packages/Features/Feed/Sources/Feed/PostDetail/CommentStream.swift": 2273,
         "Packages/Features/Feed/Sources/Feed/PostDetail/PostDetailViewController.swift": 1104,
         "Packages/Features/Feed/Sources/Feed/PostDetail/PostDetailViewModel.swift": 1388,

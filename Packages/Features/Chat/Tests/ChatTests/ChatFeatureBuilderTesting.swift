@@ -9,7 +9,8 @@ import UIKit
 @testable import Chat
 
 /// A builder's dependencies for a test (#2375): `repository` and, behind
-/// their flags, the groups and channels; every other collaborator inert —
+/// their flags, the groups and channels, and the thread's remembered shapes
+/// when a test sets them (`presence`); every other collaborator inert —
 /// no suggestions, no directory hits, no faces, no relation marks, routes
 /// that go nowhere, a search history of its own.
 @MainActor
@@ -17,12 +18,13 @@ extension ChatFeatureBuilder.Dependencies {
     static func testing(
         repository: any ChatProviding,
         groups: (any GroupChatServicing)? = nil,
-        channels: (any ChatConversationServicing)? = nil
+        channels: (any ChatConversationServicing)? = nil,
+        presence: SectionPresenceStore? = nil
     ) -> Self {
         let entities = EntityStore()
         return Self(
             repository: repository,
-            presence: SectionPresenceStore(scope: StorageScope()),
+            presence: presence ?? SectionPresenceStore(scope: StorageScope()),
             voicePlayed: VoicePlayedStore(scope: StorageScope()),
             connections: InertConnections(),
             people: InertPeopleDirectory(),
