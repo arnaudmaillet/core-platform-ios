@@ -38,7 +38,6 @@ struct RawHueGuardTests {
         "PlaceholderVideoFetcher.swift": "the synthetic video source's frames (mock media, #2516)",
         // Conventions the palette keeps on purpose.
         "PersonListCell.swift": "the verified seal stays blue (the platform convention)",
-        "RelationshipListCell.swift": "the verified seal stays blue (the platform convention)",
         "AccountTypeViewController.swift": "the verified seal stays blue (the platform convention)",
         "HeroHeaderView.swift": "the verified seal stays blue (the platform convention)",
         // White labels the dark tangerine would fail (#1124 step 4).

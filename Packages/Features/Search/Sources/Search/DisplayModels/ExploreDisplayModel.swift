@@ -84,7 +84,7 @@ public struct SearchRowDisplayModel: Equatable, Sendable, Identifiable {
 
     public var isRemovable: Bool { source == .history }
 
-    /// The row's one trailing button (`PersonRowTrailingAction`).
+    /// The row's one trailing slot (`PersonRowTrailing`).
     public enum TrailingAccessory: Equatable, Sendable {
         /// ✕: forget this history row.
         case remove

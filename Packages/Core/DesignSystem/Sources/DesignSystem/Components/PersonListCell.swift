@@ -1,6 +1,9 @@
 import UIKit
 
-/// The app's person row: identity disc, display name (with its seal), handle.
+/// The app's person row: identity disc, display name (with its seal), handle,
+/// and one trailing slot (`PersonRowTrailing`, #2902). Every vertical list of
+/// people, queries or hashtags is made of it, through its kind
+/// (`PersonListKind`).
 ///
 /// A plain `UICollectionViewListCell` carrying a system content configuration,
 /// with the identity disc hung off it as a *leading accessory* rather than
@@ -62,8 +65,8 @@ public final class PersonListCell: UICollectionViewListCell {
     /// It was briefly a per-host opt-in, on the theory that a list of only
     /// people is already uniform and should not pay for a problem it does not
     /// have. Every host wanted it in the end, so the knob is gone. Search's
-    /// resting and typing lists pick the second named density, `compact`
-    /// (#2853): a density, never a height (`PersonRowDensity`).
+    /// resting and typing lists are the second kind of list, `shortcuts`
+    /// (#2853, #2902): a kind, never a height (`PersonListKind`).
     ///
     /// ⚠️ Expressed in the SAME metrics the layout uses, so the two cannot
     /// drift. The gap between the lines counts — it used to be hidden inside
@@ -83,51 +86,22 @@ public final class PersonListCell: UICollectionViewListCell {
         MonogramAvatarView.rowDiameter + PersonRowDensity.standard.slotAir(lines: 2) * 2
     }
 
-    /// Fires when the trailing button is tapped. Passed to `configure` rather
-    /// than assigned afterwards: whether the row HAS a button is decided while
-    /// its accessories are being built, and a handler set a line later would
-    /// arrive after that decision had already been made without it.
-    private var onTrailingTap: (() -> Void)?
+    /// The kind of list the row stands in (#2902): its density, and so the
+    /// slot, the gap to the text and the row's height. Set once per cell by
+    /// the kind's `rowRegistration`, before the host's handler runs — a host
+    /// never sets it, and never passes a density per row.
+    public internal(set) var kind = PersonListKind.people
 
-    /// Frame-based host for the trailing button (the ✕, "View on map"), sized
-    /// by a constant rather than by the button inside it.
-    ///
-    /// ⚠️ **A bare `UIButton` as the accessory looks right and is not
-    /// tappable.** It shipped that way once and was caught in the simulator:
-    /// the glyph drew in the correct place, but tapping it selected the row.
-    /// `UIButton.Configuration` resolves at the button's next update pass, not
-    /// on assignment, so when the accessory reserves `.actual` width at
-    /// install time the button still reports no intrinsic size — a zero-width
-    /// slot, and hit-testing misses a control the eye can plainly see.
-    private final class TrailingButtonView: UIView {
-        /// A 44pt square: the art is a small glyph, and the tappable area
-        /// should be the standard target rather than the size of the drawing.
-        static let side: CGFloat = 44
+    /// What the trailing slot holds now: one thing or nothing (#2902).
+    private var trailing = PersonRowTrailing.none
 
-        let button = UIButton(type: .system)
-
-        override var intrinsicContentSize: CGSize {
-            CGSize(width: Self.side, height: Self.side)
-        }
-
-        init() {
-            super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
-            var configuration = UIButton.Configuration.plain()
-            configuration.contentInsets = .zero
-            button.configuration = configuration
-            button.pin(to: self)
-        }
-
-        func apply(_ action: PersonRowTrailingAction) {
-            button.configuration?.image = action.image
-            button.configuration?.baseForegroundColor = action.tint
-            button.configuration?.showsActivityIndicator = action.isBusy
-            button.accessibilityLabel = action.accessibilityLabel
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-    }
+    /// The slot's views, made on first use and kept for the cell's life —
+    /// accessories replace their custom view wholesale, and a fresh view per
+    /// reuse would churn one per scrolled row.
+    private lazy var glyphHost = PersonRowGlyphButtonView()
+    private lazy var relationshipHost = PersonRowRelationshipView()
+    private lazy var answerHost = PersonRowAnswerView()
+    private var hasRelationshipHost = false
 
     /// The row's text, laid out by hand rather than by
     /// `UIListContentConfiguration`.
@@ -228,14 +202,6 @@ public final class PersonListCell: UICollectionViewListCell {
         ).isActive = true
     }
 
-    private lazy var trailingHost: TrailingButtonView = {
-        let host = TrailingButtonView()
-        host.button.addAction(
-            UIAction { [weak self] _ in self?.onTrailingTap?() }, for: .primaryActionTriggered
-        )
-        return host
-    }()
-
     /// What the text column was last laid out for — its line count and the
     /// row's height — so a reconfigure that only adds or drops the second
     /// line can glide the name instead of snapping it. Nil on a fresh or
@@ -297,7 +263,8 @@ public final class PersonListCell: UICollectionViewListCell {
         // A recycled row must not wear the previous person's face for the
         // moment before its own picture arrives — or forever, if it has none.
         avatarHost.reset()
-        onTrailingTap = nil
+        trailing = .none
+        if hasRelationshipHost { relationshipHost.forget() }
         accessibilityCustomActions = nil
     }
 
@@ -330,21 +297,15 @@ public final class PersonListCell: UICollectionViewListCell {
         set { if let newValue { avatarHost.install(newValue) } }
     }
 
-    /// `onDelete` non-nil is what puts a ✕ on the row: the search history's.
-    /// `density`: the list's (#2853) — `standard` but in Search's resting and
-    /// typing lists.
-    public func configure(
-        with model: PersonRowContent, onDelete: (() -> Void)? = nil, density: PersonRowDensity = .standard
-    ) {
-        configure(with: model, trailing: onDelete.map { .remove(model.displayName, handler: $0) }, density: density)
-    }
-
-    /// The row with one trailing button, or none: the history's ✕, the
-    /// search results' "View on map" (#2713), a completion's ↖ (#2854).
-    public func configure(
-        with model: PersonRowContent, trailing: PersonRowTrailingAction?, density: PersonRowDensity = .standard
-    ) {
-        onTrailingTap = trailing?.handler
+    /// The row, and what its one trailing slot holds (#2902): the history's
+    /// ✕, a completion's ↖ (#2854), "View on map" (#2713), the viewer's
+    /// standing with the person, a request's answers, a picker's tick…
+    /// Laid out to the list's `kind`: a host gives the row its content and
+    /// its slot, never a density or a height, and never writes its
+    /// `accessories`.
+    public func configure(with model: PersonRowContent, trailing: PersonRowTrailing = .none) {
+        self.trailing = trailing
+        let density = kind.density
         avatarHost.setDensity(density)
         leadingPin?.constant = density.textGap
         switch model.subject {
@@ -390,39 +351,65 @@ public final class PersonListCell: UICollectionViewListCell {
         bottomPin?.constant = margin
         glideText(from: previousMargin, to: margin, lines: lines, rowHeight: rowHeight)
 
-        // The disc, and a button only where the host asked for one. A row
-        // that needs a whole action COLUMN is not this row — see
-        // `RelationshipListCell`, which is this anatomy with a follow button
-        // and stays its own type because of it.
-        if let trailing { trailingHost.apply(trailing) }
-        accessories = trailing == nil ? [avatarHost.leadingAccessory] : [
-            avatarHost.leadingAccessory,
-            .customView(configuration: .init(
-                customView: trailingHost,
-                placement: .trailing(displayed: .always),
-                reservedLayoutWidth: .actual
-            ))
-        ]
+        // The disc, and the one trailing slot.
+        accessories = [avatarHost.leadingAccessory] + (trailingAccessory(for: trailing).map { [$0] } ?? [])
 
-        accessibilityLabel = [model.displayName, model.handle, model.context.label]
+        accessibilityLabel = [model.displayName, model.nameNote, model.handle, model.context.label]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
         // The button is small: the row carries it as a custom action too, so
         // a VoiceOver user does not have to find it (#2854).
-        accessibilityCustomActions = trailing.map { trailing in
-            [UIAccessibilityCustomAction(name: trailing.accessibilityLabel) { [weak self] _ in
-                guard let tap = self?.onTrailingTap else { return false }
-                tap()
+        accessibilityCustomActions = trailing.tapAction.map { tap in
+            [UIAccessibilityCustomAction(name: tap.label) { _ in
+                tap.handler()
                 return true
             }]
         }
     }
 
+    /// The slot's accessory: one, or none.
+    private func trailingAccessory(for trailing: PersonRowTrailing) -> UICellAccessory? {
+        let view: UIView
+        switch trailing {
+        case .none:
+            return nil
+        case .remove, .fill, .custom:
+            guard let action = trailing.glyphAction else { return nil }
+            glyphHost.apply(action)
+            view = glyphHost
+        case .relationship(let relationship):
+            hasRelationshipHost = true
+            relationshipHost.apply(relationship)
+            view = relationshipHost
+        case .answer(let answer):
+            answerHost.apply(answer)
+            view = answerHost
+        case .checkmark(let isOn):
+            // Shown or not, the row keeps its width.
+            return .checkmark(displayed: .always, options: .init(isHidden: !isOn))
+        case .busy:
+            return .busy()
+        case .disclosure:
+            return .disclosureIndicator()
+        }
+        return .customView(configuration: .init(
+            customView: view, placement: .trailing(displayed: .always), reservedLayoutWidth: .actual
+        ))
+    }
+
     #if DEBUG
     /// The trailing button's label, nil without one, and a tap on it. Tests.
-    public var debugTrailingLabel: String? { onTrailingTap == nil ? nil : trailingHost.button.accessibilityLabel }
-    public func debugTapTrailing() { onTrailingTap?() }
+    public var debugTrailingLabel: String? { trailing.tapAction?.label }
+    public func debugTapTrailing() { trailing.tapAction?.handler() }
+    /// The row's trailing accessories: never more than one (#2902). Tests.
+    public var debugTrailingAccessoryCount: Int { accessories.count - 1 }
+    /// The relationship slot's button, made on first use. Tests.
+    public var debugRelationshipButton: AppButton { relationshipHost.button }
+    /// The width the relationship slot reserves: the longest title's. Tests.
+    public var debugRelationshipSlotWidth: CGFloat { relationshipHost.intrinsicContentSize.width }
+    /// The request slot's two buttons. Tests.
+    public var debugAnswerButtons: (approve: AppButton, decline: AppIconButton) { (answerHost.approve, answerHost.decline) }
     /// The density's geometry as configured: the slot and the gap to the
     /// text. Tests.
     public var debugSlot: CGFloat { avatarHost.intrinsicContentSize.width }
@@ -451,12 +438,22 @@ public final class PersonListCell: UICollectionViewListCell {
             string: model.displayName,
             attributes: [.font: font, .foregroundColor: UIColor.label]
         )
-        guard model.isVerified else { return name }
-
-        let seal = NSTextAttachment()
-        seal.image = UIImage.symbol(named: "checkmark.seal.fill", configuration: UIImage.SymbolConfiguration(font: font))?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
-        name.append(NSAttributedString(string: "\u{00A0}"))
-        name.append(NSAttributedString(attachment: seal))
+        if model.isVerified {
+            let seal = NSTextAttachment()
+            seal.image = UIImage.symbol(named: "checkmark.seal.fill", configuration: UIImage.SymbolConfiguration(font: font))?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
+            name.append(NSAttributedString(string: "\u{00A0}"))
+            name.append(NSAttributedString(attachment: seal))
+        }
+        // "(Me)" on the viewer's own row: an annotation on the name, in the
+        // handle's size and colour, not part of it.
+        if let note = model.nameNote {
+            name.append(NSAttributedString(
+                string: " (\(note))",
+                attributes: [
+                    .font: UIFont.appFont(forTextStyle: .subheadline), .foregroundColor: UIColor.secondaryLabel
+                ]
+            ))
+        }
         return name
     }
 }
@@ -466,47 +463,5 @@ public final class PersonListCell: UICollectionViewListCell {
 private final class SteadyStackView: UIStackView {
     override func layoutSubviews() {
         UIView.performWithoutAnimation { super.layoutSubviews() }
-    }
-}
-
-/// A person row's one trailing button (#2713): the search history's ✕, the
-/// search results' "View on map". One at most: a row that needs a column of
-/// actions is `RelationshipListCell`.
-public struct PersonRowTrailingAction {
-    public var image: UIImage?
-    public var tint: UIColor
-    public var accessibilityLabel: String
-    /// A spinner in the glyph's place while the tap's answer is on its way.
-    public var isBusy: Bool
-    public var handler: () -> Void
-
-    public init(
-        image: UIImage?, tint: UIColor, accessibilityLabel: String, isBusy: Bool = false,
-        handler: @escaping () -> Void
-    ) {
-        self.image = image
-        self.tint = tint
-        self.accessibilityLabel = accessibilityLabel
-        self.isBusy = isBusy
-        self.handler = handler
-    }
-
-    /// The search history's ✕: forget this person.
-    public static func remove(_ displayName: String, handler: @escaping () -> Void) -> Self {
-        Self(
-            image: UIImage.symbol(named: "xmark"), tint: .tertiaryLabel,
-            accessibilityLabel: "Remove \(displayName)", handler: handler
-        )
-    }
-
-    /// A search completion's ↖ (#2854): put `text` in the field to keep
-    /// typing from. The ✕'s sibling — the same size, weight and tint, the
-    /// same 44 pt target — so the two read as one family of accessories;
-    /// the system's arrow, the convention of every large search list.
-    public static func fillSearch(_ text: String, handler: @escaping () -> Void) -> Self {
-        Self(
-            image: UIImage.symbol(named: "arrow.up.left"), tint: .tertiaryLabel,
-            accessibilityLabel: "Fill search with “\(text)”", handler: handler
-        )
     }
 }

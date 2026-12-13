@@ -53,6 +53,9 @@ public struct PersonRowContent: Equatable, Sendable {
     /// What the row says about this person beside their name — see
     /// `ProfileRowContext`. `.none` renders nothing.
     public let context: ProfileRowContext
+    /// A word after the name, in the handle's size and colour: "Me" on the
+    /// viewer's own row in someone else's list, drawn "(Me)". Nil for none.
+    public let nameNote: String?
 
     public init(
         displayName: String,
@@ -60,7 +63,8 @@ public struct PersonRowContent: Equatable, Sendable {
         monogram: String,
         isVerified: Bool = false,
         subject: Subject = .person,
-        context: ProfileRowContext = .none
+        context: ProfileRowContext = .none,
+        nameNote: String? = nil
     ) {
         self.displayName = displayName
         self.handle = handle
@@ -68,5 +72,6 @@ public struct PersonRowContent: Equatable, Sendable {
         self.isVerified = isVerified
         self.subject = subject
         self.context = context
+        self.nameNote = nameNote
     }
 }

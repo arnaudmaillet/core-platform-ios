@@ -20,7 +20,7 @@ struct PersonRowSteadyHeightTests {
         var rows: [PersonRowContent]
         private var source: UICollectionViewDiffableDataSource<Int, Int>!
 
-        init(_ rows: [PersonRowContent], density: PersonRowDensity, category: UIContentSizeCategory = .large) {
+        init(_ rows: [PersonRowContent], kind: PersonListKind, category: UIContentSizeCategory = .large) {
             self.rows = rows
             view = UICollectionView(
                 frame: window.bounds,
@@ -33,8 +33,8 @@ struct PersonRowSteadyHeightTests {
             // (`TextSizeCeiling`), which a test must not set globally.
             window.traitOverrides.preferredContentSizeCategory = category
             let traits = UITraitCollection(preferredContentSizeCategory: category)
-            let registration = UICollectionView.CellRegistration<PersonListCell, Int> { [unowned self] cell, _, index in
-                traits.performAsCurrent { cell.configure(with: self.rows[index], trailing: nil, density: density) }
+            let registration = kind.rowRegistration(of: Int.self) { [unowned self] cell, _, index in
+                traits.performAsCurrent { cell.configure(with: self.rows[index]) }
             }
             source = UICollectionViewDiffableDataSource<Int, Int>(collectionView: view) { view, path, index in
                 view.dequeueConfiguredReusableCell(using: registration, for: path, item: index)
@@ -110,7 +110,7 @@ struct PersonRowSteadyHeightTests {
     @Test(arguments: [UIContentSizeCategory.large, .extraExtraExtraLarge])
     func aCompactPersonRowIsOneHeightWithOrWithoutItsSecondLine(category: UIContentSizeCategory) {
         let rows = [Self.bare, Self.handleOnly, Self.contextOnly, Self.both]
-        let list = List(rows, density: .compact, category: category)
+        let list = List(rows, kind: .shortcuts, category: category)
         defer { list.close() }
         let heights = list.heights
         #expect(heights.count == 4)
@@ -130,7 +130,7 @@ struct PersonRowSteadyHeightTests {
 
     /// A query, a hashtag: not people, never a second line, 48.
     @Test func aCompactRowThatIsNotAPersonStaysAt48() {
-        let list = List([Self.query, Self.hashtag, Self.bare], density: .compact)
+        let list = List([Self.query, Self.hashtag, Self.bare], kind: .shortcuts)
         defer { list.close() }
         let heights = list.heights
         #expect(heights.count == 3, "\(heights)")
@@ -140,7 +140,7 @@ struct PersonRowSteadyHeightTests {
     /// While the line is missing, the name sits in the row's middle — the
     /// face's middle — not on the top line it will take.
     @Test func aPersonWithoutItsSecondLineHasItsNameCentred() throws {
-        let list = List([Self.bare], density: .compact)
+        let list = List([Self.bare], kind: .shortcuts)
         defer { list.close() }
         let cell = try #require(list.cell(0))
         #expect(abs(cell.debugNameFrame.midY - cell.bounds.midY) < 0.5, "\(cell.debugNameFrame) in \(cell.bounds)")
@@ -154,7 +154,7 @@ struct PersonRowSteadyHeightTests {
     /// and glides there rather than snapping.
     @Test(arguments: [Self.contextOnly, Self.handleOnly, Self.both])
     func theSecondLineArrivesWithoutMovingTheRowOrTheFace(arrived: PersonRowContent) throws {
-        let list = List([Self.bare, Self.query], density: .compact)
+        let list = List([Self.bare, Self.query], kind: .shortcuts)
         defer { list.close() }
         let cell = try #require(list.cell(0))
         let height = cell.frame.height, face = cell.debugFaceFrame, name = cell.debugNameFrame
@@ -180,11 +180,11 @@ struct PersonRowSteadyHeightTests {
     /// A fresh row and a recycled one never glide: only a row the viewer is
     /// already looking at does.
     @Test func aRecycledRowDoesNotGlide() throws {
-        let list = List([Self.bare], density: .compact)
+        let list = List([Self.bare], kind: .shortcuts)
         defer { list.close() }
         let cell = try #require(list.cell(0))
         cell.prepareForReuse()
-        cell.configure(with: Self.both, trailing: nil, density: .compact)
+        cell.configure(with: Self.both)
         cell.layoutIfNeeded()
         #expect(!cell.debugIsGliding, "a recycled row glided from its previous person's layout")
     }
@@ -192,7 +192,7 @@ struct PersonRowSteadyHeightTests {
     /// A reconfigure that keeps the line count (a picture, a new count) moves
     /// nothing.
     @Test func aReconfigureThatKeepsTheLinesDoesNotGlide() throws {
-        let list = List([Self.both], density: .compact)
+        let list = List([Self.both], kind: .shortcuts)
         defer { list.close() }
         let cell = try #require(list.cell(0))
         list.update(0, to: PersonRowContent(
@@ -204,7 +204,7 @@ struct PersonRowSteadyHeightTests {
     /// The standard rows already stand on one pitch: the same glide, the same
     /// still face.
     @Test func aStandardPersonRowKeepsItsHeightAndFaceToo() throws {
-        let list = List([Self.bare], density: .standard)
+        let list = List([Self.bare], kind: .people)
         defer { list.close() }
         let cell = try #require(list.cell(0))
         let face = cell.debugFaceFrame

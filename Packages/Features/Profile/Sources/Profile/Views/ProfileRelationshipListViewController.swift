@@ -80,14 +80,8 @@ final class ProfileRelationshipListViewController: UIViewController {
     // MARK: - Setup
 
     private func configureCollectionView() {
-        var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
-        // No hairlines, matching every other people list in the app. The rows
-        // already read as separate objects — a 48pt disc, a name, a handle —
-        // and the rules were drawing a grid around content that did not need
-        // one. `RelationshipListCell` keeps its own separator inset logic for
-        // whenever a list here does want them back.
-        configuration.showsSeparators = false
-        let layout = UICollectionViewCompositionalLayout.list(using: configuration)
+        // A list of people (#2902): the shared row, its density, no hairlines.
+        let layout = UICollectionViewCompositionalLayout.list(using: PersonListKind.people.listConfiguration())
 
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
         collectionView.delegate = self
@@ -113,12 +107,9 @@ final class ProfileRelationshipListViewController: UIViewController {
         refreshControl.onRefresh = { [weak self] in self?.viewModel.refresh() }
         collectionView.refreshControl = refreshControl
 
-        let rowRegistration = UICollectionView.CellRegistration<RelationshipListCell, ProfileID> {
-            [weak self] cell, _, id in
+        let rowRegistration = PersonListKind.people.rowRegistration(of: ProfileID.self) { [weak self] cell, _, id in
             guard let self, let row = self.rowsByID[id] else { return }
-            cell.configure(with: row, imagePipeline: self.imagePipeline)
-            cell.loadAvatar(row.avatarURL)
-            cell.onAction = { [weak self] in
+            cell.configure(with: row, imagePipeline: self.imagePipeline) { [weak self] in
                 guard let self else { return }
                 switch row.action {
                 // At once, no "Unfollow @handle?" sheet (#726): the morph
@@ -134,16 +125,11 @@ final class ProfileRelationshipListViewController: UIViewController {
             }
         }
 
-        // DesignSystem's person row with the Follow pill (#1769).
-        let skeletonRegistration = UICollectionView.CellRegistration<PersonSkeletonCell, Int> {
-            cell, _, index in
-            cell.configure(at: index, trailing: .action(pillWidth: 82, dismiss: nil))
-            // ⚠️ LAID OUT BEFORE ANY ANIMATION SEES IT (#717): its bones are
-            // sized off the text column's width, which is only known once the
-            // row is laid out — an insertion animated from there grew the
-            // bones from nothing in front of the viewer.
-            UIView.performWithoutAnimation { cell.layoutIfNeeded() }
-        }
+        // The person row with the Follow pill (#1769), laid out before any
+        // animation sees it (#717): the kind's.
+        let skeletonRegistration = PersonListKind.people.skeletonRegistration(
+            trailing: .action(pillWidth: 82, dismiss: nil)
+        )
 
         let pagingRegistration = UICollectionView.CellRegistration<PagingFooterCell, Int> {
             cell, _, _ in

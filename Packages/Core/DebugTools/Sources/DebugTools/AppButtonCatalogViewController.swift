@@ -478,7 +478,7 @@ public final class AppButtonCatalogViewController: UIViewController {
     private func buildPersonRow() {
         section(
             "Person row",
-            source: "RelationshipListCell · SuggestionCell — the row action (#2231): Follow / Follow Back ⇄ Following / Requested, a bare ✕"
+            source: "PersonListCell's relationship slot · SuggestionCell — the row action (#2231): Follow / Follow Back ⇄ Following / Requested, a bare ✕"
         )
         let follow = track(AppButton(aspect: .rowAction, size: .row, content: .title("Follow")))
         follow.isToggle = true
@@ -491,7 +491,7 @@ public final class AppButtonCatalogViewController: UIViewController {
         name.font = UIFont.scaledFont(forTextStyle: .body, weight: .semibold)
         row([name, UIView(), follow, dismiss], fills: true, on: Surface.card)
         var shown = RowState.follow
-        // The row's own rule (`RelationshipListCell`): an invitation is the
+        // The row's own rule (`RelationshipRowButton`): an invitation is the
         // row action's own look, a fact is selected — the quiet ground.
         func apply(_ state: RowState) {
             let (title, selected): (String, Bool) = switch state {

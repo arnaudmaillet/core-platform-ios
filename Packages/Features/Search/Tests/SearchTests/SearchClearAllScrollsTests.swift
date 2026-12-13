@@ -5,7 +5,7 @@ import UIKit
 
 /// "Clear all" scrolls with the list; only the "Recent" title pins (the
 /// owner, on device, 2026-12-12, #2853). A plain list pins the WHOLE header,
-/// so `ExploreSectionHeaderView` translates its action back by the pin's
+/// so `PersonListHeaderView` translates its action back by the pin's
 /// carry: in a real list in a window, the action keeps the rows' pace while
 /// the title stays put.
 @MainActor
@@ -22,7 +22,7 @@ struct SearchClearAllScrollsTests {
         init() {
             let sections: [Int: SearchSection] = [Self.recent: .recent, 2: .suggestions]
             list = UICollectionView(
-                frame: window.bounds, collectionViewLayout: ExploreLayout.make { sections[$0] != nil }
+                frame: window.bounds, collectionViewLayout: ExploreLayout.make { sections[$0] }
             )
             list.contentInsetAdjustmentBehavior = .never
             let rows = UICollectionView.CellRegistration<UICollectionViewListCell, Int> { cell, _, item in
@@ -30,11 +30,9 @@ struct SearchClearAllScrollsTests {
                 content.text = "row \(item)"
                 cell.contentConfiguration = content
             }
-            let headers = UICollectionView.SupplementaryRegistration<ExploreSectionHeaderView>(
-                elementKind: UICollectionView.elementKindSectionHeader
-            ) { header, _, indexPath in
+            let headers = PersonListKind.shortcuts.headerRegistration { indexPath in
                 let section = sections[indexPath.section]
-                header.configure(title: section?.title, actionTitle: section?.actionTitle)
+                return PersonListHeader(title: section?.title, action: section?.actionTitle.map { .init(title: $0) {} })
             }
             dataSource = UICollectionViewDiffableDataSource(collectionView: list) { list, indexPath, item in
                 list.dequeueConfiguredReusableCell(using: rows, for: indexPath, item: item)
@@ -67,11 +65,11 @@ struct SearchClearAllScrollsTests {
             list.layoutIfNeeded()
         }
 
-        var recentHeader: ExploreSectionHeaderView? {
+        var recentHeader: PersonListHeaderView? {
             list.supplementaryView(
                 forElementKind: UICollectionView.elementKindSectionHeader,
                 at: IndexPath(item: 0, section: Self.recent)
-            ) as? ExploreSectionHeaderView
+            ) as? PersonListHeaderView
         }
 
         /// Where the Recent header stands unpinned: its first row's top less

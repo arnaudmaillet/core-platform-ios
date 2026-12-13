@@ -14,7 +14,8 @@ import UIKit
 /// by the layout, which already knows where the last row ended.
 ///
 /// The one person-row cell (#1769): a relationship list's rows carry their
-/// action pill through `configure(at:trailing:)`.
+/// action pill through `configure(at:trailing:)`. Made by its list's kind
+/// (`PersonListKind.skeletonRegistration`, #2902), at the kind's density.
 public final class PersonSkeletonCell: UICollectionViewListCell {
     private enum Metrics {
         /// The standard density's slot (`PersonRowDensity`): 56 since #2420,
@@ -99,15 +100,16 @@ public final class PersonSkeletonCell: UICollectionViewListCell {
     @available(*, unavailable)
     public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    /// The kind of list the row stands in: its skeleton density, the loaded
+    /// rows' (#2853). Set by the kind's registration, never by a host.
+    public internal(set) var kind = PersonListKind.people
+
     /// `index` continues the width cycle across the whole run of rows, so the
     /// pattern doesn't restart when the skeleton shrinks as content lands.
     /// `trailing` is the real row's trailing furniture — an action pill and a
     /// ✕ (`PersonListSkeletonView.Trailing`); a time bone is not a cell's.
-    /// `density`: the loaded rows' (#2853).
-    public func configure(
-        at index: Int, trailing: PersonListSkeletonView.Trailing = .none, density: PersonRowDensity = .standard
-    ) {
-        avatarSide.constant = density.slot
+    public func configure(at index: Int, trailing: PersonListSkeletonView.Trailing = .none) {
+        avatarSide.constant = kind.skeletonDensity.slot
         if case .action(let width, let side) = trailing {
             pill.isHidden = false
             pillWidth.constant = width

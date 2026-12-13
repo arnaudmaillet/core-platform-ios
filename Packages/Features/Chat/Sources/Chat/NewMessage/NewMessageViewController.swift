@@ -114,15 +114,10 @@ final class NewMessageViewController: UIViewController {
     // MARK: - Layout
 
     private func configureList() {
+        // A list of people (#2902): its kind lays every section out.
         let layout = UICollectionViewCompositionalLayout { [weak self] index, environment in
-            var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
-            configuration.showsSeparators = false
             let headed = self?.sectionKinds[safe: index]?.isHeaded ?? false
-            configuration.headerMode = headed ? .supplementary : .none
-            configuration.headerTopPadding = index == 0
-                ? 0
-                : SectionHeaderPillButton.sectionGap(traits: environment.traitCollection)
-            return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
+            return PersonListKind.people.section(at: index, headed: headed, environment: environment)
         }
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
         collectionView.delegate = self
@@ -131,26 +126,19 @@ final class NewMessageViewController: UIViewController {
         collectionView.applyTopEdge(for: .titled)
         collectionView.pin(to: view)
 
-        let personCell = UICollectionView.CellRegistration<PersonListCell, ProfileID> { [weak self] cell, _, id in
+        let personCell = PersonListKind.people.rowRegistration(of: ProfileID.self) { [weak self] cell, _, id in
             guard let self, let person = self.viewModel.people[id] else { return }
             // A shared person row: no friends mark (#2603, the owner's choice 3).
             cell.configure(with: person.rowContent)
             self.faces.lookUp(id, into: cell)
         }
-        let actionCell = UICollectionView.CellRegistration<PersonListCell, NewMessageViewModel.Row> { cell, _, row in
+        let actionCell = PersonListKind.people.rowRegistration(of: NewMessageViewModel.Row.self) { cell, _, row in
             cell.configure(with: Self.actionContent(row))
         }
-        let skeletonCell = UICollectionView.CellRegistration<PersonSkeletonCell, Int> { cell, _, index in
-            cell.configure(at: index)
-        }
-        let header = UICollectionView.SupplementaryRegistration<SectionHeaderCapsuleView>(
-            elementKind: UICollectionView.elementKindSectionHeader
-        ) { [weak self] view, _, indexPath in
-            guard let self, case .content(let kind)? = self.sectionKinds[safe: indexPath.section] else {
-                view.setTitle(nil)
-                return
-            }
-            view.setTitle(self.titles[kind])
+        let skeletonCell = PersonListKind.people.skeletonRegistration()
+        let header = PersonListKind.people.headerRegistration { [weak self] indexPath in
+            guard let self, case .content(let kind)? = self.sectionKinds[safe: indexPath.section] else { return nil }
+            return PersonListHeader(title: self.titles[kind])
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { list, indexPath, item in
             switch item {

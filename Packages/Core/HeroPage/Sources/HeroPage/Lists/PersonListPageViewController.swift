@@ -61,9 +61,8 @@ final class PersonListPageViewController: UIViewController {
     }
 
     private func configureList() {
-        var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
-        configuration.showsSeparators = false
-        let layout = UICollectionViewCompositionalLayout.list(using: configuration)
+        // A list of people (#2902).
+        let layout = UICollectionViewCompositionalLayout.list(using: PersonListKind.people.listConfiguration())
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
         collectionView.delegate = self
         collectionView.alwaysBounceVertical = true
@@ -83,15 +82,12 @@ final class PersonListPageViewController: UIViewController {
             cell.contentConfiguration = content
             cell.accessibilityTraits = .button
         }
-        let person = UICollectionView.CellRegistration<PersonListCell, String> { [weak self] cell, _, id in
+        let person = PersonListKind.people.rowRegistration(of: String.self) { [weak self] cell, _, id in
             guard let self, let row = rowsByID[id] else { return }
             configure(cell, with: row)
         }
-        let skeleton = UICollectionView.CellRegistration<PersonSkeletonCell, Int> { cell, _, index in
-            cell.configure(at: index)
-            // Laid out before any animation sees it (#717).
-            UIView.performWithoutAnimation { cell.layoutIfNeeded() }
-        }
+        // Laid out before any animation sees it (#717): the kind's.
+        let skeleton = PersonListKind.people.skeletonRegistration()
         let paging = UICollectionView.CellRegistration<PagingFooterCell, Int> { cell, _, _ in
             cell.footer.loadingAccessibilityLabel = "Loading more people"
             cell.configure(.loading)
@@ -107,32 +103,27 @@ final class PersonListPageViewController: UIViewController {
     }
 
     private func configure(_ cell: PersonListCell, with row: PersonListRow) {
-        cell.configure(with: PersonRowContent(displayName: row.name, handle: row.detail, monogram: row.monogram))
+        cell.configure(
+            with: PersonRowContent(displayName: row.name, handle: row.detail, monogram: row.monogram),
+            trailing: trailing(for: row, in: cell)
+        )
         cell.avatar.setPicture(row.avatarURL, pipeline: imagePipeline)
+    }
+
+    /// The row's one trailing slot: a request's two answers (#2231), or the
+    /// "…" that manages the person, or nothing.
+    private func trailing(for row: PersonListRow, in cell: PersonListCell) -> PersonRowTrailing {
         if row.answersRequest {
-            // A request's two answers, as the Requests screen draws them
-            // (#2231): Approve tinted, Decline a glyph.
-            let approve = AppButton(aspect: .pill(.prominent), size: .row, content: .title("Approve"))
-            approve.accessibilityLabel = "Approve \(row.name)"
-            let decline = AppIconButton(style: .glyph, content: .symbol("xmark"))
-            decline.inkColor = .secondaryLabel
-            decline.accessibilityLabel = "Decline \(row.name)"
-            approve.addAction(UIAction { [weak self] _ in self?.answer(row, approve: true) }, for: .primaryActionTriggered)
-            decline.addAction(UIAction { [weak self] _ in self?.answer(row, approve: false) }, for: .primaryActionTriggered)
-            cell.accessories = [
-                .customView(configuration: .init(customView: approve, placement: .trailing(displayed: .always), reservedLayoutWidth: .actual)),
-                .customView(configuration: .init(customView: decline, placement: .trailing(displayed: .always), reservedLayoutWidth: .actual)),
-            ]
-            return
+            return .answer(PersonRowAnswer(
+                name: row.name,
+                onApprove: { [weak self] in self?.answer(row, approve: true) },
+                onDecline: { [weak self] in self?.answer(row, approve: false) }
+            ))
         }
-        guard !row.actions.isEmpty else { return }
-        let more = AppIconButton(style: .glyph, content: .symbol("ellipsis"))
-        more.inkColor = .secondaryLabel
-        more.accessibilityLabel = "Manage \(row.name)"
-        more.addAction(UIAction { [weak self, weak more] _ in self?.presentMenu(for: row, from: more) }, for: .primaryActionTriggered)
-        cell.accessories.append(.customView(configuration: .init(
-            customView: more, placement: .trailing(displayed: .always), reservedLayoutWidth: .actual
-        )))
+        guard !row.actions.isEmpty else { return .none }
+        return .custom(PersonRowTrailingAction(
+            image: UIImage.symbol(named: "ellipsis"), tint: .secondaryLabel, accessibilityLabel: "Manage \(row.name)"
+        ) { [weak self, weak cell] in self?.presentMenu(for: row, from: cell) })
     }
 
     // MARK: - Render

@@ -111,6 +111,13 @@ public final class PersonListSkeletonView: UIView {
     /// What the stack holds now: rebuilt only when one of the two changes.
     private var built: (rowCount: Int, bandHeight: CGFloat)?
 
+    /// A list of people, queries or hashtags before it has anything to show:
+    /// its kind's skeleton rows (`PersonListKind`, #2902), at the loaded
+    /// rows' density.
+    public convenience init(kind: PersonListKind, trailing: Trailing = .none) {
+        self.init(avatarSize: kind.skeletonDensity.slot, trailing: trailing)
+    }
+
     /// - Parameters:
     ///   - avatarSize: the disc the real row draws (56 for a person row, 40
     ///     for an activity row).

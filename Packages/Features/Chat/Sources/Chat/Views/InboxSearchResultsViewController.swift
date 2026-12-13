@@ -106,19 +106,11 @@ final class InboxSearchResultsViewController: UIViewController {
         // others leave the app's one section gap (`Spacing.section` to the
         // next title's line — `SectionHeaderPillButton.sectionGap`).
         let layout = UICollectionViewCompositionalLayout { [weak self] index, environment in
-            var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
-            // No hairlines — see the compose picker and the search screen.
-            configuration.showsSeparators = false
-            configuration.headerMode = .supplementary
             // The paging spinner closes People only while a page is on its
             // way (#614); a footer that stayed would leave a blank band.
-            if let self, self.isPeoplePaging, self.visibleSections[safe: index] == .people {
-                configuration.footerMode = .supplementary
-            }
-            configuration.headerTopPadding = index == 0
-                ? 0
-                : SectionHeaderPillButton.sectionGap(traits: environment.traitCollection)
-            return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
+            let paging = self?.isPeoplePaging == true && self?.visibleSections[safe: index] == .people
+            // Every section is laid out alike, people and shortcuts (#2902).
+            return PersonListKind.people.section(at: index, headed: true, footed: paging, environment: environment)
         }
 
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
@@ -142,9 +134,7 @@ final class InboxSearchResultsViewController: UIViewController {
             )
         }
 
-        let personRegistration = UICollectionView.CellRegistration<
-            PersonListCell, ProfileID
-        > { [weak self] cell, _, id in
+        let personRegistration = PersonListKind.people.rowRegistration(of: ProfileID.self) { [weak self] cell, _, id in
             guard let self, let model = self.viewModel.peopleModels[id] else { return }
             cell.configure(with: model.rowContent)
             self.faces.lookUp(id, into: cell)
@@ -153,32 +143,25 @@ final class InboxSearchResultsViewController: UIViewController {
         // A plain list pins its headers, so rows pass DIRECTLY under this one.
         // `SectionHeaderCapsuleView` carries its own glass and a clear
         // background, which is what lets the rows show through around it.
-        let headerRegistration = UICollectionView.SupplementaryRegistration<SectionHeaderCapsuleView>(
-            elementKind: UICollectionView.elementKindSectionHeader
-        ) { [weak self] header, _, indexPath in
+        let headerRegistration = PersonListKind.people.headerRegistration { [weak self] indexPath in
             // Captured by SECTION, not by index path: the header is reused and
             // its index path is only valid for this configure pass, whereas the
             // section it names survives the snapshots that reshuffle rows
             // beneath it.
             let section = self?.visibleSections[safe: indexPath.section]
-            header.setTitle(section.flatMap { self?.sectionTitles[$0] })
-            header.onTap = { [weak self] in
+            return PersonListHeader(title: section.flatMap { self?.sectionTitles[$0] }, onTitleTap: { [weak self] in
                 guard let self, let section else { return }
                 self.scrollToTop(of: section)
-            }
+            })
         }
 
         // A history row is a query, not a person: a magnifier and the text the
-        // viewer typed, in the casing they typed it.
-        let recentRegistration = UICollectionView.CellRegistration<
-            UICollectionViewListCell, String
-        > { cell, _, text in
-            var content = cell.defaultContentConfiguration()
-            content.text = text
-            content.image = AppSymbol.search.image()
-            content.imageProperties.tintColor = .secondaryLabel
-            cell.contentConfiguration = content
-            cell.accessories = []
+        // viewer typed, in the casing they typed it. A list of SHORTCUTS, as
+        // Search's own history (#2853, #2902): the shared row, compact.
+        let recentRegistration = PersonListKind.shortcuts.rowRegistration(of: String.self) { cell, _, text in
+            cell.configure(with: PersonRowContent(
+                displayName: text, handle: "", monogram: "", subject: .symbol(AppSymbol.search.rawValue)
+            ))
         }
 
         dataSource = UICollectionViewDiffableDataSource<Section, Row>(

@@ -269,7 +269,7 @@ struct InboxRowActionButtonTests {
         let actions: [(String, AppButton)] = [
             ("Follow", suggestionRow.debugFollowButton),
             ("Accept", request.debugAcceptButton),
-            ("Approve", ChannelJoinRequestsViewController.approveButton(for: "Ava")),
+            ("Approve", Self.joinRequestRow().debugAnswerButtons.approve),
         ]
         for (name, button) in actions {
             #expect(button.aspect == .rowAction, "\(name) is not the row action")
@@ -281,10 +281,24 @@ struct InboxRowActionButtonTests {
         }
     }
 
-    /// A join request's Approve names the person.
+    /// A join request's Approve and ✕ name the person, in the row's one
+    /// trailing slot (#2902).
     @Test func approveNamesThePerson() {
-        let approve = ChannelJoinRequestsViewController.approveButton(for: "Ava")
+        let row = Self.joinRequestRow()
+        let (approve, decline) = row.debugAnswerButtons
         #expect(approve.accessibilityLabel == "Approve Ava")
         #expect(approve.content.title == "Approve")
+        #expect(decline.accessibilityLabel == "Decline Ava")
+        #expect(row.debugTrailingAccessoryCount == 1, "a request's answers are one accessory")
+    }
+
+    /// A join request's row, as the channel's requests list configures it.
+    private static func joinRequestRow() -> PersonListCell {
+        let row = PersonListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 72))
+        row.configure(
+            with: PersonRowContent(displayName: "Ava", handle: "@ava", monogram: "A"),
+            trailing: .answer(PersonRowAnswer(name: "Ava", onApprove: {}, onDecline: {}))
+        )
+        return row
     }
 }

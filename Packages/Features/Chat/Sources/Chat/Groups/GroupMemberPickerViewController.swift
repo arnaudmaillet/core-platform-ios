@@ -108,10 +108,10 @@ final class GroupMemberPickerViewController: UIViewController {
     private var headerStack: UIStackView?
 
     private func configureList() {
-        var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
-        configuration.showsSeparators = false
-        configuration.headerMode = .supplementary
-        let layout = UICollectionViewCompositionalLayout.list(using: configuration)
+        // A list of people (#2902): its kind lays every section out.
+        let layout = UICollectionViewCompositionalLayout { index, environment in
+            PersonListKind.people.section(at: index, headed: true, environment: environment)
+        }
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.delegate = self
         collectionView.keyboardDismissMode = .onDrag
@@ -133,18 +133,15 @@ final class GroupMemberPickerViewController: UIViewController {
             statusView.bottomAnchor.constraint(equalTo: parent.keyboardLayoutGuide.topAnchor)
         }
 
-        let personCell = UICollectionView.CellRegistration<PersonListCell, ProfileID> { [weak self] cell, _, id in
+        let personCell = PersonListKind.people.rowRegistration(of: ProfileID.self) { [weak self] cell, _, id in
             guard let self, let person = self.viewModel.people[id] else { return }
-            cell.configure(with: person.rowContent)
             // The check on a picked person: shown or not, the row keeps its width.
-            cell.accessories.append(.checkmark(displayed: .always, options: .init(isHidden: !self.viewModel.isSelected(id))))
+            cell.configure(with: person.rowContent, trailing: .checkmark(isOn: self.viewModel.isSelected(id)))
             cell.accessibilityTraits = self.viewModel.isSelected(id) ? [.button, .selected] : .button
             self.faces.lookUp(id, into: cell)
         }
-        let headerRegistration = UICollectionView.SupplementaryRegistration<SectionHeaderCapsuleView>(
-            elementKind: UICollectionView.elementKindSectionHeader
-        ) { [weak self] view, _, indexPath in
-            view.setTitle(self?.dataSource.sectionIdentifier(for: indexPath.section))
+        let headerRegistration = PersonListKind.people.headerRegistration { [weak self] indexPath in
+            PersonListHeader(title: self?.dataSource.sectionIdentifier(for: indexPath.section))
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { collectionView, indexPath, id in
             collectionView.dequeueConfiguredReusableCell(using: personCell, for: indexPath, item: id)

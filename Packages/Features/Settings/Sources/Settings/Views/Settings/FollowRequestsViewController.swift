@@ -89,17 +89,21 @@ package final class FollowRequestsViewController: UIViewController {
     }
 
     private func configureDataSource() {
-        let personRegistration = UICollectionView.CellRegistration<PersonListCell, FollowRequest> { [weak self] cell, _, request in
-            cell.configure(with: PersonRowContent(
-                displayName: request.displayName.isEmpty ? request.handle : request.displayName,
-                handle: "@\(request.handle)",
-                monogram: MonogramAvatarView.monogram(name: request.displayName, handle: request.handle)
-            ))
+        // A list of people in a form (#2902): the kind's rows, the form's card.
+        let personRegistration = PersonListKind.people.rowRegistration(of: FollowRequest.self) { [weak self] cell, _, request in
+            cell.configure(
+                with: PersonRowContent(
+                    displayName: request.displayName.isEmpty ? request.handle : request.displayName,
+                    handle: "@\(request.handle)",
+                    monogram: MonogramAvatarView.monogram(name: request.displayName, handle: request.handle)
+                ),
+                // The answer under way (#1775).
+                trailing: self?.busyIDs.contains(request.id) == true ? .busy : .none
+            )
             cell.accessibilityHint = "Confirm or delete this follow request."
             // The avatar keeps its own load and drops a late face for the
             // person the row was before (#780, the avatar contract #1750).
             cell.avatar.setPicture(request.avatarURL, pipeline: self?.imagePipeline)
-            cell.accessories = self?.busyIDs.contains(request.id) == true ? [.busy()] : []
         }
         let messageRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, item in
             var content = UIListContentConfiguration.cell()
