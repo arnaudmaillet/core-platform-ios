@@ -596,8 +596,11 @@ extension PlacementPass {
         return (test, inverse)
     }
 
-    /// A face's hidden posts in the order they spread: its group's, the
-    /// priority's; between two of equal priority, the nearer the face first.
+    /// A face's hidden posts in the order they spread: the priority's (a
+    /// slot is its rank), whoever is selected — not the group's, which
+    /// follows the placement order and so puts the top three first (#2829:
+    /// a flower laid again with a petal focused packs the same flower);
+    /// between two of equal priority, the nearer the face first.
     static func spreadOrder(
         _ members: [String], of point: CGPoint,
         placedAt: [String: SpreadPlace], candidates: [PlacementCandidate]
@@ -608,13 +611,16 @@ extension PlacementPass {
             return dx * dx + dy * dy
         }
         return members.enumerated().sorted { lhs, rhs in
-            let left = placedAt[lhs.element].map { candidates[$0.slot].priority }
-            let right = placedAt[rhs.element].map { candidates[$0.slot].priority }
-            if let left, let right, left == right {
+            // A post off the screen last: it never spreads.
+            guard let left = placedAt[lhs.element]?.slot, let right = placedAt[rhs.element]?.slot else {
+                let onLeft = placedAt[lhs.element] != nil, onRight = placedAt[rhs.element] != nil
+                return onLeft != onRight ? onLeft : lhs.offset < rhs.offset
+            }
+            if candidates[left].priority == candidates[right].priority {
                 let near = distance(lhs.element), far = distance(rhs.element)
                 if near != far { return near < far }
             }
-            return lhs.offset < rhs.offset
+            return left != right ? left < right : lhs.offset < rhs.offset
         }.map(\.element)
     }
 }

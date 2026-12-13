@@ -629,6 +629,25 @@ struct PlacementSpreadTests {
         }
     }
 
+    /// The packing order is the flower's, whoever is selected: a flower laid
+    /// again (here, a zoom past the hold) with one of its petals focused
+    /// lays the same petals on the same spots as with none.
+    @Test func thePackingOrderDoesNotDependOnTheFocus() throws {
+        let candidates = Self.pile("paris", at: Self.city, count: 14)
+        let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
+        let spread = PlacementSpread(allowance: 1, memory: resting.spreadMemory)
+        let plain = Self.layout(candidates, spread: spread, scale: 0.5)
+        let laid = try #require(plain.spreadMemory.flowers["paris-top"])
+        #expect(abs(laid.scale - 0.5) < 1e-9, "laid again at the new scale")
+        for focus in ["paris-3", "paris-8"] {
+            let focused = Self.layout(candidates, spread: spread, topIDs: [focus], scale: 0.5)
+            let again = try #require(focused.spreadMemory.flowers["paris-top"])
+            #expect(again.petals == laid.petals, "\(focus): the same petals in the same order")
+            #expect(again.spots == laid.spots, "\(focus): on the same spots")
+            #expect(focused.entries.first { $0.id == focus }?.tier == .topFirst, "\(focus) grows in place")
+        }
+    }
+
     /// A focused post of the place that is none of the flower's petals joins
     /// it while focused, on a free spot among the petals as laid; no petal
     /// leaves for it, the flower is not laid again, and once the focus goes
