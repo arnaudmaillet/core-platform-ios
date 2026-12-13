@@ -1,4 +1,6 @@
+import DesignSystem
 import Testing
+import UIKit
 @testable import Settings
 
 /// The shape of Settings: eighteen sections in four scopes, in the order of
@@ -88,6 +90,20 @@ struct SettingsCatalogTests {
         }
         let symbols = SettingsSection.allCases.map(\.symbolName)
         #expect(Set(symbols).count == symbols.count)
+    }
+
+    /// Every root row draws one of the owner's glyphs, in OUTLINE (#2894, the
+    /// owner's choice: the mockup's left column), the Emojis row included,
+    /// and each resolves.
+    @Test func everyRootRowDrawsTheOwnersOutline() {
+        for section in SettingsSection.allCases {
+            let symbol = AppSymbol(rawValue: section.symbolName)
+            #expect(symbol != nil, "\(section) draws \(section.symbolName), not one of the owner's glyphs")
+            #expect(symbol?.isFill == false && symbol == symbol?.outline, "\(section) is not an outline")
+            #expect(UIImage.symbol(named: section.symbolName) != nil, "\(section)'s glyph does not resolve")
+        }
+        #expect(SettingsSection.emojis.symbol == .emote, "the page's outline, not the emote buttons' fill")
+        #expect(SettingsSection.notifications.symbol == .bell, "no badge in a settings row")
     }
 
     /// The raw values are the `-open-settings <section>` QA vocabulary.

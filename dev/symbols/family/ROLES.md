@@ -120,6 +120,7 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | Site | Glyph | Role | Before → after |
 |---|---|---|---|
 | ProfileTab.swift:140, :146, :148, :157 | empty tabs (media, saved, reactions, channels) | mark | outline → **fill** |
+| ProfileTab.swift:154 | empty History | mark | `clock.arrow.circlepath` → **core.activity.fill** (#2894) |
 | ProfileGalleryPagerView.swift:227 | restricted page | mark | outline → **fill** |
 | ProfileRelationshipListViewController.swift:269 | restricted list | mark | outline → **fill** |
 | ProfileRelationshipsViewModel.swift:456, ProfileRelationActions.swift:279 | toasts | mark | outline → **fill** (toasts) |
@@ -171,6 +172,7 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 |---|---|---|---|
 | NotificationsBell.swift:92, :101 | the bar's bell, badged when unread | control | = |
 | NotificationCell.swift:355, :356, :362 | kind glyph on a disc | mark | = fill (→ role API) |
+| NotificationCell.swift:359 | supervision started | mark | `figure.2.and.child.holdinghands` → **core.family.fill** (#2894) |
 | NotificationsViewController.swift:366 | empty state | mark | outline → **fill** |
 | NotificationsViewController+Mute.swift:121 | mute timer menu button | control | = |
 | NotificationsViewController+Mute.swift:173, +Select.swift:134, :159 | toasts | mark | = fill (→ role API) |
@@ -189,6 +191,8 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 ## Settings
 | Site | Glyph | Role | Before → after |
 |---|---|---|---|
+| SettingsCatalog (every root row), SettingsViewController (Save Battery), SecuritySettings (Security Checkup), PrivacySection (Activity and Discovery), AppPreferences (App Language), StorageSettings (In Use), SettingsLinks (Help Center, Legal Notice) | the owner's Settings glyphs (#2894) | control | system → **the owner's outline** (the Emojis row keeps the emote's outline) |
+| AccountStatusViewController.swift:91 | "No restrictions" status | mark | `checkmark.shield` → **core.shield.check.fill** (#2894) |
 | Every settings row's icon (ActivityDiscovery :145 :148, AppPreferences :328, DataTransparency :132–134, FamilyAndTeens :197 :199, NotificationSettings :280–296 :520 :525, PrivacySection :191 :227 :268 :269, SecurityCheckup :96, SecuritySettings :421, SettingsCatalog :92 :97 :99, Storage :105, YourActivity :193) | row icons | control | = |
 | TwoStepViewController.swift:774, :974 | copy buttons | control | = |
 | TwoStepViewController.swift:868, :1009 | "Copied" toasts | mark | = fill (→ role API) |

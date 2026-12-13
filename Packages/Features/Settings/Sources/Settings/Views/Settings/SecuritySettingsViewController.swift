@@ -408,7 +408,7 @@ package final class SecuritySettingsViewController: UIViewController {
         case .checkup:
             var content = UIListContentConfiguration.cell()
             content.text = "Security Checkup"
-            content.image = UIImage.symbol(named: "checkmark.shield")
+            content.image = AppSymbol.shieldCheck.image(role: .control)
             content.imageProperties.tintColor = .label
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]

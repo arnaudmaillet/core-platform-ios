@@ -79,30 +79,36 @@ package enum SettingsSection: String, CaseIterable, Sendable {
         }
     }
 
-    /// SF Symbol for the root row.
-    package var symbolName: String {
+    /// The root row's glyph: the owner's, one per row, every one an OUTLINE
+    /// (#2894: the owner chose the outline set on 2026-12-13, the mockup's
+    /// left column), the Emojis row included. Named by `rawValue`, not by
+    /// role: the emote's role fills it everywhere else.
+    package var symbol: AppSymbol {
         switch self {
-        case .account: "person.crop.circle"
-        case .security: "lock.shield"
-        case .familyAndTeens: "figure.2.and.child.holdinghands"
-        case .wallet: "creditcard"
-        case .adsAndData: "chart.bar.doc.horizontal"
-        case .privacy: "hand.raised"
-        case .safety: "exclamationmark.shield"
-        case .notifications: AppSymbol.bellBadge.rawValue
-        case .whatYouSee: "eye"
-        case .activity: "clock.arrow.circlepath"
-        case .playback: "play.rectangle"
-        case .display: "circle.lefthalf.filled"
-        case .emojis: "core.emote"
-        // The app's comment glyph (#2674): drawn by `UIImage.symbol(named:)`.
-        case .mediaComments: AppSymbol.comment.rawValue
-        case .language: "globe"
-        case .storage: "internaldrive"
-        case .help: "questionmark.circle"
-        case .legal: "doc.text"
+        case .account: .account
+        case .security: .key
+        case .familyAndTeens: .family
+        case .wallet: .wallet
+        case .adsAndData: .target
+        case .privacy: .lock
+        case .safety: .shieldCheck
+        // The bell with no badge: a settings row is no unread mark (#2894).
+        case .notifications: .bell
+        case .whatYouSee: .eye
+        case .activity: .activity
+        case .playback: .playback
+        case .display: .display
+        case .emojis: .emote
+        case .mediaComments: .photoComment
+        case .language: .globe
+        case .storage: .storage
+        case .help: .help
+        case .legal: .legal
         }
     }
+
+    /// The root row's glyph by name, drawn by `UIImage.symbol(named:)`.
+    package var symbolName: String { symbol.rawValue }
 
     /// What the section will hold, shown on its "coming soon" page until the
     /// rows exist. Plain words, no promises of dates.

@@ -211,7 +211,7 @@ package final class StorageSettingsViewController: UIViewController {
             content.textProperties.color = hasAnythingToClear ? .systemRed : .secondaryLabel
             cell.contentConfiguration = content
         case .inUse:
-            var content = Self.label("In Use", symbol: "internaldrive")
+            var content = Self.label("In Use", symbol: AppSymbol.storage.rawValue)
             content.secondaryText = report.map {
                 "\(MediaCacheInventory.formatted($0.limitedDiskBytes)) of \(MediaCacheInventory.formatted(model.limitBytes))"
             } ?? Self.sampleSize

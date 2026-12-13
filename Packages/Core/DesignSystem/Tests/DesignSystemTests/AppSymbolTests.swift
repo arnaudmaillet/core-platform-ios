@@ -52,6 +52,11 @@ struct AppSymbolTests {
             (.timer, .timerFill), (.historyClear, .historyClearFill), (.unfollow, .unfollowFill),
             (.friends, .friendsFill), (.megaphone, .megaphoneFill),
             (.login, .loginFill), (.logout, .logoutFill), (.signup, .signupFill), (.emptyFrame, .emptyFrameFill),
+            (.account, .accountFill), (.key, .keyFill), (.family, .familyFill), (.wallet, .walletFill),
+            (.target, .targetFill), (.shieldCheck, .shieldCheckFill), (.eye, .eyeFill), (.activity, .activityFill),
+            (.playback, .playbackFill), (.display, .displayFill), (.photoComment, .photoCommentFill),
+            (.globe, .globeFill), (.storage, .storageFill), (.battery, .batteryFill), (.help, .helpFill),
+            (.legal, .legalFill),
             (.chevronRight, .chevronRightFill), (.chevronLeft, .chevronLeftFill),
             (.chevronUp, .chevronUpFill), (.chevronDown, .chevronDownFill),
         ] {
@@ -121,6 +126,13 @@ struct AppSymbolTests {
         // The owner's family, #2894: each fill in its outline's box.
         [.like, .liked], [.megaphone, .megaphoneFill], [.login, .loginFill], [.logout, .logoutFill],
         [.signup, .signupFill], [.emptyFrame, .emptyFrameFill], [.edit, .editFill], [.compose, .composeFill], [.emote, .emoteFill],
+        [.account, .accountFill], [.key, .keyFill], [.family, .familyFill], [.wallet, .walletFill],
+        [.target, .targetFill], [.shieldCheck, .shieldCheckFill], [.eye, .eyeFill], [.activity, .activityFill],
+        [.playback, .playbackFill], [.display, .displayFill], [.photoComment, .photoCommentFill],
+        [.storage, .storageFill], [.battery, .batteryFill], [.help, .helpFill], [.legal, .legalFill],
+        // Not the globe: the owner's fill cuts its meridian and equator through
+        // the rim, so its ink stands 5.4 units shorter than the outline's, in
+        // the outline's box (no site swaps them; Settings draws the outline).
     ])
     func aFamilySharesOneBox(_ family: [AppSymbol]) throws {
         let configuration = AppSymbol.fixed(17)
@@ -198,6 +210,12 @@ struct AppSymbolSizeTests {
         (.logout, "rectangle.portrait.and.arrow.right"), (.logoutFill, "rectangle.portrait.and.arrow.right"),
         (.signup, "person.crop.circle.badge.plus"), (.signupFill, "person.crop.circle.badge.plus"),
         (.emptyFrame, "photo.on.rectangle"), (.emptyFrameFill, "photo.on.rectangle"),
+        // Settings' glyphs (#2894), each as tall as the system glyph its row drew.
+        (.account, "person.crop.circle"), (.key, "lock.shield"), (.family, "figure.2.and.child.holdinghands"),
+        (.wallet, "creditcard"), (.target, "chart.bar.doc.horizontal"), (.shieldCheck, "exclamationmark.shield"),
+        (.eye, "eye"), (.activity, "clock.arrow.circlepath"), (.playback, "play.rectangle"),
+        (.display, "circle.lefthalf.filled"), (.photoComment, "ellipsis.message"), (.globe, "globe"),
+        (.storage, "internaldrive"), (.battery, "battery.50"), (.help, "questionmark.circle"), (.legal, "doc.text"),
         (.home, "house"), (.homeFill, "house.fill"),
         (.message, "message"), (.messageFill, "message.fill"),
         (.settings, "gearshape"), (.settingsFill, "gearshape.fill"),

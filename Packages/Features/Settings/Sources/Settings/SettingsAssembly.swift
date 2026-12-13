@@ -389,7 +389,7 @@ public struct SettingsAssembly: SettingsFeatureBuilding {
             .init(title: "Hidden Words", symbolName: "text.badge.xmark") {
                 HiddenWordsViewController(manager: profile).cachingSettings(in: settingsCache)
             },
-            .init(title: "Account Status", symbolName: "checkmark.shield") {
+            .init(title: "Account Status", symbolName: AppSymbol.shieldCheck.rawValue) {
                 AccountStatusViewController(status: accountStatus, reviewer: accountStatus)
             },
             .init(title: "Your Reports", symbolName: "flag") {

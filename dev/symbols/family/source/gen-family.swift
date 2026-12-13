@@ -51,6 +51,10 @@ let filledShapes: Set<String> = ["core.bell"]
 /// weigh, so their ink is thinned all round as the pencils' is.
 let filledOutlines: Set<String> = [
     "core.heart", "core.friends", "core.megaphone", "core.login", "core.logout", "core.signup",
+    // Settings' sixteen (#2894, part C).
+    "core.account", "core.key", "core.family", "core.wallet", "core.target", "core.shield.check", "core.eye",
+    "core.activity", "core.playback", "core.display", "core.photo.comment", "core.globe", "core.storage",
+    "core.battery", "core.help", "core.legal",
 ]
 
 /// The glyphs whose weight is not their strokes': a solid shape with a groove

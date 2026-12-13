@@ -57,6 +57,12 @@ struct OwnedSymbolGuardTests {
         // `chevron.up.chevron.down` is not the family's and stays.
         "\"chevron.right\"", "\"chevron.left\"", "\"chevron.up\"", "\"chevron.down\"",
         "\"chevron.forward\"", "\"chevron.backward\"",
+        // Settings' glyphs (#2894): the system names each replaced everywhere.
+        // The ones kept for another meaning are not banned (`globe` for an
+        // audience, `eye`, `lock.shield` for two-step sign-in, `internaldrive`
+        // in the debug dashboard, `clock.arrow.circlepath` for a wallet claim).
+        "\"creditcard\"", "\"figure.2.and.child.holdinghands\"", "\"battery.50\"",
+        "\"checkmark.shield\"", "\"exclamationmark.shield\"",
     ]
 
     private static var root: URL {

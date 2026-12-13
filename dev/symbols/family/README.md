@@ -60,6 +60,30 @@ The owner drew, in the family, the glyphs that were traced from their PNGs or ta
 
 `manifest.json`'s `awaitingPlaces` lists the built glyphs no site draws yet, each with the reason; `IconFamilyGuardTests` lets them be unused and asks that one leave the list once drawn. Boards: `previews/part4-replaced.png` (`develop`'s then the owner's, at 17 and 28 pt, light and dark) and `previews/part4-new.png` (the three new beside the system glyphs they stand for).
 
+## Part 5: Settings (#2894)
+The owner drew one glyph per Settings root row (their `reglages.py`); the page draws them in **outline**, the owner's choice of 2026-12-13 (the mockup's left column, `previews/settings-outline.png`; the fills, no site yet, `previews/settings-fill.png`). Privacy, Notifications and Emojis take the family's lock, bell (no badge in a row) and emote (outline: the page is one family; the emote buttons elsewhere fill). Every file is a filled outline of 5-unit strokes (`filledOutlines`). Each is as tall as the system glyph its row drew.
+
+| Folder | The owner's file | Symbol (+ `.fill`) | Replaces | Height |
+|---|---|---|---|---|
+| `account/` | `compte` | `core.account` | `person.crop.circle` | 79.77 |
+| `key/` | `securite-connexion` | `core.key` | `lock.shield` | 78.43 |
+| `family-and-teens/` | `famille` | `core.family` | `figure.2.and.child.holdinghands` | 89.07 |
+| `wallet/` | `portefeuille` | `core.wallet` | `creditcard` | 69.13 |
+| `target/` | `publicites-donnees` | `core.target` | `chart.bar.doc.horizontal` | 83.09 |
+| `shield-check/` | `securite-interactions` | `core.shield.check` | `exclamationmark.shield`, `checkmark.shield` | 78.43 |
+| `eye/` | `ce-que-vous-voyez` | `core.eye` | `eye` | 69.13 |
+| `activity/` | `activite` | `core.activity` | `clock.arrow.circlepath` | 79.77 |
+| `playback/` | `lecture-son` | `core.playback` | `play.rectangle` | 73.79 |
+| `display/` | `affichage` | `core.display` | `circle.lefthalf.filled` | 79.77 |
+| `photo-comment/` | `commentaires-medias` | `core.photo.comment` | `core.comment` in the row | 76.16 (the comment's) |
+| `globe/` | `langue` | `core.globe` | `globe` (a language) | 79.77 |
+| `storage/` | `stockage` | `core.storage` | `internaldrive` | 69.79 |
+| `battery/` | `batterie` | `core.battery` | `battery.50` | 58.49 |
+| `help/` | `aide` | `core.help` | `questionmark.circle` (help) | 79.77 |
+| `legal/` | `mentions-legales` | `core.legal` | `doc.text` in the row, the Legal Notice's `building.columns` | 83.09 |
+
+Beyond the root rows, a glyph swaps where it means the same: Security Checkup, Account Status and its "No restrictions" status (shield and tick), Privacy's Activity and Discovery (the eye), the profile's empty History (activity), a supervision notification (family), App Language (globe), Storage's In Use, Help Center, Legal Notice. The audience "Public" globe, the two-step and passkey rows (a key?), and the other debatable ones stay the system's until the owner says (the pull request's table). `OwnedSymbolGuardTests` bans the five system names replaced everywhere: `creditcard`, `figure.2.and.child.holdinghands`, `battery.50`, `checkmark.shield`, `exclamationmark.shield`.
+
 ## Part 3: the chevrons and the back button
 - **The chevrons** are sized like the others: right and left as tall as the system's `chevron.right` (70.46 units); up and down to the system's `chevron.up` image (41.2 units, the owner's chevron being wider than the system's at the same height). Every site that drew `chevron.right`, `.left`, `.up`, `.down`, `.forward` or `.backward` draws the owner's; `.forward` and `.backward` take right and left flipped for a right-to-left layout.
 - **The back button** (`BackIndicatorStyle`, DesignSystem): UIKit's button, with the owner's chevron as its indicator. A launch rule (`chevronAppWide()`) reaches every bar whose screen sets no appearance; a screen that sets its own makes it with `BackIndicatorStyle.barAppearance()`, since a bare `UINavigationBarAppearance()` brings the system's chevron back (`IconFamilyGuardTests` keeps bare ones out). Drawn at 16 pt regular, its alignment rect shifted 1.8 pt, its ink lands on the system's: same left edge, same height, centres 0.33 pt apart (`BackIndicatorStyleTests`). The swipe back, the long-press history and the glass are UIKit's.

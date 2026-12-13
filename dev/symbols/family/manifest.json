@@ -390,6 +390,166 @@
         "vide.svg",
         "vide-plein.svg"
       ]
+    },
+    {
+      "file": "compte",
+      "folder": "account",
+      "symbol": "core.account",
+      "height": 79.77,
+      "files": [
+        "compte.svg",
+        "compte-plein.svg"
+      ]
+    },
+    {
+      "file": "securite-connexion",
+      "folder": "key",
+      "symbol": "core.key",
+      "height": 78.43,
+      "files": [
+        "securite-connexion.svg",
+        "securite-connexion-plein.svg"
+      ]
+    },
+    {
+      "file": "famille",
+      "folder": "family-and-teens",
+      "symbol": "core.family",
+      "height": 89.07,
+      "files": [
+        "famille.svg",
+        "famille-plein.svg"
+      ]
+    },
+    {
+      "file": "portefeuille",
+      "folder": "wallet",
+      "symbol": "core.wallet",
+      "height": 69.13,
+      "files": [
+        "portefeuille.svg",
+        "portefeuille-plein.svg"
+      ]
+    },
+    {
+      "file": "publicites-donnees",
+      "folder": "target",
+      "symbol": "core.target",
+      "height": 83.09,
+      "files": [
+        "publicites-donnees.svg",
+        "publicites-donnees-plein.svg"
+      ]
+    },
+    {
+      "file": "securite-interactions",
+      "folder": "shield-check",
+      "symbol": "core.shield.check",
+      "height": 78.43,
+      "files": [
+        "securite-interactions.svg",
+        "securite-interactions-plein.svg"
+      ]
+    },
+    {
+      "file": "ce-que-vous-voyez",
+      "folder": "eye",
+      "symbol": "core.eye",
+      "height": 69.13,
+      "files": [
+        "ce-que-vous-voyez.svg",
+        "ce-que-vous-voyez-plein.svg"
+      ]
+    },
+    {
+      "file": "activite",
+      "folder": "activity",
+      "symbol": "core.activity",
+      "height": 79.77,
+      "files": [
+        "activite.svg",
+        "activite-plein.svg"
+      ]
+    },
+    {
+      "file": "lecture-son",
+      "folder": "playback",
+      "symbol": "core.playback",
+      "height": 73.79,
+      "files": [
+        "lecture-son.svg",
+        "lecture-son-plein.svg"
+      ]
+    },
+    {
+      "file": "affichage",
+      "folder": "display",
+      "symbol": "core.display",
+      "height": 79.77,
+      "files": [
+        "affichage.svg",
+        "affichage-plein.svg"
+      ]
+    },
+    {
+      "file": "commentaires-medias",
+      "folder": "photo-comment",
+      "symbol": "core.photo.comment",
+      "height": 76.16,
+      "files": [
+        "commentaires-medias.svg",
+        "commentaires-medias-plein.svg"
+      ]
+    },
+    {
+      "file": "langue",
+      "folder": "globe",
+      "symbol": "core.globe",
+      "height": 79.77,
+      "files": [
+        "langue.svg",
+        "langue-plein.svg"
+      ]
+    },
+    {
+      "file": "stockage",
+      "folder": "storage",
+      "symbol": "core.storage",
+      "height": 69.79,
+      "files": [
+        "stockage.svg",
+        "stockage-plein.svg"
+      ]
+    },
+    {
+      "file": "batterie",
+      "folder": "battery",
+      "symbol": "core.battery",
+      "height": 58.49,
+      "files": [
+        "batterie.svg",
+        "batterie-plein.svg"
+      ]
+    },
+    {
+      "file": "aide",
+      "folder": "help",
+      "symbol": "core.help",
+      "height": 79.77,
+      "files": [
+        "aide.svg",
+        "aide-plein.svg"
+      ]
+    },
+    {
+      "file": "mentions-legales",
+      "folder": "legal",
+      "symbol": "core.legal",
+      "height": 83.09,
+      "files": [
+        "mentions-legales.svg",
+        "mentions-legales-plein.svg"
+      ]
     }
   ],
   "builtElsewhere": [
