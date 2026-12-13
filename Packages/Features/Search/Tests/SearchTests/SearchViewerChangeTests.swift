@@ -74,7 +74,8 @@ struct SearchViewerChangeTests {
         weak var released: SearchViewModel?
         do {
             let viewModel = SearchViewModel(repository: Provider(), viewerEvents: viewerEvents)
-            #expect(viewerEvents.debugObservationCount == 1, "guard: the model hears viewer changes")
+            // Viewer changes, and profile switches (who its answers were read for, #2853).
+            #expect(viewerEvents.debugObservationCount == 2, "guard: the model hears viewer changes")
             released = viewModel
         }
         #expect(released == nil, "the subscription kept the model alive")

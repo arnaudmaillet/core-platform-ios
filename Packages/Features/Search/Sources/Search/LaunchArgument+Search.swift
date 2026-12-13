@@ -3,6 +3,7 @@ import LaunchArguments
 /// The launch arguments Search reads (#2374): declared here, read
 /// through `isPassed` or `value`, never as raw strings.
 extension LaunchArgument {
+    static let searchFillCompletion = LaunchArgument("-search-fill-completion")
     static let searchFiltersOpen = LaunchArgument("-search-filters-open")
     static let searchGestureAudit = LaunchArgument("-search-gesture-audit")
     static let searchLayoutAudit = LaunchArgument("-search-layout-audit")

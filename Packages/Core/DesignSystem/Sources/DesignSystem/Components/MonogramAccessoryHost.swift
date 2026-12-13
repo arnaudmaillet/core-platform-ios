@@ -24,6 +24,8 @@ public protocol AvatarSlotView: UIView {
     func setMonogram(_ text: String)
     /// Back to a bare avatar: no picture coming.
     func reset()
+    /// The face's side: the row density's slot (#2853).
+    func setDiameter(_ diameter: CGFloat)
 }
 
 public final class MonogramAccessoryHost: UIView {
@@ -64,7 +66,27 @@ public final class MonogramAccessoryHost: UIView {
     public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     public override var intrinsicContentSize: CGSize {
-        CGSize(width: MonogramAvatarView.rowDiameter, height: MonogramAvatarView.rowDiameter)
+        CGSize(width: density.slot, height: density.slot)
+    }
+
+    /// The row's density (#2853): the host is the slot's size, a face fills
+    /// it, and a glyph's disc sits centred in it (`PersonRowDensity`).
+    public private(set) var density = PersonRowDensity.standard
+
+    public func setDensity(_ density: PersonRowDensity) {
+        guard density != self.density else { return }
+        self.density = density
+        frame.size = CGSize(width: density.slot, height: density.slot)
+        invalidateIntrinsicContentSize()
+        fitDisc(showsSymbol ? density.glyphDisc : density.slot)
+        avatar?.setDiameter(density.slot)
+    }
+
+    /// The disc at `side`, centred: the slot for a face, the glyph's disc
+    /// for a symbol. Laid out again at once — a recycled row changes kind.
+    private func fitDisc(_ side: CGFloat) {
+        monogramView.setDiameter(side)
+        setNeedsLayout()
     }
 
     /// The app's avatar, laid over the disc in its place (#1750): the
@@ -87,6 +109,7 @@ public final class MonogramAccessoryHost: UIView {
             avatar.centerYAnchor.constraint(equalTo: monogramView.centerYAnchor)
         }
         imageView.isHidden = true
+        avatar.setDiameter(density.slot)
         avatar.setMonogram(monogramText)
         avatar.isHidden = showsSymbol
         monogramView.isHidden = !showsSymbol
@@ -95,6 +118,7 @@ public final class MonogramAccessoryHost: UIView {
     public func setMonogram(_ monogram: String) {
         monogramText = monogram
         showsSymbol = false
+        fitDisc(density.slot)
         monogramView.setMonogram(monogram)
         avatar?.setMonogram(monogram)
         avatar?.isHidden = false
@@ -115,6 +139,7 @@ public final class MonogramAccessoryHost: UIView {
         avatar?.reset()
         avatar?.isHidden = true
         monogramView.isHidden = false
+        fitDisc(density.glyphDisc)
         monogramView.setMonogram("")
         // The app's own glyphs too (`core.search`, #2456).
         symbolView.image = UIImage.symbol(named: systemName)

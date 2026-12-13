@@ -82,6 +82,7 @@ struct ProfileMetadataViewerChangeTests {
         let repository = makeRepository(viewer: viewer, log: log)
 
         #expect(await repository.metadata(for: [person])[person]?.isFollowed == true)
+        #expect(await repository.metadata(for: [person])[person]?.relationIsKnown == true)
         // Cached for the session: a second ask is not a second read.
         #expect(await repository.metadata(for: [person])[person]?.isFollowed == true)
         #expect(log.actors == ["prof-a"])
@@ -107,6 +108,10 @@ struct ProfileMetadataViewerChangeTests {
         let row = await repository.metadata(for: [person])[person]
         #expect(row?.isFollowed == false)
         #expect(row?.avatarURL != nil, "the picture is still read for a guest")
+        // No viewer, no relation: unknown, not "a stranger" (#2853), so it
+        // overrules no remembered context and is never kept.
+        #expect(row?.relationIsKnown == false)
+        #expect(row?.saysNothing == true)
     }
 
     /// A read that left for the previous viewer and lands after the switch

@@ -61,8 +61,9 @@ public final class PersonListCell: UICollectionViewListCell {
     ///
     /// It was briefly a per-host opt-in, on the theory that a list of only
     /// people is already uniform and should not pay for a problem it does not
-    /// have. Every host wanted it in the end, so the knob is gone and one
-    /// density is simply what this row is.
+    /// have. Every host wanted it in the end, so the knob is gone. Search's
+    /// resting and typing lists pick the second named density, `compact`
+    /// (#2853): a density, never a height (`PersonRowDensity`).
     ///
     /// ⚠️ Expressed in the SAME metrics the layout uses, so the two cannot
     /// drift. The gap between the lines counts — it used to be hidden inside
@@ -74,22 +75,12 @@ public final class PersonListCell: UICollectionViewListCell {
 
     /// `comfortableRowHeight` at `traits`' text size (nil: the app's).
     static func rowHeight(compatibleWith traits: UITraitCollection?) -> CGFloat {
-        max(faceRowHeight, ceil(textHeight(compatibleWith: traits) + Metrics.lineSpacing + Metrics.verticalMargin * 2))
+        PersonRowDensity.standard.rowHeight(lines: 2, compatibleWith: traits)
     }
 
     /// The face's own pitch: the 56 pt disc and its air above and below.
     static var faceRowHeight: CGFloat {
-        MonogramAvatarView.rowDiameter + Metrics.faceAir * 2
-    }
-
-    private static var twoLineTextHeight: CGFloat {
-        textHeight(compatibleWith: nil)
-    }
-
-    private static func textHeight(compatibleWith traits: UITraitCollection?) -> CGFloat {
-        let name = UIFont.appFont(forTextStyle: .headline, compatibleWith: traits).lineHeight
-        let handle = UIFont.appFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight
-        return name + handle
+        MonogramAvatarView.rowDiameter + PersonRowDensity.standard.slotAir(lines: 2) * 2
     }
 
     /// Fires when the trailing button is tapped. Passed to `configure` rather
@@ -171,6 +162,8 @@ public final class PersonListCell: UICollectionViewListCell {
     /// arithmetic says.
     private var topPin: NSLayoutConstraint?
     private var bottomPin: NSLayoutConstraint?
+    /// From the slot to the text: the density's (#2853).
+    private var leadingPin: NSLayoutConstraint?
 
     private func buildTextColumn() {
         nameLabel.font = .appFont(forTextStyle: .headline)
@@ -198,26 +191,31 @@ public final class PersonListCell: UICollectionViewListCell {
         }
 
         subtitleRow.axis = .horizontal
-        subtitleRow.alignment = .firstBaseline
+        // ⚠️ `.fill`, not `.firstBaseline`: the three labels share one font,
+        // so their baselines meet either way, and a first-baseline stack
+        // holding the context alone came out a pixel taller than its label
+        // (49.33 for 49 at XXXL) — a row one pixel off its pitch (#2853).
+        subtitleRow.alignment = .fill
         subtitleRow.spacing = Spacing.xs
         textColumn.axis = .vertical
         textColumn.alignment = .leading
-        textColumn.spacing = Metrics.lineSpacing
+        textColumn.spacing = PersonRowDensity.lineSpacing
         // ⚠️ The leading inset is the gap to the DISC. UIKit already insets
         // `contentView` past a leading accessory, but it leaves no air between
         // them — without this the name starts hard against the avatar.
-        let top = textColumn.topAnchor.constraint(
-            equalTo: contentView.topAnchor, constant: Metrics.verticalMargin
-        )
-        let bottom = contentView.bottomAnchor.constraint(
-            equalTo: textColumn.bottomAnchor, constant: Metrics.verticalMargin
+        let margin = PersonRowDensity.standard.textMargin
+        let top = textColumn.topAnchor.constraint(equalTo: contentView.topAnchor, constant: margin)
+        let bottom = contentView.bottomAnchor.constraint(equalTo: textColumn.bottomAnchor, constant: margin)
+        let leading = textColumn.leadingAnchor.constraint(
+            equalTo: contentView.leadingAnchor, constant: PersonRowDensity.standard.textGap
         )
         topPin = top
         bottomPin = bottom
+        leadingPin = leading
         textColumn.constrain(in: contentView) { parent in
             top
             bottom
-            textColumn.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: Spacing.lg)
+            leading
             textColumn.trailingAnchor.constraint(equalTo: parent.trailingAnchor)
         }
         // ⚠️ And the separator follows the TEXT, not the cell. A list cell
@@ -230,20 +228,6 @@ public final class PersonListCell: UICollectionViewListCell {
         ).isActive = true
     }
 
-    private enum Metrics {
-        /// Above and below the text column.
-        static let verticalMargin = Spacing.md
-        /// Above and below the face (#2420): Instagram's and TikTok's 8 pt.
-        static let faceAir = Spacing.sm
-        /// Between the name and the handle line.
-        ///
-        /// Tighter than the `Spacing` scale's smallest step on purpose: these
-        /// two lines are one statement about one person, and the gap only has
-        /// to keep the descenders of the name off the handle. Anything larger
-        /// reads as two separate things stacked.
-        static let lineSpacing: CGFloat = 2
-    }
-
     private lazy var trailingHost: TrailingButtonView = {
         let host = TrailingButtonView()
         host.button.addAction(
@@ -252,12 +236,69 @@ public final class PersonListCell: UICollectionViewListCell {
         return host
     }()
 
+    /// What the text column was last laid out for — its line count and the
+    /// row's height — so a reconfigure that only adds or drops the second
+    /// line can glide the name instead of snapping it. Nil on a fresh or
+    /// recycled cell: a row's first configure never animates.
+    private var shownText: (lines: Int, rowHeight: CGFloat)?
+
+    /// The name glides between the centre and the top line, and the second
+    /// line fades in, when THE SAME ROW gains or loses that line (#2853, the
+    /// owner 2026-12-12): the row's height and the face stay put, so this is
+    /// the only thing that moves.
+    ///
+    /// ⚠️ **Only a reconfigure of a row on screen.** A fresh dequeue and a
+    /// recycled cell have no `shownText` (`prepareForReuse`), a row off
+    /// screen has no window, and a row whose height changes with the line (a
+    /// compact query, which never has one) is the list's to move: none of
+    /// them glides. ⚠️ A TRANSFORM, not the pins: `layoutSubviews` lays the
+    /// column out without animation (see there), so the pins jump to their
+    /// new values and the transform carries the eye from the old place to the
+    /// new one over 0.2 s. Reduce Motion: no glide, the line still fades in.
+    private func glideText(from previousMargin: CGFloat, to margin: CGFloat, lines: Int, rowHeight: CGFloat) {
+        defer { shownText = (lines, rowHeight) }
+        guard let shown = shownText, shown.lines != lines, abs(shown.rowHeight - rowHeight) < 0.5,
+              window != nil else { return }
+        // Where the column is drawn now, mid-glide included, relative to where
+        // the new pins put it.
+        let drawnOffset = textColumn.layer.presentation()?.affineTransform().ty ?? textColumn.transform.ty
+        let offset = UIAccessibility.isReduceMotionEnabled ? 0 : previousMargin + drawnOffset - margin
+        UIView.performWithoutAnimation {
+            contentView.layoutIfNeeded()
+            textColumn.transform = CGAffineTransform(translationX: 0, y: offset)
+            if lines > 1 { subtitleRow.alpha = 0 }
+        }
+        UIView.animate(
+            withDuration: Self.textGlideDuration, delay: 0,
+            options: [.beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
+                      .curveEaseInOut, .allowUserInteraction]
+        ) {
+            self.textColumn.transform = .identity
+            self.subtitleRow.alpha = 1
+        }
+    }
+
+    /// The name's glide and the second line's fade (#2853).
+    static let textGlideDuration: TimeInterval = 0.2
+
+    private func pixelCeiled(_ value: CGFloat) -> CGFloat {
+        let scale = max(traitCollection.displayScale, 1)
+        return (value * scale).rounded(.up) / scale
+    }
+
     public override func prepareForReuse() {
         super.prepareForReuse()
+        // A recycled row starts still: no glide carried over, nothing to glide from.
+        shownText = nil
+        textColumn.layer.removeAllAnimations()
+        subtitleRow.layer.removeAllAnimations()
+        textColumn.transform = .identity
+        subtitleRow.alpha = 1
         // A recycled row must not wear the previous person's face for the
         // moment before its own picture arrives — or forever, if it has none.
         avatarHost.reset()
         onTrailingTap = nil
+        accessibilityCustomActions = nil
     }
 
     /// The picture for this row, once its caller has one. Rows without an
@@ -290,14 +331,22 @@ public final class PersonListCell: UICollectionViewListCell {
     }
 
     /// `onDelete` non-nil is what puts a ✕ on the row: the search history's.
-    public func configure(with model: PersonRowContent, onDelete: (() -> Void)? = nil) {
-        configure(with: model, trailing: onDelete.map { .remove(model.displayName, handler: $0) })
+    /// `density`: the list's (#2853) — `standard` but in Search's resting and
+    /// typing lists.
+    public func configure(
+        with model: PersonRowContent, onDelete: (() -> Void)? = nil, density: PersonRowDensity = .standard
+    ) {
+        configure(with: model, trailing: onDelete.map { .remove(model.displayName, handler: $0) }, density: density)
     }
 
     /// The row with one trailing button, or none: the history's ✕, the
-    /// search results' "View on map" (#2713).
-    public func configure(with model: PersonRowContent, trailing: PersonRowTrailingAction?) {
+    /// search results' "View on map" (#2713), a completion's ↖ (#2854).
+    public func configure(
+        with model: PersonRowContent, trailing: PersonRowTrailingAction?, density: PersonRowDensity = .standard
+    ) {
         onTrailingTap = trailing?.handler
+        avatarHost.setDensity(density)
+        leadingPin?.constant = density.textGap
         switch model.subject {
         case .person: avatarHost.setMonogram(model.monogram)
         case .symbol(let systemName): avatarHost.setSymbol(systemName)
@@ -317,13 +366,29 @@ public final class PersonListCell: UICollectionViewListCell {
 
         // Whatever margin it takes to reach the target from THIS row's text —
         // more for a one-line row than a two-line one, which is exactly what
-        // makes the two land on the same height.
-        let columnHeight = subtitleRow.isHidden
-            ? UIFont.appFont(forTextStyle: .headline).lineHeight
-            : Self.twoLineTextHeight + textColumn.spacing
-        let margin = max(Metrics.verticalMargin, (Self.comfortableRowHeight - columnHeight) / 2)
+        // makes the two land on the same height: every row in `standard`, a
+        // person's in `compact` (56, its name centred until the second line
+        // lands, #2853), the rest on the density's one-line height (48).
+        // ⚠️ THE LABELS' OWN HEIGHTS, not the fonts' line heights: a label
+        // rounds its height up to the pixel, so the arithmetic landed every
+        // row a pixel or two over its pitch (72.67, 56.67 on a 3× screen).
+        // The TARGET is the same sum for every state of the row — the name
+        // and a pixel-rounded line of the subtitle's type — so a row lands on
+        // one height with and without its second line at every text size.
+        let lines = subtitleRow.isHidden ? 1 : 2
+        let reserved = density.reservedLines(lines, for: model.subject)
+        let nameHeight = nameLabel.intrinsicContentSize.height
+        let secondLine = pixelCeiled(handleLabel.font.lineHeight)
+        let subtitleHeight = [handleLabel, contextLabel].filter { !$0.isHidden }
+            .map(\.intrinsicContentSize.height).max() ?? secondLine
+        let columnHeight = nameHeight + (lines > 1 ? textColumn.spacing + subtitleHeight : 0)
+        let reservedColumn = nameHeight + (reserved > 1 ? textColumn.spacing + secondLine : 0)
+        let rowHeight = max(density.rowHeight(lines: reserved), reservedColumn + density.textMargin * 2)
+        let previousMargin = topPin?.constant ?? 0
+        let margin = (rowHeight - columnHeight) / 2
         topPin?.constant = margin
         bottomPin?.constant = margin
+        glideText(from: previousMargin, to: margin, lines: lines, rowHeight: rowHeight)
 
         // The disc, and a button only where the host asked for one. A row
         // that needs a whole action COLUMN is not this row — see
@@ -343,7 +408,36 @@ public final class PersonListCell: UICollectionViewListCell {
             .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
+        // The button is small: the row carries it as a custom action too, so
+        // a VoiceOver user does not have to find it (#2854).
+        accessibilityCustomActions = trailing.map { trailing in
+            [UIAccessibilityCustomAction(name: trailing.accessibilityLabel) { [weak self] _ in
+                guard let tap = self?.onTrailingTap else { return false }
+                tap()
+                return true
+            }]
+        }
     }
+
+    #if DEBUG
+    /// The trailing button's label, nil without one, and a tap on it. Tests.
+    public var debugTrailingLabel: String? { onTrailingTap == nil ? nil : trailingHost.button.accessibilityLabel }
+    public func debugTapTrailing() { onTrailingTap?() }
+    /// The density's geometry as configured: the slot and the gap to the
+    /// text. Tests.
+    public var debugSlot: CGFloat { avatarHost.intrinsicContentSize.width }
+    public var debugTextGap: CGFloat { leadingPin?.constant ?? 0 }
+    /// The face's frame in the row, and the name's (as laid out, the glide's
+    /// transform left out). Tests.
+    public var debugFaceFrame: CGRect { avatarHost.convert(avatarHost.bounds, to: self) }
+    public var debugNameFrame: CGRect {
+        let size = textColumn.bounds.size
+        let column = CGPoint(x: textColumn.center.x - size.width / 2, y: textColumn.center.y - size.height / 2)
+        return contentView.convert(nameLabel.frame.offsetBy(dx: column.x, dy: column.y), to: self)
+    }
+    /// Whether the name is gliding between the centre and the top line. Tests.
+    public var debugIsGliding: Bool { textColumn.layer.animationKeys()?.isEmpty == false }
+    #endif
 
     /// The name, with the verification seal inline after it.
     ///
@@ -402,6 +496,17 @@ public struct PersonRowTrailingAction {
         Self(
             image: UIImage.symbol(named: "xmark"), tint: .tertiaryLabel,
             accessibilityLabel: "Remove \(displayName)", handler: handler
+        )
+    }
+
+    /// A search completion's ↖ (#2854): put `text` in the field to keep
+    /// typing from. The ✕'s sibling — the same size, weight and tint, the
+    /// same 44 pt target — so the two read as one family of accessories;
+    /// the system's arrow, the convention of every large search list.
+    public static func fillSearch(_ text: String, handler: @escaping () -> Void) -> Self {
+        Self(
+            image: UIImage.symbol(named: "arrow.up.left"), tint: .tertiaryLabel,
+            accessibilityLabel: "Fill search with “\(text)”", handler: handler
         )
     }
 }

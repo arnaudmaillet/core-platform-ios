@@ -129,12 +129,17 @@ public final class SearchViewModel {
     /// they turn up in the history or in a result.
     private var resolvedMetadata: [ProfileID: ProfileRowMetadata] = [:]
     private var metadataTask: Task<Void, Never>?
+    /// Who `resolvedMetadata` was read for (#2853).
+    private var answersViewer = SearchAnswersViewer()
+    /// Who the task in flight asks about: a newer ask replaces the task, never these people (#2853).
+    private var metadataPending: Set<ProfileID> = []
     /// The app's follow channel (#896): a follow or an unfollow accepted on any
     /// screen re-draws the person's row ("Following", or their followers).
     private var followSubscription: FollowGraphSubscription?
     /// Hears the app's viewer changes for as long as this model lives
     /// (#978, #2376). Nil channel (tests): none is heard.
     private var viewerObservation: ViewerEventSubscription?
+    private var activeProfileObservation: ViewerEventSubscription?
 
     public convenience init(
         repository: any SearchProviding,
@@ -206,6 +211,9 @@ public final class SearchViewModel {
         viewerObservation = viewerEvents?.onViewerChange { [weak self] in
             self?.viewerDidChange()
         }
+        activeProfileObservation = viewerEvents?.onActiveProfileChange { [weak self] _ in
+            self?.answersViewer.profileSwitched()
+        }
     }
 
     /// A follow the graph accepted elsewhere (a profile pushed from these
@@ -219,17 +227,24 @@ public final class SearchViewModel {
         rerenderWithAvatars()
     }
 
-    /// ⚠️ THE ROWS ARE THE VIEWER'S (#978). A Search screen can stay pushed
-    /// across a profile switch or a sign-out and a sign-in, and what it shows
-    /// about each person — "Following", "Follows you", the Following scope —
-    /// was read for the previous viewer. It forgets those answers and asks
-    /// again for whatever it is showing: the history and the trending people,
-    /// the typeahead, or the submitted search, run again from the top. The
-    /// metadata repository has already reset itself for the new viewer by the
-    /// time this is published (`AppContainer.observeViewerTransitions`).
+    /// ⚠️ THE ROWS ARE THE VIEWER'S (#978). A Search screen can stay pushed across a profile switch or a
+    /// sign-out and a sign-in, and what it shows about each person — "Following", the Following scope — was
+    /// read for the previous viewer. It forgets those answers and asks again for whatever it is showing: the
+    /// history and the trending people, the typeahead, or the submitted search, from the top. The metadata
+    /// repository has already reset itself for the new viewer (`AppContainer.observeViewerTransitions`).
+    /// ⚠️ UNLESS THEY WERE READ FOR THIS VERY VIEWER (#2853, `SearchAnswersViewer`): they hold, and go back
+    /// into the device store the cache coordinator emptied just before this runs.
     func viewerDidChange() {
+        if answersViewer.holds(for: localCache?.viewer) {
+            let known = resolvedMetadata.filter { !$0.value.saysNothing }
+            localCache?.storeContexts(known.mapValues(\.rowContext), as: localCache?.viewer)
+            storedTrending = nil
+            return persistTrending()
+        }
+        answersViewer = SearchAnswersViewer()
         metadataTask?.cancel()
         metadataTask = nil
+        metadataPending = []
         resolvedMetadata = [:]
         switch phase {
         case .explore:
@@ -293,23 +308,18 @@ public final class SearchViewModel {
         }
     }
 
-    /// How the engine is asked to order results. Owned here rather than by the
-    /// view controller because it is part of the REQUEST, not of the bar: the
-    /// screen can be rebuilt around it and the pick has to survive.
-    /// ⚠️ `.popularity`, NOT `.relevance`, AND THAT IS A PRODUCT DECISION
-    /// RATHER THAN A DEFAULT LEFT ALONE.
+    /// How the engine is asked to order results. Owned here rather than by the view controller because it is part of
+    /// the REQUEST, not of the bar: the screen can be rebuilt around it and the pick has to survive.
+    /// ⚠️ `.popularity`, NOT `.relevance`, AND THAT IS A PRODUCT DECISION RATHER THAN A DEFAULT LEFT ALONE.
     ///
-    /// `search.v1` defaults to RELEVANCE — best text match — and that was this
-    /// screen's default until the filter tray got its ranking dimension. The
-    /// tray's four segments are Trending / Newest / Most liked / Most
-    /// commented: relevance is not one of them, so leaving it in effect meant
-    /// the sheet opened showing "Trending" selected while the engine was
-    /// ranking by something else. A control that misreports the state it
-    /// controls is worse than a coarser default.
+    /// `search.v1` defaults to RELEVANCE — best text match — and that was this screen's default until the filter tray
+    /// got its ranking dimension. The tray's four segments are Trending / Newest / Most liked / Most commented:
+    /// relevance is not one of them, so leaving it in effect meant the sheet opened showing "Trending" selected while
+    /// the engine was ranking by something else. A control that misreports the state it controls is worse than a
+    /// coarser default.
     ///
-    /// So the first segment is true: Trending is POPULARITY, and it is what
-    /// runs until the viewer picks otherwise. Relevance is unreachable from the
-    /// tray by design — if best-text-match should be offered, it needs a fifth
+    /// So the first segment is true: Trending is POPULARITY, and it is what runs until the viewer picks otherwise.
+    /// Relevance is unreachable from the tray by design — if best-text-match should be offered, it needs a fifth
     /// segment, not a silent default.
     public private(set) var sortOrder: SearchSortOrder = .popularity
 
@@ -395,21 +405,17 @@ public final class SearchViewModel {
 
     /// Picks an order and, if there is a search on screen, runs it again.
     ///
-    /// ⚠️ RE-RUNS RATHER THAN RE-SORTS. The engine ranks the whole index and
-    /// answers with a page of it; re-ordering the page the client happens to
-    /// hold would show the viewer the *same* people in a different order and
-    /// call it "most recent", which is a different and wrong answer.
+    /// ⚠️ RE-RUNS RATHER THAN RE-SORTS. The engine ranks the whole index and answers with a page of it; re-ordering
+    /// the page the client happens to hold would show the viewer the *same* people in a different order and call it
+    /// "most recent", which is a different and wrong answer.
     ///
-    /// ⚠️ AND IT DOES NOT RE-RECORD THE QUERY. Going through `submitQuery`
-    /// would write the same text to the recent searches once per filter
-    /// change; the search is re-run directly for that reason.
-    /// Narrows what is on screen. No round trip: the scope is not on the wire.
+    /// ⚠️ AND IT DOES NOT RE-RECORD THE QUERY. Going through `submitQuery` would write the same text to the recent
+    /// searches once per filter change; the search is re-run directly for that reason. Narrows what is on screen. No
+    /// round trip: the scope is not on the wire.
     ///
-    /// ⚠️ RE-PUBLISHES RATHER THAN RE-SEARCHES, which is the opposite of
-    /// `setSortOrder`. An order is a question for the engine — it ranks the
-    /// whole index and answers with a page. A scope is a question about the
-    /// page already held, and asking the server again would return the same
-    /// rows in the same order to filter identically.
+    /// ⚠️ RE-PUBLISHES RATHER THAN RE-SEARCHES, which is the opposite of `setSortOrder`. An order is a question for
+    /// the engine — it ranks the whole index and answers with a page. A scope is a question about the page already
+    /// held, and asking the server again would return the same rows in the same order to filter identically.
     public func setScope(_ scope: SearchScope) {
         guard scope != self.scope else { return }
         self.scope = scope
@@ -574,28 +580,23 @@ public final class SearchViewModel {
             id: id.rawValue, displayName: displayName ?? handle, handle: handle,
             avatarURL: avatarURL?.absoluteString
         )
-        // Only a name we actually have becomes a stub — see
-        // `SearchRowDisplayModel.Action.openProfile`.
+        // Only a name we actually have becomes a stub — see `SearchRowDisplayModel.Action.openProfile`.
         //
-        // ⚠️ THE FOLLOW STATE TRAVELS WITH IT, and leaving it out was a visible
-        // defect rather than a missing nicety. The stub's own note says why:
-        // without it "the router can only build the stranger variant, which
-        // then relabels itself when the relationship read comes back — a
-        // visible flicker".
+        // ⚠️ THE FOLLOW STATE TRAVELS WITH IT, and leaving it out was a visible defect rather than a missing nicety.
+        // The stub's own note says why: without it "the router can only build the stranger variant, which then
+        // relabels itself when the relationship read comes back — a visible flicker".
         //
-        // Measured with `-profile-navbar-audit`, opening a person from the
-        // results screen:
+        // Measured with `-profile-navbar-audit`, opening a person from the results screen:
         //
         //     rebuild items=3 custom=1 state=edit   idle
         //     rebuild items=1 custom=0 state=follow DURING-TRANSITION
         //
-        // Two builds, the second one mid-push — and a bar rebuilt during a
-        // transition cannot interpolate, so the header's bubbles appeared
-        // instead of arriving. Opening the viewer's own profile, which needs no
+        // Two builds, the second one mid-push — and a bar rebuilt during a transition cannot interpolate, so the
+        // header's bubbles appeared instead of arriving. Opening the viewer's own profile, which needs no
         // relationship read, logs one idle build and animates correctly.
         //
-        // This screen has known the answer the whole time: it is the same
-        // `isFollowed` the row draws its "Following" context from.
+        // This screen has known the answer the whole time: it is the same `isFollowed` the row draws its "Following"
+        // context from.
         let stub = displayName.map {
             ProfileIdentityStub(
                 handle: handle,
@@ -673,13 +674,21 @@ public final class SearchViewModel {
     /// A persisted URL wins over a resolved one — it is what the row was
     /// recorded with, and re-resolving is for filling gaps and replacing links
     /// that have gone stale, not for overruling.
+    ///
+    /// ⚠️ Unread (or a failed read), a person wears what their row LAST said, from the device (#2853):
+    /// a late "Following" grew the row 48 → 56 pt under the eye, and moved every row below it.
     private func withResolvedAvatars(_ rows: [SearchRowDisplayModel]) -> [SearchRowDisplayModel] {
-        rows.map { row in
-            guard case .openProfile(let id, _, _, _) = row.action else { return row }
-            guard let known = resolvedMetadata[id] else { return row }
+        let unread = rows.compactMap(\.profileID).filter { resolvedMetadata[$0]?.saysNothing ?? true }
+        let stored = localCache?.contexts(for: unread) ?? [:]
+        return rows.map { row in
+            guard let id = row.profileID else { return row }
             var filled = row
-            if filled.avatarURL == nil { filled.avatarURL = known.avatarURL }
-            filled.context = Self.context(for: known)
+            if filled.avatarURL == nil { filled.avatarURL = resolvedMetadata[id]?.avatarURL }
+            if let known = resolvedMetadata[id], !known.saysNothing {
+                filled.context = known.rowContext
+            } else if let last = stored[id] {
+                filled.context = last
+            }
             return filled
         }
     }
@@ -688,35 +697,17 @@ public final class SearchViewModel {
     private func withResolvedContext(_ state: TrendingState) -> TrendingState {
         guard case .loaded(let creators) = state else { return state }
         return .loaded(creators: creators.map { creator in
-            guard let known = resolvedMetadata[creator.id] else { return creator }
-            // An answer that says nothing (a failed read: no picture, no
-            // edge, no count) leaves what the row already said, the device's
-            // context offline (#893), rather than blanking it.
-            guard known.avatarURL != nil || known.isFollowed || known.followerCount != nil else { return creator }
+            // A failed read leaves what the row already said (the device's context, #893).
+            guard let known = resolvedMetadata[creator.id], !known.saysNothing else { return creator }
             var filled = creator
-            filled.context = Self.context(for: known)
+            filled.context = known.rowContext
             return filled
         })
     }
 
-    /// What a row says about a person, from what came back about them.
-    ///
-    /// **Following wins over the count.** "You already follow them" is the
-    /// more actionable of the two — it is the difference between a stranger
-    /// and someone the viewer knows — and showing both would put two competing
-    /// labels at the end of one row.
-    private static func context(for metadata: ProfileRowMetadata) -> ProfileRowContext {
-        if metadata.isFollowed { return .following }
-        if let followers = metadata.followerCount { return .followerCount(followers) }
-        return .none
-    }
-
     /// The people on screen who still have no picture.
     private func peopleNeedingAvatars(in rows: [SearchRowDisplayModel]) -> [ProfileID] {
-        rows.compactMap { row in
-            guard case .openProfile(let id, _, _, _) = row.action else { return nil }
-            return resolvedMetadata[id] == nil ? id : nil
-        }
+        rows.compactMap(\.profileID).filter { resolvedMetadata[$0] == nil }
     }
 
     /// Resolves the pictures for `ids` and re-renders whatever is showing.
@@ -728,10 +719,18 @@ public final class SearchViewModel {
     private func resolveAvatars(for ids: [ProfileID]) {
         guard let metadata, !ids.isEmpty else { return }
         metadataTask?.cancel()
-        metadataTask = Task { [weak self] in
-            let found = await metadata.metadata(for: ids)
-            guard let self, !Task.isCancelled, !found.isEmpty else { return }
+        // ⚠️ The ask it replaces is carried (#2853): Suggestions' used to drop the history's people.
+        let asked = metadataPending.union(ids).filter { resolvedMetadata[$0] == nil }
+        metadataPending = asked
+        metadataTask = Task { [weak self, writer = localCache?.viewer] in
+            let found = await metadata.metadata(for: Array(asked))
+            guard let self, !Task.isCancelled else { return }
+            self.metadataPending = []
+            guard !found.isEmpty else { return }
+            self.answersViewer.read(as: writer, hadAnswers: !self.resolvedMetadata.isEmpty)
             self.resolvedMetadata.merge(found) { current, _ in current }
+            // What each row says now, for its first frame next time (#2853).
+            self.localCache?.storeContexts(found.filter { !$0.value.saysNothing }.mapValues(\.rowContext), as: writer)
             self.rerenderWithAvatars()
             // The trending rows' contexts, kept with them for the next launch.
             self.persistTrending()
@@ -743,7 +742,7 @@ public final class SearchViewModel {
         guard let known = resolvedMetadata[model.id] else { return model }
         var filled = model
         if filled.avatarURL == nil { filled.avatarURL = known.avatarURL }
-        filled.context = Self.context(for: known)
+        filled.context = known.rowContext
         return filled
     }
 
@@ -936,23 +935,19 @@ public final class SearchViewModel {
         case users
     }
 
-    /// What the filter sheet shows on `tab` (#630): only the dimensions that
-    /// change THAT tab, in the order they were asked for.
+    /// What the filter sheet shows on `tab` (#630): only the dimensions that change THAT tab, in the order they were
+    /// asked for.
     ///
-    /// ⚠️ FEW SEGMENTS CAN ACT. `search.v1.SearchRequest` carries six fields —
-    /// query, entity_types, sort, page_size, page_token, exclude_author_ids —
-    /// and `SearchSort` has three values. There is no like or comment sort, no
-    /// date bound, and no viewer scope. Asked for in `dev/BACKEND_GAPS.md` §19.
+    /// ⚠️ FEW SEGMENTS CAN ACT. `search.v1.SearchRequest` carries six fields — query, entity_types, sort, page_size,
+    /// page_token, exclude_author_ids — and `SearchSort` has three values. There is no like or comment sort, no date
+    /// bound, and no viewer scope. Asked for in `dev/BACKEND_GAPS.md` §19.
     ///
-    /// "Scope" narrows the people list alone — it was offered
-    /// on Posts too, under a footer saying it narrowed the results, and did
-    /// nothing there. "Published" is gone until the request carries a date
-    /// bound (`dev/issues/BACKEND_SEARCH_FILTERS.md`): only "All time" could
-    /// be picked, so the whole group changed nothing.
+    /// "Scope" narrows the people list alone — it was offered on Posts too, under a footer saying it narrowed the
+    /// results, and did nothing there. "Published" is gone until the request carries a date bound
+    /// (`dev/issues/BACKEND_SEARCH_FILTERS.md`): only "All time" could be picked, so the whole group changed nothing.
     ///
-    /// Within a group that acts, segments nothing can honour yet stay drawn
-    /// and disabled, with the reason in the footer: a segmented control
-    /// showing two of four options makes the dimension itself unreadable.
+    /// Within a group that acts, segments nothing can honour yet stay drawn and disabled, with the reason in the
+    /// footer: a segmented control showing two of four options makes the dimension itself unreadable.
     func filterGroups(for tab: ResultsTab, isMember: Bool = true) -> [SearchFilterSheetViewController.Group] {
         switch tab {
         case .posts: [rankingGroup]

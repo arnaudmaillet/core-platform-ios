@@ -67,7 +67,7 @@ struct FileSizeGuardTests {
         "Packages/Features/Maps/Sources/Maps/Views/PinCardView.swift": 1829,
         "Packages/Features/Place/Sources/Place/PlaceProfileViewController.swift": 1859,
         "Packages/Features/Profile/Sources/Profile/Views/ProfileViewController.swift": 1082,
-        "Packages/Features/Search/Sources/Search/ViewModels/SearchViewModel.swift": 1239,
+        "Packages/Features/Search/Sources/Search/ViewModels/SearchViewModel.swift": 1234,
         "Packages/Features/Search/Sources/Search/Views/SearchResultsViewController.swift": 1021,
         "Packages/Features/Search/Sources/Search/Views/SearchViewController.swift": 1212,
         "Packages/Features/Settings/Sources/Settings/Views/Settings/TwoStepViewController.swift": 1056,

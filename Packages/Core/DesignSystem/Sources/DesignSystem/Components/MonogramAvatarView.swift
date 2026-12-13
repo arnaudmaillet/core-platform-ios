@@ -20,8 +20,9 @@ public final class MonogramAvatarView: UIView {
     /// ⚠️ 56 PT SINCE #2420 (the owner, 2026-11-13): Instagram's and TikTok's
     /// people rows, measured side by side with ours, agree on a 56 pt face in
     /// a 72 pt row; ours was 48 in ~62. The row's pitch follows from it
-    /// (`PersonListCell.comfortableRowHeight`).
-    public static let rowDiameter: CGFloat = 56
+    /// (`PersonListCell.comfortableRowHeight`). The standard density's slot
+    /// (`PersonRowDensity`); Search's compact lists wear 40 (#2853).
+    public static let rowDiameter: CGFloat = PersonRowDensity.standard.slot
 
     /// The initials, drawn into a layer's contents (`drawInitials`).
     let initials = CALayer()
