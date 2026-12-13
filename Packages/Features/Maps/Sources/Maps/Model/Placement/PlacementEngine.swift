@@ -252,7 +252,8 @@ enum PlacementEngine {
             edgeMargin: Double(MapSnappedNavTuning.standard.faceMargin)
         )
         return PlacementLens.apply(
-            layout, focus: focus, places: places, config: snapshot.config, freeArea: spread.freeArea, rules: rules
+            layout, focus: focus, places: places, config: snapshot.config, freeArea: spread.freeArea,
+            disc: snapshot.projection.disc, rules: rules
         )
     }
 

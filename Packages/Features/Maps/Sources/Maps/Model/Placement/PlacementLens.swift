@@ -22,6 +22,10 @@ import Foundation
 ///   if less). Pairs nothing pushed keep what they had.
 /// - **The dots** of the flowers never move: each is a place's true point.
 ///   A pushed marker keeps off them as off any face.
+/// - **The globe** (#2863, the owner's device 2026-12-13: faces stood past
+///   the limb, in space): its disc on the screen is part of the free map —
+///   the focus grown moves in the least to stand wholly inside it, and a
+///   marker that stood inside stays inside.
 /// - **The fallback:** a marker whose push would leave the free map, go past
 ///   `reach`, or come `depth` pushes from the focus shrinks in place instead,
 ///   as little as clears it, `smallest` of its size at worst; at that size it
@@ -82,6 +86,9 @@ enum PlacementLens {
         let isDot: Bool
         /// Whether it stood wholly on the free map: it must stay there.
         let onFreeMap: Bool
+        /// Whether it stood wholly inside the globe's disc: it must stay
+        /// there.
+        let onGlobe: Bool
         /// How many pushes from the focus it is.
         var depth = 0
         /// Its share of its laid size: 1 unless it shrank.
@@ -110,9 +117,10 @@ enum PlacementLens {
 
     /// `layout` with `focus` at its full size and the markers round it pushed
     /// aside (see the type). The layout as is when the focus is not drawn.
+    /// `disc`: the globe's on the screen, nil on the flat map.
     static func apply(
         _ layout: PlacementLayout, focus: String, places: [String: Place], config: PlacementConfig,
-        freeArea: CGRect?, rules: Rules = .standard
+        freeArea: CGRect?, disc: PlacementProjection.Disc? = nil, rules: Rules = .standard
     ) -> PlacementLayout {
         guard let focusEntry = layout.entries.firstIndex(where: { $0.id == focus }) else { return layout }
         var flowerOf: [String: String] = [:]
@@ -139,11 +147,14 @@ enum PlacementLens {
             bodies.append(Body(
                 index: index, anchor: anchor, scale: place.scale, laid: laid, laidOutline: outline, centre: laid,
                 outline: outline, flower: flowerOf[entry.id], isDot: !entry.tier.isFace,
-                onFreeMap: freeArea.map { onFreeMap(outline, at: laid, in: $0, margin: 0) } ?? false
+                onFreeMap: freeArea.map { onFreeMap(outline, at: laid, in: $0, margin: 0) } ?? false,
+                onGlobe: disc?.contains(outline, at: CGPoint(x: laid.x, y: laid.y)) ?? false
             ))
         }
         guard let focusIndex else { return layout }
-        var lens = Lens(bodies: bodies, dots: dots, focus: focusIndex, freeArea: freeArea, rules: rules)
+        var lens = Lens(
+            bodies: bodies, dots: dots, focus: focusIndex, freeArea: freeArea, disc: disc, rules: rules
+        )
         lens.grow(config: config, place: places[focus], heard: config.topMediaDiameters != nil)
         lens.push()
         return lens.layout(from: layout, config: config, places: places)
@@ -186,24 +197,28 @@ enum PlacementLens {
         let dots: [Dot]
         let focus: Int
         let freeArea: CGRect?
+        let disc: PlacementProjection.Disc?
         let rules: Rules
         /// The bodies taken so far, the focus first.
         private var settled: [Int] = []
         /// The bodies taken that stand elsewhere or larger than laid.
         private var moved: [Int] = []
 
-        init(bodies: [Body], dots: [Dot], focus: Int, freeArea: CGRect?, rules: Rules) {
+        init(
+            bodies: [Body], dots: [Dot], focus: Int, freeArea: CGRect?, disc: PlacementProjection.Disc?, rules: Rules
+        ) {
             self.bodies = bodies
             self.dots = dots
             self.focus = focus
             self.freeArea = freeArea
+            self.disc = disc
             self.rules = rules
         }
 
         /// The focus at its full size, off its own dot, inside the free map
-        /// as the heard media — the spot nearest where it was laid that
-        /// keeps both, else inside the free map over its dot (the dot under
-        /// the focus).
+        /// as the heard media, inside the globe's disc — the spot nearest
+        /// where it was laid that keeps them all, else inside over its dot
+        /// (the dot under the focus).
         mutating func grow(config: PlacementConfig, place: Place?, heard: Bool) {
             guard let place else { return }
             var body = bodies[focus]
@@ -213,9 +228,12 @@ enum PlacementLens {
             body.outline = outline
             let dot = body.flower.flatMap { flower in dots.first { $0.flower == flower } }
             let clearance = rules.dotClearance * body.scale
-            let inside: (Vector) -> Vector = { [freeArea, rules] centre in
-                guard heard, !place.shape.isCircle, let freeArea else { return centre }
-                return Self.inside(freeArea, outline, at: centre, margin: rules.edgeMargin)
+            let inside: (Vector) -> Vector = { [freeArea, disc, rules] centre in
+                var spot = centre
+                if heard, !place.shape.isCircle, let freeArea {
+                    spot = Self.inside(freeArea, outline, at: spot, margin: rules.edgeMargin)
+                }
+                return disc.map { Self.inside($0, outline, at: spot) } ?? spot
             }
             func clear(_ centre: Vector) -> Bool {
                 guard let dot else { return true }
@@ -405,6 +423,9 @@ enum PlacementLens {
             if body.onFreeMap, let freeArea, !PlacementLens.onFreeMap(outline, at: centre, in: freeArea, margin: 0) {
                 return false
             }
+            if body.onGlobe, let disc, !disc.contains(outline, at: CGPoint(x: centre.x, y: centre.y)) {
+                return false
+            }
             for other in near where !(ignoringFocus && other == focus) {
                 let there = bodies[other]
                 let gap = PlacementSpread.gap(outline, at: centre.cg, there.outline, at: there.centre.cg)
@@ -517,6 +538,25 @@ enum PlacementLens {
                 if clear(middle) { high = middle } else { low = middle }
             }
             return dot.centre + ray * high
+        }
+
+        /// `centre` moved straight towards `disc`'s centre the least for
+        /// `outline` to stand wholly inside it (the centres it fits at are a
+        /// convex set round the disc's: one bisection); the disc's centre
+        /// when it cannot fit at all.
+        private static func inside(
+            _ disc: PlacementProjection.Disc, _ outline: PlacementSpread.Outline, at centre: Vector
+        ) -> Vector {
+            guard !disc.contains(outline, at: CGPoint(x: centre.x, y: centre.y)) else { return centre }
+            let middle = Vector(x: Double(disc.centre.x), y: Double(disc.centre.y))
+            guard disc.contains(outline, at: disc.centre) else { return middle }
+            var low = 0.0, high = 1.0
+            for _ in 0..<30 {
+                let share = (low + high) / 2
+                let spot = centre + (middle - centre) * share
+                if disc.contains(outline, at: CGPoint(x: spot.x, y: spot.y)) { high = share } else { low = share }
+            }
+            return centre + (middle - centre) * high
         }
 
         /// `centre` moved the least for `outline` to stand `margin` inside

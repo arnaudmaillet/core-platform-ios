@@ -18,17 +18,40 @@ struct PlacementProjection: Sendable {
         let scale: Double
     }
 
+    /// The globe's outline on the screen (#2863, the owner's device
+    /// 2026-12-13: faces stood past the limb, in space): a circle every
+    /// marker must stand wholly inside — #2822's rule, a honeycomb cell past
+    /// the horizon goes, for the whole of what is drawn.
+    struct Disc: Sendable, Equatable {
+        let centre: CGPoint
+        let radius: Double
+
+        /// Whether `outline` at `point` stands wholly inside: its inner
+        /// box's farthest corner from the centre, plus its corner's radius,
+        /// within the radius (exact for a rounded rectangle).
+        func contains(_ outline: PlacementSpread.Outline, at point: CGPoint) -> Bool {
+            let corner = min(max(outline.corner, 0), min(outline.halfWidth, outline.halfHeight))
+            let dx = abs(Double(point.x) - Double(centre.x)) + outline.halfWidth - corner
+            let dy = abs(Double(point.y) - Double(centre.y)) + outline.halfHeight - corner
+            return (dx * dx + dy * dy).squareRoot() + corner <= radius + 1e-9
+        }
+    }
+
     /// Where `anchor` lands; nil when it is not visible (past the globe's
     /// horizon, behind a tilted camera).
     let placed: @Sendable (MapPoint) -> Placed?
+    /// The globe's disc on the screen; nil on the flat map.
+    let disc: Disc?
 
-    init(_ screenPoint: @escaping @Sendable (MapPoint) -> CGPoint?) {
+    init(_ screenPoint: @escaping @Sendable (MapPoint) -> CGPoint?, disc: Disc? = nil) {
         placed = { anchor in screenPoint(anchor).map { Placed(point: $0, scale: 1) } }
+        self.disc = disc
     }
 
     /// A projection that sizes the markers by where they land (#2668).
-    init(placing: @escaping @Sendable (MapPoint) -> Placed?) {
+    init(placing: @escaping @Sendable (MapPoint) -> Placed?, disc: Disc? = nil) {
         placed = placing
+        self.disc = disc
     }
 
     /// The screen point `anchor` projects to, in points; nil when it is not
@@ -51,17 +74,18 @@ struct PlacementProjection: Sendable {
 
     /// The globe seen from above `globe.center`, which lands on `screenCentre`
     /// at the flat map's scale there (`MapGlobeProjection`); the far side is
-    /// not visible.
+    /// not visible, and its disc is the orthographic view's.
     static func globe(
         _ globe: MapGlobeProjection, screenCentre: CGPoint, pointsPerMapPoint: Double
     ) -> PlacementProjection {
         let origin = MapPoint(globe.center)
-        return PlacementProjection { anchor in
+        let radius = WebMercator.worldSide / (2 * .pi) / max(cos(globe.center.latitude * .pi / 180), 0.01)
+        return PlacementProjection({ anchor in
             guard let point = globe.visiblePoint(for: anchor.coordinate) else { return nil }
             return CGPoint(
                 x: screenCentre.x + (point.x - origin.x) * pointsPerMapPoint,
                 y: screenCentre.y + (point.y - origin.y) * pointsPerMapPoint
             )
-        }
+        }, disc: Disc(centre: screenCentre, radius: radius * pointsPerMapPoint))
     }
 }

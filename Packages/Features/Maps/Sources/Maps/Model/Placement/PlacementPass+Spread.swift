@@ -7,6 +7,9 @@ import Foundation
 // moves one; and a flower held as it was laid (#2829), whose room is taken
 // before them and which settles after them. No face ever overlaps another
 // (the owner's device 2026-12-13): every petal is filed where it is drawn.
+// On the globe no petal stands past its disc (#2863, `PlacementProjection.Disc`):
+// packed, held or grown, a petal is free only inside it, as #2822's
+// honeycomb dropped a cell past the horizon.
 
 extension PlacementPass {
     /// Where a considered candidate stands: its slot, its point, its scale.
@@ -318,9 +321,17 @@ extension PlacementPass {
     }
 
     /// Whether `outline` at `spot` clears every marker placed (a touch is
-    /// the most refused): a circle, a rounded square or a rectangle.
+    /// the most refused) and stands inside the globe's disc: a circle, a
+    /// rounded square or a rectangle.
     private func isFree(_ outline: PlacementSpread.Outline, at spot: CGPoint) -> Bool {
-        Self.isFree(outline, at: CGVector(dx: spot.x, dy: spot.y), in: grid)
+        let centre = CGVector(dx: spot.x, dy: spot.y)
+        return onGlobe(outline, at: centre) && Self.isFree(outline, at: centre, in: grid)
+    }
+
+    /// Whether `outline` at `centre` stands wholly inside the globe's disc
+    /// (#2863). True on the flat map.
+    private func onGlobe(_ outline: PlacementSpread.Outline, at centre: CGVector) -> Bool {
+        disc?.contains(outline, at: CGPoint(x: centre.dx, y: centre.dy)) ?? true
     }
 
     /// Whether `outline` at `centre` clears every marker in `grid` (a touch
@@ -433,8 +444,10 @@ extension PlacementPass {
                 guard let spot = flower.spots[id], let outline = flower.outlines[id] else { return nil }
                 return (outline, CGVector(dx: anchor.point.x + spot.dx, dy: anchor.point.y + spot.dy))
             }
-            guard footprints.count == petals.count,
-                  footprints.allSatisfy({ Self.isFree($0.outline, at: $0.centre, in: room) }) else { continue }
+            // Laid again when the globe turned a petal past its limb.
+            guard footprints.count == petals.count, footprints.allSatisfy({
+                Self.isFree($0.outline, at: $0.centre, in: room) && onGlobe($0.outline, at: $0.centre)
+            }) else { continue }
             for footprint in footprints { Self.file(footprint.outline, at: footprint.centre, in: &room) }
             room.insert(x: anchor.point.x, y: anchor.point.y, radius: PlacementSpread.dotDiameter / 2 * anchor.scale)
             taken.formUnion(petals)

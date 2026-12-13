@@ -586,7 +586,8 @@ extension MapFacesScene {
     ) -> PlacementSnapshot {
         // On the globe the region is the world: a face is placed only where
         // the screen and its overscan see it, or the far edge of a zoomed
-        // globe would take the faces the screen shows. A tilted camera's
+        // globe would take the faces the screen shows; and wholly inside
+        // its disc (#2863, `PlacementProjection.Disc`). A tilted camera's
         // region is the bounding box of a trapezoid (#2668): its corners off
         // the screen must not take the faces' cap either.
         let screen = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
@@ -600,7 +601,7 @@ extension MapFacesScene {
                 guard let placed = frame.placed(MapFaceAnchor(anchor.coordinate)) else { return nil }
                 guard !culls || screen.contains(placed.point) else { return nil }
                 return PlacementProjection.Placed(point: placed.point, scale: placed.scale)
-            }),
+            }, disc: camera.isGlobe ? frame.globeDisc : nil),
             // The top three are placed first at their ranks' sizes, and the
             // passes chain from the resting layout, without the three.
             topIDs: topIDs, previous: restingLayout ?? lastLayout, config: model.placement,

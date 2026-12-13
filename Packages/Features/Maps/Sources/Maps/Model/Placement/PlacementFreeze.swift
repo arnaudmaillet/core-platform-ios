@@ -130,7 +130,7 @@ struct PlacementFreeze: Sendable, Equatable {
         } ?? PlacementLens.Rules(gap: config.spacing, spacing: config.spacing, edgeMargin: margin)
         return PlacementLens.apply(
             layout, focus: focus, places: Self.places(of: layout, snapshot), config: config,
-            freeArea: freeArea ?? snapshot.spread?.freeArea, rules: rules
+            freeArea: freeArea ?? snapshot.spread?.freeArea, disc: snapshot.projection.disc, rules: rules
         )
     }
 
