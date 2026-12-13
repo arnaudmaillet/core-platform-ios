@@ -577,6 +577,16 @@ public final class NotificationsViewModel {
             from: shown, expanded: expandedSections, now: now(), calendar: calendar()
         ))
     }
+
+    #if DEBUG
+    /// Every row read at once, in place, on screen: what the next visit
+    /// shows, brought into this one so the dots can be filmed going while
+    /// nothing else moves (`-notifications-read-demo`, #2891). QA only.
+    func debugReadEveryRowInPlace() {
+        items = items.map { $0.markedRead() }
+        emitContent()
+    }
+    #endif
 }
 
 extension NotificationsViewModel {

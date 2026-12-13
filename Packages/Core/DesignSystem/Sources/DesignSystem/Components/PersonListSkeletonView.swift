@@ -104,6 +104,7 @@ public final class PersonListSkeletonView: UIView {
     private let lines: Lines
     private let header: SectionHeader?
     private let rowPadding: CGFloat
+    private let faceLeading: CGFloat
     /// The action pill's height: an `AppButton` at `.row` size.
     static let pillHeight: CGFloat = 30
     private let rows = UIStackView()
@@ -126,15 +127,19 @@ public final class PersonListSkeletonView: UIView {
     ///   - header: the list's section heading over the rows (#1774).
     ///   - rowPadding: the space above and below the avatar: the real
     ///     row's own, so a skeleton row is its pitch to the point (#2880).
+    ///   - faceLeading: where the avatar starts: the real row's own, so the
+    ///     content lands on the skeleton without a sideways move (a
+    ///     notification's face stands past the unseen dot's column, #2891).
     public init(
         avatarSize: CGFloat = MonogramAvatarView.rowDiameter, trailing: Trailing, lines: Lines = .person,
-        header: SectionHeader? = nil, rowPadding: CGFloat = Spacing.sm
+        header: SectionHeader? = nil, rowPadding: CGFloat = Spacing.sm, faceLeading: CGFloat = Spacing.lg
     ) {
         self.avatarSize = avatarSize
         self.trailing = trailing
         self.lines = lines
         self.header = header
         self.rowPadding = rowPadding
+        self.faceLeading = faceLeading
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         clipsToBounds = true
@@ -251,7 +256,7 @@ public final class PersonListSkeletonView: UIView {
         row.spacing = Spacing.md
         row.isLayoutMarginsRelativeArrangement = true
         row.directionalLayoutMargins = NSDirectionalEdgeInsets(
-            top: rowPadding, leading: Spacing.lg, bottom: rowPadding, trailing: Spacing.lg
+            top: rowPadding, leading: faceLeading, bottom: rowPadding, trailing: Spacing.lg
         )
 
         NSLayoutConstraint.activate([
@@ -289,6 +294,15 @@ public final class PersonListSkeletonView: UIView {
     public func debugBandFrames(in space: UICoordinateSpace) -> [CGRect] {
         layoutIfNeeded()
         return rows.arrangedSubviews.map { $0.convert($0.bounds, to: space) }
+    }
+    /// Each row's avatar disc in `space`: what a host's test lays over its
+    /// rows' faces (#2891).
+    public func debugAvatarFrames(in space: UICoordinateSpace) -> [CGRect] {
+        layoutIfNeeded()
+        return rows.arrangedSubviews.compactMap { row in
+            (row as? UIStackView)?.arrangedSubviews.first { $0 is AvatarSkeletonView }
+                .map { $0.convert($0.bounds, to: space) }
+        }
     }
     /// The stack's views that carry a frame animation: none, whatever the
     /// pass they were built in (#2880).

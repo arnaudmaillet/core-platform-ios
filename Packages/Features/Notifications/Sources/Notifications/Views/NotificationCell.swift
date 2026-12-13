@@ -9,8 +9,17 @@ import UIKit
 /// sentence, a media post's still at the trailing edge.
 ///
 /// No separators and no unread tint: rows are set apart by air. A row not
-/// seen yet wears a pink dot on its leading edge, centred on the avatar
-/// (#1572); seeing it takes the dot away, never the row.
+/// seen yet wears a pink dot, centred on the avatar (#1572); seeing it takes
+/// the dot away, never the row.
+///
+/// ⚠️ **THE DOT HAS ITS OWN COLUMN ON EVERY ROW, LIT OR NOT (#2891, the
+/// owner 2026-12-13; Mail's and Messages' pattern).** The column starts on
+/// the page's 16 pt line, the large title's; after it an 8 pt gap, then the
+/// face, so every face starts at 32 pt, read or unread. A row turning read
+/// loses its dot and nothing else: no slide, no re-wrap, no new height.
+/// Shifting only the unread rows right was rejected: the faces zigzag in a
+/// mixed list, a row turning read slides and can re-wrap, and an indent
+/// reads as a reply to the row above.
 ///
 /// Pictures follow the app's avatar contract (`avatar-rendering-contract`):
 /// the initials are the rendered state, the picture dissolves in over them when
@@ -30,6 +39,13 @@ final class NotificationCell: UICollectionViewListCell {
         static let verticalPadding: CGFloat = 10
         /// The unseen dot (#1572).
         static let unseenDotDiameter: CGFloat = 8
+        /// The dot column's leading edge: the page's 16 pt line (#2891).
+        static let unseenColumnLeading: CGFloat = Spacing.lg
+        /// From the dot column to the face (#2891).
+        static let unseenColumnGap: CGFloat = Spacing.sm
+        /// Where every face starts, read or unread: the dot's column and its
+        /// gap, 32 pt (#2891). The column never grows with the text size.
+        static let faceLeading: CGFloat = unseenColumnLeading + unseenDotDiameter + unseenColumnGap
     }
 
     let avatar = NotificationAvatarView()
@@ -176,7 +192,7 @@ final class NotificationCell: UICollectionViewListCell {
         row.alignment = .center
         row.spacing = Spacing.md
         row.pin(to: contentView, insets: NSDirectionalEdgeInsets(
-            top: Metrics.verticalPadding, leading: Spacing.lg,
+            top: Metrics.verticalPadding, leading: Metrics.faceLeading,
             bottom: Metrics.verticalPadding, trailing: Spacing.lg
         ))
         textColumn.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -191,10 +207,12 @@ final class NotificationCell: UICollectionViewListCell {
         buildSelectionMark()
 
         NSLayoutConstraint.activate([
-            // In the leading margin, centred on the avatar.
+            // Its own column, on every row, centred on the avatar (#2891).
             unseenDot.widthAnchor.constraint(equalToConstant: Metrics.unseenDotDiameter),
             unseenDot.heightAnchor.constraint(equalToConstant: Metrics.unseenDotDiameter),
-            unseenDot.centerXAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Spacing.lg / 2),
+            unseenDot.leadingAnchor.constraint(
+                equalTo: contentView.leadingAnchor, constant: Metrics.unseenColumnLeading
+            ),
             unseenDot.centerYAnchor.constraint(equalTo: avatar.centerYAnchor),
             avatar.widthAnchor.constraint(equalToConstant: Metrics.avatarArea),
             avatar.heightAnchor.constraint(equalToConstant: Metrics.avatarArea),
