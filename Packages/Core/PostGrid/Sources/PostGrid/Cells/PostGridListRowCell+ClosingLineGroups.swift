@@ -34,11 +34,16 @@ extension PostGridListRowCell {
     /// Fixes the two groups' widths, once, from `buildRowChrome`.
     func buildClosingLineGroups() {
         for button in [bookmarkAction, repostAction, shareAction] {
-            PostCardAction.fixBox(button, width: Self.leadingGlyphBox)
+            // Just under a count's 999: on a shelf's text card too narrow for
+            // both groups (300 pt, the owner's wider heart, #2894), the left
+            // boxes give the last fraction of a point, and a count never clips.
+            PostCardAction.fixBox(button, width: Self.leadingGlyphBox, priority: UILayoutPriority(998))
         }
         for button in [commentsAction, likesAction] {
             button.contentHorizontalAlignment = .leading
             button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            // The count's own 999: above the slot (750) and the left boxes (998).
+            button.setContentCompressionResistancePriority(UILayoutPriority(999), for: .horizontal)
             let slot = button.widthAnchor.constraint(equalToConstant: 0)
             // Below required, and below a count's own 999: on a card too narrow
             // for both groups the SLOTS narrow first, and a count never clips.
