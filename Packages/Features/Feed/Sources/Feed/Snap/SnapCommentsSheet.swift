@@ -185,9 +185,9 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
         let bottomInset = window.safeAreaInsets.bottom
         sheet.modalPresentationStyle = .pageSheet
         sheet.presentationController?.delegate = self
-        // The DEVICE's style (the owner, 2026-11-03), the sheet's own material
-        // included — read off the window, which the page's dark pin over a
-        // photograph does not reach — and followed while the sheet is up.
+        // The DEVICE's style (the owner, 2026-11-03), its material included —
+        // read off the window, which the page's dark pin does not reach — and
+        // followed while the sheet is up; a dark reader's is dark (#2879).
         applyStyle(window.traitCollection.userInterfaceStyle)
         styleRegistration = window.registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
             [weak self] (window: UIWindow, _) in
@@ -1166,16 +1166,16 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
 
     private var styleRegistration: (any UITraitChangeRegistration)?
 
-    private func applyStyle(_ style: UIUserInterfaceStyle) {
+    private func applyStyle(_ device: UIUserInterfaceStyle) {
+        let style = (feed as? SnapFeedViewController)?.readerTheme == .dark ? .dark : device // #2879
         sheet.overrideUserInterfaceStyle = style
         sheet.presentationController?.traitOverrides.userInterfaceStyle = style
     }
 
-    /// The sheet's ground: opaque, the page's plain background in the
-    /// device's style (the owner, 2026-11-03: not the glass, grey over the
-    /// black page in light) — on
-    /// every detent and the presentation itself, or it is glass on the way
-    /// up (as the wallet sheet found, #1494).
+    /// The sheet's ground: opaque, the page's plain background in the sheet's
+    /// style (the owner, 2026-11-03: not the glass, grey over the black page in
+    /// light) — on every detent and the presentation itself, or it is glass on
+    /// the way up (as the wallet sheet found, #1494).
     private static let ground = UIColor.systemBackground
 
     private static func opaque(

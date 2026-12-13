@@ -1,5 +1,44 @@
 import DesignSystem
+import LaunchArguments
 import UIKit
+
+/// The full-screen reader's theme (#2879, the owner 2026-12-12): whether
+/// each page decides, or the whole reader is dark.
+///
+/// Behind `-snap-dark-reader`, to compare on the device. Dark, a text post
+/// sits on a dark ground like the media around it, so nothing flips between
+/// a photograph and a text post: not the page (the white flash), not the
+/// bars (their light ↔ dark cross-dissolve at each settle). The rest of the
+/// app keeps the device's appearance: the bars are handed back as before.
+///
+/// Read when the screen is made, like `SnapPageLayout`.
+enum SnapReaderTheme: Equatable {
+    /// Each page decides (`SnapChromeTheme`): a media page dark, a text page
+    /// the device's.
+    case followsPage
+    /// Every page, the bars, and what opens from the reader dark.
+    case dark
+
+    /// The theme the flags ask for now.
+    static func fromFlags() -> SnapReaderTheme {
+        DebugFlags.isOn("-snap-dark-reader") ? .dark : .followsPage
+    }
+
+    /// What a surface the reader opens outside its own view tree wears — a
+    /// sheet, the composer over the keys: dark when the reader is, otherwise
+    /// its own (`.unspecified`, as before #2879).
+    var presentedStyle: UIUserInterfaceStyle {
+        self == .dark ? .dark : .unspecified
+    }
+
+    /// Dresses `presented` before it is presented (`presentedStyle`). A sheet
+    /// does not inherit the reader's style: UIKit presents it from the
+    /// stack's root, which the reader never styles.
+    func dress(_ presented: UIViewController) {
+        guard self == .dark else { return }
+        presented.overrideUserInterfaceStyle = .dark
+    }
+}
 
 /// The engaged screen's READABILITY LAYER: the one surface between the
 /// post's full-bleed media and the comment stream reading over it.
@@ -43,9 +82,11 @@ import UIKit
 ///   • TEXT — inherited. The page's own ground follows the system (see
 ///     `SnapFeedCell.configure`), so the chrome over it must too, or light
 ///     mode puts white glass and white text on a white page.
+///
+/// A dark reader (`SnapReaderTheme.dark`, #2879) pins both kinds dark.
 enum SnapChromeTheme {
-    static func style(hasMedia: Bool) -> UIUserInterfaceStyle {
-        hasMedia ? .dark : .unspecified
+    static func style(hasMedia: Bool, reader: SnapReaderTheme) -> UIUserInterfaceStyle {
+        hasMedia || reader == .dark ? .dark : .unspecified
     }
 
     /// The same rule for something INSIDE a screen that may itself be pinned.
@@ -59,8 +100,10 @@ enum SnapChromeTheme {
     /// A text page follows the DEVICE, which is what it looks like it should
     /// do, and saying so explicitly is the only way to mean it from inside a
     /// subtree someone else has pinned.
-    static func style(hasMedia: Bool, device: UIUserInterfaceStyle) -> UIUserInterfaceStyle {
-        hasMedia ? .dark : device
+    static func style(
+        hasMedia: Bool, device: UIUserInterfaceStyle, reader: SnapReaderTheme
+    ) -> UIUserInterfaceStyle {
+        hasMedia || reader == .dark ? .dark : device
     }
 }
 
@@ -93,6 +136,10 @@ final class SnapChromeThemeLender {
     init(host: any SnapChromeThemeLenderHost) {
         self.host = host
     }
+
+    /// The reader's theme (#2879): a dark reader lends `.dark` over every
+    /// page, so the bars never change at a settle.
+    var readerTheme = SnapReaderTheme.fromFlags()
 
     /// On screen again (a return, a cancelled grab): the bars may be lent.
     func resumeLending() {
@@ -127,7 +174,7 @@ final class SnapChromeThemeLender {
         // landing after the hand-back re-styled the presenter's bars, and
         // nothing handed them back again. Undecided grab: wait (#1325).
         guard !isHandingChromeBack, !hasHandedChromeBack else { return }
-        let style = SnapChromeTheme.style(hasMedia: hasMedia)
+        let style = SnapChromeTheme.style(hasMedia: hasMedia, reader: readerTheme)
         // In one frame, not dissolved like the bars: the variants differ by
         // one half-opacity layer over 62pt.
         statusBarBlur?.lendStyle(style, from: self.host)

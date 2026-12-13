@@ -1227,22 +1227,23 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
     }
 
     /// Which theme this page draws in, resolved against the DEVICE rather than
-    /// against the screen — see `SnapChromeTheme.style(hasMedia:device:)`.
+    /// against the screen — see `SnapChromeTheme.style(hasMedia:device:reader:)`.
     ///
-    /// Re-applied when the cell joins a window because that is the first moment
-    /// the device's style is knowable: a cell dequeued in `cellForItemAt` has no
-    /// window yet, and a text page that resolved its theme before then took the
-    /// screen's pin instead.
+    /// Re-applied when the cell joins a window, the first moment the device's
+    /// style is knowable: a cell dequeued in `cellForItemAt` has no window yet,
+    /// and a text page that resolved its theme before then took the screen's
+    /// pin instead.
     private(set) var pageHasMedia = false
-    /// The one-pixel seam between one full-screen page and the next — see the
-    /// note where they are added.
+    /// The reader's theme (#2879): a dark reader draws a text page dark too.
+    var readerTheme = SnapReaderTheme.followsPage { didSet { if readerTheme != oldValue { applyPageTheme() } } }
+    /// The one-pixel seams between pages — see the note where they are added.
     private let pageSeparatorTop = UIView()
     private let pageSeparatorBottom = UIView()
 
     private func applyPageTheme() {
+        let device = window?.traitCollection.userInterfaceStyle ?? .unspecified
         contentView.overrideUserInterfaceStyle = SnapChromeTheme.style(
-            hasMedia: pageHasMedia,
-            device: window?.traitCollection.userInterfaceStyle ?? .unspecified
+            hasMedia: pageHasMedia, device: device, reader: readerTheme
         )
     }
 
@@ -1256,16 +1257,15 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
     /// registration to take back when it leaves it.
     ///
     /// ⚠️ A TEXT PAGE'S THEME IS AN EXPLICIT STYLE, SO NOTHING UPDATES IT FOR
-    /// FREE. `applyPageTheme` writes the device's style as it was at the
-    /// moment it ran — `.light`, say — and an explicit override is exactly
-    /// what stops a later trait change from reaching the subtree: switching
-    /// the phone to dark left the page's ground and every label in its panel
-    /// light until the feed was closed and reopened. It cannot be
-    /// `.unspecified` instead (see `SnapChromeTheme.style(hasMedia:device:)`:
-    /// the screen above pins itself dark over a photograph), and the cell's
-    /// OWN traits never hear the device while the screen is pinned. The
-    /// window is the one place the device's style arrives unpinned, so the
-    /// page listens there.
+    /// FREE. `applyPageTheme` writes the device's style as it was at the moment
+    /// it ran — `.light`, say — and an explicit override is exactly what stops
+    /// a later trait change from reaching the subtree: switching the phone to
+    /// dark left the page's ground and every label in its panel light until the
+    /// feed was closed and reopened. It cannot be `.unspecified` instead (see
+    /// `SnapChromeTheme.style(hasMedia:device:reader:)`: the screen above pins itself
+    /// dark over a photograph), and the cell's OWN traits never hear the device
+    /// while the screen is pinned. The window is the one place the device's
+    /// style arrives unpinned, so the page listens there.
     private lazy var deviceAppearance = SnapWindowAppearanceWatch { [weak self] in self?.applyPageTheme() }
 
     private func observeDeviceAppearance() {
@@ -1357,7 +1357,7 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
         // page's adaptive ground flashing behind an incoming photo is
         // exactly the kind of stranded state reuse produces.
         contentView.backgroundColor = .black
-        contentView.overrideUserInterfaceStyle = SnapChromeTheme.style(hasMedia: true)
+        contentView.overrideUserInterfaceStyle = SnapChromeTheme.style(hasMedia: true, reader: readerTheme)
         mediaCard.cancelPicture()
         chrome.reset()
         mediaCard.setImage(nil)

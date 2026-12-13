@@ -154,6 +154,8 @@ final class PostDetailTextPage {
         composer.bar.setReplyPlaceholder(name: reply?.name)
         attachVoice(for: postID)
         composer.setEmotes(SnapQuickComment.emotes(for: postID))
+        // Hosted in the window, which the reader's style does not reach (#2879).
+        composer.surface.overrideUserInterfaceStyle = host.feedPage?.presentedStyle ?? .unspecified
         composer.present(
             for: postID.rawValue, commentCount: Int(host.postCommentCount ?? 0), in: window, raisesKeys: raisesKeys
         )

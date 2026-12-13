@@ -27,6 +27,10 @@ extension PostDetailViewController {
         /// The feed's home indicator: the page's floor while it is laid out
         /// off any window, staged ahead of its mount (#2855).
         var homeIndicator: () -> CGFloat
+        /// What the page opens outside its own tree wears — the composer over
+        /// the keys, its sheets: dark in a dark reader (#2879), otherwise its
+        /// own (`.unspecified`).
+        var presentedStyle: UIUserInterfaceStyle = .unspecified
     }
 }
 

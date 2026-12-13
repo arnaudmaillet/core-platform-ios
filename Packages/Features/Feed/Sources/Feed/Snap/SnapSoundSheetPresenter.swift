@@ -27,6 +27,8 @@ protocol SnapSoundSheetPresenterHost: UIViewController {
     var activeSnapCell: SnapFeedCell? { get }
     var soundPlayback: SnapSoundPlayback { get }
     var postOpenWarm: PostOpenWarm? { get }
+    /// The reader's theme: a dark reader's sheet is dark (#2879).
+    var readerTheme: SnapReaderTheme { get }
     func updateActiveItem()
     func updateViewportPlayback()
 }
@@ -143,7 +145,9 @@ final class SnapSoundSheetPresenter {
         sheet.openFeedHero = openFeedHero
         sheet.galleryPost = galleryPost
         // Inside a navigation controller, for the toolbar its actions live in.
-        host.present(sheet.wrappedInSheet(), animated: true)
+        let wrapped = sheet.wrappedInSheet()
+        host.readerTheme.dress(wrapped)
+        host.present(wrapped, animated: true)
         // Its posts open full screen: their first comments are warmed, in
         // the sheet's order, and dropped from the queue when it goes (#2002).
         host.postOpenWarm?.warmLater(content.tiles.map(\.postID), owner: sheet)

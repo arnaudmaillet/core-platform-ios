@@ -1984,8 +1984,8 @@ struct SnapCommentsPresentationTests {
     /// cannot come from the device's appearance), a text page inherits (its
     /// own ground already follows the system).
     @Test func chromeThemeIsPinnedOverMediaAndInheritedOverText() {
-        #expect(SnapChromeTheme.style(hasMedia: true) == .dark)
-        #expect(SnapChromeTheme.style(hasMedia: false) == .unspecified)
+        #expect(SnapChromeTheme.style(hasMedia: true, reader: .followsPage) == .dark)
+        #expect(SnapChromeTheme.style(hasMedia: false, reader: .followsPage) == .unspecified)
     }
 
     /// The bars carry NO private opinion about light and dark. Their text is

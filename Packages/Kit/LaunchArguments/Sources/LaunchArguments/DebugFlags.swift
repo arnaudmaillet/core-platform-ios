@@ -41,6 +41,10 @@ public enum DebugFlags {
              detail: "A media post's full-screen page as it was before #2651: the like pill and the emote wheel in "
                  + "the column, the danmaku on the page, the author and actions in the toolbar",
              appliesAtLaunch: false),
+        Flag(argument: "-snap-dark-reader", title: "Snap: dark reader",
+             detail: "The full-screen reader is dark on every post: a text post on a dark ground, the bars dark "
+                + "throughout, the sheets and the composer opened from it dark too (#2879)",
+             appliesAtLaunch: false),
         Flag(argument: "-profile-many-tabs", title: "Profile: many tabs",
              detail: "Every profile gets six demo tabs (empty pages) beside its real ones, to see the selector "
                 + "with many tabs: four slots, the arrows, the snap (#2694)",

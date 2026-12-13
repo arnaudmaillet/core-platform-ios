@@ -32,6 +32,8 @@ protocol SnapPostActionsHost: UIViewController {
     /// The post's new comments' state (#2715): its store, shared with the
     /// text page's bell.
     var commentBell: SnapCommentBell { get }
+    /// The reader's theme: a dark reader's sheets are dark (#2879).
+    var readerTheme: SnapReaderTheme { get }
 }
 
 /// The full-screen feed's actions on a post (#2514): its share sheet — the
@@ -101,6 +103,7 @@ final class SnapPostActions {
                 activityItems: [ShareItemSource(card: card, icon: image), image], applicationActivities: nil
             )
             activity.popoverPresentationController?.sourceView = host.view
+            host.readerTheme.dress(activity)
             host.present(activity, animated: true)
         }
         sheet.onSendToTarget = { [weak self] target, card in
@@ -108,6 +111,7 @@ final class SnapPostActions {
                 handle: target.handle, displayName: target.displayName
             ))
         }
+        host.readerTheme.dress(sheet)
         host.present(sheet, animated: true)
     }
 
@@ -231,7 +235,9 @@ final class SnapPostActions {
     }
 
     private func presentReportReasons(for id: PostID) {
-        ReportReasonSheet.present(from: host, subject: "this post", sourceView: host.view) { [weak self] reason in
+        ReportReasonSheet.present(
+            from: host, subject: "this post", sourceView: host.view, style: host.readerTheme.presentedStyle
+        ) { [weak self] reason in
             self?.report(id, reason: reason)
         }
     }

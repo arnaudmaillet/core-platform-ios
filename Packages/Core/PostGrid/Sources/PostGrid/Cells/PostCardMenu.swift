@@ -299,10 +299,13 @@ public enum ReportReasonSheet {
     ///   - sourceView: the popover anchor. The control that opened the menu, so
     ///     a regular-width layout points the sheet back at the card it belongs
     ///     to rather than at the middle of the screen.
+    ///   - style: the style the sheet wears: the app's (`.unspecified`), or the
+    ///     screen's when it pins one (a dark reader, #2879).
     public static func present(
         from presenter: UIViewController,
         subject: String,
         sourceView: UIView?,
+        style: UIUserInterfaceStyle = .unspecified,
         onPick: @escaping (ReportReason) -> Void
     ) {
         let sheet = UIAlertController(
@@ -318,6 +321,7 @@ public enum ReportReasonSheet {
         // A Cancel row, unlike the "..." menu itself, because an action sheet
         // has no tap-outside affordance a viewer can be sure of.
         sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.overrideUserInterfaceStyle = style
         sheet.popoverPresentationController?.sourceView = sourceView ?? presenter.view
         if let sourceView {
             sheet.popoverPresentationController?.sourceRect = sourceView.bounds
