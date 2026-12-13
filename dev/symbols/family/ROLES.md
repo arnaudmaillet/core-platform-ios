@@ -11,6 +11,10 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 
 **How to read this:** every site that drew a family glyph on 2026-12-07, file and line as they stood on `develop` `99850fb31`, with its role. The last column is before → after. "=" means unchanged. Menus (`UIMenu`, context menus) are controls at rest: they hand the outline, and every one does. Debug screens are listed last and are not held to the rule.
 
+**The owner's exceptions (2026-12-13, #2894)**, written in the rule itself (`SymbolRole`):
+- **The emote is always filled** (against role 1, a control's outline at rest): every emote or sticker button and tab draws `core.emote.fill`, at rest and on: the comment and message bars, the emote keyboard's toggle (the keyboard glyph comes back as before while the panel is up), the picker's smileys tab, the media editor's Stickers category and its "Add sticker". `AppSymbol.alwaysFilled` holds it, so the sites ask `name(role: .control)` and the guard sees no hand-named fill. Settings' Emojis and Animate Emojis rows keep the outline: the page is one family of outlines.
+- **The inbox's ✎ compose is the outline** (against role 4, a primary button's fill): `MessagesInboxViewController.composeSymbol` is `core.compose`. Every other compose keeps its role (the channel's Share pill stays filled).
+
 **Kept as they are, against the letter of the rule:**
 - **Chevrons stay outlines everywhere.** They are arrows, and their fills read heavy. This covers the pull-to-go-back pill, the lock capsule's hint, the column's way back, the comments preview's tab and the disclosures. The table rows' arrows stay the system's.
 - **A read-only like count stays an outline:** a card's like readout, and the like count under a caption. It shows a control's state, and a filled heart there would read as "liked".
@@ -69,14 +73,14 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | CommentsInputBar.swift:403 | hold-to-record bin / mic on its disc | primary | = fill (→ role API) |
 | CommentsInputBar.swift:1178 | delete take | control | = |
 | CommentsInputBar.swift:1263 | Send | primary | = fill (→ role API) |
-| CommentsInputBar.swift:1264 | emote | control | = |
+| CommentsInputBar.swift:1264 | emote | control | outline → **fill** (the owner's exception, #2894) |
 | CommentsInputBar.swift:2871 | rail pin | control | = outline ↔ fill (→ role API) |
 | CommentsInputBar.swift:2874 | rail way back | control | = |
 
 ## Messages (Chat, ThreadKit)
 | Site | Glyph | Role | Before → after |
 |---|---|---|---|
-| MessagesInboxViewController.swift:79 | ✎ compose, prominent | primary | outline → **fill** |
+| MessagesInboxViewController.swift:79 | ✎ compose, prominent | primary | outline → **fill** (#2777) → **outline** (the owner's exception, #2894) |
 | ChannelCreationViewController.swift:45 | Share channel pill, prominent | primary | outline → **fill** (the menu row keeps the outline) |
 | ConversationThreadViewController.swift:92, :106 | pin in the bar | control | = outline ↔ fill (→ role API) |
 | ConversationThreadViewController.swift:119 | return to latest | control | = |
@@ -154,7 +158,8 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | MediaAlbumPageView.swift:244, MediaDraftsViewController.swift:28, MediaPickerViewController.swift:633, PendingScreenViewController.swift:33 | empty pages | mark | outline → **fill** |
 | MediaPickerViewController.swift:619 | no access | mark | = fill (→ role API) |
 | MediaPlaybackFlashView.swift:82, MediaTimelineTrackView+Collapsed.swift:221 | ▶ / ❚❚ | overMedia / control | = |
-| MediaEditorOverlayMode.swift:59, MediaEditorViewController.swift:128, MediaTransitionCatalog.swift:21, :76, MediaSoundtrackToolsView.swift:43 | tools | control | = |
+| MediaEditorOverlayMode.swift:59, MediaEditorViewController.swift:128 | Add sticker, the Stickers category | control | outline → **fill** (the emote, #2894) |
+| MediaEditorOverlayMode.swift:53, MediaTransitionCatalog.swift:21, :76, MediaSoundtrackToolsView.swift:43 | tools | control | = |
 | MediaAccessNoticeView.swift:147, :150, MediaOverlayToolsView.swift:127 | menus | menu | = |
 | CreateBarItem.swift:77 | guest's Sign in, prominent | primary | = (the door has no fill yet) |
 | CreateBarItem.swift:103, CreateDestination.swift:37–40 | Create and its menu | control / menu | = |
@@ -201,7 +206,8 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | HeroHeaderView.swift:225, :1782 | name chevron, website link | control | = |
 | VoiceMarkView.swift:39 | voice mark | mark | = fill (→ role API) |
 | VoiceView.swift:680, :1119, :1120 | ▶ / ❚❚ | control | = (fill only) |
-| EmoteComposing.swift:36, EmoteKeyboard.swift:180, EmotePickerView.swift:130 | emote tab, toggle, search | control | = |
+| EmoteComposing.swift:36, EmoteKeyboard.swift:180 | smileys tab, toggle | control | outline → **fill** (the emote, #2894) |
+| EmotePickerView.swift:130 | search | control | = |
 | TabGlyph.swift, the tab bar | tabs | tab bar | = (exception) |
 
 ## Debug (not held to the rule)

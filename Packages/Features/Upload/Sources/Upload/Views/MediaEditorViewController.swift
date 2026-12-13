@@ -125,7 +125,7 @@ final class MediaEditorViewController: UIViewController {
     static let photoCategories: [Category] = [
         Category(title: "Effects", symbol: "wand.and.stars"),
         Category(title: "Text", symbol: "textformat"),
-        Category(title: "Stickers", symbol: "core.emote"),
+        Category(title: "Stickers", symbol: AppSymbol.emote.name(role: .control)),
         Category(title: "Filters", symbol: "camera.filters"),
         // Crop and straighten are one mode and one icon: the viewer reaches for
         // the same tool to square a horizon and to cut a border away.

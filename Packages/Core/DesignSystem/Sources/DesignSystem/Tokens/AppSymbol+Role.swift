@@ -21,6 +21,13 @@ import UIKit
 /// - **Unchanged by the rule**: the tab bar (already a control), the system
 ///   glyphs the family does not cover, `ellipsis`, the table rows' disclosure
 ///   arrows. Menus are controls at rest: outline.
+/// - **The owner's exceptions, by glyph** (#2894): the emote is filled as a
+///   control too, at rest and on (`alwaysFilled`): the comment and message
+///   bars, the emote keyboard's toggle, the picker's tab, the media editor's
+///   stickers. Settings' rows name it by name and keep the page's outline.
+///   One site takes the outline where its role fills: the inbox's ✎ compose
+///   (`MessagesInboxViewController`), a primary button. Both are listed in
+///   `dev/symbols/family/ROLES.md`.
 /// - **Call sites ask by role** (`image(role:isOn:_:)`, `shape(role:isOn:)`)
 ///   and never name a fill case by hand; `SymbolRoleGuardTests` (RepoGuards)
 ///   holds them to it, with its listed exceptions.
@@ -55,7 +62,7 @@ public extension AppSymbol {
     /// and fill when on; every other role's fill.
     func shape(role: SymbolRole, isOn: Bool = false) -> AppSymbol {
         switch role {
-        case .control: isOn ? filled : outline
+        case .control: isOn || Self.alwaysFilled.contains(outline) ? filled : outline
         case .mark, .overMedia, .primary: filled
         }
     }
@@ -73,6 +80,10 @@ public extension AppSymbol {
     func name(role: SymbolRole, isOn: Bool = false) -> String {
         shape(role: role, isOn: isOn).rawValue
     }
+
+    /// The glyphs a control draws filled at rest too: the owner's exception
+    /// to the control's outline (#2894): the emote and sticker glyph.
+    static let alwaysFilled: Set<AppSymbol> = [.emote]
 
     private static let fillSuffix = ".fill"
 }

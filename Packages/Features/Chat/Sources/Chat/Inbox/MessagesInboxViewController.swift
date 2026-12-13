@@ -73,16 +73,22 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
 
     /// `[✎]` (#2411): a stock image item, prominent, tinted with the brand
     /// primary — the bar draws its glass, its white glyph and its press (the
-    /// bar contract, R1). One instance for the screen's life (R3).
+    /// bar contract, R1). One instance for the screen's life (R3). Its glyph
+    /// is the compose OUTLINE: the owner's exception to a primary button's
+    /// fill (#2894, `dev/symbols/family/ROLES.md`).
     private(set) lazy var composeItem: UIBarButtonItem = {
         let item = BarItems.icon(
-            id: Self.composeItemID, image: AppSymbol.compose.image(role: .primary),
+            id: Self.composeItemID, image: Self.composeSymbol.image(),
             label: Self.composeLabel
         ) { [weak self] in self?.composeTapped() }
         item.style = .prominent
         item.tintColor = Palette.prominentGlassTint
         return item
     }()
+
+    /// The compose item's glyph: the outline, not the primary role's fill
+    /// (the owner, 2026-12-13, #2894).
+    static let composeSymbol = AppSymbol.compose
 
     /// What VoiceOver says for the compose item.
     static let composeLabel = "New message"

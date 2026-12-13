@@ -1258,10 +1258,10 @@ public final class CommentsInputBar: UIView {
     static let glyphConfiguration = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
 
     /// The own bubble's faces. Send is the filled arrow in a disc —
-    /// iMessage's own — in `sendTint`; at rest, the emote button's smile
+    /// iMessage's own — in `sendTint`; at rest, the emote, filled (#2894)
     /// (the keyboard while the panel is up), in the row's quiet ink.
     static let sendSymbol = AppSymbol.sendMessage.name(role: .primary)
-    static let emoteSymbol = "core.emote"
+    static let emoteSymbol = AppSymbol.emote.name(role: .control)
     static let keyboardSymbol = "keyboard"
     /// Every glyph in the row has a POINT SIZE of its own: one size at every
     /// text size, as a bar's.
