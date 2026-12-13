@@ -10,7 +10,8 @@ struct PlacementEntry: Sendable, Equatable {
     let tier: PlacementTier
     let offset: CGVector
     /// Its diameter at scale 1, in points, when it is not its tier's: a
-    /// spread satellite, at its honeycomb's size (#2822). Nil: its tier's.
+    /// flower's petal, at a face's default size (#2822, #2863). Nil: its
+    /// tier's.
     var diameter: Double?
 }
 
@@ -32,6 +33,10 @@ struct PlacementLayout: Sendable, Equatable {
     let groups: [String: [String]]
     /// What the spread laid out (#2822): the next pass keeps it.
     var spreadMemory = PlacementSpread.Memory.empty
+    /// The flowers it shows (#2863): each anchor's petals, the anchor first,
+    /// then the others by priority. The faces' layer draws their dots and
+    /// shadows.
+    var flowers: [String: [String]] = [:]
 
     init(entries: [PlacementEntry], region: MapRect, considered: Int, groups: [String: [String]] = [:]) {
         self.entries = entries
@@ -167,8 +172,8 @@ enum PlacementEngine {
             scales.append(placed.scale.isFinite ? min(max(placed.scale, 0.05), 1) : 1)
         }
         var pass = PlacementPass(snapshot: snapshot, points: points)
-        // The honeycombs go first, as they were laid (#2822, #2829).
-        let frozen = frozenHoneycombs(snapshot, pass: &pass, slots: slots, points: points, scales: scales)
+        // The flowers go first, as they were laid (#2829, #2863).
+        let frozen = frozenFlowers(snapshot, pass: &pass, slots: slots, points: points, scales: scales)
         // A top that stood as a satellite stays where it stood: the spread
         // places it, not its true point (#2822).
         let held = Set((snapshot.spread?.held(topIDs: snapshot.topIDs) ?? []).compactMap(snapshot.index.slot(of:)))
@@ -207,41 +212,44 @@ enum PlacementEngine {
             groups: spreadGroups(groups, spreadOf: spreadOf)
         )
         layout.spreadMemory = pass.spreadMemory
+        layout.flowers = pass.laidFlowers
         return (base, layout, pass.circleTests)
     }
 
-    /// The honeycombs as they were laid, placed before every marker in none
-    /// (`PlacementPass.placeFrozen`): the one the focus is in first, then
-    /// the others by their faces' priority (the owner 2026-12-11: a change
-    /// of selection moves no other honeycomb). Nil: none holds.
-    private static func frozenHoneycombs(
+    /// The flowers as they were laid, placed before every marker in none
+    /// (`PlacementPass.holding`, `placeHeld`), in their anchors' priority
+    /// order — not the placement's, which the selection reorders (the top
+    /// three first). Whoever is selected, the same flowers hold with the
+    /// same petals on the same spots (the owner 2026-12-12, #2829: a change
+    /// of selection moves no face but the selected one and the petals it
+    /// pushes, and drops none). A focused post of a held flower's place that
+    /// is none of its petals joins it while focused (`host`); the flower is
+    /// not laid again. Nil: none holds.
+    private static func frozenFlowers(
         _ snapshot: PlacementSnapshot, pass: inout PlacementPass, slots: [Int], points: [CGPoint], scales: [Double]
     ) -> PlacementPass.Frozen? {
-        guard let spread = snapshot.spread, !spread.memory.combs.isEmpty else { return nil }
+        guard let spread = snapshot.spread, !spread.memory.flowers.isEmpty else { return nil }
         var placedAt: [String: PlacementPass.SpreadPlace] = [:]
         for index in slots.indices {
             placedAt[snapshot.index.candidates[slots[index]].id] = (slots[index], points[index], scales[index])
         }
-        let selected = spread.frozen(topIDs: snapshot.topIDs)
-        var queue: [(face: String, comb: PlacementSpread.Comb, focus: String?)] = []
-        if let selected { queue.append((selected.face, selected.comb, snapshot.topIDs.first)) }
-        for slot in slots {
-            let id = snapshot.index.candidates[slot].id
-            guard id != selected?.face, let comb = spread.memory.combs[id], spread.holds(comb) else { continue }
-            queue.append((id, comb, nil))
-        }
+        let anchors = slots.sorted().map { snapshot.index.candidates[$0].id }
+            .filter { spread.memory.flowers[$0] != nil }
+        let held = pass.holding(spread, anchors: anchors, placedAt: placedAt, projection: snapshot.projection)
+        guard !held.flowers.isEmpty else { return nil }
+        let focus = snapshot.topIDs.first
+        let host = focus.flatMap { pass.host(of: $0, in: held, placedAt: placedAt) }
         var all = PlacementPass.Frozen()
-        for (face, comb, focus) in queue where !all.members.contains(face) && !all.faces.contains(face) {
-            guard let one = pass.placeFrozen(
-                spread, focus: focus, face: face, comb: comb, placedAt: placedAt, projection: snapshot.projection,
-                taken: all.members.union(all.faces)
-            ) else { continue }
+        for holding in held.flowers {
+            let one = pass.placeHeld(
+                spread, holding, focus: focus, guest: holding.face == host, placedAt: placedAt, laid: held.laid
+            )
             all.faces.formUnion(one.faces)
             all.slots.formUnion(one.slots)
             all.members.formUnion(one.members)
             all.spreadOf.merge(one.spreadOf) { own, _ in own }
         }
-        return all.faces.isEmpty ? nil : all
+        return all
     }
 
     /// The groups once posts have spread (#2822): a face's group stays

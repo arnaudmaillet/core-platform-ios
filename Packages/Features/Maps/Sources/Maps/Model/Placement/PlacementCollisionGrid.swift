@@ -62,6 +62,9 @@ struct PlacementCollisionGrid {
     private var heads: [Int32]
     private var filings: [Filing] = []
     private var circles: [Circle] = []
+    /// Circles taken back (#2863: a flower's anchor leaves its spot to its
+    /// dot): filed still, never a blocker.
+    private var retired: Set<Int32> = []
     /// How many exact circle tests the queries made: the pass's work, which
     /// the cost tests bound instead of a wall clock (#2627).
     private let tally = Tally()
@@ -137,6 +140,10 @@ struct PlacementCollisionGrid {
                 var filing = heads[row * columns + column]
                 while filing >= 0 {
                     let entry = filings[Int(filing)]
+                    if !retired.isEmpty, retired.contains(entry.circle) {
+                        filing = entry.next
+                        continue
+                    }
                     let circle = circles[Int(entry.circle)]
                     tally.circleTests += 1
                     let hit = corner == nil && halves == nil && circle.isCircle
@@ -182,9 +189,11 @@ struct PlacementCollisionGrid {
 
     /// Places a circle of `radius` at (`x`, `y`) — or a rounded square with
     /// `corner` (#2648), or a rounded rectangle with `halves` (#2785).
+    /// Returns its index, for `retire`.
+    @discardableResult
     mutating func insert(
         x: Double, y: Double, radius: Double, corner: Double? = nil, halves: (width: Double, height: Double)? = nil
-    ) {
+    ) -> Int {
         let circle = Int32(circles.count)
         let placed = Circle(
             x: x, y: y, radius: radius, corner: corner, halfWidth: halves?.width, halfHeight: halves?.height
@@ -205,6 +214,17 @@ struct PlacementCollisionGrid {
             }
             row += 1
         }
+        return Int(circle)
+    }
+
+    /// Takes the circle `index` back: nothing collides with it any more.
+    mutating func retire(_ index: Int) {
+        retired.insert(Int32(index))
+    }
+
+    /// Puts a retired circle back.
+    mutating func restore(_ index: Int) {
+        retired.remove(Int32(index))
     }
 
     private func clampedCell(_ value: Double, limit: Int) -> Int {
