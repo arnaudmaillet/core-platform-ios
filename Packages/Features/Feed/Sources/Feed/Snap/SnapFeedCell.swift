@@ -1242,9 +1242,7 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
 
     private func applyPageTheme() {
         let device = window?.traitCollection.userInterfaceStyle ?? .unspecified
-        contentView.overrideUserInterfaceStyle = SnapChromeTheme.style(
-            hasMedia: pageHasMedia, device: device, reader: readerTheme
-        )
+        SnapChromeTheme.dress(contentView, hasMedia: pageHasMedia, device: device, reader: readerTheme)
     }
 
     override func didMoveToWindow() {

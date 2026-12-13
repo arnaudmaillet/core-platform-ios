@@ -19,3 +19,18 @@ extension SnapFeedViewController {
         SnapChromeTheme.style(hasMedia: false, device: deviceInterfaceStyle, reader: readerTheme)
     }
 }
+
+extension SnapChromeTheme {
+    /// A page's theme on its content view. A dark reader's TEXT page also
+    /// stands on the elevated dark greys, not on black (the owner,
+    /// 2026-12-13): the system's own softer level, so the ground, its cards
+    /// and every semantic colour move up together.
+    static func dress(_ page: UIView, hasMedia: Bool, device: UIUserInterfaceStyle, reader: SnapReaderTheme) {
+        page.overrideUserInterfaceStyle = style(hasMedia: hasMedia, device: device, reader: reader)
+        if reader == .dark, !hasMedia {
+            page.traitOverrides.userInterfaceLevel = .elevated
+        } else if page.traitOverrides.contains(UITraitUserInterfaceLevel.self) {
+            page.traitOverrides.remove(UITraitUserInterfaceLevel.self)
+        }
+    }
+}
