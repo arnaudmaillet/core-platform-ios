@@ -122,6 +122,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A toast | `Feedback` | DesignSystem | `ToastGuardTests` |
 | A loading state | `AppLoaderView`, `AppRefreshControl`, skeleton rows | DesignSystem | `StockSpinnerGuardTests`, `LoadingTextGuardTests` |
 | A button | `AppButton`, `AppIconButton` | DesignSystem | |
+| A glyph and a title read as a link, no insets (a profile's website): square-cornered, so the corner never cuts the glyph (#2876) | `UIButton.Configuration.inlineLink(symbol:ink:)` | DesignSystem | `InlineLinkConfigurationTests` |
 | A glyph the app owns | `AppSymbol`, `LikesSymbol`, `SaveStar`; a search field's magnifier: `SearchFieldStyle`; Share alone in a round bubble: `ShareBubbleGlyph` (size and optical centre, #2581) | DesignSystem | `OwnedSymbolGuardTests`, `SymbolContractGuardTests` |
 | A colour | `Palette` | DesignSystem | `RawHueGuardTests` |
 | A font | the scaled type scale | DesignSystem | `ScaledFontGuardTests` |

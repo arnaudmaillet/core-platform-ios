@@ -62,6 +62,7 @@ struct StackScreenGuardTests {
         "VoiceCatalogViewController": "a DEBUG sheet, and the root of -voice-catalog (#2205)",
         "EmbedCatalogViewController": "a DEBUG sheet, and the root of -embed-catalog (#2216)",
         "AppButtonCatalogViewController": "a DEBUG sheet",
+        "IconLabViewController": "a DEBUG sheet, the dashboard's Icon lab (#2877)",
         "SnapCommentsSheetViewController": "a sheet",
         "ConversationEditViewController": "a sheet: a group's or a channel's editing sheet (#2237)",
         "ToastOverlayRootController": "the toast window's root",
