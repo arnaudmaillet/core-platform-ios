@@ -98,6 +98,8 @@ public final class EmbedCatalogViewController: UIViewController {
         // A card, as the surfaces that will hold the embed are (#1494).
         Surface.dressCard(ground)
         ground.isLayoutMarginsRelativeArrangement = true
+        // ⚠️ Never the safe area's: the page scrolls it under the bars (#2892).
+        ground.insetsLayoutMarginsFromSafeArea = false
         ground.directionalLayoutMargins = NSDirectionalEdgeInsets(
             top: Spacing.md, leading: Spacing.md, bottom: Spacing.md, trailing: Spacing.md
         )

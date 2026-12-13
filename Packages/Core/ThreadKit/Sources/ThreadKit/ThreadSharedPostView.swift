@@ -610,6 +610,9 @@ private extension ThreadSharedPostView {
         card.alignment = .leading
         card.spacing = Spacing.sm
         card.isLayoutMarginsRelativeArrangement = true
+        // ⚠️ Never the safe area's: the conversation scrolls the card under
+        // its bars, and the margins would grow there (#2892).
+        card.insetsLayoutMarginsFromSafeArea = false
         card.directionalLayoutMargins = NSDirectionalEdgeInsets(
             top: Spacing.md, leading: Spacing.md, bottom: Spacing.md, trailing: Spacing.md
         )
@@ -639,6 +642,7 @@ private extension ThreadSharedPostView {
         unavailableRow.alignment = .center
         unavailableRow.spacing = Spacing.sm
         unavailableRow.isLayoutMarginsRelativeArrangement = true
+        unavailableRow.insetsLayoutMarginsFromSafeArea = false
         unavailableRow.directionalLayoutMargins = NSDirectionalEdgeInsets(
             top: Spacing.lg, leading: Spacing.md, bottom: Spacing.lg, trailing: Spacing.md
         )

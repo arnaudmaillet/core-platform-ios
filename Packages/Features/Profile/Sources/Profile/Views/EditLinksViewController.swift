@@ -190,6 +190,9 @@ private final class LinkRowView: UIView {
         row.alignment = .center
         row.spacing = Spacing.sm
         row.isLayoutMarginsRelativeArrangement = true
+        // ⚠️ Never the safe area's: the page scrolls the card under its bar
+        // and the keyboard (#2892).
+        row.insetsLayoutMarginsFromSafeArea = false
         row.layoutMargins = UIEdgeInsets(top: Spacing.md, left: Spacing.md, bottom: Spacing.md, right: Spacing.sm)
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)

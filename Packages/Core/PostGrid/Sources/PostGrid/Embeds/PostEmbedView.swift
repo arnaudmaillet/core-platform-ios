@@ -83,6 +83,11 @@ public final class PostEmbedView: UIView {
 
         static let cornerRadius: CGFloat = 16
         static let badgeSide: CGFloat = 12
+        /// The air inside a filled card, on all four sides; a mark has none.
+        static let margin: CGFloat = Spacing.md
+        /// Between two rows: the header, the description, the last message,
+        /// the action.
+        static let rowSpacing: CGFloat = Spacing.sm
     }
 
     public override init(frame: CGRect) {
@@ -243,9 +248,8 @@ public final class PostEmbedView: UIView {
         let filled = size != .mark
         backgroundColor = filled ? .tertiarySystemFill : .clear
         layer.cornerRadius = filled ? Metrics.cornerRadius : 0
-        let inset = filled ? Spacing.md : 0
+        let inset = filled ? Metrics.margin : 0
         stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: inset, leading: inset, bottom: inset, trailing: inset)
-        stack.spacing = size == .full ? Spacing.sm : Spacing.xs
     }
 
     /// The button stands at the card's foot, full width (full), or at the
@@ -439,14 +443,32 @@ public final class PostEmbedView: UIView {
 
         stack.axis = .vertical
         stack.alignment = .fill
+        stack.spacing = Metrics.rowSpacing
         stack.isLayoutMarginsRelativeArrangement = true
+        // ⚠️ NEVER THE SAFE AREA'S MARGINS (#2892). UIKit grows a view's
+        // layout margins by the part of the safe area it overlaps, so a card
+        // scrolling under the tab bar (or the top bar) had its bottom (top)
+        // margin grow frame by frame: its content slid inside it. And a host
+        // that measured the card there (a list cell sized as it comes in at
+        // the screen's foot) kept that height: at rest the extra stood in the
+        // header. The card's layout is its content's and its width's only.
+        stack.insetsLayoutMarginsFromSafeArea = false
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
+        // The card hugs its content: as tall as its margins, rows and gaps,
+        // and no taller. A host that gives it more height anyway (a stale
+        // size) gets the content centred in it — never stretched into the
+        // header, the lowest-hugging row, as a stack pinned to all four
+        // edges did. The hug is weaker than anything in the stack (a row
+        // stack's own fit included), so it decides the card's height only.
+        let hug = stack.heightAnchor.constraint(equalTo: heightAnchor)
+        hug.priority = UILayoutPriority(1)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: topAnchor),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
+            hug,
         ])
 
         // The photo, and the mark's glyph on its corner.
@@ -570,6 +592,36 @@ extension PostEmbedView {
     public var debugShowsBadge: Bool { !badge.isHidden && !photoHolder.isHidden }
     public var debugCardLabel: String? { header.isHidden ? unavailableRow.accessibilityLabel : header.accessibilityLabel }
     public var debugActionButton: UIView { actionButton }
+    /// Where each shown part sits, in the card's own space, by name: what a
+    /// layout test compares wherever the card is on screen (#2892).
+    var debugPartFrames: [String: CGRect] {
+        layoutIfNeeded()
+        let parts: [(String, UIView)] = [
+            ("photo", photoHolder), ("name", nameLabel), ("count", countLabel), ("description", descriptionLabel),
+            ("lastMessage", lastMessageLabel), ("action", actionButton), ("unavailable", unavailableRow),
+        ]
+        // Shown: neither it nor a part holding it is hidden.
+        let shown: (UIView) -> Bool = { part in
+            var view: UIView? = part
+            while let current = view, current !== self {
+                if current.isHidden || current.superview == nil { return false }
+                view = current.superview
+            }
+            return view === self
+        }
+        var frames: [String: CGRect] = [:]
+        for (name, part) in parts where shown(part) {
+            frames[name] = part.convert(part.bounds, to: self)
+        }
+        return frames
+    }
+    /// The rows the card stacks, as shown, top to bottom.
+    var debugRows: [UIView] { stack.arrangedSubviews.filter { !$0.isHidden } }
+    /// The photo, and the name and count beside it, in the card's own space.
+    var debugHeaderParts: (photo: CGRect, titles: CGRect) {
+        layoutIfNeeded()
+        return (photoHolder.convert(photoHolder.bounds, to: self), titles.convert(titles.bounds, to: self))
+    }
     /// Awaits the write a tap started.
     public func debugSettle() async { await pendingAction?.value }
     /// A tap on the action button, as `primaryActionTriggered` makes it —

@@ -202,6 +202,9 @@ final class WalletHeaderView: UIView {
         days.axis = .vertical
         days.spacing = Spacing.sm
         days.isLayoutMarginsRelativeArrangement = true
+        // ⚠️ Never the safe area's: the sheet scrolls the card under its bar
+        // (#2892).
+        days.insetsLayoutMarginsFromSafeArea = false
         days.directionalLayoutMargins = NSDirectionalEdgeInsets(
             top: Spacing.md, leading: Spacing.lg, bottom: Spacing.md, trailing: Spacing.lg
         )
