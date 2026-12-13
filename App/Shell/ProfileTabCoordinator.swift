@@ -127,7 +127,7 @@ final class ProfileTabCoordinator: TabCoordinator {
             trayPlacement: .aboveBottomSafeArea
         )
         navigationController.viewControllers = [profile]
-        // The bar reads `[🔔] … [✎][⋯ ⚙]` (#2475): the bell leads, the screen
+        // The bar reads `[🔔] … [⋯ ⚙]` (#2475, #2914): the bell leads, the screen
         // composes the rest. No balance on a profile (#2475, revising #2336):
         // the wallet is Settings' (Wallet and Purchases).
         (profile as? any HeaderAccessoryHosting)?

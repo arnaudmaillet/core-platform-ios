@@ -8,7 +8,7 @@ import UIKit
 /// view model, whether the profile is the viewer's own (the account's tab
 /// root, an editor), the selector it moves into the bar, History's Select /
 /// Done and its Remove, where the header's selector slot stands, the ⋯ menu,
-/// and the Edit and Settings pushes.
+/// and the Settings push.
 ///
 /// A view controller: the bar is its navigation item's, and a push is told
 /// apart by its own `transitionCoordinator`.
@@ -27,7 +27,6 @@ protocol ProfileNavigationBarComposerHost: UIViewController {
     func isActionRowUnderBar(travelled: CGFloat) -> Bool
     func makeMoreMenu() -> UIMenu
     func pushSettings()
-    func pushEditProfile()
 }
 
 /// The profile's navigation bar, out of `ProfileViewController` (#2522),
@@ -36,7 +35,7 @@ protocol ProfileNavigationBarComposerHost: UIViewController {
 /// ```
 ///                      at rest                  past the threshold
 /// someone else's       [‹] … [⋯]                [‹][selector] … [⋯]
-/// the own profile      [🔔] … [⋯ ⚙][✎]           [🔔][selector] …
+/// the own profile      [🔔] … [⋯ ⚙]              [🔔][selector] …
 ///   on History, Saved                           [🔔][selector] … [Select]
 ///   selecting          [🔔][Remove (n)] … [⋯ ⚙][Done]   [🔔][Remove (n)] … [Done]
 /// ```
@@ -49,8 +48,9 @@ protocol ProfileNavigationBarComposerHost: UIViewController {
 /// - **The threshold** is the header's selector slot going under the bar
 ///   (`isActionRowUnderBar`, the trigger the tray used): past it the
 ///   selector moves into the leading group, right after the chevron or the
-///   bell (#2337's arrangement), the own ⋯ and gear leave, and ✎ fills in
-///   the primary — the same item, its style changed in place (#2331).
+///   bell (#2337's arrangement), and the own ⋯ and gear leave.
+/// - **No ✎ in the bar** (#2914, the owner 2026-12-13): Edit profile stands
+///   in the banner's bottom-right corner (`ProfileEditCornerButton`).
 /// - **The selector's width** is #2361 / #2411's rule: it takes what the
 ///   other items leave (`BarSelectorBudget`), scrolls past it with the
 ///   selected page in view and its cut side fading, keeps its titles' size
@@ -60,7 +60,7 @@ protocol ProfileNavigationBarComposerHost: UIViewController {
 /// ⚠️ THE ONLY WRITER OF THE SCREEN'S NAVIGATION ITEMS: the leading group,
 /// the trailing group, the back button's mode and the large title's.
 ///
-/// ⚠️ ITS GROUPS ARE KEPT BY A `BarItemStore` (#2531): ✎, ⋯, the gear and
+/// ⚠️ ITS GROUPS ARE KEPT BY A `BarItemStore` (#2531): ⋯, the gear and
 /// their separators are the trailing store's, the same instance while they
 /// stay in the group, and every group is handed to the bar through its store
 /// (`apply(leading:/trailing:)`), never by a `set…Items` of this file's own.
@@ -78,7 +78,6 @@ final class ProfileNavigationBarComposer {
         self.host = host
     }
 
-    static let editItemID = "profile.edit"
     static let moreItemID = "profile.more"
     static let settingsItemID = "profile.settings"
     static let selectorItemID = "profile.selector"
@@ -86,7 +85,7 @@ final class ProfileNavigationBarComposer {
     /// Whether the own profile wears the settings gear, which pushes
     /// Settings (`SettingsFeatureBuilding`).
     private var hasSettingsItem = false
-    /// The trailing group's own items — ✎, ⋯, the gear — kept by identifier
+    /// The trailing group's own items — ⋯, the gear — kept by identifier
     /// (#2331, #2531).
     private let trailingStore = BarItemStore()
     /// The leading group's own separator before History's Remove, through
@@ -125,24 +124,10 @@ final class ProfileNavigationBarComposer {
 
     // MARK: - The items
 
-    /// Whether the bar is the viewer's own: ✎ and ⋯ (and the gear on the
-    /// tab root) in place of someone else's ⋯.
-    private var isOwn: Bool {
+    /// Whether the page is the viewer's own: the own ⋯ (and the gear on the
+    /// tab root) in place of someone else's, and ✎ in the banner's corner.
+    var isOwn: Bool {
         host.isAccountRoot || host.hasEditor || host.identityStubIsSelf || host.viewModel.isOwnProfile
-    }
-
-    /// ✎, Edit profile: quiet at rest and past the threshold alike (the
-    /// owner, 2026-11-28: the primary belongs to Select and Done, the piles'
-    /// corner word, not to ✎).
-    private var editItem: UIBarButtonItem {
-        trailingStore.item(Self.editItemID) {
-            let item = BarItems.icon(id: Self.editItemID, image: UIImage.symbol(named: "core.edit"), label: "Edit Profile") {
-                [weak self] in self?.host.pushEditProfile()
-            }
-            // The page's ink, over the banner or the page.
-            item.tintColor = .label
-            return item
-        }
     }
 
     /// ⋯: the profile's menu — someone else's (Unfollow first once
@@ -175,22 +160,22 @@ final class ProfileNavigationBarComposer {
     /// The trailing group, the first item at the bar's edge (#2475 §3, §4).
     ///
     /// - someone else's: `[⋯]` — nothing on a page for no one (#1406);
-    /// - the own, at rest: `[⋯ ⚙][✎]` — ⋯ and the gear in one bubble, ✎ in
-    ///   its own at the edge (Done in its place while selecting a pile);
-    /// - the own, past the threshold (the owner, 2026-11-28): no ✎ on any
-    ///   tab — `[Select]` in the primary on History and Saved, `[Done]`
-    ///   while selecting (#2307), and NOTHING on the other tabs, where the
-    ///   selector has the bar's width after the bell to itself.
+    /// - the own, at rest: `[⋯ ⚙]` — ⋯ and the gear in one bubble; Done in
+    ///   its own at the edge while selecting a pile (✎ is the banner's, #2914);
+    /// - the own, past the threshold (the owner, 2026-11-28): `[Select]` in
+    ///   the primary on History and Saved, `[Done]` while selecting (#2307),
+    ///   and NOTHING on the other tabs, where the selector has the bar's
+    ///   width after the bell to itself.
     private func trailingItems() -> [UIBarButtonItem] {
         guard isOwn else { return host.viewModel.namesNoOne ? [] : [moreItem] }
         // The own profile gone (#1406): the gear alone, its only way out.
         if host.viewModel.namesNoOne { return [settingsItem].compactMap { $0 } }
         guard !isPastThreshold else { return [host.pileSelectBarItem].compactMap { $0 } }
-        // ✎ (or Done) at the bar's edge, right of the ⋯ ⚙ bubble (the owner,
+        // Done at the bar's edge, right of the ⋯ ⚙ bubble (the owner,
         // 2026-11-28); a fixed space keeps the two bubbles apart. The
         // trailing group reads from the edge inward.
-        let lead = host.pileSelectBarItem ?? editItem
         let pair = [settingsItem, moreItem].compactMap { $0 }
+        guard let lead = host.pileSelectBarItem else { return pair }
         guard let inner = pair.first?.identifier else { return [lead] }
         return [lead, trailingStore.separator(before: inner)] + pair
     }
@@ -276,9 +261,9 @@ final class ProfileNavigationBarComposer {
         }
         // ⚠️ A NEW TRAILING ITEM RE-FITS A STRIP ALREADY IN THE BAR (the
         // owner's device, 2026-11-28): Posts → History past the threshold
-        // swaps ✎ for the wider Select, the strip states a narrower width
-        // in place, and the bar must lay out again to read it — otherwise
-        // it keeps ✎'s width and sweeps Select into a `•••`.
+        // brings in Select, the strip states a narrower width in place, and
+        // the bar must lay out again to read it — otherwise it keeps its
+        // former width and sweeps Select into a `•••`.
         if fitSelector(trailing: trailing) { host.navigationController?.navigationBar.setNeedsLayout() }
         #if DEBUG
         debugBarWrites.append(animated && UIView.areAnimationsEnabled)
@@ -333,7 +318,7 @@ final class ProfileNavigationBarComposer {
     }
 
     /// The room without the trailing items: what decides the titles' size,
-    /// so ✎ or Select narrows the container and never shrinks a title
+    /// so Select or Done narrows the container and never shrinks a title
     /// (#2411's rule).
     private var selectorTitleBudget: BarSelectorBudget {
         let navigationBarWidth = host.navigationController?.navigationBar.bounds.width ?? 0

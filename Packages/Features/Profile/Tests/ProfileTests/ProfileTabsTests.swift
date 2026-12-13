@@ -473,8 +473,8 @@ struct ProfileHistoryDaysTests {
         let history: Int
 
         /// The bar's trailing items, outermost first, by what VoiceOver
-        /// reads — the gear says "Settings", ⋯ "More actions", ✎ "Edit Profile"; a
-        /// balance would say "Balance".
+        /// reads — the gear says "Settings", ⋯ "More actions"; a balance would
+        /// say "Balance". ✎ is the banner's corner (#2914), never the bar's.
         var bar: [String] {
             let items: [UIBarButtonItem] = screen.navigationItem.rightBarButtonItems ?? []
             return items.compactMap { item -> String? in item.accessibilityLabel ?? item.title }
@@ -515,10 +515,10 @@ struct ProfileHistoryDaysTests {
         return OwnProfile(screen: screen, store: store, history: history)
     }
 
-    /// The own profile's bar per state (#2307, #2475): `[⋯ ⚙][✎]` at rest on
-    /// every tab, History included; on History past the threshold, Select
-    /// in ✎'s place; selecting, Done there, wherever the scroll is. No
-    /// balance, ever.
+    /// The own profile's bar per state (#2307, #2475, #2914): `[⋯ ⚙]` at
+    /// rest on every tab, History included; on History past the threshold,
+    /// Select at the edge; selecting, Done there, wherever the scroll is. No
+    /// balance and no ✎, ever.
     @Test func historysSelectStandsInEditsPlacePastTheThreshold() async throws {
         let name = "history-bar-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
@@ -527,20 +527,19 @@ struct ProfileHistoryDaysTests {
         let screen = own.screen
 
         // At rest, on Posts and on History alike.
-        #expect(own.bar == ["Edit Profile", "Settings", "More actions"], "Posts at rest: \(own.bar)")
+        #expect(own.bar == ["Settings", "More actions"], "Posts at rest: \(own.bar)")
         screen.selectTab(at: own.history)
-        #expect(own.bar == ["Edit Profile", "Settings", "More actions"], "History at rest wears Select: \(own.bar)")
+        #expect(own.bar == ["Settings", "More actions"], "History at rest wears Select: \(own.bar)")
 
-        // Past the threshold: Select, in ✎'s place, under its own
-        // identifier — the bar's morph, not a re-titled ✎ (R3).
+        // Past the threshold: Select, under its own identifier (R3).
         screen.debugSetPastThreshold(true)
         #expect(own.bar == ["Select"], "History, past the threshold: \(own.bar)")
         #expect(own.item("profile.pile.select")?.isEnabled == true)
         #expect(own.item("profile.settings") == nil)
 
-        // Back up: ✎ and ⋯ ⚙.
+        // Back up: ⋯ ⚙.
         screen.debugSetPastThreshold(false)
-        #expect(own.bar == ["Edit Profile", "Settings", "More actions"], "History, back up: \(own.bar)")
+        #expect(own.bar == ["Settings", "More actions"], "History, back up: \(own.bar)")
     }
 
     /// Done holds while selecting, whatever the scroll — without it there
@@ -558,14 +557,14 @@ struct ProfileHistoryDaysTests {
         #expect(own.bar == ["Done"], "selecting, scrolled: \(own.bar)")
         #expect(own.item("profile.pile.done")?.style == .prominent)
 
-        // Back to the top: Done stays, in ✎'s place.
+        // Back to the top: Done stays, at the edge.
         screen.debugSetPastThreshold(false)
         #expect(screen.isSelectingPile)
         #expect(own.bar == ["Done", "Settings", "More actions"], "selecting, at the top: \(own.bar)")
 
-        // Done at the top: ✎. Selecting again and Done scrolled: Select.
+        // Done at the top: ⋯ ⚙ alone. Selecting again and Done scrolled: Select.
         screen.setSelectingPile(false)
-        #expect(own.bar == ["Edit Profile", "Settings", "More actions"], "after Done, at the top: \(own.bar)")
+        #expect(own.bar == ["Settings", "More actions"], "after Done, at the top: \(own.bar)")
         screen.setSelectingPile(true)
         #expect(own.bar == ["Done", "Settings", "More actions"], "selecting from the top: \(own.bar)")
         screen.debugSetPastThreshold(true)
@@ -626,9 +625,9 @@ struct ProfileHistoryDaysTests {
     }
 
     /// History's select mode (the owner, 2026-11-08): selecting, Done in
-    /// ✎'s place (#2307), and "Remove from History (n)" in the selector's
+    /// the bar's edge (#2307), and "Remove from History (n)" in the selector's
     /// place in the bar, after the bell (#2475), takes the selected rows out
-    /// and ends the mode. Off History, ✎, and no select mode.
+    /// and ends the mode. Off History, no select mode.
     @Test func historysSelectModeRemovesTheSelectedRows() async throws {
         let name = "history-select-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

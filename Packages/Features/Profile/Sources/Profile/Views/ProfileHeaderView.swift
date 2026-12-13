@@ -10,7 +10,8 @@ import UIKit
 ///
 /// ⚠️ NO ACTION ROW (#2475, the owner 2026-11-28): Follow, Message, the bell
 /// and the QR code are someone else's bottom toolbar (`ProfileRelationToolbar`),
-/// Edit and ⋯ the own profile's bar. Where the row stood, the page selector
+/// ⋯ the own profile's bar, and Edit the banner's corner on the own profile
+/// (#2914, `ProfileEditCornerButton`). Where the row stood, the page selector
 /// sits at rest (`HeroPageSelector.Placement.header`).
 ///
 /// What it adds to the hero header is the profile's own: the relationship
