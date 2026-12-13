@@ -34,7 +34,9 @@ struct PlacementSpreadTests {
 
     /// A city: its top post and `count` more within 3 points of it, each
     /// less liked than the last.
-    private static func pile(_ name: String, at centre: CGPoint, count: Int, top: Double = 1_000) -> [PlacementCandidate] {
+    private static func pile(
+        _ name: String, at centre: CGPoint, count: Int, top: Double = 1_000
+    ) -> [PlacementCandidate] {
         let x = Double(centre.x), y = Double(centre.y)
         var pile = [candidate("\(name)-top", x: x, y: y, score: top)]
         for index in 0..<count {
@@ -400,13 +402,17 @@ struct PlacementSpreadTests {
         #expect(before.flowers.isEmpty)
         let after = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
         let flower = try Self.flower("paris", at: Self.city, in: candidates, layout: after)
-        #expect(flower.petals.map(\.id) == ["paris-top"] + (0..<9).map { "paris-\($0)" }, "the most liked first")
+        let mostLiked: [String] = ["paris-top"] + (0..<9).map { (rank: Int) -> String in "paris-\(rank)" }
+        #expect(flower.petals.map(\.id) == mostLiked, "the most liked first")
         #expect(after.entries.count == 10, "the posts past ten stay hidden")
         Self.expectRules(flower)
-        let radii = flower.petals.map { Self.distance($0.point, Self.city) }
-        #expect(abs(radii[0] - Self.innermost) < 1e-6, "the anchor nearest the dot: \(radii)")
-        #expect(radii.filter { abs($0 - Self.innermost) < 1e-6 }.count == 5, "five on the first ring: \(radii)")
-        #expect(radii.allSatisfy { $0 < Self.innermost + 2 * Self.petal + 6 - 10 }, "two rings, nested: \(radii)")
+        let radii: [Double] = flower.petals.map { Self.distance($0.point, Self.city) }
+        let inner: Double = Self.innermost
+        let outer: Double = inner + 2 * Self.petal + 6 - 10
+        #expect(abs(radii[0] - inner) < 1e-6, "the anchor nearest the dot: \(radii)")
+        let firstRing: Int = radii.filter { (radius: Double) -> Bool in abs(radius - inner) < 1e-6 }.count
+        #expect(firstRing == 5, "five on the first ring: \(radii)")
+        #expect(radii.allSatisfy { (radius: Double) -> Bool in radius < outer }, "two rings, nested: \(radii)")
         #expect(after.groups["paris-top"] == before.groups["paris-top"], "the group stays whole")
         #expect(Self.layout(candidates, spread: PlacementSpread(allowance: 1)) == after, "deterministic")
     }
@@ -421,7 +427,9 @@ struct PlacementSpreadTests {
         #expect(after.groups["paris-top"] == whole)
         let group = try #require(after.groups["paris-0"])
         #expect(group.first == "paris-top")
-        #expect(Array(group.dropFirst()) == whole.filter { $0 != "paris-0" })
+        let rest: [String] = Array(group.dropFirst())
+        let others: [String] = whole.filter { (id: String) -> Bool in id != "paris-0" }
+        #expect(rest == others)
     }
 
     /// With something in the way above the city, the anchor does not face it.

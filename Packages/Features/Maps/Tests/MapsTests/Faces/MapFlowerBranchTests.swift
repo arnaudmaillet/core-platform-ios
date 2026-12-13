@@ -42,10 +42,20 @@ struct MapFlowerBranchTests {
         let branch = try Self.branch(Self.petal(at: CGPoint(x: 200, y: 105)))
         #expect(branch.swell > 0, "a swell at the core: \(branch.swell)")
         let steps = 400
-        let widths = (0...steps).map { branch.halfWidth(at: Double($0) / Double(steps)) }
-        let bends = (1..<steps).map { widths[$0 - 1] - 2 * widths[$0] + widths[$0 + 1] }
+        let widths: [Double] = (0...steps).map { (step: Int) -> Double in
+            branch.halfWidth(at: Double(step) / Double(steps))
+        }
+        // Typed in parts: Xcode 26 cannot type-check the one-line sum in time.
+        let bends: [Double] = (1..<steps).map { (step: Int) -> Double in
+            let before: Double = widths[step - 1]
+            let here: Double = widths[step]
+            let after: Double = widths[step + 1]
+            return before - 2 * here + after
+        }
         #expect(bends.allSatisfy { $0 > 0 }, "convex everywhere, never straight")
-        let slopes = (0...steps).map { branch.slope(at: Double($0) / Double(steps)) }
+        let slopes: [Double] = (0...steps).map { (step: Int) -> Double in
+            branch.slope(at: Double(step) / Double(steps))
+        }
         #expect(slopes.first.map { $0 < 0 } == true, "it narrows off the core")
         #expect(slopes.last.map { $0 > 0 } == true, "it flares into the petal")
         #expect(zip(slopes, slopes.dropFirst()).allSatisfy { $0 < $1 }, "down once, then up")
