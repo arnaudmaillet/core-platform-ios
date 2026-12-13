@@ -1778,18 +1778,8 @@ open class HeroHeaderView: UIView {
         actionRowForDebug = actionRow
         #endif
 
-        var websiteConfig = UIButton.Configuration.plain()
-        websiteConfig.image = UIImage.symbol(named: "core.link")
-        websiteConfig.imagePadding = Spacing.xs
-        websiteConfig.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .footnote)
-        websiteConfig.baseForegroundColor = Palette.entityInk
-        websiteConfig.contentInsets = .zero
-        websiteConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = UIFont.scaledFont(forTextStyle: .subheadline, weight: .semibold)
-            return attributes
-        }
-        websiteButton.configuration = websiteConfig
+        // Square corners: a rounded one cut the chain's end (#2876).
+        websiteButton.configuration = .inlineLink(symbol: AppSymbol.link.rawValue, ink: Palette.entityInk)
         websiteButton.contentHorizontalAlignment = .leading
         websiteButton.isHidden = true
         websiteButton.addAction(
