@@ -18,9 +18,10 @@ import UIKit
 ///   selected person folds the row onto them (`MapRowFoldView`), and the
 ///   primary fill of 2026-12-04 goes;
 /// - a person with a **map post the viewer hasn't seen** wears the brand's
-///   ring round the FACE only (#2813, `Palette.storyRingGradient`), broken
-///   around the friend's oval through the shared mark contract
-///   (`AvatarMarkCut.ringPath`) — never round the badge;
+///   ring round the face (#2813, `Palette.storyRingGradient`), always a
+///   closed circle, a friend's too (#2899, the owner 2026-12-13): it passes
+///   its gap under the friend's oval, which rests inside the face
+///   (`AvatarMarkCut.ringPath`);
 /// - a **friend** wears a dark oval at the bottom of the face with the
 ///   friends glyph in it (`core.friends.fill`, #2603), set in a cut-out of
 ///   the face (#2726): the corner badge stuck out of the circle and made
@@ -70,7 +71,8 @@ final class MapRowCell: UICollectionViewCell {
     /// The ring's and the oval's fades, either way.
     static let fillDuration: TimeInterval = 0.2
     /// The unseen ring (#2813): this wide, this far off the face — it ends
-    /// inside the bubble's 4 pt rim of glass.
+    /// inside the bubble's 4 pt rim of glass, and clears the friend's oval
+    /// by the cut's own gap (#2899).
     static let ringWidth: CGFloat = 2
     static let ringGap: CGFloat = 1.5
 
@@ -411,12 +413,10 @@ final class MapRowCell: UICollectionViewCell {
         cutFace.path = Self.faceCut.cgPath
         wholeFace.frame = face.bounds
         // The ring round the face, in the face's space moved to the
-        // bubble's; broken round the oval when the face is cut for it.
+        // bubble's: closed, friend or not (#2899).
         ring.frame = inside
         ringShape.frame = inside
-        let ringPath = AvatarMarkCut.ringPath(
-            side: Self.faceSide, width: Self.ringWidth, ringGap: Self.ringGap, cut: showsFriendDome
-        )
+        let ringPath = AvatarMarkCut.ringPath(side: Self.faceSide, width: Self.ringWidth, ringGap: Self.ringGap)
         ringPath.apply(CGAffineTransform(translationX: face.frame.minX, y: face.frame.minY))
         ringShape.path = ringPath.cgPath
         ringShape.fillRule = ringPath.usesEvenOddFillRule ? .evenOdd : .nonZero
