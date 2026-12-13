@@ -1,6 +1,7 @@
 import Testing
 import UIKit
 import MediaCore
+import TestSupport
 @testable import Maps
 
 /// A marker's pictures on the media slot (#1505): the cover and a text
@@ -28,9 +29,11 @@ struct PinCardMediaSlotTests {
         .sheet(AnimatedIconSheet(sheet: solid(.systemPink), frameCount: 1, columns: 1, frameDuration: 0.1))
     }
 
-    /// Lets the slot's skeleton delay run out on the real clock.
+    /// Lets the slot's skeleton delay run out on the real clock — on a budget
+    /// of looks (`settle`), never a 0.5 s wall clock, which a starved runner
+    /// spent before the delay's timer ever ran (develop, 567af843e).
     private func waitForBone(_ shows: () -> Bool) async {
-        for _ in 0..<100 where !shows() { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(await settle { shows() }, "the bone never showed")
     }
 
     /// A cover not in memory shows the bone after the delay — not the card's
