@@ -626,21 +626,21 @@ final class PinCardView: UIView {
 
     // MARK: - The marker's pictures on the media slot (#1505)
 
-    /// A marker's loading timing: the media slot's, with NO minimum for the
-    /// bone. A marker is drawn only once it is dressed (`MapMarkerDressing`),
-    /// so a bone that came up meanwhile is never seen, and holding the picture
-    /// back for it would only delay the face.
+    /// A marker's loading timing: the media slot's, with NO minimum for the bone. A marker is
+    /// drawn only once it is dressed (`MapMarkerDressing`), so a bone that came up meanwhile is
+    /// never seen, and holding the picture back for it would only delay the face.
     static let markerLoading = LoadingLadder.Policy(skeletonMinimum: 0)
 
     private var coverSlotIfBuilt: CoverSlot?
     private var faceSlotIfBuilt: MediaSlot?
+    /// The slots' clock, set before their first use: a test steps it (`PinCardMediaSlotTests`).
+    var loadingClock = LoadingLadder.Clock.system
 
-    /// The cover on the media slot — built on first use, so a flying card,
-    /// which loads nothing, carries no bone. The bone sits in the cover over
-    /// its black ground; the picture dissolves in over it.
+    /// The cover on the media slot — built on first use, so a flying card, which loads nothing,
+    /// carries no bone. The bone sits in the cover over its black ground; the picture dissolves in.
     var coverSlot: CoverSlot {
         if let coverSlotIfBuilt { return coverSlotIfBuilt }
-        let slot = CoverSlot(view: imageView, size: .full, policy: Self.markerLoading)
+        let slot = CoverSlot(view: imageView, size: .full, policy: Self.markerLoading, clock: loadingClock)
         // A marker's cover sits on the card's black: the media ground's dark
         // grey (#1771), not the light one that read as a hole in the card.
         slot.bone?.fill = Surface.mediaGroundOnDark
@@ -656,7 +656,7 @@ final class PinCardView: UIView {
 
     private var faceSlot: MediaSlot {
         if let faceSlotIfBuilt { return faceSlotIfBuilt }
-        let slot = MediaSlot(size: .avatar, bone: textFaceView.faceBone, policy: Self.markerLoading)
+        let slot = MediaSlot(size: .avatar, bone: textFaceView.faceBone, policy: Self.markerLoading, clock: loadingClock)
         faceSlotIfBuilt = slot
         return slot
     }
