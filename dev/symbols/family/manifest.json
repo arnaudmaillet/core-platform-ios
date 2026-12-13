@@ -406,6 +406,8 @@
       "folder": "key",
       "symbol": "core.key",
       "size": "optical",
+      "opticalTrim": 0.9,
+      "opticalTrimWhy": "A sparse diagonal: at the family's optical size it read larger than the others on the owner's device (2026-12-13: \"réduis un peu la taille de la clé, elle paraît plus grande\"), so it stands 10 % under the target.",
       "files": [
         "securite-connexion.svg",
         "securite-connexion-plein.svg"

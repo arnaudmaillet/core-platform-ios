@@ -28,6 +28,8 @@ let suffix = env["SUFFIX"] ?? ""
 /// its own output.
 struct Glyph {
     let folder: String; let file: String; let name: String; let height: CGFloat?
+    /// An optical glyph's share of the target (`opticalTrim`, default 1): the key's 0.9.
+    var trim: CGFloat = 1
     var source: String { "\(root)/\(folder)/source" }
     var previews: String { "\(root)/\(folder)/previews" }
 }
@@ -37,7 +39,8 @@ let manifest = try! JSONSerialization.jsonObject(
 let family: [Glyph] = (manifest["glyphs"] as! [[String: Any]]).map {
     let optical = ($0["size"] as? String) == "optical"
     return Glyph(folder: $0["folder"] as! String, file: $0["file"] as! String, name: $0["symbol"] as! String,
-                 height: optical ? nil : CGFloat(($0["height"] as! NSNumber).doubleValue))
+                 height: optical ? nil : CGFloat(($0["height"] as! NSNumber).doubleValue),
+                 trim: CGFloat((($0["opticalTrim"] as? NSNumber) ?? 1).doubleValue))
 }
 /// The glyphs the optical size is read from: the family's lock, bell and
 /// emote, which Settings draws beside the sixteen and the owner validated
@@ -89,7 +92,7 @@ func build(_ g: Glyph, log: Bool = true) -> Built {
     let outlineFile = "\(g.source)/\(g.file).svg", fillFile = "\(g.source)/\(g.file)-plein.svg"
     // What the glyph is held to, in template units: its ink's height, or its
     // optical size (`opticalSize`).
-    let target = g.height ?? opticalTarget
+    let target = g.height ?? opticalTarget * g.trim
     let measure: (CGPath) -> CGFloat = g.height == nil ? { opticalSize($0) } : { $0.boundingBoxOfPath.height }
     // The scale depends on the box and the box on the weight: a few rounds settle both.
     var scale: CGFloat = target / measure(ink(of: outlineFile))

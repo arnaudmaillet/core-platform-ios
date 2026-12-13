@@ -36,6 +36,11 @@ struct SettingsGlyphWeightTests {
     /// How far an anchor may: the bell stands 5.3 % under the mean, the
     /// emote 6 % over (validated by the owner before the rule, #2693, #2777).
     static let anchorBand: CGFloat = 0.08
+    /// A glyph's share of the target (`opticalTrim` in the manifest): the
+    /// key, a sparse diagonal, read larger than the others at the full size
+    /// on the owner's device (2026-12-13: "réduis un peu la taille de la
+    /// clé"), so it stands 10 % under it.
+    static let trims: [AppSymbol: CGFloat] = [.key: 0.9]
 
     @Test func everyRowGlyphCarriesTheSameOpticalSize() throws {
         // The page's rows: the root sections' glyphs and Save Battery's.
@@ -53,7 +58,7 @@ struct SettingsGlyphWeightTests {
         #expect(anchored.count == Self.anchors.count, "an anchor left the page")
         let mean = anchored.reduce(0, +) / CGFloat(max(anchored.count, 1))
         for (glyph, size) in sizes {
-            let off = size / mean - 1
+            let off = size / (mean * (Self.trims[glyph] ?? 1)) - 1
             let band = Self.anchors.contains(glyph) ? Self.anchorBand : Self.band
             print(String(format: "[settings-glyph] %@ optical %.2f pt (%+.1f%%)", glyph.rawValue, Double(size), Double(off * 100)))
             #expect(abs(off) <= band, "\(glyph.rawValue) stands \(String(format: "%+.1f", Double(off * 100))) % off the anchors' optical size (\(size) pt vs \(mean))")
