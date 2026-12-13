@@ -24,7 +24,7 @@ enum MapFacesShaders {
         float2 offset; float scale; float size;
         float alpha; float dot; uint cell; uint badge;
         uint flags; float rim; uint sheet; float sheetRate;
-        float aspect; float content; float lift;
+        float aspect; float content;
     };
 
     struct FaceUniforms {
@@ -86,18 +86,11 @@ enum MapFacesShaders {
         float2 box [[flat]];
         float markY [[flat]];
         float content [[flat]];
-        // The swipe's target's lift (#2832), 0…1: its shadow's strength.
-        float lift [[flat]];
     };
 
     // Room around the disc, in radii. (It held the corner badge and a soft
     // shadow until #2756 and #2670; the quad keeps its size, so nothing moves.)
     constant float kMargin = 1.45;
-    // The swipe's target's shadow (#2832): its drop and blur (points), its
-    // strength at full lift.
-    constant float kLiftDrop = 3.0;
-    constant float kLiftBlur = 8.0;
-    constant float kLiftShadow = 0.3;
     // The mark cut into a badged face (#2756, `AvatarMarkCut.unit`): its
     // centre, radii, gap and tip rounding in the face's radii, y down; the
     // tip's least rounding in pixels; its ground, #48484A.
@@ -229,7 +222,6 @@ enum MapFacesShaders {
         o.box = faceHalf(f.aspect);
         o.markY = kMarkCentreY + o.box.y - 1.0;
         o.content = f.content;
-        o.lift = f.lift;
         o.tipCentre = float2(0.0); o.tipToOutline = float2(1.0, 0.0); o.tipToCut = float2(-1.0, 0.0);
         o.tipRadius = kMarkTip; o.tipInset = 0.0;
         if (f.badge != kNoCell && o.radiusPx > 0.0) {
@@ -355,8 +347,8 @@ enum MapFacesShaders {
         float dpxFace = outlineBox(in.local, corner, in.box) * in.radiusPx;
         float aDisc = coverage(dpxFace);
         // No shadow behind a face or a dot (#2670, the owner, 2026-12-02):
-        // nothing is drawn outside it — but the swipe's target, lifted
-        // (#2832), below.
+        // nothing is drawn outside it — the swipe's target included (#2906:
+        // its lift went, its quiet pre-halo marks it).
 
         // The face: a rim, the picture inside it — less the mark's cut on a
         // badged face, whose gap shows the rim's colour as the row's shows
@@ -442,15 +434,6 @@ enum MapFacesShaders {
             float4 mark = float4(art * aMark, aMark);
             color = mark + color * (1.0 - mark.a);
         }
-        // The swipe's target, lifted (#2832, the owner 2026-12-11): a soft
-        // shadow beneath it, a little low — the one face that wears one.
-        if (in.lift > 0.001 && in.radiusPx > 0.0) {
-            float drop = kLiftDrop * u.view.z / in.radiusPx;
-            float blur = kLiftBlur * u.view.z;
-            float dShadow = outlineBox(in.local - float2(0.0, drop), corner, in.box) * in.radiusPx;
-            float aShadow = in.lift * kLiftShadow * (1.0 - smoothstep(-0.4 * blur, blur, dShadow));
-            color = color + float4(0.0, 0.0, 0.0, aShadow) * (1.0 - color.a);
-        }
         return color * in.alpha;
     }
 
@@ -465,7 +448,7 @@ enum MapFacesShaders {
     // `MapHaloHandoffUniforms` is its Swift twin. Points, y down.
     struct HandoffUniforms {
         float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; float4 cuts; float4 outlines;
-        float4 aspects;
+        float4 aspects; float4 joining;
     };
 
     // The mark's cut of the faces it leaves and joins (#2792): their tips,
@@ -549,24 +532,10 @@ enum MapFacesShaders {
         return dot(p, float2(a, b)) - r1;
     }
 
-    vertex HOut handoffVertex(uint vid [[vertex_id]], constant HandoffUniforms &h [[buffer(1)]]) {
-        float2 corner = float2((vid & 1u) ? 1.0 : 0.0, (vid & 2u) ? 1.0 : 0.0);
-        HOut o;
-        o.pt = mix(h.bounds.xy, h.bounds.zw, corner);
-        o.position = float4(o.pt.x / h.view.x * 2.0 - 1.0, 1.0 - o.pt.y / h.view.y * 2.0, 0.5, 1.0);
-        o.fromTip = float4(0.0); o.fromDirs = float4(1.0, 0.0, -1.0, 0.0);
-        o.toTip = o.fromTip; o.toDirs = o.fromDirs;
-        if (h.cuts.x > 0.5) {
-            handoffTip(h.outlines.x, h.from.w, h.aspects.x, h.cuts.z, h.cuts.w, o.fromTip, o.fromDirs);
-        }
-        if (h.cuts.y > 0.5) {
-            handoffTip(h.outlines.z, h.to.w, h.aspects.y, h.cuts.z, h.cuts.w, o.toTip, o.toDirs);
-        }
-        return o;
-    }
-
-    fragment float4 handoffFragment(HOut in [[stage_in]], constant HandoffUniforms &h [[buffer(1)]]) {
-        float2 p = in.pt;
+    // One point of the halo's pass (`handoffFragment`), its faces' tips found
+    // (`handoffTips`): the tests run it on the GPU too.
+    static float4 handoffColour(float2 p, constant HandoffUniforms &h, float4 fromTip, float4 fromDirs,
+                                float4 toTip, float4 toDirs) {
         // The drop, in its own frame: y down its tail, x across it.
         float2 rel = p - h.head.xy;
         float2 back = h.tail.xy;
@@ -587,13 +556,13 @@ enum MapFacesShaders {
         if (h.cuts.x > 0.5) {
             float scale = h.outlines.x / max(h.outlines.y, 0.01);
             float cut = handoffCutShape(p, h.head.xy, r1 * scale, h.cuts.z, r1, h.from.w, h.aspects.x,
-                                        in.fromTip, in.fromDirs);
+                                        fromTip, fromDirs);
             head = mix(head, cut, clamp(h.from.z / max(h.outlines.y, 0.01), 0.0, 1.0));
         }
         if (h.cuts.y > 0.5) {
             float scale = h.outlines.z / max(h.outlines.w, 0.01);
             float cut = handoffCutShape(p, h.head.xy, r1 * scale, h.cuts.z, r1, h.to.w, h.aspects.y,
-                                        in.toTip, in.toDirs);
+                                        toTip, toDirs);
             head = mix(head, cut, clamp(h.to.z / max(h.outlines.w, 0.01), 0.0, 1.0));
         }
         // The tail outside the head's disc, and the head as it is now.
@@ -603,22 +572,63 @@ enum MapFacesShaders {
         // A top face at its media's shape (#2785): its rectangle.
         float dFrom = h.cuts.x > 0.5
             ? handoffCutShape(p, h.from.xy, h.outlines.x, h.cuts.z, h.from.z, h.from.w, h.aspects.x,
-                              in.fromTip, in.fromDirs)
+                              fromTip, fromDirs)
             : handoffShape(p, h.from.xy, h.from.z, h.from.w, h.aspects.x);
         float dTo = h.cuts.y > 0.5
-            ? handoffCutShape(p, h.to.xy, h.outlines.z, h.cuts.z, h.to.z, h.to.w, h.aspects.y, in.toTip, in.toDirs)
+            ? handoffCutShape(p, h.to.xy, h.outlines.z, h.cuts.z, h.to.z, h.to.w, h.aspects.y, toTip, toDirs)
             : handoffShape(p, h.to.xy, h.to.z, h.to.w, h.aspects.y);
-        d = handoffUnion(d, dFrom, h.head.w);
-        d = handoffUnion(d, dTo, h.head.w);
-        float glow = handoffGlow(d, h.view.w) * h.view.z; // dimmer midway, bright at either face
+        float dRest = handoffUnion(d, dFrom, h.head.w);
+        d = handoffUnion(dRest, dTo, h.head.w);
+        // The swipe's target's pre-halo growing into the halo (#2906): the
+        // shape it joins keeps its own pulse and brightness (`joining`),
+        // blended into the drop's where they melt — no jump at the release.
+        // Its gradient, about the head (below) — or about that shape's own
+        // centre, on the scale of the head it lands with (`joining.w`).
+        float level = h.view.w;
+        float bright = h.view.z;
+        float2 gradientCentre = h.head.xy;
+        float gradientScale = max(h.head.z, 24.0);
+        if (h.joining.x > 0.5) {
+            float share = clamp(0.5 + 0.5 * (dRest - dTo) / max(h.head.w, 1.0), 0.0, 1.0);
+            level = mix(level, h.joining.y, share);
+            bright = mix(bright, h.joining.z, share);
+            gradientCentre = mix(gradientCentre, h.to.xy, share);
+            gradientScale = mix(gradientScale, max(h.joining.w, 24.0), share);
+        }
+        float glow = handoffGlow(d, level) * bright; // dimmer midway, bright at either face
         // The signature gradient across it, as round a face — on a face's
         // scale even while the head is a spark, so the tail keeps both ends —
         // along its axis, turning slowly round the face (#2831).
         float2 axis = length(h.aspects.zw) > 0.5 ? h.aspects.zw : float2(0.70710678, -0.70710678);
-        float g = clamp(0.5 + dot(rel, axis) / max(h.head.z, 24.0) * 0.5, 0.0, 1.0);
+        float g = clamp(0.5 + dot(p - gradientCentre, axis) / gradientScale * 0.5, 0.0, 1.0);
         return float4(mix(kHaloStart, kHaloEnd, g) * glow, glow);
     }
 
+    // The tips of the faces it leaves and joins, once for the quad.
+    static void handoffTips(constant HandoffUniforms &h, thread float4 &fromTip, thread float4 &fromDirs,
+                            thread float4 &toTip, thread float4 &toDirs) {
+        fromTip = float4(0.0); fromDirs = float4(1.0, 0.0, -1.0, 0.0);
+        toTip = fromTip; toDirs = fromDirs;
+        if (h.cuts.x > 0.5) {
+            handoffTip(h.outlines.x, h.from.w, h.aspects.x, h.cuts.z, h.cuts.w, fromTip, fromDirs);
+        }
+        if (h.cuts.y > 0.5) {
+            handoffTip(h.outlines.z, h.to.w, h.aspects.y, h.cuts.z, h.cuts.w, toTip, toDirs);
+        }
+    }
+
+    vertex HOut handoffVertex(uint vid [[vertex_id]], constant HandoffUniforms &h [[buffer(1)]]) {
+        float2 corner = float2((vid & 1u) ? 1.0 : 0.0, (vid & 2u) ? 1.0 : 0.0);
+        HOut o;
+        o.pt = mix(h.bounds.xy, h.bounds.zw, corner);
+        o.position = float4(o.pt.x / h.view.x * 2.0 - 1.0, 1.0 - o.pt.y / h.view.y * 2.0, 0.5, 1.0);
+        handoffTips(h, o.fromTip, o.fromDirs, o.toTip, o.toDirs);
+        return o;
+    }
+
+    fragment float4 handoffFragment(HOut in [[stage_in]], constant HandoffUniforms &h [[buffer(1)]]) {
+        return handoffColour(in.pt, h, in.fromTip, in.fromDirs, in.toTip, in.toDirs);
+    }
     // The free mode's ripple (#2809; WWDC24's "Create custom visual
     // effects"): from the double tap, a sine travelling out at a steady
     // speed and dying away, pushing the map copied this frame along the
@@ -661,8 +671,9 @@ enum MapFacesShaders {
     }
     """
 
-    /// The whole library: the faces', and the flowers' (#2863).
-    static var library: String { source + MapFlowerShaders.source }
+    /// The whole library: the faces', the flowers' (#2863), and the swipe's
+    /// dotted bridge (#2906).
+    static var library: String { source + MapFlowerShaders.source + MapAimBridgeShaders.source }
 
     static let vertexName = "faceVertex"
     static let fragmentName = "faceFragment"
@@ -693,6 +704,8 @@ final class MapFacesShaderCache: @unchecked Sendable {
         case wave
         /// The flowers' shadows and dots (#2863).
         case flower
+        /// The swipe's dotted bridge (#2906).
+        case bridge
 
         var functions: (vertex: String, fragment: String) {
             switch self {
@@ -700,6 +713,7 @@ final class MapFacesShaderCache: @unchecked Sendable {
             case .handoff: (MapFacesShaders.handoffVertexName, MapFacesShaders.handoffFragmentName)
             case .wave: (MapFacesShaders.waveVertexName, MapFacesShaders.waveFragmentName)
             case .flower: (MapFlowerShaders.vertexName, MapFlowerShaders.fragmentName)
+            case .bridge: (MapAimBridgeShaders.vertexName, MapAimBridgeShaders.fragmentName)
             }
         }
     }

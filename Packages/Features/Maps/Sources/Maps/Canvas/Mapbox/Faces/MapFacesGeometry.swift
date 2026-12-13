@@ -47,10 +47,6 @@ struct MapFaceInstance: Equatable {
     /// in their square cells (`MapFacePicture.draw`, `MapFacesSheets`): the
     /// shader fills the face's rectangle from them (`MapFaceAspect.fill`).
     var content: Float = 1
-    /// How lifted it is as the swipe's target (#2832), 0…1: its soft
-    /// shadow's strength (its growth is in `scale`). In the stride's spare
-    /// bytes: 92 bytes, still a 96-byte stride.
-    var lift: Float = 0
 
     static let noCell: UInt32 = 0xFFFF_FFFF
 

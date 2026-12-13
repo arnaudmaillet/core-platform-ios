@@ -5,7 +5,8 @@ import Testing
 @testable import Maps
 
 /// The swipe's target while the finger is down (#2832): the release's own
-/// rule, live; the bow's detents; the edge's arc point; the lift.
+/// rule, live; the bow's detents; the edge's arc point. Its look — the
+/// pre-halo and the bridge, #2906 — is `MapPreHaloTests`'.
 @MainActor
 struct MapSnappedAimTests {
     private func candidate(_ id: String, _ x: CGFloat, _ y: CGFloat) -> MapSnappedPick.Candidate {
@@ -51,7 +52,8 @@ struct MapSnappedAimTests {
         #expect(ranked.map(\.id) == ["b", "c", "d", "e"], "nearest first, the screen's, then off it within reach")
     }
 
-    /// Too short to be a step: no target; past it, the neighbour, lifted.
+    /// Too short to be a step: no target; past it, the neighbour, on the
+    /// screen.
     @Test func aSwipeAimsOnlyOnceItCountsAsAStep() throws {
         #expect(aim(20, draws: false) == nil)
         let shown = try #require(aim(60, draws: false))
@@ -60,7 +62,7 @@ struct MapSnappedAimTests {
             translation: CGVector(dx: 0, dy: 60), speed: 0, origin: origin, onScreen: column,
             offScreen: { [self.candidate("up", 200, -200)] }, reach: 1_200, focused: "me", seen: [], draws: false
         )))
-        #expect(off.target?.id == "up" && !off.onScreen, "off the screen: the arc, not a lift")
+        #expect(off.target?.id == "up" && !off.onScreen, "off the screen: the arc, not a pre-halo")
     }
 
     // MARK: - The bow
@@ -113,22 +115,5 @@ struct MapSnappedAimTests {
         let library = try device.makeLibrary(source: MapFreeGlowMetalView.source, options: nil)
         #expect(library.makeFunction(name: "glowVertex") != nil)
         #expect(library.makeFunction(name: "glowFragment") != nil)
-    }
-
-    // MARK: - The lift
-
-    /// The target rises to a full lift, the one it left settles back, and
-    /// nothing moves at rest.
-    @Test func theTargetLiftsAndTheOneItLeftSettlesBack() {
-        var lifts = MapFaceLifts()
-        lifts.target = "b"
-        for _ in 0..<60 { lifts.step(elapsed: 1.0 / 60) }
-        #expect(lifts.level(of: "b") == 1 && !lifts.isMoving)
-        lifts.target = "c"
-        lifts.step(elapsed: 1.0 / 60)
-        #expect(lifts.level(of: "b") < 1 && lifts.level(of: "c") > 0 && lifts.isMoving)
-        lifts.target = nil
-        for _ in 0..<60 { lifts.step(elapsed: 1.0 / 60) }
-        #expect(lifts.level(of: "b") == 0 && lifts.level(of: "c") == 0 && !lifts.isMoving)
     }
 }

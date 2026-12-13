@@ -51,6 +51,7 @@ extension MapFacesScene {
         guard id != haloID else { return }
         haloRidesEntry = false
         haloLanding = nil
+        haloGrowth = nil
         let previous = haloID
         let level = heardHalo.level
         haloID = id
@@ -77,6 +78,7 @@ extension MapFacesScene {
         haloHandoff = nil
         haloID = id
         haloRidesEntry = false
+        haloGrowth = nil
         heardHalo.reset()
         renderer.haloLevel = heardHalo.level
         heardHaloStep = 0
@@ -115,7 +117,9 @@ extension MapFacesScene {
 
     /// The halo's way from `previous` to `id` (the last frame's places): a
     /// handoff in flight turns to `id` or fades out; otherwise one starts,
-    /// if it travels.
+    /// if it travels. Onto the swipe's target (#2906), the halo grows out
+    /// of its pre-halo: the drop runs along the bridge, or — where it does
+    /// not travel — the ring grows into the halo in place.
     private func handHalo(from previous: String?, to id: String?, level: Float) {
         // No halo, no travel (#2809, the owner 2026-12-09: in free mode, no
         // halo at all and nothing travelling between the faces).
@@ -125,19 +129,24 @@ extension MapFacesScene {
         }
         let viewSize = CGSize(width: frame.width, height: frame.height)
         let now = CACurrentMediaTime()
+        let target = id.flatMap { place($0, in: frame) }
+        let preInset = id.flatMap { preHalo.handOver(to: $0) }
+        let preRadius = preInset.flatMap { inset in target.map { $0.visibleRadius - inset } }
         if var handoff = haloHandoff {
             let turned = id.map {
-                handoff.retarget(to: $0, slot: place($0, in: frame), viewSize: viewSize, now: now)
+                handoff.retarget(to: $0, slot: target, viewSize: viewSize, now: now, preHalo: preRadius)
             } ?? false
             if !turned { handoff.fade(at: now) }
             haloHandoff = handoff
+            aimReleased(from: previous, to: id, travels: turned, inset: preInset)
             return
         }
-        guard let previous, let id else { return }
+        guard let previous, let id else { return aimReleased(from: previous, to: id, travels: false, inset: preInset) }
         haloHandoff = MapHaloHandoff.begin(
-            from: (previous, place(previous, in: frame)), to: (id, place(id, in: frame)), level: level,
-            reduceMotion: model.reduceMotion, viewSize: viewSize, now: now
+            from: (previous, place(previous, in: frame)), to: (id, target), level: level,
+            reduceMotion: model.reduceMotion, viewSize: viewSize, now: now, preHalo: preRadius
         )
+        aimReleased(from: previous, to: id, travels: haloHandoff != nil, inset: preInset)
     }
 
     /// Face `id` where `frame` draws it, if it is on the screen.
@@ -171,10 +180,12 @@ extension MapFacesScene {
             return uniforms
         case .landed(let id):
             haloHandoff = nil
+            aimBridge.finish()
             if id == haloID { setHaloFlag(id) }
             return nil
         case .vanished:
             haloHandoff = nil
+            aimBridge.finish()
             return nil
         }
     }
@@ -237,10 +248,16 @@ extension MapFacesScene {
         var shape = MapHaloShape(slot)
         shape.centre.x += haloLean.dx
         shape.centre.y += haloLean.dy
-        var uniforms = MapHaloHandoffUniforms.resting(
-            on: shape, level: heardHalo.level, brightness: haloFade.value * entryGrowth(of: haloID),
-            viewSize: CGSize(width: frame.width, height: frame.height)
-        )
+        let brightness = haloFade.value * entryGrowth(of: haloID)
+        let viewSize = CGSize(width: frame.width, height: frame.height)
+        // Grown in place out of the swipe's target's pre-halo (#2906).
+        let growth = haloGrowth.flatMap { $0.id == haloID ? $0 : nil }
+        var uniforms = growth.map {
+            MapHaloHandoffUniforms.growing(
+                on: shape, inset: $0.inset, growth: $0.growth, level: $0.level(halo: heardHalo.level),
+                brightness: brightness, viewSize: viewSize
+            )
+        } ?? .resting(on: shape, level: heardHalo.level, brightness: brightness, viewSize: viewSize)
         uniforms.cuts.w = Float(renderer.pixelsPerPoint)
         return uniforms
     }
@@ -276,6 +293,8 @@ extension MapFacesScene {
         if suppressed {
             haloHandoff = nil
             haloLanding = nil
+            haloGrowth = nil
+            aimBridge.finish()
         }
         setNeedsFrame()
     }
