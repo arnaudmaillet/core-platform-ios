@@ -1,6 +1,7 @@
 import CoreModels
 import CoreStorage
 import Foundation
+import HeroPage
 import MediaCore
 import Testing
 import UIKit
@@ -53,10 +54,10 @@ struct ProfileHeaderAccessoryTests {
 
     // MARK: - The own profile's bar (#2475 §4)
 
-    /// ⚠️ THE OWN PROFILE'S BAR AT REST: `[⋯ ⚙][✎]` — the gear in the corner,
-    /// ⋯ beside it in the same bubble, ✎ in its own; no switcher (its name
-    /// wears the chevron), no title.
-    @Test func theOwnProfileCarriesEditThenMoreAndSettings() throws {
+    /// ⚠️ THE OWN PROFILE'S BAR AT REST: `[⋯ ⚙]` — the gear in the corner,
+    /// ⋯ beside it in the same bubble; no ✎ (the banner's corner, #2914), no
+    /// switcher (its name wears the chevron), no title.
+    @Test func theOwnProfilesBarCarriesMoreAndSettingsAndNoEdit() throws {
         let screen = ProfileViewController(
             viewModel: ProfileViewModel(repository: StubAccessoryProfiles()),
             imagePipeline: ImagePipeline(fetcher: SilentFetcher()),
@@ -70,34 +71,76 @@ struct ProfileHeaderAccessoryTests {
         screen.loadViewIfNeeded()
 
         let items = try #require(screen.navigationItem.rightBarButtonItems)
-        #expect(screen.debugTrailingIDs == ["profile.edit", "profile.settings", "profile.more"])
-        // ✎ at the edge (the owner, 2026-11-28); ⋯ and the gear share a
-        // bubble; a space keeps ✎ in its own. The group reads from the edge.
-        #expect(items.count == 4 && items[1].customView == nil && items[1].image == nil, "no space after ✎")
-        #expect(items[0].style == .plain, "✎ is filled at rest")
-        #expect(items[3].menu != nil, "⋯ opens no menu")
+        // ⋯ and the gear share a bubble. The group reads from the edge.
+        #expect(screen.debugTrailingIDs == ["profile.settings", "profile.more"])
+        #expect(items.count == 2, "a separator or a third item: \(items)")
+        #expect(items[1].menu != nil, "⋯ opens no menu")
+        #expect(!items.contains { $0.accessibilityLabel == ProfileEditCornerButton.label }, "✎ is still in the bar")
         #expect(!items.contains { $0.identifier == "profile.switcher" })
         #expect(screen.navigationItem.title == nil, "the own profile is titled")
         // The switcher is the name's.
         #expect(screen.headerView.debugShowsTitleChevron)
     }
 
-    /// Past the threshold (the owner, 2026-11-28): no ✎ on any tab — on
-    /// Posts, nothing at the corner, ⋯ and the gear gone too; back at rest,
-    /// `[⋯ ⚙][✎]`, ✎ made afresh (an item that left its group comes back
-    /// new, `BarItemStore`) and quiet.
+    /// Past the threshold (the owner, 2026-11-28): on Posts, nothing at the
+    /// bar's edge, ⋯ and the gear gone too, and no ✎ (#2914); back at rest,
+    /// `[⋯ ⚙]`.
     @Test func pastTheThresholdTheCornerIsEmptyOffThePiles() throws {
         let screen = ownProfile()
         screen.loadViewIfNeeded()
-        let edit = try #require(screen.debugBarItem(ProfileNavigationBarComposer.editItemID))
 
         screen.debugSetPastThreshold(true)
         #expect(screen.debugTrailingIDs.isEmpty, "past the threshold: \(screen.debugTrailingIDs)")
 
         screen.debugSetPastThreshold(false)
-        #expect(screen.debugTrailingIDs == ["profile.edit", "profile.settings", "profile.more"])
-        let back = try #require(screen.debugBarItem(ProfileNavigationBarComposer.editItemID))
-        #expect(back.style == .plain && edit.style == .plain, "✎ is filled")
+        #expect(screen.debugTrailingIDs == ["profile.settings", "profile.more"])
+    }
+
+    // MARK: - ✎ in the banner's corner (#2914)
+
+    /// The own profile wears ✎ in the banner's bottom-right corner, read
+    /// "Edit Profile", which pushes the editor the bar's ✎ pushed.
+    @Test func theOwnProfileWearsEditInTheBannersCorner() throws {
+        var built = 0
+        let screen = ProfileViewController(
+            viewModel: ProfileViewModel(repository: StubAccessoryProfiles()),
+            imagePipeline: ImagePipeline(fetcher: SilentFetcher()),
+            makeGridPage: TestGridPages.factory(), presence: SectionPresenceStore(scope: StorageScope()),
+            onLogout: {},
+            makeEditViewController: { _, _ in
+                built += 1
+                return UIViewController()
+            },
+            trayPlacement: .aboveBottomSafeArea
+        )
+        let navigation = UINavigationController(rootViewController: screen)
+        screen.loadViewIfNeeded()
+        let edit = try #require(screen.debugEditCorner, "no ✎ in the corner")
+        #expect(edit.superview === screen.headerView)
+        #expect(edit.accessibilityLabel == "Edit Profile")
+        #expect(edit.accessibilityIdentifier == ProfileEditCornerButton.identifier)
+        edit.sendActions(for: .primaryActionTriggered)
+        #expect(built == 1, "✎ built no editor")
+        #expect(navigation.viewControllers.count == 2, "✎ pushed nothing")
+    }
+
+    /// A pushed own profile wears it too; someone else's corner stays empty,
+    /// its header as it was.
+    @Test(arguments: [true, false])
+    func onlyTheOwnProfileFillsTheCorner(own: Bool) {
+        let viewModel = own
+            ? ProfileViewModel(repository: StubAccessoryProfiles())
+            : ProfileViewModel(repository: StubAccessoryProfiles(), source: .profile(ProfileID("prof-x")))
+        let screen = ProfileViewController(
+            viewModel: viewModel,
+            imagePipeline: ImagePipeline(fetcher: SilentFetcher()),
+            makeGridPage: TestGridPages.factory(), presence: SectionPresenceStore(scope: StorageScope()),
+            onLogout: nil
+        )
+        screen.loadViewIfNeeded()
+        #expect((screen.debugEditCorner != nil) == own)
+        #expect((screen.headerView.trailingCornerAccessory != nil) == own)
+        #expect((screen.headerView.accessibilityElements != nil) == own, "VoiceOver's order changed")
     }
 
     /// QR code is a row of the own ⋯ menu (#2475 §4): the header's QR
@@ -132,8 +175,8 @@ struct ProfileHeaderAccessoryTests {
     }
 
     /// A pushed own profile — built without `onLogout` — has no gear: its
-    /// bar is `[‹] … [⋯][✎]`, and no balance.
-    @Test func aPushedOwnProfileCarriesEditAndMoreWithoutTheGear() throws {
+    /// bar is `[‹] … [⋯]`, and no balance.
+    @Test func aPushedOwnProfileCarriesMoreWithoutTheGear() throws {
         let screen = ProfileViewController(
             viewModel: ProfileViewModel(repository: StubAccessoryProfiles()),
             imagePipeline: ImagePipeline(fetcher: SilentFetcher()),
@@ -142,7 +185,7 @@ struct ProfileHeaderAccessoryTests {
         )
         screen.loadViewIfNeeded()
         screen.setTrailingAccessoryItem(accessory())
-        #expect(screen.debugTrailingIDs == ["profile.edit", "profile.more"])
+        #expect(screen.debugTrailingIDs == ["profile.more"])
     }
 
     // MARK: - The leading item (the shell's bell)

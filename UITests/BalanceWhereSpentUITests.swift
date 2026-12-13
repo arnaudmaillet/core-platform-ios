@@ -33,10 +33,11 @@ final class BalanceWhereSpentUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.buttons["Notifications"].exists, "the map's header has no bell")
         XCTAssertTrue(balance(in: app).waitForNonExistence(timeout: 8), "the map's header wears the balance")
 
-        // The own profile: `[bell] … [✎][⋯ ⚙]`, no balance (#2475).
+        // The own profile: `[bell] … [⋯ ⚙]`, no balance (#2475); ✎ is the
+        // banner's corner (#2914).
         bar.buttons["Profile"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars.buttons["Edit Profile"].waitForExistence(timeout: 15),
-                      "the own profile's bar has no Edit")
+        XCTAssertTrue(app.navigationBars.buttons["Settings"].waitForExistence(timeout: 15),
+                      "the own profile's bar has no Settings")
         XCTAssertTrue(balance(in: app).waitForNonExistence(timeout: 8), "the own profile wears the balance")
         app.terminate()
     }

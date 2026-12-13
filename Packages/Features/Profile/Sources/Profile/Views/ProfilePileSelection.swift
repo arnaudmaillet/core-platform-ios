@@ -70,7 +70,7 @@ final class ProfilePileSelection {
     ///
     /// | the pile's page               | the corner          |
     /// |-------------------------------|---------------------|
-    /// | at rest                       | ✎ (nil here)        |
+    /// | at rest                       | nothing (nil)       |
     /// | past the threshold            | Select (disabled with nothing in the pile) |
     /// | selecting, wherever scrolled  | Done                |
     ///

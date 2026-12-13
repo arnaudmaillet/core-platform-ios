@@ -118,6 +118,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A remote picture | `MediaSlot`, `CoverSlot`, `ImageContentView` | MediaCore / `MediaUI` | `BareImageLoadGuardTests`, `DirectPipelineReadGuardTests` |
 | A banner | `HeroBannerView` through `HeroHeaderView` | HeroPage | `HandMadeBannerGuardTests` |
 | A page with a hero header | HeroPage | HeroPage | `HeroPageArithmeticGuardTests` |
+| A round control in the banner's bottom-right corner, on the bar's margin line and concentric with the card, the name centred on it (the own profile's ✎, #2914); the band's identity row and foot radius follow the same line | `HeroHeaderView.setTrailingCornerAccessory(_:side:)`, `marginLine(forWidth:)`, `bandFootCornerRadius(forWidth:)` (`HeroHeaderCornerSlot`) | HeroPage | |
 | A card | `Surface.dressCard` | DesignSystem | `CardContractGuardTests` |
 | A toast | `Feedback` | DesignSystem | `ToastGuardTests` |
 | A loading state | `AppLoaderView`, `AppRefreshControl`, skeleton rows | DesignSystem | `StockSpinnerGuardTests`, `LoadingTextGuardTests` |

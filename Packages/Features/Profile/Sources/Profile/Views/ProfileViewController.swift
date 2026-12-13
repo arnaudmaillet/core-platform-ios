@@ -248,9 +248,9 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
         super.viewDidLoad()
         accountSwitcher.subscribe()
         configureNavigationBar()
+        installEditCorner()
         // Compose the bar before first layout so the push animation carries a
-        // finished toolbar (the title and action slot fill in when the data
-        // resolves, riding the same transition if one is still running).
+        // finished bar.
         applyNavigationState()
         galleryPager.onNearEnd = { [weak self] in self?.viewModel.loadMoreGallery() }
         galleryPager.onRetry = { [weak self] in self?.viewModel.retryGallery() }

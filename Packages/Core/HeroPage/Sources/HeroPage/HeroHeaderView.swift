@@ -113,7 +113,7 @@ public struct HeroHeaderContent: Equatable, Sendable {
 /// `ImagePipeline`; it owns no data. A page kind builds on it for its own
 /// actions (the profile's Follow tray, `ProfileHeaderView`).
 open class HeroHeaderView: UIView {
-    private enum Metrics {
+    enum Metrics {
         /// One element group's cross-dissolve on an account switch.
         static let dissolve: TimeInterval = 0.24
         /// Gap between groups. Small enough to read as one flowing change
@@ -125,11 +125,6 @@ open class HeroHeaderView: UIView {
         /// Dynamic-Type ceiling for the avatar.
         static let avatarMaxSize: CGFloat = 110
         static let badgeSize: CGFloat = 18
-        /// Raw-media window between the navigation chrome and the identity
-        /// block, per banner shape. A poster's is the picture's whole stage,
-        /// so it gets more. A band's is only air: the disc's top sits just
-        /// under the chrome's bottom edge, and the strip is the picture
-        /// behind the chrome plus the top half of the identity row.
         /// The air between the chrome's bottom edge and the avatar, on a band
         /// and on a header with no picture.
         static let bandGap: CGFloat = Spacing.md
@@ -145,9 +140,6 @@ open class HeroHeaderView: UIView {
         static let bandCardInset: CGFloat = 12
         /// A band card's foot: 30 % of the screen's height.
         static let bandScreenFraction: CGFloat = 0.35
-        /// The identity row's own side margins on a band card, inside the
-        /// column's.
-        static let bandRowInset: CGFloat = Spacing.md
         /// The air between the bar's foot and a band card's avatar at its
         /// detent.
         static let bandAvatarDetentGap: CGFloat = HeroBannerMetrics.bandAvatarDetentGap
@@ -168,7 +160,7 @@ open class HeroHeaderView: UIView {
     /// than with a second opinion about where this page's column starts.
     public static let pageMargin = Metrics.horizontalInset
 
-    private let bannerView: HeroBannerView
+    let bannerView: HeroBannerView
     /// The player pool the video banner plays on (#944) — the screen's.
     public var bannerVideoPool: VideoPlaybackController?
 
@@ -338,7 +330,7 @@ open class HeroHeaderView: UIView {
     }
 
     /// The band card's margins and corners, or the banner edge to edge.
-    private func applyBandCard() {
+    func applyBandCard() {
         let card = bannerFormat == .band
         let inset = card ? Metrics.bandCardInset : 0
         bannerTopEdge?.constant = bandCardTop
@@ -347,11 +339,8 @@ open class HeroHeaderView: UIView {
         bannerLeadingEdge?.constant = inset
         bannerTrailingEdge?.constant = -inset
         // The top corners concentric with the display's (the card's top is
-        // the screen's), the bottom ones the app's card corner — the
-        // shelves' cards' (`PostGridListRowCell.cardCornerRadius`). It came
-        // from the post cards below, which are flat rows now (#2290); #2289
-        // may revisit it.
-        let foot = UICornerRadius.fixed(PostGridListRowCell.cardCornerRadius)
+        // the screen's), the bottom ones on the bar's margin line (#2914).
+        let foot = UICornerRadius.fixed(Self.bandFootCornerRadius(forWidth: cornerSlot.width))
         bannerShadow.isHidden = isBannerSuppressed || !card
         bannerShadow.cornerConfiguration = card
             ? .corners(
@@ -506,9 +495,7 @@ open class HeroHeaderView: UIView {
         // A band's column rides its avatar line; no picture, its floor.
         columnTopConstraint?.isActive = format != .band
         bandAvatarLine?.isActive = format == .band
-        let rowInset = format == .band ? Metrics.bandRowInset : 0
-        topRow.isLayoutMarginsRelativeArrangement = true
-        topRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: rowInset, bottom: 0, trailing: rowInset)
+        cornerSlot.applyRowInsets()
         bannerView.isHidden = isBannerSuppressed || format == .none
         activateBannerFoot()
         bannerView.setFormat(format)
@@ -704,15 +691,18 @@ open class HeroHeaderView: UIView {
         }
     }
 
-
+    /// The banner's bottom-right corner, a page kind's to fill (#2914).
+    private(set) lazy var cornerSlot = HeroHeaderCornerSlot(header: self)
     private var hasAppliedBannerFormat = false
     private var bannerEndsInAvatar: NSLayoutConstraint?
     private var bandFootAtCounters: NSLayoutConstraint?
     /// The name block on its half's top — or, on a band card, the handle's
     /// baseline as far above the banner's foot as the name's baseline is
-    /// above the handle's cap top (the owner, 2026-10-15).
+    /// above the handle's cap top (the owner, 2026-10-15). Its foot stays in
+    /// its half unless a corner accessory centres it (`HeroHeaderCornerSlot`).
     private var nameBlockTop: NSLayoutConstraint?
-    private var bandHandleBaseline: NSLayoutConstraint?
+    var bandHandleBaseline: NSLayoutConstraint?
+    var nameBlockFloor: NSLayoutConstraint?
 
     /// The air between the name's baseline and the handle's cap top, as drawn.
     private var nameToHandleAir: CGFloat {
@@ -738,7 +728,7 @@ open class HeroHeaderView: UIView {
             bandHandleBaseline = baseline
         }
         nameBlockTop?.isActive = bannerFormat != .band
-        bandHandleBaseline?.isActive = bannerFormat == .band
+        cornerSlot.applyBannerFormat()
         applyBandCard()
     }
 
@@ -782,15 +772,16 @@ open class HeroHeaderView: UIView {
         bandFootAtCounters = bannerView.bottomAnchor.constraint(
             equalTo: leadCounter.topAnchor, constant: leadCounter.evenAirEdge
         )
+        cornerSlot.bindToBanner()
         activateBannerFoot()
     }
-    private let topRow = UIStackView()
+    let topRow = UIStackView()
     /// The identity block — avatar row to tray — whose height sets a
     /// poster's stage (`posterClearance`).
-    private var identityBlock: UIStackView?
-    private let statsRow = UIStackView()
+    private(set) var identityBlock: UIStackView?
+    let statsRow = UIStackView()
     /// The name and the handle, in the identity row's top half.
-    private let nameBlock = UIStackView()
+    let nameBlock = UIStackView()
     /// Beside the avatar: `nameBlock`'s half over the counters' half.
     private let identityColumn = UIStackView()
 
@@ -1748,11 +1739,13 @@ open class HeroHeaderView: UIView {
         let statsHalf = UIView()
         let nameTop = nameBlock.topAnchor.constraint(equalTo: nameHalf.topAnchor)
         nameBlockTop = nameTop
+        let nameFloor = nameBlock.bottomAnchor.constraint(lessThanOrEqualTo: nameHalf.bottomAnchor)
+        nameBlockFloor = nameFloor
         nameBlock.constrain(in: nameHalf) { half in
             nameBlock.leadingAnchor.constraint(equalTo: half.leadingAnchor)
-            nameBlock.trailingAnchor.constraint(equalTo: half.trailingAnchor)
+            nameBlock.trailingAnchor.constraint(equalTo: half.trailingAnchor).withPriority(.init(999))
             nameTop
-            nameBlock.bottomAnchor.constraint(lessThanOrEqualTo: half.bottomAnchor)
+            nameFloor
         }
         statsRow.constrain(in: statsHalf) { half in
             statsRow.leadingAnchor.constraint(equalTo: half.leadingAnchor)
@@ -1865,6 +1858,7 @@ open class HeroHeaderView: UIView {
     }
 
     public override func layoutSubviews() {
+        cornerSlot.applyWidth(bounds.width)
         // The fonts scale with the text size: the even air follows them.
         if let foot = bandFootAtCounters, foot.constant != leadCounter.evenAirEdge {
             foot.constant = leadCounter.evenAirEdge
