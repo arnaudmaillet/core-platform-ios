@@ -43,11 +43,23 @@ import Foundation
 /// carries an aspect is a rounded rectangle in the grid at its top tier, at
 /// its square's area — a portrait face clears its neighbours above and
 /// below. At any other tier it is its square.
+///
+/// The globe (#2863, the owner's device 2026-12-13): every marker stands
+/// wholly inside its disc on the screen (`PlacementProjection.Disc`), as a
+/// marker stands clear of another — one that would hang past the limb tries
+/// its next slot, then a tier smaller, as on a crowded map.
 struct PlacementPass {
     let config: PlacementConfig
     let candidates: [PlacementCandidate]
     /// The top three's tiers, by slot.
     let topTiers: [Int: PlacementTier]
+    /// Whether the lens grows the focus (#2863, `PlacementLens`: the
+    /// flowers open): the pass then places it as any face, at its size, so
+    /// it lays the same with the focus as without.
+    let lensesFocus: Bool
+    /// The globe's disc on the screen (#2863): nothing stands past it. Nil
+    /// on the flat map.
+    let disc: PlacementProjection.Disc?
     /// Each tier's spiral offsets, by `rawValue`: computed once per pass.
     private let spirals: [[CGVector]]
     var grid: PlacementCollisionGrid
@@ -90,6 +102,8 @@ struct PlacementPass {
             tops[slot] = tier
         }
         topTiers = tops
+        lensesFocus = snapshot.spread?.isOpen == true
+        disc = snapshot.projection.disc
         // By `ordinal`: `allCases` order.
         spirals = PlacementTier.allCases.map { tier in
             PlacementSpiral.offsets(
@@ -129,7 +143,8 @@ struct PlacementPass {
 
     mutating func place(slot: Int, at anchor: CGPoint, scale: Double = 1) {
         self.scale = scale
-        if let boosted = topTiers[slot], placeTop(slot: slot, at: anchor, tier: boosted) { return }
+        if let boosted = topTiers[slot], !(lensesFocus && boosted == .topFirst),
+           placeTop(slot: slot, at: anchor, tier: boosted) { return }
         let privileged = isFirst(slot)
         let top = ceiling(of: slot)
         let last = previousTier[slot]
@@ -238,7 +253,7 @@ struct PlacementPass {
         let position = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
         guard let blocker = grid.blocker(
             x: position.x, y: position.y, radius: radius, corner: corner, halves: halves, clearance: 0
-        ) else { return offset }
+        ) else { return onGlobe(slot: slot, at: position, tier: tier) ? offset : nil }
         let awayX = position.x - blocker.x
         let awayY = position.y - blocker.y
         let distance = (awayX * awayX + awayY * awayY).squareRoot()
@@ -316,10 +331,23 @@ struct PlacementPass {
         slot: Int, _ anchor: CGPoint, _ offset: CGVector, tier: PlacementTier, clearance: Double
     ) -> Bool {
         let centre = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
-        return grid.isFree(
+        return onGlobe(slot: slot, at: centre, tier: tier) && grid.isFree(
             x: centre.x, y: centre.y, radius: scaledRadius(slot: slot, tier: tier),
             corner: corner(slot: slot, tier: tier), halves: halves(slot: slot, tier: tier), clearance: clearance
         )
+    }
+
+    /// Whether `slot` at `tier`, centred on `centre`, stands wholly inside
+    /// the globe's disc (#2863). True on the flat map.
+    private func onGlobe(slot: Int, at centre: CGPoint, tier: PlacementTier) -> Bool {
+        guard let disc else { return true }
+        let radius = scaledRadius(slot: slot, tier: tier)
+        let half = halves(slot: slot, tier: tier) ?? (width: radius, height: radius)
+        let outline = PlacementSpread.Outline(
+            halfWidth: half.width, halfHeight: half.height,
+            corner: corner(slot: slot, tier: tier) ?? min(half.width, half.height)
+        )
+        return disc.contains(outline, at: centre)
     }
 
     /// `slot`'s corner at `tier`, in points, when it is a rounded square

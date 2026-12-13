@@ -214,6 +214,10 @@ extension MapboxCanvas {
 }
 
 extension MapboxCanvas: MapFacesSceneHost {
+    /// The faces' layout held through the app's camera moves is laid again
+    /// (#2863, `PlacementFreeze`).
+    func releaseHeldLayout() { faces.releaseLayout() }
+
     var facesVisibleRect: MapRect { visibleRect }
     var facesCameraIsMoving: Bool { movers > 0 }
     var facesSheetsMayPlay: Bool {

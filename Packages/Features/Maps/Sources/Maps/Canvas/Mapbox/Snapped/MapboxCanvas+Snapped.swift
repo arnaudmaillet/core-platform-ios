@@ -131,6 +131,11 @@ extension MapboxCanvas: MapSnappedNavHost {
         #if DEBUG
         if Self.logsTopThree { print("MAPFACES snapped step to=\(target.id) recentres=\(centre != nil)") }
         #endif
+        // The step holds the faces' layout (#2863, `PlacementFreeze`), the
+        // map moving or not, when its target is one of them; a face the
+        // layout does not hold (off the screen) is laid as the camera goes.
+        let holds = faces.lastLayout?.entries.contains { $0.id == target.id } ?? false
+        if holds { faces.holdLayout() } else { faces.releaseLayout() }
         // Landing in the comfort zone: the map stays.
         guard let centre else { return }
         mapView.camera.cancelAnimations()
@@ -145,7 +150,7 @@ extension MapboxCanvas: MapSnappedNavHost {
             eastOnTie: target.centre.x >= mapView.bounds.midX
         )
         let target = CLLocationCoordinate2D(latitude: point.latitude, longitude: longitude)
-        move(to: CameraOptions(center: target), motion: motion)
+        move(to: CameraOptions(center: target), motion: motion, holdsFaces: holds)
     }
 
     /// The VoiceOver rotor's posts, in its order (#2803), among `ids`.
@@ -182,6 +187,8 @@ extension MapboxCanvas: MapSnappedNavHost {
 
     func snappedPanBegan() {
         mapView.camera.cancelAnimations()
+        // The viewer moves the map: the faces are laid again (#2863).
+        faces.releaseLayout()
         beginMoving()
     }
 
@@ -206,7 +213,10 @@ extension MapboxCanvas: MapSnappedNavHost {
                 to: landing.longitude, from: map.cameraState.center.longitude, eastOnTie: velocity.dx < 0
             )
             let centre = CLLocationCoordinate2D(latitude: landing.latitude, longitude: longitude)
-            move(to: CameraOptions(center: centre), motion: .ease(duration: 0.6, curve: .easeOut))
+            // The viewer's own pan: it holds no layout (#2863).
+            move(
+                to: CameraOptions(center: centre), motion: .ease(duration: 0.6, curve: .easeOut), holdsFaces: false
+            )
         }
         endMoving()
     }
@@ -342,7 +352,9 @@ extension MapboxCanvas: MapSnappedNavHost {
         let motion: MapCameraMotion = UIAccessibility.isReduceMotionEnabled
             ? .ease(duration: 0.15, curve: .easeInOut)
             : together ? .ease(duration: tuning.reachGlide, curve: .easeInOut) : .fly(duration: tuning.farFlight)
-        move(to: camera, motion: motion)
+        // A reach lands where the held layout has no face (#2863): laid as
+        // the camera goes.
+        move(to: camera, motion: motion, holdsFaces: false)
     }
 
     /// Nothing that way on the whole map: the map nudges that way and comes

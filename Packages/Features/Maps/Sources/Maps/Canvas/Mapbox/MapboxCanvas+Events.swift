@@ -157,7 +157,14 @@ extension MapboxCanvas {
     /// Moves the camera. An instant move is a step (will move, then rest);
     /// an engine-standard one eases when short and flies when it goes far
     /// (`MapboxCameraMath.isFlight`); timed ones are what they say.
-    func move(to target: CameraOptions, motion: MapCameraMotion) {
+    ///
+    /// The app's move holds the faces' layout (#2863, `PlacementFreeze`)
+    /// when it keeps the zoom, the bearing and the pitch: the faces slide
+    /// with the map, none comes or goes. Any other — or one that may not
+    /// hold (`holdsFaces`: a reach, a free pan's inertia) — lays them as the
+    /// camera goes.
+    func move(to target: CameraOptions, motion: MapCameraMotion, holdsFaces: Bool = true) {
+        if holdsFaces, keepsScale(target) { faces.holdLayout() } else { faces.releaseLayout() }
         // The tilt's rule (#2668): an instant move takes its zoom's pitch, an
         // animation none — the rule tilts it frame by frame.
         let target = tiltedTarget(target, instant: motion == .instant)
@@ -186,6 +193,16 @@ extension MapboxCanvas {
         }
         // The edge zoom's glide gives way (#2668).
         edgeZoom?.interrupt()
+    }
+
+    /// Whether `target` keeps the camera's zoom, bearing and pitch: a pan,
+    /// whose screen distances are the camera's now.
+    private func keepsScale(_ target: CameraOptions) -> Bool {
+        let state = map.cameraState
+        let zoom = target.zoom.map { abs(Double($0) - Double(state.zoom)) <= PlacementFreeze.zoomTolerance } ?? true
+        let bearing = target.bearing.map { abs($0 - state.bearing) < 0.01 } ?? true
+        let pitch = target.pitch.map { abs(Double($0) - Double(state.pitch)) < 0.01 } ?? true
+        return zoom && bearing && pitch
     }
 
     /// One camera animation: moving from its start, at rest once it — and
@@ -326,6 +343,8 @@ extension MapboxCanvas: GestureManagerDelegate {
         guard gestureType != .singleTap else { return }
         MainActor.assumeIsolated {
             countryLayer.onMapGesture?()
+            // The viewer moves the map: the faces are laid again (#2863).
+            faces.releaseLayout()
             // Two fingers (the pan needs two with snapped navigation), a
             // pinch or the quick zoom: always free (#2803).
             snappedNav?.zoomGestureBegan()

@@ -131,6 +131,8 @@ extension MapboxCanvas: MapEdgeZoomHost {
     /// a zoom the viewer chose).
     func edgeZoomWillMove() {
         countryLayer.onMapGesture?()
+        // The viewer zooms the map: the faces are laid again (#2863).
+        faces.releaseLayout()
         // Free, but with the halo lit: about the focused post (#2808).
         snappedNav?.edgeZoomBegan()
         beginMoving()

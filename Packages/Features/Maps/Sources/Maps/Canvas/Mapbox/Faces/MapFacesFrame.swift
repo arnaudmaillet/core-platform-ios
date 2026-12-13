@@ -177,6 +177,39 @@ struct MapFacesFrame: Sendable, Equatable {
         return MapFacePlaced(point: projected.point, scale: projected.scale)
     }
 
+    /// The phase from which the globe is whole: during the switch (zoom
+    /// 5–6) its limb is thousands of points off the screen.
+    static let wholeGlobe = 0.999
+    /// How many points of the limb measure its disc.
+    static let limbSamples = 32
+
+    /// The globe's outline on the screen (#2863, the owner's device
+    /// 2026-12-13: faces stood past the limb, in space): the limb — where
+    /// the eye's tangents touch the sphere — projected through the globe's
+    /// matrix, as Mapbox draws it; its centre the samples' mean, its radius
+    /// the nearest sample's, so the disc never reaches past the drawn globe.
+    /// Nil on the flat map, during the switch, or with the eye inside it.
+    var globeDisc: PlacementProjection.Disc? {
+        guard phase >= Self.wholeGlobe, horizonCos < 1 - 1e-9 else { return nil }
+        let helper = abs(eyeDirection.x) < 0.9 ? SIMD3<Double>(1, 0, 0) : SIMD3<Double>(0, 1, 0)
+        let first = simd_normalize(simd_cross(eyeDirection, helper))
+        let second = simd_cross(eyeDirection, first)
+        let rim = (1 - horizonCos * horizonCos).squareRoot()
+        var points: [SIMD2<Double>] = []
+        for step in 0..<Self.limbSamples {
+            let angle = Double(step) * 2 * Double.pi / Double(Self.limbSamples)
+            let across = first * cos(angle) + second * sin(angle)
+            let limb = (eyeDirection * horizonCos + across * rim) * MapFacesGeo.ecefRadius
+            let clip = globeMatrix * SIMD4(limb.x, limb.y, limb.z, 1)
+            guard clip.w > 0 else { return nil }
+            points.append(SIMD2((clip.x / clip.w + 1) * 0.5 * width, (1 - clip.y / clip.w) * 0.5 * height))
+        }
+        let centre = points.reduce(SIMD2<Double>(0, 0), +) / Double(points.count)
+        let radius = points.map { simd_length($0 - centre) }.min() ?? 0
+        guard radius.isFinite, radius > 0 else { return nil }
+        return PlacementProjection.Disc(centre: CGPoint(x: centre.x, y: centre.y), radius: radius)
+    }
+
     static func smoothstep(_ edge0: Double, _ edge1: Double, _ value: Double) -> Double {
         let unit = min(1, max(0, (value - edge0) / (edge1 - edge0)))
         return unit * unit * (3 - 2 * unit)

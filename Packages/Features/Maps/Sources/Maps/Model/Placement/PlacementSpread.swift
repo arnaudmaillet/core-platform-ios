@@ -37,18 +37,29 @@ import Foundation
 ///   under the chrome (`freeArea`): a petal with no spot, the flower tries
 ///   another heading, then one petal fewer. Under two petals, no flower: the
 ///   face stands on its point.
-/// - **With the zoom** (`bloom`): as `allowance` falls the flower closes —
-///   each petal slides from its spot to its own true point, so its shadow
-///   shortens to nothing and the dot fades (both drawn from where the
-///   petals stand). At about a city's zoom the layout is the pass's.
+/// - **With the zoom** (`isOpen`): a flower shows wide open, every petal on
+///   its spot, from a region to near a city's zoom (zoom 9.6), and none
+///   past it: the layout is the pass's, and the faces' springs carry each
+///   petal home, its shadow shortening to nothing and the dot fading (both
+///   drawn from where the petals stand). Never half closed: a petal on its
+///   way to its true point stood over its neighbours and the next flower's
+///   (the owner's device 2026-12-13).
+/// - **Room** (the owner 2026-12-13): no petal ever overlaps another face —
+///   a held flower takes its room in the pass's grid before any other
+///   marker, and an anchor that grows into the second or third of the three
+///   pushes only its own flower's petals, as far as the room lets them; past
+///   that it grows no larger.
+/// - **The focus** (the owner's device 2026-12-13, "la loupe qui pousse"):
+///   the pass lays it at its laid size; the lens (`PlacementLens`) then
+///   grows it to its full size and pushes every face in its way aside —
+///   petals, other flowers', single faces — for as long as it is focused.
 /// - **Held** (#2829, `Flower`): a flower is laid once and held, pinned to
-///   its dot. A change of selection never lays one again, nor drops or
-///   moves a petal: the selected face grows in place and pushes its
-///   neighbours straight out, just enough, and they come back when the
-///   selection leaves. A focused post of the place that is none of its
-///   petals joins it while it is focused, on the nearest free spot
-///   (`added`). Only the zoom, or a pan that takes the dot off the screen,
-///   lays a flower again.
+///   its dot. A change of selection never lays one again, nor drops a
+///   petal: the lens moves the focus's neighbours aside, and they come
+///   back when the selection leaves. A focused post of the place that is
+///   none of its petals joins it while it is focused, on the nearest free
+///   spot (`added`). Only the zoom, or a pan that takes the dot off the
+///   screen, lays a flower again.
 ///
 /// Pure and deterministic, as the pass is: the rays go through `sin` and
 /// `cos` (the same on every run), every search has a fixed count, ties break
@@ -109,7 +120,7 @@ struct PlacementSpread: Sendable {
     struct Flower: Sendable, Equatable {
         /// Its petals: the anchor first, then the others by priority.
         var petals: [String]
-        /// Each petal's centre from the dot, open (`bloom` 1), in points.
+        /// Each petal's centre from the dot, in points.
         var spots: [String: CGVector]
         /// Each petal's outline where it was laid, in points: one grown past
         /// it pushes the others straight out.
@@ -133,7 +144,7 @@ struct PlacementSpread: Sendable {
     /// is open, and the zoom has not taken a quarter of the allowance away
     /// since.
     func holds(_ flower: Flower) -> Bool {
-        bloom > 0 && maxPetals > 1 && allowance >= flower.allowance - Self.frozenAllowanceSlack
+        isOpen && maxPetals > 1 && allowance >= flower.allowance - Self.frozenAllowanceSlack
     }
 
     /// The top three's posts that stood as petals in the last layout
@@ -141,7 +152,7 @@ struct PlacementSpread: Sendable {
     /// they stood — the focused one (the first) at its top size, the others
     /// at a petal's. None when the flowers are closed.
     func held(topIDs: [String]) -> [String] {
-        guard bloom > 0, maxPetals > 1 else { return [] }
+        guard isOpen, maxPetals > 1 else { return [] }
         return topIDs.prefix(PlacementTier.tops.count).filter { memory.offsets[$0] != nil }
     }
 
@@ -165,28 +176,21 @@ struct PlacementSpread: Sendable {
         return min(max((none - zoom) / (none - full), 0), 1)
     }
 
-    // MARK: - The bloom
+    // MARK: - Open or shut
 
-    /// The allowance at and above which a flower is wide open (zoom 8).
-    static let openAllowance = 0.5
-    /// The allowance at and under which it is shut: no flower (zoom 9.6).
+    /// The allowance at and under which the flowers are shut: none shows
+    /// (zoom 9.6).
     static let shutAllowance = 0.1
 
-    /// How open a flower is at `allowance`, 0…1: each petal stands that far
-    /// along its way from its own true point to its spot round the dot.
-    static func bloom(allowance: Double) -> Double {
-        guard allowance.isFinite else { return 0 }
-        return min(max((allowance - shutAllowance) / (openAllowance - shutAllowance), 0), 1)
+    /// Whether flowers show at `allowance`: wide open above `shutAllowance`,
+    /// none at or under it. Never half closed (the owner's device
+    /// 2026-12-13: a petal sliding to its true point stood over the others).
+    static func isOpen(allowance: Double) -> Bool {
+        allowance.isFinite && allowance > shutAllowance
     }
 
-    /// This pass's bloom.
-    var bloom: Double { Self.bloom(allowance: allowance) }
-
-    /// Where a petal stands at `bloom`: on the line from its own true point
-    /// (`own`) to its spot round the dot.
-    static func bloomed(own: CGPoint, spot: CGPoint, bloom: Double) -> CGPoint {
-        CGPoint(x: own.x + (spot.x - own.x) * CGFloat(bloom), y: own.y + (spot.y - own.y) * CGFloat(bloom))
-    }
+    /// Whether this pass's flowers show.
+    var isOpen: Bool { Self.isOpen(allowance: allowance) }
 
     // MARK: - The outline
 
