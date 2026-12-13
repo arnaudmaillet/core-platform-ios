@@ -42,7 +42,7 @@ final class SearchPeoplePage: UIViewController {
     /// The first query's wait, before there is a list to re-query over
     /// (charter P8): rows where the rows will be. A LATER query keeps its
     /// results on screen and the small spinner over them.
-    private let skeleton = PersonListSkeletonView()
+    private let skeleton = PersonListSkeletonView(kind: .people)
     private let statusView = EmptyStateView()
     /// The first query's skeleton on the kit's timing (#1770): no bones for
     /// a search that answers at once, held their minimum once up, and
@@ -90,11 +90,8 @@ final class SearchPeoplePage: UIViewController {
         // A provider rather than one fixed list: the footer (the paging
         // spinner, #612) exists only while a page is on its way, and a
         // footer that stayed would leave a blank band under the last row.
-        let layout = UICollectionViewCompositionalLayout { [weak self] _, environment in
-            var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
-            configuration.showsSeparators = false
-            configuration.footerMode = self?.isPaging == true ? .supplementary : .none
-            return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
+        let layout = UICollectionViewCompositionalLayout { [weak self] index, environment in
+            PersonListKind.people.section(at: index, footed: self?.isPaging == true, environment: environment)
         }
 
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
@@ -112,8 +109,7 @@ final class SearchPeoplePage: UIViewController {
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
 
-        let registration = UICollectionView.CellRegistration<PersonListCell, ProfileID> {
-            [weak self] cell, _, id in
+        let registration = PersonListKind.people.rowRegistration(of: ProfileID.self) { [weak self] cell, _, id in
             guard let self, let model = self.modelsByID[id] else { return }
             cell.configure(
                 with: PersonRowContent(
@@ -122,7 +118,7 @@ final class SearchPeoplePage: UIViewController {
                     monogram: model.monogram,
                     context: model.context
                 ),
-                trailing: self.mapAction?.trailing(for: id, from: self)
+                trailing: self.mapAction.map { .custom($0.trailing(for: id, from: self)) } ?? .none
             )
             // The avatar keeps its own load, keyed by the row's person (#780,
             // the avatar contract #1750).

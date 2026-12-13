@@ -90,7 +90,10 @@ final class ChannelJoinRequestsViewController: UIViewController {
         collectionView.applyTopEdge(for: .titled)
         collectionView.pin(to: view)
 
-        let cell = UICollectionView.CellRegistration<PersonListCell, ChannelJoinRequestsViewModel.Row> { [weak self] cell, _, row in
+        // A list of people in a grouped list, by channel (#2902): the kind's
+        // rows, the list's own cards and headers.
+        let cell = PersonListKind.people.rowRegistration(of: ChannelJoinRequestsViewModel.Row.self) {
+            [weak self] cell, _, row in
             self?.configure(cell, with: row)
         }
         let header = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(
@@ -112,36 +115,22 @@ final class ChannelJoinRequestsViewController: UIViewController {
     private func configure(_ cell: PersonListCell, with row: ChannelJoinRequestsViewModel.Row) {
         let when = RelativeAgeFormatter.short(from: row.requestedAt, to: Date())
         let second = [row.handle.map { "@\($0)" }, when].compactMap(\.self).joined(separator: " · ")
-        cell.configure(with: PersonRowContent(
-            displayName: row.name, handle: second,
-            monogram: MonogramAvatarView.monogram(name: row.name, handle: row.handle ?? "")
-        ))
-        cell.avatar.setPicture(row.avatarURL, pipeline: imagePipeline)
-        let approve = Self.approveButton(for: row.name)
-        let decline = AppIconButton(style: .glyph, content: .symbol("xmark"))
-        decline.inkColor = .secondaryLabel
-        decline.accessibilityLabel = "Decline \(row.name)"
         let id = row.id
         let channel = row.channelID
-        approve.addAction(UIAction { [weak self] _ in
-            self?.viewModel.answer(id, in: channel, approve: true)
-        }, for: .primaryActionTriggered)
-        decline.addAction(UIAction { [weak self] _ in
-            self?.viewModel.answer(id, in: channel, approve: false)
-        }, for: .primaryActionTriggered)
-        cell.accessories = [
-            .customView(configuration: .init(customView: approve, placement: .trailing(displayed: .always), reservedLayoutWidth: .actual)),
-            .customView(configuration: .init(customView: decline, placement: .trailing(displayed: .always), reservedLayoutWidth: .actual)),
-        ]
-    }
-
-    /// A request's Approve: the row action (#2231) — repeated on every
-    /// request, so on the tinted ground, not a solid capsule. Internal for
-    /// tests.
-    static func approveButton(for name: String) -> AppButton {
-        let approve = AppButton(aspect: .rowAction, size: .row, content: .title("Approve"))
-        approve.accessibilityLabel = "Approve \(name)"
-        return approve
+        // The request's two answers, one slot (#2231): Approve on the row
+        // action's tinted ground — repeated on every request — and a ✕.
+        cell.configure(
+            with: PersonRowContent(
+                displayName: row.name, handle: second,
+                monogram: MonogramAvatarView.monogram(name: row.name, handle: row.handle ?? "")
+            ),
+            trailing: .answer(PersonRowAnswer(
+                name: row.name,
+                onApprove: { [weak self] in self?.viewModel.answer(id, in: channel, approve: true) },
+                onDecline: { [weak self] in self?.viewModel.answer(id, in: channel, approve: false) }
+            ))
+        )
+        cell.avatar.setPicture(row.avatarURL, pipeline: imagePipeline)
     }
 
     // MARK: - Render

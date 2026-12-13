@@ -327,15 +327,18 @@ package final class FamilyAndTeensViewController: UIViewController, SettingsSect
             }
             cell.contentConfiguration = content
         }
-        let linkRegistration = UICollectionView.CellRegistration<PersonListCell, Supervision> { [weak self] cell, _, link in
+        // A list of people in a form (#2902): the kind's rows, the form's card.
+        let linkRegistration = PersonListKind.people.rowRegistration(of: Supervision.self) { [weak self] cell, _, link in
             let profile = link.primary
-            cell.configure(with: PersonRowContent(
-                displayName: link.name,
-                // The side, beside the handle: a teen reads "Supervises you".
-                handle: "\(link.handleText) · \(SupervisionCopy.roleText(link))",
-                monogram: MonogramAvatarView.monogram(name: profile?.displayName ?? "", handle: profile?.handle ?? link.name)
-            ))
-            cell.accessories.append(.disclosureIndicator())
+            cell.configure(
+                with: PersonRowContent(
+                    displayName: link.name,
+                    // The side, beside the handle: a teen reads "Supervises you".
+                    handle: "\(link.handleText) · \(SupervisionCopy.roleText(link))",
+                    monogram: MonogramAvatarView.monogram(name: profile?.displayName ?? "", handle: profile?.handle ?? link.name)
+                ),
+                trailing: .disclosure
+            )
             cell.avatar.setPicture(profile?.avatarURL, pipeline: self?.imagePipeline)
         }
         dataSource = UICollectionViewDiffableDataSource<Section, Item>(collectionView: collectionView) { collectionView, indexPath, item in

@@ -59,7 +59,7 @@ struct PersonRowDensityTests {
 
     /// Rows of each kind in a real list, as a host lays them out.
     private func rowHeights(
-        _ rows: [PersonRowContent], density: PersonRowDensity
+        _ rows: [PersonRowContent], kind: PersonListKind
     ) -> (heights: [CGFloat], cells: [PersonListCell]) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
         let list = UICollectionView(
@@ -68,8 +68,8 @@ struct PersonRowDensityTests {
                 using: UICollectionLayoutListConfiguration(appearance: .plain)
             )
         )
-        let registration = UICollectionView.CellRegistration<PersonListCell, Int> { cell, _, index in
-            cell.configure(with: rows[index], trailing: nil, density: density)
+        let registration = kind.rowRegistration(of: Int.self) { cell, _, index in
+            cell.configure(with: rows[index])
         }
         let source = UICollectionViewDiffableDataSource<Int, Int>(collectionView: list) { view, path, index in
             view.dequeueConfiguredReusableCell(using: registration, for: path, item: index)
@@ -93,7 +93,7 @@ struct PersonRowDensityTests {
     /// A person is 56 with or without a second line (#2853, the owner
     /// 2026-12-12; `PersonRowSteadyHeightTests`); a query is 48.
     @Test func aCompactListLaysQueriesAt48AndPeopleAt56() {
-        let (heights, cells) = rowHeights([query, person, personOneLine], density: .compact)
+        let (heights, cells) = rowHeights([query, person, personOneLine], kind: .shortcuts)
         #expect(lands(heights, on: [48, 56, 56]), "\(heights)")
         // One slot, one text margin, whatever the row holds.
         #expect(cells.map(\.debugSlot) == [40, 40, 40])
@@ -101,7 +101,7 @@ struct PersonRowDensityTests {
     }
 
     @Test func aStandardListKeepsEveryRowAt72() {
-        let (heights, cells) = rowHeights([query, person, personOneLine], density: .standard)
+        let (heights, cells) = rowHeights([query, person, personOneLine], kind: .people)
         #expect(lands(heights, on: [72, 72, 72]), "\(heights)")
         #expect(cells.map(\.debugSlot) == [56, 56, 56])
         #expect(cells.map(\.debugTextGap) == [16, 16, 16])
@@ -126,7 +126,8 @@ struct PersonRowDensityTests {
     /// 40 pt face, 8 pt above and below, 56 pt — no jump when the rows land.
     @Test func aCompactSkeletonRowMatchesTheLoadedRow() {
         let cell = PersonSkeletonCell(frame: CGRect(x: 0, y: 0, width: 440, height: 100))
-        cell.configure(at: 0, density: .compact)
+        cell.kind = .shortcuts
+        cell.configure(at: 0)
         let height = cell.contentView.systemLayoutSizeFitting(
             CGSize(width: 440, height: 0),
             withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
@@ -136,7 +137,8 @@ struct PersonRowDensityTests {
         // A person row's one height, second line or not (#2853, 2026-12-12).
         #expect(height == 56)
 
+        cell.kind = .people
         cell.configure(at: 0)
-        #expect(cell.debugAvatarSide == 56, "a recycled bone kept the compact face")
+        #expect(cell.debugAvatarSide == 56, "a people list's bone kept the compact face")
     }
 }

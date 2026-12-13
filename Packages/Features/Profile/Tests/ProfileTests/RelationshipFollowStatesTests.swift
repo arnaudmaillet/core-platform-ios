@@ -209,7 +209,7 @@ struct RelationshipFollowStatesTests {
             return Self.firstCell(in: screen.view) != nil
         })
         let cell = try #require(Self.firstCell(in: screen.view))
-        cell.onAction?()
+        cell.debugTapTrailing()
         #expect(screen.presentedViewController == nil, "an unfollow confirmation was presented")
         var unfollows: [ProfileID] = []
         for _ in 0..<200 where unfollows.isEmpty {
@@ -219,8 +219,8 @@ struct RelationshipFollowStatesTests {
         #expect(unfollows == [ProfileID("kenji")], "the tap did not unfollow")
     }
 
-    private static func firstCell(in view: UIView) -> RelationshipListCell? {
-        if let cell = view as? RelationshipListCell { return cell }
+    private static func firstCell(in view: UIView) -> PersonListCell? {
+        if let cell = view as? PersonListCell { return cell }
         for subview in view.subviews {
             if let cell = firstCell(in: subview) { return cell }
         }
@@ -285,9 +285,9 @@ struct RelationshipFollowStatesTests {
     /// button (#932, #933): each its own press, attached once. (The
     /// profile's Follow is a bar item since #2475: the bar draws its press.)
     @Test func everyFollowButtonHasExactlyOnePress() throws {
-        let cell = RelationshipListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 64))
-        cell.configure(with: row(.follow), imagePipeline: nil)
-        let rowFollow = cell.debugActionButton
+        let cell = PersonListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 64))
+        cell.configure(with: row(.follow), imagePipeline: nil) {}
+        let rowFollow = cell.debugRelationshipButton
         #expect(PressFeedback.attached(to: rowFollow) === rowFollow.pressFeedback, "the row's Follow carries a second press")
         rowFollow.sendActions(for: .touchDown)
         rowFollow.sendActions(for: .touchCancel)
@@ -310,26 +310,26 @@ struct RelationshipFollowStatesTests {
     @Test func everyStateIsOneLineAndAChangeBlursOver() {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.isHidden = true
-        let cell = RelationshipListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 64))
+        let cell = PersonListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 64))
         window.addSubview(cell)
         for action in [ProfileRelationshipsViewModel.RowAction.follow, .followBack, .following, .requested] {
-            cell.configure(with: row(action, id: "p-\(action)"), imagePipeline: nil)
-            let button = cell.debugActionButton
+            cell.configure(with: row(action, id: "p-\(action)"), imagePipeline: nil) {}
+            let button = cell.debugRelationshipButton
             cell.layoutIfNeeded()
             button.updateConfiguration()
             // The real button, resolved — not `fittingSize`, which is what
             // the reserved width is computed from.
             let fitting = button.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-            #expect(fitting.width <= cell.debugReservedActionWidth + 0.5,
-                    "\(action) is wider than the column: \(fitting.width) > \(cell.debugReservedActionWidth)")
+            #expect(fitting.width <= cell.debugRelationshipSlotWidth + 0.5,
+                    "\(action) is wider than the column: \(fitting.width) > \(cell.debugRelationshipSlotWidth)")
             #expect(fitting.height < 40, "\(action) wrapped: \(fitting)")
         }
-        cell.debugActionButton.reducesMotion = { false }
-        cell.configure(with: row(.followBack), imagePipeline: nil)
+        cell.debugRelationshipButton.reducesMotion = { false }
+        cell.configure(with: row(.followBack), imagePipeline: nil) {}
         cell.layoutIfNeeded()
-        cell.configure(with: row(.following), imagePipeline: nil)
-        #expect(cell.debugActionButton.events.last == .blurMorph, "the same person's change of state did not blur over")
-        #expect(cell.debugActionButton.content.title == "Following")
+        cell.configure(with: row(.following), imagePipeline: nil) {}
+        #expect(cell.debugRelationshipButton.events.last == .blurMorph, "the same person's change of state did not blur over")
+        #expect(cell.debugRelationshipButton.content.title == "Following")
     }
 
     /// Followers / Following / Mutuals rows (#932): each state is the app's
@@ -344,18 +344,18 @@ struct RelationshipFollowStatesTests {
             (.requested, "Requested", .quiet, "Withdraw your request to Ava")
         ]
         for (action, title, ground, label) in expected {
-            let cell = RelationshipListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 64))
-            cell.configure(with: row(action), imagePipeline: nil)
-            let button = cell.debugActionButton
+            let cell = PersonListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 64))
+            cell.configure(with: row(action), imagePipeline: nil) {}
+            let button = cell.debugRelationshipButton
             #expect(button.aspect == .rowAction)
             #expect(button.configuration?.title == title)
             #expect(button.currentGround == ground, "\(action) is not on the \(ground) ground")
             #expect(button.accessibilityLabel == label)
-            #expect(cell.accessories.count == 2, "\(action) has no button")
+            #expect(cell.debugTrailingAccessoryCount == 1, "\(action) has no button, or more than one")
         }
-        let inert = RelationshipListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 64))
-        inert.configure(with: row(.inert), imagePipeline: nil)
-        #expect(inert.accessories.count == 1, "an inert row offers a button")
+        let inert = PersonListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 64))
+        inert.configure(with: row(.inert), imagePipeline: nil) {}
+        #expect(inert.debugTrailingAccessoryCount == 0, "an inert row offers a button")
     }
 
     /// A reused cell showing someone else takes their state at once — only
@@ -363,14 +363,14 @@ struct RelationshipFollowStatesTests {
     @Test func aNewPersonOnAReusedRowDoesNotAnimate() {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.isHidden = true
-        let cell = RelationshipListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 64))
+        let cell = PersonListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 64))
         window.addSubview(cell)
-        cell.configure(with: row(.follow, id: "ava"), imagePipeline: nil)
+        cell.configure(with: row(.follow, id: "ava"), imagePipeline: nil) {}
         cell.layoutIfNeeded()
-        let before = cell.debugActionButton.events.count
-        cell.configure(with: row(.following, id: "ben"), imagePipeline: nil)
-        #expect(cell.debugActionButton.events.count == before, "a different person's state animated in")
-        #expect(cell.debugActionButton.configuration?.title == "Following")
-        #expect(cell.debugActionButton.isSelected)
+        let before = cell.debugRelationshipButton.events.count
+        cell.configure(with: row(.following, id: "ben"), imagePipeline: nil) {}
+        #expect(cell.debugRelationshipButton.events.count == before, "a different person's state animated in")
+        #expect(cell.debugRelationshipButton.configuration?.title == "Following")
+        #expect(cell.debugRelationshipButton.isSelected)
     }
 }

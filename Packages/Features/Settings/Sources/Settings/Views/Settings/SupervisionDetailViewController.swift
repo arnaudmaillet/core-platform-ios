@@ -168,13 +168,16 @@ package final class SupervisionDetailViewController: UIViewController {
     }
 
     private func configureDataSource() {
-        let person = UICollectionView.CellRegistration<PersonListCell, SupervisionProfile> { [weak self] cell, _, profile in
-            cell.configure(with: PersonRowContent(
-                displayName: profile.name,
-                handle: "@\(profile.handle)",
-                monogram: MonogramAvatarView.monogram(name: profile.displayName, handle: profile.handle)
-            ))
-            if self?.router != nil { cell.accessories.append(.disclosureIndicator()) }
+        // A list of people in a form (#2902): the kind's rows, the form's card.
+        let person = PersonListKind.people.rowRegistration(of: SupervisionProfile.self) { [weak self] cell, _, profile in
+            cell.configure(
+                with: PersonRowContent(
+                    displayName: profile.name,
+                    handle: "@\(profile.handle)",
+                    monogram: MonogramAvatarView.monogram(name: profile.displayName, handle: profile.handle)
+                ),
+                trailing: self?.router != nil ? .disclosure : .none
+            )
             cell.avatar.setPicture(profile.avatarURL, pipeline: self?.imagePipeline)
         }
         let row = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, item in

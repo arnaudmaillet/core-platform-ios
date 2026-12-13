@@ -128,9 +128,9 @@ public final class ShareSheetViewController: UIViewController {
     /// there is. The search row floats over it; insets, not constraints, keep
     /// the rows clear of that row and of the keyboard.
     private lazy var resultsView: UICollectionView = {
-        var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
-        // The sheet's glass is the background; a list appearance colour here
-        // would paint over it.
+        // A list of people (#2902). The sheet's glass is the background; a
+        // list appearance colour here would paint over it.
+        var configuration = PersonListKind.people.listConfiguration()
         configuration.backgroundColor = .clear
         let list = UICollectionView(
             frame: .zero,
@@ -154,7 +154,7 @@ public final class ShareSheetViewController: UIViewController {
     private let emptyResultsLabel = UILabel()
     /// Rows where the people will be while a search runs with nothing to
     /// show yet (charter P8) — the spinner it replaces stood in an empty band.
-    private let resultsSkeleton = PersonListSkeletonView()
+    private let resultsSkeleton = PersonListSkeletonView(kind: .people)
     /// The suggestion set, retained so entering search can show it instantly.
     /// An empty list behind a blinking cursor reads as "no one to send to";
     /// the people you'd most likely pick are already in hand.
@@ -888,17 +888,19 @@ public final class ShareSheetViewController: UIViewController {
         // THE app's person row (#1750): its avatar is the app's avatar — the
         // picture with its skeleton, the initials without one — where this
         // list drew a grey disc and cut to the face when it landed.
-        let registration = UICollectionView.CellRegistration<PersonListCell, ShareTarget> {
+        let registration = PersonListKind.people.rowRegistration(of: ShareTarget.self) {
             [imagePipeline, weak self] cell, _, target in
-            cell.configure(with: PersonRowContent(
-                displayName: target.displayName,
-                // The handle without its `@`: the sigil is decoration here,
-                // and the row already reads as a person.
-                handle: target.handle,
-                monogram: MonogramAvatarView.monogram(name: target.displayName, handle: target.handle)
-            ))
+            cell.configure(
+                with: PersonRowContent(
+                    displayName: target.displayName,
+                    // The handle without its `@`: the sigil is decoration
+                    // here, and the row already reads as a person.
+                    handle: target.handle,
+                    monogram: MonogramAvatarView.monogram(name: target.displayName, handle: target.handle)
+                ),
+                trailing: .checkmark(isOn: self?.selectedTargets.contains(target) == true)
+            )
             cell.avatar.setPicture(target.avatarURL, pipeline: imagePipeline)
-            cell.accessories = self?.selectedTargets.contains(target) == true ? [.checkmark()] : []
             // Cleared, so the sheet's glass runs behind the list: a list
             // cell's default background is an opaque block on the material.
             var background = UIBackgroundConfiguration.listPlainCell()

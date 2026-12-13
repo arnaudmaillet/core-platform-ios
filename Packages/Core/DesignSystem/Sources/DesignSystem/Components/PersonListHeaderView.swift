@@ -1,8 +1,8 @@
-import DesignSystem
 import UIKit
 
-/// A section header with an action on its trailing edge — "Recent" and the
-/// "Clear all" that empties it.
+/// The section header of a list of people, queries or hashtags
+/// (`PersonListKind`, #2902): the app's pinned title pill, and an optional
+/// action on its trailing edge — "Recent" and the "Clear all" that empties it.
 ///
 /// Composes `SectionHeaderPillButton` rather than extending it: the pill
 /// keeps owning how a header looks (the app's one section title,
@@ -10,30 +10,30 @@ import UIKit
 /// beside it. A pinned capsule cannot carry a trailing accessory the way a
 /// flow title can (`SectionTitleView.trailingAccessory`), so the action
 /// stays a sibling of the pill, on the same surface inset from the far edge.
+/// With no action it is `SectionHeaderCapsuleView` to the point.
 ///
 /// ⚠️ **The action scrolls with the list; only the title pins** (the owner,
 /// 2026-12-12, #2853: "Clear all" is not sticky, it stays in the scroll
 /// view). A plain list pins the WHOLE header, so the action is translated back
 /// by however far the pin has carried the header past its natural place.
-final class ExploreSectionHeaderView: UICollectionReusableView {
-    /// Fires when the trailing action is tapped. Re-assigned on every
-    /// configure, since the view is reused across sections.
-    var onAction: (() -> Void)?
-
+public final class PersonListHeaderView: UICollectionReusableView {
     private let pill = SectionHeaderPillButton()
     private let actionButton = UIButton(type: .system)
     private var actionTrailing: NSLayoutConstraint?
+    /// Fires when the trailing action is tapped: the configured header's.
+    private var onAction: (() -> Void)?
     /// The section this header names, for its natural (unpinned) place.
     private var section: Int?
     private var scrollObservation: NSKeyValueObservation?
 
-    override init(frame: CGRect) {
+    public override init(frame: CGRect) {
         super.init(frame: frame)
         pill.pinAsHeader(in: self)
 
         var configuration = UIButton.Configuration.plain()
         configuration.contentInsets = .zero
         actionButton.configuration = configuration
+        actionButton.isHidden = true
         actionButton.addAction(
             UIAction { [weak self] _ in self?.onAction?() }, for: .primaryActionTriggered
         )
@@ -54,15 +54,19 @@ final class ExploreSectionHeaderView: UICollectionReusableView {
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    override func prepareForReuse() {
+    public override func prepareForReuse() {
         super.prepareForReuse()
         onAction = nil
+        pill.onTap = nil
         actionButton.transform = .identity
+        // A recycled header starts as a title: its shape is re-read only when
+        // the list's offset moves (`SectionHeaderCapsuleView`, #2170).
+        if pill.presentation != .inline { pill.setPresentation(.inline, animated: false) }
     }
 
-    override func didMoveToWindow() {
+    public override func didMoveToWindow() {
         super.didMoveToWindow()
         scrollObservation = nil
         guard window != nil, let list = enclosingList() else { return }
@@ -95,34 +99,35 @@ final class ExploreSectionHeaderView: UICollectionReusableView {
         actionButton.transform = carry > 0 ? CGAffineTransform(translationX: 0, y: -carry) : .identity
     }
 
-    override func layoutSubviews() {
+    public override func layoutSubviews() {
         pill.alignToSurface()
         let trailing = SectionTitleView.surfaceInsets(of: self).trailing
         if actionTrailing?.constant != trailing { actionTrailing?.constant = trailing }
         super.layoutSubviews()
     }
 
-    override func apply(_ layoutAttributes: UICollectionViewLayoutAttributes) {
+    public override func apply(_ layoutAttributes: UICollectionViewLayoutAttributes) {
         super.apply(layoutAttributes)
         section = layoutAttributes.indexPath.section
         followTheList()
     }
 
-    /// `actionTitle` nil hides the trailing button, so a section without an
-    /// action is just a header.
-    func configure(title: String?, actionTitle: String? = nil) {
-        pill.setPillTitle(title)
-
-        actionButton.isHidden = actionTitle == nil
-        guard let actionTitle else { return }
+    /// The section's title and its trailing action; nil draws no title. A
+    /// header without an action is just a title.
+    public func configure(_ header: PersonListHeader?) {
+        pill.setPillTitle(header?.title)
+        pill.onTap = header?.onTitleTap
+        onAction = header?.action?.handler
+        actionButton.isHidden = header?.action == nil
+        guard let action = header?.action else { return }
         var attributes = AttributeContainer()
         attributes.font = .appFont(forTextStyle: .subheadline)
-        actionButton.configuration?.attributedTitle = AttributedString(actionTitle, attributes: attributes)
+        actionButton.configuration?.attributedTitle = AttributedString(action.title, attributes: attributes)
     }
 
     #if DEBUG
-    /// Internal for tests: the pinned title and the action that scrolls away.
-    var debugPill: SectionHeaderPillButton { pill }
-    var debugActionButton: UIButton { actionButton }
+    /// The pinned title and the action that scrolls away. Tests.
+    public var debugPill: SectionHeaderPillButton { pill }
+    public var debugActionButton: UIButton { actionButton }
     #endif
 }

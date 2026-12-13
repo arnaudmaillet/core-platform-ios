@@ -5,7 +5,7 @@ import PackageDescription
 // app builds (`ProfileRepository`, `AccountRepository`, the sessions, the
 // gallery, the relationships…), the capability protocols they answer and
 // their value types, with the two pieces of UI the profile and Settings both
-// draw (`RelationshipListCell`, `EditFieldViewController`) and the
+// draw (the relationship row's slot, `EditFieldViewController`) and the
 // relationship list's model.
 //
 // Profile and Settings both read it, and a feature never depends on another

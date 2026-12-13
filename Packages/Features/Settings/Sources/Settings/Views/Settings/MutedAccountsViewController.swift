@@ -76,16 +76,20 @@ package final class MutedAccountsViewController: UIViewController {
     }
 
     private func configureDataSource() {
-        let personRegistration = UICollectionView.CellRegistration<PersonListCell, MutedProfile> { [weak self] cell, _, profile in
-            cell.configure(with: PersonRowContent(
-                displayName: profile.displayName.isEmpty ? profile.handle : profile.displayName,
-                handle: MutedAccountsViewModel.detail(for: profile),
-                monogram: MonogramAvatarView.monogram(name: profile.displayName, handle: profile.handle)
-            ))
+        // A list of people in a form (#2902): the kind's rows, the form's card.
+        let personRegistration = PersonListKind.people.rowRegistration(of: MutedProfile.self) { [weak self] cell, _, profile in
+            cell.configure(
+                with: PersonRowContent(
+                    displayName: profile.displayName.isEmpty ? profile.handle : profile.displayName,
+                    handle: MutedAccountsViewModel.detail(for: profile),
+                    monogram: MonogramAvatarView.monogram(name: profile.displayName, handle: profile.handle)
+                ),
+                // The unmute under way (#1775).
+                trailing: self?.busyHandles.contains(profile.handle) == true ? .busy : .none
+            )
             // The avatar keeps its own load and drops a late face for the
             // person the row was before (#780, the avatar contract #1750).
             cell.avatar.setPicture(profile.avatarURL, pipeline: self?.imagePipeline)
-            cell.accessories = self?.busyHandles.contains(profile.handle) == true ? [.busy()] : []
         }
         let messageRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, item in
             var content = UIListContentConfiguration.cell()

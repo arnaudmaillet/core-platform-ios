@@ -8,7 +8,7 @@ import UIKit
 /// Settings → Privacy → Activity and Discovery → Find Friends from Contacts
 /// (#412). Explains before iOS asks for the address book, then lists the
 /// profiles behind the contacts with the app's follow-button person row
-/// (`RelationshipListCell`). Denied, limited, empty, offline and failed each
+/// (the shared person row, #2902). Denied, limited, empty, offline and failed each
 /// get their own state; a follow that fails says so through `Feedback`.
 package final class ContactFriendsViewController: UIViewController {
     private let viewModel: ContactFriendsViewModel
@@ -105,7 +105,9 @@ package final class ContactFriendsViewController: UIViewController {
         collectionView.delegate = self
         view.addSubview(collectionView)
 
-        let rowRegistration = UICollectionView.CellRegistration<RelationshipListCell, ProfileID> { [weak self] cell, _, id in
+        // A list of people in a form (#2902): the shared row with the
+        // viewer's standing in its slot.
+        let rowRegistration = PersonListKind.people.rowRegistration(of: ProfileID.self) { [weak self] cell, _, id in
             guard let self, let row = rowsByID[id] else { return }
             cell.configure(with: ProfileRelationshipsViewModel.Row(
                 id: row.id,
@@ -116,10 +118,8 @@ package final class ContactFriendsViewController: UIViewController {
                 isVerified: false,
                 action: Self.action(for: row),
                 isViewer: false
-            ), imagePipeline: imagePipeline)
-            cell.loadAvatar(row.avatarURL)
-            // On at the tap; off is silent (#1886).
-            cell.onAction = { [weak self] in
+            ), imagePipeline: imagePipeline) { [weak self] in
+                // On at the tap; off is silent (#1886).
                 if self?.viewModel.toggleFollow(id) == true { Haptics.play(.toggleOn) }
             }
         }

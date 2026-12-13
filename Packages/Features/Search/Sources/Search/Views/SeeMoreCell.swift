@@ -62,7 +62,7 @@ final class SeeMoreCell: UICollectionViewListCell {
         accessibilityLabel = label.text
         // The compact list's one-line height, from this row's own content;
         // a larger text size grows it.
-        let inset = PersonRowDensity.compact.verticalInset(
+        let inset = PersonListKind.shortcuts.density.verticalInset(
             forContentHeight: max(Self.glyphSide, label.intrinsicContentSize.height)
         )
         topPin?.constant = inset

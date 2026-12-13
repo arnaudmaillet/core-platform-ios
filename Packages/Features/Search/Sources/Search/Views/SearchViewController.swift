@@ -699,9 +699,7 @@ final class SearchViewController: UIViewController {
         type: { [weak self] in self?.setFieldText($0); self?.report(query: $0) })
 
     private func configureCollectionView() {
-        let layout = ExploreLayout.make { [weak self] index in
-            self?.visibleSections[safe: index]?.title != nil
-        }
+        let layout = ExploreLayout.make { [weak self] index in self?.visibleSections[safe: index] }
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
         collectionView.delegate = self
         collectionView.keyboardDismissMode = .onDrag
@@ -721,17 +719,15 @@ final class SearchViewController: UIViewController {
             collectionView.bottomAnchor.constraint(equalTo: parent.bottomAnchor)
         }
 
-        // The SAME cell the Suggestions and results sections use: a remembered
-        // person and a suggested person are the same person (once a 48pt
-        // avatar in one section and a 22pt glyph in the other). ⚠️ COMPACT
-        // (#2853): the resting and typing lists are shortcuts, scanned, so
-        // they are packed tighter than the People results (`standard`).
-        let rowRegistration = UICollectionView.CellRegistration<PersonListCell, String> {
-            [weak self] cell, _, id in
+        // The SAME row the Suggestions and results sections use, the compose
+        // picker's and the inbox's: a remembered person, a suggested one and a
+        // search hit are one person. ⚠️ The resting and typing lists are
+        // SHORTCUTS (#2853), scanned, so packed tighter than the People
+        // results, a list of PEOPLE (`PersonListKind`, #2902).
+        let rowRegistration = PersonListKind.shortcuts.rowRegistration(of: String.self) { [weak self] cell, _, id in
             guard let self, let model = self.recentsByID[id] else { return }
             // ✕ on history, "View on map" on a person (#2713), ↖ on the rest (#2854).
-            let trailing = rowTrailing.action(for: model, from: self)
-            cell.configure(with: model.rowContent, trailing: trailing, density: .compact)
+            cell.configure(with: model.rowContent, trailing: rowTrailing.trailing(for: model, from: self))
             cell.avatar.setPicture(model.avatarURL, pipeline: self.imagePipeline)
         }
 
@@ -740,52 +736,40 @@ final class SearchViewController: UIViewController {
             cell.configure(hiddenCount: hiddenCount)
         }
 
-        let resultRegistration = UICollectionView.CellRegistration<PersonListCell, ProfileID> {
-            [weak self] cell, _, id in
+        let resultRegistration = PersonListKind.people.rowRegistration(of: ProfileID.self) { [weak self] cell, _, id in
             guard let self, let model = self.resultsByID[id] else { return }
-            cell.configure(with: model.rowContent, trailing: self.mapAction?.trailing(for: id, from: self))
+            let trailing = self.mapAction.map { PersonRowTrailing.custom($0.trailing(for: id, from: self)) }
+            cell.configure(with: model.rowContent, trailing: trailing ?? .none)
             cell.avatar.setPicture(model.avatarURL, pipeline: self.imagePipeline)
         }
 
-        // The SAME row the results list uses, and the compose picker, and the
-        // inbox's search. A creator and a search hit are both a person, and a
-        // screen that drew them differently would be saying they are not.
-        let suggestedRegistration = UICollectionView.CellRegistration<PersonListCell, ProfileID> {
-            [weak self] cell, _, id in
+        let suggestedRegistration = PersonListKind.shortcuts.rowRegistration(of: ProfileID.self) { [weak self] cell, _, id in
             guard let self, let creator = self.creatorsByID[id] else { return }
             cell.configure(with: PersonRowContent(
                 displayName: creator.displayName,
                 handle: creator.handle,
                 monogram: creator.monogram,
                 context: creator.context
-            ), density: .compact)
+            ))
             cell.avatar.setPicture(creator.avatarURL, pipeline: self.imagePipeline)
         }
 
-        let suggestedSkeletonRegistration =
-            UICollectionView.CellRegistration<PersonSkeletonCell, Int> { cell, _, index in
-                cell.configure(at: index, density: .compact)
-            }
+        let suggestedSkeletonRegistration = PersonListKind.shortcuts.skeletonRegistration()
 
         // A plain list pins its headers, so rows pass DIRECTLY under this one.
         // The pill inside carries its own glass, and its clear background is
-        // what lets the rows show through around it.
-        let headerRegistration = UICollectionView.SupplementaryRegistration<ExploreSectionHeaderView>(
-            elementKind: UICollectionView.elementKindSectionHeader
-        ) { [weak self] header, _, indexPath in
-            // Captured by SECTION, not by index path: the header is reused and
-            // its index path is only valid for this configure pass, whereas
-            // the section it names survives the snapshots that reshuffle rows
-            // beneath it.
+        // what lets the rows show through around it. Captured by SECTION, not
+        // by index path: the header is reused and its index path is only
+        // valid for this configure pass, whereas the section it names survives
+        // the snapshots that reshuffle rows beneath it.
+        let headerRegistration = PersonListKind.shortcuts.headerRegistration { [weak self] indexPath in
             let section = self?.visibleSections[safe: indexPath.section]
-            header.configure(
-                title: section?.title,
-                actionTitle: section?.actionTitle
-            )
-            header.onAction = { [weak self] in
-                guard section == .recent else { return }
-                self?.viewModel.didClearRecents()
-            }
+            return PersonListHeader(title: section?.title, action: section?.actionTitle.map { title in
+                .init(title: title) { [weak self] in
+                    guard section == .recent else { return }
+                    self?.viewModel.didClearRecents()
+                }
+            })
         }
 
         dataSource = UICollectionViewDiffableDataSource<SearchSection, SearchItem>(

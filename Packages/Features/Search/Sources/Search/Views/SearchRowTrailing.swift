@@ -32,23 +32,24 @@ final class SearchRowTrailing {
         self.type = type
     }
 
-    /// `row`'s button; nil when it has none ("View on map" with no map).
-    func action(for row: SearchRowDisplayModel, from source: UIViewController) -> PersonRowTrailingAction? {
+    /// `row`'s trailing slot; empty when it has no button ("View on map"
+    /// with no map).
+    func trailing(for row: SearchRowDisplayModel, from source: UIViewController) -> PersonRowTrailing {
         switch row.trailingAccessory {
         case .remove:
-            .remove(row.rowContent.displayName) { [forget] in forget(row.id) }
+            .remove(row.rowContent.displayName, handler: { [forget] in forget(row.id) })
         case .viewOnMap(let person):
-            mapAction?.trailing(for: person, from: source)
+            mapAction.map { .custom($0.trailing(for: person, from: source)) } ?? .none
         case .fill:
-            fillAction(for: row)
+            fillTrailing(for: row)
         }
     }
 
-    private func fillAction(for row: SearchRowDisplayModel) -> PersonRowTrailingAction {
+    private func fillTrailing(for row: SearchRowDisplayModel) -> PersonRowTrailing {
         #if DEBUG
         tapForQAIfRequested(row.text)
         #endif
-        return .fillSearch(row.text) { [weak self] in self?.fill(row.text) }
+        return .fill(row.text, handler: { [weak self] in self?.fill(row.text) })
     }
 
     /// ↖ (#2854): the completion in the field to keep typing from — no

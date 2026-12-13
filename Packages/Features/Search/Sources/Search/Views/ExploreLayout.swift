@@ -46,6 +46,16 @@ enum SearchSection: Hashable {
         }
     }
 
+    /// The kind of list the section is (#2902): the resting and typing
+    /// lists are shortcuts, scanned (#2853); a submitted search's answer is
+    /// a list of people.
+    var kind: PersonListKind {
+        switch self {
+        case .recent, .suggestions, .completions: .shortcuts
+        case .results: .people
+        }
+    }
+
     /// The trailing action in the header, if any.
     var actionTitle: String? {
         switch self {
@@ -83,8 +93,11 @@ enum SearchItem: Hashable {
 /// surface read as a magazine, and the rail in particular put the one section
 /// the viewer could not scan vertically in the middle of two they could.
 enum ExploreLayout {
-    /// `hasHeader` is asked PER SECTION and at layout time, because which
-    /// sections are on screen depends on which phase is showing.
+    /// `section` is asked PER SECTION and at layout time, because which
+    /// sections are on screen depends on which phase is showing. Each is laid
+    /// out by its kind (`PersonListKind`): no hairlines, a header when it is
+    /// titled, the first header flush with the top and the others one
+    /// section gap below the rows above them.
     ///
     /// `@MainActor` on the whole function, not just on the closure: the
     /// section provider both calls a main-actor closure and hands the layout
@@ -93,32 +106,13 @@ enum ExploreLayout {
     /// compiler as the environment escaping onto the main actor.
     @MainActor
     static func make(
-        hasHeader: @escaping @MainActor (Int) -> Bool
+        section: @escaping @MainActor (Int) -> SearchSection?
     ) -> UICollectionViewCompositionalLayout {
         UICollectionViewCompositionalLayout { index, environment in
-            var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
-            configuration.headerMode = hasHeader(index) ? .supplementary : .none
-            // No hairlines. Every row on this screen already reads as its own
-            // object — a 48pt disc, a name, a handle — and at this density the
-            // rules were drawing a grid around content that did not need one.
-            //
-            // A property of the LIST, not of the cell: `PersonListCell` still
-            // ties its `separatorLayoutGuide` to the text column, because the
-            // compose picker and the inbox's search show separators and need
-            // them inset past the avatar. Turning them off here leaves that
-            // alone rather than reaching into a shared component to disable
-            // something two other screens still want.
-            configuration.showsSeparators = false
-            // Only the FIRST section loses its top padding. That padding is
-            // what separates a header from the rows above it; at the top of
-            // the list there is nothing above to separate from, and the gap
-            // just pushes the content down under the navigation bar. The
-            // others leave the app's one section gap: `Spacing.section` from
-            // the rows above to the next title's line.
-            configuration.headerTopPadding = index == 0
-                ? 0
-                : SectionHeaderPillButton.sectionGap(traits: environment.traitCollection)
-            return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
+            let shown = section(index)
+            return (shown?.kind ?? .shortcuts).section(
+                at: index, headed: shown?.title != nil, environment: environment
+            )
         }
     }
 }
