@@ -465,12 +465,18 @@ final class MapsViewController: UIViewController {
     /// `viewDidAppear`, after the landing: traced, the bars sat at y 728
     /// through the whole close, then the bottom went 34 → 83 in one frame and
     /// they jumped to 679 over the bar.
+    ///
+    /// ⚠️ NOR WHILE IT COMES BACK (#2875): the rest is a floor. A "Release to
+    /// go back" close showed the bar while this view still had the bar-less
+    /// bottom, and that reading used to replace the rest: the row dropped
+    /// 49 pt, then rode back up with the bar.
     func syncBarsPosition() {
         guard activeTransition == nil else { return }
         let tabs = tabBarController
         let bottom = barsRest.bottom(
             safeAreaBottom: view.safeAreaInsets.bottom, width: view.bounds.width,
             barShows: tabs.map { !$0.isTabBarHidden } ?? false,
+            barHeight: tabs?.tabBar.bounds.height ?? 0,
             hasTabBar: tabs != nil && navigationController?.viewControllers.first === self
         )
         let target = -(bottom + Spacing.sm)
