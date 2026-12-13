@@ -215,7 +215,9 @@ struct LiquidLensRendererTests {
 
 /// The lens on the row's line (#1905, the owner's device, 2026-10-30): pulled
 /// upward, the host's presentation leans and the lens followed it ~13 pt up,
-/// its title with it. The native control keeps both level with the row.
+/// its title with it. The native control keeps both level with the row. And
+/// on the row as DRAWN (#2905): the bar's give moves the lens and its title
+/// with the other titles.
 @MainActor
 struct SelectorLensOnTheRowTests {
     /// The lens keeps the presentation's horizontal and size, and the row's
@@ -229,17 +231,58 @@ struct SelectorLensOnTheRowTests {
         #expect(placed.minX == shown.minX && placed.width == shown.width && placed.height == shown.height)
     }
 
-    /// Its title: at the lens's centre, the shader samples what the model
-    /// puts there, whatever the presentation's scale.
-    @Test(arguments: [CGFloat(1), 1.04, 0.97])
-    func theTitleUnderTheLensIsTheRowsTitle(_ scale: CGFloat) {
+    /// Its title: at the lens's centre, the shader (one scale, the
+    /// horizontal) samples what the presentation maps there, whatever the
+    /// two scales.
+    @Test(arguments: [(1, 1), (1.04, 1.04), (0.97, 0.97), (1, 1.15), (0.94, 1.2)] as [(CGFloat, CGFloat)])
+    func theTitleUnderTheLensIsTheRowsTitle(_ across: CGFloat, _ upright: CGFloat) {
         let lensCentreY: CGFloat = 104
-        let modelOffsetY: CGFloat = -40
-        let origin = SelectorLiquidLens.overlayOriginY(
-            lensCentreY: lensCentreY, scale: scale, modelOffsetY: modelOffsetY
+        let mapped = CGRect(x: 3, y: -40, width: 100 * across, height: 100 * upright)
+        let origin = SelectorLiquidLens.overlayOriginY(lensCentreY: lensCentreY, mapped: mapped)
+        // What the shader samples at the lens's centre (`glass·sx + origin`)
+        // against what the presentation maps there (`minY + glass·sy`).
+        #expect(abs((lensCentreY * across + origin) - (mapped.minY + lensCentreY * upright)) < 0.001)
+    }
+
+    /// Pulled, the bar gives (#2905, the owner's device, 2026-12-13): its
+    /// host moves in flight. The lens and its title ride that give together:
+    /// the lens's centre is on the row as drawn, and at that centre the
+    /// shader samples the title under it. Down, up, with the host's lean (a
+    /// scale about a point above the bar), and with the PRESS's stretch,
+    /// which UIKit's interactive glass makes taller than wide (traced on the
+    /// device: ×1.0–1.1 across, ×1.1–1.2 upright). With one scale for both
+    /// axes, the title sat 6–7 pt above the row.
+    @Test(arguments: [
+        (6, 1, 1), (-6, 1, 1), (6, 1.04, 1.04), (-6, 0.97, 0.97), (0, 1.04, 1.04),
+        (0, 1, 1.15), (0, 1, 1.2), (4, 0.94, 1.18),
+    ] as [(CGFloat, CGFloat, CGFloat)])
+    func pulledTheLensAndItsTitleRideTheRowsGive(_ give: CGFloat, _ across: CGFloat, _ upright: CGFloat) {
+        // The model, in the glass's space: the titles' row at y 100–140, its
+        // origin 100 down (glass → titles: −100), the lens on the row's line.
+        let rowModel = CGRect(x: 0, y: 100, width: 300, height: 40)
+        let lensModel = CGRect(x: 10, y: 96, width: 110, height: 48)
+        let modelOffsetY = -rowModel.minY
+        // The host in flight: scaled about a point above the bar, then moved
+        // by the give. Glass y of a titles y, and back.
+        let pivot: CGFloat = 40
+        func shownY(_ titlesY: CGFloat) -> CGFloat { pivot + upright * (titlesY - modelOffsetY - pivot) + give }
+        func titlesY(_ glassY: CGFloat) -> CGFloat { (glassY - give - pivot) / upright + pivot + modelOffsetY }
+        func shown(_ rect: CGRect) -> CGRect {
+            let top = shownY(rect.minY + modelOffsetY)
+            return CGRect(x: rect.minX * across, y: top, width: rect.width * across, height: rect.height * upright)
+        }
+        // The presentation's glass → titles mapping of (0, 0, 100, 100).
+        let top = titlesY(0)
+        let mapped = CGRect(x: 0, y: top, width: 100 / across, height: titlesY(100) - top)
+        let placed = SelectorLiquidLens.placedOnTheRow(
+            lensShown: shown(lensModel), lensModel: lensModel, rowShown: shown(rowModel), rowModel: rowModel,
+            mapped: mapped
         )
-        // What the shader samples at the lens's centre (`glass·scale + origin`)
-        // against what the model maps there (`glass + offset`).
-        #expect(abs((lensCentreY * scale + origin) - (lensCentreY + modelOffsetY)) < 0.001)
+        // The lens: centred on the row where it is drawn.
+        #expect(abs(placed.lens.midY - shown(rowModel).midY) < 0.001, "the lens left the row's line")
+        // Its title: what the shader samples at the lens's centre is the
+        // row's line in the titles.
+        let sampled = placed.lens.midY * (mapped.width / 100) + placed.overlayOriginY
+        #expect(abs(sampled - (rowModel.midY + modelOffsetY)) < 0.001, "the title is off the row's line")
     }
 }

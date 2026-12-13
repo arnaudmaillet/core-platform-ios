@@ -1,4 +1,3 @@
-import LaunchArguments
 import Metal
 import QuartzCore
 import UIKit
@@ -753,6 +752,9 @@ final class SelectorLiquidLens {
 
     private func render() {
         guard isPlaced, knobW > 0, knobH > 0 else { return }
+        #if DEBUG
+        SelectorLensPullDemo.startIfAsked(self)
+        #endif
         let (wT, hT) = targetSize()
         let w = isRunning && sizeW > 0 ? sizeW : wT
         let h = isRunning && sizeH > 0 ? sizeH : hT
@@ -810,20 +812,25 @@ final class SelectorLiquidLens {
         // through the presentation layers, the lens is transformed exactly as
         // the glass and the titles are, frame by frame.
         //
-        // ⚠️ BUT ACROSS ONLY, never up and down (#1905, the owner's device,
-        // 2026-10-30). Pulled upward, the presentation tree reports the whole
-        // row risen ~5.5 pt — titles and lens alike, no transform on any
-        // ancestor — yet the render server draws the real titles ~3.6 pt up,
-        // and a lens placed from those layers came out ~13 pt up, its title
-        // with it: well above the row. The native `UISegmentedControl` keeps
-        // its lens and its title on the row's line whatever the finger does
-        // vertically. So the lens takes the model's vertical centre, and its
-        // title the model's vertical mapping (below); the presentation tree
-        // keeps the horizontal and the scale, which the 2026-10-26 fix needs.
+        // ⚠️ UP AND DOWN, ON THE ROW AS DRAWN (#1905, #2905: see
+        // `SelectorLiquidLens+Row`). The lens and its title ride the row's
+        // give together, never the finger: placed from the model, the title
+        // in the lens lagged the pulled bar by its whole give.
         let shown = Self.presentationConvert(lens, from: space, to: glass)
-        let inGlass = Self.onTheRow(shown: shown.rect, model: space.convert(lens, to: glass))
+        let unit = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let mapped = titles.map { Self.presentationConvert(unit, from: glass, to: $0).rect } ?? unit
+        let placed = Self.placedOnTheRow(
+            lensShown: shown.rect, lensModel: space.convert(lens, to: glass),
+            rowShown: titles.map { Self.presentationConvert($0.bounds, from: $0, to: glass).rect } ?? .zero,
+            rowModel: titles.map { $0.convert($0.bounds, to: glass) } ?? .zero, mapped: mapped
+        )
+        let inGlass = placed.lens
         #if DEBUG
-        if Self.traces { trace(lens: lens, shown: inGlass, in: space) }
+        if Self.traces {
+            let give = placed.lens.midY - space.convert(lens, to: glass).midY
+            let overlay = (origin: placed.overlayOriginY, scale: mapped.width / 100)
+            trace(lens: lens, shown: inGlass, give: give, overlay: overlay, press: press, in: space)
+        }
         #endif
         // The lens may stand past the capsule (that is the lift), not past
         // the grown capsule.
@@ -859,20 +866,11 @@ final class SelectorLiquidLens {
         u.tintA = Float(a * fillStrength)
         let lift = min(press, 1)
         u.outline = Float(lift)
-        if let overlay, let titles {
+        if let overlay, titles != nil {
             // Glass point → titles point, through the host's live transform:
             // an origin and a scale (the transform is a scale and a shift).
-            let unit = CGRect(x: 0, y: 0, width: 100, height: 100)
-            let mapped = Self.presentationConvert(unit, from: glass, to: titles).rect
-            // The title's vertical, like the lens's, is the row's (#1905): at
-            // the lens's centre, the model's mapping.
-            let origin = CGPoint(
-                x: mapped.minX,
-                y: Self.overlayOriginY(
-                    lensCentreY: inGlass.midY, scale: mapped.width / 100,
-                    modelOffsetY: glass.convert(unit, to: titles).minY
-                )
-            )
+            // The vertical is the placement's: the row's, as drawn (#2905).
+            let origin = CGPoint(x: mapped.minX, y: placed.overlayOriginY)
             u.overlayScale = Float(mapped.width / 100)
             u.overlayEnabled = 1
             u.overlayWidth = Float(overlay.width)
@@ -942,68 +940,6 @@ final class SelectorLiquidLens {
         u.quadMaxX = Float(min(glass.bounds.width * scale, inGlass.maxX * scale + margin))
         u.quadMaxY = Float(min(glass.bounds.height * scale, inGlass.maxY * scale + margin))
         glass.render(uniforms: u, overlay: overlay, scale: scale)
-    }
-
-    #if DEBUG
-    /// `-lens-trace` (#1905): a line per frame drawn while the lens is held,
-    /// to read on a DEVICE what lifts it above the row under an upward pull
-    /// (the simulator's injected touches never drive UIKit's interactive
-    /// glass, so it cannot reproduce it). All in the glass's space, which is
-    /// the window's grown by `glassMargin`:
-    /// - `model`/`shown`: the lens's centre through the model and through
-    ///   the presentation tree (`shown` is what is drawn);
-    /// - `titles`: each title's shown centre, the lens's own among them;
-    /// - `lean`: every ancestor of the strip whose presentation transform is
-    ///   not the identity, with its scale and shift.
-    static let traces = LaunchArgument.lensTrace.isPassed()
-
-    private func trace(lens: CGRect, shown: CGRect, in space: UIView) {
-        let model = space.convert(lens, to: glass)
-        func f(_ value: CGFloat) -> String { String(format: "%.1f", Double(value)) }
-        var titleCentres: [String] = []
-        if let titles {
-            for title in titles.subviews where !title.isHidden {
-                let rect = Self.presentationConvert(title.bounds, from: title, to: glass).rect
-                titleCentres.append("(\(f(rect.midX)),\(f(rect.midY)))")
-            }
-        }
-        var leans: [String] = []
-        var view: UIView? = space
-        while let current = view, current !== glass.superview {
-            if let layer = current.layer.presentation(), !CATransform3DIsIdentity(layer.transform) {
-                let t = layer.transform
-                leans.append("\(type(of: current)) s=(\(f(t.m11)),\(f(t.m22))) t=(\(f(t.m41)),\(f(t.m42)))")
-            }
-            view = current.superview
-        }
-        print(String(format: "[lens] %.3f", CACurrentMediaTime())
-            + " press=\(f(press)) model=(\(f(model.midX)),\(f(model.midY))) shown=(\(f(shown.midX)),\(f(shown.midY)))"
-            + " size=\(f(shown.width))x\(f(shown.height)) titles=\(titleCentres.joined(separator: " "))"
-            + " lean=[\(leans.joined(separator: "; "))]")
-    }
-    #endif
-
-    /// `rect` in `from`'s space → `to`'s, through the presentation layers
-    /// when there are any (an in-flight transform on an ancestor counts).
-    /// `shown`'s horizontal and size, centred on `model`'s vertical centre:
-    /// the lens on the row's line, wherever the finger pulls it (#1905).
-    /// Pure, for tests.
-    static func onTheRow(shown: CGRect, model: CGRect) -> CGRect {
-        CGRect(x: shown.minX, y: model.midY - shown.height / 2, width: shown.width, height: shown.height)
-    }
-
-    /// The overlay's vertical origin that draws, at the lens's centre, the
-    /// title the MODEL puts there: the shader samples `glass·scale + origin`,
-    /// and the model maps a glass point by `+ modelOffsetY`. Pure, for tests.
-    static func overlayOriginY(lensCentreY: CGFloat, scale: CGFloat, modelOffsetY: CGFloat) -> CGFloat {
-        modelOffsetY + lensCentreY * (1 - scale)
-    }
-
-    private static func presentationConvert(_ rect: CGRect, from: UIView, to: UIView) -> (rect: CGRect, live: Bool) {
-        guard let source = from.layer.presentation(), let target = to.layer.presentation() else {
-            return (from.convert(rect, to: to), false)
-        }
-        return (source.convert(rect, to: target), true)
     }
 
     /// Draws the titles into the overlay texture, from the VIEWS.

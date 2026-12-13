@@ -33,7 +33,7 @@ struct FileSizeGuardTests {
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/HeroBannerFade.swift": 1365,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/PagedTabBar.swift": 3025,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/PressFeedback.swift": 1019,
-        "Packages/Core/DesignSystem/Sources/DesignSystem/Components/SelectorLiquidLens.swift": 1167,
+        "Packages/Core/DesignSystem/Sources/DesignSystem/Components/SelectorLiquidLens.swift": 1103,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/ToastView.swift": 2138,
         "Packages/Core/HeroPage/Sources/HeroPage/HeroHeaderView.swift": 1970,
         "Packages/Core/MediaPlayback/Sources/MediaPlayback/VideoExporter.swift": 1194,
