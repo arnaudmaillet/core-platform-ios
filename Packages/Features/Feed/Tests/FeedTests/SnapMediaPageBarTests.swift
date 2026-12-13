@@ -981,9 +981,9 @@ struct SnapMediaPageBarTests {
         #expect(told == [1, 3], "a page was told twice, or a crossing missed")
         let counter = SnapPageCounterItem()
         let item = counter.item
-        counter.set(page: 1, of: 5)
+        counter.set(page: 1, of: 5, on: PostID("post-1"))
         #expect(counter.text == "2/5" && item.accessibilityLabel == "Page 2 of 5")
-        counter.set(page: 4, of: 5)
+        counter.set(page: 4, of: 5, on: PostID("post-1"))
         #expect(counter.text == "5/5" && counter.item === item, "the item was made again")
         #expect(chrome(pages: 1).mediaStrip.galleryPosition == nil, "a single picture counted")
     }

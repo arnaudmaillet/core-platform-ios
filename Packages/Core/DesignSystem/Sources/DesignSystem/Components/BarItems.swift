@@ -9,7 +9,8 @@ import UIKit
 ///   Never a `UIButton` in a custom view.
 /// - **R2 — every item has an identifier**, by function, so UIKit matches
 ///   items across rebuilds and pushes and animates them itself. Every maker
-///   here takes one; there is no way to make an anonymous item through them.
+///   here takes one but `morphingContainer`, whose new instances the bar
+///   morphs because it matches them by their place (#2878, measured).
 /// - **R3 — UIKit animates, and only what changed (#2331).** An item that
 ///   stays keeps its INSTANCE (`BarItemStore`): a matched but new item gets
 ///   the bar's content transition — the blur out and back — even with the
@@ -187,6 +188,25 @@ public enum BarItems {
         item.identifier = id
         if ownBackground { item.hidesSharedBackground = true }
         return item
+    }
+
+    /// A container whose every new instance is a NEW VALUE the bar morphs
+    /// into (#2878): the one item made without an identifier (R2's measured
+    /// exception), so the bar matches the old and the new by their position.
+    ///
+    /// Measured on the iOS 27 simulator (2026-12-13), the top bar's "1/12"
+    /// replaced by "1/4" through `setRightBarButtonItems(_:animated: true)`:
+    /// - no identifier on either: the old value blurs out, the bubble's width
+    ///   morphs, the new value blurs in (~0.3 s), the bar's own transition;
+    /// - the SAME identifier, a new instance: one frame, width and value;
+    /// - two identifiers: the old item gone in one frame, the new one blurs
+    ///   in, its bubble's width jumps.
+    ///
+    /// For a value the bar shows alone at its place, made again only when it
+    /// changes in kind (another post's count); a change of the same thing (a
+    /// page turned) is made in place on the kept instance (R3).
+    public static func morphingContainer(view: UIView) -> UIBarButtonItem {
+        UIBarButtonItem(customView: view)
     }
 
     /// A control at work (#1775, the owner 2026-10-28): the word of a Save,

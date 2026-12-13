@@ -21,6 +21,16 @@ struct BarItemsTests {
         #expect(tapped == 1)
     }
 
+    /// The one item made without an identifier (#2878): the bar matches a
+    /// new one with the old by its place, and morphs one into the other.
+    @Test func aMorphingContainerHasNoIdentifierAndTakesTheBarsBubble() {
+        let view = UILabel()
+        let item = BarItems.morphingContainer(view: view)
+        #expect(item.identifier == nil, "an identifier: the bar swaps a new instance in one frame")
+        #expect(item.customView === view)
+        #expect(!item.hidesSharedBackground, "no bubble from the bar")
+    }
+
     @Test func anIconWithAMenuOpensIt() {
         let menu = UIMenu(children: [UIAction(title: "Report") { _ in }])
         let item = BarItems.icon(id: "test.more", image: UIImage(systemName: "ellipsis"), label: "More", menu: menu)
