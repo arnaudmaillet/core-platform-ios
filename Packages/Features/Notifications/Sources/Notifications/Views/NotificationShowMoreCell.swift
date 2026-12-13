@@ -2,7 +2,8 @@ import DesignSystem
 import UIKit
 
 /// The row under the sixth new notification: "Show 4 more", a quiet capsule
-/// aligned with the avatars. Selecting the row reveals the rest in place.
+/// aligned with the avatars, past the unseen dot's column (#2891). Selecting
+/// the row reveals the rest in place.
 final class NotificationShowMoreCell: UICollectionViewListCell {
     private let capsule = CapsuleView()
     private let label = UILabel()
@@ -35,7 +36,9 @@ final class NotificationShowMoreCell: UICollectionViewListCell {
         ))
 
         capsule.constrain(in: contentView) { parent in
-            capsule.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: Spacing.lg)
+            capsule.leadingAnchor.constraint(
+                equalTo: parent.leadingAnchor, constant: NotificationCell.Metrics.faceLeading
+            )
             capsule.topAnchor.constraint(equalTo: parent.topAnchor, constant: Spacing.xs)
             parent.bottomAnchor.constraint(equalTo: capsule.bottomAnchor, constant: Spacing.sm)
             capsule.trailingAnchor.constraint(lessThanOrEqualTo: parent.trailingAnchor, constant: -Spacing.lg)

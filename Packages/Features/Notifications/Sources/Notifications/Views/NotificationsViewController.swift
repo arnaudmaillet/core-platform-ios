@@ -36,10 +36,11 @@ final class NotificationsViewController: UIViewController {
     private let refreshControl = AppRefreshControl()
     /// Rows where the rows will be, until the first page lands (charter P8).
     /// Rows under the list's section title, as the notifications land
-    /// (#1774), at the row's own pitch (#2880).
+    /// (#1774), at the row's own pitch (#2880), the faces past the unseen
+    /// dot's column (#2891).
     private let skeleton = PersonListSkeletonView(
         avatarSize: NotificationCell.Metrics.avatarArea, trailing: .timeBone, header: .sectionTitle,
-        rowPadding: NotificationCell.Metrics.verticalPadding
+        rowPadding: NotificationCell.Metrics.verticalPadding, faceLeading: NotificationCell.Metrics.faceLeading
     )
     private let emptyState = EmptyStateView()
 
@@ -179,6 +180,7 @@ final class NotificationsViewController: UIViewController {
         reportSeenRows()
         #if DEBUG
         debugShowMoreIfRequested()
+        debugRowDemosIfRequested()
         #endif
     }
 
@@ -448,6 +450,31 @@ final class NotificationsViewController: UIViewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
                 guard let self, let kind = sections.first(where: { $0.hiddenCount > 0 })?.kind else { return }
                 viewModel.showMore(in: kind)
+            }
+        }
+    }
+
+    /// `-notifications-read-demo` reads every row in place, and
+    /// `-notifications-select-demo` turns the select mode on then off, once
+    /// the rows are on screen (#2891): what a recording shows without a tap.
+    private func debugRowDemosIfRequested() {
+        let reads = LaunchArgument.notificationsReadDemo.isPassed()
+        let selects = LaunchArgument.notificationsSelectDemo.isPassed()
+        guard reads || selects else { return }
+        QAWait.until("-notifications-read/select-demo: rows on screen", { [weak self] in
+            guard let self else { return true }
+            return !sections.isEmpty && !collectionView.isHidden
+        }) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                guard let self else { return }
+                print("[notif-demo] \(reads ? "read every row" : "select on")")
+                if reads { viewModel.debugReadEveryRowInPlace() }
+                guard selects else { return }
+                setSelecting(true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                    print("[notif-demo] select off")
+                    self?.setSelecting(false)
+                }
             }
         }
     }

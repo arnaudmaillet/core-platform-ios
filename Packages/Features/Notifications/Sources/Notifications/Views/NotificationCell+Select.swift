@@ -4,8 +4,9 @@ import UIKit
 // The select mode on a notification row (#2730, the owner 2026-12-05).
 extension NotificationCell {
     /// How far the face, the sentence and the dot slide for the circle: the
-    /// circle's side and the row's margin after it — the circle stands
-    /// where the face stood, the face one margin past it.
+    /// circle's side and the row's margin after it. The circle stands on the
+    /// 16 pt line, where the dot's column starts at rest (#2891), and the
+    /// dot's column one margin past it: circle 16–40, dot 56–64, face at 72.
     static var selectionShift: CGFloat { RowSelectionMark.side + Spacing.lg }
     /// The fade the sentence melts into, just before the post's still (or
     /// the row's end), which stays where it is.
@@ -28,8 +29,8 @@ extension NotificationCell {
         return reducesMotion ? .fade : .spring
     }
 
-    /// The circle at the row's leading edge, centred on the face — where the
-    /// face stands at rest.
+    /// The circle on the row's 16 pt line, centred on the face — where the
+    /// dot's column starts at rest (#2891).
     func buildSelectionMark() {
         selectionMark.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(selectionMark)
@@ -46,8 +47,8 @@ extension NotificationCell {
     /// and the unseen dot slide toward the trailing edge while the post's
     /// still stays, the sentence fading just before it — the row keeps its
     /// height, nothing re-wraps. The circle fades and grows in at the
-    /// leading edge. A ticked row reads "Selected" to VoiceOver, an
-    /// unticked one "Not selected".
+    /// leading edge, riding in with them. A ticked row reads "Selected" to
+    /// VoiceOver, an unticked one "Not selected".
     func applySelectMode(_ state: UICellConfigurationState) {
         let ticked = state.isEditing && state.isSelected
         if ticked != isTicked {
@@ -80,11 +81,21 @@ extension NotificationCell {
     }
 
     /// Where the slid parts and the circle stand for the mode.
+    ///
+    /// ⚠️ THE CIRCLE RIDES IN WITH THE ROW (#2891). At rest the dot's column
+    /// stands where the circle lands, so a circle growing in place would sit
+    /// on the dot until the slide had carried it past. Out of the mode the
+    /// circle waits one slide back, off the leading edge, and comes in with
+    /// the same spring as the dot: the gap between them never closes, at
+    /// rest, mid-slide or selected.
     func applySelectPlacement() {
-        let shift = isSelecting ? CGAffineTransform(translationX: Self.selectionShift * layoutSign, y: 0) : .identity
+        let slide = Self.selectionShift * layoutSign
+        let shift = isSelecting ? CGAffineTransform(translationX: slide, y: 0) : .identity
         for view in [avatar, textColumn, unseenDot] as [UIView] { view.transform = shift }
         selectionMark.alpha = isSelecting ? 1 : 0
-        selectionMark.transform = isSelecting ? .identity : CGAffineTransform(scaleX: 0.5, y: 0.5)
+        selectionMark.transform = isSelecting
+            ? .identity
+            : CGAffineTransform(translationX: -slide, y: 0).scaledBy(x: 0.5, y: 0.5)
     }
 
     private var layoutSign: CGFloat { effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1 }

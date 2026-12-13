@@ -29,7 +29,8 @@ private actor HeldProvider: NotificationsProviding {
 /// The notifications' skeleton draws the list's own grid (#2880): its band
 /// where "New" lands, its rows where the rows land, nothing under the large
 /// title or the toolbar. Pinned to the view's edges, its first rows ran
-/// under the title and its last under the Mute toolbar.
+/// under the title and its last under the Mute toolbar. Its faces start
+/// where the rows' do, past the unseen dot's column (#2891).
 @MainActor
 @Suite(.serialized)
 struct NotificationsSkeletonGridTests {
@@ -58,6 +59,11 @@ struct NotificationsSkeletonGridTests {
         let skeleton = try #require(controller.view.subviews.lazy.compactMap { $0 as? PersonListSkeletonView }.first)
         let view: UIView = controller.view
         let bands = skeleton.debugBandFrames(in: view)
+        let faces = skeleton.debugAvatarFrames(in: view)
+        #expect(faces.count == bands.count - 1, "guard: a face per row")
+        for face in faces {
+            #expect(abs(face.minX - NotificationCell.Metrics.faceLeading) < 0.5, "a bone face is off the 32 pt column")
+        }
 
         // Nothing under the large title or the toolbar.
         let safe = view.bounds.inset(by: view.safeAreaInsets)
@@ -85,6 +91,11 @@ struct NotificationsSkeletonGridTests {
             let row = cell.convert(cell.bounds, to: view)
             #expect(abs(bands[item + 1].minY - row.minY) < 0.5, "skeleton row \(item) is not where row \(item) lands")
             #expect(abs(bands[item + 1].height - row.height) < 0.5, "skeleton row \(item) is not the row's pitch")
+            let face = try #require((cell as? NotificationCell)?.avatar)
+            let faceFrame = face.convert(face.bounds, to: view)
+            #expect(
+                abs(faces[item].minX - faceFrame.minX) < 0.5, "skeleton face \(item) moves sideways as row \(item) lands"
+            )
         }
     }
 }
