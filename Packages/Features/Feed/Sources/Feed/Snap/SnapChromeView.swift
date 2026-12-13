@@ -891,11 +891,11 @@ final class SnapChromeView: UIView {
             CGFloat(index == 0 ? (model.headAspectRatio ?? page.aspectRatio) : page.aspectRatio)
         }
         // ⚠️ THE CHROME CARRIES ITS OWN THEME (#683). The live cell's content
-        // view is themed when it joins a window, and the hero flight's
+        // view is themed when it joins a window, and the hero flight's (media)
         // replica never was: the like pill and the sound bubble flew as LIGHT
-        // glass with dark ink, and turned dark at the landing — while the
-        // toolbar, themed already, was white from the first frame.
-        overrideUserInterfaceStyle = SnapChromeTheme.style(hasMedia: hasMedia)
+        // glass with dark ink, and turned dark at the landing. A text page's
+        // inherits its cell's, a dark reader's included (#2879).
+        overrideUserInterfaceStyle = SnapChromeTheme.style(hasMedia: hasMedia, reader: .followsPage)
         actionColumn.applyColumnStyle()
         scrimView.isHidden = !hasMedia
         // Set the timestamp before the caption so the caption's didSet

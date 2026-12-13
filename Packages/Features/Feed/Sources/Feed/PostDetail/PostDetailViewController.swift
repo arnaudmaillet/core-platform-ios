@@ -626,6 +626,7 @@ final class PostDetailViewController: UIViewController {
         guard presentedViewController == nil else { return }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
+        alert.overrideUserInterfaceStyle = feedPage?.presentedStyle ?? .unspecified
         present(alert, animated: true)
     }
 
@@ -728,16 +729,14 @@ final class PostDetailViewController: UIViewController {
         }
     }
 
-    /// Whether the post's actions are on screen: the composer — its field,
-    /// the stake (like) bubble, the boost and the rail slot — and its soft
-    /// edge.
+    /// Whether the post's actions are on screen: the composer — its field, the
+    /// stake (like) bubble, the boost and the rail slot — and its soft edge.
     ///
-    /// A post the server shows the viewer no more (#447) has none (#1404):
-    /// a like or a comment would only be refused. The way back stays, and it
-    /// is the host's — the back button, the sheet's grabber. IN PLACE: a post
-    /// that turns unavailable while shown (its revalidation answers
-    /// not-found) loses them where it stands, as one that opens unavailable
-    /// never shows them.
+    /// A post the server shows the viewer no more (#447) has none (#1404): a
+    /// like or a comment would only be refused. The way back stays, and it is
+    /// the host's — the back button, the sheet's grabber. IN PLACE: a post that
+    /// turns unavailable while shown (its revalidation answers not-found) loses
+    /// them where it stands, as one that opens unavailable never shows them.
     private(set) var showsPostActions = true
 
     private func setPostActionsShown(_ shown: Bool) {
@@ -1089,6 +1088,7 @@ final class PostDetailViewController: UIViewController {
             activityItems: ["\(model.authorName): \(model.oneLineText)"],
             applicationActivities: nil
         )
+        sheet.overrideUserInterfaceStyle = feedPage?.presentedStyle ?? .unspecified
         present(sheet, animated: true)
     }
 

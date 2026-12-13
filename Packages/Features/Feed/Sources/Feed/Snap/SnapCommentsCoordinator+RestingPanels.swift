@@ -404,10 +404,11 @@ extension SnapCommentsCoordinator: SnapRestingPanelStagingHost {
         // Dressed before its first layout: a page built ahead wears its card
         // from its first frame (#2704).
         host.applyTextPageCard(to: content, for: id)
-        // ⚠️ IN THE DEVICE'S THEME, not `.unspecified`: with no parent yet,
-        // `.unspecified` resolves against nothing, and the page would change
-        // theme in front of the viewer at its mount.
-        content.overrideUserInterfaceStyle = host.deviceInterfaceStyle
+        // ⚠️ IN THE TEXT PAGE'S THEME (the device's, or the dark reader's,
+        // #2879), not `.unspecified`: with no parent yet, `.unspecified`
+        // resolves against nothing, and the page would change theme in front
+        // of the viewer at its mount.
+        content.overrideUserInterfaceStyle = host.textPageInterfaceStyle
         seedCount(of: content, for: id)
         return content
     }
@@ -439,7 +440,8 @@ extension SnapCommentsCoordinator: SnapRestingPanelStagingHost {
             },
             pagesBack: { [weak self] in self?.host.downwardDragOwner == .pager },
             turn: { [weak self] turn in self?.host.pagerDrive.turnPage(turn, from: id) ?? false },
-            homeIndicator: { [weak self] in self?.host.view.window?.safeAreaInsets.bottom ?? 0 }
+            homeIndicator: { [weak self] in self?.host.view.window?.safeAreaInsets.bottom ?? 0 },
+            presentedStyle: host.readerTheme.presentedStyle
         ))
         let geometry = mountGeometry
         applyInsets(geometry, to: detail)

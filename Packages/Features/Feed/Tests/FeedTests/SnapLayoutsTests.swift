@@ -794,8 +794,8 @@ struct SnapLayoutsTests {
         feed.toolbarComposer.presentToolbar()
         nav.view.layoutIfNeeded()
         feed.applyChromeTheme(hasMedia: feed.arrivalHasMedia)
-        #expect(feed.overrideUserInterfaceStyle == SnapChromeTheme.style(hasMedia: false))
-        #expect(nav.navigationBar.overrideUserInterfaceStyle == SnapChromeTheme.style(hasMedia: false))
+        #expect(feed.overrideUserInterfaceStyle == SnapChromeTheme.style(hasMedia: false, reader: .followsPage))
+        #expect(nav.navigationBar.overrideUserInterfaceStyle == SnapChromeTheme.style(hasMedia: false, reader: .followsPage))
         withExtendedLifetime(screen.window) {}
     }
 }

@@ -6,8 +6,9 @@ import UIKit
 @MainActor
 protocol SnapDeviceAppearanceWatchHost: UIViewController {
     var restingWarm: SnapWarmSlots<PostID, UIViewController> { get }
-    /// The theme the DEVICE is in, read off the window.
-    var deviceInterfaceStyle: UIUserInterfaceStyle { get }
+    /// The theme a text page is drawn in: the DEVICE's, read off the window,
+    /// or dark in a dark reader (#2879).
+    var textPageInterfaceStyle: UIUserInterfaceStyle { get }
 }
 
 /// Hears the device's appearance on the screen's window (#2514), for the one
@@ -44,7 +45,7 @@ final class SnapDeviceAppearanceWatch {
     /// already inherits (`.unspecified`) and is left alone.
     private func deviceAppearanceDidChange() {
         for warmed in host.restingWarm.values where warmed.overrideUserInterfaceStyle != .unspecified {
-            warmed.overrideUserInterfaceStyle = host.deviceInterfaceStyle
+            warmed.overrideUserInterfaceStyle = host.textPageInterfaceStyle
         }
     }
 }

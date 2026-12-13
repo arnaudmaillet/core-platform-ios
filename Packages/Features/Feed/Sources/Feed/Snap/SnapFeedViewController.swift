@@ -318,8 +318,7 @@ final class SnapFeedViewController: UIViewController {
     /// Built on first use; building it does nothing else.
     private(set) lazy var sideListSession = SnapSideListSession(host: self, videoPlayback: videoPlayback)
     /// The share sheet and its chips: Repost, Not interested, Report
-    /// (`SnapPostActions`). Built on first use; building it does nothing
-    /// else.
+    /// (`SnapPostActions`). Built on first use; building it does nothing else.
     private(set) lazy var postActions = SnapPostActions(host: self, reporting: reporting)
     /// The warms around the settled page, and what is let go while the feed
     /// is not watched (`SnapWarmPlanner`). Built on first use; building it
@@ -1192,6 +1191,7 @@ final class SnapFeedViewController: UIViewController {
                 for: indexPath
             ) as! SnapFeedCell
             if let self, let model = self.modelsByID[id] {
+                cell.readerTheme = self.readerTheme
                 cell.configure(
                     with: model,
                     pipeline: pipeline,

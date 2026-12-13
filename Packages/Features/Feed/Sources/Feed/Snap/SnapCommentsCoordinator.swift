@@ -32,8 +32,11 @@ protocol SnapCommentsCoordinatorHost: UIViewController {
     var pagerScrollLock: SnapPagerScrollLock { get }
     /// `SnapVerticalDragRouter`'s owner of a downward drag beginning now.
     var downwardDragOwner: SnapVerticalDragRouter.DownwardOwner { get }
-    /// The theme the device is in, not the one the screen is pinned to.
-    var deviceInterfaceStyle: UIUserInterfaceStyle { get }
+    /// The theme a text page is drawn in: the device's, not the one the
+    /// screen is pinned to, or dark in a dark reader (#2879).
+    var textPageInterfaceStyle: UIUserInterfaceStyle { get }
+    /// The reader's theme: a dark reader's text pages open dark (#2879).
+    var readerTheme: SnapReaderTheme { get }
     var makeCommentsPanelContent: ((PostID) -> UIViewController)? { get }
     var makeRestingCommentsPanelContent: ((PostID) -> UIViewController)? { get }
     var makeWalletSheet: (@MainActor () -> UIViewController)? { get }

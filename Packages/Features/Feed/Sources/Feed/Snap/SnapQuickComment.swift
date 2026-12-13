@@ -15,6 +15,8 @@ protocol SnapQuickCommentHost: UIViewController {
     func presentComments(for id: PostID, composing: Bool)
     /// How many comments the post has, as the page knows.
     func commentCount(for id: PostID) -> Int
+    /// The reader's theme: a dark reader's composer is dark (#2879).
+    var readerTheme: SnapReaderTheme { get }
 }
 
 /// The bar's 💬 (#2760, opened from 💬 since #2783): a quick comment, no sheet — the
@@ -54,6 +56,8 @@ final class SnapQuickComment {
             guard let self, let window = host.view.window else { return }
             attachVoice(for: id)
             composer.setEmotes(Self.emotes(for: id))
+            // Hosted in the window, which the reader's style does not reach.
+            composer.surface.overrideUserInterfaceStyle = host.readerTheme.presentedStyle
             composer.present(for: id.rawValue, commentCount: host.commentCount(for: id), in: window)
         }
     }
