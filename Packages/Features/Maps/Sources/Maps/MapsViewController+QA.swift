@@ -226,15 +226,16 @@ extension MapsViewController {
         guard let window = view.window else { return }
         let bars = barsStack.convert(barsStack.bounds, to: window)
         // The tab bar's state and its drawn top, so a move of the bars can be
-        // read against the bar's own arrival (#2852).
+        // read against the bar's own arrival (#2852); the rest the bars hold
+        // (#2875).
         let tabs = tabBarController
         let tabTop = tabs.map { $0.tabBar.convert($0.tabBar.bounds, to: window).minY } ?? -1
         print(String(
-            format: "[maps:%@] %.3f barsY=%.2f barsH=%.2f safeB=%.2f tab=%@ tabY=%.2f viewX=%.2f",
+            format: "[maps:%@] %.3f barsY=%.2f barsH=%.2f safeB=%.2f rest=%.2f tab=%@ tabY=%.2f tabH=%.2f viewX=%.2f",
             activeTransition == nil ? "rest" : "flight", CACurrentMediaTime(),
-            bars.minY, bars.height, view.safeAreaInsets.bottom,
+            bars.minY, bars.height, view.safeAreaInsets.bottom, barsRest.measured?.bottom ?? -1,
             tabs.map { $0.isTabBarHidden ? "hidden" : "shown" } ?? "none", tabTop,
-            view.convert(view.bounds, to: window).minX
+            tabs?.tabBar.bounds.height ?? -1, view.convert(view.bounds, to: window).minX
         ))
     }
 }
