@@ -111,6 +111,10 @@ struct PlacementRoomLayouts: Sendable, Equatable {
     /// three, and a zoom chains from where the markers rest. What the top
     /// three's pick reads.
     let resting: PlacementLayout
+    /// The shown layout before the lens (#2863, `PlacementLens`): what the
+    /// faces hold while the app moves the camera (`PlacementFreeze`). The
+    /// shown one when nothing is focused or the flowers are shut.
+    let laid: PlacementLayout
 }
 
 /// The placement pass: greedy, in priority order, in screen space.
@@ -141,11 +145,11 @@ enum PlacementEngine {
     static func layouts(_ snapshot: PlacementSnapshot) -> PlacementRoomLayouts {
         guard !snapshot.topIDs.isEmpty else {
             let pass = run(snapshot.with(topIDs: [], previous: snapshot.previous))
-            return PlacementRoomLayouts(shown: pass.spread, resting: pass.base)
+            return PlacementRoomLayouts(shown: pass.spread, resting: pass.base, laid: pass.laid)
         }
         let resting = layout(snapshot.with(topIDs: [], previous: snapshot.previous).withoutSpread)
-        let shown = layout(snapshot.with(topIDs: snapshot.topIDs, previous: resting))
-        return PlacementRoomLayouts(shown: shown, resting: resting)
+        let shown = run(snapshot.with(topIDs: snapshot.topIDs, previous: resting))
+        return PlacementRoomLayouts(shown: shown.spread, resting: resting, laid: shown.laid)
     }
 
     /// The layout, and the exact circle tests the pass made to reach it: the
@@ -156,9 +160,9 @@ enum PlacementEngine {
     }
 
     /// The pass, before the spread (`base`) and after it (`spread`, the same
-    /// layout when there is none).
+    /// layout when there is none); `laid`, after it but before the lens.
     private static func run(_ snapshot: PlacementSnapshot)
-        -> (base: PlacementLayout, spread: PlacementLayout, circleTests: Int) {
+        -> (base: PlacementLayout, laid: PlacementLayout, spread: PlacementLayout, circleTests: Int) {
         let order = placementOrder(snapshot)
         var slots: [Int] = []
         var points: [CGPoint] = []
@@ -199,7 +203,7 @@ enum PlacementEngine {
         let base = PlacementLayout(
             entries: pass.entries, region: snapshot.region, considered: slots.count, groups: groups
         )
-        guard let spread = snapshot.spread else { return (base, base, pass.circleTests) }
+        guard let spread = snapshot.spread else { return (base, base, base, pass.circleTests) }
         var spreading = groups
         for face in frozen?.faces ?? [] { spreading[face] = nil }
         var spreadOf = pass.spread(
@@ -215,7 +219,8 @@ enum PlacementEngine {
             pass.place(slot: slots[index], at: points[index], scale: scales[index])
         }
         guard !spreadOf.isEmpty || !held.isEmpty || frozen != nil else {
-            return (base, lensed(base, snapshot, slots: slots, points: points, scales: scales), pass.circleTests)
+            let drawn = lensed(base, snapshot, slots: slots, points: points, scales: scales)
+            return (base, base, drawn, pass.circleTests)
         }
         var layout = PlacementLayout(
             entries: pass.entries, region: snapshot.region, considered: slots.count,
@@ -223,7 +228,7 @@ enum PlacementEngine {
         )
         layout.spreadMemory = pass.spreadMemory
         layout.flowers = pass.laidFlowers
-        return (base, lensed(layout, snapshot, slots: slots, points: points, scales: scales), pass.circleTests)
+        return (base, layout, lensed(layout, snapshot, slots: slots, points: points, scales: scales), pass.circleTests)
     }
 
     /// The layout drawn through the lens (#2863, `PlacementLens`, the
@@ -355,5 +360,11 @@ enum PlacementOffMain {
     /// `snapshot`'s shown and resting layouts (`PlacementEngine.layouts`).
     static func layouts(_ snapshot: PlacementSnapshot) async -> PlacementRoomLayouts {
         await Task.detached(priority: .userInitiated) { PlacementEngine.layouts(snapshot) }.value
+    }
+
+    /// The held layout drawn for `snapshot`'s three (`PlacementFreeze.layout`).
+    static func held(_ freeze: PlacementFreeze, _ snapshot: PlacementSnapshot, freeArea: CGRect?) async
+        -> PlacementLayout {
+        await Task.detached(priority: .userInitiated) { freeze.layout(snapshot, freeArea: freeArea) }.value
     }
 }

@@ -69,6 +69,13 @@ final class MapFacesScene {
     /// that made room go back to their slots once a face leaves the three
     /// (#2629's room chain), and what the three's pick reads.
     private(set) var restingLayout: PlacementLayout?
+    /// The last pass's shown layout before the lens (#2863): what a hold
+    /// keeps.
+    private var laidLayout: PlacementLayout?
+    /// The layout held while the app moves the camera (#2863,
+    /// `PlacementFreeze`): none, the schedule lays the faces as the camera
+    /// goes.
+    private(set) var hold = PlacementHold()
     /// Flowers the last layout dropped (#2863): drawn while their petals
     /// glide home, by anchor.
     var closingFlowers: [String: [String]] = [:]
@@ -193,6 +200,7 @@ final class MapFacesScene {
 
     func remove(_ ids: [String]) {
         let now = CACurrentMediaTime()
+        hold.touch(ids)
         for id in ids {
             model.remove(id, at: now)
             releasePictures(of: id)
@@ -213,7 +221,10 @@ final class MapFacesScene {
         // kind springs to its new one, and the placement takes its footprint.
         let shape = MapFaceShape.of(isText: pin?.isText)
         shapes[entry.id] = shape
-        if model.setShape(shape, for: entry.id, at: CACurrentMediaTime()) { dataChanged() }
+        if model.setShape(shape, for: entry.id, at: CACurrentMediaTime()) {
+            hold.touch([entry.id])
+            dataChanged()
+        }
         pictures[entry.id] = MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
         badges[entry.id] = pin.flatMap { MapFaceBadge.of(dress: card.dress, kind: $0.kind, hasVoice: $0.hasVoice) }
         if let pin, pin.hasPreviewSheet, let sheetID = pin.previewSheetID {
@@ -508,6 +519,15 @@ extension MapFacesScene {
         let decision = PlacementSchedule.decide(
             last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: topIDs, config: model.placement
         )
+        // The app moves the camera (#2863): no pass mid-animation, the
+        // focus through the lens, the hold lifted at rest when its layout no
+        // longer covers the view (`PlacementHold`).
+        switch hold.step(camera: camera, topIDs: topIDs, wantsPass: decision != .reuse) {
+        case .pass: return run(frame, camera: camera)
+        case .relens: return relens(frame, camera: camera)
+        case .hold: return
+        case .schedule: break
+        }
         guard case .run = decision else {
             // ⚠️ A TURN OF THE MAP MOVES THE ANCHORS, NOT THE OFFSETS: two
             // faces pushed apart side by side would meet once the map turns
@@ -533,6 +553,37 @@ extension MapFacesScene {
             ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
         lastRun = PlacementRun(camera: camera, region: region, dataVersion: indexVersion, topIDs: topIDs)
         layoutBearing = frame.bearing
+        let snapshot = placementSnapshot(frame, camera: camera, region: region)
+        isPlacing = true
+        Task { [weak self] in
+            let started = CACurrentMediaTime()
+            let layouts = await PlacementOffMain.layouts(snapshot)
+            guard let self else { return }
+            renderer.stats.recordPlacement((CACurrentMediaTime() - started) * 1000)
+            isPlacing = false
+            laidLayout = layouts.laid
+            restingLayout = layouts.resting
+            applyLayout(layouts.shown)
+            // The app's move began while this pass ran: it holds this one.
+            hold.passLanded { heldLayout() }
+        }
+    }
+
+    /// `layout` drawn: the faces spring to it.
+    private func applyLayout(_ layout: PlacementLayout) {
+        noteClosingFlowers(from: lastLayout, to: layout)
+        lastLayout = layout
+        model.apply(layout, at: CACurrentMediaTime())
+        requestPictures()
+        refreshSheets()
+        setNeedsFrame()
+        host?.facesDidLayOut()
+    }
+
+    /// What one pass reads for `camera` over `region`.
+    private func placementSnapshot(
+        _ frame: MapFacesFrame, camera: PlacementCamera, region: MapRect
+    ) -> PlacementSnapshot {
         // On the globe the region is the world: a face is placed only where
         // the screen and its overscan see it, or the far edge of a zoomed
         // globe would take the faces the screen shows. A tilted camera's
@@ -541,7 +592,7 @@ extension MapFacesScene {
         let screen = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
             .insetBy(dx: -frame.width * model.placement.overscan, dy: -frame.height * model.placement.overscan)
         let culls = camera.isGlobe || camera.isTilted
-        let snapshot = PlacementSnapshot(
+        return PlacementSnapshot(
             index: index, region: region,
             // Each face at its size where it lands: smaller in the distance on
             // a tilted camera (#2668), as the shader draws it.
@@ -559,24 +610,57 @@ extension MapFacesScene {
                 freeArea: freeArea, land: Self.spreadLand
             ) : nil
         )
-        isPlacing = true
-        Task { [weak self] in
-            let started = CACurrentMediaTime()
-            let layouts = await PlacementOffMain.layouts(snapshot)
-            guard let self else { return }
-            renderer.stats.recordPlacement((CACurrentMediaTime() - started) * 1000)
-            isPlacing = false
-            noteClosingFlowers(from: lastLayout, to: layouts.shown)
-            lastLayout = layouts.shown
-            restingLayout = layouts.resting
-            model.apply(layouts.shown, at: CACurrentMediaTime())
-            requestPictures()
-            refreshSheets()
-            setNeedsFrame()
-            self.host?.facesDidLayOut()
-        }
     }
 
+}
+
+// MARK: - The hold
+
+extension MapFacesScene {
+    /// The app moves the camera (#2863, `PlacementFreeze`, the owner's
+    /// device 2026-12-13): the faces keep the layout they have — the same
+    /// faces on the same spots, sliding with the map — till the viewer moves
+    /// the map (`releaseLayout`). A pass under way: its layout is held once
+    /// it lands.
+    func holdLayout() {
+        hold.hold(placing: isPlacing) { heldLayout() }
+    }
+
+    /// The viewer moves the map, or changes what it shows (#2863): the hold
+    /// lifts, and the pass it held back runs at the next frame.
+    func releaseLayout() {
+        guard hold.isHeld || hold.waitsForPass else { return }
+        hold.release(lastTopIDs: lastRun?.topIDs)
+        setNeedsFrame()
+    }
+
+    /// The last pass's layout, to hold. Not on the globe or a tilted camera,
+    /// where a move changes the screen distances.
+    private func heldLayout() -> PlacementFreeze? {
+        guard let run = lastRun, let laid = laidLayout, let resting = restingLayout,
+              !run.camera.isGlobe, !run.camera.isTilted else { return nil }
+        return PlacementFreeze(
+            laid: laid, resting: resting, camera: run.camera, region: run.region, shownFor: run.topIDs
+        )
+    }
+
+    /// The held layout drawn for the three now: the focus grown, the faces
+    /// in its way pushed aside (`PlacementFreeze.layout`), off the main
+    /// thread.
+    private func relens(_ frame: MapFacesFrame, camera: PlacementCamera) {
+        guard let freeze = hold.freeze else { return }
+        let snapshot = placementSnapshot(frame, camera: camera, region: freeze.region)
+        let free = freeArea
+        isPlacing = true
+        Task { [weak self] in
+            let held = await PlacementOffMain.held(freeze, snapshot, freeArea: free)
+            guard let self else { return }
+            isPlacing = false
+            // Lifted meanwhile: the pass it owes draws instead.
+            guard hold.isHeld else { return setNeedsFrame() }
+            applyLayout(held)
+        }
+    }
 }
 
 // MARK: - Pictures
@@ -630,6 +714,7 @@ extension MapFacesScene {
             renderer.atlas.release(old)
         }
         if reshaped {
+            hold.touch([id])
             dataChanged()
             refreshSheets()
         }

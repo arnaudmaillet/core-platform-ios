@@ -658,7 +658,12 @@ final class MapsViewController: UIViewController {
             camera: { [canvas] in canvas.camera },
             // Its diffs lay out at once, mid-flight too (#2712; every diff
             // does since #2758).
-            applyFilter: { [weak self] filter, posts in self?.viewModel.filterChanged(filter, showing: posts) },
+            // A filter lays the faces again (#2863): the layout a step held
+            // is not the map's any more.
+            applyFilter: { [weak self] filter, posts in
+                self?.canvas.releaseHeldLayout()
+                self?.viewModel.filterChanged(filter, showing: posts)
+            },
             move: { [weak self] rect, motion in self?.canvas.setVisibleRect(rect, motion: motion) },
             // Back to the camera from before the selection (#2712 §4).
             restore: { [weak self] camera, motion in self?.canvas.setCamera(camera, motion: motion) },

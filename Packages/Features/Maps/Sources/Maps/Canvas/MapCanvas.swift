@@ -107,12 +107,18 @@ protocol MapCanvas: AnyObject {
     /// The map's screen is back on top and every transition is over: the
     /// engine settles anything a transition left behind.
     func hostDidAppear()
+    /// The viewer changed what the map shows (a filter, #2863): a layout the
+    /// engine held through the app's camera moves is laid again.
+    func releaseHeldLayout()
 }
 
 extension MapCanvas {
     func setCamera(_ camera: MapCamera, animated: Bool) { setCamera(camera, motion: MapCameraMotion(animated: animated)) }
     func setRegion(_ region: MapRegion, animated: Bool) { setRegion(region, motion: MapCameraMotion(animated: animated)) }
     func setVisibleRect(_ rect: MapRect, animated: Bool) { setVisibleRect(rect, motion: MapCameraMotion(animated: animated)) }
+
+    /// Nothing held by default.
+    func releaseHeldLayout() {}
 
     /// Whether `marker` is still on the map — not merely somewhere a
     /// coordinate says it might be.
