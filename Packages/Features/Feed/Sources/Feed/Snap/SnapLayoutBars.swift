@@ -94,12 +94,17 @@ final class SnapLayoutBars {
 
     // MARK: - The gallery's "2/5" (#2784)
 
-    /// The top bar's counter over a gallery: one item, its words updated in
-    /// place as the pages cross.
+    /// The top bar's counter over a gallery: one item per post, its words
+    /// updated in place as the pages cross (#2878).
     let pageCounter = SnapPageCounterItem()
     /// The settled page's strip, whose pages the counter follows.
     private weak var followedStrip: SnapChromeMediaStrip?
     private var galleryPosition: (page: Int, count: Int)?
+
+    /// Whether the bar's items may move as they change: Reduce Motion gives
+    /// the new value at once, the counter's new post included (#2878).
+    /// Injected by tests.
+    var reducesMotion: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
 
     /// Follows the settled page's gallery (`SnapSettledPageChrome`), before
     /// the bars are run: the counter is in them only over a gallery.
@@ -107,17 +112,17 @@ final class SnapLayoutBars {
         if followedStrip !== strip { followedStrip?.onGalleryPage = nil }
         followedStrip = strip
         galleryPosition = strip?.galleryPosition
-        if let galleryPosition { pageCounter.set(page: galleryPosition.page, of: galleryPosition.count) }
+        if let galleryPosition {
+            pageCounter.set(page: galleryPosition.page, of: galleryPosition.count, on: pageModel?.id)
+        }
         strip?.onGalleryPage = { [weak self] page, count in
             guard let self else { return }
             let had = galleryPosition != nil
             galleryPosition = count >= 2 ? (page, count) : nil
-            if count >= 2 { pageCounter.set(page: page, of: count) }
+            if count >= 2 { pageCounter.set(page: page, of: count, on: pageModel?.id) }
             // A page that turned into a gallery, or out of one: the bar runs
             // again; a page crossed only changes the words.
-            if had != (galleryPosition != nil) {
-                host.refreshLayoutNavigationRuns(animated: host.canAnimateBarItems)
-            }
+            if had != (galleryPosition != nil) { refreshNavigationRuns() }
         }
     }
 
@@ -131,7 +136,7 @@ final class SnapLayoutBars {
         guard wearsLayout else { return nil }
         let pages = pageModel?.mediaPages.count ?? 0
         guard let position = galleryPosition ?? (pages >= 2 ? (0, pages) : nil) else { return nil }
-        pageCounter.set(page: position.page, of: position.count)
+        pageCounter.set(page: position.page, of: position.count, on: pageModel?.id)
         return pageCounter.item
     }
 
@@ -140,7 +145,18 @@ final class SnapLayoutBars {
     func settleBars() {
         guard host.layout.hasPageFooter else { return }
         host.refreshLayoutToolbar(animated: host.canAnimateBarItems)
-        host.refreshLayoutNavigationRuns(animated: host.canAnimateBarItems)
+        refreshNavigationRuns()
+    }
+
+    /// The top bar's runs as they stand, with the bar's own transition: a
+    /// counter coming, going or on a new post (a new item) moves with it;
+    /// under Reduce Motion, nothing moves (#2878).
+    private func refreshNavigationRuns() {
+        let animated = host.canAnimateBarItems && !reducesMotion()
+        #if DEBUG
+        debugNavigationRuns.append(animated)
+        #endif
+        host.refreshLayoutNavigationRuns(animated: animated)
     }
 
     /// The quick comment over the post (#2760), in its tray (#2783).
@@ -166,6 +182,9 @@ final class SnapLayoutBars {
     }
 
     #if DEBUG
+    /// Whether each run of the top bar was animated, in order. Tests.
+    private(set) var debugNavigationRuns: [Bool] = []
+
     /// Every emote reacted with, in order. Tests.
     private(set) var debugReactions: [String] = []
 

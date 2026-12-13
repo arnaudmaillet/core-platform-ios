@@ -76,15 +76,20 @@ struct SnapLayoutsTests {
         return Screen(feed: feed, graph: graph, window: window)
     }
 
+    /// `pages` past one: a gallery.
     private static func model(
-        id: String = "p1", authorID: String = "tessa", comments: Int64? = 0, likes: Int64 = 0, media: Bool = true
+        id: String = "p1", authorID: String = "tessa", comments: Int64? = 0, likes: Int64 = 0, media: Bool = true,
+        pages: Int = 1
     ) -> FeedItemDisplayModel {
-        FeedItemDisplayModel(
+        let extra = (1..<max(pages, 1)).map { page in
+            GalleryPost.MediaPage(thumbnailURL: URL(string: "https://example.test/\(id)-\(page).jpg"), videoURL: nil)
+        }
+        return FeedItemDisplayModel(
             id: PostID(id), authorID: ProfileID(authorID), authorName: "Tessa Lima",
             metaText: "@\(authorID) · 2h", avatarURL: nil, caption: "c",
             mediaURL: media ? URL(string: "https://example.test/\(id).mp4") : nil, mediaKind: .video,
             thumbnailURL: nil, audioText: nil, likeCount: likes,
-            cardMetrics: PostCardMetrics(reactions: 3, comments: comments), authorHandle: authorID
+            cardMetrics: PostCardMetrics(reactions: 3, comments: comments), extraMedia: extra, authorHandle: authorID
         )
     }
 
@@ -92,6 +97,16 @@ struct SnapLayoutsTests {
     private static func settle(_ feed: SnapFeedViewController, on models: [FeedItemDisplayModel]) {
         feed.seedProjection(models)
         feed.settledPageChrome.updateBarChrome(at: 0)
+    }
+
+    /// The feed scrolled onto its second page, settled there: the bars
+    /// follow that page's cell, not the first one's (`activeSnapCell`).
+    private static func settleOnNextPage(_ feed: SnapFeedViewController) {
+        let collection = feed.collectionView!
+        collection.contentOffset.y = collection.bounds.height
+        collection.layoutIfNeeded()
+        feed.updateActiveItem()
+        feed.settledPageChrome.updateBarChrome(at: 1)
     }
 
     private static func streams(_ texts: [String]) -> FeedViewModel.CommentStreams {
@@ -682,6 +697,68 @@ struct SnapLayoutsTests {
         let classic = Self.screen(.classic).feed
         classic.seedProjection([Self.model()])
         #expect(!classic.shareSheetActions(for: PostID("p1")).map(\.title).contains("Repost"), "the classic footer keeps ⇄")
+    }
+
+    // MARK: - The gallery's counter: a post morphs, a page does not (#2878)
+
+    /// ANOTHER POST, ANOTHER ITEM, HANDED OVER ANIMATED; A PAGE TURNED, THE
+    /// SAME ITEM, ITS WORDS IN PLACE (#2878, the owner's device recording
+    /// 2026-12-12). The bar morphs only a new item it matches by its place
+    /// (no identifier): a word changed in place swaps in one frame.
+    @Test func aNewPostsCounterIsANewItemTheBarMorphsAndAPageTurnKeepsIt() throws {
+        let screen = Self.screen(onScreen: true)
+        let feed = screen.feed
+        Self.settle(feed, on: [Self.model(pages: 3), Self.model(id: "p2", pages: 12)])
+        let counter = feed.layoutBars.pageCounter
+        let first = counter.item
+        #expect(feed.ownTrailingBarItems.contains(first), "no counter over the gallery")
+        #expect(counter.text == "1/3")
+
+        // A page turned in the carousel: the strip tells it.
+        let page = Self.chrome(feed.layout)
+        page.setMediaPageCount(3, current: 0)
+        feed.layoutBars.followGallery(of: page.mediaStrip)
+        let runs = feed.layoutBars.debugNavigationRuns.count
+        page.mediaStrip.setMediaPage(2)
+        #expect(counter.text == "3/3")
+        #expect(counter.item === first, "a page turn made a new item: the bar would morph it")
+        #expect(feed.layoutBars.debugNavigationRuns.count == runs, "a page turn ran the bar")
+
+        // The next post, a gallery too.
+        Self.settleOnNextPage(feed)
+        #expect(counter.text == "1/12")
+        #expect(counter.item !== first, "the next post's counter is the same item: it changes in one frame")
+        #expect(feed.ownTrailingBarItems.contains(counter.item) && !feed.ownTrailingBarItems.contains(first))
+        #expect(counter.item.identifier == nil, "an identifier: the bar swaps the counters in one frame, no morph")
+        #expect(feed.layoutBars.debugNavigationRuns.last == true, "the new counter was handed over unanimated")
+        withExtendedLifetime(screen.window) {}
+    }
+
+    /// Reduce Motion: the next post's value lands at once — a new item, but
+    /// the bar handed it over unanimated.
+    @Test func underReduceMotionTheNextPostsCounterLandsWithoutAMorph() throws {
+        let screen = Self.screen(onScreen: true)
+        let feed = screen.feed
+        feed.layoutBars.reducesMotion = { true }
+        Self.settle(feed, on: [Self.model(pages: 3), Self.model(id: "p2", pages: 4)])
+        let first = feed.layoutBars.pageCounter.item
+        Self.settleOnNextPage(feed)
+        #expect(feed.layoutBars.pageCounter.text == "1/4")
+        #expect(feed.layoutBars.pageCounter.item !== first)
+        #expect(feed.layoutBars.debugNavigationRuns.last == false, "the bar morphed under Reduce Motion")
+        withExtendedLifetime(screen.window) {}
+    }
+
+    /// The bubble keeps its width through a post's pages: as wide as its
+    /// widest value, in monospaced digits.
+    @Test func theCounterKeepsItsWidthThroughAPostsPages() {
+        let counter = SnapPageCounterItem()
+        counter.set(page: 0, of: 12, on: PostID("p1"))
+        let width = counter.width
+        for page in [8, 9, 11] {
+            counter.set(page: page, of: 12, on: PostID("p1"))
+            #expect(abs(counter.width - width) < 0.5, "\(counter.text ?? "") is \(counter.width) pt, 1/12 was \(width)")
+        }
     }
 
     // MARK: - Dark from the first frame
