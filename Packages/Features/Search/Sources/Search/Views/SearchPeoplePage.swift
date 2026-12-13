@@ -168,8 +168,16 @@ final class SearchPeoplePage: UIViewController {
         ])
         spinner.hidesWhenStopped = true
         statusView.isHidden = true
-        skeleton.pin(to: view)
+        // On the list's grid (#2880): the list runs under the bar and the
+        // pills and keeps its first row clear by its safe-area inset; the
+        // skeleton starts where that first row does, not under the bar.
         skeleton.isHidden = true
+        skeleton.constrain(in: view) { parent in
+            skeleton.topAnchor.constraint(equalTo: parent.safeAreaLayoutGuide.topAnchor)
+            skeleton.leadingAnchor.constraint(equalTo: parent.leadingAnchor)
+            skeleton.trailingAnchor.constraint(equalTo: parent.trailingAnchor)
+            skeleton.bottomAnchor.constraint(equalTo: parent.safeAreaLayoutGuide.bottomAnchor)
+        }
     }
 
     private func showSkeleton(_ shown: Bool) {

@@ -37,7 +37,8 @@ struct NotificationsTopEdgeTests {
     /// ⚠️ NO CLEARANCE UNDER THE LARGE TITLE (#2240): "Notifications"
     /// rests on a large title, so "New" already starts far below the soft
     /// fade, and the titled contract adds nothing (seen on the simulator:
-    /// 40 pt of empty space when it did). The skeleton stays pinned to the top.
+    /// 40 pt of empty space when it did). The skeleton starts where the
+    /// list's content does (#2880): its inset, nothing more.
     @Test func theLargeTitleTakesNoClearance() throws {
         let (controller, list) = makeList()
         let collection = try #require(list)
@@ -45,7 +46,8 @@ struct NotificationsTopEdgeTests {
         controller.view.layoutIfNeeded()
         #expect(collection.topFadeClearance == 0)
         let skeleton = try #require(controller.view.subviews.first { $0 is PersonListSkeletonView })
-        #expect(abs(skeleton.frame.minY) < 0.5)
+        let firstHeaderTop = collection.adjustedContentInset.top + Spacing.sm
+        #expect(abs(skeleton.frame.minY - firstHeaderTop) < 0.5)
     }
 
     /// The bar draws the effect over the scroll view it tracks; the skeleton
