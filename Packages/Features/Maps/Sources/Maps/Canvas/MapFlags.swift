@@ -83,6 +83,21 @@ enum MapFlags {
         #endif
     }
 
+    /// Whether the map runs the MVP (#2920, `-map-mvp`): one gesture, one
+    /// light, one focus. THE ONE ACCESSOR every MVP piece (#2921–#2928)
+    /// reads, so making it the default, then removing the old paths, is one
+    /// search. Read once per launch. While on, it overrides the flags it
+    /// replaces: #2809's lasting free mode, `-map-zoom-tilt`'s automatic
+    /// tilt and #2803's snap-back. The teen-safety pieces (#2929, #2930)
+    /// are NOT behind it.
+    static let mvp: Bool = {
+        #if DEBUG
+        DebugFlags.isOn("-map-mvp")
+        #else
+        false
+        #endif
+    }()
+
     /// Whether a city's hidden posts spread round its true point at region
     /// zoom, as a flower (#2822, #2863, `-map-spread-hidden`).
     static func spreadHidden() -> Bool {
