@@ -210,12 +210,10 @@ struct AppSymbolSizeTests {
         (.logout, "rectangle.portrait.and.arrow.right"), (.logoutFill, "rectangle.portrait.and.arrow.right"),
         (.signup, "person.crop.circle.badge.plus"), (.signupFill, "person.crop.circle.badge.plus"),
         (.emptyFrame, "photo.on.rectangle"), (.emptyFrameFill, "photo.on.rectangle"),
-        // Settings' glyphs (#2894), each as tall as the system glyph its row drew.
-        (.account, "person.crop.circle"), (.key, "lock.shield"), (.family, "figure.2.and.child.holdinghands"),
-        (.wallet, "creditcard"), (.target, "chart.bar.doc.horizontal"), (.shieldCheck, "exclamationmark.shield"),
-        (.eye, "eye"), (.activity, "clock.arrow.circlepath"), (.playback, "play.rectangle"),
-        (.display, "circle.lefthalf.filled"), (.photoComment, "ellipsis.message"), (.globe, "globe"),
-        (.storage, "internaldrive"), (.battery, "battery.50"), (.help, "questionmark.circle"), (.legal, "doc.text"),
+        // Not Settings' sixteen (#2894): sized as tall as the system glyph each
+        // row drew, the wide ones read larger than the rest (the owner on the
+        // device, 2026-12-13). They take the family's optical size instead,
+        // held by Settings' `SettingsGlyphWeightTests`.
         (.home, "house"), (.homeFill, "house.fill"),
         (.message, "message"), (.messageFill, "message.fill"),
         (.settings, "gearshape"), (.settingsFill, "gearshape.fill"),

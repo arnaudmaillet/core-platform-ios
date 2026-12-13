@@ -382,6 +382,56 @@ func silhouette(_ p: CGPath) -> CGPath {
     return result
 }
 
+/// The area of a path's convex hull: the shape the eye closes round the ink
+/// (its points flattened as `area` flattens them, then a monotone chain).
+func hullArea(_ p: CGPath) -> Double {
+    var points: [CGPoint] = []
+    var last = CGPoint.zero
+    p.applyWithBlock { el in
+        let e = el.pointee
+        switch e.type {
+        case .moveToPoint, .addLineToPoint: last = e.points[0]; points.append(last)
+        case .addQuadCurveToPoint:
+            let c = e.points[0], q = e.points[1]
+            for k in 1...8 { let t = CGFloat(k) / 8; points.append(CGPoint(x: (1-t)*(1-t)*last.x + 2*(1-t)*t*c.x + t*t*q.x, y: (1-t)*(1-t)*last.y + 2*(1-t)*t*c.y + t*t*q.y)) }
+            last = q
+        case .addCurveToPoint:
+            let c1 = e.points[0], c2 = e.points[1], q = e.points[2]
+            for k in 1...12 {
+                let t = CGFloat(k) / 12, u = 1 - t
+                points.append(CGPoint(x: u*u*u*last.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*q.x,
+                                      y: u*u*u*last.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*q.y))
+            }
+            last = q
+        default: break
+        }
+    }
+    points.sort { $0.x == $1.x ? $0.y < $1.y : $0.x < $1.x }
+    func cross(_ o: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat { (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) }
+    var hull: [CGPoint] = []
+    for q in points { while hull.count >= 2 && cross(hull[hull.count - 2], hull[hull.count - 1], q) <= 0 { hull.removeLast() }; hull.append(q) }
+    let lower = hull.count + 1
+    for q in points.reversed() { while hull.count >= lower && cross(hull[hull.count - 2], hull[hull.count - 1], q) <= 0 { hull.removeLast() }; hull.append(q) }
+    guard hull.count > 3 else { return 0 }
+    hull.removeLast()
+    var twice: CGFloat = 0
+    for i in 0..<hull.count { let a = hull[i], b = hull[(i + 1) % hull.count]; twice += a.x * b.y - b.x * a.y }
+    return Double(abs(twice) / 2)
+}
+
+/// A glyph's optical size (#2894, the owner 2026-12-13: "le poids visuel doit
+/// être identique"): ⁴√(w · h · hull), the geometric mean of its ink box's
+/// mean side, √(w·h), and its hull's side, √hull. The box alone lets a
+/// circle read smaller than a square of the same box, the hull alone blows
+/// up a sparse diagonal (a key); their mean varies least across the system's
+/// own base shapes (SF Symbols' circle, square, app, octagon, hexagon, seal,
+/// shield, triangle, diamond, heart, star, capsule, oval, rectangles at
+/// 17 pt: 6.3 % against 7.1 % for the hull, 7.4 % for the box).
+func opticalSize(_ p: CGPath) -> CGFloat {
+    let box = p.boundingBoxOfPath
+    return CGFloat(pow(Double(box.width * box.height) * hullArea(p), 0.25))
+}
+
 func transformed(_ p: CGPath, _ t: CGAffineTransform) -> CGPath {
     var t = t
     return p.copy(using: &t)!

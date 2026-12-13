@@ -395,7 +395,7 @@
       "file": "compte",
       "folder": "account",
       "symbol": "core.account",
-      "height": 79.77,
+      "size": "optical",
       "files": [
         "compte.svg",
         "compte-plein.svg"
@@ -405,7 +405,7 @@
       "file": "securite-connexion",
       "folder": "key",
       "symbol": "core.key",
-      "height": 78.43,
+      "size": "optical",
       "files": [
         "securite-connexion.svg",
         "securite-connexion-plein.svg"
@@ -415,7 +415,7 @@
       "file": "famille",
       "folder": "family-and-teens",
       "symbol": "core.family",
-      "height": 89.07,
+      "size": "optical",
       "files": [
         "famille.svg",
         "famille-plein.svg"
@@ -425,7 +425,7 @@
       "file": "portefeuille",
       "folder": "wallet",
       "symbol": "core.wallet",
-      "height": 69.13,
+      "size": "optical",
       "files": [
         "portefeuille.svg",
         "portefeuille-plein.svg"
@@ -435,7 +435,7 @@
       "file": "publicites-donnees",
       "folder": "target",
       "symbol": "core.target",
-      "height": 83.09,
+      "size": "optical",
       "files": [
         "publicites-donnees.svg",
         "publicites-donnees-plein.svg"
@@ -445,7 +445,7 @@
       "file": "securite-interactions",
       "folder": "shield-check",
       "symbol": "core.shield.check",
-      "height": 78.43,
+      "size": "optical",
       "files": [
         "securite-interactions.svg",
         "securite-interactions-plein.svg"
@@ -455,7 +455,7 @@
       "file": "ce-que-vous-voyez",
       "folder": "eye",
       "symbol": "core.eye",
-      "height": 69.13,
+      "size": "optical",
       "files": [
         "ce-que-vous-voyez.svg",
         "ce-que-vous-voyez-plein.svg"
@@ -465,7 +465,7 @@
       "file": "activite",
       "folder": "activity",
       "symbol": "core.activity",
-      "height": 79.77,
+      "size": "optical",
       "files": [
         "activite.svg",
         "activite-plein.svg"
@@ -475,7 +475,7 @@
       "file": "lecture-son",
       "folder": "playback",
       "symbol": "core.playback",
-      "height": 73.79,
+      "size": "optical",
       "files": [
         "lecture-son.svg",
         "lecture-son-plein.svg"
@@ -485,7 +485,7 @@
       "file": "affichage",
       "folder": "display",
       "symbol": "core.display",
-      "height": 79.77,
+      "size": "optical",
       "files": [
         "affichage.svg",
         "affichage-plein.svg"
@@ -495,7 +495,7 @@
       "file": "commentaires-medias",
       "folder": "photo-comment",
       "symbol": "core.photo.comment",
-      "height": 76.16,
+      "size": "optical",
       "files": [
         "commentaires-medias.svg",
         "commentaires-medias-plein.svg"
@@ -505,7 +505,7 @@
       "file": "langue",
       "folder": "globe",
       "symbol": "core.globe",
-      "height": 79.77,
+      "size": "optical",
       "files": [
         "langue.svg",
         "langue-plein.svg"
@@ -515,7 +515,7 @@
       "file": "stockage",
       "folder": "storage",
       "symbol": "core.storage",
-      "height": 69.79,
+      "size": "optical",
       "files": [
         "stockage.svg",
         "stockage-plein.svg"
@@ -525,7 +525,7 @@
       "file": "batterie",
       "folder": "battery",
       "symbol": "core.battery",
-      "height": 58.49,
+      "size": "optical",
       "files": [
         "batterie.svg",
         "batterie-plein.svg"
@@ -535,7 +535,7 @@
       "file": "aide",
       "folder": "help",
       "symbol": "core.help",
-      "height": 79.77,
+      "size": "optical",
       "files": [
         "aide.svg",
         "aide-plein.svg"
@@ -545,13 +545,21 @@
       "file": "mentions-legales",
       "folder": "legal",
       "symbol": "core.legal",
-      "height": 83.09,
+      "size": "optical",
       "files": [
         "mentions-legales.svg",
         "mentions-legales-plein.svg"
       ]
     }
   ],
+  "opticalSize": {
+    "anchors": [
+      "core.lock",
+      "core.bell",
+      "core.emote"
+    ],
+    "why": "The Settings glyphs (#2894, the owner on the device 2026-12-13: \"le poids visuel doit être identique sur toutes les icônes\") are not sized to the system glyph each replaces, which made the two people and the play-and-waves read larger and the wallet smaller. Each glyph marked \"size\": \"optical\" takes the family's optical size: ⁴√(w · h · hull area) of its ink (OwnerTrace's opticalSize), equal to the mean of these three glyphs', which Settings draws beside them and the owner had validated (#2693, #2777). A wide glyph stands shorter, a compact one taller; the stroke stays the set's (the recipe thins the ink at the new scale)."
+  },
   "builtElsewhere": [
     {
       "file": "accueil-route-rue",
