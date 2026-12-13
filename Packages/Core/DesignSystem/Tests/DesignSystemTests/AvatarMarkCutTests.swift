@@ -42,6 +42,41 @@ struct AvatarMarkCutTests {
         }
     }
 
+    /// The unseen ring is a closed circle (#2899, the owner 2026-12-13),
+    /// and its inner edge passes its gap under the mark, never closer, at
+    /// every size: the mark rests inside the face. At the reference face the
+    /// gap is the cut's own.
+    @Test func theRingIsClosedAndClearsTheMarkByItsGap() {
+        #expect(AvatarMarkCut.gap * AvatarMarkCut.scale(side: AvatarMarkCut.referenceSide) == 1.5)
+        for side in [CGFloat(24), 44, 64, 88] {
+            let width: CGFloat = 2
+            let ringGap = AvatarMarkCut.gap
+            let ring = AvatarMarkCut.ringPath(side: side, width: width, ringGap: ringGap)
+            let centre = CGPoint(x: side / 2, y: side / 2)
+            let inner = side / 2 + ringGap
+            // Closed: the ring's middle line is inside it all round.
+            let gaps = (0..<72).compactMap { step -> Int? in
+                let angle = CGFloat(step) * .pi / 36
+                let point = CGPoint(x: centre.x + (inner + width / 2) * cos(angle),
+                                    y: centre.y + (inner + width / 2) * sin(angle))
+                return ring.contains(point) ? nil : step * 5
+            }
+            #expect(gaps.isEmpty, "\(side) pt: the ring breaks at \(gaps)°")
+            // The mark's outline: never nearer the ring's inner edge than the
+            // gap; exactly the gap at its bottom.
+            let mark = AvatarMarkCut.markRect(side: side)
+            let clearances = (0..<360).map { step -> CGFloat in
+                let angle = CGFloat(step) * .pi / 180
+                let point = CGPoint(x: mark.midX + mark.width / 2 * cos(angle),
+                                    y: mark.midY + mark.height / 2 * sin(angle))
+                return inner - hypot(point.x - centre.x, point.y - centre.y)
+            }
+            let least = clearances.min() ?? 0
+            #expect(abs(least - ringGap) < 0.001, "\(side) pt: the ring passes \(least) pt off the mark")
+            #expect(!ring.contains(CGPoint(x: side / 2, y: mark.maxY + ringGap / 2)), "nothing fills the gap")
+        }
+    }
+
     /// The mark sits inside the face's outline: its distance and the face's
     /// agree at its bottom, and the cut keeps the gap above it.
     @Test func theMarkRestsOnTheFaceAndTheCutKeepsTheGap() {

@@ -85,33 +85,29 @@ struct MapRowFoldTests {
         #expect(!ada.showsUnseenRing && bar.debugItems == order)
     }
 
-    /// ⚠️ ROUND THE FACE ONLY: the ring follows the face's circle, off it by
-    /// its gap, and breaks where the face is cut for the friend's oval —
-    /// never round the badge. With no oval it is whole.
-    @Test func theRingBreaksAroundTheFriendsOval() throws {
-        let side = MapRowCell.faceSide
-        let whole = AvatarMarkCut.ringPath(side: side, width: 2, ringGap: 1.5, cut: false)
-        let broken = AvatarMarkCut.ringPath(side: side, width: 2, ringGap: 1.5, cut: true)
-        let radius = side / 2 + 1.5 + 1
-        let top = CGPoint(x: side / 2, y: side / 2 - radius)
-        let bottom = CGPoint(x: side / 2, y: side / 2 + radius)
-        let mark = AvatarMarkCut.markRect(side: side)
-        let besideX = mark.maxX + 0.5
-        let besideMark = CGPoint(x: besideX, y: side / 2 + sqrt(radius * radius - pow(besideX - side / 2, 2)))
-        #expect(whole.contains(top) && whole.contains(bottom))
-        #expect(broken.contains(top), "the ring runs over the top")
-        #expect(!broken.contains(bottom), "it breaks under the oval")
-        #expect(!broken.contains(besideMark), "its ends keep clear of the cut")
-        #expect(!whole.contains(CGPoint(x: side / 2, y: side / 2)), "a ring, not a disc")
-        // The bubble: the friend's ring is the broken one, inside its rim.
+    /// ⚠️ ALWAYS CLOSED (#2899, the owner 2026-12-13, reverses #2813's
+    /// break): a friend with unseen posts wears the same closed ring as
+    /// anyone, passing the cut's gap under the friend's oval; the oval and
+    /// the face's cut stay.
+    @Test func aFriendsRingIsClosedLikeAnyonesAndClearsTheOval() throws {
         let bar = makeBar()
         let bea = try #require(bar.debugCell(of: .person(ProfileID("bea"))))
-        let path = try #require(bea.debugRingPath)
-        let bubbleBottom = CGPoint(x: MapRowCell.side / 2, y: MapRowCell.side / 2 + radius)
-        #expect(!path.contains(bubbleBottom))
-        #expect(path.boundingBoxOfPath.width <= MapRowCell.side)
         let ada = try #require(bar.debugCell(of: .person(ProfileID("ada"))))
-        #expect(try #require(ada.debugRingPath).contains(bubbleBottom, using: .evenOdd))
+        #expect(bea.showsFriendDome && !ada.showsFriendDome, "the friend keeps the oval")
+        let friend = try #require(bea.debugRingPath)
+        let other = try #require(ada.debugRingPath)
+        #expect(friend == other, "a friend's ring is not the same path as anyone's")
+        // Under the oval, in the bubble: the ring's middle line is filled,
+        // the gap between the oval's bottom and the ring is not.
+        let centre = MapRowCell.side / 2
+        let markBottom = centre + MapRowCell.faceSide / 2
+        let innerEdge = markBottom + MapRowCell.ringGap
+        #expect(friend.contains(CGPoint(x: centre, y: innerEdge + MapRowCell.ringWidth / 2), using: .evenOdd))
+        #expect(!friend.contains(CGPoint(x: centre, y: markBottom + MapRowCell.ringGap / 2), using: .evenOdd))
+        #expect(!friend.contains(CGPoint(x: centre, y: centre), using: .evenOdd), "a ring, not a disc")
+        #expect(MapRowCell.ringGap == AvatarMarkCut.gap * AvatarMarkCut.scale(side: MapRowCell.faceSide),
+                "the ring clears the oval by the cut's own gap")
+        #expect(friend.boundingBoxOfPath.width <= MapRowCell.side, "inside the bubble's rim")
     }
 
     // MARK: - The chips
