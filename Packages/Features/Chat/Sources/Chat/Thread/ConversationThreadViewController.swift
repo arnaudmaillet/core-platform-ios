@@ -308,8 +308,6 @@ final class ConversationThreadViewController: UIViewController {
     private var viewer = ConversationThreadPerson(id: nil, name: "You", avatarURL: nil)
     private(set) var hasRenderedContent = false
 
-    /// The day chip's size, for its bone.
-    static let dayBoneSize = CGSize(width: 96, height: 26)
     /// Where the thread's last-known shape is kept (#1774): the app's one
     /// store (#2376).
     private let presence: SectionPresenceStore
@@ -330,9 +328,11 @@ final class ConversationThreadViewController: UIViewController {
     var skeletonClock: LoadingClock = .system
     private lazy var skeletonGate: SkeletonGate = {
         let gate = SkeletonGate(clock: skeletonClock)
-        gate.onSkeletonChange = { [weak self] _ in
-            guard let self, case .loading = phase, !hasRenderedContent else { return }
+        // Only the bones' arrival redraws: they leave in the answer's cross-fade.
+        gate.onSkeletonChange = { [weak self] shows in
+            guard let self, shows, case .loading = phase, !hasRenderedContent else { return }
             applySnapshot(animated: false)
+            syncBottomAnchor()
         }
         gate.onTakingLonger = { [weak self] in
             self?.gaveUpWaiting = true
@@ -418,7 +418,9 @@ final class ConversationThreadViewController: UIViewController {
         configureStatusLabel()
         configureOlderSpinner()
         bindDriver()
-        applySnapshot(animated: false)
+        // ⚠️ THE FIRST LOAD'S GATE STARTS WITH THE SCREEN (#2893): a thread with
+        // no copy on the device hears nothing from its driver until the fetch answers.
+        render(.loading)
         driver.viewDidLoad()
     }
 
@@ -642,20 +644,7 @@ final class ConversationThreadViewController: UIViewController {
                 row.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -Spacing.lg),
             ])
         }
-        // The day chip's bone, centred where the chip will stand (#1774).
-        let skeletonDayCell = UICollectionView.CellRegistration<UICollectionViewCell, Int> { cell, _, _ in
-            cell.contentView.subviews.forEach { $0.removeFromSuperview() }
-            let bone = SkeletonBoneView(rounding: .capsule)
-            bone.translatesAutoresizingMaskIntoConstraints = false
-            cell.contentView.addSubview(bone)
-            NSLayoutConstraint.activate([
-                bone.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: Spacing.xs),
-                bone.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -Spacing.md),
-                bone.centerXAnchor.constraint(equalTo: cell.contentView.centerXAnchor),
-                bone.widthAnchor.constraint(equalToConstant: Self.dayBoneSize.width),
-                bone.heightAnchor.constraint(equalToConstant: Self.dayBoneSize.height),
-            ])
-        }
+        let skeletonDayCell = Self.skeletonDayRegistration()
         // A system line (#2214): centred, quiet, no author.
         let systemCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
             var content = UIListContentConfiguration.cell()
@@ -1235,7 +1224,13 @@ final class ConversationThreadViewController: UIViewController {
         // arrived. Nothing the viewer has seen changes then.
         let animatedApply = hasRenderedContent && anchor == nil && swappedIDs.isEmpty
             && transitionCoordinator == nil
-        applySnapshot(animated: animatedApply)
+        // The bones leave through the kit's cross-fade (#2893), never a pop.
+        if phase != .loading, showsBones {
+            debugBonesCrossfades += 1
+            collectionView.crossfadeSkeleton { self.applySnapshot(animated: false) }
+        } else {
+            applySnapshot(animated: animatedApply)
+        }
         // The slack follows the content (#1799): a message arriving or deleted
         // in a short transcript slides the others in the apply's animation.
         // Older history is held by its anchor instead.
@@ -1316,20 +1311,13 @@ final class ConversationThreadViewController: UIViewController {
         debugLastApplyAnimated = animated
         dataSource.apply(snapshot, animatingDifferences: animated)
         // The skeleton sits where the messages will: at the tail (#1774).
-        if case .loading = phase, !hasRenderedContent,
-           snapshot.itemIdentifiers.contains(where: { if case .skeleton = $0 { true } else { false } }) {
-            pinToTail()
-        }
+        if case .loading = phase, !hasRenderedContent, showsBones { pinToTail() }
     }
 
     /// Whether the last render animated its differences. Tests.
     private(set) var debugLastApplyAnimated: Bool?
-    /// Whether the day chip's bone leads the skeleton.
-    var debugShowsSkeletonDay: Bool { dataSource.snapshot().itemIdentifiers.contains(.skeletonDay) }
-    /// The skeleton rows in the list now.
-    var debugSkeletonRowCount: Int {
-        dataSource.snapshot().itemIdentifiers.filter { if case .skeleton = $0 { true } else { false } }.count
-    }
+    /// How many times the bones left by the cross-fade. Tests.
+    private(set) var debugBonesCrossfades = 0
 
     private func isAwaitingDelivery(_ message: ConversationThreadMessage) -> Bool {
         Self.showsDeliveryBesideName(message) && message.delivery != .sent
