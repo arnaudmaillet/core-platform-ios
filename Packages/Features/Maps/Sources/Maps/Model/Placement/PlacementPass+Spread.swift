@@ -4,7 +4,9 @@ import Foundation
 
 // The spread (#2822, #2863): a place's hidden posts round its true point as
 // a flower (`PlacementSpread`), laid after every other marker so it never
-// moves one; and a flower held as it was laid (#2829), laid before them.
+// moves one; and a flower held as it was laid (#2829), whose room is taken
+// before them and which settles after them. No face ever overlaps another
+// (the owner's device 2026-12-13): every petal is filed where it is drawn.
 
 extension PlacementPass {
     /// Where a considered candidate stands: its slot, its point, its scale.
@@ -20,7 +22,7 @@ extension PlacementPass {
         _ spread: PlacementSpread, groups: [String: [String]], slots: [Int], points: [CGPoint], scales: [Double],
         projection: PlacementProjection, held: Set<Int> = []
     ) -> [String: String] {
-        guard spread.bloom > 0, spread.maxPetals > 1, !groups.isEmpty else { return [:] }
+        guard spread.isOpen, spread.maxPetals > 1, !groups.isEmpty else { return [:] }
         var placedAt: [String: SpreadPlace] = [:]
         for index in slots.indices {
             placedAt[candidates[slots[index]].id] = (slots[index], points[index], scales[index])
@@ -165,31 +167,35 @@ extension PlacementPass {
         )
     }
 
-    /// A flower's petals filed: each on the line from its own true point to
-    /// its spot round the dot, `bloom` along it; the face's entry moved there,
-    /// the dot kept clear. Remembered as laid. Returns the hidden posts
-    /// placed.
+    /// A flower's petals filed, each on its spot round the dot at its
+    /// outline in `flower` — the anchor at its tier and the focus at its top
+    /// size, at `diameters` where the room held them smaller (`settle`); the
+    /// face's entry moved there, the dot kept clear. Remembered as laid.
+    /// Returns the hidden posts placed.
     private mutating func lay(
-        _ flower: PlacementSpread.Flower, face: String, focus: String?, dot: CGPoint, bloom: Double,
+        _ flower: PlacementSpread.Flower, face: String, focus: String?, dot: CGPoint, diameters: [String: Double],
         placedAt: [String: SpreadPlace], faceTier: PlacementTier, replacingFace: Bool
     ) -> [String] {
         var placed: [String] = []
         for id in flower.petals {
-            guard let at = placedAt[id], let offset = flower.spots[id] else { continue }
-            let spot = CGPoint(x: dot.x + offset.dx, y: dot.y + offset.dy)
-            let stand = PlacementSpread.bloomed(own: at.point, spot: spot, bloom: bloom)
+            guard let at = placedAt[id], let offset = flower.spots[id], let outline = flower.outlines[id] else {
+                continue
+            }
+            let stand = CGPoint(x: dot.x + offset.dx, y: dot.y + offset.dy)
             let moved = CGVector(dx: stand.x - at.point.x, dy: stand.y - at.point.y)
             scale = at.scale
             if id == face {
-                if replacingFace {
-                    move(face, slot: at.slot, tier: faceTier, offset: moved, anchor: at.point)
-                } else {
-                    commit(slot: at.slot, tier: faceTier, offset: moved, anchor: at.point)
-                }
+                fileFace(
+                    slot: at.slot, tier: faceTier, offset: moved, outline: outline, diameter: diameters[id],
+                    at: stand, replacing: replacingFace
+                )
             } else if id == focus {
-                commit(slot: at.slot, tier: .topFirst, offset: moved, anchor: at.point)
+                fileFace(
+                    slot: at.slot, tier: .topFirst, offset: moved, outline: outline, diameter: diameters[id],
+                    at: stand, replacing: false
+                )
                 placed.append(id)
-            } else if let outline = flower.outlines[id] {
+            } else {
                 commitPetal(slot: at.slot, at: stand, anchor: at.point, outline: outline)
                 placed.append(id)
             }
@@ -244,11 +250,20 @@ extension PlacementPass {
 
     /// `slot`'s outline at `tier`.
     private func outline(slot: Int, tier: PlacementTier) -> PlacementSpread.Outline {
-        let radius = scaledRadius(slot: slot, tier: tier)
-        let half = halves(slot: slot, tier: tier) ?? (radius, radius)
+        outline(slot: slot, tier: tier, radius: scaledRadius(slot: slot, tier: tier))
+    }
+
+    /// `slot`'s outline at `tier`, drawn at `radius` (its square's area's
+    /// half side) rather than the tier's: the shape the faces' layer gives
+    /// it there, a top media's 4:5 included.
+    private func outline(slot: Int, tier: PlacementTier, radius: Double) -> PlacementSpread.Outline {
+        let shape = candidates[slot].shape
+        let half = shape.aspect != 1 && tier.isTop
+            ? PlacementShape.halves(radius: radius, aspect: shape.aspect) : (width: radius, height: radius)
+        let short = min(half.width, half.height)
         return PlacementSpread.Outline(
             halfWidth: half.width, halfHeight: half.height,
-            corner: corner(slot: slot, tier: tier) ?? min(half.width, half.height)
+            corner: !shape.isCircle && tier.isFace ? short * shape.corner : short
         )
     }
 
@@ -320,12 +335,16 @@ extension PlacementPass {
         )
     }
 
-    /// Files `outline` at `centre` in `grid`.
+    /// Files `outline` at `centre` in `grid`. Returns its index, for
+    /// `retire`.
+    @discardableResult
     private static func file(
         _ outline: PlacementSpread.Outline, at centre: CGVector, in grid: inout PlacementCollisionGrid
-    ) {
+    ) -> Int {
         let shape = footprintShape(outline)
-        grid.insert(x: centre.dx, y: centre.dy, radius: shape.radius, corner: shape.corner, halves: shape.halves)
+        return grid.insert(
+            x: centre.dx, y: centre.dy, radius: shape.radius, corner: shape.corner, halves: shape.halves
+        )
     }
 
     /// `outline` as the grid reads it: a circle, a rounded square or a
@@ -341,18 +360,22 @@ extension PlacementPass {
         )
     }
 
-    /// The face's entry moved to `offset` (it stands on a petal's spot now):
-    /// in its place in the entries, so it keeps its draw order, and filed in
-    /// the grid there.
-    private mutating func move(_ id: String, slot: Int, tier: PlacementTier, offset: CGVector, anchor: CGPoint) {
-        guard let index = entries.firstIndex(where: { $0.id == id }) else {
-            return commit(slot: slot, tier: tier, offset: offset, anchor: anchor)
+    /// A face filed where it stands in a flower: at `tier`, at `outline` in
+    /// the grid, at `diameter` when the room held it smaller than its tier
+    /// (`settle`). `replacing`: the pass's entry for it moves there, in its
+    /// place in the entries, so it keeps its draw order.
+    private mutating func fileFace(
+        slot: Int, tier: PlacementTier, offset: CGVector, outline: PlacementSpread.Outline, diameter: Double?,
+        at stand: CGPoint, replacing: Bool
+    ) {
+        let entry = PlacementEntry(id: candidates[slot].id, tier: tier, offset: offset, diameter: diameter)
+        if replacing, let index = entries.firstIndex(where: { $0.id == entry.id }) {
+            entries[index] = entry
+        } else {
+            entries.append(entry)
+            faces += 1
         }
-        entries[index] = PlacementEntry(id: id, tier: tier, offset: offset)
-        footprints[slot] = grid.insert(
-            x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: scaledRadius(slot: slot, tier: tier),
-            corner: corner(slot: slot, tier: tier), halves: halves(slot: slot, tier: tier)
-        )
+        footprints[slot] = Self.file(outline, at: CGVector(dx: stand.x, dy: stand.y), in: &grid)
     }
 
     // MARK: - The held flower (#2829)
@@ -376,7 +399,7 @@ extension PlacementPass {
     }
 
     /// The held flowers, and every petal's footprint as laid (its laid
-    /// outline where it stands at this bloom, from the screen's origin).
+    /// outline on its spot, from the screen's origin).
     struct Held {
         var flowers: [Holding] = []
         var laid: [(outline: PlacementSpread.Outline, centre: CGVector)] = []
@@ -407,14 +430,8 @@ extension PlacementPass {
             let petals = flower.petals.filter { $0 == face || (placedAt[$0] != nil && !taken.contains($0)) }
             guard petals.count >= 2, petals.first == face else { continue }
             let footprints = petals.compactMap { id -> (outline: PlacementSpread.Outline, centre: CGVector)? in
-                guard let at = placedAt[id], let spot = flower.spots[id], let outline = flower.outlines[id] else {
-                    return nil
-                }
-                let stand = PlacementSpread.bloomed(
-                    own: at.point, spot: CGPoint(x: anchor.point.x + spot.dx, y: anchor.point.y + spot.dy),
-                    bloom: spread.bloom
-                )
-                return (outline, CGVector(dx: stand.x, dy: stand.y))
+                guard let spot = flower.spots[id], let outline = flower.outlines[id] else { return nil }
+                return (outline, CGVector(dx: anchor.point.x + spot.dx, dy: anchor.point.y + spot.dy))
             }
             guard footprints.count == petals.count,
                   footprints.allSatisfy({ Self.isFree($0.outline, at: $0.centre, in: room) }) else { continue }
@@ -446,19 +463,95 @@ extension PlacementPass {
         }?.face
     }
 
-    /// A held flower placed as it was laid, before every marker that is in
-    /// none (the owner 2026-12-11: steps must be predictable, no petal comes
-    /// or goes): each petal on its spot round the dot, at the bloom the zoom
-    /// allows now, through a little zoom at its size on the screen. Nothing
-    /// is laid again and no petal drops for a change of selection
-    /// (`settle`): the selected face grows in place and pushes the others
-    /// straight out, even where that crowds the room. `focus` joins it when
-    /// `guest` (`host(of:in:placedAt:)`), on the nearest free spot among its
-    /// petals as laid (`PlacementSpread.added`), off the other flowers
-    /// (`laid`) and the chrome where it can.
-    mutating func placeHeld(
-        _ spread: PlacementSpread, _ holding: Holding, focus: String?, guest: Bool, placedAt: [String: SpreadPlace],
-        laid: [(outline: PlacementSpread.Outline, centre: CGVector)]
+    /// The held flowers' room, taken before every other marker (`reserve`),
+    /// and what they settle with once the others stand (`settleHeld`).
+    struct Reserved {
+        let spread: PlacementSpread
+        let held: Held
+        /// The selected post, and the held flower it joins as a guest.
+        let focus: String?
+        let host: String?
+        let placedAt: [String: SpreadPlace]
+        /// Each held flower's footprints in the grid, its dot's last, by its
+        /// anchor.
+        var footprints: [String: [Int]] = [:]
+        /// The slots the held flowers take, the guest's included: the pass
+        /// leaves them out.
+        var slots: Set<Int> = []
+        /// Where their entries go: before every other marker's, so they
+        /// keep their draw order.
+        var entryIndex = 0
+    }
+
+    /// Takes each held flower's room in the grid, as it was laid (the owner
+    /// 2026-12-13: a held flower's petals are faces the others keep off):
+    /// every petal's laid outline on its spot, and its dot. Nothing is
+    /// filed as an entry yet: the flowers settle once the other markers
+    /// stand (`settleHeld`), so the selected face grows only into the room
+    /// they leave.
+    mutating func reserve(
+        _ spread: PlacementSpread, _ held: Held, focus: String?, host: String?, placedAt: [String: SpreadPlace]
+    ) -> Reserved {
+        var reserved = Reserved(
+            spread: spread, held: held, focus: focus, host: host, placedAt: placedAt, entryIndex: entries.count
+        )
+        for holding in held.flowers {
+            guard let anchor = placedAt[holding.face] else { continue }
+            var filed: [Int] = []
+            for id in holding.petals {
+                guard let at = placedAt[id], let spot = holding.flower.spots[id],
+                      let outline = holding.flower.outlines[id] else { continue }
+                let centre = CGVector(dx: anchor.point.x + spot.dx, dy: anchor.point.y + spot.dy)
+                filed.append(Self.file(outline, at: centre, in: &grid))
+                reserved.slots.insert(at.slot)
+            }
+            filed.append(grid.insert(
+                x: anchor.point.x, y: anchor.point.y, radius: PlacementSpread.dotDiameter / 2 * anchor.scale
+            ))
+            reserved.footprints[holding.face] = filed
+            // Its petals count in the faces' cap from now.
+            faces += holding.petals.count
+        }
+        if host != nil, let slot = focus.flatMap({ placedAt[$0]?.slot }) { reserved.slots.insert(slot) }
+        return reserved
+    }
+
+    /// The held flowers settled, once every other marker stands: each gives
+    /// its room back and is laid again as it was (`placeHeld`), its
+    /// selected face grown into the room the others leave; their entries go
+    /// back before the others'.
+    mutating func settleHeld(_ reserved: Reserved) -> Frozen {
+        let start = entries.count
+        var all = Frozen()
+        for holding in reserved.held.flowers {
+            for footprint in reserved.footprints[holding.face] ?? [] { grid.retire(footprint) }
+            faces -= holding.petals.count
+            let one = placeHeld(
+                reserved.spread, holding, focus: reserved.focus, guest: holding.face == reserved.host,
+                placedAt: reserved.placedAt
+            )
+            all.faces.formUnion(one.faces)
+            all.slots.formUnion(one.slots)
+            all.members.formUnion(one.members)
+            all.spreadOf.merge(one.spreadOf) { own, _ in own }
+        }
+        let settled = entries[start...]
+        entries.removeSubrange(start...)
+        entries.insert(contentsOf: settled, at: min(reserved.entryIndex, entries.count))
+        return all
+    }
+
+    /// A held flower placed as it was laid (the owner 2026-12-11: steps must
+    /// be predictable, no petal comes or goes): each petal on its spot round
+    /// the dot, through a little zoom at its size on the screen. Nothing is
+    /// laid again and no petal drops for a change of selection (`settle`):
+    /// the selected face grows in place and pushes the others straight out,
+    /// as far as the room lets them. `focus` joins it when `guest`
+    /// (`host(of:in:placedAt:)`), on the nearest free spot among its petals
+    /// as laid (`PlacementSpread.added`), on the free map, off every other
+    /// face; none free, it does not join, and the pass places it as any top.
+    private mutating func placeHeld(
+        _ spread: PlacementSpread, _ holding: Holding, focus: String?, guest: Bool, placedAt: [String: SpreadPlace]
     ) -> Frozen {
         let face = holding.face, flower = holding.flower
         var frozen = Frozen(faces: [face])
@@ -477,14 +570,13 @@ extension PlacementPass {
             spot = PlacementSpread.added(
                 outline, to: others, heading: PlacementSpread.heading(of: flower.spots[face]), rules: packing(spread)
             ) { offset in
-                let centre = CGVector(dx: anchor.point.x + offset.dx, dy: anchor.point.y + offset.dy)
-                return Self.onFreeMap(outline, at: offset, freeArea: freeArea, dot: anchor.point)
-                    && laid.allSatisfy { PlacementSpread.gap(outline, at: centre, $0.outline, at: $0.centre) >= 0 }
+                Self.onFreeMap(outline, at: offset, freeArea: freeArea, dot: anchor.point)
+                    && isFree(outline, at: CGPoint(x: anchor.point.x + offset.dx, y: anchor.point.y + offset.dy))
             }
         }
         let placed = settle(
             flower, petals: holding.petals, Settling(face: face, anchor: anchor, tier: faceTier, replacingFace: false),
-            focus: focused, guest: spot, spread: spread, placedAt: placedAt
+            focus: spot == nil && guest ? nil : focused, guest: spot, spread: spread, placedAt: placedAt
         )
         frozen.slots.insert(anchor.slot)
         for id in placed {
@@ -505,55 +597,138 @@ extension PlacementPass {
         let replacingFace: Bool
     }
 
+    /// A petal drawn larger than it was laid (the focus at its top size, an
+    /// anchor become a top): its slot, its tier, and the radii it grows
+    /// between — the largest its tier's shape takes inside its laid outline,
+    /// and its tier's.
+    private struct Growing {
+        let id: String
+        let slot: Int
+        let tier: PlacementTier
+        let from: Double
+        let to: Double
+
+        func radius(_ share: Double) -> Double { from + (to - from) * share }
+    }
+
     /// `flower` as laid round its dot, at the sizes its petals are drawn now
     /// (#2829, #2863), filed (`lay`): a petal drawn smaller than laid (an
     /// anchor that left the three, a petal laid as the focus) slides in
-    /// along its ray as near as the others let it (`shrunk`); one drawn
-    /// larger (the focus, an anchor become a top) grows in place and pushes
-    /// the others straight out, nearest the dot first, just enough
-    /// (`grown`). Both read the flower as laid, so a face the selection
-    /// leaves takes its laid spot back, and so do the petals it pushed.
-    /// `focus` at its top size; when it is none of `petals`, it joins them
-    /// at `guest` (nil: it does not join). Remembered as laid. Returns the
-    /// hidden posts placed.
+    /// along its ray as near as the others and the room let it (`shrunk`);
+    /// one drawn larger (the focus, an anchor become a top) grows in place
+    /// and pushes the others straight out, nearest the dot first, just
+    /// enough (`grown`) — as large as the room lets it (`roomy`). Both read
+    /// the flower as laid, so a face the selection leaves takes its laid
+    /// spot back, and so do the petals it pushed. `focus` at its top size;
+    /// when it is none of `petals`, it joins them at `guest` (nil: it does
+    /// not join). Remembered as laid. Returns the hidden posts placed.
     private mutating func settle(
         _ flower: PlacementSpread.Flower, petals: [String], _ settling: Settling, focus: String?, guest: CGVector?,
         spread: PlacementSpread, placedAt: [String: SpreadPlace]
     ) -> [String] {
         let face = settling.face
-        var all = petals
-        var laidSpots = flower.spots
-        var laidOutlines = flower.outlines
-        if let focus, let guest, !all.contains(focus), let slot = placedAt[focus]?.slot {
-            all.append(focus)
-            laidSpots[focus] = guest
-            laidOutlines[focus] = petalOutline(slot: slot, focused: false)
+        var laid = flower
+        laid.petals = petals
+        if let focus, let guest, !petals.contains(focus), let slot = placedAt[focus]?.slot {
+            laid.petals.append(focus)
+            laid.spots[focus] = guest
+            laid.outlines[focus] = petalOutline(slot: slot, focused: false)
         }
-        let focused = focus.flatMap { $0 != face && all.contains($0) ? $0 : nil }
-        // Each petal at the size it is DRAWN now: the anchor at its tier, the
-        // focus at its top size, one laid as the focus back at a petal's.
-        var now = laidOutlines
-        now[face] = outline(slot: settling.anchor.slot, tier: settling.tier)
-        for id in all where id != face {
+        let focused = focus.flatMap { $0 != face && laid.petals.contains($0) ? $0 : nil }
+        // Each petal at the size it is DRAWN now: a petal's, one laid as the
+        // focus back at it; the anchor at its tier and the focus at its top
+        // size, growing as far as the room lets them.
+        var now = laid.outlines
+        for id in laid.petals where id != face && id != focused {
             guard let slot = placedAt[id]?.slot else { continue }
-            let drawn = petalOutline(slot: slot, focused: id == focused)
-            if id == focused || now[id].map({ $0.exceeds(drawn) }) ?? true { now[id] = drawn }
+            let drawn = petalOutline(slot: slot, focused: false)
+            if now[id].map({ $0.exceeds(drawn) }) ?? true { now[id] = drawn }
         }
-        let rules = packing(spread)
-        var held = flower
-        held.petals = all
-        held.spots = PlacementSpread.grown(
-            PlacementSpread.shrunk(laidSpots, petals: all, now: now, laid: laidOutlines, rules: rules),
-            petals: all, now: now, laid: laidOutlines, gap: rules.gap, clearance: rules.clearance, dot: rules.dot
-        )
-        held.outlines = now
+        var growing: [Growing] = []
+        for (id, tier) in [(face, settling.tier)] + (focused.map { [($0, PlacementTier.topFirst)] } ?? []) {
+            guard let slot = placedAt[id]?.slot else { continue }
+            let full = outline(slot: slot, tier: tier)
+            guard let was = laid.outlines[id], full.exceeds(was) else {
+                now[id] = full
+                continue
+            }
+            let to = scaledRadius(slot: slot, tier: tier)
+            let unit = outline(slot: slot, tier: tier, radius: 1)
+            let from = min(was.halfWidth / unit.halfWidth, was.halfHeight / unit.halfHeight, to)
+            growing.append(Growing(id: id, slot: slot, tier: tier, from: from, to: to))
+        }
+        let room = roomy(laid, now: now, growing: growing, dot: settling.anchor.point, rules: packing(spread))
+        var diameters: [String: Double] = [:]
+        if room.share < 1 {
+            for one in growing { diameters[one.id] = 2 * one.radius(room.share) / max(scale, 1e-6) }
+        }
+        var held = laid
+        held.spots = room.spots
+        held.outlines = room.outlines
         let placed = lay(
-            held, face: face, focus: focused, dot: settling.anchor.point, bloom: spread.bloom, placedAt: placedAt,
+            held, face: face, focus: focused, dot: settling.anchor.point, diameters: diameters, placedAt: placedAt,
             faceTier: settling.tier, replacingFace: settling.replacingFace
         )
         // Remembered as it was laid: not as it grew, nor with a guest.
         spreadMemory.flowers[face] = flower
         return placed
+    }
+
+    /// `laid`'s petals at `now`, `growing` grown by the largest share of
+    /// their growth the room takes (the owner's device 2026-12-13: never
+    /// over another face, nor pushing a petal over one): every petal free
+    /// in the grid where it stands, and 6 pt from each other. Whole when it
+    /// fits; else the largest share that does, by bisection; at none, each
+    /// inside its laid outline, which the room held. Only the flower's own
+    /// petals move.
+    private func roomy(
+        _ laid: PlacementSpread.Flower, now: [String: PlacementSpread.Outline], growing: [Growing], dot: CGPoint,
+        rules: PlacementSpread.Packing
+    ) -> (share: Double, spots: [String: CGVector], outlines: [String: PlacementSpread.Outline]) {
+        func standing(_ share: Double) -> (spots: [String: CGVector], outlines: [String: PlacementSpread.Outline]) {
+            var outlines = now
+            for one in growing {
+                outlines[one.id] = outline(slot: one.slot, tier: one.tier, radius: one.radius(share))
+            }
+            let inside = PlacementSpread.shrunk(
+                laid.spots, petals: laid.petals, now: outlines, laid: laid.outlines, rules: rules
+            ) { id, spot in
+                outlines[id].map { isFree($0, at: CGPoint(x: dot.x + spot.dx, y: dot.y + spot.dy)) } ?? false
+            }
+            let spots = PlacementSpread.grown(
+                inside, petals: laid.petals, now: outlines, laid: laid.outlines, gap: rules.gap,
+                clearance: rules.clearance, dot: rules.dot
+            )
+            return (spots, outlines)
+        }
+        func fits(_ standing: (spots: [String: CGVector], outlines: [String: PlacementSpread.Outline])) -> Bool {
+            let footprints = laid.petals.compactMap { id -> (outline: PlacementSpread.Outline, spot: CGVector)? in
+                guard let spot = standing.spots[id], let outline = standing.outlines[id] else { return nil }
+                return (outline, spot)
+            }
+            let least = rules.gap - 1e-6
+            return footprints.enumerated().allSatisfy { index, one in
+                isFree(one.outline, at: CGPoint(x: dot.x + one.spot.dx, y: dot.y + one.spot.dy))
+                    && footprints.dropFirst(index + 1).allSatisfy { other in
+                        PlacementSpread.gap(one.outline, at: one.spot, other.outline, at: other.spot) >= least
+                    }
+            }
+        }
+        let whole = standing(1)
+        guard !growing.isEmpty, !fits(whole) else { return (1, whole.spots, whole.outlines) }
+        var low = 0.0, high = 1.0
+        var best = (share: 0.0, standing: standing(0))
+        for _ in 0..<12 {
+            let middle = (low + high) / 2
+            let trial = standing(middle)
+            if fits(trial) {
+                low = middle
+                best = (middle, trial)
+            } else {
+                high = middle
+            }
+        }
+        return (best.share, best.standing.spots, best.standing.outlines)
     }
 
     // MARK: - Shared

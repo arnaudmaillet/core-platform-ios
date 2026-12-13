@@ -42,9 +42,10 @@ struct MapFlowerPass: Equatable {
 ///
 /// Drawn from where the petals stand NOW (their springs), never from the
 /// layout: a petal that grows widens its branch, a petal that moves drags
-/// it, and as the flower closes (`PlacementSpread.bloom`) each petal slides
-/// in to its true point, its branch shortening to nothing, and the dot fades
-/// — both by how far the petals still stand from the dot (`openness`). Pure.
+/// it, and as the flower closes (past `PlacementSpread.shutAllowance`) each
+/// petal springs home to its true point, its branch shortening to nothing,
+/// and the dot fades — both by how far the petals still stand from the dot
+/// (`openness`). Pure.
 enum MapFlowerShadows {
     /// A shadow's darkness at its fullest, where it meets its petal (the
     /// owner 2026-12-12: about 20 % black, reading on the light style; a

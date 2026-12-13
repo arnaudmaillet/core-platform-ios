@@ -9,8 +9,8 @@ import Testing
 /// hidden posts packed round it — ten at most, each its own shape, 6 pt apart
 /// and 16 pt clear of the dot, the anchor first, facing the most room, the
 /// next nested into the first ring's gaps; never over another face, nearer
-/// another place, across the border, on the sea or under the chrome; closing
-/// as the map zooms in, the layout the pass's at a city's zoom. Held as laid
+/// another place, across the border, on the sea or under the chrome; wide
+/// open until it shuts near a city's zoom, the layout the pass's. Held as laid
 /// (#2829): a change of selection lays no flower again, drops no face and
 /// moves none but the selected one and the faces it pushes.
 @MainActor
@@ -136,7 +136,7 @@ struct PlacementSpreadTests {
         return spots
     }
 
-    // MARK: - The allowance and the bloom
+    // MARK: - The allowance, open or shut
 
     @Test func theAllowanceIsWholeAtARegionAndNoneAtACity() {
         #expect(PlacementSpread.allowance(zoom: 4) == 1)
@@ -147,16 +147,15 @@ struct PlacementSpreadTests {
         #expect(PlacementSpread.allowance(zoom: .nan) == 0)
     }
 
-    /// Wide open from a region to zoom 8, shut near a city's zoom, gradual
-    /// between.
+    /// Open from a region to near a city's zoom, shut past it: never half
+    /// closed (the owner's device 2026-12-13).
     @Test func theFlowerOpensAtARegionAndShutsNearACity() {
-        #expect(PlacementSpread.bloom(allowance: 1) == 1)
-        #expect(PlacementSpread.bloom(allowance: PlacementSpread.openAllowance) == 1)
-        #expect(PlacementSpread.bloom(allowance: PlacementSpread.shutAllowance) == 0)
-        #expect(PlacementSpread.bloom(allowance: 0) == 0)
-        let middle = PlacementSpread.bloom(allowance: 0.3)
-        #expect(middle > 0.4 && middle < 0.6)
-        #expect(PlacementSpread.bloom(allowance: .nan) == 0)
+        #expect(PlacementSpread.isOpen(allowance: 1))
+        #expect(PlacementSpread.isOpen(allowance: 0.3))
+        #expect(PlacementSpread.isOpen(allowance: PlacementSpread.shutAllowance + 0.01))
+        #expect(!PlacementSpread.isOpen(allowance: PlacementSpread.shutAllowance))
+        #expect(!PlacementSpread.isOpen(allowance: 0))
+        #expect(!PlacementSpread.isOpen(allowance: .nan))
     }
 
     // MARK: - The packing
@@ -340,7 +339,9 @@ struct PlacementSpreadTests {
     }
 
     /// A focused post that is no petal joins a held flower on the nearest
-    /// free spot among its petals as laid, keeping every rule with them.
+    /// free spot among its petals as laid, keeping every rule with them; with
+    /// no room, it does not join — never over another face (the owner's
+    /// device 2026-12-13).
     @Test func aGuestTakesTheNearestFreeSpotAmongThePetalsAsLaid() throws {
         let petals = Array(repeating: Self.circle(Self.petal), count: 10)
         let spots = try Self.packed(petals)
@@ -352,11 +353,10 @@ struct PlacementSpreadTests {
         let all = try Self.packed(petals + [Self.circle(Self.petal)])
         #expect(Array(all.prefix(10)) == spots, "a packing goes petal by petal")
         #expect(guest == all[10], "the spot the next petal packs on")
-        let forced = PlacementSpread.added(
+        let refused = PlacementSpread.added(
             Self.circle(Self.petal), to: placed, heading: 0, rules: Self.rules
         ) { _ in false }
-        #expect(forced.map { abs(Self.length($0) - Self.length(guest)) <= PlacementSpread.nearTie + 1e-6 } == true,
-                "with no room allowed, still the nearest by the rules: it shows")
+        #expect(refused == nil, "with no room, it does not join")
     }
 
     // MARK: - The flower on the map
@@ -510,22 +510,20 @@ struct PlacementSpreadTests {
         #expect(shut == Self.layout(candidates, spread: nil), "the face stands on its point")
     }
 
-    /// Zooming in closes the flower: each petal stands part way from its
-    /// own true point to its spot round the dot; shut, the layout is the
-    /// pass's.
-    @Test func zoomingInClosesTheFlower() throws {
+    /// Zooming in keeps the flower wide open, every petal on its spot, until
+    /// it shuts near a city's zoom: then the layout is the pass's. A petal
+    /// part way to its own true point stood over its neighbours (the owner's
+    /// device 2026-12-13).
+    @Test func zoomingInKeepsTheFlowerOpenUntilItShuts() throws {
         let candidates = Self.pile("paris", at: Self.city, count: 14)
         let open = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
-        let half = Self.layout(candidates, spread: PlacementSpread(allowance: 0.3))
-        let bloom = PlacementSpread.bloom(allowance: 0.3)
-        #expect(half.flowers["paris-top"] == open.flowers["paris-top"], "the same petals")
+        let closing = Self.layout(candidates, spread: PlacementSpread(allowance: 0.3))
+        #expect(closing.flowers["paris-top"] == open.flowers["paris-top"], "the same petals")
         for id in try #require(open.flowers["paris-top"]) {
-            let spot = try #require(Self.point(of: id, in: candidates, layout: open))
-            let now = try #require(Self.point(of: id, in: candidates, layout: half))
-            let own = try #require(candidates.first { $0.id == id }?.anchor)
-            #expect(abs(Double(now.x) - (own.x + (Double(spot.x) - own.x) * bloom)) < 1e-6, "\(id) off its path")
-            #expect(abs(Double(now.y) - (own.y + (Double(spot.y) - own.y) * bloom)) < 1e-6, "\(id) off its path")
+            #expect(Self.point(of: id, in: candidates, layout: closing)
+                == Self.point(of: id, in: candidates, layout: open), "\(id) on its spot")
         }
+        Self.expectRules(try Self.flower("paris", at: Self.city, in: candidates, layout: closing))
         let pass = Self.layout(candidates, spread: nil)
         #expect(Self.layout(candidates, spread: PlacementSpread(allowance: 0.05)) == pass)
         #expect(Self.layout(candidates, spread: PlacementSpread(allowance: 0)) == pass)

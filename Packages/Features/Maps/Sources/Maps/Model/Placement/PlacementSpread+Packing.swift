@@ -70,7 +70,7 @@ extension PlacementSpread {
                 outline: petals[index], placed: placed, heading: heading, rules: rules,
                 rays: index == 0 ? 0..<1 : 0..<packingRays
             )
-            guard let spot = place.spot(allowed: { allowed(index, $0) }, anywhere: false) else {
+            guard let spot = place.spot(allowed: { allowed(index, $0) }) else {
                 return .refused(turn: index)
             }
             spots.append(spot)
@@ -82,16 +82,15 @@ extension PlacementSpread {
     /// The spot a focused post that is no petal of a held flower takes in it
     /// (#2863): `outline` (its petal size) on the free spot nearest the dot
     /// that keeps `rules` with every petal of `placed` (where they were
-    /// laid) and that `allowed` takes; if `allowed` takes none, the nearest
-    /// that keeps `rules` alone — it shows, and nothing else moves for it.
-    /// `heading`: the flower's first petal's. Nil only when every ray is
-    /// full.
+    /// laid) and that `allowed` takes (the room: never over another face,
+    /// the owner's device 2026-12-13). `heading`: the flower's first
+    /// petal's. Nil when `allowed` takes none: it does not join.
     static func added(
         _ outline: Outline, to placed: [(outline: Outline, spot: CGVector)], heading: Double, rules: Packing,
         allowed: (CGVector) -> Bool
     ) -> CGVector? {
         Placing(outline: outline, placed: placed, heading: heading, rules: rules, rays: 0..<packingRays)
-            .spot(allowed: allowed, anywhere: true)
+            .spot(allowed: allowed)
     }
 
     /// The heading of `spot` from the dot, clockwise from straight up
@@ -136,10 +135,8 @@ extension PlacementSpread {
 
         /// The spot `allowed` takes nearest the dot (`pack`'s ties): first
         /// where each free stretch of each ray starts, then, if the room
-        /// refuses them all, out along the stretches by `roomStep`. When
-        /// `anywhere` (a focused post added to a held flower, `added`), the
-        /// nearest spot of all when `allowed` takes none.
-        func spot(allowed: (CGVector) -> Bool, anywhere: Bool) -> CGVector? {
+        /// refuses them all, out along the stretches by `roomStep`.
+        func spot(allowed: (CGVector) -> Bool) -> CGVector? {
             let stretches = rays.map { ray in (ray: ray, free: free(along: unit(ray))) }
             let starts = stretches.flatMap { ray in ray.free.map { Candidate(ray: ray.ray, radius: $0.lowerBound) } }
             if let best = best(among: starts, allowed: allowed) { return at(best) }
@@ -149,9 +146,7 @@ extension PlacementSpread {
                         .map { Candidate(ray: ray.ray, radius: $0) }
                 }
             }
-            if let best = best(among: stepped, allowed: allowed) { return at(best) }
-            guard anywhere else { return nil }
-            return sorted(starts + stepped).first.map { at($0) }
+            return best(among: stepped, allowed: allowed).map { at($0) }
         }
 
         func at(_ candidate: Candidate) -> CGVector {
@@ -296,11 +291,12 @@ extension PlacementSpread {
     /// #2863): a petal drawn smaller than it was laid (an anchor that left
     /// the three, a petal laid as the focus) slides in along its ray to the
     /// nearest spot that keeps `rules` with every other petal, as the
-    /// packing would have put it at that size. Never out; nothing else
-    /// moves. Pure.
+    /// packing would have put it at that size, when `allowed` takes it (the
+    /// room: never over another face); else it stays. Never out; nothing
+    /// else moves. Pure.
     static func shrunk(
         _ spots: [String: CGVector], petals: [String], now: [String: Outline], laid: [String: Outline],
-        rules: Packing
+        rules: Packing, allowed: (_ id: String, _ spot: CGVector) -> Bool = { _, _ in true }
     ) -> [String: CGVector] {
         var result = spots
         for id in petals {
@@ -316,7 +312,8 @@ extension PlacementSpread {
             }
             let placing = Placing(outline: outline, placed: others, heading: 0, rules: rules, rays: 0..<0)
             guard let nearest = placing.free(along: unit).first?.lowerBound, nearest < length else { continue }
-            result[id] = CGVector(dx: Double(unit.dx) * nearest, dy: Double(unit.dy) * nearest)
+            let inside = CGVector(dx: Double(unit.dx) * nearest, dy: Double(unit.dy) * nearest)
+            if allowed(id, inside) { result[id] = inside }
         }
         return result
     }
