@@ -338,6 +338,9 @@ public enum DebugDashboardTools {
                 .sheet("Embed card", detail: "A channel showcase's card: every size and state, light and dark (#2216)", make: {
                     UINavigationController(rootViewController: EmbedCatalogViewController())
                 }),
+                .sheet("Icon lab", detail: "Every core.* glyph at three sizes, beside a title, in the bars, a tab bar, a menu and a toast (#2877)", make: {
+                    UINavigationController(rootViewController: IconLabViewController())
+                }),
             ]
         )
         return [playground] + groups.map { title, rows in

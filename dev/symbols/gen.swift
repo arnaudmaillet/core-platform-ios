@@ -199,6 +199,7 @@ func place(_ path: CGPath, _ name: String) -> (CGPath, CGFloat) {
 }
 
 let columns: [(String, CGFloat)] = [("Ultralight-S", 559.711), ("Regular-S", 1449.84), ("Black-S", 2933.4)]
+let sideMargin: CGFloat = 4
 
 func write(_ name: String, _ path: CGPath) {
     let (placed, width) = place(path, name)
@@ -211,8 +212,10 @@ func write(_ name: String, _ path: CGPath) {
     var symbols = ""
     for (weight, centre) in columns {
         let left = centre - width / 2
-        margins += "  <line id=\"left-margin-\(weight)\" style=\"fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;\" x1=\"\(fmt(left))\" x2=\"\(fmt(left))\" y1=\"600.785\" y2=\"720.121\"/>\n"
-        margins += "  <line id=\"right-margin-\(weight)\" style=\"fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;\" x1=\"\(fmt(left + width))\" x2=\"\(fmt(left + width))\" y1=\"600.785\" y2=\"720.121\"/>\n"
+        // A side margin outside the ink (#1566), or the outline's edge is lost at small sizes.
+        let l = left - sideMargin, r = left + width + sideMargin
+        margins += "  <line id=\"left-margin-\(weight)\" style=\"fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;\" x1=\"\(fmt(l))\" x2=\"\(fmt(l))\" y1=\"600.785\" y2=\"720.121\"/>\n"
+        margins += "  <line id=\"right-margin-\(weight)\" style=\"fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;\" x1=\"\(fmt(r))\" x2=\"\(fmt(r))\" y1=\"600.785\" y2=\"720.121\"/>\n"
         symbols += "  <g id=\"\(weight)\" transform=\"matrix(1 0 0 1 \(fmt(left)) 696)\">\n   <path class=\"monochrome-0 multicolor-0:tintColor hierarchical-0:primary SFSymbolsPreview000000\" d=\"\(d)\"/>\n  </g>\n"
     }
     guides = guides.replacingOccurrences(of: " </g>\n \n", with: "")
