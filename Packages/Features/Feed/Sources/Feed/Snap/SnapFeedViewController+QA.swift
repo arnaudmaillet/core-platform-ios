@@ -26,6 +26,16 @@ import UIKit
 // MARK: - Bar
 
 extension SnapFeedViewController {
+    /// The quick composer up for `id` as its 💬 opens it (#2913): a text
+    /// page's own, or the media page's.
+    func debugOpenQuickComposer(for id: PostID) {
+        if let panel = textPagePanel(for: id) {
+            panel.textPage.openComposer()
+        } else {
+            layoutBars.openComments(for: id)
+        }
+    }
+
     func dumpBarHierarchy() {
         guard let nav = navigationController else { return }
         func walk(_ view: UIView, _ depth: Int) {

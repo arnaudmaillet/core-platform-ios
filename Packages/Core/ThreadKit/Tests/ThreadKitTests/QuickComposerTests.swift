@@ -139,8 +139,10 @@ struct QuickComposerTests {
         #expect(abs(composer.bar.frame.minX - field.frame.minX) < 0.5, "the composer is off the field's leading edge")
 
         composer.debugKeys(up: true)
-        #expect(ghost.frame.minX == composer.bar.frame.minX && ghost.frame.width > field.frame.width,
-                "the ghost did not grow into the composer's field")
+        // It lands on the composer's field, after its avatar (#2913).
+        let landing = composer.bar.convert(composer.bar.field.frame, to: composer.debugHost)
+        #expect(abs(ghost.frame.minX - landing.minX) < 0.5 && abs(ghost.frame.width - landing.width) < 0.5,
+                "the ghost did not grow into the composer's field: \(ghost.frame) vs \(landing)")
         #expect(composer.bar.alpha == 1 && ghost.alpha == 0)
         #expect(abs((window.bounds.width - composer.bar.frame.maxX) - field.frame.minX) < 0.5,
                 "the composer's end is not at the same margin as its start")
@@ -189,151 +191,129 @@ struct QuickComposerTests {
         #expect(!composer.isPresented)
     }
 
-    // MARK: - The tray (#2783)
+    // MARK: - The accessory row (#2913)
 
-    /// One dark surface from ~12 pt above "View comments" to the screen's
-    /// bottom, behind the keys, its top corners rounded; a dark material, or
-    /// opaque near black under Reduce Transparency.
-    @Test func theTrayRunsFromAboveTheLineToTheScreensBottom() throws {
+    private static let sevenEmotes = ["noto:1f525", "noto:1f44f", "noto:1f60a", "noto:26a1", "noto:1f606", "noto:1f633", "noto:1f923"]
+
+    /// The media page's slot: "View comments 12" in its own glass capsule,
+    /// then the rail in a second one taking the rest of the width, the row
+    /// on the one-line field's top with the composer's own gap; the text
+    /// page's: the rail alone, full width; none: nothing. No tray.
+    @Test(arguments: [QuickComposer.Accessory.viewCommentsAndRail, .rail, .none])
+    func theSlotHoldsWhatTheHostDeclares(accessory: QuickComposer.Accessory) throws {
         let window = Self.window()
+        defer { window.isHidden = true }
         let composer = Self.composer()
-        composer.setEmotes([try #require(EmoteCatalog.shared.emote(id: "noto:1f525"))])
+        composer.accessory = accessory
+        composer.setEmotes(Self.sevenEmotes.compactMap { EmoteCatalog.shared.emote(id: $0) })
         composer.present(for: "p1", commentCount: 12, in: window)
         composer.debugKeys(up: true)
         let host = try #require(composer.debugHost)
         host.layoutIfNeeded()
-        let tray = try #require(composer.debugTray)
-        let row = composer.debugEmoteRow
-        #expect(tray.frame.minX == 0 && tray.frame.width == host.bounds.width)
-        #expect(abs(tray.frame.maxY - host.bounds.maxY) < 0.5, "the tray stops short of the screen's bottom")
-        #expect(tray.frame.minY < row.frame.minY && row.frame.maxY <= composer.bar.frame.minY)
-        #expect(tray.layer.maskedCorners == [.layerMinXMinYCorner, .layerMaxXMinYCorner])
-        #expect(tray.layer.cornerRadius == QuickComposerTray.cornerRadius)
-        tray.applyTransparency(reduced: true)
-        #expect(tray.effect == nil && tray.backgroundColor == QuickComposerTray.opaqueGround)
-        tray.applyTransparency(reduced: false)
-        #expect(tray.effect != nil)
-        // The keys going: the tray goes down with them, off the screen, then
-        // it is gone — never left at the bottom to vanish at once.
-        let restTop = tray.frame.minY
-        composer.dismiss()
-        composer.debugKeys(up: false)
-        #expect(abs(tray.transform.ty - (host.bounds.height - restTop)) < 0.5, "the tray stayed at the bottom")
-        #expect(composer.bar.transform.ty == tray.transform.ty, "the composer and its tray parted")
-        composer.debugKeysDidHide()
-        #expect(composer.debugTray == nil, "the tray outlived the composer")
-        #expect(tray.transform.isIdentity, "the tray kept its way down for the next opening")
-    }
-
-    /// No glass left: the field a plain fill, no glass effect; the keys dark.
-    @Test func theComposerWearsNoGlassOnTheTray() {
-        let window = Self.window()
-        let composer = Self.composer()
-        composer.present(for: "p1", commentCount: 0, in: window)
-        #expect(composer.bar.material == .tray)
-        #expect(composer.bar.field.effect == nil && composer.bar.field.backgroundColor == CommentsInputBar.trayFieldFill)
-        #expect(composer.bar.avatarBubble.effect == nil)
-        #expect(composer.bar.textView.keyboardAppearance == .dark)
-        // Light ink on the dark tray, whatever the system's appearance.
-        #expect(composer.bar.overrideUserInterfaceStyle == .dark)
-        #expect(composer.bar.traitCollection.userInterfaceStyle == .dark)
-        composer.dismiss()
-        // Any other composer keeps its glass and the system's keys.
-        let glass = CommentsInputBar()
-        window.addSubview(glass)
-        #expect(glass.material == .glass && glass.field.effect != nil)
-        #expect(glass.textView.keyboardAppearance == .default)
-        glass.removeFromSuperview()
-    }
-
-    /// The row leads with "View comments 12", ONE bubble (`AppButton`, the
-    /// count in its words), then the emotes (the owner, 2026-12-08); a drag
-    /// that begins on any of them scrolls the row — the buttons give their
-    /// touch back.
-    @Test func theRowLeadsWithViewCommentsAndScrollsFromAButton() throws {
-        let window = Self.window()
-        let composer = Self.composer()
-        let emotes = ["noto:1f525", "noto:1f44f", "noto:1f60a", "noto:26a1", "noto:1f606", "noto:1f633", "noto:1f923"]
-            .compactMap { EmoteCatalog.shared.emote(id: $0) }
-        composer.setEmotes(emotes)
-        composer.present(for: "p1", commentCount: 12, in: window)
-        let host = try #require(composer.debugHost)
-        host.layoutIfNeeded()
-        let row = composer.debugEmoteRow
+        let row = composer.debugAccessoryRow
         row.layoutIfNeeded()
-        let lead = try #require(row.leadingItem)
-        #expect(lead.frame.minX == 0 && lead.frame.width > 40, "View comments is not the row's first item")
-        let bubble = try #require(lead as? AppButton, "View comments is not one bubble")
-        #expect(bubble.content.title == "View comments" && bubble.content.count == 12)
-        // The field's own fill, white ink: one family on the tray.
-        #expect(bubble.prominentColor == CommentsInputBar.trayFieldFill && bubble.inkColor == .white)
-        #expect(lead.frame.width >= bubble.intrinsicContentSize.width + 2 * QuickComposerEmoteRow.bubbleExtraPadding - 1)
-        #expect(row.emotesStart == lead.frame.maxX + QuickComposerEmoteRow.leadingGap)
-        #expect(lead.frame.height == QuickComposerEmoteRow.bubbleHeight && abs(lead.frame.midY - row.bounds.midY) < 0.5)
-        #expect(composer.bar.frame.minY - row.frame.maxY >= 8, "the row presses on the field")
-        #expect(row.debugTargetFrame(0).minX == row.emotesStart)
-        #expect(composer.debugViewCommentsTitle == "View comments" && composer.debugCountBadge == "12")
-        #expect(row.touchesShouldCancel(in: UIButton()), "a drag begun on a button would not scroll")
-        #expect(row.canCancelContentTouches)
-        composer.debugTapViewComments()
-        composer.debugKeysDidHide()
-        // Up again: the line is still the row's first item.
+        #expect(row.isHidden == (accessory == .none))
+        #expect(!host.subviews.contains { $0 is UIVisualEffectView }, "a tray behind the keys")
+        guard accessory != .none else { return composer.dismiss() }
+        let side = CommentsInputBar.Metrics.controlSize
+        #expect(abs(row.frame.height - side) < 0.5)
+        #expect(abs(row.frame.minX - composer.bar.frame.minX) < 0.5 && abs(row.frame.maxX - composer.bar.frame.maxX) < 0.5,
+                "the row is not the composer's width")
+        #expect(abs((composer.bar.frame.maxY - side - ComposerAccessoryRow.gap) - row.frame.maxY) < 0.5,
+                "the row is not on the one-line field's top")
+        let rail = row.rail
+        if accessory == .viewCommentsAndRail {
+            let lead = row.viewComments
+            #expect(!row.viewCommentsGlass.isHidden && row.viewCommentsGlass.frame.minX == 0 && lead.frame.minX == 0 && lead.frame.width > 60, "View comments does not lead: \(lead.frame)")
+            #expect(abs(rail.frame.minX - (lead.frame.maxX + ComposerAccessoryRow.gap)) < 0.5)
+            #expect(composer.debugViewCommentsTitle == "View comments" && composer.debugCountBadge == "12")
+        } else {
+            #expect(row.viewCommentsGlass.isHidden)
+            #expect(rail.frame.minX == 0, "the rail alone does not take the whole width")
+        }
+        #expect(abs(rail.frame.maxX - row.bounds.maxX) < 0.5)
+        #expect(rail.effect is UIGlassEffect, "the rail is not glass")
+        #expect(rail.strip.emotes.count == 7 && rail.strip.debugTargetFrame(0).height >= 44)
+        #expect(rail.strip.touchesShouldCancel(in: UIButton()), "a drag begun on an emote would not scroll")
+        composer.dismiss()
+    }
+
+    /// The rail scrolls inside its capsule with soft edges: cut at its end,
+    /// it fades there (`StripEdgeFade`).
+    @Test func theRailScrollsWithSoftEdges() throws {
+        let window = Self.window()
+        defer { window.isHidden = true }
+        let composer = Self.composer()
+        composer.setEmotes(Self.sevenEmotes.compactMap { EmoteCatalog.shared.emote(id: $0) })
         composer.present(for: "p1", commentCount: 3, in: window)
         composer.debugHost?.layoutIfNeeded()
-        #expect(row.leadingItem?.superview === row && composer.debugCountBadge == "3")
+        let strip = composer.debugAccessoryRow.rail.strip
+        strip.layoutIfNeeded()
+        try #require(strip.contentSize.width > strip.bounds.width, "seven emotes fit: nothing to fade")
+        let mask = try #require(strip.layer.mask as? CAGradientLayer, "no soft edge on a cut rail")
+        let colors = try #require(mask.colors as? [CGColor])
+        #expect(colors.last?.alpha ?? 1 < 0.5, "the cut end does not fade")
+        #expect(colors.first?.alpha ?? 0 > 0.5, "the start fades with nothing cut there")
         composer.dismiss()
     }
 
-    /// The row: the host's order, each once, no counts; a tap WRITES the
-    /// emote (an emoji as itself, a house emote as `:name:`), never sends,
-    /// and every target is 44 pt tall.
-    @Test func anEmoteTapWritesItIntoTheComment() throws {
+    /// ⚠️ A TAP ON THE RAIL REACTS (the owner, 2026-12-13: « Il réagit »;
+    /// reverses #2783's insert): the post's reaction goes to the host with
+    /// the emote and the post, the draft and its caret are untouched, the
+    /// keys stay up and the composer stays open.
+    @Test func aTapOnTheRailReactsAndNeverWrites() throws {
         let window = Self.window()
+        defer { window.isHidden = true }
         let composer = Self.composer()
         let fire = try #require(EmoteCatalog.shared.emote(id: "noto:1f525"))
         let lol = try #require(EmoteCatalog.shared.emote(id: "lol"))
         composer.setEmotes([fire, lol])
+        var reactions: [(String, String)] = []
         var sent: [String] = []
+        composer.onReact = { emote, id in reactions.append((emote.id, id)) }
         composer.send = { text, _ in sent.append(text) }
-        composer.present(for: "p1", commentCount: 0, in: window)
-        composer.debugHost?.layoutIfNeeded()
-        let row = composer.debugEmoteRow
-        #expect(row.emotes == [fire, lol])
-        #expect(row.debugTargetFrame(0).height >= 44)
-        composer.bar.draftText = "Nice "
-        row.debugTap(0)
-        row.debugTap(1)
-        #expect(composer.bar.draftText == "Nice 🔥:lol:")
-        #expect(sent.isEmpty, "an emote tap sent the comment")
-        #expect(composer.isPresented, "an emote tap closed the composer")
-        composer.dismiss()
-    }
-
-    /// A tap on an emote with the field focused writes it AT THE CARET, not
-    /// at the end (#2783's done-when): the caret mid-text, the emote lands
-    /// there, the caret after it — so a second tap follows the first.
-    @Test func anEmoteTapWritesAtTheCaretMidText() throws {
-        let window = Self.window()
-        let composer = Self.composer()
-        let fire = try #require(EmoteCatalog.shared.emote(id: "noto:1f525"))
-        let lol = try #require(EmoteCatalog.shared.emote(id: "lol"))
-        composer.setEmotes([fire, lol])
         composer.present(for: "p1", commentCount: 0, in: window)
         composer.debugHost?.layoutIfNeeded()
         composer.bar.draftText = "Nice post"
         let field = composer.bar.debugTextView
+        field.inputView = UIView(frame: .zero)
+        defer { field.resignFirstResponder() }
         try #require(field.becomeFirstResponder(), "the field could not take the caret")
         field.selectedRange = NSRange(location: 4, length: 0)
-        composer.debugEmoteRow.debugTap(0)
-        composer.debugEmoteRow.debugTap(1)
-        #expect(composer.bar.draftText == "Nice🔥:lol: post", "the emote went to the end, not the caret")
-        // What follows the caret is the rest of the words: it sits after the
-        // emotes (a house emote is one attachment in the field, `:lol:` in
-        // the draft).
-        let stored = field.attributedText.string as NSString
-        #expect(field.selectedRange.length == 0)
-        #expect(stored.substring(from: field.selectedRange.location) == " post", "the caret did not follow the emotes")
-        field.resignFirstResponder()
+        let strip = composer.debugAccessoryRow.rail.strip
+        strip.debugTap(0)
+        strip.debugTap(1)
+        #expect(reactions.map(\.0) == [fire.id, lol.id] && reactions.allSatisfy { $0.1 == "p1" })
+        #expect(composer.bar.draftText == "Nice post", "a reaction wrote into the field")
+        #expect(field.selectedRange == NSRange(location: 4, length: 0), "the caret moved")
+        #expect(field.isFirstResponder, "the keys went with a reaction")
+        #expect(sent.isEmpty && composer.isPresented)
         composer.dismiss()
+    }
+
+    /// The composer wears the one look over the post too (#2913): the
+    /// avatar leads, the field is glass, the bar forces no appearance of its
+    /// own (the host's surface sets it); the dim is up to ~35–40 % and the
+    /// keys stay dark over media — a text page's follow it.
+    @Test func overMediaTheDimIsStrongerAndTheKeysDark() throws {
+        let window = Self.window()
+        defer { window.isHidden = true }
+        #expect((0.35...0.40).contains(QuickComposer.dimAlpha))
+        let media = Self.composer()
+        media.present(for: "p1", commentCount: 0, in: window)
+        media.debugKeys(up: true)
+        #expect(abs(media.debugDimAlpha - QuickComposer.dimAlpha) < 0.001)
+        #expect(media.bar.textView.keyboardAppearance == .dark)
+        #expect(media.bar.debugLook == CommentsInputBar.debugOneLook, "\(media.bar.debugLook)")
+        #expect(media.bar.debugShowsInputRow && media.bar.avatarBubble.alpha == 1, "no avatar over the post")
+        media.dismiss()
+
+        let page = Self.composer()
+        page.accessory = .rail
+        page.standsOverMedia = false
+        page.present(for: "p2", commentCount: 0, in: window)
+        #expect(page.bar.textView.keyboardAppearance == .default)
+        #expect(page.bar.debugLook == CommentsInputBar.debugOneLook)
+        page.dismiss()
     }
 }

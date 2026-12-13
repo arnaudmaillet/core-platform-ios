@@ -39,6 +39,9 @@ extension LaunchArgument {
     static let pagingHoldLog = LaunchArgument("-paging-hold-log")
     static let pillNoLandingInstall = LaunchArgument("-pill-no-landing-install")
     static let pillProbe = LaunchArgument("-pill-probe")
+    /// `-quick-composer-open` (#2913): the active page's quick composer up,
+    /// as its 💬 opens it — the media page's, or the text page's.
+    static let quickComposerOpen = LaunchArgument("-quick-composer-open")
     static let richMedia = LaunchArgument("-rich-media")
     static let saveElsewhere = LaunchArgument("-save-elsewhere")
     static let scrimWhitePage = LaunchArgument("-scrim-white-page")

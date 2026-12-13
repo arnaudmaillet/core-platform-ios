@@ -7,9 +7,10 @@ import UIKit
 
 /// The composer's FIELD, asked 2026-10-02: the send arrow one blue on every
 /// host, the trailing glyphs never shaved by their containers at any text
-/// size, a 44pt target around the field's emote button, and a field that
-/// grows and shrinks with its lines in an animation rather than a jump. The
-/// send and the emote face are the OWN BUBBLE's since #2308, on every host.
+/// size, a 44pt target around the field's send, and a field that grows and
+/// shrinks with its lines in an animation rather than a jump. Since #2913
+/// the send is the field's (iMessage's) and the own bubble the emote button
+/// in every state, on every host.
 @MainActor
 struct CommentsInputBarFieldTests {
     /// A bar on a real window's root view — the field's growth animates only
@@ -64,8 +65,9 @@ struct CommentsInputBarFieldTests {
             let (bar, _, window) = hostedBar(hostTint: tint)
             defer { window.isHidden = true }
             bar.draftText = "Hello"
-            #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.sendSymbol)
-            let action = bar.debugRowActionButton
+            #expect(bar.debugShowsFieldSend)
+            #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol, "the bubble left the emote")
+            let action = bar.debugFieldSend
             let color = action.configuration?.baseForegroundColor
             for style in [UIUserInterfaceStyle.light, .dark] {
                 #expect(Self.resolved(color, style) == Self.resolved(Palette.tint, style),
@@ -157,8 +159,8 @@ struct CommentsInputBarFieldTests {
     /// The grey still follows the appearance (a conversation is light or
     /// dark; a media post's composer is dark).
     @Test func eachFaceCarriesItsOwnInk() throws {
-        let send = try #require(CommentsInputBar.ownBubbleImage(sends: true, panelUp: false))
-        let emote = try #require(CommentsInputBar.ownBubbleImage(sends: false, panelUp: false))
+        let send = try #require(CommentsInputBar.sendImage)
+        let emote = try #require(CommentsInputBar.ownBubbleImage(panelUp: false))
         for image in [send, emote] {
             #expect(image.renderingMode == .alwaysOriginal)
             #expect(image.isSymbolImage, "a symbol, so the replace still runs")
@@ -178,7 +180,8 @@ struct CommentsInputBarFieldTests {
     }
 
     /// FAST: a down-then-up replace at 2.5× the system's speed (about 0.3 s at
-    /// 1×, about 0.13 s filmed at this one), on every face the button wears.
+    /// 1×, about 0.13 s filmed at this one), whatever the draft — the bubble
+    /// is the emote button in every state (#2913).
     @Test func theSwapIsAFastReplace() throws {
         let (bar, _, window) = hostedBar()
         defer { window.isHidden = true }
@@ -193,40 +196,45 @@ struct CommentsInputBarFieldTests {
     }
 
     /// Glyph and ink land in ONE update, at once: right after a keystroke the
-    /// drawn image view already shows the arrow in blue, and right after the
-    /// field empties the emote face in grey — no later layout pass (which a
-    /// line break runs inside the growth spring) owes either half.
+    /// field's send already shows the arrow in the brand's colour, and the
+    /// own bubble the emote face in grey whatever the draft (#2913) — no
+    /// later layout pass (which a line break runs inside the growth spring)
+    /// owes either.
     @Test func glyphAndInkChangeInTheSameUpdate() throws {
         let (bar, _, window) = hostedBar()
         defer { window.isHidden = true }
-        let action = bar.debugRowActionButton
-        func drawnInk() throws -> [(CGFloat, CGFloat, CGFloat)] {
-            let drawn = try #require(action.imageView)
+        let bubble = bar.debugRowActionButton
+        let send = bar.debugFieldSend
+        func drawnInk(_ button: UIButton) throws -> [(CGFloat, CGFloat, CGFloat)] {
+            let drawn = try #require(button.imageView)
             return try Self.ink(of: #require(drawn.image), bar.traitCollection.userInterfaceStyle)
         }
-        #expect(try drawnInk().allSatisfy(Self.isGrey))
+        #expect(try drawnInk(bubble).allSatisfy(Self.isGrey))
         for draft in ["H", "Hello\nworld", "", "Hi"] {
             bar.draftText = draft
             let sends = !draft.isEmpty
-            #expect(bar.debugOwnBubbleSymbol
-                == (sends ? CommentsInputBar.sendSymbol : CommentsInputBar.emoteSymbol))
-            let ink = try drawnInk()
-            try #require(!ink.isEmpty)
-            #expect(ink.allSatisfy(sends ? Self.isTint : Self.isGrey),
-                    "\(draft.debugDescription): drawn \(ink.prefix(3))")
+            #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol, "\(draft.debugDescription): the bubble changed")
+            let emote = try drawnInk(bubble)
+            try #require(!emote.isEmpty)
+            #expect(emote.allSatisfy(Self.isGrey), "\(draft.debugDescription): the bubble drawn \(emote.prefix(3))")
+            #expect(bubble.configuration?.baseForegroundColor == CommentsInputBar.restingTint)
+            #expect(bar.debugShowsFieldSend == sends)
+            guard sends else { continue }
+            let arrow = try drawnInk(send)
+            try #require(!arrow.isEmpty)
+            #expect(arrow.allSatisfy(Self.isTint), "\(draft.debugDescription): the send drawn \(arrow.prefix(3))")
             // The spinner's ink agrees with the face.
-            let base = action.configuration?.baseForegroundColor
-            #expect(base == (sends ? CommentsInputBar.sendTint : CommentsInputBar.restingTint))
+            #expect(send.configuration?.baseForegroundColor == CommentsInputBar.sendTint)
         }
     }
 
     // MARK: - Trailing glyphs
 
-    /// Every face of the row's trailing buttons — the field's emote button
-    /// and its keyboard face, the own bubble's emote face, send and spinner
-    /// — drawn WHOLE inside its button, the emote button inside the field
-    /// and the own bubble outside it, at every text size from the smallest
-    /// to the largest accessibility size.
+    /// Every face of the row's trailing buttons — the field's send and its
+    /// spinner, the own bubble's emote and keyboard faces — drawn WHOLE
+    /// inside its button, the send inside the field and the own bubble
+    /// outside it, at every text size from the smallest to the largest
+    /// accessibility size.
     @Test(arguments: [
         UIContentSizeCategory.extraSmall, .large, .extraExtraExtraLarge,
         .accessibilityMedium, .accessibilityExtraExtraExtraLarge,
@@ -236,7 +244,7 @@ struct CommentsInputBarFieldTests {
         defer { window.isHidden = true }
         let field = try #require(SnapActionColumnLayoutTests.fieldView(in: bar))
         let bubble = bar.debugRowActionButton
-        let toggle = bar.debugEmoteToggle
+        let toggle = bar.debugFieldSend
 
         func expectWhole(_ button: UIButton, _ face: String) throws {
             screen.view.layoutIfNeeded()
@@ -265,23 +273,18 @@ struct CommentsInputBarFieldTests {
         }
 
         try expectWhole(bubble, "emote face")
-        // The field's emote button shows with a draft (the bubble is the
-        // emote button over an empty field).
+        // The field's send shows with a draft; the bubble stays the emote.
         bar.draftText = "Hello"
-        try expectWhole(toggle, "emote button")
-        try expectWhole(bubble, "send")
+        try expectWhole(toggle, "send")
+        try expectWhole(bubble, "emote face beside a draft")
 
         bar.isSending = true
-        try expectWhole(bubble, "spinner")
+        try expectWhole(toggle, "spinner")
         bar.isSending = false
 
-        // The emote panel's face (EmoteKit swaps the toggle's image to the
-        // keyboard glyph, its widest), with the toggle's own weight.
-        toggle.setImage(
-            UIImage(systemName: "keyboard", withConfiguration: UIImage.SymbolConfiguration(weight: .medium)),
-            for: .normal
-        )
-        try expectWhole(toggle, "keyboard face")
+        // The emote panel's face: the keyboard glyph, its widest.
+        bubble.configuration?.image = CommentsInputBar.ownBubbleImage(panelUp: true)
+        try expectWhole(bubble, "keyboard face")
     }
 
     /// The glyphs hold one size at every text size (a bar's rule), the large
@@ -292,7 +295,7 @@ struct CommentsInputBarFieldTests {
             defer { window.isHidden = true }
             bar.draftText = "Hello"
             let action = bar.debugRowActionButton
-            let toggle = bar.debugEmoteToggle
+            let toggle = bar.debugFieldSend
             screen.view.layoutIfNeeded()
             #expect(toggle.showsLargeContentViewer && action.showsLargeContentViewer)
             // The spinner too: it sizes itself by the button's text size
@@ -313,16 +316,16 @@ struct CommentsInputBarFieldTests {
         #expect(small == huge, "the glyphs scaled with the text: \(small) → \(huge)")
     }
 
-    /// The field's emote button answers to a 44pt target around what it
-    /// draws, however narrow the glyph's own frame — never over the own
-    /// bubble beside the field.
-    @Test func theEmoteButtonAnswersToA44ptTarget() throws {
+    /// The field's send answers to a 44pt target around what it draws,
+    /// however narrow the glyph's own frame — never over the own bubble
+    /// beside the field.
+    @Test func theSendAnswersToA44ptTarget() throws {
         let (bar, _, window) = hostedBar()
         defer { window.isHidden = true }
         let field = try #require(SnapActionColumnLayoutTests.fieldView(in: bar))
         bar.draftText = "Hello"
         bar.layoutIfNeeded()
-        let toggle = bar.debugEmoteToggle
+        let toggle = bar.debugFieldSend
         let reach = CommentsInputBar.Metrics.minimumHitSide / 2 - 0.5
         let frame = toggle.convert(toggle.bounds, to: bar)
         let points = [
@@ -331,13 +334,13 @@ struct CommentsInputBarFieldTests {
             CGPoint(x: frame.midX + max(frame.width / 2 - 0.5, reach), y: frame.midY),
         ]
         for point in points {
-            #expect(bar.hitTest(point, with: nil) === toggle, "the emote button missed at \(point) (frame \(frame))")
+            #expect(bar.hitTest(point, with: nil) === toggle, "the send missed at \(point) (frame \(frame))")
         }
         // Well outside it, the field's own touches are untouched; the own
         // bubble keeps its own.
         let text = CGPoint(x: field.frame.minX + 40, y: field.frame.midY)
         #expect(bar.hitTest(text, with: nil) !== toggle)
-        let bubble = bar.debugRowActionButton.frame
+        let bubble = bar.debugOwnBubbleFrame
         #expect(bar.hitTest(CGPoint(x: bubble.midX, y: bubble.midY), with: nil) !== toggle)
     }
 

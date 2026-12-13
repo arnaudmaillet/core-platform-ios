@@ -305,7 +305,7 @@ Content that **blocks** every slot it covers: crop surface (`Up/MediaCropSurface
 | Upload, camera, thread photo viewer | `UploadFeatureBuilder.swift`, `Chat/Thread/ThreadMediaViewer.swift:34` | fullScreen | No | Cancel / ✕ / tap |
 | Thread video | `ThreadMediaViewer.swift:27` | `AVPlayerViewController` | ? AVKit's own | AVKit's |
 | Profile switcher | `Packages/Features/Profile/Sources/Profile/Views/ProfileSwitcherMenuView.swift:68` | overFullScreen | ? not settled | VO escape (`:217`) |
-| Quick composer | `TK/QuickComposer.swift:141` | overlay, not a sheet | O `UISwipeGestureRecognizer(.down)` on the bar; a touch outside | **None**; no VO escape found |
+| Quick composer | `TK/QuickComposer.swift:146` | overlay, not a sheet | O `UISwipeGestureRecognizer(.down)` on the bar; a touch outside | **None**; no VO escape found |
 | Toast | `DS/ToastView.swift:1319, 1728` | overlay at the top | O pan: **↑ dismisses**, other directions band | VO "Dismiss" + escape only |
 
 Search results (pushed, Posts/Users pager): a finger on the selector suspends page and stack pans (`SearchResultsViewController.swift:664-761`) unless `-search-no-gesture-gate`; the same probe is in `HeroPageViewController.swift:723-748`. Search entry is `.controlsOnly`: no back swipe.

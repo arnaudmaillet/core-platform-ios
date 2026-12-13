@@ -130,7 +130,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A haptic | the haptic roles | DesignSystem | `HapticsGuardTests` |
 | A stake's receipt (the "+N", the "−N", the refusal's shake) | `StakeReceipt` | DesignSystem | `SharedHelperGuardTests` |
 | Staking likes with an undo toast (the gate, the wallet's verdict, the burst, its toast, the undo, the commit) | `StakeSession`, through `StakeControl` and `StakeTotalShowing`, [ADR 0017](decisions/0017-one-stake-session.md) | PostGrid | `SharedHelperGuardTests` |
-| A comment or message input | `CommentsInputBar` | ThreadKit | |
+| A comment or message input — one look on every host (#2913): the avatar, the glass field with its send inside, the gallery and emote capsule; a quick comment over a post, with its accessory row ("View comments", the reaction rail and its fold) | `CommentsInputBar`; over a post `QuickComposer`, `ComposerAccessoryFold` | ThreadKit | |
 | A bar's bottom edge over a list (a composer over a conversation, a text page, the comments sheet): UIKit's soft scroll edge, the bar its pocket, never a hand-built frost band (#2743) | `SoftBottomEdge`; a screen's foot with no bar: `BottomEdgeBlurView` | DesignSystem | |
 | Recording a voice take in a composer, and the microphone's Settings alert | `VoiceComposer`, `offersMicrophoneSettings(from:message:)` | ThreadKit | |
 

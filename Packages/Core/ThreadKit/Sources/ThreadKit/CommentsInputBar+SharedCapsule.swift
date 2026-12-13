@@ -3,10 +3,10 @@ import UIKit
 // ONE CAPSULE FOR THE ATTACHMENTS AND THE OWN BUBBLE (#2677, the owner,
 // 2026-12-02): `[avatar][field][🖼 ☺]`. The glass column (`SnapGlassColumn`)
 // draws a single capsule holding every entry's glyph AND the own bubble's
-// place, so the two read as one container; while the reader writes, the
-// entries fold into the own bubble — which turns to Send in place and never
-// moves — and the field widens into the room. Was #2344's capsule `sm`
-// before a bubble of its own.
+// place, so the two read as one container. It stays put in every state
+// (#2913): the own bubble is the emote button for good, the send is in the
+// field; only a voice take folds the entries into the own bubble. Was
+// #2344's capsule `sm` before a bubble of its own.
 //
 // The column draws the own bubble's glass while it shows (`ownBubble
 // WearsColumnGlass`): the composer's own bubble then wears a plain face over
@@ -40,14 +40,11 @@ extension CommentsInputBar {
         attachmentColumn != nil && !voiceHolding && !rowActionStepsAside
     }
 
-    /// The own bubble's face before its glyph: plain over the column's glass,
-    /// the prominent glass while held, its own glass otherwise.
+    /// The own bubble's face before its glyph: the prominent glass while
+    /// held; plain otherwise, over the column's glass or inside its own
+    /// (`ownBubbleGlass`, #2913: the ⚡ bubble's construction).
     func ownBubbleBaseFace() -> UIButton.Configuration {
-        // On the tray (#2783) no glass: a plain glyph, and the held mic on a
-        // solid disc of the button's tint, as the prominent glass wore it.
-        if material == .tray { return voiceHolding ? .filled() : .plain() }
-        if voiceHolding { return .prominentGlass() }
-        return ownBubbleWearsColumnGlass ? .plain() : .glass()
+        voiceHolding ? .prominentGlass() : .plain()
     }
 
     /// The column's anchor: drawn (the capsule's end) while the column wears
@@ -55,5 +52,6 @@ extension CommentsInputBar {
     /// glass otherwise.
     func applyOwnBubbleCover() {
         attachmentColumn?.setCover(Self.ownBubbleAnchorID, amount: ownBubbleWearsColumnGlass ? 0 : 1)
+        applyOwnBubbleGlass()
     }
 }

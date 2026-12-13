@@ -9,4 +9,17 @@ extension LaunchArgument {
     static let composerKeyboardQa = LaunchArgument("-composer-keyboard-qa")
     static let emoteKeyboardQa = LaunchArgument("-emote-keyboard-qa")
     static let gestureLog = LaunchArgument("-gesture-log")
+    /// `-quick-composer-demo line|fold|peek` (#2913): the quick composer,
+    /// once up, wears a one-line draft, a folded long one, or the bubble
+    /// tapped over it — the states a finger reaches, for captures.
+    static let quickComposerDemo = LaunchArgument("-quick-composer-demo")
+    /// `-quick-composer-white-frame` (#2913): a white picture under the dim,
+    /// #2760's legibility measure.
+    static let quickComposerWhiteFrame = LaunchArgument("-quick-composer-white-frame")
+    /// `-quick-composer-tint-alpha <a>` (#2913): the over-media glass tint's
+    /// strength, for the legibility measure's candidates.
+    static let quickComposerTintAlpha = LaunchArgument("-quick-composer-tint-alpha")
+    /// `-quick-composer-placeholder-ink strong` (#2913): the stronger
+    /// placeholder ink over media, for the measure.
+    static let quickComposerPlaceholderInk = LaunchArgument("-quick-composer-placeholder-ink")
 }

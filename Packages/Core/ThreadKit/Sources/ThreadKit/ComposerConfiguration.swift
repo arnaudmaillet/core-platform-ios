@@ -93,7 +93,18 @@ public struct ComposerConfiguration {
         case post
     }
 
+    /// The ground the composer stands on (#2913): a page's, or a moving
+    /// picture's. Declared, never drawn by the host: over media the row's
+    /// glass takes a tint so its words read over a white frame
+    /// (`CommentsInputBar.glassTint(for:)`) — the same glass, the same row.
+    public enum Ground: Equatable, Sendable {
+        case page
+        case media
+    }
+
     public var voice: Voice
+    /// What the composer stands on: a page by default.
+    public var ground: Ground = .page
     /// The ORDERED list of what the reader can attach from the row: one
     /// glyph per entry, in one glass capsule with the own bubble (#2677),
     /// after the field. The

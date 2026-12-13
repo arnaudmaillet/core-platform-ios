@@ -205,7 +205,7 @@ struct VoiceCommentRecordTests {
         #expect(composer.debugStrip.timerStyle == .seconds)
         #expect(bar.speaksFromField)
         #expect(bar.debugFieldHoldBegins, "the field's hold doesn't record")
-        #expect(bar.debugPlaceholder == CommentsInputBar.speakOrWritePlaceholder)
+        #expect(bar.debugPlaceholderHint == CommentsInputBar.voiceHint)
         #expect(bar.debugTextView.accessibilityCustomActions?.map(\.name) == ["Record voice comment"])
 
         bar.debugTextView.becomeFirstResponder()
@@ -233,7 +233,7 @@ struct VoiceCommentRecordTests {
         #expect(bar.configuration.voice == .none)
         #expect(controller.voiceComposer == nil)
         #expect(!bar.speaksFromField)
-        #expect(bar.debugPlaceholder != CommentsInputBar.speakOrWritePlaceholder)
+        #expect(bar.debugPlaceholderHint == nil)
         #expect(bar.debugTextView.accessibilityCustomActions == nil)
     }
 

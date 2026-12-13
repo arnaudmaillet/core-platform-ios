@@ -7,8 +7,9 @@ import UIKit
 /// clipped word.
 ///
 /// Opt-in (`PagedTabBar.fadesCutEdges`, kept on the strip's scroll view):
-/// only the profile's selector, which can hold seven pages in a bar, wears
-/// it today.
+/// the profile's selector, which can hold seven pages in a bar; and any
+/// strip that fades its own (`fadeCutEdges(of:)`) — the quick composer's
+/// reaction rail (#2913).
 ///
 /// ⚠️ **A MASK ON THE SCROLL VIEW, NEVER AN ALPHA ON A LABEL.** Inside a bar
 /// platter a leaf label's partial alpha renders opaque (`SegmentView`); a
@@ -17,7 +18,7 @@ import UIKit
 /// re-laid on every layout pass — UIKit lays a scroll view out on every
 /// scroll step (`StripScrollView.layoutSubviews`).
 @MainActor
-enum StripEdgeFade {
+public enum StripEdgeFade {
     /// How far the fade runs in from a cut edge.
     static let depth: CGFloat = 24
     /// Which sides of a viewport `width` wide, at `offset` over content
@@ -37,6 +38,13 @@ enum StripEdgeFade {
             if scroller.layer.mask is StripEdgeFadeMask { scroller.layer.mask = nil }
             return
         }
+        fadeCutEdges(of: scroller)
+    }
+
+    /// Fades `scroller`'s cut sides now, or takes the mask away where none
+    /// is cut — for a strip that fades its own: call it from its
+    /// `layoutSubviews`, which UIKit runs on every scroll step.
+    public static func fadeCutEdges(of scroller: UIScrollView) {
         let width = scroller.bounds.width
         let cut = cutSides(offset: scroller.contentOffset.x, width: width, contentWidth: scroller.contentSize.width)
         guard cut.leading || cut.trailing else {

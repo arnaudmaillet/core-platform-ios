@@ -114,8 +114,8 @@ struct PostDetailStreamShapeTests {
         let (controller, _, _) = try await makeStream(Self.spreadAcrossDays)
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: controller.view))
         bar.draftText = "Nice one"
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.sendSymbol)
-        let color = bar.debugRowActionButton.configuration?.baseForegroundColor
+        #expect(bar.debugShowsFieldSend)
+        let color = bar.debugFieldSend.configuration?.baseForegroundColor
         for style in [UIUserInterfaceStyle.light, .dark] {
             let traits = UITraitCollection(userInterfaceStyle: style)
             #expect(color?.resolvedColor(with: traits) == CommentsInputBar.sendTint.resolvedColor(with: traits))

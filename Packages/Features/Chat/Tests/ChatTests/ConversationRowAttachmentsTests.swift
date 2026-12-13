@@ -130,7 +130,7 @@ struct ConversationRowAttachmentsTests {
         let (glass, glyphs) = try Self.capsule(of: bar)
         let side = CommentsInputBar.Metrics.controlSize
         let field = bar.inputRowView.frame
-        let own = bar.debugRowActionButton.frame
+        let own = bar.debugOwnBubbleFrame
         let glyph = try #require(glyphs.first)
         #expect(abs(glyph.width - side) < 0.5 && abs(glyph.height - side) < 0.5 && glyph.width >= 44, "\(glyph)")
         #expect(abs(glass.width - 2 * side) < 0.5 && abs(glass.height - side) < 0.5, "the capsule \(glass)")
@@ -150,49 +150,43 @@ struct ConversationRowAttachmentsTests {
         #expect(abs(bar.debugFieldTrailingInset - (Self.step + side)) < 0.5)
     }
 
-    /// A draft folds the capsule into the own bubble — the anchor alone —
-    /// keyboard down or not, and the field takes its room; the own bubble
-    /// never moves. Emptied, the capsule comes back out of it.
-    @Test func aDraftFoldsTheCapsuleIntoTheOwnBubble() async throws {
+    /// ⚠️ A DRAFT FOLDS NOTHING (#2913, reverses #2344): typed into, the
+    /// field keeps its end, the capsule its glyphs and the own bubble its
+    /// place — the reader can add a photo mid-sentence. Emptied, nothing
+    /// moves either.
+    @Test func aDraftLeavesTheCapsuleWhereItStands() throws {
         let (screen, window) = makeScreen()
         defer { window.isHidden = true }
         let bar = screen.debugComposeBar
         window.layoutIfNeeded()
         bar.layoutIfNeeded()
-        let bubble = bar.debugRowActionButton.frame
+        let bubble = bar.debugOwnBubbleFrame
         let column = try #require(bar.debugAttachmentColumn)
         try #require(bar.debugShowsAttachments)
         let (rest, _) = try Self.capsule(of: bar)
+        let inset = bar.debugFieldTrailingInset
+        let restFoot = bar.bounds.maxY - rest.maxY
 
-        bar.draftText = "On my way"
-        bar.layoutIfNeeded()
-        #expect(!bar.debugShowsAttachments, "a draft narrowed the field")
-        #expect(column.debugShapes.map(\.width) == [CommentsInputBar.Metrics.controlSize],
-                "writing left more than the own bubble's place: \(column.debugShapes)")
-        #expect(bar.debugAttachmentButtons.allSatisfy { !$0.isAccessibilityElement }, "hidden, still VoiceOver elements")
-        #expect(abs(bar.debugFieldTrailingInset - Self.step) < 0.5, "the field did not take their room")
-        #expect(abs(bar.debugRowActionButton.frame.minX - bubble.minX) < 0.5, "the own bubble moved")
-        // Where the library's glyph stood (the capsule's start): the own
-        // bubble's place, its end, still stands. ONE capsule now (#2677):
-        // it shrinks into the own bubble on the column's springs rather than
-        // dying at once, so its old start is free once the fold has run.
-        let tapPoint = bar.convert(CGPoint(x: rest.minX + CommentsInputBar.Metrics.controlSize / 2, y: rest.midY), to: column)
-        for _ in 0..<300 where column.hitTest(tapPoint, with: nil) != nil {
-            try await Task.sleep(for: .milliseconds(10))
+        for draft in ["On my way", "On my way\nsee you there", ""] {
+            bar.draftText = draft
+            bar.layoutIfNeeded()
+            #expect(bar.debugShowsAttachments, "\(draft.debugDescription): the attachments folded")
+            #expect(column.debugShapes.map(\.width) == [2 * CommentsInputBar.Metrics.controlSize],
+                    "\(draft.debugDescription): the capsule changed: \(column.debugShapes)")
+            // In the bar's space, whose top rises with the lines: the
+            // capsule keeps its place off the bar's foot.
+            let glass = try Self.capsule(of: bar).glass
+            #expect(abs(glass.minX - rest.minX) < 0.5 && abs(glass.width - rest.width) < 0.5
+                && abs((bar.bounds.maxY - glass.maxY) - restFoot) < 0.5, "\(draft.debugDescription): the capsule moved: \(glass)")
+            #expect(bar.debugAttachmentButtons.allSatisfy { $0.isAccessibilityElement })
+            #expect(abs(bar.debugFieldTrailingInset - inset) < 0.5, "\(draft.debugDescription): the field's end moved")
+            #expect(abs(bar.debugOwnBubbleFrame.minX - bubble.minX) < 0.5, "\(draft.debugDescription): the own bubble moved")
         }
-        #expect(column.hitTest(tapPoint, with: nil) == nil, "the folded capsule took the field's touch")
-
-        bar.draftText = ""
-        bar.layoutIfNeeded()
-        #expect(bar.debugShowsAttachments, "an emptied field at rest did not give them back")
-        #expect(column.debugShapes.map(\.width) == [2 * CommentsInputBar.Metrics.controlSize])
-        #expect(bar.debugAttachmentButtons.allSatisfy { $0.isAccessibilityElement })
-        #expect(abs(bar.debugFieldTrailingInset - (Self.step + CommentsInputBar.Metrics.controlSize)) < 0.5)
-        #expect(abs(bar.debugRowActionButton.frame.minX - bubble.minX) < 0.5, "the own bubble moved")
     }
 
-    /// On screen, the capsule goes and comes by the glass column's fold;
-    /// under Reduce Motion it cross-fades, the field at once.
+    /// On screen, a voice take — the one thing that folds the capsule now —
+    /// sends it by the glass column's fold; under Reduce Motion it
+    /// cross-fades, the field at once.
     @Test func theFoldIsTheGlassColumnsAndReduceMotionCrossFades() throws {
         let previous = MotionPreference.appReducesMotion
         defer { MotionPreference.appReducesMotion = previous }
@@ -204,7 +198,7 @@ struct ConversationRowAttachmentsTests {
             window.layoutIfNeeded()
             bar.layoutIfNeeded()
             let motions = bar.debugAttachmentMotions
-            bar.draftText = "Hi"
+            bar.showVoiceOverlay(VoiceRecordingStrip())
             #expect(bar.debugAttachmentMotions == motions + 1)
             let expected: CommentsInputBar.AttachmentChange = MotionPreference.reducesMotion ? .crossFaded : .folded
             #expect(bar.debugAttachmentChange == expected, "reduces \(reduces): \(bar.debugAttachmentChange)")
@@ -212,15 +206,15 @@ struct ConversationRowAttachmentsTests {
                 // The field at once: no spring left on its frame.
                 #expect(abs(bar.debugFieldTrailingInset - Self.step) < 0.5)
             }
-            bar.draftText = ""
+            bar.showVoiceOverlay(nil)
             #expect(bar.debugAttachmentChange == expected)
             #expect(bar.debugShowsAttachments)
         }
     }
 
     /// The column's shapes per state (#2677): ONE run, the entries right
-    /// before the own bubble's place at rest; the own bubble's place alone
-    /// while writing or without sources; mirrored right to left.
+    /// before the own bubble's place; the own bubble's place alone under a
+    /// voice take or without sources; mirrored right to left.
     @Test func theCapsulesShapesPerState() {
         let side: CGFloat = 45
         let width = CommentsInputBar.attachmentColumnWidth(count: 2)
@@ -232,8 +226,8 @@ struct ConversationRowAttachmentsTests {
             CGRect(x: 0, y: 0, width: side, height: side), CGRect(x: side, y: 0, width: side, height: side),
             CGRect(x: 2 * side, y: 0, width: side, height: side),
         ])
-        let writing = CommentsInputBar.attachmentShapes(ids: ["a", "b"], shows: false, width: width, side: side, rightToLeft: false)
-        #expect(writing.map { $0.map(\.id) } == [[anchorID]])
+        let underATake = CommentsInputBar.attachmentShapes(ids: ["a", "b"], shows: false, width: width, side: side, rightToLeft: false)
+        #expect(underATake.map { $0.map(\.id) } == [[anchorID]])
         let none = CommentsInputBar.attachmentShapes(ids: [], shows: true, width: width, side: side, rightToLeft: false)
         #expect(none.map { $0.map(\.id) } == [[anchorID]])
         let mirrored = CommentsInputBar.attachmentShapes(ids: ["a", "b"], shows: true, width: width, side: side, rightToLeft: true)
@@ -254,19 +248,18 @@ struct ConversationRowAttachmentsTests {
         #expect(bar.debugShowsAttachments)
     }
 
-    /// Messenger's rule, the contract's one for every host's list (#2308):
-    /// shown only while the reader is not writing — not while the field is
-    /// edited, nor while the draft holds anything (text, a voice take, later
-    /// an attachment), and never without sources.
-    @Test func theRuleHidesThemWhileTheReaderWrites() {
+    /// The contract's one rule for every host's list (#2308), since #2913:
+    /// shown in every state — at rest, on focus, beside a draft or a picked
+    /// attachment — but under a voice take, which owns the row; never
+    /// without sources.
+    @Test func theRuleKeepsThemButUnderAVoiceTake() {
         let rule = CommentsInputBar.showsAttachments
-        #expect(rule(true, false, []))
-        #expect(!rule(true, true, []), "shown while the field is edited")
-        #expect(!rule(true, false, .text), "shown beside a draft")
-        #expect(!rule(true, false, .voiceTake), "shown beside a voice take")
-        #expect(!rule(true, false, .attachments), "shown beside a picked attachment")
-        #expect(!rule(true, false, [.text, .attachments]))
-        #expect(!rule(false, false, []), "shown with no sources")
+        #expect(rule(true, []))
+        #expect(rule(true, .text), "a draft folded them")
+        #expect(rule(true, .attachments), "a picked attachment folded them")
+        #expect(!rule(true, .voiceTake), "shown beside a voice take")
+        #expect(!rule(true, [.text, .voiceTake]))
+        #expect(!rule(false, []), "shown with no sources")
     }
 
     /// Each hands its own source to the driver, ending editing first.
@@ -359,7 +352,7 @@ struct ConversationRowAttachmentsTests {
         #expect(contract.column == .none)
         #expect(contract.emote == .emotes)
         #expect(screen.debugComposeBar.speaksFromField)
-        #expect(screen.debugComposeBar.debugPlaceholder == CommentsInputBar.speakOrWritePlaceholder)
+        #expect(screen.debugComposeBar.debugPlaceholderHint == CommentsInputBar.voiceHint)
         #expect(screen.voiceComposer?.recorder.limit == VoiceRecorder.maximumDuration)
 
         // A driver that sends no voice: the field does not record, and
@@ -369,7 +362,7 @@ struct ConversationRowAttachmentsTests {
         #expect(quiet.debugComposeBar.configuration.voice == .none)
         #expect(!quiet.debugComposeBar.speaksFromField)
         #expect(quiet.voiceComposer == nil)
-        #expect(quiet.debugComposeBar.debugPlaceholder != CommentsInputBar.speakOrWritePlaceholder)
+        #expect(quiet.debugComposeBar.debugPlaceholderHint == nil)
     }
 
     // MARK: - The top bar (#2677)

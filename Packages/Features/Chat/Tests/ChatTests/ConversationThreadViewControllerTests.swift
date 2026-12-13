@@ -313,8 +313,8 @@ struct ConversationThreadViewControllerTests {
         let (screen, _, _, _) = makeScreen()
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
         bar.draftText = "On my way"
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.sendSymbol)
-        let color = bar.debugRowActionButton.configuration?.baseForegroundColor
+        #expect(bar.debugShowsFieldSend)
+        let color = bar.debugFieldSend.configuration?.baseForegroundColor
         for style in [UIUserInterfaceStyle.light, .dark] {
             let traits = UITraitCollection(userInterfaceStyle: style)
             #expect(color?.resolvedColor(with: traits) == CommentsInputBar.sendTint.resolvedColor(with: traits))
@@ -536,8 +536,8 @@ struct ConversationThreadViewControllerTests {
     }
 
     /// The composer's own bubble ends the input row, the field's height,
-    /// right of the field — the emote button over an empty field, the send
-    /// over a draft (#2308: every host's).
+    /// right of the field — the emote button in every state (#2913: the
+    /// send is the field's).
     @Test func theOwnBubbleEndsTheInputRow() throws {
         let (screen, _, _, window) = makeScreen()
         screen.view.layoutIfNeeded()
@@ -591,7 +591,7 @@ struct ConversationThreadViewControllerTests {
 
     /// The pin is the inbox's, in the top bar (#2677): a tap goes to the
     /// driver, and what the driver reports — from here or from the inbox —
-    /// is the glyph, filled when pinned. The bubble's send is never a pin.
+    /// is the glyph, filled when pinned. The field's send is never a pin.
     @Test func thePinPinsThroughTheDriverFromTheBar() throws {
         let (screen, driver, _, _) = makeScreen()
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
@@ -607,7 +607,7 @@ struct ConversationThreadViewControllerTests {
         #expect(screen.debugBarItems.first { $0.identifier == "conversation.pin" } === pin, "the pin left the top bar")
 
         bar.draftText = "On my way"
-        bar.debugRowActionButton.sendActions(for: .primaryActionTriggered)
+        bar.debugFieldSend.sendActions(for: .primaryActionTriggered)
         #expect(driver.sent == ["On my way"])
         #expect(driver.pinned == true, "a send is not a pin")
 
@@ -624,31 +624,34 @@ struct ConversationThreadViewControllerTests {
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
         #expect(screen.debugPinItem.isEnabled == false)
         bar.draftText = "Hi"
-        #expect(bar.debugRowActionButton.isEnabled, "send is never held back by the pin")
+        #expect(bar.debugFieldSend.isEnabled, "send is never held back by the pin")
     }
 
     /// A draft is sendable with the keyboard down (a shared link or an emote
-    /// lands in the field to be sent), and an empty field's own bubble is the
-    /// emote button, keyboard up or down.
+    /// lands in the field to be sent) from the field's send, and the own
+    /// bubble is the emote button in every state, keyboard up or down.
     @Test func aDraftIsSendableWithTheKeyboardDown() throws {
         let (screen, driver, _, _) = makeScreen()
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
-        let action = bar.debugRowActionButton
+        let action = bar.debugFieldSend
 
-        // Empty, keyboard down: the emote button.
+        // Empty, keyboard down: the emote button, no send.
         #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
+        #expect(!bar.debugShowsFieldSend)
 
-        // A draft with the keyboard down: SEND.
+        // A draft with the keyboard down: SEND, in the field.
         bar.draftText = "https://example.test/p/1"
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.sendSymbol)
+        #expect(bar.debugShowsFieldSend)
         #expect(action.isEnabled)
+        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
 
         // Keyboard up over the draft: still send.
         bar.setKeyboardOpen(true)
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.sendSymbol)
+        #expect(bar.debugShowsFieldSend)
 
-        // Emptied with the keyboard up: the emote button — no dismiss-keyboard face.
+        // Emptied with the keyboard up: no send — no dismiss-keyboard face.
         bar.draftText = ""
+        #expect(!bar.debugShowsFieldSend)
         #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
         #expect(bar.subviews.compactMap { $0 as? UIButton }.allSatisfy { $0.accessibilityLabel != "Dismiss keyboard" })
 
@@ -664,13 +667,13 @@ struct ConversationThreadViewControllerTests {
     @Test func theComposerIsReadyTheMomentATextLeaves() throws {
         let (screen, driver, _, _) = makeScreen()
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
-        let action = bar.debugRowActionButton
+        let action = bar.debugFieldSend
 
         bar.draftText = "One"
         action.sendActions(for: .primaryActionTriggered)
         #expect(bar.draftText.isEmpty)
         #expect(bar.isSending == false, "the composer waits on the send")
-        #expect(action.configuration?.showsActivityIndicator == false, "a spinner in the bubble")
+        #expect(action.configuration?.showsActivityIndicator == false, "a spinner in the field")
         #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
         #expect(action.isEnabled)
 

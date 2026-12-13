@@ -602,8 +602,8 @@ struct SnapCommentsPresentationTests {
     }
 
 
-    /// The own bubble's two faces (#2308, every host): the EMOTE button over
-    /// an empty field and SEND over a draft — the keyboard plays no part.
+    /// The own bubble is the EMOTE button and the field's SEND shows over a
+    /// draft (#2913, every host) — the keyboard plays no part.
     /// There is no ✕ (the exit moved to the toolbar), no dismiss-keyboard
     /// chevron (a tap on the stream retires the keyboard), and no voice: a
     /// comment's field doesn't record yet (#2309), and nothing promises it.
@@ -623,20 +623,22 @@ struct SnapCommentsPresentationTests {
         #expect(button("Close comments") == nil)
         #expect(button("Record voice comment") == nil)
 
-        // Keyboard closed, text drafted: send — a draft is sendable with the
-        // keyboard down.
+        // Keyboard closed, text drafted: the field's send — a draft is
+        // sendable with the keyboard down; the bubble stays the emote.
         bar.draftText = "draft"
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.sendSymbol)
-        #expect(action.accessibilityLabel == "Send comment")
-        #expect(action.isEnabled)
+        #expect(bar.debugShowsFieldSend)
+        #expect(bar.debugFieldSend.accessibilityLabel == "Send comment")
+        #expect(bar.debugFieldSend.isEnabled)
+        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
 
-        // Keyboard up over the draft: still send.
+        // Keyboard up over the draft: still the send.
         bar.setKeyboardOpen(true)
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.sendSymbol)
+        #expect(bar.debugShowsFieldSend)
 
-        // Text cleared with the keyboard up: the emote button, never a
-        // dismiss-keyboard chevron.
+        // Text cleared with the keyboard up: no send, the emote button,
+        // never a dismiss-keyboard chevron.
         bar.draftText = ""
+        #expect(!bar.debugShowsFieldSend)
         #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
         #expect(button("Dismiss keyboard") == nil)
 
@@ -1174,8 +1176,9 @@ struct SnapCommentsPresentationTests {
 
     /// TEXT-POST parity: a text engagement wires the page-swipe drive and
     /// nothing else, and its bar must behave exactly like a media post's —
-    /// the emote button over an empty field (keyboard up or down), send the
-    /// moment text is entered, and a rail slot that never changes with it.
+    /// the emote button in every state (keyboard up or down), the field's
+    /// send the moment text is entered (#2913), and a rail slot that never
+    /// changes with it.
     @Test func textPostBarMatchesTheMediaBar() throws {
         let bar = CommentsInputBar()
         bar.onPageSwipe = { _, _, _ in } // feed engagement, text post
@@ -1190,10 +1193,11 @@ struct SnapCommentsPresentationTests {
         bar.setKeyboardOpen(true)
         #expect(action.accessibilityLabel == "Emotes")
 
-        // Text entered: send, in the own bubble; the rail is still the repost.
+        // Text entered: the field's send; the bubble and the rail stay.
         bar.draftText = "hi"
-        #expect(action.accessibilityLabel == "Send comment")
-        #expect(action.isEnabled)
+        #expect(bar.debugShowsFieldSend)
+        #expect(bar.debugFieldSend.accessibilityLabel == "Send comment")
+        #expect(action.accessibilityLabel == "Emotes")
         #expect(bar.debugRailSymbol == PostActionSymbol.repost)
         // Cleared with the keyboard still up: back to the emote button.
         bar.draftText = ""

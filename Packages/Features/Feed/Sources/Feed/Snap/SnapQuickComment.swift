@@ -2,6 +2,7 @@ import CoreModels
 import CoreNavigation
 import DesignSystem
 import EmoteKit
+import MediaCore
 import ThreadKit
 import UIKit
 
@@ -17,6 +18,11 @@ protocol SnapQuickCommentHost: UIViewController {
     func commentCount(for id: PostID) -> Int
     /// The reader's theme: a dark reader's composer is dark (#2879).
     var readerTheme: SnapReaderTheme { get }
+    /// Where the composer's avatar draws the viewer's face from (#2913).
+    var imagePipeline: ImagePipeline { get }
+    /// A tap on the composer's rail: the emote given to the post, as the
+    /// footer's emotes give it (#2913).
+    func react(_ text: String, to id: PostID)
 }
 
 /// The bar's 💬 (#2760, opened from 💬 since #2783): a quick comment, no sheet — the
@@ -47,14 +53,20 @@ final class SnapQuickComment {
         composer.onViewComments = { [weak self] id in
             self?.host.presentComments(for: PostID(id), composing: false)
         }
+        // The rail reacts (#2913, reverses #2783's insert): the page's own
+        // reaction, the footer emotes' (`FeedViewModel.react`).
+        composer.onReact = { [weak self] emote, id in
+            self?.host.react(emote.insertionText, to: PostID(id))
+        }
     }
 
-    /// The composer up for `id`, behind the member gate, in its tray with
-    /// the post's emotes (#2783).
+    /// The composer up for `id`, behind the member gate, with the post's
+    /// emotes on its rail and the viewer's face leading it (#2913).
     func open(for id: PostID) {
         MemberGates.perform(.comment, from: host) { [weak self] in
             guard let self, let window = host.view.window else { return }
             attachVoice(for: id)
+            showViewer()
             composer.setEmotes(Self.emotes(for: id))
             // Hosted in the window, which the reader's style does not reach.
             composer.surface.overrideUserInterfaceStyle = host.readerTheme.presentedStyle
@@ -62,11 +74,26 @@ final class SnapQuickComment {
         }
     }
 
-    /// The tray's row (#2783): the post's emotes in the page's order — the
-    /// footer strip's, most counted first, no ❤️ (the bar's ♥ is the like).
+    /// The rail's emotes (#2783, #2913): the post's emotes in the page's
+    /// order — the footer strip's, most counted first, no ❤️ (the bar's ♥ is
+    /// the like). The first is the folded bubble's face.
     static func emotes(for id: PostID) -> [Emote] {
         let offered = SnapShortcutRailView.payload(for: id).filter { $0.id != SnapFooterEmoteStrip.heartID }
         return SnapFooterEmoteStrip.ordered(offered) { FakeEmoteCounts.count(for: $0, on: id) }
+    }
+
+    /// The viewer's face on the composer's avatar (#2913): the one already
+    /// resolved this session at once, then the provider's answer.
+    private func showViewer() {
+        guard let provider = host.viewModel.commentsProvider else { return }
+        let pipeline = host.imagePipeline
+        if let cached = provider.cachedViewerIdentity() {
+            composer.bar.setViewerIdentity(cached, imagePipeline: pipeline)
+        }
+        Task { [weak self] in
+            guard let identity = await provider.viewerIdentity() else { return }
+            self?.composer.bar.setViewerIdentity(identity, imagePipeline: pipeline)
+        }
     }
 
     /// "Comment posted · View", the sheet behind its View.
