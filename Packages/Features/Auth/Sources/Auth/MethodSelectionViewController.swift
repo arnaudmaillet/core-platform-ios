@@ -103,14 +103,15 @@ final class MethodSelectionViewController: AuthStepTableViewController {
     /// white in the light and clear in the dark, where the sheet went back
     /// to blur (the owner's iPhone). Its elevated light and dark values
     /// are taken here, with nothing of the sheet's context, at full alpha.
-    static let sheetBackground = UIColor { traits in
+    /// A step above the page with `-dark-elevated-ground` (`Surface.sheet`).
+    static let sheetBackground = Surface.sheet(UIColor { traits in
         let plain = UITraitCollection { mutable in
             mutable.userInterfaceStyle = traits.userInterfaceStyle == .dark ? .dark : .light
             mutable.userInterfaceLevel = .elevated
             mutable.accessibilityContrast = traits.accessibilityContrast
         }
         return UIColor.systemGroupedBackground.resolvedColor(with: plain).withAlphaComponent(1)
-    }
+    })
 
     override func viewDidLoad() {
         super.viewDidLoad()

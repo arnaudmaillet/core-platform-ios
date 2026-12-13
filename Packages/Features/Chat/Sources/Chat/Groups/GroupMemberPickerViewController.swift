@@ -55,7 +55,7 @@ final class GroupMemberPickerViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = Surface.sheet(.systemBackground)
         if onCancel != nil {
             navigationItem.leftBarButtonItem = UIBarButtonItem(
                 systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.onCancel?() }
@@ -108,9 +108,13 @@ final class GroupMemberPickerViewController: UIViewController {
     private var headerStack: UIStackView?
 
     private func configureList() {
-        // A list of people (#2902): its kind lays every section out.
+        // A list of people (#2902), on the sheet's ground (`Surface.sheet`, #2901).
         let layout = UICollectionViewCompositionalLayout { index, environment in
-            PersonListKind.people.section(at: index, headed: true, environment: environment)
+            var configuration = PersonListKind.people.listConfiguration(
+                section: index, headed: true, traits: environment.traitCollection
+            )
+            configuration.backgroundColor = .clear
+            return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
         }
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.delegate = self
@@ -135,6 +139,7 @@ final class GroupMemberPickerViewController: UIViewController {
 
         let personCell = PersonListKind.people.rowRegistration(of: ProfileID.self) { [weak self] cell, _, id in
             guard let self, let person = self.viewModel.people[id] else { return }
+            cell.showsSheetGround()
             // The check on a picked person: shown or not, the row keeps its width.
             cell.configure(with: person.rowContent, trailing: .checkmark(isOn: self.viewModel.isSelected(id)))
             cell.accessibilityTraits = self.viewModel.isSelected(id) ? [.button, .selected] : .button

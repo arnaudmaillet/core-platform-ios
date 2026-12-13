@@ -45,6 +45,10 @@ public enum DebugFlags {
              detail: "The full-screen reader is dark on every post: a text post on a dark ground, the bars dark "
                 + "throughout, the sheets and the composer opened from it dark too (#2879)",
              appliesAtLaunch: false),
+        Flag(argument: "-dark-elevated-ground", title: "Dark: elevated ground",
+             detail: "In Dark Mode, every content screen stands on the elevated greys (#1C1C1E, its surfaces #2C2C2E) "
+                + "like the dark reader's text page; media stays pure black, sheets one step above the page (#2901)",
+             appliesAtLaunch: true),
         Flag(argument: "-profile-many-tabs", title: "Profile: many tabs",
              detail: "Every profile gets six demo tabs (empty pages) beside its real ones, to see the selector "
                 + "with many tabs: four slots, the arrows, the snap (#2694)",

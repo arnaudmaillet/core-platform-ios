@@ -1,3 +1,4 @@
+import DesignSystem
 import MediaCore
 import PostGrid
 import UIKit
@@ -42,6 +43,9 @@ final class SnapRevealScenery {
         revealVeil = nil
         guard let cut, let tint, cut < host.view.bounds.height else { return }
         let veil = RevealVeilView(tint: tint)
+        // The source's tint, at the level of the content screen it came from
+        // (#2901): this screen, a media one, stands on the base level.
+        ScreenGroundRule.current.dress(veil, as: .content)
         // Hung a band ABOVE the cut, so the gradient reaches solid exactly AT
         // it. Starting the ramp at the cut is what let the page's next line
         // ride the whole flight as a grey ghost — see `RevealVeilView`.

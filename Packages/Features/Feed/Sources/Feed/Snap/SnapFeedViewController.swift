@@ -2470,7 +2470,7 @@ extension SnapFeedViewController: ZoomTransitionDestination {
         let activeID = activeSnapCell.flatMap { cell in
             collectionView.indexPath(for: cell).map { orderedIDs[$0.item] }
         } ?? orderedIDs.first
-        return isTextPage(activeID) ? .systemBackground : .black
+        return isTextPage(activeID) ? textPageFloor : .black
     }
 
     /// "This post isn't available", for the page that just gave way (#2048).

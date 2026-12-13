@@ -897,7 +897,7 @@ public final class HeroBannerPictureView: UIView {
         layer.addSublayer(dimLayer)
         // The page's tone is part of the ground (`groundPixels`): a flip of
         // the appearance is a new ground, to be read again like a new bake.
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: HeroBannerPictureView, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitUserInterfaceLevel.self]) { (self: HeroBannerPictureView, _) in
             guard self.baked != nil else { return }
             self.onLevelsChanged?()
         }
@@ -1296,7 +1296,7 @@ public final class HeroBannerRampView: UIView {
         isUserInteractionEnabled = false
         layer.addSublayer(gradient)
         // A CGColor does not follow the appearance; re-resolve on a flip.
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: HeroBannerRampView, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitUserInterfaceLevel.self]) { (self: HeroBannerRampView, _) in
             self.setNeedsLayout()
         }
     }

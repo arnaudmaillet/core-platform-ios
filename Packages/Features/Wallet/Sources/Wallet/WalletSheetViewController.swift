@@ -189,8 +189,8 @@ final class WalletSheetViewController: UIViewController {
             // "Likes" and the authors' names took the map's colour behind
             // until it landed (filmed on the device, 2026-10-21).
             if #available(iOS 26.1, *) {
-                small.backgroundEffect = UIColorEffect(color: Surface.page)
-                sheet.backgroundEffect = UIColorEffect(color: Surface.page)
+                small.backgroundEffect = UIColorEffect(color: Surface.sheet(Surface.page))
+                sheet.backgroundEffect = UIColorEffect(color: Surface.sheet(Surface.page))
             }
             // Collapsed first (#1494, the owner 2026-10-21): the daily glance.
             // Pulled up, it expands — and from there a drag down stops at the
@@ -219,7 +219,7 @@ final class WalletSheetViewController: UIViewController {
     /// The large detent, opaque as the small one (see `wrappedInSheet`).
     private lazy var largeDetent: UISheetPresentationController.Detent = {
         let large = UISheetPresentationController.Detent.large()
-        if #available(iOS 26.1, *) { large.backgroundEffect = UIColorEffect(color: Surface.page) }
+        if #available(iOS 26.1, *) { large.backgroundEffect = UIColorEffect(color: Surface.sheet(Surface.page)) }
         return large
     }()
 
@@ -245,7 +245,7 @@ final class WalletSheetViewController: UIViewController {
         super.viewDidLoad()
         // The app's grouped page (#1494): cards lighter than their ground, at
         // both heights — the small sheet's glass is painted over on purpose.
-        view.backgroundColor = Surface.page
+        view.backgroundColor = Surface.sheet(Surface.page)
         // The foot's blur, every screen's (#1002): over Rewards and what it
         // pushes, under the bar — the tab stacks' band, in this sheet's stack.
         if let navigationController { BottomEdgeBlurView.install(in: navigationController) }

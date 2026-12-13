@@ -51,7 +51,7 @@ final class ConversationEditViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         // The page the cards lie on, a step below them — see `Surface`.
-        view.backgroundColor = Surface.page
+        view.backgroundColor = Surface.sheet(Surface.page)
         navigationItem.leftBarButtonItem = BarItems.title(id: "conversation.edit.cancel", title: "Cancel") { [weak self] in
             _ = self?.closePresentation()
         }

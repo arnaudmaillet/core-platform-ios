@@ -123,8 +123,8 @@ struct StackScreenGuardTests {
             .deletingLastPathComponent() // repository root
     }
 
-    /// Every source file's text, tests excluded.
-    private static func sources() -> String {
+    /// Every source file's text, tests excluded (`ScreenGroundGuardTests` reads it too).
+    static func sources() -> String {
         var texts: [String] = []
         for folder in ["App", "Packages"] {
             let enumerator = FileManager.default.enumerator(

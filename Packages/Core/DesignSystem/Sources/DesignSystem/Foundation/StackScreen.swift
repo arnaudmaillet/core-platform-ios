@@ -28,6 +28,8 @@ public enum ScreenLeaving: Sendable, Equatable {
 /// hides its back button while it works.
 ///
 /// Here, below CoreNavigation, so any package's screen can declare itself.
+/// What the screen stands on is a declaration of its own beside this one
+/// (`GroundedScreen`, #2901).
 @MainActor
 public protocol StackScreen: UIViewController {
     /// How this screen is left, now.

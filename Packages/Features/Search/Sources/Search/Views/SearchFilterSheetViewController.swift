@@ -138,7 +138,7 @@ final class SearchFilterSheetViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Filters"
-        view.backgroundColor = .systemGroupedBackground
+        view.backgroundColor = Surface.sheet(.systemGroupedBackground)
         // ⚠️ CANCEL REVERTS, DONE ACCEPTS — and the pair only makes sense
         // because the picks apply LIVE. The results underneath change as the
         // viewer moves a segment, which is the point of a sheet over a menu; so

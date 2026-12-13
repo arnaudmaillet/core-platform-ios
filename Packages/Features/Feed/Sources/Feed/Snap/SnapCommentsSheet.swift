@@ -1176,7 +1176,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
     /// style (the owner, 2026-11-03: not the glass, grey over the black page in
     /// light) — on every detent and the presentation itself, or it is glass on
     /// the way up (as the wallet sheet found, #1494).
-    private static let ground = UIColor.systemBackground
+    private static let ground = Surface.sheet(.systemBackground)
 
     private static func opaque(
         _ detent: UISheetPresentationController.Detent
