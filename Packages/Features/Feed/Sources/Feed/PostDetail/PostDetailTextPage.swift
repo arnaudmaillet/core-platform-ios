@@ -19,6 +19,9 @@ protocol PostDetailTextPageHost: UIViewController {
     var postCommentCount: Int64? { get }
     var commentsVoice: ComposerConfiguration.Voice { get }
     var expandedReplyParents: Set<String> { get set }
+    /// The page's own composer bar: the viewer the quick composer writes as
+    /// (#2913: the avatar leads every host).
+    var composeBar: CommentsInputBar { get }
 }
 
 /// A text page's toolbar and composer, out of `PostDetailViewController`
@@ -30,8 +33,8 @@ protocol PostDetailTextPageHost: UIViewController {
 ///   told to the screen on a change only (`onToolbarChange`).
 /// - **💬** opens the media page's quick composer (#2760, #2783) over the
 ///   page — the app's one way to write — and a comment's Reply opens the
-///   same, its placeholder naming who it answers. The tray offers no "View
-///   comments": they are the page.
+///   same, its placeholder naming who it answers. Its accessory slot holds
+///   the reaction rail alone (#2913): the comments are the page.
 /// - **💬 held** records a voice comment (#2204), as the field's "Hold for
 ///   voice" did: the composer comes up without the keys and the finger's
 ///   travel is the field's hold (`holdVoice`).
@@ -115,10 +118,17 @@ final class PostDetailTextPage {
     /// The media page's quick composer, the page's own instance.
     private(set) lazy var composer: QuickComposer = {
         let composer = QuickComposer()
-        composer.offersViewComments = false
+        composer.accessory = .rail
+        // A page, not a moving picture: its keys follow its appearance.
+        composer.standsOverMedia = false
         composer.send = { [weak self] text, _ in
             guard let self else { return }
             try await send(text)
+        }
+        // The rail reacts (#2913): the emote posted to the post as the
+        // viewer's own, landing in the stream like any comment.
+        composer.onReact = { [weak self] emote, _ in
+            self?.host.viewModel.submitComment(emote.insertionText)
         }
         composer.onPresentedChange = { [weak self, weak composer] presented in
             guard let self, !presented else { return }
@@ -152,6 +162,7 @@ final class PostDetailTextPage {
         guard let postID = host.viewModel.postID, let window = host.view.window, !composer.isPresented else { return }
         reply = model.map { (parentID: $0.parentID ?? $0.id, name: $0.authorName) }
         composer.bar.setReplyPlaceholder(name: reply?.name)
+        composer.bar.adoptViewer(of: host.composeBar)
         attachVoice(for: postID)
         composer.setEmotes(SnapQuickComment.emotes(for: postID))
         // Hosted in the window, which the reader's style does not reach (#2879).

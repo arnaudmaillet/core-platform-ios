@@ -52,9 +52,10 @@ import LaunchArguments
 ///
 /// The slot wears the host's action — REPOST on a post, nothing on a post
 /// that does not exist yet (`railFace`) — and nothing else: typing never
-/// changes it. The OWN BUBBLE is the emote button over an empty field and
-/// the SEND over a draft (a symbol replace), on every host (#2308: the
-/// comments' inline waveform and send are gone).
+/// changes it. ONE LOOK, EVERY HOST (#2913): the OWN BUBBLE is the emote
+/// button in every state, in the gallery's capsule, and never moves; the
+/// SEND is in the field, at its trailing end, from the first character
+/// (`CommentsInputBar+FieldSend`).
 public final class CommentsInputBar: UIView {
     /// Fired with trimmed, non-empty text; the field clears itself first.
     public var onSend: ((String) -> Void)?
@@ -83,9 +84,9 @@ public final class CommentsInputBar: UIView {
             rebuildAttachmentColumn()
         }
         if configuration.column != old.column { applyColumn() }
+        if configuration.ground != old.ground { applyGround() }
         guard configuration.voice != old.voice else { return }
-        // The field's hold exists only where it records: a comment's field
-        // keeps UIKit's own long press alone.
+        // The hold exists only where the field records (a comment's keeps UIKit's long press).
         if speaksFromField {
             field.addGestureRecognizer(fieldVoiceHold)
         } else {
@@ -134,13 +135,13 @@ public final class CommentsInputBar: UIView {
     /// recorder listens. A post's comments declare a voice comment (#2309),
     /// but a source that carries none attaches no recorder, and its field
     /// promises nothing.
-    private var promisesVoice: Bool { speaksFromField && onVoiceHold != nil }
+    var promisesVoice: Bool { speaksFromField && onVoiceHold != nil }
 
     /// A comment's reply is armed with the keyboard up — a row's tap focuses
     /// the field — and goes with it (`onIdleDismiss`): so a voice reply
     /// (#2309) is held from the focused, empty field while a reply is armed.
     /// Elsewhere, focused, the field writes (2026-11-08).
-    private var recordsReplyWhileWriting: Bool { configuration.voice == .comment && replyName != nil }
+    var recordsReplyWhileWriting: Bool { configuration.voice == .comment && replyName != nil }
 
     private var voiceHoldStart: CGPoint = .zero
 
@@ -160,33 +161,36 @@ public final class CommentsInputBar: UIView {
     /// own bubble, which grows into the mic (#2102).
     var voiceHoldAnchor: UIView { rowActionButton }
 
-    /// THE OWN BUBBLE (#2102, the owner, 2026-11-07, Telegram's; every host
-    /// since #2308): a glass bubble of its own at the row's end — the emote
-    /// button over an empty field, the send over a draft. It belongs to the
-    /// INPUT ROW: it rides the keyboard with the avatar and the field, where
-    /// a post's column stays down under the keyboard.
-    private let rowActionButton = UIButton(configuration: .glass())
+    /// THE OWN BUBBLE (#2102, Telegram's; every host since #2308): the emote
+    /// button at the row's end in every state (#2913). It belongs to the INPUT
+    /// ROW: it rides the keyboard with the field; a post's column stays down.
+    let rowActionButton = UIButton(configuration: .plain())
+    /// Its glass, the ⚡ bubble's construction (#2913, `CapsuleGlassView`).
+    let ownBubbleGlass = CapsuleGlassView()
 
     /// Whether the empty field's long press records: the host's voice
     /// (`ComposerConfiguration.voice`) — a post's comments record a voice
     /// comment (#2309). Off, the field only writes, and nothing promises a
     /// voice.
     var speaksFromField: Bool { configuration.voice.records }
-    /// The field's emote button's width: 0 while it is gone
-    /// (`updateEmoteToggle`), so the text and the placeholder run on.
-    private var emoteToggleWidth: NSLayoutConstraint!
-    /// Whether the field's emote button was last asked to show: a change
-    /// animates (`animateEmoteToggle`), a repeat does nothing.
-    private var emoteToggleShown = true
-    /// The slot closing for the text once the emote button is out: stopped
-    /// when the button comes back before it ends, or its frames ran on under
-    /// the button's way in — typed fast, the glyph came in stretched from
-    /// the left (the owner's video, 2026-11-09).
-    private var emoteSlotAnimator: UIViewPropertyAnimator?
-    /// The emote button on its way out: its slot stays open until it is.
-    private var emoteToggleLeaving = false
+    /// THE FIELD'S SEND (#2913, iMessage's): at the field's trailing end,
+    /// bottom-anchored, from the first character (`CommentsInputBar+FieldSend`).
+    let fieldSendButton = UIButton(configuration: .plain())
+    /// Its slot's width: 0 while it is gone, so the text and the placeholder
+    /// run on.
+    var sendSlotWidth: NSLayoutConstraint!
+    /// Whether the send was last asked to show: a change animates, a repeat
+    /// does nothing.
+    var sendShown = true
+    /// The slot closing for the text once the send is out: stopped when it
+    /// comes back before it ends, or its frames ran on under the way in —
+    /// typed fast, the glyph came in stretched from the left (the owner's
+    /// video, 2026-11-09, on the emote button that stood here).
+    var sendSlotAnimator: UIViewPropertyAnimator?
+    /// The send on its way out: its slot stays open until it is.
+    var sendLeaving = false
     /// Whether the bar has had a real layout: the first is never animated.
-    private var hasLaidOutOnce = false
+    var hasLaidOutOnce = false
     /// The own bubble steps aside while a locked or paused take covers the
     /// field (it carries its own send): the field takes the row's width.
     var rowActionStepsAside = false
@@ -391,7 +395,7 @@ public final class CommentsInputBar: UIView {
     /// hold — the top-left corner of the big bubble — and slid to the
     /// centre from there (filmed, 2026-11-07). A button lays its image out
     /// only inside the shrink's animation, whatever is forced before it.
-    private func applyVoiceHoldFace(replaces: Bool = true) {
+    func applyVoiceHoldFace(replaces: Bool = true) {
         var face = ownBubbleBaseFace()
         face.cornerStyle = .capsule
         let quick = UISymbolContentTransition(.replace.offUp, options: .speed(2))
@@ -414,17 +418,10 @@ public final class CommentsInputBar: UIView {
             // button scales its symbols up a text style's step, and the
             // glyph's bare size jumped at the hand-over (filmed, 2026-11-07).
             face.image = nil
-            let sends = hasDraft || isSending
-            if var home = bubbleImage(sends: sends) {
-                // The emote face carries its own size (`emoteToggleConfiguration`),
-                // which the button draws as is: the button's would shrink it.
-                let carriesItsSize = !sends
-                if !carriesItsSize, let drawn = rowActionButton.imageView?.preferredSymbolConfiguration {
-                    home = home.applyingSymbolConfiguration(drawn) ?? home
-                }
-                if holdGlyph.image != home {
-                    holdGlyph.setSymbolImage(home, contentTransition: .replace.offUp, options: .speed(2))
-                }
+            // The emote face carries its own size (`emoteToggleConfiguration`),
+            // which the button draws as is.
+            if let home = bubbleImage(), holdGlyph.image != home {
+                holdGlyph.setSymbolImage(home, contentTransition: .replace.offUp, options: .speed(2))
             }
             holdGlyph.isHidden = false
             rowActionButton.tintColor = nil
@@ -436,9 +433,8 @@ public final class CommentsInputBar: UIView {
         } else {
             if !holdGlyphLeaving { holdGlyph.isHidden = true }
             if replaces { face.symbolContentTransition = quick }
-            face.image = bubbleImage(sends: hasDraft || isSending)
-            face.baseForegroundColor = hasDraft || isSending ? Self.sendTint : Self.restingTint
-            face.showsActivityIndicator = isSending
+            face.image = bubbleImage()
+            face.baseForegroundColor = Self.restingTint
             rowActionButton.tintColor = nil
         }
         rowActionButton.configuration = face
@@ -474,12 +470,17 @@ public final class CommentsInputBar: UIView {
     // row exactly. The same entries with new actions keep their buttons: a
     // tap reads its action off the list (`attachmentTapped`).
     //
+    // ⚠️ THE CAPSULE STAYS PUT (#2913, reverses #2344's fold): at rest, on
+    // focus and with a draft — the reader can add a photo mid-sentence, and
+    // nothing outside the field moves. Only a voice take, which owns the
+    // row, folds it.
+    //
     // THE FOLD IS ROUTE B (#2344): the capsule is a bubble of a horizontal
     // `SnapGlassColumn` — one `UIGlassContainerEffect`, the springs the lab
     // measured on a native toolbar at 60 Hz, stepped frame by frame — whose
-    // anchor stands on the own bubble's resting place. While the reader
-    // writes the entries FOLD INTO IT, narrowing toward the own bubble and
-    // vanishing under it; done writing, they are born from it again. The
+    // anchor stands on the own bubble's resting place. While a take holds
+    // the row the entries FOLD INTO IT, narrowing toward the own bubble and
+    // vanishing under it; the take done, they are born from it again. The
     // frames are the composer's, so the capsule ends on the own bubble and
     // the field exactly `sm` short of the capsule, every glyph a 45 pt
     // square, the row's height.
@@ -515,14 +516,12 @@ public final class CommentsInputBar: UIView {
         case crossFaded
     }
 
-    /// Whether the attachments show (#2305, Messenger's rule; the contract's
-    /// one rule for every host's list, #2308): only while the reader is NOT
-    /// writing — the field not being edited, and the draft empty (no text,
-    /// no voice take on its way or held, later no attachment), even with the
-    /// keyboard down: a half-written message never gets a narrowed field.
-    /// Pure, for tests.
-    static func showsAttachments(hasSources: Bool, isEditing: Bool, draft: ComposerDraftContents) -> Bool {
-        hasSources && !isEditing && draft.isEmpty
+    /// Whether the attachments show (the contract's one rule for every
+    /// host's list, #2308): in every state — at rest, on focus, with a
+    /// draft (#2913) — but a voice take, on its way or held, which owns the
+    /// row. Pure, for tests.
+    static func showsAttachments(hasSources: Bool, draft: ComposerDraftContents) -> Bool {
+        hasSources && !draft.contains(.voiceTake)
     }
 
     /// What the draft holds now.
@@ -534,11 +533,7 @@ public final class CommentsInputBar: UIView {
     }
 
     private var attachmentsWanted: Bool {
-        Self.showsAttachments(
-            hasSources: !attachmentButtons.isEmpty && !field.isHidden,
-            isEditing: textView.isFirstResponder,
-            draft: draftContents
-        )
+        Self.showsAttachments(hasSources: !attachmentButtons.isEmpty && !field.isHidden, draft: draftContents)
     }
 
     /// The capsule's width for `count` glyphs: one row-high square each, so
@@ -581,7 +576,7 @@ public final class CommentsInputBar: UIView {
         column.translatesAutoresizingMaskIntoConstraints = false
         attachmentButtons = sources.map { makeAttachmentButton(for: $0) }
         for (source, button) in zip(sources, attachmentButtons) { column.register(button, for: source.id) }
-        insertSubview(column, belowSubview: rowActionButton)
+        insertSubview(column, belowSubview: ownBubbleGlass)
         let width = Self.attachmentColumnWidth(count: sources.count)
         NSLayoutConstraint.activate([
             column.trailingAnchor.constraint(equalTo: ownBubbleSlot.trailingAnchor),
@@ -693,21 +688,20 @@ public final class CommentsInputBar: UIView {
     var debugRowActionButton: UIButton { rowActionButton }
     var debugHoldGlyph: UIImageView { holdGlyph }
     var debugShowsRowAction: Bool { !rowActionButton.isHidden }
-    /// The field's emote button shows, with room.
-    /// Whether the field's emote button is shown, or on its way in — not
-    /// once it is leaving.
-    var debugShowsFieldEmoteToggle: Bool { emoteToggleShown && !emotes.toggleButton.isHidden && emoteToggleWidth.constant > 0 }
+    /// Whether the field's send is shown, or on its way in — not once it is
+    /// leaving.
+    var debugShowsFieldSend: Bool { sendShown && !fieldSendButton.isHidden && sendSlotWidth.constant > 0 }
     /// The emote panel stands in for the keyboard.
     var debugShowsEmotePanel: Bool { emotes.isShowingPanel }
-    /// The placeholder's words.
+    /// The placeholder's words, the hint's included when it shows.
     var debugPlaceholder: String? { placeholderLabel.text }
     /// The placeholder's frame and the field's, in the field's space.
     var debugPlaceholderFrame: CGRect { placeholderLabel.frame }
     var debugPlaceholderAlignment: NSTextAlignment { placeholderLabel.textAlignment }
-    /// How many times the field's emote button came or went in sight.
-    private(set) var debugEmoteToggleMotions = 0
-    var debugEmoteToggle: UIButton { emotes.toggleButton }
-    var debugEmoteSlotWidth: CGFloat { emoteToggleWidth.constant }
+    /// How many times the field's send came or went in sight.
+    var debugFieldSendMotions = 0
+    var debugFieldSend: UIButton { fieldSendButton }
+    var debugSendSlotWidth: CGFloat { sendSlotWidth.constant }
     var debugFieldBounds: CGRect { field.contentView.bounds }
     /// Whether the field's long press would begin now.
     var debugFieldHoldBegins: Bool { gestureRecognizerShouldBegin(fieldVoiceHold) }
@@ -745,7 +739,7 @@ public final class CommentsInputBar: UIView {
         voiceOverlay = overlay
         let showing = overlay != nil
         voiceOverlayCoversButton = coversButton
-        updateEmoteToggle()
+        updateFieldSend()
         setRowActionAside(showing && coversButton)
         onVoiceOverlayChange?(showing)
         setFieldWordsShown(!showing, animated: animated)
@@ -1133,17 +1127,17 @@ public final class CommentsInputBar: UIView {
     private static var measuredLines: [CGFloat: CGFloat] = [:]
 
     enum Metrics {
-        static let maxLines: CGFloat = 4
+        /// About five lines, then the field scrolls inside (#2913).
+        static let maxLines: CGFloat = 5
         /// The field's resting line, the avatar's side and the field's
         /// trailing cap: the column's bubble (#680) — the avatar, the field
         /// and the rail slot are ONE row, the comment band's height, so the
         /// row reads as the media layout's sound bubble's line.
         @MainActor static var controlSize: CGFloat { SnapActionColumn.bubbleSize }
-        /// The emote toggle inside the field: 40pt wide on the 38pt line —
-        /// room for its widest face, the keyboard glyph (about 39pt at 20pt
-        /// and the large scale, `emoteToggleConfiguration`).
-        static let emoteToggleWidth: CGFloat = 40
-        /// The smallest touch target the field's emote button answers to —
+        /// The send's slot inside the field (#2913): the field's trailing cap,
+        /// a line-high square the disc sits concentric in (`sendDiameter`).
+        @MainActor static var sendSlotWidth: CGFloat { controlSize }
+        /// The smallest touch target the field's send answers to —
         /// UIKit's 44pt, reached by `hitTest` around their drawn frames,
         /// which the 38pt line cannot hold.
         static let minimumHitSide: CGFloat = 44
@@ -1191,15 +1185,17 @@ public final class CommentsInputBar: UIView {
     /// Plays its emotes in place while composing (#699); read and written
     /// through `plainText`, the emoji and `:code:`s that are sent.
     let textView = EmoteTextView()
-    private let placeholderLabel = UILabel()
-    /// The placeholder at the text's start, or centred in the field — the
-    /// field's own instructions, "Hold for voice, tap to type" (the owner,
-    /// 2026-11-07).
-    private var placeholderLeading: NSLayoutConstraint?
-    private var placeholderCentre: NSLayoutConstraint?
-    /// The emote panel and the inline `:query` strip for this field; its
-    /// smiley sits at the field's trailing end, where iMessage keeps its own.
-    private lazy var emotes = EmoteKeyboard(textView: textView)
+    /// At the text's start in every state (#2913): the host's words, and the
+    /// quieter "· hold for voice" where the field records
+    /// (`CommentsInputBar+Placeholder`).
+    let placeholderLabel = UILabel()
+    /// The placeholder's words and its hint, as last resolved; the label
+    /// wears the hint only while it fits (`fitPlaceholder`).
+    var placeholderWords = "Add a comment…"
+    var placeholderHint: String?
+    /// The emote panel and the inline `:query` strip for this field; the own
+    /// bubble is its button.
+    lazy var emotes = EmoteKeyboard(textView: textView)
     private let boostButton = StakeMenuButton(configuration: .glass())
     /// The boost's slot, on a post that does not exist yet: who will see it.
     /// See `visibilityMenu`.
@@ -1239,6 +1235,12 @@ public final class CommentsInputBar: UIView {
     /// own deinit does the unregistering (the VC-side pattern).
     private let keyboardObservers = NotificationTokens()
     private var fieldHeight: NSLayoutConstraint!
+    /// The field on ONE line whatever the draft, its last line and the
+    /// caret in view, the rest scrolling inside — while a host's accessory
+    /// row unfolds over a long draft (`QuickComposer`, #2913).
+    public var holdsOneLine = false {
+        didSet { if holdsOneLine != oldValue { applyHoldsOneLine() } }
+    }
     /// The stake's claim on the bar's top — off while `showsStake` is false.
     private var stakeStationConstraints: [NSLayoutConstraint] = []
     /// Where the input row RESTS: the bar's bottom, the field's height. The
@@ -1257,9 +1259,9 @@ public final class CommentsInputBar: UIView {
     /// the two layouts reads as ONE bubble.
     static let glyphConfiguration = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
 
-    /// The own bubble's faces. Send is the filled arrow in a disc —
-    /// iMessage's own — in `sendTint`; at rest, the emote, filled (#2894)
-    /// (the keyboard while the panel is up), in the row's quiet ink.
+    /// The faces. The field's send is the filled arrow in a disc —
+    /// iMessage's own — in `sendTint`; the own bubble, the emote, filled
+    /// (#2894) (the keyboard while the panel is up), in the row's quiet ink.
     static let sendSymbol = AppSymbol.sendMessage.name(role: .primary)
     static let emoteSymbol = AppSymbol.emote.name(role: .control)
     static let keyboardSymbol = "keyboard"
@@ -1279,23 +1281,19 @@ public final class CommentsInputBar: UIView {
     /// The row's quiet ink at rest: the emote faces and the attachments.
     static let restingTint: UIColor = .secondaryLabel
 
-    /// The emote ↔ send swap, both ways: the old glyph shrinks away and the
-    /// new one grows into its place, at 2.5× the system's speed — about
+    /// The emote ↔ keyboard swap, both ways: the old glyph shrinks away and
+    /// the new one grows into its place, at 2.5× the system's speed — about
     /// 0.13 s end to end, filmed at 60 fps (asked 2026-10-02: at the default
-    /// speed, about 0.3 s, it trailed the typing). `.offUp` was filmed too
-    /// and rejected: the old glyph vanished at once but the new one took
-    /// 4–7 frames to show, an EMPTY field blinking between the two faces.
+    /// speed, about 0.3 s, it trailed). `.offUp` was filmed too and
+    /// rejected: the old glyph vanished at once but the new one took 4–7
+    /// frames to show, an EMPTY bubble blinking between the two faces.
     static let fieldActionTransition = UISymbolContentTransition(
         .replace.downUp, options: .speed(fieldActionTransitionSpeed)
     )
     static let fieldActionTransitionSpeed: Double = 2.5
 
-    /// The send face, COLOUR BAKED IN (`.alwaysOriginal`), as the rest face
-    /// is (`bubbleImage`): the replace swaps a grey smile for a blue arrow as
-    /// one image change. With the glyphs templated, the colour rode the
-    /// image view's tint — a channel of its own, applied apart from the
-    /// replace — and the leaving glyph flashed blue (or the arriving one
-    /// grey) in the frames between the two.
+    /// The send face, COLOUR BAKED IN (`.alwaysOriginal`), as the emote face
+    /// is (`bubbleImage`): one image, no tint channel of its own to lag it.
     static var sendImage: UIImage? {
         UIImage.symbol(named: sendSymbol, configuration: sendConfiguration)?
             .withTintColor(sendTint, renderingMode: .alwaysOriginal)
@@ -1310,64 +1308,18 @@ public final class CommentsInputBar: UIView {
         textView.isScrollEnabled = false
         textView.textContainerInset = Self.fieldInsets(for: textView.font)
         textView.delegate = self
-        // The field's trailing end holds the emote toggle; the text stops
-        // short of it, and the toggle holds the last line's station as the
-        // field grows (bottom-anchored, like the round controls around it).
-        let emoteToggle = emotes.toggleButton
-        emoteToggle.tintColor = .secondaryLabel
-        textView.translatesAutoresizingMaskIntoConstraints = false
-        emoteToggle.translatesAutoresizingMaskIntoConstraints = false
-        field.contentView.addSubview(textView)
-        field.contentView.addSubview(emoteToggle)
-        emoteToggleWidth = emoteToggle.widthAnchor.constraint(equalToConstant: Metrics.emoteToggleWidth)
-        NSLayoutConstraint.activate([
-            textView.leadingAnchor.constraint(equalTo: field.contentView.leadingAnchor),
-            textView.topAnchor.constraint(equalTo: field.contentView.topAnchor),
-            textView.bottomAnchor.constraint(equalTo: field.contentView.bottomAnchor),
-            textView.trailingAnchor.constraint(equalTo: emoteToggle.leadingAnchor),
-            // The field's end is the emote button's: the send and the voice
-            // are the own bubble's, outside the field (#2308).
-            emoteToggle.trailingAnchor.constraint(equalTo: field.contentView.trailingAnchor),
-            emoteToggle.bottomAnchor.constraint(equalTo: field.contentView.bottomAnchor),
-            emoteToggleWidth,
-            emoteToggle.heightAnchor.constraint(equalToConstant: Metrics.controlSize),
-        ])
-        // The trailing glyphs hold one size at every text size, as a bar's
-        // do: the field grows with the text, but its buttons stay the 38pt
-        // line's, and a glyph that scaled with the text overflowed them (the
-        // emote face had no size of its own). The large
-        // content viewer is the accessibility answer instead — a long press
-        // at the accessibility sizes shows the glyph big.
-        //
-        // ⚠️ AND THE SPINNER. The send's in-flight face is the
-        // configuration's activity indicator, sized by the button's text size
-        // — 33×41pt at accessibility M and 63×71pt at XXXL on iOS 26.2 (CI),
-        // spilling out of the 38pt cap. Capping the buttons' size category
-        // holds every face, glyph or spinner, at its default size.
-        emoteToggle.setPreferredSymbolConfiguration(Self.emoteToggleConfiguration, forImageIn: .normal)
-        for button in [emoteToggle, rowActionButton] {
-            button.maximumContentSizeCategory = .large
-            button.showsLargeContentViewer = true
-            button.scalesLargeContentImage = true
-        }
+        // The field's trailing end holds the send (#2913); the text stops
+        // short of it, and it holds the last line's station as the field
+        // grows (bottom-anchored, like the round controls around it).
+        installFieldSend()
+        // The own bubble holds one size at every text size, as a bar's
+        // buttons do; the large content viewer is the accessibility answer
+        // (a long press at the accessibility sizes shows the glyph big).
+        rowActionButton.maximumContentSizeCategory = .large
+        rowActionButton.showsLargeContentViewer = true
+        rowActionButton.scalesLargeContentImage = true
         addInteraction(UILargeContentViewerInteraction())
-
-        placeholderLabel.text = "Add a comment…"
-        placeholderLabel.font = textView.font
-        placeholderLabel.adjustsFontForContentSizeCategory = true
-        placeholderLabel.textColor = .placeholderText
-        let placeholderInset = Spacing.sm + textView.textContainer.lineFragmentPadding
-        placeholderLabel.constrain(in: field.contentView) { parent in
-            placeholderLabel.leadingAnchor.constraint(greaterThanOrEqualTo: parent.leadingAnchor, constant: placeholderInset)
-            placeholderLabel.centerYAnchor.constraint(equalTo: parent.centerYAnchor)
-            // Short of the emote toggle: "Comment as …" runs under it otherwise.
-            placeholderLabel.trailingAnchor.constraint(lessThanOrEqualTo: emotes.toggleButton.leadingAnchor)
-        }
-        placeholderLeading = placeholderLabel.leadingAnchor.constraint(
-            equalTo: field.contentView.leadingAnchor, constant: placeholderInset
-        )
-        placeholderCentre = placeholderLabel.centerXAnchor.constraint(equalTo: field.contentView.centerXAnchor)
-        placeholderLeading?.isActive = true
+        installPlaceholder()
 
         // The native bubble-glass token (the chat bar's exact contract):
         // the corner configuration drives the glass shape itself, so the
@@ -1468,7 +1420,7 @@ public final class CommentsInputBar: UIView {
         // bubble — the glass ring included — is the tap target and owns the
         // menu.
         avatarBubble.cornerConfiguration = .capsule(maximumRadius: Metrics.controlSize / 2)
-        avatarBubble.clipsToBounds = true
+        avatarBubble.clipsToBounds = false // its press swells past its bounds (#2913)
         avatarView.translatesAutoresizingMaskIntoConstraints = false
         avatarBubble.contentView.addSubview(avatarView)
         NSLayoutConstraint.activate([
@@ -1496,8 +1448,7 @@ public final class CommentsInputBar: UIView {
         addSubview(avatarBubble)
         addSubview(field)
         addSubview(railButton)
-        addSubview(rowActionButton)
-        rowActionButton.translatesAutoresizingMaskIntoConstraints = false
+        installOwnBubbleGlass()
         addLayoutGuide(ownBubbleSlot)
         ownBubbleSlotTrailing = ownBubbleSlot.trailingAnchor.constraint(
             equalTo: trailingAnchor, constant: -Self.fieldTrailingInset(progress: 0)
@@ -1688,10 +1639,8 @@ public final class CommentsInputBar: UIView {
         return station.frame.contains(point)
     }
 
-    /// The field's two buttons answer to a 44pt target around their drawn
-    /// frames (`Metrics.minimumHitSide`): the 38pt line cannot hold one, and
-    /// the emote toggle and the send arrow are the field's most hit spots.
-    /// Where the two targets overlap, the nearer button's centre wins.
+    /// The field's send answers to a 44pt target around its drawn frame
+    /// (`Metrics.minimumHitSide`): the field's most hit spot.
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if let button = fieldButton(near: point) { return button }
         return super.hitTest(point, with: event)
@@ -1702,7 +1651,7 @@ public final class CommentsInputBar: UIView {
     func fieldButton(near point: CGPoint) -> UIButton? {
         guard isUserInteractionEnabled, !isHidden, alpha > 0.01, takesComments else { return nil }
         var best: (button: UIButton, distance: CGFloat)?
-        for button in [emotes.toggleButton] {
+        for button in [fieldSendButton] {
             guard !button.isHidden, button.isEnabled, button.isUserInteractionEnabled,
                   button.bounds.width > 0 else { continue }
             let frame = button.convert(button.bounds, to: self)
@@ -1991,13 +1940,7 @@ public final class CommentsInputBar: UIView {
         runComposerDraftQAIfAsked()
         runComposerKeyboardQAIfAsked()
         #endif
-        applyFieldMaterial()
-    }
-
-    /// Glass, or the quick composer's plain tray look (#2783,
-    /// `CommentsInputBar+Material`).
-    public var material: Material = .glass {
-        didSet { if material != oldValue { applyFieldMaterial(); applyVoiceHoldFace(replaces: false) } }
+        applyFieldGlass()
     }
 
     public override func layoutSubviews() {
@@ -2024,10 +1967,12 @@ public final class CommentsInputBar: UIView {
         // The field is placed: its height for the draft lands in this same
         // pass too (see `updateFieldHeight`).
         if updateFieldHeight() { super.layoutSubviews() }
+        fitPlaceholder() // the hint shows only if it fits the field's width
+        applyOwnBubbleGlass()
         if bounds.width > 0 { hasLaidOutOnce = true }
     }
 
-    private func sendTapped() {
+    func sendTapped() {
         let text = textView.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
         textView.plainText = ""
@@ -2098,21 +2043,15 @@ public final class CommentsInputBar: UIView {
     }
 
     /// Whether the field holds something to send.
-    private var hasDraft: Bool {
+    var hasDraft: Bool {
         !textView.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// The own bubble's tap: send over a draft (nothing while one is in
-    /// flight); over an empty field it is the emote button — the panel or
-    /// the keyboard, as the field's own emote button does. Keyboard up or
-    /// down, every host.
+    /// The own bubble's tap: the emote button in every state (#2913) — the
+    /// panel or the keyboard. Keyboard up or down, every host.
     private func fieldActionTapped() {
-        if hasDraft {
-            sendTapped()
-        } else if !isSending {
-            emotes.toggle()
-            updateFieldAction()
-        }
+        emotes.toggle()
+        updateFieldAction()
     }
 
     /// The keyboard seam behind the notification observers. Internal (not
@@ -2179,56 +2118,11 @@ public final class CommentsInputBar: UIView {
 
     /// The armed reply target's name, and the viewer's — the two inputs the
     /// placeholder is a function of.
-    private var replyName: String?
-    private var viewerName: String?
+    var replyName: String?
+    var viewerName: String?
     /// The viewer as last set, for a bar that mirrors this one.
-    private var viewerIdentity: ViewerIdentity?
-    private var viewerImagePipeline: ImagePipeline?
-
-    /// The field's own instructions where its long press records (the
-    /// owner, 2026-11-07: "maintenir pour vocal, taper pour écrire"). Only
-    /// at rest: focused, the field is for writing — the host's placeholder
-    /// ("Message…"), at the text's start, and no voice hold (2026-11-08).
-    static let speakOrWritePlaceholder = "Hold for voice, tap to type"
-
-    /// The placeholder, resolved from BOTH axes in one place.
-    ///
-    ///   replying          → "Reply to Kenji…"
-    ///   viewer known      → "Comment as Ava Moreau"
-    ///   viewer unknown    → "Add a comment…"
-    ///
-    /// Naming the viewer matters most exactly where this bar lives: the
-    /// avatar beside it can switch WHICH of your profiles is speaking, and
-    /// a picture alone is a weak answer to "who am I posting as". Replying
-    /// still wins the slot — the target of a reply is the more urgent fact,
-    /// and the avatar keeps answering the other question.
-    private func applyPlaceholder() {
-        // A guest cannot write here: the field says so before they tap it (the
-        // tap opens the sign-up sheet). The gate is only reachable once the bar
-        // is in a window, so this is re-run on the way in.
-        if defaultPlaceholder == nil, let gate = MemberGates.gate(from: self), !gate.isMember {
-            placeholderLabel.text = "Sign up to comment"
-        } else if let replyName {
-            placeholderLabel.text = "Reply to \(replyName)…"
-        } else if promisesVoice, !textView.isFirstResponder {
-            placeholderLabel.text = Self.speakOrWritePlaceholder
-        } else if let defaultPlaceholder {
-            placeholderLabel.text = defaultPlaceholder
-        } else if let viewerName, !viewerName.isEmpty {
-            placeholderLabel.text = "Comment as \(viewerName)"
-        } else {
-            placeholderLabel.text = "Add a comment…"
-        }
-        let centred = placeholderLabel.text == Self.speakOrWritePlaceholder
-        placeholderLabel.textAlignment = centred ? .center : .natural
-        if centred {
-            placeholderLeading?.isActive = false
-            placeholderCentre?.isActive = true
-        } else {
-            placeholderCentre?.isActive = false
-            placeholderLeading?.isActive = true
-        }
-    }
+    var viewerIdentity: ViewerIdentity?
+    var viewerImagePipeline: ImagePipeline?
 
     // MARK: - Guest
 
@@ -2684,28 +2578,22 @@ public final class CommentsInputBar: UIView {
     public func playBoostRefund(amount: Int) { boostReceipts.refund(amount) }
     public func playBoostDenied() { boostReceipts.refuse() }
 
-    /// The own bubble's two faces (#2308, every host):
-    ///   has text (or a send in flight) → ↑ send
-    ///   empty                          → ☺ the emote button (⌨ while the panel is up)
-    /// The keyboard plays no part: a draft is sendable with the keyboard
-    /// down — a shared link or an emote lands in the field precisely to be
-    /// sent. The field itself holds no button any more: the comments' inline
-    /// waveform (a voice that didn't work) and send are gone.
+    /// The faces (#2913, every host): the own bubble is the emote button —
+    /// ☺, or ⌨ while the panel is up — in every state; the field's send
+    /// shows over a draft (or a send in flight), keyboard up or down: a
+    /// shared link or an emote lands in the field precisely to be sent.
     ///
-    /// ONE configuration write per change, applied on the spot. Each
-    /// `configuration?.x = …` is a write of its own, and the image and the
-    /// colour used to land as two; the face also waited for the next layout
-    /// pass, which a line break runs INSIDE the field's growth spring
-    /// (`updateFieldHeight`), stretching the swap to the spring's length.
-    private func updateFieldAction() {
-        let sends = hasDraft || isSending
-        ownBubbleSymbol = sends ? Self.sendSymbol : (emotes.isShowingPanel ? Self.keyboardSymbol : Self.emoteSymbol)
+    /// ONE configuration write per change, applied on the spot: the face
+    /// also waited for the next layout pass, which a line break runs INSIDE
+    /// the field's growth spring (`updateFieldHeight`), stretching the swap
+    /// to the spring's length.
+    func updateFieldAction() {
+        let panelUp = emotes.isShowingPanel
+        ownBubbleSymbol = panelUp ? Self.keyboardSymbol : Self.emoteSymbol
         // Not while a finger holds it (`applyVoiceHoldFace`).
         if !voiceHolding, !voiceHoldReturning, !rowActionStepsAside, var bubble = rowActionButton.configuration {
-            bubble.image = bubbleImage(sends: sends)
-            // The spinner's ink (the glyphs carry their own).
-            bubble.baseForegroundColor = sends ? Self.sendTint : Self.restingTint
-            bubble.showsActivityIndicator = isSending
+            bubble.image = bubbleImage()
+            bubble.baseForegroundColor = Self.restingTint
             if bubble != rowActionButton.configuration {
                 rowActionButton.configuration = bubble
                 // Applied on the spot, outside the growth spring a line
@@ -2713,138 +2601,26 @@ public final class CommentsInputBar: UIView {
                 if hasLaidOutOnce { rowActionButton.layoutIfNeeded() }
             }
         }
-        rowActionButton.accessibilityLabel = sends
-            ? sendAccessibilityLabel ?? "Send comment"
-            : (emotes.isShowingPanel ? "Keyboard" : "Emotes")
-        rowActionButton.isEnabled = !isSending
-        updateEmoteToggle()
+        rowActionButton.accessibilityLabel = panelUp ? "Keyboard" : "Emotes"
+        applyFieldSendFace()
+        updateFieldSend()
         updateAttachments()
     }
 
-    /// The field's emote button: gone while a take covers the field, and
-    /// until there is a draft — the own bubble is the emote button then
-    /// (every host, #2308).
-    ///
-    /// It comes and goes in sight (the owner, 2026-11-08): a scale with a
-    /// bounce and a fade, about its own centre. At once under a take or with
-    /// Reduce Motion.
-    private func updateEmoteToggle() {
-        guard emoteToggleWidth != nil else { return }
-        let hidden = voiceOverlay != nil || !hasDraft
-        let width = hidden && voiceOverlay == nil ? 0 : Metrics.emoteToggleWidth
-        let button = emotes.toggleButton
-        let changes = emoteToggleShown != !hidden
-        let animates = changes && voiceOverlay == nil && window != nil && !MotionPreference.reducesMotion
-        emoteToggleShown = !hidden
-        if animates {
-            animateEmoteToggle(shown: !hidden, width: width)
-        } else if !changes {
-            // The same state again — the next letter of a draft: a way in or
-            // out still running runs to its end (the owner, 2026-11-09: typed
-            // fast, the bounce was cut at the second letter). Only the slot's
-            // width follows a take leaving the field, never mid-way out.
-            if !emoteToggleLeaving, emoteSlotAnimator == nil, emoteToggleWidth.constant != width {
-                emoteToggleWidth.constant = width
-                UIView.performWithoutAnimation { field.contentView.layoutIfNeeded() }
-            }
-        } else {
-            stopEmoteSlotAnimator()
-            emoteToggleLeaving = false
-            button.layer.removeAllAnimations()
-            button.isHidden = hidden
-            button.alpha = 1
-            button.transform = .identity
-            if emoteToggleWidth.constant != width {
-                emoteToggleWidth.constant = width
-                // Laid out now: a later pass inside another animation (the
-                // keyboard's, a push) would slide it from where it was.
-                UIView.performWithoutAnimation { field.contentView.layoutIfNeeded() }
-            }
-        }
-        textView.accessibilityCustomActions = promisesVoice && !hasDraft
-            && (!textView.isFirstResponder || recordsReplyWhileWriting) && !MemberGates.isGuest(self)
-            ? [UIAccessibilityCustomAction(name: configuration.voice.recordActionName) { [weak self] _ in
-                self?.onVoiceHold?(.accessibilityStart)
-                return true
-            }]
-            : nil
+    /// The own bubble's glyph: the emote button's smile, or the keyboard
+    /// while the panel is up.
+    private func bubbleImage() -> UIImage? {
+        Self.ownBubbleImage(panelUp: emotes.isShowingPanel)
     }
 
-    /// The field's emote button in or out (the owner, 2026-11-08: a scale or
-    /// a bounce, and a fade — nothing that swings). Its slot never moves
-    /// under it: in, the slot opens at once and the button bounces up from a
-    /// fifth of its size where it stands; out, it shrinks and fades where it
-    /// stands, and only then does the slot close for the text. A slot that
-    /// widened with it swung the glyph from the field's edge.
-    private func animateEmoteToggle(shown: Bool, width: CGFloat) {
-        let button = emotes.toggleButton
-        let small = CGAffineTransform(scaleX: 0.2, y: 0.2)
-        let options: UIView.AnimationOptions = [.beginFromCurrentState, .allowUserInteraction]
-        #if DEBUG
-        debugEmoteToggleMotions += 1
-        #endif
-        if shown {
-            stopEmoteSlotAnimator()
-            emoteToggleLeaving = false
-            UIView.performWithoutAnimation {
-                emoteToggleWidth.constant = width
-                field.contentView.layoutIfNeeded()
-                // Its glyph too, where it stands: never laid out while it was
-                // hidden at no width, it came in from the corner.
-                button.layoutIfNeeded()
-            }
-            if button.isHidden || button.alpha == 0 {
-                button.isHidden = false
-                button.alpha = 0
-                button.transform = small
-            }
-            UIView.animate(withDuration: 0.15, delay: 0, options: options) { button.alpha = 1 }
-            UIView.animate(springDuration: 0.45, bounce: 0.5, options: options) { button.transform = .identity }
-            return
-        }
-        emoteToggleLeaving = true
-        UIView.animate(withDuration: 0.18, delay: 0, options: options) {
-            button.alpha = 0
-            button.transform = small
-        } completion: { [weak self] _ in
-            guard let self, !self.emoteToggleShown else { return }
-            emoteToggleLeaving = false
-            button.isHidden = true
-            button.alpha = 1
-            button.transform = .identity
-            emoteToggleWidth.constant = width
-            let closing = UIViewPropertyAnimator(duration: 0.25, dampingRatio: 1) {
-                self.field.contentView.layoutIfNeeded()
-            }
-            closing.addCompletion { [weak self, weak closing] _ in
-                if self?.emoteSlotAnimator === closing { self?.emoteSlotAnimator = nil }
-            }
-            emoteSlotAnimator = closing
-            closing.startAnimation()
-        }
+    /// The own bubble's face, COLOUR BAKED IN, in the row's quiet ink. Pure,
+    /// for tests.
+    static func ownBubbleImage(panelUp: Bool) -> UIImage? {
+        UIImage.symbol(named: panelUp ? keyboardSymbol : emoteSymbol, configuration: emoteToggleConfiguration)?
+            .withTintColor(restingTint, renderingMode: .alwaysOriginal)
     }
 
-    /// The slot's closing, stopped where it stands: its frames go with it.
-    private func stopEmoteSlotAnimator() {
-        guard let closing = emoteSlotAnimator else { return }
-        emoteSlotAnimator = nil
-        if closing.state == .active { closing.stopAnimation(true) }
-    }
-
-    /// The own bubble's glyph: the send over a draft; at rest the emote
-    /// button's — its smile, or the keyboard while the panel is up.
-    private func bubbleImage(sends: Bool) -> UIImage? {
-        Self.ownBubbleImage(sends: sends, panelUp: emotes.isShowingPanel)
-    }
-
-    /// The own bubble's face, COLOUR BAKED IN: the send in the brand's tint,
-    /// the emote faces in the row's quiet ink. Pure, for tests.
-    static func ownBubbleImage(sends: Bool, panelUp: Bool) -> UIImage? {
-        guard !sends else { return sendImage }
-        return UIImage.symbol(named: panelUp ? keyboardSymbol : emoteSymbol, configuration: emoteToggleConfiguration)?.withTintColor(restingTint, renderingMode: .alwaysOriginal)
-    }
-
-    /// The symbol the own bubble wears at rest or over a draft.
+    /// The symbol the own bubble wears: the emote or the keyboard.
     private var ownBubbleSymbol: String?
 
     /// The rail button's face: the host's action, never anything the draft
@@ -2971,8 +2747,8 @@ public final class CommentsInputBar: UIView {
     var debugRailIsSpinning: Bool { railRecord.isSpinning }
     /// The symbol the rail button wears.
     var debugRailSymbol: String? { railButton.isHidden ? nil : railFaceSymbol }
-    /// The symbol the own bubble wears at rest or over a draft: the send,
-    /// the emote button's smile, or the keyboard (#2308).
+    /// The symbol the own bubble wears: the emote button's smile, or the
+    /// keyboard (#2913: never the send).
     var debugOwnBubbleSymbol: String? { ownBubbleSymbol }
     /// The field, for the specs that measure it.
     var debugField: UIView { field }
@@ -2999,12 +2775,15 @@ public final class CommentsInputBar: UIView {
     /// that first pass, and nothing asked again — a draft set before the bar
     /// was laid out (a shared link's prefill) stayed one line tall until some
     /// unrelated layout came along (iOS 26 test host: for good). The text's
-    /// width is the field's less the emote button's slot, known as soon as
-    /// the field is placed. Returns whether the height moved without an
+    /// width is the field's less the send's slot, known as soon as the
+    /// field is placed. Returns whether the height moved without an
     /// animation, for `layoutSubviews` to apply it in the same pass.
+    ///
+    /// `holdsOneLine` (#2913): one line whatever the draft, the rest
+    /// scrolling inside.
     @discardableResult
-    private func updateFieldHeight(animated: Bool = false) -> Bool {
-        let textWidth = field.bounds.width - Metrics.emoteToggleWidth
+    func updateFieldHeight(animated: Bool = false) -> Bool {
+        let textWidth = field.bounds.width - Metrics.sendSlotWidth
         guard textWidth > 0 else { return false }
         // The text size may have moved the line's height.
         let centred = Self.fieldInsets(for: textView.font)
@@ -3015,9 +2794,10 @@ public final class CommentsInputBar: UIView {
         let fitting = textView.sizeThatFits(
             CGSize(width: textWidth, height: .greatestFiniteMagnitude)
         ).height
-        let target = min(max(ceil(fitting), Metrics.controlSize), maxHeight)
+        let ceiling = holdsOneLine ? Metrics.controlSize : maxHeight
+        let target = min(max(ceil(fitting), Metrics.controlSize), ceiling)
 
-        let scrolls = fitting > maxHeight
+        let scrolls = fitting > ceiling
         if textView.isScrollEnabled != scrolls { textView.isScrollEnabled = scrolls }
         guard fieldHeight.constant != target else { return false }
         guard animated, window != nil, UIView.areAnimationsEnabled, let root = layoutRoot else {

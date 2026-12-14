@@ -108,6 +108,10 @@ struct ConversationThreadMediaTests {
         #expect(sources.map(\.accessibilityLabel) == ["Photo Library"])
         #expect(sources.map(\.accessibilityIdentifier) == [ConversationThreadViewController.libraryID])
         #expect(bar.debugShowsAttachments, "an empty field at rest hides its attachments")
+        // In every state (#2913): a draft keeps them.
+        bar.draftText = "Look at this"
+        #expect(bar.debugShowsAttachments, "a draft folded the library")
+        bar.draftText = ""
 
         for button in sources { button.sendActions(for: .primaryActionTriggered) }
         #expect(driver.picked == [.library])

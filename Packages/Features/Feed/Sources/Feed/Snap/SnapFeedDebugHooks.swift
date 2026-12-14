@@ -35,6 +35,8 @@ protocol SnapFeedDebugHooksHost: UIViewController {
     func debugDrivePageSwipe(steps: Int, distance: CGFloat)
     func debugFlingPages(_ remaining: Int, back: Int)
     func dumpBarHierarchy()
+    /// The quick composer up for `id`, as its 💬 opens it (#2913).
+    func debugOpenQuickComposer(for id: PostID)
 }
 
 /// The full-screen feed's launch-argument hooks (#2514): what `viewDidAppear`
@@ -57,6 +59,7 @@ final class SnapFeedDebugHooks {
     private var didDebugScroll = false
     private var didDebugScrollDemo = false
     private var didDebugCommentsDemo = false
+    private var didDebugQuickComposer = false
     private var didDebugShareDemo = false
     /// `-snap-start-paused`: pauses the active cell shortly after appearing so
     /// the pause glyph can be screenshotted (taps can't be injected in the sim).
@@ -320,6 +323,21 @@ final class SnapFeedDebugHooks {
                             self.host.commentsCoordinator.presentComments(for: self.host.orderedIDs[index])
                         }
                     }
+                }
+            }
+        }
+        // `-quick-composer-open` (#2913): the active page's quick composer
+        // up, once a page is active — the media page's or the text page's.
+        if !didDebugQuickComposer, LaunchArgument.quickComposerOpen.isPassed(in: arguments) {
+            didDebugQuickComposer = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                QAWait.until("-quick-composer-open", { [weak self] in
+                    guard let self, let index = self.host.lifecycle.activeIndex else { return false }
+                    return self.host.orderedIDs.indices.contains(index)
+                }) { [weak self] in
+                    guard let self, let index = self.host.lifecycle.activeIndex,
+                          self.host.orderedIDs.indices.contains(index) else { return }
+                    self.host.debugOpenQuickComposer(for: self.host.orderedIDs[index])
                 }
             }
         }

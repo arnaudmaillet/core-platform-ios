@@ -67,20 +67,12 @@ final class SnapCommentsDetachedComposer {
         bar.tracksKeyboard = false
         bar.onSend = { [weak self] text in self?.send(text) }
         let center = NotificationCenter.default
-        observers.add(center.addObserver(
-            forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
-            MainActor.assumeIsolated { self?.setAvatarShown(false, duration: duration) }
-        })
+        // ⚠️ THE AVATAR STAYS OVER THE KEYS (#2913, the owner 2026-12-13: one
+        // row on every host, the avatar leading it), reversing #2087's fade.
         observers.add(center.addObserver(
             forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
-            MainActor.assumeIsolated {
-                self?.keyboardWillHide()
-                self?.setAvatarShown(true, duration: duration)
-            }
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keyboardWillHide() }
         })
         observers.add(center.addObserver(
             forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main
@@ -100,8 +92,7 @@ final class SnapCommentsDetachedComposer {
         guard !isEditing, let source, let window = source.window else { return false }
         isEditing = true
         bar.mirrorLook(of: source)
-        // The sheet's bar's face at the hand-over; the avatar goes as the
-        // keys rise (`keyboardWillShow`).
+        // The sheet's bar's face at the hand-over, its avatar included.
         bar.showsAvatar = true
         bar.draftText = source.draftText
         let frame = source.convert(source.bounds, to: window)
@@ -180,26 +171,6 @@ final class SnapCommentsDetachedComposer {
         }
         source.draftText = text
         source.send()
-    }
-
-    /// No avatar over the keys (the owner, 2026-11-04): it fades as the keys
-    /// rise, the field taking its room, and comes back as they go — on the
-    /// keys' own time, so the bar lands back on the sheet's bar's face.
-    /// The sheet's own bar, editing where it stands, does the same: its
-    /// avatar's menu would put the keys away.
-    private func setAvatarShown(_ shown: Bool, duration: TimeInterval) {
-        let editing: CommentsInputBar
-        if isEditing {
-            editing = bar
-        } else if let source, shown ? !source.showsAvatar : source.isEditingDraft {
-            editing = source
-        } else {
-            return
-        }
-        guard editing.showsAvatar != shown else { return }
-        UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
-            editing.showsAvatar = shown
-        }
     }
 
     /// The draft back to the sheet's bar as the keyboard goes.
