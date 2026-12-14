@@ -111,6 +111,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var freeGlow: (any MapFreeIndicator)?
     /// The swipe's arc toward a target off the screen (#2832).
     var aimArc: MapFreeGlowMetalView?
+    /// The MVP's off-screen target's thumbnail at the stage's edge (#2931).
+    var aimThumb: MapAimEdgeThumb?
     /// The posts in a region, asked aside (`MapsViewModel.probe`): where a
     /// snapped reach looks farther (#2803). Nil: no reach, a rebound.
     var snappedProbe: ((MapViewport) async -> [MapSnappedReach.Post])?

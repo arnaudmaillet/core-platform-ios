@@ -143,6 +143,9 @@ enum MapSnappedAim {
         let focused: String?
         let seen: Set<String>
         let draws: Bool
+        /// The swipe scrubs the step (#2931, the MVP): it aims from
+        /// `MapStepScrub.start`, before it counts as a step.
+        var scrubs = false
     }
 
     /// What `swipe` aims at: nil while it would not count as a step. Plain,
@@ -152,7 +155,9 @@ enum MapSnappedAim {
         _ swipe: Swipe, tuning: MapSnappedNavTuning = .standard, aimTuning: MapSnappedAimTuning = .standard
     ) -> Aim? {
         let distance = hypot(swipe.translation.dx, swipe.translation.dy)
-        guard MapSwipeClassifier.isStep(distance: distance, speed: swipe.speed, tuning: tuning) else { return nil }
+        guard swipe.scrubs
+            ? distance >= MapStepScrub.start
+            : MapSwipeClassifier.isStep(distance: distance, speed: swipe.speed, tuning: tuning) else { return nil }
         let direction = MapSwipeClassifier.stepDirection(forTranslation: swipe.translation)
         let shown = Set(swipe.onScreen.map(\.id))
         let ranked = ranked(

@@ -1,0 +1,99 @@
+import UIKit
+
+// The swipe scrubs the step on the Mapbox map (#2931, the MVP's
+// `-map-mvp`): the faces follow the finger (`MapFacesScene.setScrub`), and
+// a target off the screen is stood in for by its own thumbnail at the
+// stage's edge, growing with the slide. Never the gradient, never a
+// glowing arc: #2906's pre-halo, bridge and arc stay with the flag off.
+
+extension MapboxCanvas {
+    /// What the swipe scrubs now; nil: nothing (the faces rewind).
+    func snappedScrub(_ scrub: MapSnappedScrub?) {
+        guard let scrub else {
+            faces.clearScrub()
+            aimThumb?.hide()
+            return
+        }
+        faces.setScrub(target: scrub.target.id, onScreen: scrub.onScreen, progress: scrub.progress)
+        guard !scrub.onScreen else {
+            aimThumb?.hide()
+            return
+        }
+        showAimThumb(for: scrub)
+    }
+
+    /// The finger lifted: the step goes on from where it was (`commits`),
+    /// else the faces rewind.
+    func snappedScrubEnded(commits: Bool) {
+        faces.endScrub(commits: commits)
+        aimThumb?.hide()
+    }
+
+    /// The off-screen target's thumbnail where the line from the heard face
+    /// toward it meets the stage's edge, inset, its side growing with the
+    /// slide (`MapStepScrub.edgeThumbSide`).
+    private func showAimThumb(for scrub: MapSnappedScrub) {
+        let thumb = aimThumb ?? makeAimThumb()
+        let side = MapStepScrub.edgeThumbSide(progress: scrub.progress)
+        let inset = MapAimEdgeThumb.edgeInset + MapStepScrub.edgeThumbSides.upperBound / 2
+        let stage = container.bounds.insetBy(dx: inset, dy: inset)
+        let corner = max(0, MapFreeGlowLook.displayCorner(of: container) - inset)
+        let towards = CGVector(dx: scrub.target.centre.x - scrub.origin.x, dy: scrub.target.centre.y - scrub.origin.y)
+        guard let point = MapSnappedAim.edgePoint(
+            from: mapView.convert(scrub.origin, to: container), direction: towards, in: stage, corner: corner
+        ) else {
+            thumb.hide()
+            return
+        }
+        thumb.show(store.entry(scrub.target.id)?.view.card.imageView.image, side: side, at: point)
+    }
+
+    private func makeAimThumb() -> MapAimEdgeThumb {
+        let thumb = MapAimEdgeThumb(frame: .zero)
+        container.addSubview(thumb)
+        aimThumb = thumb
+        return thumb
+    }
+}
+
+/// The off-screen target's stand-in (#2931): its own picture, round, small,
+/// at the stage's edge — the face it will land on, not a light.
+@MainActor
+final class MapAimEdgeThumb: UIImageView {
+    /// Its gap from the stage's edge, in points.
+    static let edgeInset: CGFloat = 12
+    static let fade = 0.12
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentMode = .scaleAspectFill
+        clipsToBounds = true
+        backgroundColor = .secondarySystemFill
+        layer.borderColor = UIColor.white.cgColor
+        layer.borderWidth = 1.5
+        alpha = 0
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func show(_ picture: UIImage?, side: CGFloat, at centre: CGPoint) {
+        if let picture, image !== picture { image = picture }
+        bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        self.center = centre
+        layer.cornerRadius = side / 2
+        guard alpha < 1 else { return }
+        UIView.animate(withDuration: Self.fade, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.alpha = 1
+        }
+    }
+
+    func hide() {
+        guard alpha > 0 else { return }
+        UIView.animate(withDuration: Self.fade, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.alpha = 0
+        }
+    }
+}

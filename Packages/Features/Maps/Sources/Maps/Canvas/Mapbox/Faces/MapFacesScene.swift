@@ -193,6 +193,18 @@ final class MapFacesScene {
     var aimBridge = MapAimBridge()
     var haloGrowth: MapHaloGrowth?
     var aimStep: CFTimeInterval = 0
+    /// The swipe scrubbing the step (#2931, the MVP, `MapFacesScene+Scrub`):
+    /// the faces following the finger, rewinding or settling, and those
+    /// drawn at a visual scale last frame.
+    var scrub = MapFacesScrub()
+    var scrubbedIDs: Set<String> = []
+    /// The shape each scrubbed face takes after the step (#2931).
+    var scrubShapes: [String: MapFaceVisualShape] = [:]
+    /// The places the faces take after a step onto `target` (#2931): the
+    /// layout a pass would give, worked out while the finger scrubs.
+    var scrubPlaces: (target: String, finals: [String: MapScrubFinal])?
+    /// Where each scrubbed face goes, held while it rewinds.
+    var scrubGoals: [String: CGVector] = [:]
 
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
@@ -345,6 +357,63 @@ final class MapFacesScene {
         model.setHalo(id)
     }
 
+    /// `id` drawn at `scale` times its own size (#2931, `MapFacesScene+Scrub`).
+    func setVisualScale(_ scale: Double, of id: String) {
+        model.setVisualScale(scale, of: id)
+    }
+
+    /// `id` drawn at `shape`'s aspect and corner (#2931); nil, its own.
+    func setVisualShape(_ shape: MapFaceVisualShape?, of id: String) {
+        model.setVisualShape(shape, of: id)
+    }
+
+    /// `id` drawn `offset` from its own place (#2931); zero, none.
+    func setVisualOffset(_ offset: CGVector, of id: String) {
+        model.setVisualOffset(offset, of: id)
+    }
+
+    /// The scrubbed step committed: `id`'s springs go on from what it draws.
+    func bakeVisual(of id: String) {
+        model.bakeVisual(of: id, at: CACurrentMediaTime())
+    }
+
+    /// The layout a step onto `target` lands on (#2931): the same pass as
+    /// the next one, with the three led by `target`, off the main thread;
+    /// `ready` gets it.
+    func placeAhead(focus target: String, ready: @escaping (PlacementLayout, MapFacesFrame) -> Void) {
+        guard let frame = lastFrame, let host else { return }
+        let camera = PlacementCamera(
+            zoom: frame.zoom, visible: frame.isPerspective ? frame.groundRect() ?? host.facesVisibleRect
+                : host.facesVisibleRect, isGlobe: frame.phase > 0,
+            isMoving: host.facesCameraIsMoving, time: CACurrentMediaTime(), isTilted: frame.isPerspective
+        )
+        let three = MapSnappedOrder.three(focus: target, ranked: topIDs)
+        // The step is the app's move: its layout is the held one, the focus
+        // grown through the lens and the faces in its way pushed aside, none
+        // hidden (#2863, `relens`). Ahead of it, the same.
+        if var freeze = hold.freeze ?? heldLayout() {
+            freeze.shownFor = three
+            let snapshot = placementSnapshot(frame, camera: camera, region: freeze.region)
+                .with(topIDs: three, previous: restingLayout ?? lastLayout)
+            let free = freeArea
+            Task { [weak self] in
+                let held = await PlacementOffMain.held(freeze, snapshot, freeArea: free)
+                guard self != nil else { return }
+                ready(held, frame)
+            }
+            return
+        }
+        let region = camera.isGlobe
+            ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
+        let snapshot = placementSnapshot(frame, camera: camera, region: region)
+            .with(topIDs: three, previous: restingLayout ?? lastLayout)
+        Task { [weak self] in
+            let layouts = await PlacementOffMain.layouts(snapshot)
+            guard self != nil else { return }
+            ready(layouts.shown, frame)
+        }
+    }
+
 
     /// `id` animates the sheet `code` names (`MapFacesScene+TopThree`).
     func setSheet(_ code: UInt32, rate: Float, for id: String) {
@@ -372,6 +441,7 @@ final class MapFacesScene {
         model.step(at: now)
         stepHalo(at: now)
         stepAim(at: now)
+        stepScrub(at: now)
         // ONE halo pass (#2792): the drop in flight, else the halo at rest;
         // then the swipe's target's pre-halo (#2906), the same component.
         // A quiet change (#2922, the MVP): the old halo fades where it stands.
@@ -387,7 +457,8 @@ final class MapFacesScene {
         }
         // The halo over every other face, and its faces over it (#2814) —
         // the swipe's target's face over its pre-halo too (#2906).
-        model.lifted = aimLift(haloLift)
+        // The swipe's growing target over them all (#2931).
+        model.lifted = scrubLift(aimLift(haloLift))
         let (instances, aboveHalo) = model.layeredInstances()
         var rate: Float = 0
         for instance in instances {
@@ -426,7 +497,7 @@ final class MapFacesScene {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
             || haloHandoff != nil || haloQuietFade != nil || haloLanding != nil
             || haloFade.isMoving(shown: haloIsShown) || freeWave != nil
-            || haloLean != haloLeanTarget || aimIsMoving
+            || haloLean != haloLeanTarget || aimIsMoving || scrub.isMoving
     }
 
     /// The pace frames are asked for at: every display frame while

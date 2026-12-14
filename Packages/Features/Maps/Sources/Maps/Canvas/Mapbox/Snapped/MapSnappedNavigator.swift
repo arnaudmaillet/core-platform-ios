@@ -63,10 +63,19 @@ protocol MapSnappedNavHost: AnyObject {
     /// The focus about to change is the viewer's own step (a swipe, the
     /// rotor, a reach's landing): the halo's drop of light may run (#2922).
     func snappedUserStepped()
+    /// The swipe scrubs the step (#2931, the MVP): the face it grows and
+    /// how far along; nil, nothing — the faces rewind. In place of
+    /// `snappedAim`'s pre-halo and bridge.
+    func snappedScrub(_ scrub: MapSnappedScrub?)
+    /// The scrubbing finger lifted: the step goes on from where the faces
+    /// are (`commits`), else they rewind.
+    func snappedScrubEnded(commits: Bool)
 }
 
 extension MapSnappedNavHost {
     func snappedUserStepped() {}
+    func snappedScrub(_ scrub: MapSnappedScrub?) {}
+    func snappedScrubEnded(commits: Bool) {}
     /// The comfort zone, in the view's points (#2923): nil, none.
     var snappedComfortZone: CGRect? { nil }
 }
@@ -144,6 +153,15 @@ final class MapSnappedNavigator: NSObject {
     /// its way on the screen — a flick back the other way returns.
     private(set) var lastStep: (from: String, to: String, direction: CGVector)?
     private var aiming: Bool { aimsLive || drawsBow }
+    /// The swipe scrubs the step (#2931, the MVP): the faces follow the
+    /// finger instead of the pre-halo and the bridge (#2906, kept with the
+    /// flag off). The face it grows, held by the aim's hysteresis, and the
+    /// threshold's tick.
+    var scrubs = MapFlags.mvp
+    private(set) var scrubTarget: MapSnappedPick.Candidate?
+    private var scrubDetent = 0
+    private var aimLatch = MapAimLatch()
+    private var arming = MapScrubArming()
 
     /// The clock, the haptics and the scheduler: injected by the tests.
     var now: () -> TimeInterval = { CACurrentMediaTime() }
@@ -219,6 +237,7 @@ final class MapSnappedNavigator: NSObject {
     /// fades, and the step's halo takes it over (#2906).
     func fingerLifted(translation: CGVector, speed: CGFloat) {
         host.snappedLean(.zero)
+        if scrubs, aiming { return scrubLifted(translation: translation, speed: speed) }
         clearAim()
         guard !swipeAbandoned, pressPoint == nil else { return }
         released(translation: translation, speed: speed)
@@ -252,10 +271,13 @@ final class MapSnappedNavigator: NSObject {
 
     /// What a swipe of `translation` at `speed` aims at now, from the
     /// focused face: the release's own rule (`MapSnappedAim.aim`).
-    func aim(translation: CGVector, speed: CGFloat) -> MapSnappedAim.Aim? {
+    func aim(translation: CGVector, speed: CGFloat, scrubbing: Bool = false) -> MapSnappedAim.Aim? {
         let candidates = host.snappedCandidates()
-        // The way back shows as it lands (#2924).
-        if MapSwipeClassifier.isStep(distance: hypot(translation.dx, translation.dy), speed: speed, tuning: tuning) {
+        let distance = hypot(translation.dx, translation.dy)
+        // The way back shows as it lands (#2924) — from the scrub's start.
+        if scrubbing
+            ? distance >= MapStepScrub.start
+            : MapSwipeClassifier.isStep(distance: distance, speed: speed, tuning: tuning) {
             let direction = MapSwipeClassifier.stepDirection(forTranslation: translation)
             if let back = wayBack(direction, among: candidates) {
                 return MapSnappedAim.Aim(target: back, direction: direction, detent: 0, onScreen: true)
@@ -265,7 +287,7 @@ final class MapSnappedNavigator: NSObject {
         let swipe = MapSnappedAim.Swipe(
             translation: translation, speed: speed, origin: aimOrigin(candidates), onScreen: candidates,
             offScreen: { self.host.snappedOffscreenCandidates() }, reach: tuning.offscreenReach * host.snappedViewSide,
-            focused: focused, seen: seen, draws: drawsBow
+            focused: focused, seen: seen, draws: drawsBow, scrubs: scrubbing
         )
         return MapSnappedAim.aim(swipe, tuning: tuning, aimTuning: aimTuning)
     }
@@ -283,6 +305,7 @@ final class MapSnappedNavigator: NSObject {
     /// the halo stands upright. Below a step, no target: the lean with the
     /// finger, as before.
     func showAim(translation: CGPoint, speed: CGFloat) {
+        if scrubs { return scrub(translation: CGVector(dx: translation.x, dy: translation.y), speed: speed) }
         let aim = aim(translation: CGVector(dx: translation.x, dy: translation.y), speed: speed)
         host.snappedAim(aim, from: aimOrigin(host.snappedCandidates()))
         host.snappedLean(aim == nil ? lean(forTranslation: translation) : .zero)
@@ -291,11 +314,84 @@ final class MapSnappedNavigator: NSObject {
         aimKey = key
     }
 
-    /// Nothing aimed any more: the pre-halo, the bridge and the arc fade.
+    /// Nothing aimed any more: the pre-halo, the bridge and the arc fade —
+    /// or, scrubbing, the faces rewind.
     private func clearAim() {
         guard aiming else { return }
         aimKey = nil
-        host.snappedAim(nil, from: nil)
+        guard scrubs else { return host.snappedAim(nil, from: nil) }
+        let wasScrubbing = scrubTarget != nil
+        resetScrub()
+        if wasScrubbing { host.snappedScrubEnded(commits: false) }
+    }
+
+    // MARK: - The scrub (#2931)
+
+    /// The swipe scrubs the step (the MVP): the face it aims at grows with
+    /// the slide toward the reach, the heard face shrinks, and crossing
+    /// it ticks once. The aim switches faces only past the hysteresis (or at
+    /// a detent of the bow); no lean, no pre-halo, no bridge.
+    private func scrub(translation: CGVector, speed: CGFloat) {
+        host.snappedLean(.zero)
+        let candidates = host.snappedCandidates()
+        let origin = aimOrigin(candidates)
+        let aim = aim(translation: translation, speed: speed, scrubbing: true)
+        let distance = hypot(translation.dx, translation.dy)
+        if arming.update(MapStepScrub.progress(distance: distance)) { playHaptic(.armed) }
+        let progress = MapStepScrub.shownProgress(distance: distance)
+        guard let aim, let best = aim.target else {
+            resetScrub(keepingArming: true)
+            return host.snappedScrub(nil)
+        }
+        let latched = scrubTarget.flatMap { held in
+            (candidates + host.snappedOffscreenCandidates()).first { $0.id == held.id }
+        }
+        let holds = latched.map { held in
+            let way = CGVector(dx: held.centre.x - origin.x, dy: held.centre.y - origin.y)
+            return MapStepScrub.angle(way, aim.direction) <= (tuning.cones.last ?? 70)
+        } ?? false
+        let id = aimLatch.update(
+            best: best.id, direction: aim.direction, latchedHolds: holds, forced: aim.detent != scrubDetent
+        )
+        scrubDetent = aim.detent
+        let target = id == best.id ? best : latched ?? best
+        let key = "\(target.id)#\(aim.detent)"
+        if key != aimKey, drawsBow || ticksAim { playHaptic(.tick) }
+        aimKey = key
+        scrubTarget = target
+        host.snappedScrub(MapSnappedScrub(
+            target: target, onScreen: candidates.contains { $0.id == target.id }, progress: progress, origin: origin
+        ))
+    }
+
+    /// The scrubbing finger lifts: past the reach, or projected past it
+    /// with its speed (`MapStepScrub.commits`), the step lands on the face
+    /// it grew — what showed is what lands — from where the faces are; else
+    /// they rewind. A flick too quick to have shown a face steps as before
+    /// (`isStep`).
+    private func scrubLifted(translation: CGVector, speed: CGFloat) {
+        let target = scrubTarget
+        let shown = target != nil
+        resetScrub()
+        aimKey = nil
+        let distance = hypot(translation.dx, translation.dy)
+        // A face shown: the reach, or the release projected past it (iOS's
+        // rule); none shown yet, a quick flick steps as before.
+        let commits = !swipeAbandoned && pressPoint == nil && (shown
+            ? MapStepScrub.commits(distance: distance, speed: speed)
+            : MapSwipeClassifier.isStep(distance: distance, speed: speed, tuning: tuning))
+        if shown { host.snappedScrubEnded(commits: commits) }
+        guard commits else { return }
+        guard let target, !mode.isFree else { return released(translation: translation, speed: speed) }
+        stepped()
+        land(target, direction: MapSwipeClassifier.stepDirection(forTranslation: translation))
+    }
+
+    private func resetScrub(keepingArming: Bool = false) {
+        scrubTarget = nil
+        scrubDetent = 0
+        aimLatch.reset()
+        if !keepingArming { arming = MapScrubArming() }
     }
 
     // MARK: - Free

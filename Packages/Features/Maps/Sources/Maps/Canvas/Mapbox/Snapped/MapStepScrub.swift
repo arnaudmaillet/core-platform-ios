@@ -1,0 +1,183 @@
+import CoreGraphics
+import Foundation
+
+// The swipe scrubs the step (#2931, the MVP's `-map-mvp`, the owner
+// 2026-12-14): while the finger slides, the heard face shrinks and the
+// target grows with it, through a spring, up to the reach; released short of
+// it (projected with its speed, as iOS decides), both rewind on their own. Direct manipulation, as iOS's interactive
+// transitions: the faces themselves show the gesture, no pre-halo and no
+// bridge (#2906's, kept with the flag off). Pure: the navigator and the
+// faces read it.
+
+/// Every number of the scrub, in one place.
+enum MapStepScrub {
+    /// The slide from which a target is aimed and scrubbed, in points: under
+    /// it the finger's way is still noise (the owner, 2026-12-14: at 6 pt the
+    /// growing face hopped between neighbours).
+    static let start: CGFloat = 18
+    /// The slide that takes the step all the way, in points: about a quarter
+    /// of the screen's width, room to feel it (40 pt, the step's own
+    /// threshold, read as raw and too short on device).
+    static let reach: CGFloat = 120
+    /// Past the reach the target keeps growing a little, against a rubber
+    /// band, up to this much more of its change: the step is armed.
+    static let overshoot = 0.08
+    /// How far ahead a release is projected with its speed, in seconds (a
+    /// fast-decelerating scroll's), to decide the step as iOS does.
+    static let projection = 0.2
+    /// The faces follow the finger through a critically damped spring of
+    /// this response, in seconds: the pan's raw values never reach a face.
+    static let followResponse = 0.16
+    /// The rewind of a release short of the step, and of a face the aim
+    /// left: fixed, whatever the finger's speed (the owner's spec).
+    static let rewindDuration = 0.25
+    /// The margin before the aim switches to another face, in degrees: no
+    /// flicker between two faces.
+    static let hysteresis = 18.0
+    /// A crossing of the reach arms the step once; it re-arms below this
+    /// much of it, silently.
+    static let rearmBelow = 0.85
+    /// The off-screen target's edge thumbnail, smallest to largest (points).
+    static let edgeThumbSides: ClosedRange<CGFloat> = 20...24
+
+    /// How far along the step a slide of `distance` is, 0…1: 0 at `start`,
+    /// 1 at `reach`.
+    static func progress(distance: CGFloat) -> Double {
+        let span = reach - start
+        guard span > 0 else { return 1 }
+        return Double(min(max((distance - start) / span, 0), 1))
+    }
+
+    /// What the faces follow: `progress`, then, past the reach, a little
+    /// more against a rubber band (`overshoot` at most).
+    static func shownProgress(distance: CGFloat) -> Double {
+        let raw = progress(distance: distance)
+        let beyond = Double(max(distance - reach, 0) / reach)
+        guard beyond > 0 else { return raw }
+        return 1 + overshoot * (1 - 1 / (1 + beyond * 2))
+    }
+
+    /// Whether a release at `distance` and `speed` takes the step: the
+    /// reach crossed, or the slide projected with its speed past it.
+    static func commits(distance: CGFloat, speed: CGFloat) -> Bool {
+        Double(distance) + Double(speed) * projection >= Double(reach)
+    }
+
+    /// One frame of the critically damped follow: `value` and its
+    /// `velocity` toward `goal` over `dt` seconds.
+    static func follow(value: Double, velocity: Double, goal: Double, dt: Double) -> (Double, Double) {
+        let omega = 2 * .pi / followResponse
+        var value = value
+        var velocity = velocity
+        var left = min(max(dt, 0), 0.1)
+        while left > 0 {
+            let step = min(left, 1.0 / 240)
+            let acceleration = -omega * omega * (value - goal) - 2 * omega * velocity
+            velocity += acceleration * step
+            value += velocity * step
+            left -= step
+        }
+        return (value, velocity)
+    }
+
+    /// A size from `base` toward `final` by `progress`.
+    static func size(from base: Double, toward final: Double, progress: Double) -> Double {
+        let progress = min(max(progress, 0), 1)
+        return base + (final - base) * progress
+    }
+
+    /// The target's size: from its own toward the heard size by
+    /// `progress`; it only ever grows.
+    static func grown(own: Double, heard: Double, progress: Double) -> Double {
+        let progress = min(max(progress, 0), 1 + overshoot)
+        return own + (max(own, heard) - own) * progress
+    }
+
+    /// The heard face's size: from the heard size toward its rank's by
+    /// `progress`; it only ever shrinks, never under its rank's size.
+    static func shrunk(heard: Double, rank: Double, progress: Double) -> Double {
+        size(from: heard, toward: min(heard, rank), progress: progress)
+    }
+
+    /// A rewind from `from` back to `base`, `elapsed` seconds in: an ease
+    /// in and out over `rewindDuration`. Nil once it is over.
+    static func rewound(from: Double, to base: Double, elapsed: Double) -> Double? {
+        let fraction = elapsed / rewindDuration
+        guard fraction < 1 else { return nil }
+        let clamped = max(fraction, 0)
+        let eased = clamped * clamped * (3 - 2 * clamped)
+        return from + (base - from) * eased
+    }
+
+    /// The off-screen target's thumbnail side: growing with `progress`.
+    static func edgeThumbSide(progress: Double) -> CGFloat {
+        let sides = edgeThumbSides
+        return sides.lowerBound + (sides.upperBound - sides.lowerBound) * CGFloat(min(max(progress, 0), 1))
+    }
+
+    /// The angle between two ways, in degrees, 0…180.
+    static func angle(_ lhs: CGVector, _ rhs: CGVector) -> Double {
+        let lengths = Double(hypot(lhs.dx, lhs.dy) * hypot(rhs.dx, rhs.dy))
+        guard lengths > 0 else { return 0 }
+        let cosine = Double(lhs.dx * rhs.dx + lhs.dy * rhs.dy) / lengths
+        return acos(max(-1, min(1, cosine))) * 180 / .pi
+    }
+}
+
+/// The reach's tick (#2931): one when the slide crosses it, none when it
+/// crosses back under; armed again below `MapStepScrub.rearmBelow`.
+struct MapScrubArming: Equatable {
+    private(set) var isArmed = true
+
+    /// The slide's progress now; true when it crosses the reach.
+    mutating func update(_ progress: Double) -> Bool {
+        if progress >= 1, isArmed {
+            isArmed = false
+            return true
+        }
+        if progress < MapStepScrub.rearmBelow { isArmed = true }
+        return false
+    }
+}
+
+/// The aim's hysteresis (#2931): the face the swipe grows stays until the
+/// finger's way has turned `MapStepScrub.hysteresis` degrees from where that
+/// face last won — no flicker between two faces near the boundary.
+struct MapAimLatch: Equatable {
+    /// The face aimed at now.
+    private(set) var id: String?
+    /// The finger's way the last time `id` was the best.
+    private var won: CGVector?
+
+    /// The best face for the way `direction` is `best`; `latchedHolds`
+    /// whether the face aimed at until now is still in the cones; `forced`
+    /// switches at once (a detent of the bow). Returns the face aimed at.
+    mutating func update(
+        best: String?, direction: CGVector, latchedHolds: Bool, forced: Bool = false,
+        margin: Double = MapStepScrub.hysteresis
+    ) -> String? {
+        if best == id || id == nil || forced || !latchedHolds {
+            id = best
+            won = direction
+            return id
+        }
+        if let won, MapStepScrub.angle(direction, won) < margin { return id }
+        id = best
+        won = direction
+        return id
+    }
+
+    /// Nothing aimed.
+    mutating func reset() {
+        self = MapAimLatch()
+    }
+}
+
+/// What the swipe scrubs now (#2931): the face it grows (on the screen or
+/// off it), how far along the step, from the heard face at `origin`.
+struct MapSnappedScrub: Equatable {
+    let target: MapSnappedPick.Candidate
+    let onScreen: Bool
+    let progress: Double
+    let origin: CGPoint
+}
