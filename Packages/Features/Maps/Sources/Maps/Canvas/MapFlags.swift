@@ -30,11 +30,23 @@ enum MapFlags {
         isDebugBuild && flagOn
     }
 
+    /// Whether the map steps between posts: its flag, or the MVP (#2923:
+    /// one finger steps, the MVP's grammar). Pure, for tests.
+    static func snappedNavs(flagOn: Bool, mvp: Bool) -> Bool {
+        flagOn || mvp
+    }
+
+    /// Whether the map tilts with the zoom: its flag, never with the MVP
+    /// (#2923: tilt only on request). Pure, for tests.
+    static func zoomTilts(flagOn: Bool, mvp: Bool) -> Bool {
+        flagOn && !mvp
+    }
+
     /// Whether this launch's map steps between posts.
     static func drawsSnappedNav() -> Bool {
         #if DEBUG
         // `-map-snapped-nav`: a short swipe steps post to post (#2803).
-        snappedNav(flagOn: DebugFlags.isOn("-map-snapped-nav"), isDebugBuild: true)
+        snappedNav(flagOn: snappedNavs(flagOn: DebugFlags.isOn("-map-snapped-nav"), mvp: mvp), isDebugBuild: true)
         #else
         false
         #endif
@@ -122,7 +134,7 @@ enum MapFlags {
     static func drawsZoomTilt() -> Bool {
         #if DEBUG
         // `-map-zoom-tilt`: flat to Neighbourhood, 45° at Street (#2668).
-        zoomTilt(flagOn: DebugFlags.isOn("-map-zoom-tilt"), isDebugBuild: true)
+        zoomTilt(flagOn: zoomTilts(flagOn: DebugFlags.isOn("-map-zoom-tilt"), mvp: mvp), isDebugBuild: true)
         #else
         false
         #endif

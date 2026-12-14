@@ -91,8 +91,26 @@ struct MapSnappedNavTuning: Equatable {
     var comfortInset: CGFloat = 0.2
     /// The room a heard face keeps off the free map's edge (#2811).
     var faceMargin: CGFloat = 16
+    /// Nothing that way within `offscreenReach`: the map reaches farther
+    /// (#2803); with the MVP (#2923) it rebounds — far travel belongs to the
+    /// zoom out, the search and the row.
+    var reachesFarther = true
+    /// Back to snapped after a free move: the post nearest the focus spot;
+    /// with the MVP (#2923) the nearest in the comfort zone, the camera
+    /// staying where it came to rest.
+    var hopsInComfortZone = false
 
     static let standard = MapSnappedNavTuning()
+
+    /// The tuning this launch's map steps with: the MVP's (#2923) or today's.
+    static func launch(mvp: Bool = MapFlags.mvp) -> MapSnappedNavTuning {
+        var tuning = standard
+        if mvp {
+            tuning.reachesFarther = false
+            tuning.hopsInComfortZone = true
+        }
+        return tuning
+    }
 }
 
 /// What a one-finger swipe is (#2803): a step when quick or long enough at
@@ -146,6 +164,14 @@ enum MapSnappedPick {
             if let best { return best.id }
         }
         return nil
+    }
+
+    /// The candidate nearest `spot` inside `zone` (#2923, the comfort
+    /// zone); none there, the nearest anywhere.
+    static func nearest(to spot: CGPoint, among candidates: [Candidate], within zone: CGRect?) -> String? {
+        guard let zone else { return nearest(to: spot, among: candidates) }
+        let inside = candidates.filter { zone.contains($0.centre) }
+        return nearest(to: spot, among: inside.isEmpty ? candidates : inside)
     }
 
     /// The candidate nearest `spot`: the post snapped comes back to.

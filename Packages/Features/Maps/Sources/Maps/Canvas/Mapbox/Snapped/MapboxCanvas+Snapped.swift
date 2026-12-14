@@ -117,6 +117,13 @@ extension MapboxCanvas: MapSnappedNavHost {
 
     var snappedDefaultFocus: String? { faces.topIDs.first }
 
+    /// The comfort zone (#2923): the free map less `comfortInset` a side.
+    var snappedComfortZone: CGRect? {
+        let free = topThreeViewport
+        let inset = snappedNav?.tuning.comfortInset ?? MapSnappedNavTuning.standard.comfortInset
+        return free.insetBy(dx: free.width * inset, dy: free.height * inset)
+    }
+
     var snappedZoom: Double { Double(map.cameraState.zoom) }
 
     /// The halo out while free; the focus first among the three, at once
@@ -259,7 +266,8 @@ extension MapboxCanvas: MapSnappedNavHost {
             let centre = CLLocationCoordinate2D(latitude: landing.latitude, longitude: longitude)
             // The viewer's own pan: it holds no layout (#2863).
             move(
-                to: CameraOptions(center: centre), motion: .ease(duration: 0.6, curve: .easeOut), holdsFaces: false
+                to: CameraOptions(center: centre), motion: .ease(duration: 0.6, curve: .easeOut), holdsFaces: false,
+                automatic: false
             )
         }
         endMoving()
@@ -411,6 +419,8 @@ extension MapboxCanvas: MapSnappedNavHost {
         #if DEBUG
         if Self.logsTopThree { print("MAPFACES snapped rebound dir=\(Int(direction.dx)),\(Int(direction.dy))") }
         #endif
+        // The MVP (#2923): nothing that way within reach says so.
+        if style.isCalm { onNothingThisWay?() }
         let length = hypot(direction.dx, direction.dy)
         guard length > 0, !UIAccessibility.isReduceMotionEnabled else { return }
         let distance = snappedNav?.tuning.reboundDistance ?? MapSnappedNavTuning.standard.reboundDistance
@@ -420,10 +430,15 @@ extension MapboxCanvas: MapSnappedNavHost {
             y: mapView.bounds.midY + direction.dy / length * distance
         )
         mapView.camera.cancelAnimations()
-        move(to: CameraOptions(center: map.coordinate(for: nudge)), motion: .ease(duration: 0.12, curve: .easeOut))
+        move(
+            to: CameraOptions(center: map.coordinate(for: nudge)), motion: .ease(duration: 0.12, curve: .easeOut),
+            automatic: false
+        )
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
             MainActor.assumeIsolated {
-                self?.move(to: CameraOptions(center: home), motion: .ease(duration: 0.22, curve: .easeInOut))
+                self?.move(
+                    to: CameraOptions(center: home), motion: .ease(duration: 0.22, curve: .easeInOut), automatic: false
+                )
             }
         }
     }

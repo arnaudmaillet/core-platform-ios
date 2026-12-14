@@ -122,6 +122,13 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The screen's chrome the MVP's map keeps clear of (#2921,
     /// `refreshCalmChrome`); nil, or the flag off: none.
     var calmChrome: (() -> MapCalmChrome)?
+    /// The MVP's camera (#2923): its move under way (a touch bumps it), the
+    /// 2D/3D button and the compass, whether the 3D objects are up.
+    var calmMoveToken = 0
+    var calmTilt: MapCalmTiltControls?
+    var calmObjectsRaised = false
+    /// Nothing that way within a flick's reach (#2923): the screen's note.
+    var onNothingThisWay: (() -> Void)?
 
     init(
         imagePipeline: ImagePipeline,
@@ -161,6 +168,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         if zoomTilts { installZoomTilt() }
         installEdgeZoom(gesture: edgeZooms)
         if snappedNavs { installSnappedNav() }
+        if style.isCalm { installCalmTilt() }
     }
 
     var view: UIView { container }
@@ -270,7 +278,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     }
 
     var showsCompass: Bool = true {
-        didSet { mapView.ornaments.options.compass.visibility = showsCompass ? .adaptive : .hidden }
+        // The MVP has its own compass (#2923, `MapCalmTiltControls`).
+        didSet { mapView.ornaments.options.compass.visibility = showsCompass && !style.isCalm ? .adaptive : .hidden }
     }
 
     func applyDepthBound() {

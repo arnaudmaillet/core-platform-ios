@@ -209,6 +209,8 @@ struct MapCalmChrome: Equatable {
     var frames: [CGRect] = []
     /// The row's top: the Mapbox marks sit just above it. Nil: no row shown.
     var rowTop: CGFloat?
+    /// The locate button: the MVP's tilt controls stand above it (#2923).
+    var locate: CGRect?
 
     /// The room a face keeps from a frame of the chrome.
     static let margin: CGFloat = 8
@@ -242,7 +244,11 @@ extension MapboxCanvas {
     /// Mapbox marks sit bottom-left above the row, the (i) in grey.
     func refreshCalmChrome() {
         guard style.isCalm, let chrome = calmChrome?() else { return }
-        faces.keepOut = chrome.keepOut
+        // The tilt controls above the locate button (#2923), chrome too.
+        layOutCalmTilt(above: chrome.locate)
+        let controls = calmTilt?.shownFrames(in: mapView) ?? []
+        let margin = MapCalmChrome.margin
+        faces.keepOut = chrome.keepOut + controls.map { $0.insetBy(dx: -margin, dy: -margin) }
         let safeBottom = mapView.bounds.height - mapView.safeAreaInsets.bottom
         guard let marks = MapCalmChrome.marks(rowTop: chrome.rowTop, safeBottom: safeBottom) else { return }
         var ornaments = mapView.ornaments.options

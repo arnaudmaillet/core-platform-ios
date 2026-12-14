@@ -55,7 +55,11 @@ extension MapboxCanvas {
         }
         mapView.ornaments.options = ornaments
         if style.isCalm { mapView.ornaments.attributionButton.tintColor = .secondaryLabel }
-        let touchDown = MapboxTouchDownRecognizer { [weak self] in self?.countryLayer.onTouchDown?() }
+        let touchDown = MapboxTouchDownRecognizer { [weak self] in
+            self?.countryLayer.onTouchDown?()
+            // Any touch stops the MVP's automatic move at once (#2923).
+            self?.stopCalmMove()
+        }
         mapView.addGestureRecognizer(touchDown)
         configureFaces()
         // VoiceOver's elements (#2614): built now, so the logo is labelled and
@@ -183,8 +187,22 @@ extension MapboxCanvas {
     /// with the map, none comes or goes. Any other — or one that may not
     /// hold (`holdsFaces`: a reach, a free pan's inertia) — lays them as the
     /// camera goes.
-    func move(to target: CameraOptions, motion: MapCameraMotion, holdsFaces: Bool = true) {
+    ///
+    /// The MVP (#2923, `calmMove`): an `automatic` animated move — every
+    /// one but the viewer's own (a free pan's inertia, a rebound) — takes
+    /// one of three shapes by distance, at most a second, north and the
+    /// tilt kept.
+    func move(to target: CameraOptions, motion: MapCameraMotion, holdsFaces: Bool = true, automatic: Bool = true) {
         if holdsFaces, keepsScale(target) { faces.holdLayout() } else { faces.releaseLayout() }
+        if style.isCalm, automatic, motion != .instant {
+            let asked: TimeInterval? = switch motion {
+            case .ease(let duration, _): duration
+            default: nil
+            }
+            calmMove(to: target, asked: asked, holdsFaces: holdsFaces)
+            edgeZoom?.interrupt()
+            return
+        }
         // The tilt's rule (#2668): an instant move takes its zoom's pitch, an
         // animation none — the rule tilts it frame by frame.
         let target = tiltedTarget(target, instant: motion == .instant)

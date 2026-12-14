@@ -67,6 +67,8 @@ protocol MapSnappedNavHost: AnyObject {
 
 extension MapSnappedNavHost {
     func snappedUserStepped() {}
+    /// The comfort zone, in the view's points (#2923): nil, none.
+    var snappedComfortZone: CGRect? { nil }
 }
 
 /// Snapped navigation's live half (#2803, the owner 2026-12-08: no delay for
@@ -86,7 +88,7 @@ extension MapSnappedNavHost {
 @MainActor
 final class MapSnappedNavigator: NSObject {
     private unowned let host: any MapSnappedNavHost
-    var tuning = MapSnappedNavTuning.standard
+    var tuning = MapSnappedNavTuning.launch()
     private(set) var mode = MapSnappedNavMode()
     /// The post focused by choice (its face); nil: the largest face, as today.
     private(set) var focusID: String?
@@ -231,7 +233,9 @@ final class MapSnappedNavigator: NSObject {
             landing = nil
             flight = nil
             arrivingID = nil
-            focusID = MapSnappedPick.nearest(to: host.snappedFocusSpot, among: host.snappedCandidates())
+            focusID = MapSnappedPick.nearest(
+                to: host.snappedFocusSpot, among: host.snappedCandidates(), within: comfortZone
+            )
         }
         // The bow (#2832): the candidate its detent holds, as it showed.
         guard drawsBow, let aim = aim(translation: translation, speed: speed) else {
@@ -432,7 +436,8 @@ final class MapSnappedNavigator: NSObject {
     /// the halo out on the way and landing on it once the map rests.
     /// Nothing on the whole map: a rebound, with `.boundary`.
     private func reachFarther(_ direction: CGVector) {
-        guard let field = host.snappedReachField(direction) else {
+        // The MVP (#2923): a flick's reach stops at `offscreenReach`.
+        guard tuning.reachesFarther, let field = host.snappedReachField(direction) else {
             rebound(direction)
             return
         }
@@ -612,7 +617,13 @@ final class MapSnappedNavigator: NSObject {
             host.snappedChanged()
             return
         }
-        focus(MapSnappedPick.nearest(to: host.snappedFocusSpot, among: host.snappedCandidates()))
+        focus(MapSnappedPick.nearest(to: host.snappedFocusSpot, among: host.snappedCandidates(), within: comfortZone))
+    }
+
+    /// Where the halo hops back to after a free move (#2923): the comfort
+    /// zone with the MVP, anywhere today.
+    private var comfortZone: CGRect? {
+        tuning.hopsInComfortZone ? host.snappedComfortZone : nil
     }
 
     // MARK: - The dwell

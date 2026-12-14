@@ -1,3 +1,4 @@
+import DesignSystem
 import MediaCore
 import UIKit
 
@@ -48,6 +49,11 @@ extension MapsViewController {
         if mapbox.style.isCalm {
             mapbox.calmChrome = { [weak self] in self?.calmChrome ?? MapCalmChrome() }
             mapbox.refreshCalmChrome()
+            // A flick with nothing within reach (#2923): a short neutral note.
+            mapbox.onNothingThisWay = { [weak self] in
+                guard let self else { return }
+                Feedback.info("Nothing more this way", symbol: nil, from: self, id: "map.nothingThisWay")
+            }
         }
     }
 
@@ -61,7 +67,10 @@ extension MapsViewController {
         let barBottom = view.safeAreaInsets.top
         chrome.frames.append(CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: barBottom))
         if barsStack.window != nil, barsStack.alpha > 0.01 {
-            if let locate = locationControls.shownControlFrame(in: mapView) { chrome.frames.append(locate) }
+            if let locate = locationControls.shownControlFrame(in: mapView) {
+                chrome.frames.append(locate)
+                chrome.locate = locate
+            }
             if !filterBar.isHidden, filterBar.bounds.height > 0 {
                 let top = filterBar.convert(filterBar.bounds, to: mapView).minY
                 chrome.frames.append(CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top))
