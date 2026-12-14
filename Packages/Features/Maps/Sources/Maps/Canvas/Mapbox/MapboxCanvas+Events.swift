@@ -25,6 +25,8 @@ extension MapboxCanvas {
     /// - **The logo and (i)** inside the map where the bars leave them
     ///   readable (Mapbox's terms): top left and top right, under the bar's
     ///   items — the bottom belongs to the tab bar and the filter pills.
+    ///   The MVP (#2921, `-map-mvp`) puts both bottom-left, just above the
+    ///   row, the (i) in a secondary grey (`refreshCalmChrome`).
     func configureMapView() {
         mapView.gestures.options.doubleTapToZoomInEnabled = false
         mapView.gestures.options.pitchEnabled = false
@@ -45,7 +47,14 @@ extension MapboxCanvas {
         ornaments.compass.position = .topTrailing
         ornaments.compass.margins = CGPoint(x: 10, y: 40)
         ornaments.compass.visibility = .adaptive
+        if style.isCalm {
+            // The MVP (#2921): bottom-left, above the row, once the screen
+            // says where it is (`refreshCalmChrome`).
+            ornaments.logo.position = .bottomLeading
+            ornaments.attributionButton.position = .bottomLeading
+        }
         mapView.ornaments.options = ornaments
+        if style.isCalm { mapView.ornaments.attributionButton.tintColor = .secondaryLabel }
         let touchDown = MapboxTouchDownRecognizer { [weak self] in self?.countryLayer.onTouchDown?() }
         mapView.addGestureRecognizer(touchDown)
         configureFaces()
@@ -109,6 +118,8 @@ extension MapboxCanvas {
         }
         if !wasInstalled, faces.isInstalled { store.reinstall() }
         countryLayer.styleDidLoad()
+        // The MVP's own place labels (#2921): over the borders.
+        installCalmPlaces()
         applyDepthBound()
         if isFirstLoad {
             #if DEBUG
@@ -132,13 +143,22 @@ extension MapboxCanvas {
     func applyLight() {
         guard isStyleLoaded else { return }
         let dark = container.traitCollection.userInterfaceStyle == .dark
-        try? map.setStyleImportConfigProperty(
-            for: MapboxBaseStyle.importID, config: "lightPreset", value: MapboxBaseStyle.lightPreset(dark: dark)
-        )
+        if style.isCalm {
+            // The diet's palette is light's or dark's (#2921).
+            applyBaseStyle()
+            applyCalmInk(dark: dark)
+            // The whole base was set again: the 3D objects as they were.
+            zoomTilt?.styleReloaded()
+        } else {
+            try? map.setStyleImportConfigProperty(
+                for: MapboxBaseStyle.importID, config: "lightPreset", value: MapboxBaseStyle.lightPreset(dark: dark)
+            )
+        }
         faces.setDark(dark)
     }
 
     private func containerDidLayOut() {
+        refreshCalmChrome()
         guard container.bounds.width > 0, container.bounds.height > 0, let pending = pendingCamera else { return }
         pendingCamera = nil
         pending()
@@ -279,6 +299,9 @@ extension MapboxCanvas {
         MapZoomTimeline.gestureEnded()
         #endif
         applyDepthBound()
+        // The chrome where it rests (#2921): a held face on it is laid again.
+        refreshCalmChrome()
+        faces.clearChromeAtRest(camera: map.cameraState)
         // At rest: the faces' last pass runs at the exact camera (#2628).
         faces.setNeedsFrame()
         scheduleTopThreePick()

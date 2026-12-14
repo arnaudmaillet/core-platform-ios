@@ -154,6 +154,9 @@ final class MapFacesScene {
     /// The free map, in the view's points: what the heard face keeps a
     /// margin inside (#2811). Nil: no edge shift.
     var freeArea: CGRect?
+    /// The screen's chrome, each frame grown by its margin (#2921, the MVP):
+    /// no face is laid on one (`PlacementProjection.keepOut`). Empty: none.
+    var keepOut: [CGRect] = []
     /// `-map-heard-media-large`, read once.
     nonisolated static let heardMediaLarge = MapFlags.heardMediaLarge()
     /// `-map-spread-hidden` (#2822), read once.
@@ -516,7 +519,8 @@ extension MapFacesScene {
         )
         // The top three lead (#2645).
         let decision = PlacementSchedule.decide(
-            last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: topIDs, config: model.placement
+            last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: topIDs, config: model.placement,
+            clearsChrome: !keepOut.isEmpty
         )
         // The app moves the camera (#2863): no pass mid-animation, the
         // focus through the lens, the hold lifted at rest when its layout no
@@ -596,11 +600,7 @@ extension MapFacesScene {
             index: index, region: region,
             // Each face at its size where it lands: smaller in the distance on
             // a tilted camera (#2668), as the shader draws it.
-            projection: PlacementProjection(placing: { anchor in
-                guard let placed = frame.placed(MapFaceAnchor(anchor.coordinate)) else { return nil }
-                guard !culls || screen.contains(placed.point) else { return nil }
-                return PlacementProjection.Placed(point: placed.point, scale: placed.scale)
-            }, disc: camera.isGlobe ? frame.globeDisc : nil),
+            projection: projection(frame, culling: culls ? screen : nil, disc: camera.isGlobe ? frame.globeDisc : nil),
             // The top three are placed first at their ranks' sizes, and the
             // passes chain from the resting layout, without the three.
             topIDs: topIDs, previous: restingLayout ?? lastLayout, config: model.placement,
@@ -612,6 +612,19 @@ extension MapFacesScene {
         )
     }
 
+    /// The camera's projection for one pass: each face at its size where it
+    /// lands, none past `culling` when given, none on the chrome (#2921).
+    private func projection(
+        _ frame: MapFacesFrame, culling: CGRect?, disc: PlacementProjection.Disc?
+    ) -> PlacementProjection {
+        var projection = PlacementProjection(placing: { anchor in
+            guard let placed = frame.placed(MapFaceAnchor(anchor.coordinate)) else { return nil }
+            guard culling?.contains(placed.point) ?? true else { return nil }
+            return PlacementProjection.Placed(point: placed.point, scale: placed.scale)
+        }, disc: disc)
+        projection.keepOut = keepOut
+        return projection
+    }
 }
 
 // MARK: - The hold
@@ -632,6 +645,15 @@ extension MapFacesScene {
         guard hold.isHeld || hold.waitsForPass else { return }
         hold.release(lastTopIDs: lastRun?.topIDs)
         setNeedsFrame()
+    }
+
+    /// At rest after the app moved the camera (#2921, the MVP): a held face
+    /// the move brought onto the chrome lifts the hold, and a pass lays the
+    /// faces clear of it.
+    func clearChromeAtRest(camera: CameraState) {
+        guard !keepOut.isEmpty, hold.isHeld, let slots = slots(camera: camera) else { return }
+        let onChrome = slots.contains { slot in !slot.isDot && keepOut.contains { $0.intersects(slot.frame) } }
+        if onChrome { releaseLayout() }
     }
 
     /// The last pass's layout, to hold. Not on the globe or a tilted camera,

@@ -18,6 +18,10 @@ import LaunchArguments
 ///
 /// The globe at world zoom is the Standard style's own projection, stated by
 /// the adapter.
+///
+/// **The MVP's diet** (#2921, `-map-mvp`, `isCalm`): no road or place labels
+/// of Mapbox's, our own by zoom, and a palette clear of the halo's hues
+/// (`MapboxCalmBase`). The flag off, the base is as above.
 struct MapboxBaseStyle: Equatable, Sendable {
     enum Theme: String, Sendable {
         case faded
@@ -42,12 +46,18 @@ struct MapboxBaseStyle: Equatable, Sendable {
 
     var theme: Theme = .faded
     var showsRoadLabels = true
+    /// The MVP's diet (#2921): `MapboxCalmBase` over the base.
+    var isCalm = false
 
-    /// The base this launch asked for. Pure over `arguments`, for tests.
-    static func launch(arguments: [String] = ProcessInfo.processInfo.arguments) -> MapboxBaseStyle {
+    /// The base this launch asked for. Pure over `arguments` and `mvp`, for
+    /// tests.
+    static func launch(
+        arguments: [String] = ProcessInfo.processInfo.arguments, mvp: Bool = MapFlags.mvp
+    ) -> MapboxBaseStyle {
         MapboxBaseStyle(
             theme: LaunchArgument.mapboxTheme.value(in: arguments).flatMap(Theme.init(rawValue:)) ?? .faded,
-            showsRoadLabels: !LaunchArgument.mapboxRoadLabelsOff.isPassed(in: arguments)
+            showsRoadLabels: !LaunchArgument.mapboxRoadLabelsOff.isPassed(in: arguments),
+            isCalm: mvp
         )
     }
 
@@ -85,7 +95,7 @@ struct MapboxBaseStyle: Equatable, Sendable {
 
     /// Every configuration property the base sets, for the appearance.
     func configuration(dark: Bool) -> [String: Value] {
-        [
+        let base: [String: Value] = [
             "theme": .string(theme.rawValue),
             "lightPreset": .string(Self.lightPreset(dark: dark)),
             "showPointOfInterestLabels": .bool(false),
@@ -96,5 +106,7 @@ struct MapboxBaseStyle: Equatable, Sendable {
             // The countries' borders are ours alone (#2772, the owner).
             "showAdminBoundaries": .bool(false),
         ]
+        guard isCalm else { return base }
+        return base.merging(MapboxCalmBase.configuration(dark: dark)) { _, calm in calm }
     }
 }

@@ -60,6 +60,8 @@ struct PlacementPass {
     /// The globe's disc on the screen (#2863): nothing stands past it. Nil
     /// on the flat map.
     let disc: PlacementProjection.Disc?
+    /// The chrome no face stands on (#2921): empty with the flag off.
+    let keepOut: [CGRect]
     /// Each tier's spiral offsets, by `rawValue`: computed once per pass.
     private let spirals: [[CGVector]]
     var grid: PlacementCollisionGrid
@@ -104,6 +106,7 @@ struct PlacementPass {
         topTiers = tops
         lensesFocus = snapshot.spread?.isOpen == true
         disc = snapshot.projection.disc
+        keepOut = snapshot.projection.keepOut
         // By `ordinal`: `allCases` order.
         spirals = PlacementTier.allCases.map { tier in
             PlacementSpiral.offsets(
@@ -338,16 +341,19 @@ struct PlacementPass {
     }
 
     /// Whether `slot` at `tier`, centred on `centre`, stands wholly inside
-    /// the globe's disc (#2863). True on the flat map.
+    /// the globe's disc (#2863) — true on the flat map — and, a face, clear
+    /// of the screen's chrome (#2921, `PlacementProjection.keepOut`).
     private func onGlobe(slot: Int, at centre: CGPoint, tier: PlacementTier) -> Bool {
-        guard let disc else { return true }
+        let chrome = tier.isFace ? keepOut : []
+        guard disc != nil || !chrome.isEmpty else { return true }
         let radius = scaledRadius(slot: slot, tier: tier)
         let half = halves(slot: slot, tier: tier) ?? (width: radius, height: radius)
         let outline = PlacementSpread.Outline(
             halfWidth: half.width, halfHeight: half.height,
             corner: corner(slot: slot, tier: tier) ?? min(half.width, half.height)
         )
-        return disc.contains(outline, at: centre)
+        return (disc?.contains(outline, at: centre) ?? true)
+            && PlacementProjection.clears(chrome, outline, at: centre)
     }
 
     /// `slot`'s corner at `tier`, in points, when it is a rounded square

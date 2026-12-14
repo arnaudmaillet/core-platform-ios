@@ -437,6 +437,8 @@ final class MapsViewController: UIViewController {
         super.viewDidLayoutSubviews()
         syncBarsPosition()
         frameWorldIfNeeded()
+        // The MVP's marks and faces follow the row (#2921).
+        (canvas as? MapboxCanvas)?.refreshCalmChrome()
     }
 
     /// The bars' offset is DERIVED from the safe area, so it has to be

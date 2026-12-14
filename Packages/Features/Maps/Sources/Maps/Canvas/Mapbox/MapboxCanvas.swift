@@ -119,6 +119,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var onSnappedFlight: ((MapRegion) -> Void)?
     /// Where the running quick zoom began: the point it zooms about.
     var tiltQuickZoomAnchor: CGPoint?
+    /// The screen's chrome the MVP's map keeps clear of (#2921,
+    /// `refreshCalmChrome`); nil, or the flag off: none.
+    var calmChrome: (() -> MapCalmChrome)?
 
     init(
         imagePipeline: ImagePipeline,

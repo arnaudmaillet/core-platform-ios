@@ -174,6 +174,15 @@ final class MapLocationControlsView: UIView {
         }
     }
 
+    /// The control shown — the card or the button — in `view`'s points
+    /// (#2921: the MVP's faces keep clear of it). Nil: none.
+    func shownControlFrame(in view: UIView) -> CGRect? {
+        guard !isHidden, alpha > 0.01, window != nil else { return nil }
+        let control: UIView = buttonRow.isHidden ? card : locateButton
+        guard !control.isHidden, !(control.superview?.isHidden ?? false) else { return nil }
+        return control.convert(control.bounds, to: view)
+    }
+
     /// Only the controls take touches; the rest of the row — the stack and
     /// the button's row included — is the map's.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
