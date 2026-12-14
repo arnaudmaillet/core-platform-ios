@@ -91,6 +91,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// What VoiceOver says for a face (#2925, `-map-mvp`): who, when, what,
     /// where, new, playing. Nil, or nil for a face: today's words.
     var faceWords: ((any MapMarker, _ isHeard: Bool) -> String?)?
+    /// A face's verbs for VoiceOver (#2928, `-map-mvp`): its long press's
+    /// menu as custom actions. Nil: none.
+    var faceActions: ((any MapMarker) -> [UIAccessibilityCustomAction])?
     /// The edge zoom (#2668, `MapboxCanvas+EdgeZoom`): VoiceOver's "Zoom"
     /// always (#2842); the thumb's gesture only with `-map-edge-zoom`
     /// (`hasGesture`).

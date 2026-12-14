@@ -18,4 +18,14 @@ extension MapboxCanvas {
     var heardMarker: (any MapMarker)? {
         (faces.heardID ?? faces.haloID).flatMap { store.entry($0)?.marker }
     }
+
+    /// The face's tap lets go (#2928): a long press on the face opened its
+    /// menu, and the lift that ends it opens nothing.
+    func cancelFaceTap() {
+        for tap in mapView.gestureRecognizers ?? [] where tap is MapFacesTapRecognizer {
+            tap.isEnabled = false
+            tap.isEnabled = true
+        }
+        faces.setHighlighted(nil)
+    }
 }

@@ -101,6 +101,14 @@ final class MapboxAccessibility {
                 object.accessibilityCustomActions = others + [free]
             }
         }
+        // The face's long-press verbs (#2928, `-map-mvp`).
+        if let verbs = canvas.faceActions {
+            for (item, element) in built {
+                guard case .marker(let id) = item.target, let object = element as? NSObject,
+                      let marker = canvas.store.entry(id)?.marker else { continue }
+                object.accessibilityCustomActions = (object.accessibilityCustomActions ?? []) + verbs(marker)
+            }
+        }
         var elements: [Any] = built.map(\.1)
         if let ornaments = mapView.ornaments {
             elements += [ornaments.logoView, ornaments.attributionButton, ornaments.compassView]

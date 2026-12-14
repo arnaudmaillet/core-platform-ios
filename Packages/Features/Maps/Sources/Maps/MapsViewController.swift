@@ -730,6 +730,7 @@ final class MapsViewController: UIViewController {
         configureCountries()
         installMVPPeople()
         installSeams()
+        installFaceMenu()
     }
 
     // MARK: - The picture the viewer is leaving

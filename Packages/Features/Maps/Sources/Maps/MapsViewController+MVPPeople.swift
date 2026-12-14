@@ -35,6 +35,13 @@ final class MapMVPState {
     var mapSeamTitle: MapSeamTitleView?
     var mapSeamDue: DispatchWorkItem?
     var seamAsk = 0
+    /// The face menu (#2928): the viewer's corrections, the report and the
+    /// block, the people blocked this session, the press's delegate.
+    var corrections: MapFaceCorrections?
+    var reporting: (any ContentReporting)?
+    var blocking: (@MainActor (ProfileID) async throws -> Void)?
+    var blocked: Set<ProfileID> = []
+    var faceMenuPress: MapFaceMenuPress?
 }
 
 // The faces of people the viewer knows show their author, and the heard

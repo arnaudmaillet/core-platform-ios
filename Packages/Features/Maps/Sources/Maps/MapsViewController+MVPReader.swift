@@ -56,7 +56,8 @@ extension MapsViewController {
     func readerPostIDs(opening ids: [PostID]) -> [PostID] {
         mvp.reader = nil
         guard MapFlags.mvp, let first = ids.first, let opened = pins[first] else { return ids }
-        let around = pins.values.filter(isInUnlockedCountry)
+        // Less what the viewer corrected away (#2928).
+        let around = correctedPins(Array(pins.values)).filter(isInUnlockedCountry)
         let minor = mvp.isMinor()
         var trail = MapReaderTrail(
             opened: readerCandidate(opened), hidden: ids.dropFirst().compactMap { pins[$0] }.map(readerCandidate),
@@ -94,7 +95,7 @@ extension MapsViewController {
             // Not read: the feed asks again on its next approach.
             guard let found = await viewModel.pins(in: Self.viewport(of: box)) else { return [] }
             guard mvp.reader === session else { return nil }
-            let open = found.filter(isInUnlockedCountry)
+            let open = correctedPins(found).filter(isInUnlockedCountry)
             for pin in open where session.pins[pin.postID] == nil { session.pins[pin.postID] = pin }
             session.trail.widen(with: open.map(readerCandidate))
             batch = session.trail.next(count: Self.readerBatch)

@@ -114,6 +114,12 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// followed places, the people rails, the dock — are the active
         /// profile's.
         public var storageScope: StorageScope
+        /// A face's Report (#2928, `-map-mvp`): the post's report, as the
+        /// feed files it. Nil: no Report.
+        public var reporting: (any ContentReporting)?
+        /// A face's Block (#2928, `-map-mvp`): the author blocked, as their
+        /// profile blocks them. Nil: no Block.
+        public var blocking: (@MainActor (ProfileID) async throws -> Void)?
 
         public init(
             repository: any GeoDiscoveryProviding,
@@ -140,8 +146,12 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             locator: any CurrentCountryLocating,
             analyticsConsent: @escaping @Sendable () async -> Bool,
             localStore: LocalStore?,
-            storageScope: StorageScope
+            storageScope: StorageScope,
+            reporting: (any ContentReporting)?,
+            blocking: (@MainActor (ProfileID) async throws -> Void)?
         ) {
+            self.reporting = reporting
+            self.blocking = blocking
             self.repository = repository
             self.rowPeople = rowPeople
             self.followEvents = followEvents
@@ -191,6 +201,10 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let seenPeople: MapSeenPeopleStore
     /// Which map posts the viewer has seen and watched (#2926, `-map-mvp`).
     private let seenPosts: MapSeenPosts
+    /// The face menu's corrections, report and block (#2928, `-map-mvp`).
+    private let corrections: MapFaceCorrections
+    private let reporting: (any ContentReporting)?
+    private let blocking: (@MainActor (ProfileID) async throws -> Void)?
     /// The interface-typed seam the composition root hands to other features.
     public var profileFavorites: any MapProfileFavoriting { favorites }
     /// Whether a person has posts on the map (#2713): the search's "View on
@@ -243,6 +257,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.favorites = MapFavoritesStore(scope: storageScope)
         self.seenPeople = MapSeenPeopleStore(scope: storageScope)
         self.seenPosts = MapSeenPosts(scope: storageScope)
+        self.corrections = MapFaceCorrections(scope: storageScope)
+        self.reporting = dependencies.reporting
+        self.blocking = dependencies.blocking
         #if DEBUG
         favorites.resetIfAsked()
         #endif
@@ -401,6 +418,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             map.mvp.seenPosts = seenPosts
             map.mvp.isMinor = isMinor
             map.mvp.areaNamer = areaNamer
+            map.mvp.corrections = corrections
+            map.mvp.reporting = reporting
+            map.mvp.blocking = blocking
         }
         // Nothing plays on the map (`AvatarMotionPolicy`).
         map.traitOverrides.avatarMotionScreen = .map
