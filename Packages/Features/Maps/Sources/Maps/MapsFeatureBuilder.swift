@@ -373,6 +373,13 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         )
         // The dock's and the rows' people open on their last list (#1776).
         map.peopleCache = peopleCache
+        // Who posted what (#2925, `-map-mvp`): the posts themselves, as the
+        // feed holds them — `RadarPin` carries no author.
+        if MapFlags.mvp {
+            map.mvp.postAuthors = MapPostAuthors(load: { ids in
+                MapPostAuthorsOverFeed.authors(await feedFeature().galleryPosts(ids))
+            })
+        }
         // Nothing plays on the map (`AvatarMotionPolicy`).
         map.traitOverrides.avatarMotionScreen = .map
         map.applyAnalyticsConsent(analyticsConsent)

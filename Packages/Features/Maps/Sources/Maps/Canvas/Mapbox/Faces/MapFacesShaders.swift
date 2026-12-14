@@ -379,6 +379,9 @@ enum MapFacesShaders {
             float2 screen = in.position.xy / float2(u.view.x * u.view.z, u.view.y * u.view.z);
             disc = mix(backdrop.sample(s, screen).rgb, tint, kBackdropTint);
         }
+        // A text post's bubble (#2925): its icon on the ground, not the map.
+        bool bubble = (in.flags & 128u) != 0u;
+        if (bubble) { disc = tint; }
         float3 picture = float3(0.78, 0.78, 0.80);
         // Across the face, -1…1 on each side, then filled from the shape its
         // picture was drawn at (#2785): a square face shows the centre square
@@ -413,6 +416,11 @@ enum MapFacesShaders {
         float4 dotColor = float4(float3(1.0) * ringA, ringA) + float4(0.0, 0.0, 0.0, 0.35 * edge);
 
         float4 color = mix(face, dotColor, in.dotMix);
+        // The bubble's hairline, just outside it (#2925).
+        if (bubble) {
+            float hair = coverage(dpxFace - 0.5 * u.view.z) * (1.0 - aDisc) * (1.0 - in.dotMix);
+            color += float4(0.0, 0.0, 0.0, 0.14 * hair);
+        }
         // ⚠️ NO HALO HERE (#2792, the owner on the device 2026-12-08): the
         // halo is ONE component, its own pass among the faces, travelling
         // or at rest (`handoffFragment`, `MapHaloHandoffUniforms.resting`).

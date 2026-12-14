@@ -22,6 +22,7 @@ extension MapsViewController: MapCanvasDelegate {
     func canvasWillMove(_ canvas: any MapCanvas) {
         // A zoom/pan started: hold annotation mutations until it settles.
         isRegionTransitioning = true
+        hideHeardPill()
         #if DEBUG
         OfferLog.note("region will change")
         #endif
@@ -40,6 +41,7 @@ extension MapsViewController: MapCanvasDelegate {
         reconcileMarkersForSettle()
         flushPendingDiffs()
         scheduleQuery()
+        placeHeardPillSoon()
     }
 
     func canvasDidMove(_ canvas: any MapCanvas) {
@@ -53,6 +55,7 @@ extension MapsViewController: MapCanvasDelegate {
         // Markers are drawn now → warm the visible posts so a tap opens
         // instantly.
         prewarmVisiblePosts()
+        peopleMarkersShown()
         #if DEBUG
         debugOpenFirstPinIfRequested(among: markers)
         #endif

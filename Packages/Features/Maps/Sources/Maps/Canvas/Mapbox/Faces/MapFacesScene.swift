@@ -98,6 +98,8 @@ final class MapFacesScene {
     private var owners: [String: String] = [:]
     /// Each face picture's key, the shape its cell is drawn at (#2785).
     private var keyAspects: [String: MapFaceAspect] = [:]
+    /// The faces' authors (#2925, `MapFacesScene+Authors`).
+    var authors = MapFaceAuthorsState()
     private var atlasEpoch = 0
     private(set) var frameCount = 0
 
@@ -241,6 +243,7 @@ final class MapFacesScene {
             badges[id] = nil
             sheetSources[id] = nil
             shapes[id] = nil
+            authors.marks[id] = nil
         }
         dataChanged()
     }
@@ -257,7 +260,12 @@ final class MapFacesScene {
             hold.touch([entry.id])
             dataChanged()
         }
-        pictures[entry.id] = MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
+        // A text post is a bubble (#2925): its icon or its words' glyph.
+        let isBubble = Self.marksAuthors && pin?.isText == true
+        pictures[entry.id] = isBubble
+            ? MapFacePicture.bubble(card: card)
+            : MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
+        model.setBubble(isBubble, for: entry.id)
         badges[entry.id] = pin.flatMap { MapFaceBadge.of(dress: card.dress, kind: $0.kind, hasVoice: $0.hasVoice) }
         if let pin, pin.hasPreviewSheet, let sheetID = pin.previewSheetID {
             sheetSources[entry.id] = (sheetID, pin.iconPhase)
@@ -418,6 +426,11 @@ final class MapFacesScene {
     /// `id` animates the sheet `code` names (`MapFacesScene+TopThree`).
     func setSheet(_ code: UInt32, rate: Float, for id: String) {
         model.setSheet(code, rate: rate, for: id)
+    }
+
+    /// `id` wears its author's avatar from `cell` (#2925); `noCell`: none.
+    func setAuthorFlag(_ cell: UInt32, for id: String) {
+        model.setAuthor(cell, for: id)
     }
 
     // MARK: - The frame
@@ -807,14 +820,17 @@ extension MapFacesScene {
                 model.setBadge(UInt32(cell), for: id)
             }
         }
+        requestAuthor(id)
     }
 
     /// `id` shows the picture under `key`, at the shape its cell is drawn
     /// at (#2785); the one it showed is let go. A new shape is a new
     /// footprint for the placement, and a new crop for its sheet.
     private func show(_ key: String, cell: Int, for id: String) {
+        // A bubble is never bare (#2925).
+        let bare = (pictures[id]?.isBare ?? false) && model.records[id]?.isBubble != true
         let reshaped = model.setPicture(
-            cell: UInt32(cell), isBare: pictures[id]?.isBare ?? false,
+            cell: UInt32(cell), isBare: bare,
             rimFollowsCut: pictures[id]?.rimFollowsCut ?? false, aspect: keyAspects[key] ?? .square,
             for: id, at: CACurrentMediaTime()
         )
@@ -840,6 +856,8 @@ extension MapFacesScene {
                 show(key, cell: cell, for: id)
             } else if key.hasPrefix("badge:") {
                 for (id, badge) in badges where badge.key == key { model.setBadge(UInt32(cell), for: id) }
+            } else if key.hasPrefix(MapFaceAuthorMark.keyPrefix) {
+                authorCellLanded(key)
             }
         }
     }
@@ -862,6 +880,8 @@ extension MapFacesScene {
                 model.setPicture(cell: MapFaceInstance.noCell, for: id, at: CACurrentMediaTime())
             }
             if wantedKeys[id] == key { wantedKeys[id] = nil }
+        } else if key.hasPrefix(MapFaceAuthorMark.keyPrefix) {
+            authorEvicted(key)
         } else {
             for (id, badge) in badges where badge.key == key { model.setBadge(MapFaceInstance.noCell, for: id) }
         }
@@ -879,6 +899,7 @@ extension MapFacesScene {
         for id in model.records.keys {
             model.setPicture(cell: MapFaceInstance.noCell, for: id, at: now)
             model.setBadge(MapFaceInstance.noCell, for: id)
+            model.setAuthor(MapFaceInstance.noCell, for: id)
         }
         shownKeys.removeAll()
         wantedKeys.removeAll()

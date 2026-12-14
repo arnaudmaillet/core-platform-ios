@@ -88,6 +88,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var topThreeScores: [String: (score: Double, factor: Double)] = [:]
     /// The three changed (#2769): the heard face is chosen again.
     var onTopThreeChange: (() -> Void)?
+    /// What VoiceOver says for a face (#2925, `-map-mvp`): who, when, what,
+    /// where, new, playing. Nil, or nil for a face: today's words.
+    var faceWords: ((any MapMarker, _ isHeard: Bool) -> String?)?
     /// The edge zoom (#2668, `MapboxCanvas+EdgeZoom`): VoiceOver's "Zoom"
     /// always (#2842); the thumb's gesture only with `-map-edge-zoom`
     /// (`hasGesture`).

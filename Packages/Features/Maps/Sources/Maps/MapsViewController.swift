@@ -41,6 +41,8 @@ final class MapsViewController: UIViewController {
     lazy var rowFeed = makeRowFeed()
     /// The people muted from the row, for the session.
     var mutedPeople = MapMutedPeople()
+    /// The map MVP's pieces (#2920, `-map-mvp`): one holder.
+    let mvp = MapMVPState()
     /// The favourites (#2703): people and places in one list, the builder's
     /// one store, shared with a profile's menu and a place page so they
     /// cannot disagree about who is one. Internal for the extensions.
@@ -718,6 +720,7 @@ final class MapsViewController: UIViewController {
         wireHeardFace()
         configureFilterBar()
         configureCountries()
+        installMVPPeople()
     }
 
     // MARK: - The picture the viewer is leaving

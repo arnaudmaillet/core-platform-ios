@@ -28,10 +28,13 @@ extension MapsViewController {
             }
             // Its posts warm first, and the face is chosen again after.
             self?.prewarmVisiblePosts()
+            // The halo may stand on another face: the pill follows (#2925).
+            self?.placeHeardPillSoon()
         }
-        heardFace.onFaceChange = { [weak mapbox] faceID, _ in
+        heardFace.onFaceChange = { [weak self, weak mapbox] faceID, _ in
             mapbox?.faces.setHeard(faceID)
             mapbox?.accessibility.setNeedsRebuild()
+            self?.placeHeardPillSoon()
         }
         heardFace.onFrame = { [weak mapbox] faceID, frame in mapbox?.faces.heardFrame(frame, for: faceID) }
         heardFace.followVoiceFloor { [weak self] in self?.refreshHeardFace() }

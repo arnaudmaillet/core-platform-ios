@@ -40,6 +40,11 @@ struct MapFaceRecord {
     var isBare = false
     /// Its rim runs round its mark's cut (`MapFaceRim.rimFollowsCut`, #2792).
     var rimFollowsCut = false
+    /// Its author's avatar on the GPU (#2925, `-map-mvp`,
+    /// `MapFaceAuthorMark`): `noCell`, no mark. A text post's icon in a
+    /// bubble rather than bare.
+    var authorCell: UInt32 = MapFaceInstance.noCell
+    var isBubble = false
     /// Its sprite sheet on the GPU, packed (`MapFaceSheetCode`), and its
     /// frames per second: drawn only while it is one of the top three
     /// (#2637). `noCell`: none.
@@ -338,6 +343,16 @@ struct MapFacesModel {
         records[id]?.badge = cell
     }
 
+    /// `id`'s author mark (#2925): its avatar's cell (`noCell`: none).
+    mutating func setAuthor(_ cell: UInt32, for id: String) {
+        records[id]?.authorCell = cell
+    }
+
+    /// `id`'s icon sits in a bubble (#2925) rather than bare.
+    mutating func setBubble(_ on: Bool, for id: String) {
+        records[id]?.isBubble = on
+    }
+
     /// `id` animates the sprite sheet `code` names at `rate` frames per
     /// second while it is a top face (`noCell`: it stands still).
     mutating func setSheet(_ code: UInt32, rate: Float, for id: String) {
@@ -605,7 +620,13 @@ struct MapFacesModel {
             guard let record = records[id] else { continue }
             let haloOnly = keepingHalo && record.isHidden && record.wearsHalo && isOnTheMap(record)
             guard isDrawn(record) || haloOnly else { continue }
-            out.append(Self.instance(of: record, size: Float(largestDiameter)))
+            let face = Self.instance(of: record, size: Float(largestDiameter))
+            out.append(face)
+            // Its author's mark, right after it (#2925).
+            if record.tier?.isFace == true, !haloOnly,
+               let mark = MapFaceAuthorMark.instance(for: face, cell: record.authorCell) {
+                out.append(mark)
+            }
         }
         if split == order.count { aboveHalo = out.count }
         return (out, aboveHalo)
@@ -634,6 +655,7 @@ struct MapFacesModel {
         if record.isLocked { flags |= MapFaceInstance.Flags.locked }
         if record.isBare { flags |= MapFaceInstance.Flags.bare }
         if record.rimFollowsCut { flags |= MapFaceInstance.Flags.cutRim }
+        if record.isBubble { flags |= MapFaceInstance.Flags.bubble }
         // The corner rides in the flags' high bits (#2648): a circle's are 0.
         flags |= MapFaceInstance.Flags.cornerBits(now.corner)
         let rim = Float(now.dot) * dotRimWidth + Float(1 - now.dot) * rimWidth

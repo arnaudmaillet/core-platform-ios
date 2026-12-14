@@ -92,6 +92,11 @@ public actor MapRowPeopleOverGraph: MapRowPeopleSource {
         }
     }
 
+    /// The graph as ids (#2925): the map's marks' people.
+    public func followGraph() async -> MapFollowGraph? {
+        await graph.followGraph()
+    }
+
     /// Reads the graph and its activity, and orders them. False when the
     /// graph could not be read.
     private func readSnapshot() async -> Bool {

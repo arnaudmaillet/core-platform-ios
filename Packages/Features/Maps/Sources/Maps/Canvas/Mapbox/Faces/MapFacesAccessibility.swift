@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// What VoiceOver reads of the packed faces (#2628): one element per placed
 /// face, framed where it is drawn, and the dots grouped by area — a screen
@@ -43,6 +44,43 @@ enum MapFacesAccessibility {
     /// A face's label, "playing sound" added on the heard face (#2769).
     static func label(_ label: String, isHeard: Bool) -> String {
         isHeard ? label + ", playing sound" : label
+    }
+
+    /// A face's words with its author known (#2925, `-map-mvp`): who, a
+    /// friend or followed (nothing for a stranger), when, what, where, new or
+    /// not, playing or not — "Léa, friend, 2 hours ago, video, Belleville,
+    /// new, playing", "Sam, 5 hours ago, photo, Montmartre".
+    static func spokenLabel(
+        name: String, relation: MapKnownPeople.Relation?, age: String?, kind: MapPin.Kind, place: String?,
+        isNew: Bool, isHeard: Bool
+    ) -> String {
+        var words = [name]
+        switch relation {
+        case .friend: words.append("friend")
+        case .following: words.append("following")
+        case nil: break
+        }
+        if let age { words.append(age) }
+        words.append(kindWord(kind))
+        if let place, !place.isEmpty { words.append(place) }
+        if isNew { words.append("new") }
+        if isHeard { words.append("playing") }
+        return words.joined(separator: ", ")
+    }
+
+    /// "2 hours ago", in full words.
+    static func spokenAge(of date: Date, now: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: min(date, now), relativeTo: now)
+    }
+
+    static func kindWord(_ kind: MapPin.Kind) -> String {
+        switch kind {
+        case .photo: "photo"
+        case .video: "video"
+        case .text: "text"
+        }
     }
 
     /// One group of dots: how many, where; activating it zooms in on them.

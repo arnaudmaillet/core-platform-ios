@@ -40,7 +40,11 @@ extension MapsViewController {
             cache: peopleCache,
             isMember: isMember
         )
-        feed.onChange = { [weak self] content in self?.filterBar.setContent(content) }
+        feed.onChange = { [weak self] content in
+            self?.filterBar.setContent(content)
+            // The friends' rings on the faces' marks (#2925).
+            if MapFlags.mvp { self?.applyAuthorMarks() }
+        }
         // The rings (#2813): a person whose latest map post is newer than the
         // last time the viewer saw their posts.
         if let seenPeople { feed.seenAt = { seenPeople.seenAt($0) } }

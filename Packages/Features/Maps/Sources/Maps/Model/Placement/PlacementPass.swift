@@ -255,7 +255,8 @@ struct PlacementPass {
         let halves = halves(slot: slot, tier: tier)
         let position = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
         guard let blocker = grid.blocker(
-            x: position.x, y: position.y, radius: radius, corner: corner, halves: halves, clearance: 0
+            x: position.x, y: position.y, radius: radius, corner: corner, halves: halves, clearance: 0,
+            crossGap: config.bubbleGap
         ) else { return onGlobe(slot: slot, at: position, tier: tier) ? offset : nil }
         let awayX = position.x - blocker.x
         let awayY = position.y - blocker.y
@@ -267,12 +268,14 @@ struct PlacementPass {
         } else {
             // A square (#2648), or a rectangle (#2785): out of the two
             // footprints' Minkowski sum, grown by the spacing, along the
-            // same line.
+            // same line — and a bubble and a media face by the cross gap
+            // more (#2925).
+            let gap = config.spacing + (blocker.isCircle == (corner == nil && halves == nil) ? 0 : config.bubbleGap)
             guard let exit = PlacementShape.exitDistance(
                 px: awayX, py: awayY, ux: awayX / distance, uy: awayY / distance,
-                halfWidth: blocker.halfWidth + (halves?.width ?? radius) + config.spacing,
-                halfHeight: blocker.halfHeight + (halves?.height ?? radius) + config.spacing,
-                corner: blocker.corner + (corner ?? radius) + config.spacing
+                halfWidth: blocker.halfWidth + (halves?.width ?? radius) + gap,
+                halfHeight: blocker.halfHeight + (halves?.height ?? radius) + gap,
+                corner: blocker.corner + (corner ?? radius) + gap
             ) else { return nil }
             push = exit
         }
@@ -298,7 +301,8 @@ struct PlacementPass {
         let corner = corner(slot: slot, tier: tier).map { $0 - reach }
         let halves = halves(slot: slot, tier: tier).map { (width: $0.width - reach, height: $0.height - reach) }
         guard grid.isFree(
-            x: anchor.x, y: anchor.y, radius: radius - reach, corner: corner, halves: halves, clearance: clearance
+            x: anchor.x, y: anchor.y, radius: radius - reach, corner: corner, halves: halves, clearance: clearance,
+            crossGap: config.bubbleGap
         ) else { return false }
         if near == .zero {
             // A new marker: its true point, then the spiral in order.
@@ -336,7 +340,8 @@ struct PlacementPass {
         let centre = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
         return onGlobe(slot: slot, at: centre, tier: tier) && grid.isFree(
             x: centre.x, y: centre.y, radius: scaledRadius(slot: slot, tier: tier),
-            corner: corner(slot: slot, tier: tier), halves: halves(slot: slot, tier: tier), clearance: clearance
+            corner: corner(slot: slot, tier: tier), halves: halves(slot: slot, tier: tier), clearance: clearance,
+            crossGap: config.bubbleGap
         )
     }
 

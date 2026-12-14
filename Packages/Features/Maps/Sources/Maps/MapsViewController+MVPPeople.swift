@@ -1,0 +1,222 @@
+import CoreGraphics
+import CoreModels
+import DesignSystem
+import UIKit
+
+/// The map MVP's state on the screen (#2920, `-map-mvp`): one holder, so
+/// the screen keeps a single stored property for every MVP piece and the
+/// cleanup is one search.
+@MainActor
+final class MapMVPState {
+    /// Who posted what (#2925); nil with the flag off.
+    var postAuthors: MapPostAuthors?
+    /// Whom the viewer follows, and the friends among them (#2925): the
+    /// marks' people. Kept by the follows heard.
+    var people = MapKnownPeople()
+    var peopleSubscription: FollowGraphSubscription?
+    /// Each author's avatar for the faces' marks, by atlas key, and the
+    /// ones on their way.
+    var avatars: [String: CGImage] = [:]
+    var avatarLoads: Set<String> = []
+    /// The heard post's pill (#2925).
+    var heardPill: MapHeardPillView?
+    var pillPlacement: DispatchWorkItem?
+}
+
+// The faces of people the viewer knows show their author, and the heard
+// post gets one pill (#2925, `-map-mvp`): the authors asked for as faces
+// show, the avatars of the people followed and the friends on their faces
+// (`MapKnownPeople`), every heard post's pill under its face at rest, and
+// VoiceOver's words for every face, strangers included.
+
+extension MapsViewController {
+    /// The MVP's people, once (`configureMapView`). Nothing with the flag off.
+    func installMVPPeople() {
+        guard MapFlags.mvp, let mapbox = canvas as? MapboxCanvas else { return }
+        mvp.postAuthors?.onChange = { [weak self] _ in
+            self?.applyAuthorMarks()
+            self?.placeHeardPillSoon()
+            (self?.canvas as? MapboxCanvas)?.accessibility.setNeedsRebuild()
+        }
+        mapbox.faceWords = { [weak self] marker, isHeard in self?.spokenWords(for: marker, isHeard: isHeard) }
+        // Whom the viewer knows: the graph, then the follows heard.
+        mvp.peopleSubscription = followEvents?.subscribeOnMain { [weak self] change in
+            self?.mvp.people.heard(change)
+            self?.peopleChanged()
+        }
+        let source = rowPeople
+        Task { [weak self] in
+            guard let graph = await source.followGraph() else { return }
+            self?.mvp.people.read(graph)
+            self?.peopleChanged()
+        }
+        let pill = MapHeardPillView()
+        pill.alpha = 0
+        pill.isHidden = true
+        pill.onOpenPost = { [weak self] in self?.openHeardPost() }
+        pill.onOpenProfile = { [weak self] in self?.openHeardAuthor() }
+        view.insertSubview(pill, belowSubview: barsStack)
+        mvp.heardPill = pill
+    }
+
+    /// Markers were drawn: their authors are asked for, and worn.
+    func peopleMarkersShown() {
+        guard MapFlags.mvp, let authors = mvp.postAuthors else { return }
+        authors.want(displayed.values.compactMap { ($0 as? MapAnnotation)?.pin.postID })
+        applyAuthorMarks()
+    }
+
+    /// Whom the viewer knows changed: the marks, the pill and VoiceOver's
+    /// words follow.
+    private func peopleChanged() {
+        applyAuthorMarks()
+        placeHeardPillSoon()
+        (canvas as? MapboxCanvas)?.accessibility.setNeedsRebuild()
+    }
+
+    /// Every displayed face of someone the viewer knows wears their mark
+    /// (`MapFaceAuthorMark`); a stranger's, none.
+    func applyAuthorMarks() {
+        guard let mapbox = canvas as? MapboxCanvas, let authors = mvp.postAuthors else { return }
+        for marker in displayed.values {
+            guard let annotation = marker as? MapAnnotation else { continue }
+            guard let author = authors.author(of: annotation.pin.postID),
+                  mvp.people.relation(of: author.profileID) != nil else {
+                mapbox.setAuthorMark(nil, picture: nil, for: marker)
+                continue
+            }
+            guard let picture = avatarPicture(for: author) else { continue }
+            mapbox.setAuthorMark(MapFaceAuthorMark(key: author.avatarKey), picture: picture, for: marker)
+        }
+    }
+
+    /// `author`'s avatar for the atlas, or nil while it loads (the marks are
+    /// applied again once it has).
+    private func avatarPicture(for author: MapPostAuthor) -> CGImage? {
+        let key = author.avatarKey
+        if let image = mvp.avatars[key] { return image }
+        guard let url = author.avatarURL else {
+            let image = MapFaceAuthorMark.initialPicture(author.initial)
+            mvp.avatars[key] = image
+            return image
+        }
+        guard mvp.avatarLoads.insert(key).inserted else { return nil }
+        let initial = author.initial
+        Task { [weak self, imagePipeline] in
+            let image = try? await imagePipeline.image(for: url, size: .avatar)
+            guard let self else { return }
+            mvp.avatars[key] = image?.cgImage ?? MapFaceAuthorMark.initialPicture(initial)
+            applyAuthorMarks()
+        }
+        return nil
+    }
+
+    // MARK: - The heard pill
+
+    /// The pill goes while the map moves: the face it names moves with it.
+    func hideHeardPill() {
+        mvp.pillPlacement?.cancel()
+        guard let pill = mvp.heardPill, !pill.isHidden else { return }
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState]) {
+            pill.alpha = 0
+        } completion: { done in
+            if done, pill.alpha < 0.01 { pill.isHidden = true }
+        }
+    }
+
+    /// The pill comes back under the heard face once the faces have settled.
+    func placeHeardPillSoon() {
+        guard MapFlags.mvp else { return }
+        mvp.pillPlacement?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.placeHeardPill() }
+        mvp.pillPlacement = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pillSettle, execute: work)
+    }
+
+    /// How long the faces' springs get before the pill reads their frame.
+    static let pillSettle: TimeInterval = 0.45
+
+    private func placeHeardPill() {
+        guard let pill = mvp.heardPill else { return }
+        guard !isRegionTransitioning, let content = heardPillContent(),
+              let mapbox = canvas as? MapboxCanvas, let marker = mapbox.heardMarker,
+              let face = mapbox.markerFrame(for: marker) else { return hideHeardPill() }
+        pill.show(content, pipeline: imagePipeline)
+        #if DEBUG
+        print("MAPMVP pill \(content.name) \(MapHeardPillView.detail(age: content.age, reason: content.reason))")
+        #endif
+        let width = pill.fittingWidth(limit: view.bounds.width - 2 * Spacing.lg)
+        let frame = Self.pillFrame(
+            face: face, size: CGSize(width: width, height: MapHeardPillView.height),
+            bounds: view.bounds, insets: chromeInsets
+        )
+        let wasHidden = pill.isHidden
+        pill.isHidden = false
+        if wasHidden { pill.frame = frame }
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState]) {
+            pill.frame = frame
+            pill.alpha = 1
+        }
+    }
+
+    /// Where the pill stands: centred under the face, 8 pt below it — or
+    /// above it where the row would cover it — and inside the side margins.
+    /// Never over the face. Pure.
+    nonisolated static func pillFrame(face: CGRect, size: CGSize, bounds: CGRect, insets: UIEdgeInsets) -> CGRect {
+        let gap: CGFloat = 8
+        var y = face.maxY + gap
+        if y + size.height > bounds.height - insets.bottom { y = face.minY - gap - size.height }
+        let x = min(max(face.midX - size.width / 2, insets.left), bounds.width - insets.right - size.width)
+        return CGRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
+    /// What the pill says for the heard post: nil while its author is not
+    /// known.
+    private func heardPillContent() -> MapHeardPillView.Content? {
+        guard let marker = (canvas as? MapboxCanvas)?.heardMarker as? MapAnnotation,
+              let author = mvp.postAuthors?.author(of: marker.pin.postID) else { return nil }
+        let now = Date()
+        return MapHeardPillView.Content(
+            name: author.firstName, avatarURL: author.avatarURL,
+            age: author.publishedAt.map { RelativeAgeFormatter.short(from: $0, to: now) },
+            reason: heardReason(for: marker.pin, author: author, now: now)
+        )
+    }
+
+    /// Why `pin` plays (`MapHeardReason`).
+    func heardReason(for pin: MapPin, author: MapPostAuthor, now: Date) -> MapHeardReason {
+        MapHeardReason.of(
+            relation: mvp.people.relation(of: author.profileID), publishedAt: author.publishedAt,
+            isSeen: false, now: now
+        )
+    }
+
+    private func openHeardPost() {
+        guard let marker = (canvas as? MapboxCanvas)?.heardMarker else { return }
+        openAnnotation(marker, thumbnail: canvas.markerCard(for: marker)?.imageView.image)
+    }
+
+    private func openHeardAuthor() {
+        guard let marker = (canvas as? MapboxCanvas)?.heardMarker as? MapAnnotation,
+              let author = mvp.postAuthors?.author(of: marker.pin.postID) else { return }
+        openProfile(author.profileID, nil)
+    }
+
+    // MARK: - VoiceOver
+
+    /// What VoiceOver says for a face (#2925), strangers' included: who, a
+    /// friend or followed, when, what, where, new or not, playing or not.
+    /// Nil while its author is not known: the face's words are today's.
+    func spokenWords(for marker: any MapMarker, isHeard: Bool) -> String? {
+        guard let annotation = marker as? MapAnnotation,
+              let author = mvp.postAuthors?.author(of: annotation.pin.postID) else { return nil }
+        let now = Date()
+        return MapFacesAccessibility.spokenLabel(
+            name: author.firstName, relation: mvp.people.relation(of: author.profileID),
+            age: author.publishedAt.map { MapFacesAccessibility.spokenAge(of: $0, now: now) },
+            kind: annotation.pin.kind, place: annotation.pin.place?.name,
+            isNew: MapHeardReason.isNew(publishedAt: author.publishedAt, isSeen: false, now: now),
+            isHeard: isHeard
+        )
+    }
+}

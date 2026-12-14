@@ -27,6 +27,9 @@ final class MapboxAccessibility {
     private let dumps = LaunchArgument.mapsA11yDump.isPassed()
     private var activateIndex = LaunchArgument.mapsA11yActivate.intValue()
     private var isActivationDue = false
+    /// The camera the reading order was set at (#2925, `-map-mvp`): it stays
+    /// till the camera moves.
+    private var orderCamera: [Double]?
 
     init(canvas: MapboxCanvas) {
         self.canvas = canvas
@@ -76,7 +79,17 @@ final class MapboxAccessibility {
         guard let canvas, isWanted else { return }
         let mapView = canvas.mapView
         let found = canvas.accessibilityMarkerItems()
-        let built = MapboxAccessibilitySpec.readingOrder(found, in: mapView.bounds).compactMap { item in
+        var ordered = MapboxAccessibilitySpec.readingOrder(found, in: mapView.bounds)
+        // The order stays while the camera does (#2925).
+        if MapFlags.mvp {
+            let state = canvas.map.cameraState
+            let camera = [state.center.latitude, state.center.longitude, Double(state.zoom), state.bearing]
+            if orderCamera == camera {
+                ordered = MapboxAccessibilitySpec.keepingOrder(ordered, previous: items.map(\.target))
+            }
+            orderCamera = camera
+        }
+        let built = ordered.compactMap { item in
             element(for: item, in: canvas).map { (item, $0) }
         }
         items = built.map(\.0)
