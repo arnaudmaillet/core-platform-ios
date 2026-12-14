@@ -958,10 +958,11 @@ struct SnapCommentsPresentationTests {
         bar.frame = CGRect(x: 0, y: 0, width: 340, height: height)
         bar.layoutIfNeeded()
 
-        // TWO effect views in the bar now (the avatar's bubble and the
-        // field), so identify them by content rather than by order.
+        // THREE effect views in the bar now (the avatar's bubble, the field,
+        // and the own bubble's glass since #2913 built it as the reaction
+        // bubble is), so identify them by content rather than by order.
         let effects = bar.subviews.compactMap { $0 as? UIVisualEffectView }
-        #expect(effects.count == 2)
+        #expect(effects.count == 3)
         let avatar = try #require(
             effects.first { Self.firstView(MonogramAvatarView.self, in: $0) != nil }
         )
