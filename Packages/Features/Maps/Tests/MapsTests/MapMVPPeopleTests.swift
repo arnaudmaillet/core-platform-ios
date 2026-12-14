@@ -50,6 +50,17 @@ struct MapFaceAuthorMarkTests {
         #expect(diameter >= 12 && diameter <= 18)
     }
 
+    /// The heard face (the halo's) wears no mark: its pill shows the same
+    /// avatar (the owner 2026-12-15). The halo gone, the mark is back.
+    @Test func theHeardFaceWearsNoMark() {
+        var model = model()
+        model.setAuthor(7, for: "a")
+        model.setHalo("a")
+        #expect(model.instances().count == 1)
+        model.setHalo(nil)
+        #expect(model.instances().count == 2)
+    }
+
     /// A circle's corner is at 45° on its outline; a rounded square's
     /// further out, inside its square.
     @Test func theCornerIsOnTheOutline() {

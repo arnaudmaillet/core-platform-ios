@@ -622,8 +622,9 @@ struct MapFacesModel {
             guard isDrawn(record) || haloOnly else { continue }
             let face = Self.instance(of: record, size: Float(largestDiameter))
             out.append(face)
-            // Its author's mark, right after it (#2925).
-            if record.tier?.isFace == true, !haloOnly,
+            // Its author's mark, right after it (#2925); never on the heard
+            // face, whose pill names its author already.
+            if record.tier?.isFace == true, !haloOnly, !record.wearsHalo,
                let mark = MapFaceAuthorMark.instance(for: face, cell: record.authorCell) {
                 out.append(mark)
             }
