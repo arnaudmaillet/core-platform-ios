@@ -104,7 +104,7 @@ public enum ChannelEmbedCopy {
         case .available: channelSymbol
         case .deleted: AppSymbol.trash.name(role: .mark)
         case .private: AppSymbol.lock.name(role: .mark)
-        case .blocked: "nosign"
+        case .blocked: AppSymbol.emptyFrame.name(role: .mark)
         }
     }
 

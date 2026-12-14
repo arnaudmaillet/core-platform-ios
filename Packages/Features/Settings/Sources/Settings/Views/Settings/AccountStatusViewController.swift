@@ -88,7 +88,7 @@ package final class AccountStatusViewController: UIViewController {
         // A sample: the row is drawn redacted while it loads (#1769).
         case .loading: ("Your account's status", "hourglass", .secondaryLabel)
         case .failed: ("Couldn't check your account status.", "exclamationmark.circle", .secondaryLabel)
-        case .loaded(let restrictions) where restrictions.isEmpty: ("No restrictions on your account", "checkmark.shield", .systemGreen)
+        case .loaded(let restrictions) where restrictions.isEmpty: ("No restrictions on your account", AppSymbol.shieldCheck.name(role: .mark), .systemGreen)
         case .loaded: ("Your account has restrictions", "exclamationmark.triangle", Warning.glyphTint)
         }
     }

@@ -390,8 +390,178 @@
         "vide.svg",
         "vide-plein.svg"
       ]
+    },
+    {
+      "file": "compte",
+      "folder": "account",
+      "symbol": "core.account",
+      "size": "optical",
+      "files": [
+        "compte.svg",
+        "compte-plein.svg"
+      ]
+    },
+    {
+      "file": "securite-connexion",
+      "folder": "key",
+      "symbol": "core.key",
+      "size": "optical",
+      "opticalTrim": 0.9,
+      "opticalTrimWhy": "A sparse diagonal: at the family's optical size it read larger than the others on the owner's device (2026-12-13: \"réduis un peu la taille de la clé, elle paraît plus grande\"), so it stands 10 % under the target.",
+      "files": [
+        "securite-connexion.svg",
+        "securite-connexion-plein.svg"
+      ]
+    },
+    {
+      "file": "famille",
+      "folder": "family-and-teens",
+      "symbol": "core.family",
+      "size": "optical",
+      "files": [
+        "famille.svg",
+        "famille-plein.svg"
+      ]
+    },
+    {
+      "file": "portefeuille",
+      "folder": "wallet",
+      "symbol": "core.wallet",
+      "size": "optical",
+      "files": [
+        "portefeuille.svg",
+        "portefeuille-plein.svg"
+      ]
+    },
+    {
+      "file": "publicites-donnees",
+      "folder": "target",
+      "symbol": "core.target",
+      "size": "optical",
+      "files": [
+        "publicites-donnees.svg",
+        "publicites-donnees-plein.svg"
+      ]
+    },
+    {
+      "file": "securite-interactions",
+      "folder": "shield-check",
+      "symbol": "core.shield.check",
+      "size": "optical",
+      "files": [
+        "securite-interactions.svg",
+        "securite-interactions-plein.svg"
+      ]
+    },
+    {
+      "file": "ce-que-vous-voyez",
+      "folder": "eye",
+      "symbol": "core.eye",
+      "size": "optical",
+      "files": [
+        "ce-que-vous-voyez.svg",
+        "ce-que-vous-voyez-plein.svg"
+      ]
+    },
+    {
+      "file": "activite",
+      "folder": "activity",
+      "symbol": "core.activity",
+      "size": "optical",
+      "files": [
+        "activite.svg",
+        "activite-plein.svg"
+      ]
+    },
+    {
+      "file": "lecture-son",
+      "folder": "playback",
+      "symbol": "core.playback",
+      "size": "optical",
+      "files": [
+        "lecture-son.svg",
+        "lecture-son-plein.svg"
+      ]
+    },
+    {
+      "file": "affichage",
+      "folder": "display",
+      "symbol": "core.display",
+      "size": "optical",
+      "files": [
+        "affichage.svg",
+        "affichage-plein.svg"
+      ]
+    },
+    {
+      "file": "commentaires-medias",
+      "folder": "photo-comment",
+      "symbol": "core.photo.comment",
+      "size": "optical",
+      "files": [
+        "commentaires-medias.svg",
+        "commentaires-medias-plein.svg"
+      ]
+    },
+    {
+      "file": "langue",
+      "folder": "globe",
+      "symbol": "core.globe",
+      "size": "optical",
+      "files": [
+        "langue.svg",
+        "langue-plein.svg"
+      ]
+    },
+    {
+      "file": "stockage",
+      "folder": "storage",
+      "symbol": "core.storage",
+      "size": "optical",
+      "files": [
+        "stockage.svg",
+        "stockage-plein.svg"
+      ]
+    },
+    {
+      "file": "batterie",
+      "folder": "battery",
+      "symbol": "core.battery",
+      "size": "optical",
+      "files": [
+        "batterie.svg",
+        "batterie-plein.svg"
+      ]
+    },
+    {
+      "file": "aide",
+      "folder": "help",
+      "symbol": "core.help",
+      "size": "optical",
+      "files": [
+        "aide.svg",
+        "aide-plein.svg"
+      ]
+    },
+    {
+      "file": "mentions-legales",
+      "folder": "legal",
+      "symbol": "core.legal",
+      "size": "optical",
+      "files": [
+        "mentions-legales.svg",
+        "mentions-legales-plein.svg"
+      ]
     }
   ],
+  "opticalSize": {
+    "anchors": [
+      "core.lock",
+      "core.bell",
+      "core.emote"
+    ],
+    "why": "The Settings glyphs (#2894, the owner on the device 2026-12-13: \"le poids visuel doit être identique sur toutes les icônes\") are not sized to the system glyph each replaces, which made the two people and the play-and-waves read larger and the wallet smaller. Each glyph marked \"size\": \"optical\" takes the family's optical size: ⁴√(w · h · hull area) of its ink (OwnerTrace's opticalSize), equal to the mean of these three glyphs', which Settings draws beside them and the owner had validated (#2693, #2777). A wide glyph stands shorter, a compact one taller; the stroke stays the set's (the recipe thins the ink at the new scale)."
+  },
   "builtElsewhere": [
     {
       "file": "accueil-route-rue",
@@ -439,14 +609,5 @@
       "why": "discarded variants"
     }
   ],
-  "awaitingPlaces": [
-    {
-      "symbol": "core.logout",
-      "why": "no Log Out in the app draws a glyph today (the Settings row, the sessions' swipe action, Log Out of All Devices); the owner says where it goes (#2894)"
-    },
-    {
-      "symbol": "core.empty",
-      "why": "the owner confirms its places before any swap (#2894): the candidates are listed on the pull request"
-    }
-  ]
+  "awaitingPlaces": []
 }

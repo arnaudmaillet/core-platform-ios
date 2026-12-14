@@ -304,7 +304,7 @@ package final class PrivacySectionViewController: UIViewController {
             cell.accessories = [.disclosureIndicator()]
         case .activityDiscovery:
             content.text = "Activity and Discovery"
-            content.image = UIImage.symbol(named: "eye")
+            content.image = AppSymbol.eye.image(role: .control)
             content.imageProperties.tintColor = .label
             cell.accessories = [.disclosureIndicator()]
         case .dataTransparency:

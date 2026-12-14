@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 
 extension SnapFeedViewController {
@@ -7,7 +8,7 @@ extension SnapFeedViewController {
     /// says the post is not available, as its page would have (#1409),
     /// rather than inviting the viewer to follow people. Pure.
     static func emptyStatus(windowWasWithheld: Bool) -> (symbol: String, title: String, subtitle: String?) {
-        guard !windowWasWithheld else { return ("eye.slash", PostDetailViewModel.unavailableMessage, nil) }
+        guard !windowWasWithheld else { return (AppSymbol.emptyFrame.name(role: .mark), PostDetailViewModel.unavailableMessage, nil) }
         return ("person.2", "Nothing here yet", "Follow people to fill your timeline.")
     }
 }

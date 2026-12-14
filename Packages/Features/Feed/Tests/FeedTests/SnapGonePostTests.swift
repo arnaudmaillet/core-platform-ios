@@ -177,6 +177,9 @@ struct SnapGonePostTests {
         #expect(SnapFeedViewController.emptyStatus(windowWasWithheld: false).title == "Nothing here yet")
         #expect(SnapFeedViewController.emptyStatus(windowWasWithheld: true).title
                 == PostDetailViewModel.unavailableMessage)
+        // The owner's empty frame, filled (a mark), for "This post isn't
+        // available" (#2894), not the eye slashed.
+        #expect(SnapFeedViewController.emptyStatus(windowWasWithheld: true).symbol == "core.empty.fill")
     }
 
     /// The words on show: labels under no hidden view.

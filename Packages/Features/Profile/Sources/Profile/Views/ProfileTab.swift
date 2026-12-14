@@ -151,7 +151,7 @@ extension ProfileTab {
         case .tagged:
             ("at", "No Tagged Posts", "Posts that mention them will appear here.")
         case .history:
-            ("clock.arrow.circlepath", "No History Yet", "Posts you watch will appear here.")
+            (AppSymbol.activity.name(role: .mark), "No History Yet", "Posts you watch will appear here.")
         case .channels:
             // Never drawn: the tab leaves with its last channel (#2232).
             (AppSymbol.megaphone.name(role: .mark), "No Channels", "Channels will appear here.")

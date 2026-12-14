@@ -17,8 +17,9 @@ import UIKit
 ///
 /// **One item for both viewers, changed in place (R3, #2331):** the "+" with
 /// its menu for a member, the owner's login door (#2434), prominent in the
-/// primary, for a guest. A sign-in or a sign-out re-dresses the SAME
-/// instance, so the bar redraws this item alone.
+/// primary, for a guest: filled, role 4 (the owner's choice, #2894). A
+/// sign-in or a sign-out re-dresses the SAME instance, so the bar redraws
+/// this item alone.
 @MainActor
 public final class CreateBarItem {
     /// By function (R2): the map's create item, a member's or a guest's. The
@@ -74,7 +75,7 @@ public final class CreateBarItem {
         item.title = nil
         // ⚠️ Through `AppSymbol`: `UIImage(systemName:)` never finds the
         // app's own symbol, and the item would go blank.
-        item.image = signIn ? AppSymbol.login.image() : Self.plusImage
+        item.image = signIn ? Self.signInSymbol.image() : Self.plusImage
         item.style = signIn ? .prominent : .plain
         // Said outright: a bar item does not refresh everything one change
         // touches (the #547 family), and VoiceOver read a stale name.
@@ -101,4 +102,8 @@ public final class CreateBarItem {
     static let signInLabel = "Sign in"
     /// The "+" the tab wore.
     static var plusImage: UIImage? { UIImage.symbol(named: "core.plus") }
+
+    /// A guest's Sign in: the owner's door, filled as a primary button
+    /// (role 4; the owner's choice, 2026-12-13, #2894).
+    static let signInSymbol = AppSymbol.login.shape(role: .primary)
 }

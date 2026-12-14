@@ -62,7 +62,7 @@ package final class SettingsLinksViewController: UIViewController {
         SettingsLinksViewController(
             title: SettingsSection.help.title,
             rows: [
-                .link("Help Center", symbol: "questionmark.circle", url: links.helpCenter),
+                .link("Help Center", symbol: AppSymbol.help.rawValue, url: links.helpCenter),
                 .link("Contact Support", symbol: "envelope", url: links.contactSupport),
                 .link("Report a Problem", symbol: "ant", url: links.reportProblem)
             ],
@@ -75,10 +75,10 @@ package final class SettingsLinksViewController: UIViewController {
         SettingsLinksViewController(
             title: SettingsSection.legal.title,
             rows: [
-                .link("Terms of Service", symbol: "doc.text", url: links.termsOfService),
-                .link("Privacy Policy", symbol: "hand.raised", url: links.privacyPolicy),
+                .link("Terms of Service", symbol: AppSymbol.legal.rawValue, url: links.termsOfService),
+                .link("Privacy Policy", symbol: AppSymbol.lock.rawValue, url: links.privacyPolicy),
                 .link("Community Guidelines", symbol: "person.3", url: links.communityGuidelines),
-                .link("Legal Notice", symbol: "building.columns", url: links.legalNotice),
+                .link("Legal Notice", symbol: AppSymbol.legal.rawValue, url: links.legalNotice),
                 .link("Copyright Report", symbol: "c.circle", url: links.copyrightReport),
                 .link("Cookie and SDK Policy", symbol: "list.bullet.rectangle", url: links.cookiePolicy),
                 .link("Transparency Reports", symbol: "chart.bar.doc.horizontal", url: links.transparencyReports),

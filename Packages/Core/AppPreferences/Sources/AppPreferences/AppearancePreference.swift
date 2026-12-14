@@ -1,3 +1,4 @@
+import DesignSystem
 import UIKit
 
 /// Light, dark, or following iOS — for the whole app (Settings → App and
@@ -31,11 +32,14 @@ public enum AppearancePreference: String, CaseIterable, Sendable {
         }
     }
 
-    /// The SF Symbol drawn above the choice in Settings → Display.
+    /// The glyph drawn above the choice in Settings → Display: the half
+    /// circle for System (the device decides: both modes, never a sun beside
+    /// Light's), the owner's filled sun for Light (#2894), as the system's
+    /// moon for Dark.
     public var symbolName: String {
         switch self {
         case .system: "circle.lefthalf.filled"
-        case .light: "sun.max.fill"
+        case .light: AppSymbol.display.name(role: .mark)
         case .dark: "moon.fill"
         }
     }

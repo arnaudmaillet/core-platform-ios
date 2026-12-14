@@ -600,7 +600,7 @@ final class SnapMediaCardView: UIView {
         isFailureViewBuilt = true
         if failed {
             failureView.configure(
-                symbolName: "photo", title: "Couldn't load this photo",
+                symbolName: AppSymbol.emptyFrame.name(role: .mark), title: "Couldn't load this photo",
                 actionTitle: "Try Again", actionHandler: { [weak self] in self?.retryFailedPicture() }
             )
             bringSubviewToFront(failureView)

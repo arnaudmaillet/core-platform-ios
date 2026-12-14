@@ -332,7 +332,7 @@ package final class AppPreferencesViewController: UIViewController {
                 EmoteAnimationPreference.isOn = isOn
             }]
         case .appLanguage:
-            var content = Self.label("App Language", symbol: "globe")
+            var content = Self.label("App Language", symbol: AppSymbol.globe.rawValue)
             content.secondaryText = Self.currentLanguageName()
             cell.contentConfiguration = content
         case .autoplay:

@@ -265,6 +265,58 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     case chevronDown = "core.chevron.down"
     case chevronDownFill = "core.chevron.down.fill"
 
+    // Settings' glyphs, the owner's (#2894, `dev/symbols/family`): one per
+    // root row, the page in outline (the owner's choice, 2026-12-13), and
+    // wherever a glyph means the same (the table in `family/README.md`).
+    /// Account: a profile card (`person.crop.circle` in Settings).
+    case account = "core.account"
+    case accountFill = "core.account.fill"
+    /// Security and Login: a key (`lock.shield` in Settings).
+    case key = "core.key"
+    case keyFill = "core.key.fill"
+    /// Family and Teens: an adult and a child (`figure.2.and.child.holdinghands`).
+    case family = "core.family"
+    case familyFill = "core.family.fill"
+    /// Wallet and Purchases: a wallet with its clasp (`creditcard`).
+    case wallet = "core.wallet"
+    case walletFill = "core.wallet.fill"
+    /// Ads and Data: a target (`chart.bar.doc.horizontal`).
+    case target = "core.target"
+    case targetFill = "core.target.fill"
+    /// Safety, a status in good standing: a shield with a tick (`exclamationmark.shield`, `checkmark.shield`).
+    case shieldCheck = "core.shield.check"
+    case shieldCheckFill = "core.shield.check.fill"
+    /// What you see, who sees you: an eye (`eye`).
+    case eye = "core.eye"
+    case eyeFill = "core.eye.fill"
+    /// Your activity, a history: the history arrow round two hands (`clock.arrow.circlepath`).
+    case activity = "core.activity"
+    case activityFill = "core.activity.fill"
+    /// Playback and Sound: play with two waves (`play.rectangle`).
+    case playback = "core.playback"
+    case playbackFill = "core.playback.fill"
+    /// Display: a sun (`circle.lefthalf.filled`).
+    case display = "core.display"
+    case displayFill = "core.display.fill"
+    /// Comments on media: a photo with a bubble (`core.comment` in Settings).
+    case photoComment = "core.photo.comment"
+    case photoCommentFill = "core.photo.comment.fill"
+    /// Language: a globe (`globe` where it means a language).
+    case globe = "core.globe"
+    case globeFill = "core.globe.fill"
+    /// Storage: a two-tier cylinder (`internaldrive`).
+    case storage = "core.storage"
+    case storageFill = "core.storage.fill"
+    /// Battery: a battery at its low level (`battery.50`).
+    case battery = "core.battery"
+    case batteryFill = "core.battery.fill"
+    /// Help and Support: a lifebuoy (`questionmark.circle` where it means help).
+    case help = "core.help"
+    case helpFill = "core.help.fill"
+    /// Legal: a pair of scales (`doc.text` in Settings, the Legal Notice's `building.columns`).
+    case legal = "core.legal"
+    case legalFill = "core.legal.fill"
+
     /// The glyph as a template image, sized by `configuration` (a text style
     /// for a glyph beside text, a point size for fixed chrome — see
     /// `textStyle(_:)` and `fixed(_:)`).
@@ -326,6 +378,22 @@ public enum AppSymbol: String, CaseIterable, Sendable {
         case .country, .countryFill: "Country"
         case .city, .cityFill: "City"
         case .street, .streetFill: "Street"
+        case .account, .accountFill: "Account"
+        case .key, .keyFill: "Security"
+        case .family, .familyFill: "Family"
+        case .wallet, .walletFill: "Wallet"
+        case .target, .targetFill: "Ads"
+        case .shieldCheck, .shieldCheckFill: "Safety"
+        case .eye, .eyeFill: "Visibility"
+        case .activity, .activityFill: "Activity"
+        case .playback, .playbackFill: "Playback"
+        case .display, .displayFill: "Display"
+        case .photoComment, .photoCommentFill: "Comments on Media"
+        case .globe, .globeFill: "Language"
+        case .storage, .storageFill: "Storage"
+        case .battery, .batteryFill: "Battery"
+        case .help, .helpFill: "Help"
+        case .legal, .legalFill: "Legal"
         case .chevronRight, .chevronRightFill: "Next"
         case .chevronLeft, .chevronLeftFill: "Back"
         case .chevronUp, .chevronUpFill: "Up"

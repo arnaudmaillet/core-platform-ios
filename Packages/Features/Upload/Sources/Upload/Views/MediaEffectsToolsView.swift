@@ -43,7 +43,7 @@ enum MediaEffectsCatalog {
 
     static func glyph(_ key: LookAdjustments.Key) -> String {
         switch key {
-        case .brightness: "sun.max"
+        case .brightness: AppSymbol.display.name(role: .control)
         case .contrast: "circle.lefthalf.filled"
         case .saturation: "drop.halffull"
         case .warmth: "thermometer.medium"

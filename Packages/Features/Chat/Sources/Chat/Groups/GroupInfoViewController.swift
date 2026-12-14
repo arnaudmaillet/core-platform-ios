@@ -95,7 +95,7 @@ final class GroupInfoViewController: ConversationInfoPageViewController {
             case .visibility:
                 plain.append(UIMenu(
                     title: "Visibility", subtitle: GroupCopy.visibilityTitle(state.visibility),
-                    image: UIImage.symbol(named: state.visibility == .public ? "globe" : "core.lock"),
+                    image: UIImage.symbol(named: state.visibility == .public ? AppSymbol.globe.rawValue : AppSymbol.lock.rawValue),
                     children: GroupCopy.choosableVisibilities.map { choice in
                         UIAction(
                             title: GroupCopy.visibilityTitle(choice), subtitle: GroupCopy.visibilityExplanation(choice),
@@ -115,7 +115,7 @@ final class GroupInfoViewController: ConversationInfoPageViewController {
                 })
             case .leave:
                 ways.append(UIAction(
-                    title: "Leave Group", image: UIImage.symbol(named: "rectangle.portrait.and.arrow.right"), attributes: .destructive
+                    title: "Leave Group", image: AppSymbol.logout.image(role: .control), attributes: .destructive
                 ) { [weak self] _ in self?.confirmLeave() })
             case .shareAsPost:
                 break

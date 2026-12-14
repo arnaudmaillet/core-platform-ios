@@ -18,6 +18,7 @@ struct OwnedSymbolGuardTests {
         "CaptureViewController+Script.swift": "the capture script's command words (\"lock\", \"timer\"), not glyphs",
         "PushPayload.swift": "a push's kind as the server words it (\"message\", #2722), not a glyph",
         "DebugDashboardTools.swift": "the DEBUG local push's payload kind (\"message\", #2722), not a glyph",
+        "MapboxCanvas+FacesQA.swift": "a QA sweep's phase (\"globe\", the widest zoom), not a glyph",
     ]
 
     static let names = [
@@ -44,8 +45,8 @@ struct OwnedSymbolGuardTests {
         "\"bubble.left\"", "\"bubble.left.fill\"",
         "\"arrow.trianglehead.2.clockwise.rotate.90\"",
         // The owner's icon family, part 2 (#2693): each system glyph its
-        // symbol replaces. `globe` (Public, the app's language), Report's
-        // `flag` and the system's edit menu are not the family's and stay.
+        // symbol replaces. Report's `flag` and the system's edit menu are not
+        // the family's and stay (`globe` became the owner's in #2894).
         // `person.crop.circle.badge.minus` stays for Restrict and Muted
         // Accounts; Unfollow and Remove Follower are `core.unfollow`.
         "\"lock\"", "\"lock.fill\"", "\"lock.open\"", "\"lock.open.fill\"",
@@ -57,6 +58,16 @@ struct OwnedSymbolGuardTests {
         // `chevron.up.chevron.down` is not the family's and stays.
         "\"chevron.right\"", "\"chevron.left\"", "\"chevron.up\"", "\"chevron.down\"",
         "\"chevron.forward\"", "\"chevron.backward\"",
+        // Settings' glyphs (#2894): the system names each replaced everywhere.
+        // The ones kept for another meaning are not banned (`eye`,
+        // `internaldrive` in the debug dashboard, `clock.arrow.circlepath` for
+        // a wallet claim, `questionmark.circle` for an unknown device).
+        "\"creditcard\"", "\"figure.2.and.child.holdinghands\"", "\"battery.50\"",
+        "\"checkmark.shield\"", "\"exclamationmark.shield\"",
+        // The owner's choices of 2026-12-13 (#2894): the audience's Public is
+        // the globe, two-step sign-in the shield and tick, a passkey the key,
+        // a help button the lifebuoy.
+        "\"globe\"", "\"lock.shield\"", "\"person.badge.key\"", "\"questionmark\"",
     ]
 
     private static var root: URL {

@@ -88,6 +88,8 @@ struct CreateBarItemTests {
         #expect(create.item.style == .prominent)
         #expect(create.item.menu == nil)
         #expect(create.item.image != nil)
+        // The door filled, role 4 (#2894): a prominent primary button.
+        #expect(CreateBarItem.signInSymbol.rawValue == "core.login.fill")
         fire(try #require(create.item.primaryAction))
         #expect(spy.signIns == 1)
         #expect(spy.opened.isEmpty)

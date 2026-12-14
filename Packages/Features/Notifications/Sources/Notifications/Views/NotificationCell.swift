@@ -374,7 +374,7 @@ final class KindBadgeView: UIView {
         case .comment: (PostActionSymbol.commentsFilled, neutral)
         case .reply: ("arrowshape.turn.up.left.fill", neutral)
         case .mention: ("at", neutral)
-        case .supervisionStarted: ("figure.2.and.child.holdinghands", neutral)
+        case .supervisionStarted: (AppSymbol.family.name(role: .mark), neutral)
         case .supervisionEnded: ("xmark", neutral)
         case .supervisionCameOfAge: ("party.popper.fill", neutral)
         case .other: (AppSymbol.bell.name(role: .mark), neutral)
