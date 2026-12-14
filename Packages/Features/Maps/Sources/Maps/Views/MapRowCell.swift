@@ -18,14 +18,17 @@ import UIKit
 ///   selected person folds the row onto them (`MapRowFoldView`), and the
 ///   primary fill of 2026-12-04 goes;
 /// - a person with a **map post the viewer hasn't seen** wears the brand's
-///   ring round the face (#2813, `Palette.storyRingGradient`), always a
+///   ring round the face (#2813, `Palette.storyRingGradient`; the brand's
+///   primary with the MVP, #2922, and only for posts new since the last
+///   visit, `MapRowUnseen`), always a
 ///   closed circle, a friend's too (#2899, the owner 2026-12-13): it passes
 ///   its gap under the friend's oval, which rests inside the face
 ///   (`AvatarMarkCut.ringPath`). Round a friend it embraces the face and
 ///   the oval at its gap (#2915): it fills the two wedges beside the oval,
 ///   with a rounded corner where a tip of the face meets the oval. The face
 ///   itself is never touched: a ringed friend's is an un-ringed friend's;
-/// - a **friend** wears a dark oval at the bottom of the face with the
+/// - a **friend** wears a dark oval at the bottom of the face (never in the
+///   row with the MVP, #2922: friendship isn't news; the fold keeps it) with the
 ///   friends glyph in it (`core.friends.fill`, #2603), set in a cut-out of
 ///   the face (#2726): the corner badge stuck out of the circle and made
 ///   every friend's bubble read off-centre; a dome laid over the photo met
@@ -131,7 +134,7 @@ final class MapRowCell: UICollectionViewCell {
         ring.mask = ringMask
         ring.startPoint = Palette.brandGradientStart
         ring.endPoint = Palette.brandGradientEnd
-        ring.locations = Palette.storyRingGradientLocations
+        ring.locations = Self.ringLocations(mvp: MapFlags.mvp)
         ring.opacity = 0
 
         tile.backgroundColor = .secondarySystemBackground
@@ -408,7 +411,18 @@ final class MapRowCell: UICollectionViewCell {
     }
 
     private func updateRingColors() {
-        ring.colors = Palette.storyRingGradient.map { $0.resolvedColor(with: traitCollection).cgColor }
+        ring.colors = Self.ringColors(mvp: MapFlags.mvp).map { $0.resolvedColor(with: traitCollection).cgColor }
+    }
+
+    /// The ring's colours: the signature gradient (#2813); with the MVP
+    /// (#2922, `-map-mvp`) the brand's primary — the gradient means
+    /// "playing now" on the map, nothing else.
+    static func ringColors(mvp: Bool) -> [UIColor] {
+        mvp ? [Palette.tint, Palette.tint] : Palette.storyRingGradient
+    }
+
+    static func ringLocations(mvp: Bool) -> [NSNumber]? {
+        mvp ? nil : Palette.storyRingGradientLocations
     }
 
     override func layoutSubviews() {

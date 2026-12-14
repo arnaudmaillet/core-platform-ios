@@ -44,6 +44,8 @@ extension MapsViewController {
         // The rings (#2813): a person whose latest map post is newer than the
         // last time the viewer saw their posts.
         if let seenPeople { feed.seenAt = { seenPeople.seenAt($0) } }
+        // The MVP (#2922): only what is new since the last visit.
+        if MapFlags.mvp, let seenPeople { feed.lastVisit = seenPeople.startVisit() }
         return feed
     }
 

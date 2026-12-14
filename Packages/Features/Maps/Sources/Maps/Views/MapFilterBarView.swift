@@ -134,10 +134,19 @@ final class MapFilterBarView: UIView {
         cell.menu = bubbleMenu(for: item)
     }
 
+    /// Whether a row bubble wears the friend's dome (#2726): never with
+    /// the MVP (#2922, `-map-mvp`) — friendship isn't news; the fold and the
+    /// long-press menu still say it.
+    static func bubbleWearsFriendDome(_ isFriend: Bool, mvp: Bool) -> Bool {
+        isFriend && !mvp
+    }
+
     private func kind(for item: MapRowContent.Item) -> MapRowCell.Kind? {
         switch item {
         case .person(let id):
-            return content.person(id).map { .person($0.favorite, isFriend: $0.isFriend) }
+            return content.person(id).map {
+                .person($0.favorite, isFriend: Self.bubbleWearsFriendDome($0.isFriend, mvp: MapFlags.mvp))
+            }
         case .place(let url):
             return content.place(url).map { .place($0) }
         }

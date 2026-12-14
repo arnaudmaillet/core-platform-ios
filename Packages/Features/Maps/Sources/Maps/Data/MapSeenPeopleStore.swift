@@ -20,6 +20,17 @@ enum MapRowUnseen {
         guard let seenAt else { return true }
         return lastActive > seenAt
     }
+
+    /// The MVP's ring (#2922, `-map-mvp`): a map post new since the
+    /// viewer's last visit (`lastVisit`), and not seen since — a person with
+    /// nothing new wears none, however long ago they were seen.
+    static func hasNew(lastActive: Date?, seenAt: Date?, lastVisit: Date) -> Bool {
+        guard let lastActive else { return false }
+        return lastActive > max(seenAt ?? .distantPast, lastVisit)
+    }
+
+    /// The first visit has no last one: the day before counts as new.
+    static let firstVisitWindow: TimeInterval = 24 * 60 * 60
 }
 
 /// When the viewer last saw each person's map posts (#2813), on the device,
@@ -57,6 +68,19 @@ final class MapSeenPeopleStore: @unchecked Sendable {
                 }
             }
             defaults.set(seen, forKey: key)
+        }
+    }
+
+    /// The map's visit starts (#2922, the MVP): when the last one started —
+    /// what "new since your last visit" is measured from — and this one is
+    /// kept for the next. No last visit: `MapRowUnseen.firstVisitWindow`
+    /// before `now`.
+    func startVisit(at now: Date = Date()) -> Date {
+        lock.withLock {
+            let visitKey = key + ".visit"
+            let last = defaults.double(forKey: visitKey)
+            defaults.set(now.timeIntervalSince1970, forKey: visitKey)
+            return last > 0 ? Date(timeIntervalSince1970: last) : now.addingTimeInterval(-MapRowUnseen.firstVisitWindow)
         }
     }
 

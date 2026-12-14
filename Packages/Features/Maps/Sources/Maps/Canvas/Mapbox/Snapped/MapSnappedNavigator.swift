@@ -60,6 +60,13 @@ protocol MapSnappedNavHost: AnyObject {
     /// edge light, the announcement. Turned off, `landing` is the face the
     /// halo goes back to, where the ripple closes in from the edges.
     func snappedFreeLockChanged(_ isOn: Bool, at point: CGPoint?, landing: MapSnappedPick.Candidate?)
+    /// The focus about to change is the viewer's own step (a swipe, the
+    /// rotor, a reach's landing): the halo's drop of light may run (#2922).
+    func snappedUserStepped()
+}
+
+extension MapSnappedNavHost {
+    func snappedUserStepped() {}
 }
 
 /// Snapped navigation's live half (#2803, the owner 2026-12-08: no delay for
@@ -402,6 +409,7 @@ final class MapSnappedNavigator: NSObject {
     /// The step lands on `target`, else reaches farther that way.
     private func land(_ target: MapSnappedPick.Candidate?, direction: CGVector) {
         guard let target else { return reachFarther(direction) }
+        host.snappedUserStepped()
         focus(target.id)
         host.snappedGlide(to: target)
     }
@@ -483,6 +491,7 @@ final class MapSnappedNavigator: NSObject {
         landing = nil
         mode.snappedBack()
         zoomAtFree = nil
+        host.snappedUserStepped()
         focus(face)
     }
 
@@ -555,6 +564,7 @@ final class MapSnappedNavigator: NSObject {
     func focusByRotor(_ id: String) {
         guard let target = host.snappedCandidates().first(where: { $0.id == id }) else { return }
         mode.stepped()
+        host.snappedUserStepped()
         focus(id)
         host.snappedGlide(to: target)
     }

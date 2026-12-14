@@ -199,14 +199,29 @@ final class MapRowFeed {
         didSet { publish() }
     }
 
+    /// When the viewer's last visit to the map started (#2922, the MVP's
+    /// `-map-mvp`): a ring then means a post new since, not yet seen
+    /// (`MapRowUnseen.hasNew`). Nil: #2813's rule.
+    var lastVisit: Date? {
+        didSet { publish() }
+    }
+
     /// Someone was seen (#2813): their ring goes, in place.
     func seenChanged() {
         publish()
     }
 
     private func publish() {
+        let lastVisit = lastVisit
         let unseen: ((MapRowPerson) -> Bool)? = seenAt.map { seenAt in
-            { MapRowUnseen.hasUnseen(lastActive: $0.lastActive, seenAt: seenAt($0.id)) }
+            { person in
+                guard let lastVisit else {
+                    return MapRowUnseen.hasUnseen(lastActive: person.lastActive, seenAt: seenAt(person.id))
+                }
+                return MapRowUnseen.hasNew(
+                    lastActive: person.lastActive, seenAt: seenAt(person.id), lastVisit: lastVisit
+                )
+            }
         }
         let next = roster.content(now: now(), unseen: unseen)
         guard next != content else { return }

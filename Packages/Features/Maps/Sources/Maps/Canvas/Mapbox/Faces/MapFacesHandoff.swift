@@ -143,6 +143,15 @@ struct MapHaloHandoff: Equatable {
         self.level = Double(level)
     }
 
+    /// The halo fading where it stands, on `slot` (#2922, the MVP's quiet
+    /// change): no flight — it stays on its face and dims away.
+    static func fadeInPlace(_ id: String, slot: MapFaceSlot, level: Float, now: CFTimeInterval) -> MapHaloHandoff {
+        var handoff = MapHaloHandoff(from: (id, slot), to: (id, slot), level: level, now: now)
+        handoff.velocity = .zero
+        handoff.fade(at: now)
+        return handoff
+    }
+
     /// Whether it heads for `id` now (and so `id` wears no halo yet).
     func isHeading(to id: String?) -> Bool { id != nil && to == id && fadingSince == nil }
 

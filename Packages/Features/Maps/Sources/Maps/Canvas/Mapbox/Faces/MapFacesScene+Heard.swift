@@ -58,7 +58,15 @@ extension MapFacesScene {
         heardHalo.reset()
         renderer.haloLevel = heardHalo.level
         heardHaloStep = 0
-        handHalo(from: previous, to: id, level: level)
+        // The MVP (#2922): the drop of light answers the viewer's own step
+        // only; any other change cross-fades in place.
+        let travels = !Self.haloStill || haloTravelsNext
+        haloTravelsNext = false
+        if travels {
+            handHalo(from: previous, to: id, level: level)
+        } else {
+            fadeHalo(from: previous, to: id, level: level)
+        }
         setHaloFlag(haloHandoff?.isHeading(to: id) == true ? nil : id)
         setNeedsFrame()
     }
@@ -147,6 +155,41 @@ extension MapFacesScene {
             reduceMotion: model.reduceMotion, viewSize: viewSize, now: now, preHalo: preRadius
         )
         aimReleased(from: previous, to: id, travels: haloHandoff != nil, inset: preInset)
+    }
+
+    /// A change the viewer did not make (#2922, the MVP: a re-rank, a pan,
+    /// a post already seen): no drop of light — the old halo fades where it
+    /// stands while the new one fades in on its face.
+    private func fadeHalo(from previous: String?, to id: String?, level: Float) {
+        haloHandoff = nil
+        haloQuietFade = nil
+        let preInset = id.flatMap { preHalo.handOver(to: $0) }
+        if let frame = lastFrame, !haloSuppressed, let previous, previous != id,
+           let slot = place(previous, in: frame), !slot.isDot {
+            haloQuietFade = MapHaloHandoff.fadeInPlace(previous, slot: slot, level: level, now: CACurrentMediaTime())
+        }
+        if id != nil { haloFade.restart() }
+        aimReleased(from: previous, to: id, travels: false, inset: preInset)
+    }
+
+    /// One frame of the quiet fade (#2922): what the shader draws, nil once
+    /// it has faded.
+    func stepQuietFade(_ frame: MapFacesFrame, at now: CFTimeInterval) -> MapHaloHandoffUniforms? {
+        guard var fade = haloQuietFade, !haloSuppressed else {
+            haloQuietFade = nil
+            return nil
+        }
+        let outcome = fade.step(
+            at: now, leavingSlot: place(fade.leaving.id, in: frame), targetSlot: nil,
+            viewSize: CGSize(width: frame.width, height: frame.height)
+        )
+        guard case .draw(var uniforms) = outcome else {
+            haloQuietFade = nil
+            return nil
+        }
+        haloQuietFade = fade
+        uniforms.cuts.w = Float(renderer.pixelsPerPoint)
+        return uniforms
     }
 
     /// Face `id` where `frame` draws it, if it is on the screen.

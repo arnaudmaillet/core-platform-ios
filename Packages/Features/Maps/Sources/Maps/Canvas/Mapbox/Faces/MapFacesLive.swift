@@ -254,6 +254,10 @@ struct MapFaceHaloFade: Equatable {
     /// Fully shown at once: a halo riding its face's entrance (#2803) takes
     /// its brightness from the face's growth instead.
     mutating func show() { progress = 1 }
+
+    /// From nothing again: the halo fades in on a new face (#2922, a quiet
+    /// change), over `fadeIn`.
+    mutating func restart() { progress = 0 }
 }
 
 /// The halo of the top three's largest face (#2769, the owner's picks over
@@ -294,8 +298,10 @@ struct MapFaceHalo: Equatable {
     /// clock for the whole halo, the travelling drop included, so nothing
     /// jumps when it changes face: a unit vector turning clockwise once per
     /// `turnPeriod`, the colours going its way. Pure.
-    static func axis(at time: Double, reducesMotion: Bool) -> SIMD2<Float> {
-        guard !reducesMotion, time.isFinite else { return restingAxis }
+    ///
+    /// Still (#2922, the MVP's `-map-mvp`): the gradient never turns.
+    static func axis(at time: Double, reducesMotion: Bool, still: Bool = false) -> SIMD2<Float> {
+        guard !reducesMotion, !still, time.isFinite else { return restingAxis }
         var turn = time.truncatingRemainder(dividingBy: turnPeriod) / turnPeriod
         if turn < 0 { turn += 1 }
         let angle = -Double.pi / 4 + 2 * Double.pi * turn
@@ -304,6 +310,23 @@ struct MapFaceHalo: Equatable {
     /// How fast it follows the beat, and settles to rest when the face falls
     /// silent, at 60 Hz: soft enough that no change jumps.
     static let follow: Float = 0.3
+
+    /// How the halo breathes (#2922): steadily, as #2769 chose; or — the
+    /// MVP's one meaning for the light, `-map-mvp` — once as it lands, then
+    /// still; or never (the MVP under Reduce Motion).
+    enum Breath: Equatable {
+        case steady
+        case once
+        case none
+
+        /// The MVP's breath, or today's.
+        static func of(mvp: Bool, reducesMotion: Bool) -> Breath {
+            guard mvp else { return .steady }
+            return reducesMotion ? .none : .once
+        }
+    }
+
+    var breath = Breath.steady
 
     /// Where the pulse is now, 0 (rest) … 1 (full).
     private(set) var level: Float = 0
@@ -316,12 +339,32 @@ struct MapFaceHalo: Equatable {
         Float(0.5 - 0.5 * cos(2 * Double.pi * beat / period))
     }
 
+    /// The pulse `beat` seconds in for `breath`: once, one period then rest;
+    /// none, rest. Pure.
+    static func pulse(at beat: Double, breath: Breath) -> Float {
+        switch breath {
+        case .steady: pulse(at: beat)
+        case .once: beat < period ? pulse(at: beat) : 0
+        case .none: 0
+        }
+    }
+
+    /// Whether it still moves: breathing, or settling to rest. A still halo
+    /// asks for no frame (#2922).
+    var isMoving: Bool {
+        switch breath {
+        case .steady: true
+        case .once: beat < Self.period || level > 0.002
+        case .none: level > 0.002
+        }
+    }
+
     /// One frame's step, `elapsed` seconds after the last: on the beat while
     /// `heard`, towards rest when not.
     mutating func step(heard: Bool, elapsed: Double) {
         let elapsed = max(0, min(elapsed, 0.25))
         if heard { beat += elapsed }
-        let target = heard ? Self.pulse(at: beat) : 0
+        let target = heard ? Self.pulse(at: beat, breath: breath) : 0
         let frames = Float(elapsed * 60)
         level += (target - level) * (1 - pow(1 - Self.follow, frames))
     }

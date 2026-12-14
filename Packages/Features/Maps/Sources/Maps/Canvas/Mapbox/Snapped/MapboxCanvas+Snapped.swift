@@ -142,6 +142,8 @@ extension MapboxCanvas: MapSnappedNavHost {
                 accessibility.setNeedsRebuild()
             }
         }
+        // A step's drop of light was for this change only (#2922).
+        faces.haloTravelsNext = false
         refreshHeardCover()
         onTopThreeChange?()
     }
@@ -155,6 +157,11 @@ extension MapboxCanvas: MapSnappedNavHost {
             id, drawn: drawn, arriving: navigator.arrivingID,
             hider: faces.lastLayout?.groups.first { $0.value.contains(id) }?.key, first: faces.topIDs.first
         )
+    }
+
+    /// The viewer's own step (#2922): the halo's change it brings travels.
+    func snappedUserStepped() {
+        faces.haloTravelsNext = true
     }
 
     /// The step's glide: the camera carries on in the swipe's direction till
