@@ -140,6 +140,9 @@ final class MapSnappedNavigator: NSObject {
     /// What the swipe aims at now, as a key (target and detent), to tick on
     /// a change; nil, nothing aimed.
     private var aimKey: String?
+    /// The last step (#2924): the post it left, the one it landed on, and
+    /// its way on the screen — a flick back the other way returns.
+    private(set) var lastStep: (from: String, to: String, direction: CGVector)?
     private var aiming: Bool { aimsLive || drawsBow }
 
     /// The clock, the haptics and the scheduler: injected by the tests.
@@ -251,6 +254,13 @@ final class MapSnappedNavigator: NSObject {
     /// focused face: the release's own rule (`MapSnappedAim.aim`).
     func aim(translation: CGVector, speed: CGFloat) -> MapSnappedAim.Aim? {
         let candidates = host.snappedCandidates()
+        // The way back shows as it lands (#2924).
+        if MapSwipeClassifier.isStep(distance: hypot(translation.dx, translation.dy), speed: speed, tuning: tuning) {
+            let direction = MapSwipeClassifier.stepDirection(forTranslation: translation)
+            if let back = wayBack(direction, among: candidates) {
+                return MapSnappedAim.Aim(target: back, direction: direction, detent: 0, onScreen: true)
+            }
+        }
         let focused = focusedID
         let swipe = MapSnappedAim.Swipe(
             translation: translation, speed: speed, origin: aimOrigin(candidates), onScreen: candidates,
@@ -387,6 +397,7 @@ final class MapSnappedNavigator: NSObject {
     }
 
     private func goFree() {
+        lastStep = nil
         clearAim()
         zoomAnchorID = nil
         reachToken += 1
@@ -404,6 +415,7 @@ final class MapSnappedNavigator: NSObject {
 
     /// A step begins: the reach under way and its landing go.
     private func stepped() {
+        lastStep = nil
         mode.stepped()
         reachToken += 1
         flight = nil
@@ -413,6 +425,7 @@ final class MapSnappedNavigator: NSObject {
     /// The step lands on `target`, else reaches farther that way.
     private func land(_ target: MapSnappedPick.Candidate?, direction: CGVector) {
         guard let target else { return reachFarther(direction) }
+        if let from = focusedID, from != target.id { lastStep = (from, target.id, direction) }
         host.snappedUserStepped()
         focus(target.id)
         host.snappedGlide(to: target)
@@ -420,8 +433,13 @@ final class MapSnappedNavigator: NSObject {
 
     /// One step in `direction` from the focused post.
     func step(_ direction: CGVector) {
-        stepped()
         let candidates = host.snappedCandidates()
+        // A flick back returns (#2924), whatever the scores.
+        if let back = wayBack(direction, among: candidates) {
+            stepped()
+            return land(back, direction: direction)
+        }
+        stepped()
         land(Self.next(
             from: aimOrigin(candidates), direction: direction, onScreen: candidates,
             offScreen: { self.host.snappedOffscreenCandidates() }, reach: tuning.offscreenReach * host.snappedViewSide,
@@ -563,6 +581,18 @@ final class MapSnappedNavigator: NSObject {
             from: origin, direction: direction, onScreen: onScreen, offScreen: offScreen, reach: reach,
             excluding: focused, seen: seen, tuning: tuning, whole: false
         ).first
+    }
+
+    /// The post just left, when `direction` runs back the last step's way
+    /// (within `flickBackCone`) from the post it landed on, and it is still
+    /// drawn (#2924, the MVP). Nil: none, or the flag off.
+    func wayBack(_ direction: CGVector, among candidates: [MapSnappedPick.Candidate]) -> MapSnappedPick.Candidate? {
+        guard tuning.flickBackReturns, !mode.isFree, let last = lastStep, focusedID == last.to else { return nil }
+        let length = hypot(direction.dx, direction.dy), lastLength = hypot(last.direction.dx, last.direction.dy)
+        guard length > 0, lastLength > 0 else { return nil }
+        let cosine = -(direction.dx * last.direction.dx + direction.dy * last.direction.dy) / (length * lastLength)
+        guard Double(cosine) >= cos(tuning.flickBackCone * .pi / 180) else { return nil }
+        return candidates.first { $0.id == last.from }
     }
 
     /// The rotor's step (VoiceOver, #2803): focus `id` and glide to it.

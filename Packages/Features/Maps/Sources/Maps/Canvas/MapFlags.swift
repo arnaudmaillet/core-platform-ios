@@ -67,9 +67,10 @@ enum MapFlags {
     /// (#2832, `-map-swipe-target`): the target wears a quiet pre-halo and a
     /// dotted bridge runs to it from the selection (#2906); an arc of the
     /// edge light points to one off the screen, the bridge running to it.
+    /// With the MVP (#2924) always: the target is predictable, and shown.
     static func swipeTarget() -> Bool {
         #if DEBUG
-        DebugFlags.isOn("-map-swipe-target")
+        DebugFlags.isOn("-map-swipe-target") || mvp
         #else
         false
         #endif

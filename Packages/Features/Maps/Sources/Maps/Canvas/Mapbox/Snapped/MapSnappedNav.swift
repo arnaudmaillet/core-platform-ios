@@ -99,6 +99,15 @@ struct MapSnappedNavTuning: Equatable {
     /// with the MVP (#2923) the nearest in the comfort zone, the camera
     /// staying where it came to rest.
     var hopsInComfortZone = false
+    /// Aim beats novelty (#2924, the MVP): within this many degrees of the
+    /// flick's way the nearest face wins, seen or not; #2803's score (and
+    /// its seen weight) ranks only what lies outside. Nil: today's rule.
+    var aimCone: Double?
+    /// A flick the opposite way to the last step goes back to the post just
+    /// left, whatever the scores (#2924, the MVP) — within this many degrees
+    /// of the way back.
+    var flickBackReturns = false
+    var flickBackCone: Double = 60
 
     static let standard = MapSnappedNavTuning()
 
@@ -108,6 +117,8 @@ struct MapSnappedNavTuning: Equatable {
         if mvp {
             tuning.reachesFarther = false
             tuning.hopsInComfortZone = true
+            tuning.aimCone = 20
+            tuning.flickBackReturns = true
         }
         return tuning
     }
