@@ -29,6 +29,12 @@ final class MapMVPState {
     var isMinor: @MainActor () -> Bool = { false }
     /// Names the places at the seams (#2926, #2927).
     var areaNamer: (any MapAreaNaming)?
+    /// The map's seams (#2927): where it last rested, its title, its clock.
+    var mapArea: MapArea?
+    var mapClock = MapSeamClock()
+    var mapSeamTitle: MapSeamTitleView?
+    var mapSeamDue: DispatchWorkItem?
+    var seamAsk = 0
 }
 
 // The faces of people the viewer knows show their author, and the heard

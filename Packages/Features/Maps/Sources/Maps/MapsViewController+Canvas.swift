@@ -42,6 +42,7 @@ extension MapsViewController: MapCanvasDelegate {
         flushPendingDiffs()
         scheduleQuery()
         placeHeardPillSoon()
+        seamMapRested()
     }
 
     func canvasDidMove(_ canvas: any MapCanvas) {

@@ -729,6 +729,7 @@ final class MapsViewController: UIViewController {
         configureFilterBar()
         configureCountries()
         installMVPPeople()
+        installSeams()
     }
 
     // MARK: - The picture the viewer is leaving
