@@ -20,6 +20,11 @@ extension LaunchArgument {
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")
+    /// `-map-style <style>,<theme>,<light>,<palette>`: in DEBUG, the map
+    /// starts on that look, with the style picker shown (#2932) — e.g.
+    /// `standard,default,dusk,contrast`, or a Studio URL first. A missing or
+    /// unknown word keeps the shipped one.
+    static let mapStyle = LaunchArgument("-map-style")
     /// `-map-swipe-hold <dx>,<dy>[,<seconds>]`: with `-map-snapped-nav` and
     /// `-map-swipe-target`, a one-finger swipe of (dx, dy) points held on the
     /// focused face 10 s after launch — the target's pre-halo and the bridge

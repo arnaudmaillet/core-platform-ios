@@ -23,7 +23,10 @@ import LaunchArguments
 /// of Mapbox's, our own by zoom, and a palette clear of the halo's hues
 /// (`MapboxCalmBase`). The flag off, the base is as above.
 struct MapboxBaseStyle: Equatable, Sendable {
-    enum Theme: String, Sendable {
+    enum Theme: String, CaseIterable, Sendable {
+        /// Standard's own colours: the debug style picker's (#2932), or
+        /// `-mapbox-theme default`.
+        case `default`
         case faded
         case monochrome
     }

@@ -129,6 +129,10 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var calmObjectsRaised = false
     /// Nothing that way within a flick's reach (#2923): the screen's note.
     var onNothingThisWay: (() -> Void)?
+    #if DEBUG
+    /// The debug style picker (#2932): shown with the dashboard's switch.
+    var stylePicker: MapStylePicker?
+    #endif
 
     init(
         imagePipeline: ImagePipeline,
@@ -143,9 +147,17 @@ final class MapboxCanvas: NSObject, MapCanvas {
         // ⚠️ BEFORE ANY MAPBOX OBJECT: the SDK starts its events service with
         // the map view, and reads the opt-out then (#2614).
         MapboxTelemetry.prepare()
+        #if DEBUG
+        // The look the debug style picker starts on (#2932): the shipped one
+        // unless it is on.
+        let picker = MapStylePicker(base: style)
+        let styleURI = picker.launchStyleURI
+        #else
+        let styleURI = StyleURI.standard
+        #endif
         let options = MapInitOptions(
             cameraOptions: CameraOptions(center: CLLocationCoordinate2D(latitude: 20, longitude: 0), zoom: 1),
-            styleURI: .standard
+            styleURI: styleURI
         )
         mapView = MapView(frame: .zero, mapInitOptions: options)
         faces = MapFacesScene(map: mapView.mapboxMap)
@@ -169,6 +181,10 @@ final class MapboxCanvas: NSObject, MapCanvas {
         installEdgeZoom(gesture: edgeZooms)
         if snappedNavs { installSnappedNav() }
         if style.isCalm { installCalmTilt() }
+        #if DEBUG
+        stylePicker = picker
+        picker.attach(to: self)
+        #endif
     }
 
     var view: UIView { container }

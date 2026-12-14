@@ -48,34 +48,59 @@ enum MapboxCalmBase {
         colour.saturation <= neutralSaturation || !haloHues.contains(colour.hue)
     }
 
+    /// The five tones a palette is made of: every colour key the diet sets
+    /// takes one of them (`palette(_:)`).
+    struct Tones: Equatable, Sendable {
+        var land: Colour
+        /// The land uses and the buildings.
+        var built: Colour
+        /// One warm-grey road weight: motorways, trunks and streets alike.
+        var road: Colour
+        /// Neutral cool grey: the river and the coast as plain shapes.
+        var water: Colour
+        /// A faint green, about 4 % over the land.
+        var green: Colour
+    }
+
+    /// The diet's tones, light or dark.
+    static func tones(dark: Bool) -> Tones {
+        dark ? Tones(
+            land: Colour(hue: 30, saturation: 0.04, lightness: 0.13),
+            built: Colour(hue: 30, saturation: 0.03, lightness: 0.16),
+            road: Colour(hue: 30, saturation: 0.05, lightness: 0.24),
+            water: Colour(hue: 210, saturation: 0.06, lightness: 0.2),
+            green: Colour(hue: 110, saturation: 0.1, lightness: 0.16)
+        ) : Tones(
+            land: Colour(hue: 40, saturation: 0.08, lightness: 0.96),
+            built: Colour(hue: 35, saturation: 0.06, lightness: 0.93),
+            road: Colour(hue: 30, saturation: 0.07, lightness: 0.86),
+            water: Colour(hue: 210, saturation: 0.08, lightness: 0.8),
+            green: Colour(hue: 100, saturation: 0.18, lightness: 0.92)
+        )
+    }
+
     /// The Standard style's colour keys the diet sets, light or dark.
     static func palette(dark: Bool) -> [String: Colour] {
-        let land = dark ? Colour(hue: 30, saturation: 0.04, lightness: 0.13)
-            : Colour(hue: 40, saturation: 0.08, lightness: 0.96)
-        let built = dark ? Colour(hue: 30, saturation: 0.03, lightness: 0.16)
-            : Colour(hue: 35, saturation: 0.06, lightness: 0.93)
-        // One warm-grey road weight: motorways, trunks and streets alike.
-        let road = dark ? Colour(hue: 30, saturation: 0.05, lightness: 0.24)
-            : Colour(hue: 30, saturation: 0.07, lightness: 0.86)
-        return [
-            "colorLand": land,
-            // Neutral cool grey: the river and the coast as plain shapes.
-            "colorWater": dark ? Colour(hue: 210, saturation: 0.06, lightness: 0.2)
-                : Colour(hue: 210, saturation: 0.08, lightness: 0.8),
-            // A faint green, about 4 % over the land.
-            "colorGreenspace": dark ? Colour(hue: 110, saturation: 0.1, lightness: 0.16)
-                : Colour(hue: 100, saturation: 0.18, lightness: 0.92),
-            "colorRoads": road,
-            "colorTrunks": road,
-            "colorMotorways": road,
-            "colorHdRoads": road,
+        palette(tones(dark: dark))
+    }
+
+    /// The Standard style's colour keys `tones` paint.
+    static func palette(_ tones: Tones) -> [String: Colour] {
+        [
+            "colorLand": tones.land,
+            "colorWater": tones.water,
+            "colorGreenspace": tones.green,
+            "colorRoads": tones.road,
+            "colorTrunks": tones.road,
+            "colorMotorways": tones.road,
+            "colorHdRoads": tones.road,
             // The land uses, all quiet: Standard's defaults are pink, orange,
             // yellow and a lavender in the halo's hues.
-            "colorIndustrial": built,
-            "colorCommercial": built,
-            "colorEducation": built,
-            "colorMedical": built,
-            "colorBuildings": built,
+            "colorIndustrial": tones.built,
+            "colorCommercial": tones.built,
+            "colorEducation": tones.built,
+            "colorMedical": tones.built,
+            "colorBuildings": tones.built,
         ]
     }
 
