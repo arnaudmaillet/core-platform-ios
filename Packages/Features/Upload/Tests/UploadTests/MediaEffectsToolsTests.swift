@@ -1,3 +1,4 @@
+import DesignSystem
 import MediaPlayback
 import Testing
 import UIKit
@@ -18,8 +19,10 @@ struct MediaEffectsToolsTests {
 
     /// ⚠️ **A SYMBOL THAT DOES NOT EXIST IS AN EMPTY PILL, NOT AN ERROR** —
     /// asked of the runtime, which is the one instrument that cannot be wrong.
+    /// Through the app's own lookup, which finds the system's names and the
+    /// family's `core.*` (the brightness dial draws `core.display`, #2894).
     @Test func everyEffectsGlyphExists() {
-        let missing = MediaEffectsCatalog.glyphs.filter { UIImage(systemName: $0) == nil }
+        let missing = MediaEffectsCatalog.glyphs.filter { UIImage.symbol(named: $0) == nil }
         #expect(missing.isEmpty, "no such symbols: \(missing)")
         #expect(MediaEffectsCatalog.glyphs.count == 11, "the two icons and the nine dials")
     }
