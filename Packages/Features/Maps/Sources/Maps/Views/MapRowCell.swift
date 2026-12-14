@@ -21,7 +21,10 @@ import UIKit
 ///   ring round the face (#2813, `Palette.storyRingGradient`), always a
 ///   closed circle, a friend's too (#2899, the owner 2026-12-13): it passes
 ///   its gap under the friend's oval, which rests inside the face
-///   (`AvatarMarkCut.ringPath`);
+///   (`AvatarMarkCut.ringPath`). Round a friend it embraces the face and
+///   the oval at its gap (#2915): it fills the two wedges beside the oval,
+///   with a rounded corner where a tip of the face meets the oval. The face
+///   itself is never touched: a ringed friend's is an un-ringed friend's;
 /// - a **friend** wears a dark oval at the bottom of the face with the
 ///   friends glyph in it (`core.friends.fill`, #2603), set in a cut-out of
 ///   the face (#2726): the corner badge stuck out of the circle and made
@@ -91,9 +94,14 @@ final class MapRowCell: UICollectionViewCell {
         get { bubble.menu }
         set { bubble.menu = newValue }
     }
-    /// The unseen ring (#2813): the brand gradient through the ring's shape.
+    /// The unseen ring (#2813): the brand gradient through the ring's shape
+    /// — the closed ring, and round a friend's oval the ring that fills
+    /// beside it (#2915), which holds the closed one and fades in over it
+    /// with the oval.
     private let ring = CAGradientLayer()
+    private let ringMask = CALayer()
     private let ringShape = CAShapeLayer()
+    private let markedRingShape = CAShapeLayer()
     private(set) var hasUnseen = false
     private let face = UIView()
     private let avatar = AvatarView(diameter: MapRowCell.faceSide, size: .avatar)
@@ -115,7 +123,12 @@ final class MapRowCell: UICollectionViewCell {
 
         // The ring is a gradient through a shape, not a border: a plain
         // colour beside glass is repainted as its ink (PLATFORM_TRAPS).
-        ring.mask = ringShape
+        ringShape.fillColor = UIColor.black.cgColor
+        markedRingShape.fillColor = UIColor.black.cgColor
+        markedRingShape.opacity = 0
+        ringMask.addSublayer(ringShape)
+        ringMask.addSublayer(markedRingShape)
+        ring.mask = ringMask
         ring.startPoint = Palette.brandGradientStart
         ring.endPoint = Palette.brandGradientEnd
         ring.locations = Palette.storyRingGradientLocations
@@ -287,6 +300,8 @@ final class MapRowCell: UICollectionViewCell {
         CATransaction.setDisableActions(!animated)
         CATransaction.setAnimationDuration(Self.fillDuration)
         wholeFace.opacity = friend ? 0 : 1
+        // The ring fills beside the oval, by the same fade too.
+        markedRingShape.opacity = friend ? 1 : 0
         CATransaction.commit()
         if animated {
             UIView.animate(
@@ -307,8 +322,12 @@ final class MapRowCell: UICollectionViewCell {
 
     /// Whether the face wears the unseen ring. Tests.
     var showsUnseenRing: Bool { ring.opacity > 0.5 }
-    /// The ring's shape, in the bubble's space. Tests.
-    var debugRingPath: CGPath? { ringShape.path }
+    /// The ring's shape as it shows, in the bubble's space: the one that
+    /// fills beside a friend's oval, or the closed one. Tests.
+    var debugRingPath: CGPath? { markedRingShape.opacity > 0.5 ? markedRingShape.path : ringShape.path }
+    /// The face's cut, in the face's space: the same with the ring or
+    /// without (#2915). Tests.
+    var debugFaceCutPath: CGPath? { cutFace.path }
     /// Whether anything in the bubble is filled with the primary: the old
     /// selection fill (#2813: gone). Tests.
     var debugWearsPrimaryFill: Bool {
@@ -366,6 +385,9 @@ final class MapRowCell: UICollectionViewCell {
 
     /// The face's shape at `faceSide`, worked out once: the layout reads it.
     static let faceCut = AvatarMarkCut.cutPath(side: faceSide)
+    /// The ring round a friend's oval, in the face's space (#2915): worked
+    /// out once.
+    static let markedRing = AvatarMarkCut.ringPath(side: faceSide, width: ringWidth, ringGap: ringGap, cut: true)
 
     /// The oval and its glyph flattened to one face-sized image that
     /// renders as drawn (`.alwaysOriginal`). One for every appearance: dark
@@ -413,13 +435,19 @@ final class MapRowCell: UICollectionViewCell {
         cutFace.path = Self.faceCut.cgPath
         wholeFace.frame = face.bounds
         // The ring round the face, in the face's space moved to the
-        // bubble's: closed, friend or not (#2899).
+        // bubble's: closed, friend or not (#2899), filling beside a friend's
+        // oval (#2915).
         ring.frame = inside
-        ringShape.frame = inside
-        let ringPath = AvatarMarkCut.ringPath(side: Self.faceSide, width: Self.ringWidth, ringGap: Self.ringGap)
-        ringPath.apply(CGAffineTransform(translationX: face.frame.minX, y: face.frame.minY))
-        ringShape.path = ringPath.cgPath
-        ringShape.fillRule = ringPath.usesEvenOddFillRule ? .evenOdd : .nonZero
+        ringMask.frame = inside
+        let toBubble = CGAffineTransform(translationX: face.frame.minX, y: face.frame.minY)
+        let closed = AvatarMarkCut.ringPath(side: Self.faceSide, width: Self.ringWidth, ringGap: Self.ringGap)
+        let marked = UIBezierPath(cgPath: Self.markedRing.cgPath)
+        for (shape, path) in [(ringShape, closed), (markedRingShape, marked)] {
+            path.apply(toBubble)
+            shape.frame = inside
+            shape.fillRule = .evenOdd
+            shape.path = path.cgPath
+        }
         CATransaction.commit()
     }
 

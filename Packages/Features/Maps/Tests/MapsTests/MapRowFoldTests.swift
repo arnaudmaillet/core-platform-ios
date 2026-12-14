@@ -86,28 +86,84 @@ struct MapRowFoldTests {
     }
 
     /// ⚠️ ALWAYS CLOSED (#2899, the owner 2026-12-13, reverses #2813's
-    /// break): a friend with unseen posts wears the same closed ring as
-    /// anyone, passing the cut's gap under the friend's oval; the oval and
-    /// the face's cut stay.
-    @Test func aFriendsRingIsClosedLikeAnyonesAndClearsTheOval() throws {
+    /// break): a friend with unseen posts wears a closed ring like anyone,
+    /// passing the cut's gap under the friend's oval — and round the oval
+    /// it embraces the face and the oval, filling the two wedges beside it
+    /// (#2915), where anyone else's stays the plain closed ring.
+    @Test func aFriendsRingIsClosedAndFillsBesideTheOvalAnyoneElsesStaysPlain() throws {
         let bar = makeBar()
         let bea = try #require(bar.debugCell(of: .person(ProfileID("bea"))))
         let ada = try #require(bar.debugCell(of: .person(ProfileID("ada"))))
         #expect(bea.showsFriendDome && !ada.showsFriendDome, "the friend keeps the oval")
         let friend = try #require(bea.debugRingPath)
         let other = try #require(ada.debugRingPath)
-        #expect(friend == other, "a friend's ring is not the same path as anyone's")
+        // Anyone else: the plain closed ring, unchanged.
+        let inset = (MapRowCell.side - MapRowCell.faceSide) / 2
+        let toBubble = CGAffineTransform(translationX: inset, y: inset)
+        let plain = AvatarMarkCut.ringPath(side: MapRowCell.faceSide, width: MapRowCell.ringWidth,
+                                           ringGap: MapRowCell.ringGap)
+        plain.apply(toBubble)
+        #expect(other == plain.cgPath, "a ring without the oval changed")
+        #expect(friend != other, "a friend's ring does not fill beside the oval")
+        // Closed all round, like anyone's.
+        let centre = MapRowCell.side / 2
+        let middle = MapRowCell.faceSide / 2 + MapRowCell.ringGap + MapRowCell.ringWidth / 2
+        let breaks = (0..<72).filter { step in
+            let angle = CGFloat(step) * .pi / 36
+            let point = CGPoint(x: centre + middle * cos(angle), y: centre + middle * sin(angle))
+            return !friend.contains(point, using: .evenOdd)
+        }
+        #expect(breaks.isEmpty, "the friend's ring breaks at \(breaks.map { $0 * 5 })°")
         // Under the oval, in the bubble: the ring's middle line is filled,
         // the gap between the oval's bottom and the ring is not.
-        let centre = MapRowCell.side / 2
         let markBottom = centre + MapRowCell.faceSide / 2
-        let innerEdge = markBottom + MapRowCell.ringGap
-        #expect(friend.contains(CGPoint(x: centre, y: innerEdge + MapRowCell.ringWidth / 2), using: .evenOdd))
+        #expect(friend.contains(CGPoint(x: centre, y: markBottom + MapRowCell.ringGap + 1), using: .evenOdd))
         #expect(!friend.contains(CGPoint(x: centre, y: markBottom + MapRowCell.ringGap / 2), using: .evenOdd))
         #expect(!friend.contains(CGPoint(x: centre, y: centre), using: .evenOdd), "a ring, not a disc")
         #expect(MapRowCell.ringGap == AvatarMarkCut.gap * AvatarMarkCut.scale(side: MapRowCell.faceSide),
                 "the ring clears the oval by the cut's own gap")
+        // What the friend's ring adds: the two wedges beside the oval, and
+        // the cut's gap under it — never above the oval's middle.
+        let mark = AvatarMarkCut.markRect(side: MapRowCell.faceSide).offsetBy(dx: inset, dy: inset)
+        let steps = 104
+        var added: [CGPoint] = []
+        for row in 0...steps {
+            for column in 0...steps {
+                let point = CGPoint(x: MapRowCell.side * CGFloat(column) / CGFloat(steps),
+                                    y: MapRowCell.side * CGFloat(row) / CGFloat(steps))
+                // Off the two circles both rings share: on them, two drawings
+                // of one circle may disagree by a hair.
+                let radius = hypot(point.x - centre, point.y - centre)
+                let onACircle = [middle - MapRowCell.ringWidth / 2, middle + MapRowCell.ringWidth / 2]
+                    .contains { abs(radius - $0) < 0.05 }
+                if onACircle { continue }
+                if friend.contains(point, using: .evenOdd), !other.contains(point, using: .evenOdd) {
+                    added.append(point)
+                }
+            }
+        }
+        #expect(added.contains { $0.x < mark.minX } && added.contains { $0.x > mark.maxX }, "a wedge is still white")
+        #expect(added.allSatisfy { $0.y > mark.midY },
+                "the ring fills above the oval's middle at \(added.filter { $0.y <= mark.midY }.prefix(5))")
         #expect(friend.boundingBoxOfPath.width <= MapRowCell.side, "inside the bubble's rim")
+    }
+
+    /// ⚠️ THE FACE NEVER CHANGES (#2915, the owner on device): a ringed
+    /// friend's face is exactly an un-ringed friend's, tips included — the
+    /// ring only embraces it.
+    @Test func aRingedFriendsFaceIsAnUnringedFriendsFace() throws {
+        let bar = makeBar()
+        let bea = try #require(bar.debugCell(of: .person(ProfileID("bea"))))
+        #expect(bea.showsUnseenRing && bea.isCutForFriendDome)
+        let ringed = try #require(bea.debugFaceCutPath)
+        #expect(ringed == MapRowCell.faceCut.cgPath, "the ring changed the face")
+        bar.setContent(MapRowContent(entries: bar.content.entries.map { entry in
+            guard case .person(var person) = entry else { return entry }
+            person.hasUnseen = false
+            return .person(person)
+        }))
+        #expect(!bea.showsUnseenRing && bea.isCutForFriendDome)
+        #expect(bea.debugFaceCutPath == ringed, "the face differs with and without the ring")
     }
 
     // MARK: - The chips
