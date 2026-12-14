@@ -68,9 +68,11 @@ final class AppLockCoordinator {
         window.windowLevel = .alert + 1
         window.overrideUserInterfaceStyle = mainWindow.overrideUserInterfaceStyle
         CareModePreference.apply(to: [window])
-        window.rootViewController = AppLockViewController(authenticator: authenticator) { [weak self] in
+        let lock = AppLockViewController(authenticator: authenticator) { [weak self] in
             self?.hideLock()
         }
+        ScreenGroundRule.current.dress(lock) // a window's root stands on its ground (#2901)
+        window.rootViewController = lock
         window.makeKeyAndVisible()
         lockWindow = window
     }

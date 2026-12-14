@@ -92,7 +92,7 @@ final class NewMessageViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = Surface.sheet(.systemBackground)
         // ⚠️ `.never`, not `.inline`: iOS 26 resolves `.inline` back to the
         // big stacked title in a sheet, and a large title plus a search
         // field leaves the bar so little room that its items go into a `•••`.
@@ -114,10 +114,15 @@ final class NewMessageViewController: UIViewController {
     // MARK: - Layout
 
     private func configureList() {
-        // A list of people (#2902): its kind lays every section out.
+        // A list of people (#2902): its kind lays every section out, on the
+        // sheet's ground (`Surface.sheet`, #2901).
         let layout = UICollectionViewCompositionalLayout { [weak self] index, environment in
             let headed = self?.sectionKinds[safe: index]?.isHeaded ?? false
-            return PersonListKind.people.section(at: index, headed: headed, environment: environment)
+            var configuration = PersonListKind.people.listConfiguration(
+                section: index, headed: headed, traits: environment.traitCollection
+            )
+            configuration.backgroundColor = .clear
+            return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
         }
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
         collectionView.delegate = self
@@ -128,11 +133,13 @@ final class NewMessageViewController: UIViewController {
 
         let personCell = PersonListKind.people.rowRegistration(of: ProfileID.self) { [weak self] cell, _, id in
             guard let self, let person = self.viewModel.people[id] else { return }
+            cell.showsSheetGround()
             // A shared person row: no friends mark (#2603, the owner's choice 3).
             cell.configure(with: person.rowContent)
             self.faces.lookUp(id, into: cell)
         }
         let actionCell = PersonListKind.people.rowRegistration(of: NewMessageViewModel.Row.self) { cell, _, row in
+            cell.showsSheetGround()
             cell.configure(with: Self.actionContent(row))
         }
         let skeletonCell = PersonListKind.people.skeletonRegistration()

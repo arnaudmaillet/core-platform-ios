@@ -42,7 +42,7 @@ final class GroupNameViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = Surface.sheet(.systemBackground)
         let placeholder = viewModel.placeholderName
         drawDisc()
         loadPictures()

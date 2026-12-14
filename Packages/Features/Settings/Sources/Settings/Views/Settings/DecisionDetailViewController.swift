@@ -413,7 +413,7 @@ package final class AppealComposerViewController: UIViewController, UITextViewDe
         // Presented in its own stack, which wants no large title; stated so
         // the Settings guard reads every screen here the same (#1906).
         navigationItem.largeTitleDisplayMode = .never
-        view.backgroundColor = Surface.page
+        view.backgroundColor = Surface.sheet(Surface.page)
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
             self?.closePresentation()
         })

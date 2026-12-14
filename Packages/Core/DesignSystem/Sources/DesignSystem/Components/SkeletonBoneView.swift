@@ -93,7 +93,7 @@ public final class SkeletonBoneView: UIView {
         layer.addSublayer(gradient)
         applyGradientColors()
 
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitUserInterfaceLevel.self, UITraitAccessibilityContrast.self]) { (self: Self, _) in
             self.applyGradientColors()
             self.applyGround()
         }

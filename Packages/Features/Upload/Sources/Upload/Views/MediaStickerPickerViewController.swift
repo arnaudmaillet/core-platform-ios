@@ -79,7 +79,7 @@ final class MediaStickerPickerViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = Surface.sheet(.systemBackground)
 
         shelves.selectedSegmentIndex = shelf.rawValue
         shelves.addAction(UIAction { [weak self] _ in self?.shelfChanged() }, for: .valueChanged)

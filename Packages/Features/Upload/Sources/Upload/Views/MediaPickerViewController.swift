@@ -179,7 +179,7 @@ final class MediaPickerViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = Surface.sheet(.systemBackground)
         configureTray()
         emptyState.isHidden = true
         emptyState.pin(to: view)

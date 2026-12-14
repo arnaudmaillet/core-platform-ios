@@ -112,9 +112,13 @@ open class ChevronBackNavigationController: UINavigationController {
         followStatusBand()
     }
 
-    /// Every screen, as it joins the stack (and again when it is re-set).
+    /// Every screen, as it joins the stack (and again when it is re-set):
+    /// the chevron alone, and the ground it declares (`GroundedScreen`,
+    /// #2901) — the one place a pushed screen or a tab's root is put on its
+    /// level.
     open func screenJoins(_ viewController: UIViewController) {
         Self.markChevronOnly(viewController)
+        ScreenGroundRule.current.dress(viewController)
     }
 
     /// The back button `viewController` lends the screen pushed over it:

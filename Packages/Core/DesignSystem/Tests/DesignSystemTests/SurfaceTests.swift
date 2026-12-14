@@ -17,11 +17,20 @@ struct SurfaceTests {
         #expect(Surface.card.resolvedColor(with: light) == UIColor.secondarySystemGroupedBackground.resolvedColor(with: light))
     }
 
-    /// Moving to grouped tokens changed nothing in the dark: the pair is
-    /// byte-identical to the plain background pair there.
+    /// Moving to grouped tokens changed nothing in the dark: on a page (a
+    /// screen its stack dressed, #2901) the pair is byte-identical to the
+    /// plain background pair there.
     @Test func theDarkSideIsUnchanged() {
-        #expect(Surface.page.resolvedColor(with: dark) == UIColor.systemBackground.resolvedColor(with: dark))
-        #expect(Surface.card.resolvedColor(with: dark) == UIColor.secondarySystemBackground.resolvedColor(with: dark))
+        let page = dark.modifyingTraits { $0[ScreenGroundTrait.self] = .content }
+        #expect(Surface.page.resolvedColor(with: page) == UIColor.systemBackground.resolvedColor(with: page))
+        #expect(Surface.card.resolvedColor(with: page) == UIColor.secondarySystemBackground.resolvedColor(with: page))
+    }
+
+    /// On a raised sheet (no declared ground, #2901), a card keeps its step
+    /// over the sheet's grey: the elevated tertiary, #3A3A3C.
+    @Test func onARaisedSheetTheCardStepsAboveIt() {
+        let elevated = dark.modifyingTraits { $0.userInterfaceLevel = .elevated }
+        #expect(Surface.card.resolvedColor(with: dark) == UIColor.tertiarySystemBackground.resolvedColor(with: elevated))
     }
 
     /// The edge exists only where tone cannot do the job.

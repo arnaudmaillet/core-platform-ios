@@ -203,6 +203,7 @@ final class ScreenTimeCoordinator {
         window.overrideUserInterfaceStyle = mainWindow.overrideUserInterfaceStyle
         // The app's text size and Care Mode's bold text, like every window.
         CareModePreference.apply(to: [window])
+        ScreenGroundRule.current.dress(controller) // a window's root stands on its ground (#2901)
         window.rootViewController = controller
         window.makeKeyAndVisible()
         reminderWindow = window

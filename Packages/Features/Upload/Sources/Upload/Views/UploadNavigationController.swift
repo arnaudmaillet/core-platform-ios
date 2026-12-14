@@ -1,4 +1,5 @@
 import CoreNavigation
+import DesignSystem
 import LaunchArguments
 import UIKit
 
@@ -68,6 +69,9 @@ final class UploadNavigationController: UINavigationController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // The ground each step declares (#2901): its root here, the steps as
+        // they are pushed — the camera black, the forms on content's level.
+        viewControllers.forEach(dressGround)
         holdTheBackSwipeToTheEdge()
     }
 
@@ -78,8 +82,17 @@ final class UploadNavigationController: UINavigationController {
     /// ⚠️ RE-APPLIED AS THE STACK CHANGES. UIKit re-arms its transition gestures
     /// around pushes, so a delegate taken once at load is not enough.
     override func pushViewController(_ viewController: UIViewController, animated: Bool) {
+        dressGround(viewController)
         super.pushViewController(viewController, animated: animated)
         holdTheBackSwipeToTheEdge()
+    }
+
+    /// Puts `step` on the ground it declares (#2901) — unless this stack is a
+    /// sheet (the picker over a thread): a sheet's screens wear the sheet's
+    /// ground (`Surface.sheet`), never a page's.
+    private func dressGround(_ step: UIViewController) {
+        guard modalPresentationStyle != .pageSheet, modalPresentationStyle != .formSheet else { return }
+        ScreenGroundRule.current.dress(step)
     }
 
     /// Its back button closes the screen on top, once (#1144) — see

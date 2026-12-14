@@ -619,8 +619,9 @@ final public class PreviewLaunch {
     private func takeStill() -> UIView? {
         guard let hold, let window else { return nil }
         self.hold = nil
-        // The page's own ground (`SnapFeedViewController.resolvedGround`).
-        let ground: UIColor = isText ? .systemBackground : .black
+        // The page's own ground (`SnapFeedViewController.resolvedGround`), at
+        // a text page's level: the window it is drawn in is on the base one.
+        let ground: UIColor = isText ? ScreenGroundRule.current.color(.systemBackground, on: .content) : .black
         return LiftStandInView(still: hold, at: frameInWindow, in: window, ground: ground)
     }
 

@@ -139,7 +139,9 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
             return
         }
         #endif
-        window.rootViewController = LaunchViewController()
+        let launch = LaunchViewController()
+        ScreenGroundRule.current.dress(launch) // a window's root stands on its ground (#2901)
+        window.rootViewController = launch
         window.makeKeyAndVisible()
         // What a channel showcase's card does (#2216), made on its first tap:
         // a trait every card under the window reads when tapped (#2506).
@@ -739,6 +741,7 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
     }
 
     private func setRoot(_ viewController: UIViewController) {
+        ScreenGroundRule.current.dress(viewController) // a window's root stands on its ground (#2901)
         guard window.rootViewController != nil, !(window.rootViewController is LaunchViewController) else {
             let launch = window.rootViewController as? LaunchViewController
             // Laid out at once, as the dissolve below does: a launch route

@@ -41,7 +41,10 @@ public enum Surface {
     /// A card, one step up from the page. Also the ground a media carousel's
     /// gutter shows and the floor a skeleton shimmers on, because they are
     /// the card.
-    public static let card: UIColor = .secondarySystemGroupedBackground
+    ///
+    /// On a sheet raised by the elevated dark ground (#2901), one step above
+    /// the sheet (`ScreenGroundRule.sheetSurface`).
+    public static let card: UIColor = ScreenGroundRule.current.sheetSurface(.secondarySystemGroupedBackground)
 
     /// What the post lists lie on (#2243; the only style since #2290): the
     /// profile, the place page, For You's pages and the post sets. The plain
@@ -54,7 +57,8 @@ public enum Surface {
     /// grey step down from the white page, since a white card on white has
     /// no edge in the light (#2243). Identical to `card` in the dark, where
     /// the card keeps its hairline edge.
-    public static let cardOnPlainPage: UIColor = .secondarySystemBackground
+    /// On a raised sheet, a step above it, as `card` (#2901).
+    public static let cardOnPlainPage: UIColor = ScreenGroundRule.current.sheetSurface(.secondarySystemBackground)
 
     /// THE skeleton's ground (#1753): one opaque, neutral grey every bone
     /// (`SkeletonBoneView`) wears by default, whatever lies behind it — the
@@ -63,7 +67,11 @@ public enum Surface {
     /// the colour of its background: grey on a page, black over a banner's
     /// ramp (the owner, 2026-10-27). Visible on both the page and a card, in
     /// light and dark.
-    public static let skeleton: UIColor = .systemGray5
+    ///
+    /// On a dark ground lifted off black (the elevated ground, #2901) a
+    /// step lighter, `systemGray4`: `systemGray5` is the elevated card's own
+    /// grey.
+    public static let skeleton: UIColor = ScreenGroundRule.current.offBlack(.systemGray5, raisedTo: .systemGray4)
 
     /// The skeleton's ground on a surface that is dark whatever the
     /// appearance (the snap feed's black page): the dark grey of `skeleton`,

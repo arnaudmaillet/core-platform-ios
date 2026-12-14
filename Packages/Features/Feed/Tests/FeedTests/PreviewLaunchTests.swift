@@ -80,7 +80,17 @@ struct PreviewLaunchTests {
         #expect(launch.debugIsHolding, "no still held the lift's place")
         let standIn = try #require(reveal.makeStandIn() as? LiftStandInView)
         #expect(launch.debugIsHolding == false, "the still stayed in the window over the opening")
-        #expect(standIn.backgroundColor == (kind == .text ? .systemBackground : .black))
+        if kind == .text {
+            // The page's ground at a content page's level (#2901): elevated in the dark.
+            let dark = UITraitCollection(userInterfaceStyle: .dark)
+            let elevated = dark.modifyingTraits { $0.userInterfaceLevel = .elevated }
+            let light = UITraitCollection(userInterfaceStyle: .light)
+            let ground = try #require(standIn.backgroundColor)
+            #expect(ground.resolvedColor(with: dark) == UIColor.systemBackground.resolvedColor(with: elevated))
+            #expect(ground.resolvedColor(with: light) == UIColor.systemBackground.resolvedColor(with: light))
+        } else {
+            #expect(standIn.backgroundColor == .black)
+        }
         window.addSubview(standIn)
         standIn.frame = window.bounds
         standIn.layoutIfNeeded()

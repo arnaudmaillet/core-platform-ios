@@ -64,8 +64,8 @@ final class RevealVeilView: UIView {
         apply(tint: tint)
         // `CGColor` does not follow the interface style on its own, so the
         // stops are re-resolved when it changes — the same rule the pin's ring
-        // follows.
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        // follows — or the level, which a content ground raises (#2901).
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitUserInterfaceLevel.self]) { (self: Self, _) in
             self.apply(tint: self.tint)
         }
     }

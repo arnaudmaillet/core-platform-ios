@@ -288,7 +288,7 @@ final class TextPostComposerViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = Surface.sheet(.systemBackground)
         embedPanel()
         configureHeaderFrost()
         configureNavigationAppearance()
