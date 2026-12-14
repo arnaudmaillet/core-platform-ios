@@ -736,7 +736,9 @@ final class SnapZoomDestination {
     /// Never while the side list is open or moving (#1425): a rightward drag
     /// then closes the list, and the screen stays.
     var isReadyForInteractiveDismissal: Bool {
-        !host.collectionView.isDecelerating && !(host.sideList?.isEngaged ?? false)
+        // Never mid page scroll, flung or dragged off its page (#2934, `SnapPagerScrollLock`).
+        !host.collectionView.isDecelerating && !SnapPagerScrollLock.isBetweenPages(host.collectionView)
+            && !(host.sideList?.isEngaged ?? false)
     }
 
     /// ⚠️ THE POST ON SCREEN RIGHT NOW, not the one that opened this screen.
