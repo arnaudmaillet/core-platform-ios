@@ -399,8 +399,8 @@ extension MapsViewController: MapCanvasDelegate {
             awaitDepartureCover: { [weak self, weak feedVC] landing, report in
                 self?.awaitReturnCover(to: landing, leaving: feedVC, then: report)
             },
-            // With `-map-mvp`, the post watched last (#2926), the person in
-            // front's row face for the stories (#2934).
+            // With `-map-mvp`, the person in front's row face for the
+            // stories (#2934); a map face's reader comes home to that face.
             landing: { [weak self] in self?.readerLanding() }
         )
     }

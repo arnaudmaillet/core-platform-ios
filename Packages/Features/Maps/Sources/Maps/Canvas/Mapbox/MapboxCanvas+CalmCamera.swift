@@ -187,13 +187,6 @@ extension MapboxCanvas {
         }
     }
 
-    /// A cut to `target` whatever its distance (#2926's close: never a
-    /// flight): the dip.
-    func calmCut(to target: CameraOptions) {
-        calmMoveToken += 1
-        dip(to: target)
-    }
-
     /// A touch stops the calm camera at once: the ease where it is, a dip
     /// back to the map as it was.
     func stopCalmMove() {

@@ -2,16 +2,14 @@ import CoreLocation
 import CoreModels
 import DesignSystem
 import FeedInterface
-@preconcurrency import MapboxMaps
 import UIKit
 
 // "Next" in the reader (#2926, `-map-mvp`): a post opened from the map goes
 // on through the posts around it, then ring by ring (`MapReaderTrail`), a
 // place title at each seam (#2927). No counter, no "last one", no end card:
 // for adults it goes on; for 13–17 it ends in the city, its last post titled
-// "That's all around here", a swipe up there only rebounding. A close lands
-// the map on the post watched last — a cut there when it is far, never a
-// flight.
+// "That's all around here", a swipe up there only rebounding. A close comes
+// home to the face it was opened from, the map as the viewer left it.
 
 /// A reader opened from the map (#2926): its trail, the posts it fetched,
 /// their places, its seams' clock, the post in front, and where it ended.
@@ -236,39 +234,24 @@ extension MapsViewController {
             .distance(from: CLLocation(latitude: other.latitude, longitude: other.longitude))
     }
 
-    /// Where a close lands (#2926): the face of the post watched last, when
-    /// it is drawn as a face now; nil, the face that opened the reader. The
-    /// row's stories (#2934): the row face of the person in front.
+    /// Where a close lands. A reader opened from a map face comes home to
+    /// that face, whatever was watched since (the owner 2026-12-15: the map
+    /// never moves, the viewer knows where they are): nil keeps the opening
+    /// face, and the card dissolves from the page watched last into it
+    /// (`returnCover`). The row's stories (#2934): the row face of the
+    /// person in front.
     func readerLanding() -> MapHeroAnchor? {
-        guard MapFlags.mvp, let session = mvp.reader else { return nil }
-        if session.stories != nil { return storiesLanding(session) }
-        guard let post = session.front, let mapbox = canvas as? MapboxCanvas,
-              let marker = displayed[Self.singleIdentity(post)], mapbox.markerFrame(for: marker) != nil
-        else { return nil }
-        return .marker(marker)
+        guard MapFlags.mvp, let session = mvp.reader, session.stories != nil else { return nil }
+        return storiesLanding(session)
     }
 
-    /// The map is back from the reader (`viewDidAppear`): it rests on the
-    /// post watched last. Off the screen, the map CUTS there (#2923's cut,
-    /// never a flight) and the seam at its rest names the place (#2927);
-    /// the centre's weight in the top three's pick (#2766) hands it the halo
-    /// and the sound (#2793).
+    /// The map is back from the reader (`viewDidAppear`): as the viewer
+    /// left it — no camera move, no cut.
     func readerDidClose() {
         guard MapFlags.mvp, let session = mvp.reader else { return }
         mvp.reader = nil
         session.pendingTitle?.cancel()
         session.title?.clear()
-        if session.stories != nil { return storiesDidClose(session) }
-        guard let last = session.front, last != session.opened, readerLanding()?.marker == nil,
-              let pin = session.pins[last] else { return }
-        let centre = CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)
-        guard !canvas.visibleRect.contains(MapPoint(centre)) else { return }
-        if let mapbox = canvas as? MapboxCanvas, mapbox.style.isCalm {
-            mapbox.calmCut(to: CameraOptions(center: centre, zoom: mapbox.map.cameraState.zoom))
-        } else {
-            var camera = canvas.camera
-            camera.centerCoordinate = centre
-            canvas.setCamera(camera, motion: .instant)
-        }
+        if session.stories != nil { storiesDidClose(session) }
     }
 }

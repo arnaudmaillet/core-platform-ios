@@ -23,12 +23,13 @@ final class MapPinZoomSource: ZoomTransitionSource {
     private weak var canvas: (any MapCanvas)?
     /// The row, for a flight from or home to one of its faces.
     private weak var row: MapFilterBarView?
-    /// Where it flies from and home to: the tapped face, a row face, or the
-    /// face of the post watched last (#2926, `landing`).
+    /// Where it flies from and home to: the tapped face or a row face; for
+    /// the stories, the row face of the person in front (`landing`).
     private var anchor: MapHeroAnchor
-    /// Where a close lands instead of where the flight took off (#2926,
-    /// `-map-mvp`): the face of the post the viewer watched last, or the row
-    /// face of the person in front (#2934). Nil: where it took off.
+    /// Where a close lands instead of where the flight took off (`-map-mvp`):
+    /// the row face of the person in front for the stories (#2934). Nil:
+    /// where it took off — a map face's reader always (the owner
+    /// 2026-12-15).
     private let landing: (() -> MapHeroAnchor?)?
     private var thumbnail: UIImage?
     /// The heard face's live picture (#2769): a view joined to the post's
