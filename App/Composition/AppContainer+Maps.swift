@@ -146,7 +146,8 @@ extension AppContainer {
             // A face's Report and Block (#2928, `-map-mvp`): the app's own —
             // the report the feed files, the block a profile makes.
             reporting: profileReportRepository,
-            blocking: { [profileRepository] id in try await profileRepository.setBlocked(true, for: id) }
+            blocking: { [profileRepository] id in try await profileRepository.setBlocked(true, for: id) },
+            soundChoice: soundChoice
         ))
     }
 

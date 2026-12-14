@@ -77,6 +77,28 @@ public final class FeedSoundSession {
         !voiceHoldsFloor && (isTurnedOn || (ringsWhileFollowing == true && !readsOtherAudio()))
     }
 
+    /// The viewer muted the map's sound (#2929, `SoundChoice` in CoreStorage,
+    /// set by the composition root): the map's heard post plays silent
+    /// meanwhile. A post opened from the map plays its sound — opening it is
+    /// the viewer's own act (the owner 2026-12-15) — and the map is as muted
+    /// as before when they come back. Not a feed mute (#1931 keeps none): the
+    /// speaker lives on the map, and a volume key, the viewer reaching for the
+    /// sound, lifts it (`onKeyUnmute`).
+    public private(set) var isMutedByChoice = false
+
+    /// A volume key lifted the viewer's mute (`isMutedByChoice`): the owner
+    /// of the choice records it — for a teen, for this launch only.
+    public var onKeyUnmute: (@MainActor () -> Void)?
+
+    /// The viewer's choice, from its owner. Posts `audibilityDidChange`: the
+    /// screens that hear the feed ask again.
+    public func setMutedByChoice(_ muted: Bool) {
+        guard muted != isMutedByChoice else { return }
+        isMutedByChoice = muted
+        settleWatch()
+        NotificationCenter.default.post(name: Self.audibilityDidChange, object: self)
+    }
+
     /// A voice holds the floor (#2207): a voice post or a voice message plays,
     /// or a take records (VoiceKit's `VoiceAudioFocus`). The feed — the clip
     /// pool, the song — is not heard meanwhile, and comes back when it lets
@@ -192,7 +214,9 @@ public final class FeedSoundSession {
     /// What is listened for now: a volume key while the sound is off, the
     /// ringer while it is on — and nothing with no feed playing.
     private func settleWatch() {
-        if watchers.isEmpty || isTurnedOn {
+        // Muted by the viewer's choice, a key is listened for even with the
+        // sound on: it lifts the mute (#2929).
+        if watchers.isEmpty || (isTurnedOn && !isMutedByChoice) {
             observation = nil
         } else if observation == nil {
             observation = startsObserving { [weak self] in self?.volumeDidChange() }
@@ -267,7 +291,15 @@ public final class FeedSoundSession {
     /// answers in under 0.1 s, a ringing one in 0.4 s, and nothing has to
     /// change meanwhile), and only a silent answer asks for `.playback`.
     public func volumeDidChange() {
-        guard !isTurnedOn, !readsOtherAudio() else { return }
+        guard !readsOtherAudio() else { return }
+        // A key while the viewer's choice mutes the map: the viewer reaching
+        // for the sound (#2929). The choice's owner records it, then sets it
+        // here; the key turns the sound on as any key does.
+        if isMutedByChoice {
+            onKeyUnmute?()
+            setMutedByChoice(false)
+        }
+        guard !isTurnedOn else { return }
         isTurnedOn = true
         playsThroughSilentSwitch = false
         lastReadSilent = nil
@@ -297,6 +329,7 @@ public final class FeedSoundSession {
     /// Tests start from a fresh launch.
     public func debugReset() {
         isTurnedOn = false
+        isMutedByChoice = false
         playsThroughSilentSwitch = false
         keyReadGeneration += 1
         ringsWhileFollowing = nil

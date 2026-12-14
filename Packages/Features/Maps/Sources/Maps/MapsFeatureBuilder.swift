@@ -120,6 +120,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// A face's Block (#2928, `-map-mvp`): the author blocked, as their
         /// profile blocks them. Nil: no Block.
         public var blocking: (@MainActor (ProfileID) async throws -> Void)?
+        /// The viewer's sound choice (#2929): the speaker on the heard face.
+        public var soundChoice: SoundChoice
 
         public init(
             repository: any GeoDiscoveryProviding,
@@ -148,7 +150,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             localStore: LocalStore?,
             storageScope: StorageScope,
             reporting: (any ContentReporting)?,
-            blocking: (@MainActor (ProfileID) async throws -> Void)?
+            blocking: (@MainActor (ProfileID) async throws -> Void)?,
+            soundChoice: SoundChoice
         ) {
             self.reporting = reporting
             self.blocking = blocking
@@ -177,6 +180,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.analyticsConsent = analyticsConsent
             self.localStore = localStore
             self.storageScope = storageScope
+            self.soundChoice = soundChoice
         }
     }
 
@@ -220,6 +224,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     /// Names the places at the seams (#2927, `-map-mvp`).
     private let areaNamer: any MapAreaNaming
     private let analyticsConsent: @Sendable () async -> Bool
+    private let soundChoice: SoundChoice
     /// One for the app's lifetime: every map the builder makes reads and
     /// folds into the same stored pins.
     private let pinsCache: MapPinsLocalCache?
@@ -238,6 +243,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.isMinor = dependencies.isMinor
         self.areaNamer = MapboxAreaNamer(token: MapboxAreaNamer.bundleToken())
         self.analyticsConsent = dependencies.analyticsConsent
+        self.soundChoice = dependencies.soundChoice
         self.locator = dependencies.locator
         self.countryAccess = dependencies.countryAccess
         self.stakePacks = dependencies.stakePacks
@@ -405,7 +411,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             // Always: the locked guest map's card is its only way out, on
             // the fleet too, where there is no country access yet (#564).
             // Members there still see no location controls without it.
-            locator: locator
+            locator: locator,
+            soundChoice: soundChoice
         )
         // The dock's and the rows' people open on their last list (#1776).
         map.peopleCache = peopleCache

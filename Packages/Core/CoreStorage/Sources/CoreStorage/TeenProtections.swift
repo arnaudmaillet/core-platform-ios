@@ -39,17 +39,31 @@ public final class TeenProtections: @unchecked Sendable {
     /// Purchases are off for 13–17.
     public var restrictsPurchases: Bool { isMinor }
 
+    /// The account whose bracket `isMinor` holds: the last one read on this
+    /// device, nil since a sign-out. Another account signed in reads its own
+    /// before this changes (`ViewerStorageBinding`): what reads the flag can
+    /// tell "this account's answer" from "the last one's".
+    public var recordedAccount: String? {
+        lock.withLock { defaults.string(forKey: accountKey) }
+    }
+
+    /// Sent after `isMinor` or `recordedAccount` changes, on the thread that
+    /// changed it: the map's sound (#2929, `SoundChoice`) follows it.
+    public let changes = StoreChanges<Void>()
+
     /// What the app learnt reading the account. A teen account's first
     /// record on this device sets the daily limit, unless one is already set;
     /// a later change by the teen is never undone.
     public func record(account: String, isMinor: Bool) {
-        let applyLimit: Bool = lock.withLock {
+        let (changed, applyLimit): (Bool, Bool) = lock.withLock {
+            let changed = defaults.bool(forKey: minorKey) != isMinor || defaults.string(forKey: accountKey) != account
             defaults.set(isMinor, forKey: minorKey)
             defaults.set(account, forKey: accountKey)
-            guard isMinor, !defaults.bool(forKey: limitAppliedKey(account)) else { return false }
+            guard isMinor, !defaults.bool(forKey: limitAppliedKey(account)) else { return (changed, false) }
             defaults.set(true, forKey: limitAppliedKey(account))
-            return true
+            return (changed, true)
         }
+        if changed { changes.send() }
         if applyLimit {
             screenTime.updateSettings { settings in
                 if settings.dailyLimitMinutes == nil { settings.dailyLimitMinutes = Self.defaultDailyLimitMinutes }
@@ -59,9 +73,12 @@ public final class TeenProtections: @unchecked Sendable {
 
     /// Signed out, or a guest: nobody here is known to be a teen.
     public func clear() {
-        lock.withLock {
+        let changed: Bool = lock.withLock {
+            let changed = defaults.bool(forKey: minorKey) || defaults.string(forKey: accountKey) != nil
             defaults.set(false, forKey: minorKey)
             defaults.removeObject(forKey: accountKey)
+            return changed
         }
+        if changed { changes.send() }
     }
 }

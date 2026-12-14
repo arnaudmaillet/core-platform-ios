@@ -513,6 +513,22 @@ final class AppContainer {
     /// Teen protections (#401): the account's age bracket on this device.
     private(set) lazy var teenProtections = TeenProtections()
 
+    /// The viewer's sound choice on the map (#2929): the heard post's
+    /// speaker, muted at every launch (the owner 2026-12-15). The feed's sound
+    /// session carries it to the map's heard post — wired HERE, on creation,
+    /// so the session hears a change before any screen that observes the
+    /// choice. A post opened from the map plays its sound. A volume key while
+    /// muted lifts it, as the viewer reaching for the sound.
+    private(set) lazy var soundChoice: SoundChoice = {
+        let choice = SoundChoice(scope: storageScope, teen: teenProtections)
+        let session = videoPlayback.feedSound
+        session.setMutedByChoice(choice.isMuted)
+        soundChoiceObservation = choice.changes.observeOnMain { muted in session.setMutedByChoice(muted) }
+        session.onKeyUnmute = { [weak choice] in choice?.setMuted(false) }
+        return choice
+    }()
+    private var soundChoiceObservation: StoreObservation?
+
     /// The author's just-published clips (#898), a Videos namespace of
     /// `cacheCoordinator`.
     private(set) lazy var publishedVideos = PublishedVideoFiles()

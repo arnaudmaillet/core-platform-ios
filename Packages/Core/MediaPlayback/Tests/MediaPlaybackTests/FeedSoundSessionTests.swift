@@ -338,4 +338,53 @@ struct FeedSoundSessionTests {
         #expect(!sound.isCheckingRinger)
         #expect(!sound.isHeard)
     }
+
+    // MARK: - The viewer's mute on the map (#2929)
+
+    /// The map's mute is the map's (the owner 2026-12-15): a page — a post
+    /// opened from the map — is heard all the same.
+    @Test func theMapsMuteLeavesTheFeedHeard() {
+        let probe = Probe()
+        let sound = session(probe)
+        let feed = NSObject()
+        sound.setWatching(true, by: feed)
+        sound.volumeDidChange()
+        #expect(sound.isHeard)
+        sound.setMutedByChoice(true)
+        #expect(sound.isHeard && sound.isMutedByChoice)
+        sound.setMutedByChoice(false)
+        #expect(sound.isHeard)
+    }
+
+    /// A volume key while muted is the viewer reaching for the sound: the
+    /// owner of the choice is told, the mute lifts — and a key is listened
+    /// for even with the sound already on.
+    @Test func aVolumeKeyLiftsTheViewersMuteAndTellsItsOwner() {
+        let probe = Probe()
+        let sound = session(probe)
+        let feed = NSObject()
+        sound.setWatching(true, by: feed)
+        sound.volumeDidChange()
+        #expect(probe.observing == 1)
+        var told = 0
+        sound.onKeyUnmute = { told += 1 }
+        sound.setMutedByChoice(true)
+        #expect(sound.isWatching, "a key is listened for while muted")
+        sound.volumeDidChange()
+        #expect(told == 1 && !sound.isMutedByChoice && sound.isHeard)
+        #expect(!sound.isWatching, "on and unmuted, the ringer only")
+    }
+
+    /// Another app's audio playing, a key is about it: the mute stays.
+    @Test func aKeyOverAnotherAppsAudioKeepsTheMute() {
+        let probe = Probe()
+        let sound = session(probe)
+        sound.setWatching(true, by: NSObject())
+        sound.setMutedByChoice(true)
+        probe.otherAudio = true
+        var told = 0
+        sound.onKeyUnmute = { told += 1 }
+        sound.volumeDidChange()
+        #expect(told == 0 && sound.isMutedByChoice)
+    }
 }

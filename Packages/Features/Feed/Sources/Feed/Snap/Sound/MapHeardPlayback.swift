@@ -99,7 +99,8 @@ private final class HeardFadeTarget: NSObject {
 
 /// The rules the heard face is heard by (#2769), the feed's: the device
 /// decides (`FeedSoundSession`, #1931), and on the map another app's audio
-/// always wins — the face plays its picture and stays silent.
+/// always wins — the face plays its picture and stays silent. So does the
+/// viewer's mute (#2929, `FeedSoundSession.isMutedByChoice`).
 @MainActor
 struct HeardSoundRules {
     let session: FeedSoundSession
@@ -108,8 +109,9 @@ struct HeardSoundRules {
         return audio.isOtherAudioPlaying || audio.secondaryAudioShouldBeSilencedHint
     }
 
-    /// Whether the face may take the sound at all: no other app's audio.
-    var mayTakeSound: Bool { !otherAudioPlaying() }
+    /// Whether the face may take the sound at all: no other app's audio,
+    /// and the viewer has not muted the map.
+    var mayTakeSound: Bool { !otherAudioPlaying() && !session.isMutedByChoice }
 }
 
 /// A single clip heard on the map (#2769): the page's own player, started
@@ -217,8 +219,11 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         guard !hasEnded else { return }
         if !hasFrame {
             hasFrame = true
-            // An adopted playback is heard already (`adopting`).
-            if carrier != nil { releaseCarrier() } else if !tookSound { takeSound() }
+            // A page's carrier, handed back heard, keeps its sound, and an
+            // adopted playback is heard already (`adopting`); handed
+            // back muted (#2929) and unmuted since, the frame takes it.
+            if carrier != nil { releaseCarrier() }
+            if !tookSound { takeSound() }
         }
         onFrame?(buffer)
     }
@@ -261,6 +266,26 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         warm.resume(at: nil)
         // Before its first frame, that frame takes the sound (`consume`).
         if hasFrame { takeSound() }
+    }
+
+    /// The viewer's mute moved (#2929): muted, the sound fades out and the
+    /// pool hears nothing, the picture plays on; unmuted, it fades in as at
+    /// a start — once the clip has a frame (before, that frame takes it).
+    func soundChoiceChanged() {
+        guard !hasEnded else { return }
+        if !rules.mayTakeSound {
+            guard tookSound else { return }
+            tookSound = false
+            let pool = pool, surface = warm.surface
+            fader.fade(to: 0, over: Self.fadeOut, apply: { pool.setAudibleVolume($0) }) {
+                guard pool.currentAudibleSurface === surface else { return }
+                pool.setAudibleSurface(nil)
+                pool.setAudibleVolume(1)
+            }
+            return
+        }
+        guard !tookSound, hasFrame else { return }
+        takeSound()
     }
 
     func makeLiveView() -> UIView? {
@@ -405,6 +430,22 @@ final class HeardTrackPlayback: FeedHeardPlayback {
 
     func makeLiveView() -> UIView? { nil }
 
+    /// The viewer's mute moved (#2929): the track plays on, faded to silence
+    /// or back in.
+    func soundChoiceChanged() {
+        guard !hasEnded else { return }
+        let takes = rules.mayTakeSound
+        guard takes != tookSound else { return }
+        let song = song
+        if takes {
+            tookSound = true
+            fadeSound(to: 1, over: HeardClipPlayback.fadeIn)
+        } else {
+            fader.fade(to: 0, over: HeardClipPlayback.fadeOut) { song.volume = $0 }
+            tookSound = false
+        }
+    }
+
     /// The song pauses where it is (`FeedSongPlayer.play(nil)` keeps it).
     func hold() {
         guard !hasEnded else { return }
@@ -444,6 +485,12 @@ final class HeardTrackPlayback: FeedHeardPlayback {
         hasEnded = true
         rules.session.setWatching(false, by: self)
         let song = song
+        // Opened while the map is muted (#2929): the track was silent, so
+        // the page starts its own, heard — nothing to hand over.
+        guard !opened || !rules.session.isMutedByChoice else {
+            fader.finish()
+            return song.stop()
+        }
         guard !opened else {
             fader.finish()
             return FeedTrackHandoff.park(song)

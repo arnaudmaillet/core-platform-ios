@@ -97,4 +97,16 @@ struct HeardSoundRulesTests {
         rules.otherAudioPlaying = { false }
         #expect(rules.mayTakeSound)
     }
+
+    /// The viewer's mute on the map (#2929): the face plays its picture,
+    /// silent, until it is lifted.
+    @Test func theViewersMuteKeepsTheMapSilent() {
+        let session = FeedSoundSession(otherAudioPlaying: { false }, observe: { _ in nil }, tick: { _ in nil })
+        var rules = HeardSoundRules(session: session)
+        rules.otherAudioPlaying = { false }
+        session.setMutedByChoice(true)
+        #expect(!rules.mayTakeSound)
+        session.setMutedByChoice(false)
+        #expect(rules.mayTakeSound)
+    }
 }

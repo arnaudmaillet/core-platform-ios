@@ -49,6 +49,11 @@ public protocol FeedHeardPlayback: FeedPlaybackWarm {
     /// Nil — the default — for a playback that keeps nothing (a track): the
     /// caller then ends it as opened.
     func keepForReturn() -> (any FeedHeardReturn)?
+    /// The viewer muted or unmuted the map (#2929, sound by choice): the
+    /// picture plays on, the sound fades out, or back in as at a start.
+    /// Read from `FeedSoundSession.isMutedByChoice`, which its owner set
+    /// first.
+    func soundChoiceChanged()
 }
 
 public extension FeedHeardPlayback {

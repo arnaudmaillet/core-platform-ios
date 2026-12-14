@@ -243,6 +243,12 @@ final class MapHeardFace {
         watch = timer
     }
 
+    /// The viewer muted or unmuted the map (#2929): the face heard keeps its
+    /// picture, its sound fades out or back in (`FeedHeardPlayback`).
+    func soundChoiceChanged() {
+        current?.playback.soundChoiceChanged()
+    }
+
     /// Whether `postID` is the post heard now.
     func isHeard(_ postID: PostID?) -> Bool { postID != nil && current?.top.postID == postID }
 

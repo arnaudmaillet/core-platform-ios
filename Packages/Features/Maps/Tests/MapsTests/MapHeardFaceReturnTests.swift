@@ -47,6 +47,7 @@ struct MapHeardFaceReturnTests {
         func hold() {}
         func playOn() {}
         func keepForReturn() -> (any FeedHeardReturn)? { kept }
+        func soundChoiceChanged() {}
     }
 
     private static let top = [MapHeardFace.Top(faceID: "face-a", postID: PostID("a"))]

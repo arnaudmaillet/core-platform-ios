@@ -32,7 +32,9 @@ extension SnapFeedViewController {
         }
         let arrival = HeroLiveArrival.make(
             pool: pool, url: clip.url, scope: clip.scope, owner: nil,
-            isHeard: { [weak pool] view in pool?.isHeard(playerOf: view) ?? false }
+            isHeard: { [weak pool] view in pool?.isHeard(playerOf: view) ?? false },
+            // The map's heard post being left: silent under the map's mute.
+            departureIsHeard: { [weak pool] in pool?.feedSound.isMutedByChoice == false }
         )
         flight.heroArrival = arrival
         return arrival?.view

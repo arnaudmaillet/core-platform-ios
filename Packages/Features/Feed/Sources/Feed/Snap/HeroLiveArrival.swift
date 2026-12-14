@@ -34,6 +34,8 @@ final class HeroLiveArrival {
     let view = VideoRenderView()
     private let pool: VideoPlaybackController
     private let isHeard: @MainActor (VideoRenderView) -> Bool
+    /// Whether the end being left is to be heard (the map's mute, #2929).
+    private let departureIsHeard: @MainActor () -> Bool
     private var arrivalLease: HeroPlayerLease?
     private var departureLease: HeroPlayerLease?
     /// A surface this started the player on, when nobody had one: stopped at
@@ -51,13 +53,16 @@ final class HeroLiveArrival {
     /// `owner`'s player — or the pool's for that clip — or started now when
     /// there is none (on `owner`, which then keeps it, or on a surface of its
     /// own). Nil when no lease is free: the flight keeps its still.
+    /// `departureIsHeard`: whether the end being left is heard at all — the
+    /// map's heard post under the viewer's mute is not (#2929); a page is.
     /// `isHeard`: whether the arrival end is to be heard at all, asked of
     /// the surface every frame.
     static func make(
         pool: VideoPlaybackController, url: URL, scope: String, owner: VideoRenderView?,
-        isHeard: @escaping @MainActor (VideoRenderView) -> Bool
+        isHeard: @escaping @MainActor (VideoRenderView) -> Bool,
+        departureIsHeard: @escaping @MainActor () -> Bool = { true }
     ) -> HeroLiveArrival? {
-        let arrival = HeroLiveArrival(pool: pool, isHeard: isHeard)
+        let arrival = HeroLiveArrival(pool: pool, isHeard: isHeard, departureIsHeard: departureIsHeard)
         let joined = owner.map { pool.hasPlayer(in: $0) && pool.attachSurface(arrival.view, alongsideSurface: $0) }
             ?? pool.attachSurface(arrival.view, to: url, scope: scope)
         if joined {
@@ -72,9 +77,13 @@ final class HeroLiveArrival {
         return arrival
     }
 
-    private init(pool: VideoPlaybackController, isHeard: @escaping @MainActor (VideoRenderView) -> Bool) {
+    private init(
+        pool: VideoPlaybackController, isHeard: @escaping @MainActor (VideoRenderView) -> Bool,
+        departureIsHeard: @escaping @MainActor () -> Bool
+    ) {
         self.pool = pool
         self.isHeard = isHeard
+        self.departureIsHeard = departureIsHeard
         #if DEBUG
         view.debugLabel = "hero-arrival"
         #endif
@@ -119,8 +128,10 @@ final class HeroLiveArrival {
     func cross(_ share: CGFloat) {
         guard !hasEnded else { return }
         let level = Float(min(max(share, 0), 1))
+        // The map's mute (#2929) holds through the flight on the map's end
+        // only: an opened post is heard.
         if let arrivalLease { pool.setHeroLeaseVolume(isHeard(view) ? level : 0, for: arrivalLease) }
-        if let departureLease { pool.setHeroLeaseVolume(1 - level, for: departureLease) }
+        if let departureLease { pool.setHeroLeaseVolume(departureIsHeard() ? 1 - level : 0, for: departureLease) }
         #if DEBUG
         if !loggedFirstFrame, view.isReadyForDisplay {
             loggedFirstFrame = true

@@ -35,7 +35,10 @@ extension MapsViewController {
             mapbox?.faces.setHeard(faceID)
             mapbox?.accessibility.setNeedsRebuild()
             self?.heardFaceChanged()
+            // The speaker shows on the face heard (#2929).
+            self?.soundToggle?.setFaceHeard(faceID != nil)
         }
+        if let soundToggle { view.addSubview(soundToggle.view) }
         heardFace.onFrame = { [weak mapbox] faceID, frame in mapbox?.faces.heardFrame(frame, for: faceID) }
         heardFace.followVoiceFloor { [weak self] in self?.refreshHeardFace() }
         // A sheet or Notification Centre gone, the face held under it plays
@@ -57,6 +60,18 @@ extension MapsViewController {
                 )
             }
         }
+    }
+
+    /// The speaker on the heard face (#2929): its choice's changes reach the
+    /// face heard. The composition root set the feed's sound session from
+    /// the same change first (it observed the choice before any screen).
+    func makeSoundToggle() -> MapSoundToggle? {
+        guard let soundChoice else { return nil }
+        return MapSoundToggle(
+            choice: soundChoice,
+            faceFrame: { [weak self] in (self?.canvas as? MapboxCanvas)?.heardFaceFrame },
+            onChange: { [weak self] _ in self?.heardFace.soundChoiceChanged() }
+        )
     }
 
     /// Whether the heard face may play now: the screen on top and uncovered,

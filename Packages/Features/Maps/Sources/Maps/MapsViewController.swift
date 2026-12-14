@@ -1,6 +1,7 @@
 import CoreLocation
 import CoreModels
 import CoreNavigation
+import CoreStorage
 import DesignSystem
 import FeedInterface
 import LaunchArguments
@@ -140,6 +141,11 @@ final class MapsViewController: UIViewController {
     lazy var heardFace = MapHeardFace(sound: heardSound, start: startHeardPlayback)
     let heardSound: (PostID) -> FeedHeardSound?
     let startHeardPlayback: (PostID) -> (any FeedHeardPlayback)?
+    /// The viewer's sound choice (#2929): the speaker on the heard face.
+    /// Nil: no speaker (tests, previews).
+    let soundChoice: SoundChoice?
+    /// The speaker on the heard face (`MapsViewController+Heard`).
+    lazy var soundToggle: MapSoundToggle? = makeSoundToggle()
     /// The map is leaving (its tab, a push): the heard face stops at once.
     var isHeardSuspended = false
     /// Runaway guard: cap the sweep of visible posts warmed at once.
@@ -357,8 +363,10 @@ final class MapsViewController: UIViewController {
         stakePacks: (any StakePackSelling)? = nil,
         profileItems: (any ProfileItemSelling)? = nil,
         isMember: @escaping @MainActor () -> Bool = { true },
-        locator: (any CurrentCountryLocating)? = nil
+        locator: (any CurrentCountryLocating)? = nil,
+        soundChoice: SoundChoice? = nil
     ) {
+        self.soundChoice = soundChoice
         self.isMember = isMember
         self.locator = locator
         self.countryAccess = countryAccess
