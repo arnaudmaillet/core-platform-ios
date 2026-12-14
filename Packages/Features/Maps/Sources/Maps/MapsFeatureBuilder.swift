@@ -225,6 +225,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let areaNamer: any MapAreaNaming
     private let analyticsConsent: @Sendable () async -> Bool
     private let soundChoice: SoundChoice
+    /// "Your posts show at neighbourhood level", once per account (#2930).
+    private let precisionNotice: MapPrecisionNotice
     /// One for the app's lifetime: every map the builder makes reads and
     /// folds into the same stored pins.
     private let pinsCache: MapPinsLocalCache?
@@ -266,6 +268,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.corrections = MapFaceCorrections(scope: storageScope)
         self.reporting = dependencies.reporting
         self.blocking = dependencies.blocking
+        self.precisionNotice = MapPrecisionNotice(scope: storageScope)
         #if DEBUG
         favorites.resetIfAsked()
         #endif
@@ -412,7 +415,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             // the fleet too, where there is no country access yet (#564).
             // Members there still see no location controls without it.
             locator: locator,
-            soundChoice: soundChoice
+            soundChoice: soundChoice,
+            precisionNotice: precisionNotice
         )
         // The dock's and the rows' people open on their last list (#1776).
         map.peopleCache = peopleCache

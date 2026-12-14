@@ -140,6 +140,7 @@ struct ShowcaseComposerTests {
         #expect(attachment.isDescendant(of: page.composer.view))
         #expect(attachment.debugPlaceTitle == ShowcaseCopy.addPlace)
         #expect(!attachment.debugShowsClearPlace)
+        #expect(attachment.debugPrecisionLine == nil, "no place, no line")
         #expect(page.composer.debugDraftShowcase == DraftShowcase(embed: embed, place: nil))
     }
 
@@ -153,6 +154,18 @@ struct ShowcaseComposerTests {
         #expect(page.publisher.calls == [.showcase("The channel for tonight's light", embed, bercy)])
         // The card is the post's now, drawn on its page: the attachment goes.
         #expect(page.composer.showcaseAttachment == nil)
+    }
+
+    /// Under the place, one plain line (#2930): the post shows around its
+    /// neighbourhood, never at the exact spot — and the place it publishes
+    /// asks for no more.
+    @Test func aPlaceSaysItShowsAroundItsNeighbourhood() throws {
+        let page = try openPage(attaching: embed)
+        page.composer.setShowcasePlace(bercy)
+        #expect(page.composer.showcaseAttachment?.debugPrecisionLine == ShowcaseCopy.precisionLine)
+        #expect(bercy.precision == .neighbourhood)
+        page.composer.showcaseAttachment?.debugClearPlace()
+        #expect(page.composer.showcaseAttachment?.debugPrecisionLine == nil)
     }
 
     @Test func clearingThePlacePublishesWithoutOne() async throws {

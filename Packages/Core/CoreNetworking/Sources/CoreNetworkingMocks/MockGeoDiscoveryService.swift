@@ -485,12 +485,25 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
     }
 
     /// Where a post stands: its own seeded location (the world seed), a
-    /// venue's shared address, or its scatter point.
+    /// venue's shared address, or its scatter point — served, as the backend
+    /// will serve it (core-platform-backend#1007, #2930), at neighbourhood
+    /// precision: its cell's centre, never the point itself. The antipodes'
+    /// two posts (a navigation fixture) keep their exact points.
     private func position(of post: MockSocialDataset.PostRecord, at index: Int) -> (lat: Double, lng: Double) {
         if Self.antipodes, let point = antipodePositions[post.postID] { return point }
-        if let location = post.location { return (location.latitude, location.longitude) }
-        return venues[post.postID].map { ($0.lat, $0.lng) }
-            ?? coordinate(forIndex: index, postID: post.postID)
+        let exact: (lat: Double, lng: Double)
+        if let location = post.location {
+            exact = (location.latitude, location.longitude)
+        } else {
+            exact = venues[post.postID].map { ($0.lat, $0.lng) } ?? coordinate(forIndex: index, postID: post.postID)
+        }
+        return Self.neighbourhood(exact)
+    }
+
+    /// `point` at neighbourhood precision (#2930).
+    static func neighbourhood(_ point: (lat: Double, lng: Double)) -> (lat: Double, lng: Double) {
+        let centre = NeighbourhoodCell.centre(latitude: point.lat, longitude: point.lng)
+        return (centre.latitude, centre.longitude)
     }
 
     public func register(on bff: MockBFF) {
@@ -672,14 +685,15 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
     func authoredPins(in viewport: GeoDiscovery_V1_Viewport, filter: String?) -> [GeoDiscovery_V1_RadarPin] {
         guard let postStore, !Self.antipodes else { return [] }
         return postStore.publishedRecords.compactMap { record -> GeoDiscovery_V1_RadarPin? in
-            guard record.media == nil, let location = record.location,
-                  Self.contains(viewport: viewport, lat: location.latitude, lng: location.longitude)
-            else { return nil }
+            // At neighbourhood precision (#2930), whatever the request sent.
+            guard record.media == nil, let exact = record.location else { return nil }
+            let location = Self.neighbourhood((exact.latitude, exact.longitude))
+            guard Self.contains(viewport: viewport, lat: location.lat, lng: location.lng) else { return nil }
             if let filter, filter != "all", filter != "profile:\(record.profileID)" { return nil }
             var pin = GeoDiscovery_V1_RadarPin()
             pin.postID = record.postID
-            pin.lat = location.latitude
-            pin.lng = location.longitude
+            pin.lat = location.lat
+            pin.lng = location.lng
             // An empty thumbnail: the wire's "no cover", a text marker.
             pin.thumbnailURL = ""
             if let voice = record.voice { PostVoiceWire.write(voice, to: &pin) }

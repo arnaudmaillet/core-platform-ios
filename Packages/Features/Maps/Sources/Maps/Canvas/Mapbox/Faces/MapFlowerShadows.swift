@@ -165,9 +165,10 @@ enum MapFlowerShadows {
         )
     }
 
-    /// A dot's instance: its quad grown by its faint shadow.
+    /// A dot's instance: its quad grown by its soft area and its shadow
+    /// (#2930: twice its radius, and the shadow's point below).
     static func dot(at point: CGPoint, radius: Double, alpha: Double) -> MapFlowerInstance {
-        let reach = radius + 4
+        let reach = radius * 2 + 1
         let x = Double(point.x), y = Double(point.y)
         return MapFlowerInstance(
             bounds: SIMD4(Float(x - reach), Float(y - reach), Float(x + reach), Float(y + reach + 1)),
@@ -329,20 +330,17 @@ enum MapFlowerShaders {
             if (a < 0.001) { discard_fragment(); }
             return float4(0.0, 0.0, 0.0, a);
         }
-        // The dot: a faint shadow a point below, a white disc, a dark
-        // hairline round it — it reads on the light map, the satellite and
-        // the globe alike.
+        // The dot reads "around here" (#2930): posts stand at neighbourhood
+        // precision, so nothing marks an exact point — a soft white area,
+        // no crisp edge, no hairline, over a wide faint shadow that keeps it
+        // on the light map, the satellite and the globe alike.
         float alpha = in.colour.w;
         float r = in.extra.w;
-        float d = length(in.pt - in.shape.xy) - r;
-        float shade = 0.18 * (1.0 - smoothstep(-1.0, 3.0, length(in.pt - in.shape.xy - float2(0.0, 1.0)) - r));
-        float fill = 1.0 - smoothstep(-0.6, 0.6, d);
-        float line = 0.45 * (1.0 - smoothstep(0.0, 0.6, abs(d + 0.35)));
-        float3 colour = float3(1.0) * fill;
+        float dist = length(in.pt - in.shape.xy);
+        float fill = 0.9 * (1.0 - smoothstep(r * 0.15, r * 1.35, dist));
+        float shade = 0.16 * (1.0 - smoothstep(r * 0.5, r * 2.0, length(in.pt - in.shape.xy - float2(0.0, 1.0))));
         float a = fill + shade * (1.0 - fill);
-        colour = mix(colour, float3(0.0), line);
-        a = max(a, line);
-        return float4(colour * alpha, a * alpha);
+        return float4(float3(fill) * alpha, a * alpha);
     }
     """
 }

@@ -146,6 +146,9 @@ final class MapsViewController: UIViewController {
     let soundChoice: SoundChoice?
     /// The speaker on the heard face (`MapsViewController+Heard`).
     lazy var soundToggle: MapSoundToggle? = makeSoundToggle()
+    /// "Your posts show at neighbourhood level", once per account (#2930).
+    /// Nil: never said (tests, previews).
+    let precisionNotice: MapPrecisionNotice?
     /// The map is leaving (its tab, a push): the heard face stops at once.
     var isHeardSuspended = false
     /// Runaway guard: cap the sweep of visible posts warmed at once.
@@ -364,9 +367,11 @@ final class MapsViewController: UIViewController {
         profileItems: (any ProfileItemSelling)? = nil,
         isMember: @escaping @MainActor () -> Bool = { true },
         locator: (any CurrentCountryLocating)? = nil,
-        soundChoice: SoundChoice? = nil
+        soundChoice: SoundChoice? = nil,
+        precisionNotice: MapPrecisionNotice? = nil
     ) {
         self.soundChoice = soundChoice
+        self.precisionNotice = precisionNotice
         self.isMember = isMember
         self.locator = locator
         self.countryAccess = countryAccess
@@ -512,6 +517,10 @@ final class MapsViewController: UIViewController {
         readerDidClose()
         // A tab root always shows the bar (#769).
         ensureAppTabBarAsTabRoot()
+        // Where the viewer's posts show, said once (#2930).
+        if isMember(), precisionNotice?.takeIfDue() == true {
+            Feedback.info(MapPrecisionNotice.message, from: self, id: "map.precision")
+        }
         #if DEBUG
         debugOfferCountryIfRequested()
         #endif
