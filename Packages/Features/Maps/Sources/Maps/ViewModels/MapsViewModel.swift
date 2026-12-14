@@ -139,6 +139,13 @@ public final class MapsViewModel {
         query(viewport)
     }
 
+    /// `viewport`'s pins, as the map's query reads them, the map left as it
+    /// is (#2926: the reader's next ring); nil when they could not be read.
+    func pins(in viewport: MapViewport) async -> [MapPin]? {
+        guard let result = try? await repository.queryTile(viewport, filter: nil) else { return nil }
+        return decorate(result.pins)
+    }
+
     /// A post's spot, to a micro-degree: a pin and its post share it.
     private static func spot(_ latitude: Double, _ longitude: Double) -> String {
         String(format: "%.6f,%.6f", latitude, longitude)

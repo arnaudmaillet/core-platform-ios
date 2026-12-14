@@ -38,8 +38,7 @@ final class SnapFeedViewController: UIViewController {
     private let statusView = EmptyStateView()
 
     /// The comments' Popular | Recent selector (#2007), beside the leading
-    /// item while a thread that has the tabs holds the engaged chrome — bound
-    /// to that thread's panel.
+    /// item while a thread that has the tabs holds the engaged chrome — bound to that thread's panel.
     let commentTabs = CommentTabsSelector()
     /// The back chevron's and the comments exit's identities (#1679): two
     /// items for UIKit, so the swap is its morph between them.
@@ -233,13 +232,13 @@ final class SnapFeedViewController: UIViewController {
 
     /// The viewer paged a post's collection.
     ///
-    /// Reported OUT so the surface that opened this feed can follow. It is what
-    /// keeps the dismissal honest: the flight home departs from the post's
-    /// CURRENT photograph and lands on the card's media rect, so a card still
-    /// showing page one would land photograph B on photograph A's frame — the
-    /// wrong image swapping for the right one at the last frame, which is the
-    /// same class of defect as a stale stand-in.
+    /// Reported OUT so the surface that opened this feed can follow. It is what keeps the dismissal honest: the
+    /// flight home departs from the post's CURRENT photograph and lands on the card's media rect, so a card still
+    /// showing page one would land photograph B on photograph A's frame — the wrong image swapping for the right
+    /// one at the last frame, which is the same class of defect as a stale stand-in.
     public var onMediaPageChanged: ((PostID, Int) -> Void)?
+    /// The post in front, at each settle (#2926, `SnapFeedActivePostReporting`): the map's reader set.
+    public var onActivePostChange: ((PostID) -> Void)?
 
     /// The side list (#1425): nil on a screen that opted out.
     private(set) var sideList: SnapSideListController?
@@ -2032,6 +2031,7 @@ final class SnapFeedViewController: UIViewController {
         if let index { commentsCoordinator.reconcileRestingInterface(activeIndex: index) }
         sideList?.activePostDidChange(activePostID)
         sideListSession.activePostDidChange()
+        if let activePostID { onActivePostChange?(activePostID) }
     }
 
     // MARK: - Viewing history (#1344)

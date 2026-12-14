@@ -181,7 +181,8 @@ extension MapsViewController: MapCanvasDelegate {
         guard openGate.canOpen else { return }
         // The face's post, then the posts it hides (#2794).
         let hidden = (canvas as? MapboxCanvas)?.markersHidden(by: annotation) ?? []
-        let postIDs = Self.postIDs(of: annotation, hidden: hidden)
+        // With `-map-mvp`, the reader's first posts around it (#2926).
+        let postIDs = readerPostIDs(opening: Self.postIDs(of: annotation, hidden: hidden))
         guard !postIDs.isEmpty else { return }
         // A locked country's marker is a teaser, not a door: it offers the
         // country — what the old locked badge did — and opens nothing.
@@ -228,7 +229,8 @@ extension MapsViewController: MapCanvasDelegate {
             // The face is exact about the post the feed opens on (see
             // `MapMarkerPresentation`): a pin's posts are ids, so a cold open
             // slides in before its model, on the floor this picks (#2723).
-            pushPlainSnapFeed(postIDs, self, nil, MapMarkerPresentation.openingPage(face: face))
+            pushPlainSnapFeed(postIDs, self, nil, MapMarkerPresentation.openingPage(face: face), readerOnward())
+            attachReader(to: navigationController?.topViewController)
         case .plainPush, .hero:
             // No stack to push onto: the window has nowhere to open, so the
             // feed is presented instead — the same concession the plain push
@@ -389,11 +391,13 @@ extension MapsViewController: MapCanvasDelegate {
             // actually stopped rather than where they started. The card lands
             // on this marker either way; only its departure face adapts.
             departureCover: { [weak self, weak feedVC] in
-                self?.returnCover(to: annotation, leaving: feedVC) ?? .none
+                self?.returnCover(to: self?.readerLanding() ?? annotation, leaving: feedVC) ?? .none
             },
             awaitDepartureCover: { [weak self, weak feedVC] report in
-                self?.awaitReturnCover(to: annotation, leaving: feedVC, then: report)
-            }
+                self?.awaitReturnCover(to: self?.readerLanding() ?? annotation, leaving: feedVC, then: report)
+            },
+            // With `-map-mvp`, the post watched last (#2926).
+            landing: { [weak self] in self?.readerLanding() }
         )
     }
 
@@ -423,7 +427,8 @@ extension MapsViewController: MapCanvasDelegate {
                          warm == nil ? "none" : "joins", heard == nil ? "no" : "joins"))
         }
         #endif
-        let feedVC = makeSnapFeed(postIDs)
+        let feedVC = makeSnapFeed(postIDs, readerOnward())
+        attachReader(to: feedVC)
         guard let nav = navigationController,
               let destination = feedVC as? any ZoomTransitionDestination else {
             // ⚠️ THE DEFENSIVE BRANCH TAKES THE LOCK TOO. It set neither flag,

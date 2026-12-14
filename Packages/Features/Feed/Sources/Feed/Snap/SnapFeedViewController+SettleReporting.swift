@@ -51,3 +51,9 @@ extension SnapFeedViewController: SnapFeedSettleReporting {
         return still
     }
 }
+
+// MARK: - SnapFeedActivePostReporting
+
+/// The post in front, told at each settle (#2926): the map's reader set
+/// follows the viewer through it (`onActivePostChange`).
+extension SnapFeedViewController: SnapFeedActivePostReporting {}

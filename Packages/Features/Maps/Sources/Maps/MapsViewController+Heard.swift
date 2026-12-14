@@ -34,7 +34,7 @@ extension MapsViewController {
         heardFace.onFaceChange = { [weak self, weak mapbox] faceID, _ in
             mapbox?.faces.setHeard(faceID)
             mapbox?.accessibility.setNeedsRebuild()
-            self?.placeHeardPillSoon()
+            self?.heardFaceChanged()
         }
         heardFace.onFrame = { [weak mapbox] faceID, frame in mapbox?.faces.heardFrame(frame, for: faceID) }
         heardFace.followVoiceFloor { [weak self] in self?.refreshHeardFace() }

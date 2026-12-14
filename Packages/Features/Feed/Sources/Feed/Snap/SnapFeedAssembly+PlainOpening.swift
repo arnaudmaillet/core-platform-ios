@@ -61,6 +61,15 @@ extension SnapFeedAssembly {
         pushWithoutFlight(feed, on: nav, reveal: nil, opening: opening, beneath: beneath)
     }
 
+    /// The map's reader, pushed (#2926): `makeSnapFeedViewController(postIDs:onward:)`.
+    public func pushSnapFeed(
+        postIDs: [PostID], from presenter: UIViewController, onward: SnapFeedOnward, opening: SnapFeedOpeningPage?
+    ) {
+        guard !postIDs.isEmpty, let nav = presenter.navigationController else { return }
+        let feed = makeSnapFeedViewController(postIDs: postIDs, onward: onward)
+        pushWithoutFlight(feed, on: nav, reveal: nil, opening: opening)
+    }
+
     public func revealSnapFeed(
         postIDs: [PostID],
         from presenter: UIViewController,

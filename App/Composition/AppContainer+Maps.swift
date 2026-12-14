@@ -133,6 +133,8 @@ extension AppContainer {
             profileItems: profileItems,
             // A guest has no people: no favourites dock, no Friends / Following.
             isMember: { [unowned self] in self.memberGate.isMember },
+            // 13–17: the map's reader is finite (#2926).
+            isMinor: { [unowned self] in self.teenProtections.isMinor },
             locator: currentCountry,
             // Mapbox's telemetry follows it (#2614).
             analyticsConsent: { [accountRepository] in await Self.analyticsConsent(from: accountRepository) },

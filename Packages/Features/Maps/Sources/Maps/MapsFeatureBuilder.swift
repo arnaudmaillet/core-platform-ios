@@ -96,6 +96,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// Whether the viewer has an account. A guest has no people: no
         /// favourites dock, no Friends / Following rows.
         public var isMember: @MainActor () -> Bool
+        /// Whether the viewer is 13–17 (`TeenProtections.isMinor`): their
+        /// reader from the map is finite (#2926, `-map-mvp`).
+        public var isMinor: @MainActor () -> Bool
         /// Where the device is, for the locate button and the "See posts
         /// around you" card.
         public var locator: any CurrentCountryLocating
@@ -133,6 +136,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             stakePacks: (any StakePackSelling)?,
             profileItems: (any ProfileItemSelling)?,
             isMember: @escaping @MainActor () -> Bool,
+            isMinor: @escaping @MainActor () -> Bool,
             locator: any CurrentCountryLocating,
             analyticsConsent: @escaping @Sendable () async -> Bool,
             localStore: LocalStore?,
@@ -158,6 +162,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.stakePacks = stakePacks
             self.profileItems = profileItems
             self.isMember = isMember
+            self.isMinor = isMinor
             self.locator = locator
             self.analyticsConsent = analyticsConsent
             self.localStore = localStore
@@ -184,6 +189,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let favorites: MapFavoritesStore
     /// Whose map posts the viewer has seen (#2813), on the device.
     private let seenPeople: MapSeenPeopleStore
+    /// Which map posts the viewer has seen and watched (#2926, `-map-mvp`).
+    private let seenPosts: MapSeenPosts
     /// The interface-typed seam the composition root hands to other features.
     public var profileFavorites: any MapProfileFavoriting { favorites }
     /// Whether a person has posts on the map (#2713): the search's "View on
@@ -195,6 +202,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let stakePacks: (any StakePackSelling)?
     private let profileItems: (any ProfileItemSelling)?
     private let isMember: @MainActor () -> Bool
+    private let isMinor: @MainActor () -> Bool
+    /// Names the places at the seams (#2927, `-map-mvp`).
+    private let areaNamer: any MapAreaNaming
     private let analyticsConsent: @Sendable () async -> Bool
     /// One for the app's lifetime: every map the builder makes reads and
     /// folds into the same stored pins.
@@ -211,6 +221,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             ? nil : localStore.map(MapPinsLocalCache.init(store:))
         self.peopleCache = localStore.map(MapPeopleLocalCache.init(store:))
         self.isMember = dependencies.isMember
+        self.isMinor = dependencies.isMinor
+        self.areaNamer = MapboxAreaNamer(token: MapboxAreaNamer.bundleToken())
         self.analyticsConsent = dependencies.analyticsConsent
         self.locator = dependencies.locator
         self.countryAccess = dependencies.countryAccess
@@ -230,6 +242,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.authorPosts = dependencies.authorPosts
         self.favorites = MapFavoritesStore(scope: storageScope)
         self.seenPeople = MapSeenPeopleStore(scope: storageScope)
+        self.seenPosts = MapSeenPosts(scope: storageScope)
         #if DEBUG
         favorites.resetIfAsked()
         #endif
@@ -328,8 +341,10 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             // A marker's or a cluster's posts are everything it has: the feed
             // knows its last post is the end, and a swipe up there closes it
             // (#628).
-            makeSnapFeed: { postIDs in
-                feedFeature().makeSnapFeedViewController(
+            makeSnapFeed: { postIDs, onward in
+                // With `-map-mvp`, the reader goes on past them (#2926).
+                if let onward { return feedFeature().makeSnapFeedViewController(postIDs: postIDs, onward: onward) }
+                return feedFeature().makeSnapFeedViewController(
                     postIDs: postIDs, ownsInteractiveDismissal: true, sourceIsComplete: true
                 )
             },
@@ -340,7 +355,11 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             // carries the semantic cluster's place page through, so a
             // text-faced city or country dismisses downward into it like a
             // media-faced one does.
-            pushPlainSnapFeed: { postIDs, presenter, beneath, opening in
+            pushPlainSnapFeed: { postIDs, presenter, beneath, opening, onward in
+                if let onward {
+                    feedFeature().pushSnapFeed(postIDs: postIDs, from: presenter, onward: onward, opening: opening)
+                    return
+                }
                 feedFeature().pushSnapFeed(
                     postIDs: postIDs, from: presenter, sourceIsComplete: true, beneath: beneath, opening: opening
                 )
@@ -379,6 +398,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             map.mvp.postAuthors = MapPostAuthors(load: { ids in
                 MapPostAuthorsOverFeed.authors(await feedFeature().galleryPosts(ids))
             })
+            map.mvp.seenPosts = seenPosts
+            map.mvp.isMinor = isMinor
+            map.mvp.areaNamer = areaNamer
         }
         // Nothing plays on the map (`AvatarMotionPolicy`).
         map.traitOverrides.avatarMotionScreen = .map

@@ -21,6 +21,14 @@ final class MapMVPState {
     /// The heard post's pill (#2925).
     var heardPill: MapHeardPillView?
     var pillPlacement: DispatchWorkItem?
+    /// Which map posts the viewer has seen and watched (#2926).
+    var seenPosts: MapSeenPosts?
+    /// The reader open from the map (#2926).
+    var reader: MapReaderSession?
+    /// Whether the viewer is 13–17 (#2926): their reader is finite.
+    var isMinor: @MainActor () -> Bool = { false }
+    /// Names the places at the seams (#2926, #2927).
+    var areaNamer: (any MapAreaNaming)?
 }
 
 // The faces of people the viewer knows show their author, and the heard
@@ -124,6 +132,15 @@ extension MapsViewController {
         }
     }
 
+    /// The heard face changed (#2769): its post is seen (#2926), and the pill
+    /// follows it.
+    func heardFaceChanged() {
+        if MapFlags.mvp, let post = ((canvas as? MapboxCanvas)?.heardMarker as? MapAnnotation)?.pin.postID {
+            mvp.seenPosts?.markSeen(post)
+        }
+        placeHeardPillSoon()
+    }
+
     /// The pill comes back under the heard face once the faces have settled.
     func placeHeardPillSoon() {
         guard MapFlags.mvp else { return }
@@ -187,7 +204,7 @@ extension MapsViewController {
     func heardReason(for pin: MapPin, author: MapPostAuthor, now: Date) -> MapHeardReason {
         MapHeardReason.of(
             relation: mvp.people.relation(of: author.profileID), publishedAt: author.publishedAt,
-            isSeen: false, now: now
+            isSeen: mvp.seenPosts?.isSeen(pin.postID) == true, now: now
         )
     }
 

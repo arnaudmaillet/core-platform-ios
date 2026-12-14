@@ -82,8 +82,9 @@ final class MapsViewController: UIViewController {
     var iconDebugHUD: MapIconDebugHUD?
     #endif
     /// Builds the snap feed a pin/cluster tap expands into (reuses the Feed
-    /// feature via `FeedFeatureBuilding.makeSnapFeedViewController`).
-    let makeSnapFeed: ([PostID]) -> UIViewController
+    /// feature via `FeedFeatureBuilding.makeSnapFeedViewController`); with
+    /// `-map-mvp`, going on past its first posts (#2926).
+    let makeSnapFeed: ([PostID], SnapFeedOnward?) -> UIViewController
     /// Pushes that same feed with the platform's own slide, for a marker with
     /// nothing to fly. Goes through the feed's `pushSnapFeed` seam rather than
     /// this controller calling `pushViewController` itself: the pushed feed
@@ -93,8 +94,11 @@ final class MapsViewController: UIViewController {
     /// The last argument builds the screen a VERTICAL dismissal lands on
     /// (the semantic cluster's place page), or `nil` for a plain marker
     /// (#2015: every non-media marker opens this way now). Then what the
-    /// first page will be, read off the marker's face (#2723).
-    let pushPlainSnapFeed: ([PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage) -> Void
+    /// first page will be, read off the marker's face (#2723), and how it goes
+    /// on (#2926).
+    let pushPlainSnapFeed: (
+        [PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage, SnapFeedOnward?
+    ) -> Void
     /// The same window built for a CLOSE, pushing nothing — what a feed opened
     /// by a hero uses when the viewer has paged onto a post it cannot fly.
     /// Injected like its push-shaped sibling: Maps depends on FeedInterface and
@@ -334,8 +338,10 @@ final class MapsViewController: UIViewController {
         iconCatalog: (any AnimatedIconProviding)? = nil,
         previewCatalog: AnimatedIconCatalog? = nil,
         videoPlayback: VideoPlaybackController,
-        makeSnapFeed: @escaping ([PostID]) -> UIViewController,
-        pushPlainSnapFeed: @escaping ([PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage) -> Void,
+        makeSnapFeed: @escaping ([PostID], SnapFeedOnward?) -> UIViewController,
+        pushPlainSnapFeed: @escaping (
+            [PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage, SnapFeedOnward?
+        ) -> Void,
         makeRevealGeometry: @escaping
             (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry,
         prewarm: @escaping ([PostID]) async -> Void,
@@ -494,6 +500,8 @@ final class MapsViewController: UIViewController {
         // The heard face plays again, from where its page left it (#2769).
         isHeardSuspended = false
         refreshHeardFace()
+        // Back from a reader opened from the map (#2926, `-map-mvp`).
+        readerDidClose()
         // A tab root always shows the bar (#769).
         ensureAppTabBarAsTabRoot()
         #if DEBUG

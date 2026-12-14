@@ -14,7 +14,12 @@ import MediaCore
 @MainActor
 final class MapPinZoomSource: ZoomTransitionSource {
     private weak var canvas: (any MapCanvas)?
-    private let annotation: any MapMarker
+    /// The marker it flies from and home to: the tapped one, or the face
+    /// of the post watched last (#2926, `landing`).
+    private var annotation: any MapMarker
+    /// Where a close lands instead of the tapped marker (#2926, `-map-mvp`):
+    /// the face of the post the viewer watched last. Nil: the tapped one.
+    private let landing: (() -> (any MapMarker)?)?
     private var thumbnail: UIImage?
     /// The heard face's live picture (#2769): a view joined to the post's
     /// own player, flown by the opening card in place of its still. Flown
@@ -80,8 +85,10 @@ final class MapPinZoomSource: ZoomTransitionSource {
         face: PinCardView.Face = .media,
         dress: MapMarkerDress = .neutral,
         departureCover: (() -> MapReturnCover)? = nil,
-        awaitDepartureCover: ((@escaping (MapReturnCover) -> Void) -> Void)? = nil
+        awaitDepartureCover: ((@escaping (MapReturnCover) -> Void) -> Void)? = nil,
+        landing: (() -> (any MapMarker)?)? = nil
     ) {
+        self.landing = landing
         self.canvas = canvas
         self.annotation = annotation
         self.thumbnail = thumbnail
@@ -101,6 +108,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// VIEWER's: the feed is a pager, and which post they are leaving is
     /// decided entirely after this source was built.
     func zoomSourceWillStageDismissal() {
+        if let next = landing?() { annotation = next }
         if let card = canvas?.markerCard(for: annotation) {
             thumbnail = card.imageView.image ?? thumbnail
         }

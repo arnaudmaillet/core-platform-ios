@@ -840,7 +840,7 @@ final class SnapZoomDestination {
                 + " streamAtBottom=\((host.commentsContentVC as? PostDetailViewController)?.streamIsAtBottom.description ?? "-")")
         }
         #endif
-        guard host.isAtEndOfSource, !host.isKeyboardOnScreen else { return false }
+        guard host.isAtEndOfSource, !host.isKeyboardOnScreen, !host.viewModel.endRebounds else { return false }
         let point = host.collectionView.convert(location, from: view)
         guard let hit = host.collectionView.hitTest(point, with: nil) else { return true }
         let inPageDriveBand = host.commentsEngagedID != nil && host.commentsCoordinator.engagedCell().map { cell in

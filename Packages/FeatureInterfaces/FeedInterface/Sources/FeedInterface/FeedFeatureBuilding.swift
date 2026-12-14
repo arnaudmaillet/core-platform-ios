@@ -61,6 +61,11 @@ public protocol FeedFeatureBuilding: TextPostScreenBuilding {
     // (see `SnapFeedSettleReporting` below for asking a built feed where the
     // viewer stopped — the one question a presenter outside this package has
     // to be able to put to it.)
+    /// The same feed going ON past `postIDs` (#2926, the map's reader): as
+    /// the viewer nears its last post, `onward.next` gives the posts after
+    /// it; nil from it ends the feed. With `onward.endRebounds`, a swipe up
+    /// at that end rebounds instead of closing.
+    func makeSnapFeedViewController(postIDs: [PostID], onward: SnapFeedOnward) -> UIViewController
     /// Pushes that same feed onto `presenter`'s stack with a HERO flight from
     /// `origin`, instead of a standard slide.
     ///
@@ -122,6 +127,11 @@ public protocol FeedFeatureBuilding: TextPostScreenBuilding {
     func pushSnapFeed(
         postIDs: [PostID], from presenter: UIViewController, sourceIsComplete: Bool,
         beneath: ((UIViewController) -> UIViewController)?, opening: SnapFeedOpeningPage?, newCommenters: Int?
+    )
+    /// The plain push of a feed going on past `postIDs` (#2926): see
+    /// `makeSnapFeedViewController(postIDs:onward:)`.
+    func pushSnapFeed(
+        postIDs: [PostID], from presenter: UIViewController, onward: SnapFeedOnward, opening: SnapFeedOpeningPage?
     )
     /// The same push, opened as a WINDOW growing out of `origin` rather than as
     /// a slide from the edge.
@@ -478,6 +488,18 @@ extension FeedFeatureBuilding {
         pushSnapFeed(postIDs: postIDs, from: presenter, sourceIsComplete: sourceIsComplete, beneath: beneath)
     }
 
+    /// A conformer that cannot go on past the set opens the set alone.
+    public func makeSnapFeedViewController(postIDs: [PostID], onward: SnapFeedOnward) -> UIViewController {
+        makeSnapFeedViewController(postIDs: postIDs, ownsInteractiveDismissal: true, sourceIsComplete: true)
+    }
+
+    /// …and pushes it so.
+    public func pushSnapFeed(
+        postIDs: [PostID], from presenter: UIViewController, onward: SnapFeedOnward, opening: SnapFeedOpeningPage?
+    ) {
+        pushSnapFeed(postIDs: postIDs, from: presenter, sourceIsComplete: true, beneath: nil, opening: opening)
+    }
+
     /// And for the window.
     public func revealSnapFeed(
         postIDs: [PostID],
@@ -526,4 +548,27 @@ public protocol SnapFeedSettleReporting: AnyObject {
 
 public extension SnapFeedSettleReporting {
     var settledMediaPage: Int? { nil }
+}
+
+/// How a feed opened on a set goes on past it (#2926, the map's reader): the
+/// posts that follow, a few at a time, and whether its end is a wall.
+public struct SnapFeedOnward {
+    /// The posts after a given one; nil: no more, the feed ends.
+    public let next: SnapFeedContinuation
+    /// The end is meant (13–17's finite reader, #2926): a swipe up at the
+    /// last post rebounds, where it otherwise closes the feed (#628, #761).
+    public let endRebounds: Bool
+
+    public init(next: @escaping SnapFeedContinuation, endRebounds: Bool) {
+        self.next = next
+        self.endRebounds = endRebounds
+    }
+}
+
+/// A built feed that says which post is in front each time its pager
+/// settles (#2926): the map's reader follows the viewer through it — its
+/// seams, its end, the post a close lands on. Set before the feed shows.
+@MainActor
+public protocol SnapFeedActivePostReporting: AnyObject {
+    var onActivePostChange: ((PostID) -> Void)? { get set }
 }
