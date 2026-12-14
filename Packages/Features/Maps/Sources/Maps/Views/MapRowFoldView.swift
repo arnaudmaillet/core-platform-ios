@@ -196,9 +196,9 @@ final class MapRowFoldView: UIView, UIScrollViewDelegate {
     // MARK: - Content
 
     /// Shows `subject` (unanimated: `open` animates).
-    private func setSubject(_ subject: Subject, unseen: Bool, menu: UIMenu?) {
+    private func setSubject(_ subject: Subject, unseen: Bool, ringLeft: Double, menu: UIMenu?) {
         self.subject = subject
-        setAvatar(unseen: unseen)
+        setAvatar(unseen: unseen, ringLeft: ringLeft)
         self.menu = menu
         nameLabel.text = subject.title
         handleLabel.text = subject.handle.map { "@\($0)" }
@@ -219,11 +219,15 @@ final class MapRowFoldView: UIView, UIScrollViewDelegate {
     }
 
     /// The avatar as the subject's bubble, its unseen ring kept (the owner,
-    /// 2026-12-09: "l'avatar doit garder le contour s'il en a un").
-    private func setAvatar(unseen: Bool) {
+    /// 2026-12-09: "l'avatar doit garder le contour s'il en a un") — as much
+    /// of it as is left (#2934).
+    private func setAvatar(unseen: Bool, ringLeft: Double) {
         switch subject {
         case .person(let person, let friend)?:
-            avatar.configure(.person(person, isFriend: friend), selected: true, unseen: unseen, pipeline: imagePipeline)
+            avatar.configure(
+                .person(person, isFriend: friend), selected: true, unseen: unseen, ringLeft: ringLeft,
+                pipeline: imagePipeline
+            )
         case .place(let place)?:
             avatar.configure(.place(place), selected: true, pipeline: imagePipeline)
         case nil:
@@ -287,8 +291,11 @@ final class MapRowFoldView: UIView, UIScrollViewDelegate {
     /// Folds onto `subject`, its avatar sliding from `start` (its place in
     /// the row, in this view's space) to the leading margin (§4).
     /// Interruptible: a close mid-way reverses from where things are.
-    func open(_ subject: Subject, unseen: Bool = false, menu: UIMenu?, from start: CGRect, animated: Bool) {
-        setSubject(subject, unseen: unseen, menu: menu)
+    func open(
+        _ subject: Subject, unseen: Bool = false, ringLeft: Double = 1, menu: UIMenu?, from start: CGRect,
+        animated: Bool
+    ) {
+        setSubject(subject, unseen: unseen, ringLeft: ringLeft, menu: menu)
         isOpen = true
         isHidden = false
         layoutIfNeeded()
@@ -324,11 +331,13 @@ final class MapRowFoldView: UIView, UIScrollViewDelegate {
 
     /// Unfolds back, the avatar sliding to `end` (its place in the row at the
     /// row's old scroll), faster than the opening; `done` once it's there.
-    func close(to end: CGRect, unseen: Bool = false, animated: Bool, done: @escaping () -> Void) {
+    func close(
+        to end: CGRect, unseen: Bool = false, ringLeft: Double = 1, animated: Bool, done: @escaping () -> Void
+    ) {
         isOpen = false
         // The ring as the row's bubble now wears it: seen meanwhile, it fades
         // out as the avatar slides back, so the two match on landing.
-        setAvatar(unseen: unseen)
+        setAvatar(unseen: unseen, ringLeft: ringLeft)
         // The name and the chips go at once (the owner, 2026-12-09:
         // "instantanément"); the avatar alone slides home.
         nameBlock.alpha = 0

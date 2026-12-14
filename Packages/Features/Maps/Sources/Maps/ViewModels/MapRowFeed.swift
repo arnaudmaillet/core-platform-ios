@@ -206,7 +206,14 @@ final class MapRowFeed {
         didSet { publish() }
     }
 
-    /// Someone was seen (#2813): their ring goes, in place.
+    /// How much of each person's ring is left (#2934, `-map-mvp`): nil, the
+    /// closed ring; 0, none — they have nothing new left to watch.
+    var ringLeft: ((ProfileID) -> Double?)? {
+        didSet { publish() }
+    }
+
+    /// Someone was seen (#2813): their ring goes, in place; or a post of
+    /// theirs was watched (#2934): it shortens.
     func seenChanged() {
         publish()
     }
@@ -223,9 +230,25 @@ final class MapRowFeed {
                 )
             }
         }
-        let next = roster.content(now: now(), unseen: unseen)
+        // The MVP (#2934): new first within each group, the rings as much
+        // as is left of them.
+        var next = roster.content(now: now(), unseen: unseen, newFirst: lastVisit != nil)
+        if let ringLeft { next = Self.withRings(next, left: ringLeft) }
         guard next != content else { return }
         content = next
         onChange?(next)
+    }
+
+    /// `content` with each ring as much as is left of it: a ring with
+    /// nothing left goes.
+    static func withRings(_ content: MapRowContent, left: (ProfileID) -> Double?) -> MapRowContent {
+        var content = content
+        content.entries = content.entries.map { entry in
+            guard case .person(var person) = entry, person.hasUnseen, let share = left(person.id) else { return entry }
+            person.ringLeft = min(1, max(0, share))
+            person.hasUnseen = share > 0
+            return .person(person)
+        }
+        return content
     }
 }

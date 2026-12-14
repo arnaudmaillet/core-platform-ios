@@ -37,7 +37,7 @@ struct MapGroupCloseTests {
 
         // …and lands on the tapped face, where it is drawn now.
         let source = MapPinZoomSource(
-            canvas: canvas, annotation: tapped, thumbnail: nil, departureCover: { departure }
+            canvas: canvas, anchor: .marker(tapped), thumbnail: nil, departureCover: { _ in departure }
         )
         source.zoomSourceWillStageDismissal()
         #expect(source.zoomSourceIsOnScreen, "the tapped face is gone: the card collapses in the centre")

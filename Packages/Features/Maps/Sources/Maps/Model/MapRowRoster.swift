@@ -141,7 +141,9 @@ struct MapRowRoster: Equatable {
 
     /// The row at `now`, in the owner's order (`MapRowOrder`). `unseen`
     /// says who has a map post the viewer hasn't seen (#2813); nil: no one.
-    func content(now: Date, unseen: ((MapRowPerson) -> Bool)? = nil) -> MapRowContent {
+    /// `newFirst` (the MVP, #2934): within each group, those first.
+    func content(now: Date, unseen: ((MapRowPerson) -> Bool)? = nil, newFirst: Bool = false) -> MapRowContent {
+        let isNew = newFirst ? unseen : nil
         let favoriteIDs = MapFavoriteItem.unique(favorites).compactMap(\.profileID)
         let favoriteSet = Set(favoriteIDs)
         // Everyone the row may show, the stream's order first: the order a
@@ -158,7 +160,7 @@ struct MapRowRoster: Equatable {
 
         let recent = MapRowOrder.sorted(people.filter {
             MapRowOrder.group(of: $0, isFavorite: favoriteSet.contains($0.id), now: now) == .recent
-        }, now: now)
+        }, now: now, isNew: isNew)
         let recentIDs = Set(recent.map(\.id))
 
         var entries = recent.map {
@@ -168,12 +170,14 @@ struct MapRowRoster: Equatable {
             // The favourites: people most recently active first (a tie keeps
             // the viewer's order), then the places, in the viewer's order.
             let favoritePeople = favoriteIDs.filter { !recentIDs.contains($0) }.compactMap { person($0) }
-            entries += MapRowOrder.sorted(favoritePeople, favorites: favoriteSet, now: now)
+            entries += MapRowOrder.sorted(favoritePeople, favorites: favoriteSet, now: now, isNew: isNew)
                 .map { .person(row($0, isFavorite: true, unseen: unseen)) }
             entries += favorites.compactMap(\.place).map { .place($0) }
         }
         let others = people.filter { !recentIDs.contains($0.id) && !favoriteSet.contains($0.id) }
-        entries += MapRowOrder.sorted(others, now: now).map { .person(row($0, isFavorite: false, unseen: unseen)) }
+        entries += MapRowOrder.sorted(others, now: now, isNew: isNew).map {
+            .person(row($0, isFavorite: false, unseen: unseen))
+        }
         return MapRowContent(entries: entries)
     }
 

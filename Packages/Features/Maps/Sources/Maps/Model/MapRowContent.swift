@@ -24,6 +24,10 @@ struct MapRowContent: Equatable {
         /// They have a map post the viewer hasn't seen (#2813): the face wears
         /// the brand ring (`MapRowUnseen`).
         var hasUnseen = false
+        /// How much of that ring is left (#2934, `-map-mvp`): it empties as
+        /// the viewer watches their new posts (`MapRowStories.ringLeft`). 1:
+        /// the closed ring.
+        var ringLeft: Double = 1
         var id: ProfileID { favorite.profileID }
     }
 

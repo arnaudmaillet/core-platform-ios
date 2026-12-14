@@ -21,7 +21,10 @@ struct MapPostAuthor: Equatable, Sendable {
 
     /// The name a short line shows: the display name's first word, else the
     /// handle (`ChatProfile.firstName`'s rule, which Maps cannot import).
-    var firstName: String {
+    var firstName: String { Self.firstName(name: name, handle: handle) }
+
+    /// The rule, for anyone the map names (the row's faces too, #2934).
+    static func firstName(name: String, handle: String?) -> String {
         let words = name.split(whereSeparator: \.isWhitespace)
         if let first = words.first { return String(first) }
         return handle.map { $0.hasPrefix("@") ? String($0.dropFirst()) : $0 } ?? ""

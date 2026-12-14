@@ -15,9 +15,16 @@ import UIKit
 
 /// A reader opened from the map (#2926): its trail, the posts it fetched,
 /// their places, its seams' clock, the post in front, and where it ended.
+/// Opened from a row face (#2934), its queue across the row's people
+/// instead of a trail.
 @MainActor
 final class MapReaderSession {
-    var trail: MapReaderTrail
+    /// A face's reader: the posts around it, ring by ring.
+    var trail: MapReaderTrail?
+    /// A row face's reader: that person's posts, then the next people's.
+    var stories: MapRowStoryQueue?
+    /// The post it opened on.
+    let opened: PostID
     let isMinor: Bool
     /// The posts the trail may serve, by id: the map's and the rings'.
     var pins: [PostID: MapPin]
@@ -30,12 +37,26 @@ final class MapReaderSession {
     /// The trail's last post, once it ended.
     var end: PostID?
     var pendingTitle: DispatchWorkItem?
+    /// The reader's screen, which a close's picture is read from.
+    weak var screen: UIViewController?
 
     init(trail: MapReaderTrail, isMinor: Bool, pins: [PostID: MapPin]) {
         self.trail = trail
+        opened = trail.opened.id
         self.isMinor = isMinor
         self.pins = pins
     }
+
+    init?(stories: MapRowStoryQueue, isMinor: Bool) {
+        guard let first = stories.firstPage.first else { return nil }
+        self.stories = stories
+        opened = first
+        self.isMinor = isMinor
+        pins = [:]
+    }
+
+    /// Every post served so far, in order.
+    var served: [PostID] { trail?.served.map(\.id) ?? stories?.served.map(\.id) ?? [] }
 }
 
 extension MapsViewController {
@@ -69,10 +90,13 @@ extension MapsViewController {
         return page
     }
 
-    /// How the reader goes on past its first page: nil without one.
+    /// How the reader goes on past its first page: nil without one. The
+    /// row's stories end with a rebound (#2934), as a minor's trail does.
     func readerOnward() -> SnapFeedOnward? {
         guard let session = mvp.reader else { return nil }
-        return SnapFeedOnward(next: { [weak self] _ in await self?.readerNext() }, endRebounds: session.isMinor)
+        return SnapFeedOnward(
+            next: { [weak self] _ in await self?.readerNext() }, endRebounds: session.isMinor || session.stories != nil
+        )
     }
 
     func readerCandidate(_ pin: MapPin) -> MapReaderTrail.Candidate {
@@ -87,18 +111,23 @@ extension MapsViewController {
 
     /// The next posts: the ring's, else the next ring's — fetched as the map
     /// fetches its tiles — while the trail may widen; nil once it ended.
-    private func readerNext() async -> [PostID]? {
+    func readerNext() async -> [PostID]? {
         guard let session = mvp.reader else { return nil }
-        var batch = session.trail.next(count: Self.readerBatch)
-        while batch.isEmpty, session.trail.canWiden {
-            let box = MapReaderTrail.box(ring: session.trail.ring + 1, around: session.trail.start)
+        if session.stories != nil { return await storiesNext(session) }
+        guard var trail = session.trail else { return nil }
+        var batch = trail.next(count: Self.readerBatch)
+        session.trail = trail
+        while batch.isEmpty, trail.canWiden {
+            let box = MapReaderTrail.box(ring: trail.ring + 1, around: trail.start)
             // Not read: the feed asks again on its next approach.
             guard let found = await viewModel.pins(in: Self.viewport(of: box)) else { return [] }
             guard mvp.reader === session else { return nil }
             let open = correctedPins(found).filter(isInUnlockedCountry)
             for pin in open where session.pins[pin.postID] == nil { session.pins[pin.postID] = pin }
-            session.trail.widen(with: open.map(readerCandidate))
-            batch = session.trail.next(count: Self.readerBatch)
+            trail = session.trail ?? trail
+            trail.widen(with: open.map(readerCandidate))
+            batch = trail.next(count: Self.readerBatch)
+            session.trail = trail
         }
         guard !batch.isEmpty else {
             readerEnded(session)
@@ -124,8 +153,10 @@ extension MapsViewController {
     }
 
     /// The trail ended: a minor's last post wears the end's title.
-    private func readerEnded(_ session: MapReaderSession) {
-        session.end = session.trail.served.last?.id
+    func readerEnded(_ session: MapReaderSession) {
+        session.end = session.served.last
+        // The row's stories end with a rebound, and no title (#2934).
+        guard session.stories == nil else { return }
         if session.isMinor, let end = session.end, session.front == end { session.title?.show(Self.readerEndTitle) }
     }
 
@@ -133,11 +164,12 @@ extension MapsViewController {
     /// Nothing with the flag off.
     func attachReader(to reader: UIViewController?) {
         guard MapFlags.mvp, let reader, let session = mvp.reader else { return }
+        session.screen = reader
         let title = MapSeamTitleView()
         title.pin(in: reader.view, top: Self.readerTitleTop, side: Self.readerTitleSide)
         session.title = title
         // The opened post is watched from the start.
-        readerShows(session.trail.opened.id)
+        readerShows(session.opened)
         (reader as? any SnapFeedActivePostReporting)?.onActivePostChange = { [weak self] post in
             self?.readerShows(post)
         }
@@ -152,6 +184,9 @@ extension MapsViewController {
         session.front = post
         session.pendingTitle?.cancel()
         session.clock.withdraw()
+        // The row's stories (#2934): the ring shortens, a person's seam says
+        // their name; no place titles.
+        if session.stories != nil { return storiesShows(post, in: session) }
         if session.isMinor, post == session.end {
             session.title?.show(Self.readerEndTitle)
             return
@@ -201,13 +236,16 @@ extension MapsViewController {
             .distance(from: CLLocation(latitude: other.latitude, longitude: other.longitude))
     }
 
-    /// The marker a close lands on (#2926): the post watched last, when it is
-    /// drawn as a face now; nil, the face that opened the reader.
-    func readerLanding() -> (any MapMarker)? {
-        guard MapFlags.mvp, let post = mvp.reader?.front, let mapbox = canvas as? MapboxCanvas,
+    /// Where a close lands (#2926): the face of the post watched last, when
+    /// it is drawn as a face now; nil, the face that opened the reader. The
+    /// row's stories (#2934): the row face of the person in front.
+    func readerLanding() -> MapHeroAnchor? {
+        guard MapFlags.mvp, let session = mvp.reader else { return nil }
+        if session.stories != nil { return storiesLanding(session) }
+        guard let post = session.front, let mapbox = canvas as? MapboxCanvas,
               let marker = displayed[Self.singleIdentity(post)], mapbox.markerFrame(for: marker) != nil
         else { return nil }
-        return marker
+        return .marker(marker)
     }
 
     /// The map is back from the reader (`viewDidAppear`): it rests on the
@@ -220,7 +258,8 @@ extension MapsViewController {
         mvp.reader = nil
         session.pendingTitle?.cancel()
         session.title?.clear()
-        guard let last = session.front, last != session.trail.opened.id, readerLanding() == nil,
+        if session.stories != nil { return storiesDidClose(session) }
+        guard let last = session.front, last != session.opened, readerLanding()?.marker == nil,
               let pin = session.pins[last] else { return }
         let centre = CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)
         guard !canvas.visibleRect.contains(MapPoint(centre)) else { return }

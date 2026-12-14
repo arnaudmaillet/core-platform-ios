@@ -17,6 +17,10 @@ import Foundation
 ///
 /// The source orders groups 1, 3 and 4 with it (`MapRowPeopleOverGraph`, and
 /// backend#1000 later); the client seats the favourites (`MapRowRoster`).
+///
+/// With the MVP (#2934, `-map-mvp`), **within each group the people with
+/// something new come first** (`isNew`: the row's ring, #2922), then the
+/// group's own order.
 enum MapRowOrder {
     /// How long a new follow leads the row (the owner: 24 hours).
     static let recentWindow: TimeInterval = 24 * 60 * 60
@@ -58,15 +62,31 @@ enum MapRowOrder {
 
     /// `people` in the row's order, favourites taken as such; the people the
     /// row does not show are left out. Stable: a tie keeps the input order.
-    static func sorted(_ people: [MapRowPerson], favorites: Set<ProfileID> = [], now: Date) -> [MapRowPerson] {
+    /// `isNew` (the MVP, #2934): who has something new, first within their
+    /// group; nil, the order as before.
+    static func sorted(
+        _ people: [MapRowPerson], favorites: Set<ProfileID> = [], now: Date,
+        isNew: ((MapRowPerson) -> Bool)? = nil
+    ) -> [MapRowPerson] {
         people.enumerated()
             .compactMap { index, person in
-                group(of: person, isFavorite: favorites.contains(person.id), now: now).map { (index, person, $0) }
+                group(of: person, isFavorite: favorites.contains(person.id), now: now).map {
+                    Seat(index: index, person: person, group: $0, isNew: isNew?(person) ?? false)
+                }
             }
             .sorted { lhs, rhs in
-                if lhs.2 != rhs.2 { return lhs.2 < rhs.2 }
-                return precedes(lhs.1, rhs.1, in: lhs.2) ?? (lhs.0 < rhs.0)
+                if lhs.group != rhs.group { return lhs.group < rhs.group }
+                if lhs.isNew != rhs.isNew { return lhs.isNew }
+                return precedes(lhs.person, rhs.person, in: lhs.group) ?? (lhs.index < rhs.index)
             }
-            .map(\.1)
+            .map(\.person)
+    }
+
+    /// One person as the sort sees them.
+    private struct Seat {
+        let index: Int
+        let person: MapRowPerson
+        let group: Group
+        let isNew: Bool
     }
 }

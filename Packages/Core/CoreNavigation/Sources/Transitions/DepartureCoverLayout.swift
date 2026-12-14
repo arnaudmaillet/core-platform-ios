@@ -54,8 +54,16 @@ public enum DepartureCoverLayout {
             width: max(departureBase?.width ?? 0, bounds.width),
             height: max(departureBase?.height ?? 0, bounds.height)
         )
-        cover.transform = .identity
-        cover.bounds = CGRect(origin: .zero, size: base)
+        // ⚠️ ONE WRITE OF EACH, and no reset of the transform first (#2934).
+        // Posed inside a flight's spring (`setZoomContentBlend`), every write
+        // is an animation of its own: an `.identity` before the scale made
+        // two on one key, and the picture swung far off its card — measured
+        // at 1.97× the card's width while the card grew, then 0.92× at the
+        // landing with the face showing round it. `bounds` does not need an
+        // identity transform (only `frame` does); unchanged, it is not
+        // written at all.
+        let size = CGRect(origin: .zero, size: base)
+        if cover.bounds != size { cover.bounds = size }
         let scale = max(bounds.width / base.width, bounds.height / base.height)
         cover.transform = CGAffineTransform(scaleX: scale, y: scale)
         cover.center = CGPoint(x: bounds.midX, y: bounds.midY)

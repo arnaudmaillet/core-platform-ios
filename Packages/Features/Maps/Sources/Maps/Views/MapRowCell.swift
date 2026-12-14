@@ -7,7 +7,9 @@ import UIKit
 
 /// One cell of the map's row (#2703, #2712): a person or a place, each in
 /// its own Liquid Glass bubble. No names: a long press says who or what it
-/// is (the bubble's menu, `MapFilterBarView.bubbleMenu`).
+/// is (the bubble's menu, `MapFilterBarView.bubbleMenu`) — with the MVP
+/// (#2934, `-map-mvp`), a person's first name under the bubble, 11 pt, one
+/// line, truncated (`showsNames`).
 ///
 /// - a **person** is the app's avatar (`AvatarView`), round, in a round
 ///   bubble;
@@ -81,6 +83,13 @@ final class MapRowCell: UICollectionViewCell {
     /// by the cut's own gap (#2899).
     static let ringWidth: CGFloat = 2
     static let ringGap: CGFloat = 1.5
+    /// The first name under the bubble (#2934): its size, and the room it
+    /// takes under the bubble — the row grows by this and no more.
+    static let nameFont = UIFont.systemFont(ofSize: 11, weight: .medium)
+    static let nameGap: CGFloat = 2
+    static var nameBlock: CGFloat { nameGap + ceil(nameFont.lineHeight) }
+    /// Whether the row's cells name their people (#2934): the MVP's.
+    static var showsNames: Bool { MapFlags.mvp }
 
     private(set) var kind: Kind?
     private(set) var isChosen = false
@@ -103,10 +112,18 @@ final class MapRowCell: UICollectionViewCell {
     /// with the oval.
     private let ring = CAGradientLayer()
     private let ringMask = CALayer()
+    /// The ring's two shapes, cut to what is left of the ring (#2934):
+    /// `ringLeftMask` keeps the arc clockwise from where the watched part
+    /// ends to the top.
+    private let ringShapes = CALayer()
+    private let ringLeftMask = CAShapeLayer()
+    private(set) var ringLeft: Double = 1
     private let ringShape = CAShapeLayer()
     private let markedRingShape = CAShapeLayer()
     private(set) var hasUnseen = false
     private let face = UIView()
+    /// The person's first name under the bubble (#2934), outside the glass.
+    private let nameLabel = UILabel()
     private let avatar = AvatarView(diameter: MapRowCell.faceSide, size: .avatar)
     private let tile = UIView()
     private let tileGlyph = UIImageView()
@@ -129,8 +146,13 @@ final class MapRowCell: UICollectionViewCell {
         ringShape.fillColor = UIColor.black.cgColor
         markedRingShape.fillColor = UIColor.black.cgColor
         markedRingShape.opacity = 0
-        ringMask.addSublayer(ringShape)
-        ringMask.addSublayer(markedRingShape)
+        ringShapes.addSublayer(ringShape)
+        ringShapes.addSublayer(markedRingShape)
+        ringLeftMask.fillColor = nil
+        ringLeftMask.strokeColor = UIColor.black.cgColor
+        ringLeftMask.lineWidth = Self.side
+        ringShapes.mask = ringLeftMask
+        ringMask.addSublayer(ringShapes)
         ring.mask = ringMask
         ring.startPoint = Palette.brandGradientStart
         ring.endPoint = Palette.brandGradientEnd
@@ -170,6 +192,19 @@ final class MapRowCell: UICollectionViewCell {
         content.addSubview(dome)
         content.layer.addSublayer(ring)
         contentView.addSubview(bubble)
+        nameLabel.font = Self.nameFont
+        nameLabel.adjustsFontForContentSizeCategory = false
+        nameLabel.textColor = .label
+        nameLabel.textAlignment = .center
+        nameLabel.numberOfLines = 1
+        nameLabel.lineBreakMode = .byTruncatingTail
+        nameLabel.isAccessibilityElement = false
+        nameLabel.isHidden = true
+        // A halo of the ground round the letters: the name sits on the map.
+        nameLabel.layer.shadowOffset = .zero
+        nameLabel.layer.shadowRadius = 2
+        nameLabel.layer.shadowOpacity = 1
+        contentView.addSubview(nameLabel)
         bubble.showsMenuAsPrimaryAction = false
         bubble.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .primaryActionTriggered)
         // The button is the accessibility element: its menu comes with it.
@@ -202,7 +237,10 @@ final class MapRowCell: UICollectionViewCell {
         kind = nil
     }
 
-    func configure(_ kind: Kind, selected: Bool, unseen: Bool = false, pipeline: ImagePipeline?) {
+    func configure(
+        _ kind: Kind, selected: Bool, unseen: Bool = false, ringLeft: Double = 1, name: String? = nil,
+        pipeline: ImagePipeline?
+    ) {
         let samePerson: Bool = {
             if case .person(let old, _)? = self.kind, case .person(let new, _) = kind {
                 return old.profileID == new.profileID && old.avatarURL == new.avatarURL
@@ -230,10 +268,13 @@ final class MapRowCell: UICollectionViewCell {
             tileGlyph.image = UIImage.symbol(named: Self.glyph(for: place))
             bubble.accessibilityLabel = "\(place.name), place"
         }
+        nameLabel.text = name
+        nameLabel.isHidden = name == nil
         // A reused cell takes its new state at once.
         setChosen(selected)
         // A ring that comes or goes on a bubble on show fades, in place.
         setUnseen(unseen, animated: samePerson && window != nil)
+        setRingLeft(unseen ? ringLeft : 1, animated: samePerson && window != nil)
         // A friendship that changes on a bubble on show fades its dome in or
         // out, never pops (a fade: kept under Reduce Motion).
         setFriend(isFriend, animated: samePerson && window != nil)
@@ -263,6 +304,31 @@ final class MapRowCell: UICollectionViewCell {
         CATransaction.commit()
     }
 
+    /// What is left of the ring (#2934): the arc from where the watched part
+    /// ends, clockwise, back to the top. 1: the closed ring.
+    private func setRingLeft(_ left: Double, animated: Bool) {
+        let left = min(1, max(0, left))
+        guard abs(ringLeft - left) > 0.001 else { return }
+        ringLeft = left
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        CATransaction.setAnimationDuration(Self.fillDuration)
+        ringLeftMask.strokeStart = CGFloat(1 - left)
+        CATransaction.commit()
+    }
+
+    /// The face's frame in the cell (#2934): where a hero leaves from.
+    var faceFrame: CGRect { face.frame.offsetBy(dx: bubble.frame.minX, dy: bubble.frame.minY) }
+    /// The picture the face shows now: the hero's card at the row's end.
+    var facePicture: UIImage? { avatar.shownPicture }
+
+    /// Hides the face and its ring while its twin flies (#2934), never the
+    /// glass.
+    func setFaceConcealed(_ concealed: Bool) {
+        face.isHidden = concealed
+        ring.isHidden = concealed
+    }
+
     /// The bubble stays (present) or leaves through the glass's own
     /// dematerialisation (#2813: the folded row) — the glass goes and comes
     /// back with its configuration, never faded or transformed; what it
@@ -282,6 +348,7 @@ final class MapRowCell: UICollectionViewCell {
                 self.bubble.configuration = configuration
             }
             self.content.alpha = present ? 1 : 0
+            self.nameLabel.alpha = present ? 1 : 0
         }
         bubble.isUserInteractionEnabled = present
         guard animated, window != nil else { return change() }
@@ -411,6 +478,7 @@ final class MapRowCell: UICollectionViewCell {
     }
 
     private func updateRingColors() {
+        nameLabel.layer.shadowColor = UIColor.systemBackground.resolvedColor(with: traitCollection).cgColor
         ring.colors = Self.ringColors(mvp: MapFlags.mvp).map { $0.resolvedColor(with: traitCollection).cgColor }
     }
 
@@ -425,13 +493,29 @@ final class MapRowCell: UICollectionViewCell {
         mvp ? nil : Palette.storyRingGradientLocations
     }
 
+    /// The bubble in a cell of `size`: centred, or — with a name under it —
+    /// at the top, the name below (#2934).
+    static func bubbleRect(in size: CGSize, named: Bool) -> CGRect {
+        let height = Self.side + (named ? Self.nameBlock : 0)
+        return CGRect(
+            x: (size.width - Self.side) / 2, y: (size.height - height) / 2, width: Self.side, height: Self.side
+        )
+    }
+
+    /// Whether the cell names its person, and how. Tests.
+    var debugName: String? { nameLabel.isHidden ? nil : nameLabel.text }
+    /// What is left of the ring as it draws: where its arc starts. Tests.
+    var debugRingStart: CGFloat { ringLeftMask.strokeStart }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let bounds = contentView.bounds
-        let bubbleFrame = CGRect(
-            x: (bounds.width - Self.side) / 2, y: (bounds.height - Self.side) / 2, width: Self.side, height: Self.side
-        )
+        let named = !nameLabel.isHidden
+        let bubbleFrame = Self.bubbleRect(in: bounds.size, named: named)
         bubble.frame = bubbleFrame
+        nameLabel.frame = CGRect(
+            x: 0, y: bubbleFrame.maxY + Self.nameGap, width: bounds.width, height: ceil(Self.nameFont.lineHeight)
+        )
         // The background view takes the button's bounds: lay its content
         // out on them now, not on the frame UIKit gives it later.
         let inside = CGRect(origin: .zero, size: bubbleFrame.size)
@@ -456,6 +540,12 @@ final class MapRowCell: UICollectionViewCell {
         let toBubble = CGAffineTransform(translationX: face.frame.minX, y: face.frame.minY)
         let closed = AvatarMarkCut.ringPath(side: Self.faceSide, width: Self.ringWidth, ringGap: Self.ringGap)
         let marked = UIBezierPath(cgPath: Self.markedRing.cgPath)
+        ringShapes.frame = inside
+        ringLeftMask.frame = inside
+        ringLeftMask.path = UIBezierPath(
+            arcCenter: CGPoint(x: inside.midX, y: inside.midY), radius: Self.side / 2,
+            startAngle: -.pi / 2, endAngle: 3 * .pi / 2, clockwise: true
+        ).cgPath
         for (shape, path) in [(ringShape, closed), (markedRingShape, marked)] {
             path.apply(toBubble)
             shape.frame = inside

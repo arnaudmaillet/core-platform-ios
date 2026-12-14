@@ -580,6 +580,13 @@ final class MapsViewController: UIViewController {
         refreshHeardFace()
     }
 
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // Covered by the row's stories, the opening's flight landed: the row
+        // keeps the face of the person in front on show from now on (#2934).
+        if let session = mvp.reader, session.stories != nil { storiesRowFollowsUnderReader(session) }
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         // A follow older than 24 h drops to its group as the map comes back
@@ -744,11 +751,12 @@ final class MapsViewController: UIViewController {
     /// tapped has not moved and is what they expect to fall back onto, so what
     /// adapts is the card's departure face, never its landing.
     func returnCover(
-        to annotation: any MapMarker, leaving feed: UIViewController?
+        to anchor: MapHeroAnchor, leaving feed: UIViewController?
     ) -> MapReturnCover {
         let settled = feed as? any SnapFeedSettleReporting
         let departure = settled?.settledPostID
-        let arrival = Self.postIDs(of: annotation).first
+        // A row face (#2934) stands for no post: the page always dissolves.
+        let arrival = anchor.marker.flatMap { Self.postIDs(of: $0).first }
         let cover = MapReturnCover.resolve(
             departure: departure,
             arrival: arrival,
@@ -800,8 +808,15 @@ final class MapsViewController: UIViewController {
            let image = canvas.markerCard(for: annotation)?.imageView.image {
             return image
         }
-        guard let url = pins[postID]?.thumbnailURL else { return nil }
+        guard let url = pictureURL(of: postID) else { return nil }
         return imagePipeline.cachedImage(for: url)
+    }
+
+    /// A post's cover: the map's pin, else the post the feed holds — a row's
+    /// story is not always on the map (#2934). Nil for a text post.
+    private func pictureURL(of postID: PostID) -> URL? {
+        if let pin = pins[postID] { return pin.isText ? nil : pin.thumbnailURL }
+        return mvp.heldGalleryPost?(postID)?.thumbnailURL
     }
 
     /// The same answer, allowed to take as long as a fetch — the row
@@ -813,19 +828,30 @@ final class MapsViewController: UIViewController {
     /// empty. Reports at most once, and only if it actually got a picture, so
     /// the flight's own `none` stands when this comes back with nothing.
     func awaitReturnCover(
-        to annotation: any MapMarker,
+        to anchor: MapHeroAnchor,
         leaving feed: UIViewController?,
         then report: @escaping (MapReturnCover) -> Void
     ) {
         guard let departure = (feed as? any SnapFeedSettleReporting)?.settledPostID,
-              departure != Self.postIDs(of: annotation).first,
-              pins[departure]?.isText == false,
-              let url = pins[departure]?.thumbnailURL
+              departure != anchor.marker.flatMap({ Self.postIDs(of: $0).first }),
+              let url = pictureURL(of: departure)
         else { return }
         Task { [imagePipeline] in
             guard let image = try? await imagePipeline.image(for: url) else { return }
             report(.picture(image))
         }
+    }
+
+    /// A post's picture for a flight's card — the row's stories too (#2934):
+    /// from memory, else loaded and handed to `late` (nil: a peek only).
+    func flightPicture(_ url: URL, late: ((UIImage) -> Void)?) -> UIImage? {
+        if let image = imagePipeline.cachedImage(for: url) { return image }
+        guard let late else { return nil }
+        Task { [imagePipeline] in
+            guard let image = try? await imagePipeline.image(for: url) else { return }
+            late(image)
+        }
+        return nil
     }
 
     /// Re-points and re-faces a marker already on the map for its pin's

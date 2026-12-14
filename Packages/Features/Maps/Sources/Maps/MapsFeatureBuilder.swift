@@ -421,6 +421,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             map.mvp.corrections = corrections
             map.mvp.reporting = reporting
             map.mvp.blocking = blocking
+            // The row's stories (#2934): the posts the feed holds.
+            map.mvp.galleryPosts = { ids in await feedFeature().galleryPosts(ids) }
+            map.mvp.heldGalleryPost = { id in feedFeature().heldGalleryPost(id) }
         }
         // Nothing plays on the map (`AvatarMotionPolicy`).
         map.traitOverrides.avatarMotionScreen = .map

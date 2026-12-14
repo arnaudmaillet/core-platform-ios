@@ -60,6 +60,11 @@ extension LaunchArgument {
     static let mapsOpenFirstTextPin = LaunchArgument("-maps-open-first-text-pin")
     static let mapsOpenPost = LaunchArgument("-maps-open-post")
     static let mapsPinFavorite = LaunchArgument("-maps-pin-favorite")
+    /// `-maps-play-row [delay]` (#2934, with `-map-mvp`): `delay` s after the
+    /// map loads (8 by default), plays the row's first person with a ring,
+    /// closes the reader 7 s later, and unfolds the row 4 s after that —
+    /// the captures of the stories, their close and the ring left.
+    static let mapsPlayRow = LaunchArgument("-maps-play-row")
     static let mapsQueryLog = LaunchArgument("-maps-query-log")
     /// `-maps-zoom-timeline`: the zoom's timeline (#2758) — the gesture's
     /// start and end, each query sent, the tile and the counts answered, the

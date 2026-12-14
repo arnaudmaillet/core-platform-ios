@@ -41,6 +41,9 @@ final class MapFilterBarView: UIView {
     var isMuted: ((ProfileID) -> Bool)?
     /// A chip of the folded row (#2813): fly to its posts.
     var onChip: ((MapRowChip) -> Void)?
+    /// A tap on a person plays their posts (#2934, `-map-mvp`) instead of
+    /// selecting them: set, it is what the tap does.
+    var onPlay: ((ProfileID) -> Void)?
     /// Decodes the faces (`AvatarView`).
     var imagePipeline: ImagePipeline? {
         didSet { fold.imagePipeline = imagePipeline }
@@ -63,8 +66,16 @@ final class MapFilterBarView: UIView {
     /// The bubbles' side plus a little room above and below for the glass's
     /// rim light.
     static let verticalPadding: CGFloat = 2
-    /// What the owner constrains the bar to — the height the filter bar had.
-    static var barHeight: CGFloat { MapRowCell.side + verticalPadding * 2 }
+    /// What the owner constrains the bar to — the height the filter bar had,
+    /// and with the MVP the first names under the faces (#2934): the row
+    /// grows by them alone, upward, its bottom on its floor (#2875).
+    static var barHeight: CGFloat { barHeight(showsNames: MapRowCell.showsNames) }
+    static func barHeight(showsNames: Bool) -> CGFloat { itemHeight(showsNames: showsNames) + verticalPadding * 2 }
+    /// A cell's height: the bubble, and the name under it.
+    static var itemHeight: CGFloat { itemHeight(showsNames: MapRowCell.showsNames) }
+    static func itemHeight(showsNames: Bool) -> CGFloat {
+        MapRowCell.side + (showsNames ? MapRowCell.nameBlock : 0)
+    }
     /// How many items before the end the next page is asked for: about half
     /// a screen of bubbles, so it lands before the finger gets there.
     static let prefetchDistance = 4
@@ -124,7 +135,8 @@ final class MapFilterBarView: UIView {
     private func configure(_ cell: MapRowCell, for item: MapRowContent.Item) {
         guard let kind = kind(for: item) else { return }
         cell.configure(
-            kind, selected: MapRowSelection(item) == selection, unseen: hasUnseen(item), pipeline: imagePipeline
+            kind, selected: MapRowSelection(item) == selection, unseen: hasUnseen(item), ringLeft: ringLeft(item),
+            name: name(for: item), pipeline: imagePipeline
         )
         // Folded: the bubbles are out of the row, the selected one is the
         // fold's avatar.
@@ -139,6 +151,13 @@ final class MapFilterBarView: UIView {
     /// long-press menu still say it.
     static func bubbleWearsFriendDome(_ isFriend: Bool, mvp: Bool) -> Bool {
         isFriend && !mvp
+    }
+
+    /// The first name under a person's face (#2934); nil without the MVP,
+    /// and for a place.
+    private func name(for item: MapRowContent.Item) -> String? {
+        guard MapRowCell.showsNames, case .person(let id) = item, let person = content.person(id) else { return nil }
+        return MapPostAuthor.firstName(name: person.favorite.title, handle: person.favorite.handle)
     }
 
     private func kind(for item: MapRowContent.Item) -> MapRowCell.Kind? {
@@ -214,11 +233,26 @@ final class MapFilterBarView: UIView {
         }
     }
 
-    /// A tap, as a finger reaches it.
+    /// A tap, as a finger reaches it. With the MVP, a face wearing the ring
+    /// plays that person's new posts (#2934, `onPlay`; the owner
+    /// 2026-12-14: the ring on show decides, never a load in flight); any
+    /// other tap selects.
     func tap(_ item: MapRowContent.Item) {
+        if case .person(let id) = item, hasUnseen(item), let onPlay {
+            Haptics.play(.tick)
+            onPlay(id)
+            return
+        }
+        choose(item, ticks: true)
+    }
+
+    /// The row's own choice of `item`, as a tap without stories: the
+    /// selection folds on it and the map sorts (#1886). Also the stories'
+    /// way out when a ring turns out to have nothing left to play.
+    func choose(_ item: MapRowContent.Item, ticks: Bool) {
         let next = MapRowSelection.afterTap(MapRowSelection(item), current: selection)
         // A choice, as in a settings list (#1886).
-        Haptics.play(.tick)
+        if ticks { Haptics.play(.tick) }
         setSelection(next)
         onSelectionChanged?(next)
     }
@@ -261,8 +295,10 @@ final class MapFilterBarView: UIView {
     /// `item`'s bubble in the bar's space, when the row lays it out.
     private func bubbleFrame(of item: MapRowContent.Item) -> CGRect? {
         guard let indexPath = dataSource.indexPath(for: item),
-              let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame else { return nil }
-        let shown = convert(frame, from: collectionView)
+              let cell = collectionView.layoutAttributesForItem(at: indexPath)?.frame else { return nil }
+        // The bubble, not the cell: a name may sit under it (#2934).
+        let bubble = MapRowCell.bubbleRect(in: cell.size, named: MapRowCell.showsNames && name(for: item) != nil)
+        let shown = convert(bubble.offsetBy(dx: cell.minX, dy: cell.minY), from: collectionView)
         return bounds.insetBy(dx: -shown.width, dy: -bounds.height).intersects(shown) ? shown : nil
     }
 
@@ -280,7 +316,8 @@ final class MapFilterBarView: UIView {
             foldedItem = selection.item
             collectionView.cellForItem(at: dataSource.indexPath(for: item) ?? IndexPath())?.isHidden = false
             fold.open(
-                subject, unseen: hasUnseen(selection.item), menu: menu, from: fold.restingAvatarFrame, animated: false
+                subject, unseen: hasUnseen(selection.item), ringLeft: ringLeft(selection.item), menu: menu,
+                from: fold.restingAvatarFrame, animated: false
             )
             return
         }
@@ -297,7 +334,10 @@ final class MapFilterBarView: UIView {
             }
         }
         collectionView.isUserInteractionEnabled = false
-        fold.open(subject, unseen: hasUnseen(selection.item), menu: menu, from: start, animated: animated)
+        fold.open(
+            subject, unseen: hasUnseen(selection.item), ringLeft: ringLeft(selection.item), menu: menu, from: start,
+            animated: animated
+        )
     }
 
     /// Back to the row (the cross, or a selection cleared): the avatar slides
@@ -317,12 +357,60 @@ final class MapFilterBarView: UIView {
         foldedItem = nil
         returningItem = item
         collectionView.isUserInteractionEnabled = true
-        fold.close(to: end, unseen: item.map(hasUnseen) ?? false, animated: animated) { [weak self] in
+        fold.close(
+            to: end, unseen: item.map(hasUnseen) ?? false, ringLeft: item.map(ringLeft) ?? 1, animated: animated
+        ) { [weak self] in
             guard let self, returningItem == item else { return }
             returningItem = nil
             guard let item, foldedItem != item, let indexPath = dataSource.indexPath(for: item) else { return }
             collectionView.cellForItem(at: indexPath)?.isHidden = false
         }
+    }
+
+    /// How much of `item`'s ring is left (#2934).
+    private func ringLeft(_ item: MapRowContent.Item) -> Double {
+        if case .person(let id) = item { return content.person(id)?.ringLeft ?? 1 }
+        return 1
+    }
+
+    // MARK: - The stories' hero (#2934)
+
+    /// `person`'s face in `space`, while their bubble is on show in the row.
+    func faceFrame(of person: ProfileID, in space: UICoordinateSpace) -> CGRect? {
+        guard let cell = visibleCell(of: person), !cell.isHidden, cell.isPresent else { return nil }
+        let frame = cell.convert(cell.faceFrame, to: space)
+        let shown = cell.convert(cell.faceFrame, to: self)
+        return bounds.intersects(shown) ? frame : nil
+    }
+
+    /// The picture `person`'s face shows now.
+    func facePicture(of person: ProfileID) -> UIImage? {
+        visibleCell(of: person)?.facePicture
+    }
+
+    /// Brings `person`'s bubble on show, at once (#2934): the reader covers
+    /// the row, so its close comes home to that face. Nothing while the row
+    /// is folded, or when the bubble is in full view already.
+    func revealFace(of person: ProfileID) {
+        guard selection == nil, let indexPath = dataSource.indexPath(for: .person(person)) else { return }
+        if let cell = collectionView.cellForItem(at: indexPath),
+           collectionView.bounds.contains(cell.frame) { return }
+        collectionView.layoutIfNeeded()
+        collectionView.scrollToItem(at: indexPath, at: .centeredHorizontally, animated: false)
+    }
+
+    /// Hides `person`'s face while its twin flies; nil shows every face.
+    func concealFace(of person: ProfileID?) {
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            guard let cell = collectionView.cellForItem(at: indexPath) as? MapRowCell else { continue }
+            let item = dataSource.itemIdentifier(for: indexPath)
+            cell.setFaceConcealed(person.map { item == .person($0) } ?? false)
+        }
+    }
+
+    private func visibleCell(of person: ProfileID) -> MapRowCell? {
+        guard let indexPath = dataSource.indexPath(for: .person(person)) else { return nil }
+        return collectionView.cellForItem(at: indexPath) as? MapRowCell
     }
 
     /// Whether `item`'s bubble wears the unseen ring now.
@@ -413,7 +501,7 @@ extension MapFilterBarView: UICollectionViewDelegateFlowLayout {
         _ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
         sizeForItemAt indexPath: IndexPath
     ) -> CGSize {
-        CGSize(width: MapRowCell.side, height: MapRowCell.side)
+        CGSize(width: MapRowCell.side, height: Self.itemHeight)
     }
 
     /// The next page, as the scroll nears the end (#2712): appended after

@@ -4,16 +4,24 @@ import Foundation
 import MapsInterface
 
 /// One of a person's geotagged posts, as the camera needs it: where, and
-/// when (#2703 §3).
+/// when (#2703 §3); and, for the row's stories (#2934, `-map-mvp`), which
+/// post and whether it is words only.
 public struct MapAuthorPost: Equatable, Sendable {
     public let latitude: Double
     public let longitude: Double
     public let publishedAt: Date
+    /// The post, when the source says (the mock does; backend#999's answer
+    /// will): nil, the stories cannot play it.
+    public let postID: PostID?
+    /// A text post (no media): one kind of page per reader (#1421).
+    public let isText: Bool
 
-    public init(latitude: Double, longitude: Double, publishedAt: Date) {
+    public init(latitude: Double, longitude: Double, publishedAt: Date, postID: PostID? = nil, isText: Bool = false) {
         self.latitude = latitude
         self.longitude = longitude
         self.publishedAt = publishedAt
+        self.postID = postID
+        self.isText = isText
     }
 
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }

@@ -1,3 +1,4 @@
+import CoreModels
 import CoreNavigation
 import Transitions
 import MediaPlayback
@@ -11,15 +12,24 @@ import MediaCore
 /// fall back to a centered collapse. It also builds the flying media card: a
 /// `PinCardView`, the same component the pin itself renders, so the card is an
 /// exact twin at the handshake instant by construction.
+///
+/// ⚠️ EVERY MAP HERO FLIES THROUGH HERE (#2934, the owner 2026-12-14: one
+/// hero API, one behaviour). A face tap, the row's stories out of a row face
+/// and any close onto another face are one source and one card: the row face
+/// is only another end (`MapHeroAnchor.rowFace`), the face picture it wears
+/// dissolving into the page's picture as a paged close dissolves into a face.
 @MainActor
 final class MapPinZoomSource: ZoomTransitionSource {
     private weak var canvas: (any MapCanvas)?
-    /// The marker it flies from and home to: the tapped one, or the face
-    /// of the post watched last (#2926, `landing`).
-    private var annotation: any MapMarker
-    /// Where a close lands instead of the tapped marker (#2926, `-map-mvp`):
-    /// the face of the post the viewer watched last. Nil: the tapped one.
-    private let landing: (() -> (any MapMarker)?)?
+    /// The row, for a flight from or home to one of its faces.
+    private weak var row: MapFilterBarView?
+    /// Where it flies from and home to: the tapped face, a row face, or the
+    /// face of the post watched last (#2926, `landing`).
+    private var anchor: MapHeroAnchor
+    /// Where a close lands instead of where the flight took off (#2926,
+    /// `-map-mvp`): the face of the post the viewer watched last, or the row
+    /// face of the person in front (#2934). Nil: where it took off.
+    private let landing: (() -> MapHeroAnchor?)?
     private var thumbnail: UIImage?
     /// The heard face's live picture (#2769): a view joined to the post's
     /// own player, flown by the opening card in place of its still. Flown
@@ -45,7 +55,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
     ///
     /// Nil for a source that has no pager behind it, which is every present:
     /// the card takes off as the marker, which is the only post there has been.
-    private let departureCover: (() -> MapReturnCover)?
+    private let departureCover: ((MapHeroAnchor) -> MapReturnCover)?
     /// A second, LATE answer for the row `departureCover` had to decline: a
     /// picture that was not in memory when the flight staged.
     ///
@@ -54,10 +64,14 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// instead lets the flight start on today's behaviour and upgrade itself if
     /// the picture lands in time — and simply not upgrade if it does not.
     /// Called at most once per staging, on the main actor.
-    private let awaitDepartureCover: ((@escaping (MapReturnCover) -> Void) -> Void)?
+    private let awaitDepartureCover: ((MapHeroAnchor, @escaping (MapReturnCover) -> Void) -> Void)?
     /// What the last staging resolved, held so the card built for THAT flight
-    /// is the one it dresses.
+    /// is the one it dresses. On a present from a row face (#2934), the
+    /// page's picture: a face is never the post, so the card dissolves from
+    /// it into the page as a paged close dissolves into a face.
     private var stagedCover: MapReturnCover = .none
+    /// A close has staged: the opening's page picture is no longer asked for.
+    private var hasStagedDismissal = false
     /// The card in the air, so a late picture can still reach it. Weak: the
     /// flight owns it, and a finished flight must not be revived by an image
     /// that arrived after the landing.
@@ -66,11 +80,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// 56 for a media square, 44 for a text circle. Taking it from the face is
     /// what keeps the handshake exact for both: a text pin whose flight started
     /// at 56 would jump a size the instant the card replaced it.
-    private var side: CGFloat { face.side }
+    private var side: CGFloat { anchor.marker == nil ? MapRowCell.faceSide : face.side }
 
     /// - Parameters:
-    ///   - annotation: the tapped pin *or* cluster; its coordinate anchors the
-    ///     hero and lets a dismiss re-find it after the map pans.
+    ///   - anchor: the tapped face (its coordinate anchors the hero and lets
+    ///     a dismiss re-find it after the map pans), or a row face.
     ///   - thumbnail: the pin's cover image to fly (nil for a cluster → a plain
     ///     square).
     ///   - face: which `PinCardView` face the marker was wearing — `.text`
@@ -79,18 +93,20 @@ final class MapPinZoomSource: ZoomTransitionSource {
     ///     this flight", and the card behaves exactly as it always has.
     init(
         canvas: any MapCanvas,
-        annotation: any MapMarker,
+        row: MapFilterBarView? = nil,
+        anchor: MapHeroAnchor,
         thumbnail: UIImage?,
         liveView: UIView? = nil,
         face: PinCardView.Face = .media,
         dress: MapMarkerDress = .neutral,
-        departureCover: (() -> MapReturnCover)? = nil,
-        awaitDepartureCover: ((@escaping (MapReturnCover) -> Void) -> Void)? = nil,
-        landing: (() -> (any MapMarker)?)? = nil
+        departureCover: ((MapHeroAnchor) -> MapReturnCover)? = nil,
+        awaitDepartureCover: ((MapHeroAnchor, @escaping (MapReturnCover) -> Void) -> Void)? = nil,
+        landing: (() -> MapHeroAnchor?)? = nil
     ) {
         self.landing = landing
         self.canvas = canvas
-        self.annotation = annotation
+        self.row = row
+        self.anchor = anchor
         self.thumbnail = thumbnail
         self.liveView = liveView
         self.face = face
@@ -108,21 +124,28 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// VIEWER's: the feed is a pager, and which post they are leaving is
     /// decided entirely after this source was built.
     func zoomSourceWillStageDismissal() {
-        if let next = landing?() { annotation = next }
-        if let card = canvas?.markerCard(for: annotation) {
-            thumbnail = card.imageView.image ?? thumbnail
+        hasStagedDismissal = true
+        if let next = landing?() { anchor = next }
+        if let annotation = anchor.marker {
+            if let card = canvas?.markerCard(for: annotation) {
+                thumbnail = card.imageView.image ?? thumbnail
+            }
+            if let pin = (annotation as? MapAnnotation)?.pin {
+                face = PinCardView.Face.of(pin)
+            }
+            if let worn = canvas?.markerCard(for: annotation)?.dress { dress = worn }
+        } else {
+            // A row face wears its person's picture, never a post's.
+            face = .media
+            dress = .neutral
         }
-        if let pin = (annotation as? MapAnnotation)?.pin {
-            face = PinCardView.Face.of(pin)
-        }
-        if let worn = canvas?.markerCard(for: annotation)?.dress { dress = worn }
 
-        stagedCover = departureCover?() ?? .none
+        stagedCover = departureCover?(anchor) ?? .none
         guard case .none = stagedCover, let awaitDepartureCover else { return }
         // Only the row that came back empty is worth waiting on: a resolved
         // cover is already the answer, and asking again could only replace it
         // with a later, equally correct one mid-flight.
-        awaitDepartureCover { [weak self] cover in
+        awaitDepartureCover(anchor) { [weak self] cover in
             guard let self, case .none = self.stagedCover else { return }
             self.stagedCover = cover
             self.flyingCard?.keepsDonatedMediaOpaque = false
@@ -136,6 +159,36 @@ final class MapPinZoomSource: ZoomTransitionSource {
         let card = PinCardView()
         // Counted, so a soak can see it disappear — see `markAsTransitionCard`.
         card.markAsTransitionCard()
+        switch anchor {
+        case .marker(let annotation): dressAsMarker(card, annotation)
+        case .rowFace(let person): dressAsRowFace(card, person)
+        }
+        // The other end of the flight, when it is not this face: nil on a
+        // marker's present and on every dismissal that lands where it took
+        // off, which leaves the card's blend channel inert; the page's
+        // picture on a row face's present (#2934).
+        card.setDeparturePicture(stagedCover.image())
+        // Back onto the heard face it opened from, on the same post (#2805):
+        // the page's live picture flies home at full opacity — the face plays
+        // that clip on, so a fade to the cover would be the cut.
+        card.keepsDonatedMediaOpaque = landsOnLiveFace
+        // The heard face's clip flies live (#2769): the page joins the same
+        // player at the landing, so the picture never cuts.
+        if let liveView {
+            self.liveView = nil
+            flewLive = true
+            // No sheet over it: the live picture is the moving layer now.
+            card.setPreviewSheet(nil)
+            liveView.frame = card.imageView.bounds
+            liveView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            card.imageView.addSubview(liveView)
+        }
+        flyingCard = card
+        return card
+    }
+
+    /// The tapped marker's twin, down to its furniture.
+    private func dressAsMarker(_ card: PinCardView, _ annotation: any MapMarker) {
         // The packed faces (#2629): a plain face's card takes off from and
         // lands on the face's circle, both ways — not the media tile's corner,
         // which snapped to the circle in the landing's last frame. A shaped
@@ -195,36 +248,50 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // third rung: `setPreviewSheet` writes the sheet's own frame zero into
         // the cover, so the card falls to the same picture the marker does.
         card.setPreviewSheet(canvas?.markerCard(for: annotation)?.shownPreview)
-        // The other end of the flight, when it is not this marker. Nil on every
-        // present and on every dismissal that lands where it took off, which
-        // leaves the card's blend channel inert.
-        card.setDeparturePicture(stagedCover.image())
-        // Back onto the heard face it opened from, on the same post (#2805):
-        // the page's live picture flies home at full opacity — the face plays
-        // that clip on, so a fade to the cover would be the cut.
-        card.keepsDonatedMediaOpaque = landsOnLiveFace
-        // The heard face's clip flies live (#2769): the page joins the same
-        // player at the landing, so the picture never cuts.
-        if let liveView {
-            self.liveView = nil
-            flewLive = true
-            // No sheet over it: the live picture is the moving layer now.
-            card.setPreviewSheet(nil)
-            liveView.frame = card.imageView.bounds
-            liveView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            card.imageView.addSubview(liveView)
-        }
-        flyingCard = card
-        return card
+    }
+
+    /// A row face's twin (#2934): its person's picture on the row's disc,
+    /// no rim and no badge — what the row draws.
+    private func dressAsRowFace(_ card: PinCardView, _ person: ProfileID) {
+        card.restingCornerOverride = MapRowCell.faceSide / 2
+        card.setFace(.media)
+        card.setDress(MapMarkerDress.neutral.unlocked)
+        card.imageView.image = row?.facePicture(of: person) ?? thumbnail
+    }
+
+    /// The page's picture landed after the flight took off from a row face
+    /// (#2934): the card dissolves into it from here — the late departure
+    /// cover's rule (`awaitDepartureCover`).
+    func pagePictureArrived(_ image: UIImage) {
+        guard !hasStagedDismissal, case .none = stagedCover else { return }
+        stagedCover = .picture(image)
+        flyingCard?.setDeparturePicture(image)
     }
 
     func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect {
         guard let canvas, zoomSourceIsOnScreen else {
             return ZoomTransitionGeometry.centeredFallback(in: container.bounds, side: side)
         }
+        let annotation: any MapMarker
+        switch anchor {
+        case .marker(let marker): annotation = marker
+        case .rowFace(let person):
+            return row?.faceFrame(of: person, in: container)
+                ?? ZoomTransitionGeometry.centeredFallback(in: container.bounds, side: side)
+        }
         // The packed faces (#2628): the face where it is drawn, its offset
         // from the anchor and its size included.
-        if let face = (canvas as? MapboxCanvas)?.markerFrame(for: annotation) {
+        if let mapbox = canvas as? MapboxCanvas, let face = mapbox.markerFrame(for: annotation) {
+            // ⚠️ AND ITS CORNER WITH IT (#2934). A grab's release measures the
+            // landing again (the map may have laid this face since the close
+            // staged: it draws nothing while a reader covers it, and the
+            // row's stories move it under cover); the card in the air lands
+            // on that face's corner, read from the same outline, not on the
+            // one the face had at staging.
+            if let card = flyingCard {
+                let corner = mapbox.markerCorner(for: annotation) ?? face.width / 2
+                if card.restingCornerOverride != corner { card.restingCornerOverride = corner }
+            }
             return canvas.view.convert(face, to: container)
         }
         let point = canvas.point(for: annotation.coordinate)
@@ -241,8 +308,23 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// `setZoomSourceHidden` silently no-ops because there is no view to hide.
     /// Asking the map whether it still holds the annotation is the difference
     /// between a graceful collapse and a card settling onto nothing.
+    ///
+    /// ⚠️ AND DRAWN AT THE CURRENT CAMERA (#2934): the map draws nothing
+    /// while a reader covers it, and the row's stories move it under cover,
+    /// so until the close puts it back in a window and lays the face, its
+    /// record is the one laid before, or none. Not drawn yet, the card fades
+    /// as for a face off the screen; never a landing on a rect the face does
+    /// not have. A row face: while the row shows it.
     var zoomSourceIsOnScreen: Bool {
-        canvas?.shows(annotation) ?? false
+        switch anchor {
+        case .rowFace(let person):
+            guard let row else { return false }
+            return row.faceFrame(of: person, in: row) != nil
+        case .marker(let annotation):
+            guard let canvas, canvas.shows(annotation) else { return false }
+            guard let mapbox = canvas as? MapboxCanvas else { return true }
+            return mapbox.drawnMarkerFrame(for: annotation) != nil
+        }
     }
 
     /// A marker's card flies its still or its sprite sheet — never a player
@@ -275,7 +357,8 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// that takes over at the landing is then the same moment the card flew,
     /// not a different pose of it. Nil without a sheet that knows its clip.
     var zoomFlightMediaTime: TimeInterval? {
-        guard case .sheet(let sheet)? = canvas?.markerCard(for: annotation)?.shownPreview?.art,
+        guard let annotation = anchor.marker,
+              case .sheet(let sheet)? = canvas?.markerCard(for: annotation)?.shownPreview?.art,
               let frame = canvas?.markerCard(for: annotation)?.previewDisplayedFrame else { return nil }
         return Self.flightMediaTime(sheet: sheet, displayedFrame: frame)
     }
@@ -328,6 +411,9 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// installs or retires the card, so no frame can render both (or neither).
     func setZoomSourceHidden(_ hidden: Bool) {
         // The marker hides through the canvas (its face's state).
-        canvas?.setMarkerHidden(hidden, for: annotation)
+        switch anchor {
+        case .marker(let annotation): canvas?.setMarkerHidden(hidden, for: annotation)
+        case .rowFace(let person): row?.concealFace(of: hidden ? person : nil)
+        }
     }
 }

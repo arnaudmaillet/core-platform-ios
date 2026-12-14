@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreModels
 import DesignSystem
+import PostGrid
 import UIKit
 
 /// The map MVP's state on the screen (#2920, `-map-mvp`): one holder, so
@@ -42,6 +43,14 @@ final class MapMVPState {
     var blocking: (@MainActor (ProfileID) async throws -> Void)?
     var blocked: Set<ProfileID> = []
     var faceMenuPress: MapFaceMenuPress?
+    /// The row's stories (#2934): each person's map posts as the row knows
+    /// them, the ones being asked for, and the posts the feed holds (the
+    /// opened post's kind and picture, for the map's own hero).
+    var storyPosts: [ProfileID: [MapAuthorPost]] = [:]
+    var storyLoads: Set<ProfileID> = []
+    var isOpeningStories = false
+    var galleryPosts: (([PostID]) async -> [PostID: GalleryPost])?
+    var heldGalleryPost: ((PostID) -> GalleryPost?)?
 }
 
 // The faces of people the viewer knows show their author, and the heard
@@ -78,6 +87,9 @@ extension MapsViewController {
         pill.onOpenProfile = { [weak self] in self?.openHeardAuthor() }
         view.insertSubview(pill, belowSubview: barsStack)
         mvp.heardPill = pill
+        #if DEBUG
+        installStoriesDemo()
+        #endif
     }
 
     /// Markers were drawn: their authors are asked for, and worn.

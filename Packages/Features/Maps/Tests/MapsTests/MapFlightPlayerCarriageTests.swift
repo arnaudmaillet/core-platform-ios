@@ -21,7 +21,7 @@ struct MapFlightPlayerCarriageTests {
     @Test("A marker flies its still or its sheet, and neither is anybody's player")
     func aMarkerCarriesNoPlayer() {
         let pin = MapPin(postID: PostID("p"), latitude: 0, longitude: 0, thumbnailURL: nil, kind: .video)
-        let source = MapPinZoomSource(canvas: FakeMapCanvas(), annotation: MapAnnotation(pin: pin), thumbnail: nil)
+        let source = MapPinZoomSource(canvas: FakeMapCanvas(), anchor: .marker(MapAnnotation(pin: pin)), thumbnail: nil)
         #expect(source.zoomFlightCarriesLivePlayer == false)
     }
 }
