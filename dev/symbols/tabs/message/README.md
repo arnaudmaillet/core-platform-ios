@@ -15,7 +15,7 @@ The owner checked the first drawing (three dots) on a device ("c'est bien"), the
 
 **Two weights (the owner, 2026-12-07, #2777).** The main tab bar keeps 7.5 beside the house (2026-12-03, #2693), so `TabGlyph.messages` draws `core.tab.message` in its four states. Everywhere else, `core.message` takes the set's 6.4, as the glyphs beside it: at 7.5 it read heavier than its neighbours. The badged faces are the tab bar's only.
 
-`core.chats`'s four symbolsets, its `AppSymbol` cases and `dev/symbols/tabs/chats/` are gone. Phosphor's licence stays in `dev/symbols/PHOSPHOR-LICENSE`, for the glyphs still drawn from it (`core.heart`, `core.comment`, `core.repost`).
+`core.chats`'s four symbolsets, its `AppSymbol` cases and `dev/symbols/tabs/chats/` are gone. Phosphor's licence stayed in `dev/symbols/PHOSPHOR-LICENSE` for the glyphs still drawn from it; the heart was the last, and the licence left with it (#2894).
 
 ## Where it is drawn
 - **The Messages tab**: `TabGlyph.messages`, in its four states, `core.tab.message` at 7.5. The unread badge behaves as before.

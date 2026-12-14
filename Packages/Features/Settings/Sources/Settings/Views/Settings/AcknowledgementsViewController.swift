@@ -5,9 +5,10 @@ import UIKit
 /// under (#1128): Settings → Legal and About → Acknowledgements.
 ///
 /// Read from `Resources/Acknowledgements.json`, written from each package's
-/// own LICENSE (and NOTICE) file: Phosphor Icons (MIT, the art behind the
-/// app's custom glyphs — `dev/symbols`), GRDB (MIT) and the Apache 2.0
-/// packages, whose licence text is stored once.
+/// own LICENSE (and NOTICE) file: GRDB (MIT) and the Apache 2.0 packages,
+/// whose licence text is stored once. Phosphor Icons left with the set's
+/// last Phosphor drawing, the heart (#2894): every custom glyph is the
+/// owner's (`dev/symbols`).
 package struct Acknowledgements: Decodable, Equatable {
     package struct Package: Decodable, Hashable {
         package let name: String

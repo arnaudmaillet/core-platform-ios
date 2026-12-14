@@ -29,18 +29,19 @@ struct SettingsLinksTests {
         #expect(acknowledgements.opensAcknowledgements && !acknowledgements.isComingSoon)
     }
 
-    /// Every package the app ships carries its licence; Phosphor's MIT notice
-    /// is there in full (the art behind the custom glyphs, #1128), and an
-    /// Apache package shows its NOTICE before the licence.
+    /// Every package the app ships carries its licence, an MIT one in full,
+    /// and an Apache package shows its NOTICE before the licence. Phosphor
+    /// Icons is gone with its last drawing, the heart (#2894).
     @Test func theAcknowledgementsCarryEveryLicence() throws {
         let acknowledgements = try #require(Acknowledgements.bundled)
         let names = acknowledgements.packages.map(\.name)
-        for name in ["Phosphor Icons", "GRDB.swift", "Connect-Swift", "Lottie", "SwiftProtobuf", "SwiftNIO"] {
+        for name in ["GRDB.swift", "Connect-Swift", "Lottie", "SwiftProtobuf", "SwiftNIO"] {
             #expect(names.contains(name), "\(name) is missing")
         }
-        let phosphor = try #require(acknowledgements.packages.first { $0.name == "Phosphor Icons" })
-        #expect(phosphor.license == "MIT")
-        #expect(acknowledgements.licenseText(for: phosphor).contains("Copyright (c) 2023 Phosphor Icons"))
+        #expect(!names.contains("Phosphor Icons"), "no Phosphor drawing ships any more")
+        let grdb = try #require(acknowledgements.packages.first { $0.name == "GRDB.swift" })
+        #expect(grdb.license == "MIT")
+        #expect(acknowledgements.licenseText(for: grdb).contains("Gwendal Rou"))
         #expect(acknowledgements.apache2.contains("Apache License"))
         let nio = try #require(acknowledgements.packages.first { $0.name == "SwiftNIO" })
         let text = acknowledgements.licenseText(for: nio)

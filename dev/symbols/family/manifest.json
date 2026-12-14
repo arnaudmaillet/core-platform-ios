@@ -1,5 +1,5 @@
 {
-  "about": "The owner's icon family (#2693): every file of the Desktop folder icones-famille, the symbol it is in the set, and where its copy lives (dev/symbols/<folder>/source). gen-family.swift builds the glyphs from this list; IconFamilyGuardTests (RepoGuards) holds the set and the app to it.",
+  "about": "The owner's icon family (#2693): every file of the Desktop folder icones-famille, the symbol it is in the set, and where its copy lives (dev/symbols/<folder>/source). gen-family.swift builds the glyphs from this list; IconFamilyGuardTests (RepoGuards) holds the set and the app to it. A glyph in awaitingPlaces is built and in the set, and waits for the owner to name its places.",
   "glyphs": [
     {
       "file": "cloche",
@@ -320,6 +320,76 @@
         "chevron-bas.svg",
         "chevron-bas-plein.svg"
       ]
+    },
+    {
+      "file": "coeur",
+      "folder": "heart",
+      "symbol": "core.heart",
+      "height": 71.83,
+      "files": [
+        "coeur.svg",
+        "coeur-plein.svg"
+      ]
+    },
+    {
+      "file": "amis",
+      "folder": "friends",
+      "symbol": "core.friends",
+      "height": 73.63,
+      "files": [
+        "amis.svg",
+        "amis-plein.svg"
+      ]
+    },
+    {
+      "file": "channel",
+      "folder": "megaphone",
+      "symbol": "core.megaphone",
+      "height": 81.37,
+      "files": [
+        "channel.svg",
+        "channel-plein.svg"
+      ]
+    },
+    {
+      "file": "connexion",
+      "folder": "login",
+      "symbol": "core.login",
+      "height": 83.24,
+      "files": [
+        "connexion.svg",
+        "connexion-plein.svg"
+      ]
+    },
+    {
+      "file": "deconnexion",
+      "folder": "logout",
+      "symbol": "core.logout",
+      "height": 83.09,
+      "files": [
+        "deconnexion.svg",
+        "deconnexion-plein.svg"
+      ]
+    },
+    {
+      "file": "inscription",
+      "folder": "signup",
+      "symbol": "core.signup",
+      "height": 84.42,
+      "files": [
+        "inscription.svg",
+        "inscription-plein.svg"
+      ]
+    },
+    {
+      "file": "vide",
+      "folder": "empty",
+      "symbol": "core.empty",
+      "height": 81.653,
+      "files": [
+        "vide.svg",
+        "vide-plein.svg"
+      ]
     }
   ],
   "builtElsewhere": [
@@ -367,6 +437,16 @@
     {
       "file": "explorations/",
       "why": "discarded variants"
+    }
+  ],
+  "awaitingPlaces": [
+    {
+      "symbol": "core.logout",
+      "why": "no Log Out in the app draws a glyph today (the Settings row, the sessions' swipe action, Log Out of All Devices); the owner says where it goes (#2894)"
+    },
+    {
+      "symbol": "core.empty",
+      "why": "the owner confirms its places before any swap (#2894): the candidates are listed on the pull request"
     }
   ]
 }

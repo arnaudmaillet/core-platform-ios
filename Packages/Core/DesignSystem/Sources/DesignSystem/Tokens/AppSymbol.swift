@@ -6,10 +6,11 @@ import UIKit
 /// call site.
 ///
 /// The owner's decisions (2026-10-14, #1128):
-/// - **The art is Phosphor (MIT), retouched**, imported as custom SF Symbols
-///   (`Resources/Symbols.xcassets`), so a glyph keeps what a system symbol
-///   has: text-baseline alignment, rendering modes, Dynamic Type through a
-///   text style, the symbol effects (bounce, replace).
+/// - **The art is the owner's** (their icon family, #2693; the heart since
+///   #2894, which retired the set's last Phosphor drawing), imported as
+///   custom SF Symbols (`Resources/Symbols.xcassets`), so a glyph keeps what
+///   a system symbol has: text-baseline alignment, rendering modes, Dynamic
+///   Type through a text style, the symbol effects (bounce, replace).
 /// - **Save is the STAR** (outline / filled gold, `Palette.saveGold`), the
 ///   收藏 convention; the like is the heart.
 /// - **The gems' glyph is the owner's crown** (#2071), traced from the
@@ -24,9 +25,8 @@ import UIKit
 /// button's fill. Ask through `image(role:isOn:_:)`, never a fill case by
 /// hand — see `SymbolRole`.
 ///
-/// ⚠️ The three weight masters of each template are the SAME outline today:
-/// Phosphor's thin / regular / bold paths do not share a structure, so they
-/// cannot be interpolated. A glyph therefore draws at one weight whatever
+/// ⚠️ The three weight masters of each template are the SAME outline today
+/// (one drawing per glyph, no thin or bold). A glyph therefore draws at one weight whatever
 /// the configuration asks; a designer can redraw the masters behind the same
 /// names without touching code.
 ///
@@ -35,7 +35,7 @@ import UIKit
 /// not resolve draws an empty control and nothing errors, so a test renders
 /// every case.
 public enum AppSymbol: String, CaseIterable, Sendable {
-    /// Like, and Points: the heart, outline.
+    /// Like, and Points: the heart, outline (the owner's `coeur`, #2894).
     case like = "core.heart"
     /// Liked, and the Points glyph: the heart, filled.
     case liked = "core.heart.fill"
@@ -151,25 +151,43 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     /// video in a conversation).
     case playCircle = "core.play.circle.fill"
 
-    // A channel's mark and the guest's sign-in, the owner's own glyphs,
-    // traced from their drawings (`dev/symbols/megaphone`, `dev/symbols/login`).
+    // A channel's mark and the guest's sign-in, the owner's own glyphs (#2415,
+    // #2434; drawn in their icon family since #2894: `dev/symbols/megaphone`,
+    // `dev/symbols/login`).
     /// A channel: the owner's megaphone, filled — the one channel glyph,
     /// named here only (#2415).
     case megaphoneFill = "core.megaphone.fill"
-    /// The megaphone's outline, derived from the fill (the "+" menu's New
-    /// Channel, the empty Channels tab).
+    /// The megaphone's outline (the "+" menu's New Channel, the empty
+    /// Channels tab).
     case megaphone = "core.megaphone"
     /// A guest's Sign in bubble: the owner's door, an arrow coming in (#2434).
     case login = "core.login"
+    /// The door, filled (#2894): no site yet.
+    case loginFill = "core.login.fill"
+    /// Log Out: the owner's door, an arrow going out (#2894). No Log Out draws
+    /// a glyph yet: its places wait for the owner (`awaitingPlaces` in
+    /// `dev/symbols/family/manifest.json`).
+    case logout = "core.logout"
+    case logoutFill = "core.logout.fill"
+    /// Sign up: the owner's person with a plus (#2894), the sign-up page's
+    /// picture.
+    case signup = "core.signup"
+    case signupFill = "core.signup.fill"
+    /// Nothing here, unavailable: the gallery's frame, barred (#2894). Its
+    /// places wait for the owner's confirmation (`awaitingPlaces`). Named
+    /// `emptyFrame`: `.empty` is too common a case name for the family's
+    /// usage guard to tell apart.
+    case emptyFrame = "core.empty"
+    case emptyFrameFill = "core.empty.fill"
 
-    // Friends, the owner's two people (#2603, `dev/symbols/friends`): the
+    // Friends, the owner's two people (#2603, drawn in their icon family
+    // since #2894, `dev/symbols/friends`): the
     // mark after a friend's name (`FriendsNameLabel`) and the map's Friends
     // filter. Where two people mean people in general (members, followers),
     // the system's `person.2` stays.
     /// A friend: the owner's two people, filled.
     case friendsFill = "core.friends.fill"
-    /// The two people's outline, derived from the fill (the map's Friends
-    /// filter, unselected).
+    /// The two people's outline (the map's Friends filter, unselected).
     case friends = "core.friends"
 
     // The owner's icon family, part 2 (#2693, `dev/symbols/family`): each
@@ -284,7 +302,10 @@ public enum AppSymbol: String, CaseIterable, Sendable {
         case .play, .playCircle: "Play"
         case .pause: "Pause"
         case .megaphone, .megaphoneFill: "Channel"
-        case .login: "Sign in"
+        case .login, .loginFill: "Sign in"
+        case .logout, .logoutFill: "Log Out"
+        case .signup, .signupFill: "Sign Up"
+        case .emptyFrame, .emptyFrameFill: "Unavailable"
         case .friends, .friendsFill: "Friends"
         case .lock, .lockFill: "Locked"
         case .lockOpen, .lockOpenFill: "Unlocked"

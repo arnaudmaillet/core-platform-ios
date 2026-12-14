@@ -557,11 +557,14 @@ public enum PostCardAction {
     static let fixedBoxID = "PostCardAction.fixedBox"
 
     /// Gives a glyph-only button a box of `width`, its glyph centred in it:
-    /// wider than the glyph, so it no longer hugs it.
-    static func fixBox(_ button: AppIconButton, width: CGFloat) {
+    /// wider than the glyph, so it no longer hugs it. `priority` below
+    /// required lets the box give a fraction of a point on a line too narrow
+    /// for everything, before something with a count clips.
+    static func fixBox(_ button: AppIconButton, width: CGFloat, priority: UILayoutPriority = .required) {
         button.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let box = button.widthAnchor.constraint(equalToConstant: width)
         box.identifier = fixedBoxID
+        box.priority = priority
         box.isActive = true
     }
 }
