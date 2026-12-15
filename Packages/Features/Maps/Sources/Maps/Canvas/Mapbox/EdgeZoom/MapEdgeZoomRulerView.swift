@@ -1,9 +1,10 @@
 import DesignSystem
 import UIKit
 
-/// What the edge zoom draws over the map (#2668; the owner's relative model,
-/// 2026-12-02, "comme Snapchat"): at rest, nothing; on a grab, a tape of
-/// ticks along that edge under the thumb — no rail, no knob, no cursor line —
+/// What the thumb zooms draw over the map (#2668; the owner's relative model,
+/// 2026-12-02, "comme Snapchat"; the quick zoom's too, #2941): at rest,
+/// nothing; on a grab, a tape of ticks along the right edge at the thumb's
+/// height — no rail, no knob, no cursor line —
 /// and the level's name in a small Liquid Glass bubble beside the thumb,
 /// inboard.
 ///
@@ -62,7 +63,6 @@ final class MapEdgeZoomRulerView: UIView {
     private let hint = UIView()
     private let reducesMotion: () -> Bool
 
-    private(set) var side: MapEdgeZoomSide = .right
     /// The tape as drawn: the thumb, the zoom shown, the limits, the band.
     private(set) var tape: MapEdgeZoomTape?
     /// Whether the tape is up (or coming up).
@@ -147,12 +147,11 @@ final class MapEdgeZoomRulerView: UIView {
 
     // MARK: - Showing
 
-    /// The tape comes up along `side`, under the thumb — or, while it was
-    /// leaving, turns round from where it is.
-    func show(side: MapEdgeZoomSide, tape: MapEdgeZoomTape) {
+    /// The tape comes up along the right edge, under the thumb — or, while
+    /// it was leaving, turns round from where it is.
+    func show(tape: MapEdgeZoomTape) {
         let wasGone = presence.value < 0.01 && !isShown
         let isShownBefore = isShown
-        self.side = side
         self.tape = tape
         if wasGone {
             // From nothing: the bubble starts on the thumb, at its name's width.
@@ -489,7 +488,7 @@ final class MapEdgeZoomRulerView: UIView {
             let whole = reveals[key]?.stretchesWholeTick ?? false
             let length = still ? look.length : Self.strokeLength(look.length, stroke: stroke, wholeTick: whole)
             let width = still || whole ? look.width : Self.strokeWidth(look.width, stroke: stroke)
-            let x = side == .right ? bounds.maxX - Self.edgeInset - length : bounds.minX + Self.edgeInset
+            let x = bounds.maxX - Self.edgeInset - length
             let frame = CGRect(x: x, y: mark.y - width / 2, width: length, height: width)
             slot.ink.isHidden = false
             slot.halo.isHidden = false
@@ -509,8 +508,7 @@ final class MapEdgeZoomRulerView: UIView {
         guard tape != nil, bounds.width > 0 else { return }
         let shown = CGFloat(min(max(presence.value, 0), 1))
         let size = CGSize(width: max(CGFloat(width.value), 2 * Self.bubblePadding), height: bubbleHeightNow)
-        let x = side == .right
-            ? bounds.maxX - Self.bubbleInset - size.width / 2 : bounds.minX + Self.bubbleInset + size.width / 2
+        let x = bounds.maxX - Self.bubbleInset - size.width / 2
         bubble.bounds = CGRect(origin: .zero, size: size)
         bubble.center = CGPoint(x: x, y: CGFloat(labelY.value))
         let scale = reducesMotion() ? 1 : scaleFloor + (1 - scaleFloor) * shown

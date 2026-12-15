@@ -23,6 +23,11 @@ extension MapboxCanvas: MapSnappedNavHost {
         )
         press.minimumPressDuration = 0.3
         press.allowableMovement = 12
+        // A double tap's second touch is the quick zoom's (#2941): the
+        // swipe and the press refuse it, so it never steps or scrubs.
+        snappedGestureDelegate.quickZoomClaims = { [weak self] in
+            self?.edgeZoom?.quickRecognizer.claimsCurrentTouch ?? false
+        }
         for recognizer in [swipe, press] as [UIGestureRecognizer] {
             recognizer.delegate = snappedGestureDelegate
             if let edge = edgeZoom?.recognizer { recognizer.require(toFail: edge) }
@@ -348,7 +353,19 @@ extension MapboxCanvas: MapSnappedNavHost {
 
 /// The snapped gestures recognise alongside the map's own: a second finger
 /// starts Mapbox's pinch while the swipe gives way (`swipeAbandoned`).
+///
+/// ⚠️ A STEP OR A SCRUB ALWAYS STARTS FROM A FIRST TOUCH (#2931, #2941): a
+/// double tap's second touch is the quick zoom's, and the swipe and the
+/// long press never begin on it.
 final class MapSnappedGestureDelegate: NSObject, UIGestureRecognizerDelegate {
+    /// Whether the touch down now is a double tap's second (the quick
+    /// zoom's).
+    var quickZoomClaims: @MainActor () -> Bool = { false }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        !quickZoomClaims()
+    }
+
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer

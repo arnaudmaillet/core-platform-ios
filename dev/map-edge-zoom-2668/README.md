@@ -3,6 +3,11 @@
 A one-thumb zoom along either edge of the Mapbox map (`-map-engine-mapbox`), first behind a DEBUG flag and the map's
 own, in Debug and Release, since #2944. The owner validated part 1 on the device on 2026-12-02.
 
+**Since #2941** the gesture below is stricter: the right edge only (the left never zooms), a start within 16 pt of the
+screen's edge, its first 12 pt within 20° of vertical; anything else steps, scrubs or pans. The one-handed quick zoom
+(a double tap held, then slid: up in, down out, about the tap) shares the scale and the ruler. `GESTURES.md` § Map has
+the current rules.
+
 ## What ships
 
 - **The gesture**: a 22 pt strip on each edge, between the top bar's items and the bottom chrome (the locate row and

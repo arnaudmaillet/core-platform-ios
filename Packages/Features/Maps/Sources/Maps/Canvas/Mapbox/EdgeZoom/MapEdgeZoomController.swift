@@ -1,10 +1,10 @@
 import DesignSystem
 import UIKit
 
-/// What the edge zoom needs from the map (#2668): the camera's zoom and
-/// bounds, the band between the bars, whether the map is pushed, whether
-/// one of its own gestures runs — and a way to zoom about the visible map's
-/// centre. `MapboxCanvas` is the one host (`MapboxCanvas+EdgeZoom`).
+/// What the thumb zooms need from the map (#2668, #2941): the camera's zoom
+/// and bounds, the band between the bars, whether one of its own gestures
+/// runs — and a way to zoom about what the viewer looks at, or about a
+/// point. `MapboxCanvas` is the one host (`MapboxCanvas+EdgeZoom`).
 @MainActor
 protocol MapEdgeZoomHost: AnyObject {
     /// The camera's zoom now.
@@ -15,24 +15,32 @@ protocol MapEdgeZoomHost: AnyObject {
     /// The strip's band, in the map's view: under the top bar's items,
     /// above the bottom chrome.
     var edgeZoomBand: ClosedRange<CGFloat> { get }
-    /// Whether the left strip zooms (not on a pushed map: the back swipe's).
-    var edgeZoomLeftEdgeZooms: Bool { get }
     /// Whether a pinch, a pan or a rotation of the map's runs.
     var edgeZoomMapGestureUnderWay: Bool { get }
-    /// Sets the camera's zoom about what the viewer looks at: the focused
+    /// Sets the camera's zoom about `anchor` (the quick zoom's double tap,
+    /// in the map's view); nil, about what the viewer looks at: the focused
     /// post with the halo lit (#2808), else the centre of the visible map.
-    func edgeZoomApply(_ zoom: Double)
-    /// The map starts moving (calm motion, the faces: as for a pinch).
-    func edgeZoomWillMove()
+    func edgeZoomApply(_ zoom: Double, about anchor: CGPoint?)
+    /// The map starts moving (calm motion, the faces: as for a pinch); about
+    /// `anchor` for the quick zoom, which frees the map as a pinch does.
+    func edgeZoomWillMove(about anchor: CGPoint?)
     /// The map is at rest again.
     func edgeZoomDidRest()
 }
 
-/// The edge zoom (#2668, part 1; the map's own since #2944): a one-thumb
-/// zoom along either edge of the Mapbox map.
+/// The thumb zooms (#2668, part 1; the map's own since #2944; #2941): the
+/// edge zoom along the Mapbox map's right edge, and the quick zoom — a
+/// double tap held, then slid — anywhere on its ground. One scale, one
+/// ruler, one direction: up zooms in.
 ///
-/// - **The gesture** (`MapEdgeZoomRecognizer`): a mostly vertical start in a
-///   28 pt strip (`MapEdgeZoomStrips`); up zooms in, one level per 40 pt the thumb travels from
+/// - **The edge zoom** (`MapEdgeZoomRecognizer`): a start within 16 pt of
+///   the right edge, its first 12 pt within 20° of vertical
+///   (`MapEdgeZoomStrips`, `MapEdgeZoomStart`); the left edge never zooms
+///   (#2941). It zooms about the focused post (#2808).
+/// - **The quick zoom** (`MapQuickZoomRecognizer`, #2941): about the double
+///   tap's point, the map free as after a pinch; Mapbox's own is off (it
+///   zooms the other way).
+/// - **The travel**: one level per 40 pt the thumb travels from
 ///   where it landed, from any height — the owner's relative model
 ///   ("comme Snapchat", 2026-12-02). The zoom never jumps at the grab
 ///   (`MapEdgeZoomTravel`).
@@ -52,10 +60,16 @@ protocol MapEdgeZoomHost: AnyObject {
 @MainActor
 final class MapEdgeZoomController: NSObject {
     weak var host: (any MapEdgeZoomHost)?
-    /// A grab let go, after how long (the usage measure, #2935).
+    /// An edge-zoom grab let go, after how long (the usage measure, #2935):
+    /// let go within 300 ms, it was an accidental start (#2941). Not the
+    /// quick zoom's.
     var onGrabEnded: ((TimeInterval) -> Void)?
     private var grabStart: TimeInterval?
     let recognizer = MapEdgeZoomRecognizer(target: nil, action: nil)
+    let quickRecognizer = MapQuickZoomRecognizer(target: nil, action: nil)
+    /// The point the quick zoom zooms about, in the map's view, from its
+    /// grab to its rest; nil for the edge zoom and VoiceOver's.
+    private(set) var anchor: CGPoint?
     let ruler: MapEdgeZoomRulerView
     let accessibilityElement = MapEdgeZoomAccessibilityView()
     private let reducesMotion: () -> Bool
@@ -102,8 +116,12 @@ final class MapEdgeZoomController: NSObject {
         ruler = MapEdgeZoomRulerView(reducesMotion: reducesMotion)
         super.init()
         recognizer.addTarget(self, action: #selector(handle(_:)))
-        recognizer.sideAt = { [weak self] point in self?.strips().side(at: point) }
+        recognizer.startsAt = { [weak self] point in self?.strips().startsZoom(at: point) ?? false }
         recognizer.mapGestureUnderWay = { [weak self] in self?.host?.edgeZoomMapGestureUnderWay ?? false }
+        recognizer.quickZoomClaims = { [weak self] point, time in
+            self?.quickRecognizer.claims(point, time: time) ?? false
+        }
+        quickRecognizer.addTarget(self, action: #selector(handleQuick(_:)))
         accessibilityElement.value = { [weak self] in
             guard let self, let host else { return "" }
             return MapEdgeZoomScale.levelName(at: accessibilityTarget ?? host.edgeZoomCurrent)
@@ -113,8 +131,9 @@ final class MapEdgeZoomController: NSObject {
 
     /// Puts the zoom over the map, once: the ruler over `container` and, on
     /// it, VoiceOver's "Zoom" (#2842, 0018 Q6: the equivalent of the map's
-    /// zoom gestures); the thumb's gesture on `gestureView`, `gestures` (the
-    /// map's own) waiting for it to fail; and the first run's hint.
+    /// zoom gestures); the edge zoom's gesture on `gestureView`, `gestures`
+    /// (the map's own) waiting for it to fail, and the quick zoom's, which
+    /// nothing waits for; and the first run's hint.
     func install(over container: UIView, gestureOn gestureView: UIView, holding gestures: [UIGestureRecognizer]) {
         ruler.frame = container.bounds
         ruler.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -123,19 +142,18 @@ final class MapEdgeZoomController: NSObject {
         container.addSubview(ruler)
         ruler.onWindow = { [weak self] in self?.didAppear() }
         gestureView.addGestureRecognizer(recognizer)
+        gestureView.addGestureRecognizer(quickRecognizer)
         for gesture in gestures { gesture.require(toFail: recognizer) }
     }
 
-    /// The strips as the host's map has them now.
+    /// The strip as the host's map has it now.
     func strips() -> MapEdgeZoomStrips {
-        MapEdgeZoomStrips(
-            bounds: ruler.bounds, band: host?.edgeZoomBand ?? 0...0, leftEdgeZooms: host?.edgeZoomLeftEdgeZooms ?? false
-        )
+        MapEdgeZoomStrips(bounds: ruler.bounds, band: host?.edgeZoomBand ?? 0...0)
     }
 
     /// The VoiceOver element sits on the right strip.
     func layout() {
-        accessibilityElement.frame = strips().frame(.right)
+        accessibilityElement.frame = strips().frame
     }
 
     /// The map is on screen: the first time ever, one glow along the right
@@ -153,7 +171,23 @@ final class MapEdgeZoomController: NSObject {
         switch recognizer.state {
         case .began:
             guard let point = recognizer.trackedLocation(in: ruler) else { return }
-            begin(side: recognizer.side ?? .right, atY: point.y, time: time)
+            begin(atY: point.y, time: time)
+        case .changed:
+            guard let point = recognizer.trackedLocation(in: ruler) else { return }
+            move(toY: point.y, time: time)
+        case .ended, .cancelled:
+            release(time: time)
+        default:
+            break
+        }
+    }
+
+    @objc private func handleQuick(_ recognizer: MapQuickZoomRecognizer) {
+        let time = clock()
+        switch recognizer.state {
+        case .began:
+            guard let point = recognizer.trackedLocation(in: ruler) else { return }
+            begin(atY: point.y, time: time, about: recognizer.anchor)
         case .changed:
             guard let point = recognizer.trackedLocation(in: ruler) else { return }
             move(toY: point.y, time: time)
@@ -166,10 +200,15 @@ final class MapEdgeZoomController: NSObject {
 
     // MARK: - The grab
 
-    /// A grab on `side` at height `y`: the ruler comes up, the zoom stays.
-    func begin(side: MapEdgeZoomSide, atY y: CGFloat, time: TimeInterval) {
+    /// A grab with the thumb at height `y`: the ruler comes up on the right,
+    /// the zoom stays. `anchor` (the map's view): the quick zoom's double
+    /// tap, the point it zooms about; nil, the edge zoom's.
+    func begin(atY y: CGFloat, time: TimeInterval, about anchor: CGPoint? = nil) {
         guard let host else { return }
         stopGlide()
+        // A glide of the other zoom still holds the map: it rests first.
+        if self.anchor != anchor { releaseMoving() }
+        self.anchor = anchor
         hideGeneration += 1
         let zoom = host.edgeZoomCurrent
         let grab = MapEdgeZoomTravel(startZoom: zoom, startY: y, bounds: host.edgeZoomBounds)
@@ -179,10 +218,10 @@ final class MapEdgeZoomController: NSObject {
         thumbY = y
         velocity = 0
         lastSample = (time, zoom)
-        grabStart = time
+        grabStart = anchor == nil ? time : nil
         holdMoving()
         Haptics.prepare(.tick)
-        ruler.show(side: side, tape: MapEdgeZoomTape(
+        ruler.show(tape: MapEdgeZoomTape(
             originY: y, originZoom: zoom, thumbY: y, zoom: zoom, limits: grab.limits, band: host.edgeZoomBand
         ))
     }
@@ -225,7 +264,7 @@ final class MapEdgeZoomController: NSObject {
     /// limits, the haptics.
     private func show(_ zoom: Double, limits: ClosedRange<Double>) {
         shownZoom = zoom
-        host?.edgeZoomApply(min(max(zoom, limits.lowerBound), limits.upperBound))
+        host?.edgeZoomApply(min(max(zoom, limits.lowerBound), limits.upperBound), about: anchor)
         ruler.update(zoom: zoom, thumbY: thumbY)
         for moment in detents?.moments(to: zoom) ?? [] {
             switch moment {
@@ -278,7 +317,7 @@ final class MapEdgeZoomController: NSObject {
     private func holdMoving() {
         guard !isMoving else { return }
         isMoving = true
-        host?.edgeZoomWillMove()
+        host?.edgeZoomWillMove(about: anchor)
     }
 
     private func releaseMoving() {
@@ -299,6 +338,8 @@ final class MapEdgeZoomController: NSObject {
         let current = host.edgeZoomCurrent
         let limits = min(bounds.lowerBound, current)...max(bounds.upperBound, current)
         let target = min(max(from + levels, limits.lowerBound), limits.upperBound)
+        if anchor != nil { releaseMoving() }
+        anchor = nil
         accessibilityTarget = target
         shownZoom = current
         detents = nil
@@ -317,7 +358,7 @@ extension MapEdgeZoomController {
         let band = host.edgeZoomBand
         let startY = (band.lowerBound + band.upperBound) / 2
         let from = host.edgeZoomCurrent
-        begin(side: .right, atY: startY, time: CACurrentMediaTime())
+        begin(atY: startY, time: CACurrentMediaTime())
         for step in 1...max(1, Int(points / 3)) {
             try? await Task.sleep(for: .milliseconds(33))
             let travel = CGFloat(step) * 3

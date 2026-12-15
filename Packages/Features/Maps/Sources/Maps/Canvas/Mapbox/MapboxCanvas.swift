@@ -16,8 +16,9 @@ import UIKit
 ///   #2676 — they pack and turn into dots, never cluster — the three most
 ///   popular in view drawn as bigger graded discs
 ///   (`MapboxCanvas+FacesTopThree`, #2637, #2645).
-/// - **The edge zoom** (`MapboxCanvas+EdgeZoom`, #2668): a one-thumb zoom
-///   along either edge and its ruler.
+/// - **The thumb zooms** (`MapboxCanvas+EdgeZoom`, #2668, #2941): the edge
+///   zoom along the right edge, the quick zoom (a double tap held, then
+///   slid), and their ruler.
 /// - **The zoom tilt** (`MapboxCanvas+ZoomTilt`, #2668): the pitch follows
 ///   the zoom (`MapZoomTilt`), the 3D buildings with it; the faces stay
 ///   upright through the tilted camera.
@@ -112,6 +113,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     let snappedGestureDelegate = MapSnappedGestureDelegate()
     /// The ground's double tap's delegate (#2924): it zooms in.
     let doubleTapDelegate = MapGroundDoubleTapDelegate()
+    /// The quick zoom's delegate (#2941): on the ground only.
+    let quickZoomDelegate = MapQuickZoomDelegate()
     /// The off-screen target's thumbnail at the stage's edge (#2931).
     var aimThumb: MapAimEdgeThumb?
     /// The posts in a region, asked aside (`MapsViewModel.probe`): where a
@@ -120,8 +123,6 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// A step's move to a post begins, to the region it lands on: the
     /// feature asks for that region's posts at once, and none on the way.
     var onSnappedFlight: ((MapRegion) -> Void)?
-    /// Where the running quick zoom began: the point it zooms about.
-    var tiltQuickZoomAnchor: CGPoint?
     /// The screen's chrome the map keeps clear of (#2921,
     /// `refreshCalmChrome`); nil: none.
     var calmChrome: (() -> MapCalmChrome)?

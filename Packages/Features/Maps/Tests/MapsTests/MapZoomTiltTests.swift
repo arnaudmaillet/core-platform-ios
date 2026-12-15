@@ -246,7 +246,7 @@ struct MapZoomTiltBubbleTests {
         let tape = MapEdgeZoomTape(
             originY: 400, originZoom: 15.2, thumbY: 400, zoom: 15.2, limits: 0...22, band: 120...680
         )
-        ruler.show(side: .right, tape: tape)
+        ruler.show(tape: tape)
         ruler.settle()
         #expect(ruler.bubbleText == "Street 27°")
         ruler.update(zoom: 15.6, thumbY: 384)
