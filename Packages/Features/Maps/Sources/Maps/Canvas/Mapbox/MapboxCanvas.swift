@@ -84,6 +84,11 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// Whether a post has a sound the map can play: the largest of
     /// the three is the best one that does. Nil: none is told apart.
     var postHasSound: ((PostID) -> Bool)?
+    /// What the screen knows of a post for a fair pick (#2939): its author,
+    /// its age, a friend's or not. Nil: nothing.
+    var topThreeFacts: ((PostID) -> PlacementTopThree.Facts)?
+    /// Whether a finger is on the map (#2939): the three never change then.
+    lazy var fingerWatch = MapFingerWatch { [weak self] in self?.lastFingerLifted() }
     /// The room the screen's chrome takes over the map, in its view: the
     /// pick looks inside the rest, the free map (#2766).
     var topThreeChrome: (() -> UIEdgeInsets)?

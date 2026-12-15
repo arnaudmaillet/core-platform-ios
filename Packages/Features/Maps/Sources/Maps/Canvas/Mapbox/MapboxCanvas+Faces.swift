@@ -266,7 +266,7 @@ extension MapboxCanvas: MapFacesSceneHost {
         accessibility.setNeedsRebuild()
         // A pass at rest (markers arriving, a zoom's last pass): the three
         // are picked again from it (#2637).
-        if movers == 0, !topThreeRest.isPending { scheduleTopThreePick() }
+        if movers == 0, !fingerWatch.isDown, !topThreeRest.isPending { scheduleTopThreePick() }
     }
 }
 

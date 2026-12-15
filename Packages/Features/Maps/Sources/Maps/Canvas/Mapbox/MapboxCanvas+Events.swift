@@ -61,6 +61,7 @@ extension MapboxCanvas {
             self?.stopCalmMove()
         }
         mapView.addGestureRecognizer(touchDown)
+        mapView.addGestureRecognizer(fingerWatch)
         configureFaces()
         // VoiceOver's elements (#2614): built now, so the logo is labelled and
         // a VoiceOver turned on later is heard.

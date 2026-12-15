@@ -22,10 +22,12 @@ extension MapFacesScene {
         return pickable.entries.compactMap { entry in
             guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
                   record.hasPicture, let anchor = frame.screenPoint(record.anchor) else { return nil }
-            return PlacementTopThree.Candidate(
+            var candidate = PlacementTopThree.Candidate(
                 id: entry.id, priority: record.priority,
                 centre: CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy)
             )
+            candidate.tier = entry.tier
+            return candidate
         }
     }
 

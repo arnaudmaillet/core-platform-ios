@@ -86,11 +86,15 @@ extension MapsViewController {
         guard let mapbox = canvas as? MapboxCanvas else { return }
         mvp.postAuthors?.onChange = { [weak self] _ in
             self?.applyAuthorMarks()
+            // Who posted what is known: the three again, at rest (#2939).
+            (self?.canvas as? MapboxCanvas)?.topThreeFactsChanged()
             self?.applyTextTiles()
             self?.placeHeardPillSoon()
             (self?.canvas as? MapboxCanvas)?.accessibility.setNeedsRebuild()
         }
         mapbox.faceWords = { [weak self] marker, isHeard in self?.spokenWords(for: marker, isHeard: isHeard) }
+        // A fair top three (#2939): each post's author, age and friend.
+        mapbox.topThreeFacts = { [weak self] post in self?.topThreeFacts(of: post) ?? PlacementTopThree.Facts() }
         // Whom the viewer knows: the graph, then the follows heard.
         mvp.peopleSubscription = followEvents?.subscribeOnMain { [weak self] change in
             self?.mvp.people.heard(change)
@@ -282,6 +286,17 @@ extension MapsViewController {
             name: author.firstName, avatarURL: author.avatarURL,
             age: author.publishedAt.map { RelativeAgeFormatter.short(from: $0, to: now) },
             reason: heardReason(for: marker.pin, author: author, now: now)
+        )
+    }
+
+    /// What the top three's pick knows of `post` (#2939): its author, how
+    /// long ago it was posted, and whether a friend did. Nothing while its
+    /// author is not known.
+    func topThreeFacts(of post: PostID, now: Date = Date()) -> PlacementTopThree.Facts {
+        guard let author = mvp.postAuthors?.author(of: post) else { return PlacementTopThree.Facts() }
+        return PlacementTopThree.Facts(
+            author: author.profileID.rawValue, age: author.publishedAt.map { now.timeIntervalSince($0) },
+            isFriend: mvp.people.relation(of: author.profileID) == .friend
         )
     }
 
