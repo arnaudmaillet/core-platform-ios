@@ -23,13 +23,19 @@ let suffix = env["SUFFIX"] ?? ""
 /// - `"size": "optical"` (#2894, the Settings glyphs): the family's optical
 ///   size instead, `opticalSize` (OwnerTrace) equal to the anchors' mean
 ///   (`opticalTarget`, below), so a wide glyph stands shorter and a compact
-///   one taller, and a column of them reads as one weight.
+///   one taller, and a column of them reads as one weight;
+/// - `optical` (#2954, the lots): its own optical size in template units, the
+///   system glyph's it replaces (`sizedTo`), so it reads as large as that
+///   glyph whatever its proportions (0.785 units per point of ink at 100 pt,
+///   read on the set's compiled glyphs).
 /// Read from `../manifest.json`, the family's one list, so a run never reads
 /// its own output.
 struct Glyph {
     let folder: String; let file: String; let name: String; let height: CGFloat?
     /// An optical glyph's share of the target (`opticalTrim`, default 1): the key's 0.9.
     var trim: CGFloat = 1
+    /// Its own optical size (`optical`, #2954), when not the family's.
+    var optical: CGFloat?
     var source: String { "\(root)/\(folder)/source" }
     var previews: String { "\(root)/\(folder)/previews" }
 }
@@ -37,10 +43,11 @@ let manifest = try! JSONSerialization.jsonObject(
     with: Data(contentsOf: URL(fileURLWithPath: "\(root)/family/manifest.json"))
 ) as! [String: Any]
 let family: [Glyph] = (manifest["glyphs"] as! [[String: Any]]).map {
-    let optical = ($0["size"] as? String) == "optical"
+    let own = ($0["optical"] as? NSNumber).map { CGFloat($0.doubleValue) }
+    let optical = ($0["size"] as? String) == "optical" || own != nil
     return Glyph(folder: $0["folder"] as! String, file: $0["file"] as! String, name: $0["symbol"] as! String,
                  height: optical ? nil : CGFloat(($0["height"] as! NSNumber).doubleValue),
-                 trim: CGFloat((($0["opticalTrim"] as? NSNumber) ?? 1).doubleValue))
+                 trim: CGFloat((($0["opticalTrim"] as? NSNumber) ?? 1).doubleValue), optical: own)
 }
 /// The glyphs the optical size is read from: the family's lock, bell and
 /// emote, which Settings draws beside the sixteen and the owner validated
@@ -62,13 +69,20 @@ let filledShapes: Set<String> = ["core.bell"]
 /// The owner's newer files (#2894) are filled outlines of strokes drawn at
 /// their 5 (`lisse.py` in their folder's `sources/`): no stroke is left to
 /// weigh, so their ink is thinned all round as the pencils' is.
-let filledOutlines: Set<String> = [
+let filledOutlines: Set<String> = ([
     "core.heart", "core.friends", "core.megaphone", "core.login", "core.logout", "core.signup",
     // Settings' sixteen (#2894, part C).
     "core.account", "core.key", "core.family", "core.wallet", "core.target", "core.shield.check", "core.eye",
     "core.activity", "core.playback", "core.display", "core.photo.comment", "core.globe", "core.storage",
     "core.battery", "core.help", "core.legal",
-]
+] as Set<String>).union(
+    // The owner's lots 1–12 (#2954, `family/lots`): every file is a filled
+    // outline of 5-unit strokes too (their `lisse.py`, through `fin()`),
+    // except the glyphs drawn as solids alone (`"solid": true`: the ⋯'s three
+    // discs), which a thinning would only shrink: they keep their drawn ink.
+    (manifest["glyphs"] as! [[String: Any]])
+        .filter { $0["lot"] != nil && ($0["solid"] as? Bool) != true }.map { $0["symbol"] as! String }
+)
 
 /// The glyphs whose weight is not their strokes': a solid shape with a groove
 /// cut through it by a stroke (the pencils of Edit and Compose), a ring drawn
@@ -92,7 +106,7 @@ func build(_ g: Glyph, log: Bool = true) -> Built {
     let outlineFile = "\(g.source)/\(g.file).svg", fillFile = "\(g.source)/\(g.file)-plein.svg"
     // What the glyph is held to, in template units: its ink's height, or its
     // optical size (`opticalSize`).
-    let target = g.height ?? opticalTarget * g.trim
+    let target = g.height ?? g.optical ?? opticalTarget * g.trim
     let measure: (CGPath) -> CGFloat = g.height == nil ? { opticalSize($0) } : { $0.boundingBoxOfPath.height }
     // The scale depends on the box and the box on the weight: a few rounds settle both.
     var scale: CGFloat = target / measure(ink(of: outlineFile))

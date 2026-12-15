@@ -126,7 +126,9 @@ struct IconFamilyGuardTests {
         let (entries, _) = try Self.manifest()
         let awaiting = Set(try Self.awaitingPlaces())
         let cases = try Self.cases()
-        let files = try Self.sources().filter { $0.name != "AppSymbol.swift" }
+        // `AppSymbol` itself: its cases and its extensions (`AppSymbol+Lots`
+        // names every lot glyph for its VoiceOver label, #2954).
+        let files = try Self.sources().filter { $0.name != "AppSymbol.swift" && !$0.name.hasPrefix("AppSymbol+") }
         let all = files.map(\.text).joined(separator: "\n")
         /// The shorthand `.lock` counts only in a file that names `AppSymbol`.
         let typed = files.filter { $0.text.contains("AppSymbol") }.map(\.text).joined(separator: "\n")

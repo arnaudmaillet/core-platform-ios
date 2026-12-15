@@ -1,5 +1,5 @@
 {
-  "about": "The owner's icon family (#2693): every file of the Desktop folder icones-famille, the symbol it is in the set, and where its copy lives (dev/symbols/<folder>/source). gen-family.swift builds the glyphs from this list; IconFamilyGuardTests (RepoGuards) holds the set and the app to it. A glyph in awaitingPlaces is built and in the set, and waits for the owner to name its places.",
+  "about": "The owner's icon family (#2693): every file of the Desktop folder icones-famille, the symbol it is in the set, and where its copy lives (dev/symbols/<folder>/source). gen-family.swift builds the glyphs from this list; IconFamilyGuardTests (RepoGuards) holds the set and the app to it. A glyph in awaitingPlaces is built and in the set, and waits for its places. The owner's lots 1–12 (#2954, folder family/lots, each with its `lot`) are sized to the optical size of the system glyph they replace (`optical`, `sizedTo`) and wait for their call sites (#2953, #2955–#2958); README.md part 6 holds their name table.",
   "glyphs": [
     {
       "file": "cloche",
@@ -552,6 +552,2440 @@
         "mentions-legales.svg",
         "mentions-legales-plein.svg"
       ]
+    },
+    {
+      "file": "alerte",
+      "folder": "family/lots",
+      "symbol": "core.alert",
+      "lot": 1,
+      "optical": 69.969,
+      "sizedTo": "exclamationmark.triangle",
+      "replaces": [
+        "exclamationmark.triangle",
+        "exclamationmark.triangle.fill"
+      ],
+      "files": [
+        "alerte.svg",
+        "alerte-plein.svg"
+      ]
+    },
+    {
+      "file": "avertissement",
+      "folder": "family/lots",
+      "symbol": "core.warning",
+      "lot": 1,
+      "optical": 75.482,
+      "sizedTo": "exclamationmark.circle",
+      "replaces": [
+        "exclamationmark.circle",
+        "exclamationmark.circle.fill"
+      ],
+      "files": [
+        "avertissement.svg",
+        "avertissement-plein.svg"
+      ]
+    },
+    {
+      "file": "erreur-synchro",
+      "folder": "family/lots",
+      "symbol": "core.sync.error",
+      "lot": 1,
+      "optical": 77.49,
+      "sizedTo": "exclamationmark.arrow.circlepath",
+      "replaces": [
+        "exclamationmark.arrow.circlepath"
+      ],
+      "files": [
+        "erreur-synchro.svg",
+        "erreur-synchro-plein.svg"
+      ]
+    },
+    {
+      "file": "coche",
+      "folder": "family/lots",
+      "symbol": "core.check",
+      "lot": 1,
+      "optical": 56.079,
+      "sizedTo": "checkmark",
+      "replaces": [
+        "checkmark"
+      ],
+      "files": [
+        "coche.svg",
+        "coche-plein.svg"
+      ]
+    },
+    {
+      "file": "valide",
+      "folder": "family/lots",
+      "symbol": "core.check.circle",
+      "lot": 1,
+      "optical": 75.482,
+      "sizedTo": "checkmark.circle",
+      "replaces": [
+        "checkmark.circle",
+        "checkmark.circle.fill"
+      ],
+      "files": [
+        "valide.svg",
+        "valide-plein.svg"
+      ]
+    },
+    {
+      "file": "certifie",
+      "folder": "family/lots",
+      "symbol": "core.verified",
+      "lot": 1,
+      "optical": 81.584,
+      "sizedTo": "checkmark.seal",
+      "replaces": [
+        "checkmark.seal",
+        "checkmark.seal.fill"
+      ],
+      "files": [
+        "certifie.svg",
+        "certifie-plein.svg"
+      ]
+    },
+    {
+      "file": "info",
+      "folder": "family/lots",
+      "symbol": "core.info",
+      "lot": 1,
+      "optical": 75.482,
+      "sizedTo": "info.circle",
+      "replaces": [
+        "info.circle",
+        "info.circle.fill"
+      ],
+      "files": [
+        "info.svg",
+        "info-plein.svg"
+      ]
+    },
+    {
+      "file": "question",
+      "folder": "family/lots",
+      "symbol": "core.question",
+      "lot": 1,
+      "optical": 75.482,
+      "sizedTo": "questionmark.circle",
+      "replaces": [
+        "questionmark.circle"
+      ],
+      "files": [
+        "question.svg",
+        "question-plein.svg"
+      ]
+    },
+    {
+      "file": "fermer",
+      "folder": "family/lots",
+      "symbol": "core.close",
+      "lot": 1,
+      "optical": 62.341,
+      "sizedTo": "xmark",
+      "replaces": [
+        "xmark"
+      ],
+      "files": [
+        "fermer.svg",
+        "fermer-plein.svg"
+      ]
+    },
+    {
+      "file": "croix-cercle",
+      "folder": "family/lots",
+      "symbol": "core.close.circle",
+      "lot": 1,
+      "optical": 75.482,
+      "sizedTo": "xmark.circle",
+      "replaces": [
+        "xmark.circle",
+        "xmark.circle.fill"
+      ],
+      "files": [
+        "croix-cercle.svg",
+        "croix-cercle-plein.svg"
+      ]
+    },
+    {
+      "file": "ajouter-cercle",
+      "folder": "family/lots",
+      "symbol": "core.plus.circle",
+      "lot": 1,
+      "optical": 75.475,
+      "sizedTo": "plus.circle.fill",
+      "replaces": [
+        "plus.circle.fill"
+      ],
+      "files": [
+        "ajouter-cercle.svg",
+        "ajouter-cercle-plein.svg"
+      ]
+    },
+    {
+      "file": "retirer-cercle",
+      "folder": "family/lots",
+      "symbol": "core.minus.circle",
+      "lot": 1,
+      "optical": 75.482,
+      "sizedTo": "minus.circle",
+      "replaces": [
+        "minus.circle",
+        "minus.circle.fill"
+      ],
+      "files": [
+        "retirer-cercle.svg",
+        "retirer-cercle-plein.svg"
+      ]
+    },
+    {
+      "file": "rond",
+      "folder": "family/lots",
+      "symbol": "core.circle",
+      "lot": 1,
+      "optical": 75.482,
+      "sizedTo": "circle",
+      "replaces": [
+        "circle",
+        "circle.fill"
+      ],
+      "files": [
+        "rond.svg",
+        "rond-plein.svg"
+      ]
+    },
+    {
+      "file": "rond-pointille",
+      "folder": "family/lots",
+      "symbol": "core.circle.dashed",
+      "lot": 1,
+      "optical": 75.413,
+      "sizedTo": "circle.dashed",
+      "replaces": [
+        "circle.dashed",
+        "circle.dotted",
+        "circle.dashed.inset.filled"
+      ],
+      "files": [
+        "rond-pointille.svg",
+        "rond-pointille-plein.svg"
+      ]
+    },
+    {
+      "file": "interdit",
+      "folder": "family/lots",
+      "symbol": "core.prohibited",
+      "lot": 1,
+      "optical": 75.482,
+      "sizedTo": "nosign",
+      "replaces": [
+        "nosign",
+        "circle.slash"
+      ],
+      "files": [
+        "interdit.svg",
+        "interdit-plein.svg"
+      ]
+    },
+    {
+      "file": "horloge",
+      "folder": "family/lots",
+      "symbol": "core.clock",
+      "lot": 1,
+      "optical": 75.482,
+      "sizedTo": "clock",
+      "replaces": [
+        "clock",
+        "clock.fill"
+      ],
+      "files": [
+        "horloge.svg",
+        "horloge-plein.svg"
+      ]
+    },
+    {
+      "file": "sablier",
+      "folder": "family/lots",
+      "symbol": "core.hourglass",
+      "lot": 1,
+      "optical": 57.698,
+      "sizedTo": "hourglass",
+      "replaces": [
+        "hourglass"
+      ],
+      "files": [
+        "sablier.svg",
+        "sablier-plein.svg"
+      ]
+    },
+    {
+      "file": "wifi",
+      "folder": "family/lots",
+      "symbol": "core.wifi",
+      "lot": 1,
+      "optical": 66.201,
+      "sizedTo": "wifi",
+      "replaces": [
+        "wifi"
+      ],
+      "files": [
+        "wifi.svg",
+        "wifi-plein.svg"
+      ]
+    },
+    {
+      "file": "wifi-barre",
+      "folder": "family/lots",
+      "symbol": "core.wifi.slash",
+      "lot": 1,
+      "optical": 72.999,
+      "sizedTo": "wifi.slash",
+      "replaces": [
+        "wifi.slash"
+      ],
+      "files": [
+        "wifi-barre.svg",
+        "wifi-barre-plein.svg"
+      ]
+    },
+    {
+      "file": "wifi-alerte",
+      "folder": "family/lots",
+      "symbol": "core.wifi.alert",
+      "lot": 1,
+      "optical": 68.257,
+      "sizedTo": "wifi.exclamationmark",
+      "replaces": [
+        "wifi.exclamationmark"
+      ],
+      "files": [
+        "wifi-alerte.svg",
+        "wifi-alerte-plein.svg"
+      ]
+    },
+    {
+      "file": "options",
+      "folder": "family/lots",
+      "symbol": "core.more",
+      "lot": 1,
+      "optical": 34.105,
+      "sizedTo": "ellipsis",
+      "replaces": [
+        "ellipsis"
+      ],
+      "files": [
+        "options.svg",
+        "options-plein.svg"
+      ],
+      "solid": true
+    },
+    {
+      "file": "masquer",
+      "folder": "family/lots",
+      "symbol": "core.eye.slash",
+      "lot": 1,
+      "optical": 81.142,
+      "sizedTo": "eye.slash",
+      "replaces": [
+        "eye.slash"
+      ],
+      "files": [
+        "masquer.svg",
+        "masquer-plein.svg"
+      ]
+    },
+    {
+      "file": "profil-cercle",
+      "folder": "family/lots",
+      "symbol": "core.profile",
+      "lot": 2,
+      "optical": 75.482,
+      "sizedTo": "person.crop.circle",
+      "replaces": [
+        "person.crop.circle",
+        "person.crop.circle.fill"
+      ],
+      "files": [
+        "profil-cercle.svg",
+        "profil-cercle-plein.svg"
+      ]
+    },
+    {
+      "file": "profil-valide",
+      "folder": "family/lots",
+      "symbol": "core.profile.check",
+      "lot": 2,
+      "optical": 81.433,
+      "sizedTo": "person.crop.circle.badge.checkmark",
+      "replaces": [
+        "person.crop.circle.badge.checkmark"
+      ],
+      "files": [
+        "profil-valide.svg",
+        "profil-valide-plein.svg"
+      ]
+    },
+    {
+      "file": "profil-question",
+      "folder": "family/lots",
+      "symbol": "core.profile.question",
+      "lot": 2,
+      "optical": 81.433,
+      "sizedTo": "person.crop.circle.badge.questionmark",
+      "replaces": [
+        "person.crop.circle.badge.questionmark"
+      ],
+      "files": [
+        "profil-question.svg",
+        "profil-question-plein.svg"
+      ]
+    },
+    {
+      "file": "profil-retire",
+      "folder": "family/lots",
+      "symbol": "core.profile.remove",
+      "lot": 2,
+      "optical": 81.433,
+      "sizedTo": "person.crop.circle.badge.xmark",
+      "replaces": [
+        "person.crop.circle.badge.xmark"
+      ],
+      "files": [
+        "profil-retire.svg",
+        "profil-retire-plein.svg"
+      ]
+    },
+    {
+      "file": "profil-horloge",
+      "folder": "family/lots",
+      "symbol": "core.profile.clock",
+      "lot": 2,
+      "optical": 76.804,
+      "sizedTo": "person.badge.clock",
+      "replaces": [
+        "person.badge.clock"
+      ],
+      "files": [
+        "profil-horloge.svg",
+        "profil-horloge-plein.svg"
+      ]
+    },
+    {
+      "file": "profil-bouclier",
+      "folder": "family/lots",
+      "symbol": "core.profile.shield",
+      "lot": 2,
+      "optical": 75.503,
+      "sizedTo": "person.badge.shield.checkmark",
+      "replaces": [
+        "person.badge.shield.checkmark"
+      ],
+      "files": [
+        "profil-bouclier.svg",
+        "profil-bouclier-plein.svg"
+      ]
+    },
+    {
+      "file": "personnes",
+      "folder": "family/lots",
+      "symbol": "core.people",
+      "lot": 2,
+      "optical": 83.443,
+      "sizedTo": "person.2",
+      "replaces": [
+        "person.2",
+        "person.2.fill",
+        "person.2.circle",
+        "person.3"
+      ],
+      "files": [
+        "personnes.svg",
+        "personnes-plein.svg"
+      ]
+    },
+    {
+      "file": "main-levee",
+      "folder": "family/lots",
+      "symbol": "core.hand.raised",
+      "lot": 2,
+      "optical": 72.373,
+      "sizedTo": "hand.raised",
+      "replaces": [
+        "hand.raised",
+        "hand.raised.fill"
+      ],
+      "files": [
+        "main-levee.svg",
+        "main-levee-plein.svg"
+      ]
+    },
+    {
+      "file": "main-barree",
+      "folder": "family/lots",
+      "symbol": "core.hand.raised.slash",
+      "lot": 2,
+      "optical": 78.792,
+      "sizedTo": "hand.raised.slash",
+      "replaces": [
+        "hand.raised.slash",
+        "hand.raised.slash.fill"
+      ],
+      "files": [
+        "main-barree.svg",
+        "main-barree-plein.svg"
+      ]
+    },
+    {
+      "file": "pouce-bas",
+      "folder": "family/lots",
+      "symbol": "core.thumbs.down",
+      "lot": 2,
+      "optical": 78.55,
+      "sizedTo": "hand.thumbsdown",
+      "replaces": [
+        "hand.thumbsdown"
+      ],
+      "files": [
+        "pouce-bas.svg",
+        "pouce-bas-plein.svg"
+      ]
+    },
+    {
+      "file": "arobase",
+      "folder": "family/lots",
+      "symbol": "core.mention",
+      "lot": 2,
+      "optical": 76.476,
+      "sizedTo": "at",
+      "replaces": [
+        "at"
+      ],
+      "files": [
+        "arobase.svg",
+        "arobase-plein.svg"
+      ]
+    },
+    {
+      "file": "enveloppe",
+      "folder": "family/lots",
+      "symbol": "core.envelope",
+      "lot": 2,
+      "optical": 79.994,
+      "sizedTo": "envelope",
+      "replaces": [
+        "envelope"
+      ],
+      "files": [
+        "enveloppe.svg",
+        "enveloppe-plein.svg"
+      ]
+    },
+    {
+      "file": "telephone",
+      "folder": "family/lots",
+      "symbol": "core.phone",
+      "lot": 2,
+      "optical": 66.402,
+      "sizedTo": "phone",
+      "replaces": [
+        "phone"
+      ],
+      "files": [
+        "telephone.svg",
+        "telephone-plein.svg"
+      ]
+    },
+    {
+      "file": "sous-titres",
+      "folder": "family/lots",
+      "symbol": "core.captions",
+      "lot": 2,
+      "optical": 80.986,
+      "sizedTo": "captions.bubble",
+      "replaces": [
+        "captions.bubble"
+      ],
+      "files": [
+        "sous-titres.svg",
+        "sous-titres-plein.svg"
+      ]
+    },
+    {
+      "file": "message-valide",
+      "folder": "family/lots",
+      "symbol": "core.message.check",
+      "lot": 2,
+      "optical": 81.235,
+      "sizedTo": "checkmark.message",
+      "replaces": [
+        "checkmark.message"
+      ],
+      "files": [
+        "message-valide.svg",
+        "message-valide-plein.svg"
+      ]
+    },
+    {
+      "file": "repondre",
+      "folder": "family/lots",
+      "symbol": "core.reply",
+      "lot": 2,
+      "optical": 69.818,
+      "sizedTo": "arrowshape.turn.up.left",
+      "replaces": [
+        "arrowshape.turn.up.left",
+        "arrowshape.turn.up.left.fill"
+      ],
+      "files": [
+        "repondre.svg",
+        "repondre-plein.svg"
+      ]
+    },
+    {
+      "file": "boite-reception",
+      "folder": "family/lots",
+      "symbol": "core.inbox",
+      "lot": 2,
+      "optical": 76.781,
+      "sizedTo": "tray",
+      "replaces": [
+        "tray"
+      ],
+      "files": [
+        "boite-reception.svg",
+        "boite-reception-plein.svg"
+      ]
+    },
+    {
+      "file": "signaler",
+      "folder": "family/lots",
+      "symbol": "core.report",
+      "lot": 2,
+      "optical": 69.601,
+      "sizedTo": "flag",
+      "replaces": [
+        "flag",
+        "flag.fill"
+      ],
+      "files": [
+        "signaler.svg",
+        "signaler-plein.svg"
+      ]
+    },
+    {
+      "file": "note",
+      "folder": "family/lots",
+      "symbol": "core.music.note",
+      "lot": 3,
+      "optical": 53.703,
+      "sizedTo": "music.note",
+      "replaces": [
+        "music.note"
+      ],
+      "files": [
+        "note.svg",
+        "note-plein.svg"
+      ]
+    },
+    {
+      "file": "note-barree",
+      "folder": "family/lots",
+      "symbol": "core.music.note.slash",
+      "lot": 3,
+      "optical": 67.045,
+      "sizedTo": "music.note.slash",
+      "replaces": [
+        "music.note.slash"
+      ],
+      "files": [
+        "note-barree.svg",
+        "note-barree-plein.svg"
+      ]
+    },
+    {
+      "file": "haut-parleur",
+      "folder": "family/lots",
+      "symbol": "core.speaker",
+      "lot": 3,
+      "optical": 74.822,
+      "sizedTo": "speaker.wave.2",
+      "replaces": [
+        "speaker.wave.2",
+        "speaker.wave.2.fill"
+      ],
+      "files": [
+        "haut-parleur.svg",
+        "haut-parleur-plein.svg"
+      ]
+    },
+    {
+      "file": "haut-parleur-faible",
+      "folder": "family/lots",
+      "symbol": "core.speaker.low",
+      "lot": 3,
+      "optical": 64.697,
+      "sizedTo": "speaker.wave.1",
+      "replaces": [
+        "speaker.wave.1"
+      ],
+      "files": [
+        "haut-parleur-faible.svg",
+        "haut-parleur-faible-plein.svg"
+      ]
+    },
+    {
+      "file": "haut-parleur-muet",
+      "folder": "family/lots",
+      "symbol": "core.speaker.slash",
+      "lot": 3,
+      "optical": 67.609,
+      "sizedTo": "speaker.slash",
+      "replaces": [
+        "speaker.slash",
+        "speaker.slash.fill"
+      ],
+      "files": [
+        "haut-parleur-muet.svg",
+        "haut-parleur-muet-plein.svg"
+      ]
+    },
+    {
+      "file": "onde-audio",
+      "folder": "family/lots",
+      "symbol": "core.waveform",
+      "lot": 3,
+      "optical": 72.277,
+      "sizedTo": "waveform",
+      "replaces": [
+        "waveform"
+      ],
+      "files": [
+        "onde-audio.svg",
+        "onde-audio-plein.svg"
+      ]
+    },
+    {
+      "file": "video-lecture",
+      "folder": "family/lots",
+      "symbol": "core.video.play",
+      "lot": 3,
+      "optical": 80.779,
+      "sizedTo": "play.rectangle",
+      "replaces": [
+        "play.rectangle",
+        "play.rectangle.fill",
+        "rectangle.on.rectangle.angled"
+      ],
+      "files": [
+        "video-lecture.svg",
+        "video-lecture-plein.svg"
+      ]
+    },
+    {
+      "file": "camera-video",
+      "folder": "family/lots",
+      "symbol": "core.video",
+      "lot": 3,
+      "optical": 77.023,
+      "sizedTo": "video.fill",
+      "replaces": [
+        "video.fill"
+      ],
+      "files": [
+        "camera-video.svg",
+        "camera-video-plein.svg"
+      ]
+    },
+    {
+      "file": "camera-video-barree",
+      "folder": "family/lots",
+      "symbol": "core.video.slash",
+      "lot": 3,
+      "optical": 86.621,
+      "sizedTo": "video.slash.fill",
+      "replaces": [
+        "video.slash.fill"
+      ],
+      "files": [
+        "camera-video-barree.svg",
+        "camera-video-barree-plein.svg"
+      ]
+    },
+    {
+      "file": "pellicule",
+      "folder": "family/lots",
+      "symbol": "core.film",
+      "lot": 3,
+      "optical": 80.934,
+      "sizedTo": "film",
+      "replaces": [
+        "film"
+      ],
+      "files": [
+        "pellicule.svg",
+        "pellicule-plein.svg"
+      ]
+    },
+    {
+      "file": "pip",
+      "folder": "family/lots",
+      "symbol": "core.pip",
+      "lot": 3,
+      "optical": 89.455,
+      "sizedTo": "pip",
+      "replaces": [
+        "pip"
+      ],
+      "files": [
+        "pip.svg",
+        "pip-plein.svg"
+      ]
+    },
+    {
+      "file": "publications",
+      "folder": "family/lots",
+      "symbol": "core.posts",
+      "lot": 3,
+      "optical": 83.029,
+      "sizedTo": "rectangle.stack",
+      "replaces": [
+        "rectangle.stack"
+      ],
+      "files": [
+        "publications.svg",
+        "publications-plein.svg"
+      ]
+    },
+    {
+      "file": "carrousel",
+      "folder": "family/lots",
+      "symbol": "core.carousel",
+      "lot": 3,
+      "optical": 81.727,
+      "sizedTo": "square.fill.on.square.fill",
+      "replaces": [
+        "square.fill.on.square.fill"
+      ],
+      "files": [
+        "carrousel.svg",
+        "carrousel-plein.svg"
+      ]
+    },
+    {
+      "file": "agrandir",
+      "folder": "family/lots",
+      "symbol": "core.expand",
+      "lot": 3,
+      "optical": 66.797,
+      "sizedTo": "arrow.up.left.and.arrow.down.right",
+      "replaces": [
+        "arrow.up.left.and.arrow.down.right"
+      ],
+      "files": [
+        "agrandir.svg",
+        "agrandir-plein.svg"
+      ]
+    },
+    {
+      "file": "reduire",
+      "folder": "family/lots",
+      "symbol": "core.collapse",
+      "lot": 3,
+      "optical": 66.019,
+      "sizedTo": "arrow.down.right.and.arrow.up.left",
+      "replaces": [
+        "arrow.down.right.and.arrow.up.left"
+      ],
+      "files": [
+        "reduire.svg",
+        "reduire-plein.svg"
+      ]
+    },
+    {
+      "file": "page-cornee",
+      "folder": "family/lots",
+      "symbol": "core.book",
+      "lot": 3,
+      "optical": 79.014,
+      "sizedTo": "book.pages",
+      "replaces": [
+        "book.pages",
+        "book.closed.fill"
+      ],
+      "files": [
+        "page-cornee.svg",
+        "page-cornee-plein.svg"
+      ]
+    },
+    {
+      "file": "dossier",
+      "folder": "family/lots",
+      "symbol": "core.folder",
+      "lot": 3,
+      "optical": 78.736,
+      "sizedTo": "folder",
+      "replaces": [
+        "folder"
+      ],
+      "files": [
+        "dossier.svg",
+        "dossier-plein.svg"
+      ]
+    },
+    {
+      "file": "clavier",
+      "folder": "family/lots",
+      "symbol": "core.keyboard",
+      "lot": 3,
+      "optical": 78.556,
+      "sizedTo": "keyboard",
+      "replaces": [
+        "keyboard"
+      ],
+      "files": [
+        "clavier.svg",
+        "clavier-plein.svg"
+      ]
+    },
+    {
+      "file": "filtres",
+      "folder": "family/lots",
+      "symbol": "core.filters",
+      "lot": 4,
+      "optical": 70.198,
+      "sizedTo": "camera.filters",
+      "replaces": [
+        "camera.filters"
+      ],
+      "files": [
+        "filtres.svg",
+        "filtres-plein.svg"
+      ]
+    },
+    {
+      "file": "eclair",
+      "folder": "family/lots",
+      "symbol": "core.bolt",
+      "lot": 4,
+      "optical": 60.563,
+      "sizedTo": "bolt",
+      "replaces": [
+        "bolt",
+        "bolt.fill"
+      ],
+      "files": [
+        "eclair.svg",
+        "eclair-plein.svg"
+      ]
+    },
+    {
+      "file": "eclair-barre",
+      "folder": "family/lots",
+      "symbol": "core.bolt.slash",
+      "lot": 4,
+      "optical": 70.931,
+      "sizedTo": "bolt.slash",
+      "replaces": [
+        "bolt.slash"
+      ],
+      "files": [
+        "eclair-barre.svg",
+        "eclair-barre-plein.svg"
+      ]
+    },
+    {
+      "file": "eclair-auto",
+      "folder": "family/lots",
+      "symbol": "core.bolt.auto",
+      "lot": 4,
+      "optical": 73.233,
+      "sizedTo": "bolt.badge.automatic",
+      "replaces": [
+        "bolt.badge.automatic"
+      ],
+      "files": [
+        "eclair-auto.svg",
+        "eclair-auto-plein.svg"
+      ]
+    },
+    {
+      "file": "retourner-camera",
+      "folder": "family/lots",
+      "symbol": "core.camera.flip",
+      "lot": 4,
+      "optical": 82.661,
+      "sizedTo": "arrow.triangle.2.circlepath.camera",
+      "replaces": [
+        "arrow.triangle.2.circlepath.camera"
+      ],
+      "files": [
+        "retourner-camera.svg",
+        "retourner-camera-plein.svg"
+      ]
+    },
+    {
+      "file": "format",
+      "folder": "family/lots",
+      "symbol": "core.aspect.ratio",
+      "lot": 4,
+      "optical": 80.779,
+      "sizedTo": "aspectratio",
+      "replaces": [
+        "aspectratio"
+      ],
+      "files": [
+        "format.svg",
+        "format-plein.svg"
+      ]
+    },
+    {
+      "file": "grille",
+      "folder": "family/lots",
+      "symbol": "core.grid",
+      "lot": 4,
+      "optical": 72.199,
+      "sizedTo": "squareshape.split.3x3",
+      "replaces": [
+        "squareshape.split.3x3"
+      ],
+      "files": [
+        "grille.svg",
+        "grille-plein.svg"
+      ]
+    },
+    {
+      "file": "grille-desactivee",
+      "folder": "family/lots",
+      "symbol": "core.grid.off",
+      "lot": 4,
+      "optical": 71.869,
+      "sizedTo": "square.dashed",
+      "replaces": [
+        "square.dashed"
+      ],
+      "files": [
+        "grille-desactivee.svg",
+        "grille-desactivee-plein.svg"
+      ]
+    },
+    {
+      "file": "grain",
+      "folder": "family/lots",
+      "symbol": "core.grain",
+      "lot": 4,
+      "optical": 80.894,
+      "sizedTo": "circle.grid.3x3",
+      "replaces": [
+        "circle.grid.3x3"
+      ],
+      "files": [
+        "grain.svg",
+        "grain-plein.svg"
+      ]
+    },
+    {
+      "file": "minuteur-3",
+      "folder": "family/lots",
+      "symbol": "core.countdown.three",
+      "lot": 4,
+      "optical": 75.482,
+      "sizedTo": "3.circle",
+      "replaces": [
+        "3.circle"
+      ],
+      "files": [
+        "minuteur-3.svg",
+        "minuteur-3-plein.svg"
+      ]
+    },
+    {
+      "file": "minuteur-10",
+      "folder": "family/lots",
+      "symbol": "core.countdown.ten",
+      "lot": 4,
+      "optical": 75.482,
+      "sizedTo": "10.circle",
+      "replaces": [
+        "10.circle"
+      ],
+      "files": [
+        "minuteur-10.svg",
+        "minuteur-10-plein.svg"
+      ]
+    },
+    {
+      "file": "effacer-gauche",
+      "folder": "family/lots",
+      "symbol": "core.backspace",
+      "lot": 4,
+      "optical": 74.373,
+      "sizedTo": "delete.left",
+      "replaces": [
+        "delete.left",
+        "delete.left.fill"
+      ],
+      "files": [
+        "effacer-gauche.svg",
+        "effacer-gauche-plein.svg"
+      ]
+    },
+    {
+      "file": "aligner-gauche",
+      "folder": "family/lots",
+      "symbol": "core.align.left",
+      "lot": 5,
+      "optical": 72.923,
+      "sizedTo": "text.alignleft",
+      "replaces": [
+        "text.alignleft"
+      ],
+      "files": [
+        "aligner-gauche.svg",
+        "aligner-gauche-plein.svg"
+      ]
+    },
+    {
+      "file": "aligner-centre",
+      "folder": "family/lots",
+      "symbol": "core.align.center",
+      "lot": 5,
+      "optical": 72.821,
+      "sizedTo": "text.aligncenter",
+      "replaces": [
+        "text.aligncenter"
+      ],
+      "files": [
+        "aligner-centre.svg",
+        "aligner-centre-plein.svg"
+      ]
+    },
+    {
+      "file": "aligner-droite",
+      "folder": "family/lots",
+      "symbol": "core.align.right",
+      "lot": 5,
+      "optical": 72.923,
+      "sizedTo": "text.alignright",
+      "replaces": [
+        "text.alignright"
+      ],
+      "files": [
+        "aligner-droite.svg",
+        "aligner-droite-plein.svg"
+      ]
+    },
+    {
+      "file": "texte",
+      "folder": "family/lots",
+      "symbol": "core.text.format",
+      "lot": 5,
+      "optical": 69.643,
+      "sizedTo": "textformat",
+      "replaces": [
+        "textformat"
+      ],
+      "files": [
+        "texte.svg",
+        "texte-plein.svg"
+      ]
+    },
+    {
+      "file": "abc",
+      "folder": "family/lots",
+      "symbol": "core.text.abc",
+      "lot": 5,
+      "optical": 85.272,
+      "sizedTo": "textformat.abc",
+      "replaces": [
+        "textformat.abc"
+      ],
+      "files": [
+        "abc.svg",
+        "abc-plein.svg"
+      ]
+    },
+    {
+      "file": "lettre",
+      "folder": "family/lots",
+      "symbol": "core.letter",
+      "lot": 5,
+      "optical": 48.751,
+      "sizedTo": "character",
+      "replaces": [
+        "character"
+      ],
+      "files": [
+        "lettre.svg",
+        "lettre-plein.svg"
+      ]
+    },
+    {
+      "file": "lettre-surlignee",
+      "folder": "family/lots",
+      "symbol": "core.letter.box",
+      "lot": 5,
+      "optical": 81.74,
+      "sizedTo": "character.textbox",
+      "replaces": [
+        "character.textbox"
+      ],
+      "files": [
+        "lettre-surlignee.svg",
+        "lettre-surlignee-plein.svg"
+      ]
+    },
+    {
+      "file": "taille-texte",
+      "folder": "family/lots",
+      "symbol": "core.text.size",
+      "lot": 5,
+      "optical": 68.837,
+      "sizedTo": "textformat.size",
+      "replaces": [
+        "textformat.size"
+      ],
+      "files": [
+        "taille-texte.svg",
+        "taille-texte-plein.svg"
+      ]
+    },
+    {
+      "file": "citation",
+      "folder": "family/lots",
+      "symbol": "core.quote",
+      "lot": 5,
+      "optical": 73.894,
+      "sizedTo": "text.quote",
+      "replaces": [
+        "text.quote"
+      ],
+      "files": [
+        "citation.svg",
+        "citation-plein.svg"
+      ]
+    },
+    {
+      "file": "texte-barre",
+      "folder": "family/lots",
+      "symbol": "core.text.slash",
+      "lot": 5,
+      "optical": 76.224,
+      "sizedTo": "text.badge.xmark",
+      "replaces": [
+        "text.badge.xmark"
+      ],
+      "files": [
+        "texte-barre.svg",
+        "texte-barre-plein.svg"
+      ]
+    },
+    {
+      "file": "liste",
+      "folder": "family/lots",
+      "symbol": "core.list.bullet",
+      "lot": 5,
+      "optical": 68.453,
+      "sizedTo": "list.bullet",
+      "replaces": [
+        "list.bullet",
+        "list.bullet.rectangle"
+      ],
+      "files": [
+        "liste.svg",
+        "liste-plein.svg"
+      ]
+    },
+    {
+      "file": "diese",
+      "folder": "family/lots",
+      "symbol": "core.hashtag",
+      "lot": 5,
+      "optical": 67.973,
+      "sizedTo": "number",
+      "replaces": [
+        "number"
+      ],
+      "files": [
+        "diese.svg",
+        "diese-plein.svg"
+      ]
+    },
+    {
+      "file": "retour-ligne",
+      "folder": "family/lots",
+      "symbol": "core.return",
+      "lot": 5,
+      "optical": 71.188,
+      "sizedTo": "return",
+      "replaces": [
+        "return"
+      ],
+      "files": [
+        "retour-ligne.svg",
+        "retour-ligne-plein.svg"
+      ]
+    },
+    {
+      "file": "filtrer",
+      "folder": "family/lots",
+      "symbol": "core.filter",
+      "lot": 5,
+      "optical": 58.509,
+      "sizedTo": "line.3.horizontal.decrease",
+      "replaces": [
+        "line.3.horizontal.decrease"
+      ],
+      "files": [
+        "filtrer.svg",
+        "filtrer-plein.svg"
+      ]
+    },
+    {
+      "file": "curseurs",
+      "folder": "family/lots",
+      "symbol": "core.sliders",
+      "lot": 5,
+      "optical": 72.574,
+      "sizedTo": "slider.horizontal.3",
+      "replaces": [
+        "slider.horizontal.3"
+      ],
+      "files": [
+        "curseurs.svg",
+        "curseurs-plein.svg"
+      ]
+    },
+    {
+      "file": "remplir-recherche",
+      "folder": "family/lots",
+      "symbol": "core.arrow.up.left",
+      "lot": 5,
+      "optical": 56.079,
+      "sizedTo": "arrow.up.left",
+      "replaces": [
+        "arrow.up.left"
+      ],
+      "files": [
+        "remplir-recherche.svg",
+        "remplir-recherche-plein.svg"
+      ]
+    },
+    {
+      "file": "ciseaux",
+      "folder": "family/lots",
+      "symbol": "core.scissors",
+      "lot": 6,
+      "optical": 83.672,
+      "sizedTo": "scissors",
+      "replaces": [
+        "scissors"
+      ],
+      "files": [
+        "ciseaux.svg",
+        "ciseaux-plein.svg"
+      ]
+    },
+    {
+      "file": "recadrer",
+      "folder": "family/lots",
+      "symbol": "core.crop",
+      "lot": 6,
+      "sizedTo": "crop.rotate",
+      "replaces": [
+        "crop.rotate"
+      ],
+      "files": [
+        "recadrer.svg",
+        "recadrer-plein.svg"
+      ],
+      "height": 95.72,
+      "why": "capped at core.copy's height, the set's tallest: at the optical size of crop.rotate (83.332 units) it would stand 97.265 units tall, past the family's band (SymbolExtentGuardTests)"
+    },
+    {
+      "file": "pivoter",
+      "folder": "family/lots",
+      "symbol": "core.rotate",
+      "lot": 6,
+      "optical": 77.712,
+      "sizedTo": "rotate.left",
+      "replaces": [
+        "rotate.left"
+      ],
+      "files": [
+        "pivoter.svg",
+        "pivoter-plein.svg"
+      ]
+    },
+    {
+      "file": "annuler",
+      "folder": "family/lots",
+      "symbol": "core.undo",
+      "lot": 6,
+      "optical": 66.155,
+      "sizedTo": "arrow.uturn.backward",
+      "replaces": [
+        "arrow.uturn.backward",
+        "arrow.uturn.forward"
+      ],
+      "files": [
+        "annuler.svg",
+        "annuler-plein.svg"
+      ]
+    },
+    {
+      "file": "actualiser",
+      "folder": "family/lots",
+      "symbol": "core.refresh",
+      "lot": 6,
+      "optical": 69.531,
+      "sizedTo": "arrow.clockwise",
+      "replaces": [
+        "arrow.clockwise",
+        "arrow.counterclockwise"
+      ],
+      "files": [
+        "actualiser.svg",
+        "actualiser-plein.svg"
+      ]
+    },
+    {
+      "file": "baguette",
+      "folder": "family/lots",
+      "symbol": "core.wand",
+      "lot": 6,
+      "optical": 71.875,
+      "sizedTo": "wand.and.stars",
+      "replaces": [
+        "wand.and.stars"
+      ],
+      "files": [
+        "baguette.svg",
+        "baguette-plein.svg"
+      ]
+    },
+    {
+      "file": "etincelles",
+      "folder": "family/lots",
+      "symbol": "core.sparkles",
+      "lot": 6,
+      "optical": 69.469,
+      "sizedTo": "sparkles",
+      "replaces": [
+        "sparkles"
+      ],
+      "files": [
+        "etincelles.svg",
+        "etincelles-plein.svg"
+      ]
+    },
+    {
+      "file": "miroir",
+      "folder": "family/lots",
+      "symbol": "core.mirror",
+      "lot": 6,
+      "optical": 88.734,
+      "sizedTo": "arrow.trianglehead.left.and.right.righttriangle.left.righttriangle.right",
+      "replaces": [
+        "arrow.trianglehead.left.and.right.righttriangle.left.righttriangle.right"
+      ],
+      "files": [
+        "miroir.svg",
+        "miroir-plein.svg"
+      ]
+    },
+    {
+      "file": "calques",
+      "folder": "family/lots",
+      "symbol": "core.layers",
+      "lot": 6,
+      "optical": 78.597,
+      "sizedTo": "square.3.layers.3d.top.filled",
+      "replaces": [
+        "square.3.layers.3d.top.filled"
+      ],
+      "files": [
+        "calques.svg",
+        "calques-plein.svg"
+      ]
+    },
+    {
+      "file": "decouper",
+      "folder": "family/lots",
+      "symbol": "core.split",
+      "lot": 6,
+      "optical": 80.779,
+      "sizedTo": "rectangle.split.3x1",
+      "replaces": [
+        "rectangle.split.3x1",
+        "timeline.selection"
+      ],
+      "files": [
+        "decouper.svg",
+        "decouper-plein.svg"
+      ]
+    },
+    {
+      "file": "compresser",
+      "folder": "family/lots",
+      "symbol": "core.compress",
+      "lot": 6,
+      "optical": 80.568,
+      "sizedTo": "rectangle.compress.vertical",
+      "replaces": [
+        "rectangle.compress.vertical"
+      ],
+      "files": [
+        "compresser.svg",
+        "compresser-plein.svg"
+      ]
+    },
+    {
+      "file": "vitesse",
+      "folder": "family/lots",
+      "symbol": "core.speed",
+      "lot": 6,
+      "optical": 75.482,
+      "sizedTo": "speedometer",
+      "replaces": [
+        "speedometer"
+      ],
+      "files": [
+        "vitesse.svg",
+        "vitesse-plein.svg"
+      ]
+    },
+    {
+      "file": "continuer",
+      "folder": "family/lots",
+      "symbol": "core.continue",
+      "lot": 6,
+      "optical": 71.87,
+      "sizedTo": "arrow.right.square",
+      "replaces": [
+        "arrow.right.square"
+      ],
+      "files": [
+        "continuer.svg",
+        "continuer-plein.svg"
+      ]
+    },
+    {
+      "file": "brouillon-programme",
+      "folder": "family/lots",
+      "symbol": "core.draft.scheduled",
+      "lot": 6,
+      "optical": 81.362,
+      "sizedTo": "square.and.arrow.down.badge.clock",
+      "replaces": [
+        "square.and.arrow.down.badge.clock"
+      ],
+      "files": [
+        "brouillon-programme.svg",
+        "brouillon-programme-plein.svg"
+      ]
+    },
+    {
+      "file": "carre",
+      "folder": "family/lots",
+      "symbol": "core.square",
+      "lot": 6,
+      "optical": 71.87,
+      "sizedTo": "square.fill",
+      "replaces": [
+        "square.fill",
+        "rectangle.fill"
+      ],
+      "files": [
+        "carre.svg",
+        "carre-plein.svg"
+      ]
+    },
+    {
+      "file": "selecteur",
+      "folder": "family/lots",
+      "symbol": "core.chevron.up.down",
+      "lot": 6,
+      "optical": 61.053,
+      "sizedTo": "chevron.up.chevron.down",
+      "replaces": [
+        "chevron.up.chevron.down"
+      ],
+      "files": [
+        "selecteur.svg",
+        "selecteur-plein.svg"
+      ]
+    },
+    {
+      "file": "lune",
+      "folder": "family/lots",
+      "symbol": "core.moon",
+      "lot": 7,
+      "optical": 69.973,
+      "sizedTo": "moon",
+      "replaces": [
+        "moon",
+        "moon.fill"
+      ],
+      "files": [
+        "lune.svg",
+        "lune-plein.svg"
+      ]
+    },
+    {
+      "file": "contraste",
+      "folder": "family/lots",
+      "symbol": "core.contrast",
+      "lot": 7,
+      "optical": 75.482,
+      "sizedTo": "circle.lefthalf.filled",
+      "replaces": [
+        "circle.lefthalf.filled",
+        "circle.tophalf.filled",
+        "circle.bottomhalf.filled",
+        "triangle.lefthalf.filled"
+      ],
+      "files": [
+        "contraste.svg",
+        "contraste-plein.svg"
+      ]
+    },
+    {
+      "file": "saturation",
+      "folder": "family/lots",
+      "symbol": "core.saturation",
+      "lot": 7,
+      "optical": 61.428,
+      "sizedTo": "drop.halffull",
+      "replaces": [
+        "drop.halffull"
+      ],
+      "files": [
+        "saturation.svg",
+        "saturation-plein.svg"
+      ]
+    },
+    {
+      "file": "temperature",
+      "folder": "family/lots",
+      "symbol": "core.temperature",
+      "lot": 7,
+      "optical": 64.513,
+      "sizedTo": "thermometer.medium",
+      "replaces": [
+        "thermometer.medium"
+      ],
+      "files": [
+        "temperature.svg",
+        "temperature-plein.svg"
+      ]
+    },
+    {
+      "file": "tourbillon",
+      "folder": "family/lots",
+      "symbol": "core.swirl",
+      "lot": 7,
+      "optical": 59.738,
+      "sizedTo": "hurricane",
+      "replaces": [
+        "hurricane"
+      ],
+      "files": [
+        "tourbillon.svg",
+        "tourbillon-plein.svg"
+      ]
+    },
+    {
+      "file": "vagues",
+      "folder": "family/lots",
+      "symbol": "core.waves",
+      "lot": 7,
+      "optical": 70.359,
+      "sizedTo": "water.waves",
+      "replaces": [
+        "water.waves"
+      ],
+      "files": [
+        "vagues.svg",
+        "vagues-plein.svg"
+      ]
+    },
+    {
+      "file": "localisation",
+      "folder": "family/lots",
+      "symbol": "core.location",
+      "lot": 8,
+      "optical": 64.255,
+      "sizedTo": "location",
+      "replaces": [
+        "location",
+        "location.fill"
+      ],
+      "files": [
+        "localisation.svg",
+        "localisation-plein.svg"
+      ]
+    },
+    {
+      "file": "localisation-barree",
+      "folder": "family/lots",
+      "symbol": "core.location.slash",
+      "lot": 8,
+      "optical": 72.813,
+      "sizedTo": "location.slash",
+      "replaces": [
+        "location.slash"
+      ],
+      "files": [
+        "localisation-barree.svg",
+        "localisation-barree-plein.svg"
+      ]
+    },
+    {
+      "file": "repere",
+      "folder": "family/lots",
+      "symbol": "core.mappin",
+      "lot": 8,
+      "optical": 45.541,
+      "sizedTo": "mappin",
+      "replaces": [
+        "mappin"
+      ],
+      "files": [
+        "repere.svg",
+        "repere-plein.svg"
+      ]
+    },
+    {
+      "file": "repere-barre",
+      "folder": "family/lots",
+      "symbol": "core.mappin.slash",
+      "lot": 8,
+      "optical": 63.364,
+      "sizedTo": "mappin.slash",
+      "replaces": [
+        "mappin.slash"
+      ],
+      "files": [
+        "repere-barre.svg",
+        "repere-barre-plein.svg"
+      ]
+    },
+    {
+      "file": "repere-cercle",
+      "folder": "family/lots",
+      "symbol": "core.mappin.circle",
+      "lot": 8,
+      "optical": 75.482,
+      "sizedTo": "mappin.circle",
+      "replaces": [
+        "mappin.circle",
+        "mappin.circle.fill"
+      ],
+      "files": [
+        "repere-cercle.svg",
+        "repere-cercle-plein.svg"
+      ]
+    },
+    {
+      "file": "repere-cercle-barre",
+      "folder": "family/lots",
+      "symbol": "core.mappin.circle.slash",
+      "lot": 8,
+      "optical": 75.482,
+      "sizedTo": "mappin.slash.circle",
+      "replaces": [
+        "mappin.slash.circle"
+      ],
+      "files": [
+        "repere-cercle-barre.svg",
+        "repere-cercle-barre-plein.svg"
+      ]
+    },
+    {
+      "file": "repere-sol",
+      "folder": "family/lots",
+      "symbol": "core.mappin.ground",
+      "lot": 8,
+      "optical": 76.091,
+      "sizedTo": "mappin.and.ellipse",
+      "replaces": [
+        "mappin.and.ellipse"
+      ],
+      "files": [
+        "repere-sol.svg",
+        "repere-sol-plein.svg"
+      ]
+    },
+    {
+      "file": "deplacer",
+      "folder": "family/lots",
+      "symbol": "core.move",
+      "lot": 8,
+      "optical": 77.585,
+      "sizedTo": "arrow.up.and.down.and.arrow.left.and.right",
+      "replaces": [
+        "arrow.up.and.down.and.arrow.left.and.right"
+      ],
+      "files": [
+        "deplacer.svg",
+        "deplacer-plein.svg"
+      ]
+    },
+    {
+      "file": "trophee",
+      "folder": "family/lots",
+      "symbol": "core.trophy",
+      "lot": 8,
+      "optical": 77.655,
+      "sizedTo": "trophy.fill",
+      "replaces": [
+        "trophy.fill"
+      ],
+      "files": [
+        "trophee.svg",
+        "trophee-plein.svg"
+      ]
+    },
+    {
+      "file": "boutique",
+      "folder": "family/lots",
+      "symbol": "core.shop",
+      "lot": 8,
+      "optical": 85.174,
+      "sizedTo": "storefront.fill",
+      "replaces": [
+        "storefront.fill"
+      ],
+      "files": [
+        "boutique.svg",
+        "boutique-plein.svg"
+      ]
+    },
+    {
+      "file": "avion",
+      "folder": "family/lots",
+      "symbol": "core.airplane",
+      "lot": 8,
+      "optical": 74.766,
+      "sizedTo": "airplane",
+      "replaces": [
+        "airplane"
+      ],
+      "files": [
+        "avion.svg",
+        "avion-plein.svg"
+      ]
+    },
+    {
+      "file": "calendrier",
+      "folder": "family/lots",
+      "symbol": "core.calendar",
+      "lot": 8,
+      "optical": 75.148,
+      "sizedTo": "calendar",
+      "replaces": [
+        "calendar"
+      ],
+      "files": [
+        "calendrier.svg",
+        "calendrier-plein.svg"
+      ]
+    },
+    {
+      "file": "mallette",
+      "folder": "family/lots",
+      "symbol": "core.briefcase",
+      "lot": 8,
+      "optical": 82.403,
+      "sizedTo": "briefcase",
+      "replaces": [
+        "briefcase"
+      ],
+      "files": [
+        "mallette.svg",
+        "mallette-plein.svg"
+      ]
+    },
+    {
+      "file": "coeur-cercle",
+      "folder": "family/lots",
+      "symbol": "core.heart.circle",
+      "lot": 9,
+      "optical": 75.475,
+      "sizedTo": "heart.circle.fill",
+      "replaces": [
+        "heart.circle.fill"
+      ],
+      "files": [
+        "coeur-cercle.svg",
+        "coeur-cercle-plein.svg"
+      ]
+    },
+    {
+      "file": "flamme",
+      "folder": "family/lots",
+      "symbol": "core.flame",
+      "lot": 9,
+      "optical": 70.644,
+      "sizedTo": "flame",
+      "replaces": [
+        "flame",
+        "flame.fill"
+      ],
+      "files": [
+        "flamme.svg",
+        "flamme-plein.svg"
+      ]
+    },
+    {
+      "file": "cadeau",
+      "folder": "family/lots",
+      "symbol": "core.gift",
+      "lot": 9,
+      "optical": 76.305,
+      "sizedTo": "gift",
+      "replaces": [
+        "gift"
+      ],
+      "files": [
+        "cadeau.svg",
+        "cadeau-plein.svg"
+      ]
+    },
+    {
+      "file": "palette",
+      "folder": "family/lots",
+      "symbol": "core.palette",
+      "lot": 9,
+      "optical": 83.548,
+      "sizedTo": "paintpalette",
+      "replaces": [
+        "paintpalette"
+      ],
+      "files": [
+        "palette.svg",
+        "palette-plein.svg"
+      ]
+    },
+    {
+      "file": "appli-badge",
+      "folder": "family/lots",
+      "symbol": "core.app.badge",
+      "lot": 9,
+      "optical": 75.628,
+      "sizedTo": "app.badge",
+      "replaces": [
+        "app.badge",
+        "app.badge.checkmark"
+      ],
+      "files": [
+        "appli-badge.svg",
+        "appli-badge-plein.svg"
+      ]
+    },
+    {
+      "file": "lien-externe",
+      "folder": "family/lots",
+      "symbol": "core.link.external",
+      "lot": 9,
+      "optical": 75.482,
+      "sizedTo": "arrow.up.forward.circle",
+      "replaces": [
+        "arrow.up.forward.circle"
+      ],
+      "files": [
+        "lien-externe.svg",
+        "lien-externe-plein.svg"
+      ]
+    },
+    {
+      "file": "couverts",
+      "folder": "family/lots",
+      "symbol": "core.food",
+      "lot": 9,
+      "optical": 70.204,
+      "sizedTo": "fork.knife",
+      "replaces": [
+        "fork.knife"
+      ],
+      "files": [
+        "couverts.svg",
+        "couverts-plein.svg"
+      ]
+    },
+    {
+      "file": "feuille",
+      "folder": "family/lots",
+      "symbol": "core.leaf",
+      "lot": 9,
+      "optical": 71.852,
+      "sizedTo": "leaf",
+      "replaces": [
+        "leaf"
+      ],
+      "files": [
+        "feuille.svg",
+        "feuille-plein.svg"
+      ]
+    },
+    {
+      "file": "ampoule",
+      "folder": "family/lots",
+      "symbol": "core.lightbulb",
+      "lot": 9,
+      "optical": 64.967,
+      "sizedTo": "lightbulb",
+      "replaces": [
+        "lightbulb"
+      ],
+      "files": [
+        "ampoule.svg",
+        "ampoule-plein.svg"
+      ]
+    },
+    {
+      "file": "cotillon",
+      "folder": "family/lots",
+      "symbol": "core.party",
+      "lot": 9,
+      "sizedTo": "party.popper",
+      "replaces": [
+        "party.popper",
+        "party.popper.fill"
+      ],
+      "files": [
+        "cotillon.svg",
+        "cotillon-plein.svg"
+      ],
+      "height": 95.72,
+      "why": "capped at core.copy's height, the set's tallest: at the optical size of party.popper (89.9 units) it would stand 103.069 units tall, past the family's band (SymbolExtentGuardTests)"
+    },
+    {
+      "file": "tasse",
+      "folder": "family/lots",
+      "symbol": "core.cup",
+      "lot": 9,
+      "optical": 84.583,
+      "sizedTo": "cup.and.saucer",
+      "replaces": [
+        "cup.and.saucer"
+      ],
+      "files": [
+        "tasse.svg",
+        "tasse-plein.svg"
+      ]
+    },
+    {
+      "file": "infini",
+      "folder": "family/lots",
+      "symbol": "core.infinity",
+      "lot": 9,
+      "optical": 70.684,
+      "sizedTo": "infinity",
+      "replaces": [
+        "infinity"
+      ],
+      "files": [
+        "infini.svg",
+        "infini-plein.svg"
+      ]
+    },
+    {
+      "file": "main-salut",
+      "folder": "family/lots",
+      "symbol": "core.hand.wave",
+      "lot": 9,
+      "optical": 73.237,
+      "sizedTo": "hand.wave",
+      "replaces": [
+        "hand.wave"
+      ],
+      "files": [
+        "main-salut.svg",
+        "main-salut-plein.svg"
+      ]
+    },
+    {
+      "file": "panier-retrait",
+      "folder": "family/lots",
+      "symbol": "core.cart.minus",
+      "lot": 9,
+      "optical": 86.452,
+      "sizedTo": "cart.badge.minus",
+      "replaces": [
+        "cart.badge.minus"
+      ],
+      "files": [
+        "panier-retrait.svg",
+        "panier-retrait-plein.svg"
+      ]
+    },
+    {
+      "file": "copyright",
+      "folder": "family/lots",
+      "symbol": "core.copyright",
+      "lot": 9,
+      "optical": 75.482,
+      "sizedTo": "c.circle",
+      "replaces": [
+        "c.circle"
+      ],
+      "files": [
+        "copyright.svg",
+        "copyright-plein.svg"
+      ]
+    },
+    {
+      "file": "telephone-mobile",
+      "folder": "family/lots",
+      "symbol": "core.smartphone",
+      "lot": 10,
+      "optical": 67.903,
+      "sizedTo": "iphone",
+      "replaces": [
+        "iphone",
+        "candybarphone"
+      ],
+      "files": [
+        "telephone-mobile.svg",
+        "telephone-mobile-plein.svg"
+      ]
+    },
+    {
+      "file": "tablette",
+      "folder": "family/lots",
+      "symbol": "core.tablet",
+      "lot": 10,
+      "optical": 77.191,
+      "sizedTo": "ipad",
+      "replaces": [
+        "ipad"
+      ],
+      "files": [
+        "tablette.svg",
+        "tablette-plein.svg"
+      ]
+    },
+    {
+      "file": "ordinateur",
+      "folder": "family/lots",
+      "symbol": "core.laptop",
+      "lot": 10,
+      "optical": 83.902,
+      "sizedTo": "laptopcomputer",
+      "replaces": [
+        "laptopcomputer",
+        "pc"
+      ],
+      "files": [
+        "ordinateur.svg",
+        "ordinateur-plein.svg"
+      ]
+    },
+    {
+      "file": "appareils",
+      "folder": "family/lots",
+      "symbol": "core.devices",
+      "lot": 10,
+      "optical": 84.231,
+      "sizedTo": "laptopcomputer.and.iphone",
+      "replaces": [
+        "laptopcomputer.and.iphone"
+      ],
+      "files": [
+        "appareils.svg",
+        "appareils-plein.svg"
+      ]
+    },
+    {
+      "file": "telephone-ondes",
+      "folder": "family/lots",
+      "symbol": "core.smartphone.waves",
+      "lot": 10,
+      "optical": 100.383,
+      "sizedTo": "iphone.radiowaves.left.and.right",
+      "replaces": [
+        "iphone.radiowaves.left.and.right"
+      ],
+      "files": [
+        "telephone-ondes.svg",
+        "telephone-ondes-plein.svg"
+      ]
+    },
+    {
+      "file": "antenne",
+      "folder": "family/lots",
+      "symbol": "core.antenna",
+      "lot": 10,
+      "optical": 74.102,
+      "sizedTo": "antenna.radiowaves.left.and.right",
+      "replaces": [
+        "antenna.radiowaves.left.and.right"
+      ],
+      "files": [
+        "antenne.svg",
+        "antenne-plein.svg"
+      ]
+    },
+    {
+      "file": "telephone-verrouille",
+      "folder": "family/lots",
+      "symbol": "core.smartphone.lock",
+      "lot": 10,
+      "optical": 67.903,
+      "sizedTo": "lock.iphone",
+      "replaces": [
+        "lock.iphone"
+      ],
+      "files": [
+        "telephone-verrouille.svg",
+        "telephone-verrouille-plein.svg"
+      ]
+    },
+    {
+      "file": "cle-scan",
+      "folder": "family/lots",
+      "symbol": "core.key.scan",
+      "lot": 10,
+      "optical": 76.04,
+      "sizedTo": "key.viewfinder",
+      "replaces": [
+        "key.viewfinder"
+      ],
+      "files": [
+        "cle-scan.svg",
+        "cle-scan-plein.svg"
+      ]
+    },
+    {
+      "file": "serveur",
+      "folder": "family/lots",
+      "symbol": "core.server",
+      "lot": 10,
+      "optical": 80.779,
+      "sizedTo": "server.rack",
+      "replaces": [
+        "server.rack"
+      ],
+      "files": [
+        "serveur.svg",
+        "serveur-plein.svg"
+      ]
+    },
+    {
+      "file": "bouclier",
+      "folder": "family/lots",
+      "symbol": "core.shield",
+      "lot": 10,
+      "optical": 68.196,
+      "sizedTo": "shield",
+      "replaces": [
+        "shield"
+      ],
+      "files": [
+        "bouclier.svg",
+        "bouclier-plein.svg"
+      ]
+    },
+    {
+      "file": "applis-liees",
+      "folder": "family/lots",
+      "symbol": "core.apps.linked",
+      "lot": 10,
+      "optical": 66.055,
+      "sizedTo": "app.connected.to.app.below.fill",
+      "replaces": [
+        "app.connected.to.app.below.fill"
+      ],
+      "files": [
+        "applis-liees.svg",
+        "applis-liees-plein.svg"
+      ]
+    },
+    {
+      "file": "document",
+      "folder": "family/lots",
+      "symbol": "core.document",
+      "lot": 11,
+      "optical": 73.039,
+      "sizedTo": "doc.text",
+      "replaces": [
+        "doc.text"
+      ],
+      "files": [
+        "document.svg",
+        "document-plein.svg"
+      ]
+    },
+    {
+      "file": "document-recherche",
+      "folder": "family/lots",
+      "symbol": "core.document.search",
+      "lot": 11,
+      "optical": 79.117,
+      "sizedTo": "doc.text.magnifyingglass",
+      "replaces": [
+        "doc.text.magnifyingglass"
+      ],
+      "files": [
+        "document-recherche.svg",
+        "document-recherche-plein.svg"
+      ]
+    },
+    {
+      "file": "archive",
+      "folder": "family/lots",
+      "symbol": "core.archive",
+      "lot": 11,
+      "optical": 75.989,
+      "sizedTo": "doc.zipper",
+      "replaces": [
+        "doc.zipper"
+      ],
+      "files": [
+        "archive.svg",
+        "archive-plein.svg"
+      ]
+    },
+    {
+      "file": "telecharger-document",
+      "folder": "family/lots",
+      "symbol": "core.document.download",
+      "lot": 11,
+      "optical": 73.039,
+      "sizedTo": "arrow.down.doc",
+      "replaces": [
+        "arrow.down.doc"
+      ],
+      "files": [
+        "telecharger-document.svg",
+        "telecharger-document-plein.svg"
+      ]
+    },
+    {
+      "file": "telecharger",
+      "folder": "family/lots",
+      "symbol": "core.download",
+      "lot": 11,
+      "optical": 75.482,
+      "sizedTo": "arrow.down.circle",
+      "replaces": [
+        "arrow.down.circle",
+        "square.and.arrow.down"
+      ],
+      "files": [
+        "telecharger.svg",
+        "telecharger-plein.svg"
+      ]
+    },
+    {
+      "file": "exporter",
+      "folder": "family/lots",
+      "symbol": "core.export",
+      "lot": 11,
+      "optical": 74.823,
+      "sizedTo": "square.and.arrow.up",
+      "replaces": [
+        "square.and.arrow.up"
+      ],
+      "files": [
+        "exporter.svg",
+        "exporter-plein.svg"
+      ]
+    },
+    {
+      "file": "graphique",
+      "folder": "family/lots",
+      "symbol": "core.chart",
+      "lot": 11,
+      "optical": 83.631,
+      "sizedTo": "chart.bar",
+      "replaces": [
+        "chart.bar",
+        "chart.bar.doc.horizontal"
+      ],
+      "files": [
+        "graphique.svg",
+        "graphique-plein.svg"
+      ]
+    },
+    {
+      "file": "sante-coeur",
+      "folder": "family/lots",
+      "symbol": "core.health",
+      "lot": 11,
+      "optical": 71.87,
+      "sizedTo": "heart.text.square",
+      "replaces": [
+        "heart.text.square"
+      ],
+      "files": [
+        "sante-coeur.svg",
+        "sante-coeur-plein.svg"
+      ]
+    },
+    {
+      "file": "transparence",
+      "folder": "family/lots",
+      "symbol": "core.transparency",
+      "lot": 11,
+      "optical": 80.779,
+      "sizedTo": "checkerboard.rectangle",
+      "replaces": [
+        "checkerboard.rectangle"
+      ],
+      "files": [
+        "transparence.svg",
+        "transparence-plein.svg"
+      ]
+    },
+    {
+      "file": "mouvement",
+      "folder": "family/lots",
+      "symbol": "core.motion",
+      "lot": 11,
+      "sizedTo": "figure.walk.motion",
+      "replaces": [
+        "figure.walk.motion"
+      ],
+      "files": [
+        "mouvement.svg",
+        "mouvement-plein.svg"
+      ],
+      "height": 95.72,
+      "why": "capped at core.copy's height, the set's tallest: at the optical size of figure.walk.motion (88.797 units) it would stand 104.877 units tall, past the family's band (SymbolExtentGuardTests)"
+    },
+    {
+      "file": "bug",
+      "folder": "family/lots",
+      "symbol": "core.bug",
+      "lot": 11,
+      "optical": 76.758,
+      "sizedTo": "ant",
+      "replaces": [
+        "ant"
+      ],
+      "files": [
+        "bug.svg",
+        "bug-plein.svg"
+      ]
+    },
+    {
+      "file": "identification",
+      "folder": "family/lots",
+      "symbol": "core.tag",
+      "lot": 12,
+      "optical": 79.132,
+      "sizedTo": "tag",
+      "replaces": [
+        "tag"
+      ],
+      "files": [
+        "identification.svg",
+        "identification-plein.svg"
+      ]
     }
   ],
   "opticalSize": {
@@ -609,5 +3043,642 @@
       "why": "discarded variants"
     }
   ],
-  "awaitingPlaces": []
+  "awaitingPlaces": [
+    {
+      "symbol": "core.alert",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.warning",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.sync.error",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.check",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.check.circle",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.verified",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.info",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.question",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.close",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.close.circle",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.plus.circle",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.minus.circle",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.circle",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.circle.dashed",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.prohibited",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.clock",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.hourglass",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.wifi",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.wifi.slash",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.wifi.alert",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.more",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.eye.slash",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.profile",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.profile.check",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.profile.question",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.profile.remove",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.profile.clock",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.profile.shield",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.people",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.hand.raised",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.hand.raised.slash",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.thumbs.down",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.mention",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.envelope",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.phone",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.captions",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.message.check",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.reply",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.inbox",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.report",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.music.note",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.music.note.slash",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.speaker",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.speaker.low",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.speaker.slash",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.waveform",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.video.play",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.video",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.video.slash",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.film",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.pip",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.posts",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.carousel",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.expand",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.collapse",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.book",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.folder",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.keyboard",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.filters",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.bolt",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.bolt.slash",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.bolt.auto",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.camera.flip",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.aspect.ratio",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.grid",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.grid.off",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.grain",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.countdown.three",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.countdown.ten",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.backspace",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.align.left",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.align.center",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.align.right",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.text.format",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.text.abc",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.letter",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.letter.box",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.text.size",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.quote",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.text.slash",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.list.bullet",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.hashtag",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.return",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.filter",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.sliders",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.arrow.up.left",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.scissors",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.crop",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.rotate",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.undo",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.refresh",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.wand",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.sparkles",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.mirror",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.layers",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.split",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.compress",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.speed",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.continue",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.draft.scheduled",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.square",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.chevron.up.down",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.moon",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.contrast",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.saturation",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.temperature",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.swirl",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.waves",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.location",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.location.slash",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.mappin",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.mappin.slash",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.mappin.circle",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.mappin.circle.slash",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.mappin.ground",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.move",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.trophy",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.shop",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.airplane",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.calendar",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.briefcase",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.heart.circle",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.flame",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.gift",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.palette",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.app.badge",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.link.external",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.food",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.leaf",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.lightbulb",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.party",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.cup",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.infinity",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.hand.wave",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.cart.minus",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.copyright",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.smartphone",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.tablet",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.laptop",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.devices",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.smartphone.waves",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.antenna",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.smartphone.lock",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.key.scan",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.server",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.shield",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.apps.linked",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.document",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.document.search",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.archive",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.document.download",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.download",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.export",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.chart",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.health",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.transparency",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.motion",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.bug",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.tag",
+      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    }
+  ]
 }

@@ -93,7 +93,12 @@ struct SymbolSourceTests {
 
         /// The ink cropped to its box and fitted, by its longer side, into a
         /// `side`-pixel square, centred: each target pixel averages the
-        /// source pixels it covers.
+        /// source pixels it covers, each weighted by the area it covers.
+        /// By area, so an ink box smaller than the square (a preview drawn
+        /// at one pixel per unit, the map pin's 56) is enlarged without
+        /// holes: a source pixel spans more than one target pixel, and
+        /// sending it to the one under its centre alone left every eighth
+        /// row and column of the pin empty (#2954).
         func fitted(side: Int) -> Coverage? {
             guard let box = inkBox else { return nil }
             let boxWidth = box.maxX - box.minX + 1, boxHeight = box.maxY - box.minY + 1
@@ -101,17 +106,36 @@ struct SymbolSourceTests {
             let offsetX = (Float(side) - Float(boxWidth) * scale) / 2
             let offsetY = (Float(side) - Float(boxHeight) * scale) / 2
             var sums = [Float](repeating: 0, count: side * side)
-            var counts = [Float](repeating: 0, count: side * side)
+            var weights = [Float](repeating: 0, count: side * side)
+            let columns = (box.minX...box.maxX).map { x in
+                Self.spans(from: offsetX + Float(x - box.minX) * scale, length: scale, side: side)
+            }
             for y in box.minY...box.maxY {
-                for x in box.minX...box.maxX {
-                    let tx = Int(offsetX + (Float(x - box.minX) + 0.5) * scale)
-                    let ty = Int(offsetY + (Float(y - box.minY) + 0.5) * scale)
-                    guard tx >= 0, tx < side, ty >= 0, ty < side else { continue }
-                    sums[ty * side + tx] += values[y * width + x]
-                    counts[ty * side + tx] += 1
+                let top = offsetY + Float(y - box.minY) * scale
+                for (ty, coverY) in Self.spans(from: top, length: scale, side: side) {
+                    for x in box.minX...box.maxX {
+                        for (tx, coverX) in columns[x - box.minX] {
+                            let weight = coverX * coverY
+                            sums[ty * side + tx] += values[y * width + x] * weight
+                            weights[ty * side + tx] += weight
+                        }
+                    }
                 }
             }
-            return Coverage(width: side, height: side, values: zip(sums, counts).map { $1 > 0 ? $0 / $1 : 0 })
+            return Coverage(width: side, height: side, values: zip(sums, weights).map { $1 > 0 ? $0 / $1 : 0 })
+        }
+
+        /// The target pixels a source pixel spans along one axis, from
+        /// `start` for `length` target pixels, each with the length it covers.
+        static func spans(from start: Float, length: Float, side: Int) -> [(Int, Float)] {
+            let end = start + length
+            let first = max(0, Int(start.rounded(.down)))
+            let last = min(side - 1, Int(end.rounded(.up)) - 1)
+            guard first <= last else { return [] }
+            return (first...last).compactMap { index in
+                let covered = min(end, Float(index + 1)) - max(start, Float(index))
+                return covered > 0 ? (index, covered) : nil
+            }
         }
 
         /// Softened by a 3 × 3 box, so half a pixel of crop or rounding
@@ -149,7 +173,8 @@ struct SymbolSourceTests {
     }
 
     /// The glyph as the app draws it, black on clear, at 64 pt and 2×: its
-    /// ink box is larger than the fitted square, so the fit only averages.
+    /// ink box is larger than the fitted square. A preview's may be smaller
+    /// (the map pin's): the fit enlarges it by area (`fitted(side:)`).
     static func rendered(_ symbol: AppSymbol) -> CGImage? {
         guard let image = symbol.image(AppSymbol.fixed(64)) else { return nil }
         let format = UIGraphicsImageRendererFormat()

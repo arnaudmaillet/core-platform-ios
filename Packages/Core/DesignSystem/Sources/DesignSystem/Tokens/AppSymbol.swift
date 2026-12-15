@@ -317,6 +317,502 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     case legal = "core.legal"
     case legalFill = "core.legal.fill"
 
+    // The owner's lots 1–12 (#2954, `dev/symbols/family/lots`): every glyph
+    // the app still drew from SF Symbols, redrawn in their family, outline and
+    // `.fill`, each as large to the eye as the system glyph it replaces (the
+    // name table: `dev/symbols/family/README.md`). No site draws them yet:
+    // #2955–#2958 and #2953 place them (`awaitingPlaces` in the manifest).
+    // Their VoiceOver labels: `lotLabels` (`AppSymbol+Lots.swift`).
+    // Lot 1: alerts and statuses.
+    /// A warning triangle (`exclamationmark.triangle`, `exclamationmark.triangle.fill`).
+    case alertTriangle = "core.alert"
+    case alertTriangleFill = "core.alert.fill"
+    /// An exclamation mark in a circle (`exclamationmark.circle`, `exclamationmark.circle.fill`).
+    case warningCircle = "core.warning"
+    case warningCircleFill = "core.warning.fill"
+    /// The circular arrows round an exclamation mark (`exclamationmark.arrow.circlepath`).
+    case syncError = "core.sync.error"
+    case syncErrorFill = "core.sync.error.fill"
+    /// A tick (`checkmark`).
+    case check = "core.check"
+    case checkFill = "core.check.fill"
+    /// A tick in a circle (`checkmark.circle`, `checkmark.circle.fill`).
+    case checkCircle = "core.check.circle"
+    case checkCircleFill = "core.check.circle.fill"
+    /// A tick in an eight-lobed seal (`checkmark.seal`, `checkmark.seal.fill`).
+    case verified = "core.verified"
+    case verifiedFill = "core.verified.fill"
+    /// An i in a circle (`info.circle`, `info.circle.fill`).
+    case infoCircle = "core.info"
+    case infoCircleFill = "core.info.fill"
+    /// A question mark in a circle (`questionmark.circle`).
+    case question = "core.question"
+    case questionFill = "core.question.fill"
+    /// A cross (`xmark`).
+    case closeMark = "core.close"
+    case closeMarkFill = "core.close.fill"
+    /// A cross in a circle (`xmark.circle`, `xmark.circle.fill`).
+    case closeCircle = "core.close.circle"
+    case closeCircleFill = "core.close.circle.fill"
+    /// A plus in a circle (`plus.circle.fill`).
+    case plusCircle = "core.plus.circle"
+    case plusCircleFill = "core.plus.circle.fill"
+    /// A minus in a circle (`minus.circle`, `minus.circle.fill`).
+    case minusCircle = "core.minus.circle"
+    case minusCircleFill = "core.minus.circle.fill"
+    /// A circle (`circle`, `circle.fill`).
+    case circle = "core.circle"
+    case circleFill = "core.circle.fill"
+    /// A dashed circle (`circle.dashed`, `circle.dotted`, `circle.dashed.inset.filled`).
+    case circleDashed = "core.circle.dashed"
+    case circleDashedFill = "core.circle.dashed.fill"
+    /// A circle barred (`nosign`, `circle.slash`).
+    case prohibited = "core.prohibited"
+    case prohibitedFill = "core.prohibited.fill"
+    /// A clock (`clock`, `clock.fill`).
+    case clockFace = "core.clock"
+    case clockFaceFill = "core.clock.fill"
+    /// An hourglass (`hourglass`).
+    case hourglass = "core.hourglass"
+    case hourglassFill = "core.hourglass.fill"
+    /// The wifi arcs (`wifi`).
+    case wifi = "core.wifi"
+    case wifiFill = "core.wifi.fill"
+    /// The wifi arcs barred (`wifi.slash`).
+    case wifiSlash = "core.wifi.slash"
+    case wifiSlashFill = "core.wifi.slash.fill"
+    /// The wifi arcs with an exclamation mark (`wifi.exclamationmark`).
+    case wifiAlert = "core.wifi.alert"
+    case wifiAlertFill = "core.wifi.alert.fill"
+    /// Three dots (`ellipsis`).
+    case moreDots = "core.more"
+    case moreDotsFill = "core.more.fill"
+    /// The eye barred (`eye.slash`).
+    case eyeSlash = "core.eye.slash"
+    case eyeSlashFill = "core.eye.slash.fill"
+    // Lot 2: people and contacts.
+    /// A person in a circle (`person.crop.circle`, `person.crop.circle.fill`).
+    case profileCircle = "core.profile"
+    case profileCircleFill = "core.profile.fill"
+    /// A person with a tick (`person.crop.circle.badge.checkmark`).
+    case profileCheck = "core.profile.check"
+    case profileCheckFill = "core.profile.check.fill"
+    /// A person with a question mark (`person.crop.circle.badge.questionmark`).
+    case profileQuestion = "core.profile.question"
+    case profileQuestionFill = "core.profile.question.fill"
+    /// A person with a cross (`person.crop.circle.badge.xmark`).
+    case profileRemove = "core.profile.remove"
+    case profileRemoveFill = "core.profile.remove.fill"
+    /// A person with a clock (`person.badge.clock`).
+    case profileClock = "core.profile.clock"
+    case profileClockFill = "core.profile.clock.fill"
+    /// A person with a shield (`person.badge.shield.checkmark`).
+    case profileShield = "core.profile.shield"
+    case profileShieldFill = "core.profile.shield.fill"
+    /// Two people, one behind the other (`person.2`, `person.2.fill`, `person.2.circle`, `person.3`).
+    case peopleGroup = "core.people"
+    case peopleGroupFill = "core.people.fill"
+    /// A raised hand (`hand.raised`, `hand.raised.fill`).
+    case handRaised = "core.hand.raised"
+    case handRaisedFill = "core.hand.raised.fill"
+    /// A raised hand barred (`hand.raised.slash`, `hand.raised.slash.fill`).
+    case handRaisedSlash = "core.hand.raised.slash"
+    case handRaisedSlashFill = "core.hand.raised.slash.fill"
+    /// A thumb down (`hand.thumbsdown`).
+    case thumbsDown = "core.thumbs.down"
+    case thumbsDownFill = "core.thumbs.down.fill"
+    /// An at sign (`at`).
+    case atSign = "core.mention"
+    case atSignFill = "core.mention.fill"
+    /// An envelope (`envelope`).
+    case envelope = "core.envelope"
+    case envelopeFill = "core.envelope.fill"
+    /// A handset (`phone`).
+    case phoneHandset = "core.phone"
+    case phoneHandsetFill = "core.phone.fill"
+    /// A speech bubble with caption lines (`captions.bubble`).
+    case captions = "core.captions"
+    case captionsFill = "core.captions.fill"
+    /// The Messages bubble with a tick (`checkmark.message`).
+    case messageCheck = "core.message.check"
+    case messageCheckFill = "core.message.check.fill"
+    /// An arrow turning back left (`arrowshape.turn.up.left`, `arrowshape.turn.up.left.fill`).
+    case replyArrow = "core.reply"
+    case replyArrowFill = "core.reply.fill"
+    /// A tray (`tray`).
+    case inbox = "core.inbox"
+    case inboxFill = "core.inbox.fill"
+    /// A pennant on its pole (`flag`, `flag.fill`).
+    case reportFlag = "core.report"
+    case reportFlagFill = "core.report.fill"
+    // Lot 3: media and sound.
+    /// A music note (`music.note`).
+    case musicNote = "core.music.note"
+    case musicNoteFill = "core.music.note.fill"
+    /// A music note barred (`music.note.slash`).
+    case musicNoteSlash = "core.music.note.slash"
+    case musicNoteSlashFill = "core.music.note.slash.fill"
+    /// A speaker with two waves (`speaker.wave.2`, `speaker.wave.2.fill`).
+    case speaker = "core.speaker"
+    case speakerFill = "core.speaker.fill"
+    /// A speaker with one wave (`speaker.wave.1`).
+    case speakerLow = "core.speaker.low"
+    case speakerLowFill = "core.speaker.low.fill"
+    /// A speaker barred (`speaker.slash`, `speaker.slash.fill`).
+    case speakerSlash = "core.speaker.slash"
+    case speakerSlashFill = "core.speaker.slash.fill"
+    /// Six bars of a waveform (`waveform`).
+    case waveform = "core.waveform"
+    case waveformFill = "core.waveform.fill"
+    /// Play in a frame (`play.rectangle`, `play.rectangle.fill`, `rectangle.on.rectangle.angled`).
+    case videoPlay = "core.video.play"
+    case videoPlayFill = "core.video.play.fill"
+    /// A video camera (`video.fill`).
+    case videoCamera = "core.video"
+    case videoCameraFill = "core.video.fill"
+    /// A video camera barred (`video.slash.fill`).
+    case videoSlash = "core.video.slash"
+    case videoSlashFill = "core.video.slash.fill"
+    /// A film strip (`film`).
+    case film = "core.film"
+    case filmFill = "core.film.fill"
+    /// A frame with a small frame inside (`pip`).
+    case pip = "core.pip"
+    case pipFill = "core.pip.fill"
+    /// A two-by-two grid of posts (`rectangle.stack`).
+    case postsGrid = "core.posts"
+    case postsGridFill = "core.posts.fill"
+    /// Two squares, one over the other (`square.fill.on.square.fill`).
+    case carouselStack = "core.carousel"
+    case carouselStackFill = "core.carousel.fill"
+    /// Two arrows going out (`arrow.up.left.and.arrow.down.right`).
+    case expandArrows = "core.expand"
+    case expandArrowsFill = "core.expand.fill"
+    /// Two arrows coming in (`arrow.down.right.and.arrow.up.left`).
+    case collapseArrows = "core.collapse"
+    case collapseArrowsFill = "core.collapse.fill"
+    /// A page with a turned corner (`book.pages`, `book.closed.fill`).
+    case book = "core.book"
+    case bookFill = "core.book.fill"
+    /// A folder (`folder`).
+    case folder = "core.folder"
+    case folderFill = "core.folder.fill"
+    /// A keyboard (`keyboard`).
+    case keyboardKeys = "core.keyboard"
+    case keyboardKeysFill = "core.keyboard.fill"
+    // Lot 4: the camera.
+    /// Three overlapping circles (`camera.filters`).
+    case filterCircles = "core.filters"
+    case filterCirclesFill = "core.filters.fill"
+    /// A lightning bolt (`bolt`, `bolt.fill`).
+    case bolt = "core.bolt"
+    case boltFill = "core.bolt.fill"
+    /// A lightning bolt barred (`bolt.slash`).
+    case boltSlash = "core.bolt.slash"
+    case boltSlashFill = "core.bolt.slash.fill"
+    /// A lightning bolt with an A (`bolt.badge.automatic`).
+    case boltAuto = "core.bolt.auto"
+    case boltAutoFill = "core.bolt.auto.fill"
+    /// A camera with two turning arrows (`arrow.triangle.2.circlepath.camera`).
+    case cameraFlip = "core.camera.flip"
+    case cameraFlipFill = "core.camera.flip.fill"
+    /// A frame with corner marks (`aspectratio`).
+    case aspectRatio = "core.aspect.ratio"
+    case aspectRatioFill = "core.aspect.ratio.fill"
+    /// A three-by-three grid (`squareshape.split.3x3`).
+    case gridLines = "core.grid"
+    case gridLinesFill = "core.grid.fill"
+    /// A dashed square (`square.dashed`).
+    case gridOff = "core.grid.off"
+    case gridOffFill = "core.grid.off.fill"
+    /// A grid of dots in a circle (`circle.grid.3x3`).
+    case grainDots = "core.grain"
+    case grainDotsFill = "core.grain.fill"
+    /// A 3 in a circle (`3.circle`).
+    case countdownThree = "core.countdown.three"
+    case countdownThreeFill = "core.countdown.three.fill"
+    /// A 10 in a circle (`10.circle`).
+    case countdownTen = "core.countdown.ten"
+    case countdownTenFill = "core.countdown.ten.fill"
+    /// A key with a cross, pointing left (`delete.left`, `delete.left.fill`).
+    case backspace = "core.backspace"
+    case backspaceFill = "core.backspace.fill"
+    // Lot 5: text and lists.
+    /// Lines aligned left (`text.alignleft`).
+    case alignLeft = "core.align.left"
+    case alignLeftFill = "core.align.left.fill"
+    /// Lines centred (`text.aligncenter`).
+    case alignCenter = "core.align.center"
+    case alignCenterFill = "core.align.center.fill"
+    /// Lines aligned right (`text.alignright`).
+    case alignRight = "core.align.right"
+    case alignRightFill = "core.align.right.fill"
+    /// An A and an a (`textformat`).
+    case textFormat = "core.text.format"
+    case textFormatFill = "core.text.format.fill"
+    /// The letters abc (`textformat.abc`).
+    case textAbc = "core.text.abc"
+    case textAbcFill = "core.text.abc.fill"
+    /// A letter A (`character`).
+    case letter = "core.letter"
+    case letterFill = "core.letter.fill"
+    /// A letter A in a frame (`character.textbox`).
+    case letterBox = "core.letter.box"
+    case letterBoxFill = "core.letter.box.fill"
+    /// A large and a small A (`textformat.size`).
+    case textSize = "core.text.size"
+    case textSizeFill = "core.text.size.fill"
+    /// Quotation marks (`text.quote`).
+    case quote = "core.quote"
+    case quoteFill = "core.quote.fill"
+    /// Lines with a cross (`text.badge.xmark`).
+    case textSlash = "core.text.slash"
+    case textSlashFill = "core.text.slash.fill"
+    /// A bulleted list (`list.bullet`, `list.bullet.rectangle`).
+    case listBullet = "core.list.bullet"
+    case listBulletFill = "core.list.bullet.fill"
+    /// A hash sign (`number`).
+    case hashSign = "core.hashtag"
+    case hashSignFill = "core.hashtag.fill"
+    /// The return arrow (`return`).
+    case returnKey = "core.return"
+    case returnKeyFill = "core.return.fill"
+    /// Three lines narrowing down (`line.3.horizontal.decrease`).
+    case filterLines = "core.filter"
+    case filterLinesFill = "core.filter.fill"
+    /// Three sliders (`slider.horizontal.3`).
+    case sliders = "core.sliders"
+    case slidersFill = "core.sliders.fill"
+    /// An arrow pointing up left (`arrow.up.left`).
+    case arrowUpLeft = "core.arrow.up.left"
+    case arrowUpLeftFill = "core.arrow.up.left.fill"
+    // Lot 6: the editor's tools.
+    /// Scissors (`scissors`).
+    case scissors = "core.scissors"
+    case scissorsFill = "core.scissors.fill"
+    /// Crop marks with a turning arrow (`crop.rotate`).
+    case crop = "core.crop"
+    case cropFill = "core.crop.fill"
+    /// A frame with a turning arrow (`rotate.left`).
+    case rotate = "core.rotate"
+    case rotateFill = "core.rotate.fill"
+    /// An arrow turning back (`arrow.uturn.backward`, `arrow.uturn.forward`).
+    case undo = "core.undo"
+    case undoFill = "core.undo.fill"
+    /// A circular arrow (`arrow.clockwise`, `arrow.counterclockwise`).
+    case refreshArrow = "core.refresh"
+    case refreshArrowFill = "core.refresh.fill"
+    /// A wand with stars (`wand.and.stars`).
+    case wand = "core.wand"
+    case wandFill = "core.wand.fill"
+    /// Three sparkles (`sparkles`).
+    case sparkles = "core.sparkles"
+    case sparklesFill = "core.sparkles.fill"
+    /// Two triangles facing each other (`arrow.trianglehead.left.and.right.righttriangle.left.righttriangle.right`).
+    case mirror = "core.mirror"
+    case mirrorFill = "core.mirror.fill"
+    /// Stacked layers (`square.3.layers.3d.top.filled`).
+    case layers = "core.layers"
+    case layersFill = "core.layers.fill"
+    /// A strip cut in three (`rectangle.split.3x1`, `timeline.selection`).
+    case splitStrip = "core.split"
+    case splitStripFill = "core.split.fill"
+    /// Two arrows pressing a frame (`rectangle.compress.vertical`).
+    case compress = "core.compress"
+    case compressFill = "core.compress.fill"
+    /// A dial with its needle (`speedometer`).
+    case speedDial = "core.speed"
+    case speedDialFill = "core.speed.fill"
+    /// An arrow out of a square (`arrow.right.square`).
+    case continueArrow = "core.continue"
+    case continueArrowFill = "core.continue.fill"
+    /// A tray with a clock (`square.and.arrow.down.badge.clock`).
+    case draftScheduled = "core.draft.scheduled"
+    case draftScheduledFill = "core.draft.scheduled.fill"
+    /// A square (`square.fill`, `rectangle.fill`).
+    case squareShape = "core.square"
+    case squareShapeFill = "core.square.fill"
+    /// Two chevrons, up and down (`chevron.up.chevron.down`).
+    case chevronUpDown = "core.chevron.up.down"
+    case chevronUpDownFill = "core.chevron.up.down.fill"
+    // Lot 7: the editor's image adjustments.
+    /// A crescent moon (`moon`, `moon.fill`).
+    case moon = "core.moon"
+    case moonFill = "core.moon.fill"
+    /// A circle, half filled (`circle.lefthalf.filled`, `circle.tophalf.filled`, `circle.bottomhalf.filled`, `triangle.lefthalf.filled`).
+    case contrastCircle = "core.contrast"
+    case contrastCircleFill = "core.contrast.fill"
+    /// A drop, half filled (`drop.halffull`).
+    case saturationDrop = "core.saturation"
+    case saturationDropFill = "core.saturation.fill"
+    /// A thermometer (`thermometer.medium`).
+    case temperature = "core.temperature"
+    case temperatureFill = "core.temperature.fill"
+    /// A swirl (`hurricane`).
+    case swirl = "core.swirl"
+    case swirlFill = "core.swirl.fill"
+    /// Three waves (`water.waves`).
+    case waves = "core.waves"
+    case wavesFill = "core.waves.fill"
+    // Lot 8: the map and places.
+    /// A target sight (`location`, `location.fill`).
+    case location = "core.location"
+    case locationFill = "core.location.fill"
+    /// A target sight barred (`location.slash`).
+    case locationSlash = "core.location.slash"
+    case locationSlashFill = "core.location.slash.fill"
+    /// A map pin (`mappin`).
+    case mappin = "core.mappin"
+    case mappinFill = "core.mappin.fill"
+    /// A map pin barred (`mappin.slash`).
+    case mappinSlash = "core.mappin.slash"
+    case mappinSlashFill = "core.mappin.slash.fill"
+    /// A map pin in a circle (`mappin.circle`, `mappin.circle.fill`).
+    case mappinCircle = "core.mappin.circle"
+    case mappinCircleFill = "core.mappin.circle.fill"
+    /// A map pin in a circle, barred (`mappin.slash.circle`).
+    case mappinCircleSlash = "core.mappin.circle.slash"
+    case mappinCircleSlashFill = "core.mappin.circle.slash.fill"
+    /// A map pin over its ground (`mappin.and.ellipse`).
+    case mappinGround = "core.mappin.ground"
+    case mappinGroundFill = "core.mappin.ground.fill"
+    /// Four arrows (`arrow.up.and.down.and.arrow.left.and.right`).
+    case move = "core.move"
+    case moveFill = "core.move.fill"
+    /// A trophy (`trophy.fill`).
+    case trophy = "core.trophy"
+    case trophyFill = "core.trophy.fill"
+    /// A storefront (`storefront.fill`).
+    case shop = "core.shop"
+    case shopFill = "core.shop.fill"
+    /// An airplane (`airplane`).
+    case airplane = "core.airplane"
+    case airplaneFill = "core.airplane.fill"
+    /// A calendar (`calendar`).
+    case calendar = "core.calendar"
+    case calendarFill = "core.calendar.fill"
+    /// A briefcase (`briefcase`).
+    case briefcase = "core.briefcase"
+    case briefcaseFill = "core.briefcase.fill"
+    // Lot 9: wallet, emotes and celebrations.
+    /// A heart in a circle (`heart.circle.fill`).
+    case heartCircle = "core.heart.circle"
+    case heartCircleFill = "core.heart.circle.fill"
+    /// A flame (`flame`, `flame.fill`).
+    case flame = "core.flame"
+    case flameFill = "core.flame.fill"
+    /// A gift (`gift`).
+    case gift = "core.gift"
+    case giftFill = "core.gift.fill"
+    /// A palette (`paintpalette`).
+    case paintPalette = "core.palette"
+    case paintPaletteFill = "core.palette.fill"
+    /// An app with a badge (`app.badge`, `app.badge.checkmark`).
+    case appBadge = "core.app.badge"
+    case appBadgeFill = "core.app.badge.fill"
+    /// An arrow out of a circle (`arrow.up.forward.circle`).
+    case linkExternal = "core.link.external"
+    case linkExternalFill = "core.link.external.fill"
+    /// A fork and a knife (`fork.knife`).
+    case forkKnife = "core.food"
+    case forkKnifeFill = "core.food.fill"
+    /// A leaf (`leaf`).
+    case leaf = "core.leaf"
+    case leafFill = "core.leaf.fill"
+    /// A light bulb (`lightbulb`).
+    case lightbulb = "core.lightbulb"
+    case lightbulbFill = "core.lightbulb.fill"
+    /// A party popper (`party.popper`, `party.popper.fill`).
+    case party = "core.party"
+    case partyFill = "core.party.fill"
+    /// A cup on its saucer (`cup.and.saucer`).
+    case cup = "core.cup"
+    case cupFill = "core.cup.fill"
+    /// The infinity sign (`infinity`).
+    case infinitySign = "core.infinity"
+    case infinitySignFill = "core.infinity.fill"
+    /// A waving hand (`hand.wave`).
+    case handWave = "core.hand.wave"
+    case handWaveFill = "core.hand.wave.fill"
+    /// A basket with a minus (`cart.badge.minus`).
+    case cartMinus = "core.cart.minus"
+    case cartMinusFill = "core.cart.minus.fill"
+    /// A C in a circle (`c.circle`).
+    case copyright = "core.copyright"
+    case copyrightFill = "core.copyright.fill"
+    // Lot 10: devices and connections.
+    /// A smartphone (`iphone`, `candybarphone`).
+    case smartphone = "core.smartphone"
+    case smartphoneFill = "core.smartphone.fill"
+    /// A tablet (`ipad`).
+    case tablet = "core.tablet"
+    case tabletFill = "core.tablet.fill"
+    /// A laptop (`laptopcomputer`, `pc`).
+    case laptop = "core.laptop"
+    case laptopFill = "core.laptop.fill"
+    /// A laptop and a phone (`laptopcomputer.and.iphone`).
+    case devices = "core.devices"
+    case devicesFill = "core.devices.fill"
+    /// A smartphone with waves (`iphone.radiowaves.left.and.right`).
+    case smartphoneWaves = "core.smartphone.waves"
+    case smartphoneWavesFill = "core.smartphone.waves.fill"
+    /// An antenna with waves (`antenna.radiowaves.left.and.right`).
+    case antenna = "core.antenna"
+    case antennaFill = "core.antenna.fill"
+    /// A smartphone with a lock (`lock.iphone`).
+    case smartphoneLock = "core.smartphone.lock"
+    case smartphoneLockFill = "core.smartphone.lock.fill"
+    /// A key in a viewfinder (`key.viewfinder`).
+    case keyScan = "core.key.scan"
+    case keyScanFill = "core.key.scan.fill"
+    /// A server rack (`server.rack`).
+    case server = "core.server"
+    case serverFill = "core.server.fill"
+    /// A shield (`shield`).
+    case shield = "core.shield"
+    case shieldFill = "core.shield.fill"
+    /// Two squares linked (`app.connected.to.app.below.fill`).
+    case appsLinked = "core.apps.linked"
+    case appsLinkedFill = "core.apps.linked.fill"
+    // Lot 11: documents and data.
+    /// A page with lines (`doc.text`).
+    case document = "core.document"
+    case documentFill = "core.document.fill"
+    /// A page with a magnifier (`doc.text.magnifyingglass`).
+    case documentSearch = "core.document.search"
+    case documentSearchFill = "core.document.search.fill"
+    /// A page with a zip (`doc.zipper`).
+    case archive = "core.archive"
+    case archiveFill = "core.archive.fill"
+    /// A page with an arrow down (`arrow.down.doc`).
+    case documentDownload = "core.document.download"
+    case documentDownloadFill = "core.document.download.fill"
+    /// An arrow into a box (`arrow.down.circle`, `square.and.arrow.down`).
+    case download = "core.download"
+    case downloadFill = "core.download.fill"
+    /// An arrow out of a box (`square.and.arrow.up`).
+    case export = "core.export"
+    case exportFill = "core.export.fill"
+    /// Bars in a square (`chart.bar`, `chart.bar.doc.horizontal`).
+    case chart = "core.chart"
+    case chartFill = "core.chart.fill"
+    /// A heart in a square (`heart.text.square`).
+    case health = "core.health"
+    case healthFill = "core.health.fill"
+    /// A checkerboard in a square (`checkerboard.rectangle`).
+    case transparency = "core.transparency"
+    case transparencyFill = "core.transparency.fill"
+    /// A walker with speed lines (`figure.walk.motion`).
+    case motionWalker = "core.motion"
+    case motionWalkerFill = "core.motion.fill"
+    /// An insect (`ant`).
+    case bug = "core.bug"
+    case bugFill = "core.bug.fill"
+    // Lot 12: beyond the inventory.
+    /// A tag (`tag`).
+    case tag = "core.tag"
+    case tagFill = "core.tag.fill"
+
     /// The glyph as a template image, sized by `configuration` (a text style
     /// for a glyph beside text, a point size for fixed chrome — see
     /// `textStyle(_:)` and `fixed(_:)`).
@@ -398,6 +894,7 @@ public enum AppSymbol: String, CaseIterable, Sendable {
         case .chevronLeft, .chevronLeftFill: "Back"
         case .chevronUp, .chevronUpFill: "Up"
         case .chevronDown, .chevronDownFill: "Down"
+        default: Self.lotLabels[self] ?? rawValue
         }
     }
 
