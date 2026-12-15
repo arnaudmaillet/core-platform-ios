@@ -153,59 +153,83 @@ struct MapTextTilePixels: Sendable {
     }
 }
 
-/// The heard text tile's words on the GPU (#2952): ONE texture, the face
-/// wearing the words' (`MapFaceRecord.wearsText`) — the scrub hands them
+/// The heard text tiles' words on the GPU (#2952): the face wearing the
+/// words binds its picture (`MapFaceRecord.wearsText`) — the scrub hands them
 /// from the face being left to the one growing at mid-slide, where neither
-/// shows any (`MapTextTileFade`). Filled on the main thread inside the
-/// custom layer's `render`, from pixels drawn off it.
+/// shows any (`MapTextTileFade`). A few pictures are kept, by key, so the
+/// next heard tile's is drawn AHEAD (a scrub aiming at it, the step's new
+/// focus) while the shown one keeps its words. Filled on the main thread
+/// inside the custom layer's `render`, from pixels drawn off it or, when the
+/// growth would start without them, on it (`MapFacesScene+TextTile`).
 final class MapTextTileTexture: @unchecked Sendable {
-    // Main thread only.
-    private var pending: MapTextTilePixels?
-    private var texture: MTLTexture?
-    private(set) var textureKey: String?
+    /// The pictures kept: the shown tile's, the next one's, one spare.
+    static let capacity = 3
 
-    /// Whether `key`'s picture is on the GPU, or on its way to it.
-    func holds(_ key: String) -> Bool { textureKey == key || pending?.key == key }
+    // Main thread only. The least recently bound first.
+    private var pending: [MapTextTilePixels] = []
+    private var textures: [(key: String, texture: MTLTexture)] = []
+
+    /// Whether `key`'s picture is on the GPU, or goes up at the next render
+    /// — before that render draws: usable in this frame.
+    func holds(_ key: String) -> Bool {
+        textures.contains { $0.key == key } || pending.contains { $0.key == key }
+    }
 
     /// Whether `key`'s picture is on the GPU.
-    func isReady(_ key: String) -> Bool { textureKey == key }
+    func isReady(_ key: String) -> Bool { textures.contains { $0.key == key } }
 
-    /// `pixels` go up at the next frame.
+    /// `pixels` go up at the next render.
     func store(_ pixels: MapTextTilePixels) {
-        pending = pixels
+        pending.removeAll { $0.key == pixels.key }
+        pending.append(pixels)
     }
 
-    /// The pending picture uploaded (a new texture when its size changed);
-    /// the texture now, if it is `key`'s.
+    /// The pending pictures uploaded; `key`'s texture, if there is one —
+    /// kept as the most recent, the least recent going past `capacity`.
     func bind(_ key: String?, device: MTLDevice?) -> MTLTexture? {
-        if let pending, let device {
-            self.pending = nil
-            if texture?.width != pending.width || texture?.height != pending.height {
-                let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-                    pixelFormat: .rgba8Unorm, width: pending.width, height: pending.height, mipmapped: false
-                )
-                descriptor.usage = .shaderRead
-                descriptor.storageMode = .shared
-                texture = device.makeTexture(descriptor: descriptor)
-                texture?.label = "map-text-tile"
+        if let device, !pending.isEmpty {
+            for pixels in pending {
+                guard let texture = Self.texture(of: pixels, device: device) else { continue }
+                textures.removeAll { $0.key == pixels.key }
+                textures.append((pixels.key, texture))
             }
-            pending.bytes.withUnsafeBytes { bytes in
-                guard let base = bytes.baseAddress else { return }
-                texture?.replace(
-                    region: MTLRegionMake2D(0, 0, pending.width, pending.height), mipmapLevel: 0, withBytes: base,
-                    bytesPerRow: pending.width * 4
-                )
-            }
-            textureKey = texture == nil ? nil : pending.key
+            pending = []
         }
-        guard let key, key == textureKey else { return nil }
-        return texture
+        guard let key, let index = textures.lastIndex(where: { $0.key == key }) else {
+            trim()
+            return nil
+        }
+        let bound = textures.remove(at: index)
+        textures.append(bound)
+        trim()
+        return bound.texture
     }
 
-    /// The rendering ended: the texture goes.
+    /// The rendering ended: the textures go.
     func drop() {
-        texture = nil
-        textureKey = nil
-        pending = nil
+        textures = []
+        pending = []
+    }
+
+    private func trim() {
+        if textures.count > Self.capacity { textures.removeFirst(textures.count - Self.capacity) }
+    }
+
+    private static func texture(of pixels: MapTextTilePixels, device: MTLDevice) -> MTLTexture? {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm, width: pixels.width, height: pixels.height, mipmapped: false
+        )
+        descriptor.usage = .shaderRead
+        descriptor.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        texture.label = "map-text-tile"
+        pixels.bytes.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            texture.replace(
+                region: MTLRegionMake2D(0, 0, pixels.width, pixels.height), mipmapLevel: 0, withBytes: base,
+                bytesPerRow: pixels.width * 4
+            )
+        }
+        return texture
     }
 }

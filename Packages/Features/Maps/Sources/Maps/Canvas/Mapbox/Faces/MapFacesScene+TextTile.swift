@@ -36,12 +36,8 @@ struct MapFacesTextTiles {
     var share = 0.0
     var target = 0.0
     var lastStep: CFTimeInterval = 0
-    /// The pictures being drawn, by key.
+    /// The pictures being drawn ahead, by key.
     var drawing: Set<String> = []
-    /// The words' picture landed after the face had grown: they fade in
-    /// over `MapTextTileFade.crossFade` rather than pop.
-    var readyKey: String?
-    var fadesIn = false
     /// The rules, the body's size the app's (#2149).
     var rules = MapTextTile.Rules.shipped
 
@@ -85,8 +81,11 @@ extension MapFacesScene {
     }
 
     /// One frame: the face grown furthest toward its tile wears the words,
-    /// their share by its growth (`MapTextTileFade`), its picture drawn and
-    /// on the GPU first — none shows before it is.
+    /// their share by its growth (`MapTextTileFade`). ⚠️ THEIR PICTURE IS
+    /// THERE FROM THE GROWTH'S FIRST FRAME (the owner's device check,
+    /// 2026-12-15: never a card grown empty, then its words in one frame):
+    /// drawn ahead (`prepareTextTile`), else drawn here, at once, before the
+    /// face has grown at all — the render binds it before it draws.
     func stepTextTile(at now: CFTimeInterval) {
         var best: (id: String, growth: Double)?
         for (id, tile) in textTiles.tiles {
@@ -115,20 +114,32 @@ extension MapFacesScene {
             return
         }
         let key = textTileKey(best.id, tile)
-        let ready = renderer.textTile.isReady(key)
-        if !renderer.textTile.holds(key) { drawTextTile(best.id, tile, key: key) }
-        textTiles.target = ready ? MapTextTileFade.text(growth: best.growth) : 0
-        if ready, textTiles.readyKey != key {
-            textTiles.readyKey = key
-            textTiles.fadesIn = textTiles.target > textTiles.share + 0.1
-        }
+        if !renderer.textTile.holds(key) { drawTextTileNow(best.id, tile, key: key) }
+        textTiles.target = renderer.textTile.holds(key) ? MapTextTileFade.text(growth: best.growth) : 0
         textTiles.share = MapTextTileFade.step(
-            textTiles.share, toward: textTiles.target, elapsed: elapsed,
-            reducesMotion: model.reduceMotion || textTiles.fadesIn
+            textTiles.share, toward: textTiles.target, elapsed: elapsed, reducesMotion: model.reduceMotion
         )
-        if textTiles.share >= textTiles.target { textTiles.fadesIn = false }
         renderer.textKey = key
         renderer.textUniform = SIMD4(Float(textTiles.share), 0, Float(tile.ratio), 0)
+    }
+
+    /// `id`'s words drawn ahead, off the main thread (#2952): it is about to
+    /// grow into its tile — the step's new focus, the face a scrub aims at.
+    func prepareTextTile(_ id: String) {
+        guard let tile = textTiles.tiles[id] else { return }
+        let key = textTileKey(id, tile)
+        guard !renderer.textTile.holds(key), textTiles.drawing.insert(key).inserted else { return }
+        let art = textTileArt(tile)
+        let panel = textTiles.sources[id]?.panel.map(SendableImage.init)
+        Task { [weak self] in
+            let pixels = await Task.detached(priority: .userInitiated) {
+                art.draw(panel: panel?.image).flatMap { MapTextTilePixels.of($0, key: key) }
+            }.value
+            guard let self else { return }
+            textTiles.drawing.remove(key)
+            // Drawn at once meanwhile (the growth began first): kept.
+            if let pixels, !renderer.textTile.holds(key) { renderer.textTile.store(pixels) }
+        }
     }
 
     /// The picture's key: the face, its tile, the appearance and the scale.
@@ -139,32 +150,34 @@ extension MapFacesScene {
     /// Whether the faces are on the dark map (their rim's colour).
     var isDarkMap: Bool { renderer.rimColor.x < 0.5 }
 
-    /// `id`'s tile picture, drawn off the main thread and stored for the
-    /// next frame.
-    private func drawTextTile(_ id: String, _ tile: MapTextTile, key: String) {
-        guard textTiles.drawing.insert(key).inserted else { return }
-        let art = MapTextTileArt(
+    private func textTileArt(_ tile: MapTextTile) -> MapTextTileArt {
+        MapTextTileArt(
             tile: tile, inks: isDarkMap ? .dark : .light, scale: renderer.pixelsPerPoint, rules: textTiles.rules
         )
-        let panel = textTiles.sources[id]?.panel.map(SendableImage.init)
-        Task { [weak self] in
-            let pixels = await Task.detached(priority: .userInitiated) {
-                art.draw(panel: panel?.image).flatMap { MapTextTilePixels.of($0, key: key) }
-            }.value
-            guard let self else { return }
-            textTiles.drawing.remove(key)
-            if let pixels { renderer.textTile.store(pixels) }
-            setNeedsFrame()
+    }
+
+    /// `id`'s tile picture drawn on the main thread, for this frame: its
+    /// growth begins and none was drawn ahead.
+    private func drawTextTileNow(_ id: String, _ tile: MapTextTile, key: String) {
+        #if DEBUG
+        let started = CACurrentMediaTime()
+        defer {
+            if MapboxCanvas.logsTopThree {
+                let elapsed = (CACurrentMediaTime() - started) * 1000
+                print(String(format: "MAPFACES text-tile drawn-now ms=%.1f", elapsed))
+            }
         }
+        #endif
+        guard let image = textTileArt(tile).draw(panel: textTiles.sources[id]?.panel),
+              let pixels = MapTextTilePixels.of(image, key: key) else { return }
+        renderer.textTile.store(pixels)
     }
 
     /// `id`'s tile as a picture at the screen's scale, at once (the hero's
     /// card, #2952): nil when it shows none.
     func textTilePicture(of id: String) -> UIImage? {
         guard let tile = textTile(of: id) else { return nil }
-        let art = MapTextTileArt(
-            tile: tile, inks: isDarkMap ? .dark : .light, scale: renderer.pixelsPerPoint, rules: textTiles.rules
-        )
+        let art = textTileArt(tile)
         guard let image = art.draw(panel: textTiles.sources[id]?.panel) else { return nil }
         // The face's own picture: the margin the shader reads past is cut.
         let size = art.pixelSize

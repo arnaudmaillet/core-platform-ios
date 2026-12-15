@@ -30,6 +30,8 @@ extension MapFacesScene {
         // target turns into its rectangle as it grows, the heard face back.
         if let shape = rankShape(of: heard, after: target) { scrubShapes[heard] = shape }
         if onScreen, let shape = shape(of: target, at: .topFirst) { scrubShapes[target] = shape }
+        // A text post's words, drawn before its bubble grows (#2952).
+        if onScreen { prepareTextTile(target) }
         // And toward its place: the layout after the step, worked out ahead.
         // Every face it changes follows the slide too — a neighbour making
         // room, a rank's new size, a face the step hides (the owner,

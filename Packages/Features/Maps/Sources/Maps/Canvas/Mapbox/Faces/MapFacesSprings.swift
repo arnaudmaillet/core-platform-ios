@@ -64,6 +64,10 @@ struct MapFaceSpring: Equatable {
         start = time
     }
 
+    /// The values it moves between since its last retarget: where it was
+    /// then and its target, the lower first.
+    var way: ClosedRange<Double> { min(origin, target)...max(origin, target) }
+
     /// Whether it has come to rest within `tolerance` of its target.
     func isSettled(at time: Double, tolerance: Double) -> Bool {
         let now = evaluate(at: time)
@@ -147,12 +151,19 @@ struct MapFaceMotion: Equatable {
             opacity: min(1, max(0, opacity.evaluate(at: time).value)),
             dot: min(1, max(0, dot.evaluate(at: time).value)),
             corner: min(1, max(0, corner.evaluate(at: time).value)),
-            aspect: min(Self.widest, max(1 / Self.widest, aspect.evaluate(at: time).value))
+            aspect: Self.bounded(aspect.evaluate(at: time).value, to: aspect.way)
         )
     }
 
-    /// The farthest an aspect's spring may swing from the square, either way.
-    static let widest = 2.0
+    /// An aspect never swings past either end of its way (#2785's guard):
+    /// where it was when it last turned and its target — whatever they are.
+    /// ⚠️ NEVER A FIXED BOUND (#2952, the owner's device check 2026-12-15):
+    /// it was 2:1 either way, and a heard text tile is ~3:1 or wider — held
+    /// at 2:1 while it grew, its words never in, it jumped to its tile in
+    /// the frame its springs came to rest (`target`, unbounded).
+    static func bounded(_ aspect: Double, to way: ClosedRange<Double>) -> Double {
+        min(way.upperBound, max(way.lowerBound, aspect, 1e-3))
+    }
 
     /// The targets it springs to.
     var target: Sample {
