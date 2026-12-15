@@ -140,13 +140,13 @@ package final class ActivityDiscoveryViewController: UIViewController {
 
     package static func symbol(_ key: ActivityDiscoverySettings.Switch) -> String {
         switch key {
-        case .activityStatus: "circle.fill"
-        case .readReceipts: "checkmark.message"
+        case .activityStatus: AppSymbol.circle.rawValue
+        case .readReceipts: AppSymbol.messageCheck.rawValue
         case .findableInSearch: AppSymbol.search.rawValue
-        case .findableByPhone: "phone"
-        case .findableByEmail: "envelope"
+        case .findableByPhone: AppSymbol.phoneHandset.rawValue
+        case .findableByEmail: AppSymbol.envelope.rawValue
         case .reachableByLink: "core.qrcode"
-        case .inSuggestions: "person.2"
+        case .inSuggestions: AppSymbol.peopleGroup.rawValue
         }
     }
 
@@ -201,7 +201,7 @@ package final class ActivityDiscoveryViewController: UIViewController {
                 if resetting { cell.accessories = [.busy()] }
             case .findContacts:
                 content.text = Self.findContactsTitle
-                content.image = UIImage.symbol(named: "person.crop.circle.badge.plus")
+                content.image = AppSymbol.signup.image(role: .control)
                 content.imageProperties.tintColor = .label
                 cell.accessories = [.disclosureIndicator()]
             case .loading:

@@ -3,7 +3,7 @@ import UIKit
 
 /// The sign-in sheets' bar items, one look for the method list and the form
 /// (#1969, #2022): ? leading — the help, not wired yet, so a tap does nothing
-/// — and the system × trailing.
+/// — and × trailing, the owner's (#2958).
 ///
 /// On the FORM (`ContentFittingNavigationController.applyFormBar`), every
 /// step wears × on the right; on the left, ? on the form's root and on a step
@@ -23,7 +23,9 @@ enum AuthFormBar {
     }
 
     static func makeCloseItem(identifier: String = closeIdentifier, action: @escaping () -> Void) -> UIBarButtonItem {
-        let item = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { _ in action() })
+        // The owner's ✕ (#2958), an image item: the system's `.close` draws
+        // the SF Symbol.
+        let item = UIBarButtonItem(image: AppSymbol.closeMark.image(role: .control), primaryAction: UIAction { _ in action() })
         item.identifier = identifier
         item.accessibilityIdentifier = identifier
         item.accessibilityLabel = "Close"

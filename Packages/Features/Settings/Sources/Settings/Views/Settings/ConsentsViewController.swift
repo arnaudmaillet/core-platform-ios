@@ -201,15 +201,15 @@ package final class ConsentsViewController: UIViewController {
         switch item {
         case .marketing:
             let consent = viewModel.consents?.marketing ?? .init(isGiven: false)
-            cell.contentConfiguration = Self.content("Marketing", detail: "Emails and offers about the app · \(Self.statusText(consent))", symbol: "envelope")
+            cell.contentConfiguration = Self.content("Marketing", detail: "Emails and offers about the app · \(Self.statusText(consent))", symbol: AppSymbol.envelope.rawValue)
             cell.accessories = accessories(marketingSwitch, for: .marketing)
         case .analytics:
             let consent = viewModel.consents?.analytics ?? .init(isGiven: false)
-            cell.contentConfiguration = Self.content("Analytics", detail: "Usage statistics that help improve the app · \(Self.statusText(consent))", symbol: "chart.bar")
+            cell.contentConfiguration = Self.content("Analytics", detail: "Usage statistics that help improve the app · \(Self.statusText(consent))", symbol: AppSymbol.chart.rawValue)
             cell.accessories = accessories(analyticsSwitch, for: .analytics)
         case .dataProcessing:
             let consent = viewModel.consents?.dataProcessing ?? .init(isGiven: true)
-            cell.contentConfiguration = Self.content("Data Processing", detail: "To provide the service · \(Self.statusText(consent))", symbol: "server.rack")
+            cell.contentConfiguration = Self.content("Data Processing", detail: "To provide the service · \(Self.statusText(consent))", symbol: AppSymbol.server.rawValue)
             if makeDeleteAccount != nil { cell.accessories = [.disclosureIndicator()] }
         case .loading:
             cell.contentConfiguration = SkeletonRowConfiguration(sample: "A row of this list")

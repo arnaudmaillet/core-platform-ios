@@ -176,17 +176,17 @@ package final class ContactFriendsViewController: UIViewController {
             configuration = loading
         case .needsPermission:
             configuration = Self.state(
-                symbol: "person.crop.circle.badge.plus", title: Self.prePromptTitle, message: Self.prePromptMessage,
+                symbol: AppSymbol.signup.name(role: .mark), title: Self.prePromptTitle, message: Self.prePromptMessage,
                 button: "Continue", prominent: true
             ) { [weak self] in self?.viewModel.allowAccess() }
         case .denied:
             configuration = Self.state(
-                symbol: "person.crop.circle.badge.xmark", title: Self.deniedTitle, message: Self.deniedMessage,
+                symbol: AppSymbol.profileRemove.name(role: .mark), title: Self.deniedTitle, message: Self.deniedMessage,
                 button: "Open Settings"
             ) { Self.openSettings() }
         case .loaded(let rows, let limited) where rows.isEmpty:
             configuration = Self.state(
-                symbol: "person.2", title: Self.emptyTitle,
+                symbol: AppSymbol.peopleGroup.name(role: .mark), title: Self.emptyTitle,
                 message: limited ? "\(Self.emptyMessage) \(Self.limitedNote)" : Self.emptyMessage,
                 button: limited ? "Open Settings" : nil
             ) { Self.openSettings() }
@@ -194,7 +194,7 @@ package final class ContactFriendsViewController: UIViewController {
             configuration = nil
         case .failed(let failure):
             configuration = Self.state(
-                symbol: failure == .network(.offline) ? "wifi.slash" : "exclamationmark.triangle",
+                symbol: (failure == .network(.offline) ? AppSymbol.wifiSlash : .alertTriangle).name(role: .mark),
                 title: failure == .dailyLimit ? "Try Again Tomorrow" : "Couldn't Check Your Contacts",
                 message: Self.failureMessage(failure),
                 button: failure == .dailyLimit ? nil : "Try Again"

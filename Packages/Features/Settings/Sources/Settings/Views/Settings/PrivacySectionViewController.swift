@@ -215,7 +215,7 @@ package final class PrivacySectionViewController: UIViewController {
             content = .valueCell()
             content.text = "Follow Requests"
             content.secondaryText = Self.requestCountText(viewModel.pendingRequestCount)
-            content.image = UIImage.symbol(named: "person.badge.clock")
+            content.image = AppSymbol.profileClock.image(role: .control)
             content.imageProperties.tintColor = .label
             cell.accessories = [.disclosureIndicator()]
         case .commentAudience:
@@ -238,7 +238,7 @@ package final class PrivacySectionViewController: UIViewController {
             let setting = Self.setting(for: kind)
             let current = audience(setting) ?? (kind == .mentions ? viewModel.mentionAudience : viewModel.messageAudience)
             content.secondaryText = current?.title
-            content.image = UIImage.symbol(named: kind == .mentions ? "at" : "paperplane")
+            content.image = (kind == .mentions ? AppSymbol.atSign : .send).image(role: .control)
             content.imageProperties.tintColor = .label
             cell.accessories = accessories(.popUpMenu(UIMenu(children: InteractionAudience.allCases.map { audience in
                 UIAction(title: audience.title, state: audience == current ? .on : .off) { [weak self] _ in
@@ -250,7 +250,7 @@ package final class PrivacySectionViewController: UIViewController {
             content.text = "Allow Downloads"
             content.secondaryText = "Others can save your photos and videos."
             content.secondaryTextProperties.color = .secondaryLabel
-            content.image = UIImage.symbol(named: "arrow.down.circle")
+            content.image = AppSymbol.download.image(role: .control)
             content.imageProperties.tintColor = .label
             let toggle = UISwitch()
             if let sharing = viewModel.postSharing {
@@ -285,7 +285,7 @@ package final class PrivacySectionViewController: UIViewController {
             let current: PostWindow?
             if case .window(let window)? = saves.value(for: .postWindow) { current = window } else { current = viewModel.postWindow }
             content.secondaryText = current?.title
-            content.image = UIImage.symbol(named: "calendar")
+            content.image = AppSymbol.calendar.image(role: .control)
             content.imageProperties.tintColor = .label
             cell.accessories = accessories(.popUpMenu(UIMenu(children: PostWindow.allCases.map { window in
                 UIAction(title: window.title, state: window == current ? .on : .off) { [weak self] _ in
@@ -294,12 +294,12 @@ package final class PrivacySectionViewController: UIViewController {
             }), displayed: .always), for: .postWindow)
         case .hideLists:
             content.text = "Followers and Following Lists"
-            content.image = UIImage.symbol(named: "person.2")
+            content.image = AppSymbol.peopleGroup.image(role: .control)
             content.imageProperties.tintColor = .label
             cell.accessories = [.disclosureIndicator()]
         case .locationSharing:
             content.text = "Location Sharing"
-            content.image = UIImage.symbol(named: "location")
+            content.image = AppSymbol.location.image(role: .control)
             content.imageProperties.tintColor = .label
             cell.accessories = [.disclosureIndicator()]
         case .activityDiscovery:
@@ -309,7 +309,7 @@ package final class PrivacySectionViewController: UIViewController {
             cell.accessories = [.disclosureIndicator()]
         case .dataTransparency:
             content.text = "Your Data and Permissions"
-            content.image = UIImage.symbol(named: "doc.text.magnifyingglass")
+            content.image = AppSymbol.documentSearch.image(role: .control)
             content.imageProperties.tintColor = .label
             cell.accessories = [.disclosureIndicator()]
         case .planned(let title):

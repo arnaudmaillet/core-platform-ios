@@ -91,7 +91,8 @@ package final class RecentlyDeletedViewController: UIViewController {
                 content.textProperties.numberOfLines = 2
                 content.secondaryText = RecentlyDeletedViewModel.remaining(deleted)
                 content.secondaryTextProperties.color = .secondaryLabel
-                let glyph = UIImage.symbol(named: deleted.post.kind == .text ? "text.alignleft" : "photo")
+                // The owner's (#2958), filled: the thumbnail's picture is a mark.
+                let glyph = (deleted.post.kind == .text ? AppSymbol.alignLeft : .gallery).image(role: .mark)
                 // The thumbnail's place on the media ground while it loads
                 // (#1772); the glyph for a post with none, or one that will
                 // not come.
@@ -207,7 +208,7 @@ package final class RecentlyDeletedViewController: UIViewController {
             }
             do {
                 try await viewModel.restore(deleted)
-                Feedback.success("Post restored", symbol: "arrow.uturn.backward", from: self)
+                Feedback.success("Post restored", symbol: AppSymbol.undo.name(role: .mark), from: self)
             } catch {
                 let message = (error as? PostRestoreError) == .tooLate
                     ? "This post was deleted more than 30 days ago and can't be restored."

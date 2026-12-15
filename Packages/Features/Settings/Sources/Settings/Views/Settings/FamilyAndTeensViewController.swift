@@ -198,16 +198,16 @@ package final class FamilyAndTeensViewController: UIViewController, SettingsSect
             Protection(title: "Messages and Mentions", detail: "Only followers can send messages or mention you.",
                        symbol: AppSymbol.message.rawValue, section: .privacy),
             Protection(title: "Location", detail: "Hidden on the map. When shared, only mutual friends see the city.",
-                       symbol: "location.slash", section: .privacy),
+                       symbol: AppSymbol.locationSlash.rawValue, section: .privacy),
             Protection(title: "Sensitive Content", detail: "Always Less until 18.",
-                       symbol: "eye.slash", section: .whatYouSee),
+                       symbol: AppSymbol.eyeSlash.rawValue, section: .whatYouSee),
             Protection(title: "Daily Limit", detail: dailyLimitMinutes.map { "A reminder after \($0) minutes a day on this iPhone." }
                        ?? "Off on this iPhone. It starts at \(TeenProtections.defaultDailyLimitMinutes) minutes.",
-                       symbol: "hourglass", section: .activity),
+                       symbol: AppSymbol.hourglass.rawValue, section: .activity),
             Protection(title: "Quiet Hours", detail: "No notifications from 22:00 to 07:00.",
-                       symbol: "moon", section: .notifications),
+                       symbol: AppSymbol.moon.rawValue, section: .notifications),
             Protection(title: "Purchases", detail: "Off until 18: crowns can't be bought or spent.",
-                       symbol: "cart.badge.minus", section: nil),
+                       symbol: AppSymbol.cartMinus.rawValue, section: nil),
         ]
     }
 
@@ -303,13 +303,13 @@ package final class FamilyAndTeensViewController: UIViewController, SettingsSect
             case .invite:
                 content = .cell()
                 content.text = SupervisionCopy.inviteRowTitle(teen: teen == true)
-                content.image = UIImage.symbol(named: "person.badge.plus")
+                content.image = AppSymbol.signup.image(role: .control)
                 content.textProperties.color = .tintColor
                 cell.accessibilityTraits.insert(.button)
             case .enterCode:
                 content = .cell()
                 content.text = SupervisionCopy.enterCodeTitle
-                content.image = UIImage.symbol(named: "keyboard")
+                content.image = AppSymbol.keyboardKeys.image(role: .control)
                 content.textProperties.color = .tintColor
                 cell.accessibilityTraits.insert(.button)
             case .link:

@@ -516,12 +516,12 @@ struct PlaceProfileTests {
         #expect(profile.debugIsDocked)
         #expect(pin.content == PlaceProfileViewController.dockPinContent(docked: true))
         #expect(pin.content.title == "In Map Favourites")
-        #expect(pin.content.symbol == "mappin.circle.fill")
+        #expect(pin.content.symbol == AppSymbol.mappinCircle.name(role: .control, isOn: true))
         #expect(pin.accessibilityLabel == "Remove from Map Favourites")
         pin.sendActions(for: .primaryActionTriggered)
         #expect(!docked)
         #expect(pin.content.title == "Add to Map Favourites")
-        #expect(pin.content.symbol == "mappin")
+        #expect(pin.content.symbol == AppSymbol.mappin.name(role: .control))
         #expect(pin.accessibilityLabel == "Add to Map Favourites")
         // A toast confirms each change (#1447's order: the content control
         // first, its toast beside it).

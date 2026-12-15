@@ -538,10 +538,11 @@ final class WalletSheetViewController: UIViewController {
         // The likes against their cap, under the title (#1494).
         navigationItem.subtitleView = titleGauge
         navigationItem.largeTitleDisplayMode = .never
-        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-            self?.closePresentation()
-        })
-        close.identifier = Self.closeItemIdentifier
+        // The owner's ✕ (#2958), an image item: the system's `.close` draws
+        // the SF Symbol.
+        let close = BarItems.icon(
+            id: Self.closeItemIdentifier, image: AppSymbol.closeMark.image(role: .control), label: "Close"
+        ) { [weak self] in self?.closePresentation() }
         close.accessibilityIdentifier = Self.closeItemIdentifier
         // How it works (#1480), whenever it is wanted again.
         let help = UIBarButtonItem(

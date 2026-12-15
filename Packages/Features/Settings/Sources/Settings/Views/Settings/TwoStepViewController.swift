@@ -135,7 +135,7 @@ package final class TwoStepViewController: UIViewController {
             case .status(let isOn):
                 content.text = "Two-Step Sign-In"
                 content.secondaryText = isOn ? "On" : "Off"
-                content.image = UIImage.symbol(named: isOn ? "checkmark.shield.fill" : "shield")
+                content.image = (isOn ? AppSymbol.shieldCheck : .shield).image(role: .control, isOn: isOn) // a state, #2958
                 content.imageProperties.tintColor = isOn ? .systemGreen : .secondaryLabel
             case .turnOn:
                 content = .cell()
@@ -669,7 +669,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
             enrollment = nil
             scroll.isHidden = true
             failureView.configure(
-                symbolName: "exclamationmark.triangle",
+                symbolName: AppSymbol.alertTriangle.name(role: .mark),
                 title: "Couldn't Start Setup",
                 subtitle: message,
                 actionTitle: Self.actionTitle(for: recovery),
@@ -755,7 +755,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
     private func addToPasswordsButton() -> UIButton {
         var config = UIButton.Configuration.bordered()
         config.title = "Add to Passwords"
-        config.image = UIImage.symbol(named: "key.viewfinder")
+        config.image = AppSymbol.keyScan.image(role: .control)
         config.imagePadding = 8
         return UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.openAuthenticator() })
     }
@@ -949,10 +949,10 @@ package final class BackupCodesViewController: UIViewController {
         super.viewDidLoad()
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.hidesBackButton = true
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.onDone() }
-        )
-        navigationItem.rightBarButtonItem?.identifier = "settings.twoStep.done"
+        navigationItem.rightBarButtonItem = BarItems.icon(
+            id: "settings.twoStep.done", image: AppSymbol.check.image(role: .primary), label: "Done"
+        ) { [weak self] in self?.onDone() }
+        navigationItem.rightBarButtonItem?.style = .prominent // the system's Done drew the SF Symbol (#2958)
         var config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
         config.footerMode = .supplementary
         let layout = UICollectionViewCompositionalLayout.list(using: config)

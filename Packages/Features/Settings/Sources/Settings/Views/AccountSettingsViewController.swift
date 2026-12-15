@@ -296,7 +296,7 @@ package final class AccountSettingsViewController: UIViewController {
 
         var accessories: [UICellAccessory] = [.disclosureIndicator()]
         if verified == true {
-            let check = UIImageView(image: UIImage.symbol(named: "checkmark.seal.fill"))
+            let check = UIImageView(image: AppSymbol.verified.image(role: .mark))
             check.tintColor = .systemGreen
             accessories.insert(
                 .customView(configuration: .init(customView: check, placement: .trailing(displayed: .always))),

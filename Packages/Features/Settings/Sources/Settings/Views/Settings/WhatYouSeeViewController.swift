@@ -315,7 +315,7 @@ package final class WhatYouSeeViewController: UIViewController {
             case .personalized:
                 content = .cell()
                 content.text = Self.personalizedTitle
-                content.image = UIImage.symbol(named: "sparkles")
+                content.image = AppSymbol.sparkles.image(role: .control)
                 content.imageProperties.tintColor = .label
                 let toggle = UISwitch()
                 toggle.isOn = isPersonalized

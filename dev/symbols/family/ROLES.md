@@ -21,6 +21,7 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 - **The voice composer's paused take** keeps the filled mic on its disc: it is the composer's main control.
 - **The capture screen's timer** stayed an outline beside the system's outline glyphs of its strip, until #2957: the strip is the owner's now, every glyph filled over the camera's picture, the timer with them.
 - **The selector tabs** (the emote picker, the media editor's tools) show their selection by tint or capsule, as their system siblings do.
+- **Two status glyphs keep an on/off face** (#2958): the wallet's streak flame and Two-Step Sign-In's shield are marks, but read their state as a control's: the outline off, the fill on. The wallet history's avatar frame takes the dashed ring's fill (its inset disc, the system's `circle.dashed.inset.filled`) beside the other rows' outlines, so it is not read as Other.
 
 ## Full-screen post (the media page's column is over the video; the black bar under it is chrome)
 | Site | Glyph | Role | Before → after |

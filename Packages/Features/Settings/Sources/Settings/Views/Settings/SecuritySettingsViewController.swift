@@ -285,7 +285,7 @@ package final class SecuritySettingsViewController: UIViewController {
         var content = UIListContentConfiguration.subtitleCell()
         content.text = index.isMultiple(of: 2) ? "iPhone" : "Web browser"
         content.secondaryText = index.isMultiple(of: 2) ? "iOS 27.0 · This device" : "Signed in 3 days ago"
-        content.image = UIImage.symbol(named: "iphone")
+        content.image = AppSymbol.smartphone.image(role: .control)
         return content
     }
 
@@ -311,12 +311,12 @@ package final class SecuritySettingsViewController: UIViewController {
 
     private static func symbol(for kind: SessionDevice.Kind) -> String {
         switch kind {
-        case .iPhone: "iphone"
-        case .iPad: "ipad"
-        case .mac: "laptopcomputer"
-        case .windows: "pc"
-        case .android: "candybarphone"
-        case .unknown: "questionmark.circle"
+        case .iPhone: AppSymbol.smartphone.rawValue
+        case .iPad: AppSymbol.tablet.rawValue
+        case .mac: AppSymbol.laptop.rawValue
+        case .windows: AppSymbol.laptop.rawValue
+        case .android: AppSymbol.smartphone.rawValue
+        case .unknown: AppSymbol.question.rawValue
         }
     }
 
@@ -358,7 +358,7 @@ package final class SecuritySettingsViewController: UIViewController {
         case .authorizedApps:
             var content = UIListContentConfiguration.cell()
             content.text = AuthorizedAppsViewController.title
-            content.image = UIImage.symbol(named: "app.connected.to.app.below.fill")
+            content.image = AppSymbol.appsLinked.image(role: .control)
             content.imageProperties.tintColor = .label
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]

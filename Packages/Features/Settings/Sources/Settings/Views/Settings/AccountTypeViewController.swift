@@ -213,7 +213,7 @@ package final class AccountTypeViewController: UIViewController {
                 }
                 switch verification {
                 case .loaded(.verified):
-                    content.image = UIImage.symbol(named: "checkmark.seal.fill")
+                    content.image = AppSymbol.verified.image(role: .mark)
                     content.imageProperties.tintColor = .systemBlue
                 case .loaded(let status) where status.canRequest:
                     cell.accessories = [.disclosureIndicator()]

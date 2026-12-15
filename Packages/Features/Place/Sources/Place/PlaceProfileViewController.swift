@@ -878,11 +878,11 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         heroHeader.showsActionTray = !actions.isEmpty
     }
 
-    /// The pin's two states: an offer, then the fact (#2703's words).
+    /// The pin's two states: an offer, then the fact (#2703's words; the owner's pins, #2958).
     static func dockPinContent(docked: Bool) -> AppButton.Content {
         docked
-            ? AppButton.Content(title: "In Map Favourites", symbol: "mappin.circle.fill")
-            : AppButton.Content(title: "Add to Map Favourites", symbol: "mappin")
+            ? AppButton.Content(title: "In Map Favourites", symbol: AppSymbol.mappinCircle.name(role: .control, isOn: true))
+            : AppButton.Content(title: "Add to Map Favourites", symbol: AppSymbol.mappin.name(role: .control))
     }
 
     private func dockPinTapped() {
@@ -900,7 +900,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
     var confirmDock: (UIViewController, Bool) -> Void = { screen, docked in
         Feedback.success(
             PlaceProfileViewController.dockToast(docked: docked),
-            symbol: docked ? "mappin.circle.fill" : "mappin.slash",
+            symbol: (docked ? AppSymbol.mappinCircle : .mappinSlash).name(role: .mark),
             from: screen, id: "place.dockPin"
         )
     }

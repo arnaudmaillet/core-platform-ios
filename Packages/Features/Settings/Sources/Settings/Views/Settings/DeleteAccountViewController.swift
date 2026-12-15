@@ -159,11 +159,13 @@ package final class DeleteAccountViewController: UIViewController {
             switch item {
             case .consequence(let text):
                 content.text = text
-                content.image = UIImage.symbol(named: "minus.circle")
+                // What is lost, each line led by the owner's minus (#2958),
+                // filled: it labels the words (a mark, #2777).
+                content.image = AppSymbol.minusCircle.image(role: .mark)
                 content.imageProperties.tintColor = .secondaryLabel
             case .downloadData:
                 content.text = "Download Your Data"
-                content.image = UIImage.symbol(named: "arrow.down.doc")
+                content.image = AppSymbol.documentDownload.image(role: .control)
                 content.imageProperties.tintColor = .label
                 cell.accessories = [.disclosureIndicator()]
             case .skeleton:
@@ -315,7 +317,7 @@ package final class DeleteAccountViewController: UIViewController {
         var content = UIListContentConfiguration.cell()
         if lines.indices.contains(index) {
             content.text = lines[index]
-            content.image = UIImage.symbol(named: "minus.circle")
+            content.image = AppSymbol.minusCircle.image(role: .mark)
         } else {
             content.text = "Delete Account"
         }

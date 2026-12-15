@@ -454,25 +454,28 @@ final class WalletHistoryViewController: UIViewController {
         return [when, balance].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// The row's glyph: the owner's (#2958), the outline of a list row's icon.
     static func symbol(for kind: WalletTransaction.Kind) -> String {
         switch kind {
-        case .claim: "clock.arrow.circlepath"
-        case .starterGift, .welcomeGift: "gift"
+        case .claim: AppSymbol.activity.rawValue
+        case .starterGift, .welcomeGift: AppSymbol.gift.rawValue
         // Likes placed on a post, going out (#1494, the owner 2026-10-21):
         // not the heart, which reads as a like given.
-        case .stake: "arrow.up.forward.circle"
-        case .stakePack: "bolt"
-        case .countryUnlock: "globe.europe.africa"
-        case .countryVisa: "airplane"
-        case .appIcon: "app.badge"
-        case .theme: "paintpalette"
-        case .profileSlot: "person.crop.circle.badge.plus"
-        case .handleChange: "at"
-        case .avatarFrame: "circle.dashed.inset.filled"
-        case .animatedBanner: "rectangle.on.rectangle.angled"
-        case .cardStyle: "rectangle.portrait.on.rectangle.portrait"
-        case .animatedAvatar: "person.crop.circle.badge.checkmark"
-        case .other: "circle.dashed"
+        case .stake: AppSymbol.linkExternal.rawValue
+        case .stakePack: AppSymbol.bolt.rawValue
+        case .countryUnlock: AppSymbol.globe.rawValue
+        case .countryVisa: AppSymbol.airplane.rawValue
+        case .appIcon: AppSymbol.appBadge.rawValue
+        case .theme: AppSymbol.paintPalette.rawValue
+        case .profileSlot: AppSymbol.signup.rawValue
+        case .handleChange: AppSymbol.atSign.rawValue
+        // The dashed ring's fill is the ring with its inset disc, the
+        // system's `circle.dashed.inset.filled`: it tells a frame from Other.
+        case .avatarFrame: AppSymbol.circleDashed.name(role: .mark)
+        case .animatedBanner: AppSymbol.videoPlay.rawValue
+        case .cardStyle: AppSymbol.account.rawValue
+        case .animatedAvatar: AppSymbol.profileCheck.rawValue
+        case .other: AppSymbol.circleDashed.rawValue
         }
     }
 
@@ -538,7 +541,7 @@ extension WalletHistoryViewController {
             content.imageProperties.reservedLayoutSize = CGSize(width: side, height: side)
             content.imageProperties.cornerRadius = WalletSheetMetrics.thumbnailCorner
         } else {
-            content.image = UIImage.symbol(named: "circle.fill")
+            content.image = AppSymbol.circle.image(role: .mark)
         }
         return SkeletonRowConfiguration(redacting: content, trailingBoneWidth: 44)
     }

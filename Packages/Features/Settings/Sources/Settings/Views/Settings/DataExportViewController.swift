@@ -96,7 +96,7 @@ package final class DataExportViewController: UIViewController {
                     cell.accessibilityTraits.remove(.button)
                 }
                 content.textProperties.color = .secondaryLabel
-                content.image = UIImage.symbol(named: "doc.zipper")
+                content.image = AppSymbol.archive.image(role: .control)
                 content.imageProperties.tintColor = .label
                 if viewModel.phase == .loading {
                     cell.contentConfiguration = SkeletonRowConfiguration(redacting: content)

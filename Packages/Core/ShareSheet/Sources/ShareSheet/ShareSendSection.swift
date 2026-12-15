@@ -147,10 +147,11 @@ final class ShareSendSection: UIView, UITextViewDelegate {
         )
     }
 
-    /// The arrow, bold, in the prominent capsule's ink.
+    /// The arrow, bold, in the prominent capsule's ink: the owner's Send
+    /// (#2958, `envoi`), filled as the screen's main action (#2777, primary).
     private static let sendArrow: UIImage = {
         let configuration = UIImage.SymbolConfiguration(pointSize: 17, weight: .bold)
-        return (UIImage.symbol(named: "arrow.up", configuration: configuration) ?? UIImage())
+        return (AppSymbol.sendMessage.image(role: .primary, configuration) ?? UIImage())
             .withTintColor(.white, renderingMode: .alwaysOriginal)
     }()
 

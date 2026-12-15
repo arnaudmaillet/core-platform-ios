@@ -38,9 +38,10 @@ public enum AppearancePreference: String, CaseIterable, Sendable {
     /// moon for Dark.
     public var symbolName: String {
         switch self {
-        case .system: "circle.lefthalf.filled"
+        // The owner's half-dark circle draws the half itself (#2958).
+        case .system: AppSymbol.contrastCircle.rawValue
         case .light: AppSymbol.display.name(role: .mark)
-        case .dark: "moon.fill"
+        case .dark: AppSymbol.moon.name(role: .mark)
         }
     }
 

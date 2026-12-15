@@ -337,13 +337,15 @@ private extension MethodSelectionViewController {
 extension SignInMethod {
     /// The button's symbol. Apple has a native SF Symbol; Google keeps a
     /// placeholder until licensed brand assets are bundled — then an
-    /// `.image` icon in its own colours (`AppButton.Icon`, #2020).
+    /// `.image` icon in its own colours (`AppButton.Icon`, #2020). Both stay
+    /// theirs: their sign-in guidelines want their own marks (#2958). The
+    /// others are the owner's.
     var symbolName: String {
         switch self {
         case .provider(.apple): "apple.logo"
         case .provider(.google): "g.circle"
-        case .email: "envelope"
-        case .phone: "phone"
+        case .email: AppSymbol.envelope.rawValue
+        case .phone: AppSymbol.phoneHandset.rawValue
         case .passkey: AppSymbol.key.rawValue
         }
     }

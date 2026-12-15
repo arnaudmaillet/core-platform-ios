@@ -46,7 +46,7 @@ package enum SecurityCheckup {
         // The read's words: "You’re offline…" when that is why (#794).
         if case .failed(let message) = account {
             items.append(SecurityCheckupItem(
-                id: "account", title: message, detail: "", symbolName: "envelope", state: .failed
+                id: "account", title: message, detail: "", symbolName: AppSymbol.envelope.rawValue, state: .failed
             ))
         }
         if let account = account?.content {
@@ -56,7 +56,7 @@ package enum SecurityCheckup {
                 detail: account.emailVerified
                     ? "\(account.email) can recover this account."
                     : "Verifying \(account.email) lets you recover the account if you lose access.",
-                symbolName: "envelope",
+                symbolName: AppSymbol.envelope.rawValue,
                 state: account.emailVerified ? .done : .recommended
             ))
             let hasPhone = !account.phone.isEmpty
@@ -66,13 +66,13 @@ package enum SecurityCheckup {
                 detail: hasPhone
                     ? (account.phoneVerified ? "A second way to recover the account." : "A verified number is a second way back into the account.")
                     : "Adding a number isn't available in the app yet.",
-                symbolName: "phone",
+                symbolName: AppSymbol.phoneHandset.rawValue,
                 state: hasPhone && account.phoneVerified ? .done : (hasPhone ? .recommended : .unavailable)
             ))
         }
         if case .failed(let message) = sessionCount {
             items.append(SecurityCheckupItem(
-                id: "sessions", title: message, detail: "", symbolName: "laptopcomputer.and.iphone", state: .failed
+                id: "sessions", title: message, detail: "", symbolName: AppSymbol.devices.rawValue, state: .failed
             ))
         }
         if let sessionCount = sessionCount?.content {
@@ -82,7 +82,7 @@ package enum SecurityCheckup {
                 detail: sessionCount <= 1
                     ? "No other device has access to this account."
                     : "Log out any device you don't recognise.",
-                symbolName: "laptopcomputer.and.iphone",
+                symbolName: AppSymbol.devices.rawValue,
                 state: sessionCount <= 1 ? .done : .recommended
             ))
         }
@@ -239,14 +239,16 @@ package final class SecurityCheckupViewController: UIViewController {
         dataSource.apply(snapshot, animatingDifferences: false)
     }
 
+    /// An item's state: the owner's (#2958), filled, a status (a mark, #2777).
     private static func badgeSymbol(_ state: SecurityCheckupItem.State) -> String {
-        switch state {
-        case .done: "checkmark.circle.fill"
-        case .recommended: "exclamationmark.circle.fill"
-        case .unavailable: "minus.circle"
-        case .info: "info.circle"
-        case .failed: "exclamationmark.arrow.circlepath"
+        let symbol: AppSymbol = switch state {
+        case .done: .checkCircle
+        case .recommended: .warningCircle
+        case .unavailable: .minusCircle
+        case .info: .infoCircle
+        case .failed: .syncError
         }
+        return symbol.name(role: .mark)
     }
 
     private static func badgeColor(_ state: SecurityCheckupItem.State) -> UIColor {

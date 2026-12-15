@@ -34,7 +34,7 @@ package final class SettingsLinksViewController: UIViewController {
 
         /// The third-party licences (#1128).
         package static let acknowledgements = Row(
-            title: "Acknowledgements", symbolName: "heart.text.square",
+            title: "Acknowledgements", symbolName: AppSymbol.health.rawValue,
             url: nil, value: nil, opensAcknowledgements: true
         )
 
@@ -63,8 +63,8 @@ package final class SettingsLinksViewController: UIViewController {
             title: SettingsSection.help.title,
             rows: [
                 .link("Help Center", symbol: AppSymbol.help.rawValue, url: links.helpCenter),
-                .link("Contact Support", symbol: "envelope", url: links.contactSupport),
-                .link("Report a Problem", symbol: "ant", url: links.reportProblem)
+                .link("Contact Support", symbol: AppSymbol.envelope.rawValue, url: links.contactSupport),
+                .link("Report a Problem", symbol: AppSymbol.bug.rawValue, url: links.reportProblem)
             ],
             footer: nil
         )
@@ -77,13 +77,13 @@ package final class SettingsLinksViewController: UIViewController {
             rows: [
                 .link("Terms of Service", symbol: AppSymbol.legal.rawValue, url: links.termsOfService),
                 .link("Privacy Policy", symbol: AppSymbol.lock.rawValue, url: links.privacyPolicy),
-                .link("Community Guidelines", symbol: "person.3", url: links.communityGuidelines),
+                .link("Community Guidelines", symbol: AppSymbol.peopleGroup.rawValue, url: links.communityGuidelines),
                 .link("Legal Notice", symbol: AppSymbol.legal.rawValue, url: links.legalNotice),
-                .link("Copyright Report", symbol: "c.circle", url: links.copyrightReport),
-                .link("Cookie and SDK Policy", symbol: "list.bullet.rectangle", url: links.cookiePolicy),
-                .link("Transparency Reports", symbol: "chart.bar.doc.horizontal", url: links.transparencyReports),
+                .link("Copyright Report", symbol: AppSymbol.copyright.rawValue, url: links.copyrightReport),
+                .link("Cookie and SDK Policy", symbol: AppSymbol.listBullet.rawValue, url: links.cookiePolicy),
+                .link("Transparency Reports", symbol: AppSymbol.chart.rawValue, url: links.transparencyReports),
                 .acknowledgements,
-                .info("Version", symbol: "info.circle", value: version)
+                .info("Version", symbol: AppSymbol.infoCircle.rawValue, value: version)
             ],
             footer: nil
         )
