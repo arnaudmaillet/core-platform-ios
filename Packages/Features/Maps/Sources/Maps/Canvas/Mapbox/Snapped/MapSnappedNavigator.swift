@@ -164,9 +164,10 @@ final class MapSnappedNavigator: NSObject {
     /// What the swipe aims at now, as a key (target and detent), to tick on
     /// a change; nil, nothing aimed.
     private var aimKey: String?
-    /// The last step (#2924): the post it left, the one it landed on, and
-    /// its way on the screen — a flick back the other way returns.
-    private(set) var lastStep: (from: String, to: String, direction: CGVector)?
+    /// The session's steps, like a browser's Back and Forward (#2924, the
+    /// MVP): a flick against the last step's way goes back with the same
+    /// move backwards, one the next step's way forward again.
+    private(set) var trail = MapStepTrail()
     private var aiming: Bool { aimsLive || drawsBow }
     /// The swipe scrubs the step (#2931, the MVP): the faces follow the
     /// finger instead of the pre-halo and the bridge (#2906, kept with the
@@ -204,6 +205,7 @@ final class MapSnappedNavigator: NSObject {
             pansByHand = !swipeAbandoned && (isFreeLocked || host.snappedCandidates().isEmpty)
             if pansByHand {
                 goFree()
+                trail.viewerMovedMap()
                 host.snappedPanBegan()
                 recognizer.setTranslation(.zero, in: view)
             }
@@ -274,10 +276,11 @@ final class MapSnappedNavigator: NSObject {
                 to: host.snappedFocusSpot, among: host.snappedCandidates(), within: comfortZone
             )
         }
+        let direction = MapSwipeClassifier.stepDirection(forTranslation: translation)
+        // The trail first (#2924): back, or forward again.
+        if retraceIfAsked(direction) { return }
         // The bow (#2832): the candidate its detent holds, as it showed.
-        guard drawsBow, let aim = aim(translation: translation, speed: speed) else {
-            return step(MapSwipeClassifier.stepDirection(forTranslation: translation))
-        }
+        guard drawsBow, let aim = aim(translation: translation, speed: speed) else { return step(direction) }
         stepped()
         land(aim.target, direction: aim.direction)
     }
@@ -289,13 +292,19 @@ final class MapSnappedNavigator: NSObject {
     func aim(translation: CGVector, speed: CGFloat, scrubbing: Bool = false) -> MapSnappedAim.Aim? {
         let candidates = host.snappedCandidates()
         let distance = hypot(translation.dx, translation.dy)
-        // The way back shows as it lands (#2924) — from the scrub's start.
+        // The trail shows as it lands (#2924) — from the scrub's start: its
+        // face, on the screen or just off it; farther, nothing grows and the
+        // release retraces it all the same.
         if scrubbing
             ? distance >= MapStepScrub.start
             : MapSwipeClassifier.isStep(distance: distance, speed: speed, tuning: tuning) {
             let direction = MapSwipeClassifier.stepDirection(forTranslation: translation)
-            if let back = wayBack(direction, among: candidates) {
-                return MapSnappedAim.Aim(target: back, direction: direction, detent: 0, onScreen: true)
+            if let retrace = retrace(direction) {
+                guard let face = retrace.target.face,
+                      let target = (candidates + host.snappedOffscreenCandidates()).first(where: { $0.id == face })
+                else { return nil }
+                let onScreen = candidates.contains { $0.id == face }
+                return MapSnappedAim.Aim(target: target, direction: direction, detent: 0, onScreen: onScreen)
             }
         }
         let focused = focusedID
@@ -398,8 +407,11 @@ final class MapSnappedNavigator: NSObject {
         if shown { host.snappedScrubEnded(commits: commits) }
         guard commits else { return }
         guard let target, !mode.isFree else { return released(translation: translation, speed: speed) }
+        let direction = MapSwipeClassifier.stepDirection(forTranslation: translation)
+        // The trail's face grew (#2924): back, or forward again.
+        if retraceIfAsked(direction) { return }
         stepped()
-        land(target, direction: MapSwipeClassifier.stepDirection(forTranslation: translation))
+        land(target, direction: direction)
     }
 
     private func resetScrub(keepingArming: Bool = false) {
@@ -441,6 +453,7 @@ final class MapSnappedNavigator: NSObject {
     func pressBegan(at point: CGPoint) {
         playHaptic(.held)
         goFree()
+        trail.viewerMovedMap()
         host.snappedPanBegan()
         pressPoint = point
         pressVelocity = .zero
@@ -476,6 +489,7 @@ final class MapSnappedNavigator: NSObject {
     /// out: free.
     func zoomGestureBegan() {
         goFree()
+        trail.viewerMovedMap()
     }
 
     /// The edge zoom begins (#2808, the owner 2026-12-09). With the halo lit
@@ -489,6 +503,9 @@ final class MapSnappedNavigator: NSObject {
             return zoomGestureBegan()
         }
         host.snappedLean(.zero)
+        // The viewer's own zoom (#2924): the trail holds, its way back
+        // chosen again from where the map will be.
+        trail.viewerMovedMap()
         zoomAnchorID = id
         zoomCentring = 0
         // Chosen, not the largest by default: the largest changes as the
@@ -507,8 +524,9 @@ final class MapSnappedNavigator: NSObject {
         focus(nil)
     }
 
+    /// Free: the halo out. The trail holds (#2924): a pan or a zoom of the
+    /// viewer's own does not break it.
     private func goFree() {
-        lastStep = nil
         clearAim()
         zoomAnchorID = nil
         reachToken += 1
@@ -526,7 +544,6 @@ final class MapSnappedNavigator: NSObject {
 
     /// A step begins: the reach under way and its landing go.
     private func stepped() {
-        lastStep = nil
         mode.stepped()
         reachToken += 1
         flight = nil
@@ -539,34 +556,65 @@ final class MapSnappedNavigator: NSObject {
     /// turn — the halo goes out and lands once the camera rests.
     private func land(_ target: MapSnappedPick.Candidate?, direction: CGVector) {
         guard let target else { return reachFarther(direction) }
-        let from = focusedID
-        let step = from.flatMap { $0 != target.id ? (from: $0, to: target.id, direction: direction) : nil }
-        if tuning.keepsZoom, let post = host.snappedPost(ofFace: target.id) {
-            let move = host.snappedStepMove(to: post, direction: direction, allowsBell: true)
-            guard move.keepsFaces else {
-                travel(to: post, move: move)
-                lastStep = step
-                return
-            }
-            lastStep = step
-            host.snappedUserStepped()
-            focus(target.id)
-            return host.snappedStep(to: target, move: move)
-        }
-        lastStep = step
+        let post = host.snappedPost(ofFace: target.id)
+        let move = tuning.keepsZoom
+            ? post.map { host.snappedStepMove(to: $0, direction: direction, allowsBell: true) } : nil
+        record(to: MapStepTrail.Spot(face: target.id, post: post), direction: direction, move: move ?? .stay)
+        go(to: target, post: post, move: move)
+    }
+
+    /// Onto `target` (its `post`) with `move`: a face a pan reaches takes
+    /// the focus at once; farther (#2923, revision 2), the halo goes out and
+    /// lands once the camera rests. No move: #2803's glide.
+    private func go(to target: MapSnappedPick.Candidate, post: MapSnappedReach.Post?, move: MapStepMove?) {
+        if let move, let post, !move.keepsFaces { return travel(to: post, move: move) }
         host.snappedUserStepped()
         focus(target.id)
-        host.snappedGlide(to: target)
+        guard let move else { return host.snappedGlide(to: target) }
+        host.snappedStep(to: target, move: move)
+    }
+
+    /// A new step on the trail (#2924), from the focused face; what lay
+    /// ahead dropped.
+    private func record(to target: MapStepTrail.Spot, direction: CGVector, move: MapStepMove) {
+        guard tuning.flickBackReturns, let from = focusedID, from != target.face else { return }
+        let start = MapStepTrail.Spot(face: from, post: host.snappedPost(ofFace: from))
+        trail.record(MapStepTrail.Step(from: start, to: target, direction: direction, move: move))
+    }
+
+    /// What a flick `direction` retraces on the trail (#2924), if anything.
+    func retrace(_ direction: CGVector) -> MapStepTrail.Retrace? {
+        guard tuning.flickBackReturns else { return nil }
+        return trail.retrace(direction)
+    }
+
+    /// A flick that retraces the trail goes there (#2924): back to the post
+    /// the last step left, or forward to the one the next step reached —
+    /// with the step's own move, backwards going back, while the camera is
+    /// where the trail left it; after the viewer's own move, a pan or a cut
+    /// from where the map is. False: a new step.
+    private func retraceIfAsked(_ direction: CGVector) -> Bool {
+        guard let retrace = retrace(direction) else { return false }
+        let spot = retrace.target
+        let drawn = spot.face.flatMap { face in host.snappedCandidates().first { $0.id == face } }
+        guard drawn != nil || spot.post != nil else { return false }
+        let move = trail.move(for: retrace)
+            ?? spot.post.map { host.snappedStepMove(to: $0, direction: direction, allowsBell: false) }
+        stepped()
+        trail.retraced(retrace)
+        guard let drawn else {
+            if let post = spot.post { travel(to: post, move: move ?? .cut) }
+            return true
+        }
+        go(to: drawn, post: spot.post, move: tuning.keepsZoom ? move : nil)
+        return true
     }
 
     /// One step in `direction` from the focused post.
     func step(_ direction: CGVector) {
+        // The trail first (#2924), whatever the scores.
+        if retraceIfAsked(direction) { return }
         let candidates = host.snappedCandidates()
-        // A flick back returns (#2924), whatever the scores.
-        if let back = wayBack(direction, among: candidates) {
-            stepped()
-            return land(back, direction: direction)
-        }
         stepped()
         land(Self.next(
             from: aimOrigin(candidates), direction: direction, onScreen: candidates,
@@ -612,7 +660,9 @@ final class MapSnappedNavigator: NSObject {
                 return
             }
             guard tuning.keepsZoom else { return fly(to: target, from: field.origin, bearing: field.bearing) }
-            travel(to: target, move: host.snappedStepMove(to: target, direction: direction, allowsBell: true))
+            let move = host.snappedStepMove(to: target, direction: direction, allowsBell: true)
+            record(to: MapStepTrail.Spot(face: host.snappedFaceID(of: target), post: target), direction: direction, move: move)
+            travel(to: target, move: move)
         }
     }
 
@@ -730,25 +780,20 @@ final class MapSnappedNavigator: NSObject {
         ).first
     }
 
-    /// The post just left, when `direction` runs back the last step's way
-    /// (within `flickBackCone`) from the post it landed on, and it is still
-    /// drawn (#2924, the MVP). Nil: none, or the flag off.
-    func wayBack(_ direction: CGVector, among candidates: [MapSnappedPick.Candidate]) -> MapSnappedPick.Candidate? {
-        guard tuning.flickBackReturns, !mode.isFree, let last = lastStep, focusedID == last.to else { return nil }
-        let length = hypot(direction.dx, direction.dy), lastLength = hypot(last.direction.dx, last.direction.dy)
-        guard length > 0, lastLength > 0 else { return nil }
-        let cosine = -(direction.dx * last.direction.dx + direction.dy * last.direction.dy) / (length * lastLength)
-        guard Double(cosine) >= cos(tuning.flickBackCone * .pi / 180) else { return nil }
-        return candidates.first { $0.id == last.from }
-    }
-
     /// The rotor's step (VoiceOver, #2803): focus `id` and glide to it.
     func focusByRotor(_ id: String) {
         guard let target = host.snappedCandidates().first(where: { $0.id == id }) else { return }
+        // A step the trail cannot hold: what lay ahead goes (#2924).
+        trail.dropAhead()
         mode.stepped()
         host.snappedUserStepped()
         focus(id)
         host.snappedGlide(to: target)
+    }
+
+    /// A new visit (#2924): a new trail.
+    func startTrail() {
+        trail.reset()
     }
 
     /// The focus moves to the face hiding it (`snappedShownFocus`): the

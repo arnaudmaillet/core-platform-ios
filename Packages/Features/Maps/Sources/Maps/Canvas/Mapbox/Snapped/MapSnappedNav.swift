@@ -100,11 +100,11 @@ struct MapSnappedNavTuning: Equatable {
     /// flick's way the nearest face wins, seen or not; #2803's score (and
     /// its seen weight) ranks only what lies outside. Nil: today's rule.
     var aimCone: Double?
-    /// A flick the opposite way to the last step goes back to the post just
-    /// left, whatever the scores (#2924, the MVP) — within this many degrees
-    /// of the way back.
+    /// The session's trail of steps (#2924, the MVP, `MapStepTrail`): a
+    /// flick against the last step's way (±45°) goes back to the post it
+    /// left, whatever the scores, with the same move backwards; then forward
+    /// again the way the next step went.
     var flickBackReturns = false
-    var flickBackCone: Double = 60
     /// The step keeps the viewer's zoom (#2923, revision 2, the MVP): a pan,
     /// a bell or a cut by distance, the globe turning at planet zoom
     /// (`MapStepMove`) — never a zoom out to frame the next post.
