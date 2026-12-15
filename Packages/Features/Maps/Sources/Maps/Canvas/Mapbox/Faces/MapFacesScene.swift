@@ -431,6 +431,11 @@ final class MapFacesScene {
             heardWidth = frame.width
             model.placement.topMediaDiameters = PlacementTopThree.mediaDiameters(screenWidth: frame.width)
         }
+        #if DEBUG
+        // The dashboard's k (#2949), until the owner picks one.
+        let growth = MapFaceCornerPanel.growth() ?? MapFaceCornerRule.shipped.growth
+        if model.placement.cornerRule.growth != growth { model.placement.cornerRule.growth = growth }
+        #endif
         let now = CACurrentMediaTime()
         if atlasEpochChanged() { resetPictures() }
         schedulePlacement(frame, now: now)

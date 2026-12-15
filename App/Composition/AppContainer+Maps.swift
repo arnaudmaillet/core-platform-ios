@@ -176,6 +176,12 @@ extension AppContainer {
     func makeMapUsageDebugEntry() -> DebugDashboard.Entry? {
         (mapUsage as? MapUsageRecorder).map(MapUsagePanel.entry(for:))
     }
+
+    /// The debug dashboard's "Map: face corner" (#2949): the slider for k,
+    /// until the owner picks one.
+    func makeMapFaceCornerDebugEntry() -> DebugDashboard.Entry {
+        MapFaceCornerPanel.entry
+    }
     #endif
 
     /// Whether the account gave its analytics consent: false for a guest (no

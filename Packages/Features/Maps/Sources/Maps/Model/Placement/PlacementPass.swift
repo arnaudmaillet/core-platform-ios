@@ -369,7 +369,9 @@ struct PlacementPass {
         guard !shape.isCircle, tier.isFace else { return nil }
         let half = halves(slot: slot, tier: tier).map { min($0.width, $0.height) }
             ?? scaledRadius(slot: slot, tier: tier)
-        return half * shape.corner
+        // Its corner at its drawn size (#2949), the layout's scale aside.
+        return scale > 0 ? config.cornerRule.cornerPoints(shape.corner, shortHalf: half / scale) * scale
+            : half * shape.corner
     }
 
     /// `slot`'s half width and height at `tier`, in points, when it is a

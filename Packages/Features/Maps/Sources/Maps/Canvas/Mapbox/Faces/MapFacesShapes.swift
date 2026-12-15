@@ -105,6 +105,56 @@ enum MapFaceShape: Sendable, Equatable, Hashable, CaseIterable {
     }
 }
 
+/// A media face's corner grows slower than its size (#2949, the owner
+/// 2026-12-15): the classic face is the reference — at its side and below
+/// its corner is the tile's (0.40 of the side, n = 2.6), and past it the
+/// corner grows as the side to the power `growth` (k), so a big face (the
+/// heard preview, the top three) is a little less round and keeps the tile's
+/// curve: a smaller corner share is a tighter super-ellipse through
+/// `MapFaceShape.exponent(corner:)`, never past `squarestCorner` (n = 3.5).
+///
+/// Read from the face's DRAWN short side wherever a corner is drawn or
+/// placed — the instances (shaders, author mark), the slots (halo, taps,
+/// hero), the placement's boxes — so the corner follows every resize
+/// continuously: a scrub, a step, the top three, a zoom, the flower. A
+/// circle stays a circle: the rule is linear in the corner, from the tile's
+/// (`squareCorner`) to the circle's 1, so a face morphing to a dot keeps
+/// its morph. Pure.
+struct MapFaceCornerRule: Sendable, Equatable, Hashable {
+    /// The classic face's side, in points: the large tier's 48 pt.
+    var referenceSide: Double = 48
+    /// k: the corner grows as `side^k` past the reference. 1: the shape is
+    /// the same at every size (before #2949).
+    var growth: Double
+
+    /// Proportional: the corner a fixed share of the side, as before #2949
+    /// (the placement engine's own config, `PlacementConfig.default`).
+    static let proportional = MapFaceCornerRule(growth: 1)
+    /// The map's: k = 0.6, the issue's start, to be tuned on the device —
+    /// the heard preview at 134 pt then wears ~36 pt (0.27 of its side)
+    /// where the owner's tune of #2811 gave it 37 pt.
+    static let shipped = MapFaceCornerRule(growth: 0.6)
+    /// The debug dashboard's slider (#2949): 0.5 to 1 (today's shape).
+    static let growthRange: ClosedRange<Double> = 0.5...1
+
+    /// The corner, over the short side's half, of a face whose springs
+    /// carry `corner` (1 the circle, `MapFaceShape.squareCorner` the tile)
+    /// drawn `side` points on its short side.
+    func corner(_ corner: Double, side: Double) -> Double {
+        guard corner < 1, referenceSide > 0, growth < 1, side > referenceSide else { return corner }
+        let tile = MapFaceShape.squareCorner
+        let sized = max(tile * pow(side / referenceSide, growth - 1), MapFaceShape.squarestCorner)
+        let squareness = (1 - corner) / (1 - tile)
+        return max(1 - squareness * (1 - sized), MapFaceShape.squarestCorner)
+    }
+
+    /// The same in points, for a face `half` points from its centre to its
+    /// short side.
+    func cornerPoints(_ corner: Double, shortHalf half: Double) -> Double {
+        half * self.corner(corner, side: 2 * half)
+    }
+}
+
 /// What a face draws, in points (#2648): half its square's side (its
 /// radius), its corner, and its width over its height (#2785: a top face at
 /// its media's shape, at its square's area). A circle's corner is its

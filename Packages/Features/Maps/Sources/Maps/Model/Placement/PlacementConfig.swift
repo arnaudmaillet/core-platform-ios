@@ -78,6 +78,9 @@ struct PlacementConfig: Sendable, Equatable {
     /// width in 4:5, the others a quarter larger
     /// (`PlacementTopThree.mediaDiameters`). Nil: `topDiameters`.
     var topMediaDiameters: [Double]?
+    /// A media face's corner by its size (#2949): the map's grows slower
+    /// than the side; the engine's own default keeps it proportional.
+    var cornerRule: MapFaceCornerRule = .proportional
 
     /// The largest tier each class may take. All large by default: priority
     /// alone decides who stays big, as in the reference video.
@@ -127,10 +130,12 @@ struct PlacementConfig: Sendable, Equatable {
     static let `default` = PlacementConfig()
 
     /// The map's faces' config (`MapFacesScene`): the default with the
-    /// bubble gap (#2925).
+    /// bubble gap (#2925) and the corner that grows slower than the side
+    /// (#2949).
     static let map: PlacementConfig = {
         var config = PlacementConfig.default
         config.bubbleGap = mapBubbleGap
+        config.cornerRule = .shipped
         return config
     }()
 

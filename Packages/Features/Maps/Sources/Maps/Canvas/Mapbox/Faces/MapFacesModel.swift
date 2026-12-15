@@ -457,12 +457,12 @@ struct MapFacesModel {
             .map { CGVector(dx: -$0.dx, dy: -$0.dy) }
     }
 
-    /// `record`'s corner at `tier`: its shape's, a little tighter for the
-    /// heard media at its large size (#2811, `PlacementTopThree
-    /// .heardMediaCorner`).
+    /// `record`'s corner at `tier`, as its springs carry it: its shape's at
+    /// every tier. The heard media's tighter corner (#2811) is the size's
+    /// now (#2949, `MapFaceCornerRule`), read where it is drawn: a spring
+    /// between two tiers never jumps it.
     func corner(of record: MapFaceRecord, tier: PlacementTier, media: Bool) -> Double {
-        guard media, tier == .topFirst, placement.topMediaDiameters != nil else { return record.shape.outline.corner }
-        return PlacementTopThree.heardMediaCorner
+        record.shape.outline.corner
     }
 
     /// The width over the height `record` takes at `tier` (#2785): its
@@ -632,7 +632,7 @@ struct MapFacesModel {
             guard let record = records[id] else { continue }
             let haloOnly = keepingHalo && record.isHidden && record.wearsHalo && isOnTheMap(record)
             guard isDrawn(record) || haloOnly else { continue }
-            let face = Self.instance(of: record, size: Float(largestDiameter))
+            let face = Self.instance(of: record, size: Float(largestDiameter), corners: placement.cornerRule)
             out.append(face)
             // Its author's mark, right after it (#2925); never on the heard
             // face, whose pill names its author already.
@@ -657,8 +657,10 @@ struct MapFacesModel {
         return drawOrder.filter { !raised.contains($0) } + below + above
     }
 
-    /// One record's instance.
-    static func instance(of record: MapFaceRecord, size: Float) -> MapFaceInstance {
+    /// One record's instance; its corner at its drawn size (#2949).
+    static func instance(
+        of record: MapFaceRecord, size: Float, corners: MapFaceCornerRule = .proportional
+    ) -> MapFaceInstance {
         let split = MapFacesGeo.split(record.anchor.mercator)
         let ecef = record.anchor.ecef
         let now = record.drawn
@@ -670,7 +672,10 @@ struct MapFacesModel {
         if record.rimFollowsCut { flags |= MapFaceInstance.Flags.cutRim }
         if record.isBubble { flags |= MapFaceInstance.Flags.bubble }
         // The corner rides in the flags' high bits (#2648): a circle's are 0.
-        flags |= MapFaceInstance.Flags.cornerBits(now.corner)
+        // At the face's drawn short side (#2949): the shaders, the author
+        // mark and the halo read it there.
+        let side = now.scale * record.visualScale * Double(size) * MapFaceAspect.shortShare(of: now.aspect)
+        flags |= MapFaceInstance.Flags.cornerBits(corners.corner(now.corner, side: side))
         let rim = Float(now.dot) * dotRimWidth + Float(1 - now.dot) * rimWidth
         // Only a top face animates its sheet: one that left the three stands
         // still at once, whatever the scene has not let go yet.
@@ -715,7 +720,7 @@ struct MapFacesModel {
               isDrawn(record) || (includingHidden && isOnTheMap(record)),
               let anchor = placing(record.anchor) else { return nil }
         let now = record.drawn
-        let outline = outline(of: now)
+        let outline = outline(of: now, visualScale: record.visualScale)
         let scale = anchor.scale * record.visualScale
         return MapFaceSlot(
             id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
@@ -730,13 +735,16 @@ struct MapFacesModel {
     /// its corner — a rounded square's turning to the dot's circle as it
     /// fades to one (#2648) — and its aspect (#2785). A circle's corner is
     /// its radius; a rectangle's is measured on its short side, whose tile
-    /// it wears.
-    func outline(of sample: MapFaceMotion.Sample) -> MapFaceOutline {
+    /// it wears. The corner is the one its size draws (#2949): `visualScale`
+    /// is what the scrub draws over the springs (#2931); the outline stays
+    /// at the springs' size, the caller scales it.
+    func outline(of sample: MapFaceMotion.Sample, visualScale: Double = 1) -> MapFaceOutline {
         let radius = sample.scale * largestDiameter / 2
-        let short = sample.aspect == 1 ? radius : radius * min(sample.aspect, 1 / sample.aspect).squareRoot()
+        let short = radius * MapFaceAspect.shortShare(of: sample.aspect)
         guard sample.corner != 1 else { return MapFaceOutline(radius: radius, corner: short, aspect: sample.aspect) }
+        let corner = placement.cornerRule.corner(sample.corner, side: 2 * short * visualScale)
         return MapFaceOutline(
-            radius: radius, corner: short * (sample.corner * (1 - sample.dot) + sample.dot), aspect: sample.aspect
+            radius: radius, corner: short * (corner * (1 - sample.dot) + sample.dot), aspect: sample.aspect
         )
     }
 

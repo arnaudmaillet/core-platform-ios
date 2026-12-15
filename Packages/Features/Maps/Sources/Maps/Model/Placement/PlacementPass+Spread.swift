@@ -247,7 +247,7 @@ extension PlacementPass {
         let radius = config.largeDiameter * scale / 2
         let shape = candidates[slot].shape
         return PlacementSpread.Outline(
-            halfWidth: radius, halfHeight: radius, corner: shape.isCircle ? radius : radius * shape.corner
+            halfWidth: radius, halfHeight: radius, corner: shape.isCircle ? radius : sizedCorner(shape, shortHalf: radius)
         )
     }
 
@@ -266,8 +266,15 @@ extension PlacementPass {
         let short = min(half.width, half.height)
         return PlacementSpread.Outline(
             halfWidth: half.width, halfHeight: half.height,
-            corner: !shape.isCircle && tier.isFace ? short * shape.corner : short
+            corner: !shape.isCircle && tier.isFace ? sizedCorner(shape, shortHalf: short) : short
         )
+    }
+
+    /// `shape`'s corner, in points, `shortHalf` from its centre to its short
+    /// side at the layout's scale: at its drawn size (#2949).
+    private func sizedCorner(_ shape: PlacementShape, shortHalf: Double) -> Double {
+        guard scale > 0 else { return shortHalf * shape.corner }
+        return config.cornerRule.cornerPoints(shape.corner, shortHalf: shortHalf / scale) * scale
     }
 
     /// Files a petal at `spot`: the satellites' tier, at its outline's size

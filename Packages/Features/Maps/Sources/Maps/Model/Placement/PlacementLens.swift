@@ -171,9 +171,11 @@ enum PlacementLens {
         guard tier.isFace, media else { return .circle(radius) }
         let halves = tier.isTop
             ? PlacementShape.halves(radius: radius, aspect: shape.aspect) : (width: radius, height: radius)
-        return PlacementSpread.Outline(
-            halfWidth: halves.width, halfHeight: halves.height, corner: min(halves.width, halves.height) * shape.corner
-        )
+        // Its corner at its drawn size (#2949), the layout's scale aside.
+        let short = min(halves.width, halves.height)
+        let corner = scale > 0
+            ? config.cornerRule.cornerPoints(shape.corner, shortHalf: short / scale) * scale : short * shape.corner
+        return PlacementSpread.Outline(halfWidth: halves.width, halfHeight: halves.height, corner: corner)
     }
 
     /// Whether `outline` at `centre` stands wholly `margin` inside `area`.

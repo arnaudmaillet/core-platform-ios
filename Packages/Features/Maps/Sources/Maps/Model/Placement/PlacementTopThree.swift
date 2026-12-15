@@ -40,11 +40,10 @@ enum PlacementTopThree {
     /// Instagram grid tile): the first is the side of the square with the
     /// area of a 4:5 rectangle `screenWidth × share` wide (~150 pt on a
     /// 402 pt iPhone: 134 × 168), the others `factor` times today's. Pure.
-    /// The heard media's corner (#2811, the owner 2026-12-10: "réduire un
-    /// peu le radius, garder l'effet ellipse", then "encore un peu plus"):
-    /// the tile's super-ellipse tighter at that size — exponent ~3.35
-    /// against the others' 2.6.
-    static let heardMediaCorner = 0.55
+    /// The heard media's tighter corner (#2811, the owner 2026-12-10:
+    /// "réduire un peu le radius, garder l'effet ellipse") is its size's
+    /// since #2949 (`MapFaceCornerRule`): every face past the classic one's
+    /// side is a little less round, continuously.
 
     static func mediaDiameters(screenWidth: Double, share: Double = 1.0 / 3, factor: Double = 1.25) -> [Double] {
         let width = screenWidth * share

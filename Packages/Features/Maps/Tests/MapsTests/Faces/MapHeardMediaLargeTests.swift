@@ -100,23 +100,29 @@ struct MapHeardMediaLargeTests {
     }
 
     /// The heard media's corner is a little tighter (the owner, 2026-12-10:
-    /// "réduire un peu le radius, garder l'effet ellipse"): a tighter
-    /// super-ellipse, never a straight corner; every other face keeps the
-    /// tile's, and without a screen width nothing changes.
+    /// "réduire un peu le radius, garder l'effet ellipse"), by its size since
+    /// #2949: a tighter super-ellipse, never a straight corner; its springs
+    /// carry the tile's corner, the size draws it; a text post stays round.
     @Test func theHeardMediaHasATighterCorner() throws {
         #expect(abs(MapFaceShape.exponent(corner: MapFaceShape.squareCorner) - MapFaceShape.tileExponent) < 1e-9)
         #expect(MapFaceShape.exponent(corner: 1) == 2)
-        let heard = MapFaceShape.exponent(corner: PlacementTopThree.heardMediaCorner)
+        #expect(MapFaceShape.exponent(corner: 0.1) == MapFaceShape.exponent(corner: MapFaceShape.squarestCorner))
+        var config = PlacementConfig.map
+        config.topMediaDiameters = PlacementTopThree.mediaDiameters(screenWidth: 402)
+        var model = MapFacesModel(placement: config)
+        model.upsert(id: "a", coordinate: PlacementFixtures.paris.coordinate, priority: .init(rank: .rest),
+                     isLocked: false, shape: .square)
+        model.setPicture(cell: 1, aspect: .portrait, for: "a", at: 0)
+        model.apply(layout(.topFirst), at: 0)
+        model.step(at: 5)
+        let first = try #require(model.records["a"])
+        #expect(abs(first.current.corner - MapFaceShape.squareCorner) < 1e-6, "the springs carry the tile's")
+        let slot = try #require(model.slot(of: "a") { _ in MapFacePlaced(point: .zero, scale: 1) })
+        let short = min(slot.halves.width, slot.halves.height)
+        let heard = MapFaceShape.exponent(corner: slot.corner / short)
         #expect(heard > MapFaceShape.tileExponent, "\(heard)")
         #expect(heard < MapFaceShape.exponent(corner: MapFaceShape.squarestCorner), "never the squarest: \(heard)")
-        #expect(MapFaceShape.exponent(corner: 0.1) == MapFaceShape.exponent(corner: MapFaceShape.squarestCorner))
-        let first = try #require(model(tier: .topFirst).records["a"])
-        #expect(abs(first.current.corner - PlacementTopThree.heardMediaCorner) < 1e-6)
-        let second = try #require(model(tier: .topSecond).records["a"])
-        #expect(abs(second.current.corner - MapFaceShape.squareCorner) < 1e-6)
-        let off = try #require(model(tier: .topFirst, width: nil).records["a"])
-        #expect(abs(off.current.corner - MapFaceShape.squareCorner) < 1e-6)
-        let text = try #require(model(tier: .topFirst, media: false).records["a"])
+        let text = try #require(self.model(tier: .topFirst, media: false).records["a"])
         #expect(text.current.corner == 1, "a text post stays a circle")
     }
 
