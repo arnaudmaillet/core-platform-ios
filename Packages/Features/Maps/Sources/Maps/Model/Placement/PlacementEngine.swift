@@ -115,6 +115,19 @@ struct PlacementRoomLayouts: Sendable, Equatable {
     /// faces hold while the app moves the camera (`PlacementFreeze`). The
     /// shown one when nothing is focused or the flowers are shut.
     let laid: PlacementLayout
+    /// What the top three's pick reads: the faces laid with no three, their
+    /// flowers open (#2822) — the same pass whatever the three are. Nil when
+    /// the pass was not asked for it (the camera moving: the pick runs at
+    /// rest only).
+    ///
+    /// ⚠️ NEVER A LAYOUT THE THREE CHANGE (the owner's device 2026-12-15, at
+    /// launch over northern France): the pick read `resting`, the pass's
+    /// flowers with no three but the bare pass without them once three were
+    /// picked. Zoomed out, every face stands in a flower: with no three the
+    /// pick found the petals and took three; with three it found no face and
+    /// took none; and again, the heard face shrinking and growing back every
+    /// half second, untouched.
+    var pickable: PlacementLayout?
 }
 
 /// The placement pass: greedy, in priority order, in screen space.
@@ -142,14 +155,22 @@ enum PlacementEngine {
     /// The spread (#2822) is the shown layout's only: the neighbours rest
     /// where the pass alone puts them, so a spread face goes back to its
     /// true point once the zoom leaves no room.
-    static func layouts(_ snapshot: PlacementSnapshot) -> PlacementRoomLayouts {
+    ///
+    /// `picks`: the pick's layout (`PlacementRoomLayouts.pickable`) is laid
+    /// too — the pass with no three, whatever `snapshot`'s three are.
+    static func layouts(_ snapshot: PlacementSnapshot, picks: Bool = true) -> PlacementRoomLayouts {
+        let free = snapshot.with(topIDs: [], previous: snapshot.previous)
         guard !snapshot.topIDs.isEmpty else {
-            let pass = run(snapshot.with(topIDs: [], previous: snapshot.previous))
-            return PlacementRoomLayouts(shown: pass.spread, resting: pass.base, laid: pass.laid)
+            let pass = run(free)
+            var layouts = PlacementRoomLayouts(shown: pass.spread, resting: pass.base, laid: pass.laid)
+            if picks { layouts.pickable = pass.laid }
+            return layouts
         }
-        let resting = layout(snapshot.with(topIDs: [], previous: snapshot.previous).withoutSpread)
+        let resting = layout(free.withoutSpread)
         let shown = run(snapshot.with(topIDs: snapshot.topIDs, previous: resting))
-        return PlacementRoomLayouts(shown: shown.spread, resting: resting, laid: shown.laid)
+        var layouts = PlacementRoomLayouts(shown: shown.spread, resting: resting, laid: shown.laid)
+        if picks { layouts.pickable = run(free).laid }
+        return layouts
     }
 
     /// The layout, and the exact circle tests the pass made to reach it: the
@@ -359,8 +380,8 @@ enum PlacementOffMain {
     }
 
     /// `snapshot`'s shown and resting layouts (`PlacementEngine.layouts`).
-    static func layouts(_ snapshot: PlacementSnapshot) async -> PlacementRoomLayouts {
-        await Task.detached(priority: .userInitiated) { PlacementEngine.layouts(snapshot) }.value
+    static func layouts(_ snapshot: PlacementSnapshot, picks: Bool = true) async -> PlacementRoomLayouts {
+        await Task.detached(priority: .userInitiated) { PlacementEngine.layouts(snapshot, picks: picks) }.value
     }
 
     /// The held layout drawn for `snapshot`'s three (`PlacementFreeze.layout`).

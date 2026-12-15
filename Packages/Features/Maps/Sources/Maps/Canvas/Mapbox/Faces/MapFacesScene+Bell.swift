@@ -158,6 +158,7 @@ extension MapFacesScene {
         let now = CACurrentMediaTime()
         laidLayout = laid.layouts.laid
         restingLayout = laid.layouts.resting
+        pickableLayout = laid.layouts.pickable
         lastLayout = laid.layouts.shown
         closingFlowers = [:]
         model.apply(laid.layouts.shown, at: now)

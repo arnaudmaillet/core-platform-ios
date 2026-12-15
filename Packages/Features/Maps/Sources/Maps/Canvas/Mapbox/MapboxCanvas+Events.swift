@@ -284,6 +284,7 @@ extension MapboxCanvas {
         // The three keep their sizes while the map moves (#2637), and the
         // map draws at its full rate again (`facesPaceChanged`).
         topThreeRest.cancel()
+        topThreeLatch.inputChanged()
         snappedNav.mapMoved()
         mapView.preferredFrameRateRange = Self.mapFrameRateRange
         guard !instantRestPending else { return }

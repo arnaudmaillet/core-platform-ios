@@ -77,6 +77,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
     let facesTapDelegate = MapFacesTapDelegate()
     /// The top three's pick, waiting for the map to rest (#2637).
     lazy var topThreeRest = MapRestPick()
+    /// The three, once decided, stand till something real changes
+    /// (`PlacementTopThree.Latch`, the owner's device 2026-12-15).
+    var topThreeLatch = PlacementTopThree.Latch()
     /// Whether a post has a sound the map can play: the largest of
     /// the three is the best one that does. Nil: none is told apart.
     var postHasSound: ((PostID) -> Bool)?

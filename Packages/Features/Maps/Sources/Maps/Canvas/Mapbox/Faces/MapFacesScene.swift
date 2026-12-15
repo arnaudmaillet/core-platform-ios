@@ -65,8 +65,11 @@ final class MapFacesScene {
     var lastLayout: PlacementLayout?
     /// The same layout without them: each pass's hysteresis, so the faces
     /// that made room go back to their slots once a face leaves the three
-    /// (#2629's room chain), and what the three's pick reads.
+    /// (#2629's room chain).
     var restingLayout: PlacementLayout?
+    /// What the three's pick reads (`PlacementRoomLayouts.pickable`): the
+    /// last pass at rest's faces with no three. Nil after a pass on the move.
+    var pickableLayout: PlacementLayout?
     /// The last pass's shown layout before the lens (#2863): what a hold
     /// keeps.
     var laidLayout: PlacementLayout?
@@ -393,7 +396,7 @@ final class MapFacesScene {
         let snapshot = placementSnapshot(frame, camera: camera, region: region)
             .with(topIDs: three, previous: restingLayout ?? lastLayout)
         Task { [weak self] in
-            let layouts = await PlacementOffMain.layouts(snapshot)
+            let layouts = await PlacementOffMain.layouts(snapshot, picks: false)
             guard self != nil else { return }
             ready(layouts.shown, frame)
         }
@@ -636,12 +639,13 @@ extension MapFacesScene {
         isPlacing = true
         Task { [weak self] in
             let started = CACurrentMediaTime()
-            let layouts = await PlacementOffMain.layouts(snapshot)
+            let layouts = await PlacementOffMain.layouts(snapshot, picks: !camera.isMoving)
             guard let self else { return }
             renderer.stats.recordPlacement((CACurrentMediaTime() - started) * 1000)
             isPlacing = false
             laidLayout = layouts.laid
             restingLayout = layouts.resting
+            pickableLayout = layouts.pickable
             applyLayout(layouts.shown)
             // The app's move began while this pass ran: it holds this one.
             hold.passLanded { heldLayout() }

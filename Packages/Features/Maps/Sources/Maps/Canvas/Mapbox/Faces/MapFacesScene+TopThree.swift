@@ -11,14 +11,15 @@ import UIKit
 // keeps their sheets on the GPU.
 
 extension MapFacesScene {
-    /// The faces the pick may take, where their resting slots stand in the
-    /// last frame: placed as faces in the resting layout (no boost), with
-    /// their picture (a face waiting for it is a dot), open (a locked
+    /// The faces the pick may take, where their slots stand in the last
+    /// frame: placed as faces in the pick's layout (`pickableLayout`: no
+    /// three, no boost, the flowers open — the same whatever the three are),
+    /// with their picture (a face waiting for it is a dot), open (a locked
     /// country's face is a teaser), staying. Nil while the last frame is
-    /// stale or no pass has run.
+    /// stale or the last pass ran on the move.
     func topThreeCandidates(camera: CameraState) -> [PlacementTopThree.Candidate]? {
-        guard let frame = freshFrame(camera), let resting = restingLayout else { return nil }
-        return resting.entries.compactMap { entry in
+        guard let frame = freshFrame(camera), let pickable = pickableLayout else { return nil }
+        return pickable.entries.compactMap { entry in
             guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
                   record.hasPicture, let anchor = frame.screenPoint(record.anchor) else { return nil }
             return PlacementTopThree.Candidate(

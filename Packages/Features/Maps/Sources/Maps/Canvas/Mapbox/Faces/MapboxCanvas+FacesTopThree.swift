@@ -47,6 +47,9 @@ extension MapboxCanvas {
             if focus != navigator.focusID { navigator.follow(focus) }
         }
         if Self.logsTopThree { topThreeScores = PlacementTopThree.scoring(posts, in: viewport) }
+        // Decided: a pick coming back to a three it left, nothing having
+        // changed, leaves the three as they are (the owner 2026-12-15).
+        picked = topThreeLatch.settle(picked, current: faces.topIDs, data: faces.indexVersion)
         let changed = faces.setTopThree(picked)
         if changed { accessibility.setNeedsRebuild() }
         // The heard face grows away from the screen's edge: the free map it
