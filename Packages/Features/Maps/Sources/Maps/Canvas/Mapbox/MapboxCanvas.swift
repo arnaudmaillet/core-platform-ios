@@ -124,12 +124,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The screen's chrome the MVP's map keeps clear of (#2921,
     /// `refreshCalmChrome`); nil, or the flag off: none.
     var calmChrome: (() -> MapCalmChrome)?
-    /// The MVP's camera (#2923): its move under way (a touch bumps it), the
-    /// 2D/3D button and the compass, whether the 3D objects are up.
+    /// The MVP's camera (#2923): its move under way (a touch bumps it).
     var calmMoveToken = 0
-    var calmTilt: MapCalmTiltControls?
-    var calmObjectsRaised = false
-    /// Nothing that way within a flick's reach (#2923): the screen's note.
+    /// Nothing that way on the whole map (#2923): the screen's note.
     var onNothingThisWay: (() -> Void)?
     #if DEBUG
     /// The debug style picker (#2932): shown with the dashboard's switch.
@@ -182,7 +179,6 @@ final class MapboxCanvas: NSObject, MapCanvas {
         if zoomTilts { installZoomTilt() }
         installEdgeZoom(gesture: edgeZooms)
         if snappedNavs { installSnappedNav() }
-        if style.isCalm { installCalmTilt() }
         #if DEBUG
         stylePicker = picker
         picker.attach(to: self)
@@ -296,8 +292,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
     }
 
     var showsCompass: Bool = true {
-        // The MVP has its own compass (#2923, `MapCalmTiltControls`).
-        didSet { mapView.ornaments.options.compass.visibility = showsCompass && !style.isCalm ? .adaptive : .hidden }
+        didSet { mapView.ornaments.options.compass.visibility = showsCompass ? .adaptive : .hidden }
     }
 
     func applyDepthBound() {

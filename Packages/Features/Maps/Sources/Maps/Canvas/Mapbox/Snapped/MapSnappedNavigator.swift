@@ -550,8 +550,9 @@ final class MapSnappedNavigator: NSObject {
     /// the halo out on the way and landing on it once the map rests.
     /// Nothing on the whole map: a rebound, with `.boundary`.
     private func reachFarther(_ direction: CGVector) {
-        // The MVP (#2923): a flick's reach stops at `offscreenReach`.
-        guard tuning.reachesFarther, let field = host.snappedReachField(direction) else {
+        // The MVP too (the owner 2026-12-15): never a dead end while a post
+        // lies that way — the map reaches it, as an endless scroll would.
+        guard let field = host.snappedReachField(direction) else {
             rebound(direction)
             return
         }

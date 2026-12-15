@@ -50,31 +50,18 @@ struct MapCalmCameraTests {
         }
     }
 
-    @Test func theCompassShowsOnlyWhileTurnedOrTilted() {
-        #expect(!MapCalmTiltControls.showsCompass(bearing: 0, pitch: 0))
-        #expect(!MapCalmTiltControls.showsCompass(bearing: 360, pitch: 0.2))
-        #expect(MapCalmTiltControls.showsCompass(bearing: 12, pitch: 0))
-        #expect(MapCalmTiltControls.showsCompass(bearing: 0, pitch: 30))
-        #expect(MapCalmTiltControls.showsCompass(bearing: -90, pitch: 0))
-    }
-
     // MARK: The flags
 
-    @Test func theMVPTakesTheZoomTiltAwayAndKeepsTheSnappedSteps() {
-        #expect(MapFlags.zoomTilts(flagOn: true, mvp: false))
-        #expect(!MapFlags.zoomTilts(flagOn: true, mvp: true))
-        #expect(!MapFlags.zoomTilts(flagOn: false, mvp: false))
+    @Test func theMVPKeepsTheSnappedSteps() {
         #expect(MapFlags.snappedNavs(flagOn: false, mvp: true))
         #expect(MapFlags.snappedNavs(flagOn: true, mvp: false))
         #expect(!MapFlags.snappedNavs(flagOn: false, mvp: false))
     }
 
-    @Test func theMVPTuningCapsTheReachAndHopsInTheComfortZone() {
+    @Test func theMVPTuningHopsInTheComfortZone() {
         let today = MapSnappedNavTuning.standard
-        #expect(today.reachesFarther)
         #expect(!today.hopsInComfortZone)
         let calm = MapSnappedNavTuning.launch(mvp: true)
-        #expect(!calm.reachesFarther)
         #expect(calm.hopsInComfortZone)
         #expect(calm.offscreenReach == 1.5)
         #expect(MapSnappedNavTuning.launch(mvp: false) == today)

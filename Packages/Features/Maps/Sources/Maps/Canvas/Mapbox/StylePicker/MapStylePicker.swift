@@ -115,8 +115,6 @@ final class MapStylePicker {
     func styleDidLoad() {
         applied = [:]
         applyConfiguration()
-        // The style's own 3D objects are off: the MVP's raised ones again.
-        if let canvas, canvas.calmObjectsRaised { canvas.setTiltObjects(true) }
     }
 
     /// Light or dark: the configuration for the new appearance, what changed.
@@ -245,7 +243,6 @@ final class MapStylePicker {
             print("[style-picker] configuration not taken: \(error)")
         }
         canvas.zoomTilt?.styleReloaded()
-        if canvas.calmObjectsRaised { canvas.setTiltObjects(true) }
     }
 
     // MARK: The views

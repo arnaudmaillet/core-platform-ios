@@ -91,10 +91,6 @@ struct MapSnappedNavTuning: Equatable {
     var comfortInset: CGFloat = 0.2
     /// The room a heard face keeps off the free map's edge (#2811).
     var faceMargin: CGFloat = 16
-    /// Nothing that way within `offscreenReach`: the map reaches farther
-    /// (#2803); with the MVP (#2923) it rebounds — far travel belongs to the
-    /// zoom out, the search and the row.
-    var reachesFarther = true
     /// Back to snapped after a free move: the post nearest the focus spot;
     /// with the MVP (#2923) the nearest in the comfort zone, the camera
     /// staying where it came to rest.
@@ -115,7 +111,6 @@ struct MapSnappedNavTuning: Equatable {
     static func launch(mvp: Bool = MapFlags.mvp) -> MapSnappedNavTuning {
         var tuning = standard
         if mvp {
-            tuning.reachesFarther = false
             tuning.hopsInComfortZone = true
             tuning.aimCone = 20
             tuning.flickBackReturns = true

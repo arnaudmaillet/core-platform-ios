@@ -409,7 +409,15 @@ extension MapboxCanvas: MapSnappedNavHost {
             ? .ease(duration: 0.15, curve: .easeInOut)
             : together ? .ease(duration: tuning.reachGlide, curve: .easeInOut) : .fly(duration: tuning.farFlight)
         // A reach lands where the held layout has no face (#2863): laid as
-        // the camera goes.
+        // the camera goes. The MVP (the owner 2026-12-15): the zoom out that
+        // frames both is the viewer's own flick, one ease as asked (≤ 1 s);
+        // past a quarter turn, the calm camera's far cut (#2923's dip), the
+        // place's title at its rest (#2927) — never a long flight.
+        if style.isCalm, together {
+            let glide = min(tuning.reachGlide, MapCalmCamera.longest)
+            let ease = MapCameraMotion.ease(duration: glide, curve: .easeInOut)
+            return move(to: camera, motion: ease, holdsFaces: false, automatic: false)
+        }
         move(to: camera, motion: motion, holdsFaces: false)
     }
 

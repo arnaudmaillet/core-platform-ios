@@ -36,12 +36,6 @@ enum MapFlags {
         flagOn || mvp
     }
 
-    /// Whether the map tilts with the zoom: its flag, never with the MVP
-    /// (#2923: tilt only on request). Pure, for tests.
-    static func zoomTilts(flagOn: Bool, mvp: Bool) -> Bool {
-        flagOn && !mvp
-    }
-
     /// Whether this launch's map steps between posts.
     static func drawsSnappedNav() -> Bool {
         #if DEBUG
@@ -135,7 +129,9 @@ enum MapFlags {
     static func drawsZoomTilt() -> Bool {
         #if DEBUG
         // `-map-zoom-tilt`: flat to Neighbourhood, 45° at Street (#2668).
-        zoomTilt(flagOn: zoomTilts(flagOn: DebugFlags.isOn("-map-zoom-tilt"), mvp: mvp), isDebugBuild: true)
+        // With the MVP too (the owner 2026-12-15: the tilt follows the
+        // viewer's own zoom; no 3D button).
+        zoomTilt(flagOn: DebugFlags.isOn("-map-zoom-tilt"), isDebugBuild: true)
         #else
         false
         #endif
