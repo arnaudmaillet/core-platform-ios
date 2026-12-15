@@ -2,10 +2,12 @@ import Testing
 import UIKit
 @testable import DesignSystem
 
-/// The profile header's selector at rest (#2694, the owner 2026-12-04):
-/// labels at their own width that run out under the screen's edges, no
-/// arrows, a free scroll, the selection brought in just enough, the line
-/// under the selected label, a tab bar to VoiceOver.
+/// The profile header's selector at rest (#2694, the owner 2026-12-04;
+/// #2953, 2026-12-15): each tab its glyph and the selected one its title
+/// (`UnderlineTabGlyphTests`), spread with equal spacing when they fit, a
+/// free scroll that runs out under the screen's edges when not, the
+/// selection brought in just enough, the line under the selected tab, a tab
+/// bar to VoiceOver. Title-only tabs, here, keep their titles.
 @MainActor
 struct UnderlineTabRowTests {
     private static let sevenTabs = ["Posts", "Channels", "Reposts", "Tagged", "Saved", "History", "Liked"]
@@ -38,28 +40,39 @@ struct UnderlineTabRowTests {
         #expect(row.debugInkInRow(at: 6).maxX > 370 + Self.margin)
     }
 
-    /// Few tabs fill the column in equal shares, each label centred in its
-    /// own (the owner, 2026-12-04, a profile with Posts and Tagged).
-    @Test func labelsThatFitShareTheWidthEqually() {
+    /// Few tabs spread across the column with equal air between every two
+    /// and half of it at both ends (#2953; equal shares when their inks are
+    /// equal, as #2694 had them).
+    @Test func labelsThatFitAreSpreadWithEqualSpacing() {
         let row = row(["Posts", "Tagged"])
         #expect(!row.debugScrolls)
-        #expect(abs(row.debugInkInRow(at: 0).midX - 370 / 4) < 0.5, "Posts is not centred in its half")
-        #expect(abs(row.debugInkInRow(at: 1).midX - 370 * 3 / 4) < 0.5, "Tagged is not centred in its half")
+        let posts = row.debugInkInRow(at: 0), tagged = row.debugInkInRow(at: 1)
+        let between = tagged.minX - posts.maxX
+        #expect(abs(posts.minX - between / 2) < 0.5 && abs((370 - tagged.maxX) - between / 2) < 0.5, "\(posts) \(tagged)")
     }
 
-    @Test func aLabelWiderThanAShareKeepsItsWidthAndTheRoomIsShared() {
-        let titles: [CGFloat] = [40, 200, 40]
-        let layout = UnderlineTabRow.tabWidths(titles, in: 370)
-        #expect(layout.fills)
-        #expect(abs(layout.widths.reduce(0, +) - 370) < 0.01, "the tabs don't span the column")
-        #expect(layout.widths[1] >= 200 + UnderlineTabRow.labelGap, "the long label's tab is narrower than it")
-        let extras = zip(layout.widths, titles).map { $0 - $1 }
+    @Test func inksThatFitShareTheRoomLeftEqually() {
+        let inks: [CGFloat] = [40, 200, 40]
+        let widths = UnderlineTabRow.tabWidths(inks, fits: true, in: 370)
+        #expect(abs(widths.reduce(0, +) - 370) < 0.01, "the tabs don't span the column")
+        let extras = zip(widths, inks).map { $0 - $1 }
         #expect(Set(extras.map { ($0 * 100).rounded() }).count == 1, "the room left is not shared equally")
     }
 
-    @Test func labelsThatDontFitKeepTheirNaturalWidthsAndScroll() {
-        let layout = UnderlineTabRow.tabWidths([120, 120, 120, 120], in: 370)
-        #expect(!layout.fills && layout.widths.allSatisfy { $0 == 120 + UnderlineTabRow.labelGap })
+    @Test func inksThatDontFitKeepTheirWidthsAndTheFixedGap() {
+        #expect(!UnderlineTabRow.fits(folded: [120, 120, 120, 120], unfolded: [120, 120, 120, 120], in: 370))
+        let widths = UnderlineTabRow.tabWidths([120, 120, 120, 120], fits: false, in: 370)
+        #expect(widths.allSatisfy { $0 == 120 + UnderlineTabRow.labelGap })
+    }
+
+    /// The fit is judged with the WIDEST title out, whichever is selected,
+    /// so a swipe never flips the row between spreading and scrolling.
+    @Test func theFitIsJudgedOnTheWidestTitle() {
+        let folded: [CGFloat] = [20, 20, 20, 20]
+        let unfolded: [CGFloat] = [60, 20 + 150, 60, 60]
+        // 80 + 150 + 3 × 24 = 302.
+        #expect(UnderlineTabRow.fits(folded: folded, unfolded: unfolded, in: 302))
+        #expect(!UnderlineTabRow.fits(folded: folded, unfolded: unfolded, in: 300))
     }
 
     @Test func oneTabStillMakesARow() {

@@ -34,11 +34,12 @@ public final class HeroPageSelector {
     }
 
     public let bar: PagedTabBar
-    /// The header's look at rest (#2694): no glass, labels at their width, a line
-    /// under the selected label (`UnderlineTabRow`). Past the threshold the bar
-    /// wears `bar`, the glass strip, exactly as before; the two are kept in
-    /// step — titles, selection, the pager's progress — and never shown at
-    /// once: the row hides while the strip is in the bar. Nil off the header.
+    /// The header's look at rest (#2694): no glass, each tab its glyph and
+    /// the selected one its title too (#2953), a line under the selected tab
+    /// (`UnderlineTabRow`). Past the threshold the bar wears `bar`, the glass
+    /// strip, with the same tabs and its pill; the two are kept in step —
+    /// tabs, selection, the pager's progress — and never shown at once: the
+    /// row hides while the strip is in the bar. Nil off the header.
     public let headerRow: UnderlineTabRow?
     public let placement: Placement
     /// The header's home for the strip (`.header`): the page kind's header
@@ -135,8 +136,14 @@ public final class HeroPageSelector {
 
     /// The tabs' titles, for the strip and the header's row alike.
     public func setTitles(_ titles: [String]) {
-        bar.setTitles(titles)
-        headerRow?.setTitles(titles)
+        setTabs(SelectorTab.titled(titles))
+    }
+
+    /// The tabs — titles and glyphs (#2953) — for the strip and the
+    /// header's row alike: each tab its glyph, the selected one its title.
+    public func setTabs(_ tabs: [SelectorTab]) {
+        bar.setTabs(tabs)
+        headerRow?.setTabs(tabs)
     }
 
     /// Gives the strip its home on `screen`, once: the header's slot

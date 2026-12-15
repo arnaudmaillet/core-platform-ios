@@ -41,7 +41,7 @@ Native chrome is shown, hidden and animated by UIKit only ([ADR 0005](decisions/
   - Its width is UIKit's; constraints on the content are inert. Adapt the content to the environment trait (`PagedTabBar.segmentSizing`).
 - **Glass repaints a subview's `backgroundColor`** with its own rounded corner at the item's first appearance, so `cornerRadius` and masks cannot shape it. Paint fills that must keep their shape as a `CAShapeLayer` (`MonogramAvatarView`) (PR #277).
 - **Glass draws labels as vibrant content.**
-  - Inside a bar platter, a leaf label's partial `alpha` renders opaque. Fade a colour or a container, never a label's alpha (`SegmentView`).
+  - Inside a bar platter, a leaf label's partial `alpha` renders opaque. Fade a colour or a container, never a label's alpha (`PagedTabBarSegment`).
   - A `UILabel`'s colour is overridden in a glass bar item: avatar initials are drawn into a layer's contents (`MonogramAvatarView`) (#2051).
   - Text attachments go vibrant: a red heart turned black. Put coloured glyphs in a `UIImageView` beside the label.
   - Semantic colours resolve differently inside a glass content view or a glass sheet: an inverted-ink badge (`.label` ground, `.systemBackground` text) vanished in dark mode, and a tinted template heart turned pink. Use fixed inks or `.alwaysOriginal` images, and check both appearances.

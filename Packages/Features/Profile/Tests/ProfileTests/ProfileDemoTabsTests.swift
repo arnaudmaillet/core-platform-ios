@@ -1,13 +1,13 @@
 import Testing
 @testable import Profile
 
-/// The `-profile-many-tabs` switch (#2694): six demo pages after the real
-/// ones, shown empty, so the owner sees the selector with many tabs.
+/// The `-profile-many-tabs` switch (#2694; twelve pages since #2953): demo
+/// pages after the real ones, shown empty, so the owner sees the selector
+/// with many tabs.
 @MainActor
 struct ProfileDemoTabsTests {
-    @Test func theSwitchAddsSixNumberedDemoTabs() {
-        #expect(ProfileTab.demoTabs(on: true).map(\.title)
-            == ["Demo 1", "Demo 2", "Demo 3", "Demo 4", "Demo 5", "Demo 6"])
+    @Test func theSwitchAddsTwelveNumberedDemoTabs() {
+        #expect(ProfileTab.demoTabs(on: true).map(\.title) == (1...12).map { "Demo \($0)" })
         #expect(ProfileTab.demoTabs(on: false).isEmpty)
     }
 

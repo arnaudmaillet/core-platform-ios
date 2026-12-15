@@ -12,7 +12,7 @@ import UIKit
 /// reaction rail (#2913).
 ///
 /// ⚠️ **A MASK ON THE SCROLL VIEW, NEVER AN ALPHA ON A LABEL.** Inside a bar
-/// platter a leaf label's partial alpha renders opaque (`SegmentView`); a
+/// platter a leaf label's partial alpha renders opaque (`PagedTabBarSegment`); a
 /// container's mask fades what it holds as one. The mask sits in the scroll
 /// view's own layer, whose bounds move with the content offset, so it is
 /// re-laid on every layout pass — UIKit lays a scroll view out on every

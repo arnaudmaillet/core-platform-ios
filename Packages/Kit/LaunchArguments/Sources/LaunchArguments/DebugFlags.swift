@@ -46,8 +46,8 @@ public enum DebugFlags {
                 + "throughout, the sheets and the composer opened from it dark too (#2879)",
              appliesAtLaunch: false),
         Flag(argument: "-profile-many-tabs", title: "Profile: many tabs",
-             detail: "Every profile gets six demo tabs (empty pages) beside its real ones, to see the selector "
-                + "with many tabs: four slots, the arrows, the snap (#2694)",
+             detail: "Every profile gets twelve demo tabs (empty pages) beside its real ones, to see the selector "
+                + "with too many tabs to fit: the scroll, the selection brought in (#2694, #2953)",
              appliesAtLaunch: true),
         Flag(argument: "-tab-swipe", title: "Swipe between tabs",
              detail: "Past the ends of Messages' and Profile's tabs, and from the map's right edge, a swipe brings "

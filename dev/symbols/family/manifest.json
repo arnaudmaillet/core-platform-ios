@@ -3051,10 +3051,6 @@
     {
       "symbol": "core.export",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.tag",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     }
   ]
 }

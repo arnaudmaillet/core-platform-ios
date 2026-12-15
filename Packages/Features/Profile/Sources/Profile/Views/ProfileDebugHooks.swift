@@ -223,6 +223,15 @@ final class ProfileDebugHooks {
                 host.selectTab(at: index)
             }
         }
+        // `-profile-tab-progress <pages>` (#2953): holds the pages part way
+        // between two once the tabs are in (`0.5`: half way from the first
+        // to the second), the selector's titles folding and unfolding with
+        // them, for a capture mid-swipe.
+        if let progress = LaunchArgument.profileTabProgress.doubleValue(in: arguments) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                self?.host.galleryPager.debugHoldProgress(CGFloat(progress))
+            }
+        }
         // `-profile-view-all [seconds]`: pushes the media gallery a chunk's
         // "View all" opens (#631), once the posts have had time to land.
         if LaunchArgument.profileViewAll.isPassed(in: arguments) {

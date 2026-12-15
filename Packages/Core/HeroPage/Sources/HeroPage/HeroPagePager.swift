@@ -348,6 +348,13 @@ open class HeroPagePager<Tab: Equatable>: UIView {
     public func debugSelectItem(at index: Int) -> Bool {
         (activePage as? any PostGridPageDebugging)?.debugSelectItem(at: index) ?? false
     }
+
+    /// Holds the pages part way between two (in pages: `0.5` is half way
+    /// from the first to the second), as a finger would mid-swipe: the
+    /// selector's captures (#2953). Nothing settles until a real swipe.
+    public func debugHoldProgress(_ progress: CGFloat) {
+        scrub(to: progress)
+    }
     #endif
 
     /// Only the page being read may hold pool slots — the other tabs are laid
