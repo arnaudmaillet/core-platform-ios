@@ -2,68 +2,102 @@ import Testing
 import UIKit
 @testable import Maps
 
-/// The heard pill follows the swipe (#2948): it rides the heard face under
-/// the threshold, leaves at its tick, comes back under it with ~10 %
-/// hysteresis or on a short release, leaves at a step's start and arrives
-/// once the step has landed; its menu opens only at rest.
+/// The heard pill follows the swipe (#2948, the owner's revision
+/// 2026-12-15): it leaves the heard face as the slide starts, unseen in
+/// between, and comes in under the target as the target grows; back with a
+/// short release's rewind; a step carries it along the faces' landing; its
+/// menu opens only at rest.
 struct MapHeardPillMotionTests {
-    func atRest() -> MapHeardPillMotion {
-        var motion = MapHeardPillMotion()
-        #expect(motion.landed(sameFace: true) == .arrive(riding: nil))
+    typealias Motion = MapHeardPillMotion
+
+    func atRest() -> Motion {
+        var motion = Motion()
+        #expect(motion.landed(sameFace: true) == .arrive)
         #expect(motion.phase == .rest && motion.allowsMenu)
         return motion
     }
 
-    @Test func itRidesTheHeardFaceAndEasesWithTheProgress() {
-        var motion = atRest()
-        #expect(motion.scrub(0) == .follow(scale: 1))
-        #expect(motion.scrub(0.5) == .follow(scale: MapHeardPillMotion.scale(progress: 0.5)))
-        guard case .follow(let scale) = motion.scrub(0.99) else { Issue.record("it rides"); return }
-        #expect(abs(scale - 0.9208) < 1e-9)
-        #expect(!motion.allowsMenu, "no menu while the finger slides")
-        #expect(MapHeardPillMotion.scale(progress: 1) == MapHeardPillMotion.smallestScale)
+    /// Whole on the heard face before the slide, gone from it within its
+    /// first third, unseen across the handover, whole on the target with the
+    /// target's growth.
+    @Test func itLeavesAtTheSlidesStartAndArrivesWithTheTargetsGrowth() {
+        #expect(Motion.presence(progress: 0) == .whole)
+        #expect(Motion.presence(progress: Motion.leaveSpan.lowerBound) == .whole, "the dead zone: nothing yet")
+        let early = Motion.presence(progress: 0.15)
+        #expect(!early.onTarget && early.amount > 0.05 && early.amount < 0.95, "already going early in the slide")
+        #expect(Motion.presence(progress: Motion.leaveSpan.upperBound).amount == 0)
+        let handover = Motion.presence(progress: Motion.handover)
+        #expect(handover.onTarget && handover.amount == 0, "the words change faces unseen")
+        #expect(Motion.presence(progress: Motion.arriveSpan.lowerBound).amount == 0)
+        #expect(Motion.presence(progress: 0.8).onTarget)
+        #expect(Motion.presence(progress: 1) == Motion.Presence(onTarget: true, amount: 1))
+        #expect(Motion.presence(progress: 1.06).amount == 1, "the rubber band: whole")
     }
 
-    @Test func itLeavesAtTheThresholdsTickAndComesBackUnderItWithHysteresis() {
+    /// The presence only ever falls off the heard face and rises on the
+    /// target as the progress grows — so a rewind runs it back the same way.
+    @Test func thePresenceIsMonotonicOnEachSide() {
+        let steps = stride(from: 0.0, through: 1.0, by: 0.01).map { Motion.presence(progress: $0) }
+        let leaving = steps.filter { !$0.onTarget }.map(\.amount)
+        let arriving = steps.filter(\.onTarget).map(\.amount)
+        #expect(leaving == leaving.sorted(by: >))
+        #expect(arriving == arriving.sorted())
+        #expect(!leaving.isEmpty && !arriving.isEmpty)
+    }
+
+    /// The finger slides: the ride carries it; nothing before the scrub's
+    /// start; no menu meanwhile.
+    @Test func theSlideCarriesItAndHoldsTheMenu() {
+        var motion = atRest()
+        #expect(motion.scrub(0) == .none, "under the scrub's start: still at rest")
+        #expect(motion.allowsMenu)
+        #expect(motion.scrub(0.2) == .scrub)
+        #expect(motion.phase == .scrubbing && motion.isStepping && !motion.allowsMenu)
+        #expect(motion.scrub(0.9) == .scrub)
+        #expect(motion.hide() == .none, "the slide owns it")
+        #expect(motion.landed(sameFace: false) == .none, "no placement under the slide")
+    }
+
+    /// Released short, it goes back with the faces' rewind, and is at rest
+    /// once the rewind ends.
+    @Test func aShortReleaseRewindsItBackToTheHeardFace() {
+        var motion = atRest()
+        _ = motion.scrub(0.7)
+        #expect(motion.scrubEnded(commits: false) == .rewind)
+        #expect(motion.phase == .rewinding && !motion.allowsMenu)
+        #expect(motion.scrub(0.3) == .scrub, "the finger back during the rewind")
+        #expect(motion.scrubEnded(commits: false) == .rewind)
+        motion.rideEnded(shown: true)
+        #expect(motion.phase == .rest && motion.allowsMenu)
+    }
+
+    /// A committed release lands it with the faces; the step that follows
+    /// it changes nothing; it is at rest on the new face once landed — or
+    /// hidden, when it found no face or no words to show there.
+    @Test func aCommittedReleaseLandsItWithTheFaces() {
         var motion = atRest()
         _ = motion.scrub(0.8)
-        #expect(motion.scrub(1) == .leave, "at the tick")
-        #expect(motion.scrub(1.04) == .none, "the rubber band: still gone")
-        #expect(motion.scrub(0.95) == .none, "inside the hysteresis: still gone")
-        #expect(motion.scrub(0.89) == .arrive(riding: 0.89), "back under the old face")
-        #expect(motion.phase == .riding(progress: 0.89))
-        #expect(motion.scrub(0.95) == .follow(scale: MapHeardPillMotion.scale(progress: 0.95)), "no flicker")
+        #expect(motion.scrubEnded(commits: true) == .land)
+        #expect(motion.stepStarted() == .none, "the step after the release: already landing")
+        #expect(motion.phase == .landing && motion.isMoving)
+        motion.rideEnded(shown: true)
+        #expect(motion.phase == .rest)
+        var nowhere = atRest()
+        _ = nowhere.stepStarted()
+        nowhere.rideEnded(shown: false)
+        #expect(nowhere.phase == .hidden)
+        #expect(nowhere.landed(sameFace: false) == .arrive, "the heard face at rest brings it")
     }
 
-    @Test func aShortReleaseBringsItBack() {
-        var riding = atRest()
-        _ = riding.scrub(0.6)
-        #expect(riding.scrubEnded(commits: false) == .settle)
-        #expect(riding.phase == .rest)
-        var left = atRest()
-        _ = left.scrub(1.02)
-        #expect(left.scrubEnded(commits: false) == .arrive(riding: nil), "with the faces' rewind")
-        #expect(left.allowsMenu)
-    }
-
-    /// The step takes it away; it never names the old person under the new
-    /// face: it arrives only once the step has landed.
-    @Test func aStepTakesItAwayAndTheLandingBringsTheNewOne() {
-        var released = atRest()
-        _ = released.scrub(0.7)
-        #expect(released.scrubEnded(commits: true) == .leave, "a release projected past the reach")
-        #expect(released.stepStarted() == .none, "already away")
-        #expect(released.scrub(0.2) == .none)
-        #expect(released.landed(sameFace: false) == .arrive(riding: nil))
-        var past = atRest()
-        _ = past.scrub(1.1)
-        #expect(past.scrubEnded(commits: true) == .none, "it left at the tick")
-        #expect(past.phase == .awayForStep)
-        // No scrub: a flick, the rotor, a tap on another face.
+    /// A step with no scrub (a flick, the rotor, a tap on another face): the
+    /// same landing, from the heard face — and from nothing when hidden.
+    @Test func aStepWithoutAScrubLandsItToo() {
         var flick = atRest()
-        #expect(flick.stepStarted() == .leave)
+        #expect(flick.stepStarted() == .land)
         #expect(flick.isMoving && !flick.allowsMenu)
-        #expect(flick.landed(sameFace: false) == .arrive(riding: nil))
+        var hidden = Motion()
+        #expect(hidden.stepStarted() == .land)
+        #expect(hidden.scrub(0.5) == .none)
     }
 
     /// Another post heard at rest (a top-three change): the old pill leaves
@@ -72,28 +106,28 @@ struct MapHeardPillMotionTests {
         var motion = atRest()
         #expect(motion.landed(sameFace: true) == .none)
         #expect(motion.landed(sameFace: false) == .leave)
-        #expect(motion.landed(sameFace: true) == .arrive(riding: nil))
+        #expect(motion.landed(sameFace: true) == .arrive)
     }
 
     @Test func theMapMovingOnItsOwnHidesIt() {
         var motion = atRest()
         #expect(motion.hide() == .leave)
         #expect(motion.hide() == .none)
-        #expect(motion.landed(sameFace: true) == .arrive(riding: nil))
-        var away = atRest()
-        _ = away.stepStarted()
-        #expect(away.hide() == .none)
+        #expect(motion.landed(sameFace: true) == .arrive)
+        var landing = atRest()
+        _ = landing.stepStarted()
+        #expect(landing.hide() == .none, "the step's own glide keeps it")
     }
 
-    /// Its menu asked for too low (#2948): the map rises under it, the pill
-    /// riding its face — the map's own move does not take it away, and no
-    /// menu opens until the map rests.
-    @Test func theMapsRiseForTheMenuKeepsThePillAndHoldsTheMenuTillItRests() {
+    /// Its menu asked for short of room (#2948): the map moves under it,
+    /// the pill riding its face — the map's own move does not take it away,
+    /// and no menu opens until the map rests.
+    @Test func theMapsMoveForTheMenuKeepsThePillAndHoldsTheMenuTillItRests() {
         var motion = atRest()
         let started = motion.liftStarted()
         #expect(started && motion.phase == .liftingForMenu)
-        #expect(!motion.allowsMenu && motion.isMoving, "no menu, no second press while the map rises")
-        #expect(motion.hide() == .none, "the map's rise is not a move that takes it away")
+        #expect(!motion.allowsMenu && motion.isMoving, "no menu, no second press while the map moves")
+        #expect(motion.hide() == .none, "the map's move is not one that takes it away")
         #expect(motion.phase == .liftingForMenu)
         #expect(motion.landed(sameFace: true) == .none)
         let landed = motion.liftLanded()
@@ -102,21 +136,21 @@ struct MapHeardPillMotionTests {
         #expect(!again, "once")
     }
 
-    /// Only a pill at rest lifts; a step during the rise takes the pill as
-    /// usual, and the rise's rest then opens nothing.
-    @Test func onlyAPillAtRestLiftsAndAStepTakesItMeanwhile() {
-        var hidden = MapHeardPillMotion()
+    /// Only a pill at rest moves the map; a step during the move takes the
+    /// pill as usual, and the move's rest then opens nothing.
+    @Test func onlyAPillAtRestMovesTheMapAndAStepTakesItMeanwhile() {
+        var hidden = Motion()
         let fromHidden = hidden.liftStarted()
         #expect(!fromHidden)
-        var riding = atRest()
-        _ = riding.scrub(0.4)
-        let fromRiding = riding.liftStarted()
-        #expect(!fromRiding)
+        var scrubbing = atRest()
+        _ = scrubbing.scrub(0.4)
+        let fromScrub = scrubbing.liftStarted()
+        #expect(!fromScrub)
         var lifting = atRest()
         _ = lifting.liftStarted()
-        #expect(lifting.stepStarted() == .leave)
+        #expect(lifting.stepStarted() == .land)
         let landed = lifting.liftLanded()
-        #expect(!landed && lifting.phase == .awayForStep)
+        #expect(!landed && lifting.phase == .landing)
     }
 }
 
@@ -158,6 +192,99 @@ struct MapHeardPillViewMotionTests {
         #expect(pill.surface.transform == .identity, "no scale")
         await withCheckedContinuation { done in pill.arrive(reduceMotion: true) { done.resume() } }
         #expect(pill.surface.transform == .identity && pill.alpha > 0.99)
+    }
+
+    /// ⚠️ The owner's recording (#2948, 2026-12-15): the pill arrived under
+    /// the new face with the last person's words for ~150 ms. A pill that
+    /// has left is hidden, and a button lays its configuration out on a
+    /// deferred pass: its label kept the old words until the arrival's
+    /// animation, whose glass materialize carried them in. The new words are
+    /// laid out the moment they are given, before anything animates.
+    @Test func aPillThatLeftTakesItsNewWordsBeforeItArrives() async {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let pill = MapHeardPillView(frame: CGRect(x: 100, y: 400, width: 200, height: MapHeardPillView.height))
+        window.addSubview(pill)
+        window.isHidden = false
+        defer {
+            pill.removeFromSuperview()
+            window.isHidden = true
+        }
+        pill.alpha = 1
+        pill.isHidden = false
+        pill.show(MapHeardPillView.Content(name: "Rita", avatarURL: nil, age: "28w", reason: .topNearby), pipeline: nil)
+        pill.layoutIfNeeded()
+        #expect(Self.words(in: pill.surface).contains { $0.hasPrefix("Rita") })
+        await withCheckedContinuation { done in pill.leave(reduceMotion: false) { done.resume() } }
+        #expect(pill.isHidden)
+        pill.show(MapHeardPillView.Content(name: "Tom", avatarURL: nil, age: "28w", reason: .friend), pipeline: nil)
+        let shown = Self.words(in: pill.surface)
+        #expect(shown.contains { $0.hasPrefix("Tom") }, "the new words, laid out: \(shown)")
+        #expect(!shown.contains { $0.contains("Rita") }, "never the old words in the pill that arrives: \(shown)")
+        let stale = Self.layersAwaitingDisplay(in: pill.surface.layer)
+        #expect(stale.isEmpty, "the new words drawn, no old picture left to cross-fade from: \(stale)")
+    }
+
+    /// The layers whose picture is not drawn yet: a hidden layer keeps its
+    /// last one till it shows.
+    private static func layersAwaitingDisplay(in layer: CALayer) -> [String] {
+        let name = layer.delegate.map { String(describing: type(of: $0)) } ?? String(describing: type(of: layer))
+        return (layer.needsDisplay() ? [name] : [])
+            + (layer.sublayers ?? []).flatMap { layersAwaitingDisplay(in: $0) }
+    }
+
+    /// A step scrubs its presence: no menu meanwhile; settled whole it is the
+    /// glass button at rest, settled gone it is hidden, its glass off.
+    @Test func aStepScrubsItsPresenceAndSettlesItWholeOrGone() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let pill = MapHeardPillView(frame: CGRect(x: 100, y: 400, width: 160, height: MapHeardPillView.height))
+        window.addSubview(pill)
+        window.isHidden = false
+        defer {
+            pill.removeFromSuperview()
+            window.isHidden = true
+        }
+        pill.show(MapHeardPillView.Content(name: "Léa", avatarURL: nil, age: "2h", reason: .new), pipeline: nil)
+        pill.setPresence(0.4, reduceMotion: false)
+        #expect(pill.isScrubbingPresence && !pill.isUserInteractionEnabled && !pill.isHidden)
+        pill.setPresence(0.9, reduceMotion: false)
+        pill.settlePresence(whole: true)
+        #expect(!pill.isScrubbingPresence)
+        #expect(pill.isMaterialized && pill.alpha > 0.99 && pill.surface.transform == .identity)
+        pill.setPresence(0.3, reduceMotion: false)
+        pill.settlePresence(whole: false)
+        #expect(pill.isHidden && pill.alpha < 0.01 && !pill.isMaterialized)
+        #expect(pill.surface.configuration?.attributedTitle != nil, "its words kept for the next face")
+    }
+
+    /// The measure behind the scrubbed materialize (#2948), printed for the
+    /// record: a paused animator holds the glass's own animations at its
+    /// fraction (iOS 27 simulator).
+    @Test func measureTheScrubbedMaterialize() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let pill = MapHeardPillView(frame: CGRect(x: 100, y: 400, width: 160, height: MapHeardPillView.height))
+        window.addSubview(pill)
+        window.isHidden = false
+        defer {
+            pill.removeFromSuperview()
+            window.isHidden = true
+        }
+        pill.show(MapHeardPillView.Content(name: "Léa", avatarURL: nil, age: "2h", reason: .new), pipeline: nil)
+        pill.setPresence(0.5, reduceMotion: false)
+        let animations = Self.animations(in: pill.layer)
+        print("MAPPILL scrubbed materialize: effect views \(Self.effectViews(in: pill.surface).count), "
+              + "animations \(animations.map { "\($0.key) speed \($0.speed)" })")
+        let glass = animations.filter { $0.key.hasPrefix("filters.glassBackground") }
+        #expect(!glass.isEmpty && glass.allSatisfy { $0.speed == 0 }, "the glass's own filters held at the fraction")
+        pill.settlePresence(whole: true)
+    }
+
+    private static func words(in view: UIView) -> [String] {
+        ((view as? UILabel)?.text.map { [$0] } ?? []) + view.subviews.flatMap { words(in: $0) }
+    }
+
+    private static func animations(in layer: CALayer) -> [(key: String, speed: Float)] {
+        let own = (layer.animationKeys() ?? []).map { ($0, layer.animation(forKey: $0)?.speed ?? 0) }
+        return own.map { (key: $0.0, speed: $0.1) } + (layer.sublayers ?? []).flatMap { animations(in: $0) }
     }
 
     /// The measure behind the choice (#2948), printed for the record —

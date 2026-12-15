@@ -27,10 +27,15 @@ final class MapMVPState {
     var pillMotion = MapHeardPillMotion()
     let pillRider = MapHeardPillRider()
     var pillPostID: PostID?
-    /// The map's rise for the pill's menu while it runs (#2948,
-    /// `MapHeardMenuLift`): the calm camera's token, and whether the pill
-    /// left for it (it changes sides of its face).
-    var menuLift: (token: Int, pillLeft: Bool)?
+    /// The face the pill names at rest, and during a step the face it goes
+    /// to — its post once its words are known — and whether it stands on
+    /// that one now (#2948).
+    var pillFaceID: String?
+    var pillTarget: (id: String, post: PostID?)?
+    var pillOnTarget = false
+    /// The map's move for the pill's menu while it runs (#2948,
+    /// `MapHeardMenuLift`): the calm camera's token.
+    var menuLift: Int?
     /// When the pill last landed from such a rise: the menu opening then
     /// takes no second one.
     var menuLiftedAt: CFTimeInterval = -.infinity
@@ -169,8 +174,9 @@ extension MapsViewController {
 
     /// The pill goes while the map moves: the face it names moves with it.
     func hideHeardPill() {
-        // The map rises for the pill's menu (#2948): the pill rides its face.
-        guard mvp.pillMotion.phase != .liftingForMenu else { return }
+        // The map moves for the pill's menu, or a step's glide carries it
+        // (#2948): the pill rides its face.
+        guard !mvp.pillMotion.isMoving else { return }
         mvp.pillPlacement?.cancel()
         mvp.pillRider.stop()
         playPill(mvp.pillMotion.hide())
@@ -197,14 +203,15 @@ extension MapsViewController {
     static let pillSettle: TimeInterval = 0.45
 
     /// The heard face at rest (#2948): the pill arrives under it with its
-    /// person's words already in it — after a step, or from nothing — or,
-    /// another post heard while it stood, leaves first and then arrives:
-    /// never a swap of words in place, never a jump.
+    /// person's words already in it — from nothing — or, another post heard
+    /// while it stood, leaves first and then arrives: never a swap of words
+    /// in place, never a jump. (A step carries it on its own ride.)
     private func placeHeardPill() {
         guard let pill = mvp.heardPill else { return }
-        guard !isRegionTransitioning, let content = heardPillContent(),
-              let mapbox = canvas as? MapboxCanvas, let marker = mapbox.heardMarker,
-              let face = mapbox.markerFrame(for: marker) else { return hideHeardPill() }
+        guard !isRegionTransitioning, let mapbox = canvas as? MapboxCanvas, let marker = mapbox.heardMarker,
+              let content = pillContent(for: marker), let face = mapbox.markerFrame(for: marker) else {
+            return hideHeardPill()
+        }
         let post = (marker as? MapAnnotation)?.pin.postID
         let move = mvp.pillMotion.landed(sameFace: post == mvp.pillPostID)
         switch move {
@@ -212,20 +219,24 @@ extension MapsViewController {
             return playPill(move) { [weak self] in self?.placeHeardPill() }
         case .arrive:
             mvp.pillPostID = post
+            mvp.pillFaceID = mapbox.store.id(of: marker)
             dressHeardPill(pill, content, marker: marker, face: face)
             playPill(move)
         default:
             guard mvp.pillMotion.phase == .rest else { return }
             // The same post, still: its words may age; its face may have moved.
+            mvp.pillFaceID = mapbox.store.id(of: marker)
             dressHeardPill(pill, content, marker: marker, face: face)
             mvp.pillRider.hold(for: Self.pillHold) { [weak self] progress in self?.ridePill(progress: progress) }
+            // A face pressed long and stepped to: named now, its menu opens.
+            openPendingFaceMenu()
         }
     }
 
-    /// The pill's words, menu and size for the heard post; placed under its
-    /// face when it is not shown (it arrives there).
-    private func dressHeardPill(
-        _ pill: MapHeardPillView, _ content: MapHeardPillView.Content, marker: any MapMarker, face: CGRect
+    /// The pill's words, menu and size for `marker`'s post; placed under its
+    /// `face` when it is not shown (it arrives there).
+    func dressHeardPill(
+        _ pill: MapHeardPillView, _ content: MapHeardPillView.Content, marker: any MapMarker, face: CGRect?
     ) {
         pill.show(content, pipeline: imagePipeline)
         if let annotation = marker as? MapAnnotation { pill.menu = faceMenu(for: annotation, anchor: pill.surface) }
@@ -234,16 +245,10 @@ extension MapsViewController {
         #endif
         let width = pill.fittingWidth(limit: view.bounds.width - 2 * Spacing.lg)
         pill.bounds = CGRect(x: 0, y: 0, width: width, height: MapHeardPillView.height)
-        if pill.isHidden || pill.alpha < 0.01 {
+        if let face, pill.isHidden || pill.alpha < 0.01 {
             pill.transform = .identity
-            pill.center = heardPillCentre(pill, face: face)
+            standPill(pill, under: face)
         }
-    }
-
-    /// The pill's centre under `face` at its own size.
-    private func heardPillCentre(_ pill: MapHeardPillView, face: CGRect) -> CGPoint {
-        let frame = Self.pillFrame(face: face, size: pill.bounds.size, bounds: view.bounds, insets: chromeInsets)
-        return CGPoint(x: frame.midX, y: frame.midY)
     }
 
     /// Where the pill stands: centred under the face, 8 pt below it — or
@@ -257,10 +262,10 @@ extension MapsViewController {
         return CGRect(x: x, y: y, width: size.width, height: size.height)
     }
 
-    /// What the pill says for the heard post: nil while its author is not
+    /// What the pill says for `marker`'s post: nil while its author is not
     /// known.
-    private func heardPillContent() -> MapHeardPillView.Content? {
-        guard let marker = (canvas as? MapboxCanvas)?.heardMarker as? MapAnnotation,
+    func pillContent(for marker: any MapMarker) -> MapHeardPillView.Content? {
+        guard let marker = marker as? MapAnnotation,
               let author = mvp.postAuthors?.author(of: marker.pin.postID) else { return nil }
         let now = Date()
         return MapHeardPillView.Content(

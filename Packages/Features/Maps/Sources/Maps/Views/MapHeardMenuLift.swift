@@ -1,27 +1,44 @@
 import UIKit
 
-/// The heard face's menu opens downward out of its pill (#2948, the owner
-/// 2026-12-15: "force it to open downward, even if the annotation has to
-/// move up — opened upward it hides the whole post").
+/// The heard face's menu opens out of its pill, away from the face (#2948,
+/// the owner 2026-12-15: "force it to open downward, even if the annotation
+/// has to move up — opened upward it hides the whole post"; then "when the
+/// pill sits below the annotation the menu opens downward, when it sits
+/// above it, upward").
 ///
-/// The pill attaches its menu under itself (`MapHeardPillView.MenuSurface`),
-/// so UIKit opens it downward, its top on the pill's. Where the room under
-/// the pill is short of the menu, UIKit slides the whole menu up to the
-/// window's safe-area bottom — over the pill, then over the face. So a pill
-/// that low first rises with its face: the map glides up by the shortfall in
-/// one calm pan (`MapboxCanvas.riseForMenu`), then the menu opens. Never
-/// past the free map's top: the face keeps its margin there (#2811's edge
-/// shift would push it back down), and a lift too small to see is none.
-/// When the menu closes the map stays: a second move the viewer never asked
-/// for would undo the one they just watched (#2923: the camera moves only
-/// for you).
+/// A pill under its face attaches its menu under itself
+/// (`MapHeardPillView.MenuSurface`), so UIKit opens it downward, its top on
+/// the pill's; a pill above its face — near the row — attaches it above, and
+/// it opens upward, its bottom on the pill's. Where the room that way is
+/// short of the menu, UIKit slides the whole menu back to the window's safe
+/// area — over the pill, then over the face. So a pill short of room first
+/// moves with its face: the map glides by the shortfall in one calm pan
+/// (`MapboxCanvas.riseForMenu`) — up under a pill below its face, down under
+/// one above it — then the menu opens. Never past the free map's edge: the
+/// face keeps its margin there (#2811's edge shift would push it back), and
+/// a move too small to see is none. When the menu closes the map stays: a
+/// second move the viewer never asked for would undo the one they just
+/// watched (#2923: the camera moves only for you).
 ///
 /// Pure: the screen gives the frames, in one space.
 enum MapHeardMenuLift {
-    /// The pill's gap under its face (`MapsViewController.pillFrame`).
+    /// The pill's gap from its face (`MapsViewController.pillFrame`).
     static let pillGap: CGFloat = 8
-    /// A lift smaller than this is none: the menu's slide covers less.
+    /// A move smaller than this is none: the menu's slide covers less.
     static let least: CGFloat = 4
+
+    /// Which side of its face the pill stands on.
+    enum Side: Equatable {
+        /// Under the face: the menu opens downward.
+        case below
+        /// Above it (the row under the face): the menu opens upward.
+        case above
+    }
+
+    /// The side of `face` the `pill` stands on. Pure.
+    static func side(pill: CGRect, face: CGRect) -> Side {
+        pill.midY < face.midY ? .above : .below
+    }
 
     /// How far the map rises so a menu `menuHeight` tall, opening down from
     /// the top of the pill under `face`, ends above `bottom` (the window's
@@ -40,6 +57,22 @@ enum MapHeardMenuLift {
         let lift = min(shortfall, room)
         guard lift >= least else { return 0 }
         return lift + max(0, edgeShift)
+    }
+
+    /// How far the map lowers so a menu `menuHeight` tall, opening up from
+    /// the bottom of the pill above `face`, starts under `top` (the window's
+    /// safe-area top) — the mirror of `lift`. Capped so the face's bottom
+    /// stays `margin` above `freeBottom` (a pill above its face stands near
+    /// the row, so there is seldom room: UIKit's slide covers the rest).
+    /// Zero when the menu fits.
+    static func lower(
+        face: CGRect, menuHeight: CGFloat, top: CGFloat, freeBottom: CGFloat, margin: CGFloat
+    ) -> CGFloat {
+        let shortfall = top - (face.minY - pillGap - menuHeight)
+        guard shortfall >= least else { return 0 }
+        let room = max(0, freeBottom - margin - face.maxY)
+        let lower = min(shortfall, room)
+        return lower >= least ? lower : 0
     }
 
     // MARK: - The menu's height

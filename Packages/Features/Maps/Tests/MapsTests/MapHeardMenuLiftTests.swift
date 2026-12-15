@@ -70,6 +70,21 @@ struct MapHeardMenuLiftTests {
         #expect(lift(self.face(top: 330), edgeShift: 24) == 0, "a menu that fits ignores it")
     }
 
+    /// The mirror (#2948): a pill above its face opens its menu upward;
+    /// short of room under the safe area's top, the map lowers by the
+    /// shortfall, never past the free map's bottom.
+    @Test func aPillAboveItsFaceShortOfRoomLowersTheMapByTheShortfall() {
+        let top: CGFloat = 62, freeBottom: CGFloat = 780
+        func lower(_ face: CGRect) -> CGFloat {
+            MapHeardMenuLift.lower(face: face, menuHeight: menu, top: top, freeBottom: freeBottom, margin: margin)
+        }
+        #expect(lower(face(top: 520)) == 0, "the menu from 512 up to 221: it fits")
+        let high = face(top: 300) // the menu up to 1: 61 short
+        #expect(abs(lower(high) - (top - (high.minY - MapHeardMenuLift.pillGap - menu))) < 0.001)
+        let atTheBottom = CGRect(x: 100, y: 200, width: 240, height: freeBottom - margin - 200)
+        #expect(lower(atTheBottom) == 0, "no room under the face: no move")
+    }
+
     /// The face menu's height: measured at Large text, 291⅓ pt for a title
     /// and five rows in two groups; taller with the text.
     @Test func theMenusHeightIsTheMeasuredOneAndGrowsWithTheText() {

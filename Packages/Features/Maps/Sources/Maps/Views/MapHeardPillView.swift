@@ -106,14 +106,42 @@ final class MapHeardPillView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// Shows `content`, the avatar from `pipeline`.
+    ///
+    /// ⚠️ THE NEW WORDS ARE DRAWN AT ONCE, UNANIMATED (#2948, the owner's
+    /// recording 2026-12-15: an arriving pill showed the last person's words
+    /// for ~150 ms, then cross-faded to the new ones). A pill that has left
+    /// is hidden, and Core Animation draws no hidden layer: its label took
+    /// the new words but its picture stayed the old person's. The arrival
+    /// swaps the configuration for the glass one inside its animation, and
+    /// the button animates its content's `contents` from that stale picture
+    /// to the new one — the old words, fading in, under the new face. Laid
+    /// out and drawn here, outside any animation, the label's picture holds
+    /// the new words before anything animates
+    /// (`aPillThatLeftTakesItsNewWordsBeforeItArrives`).
     func show(_ content: Content, pipeline: ImagePipeline?) {
         guard content != self.content else { return }
         self.content = content
         surface.configuration?.attributedTitle = Self.title(content)
         setAvatar(content, pipeline: pipeline)
+        settleContent()
         // Two doors, as two buttons for VoiceOver: the face's own element
         // says who, when and why (#2925).
         accessibilityElements = [profileElement(content.name), postElement(content)]
+    }
+
+    /// Applies the button's configuration and draws it now, outside any
+    /// animation — hidden or not.
+    private func settleContent() {
+        UIView.performWithoutAnimation {
+            surface.setNeedsUpdateConfiguration()
+            surface.layoutIfNeeded()
+            Self.drawNow(surface.layer)
+        }
+    }
+
+    private static func drawNow(_ layer: CALayer) {
+        layer.displayIfNeeded()
+        layer.sublayers?.forEach { drawNow($0) }
     }
 
     /// "Léa" in the label's weight, "· 2h · New" in the secondary one.
@@ -145,6 +173,7 @@ final class MapHeardPillView: UIView {
             guard let image = try? await pipeline.image(for: url, size: .avatar), !Task.isCancelled,
                   let self, self.content == content else { return }
             self.surface.configuration?.image = Self.round(image)
+            self.settleContent()
         }
     }
 
@@ -244,8 +273,80 @@ final class MapHeardPillView: UIView {
         isMaterialized = on
     }
 
+    // MARK: - Presence along a step (#2948, the owner's revision)
+
+    /// The paused materialize a step scrubs, while one carries the pill.
+    private var presenceAnimator: UIViewPropertyAnimator?
+
+    /// Whether a step scrubs its presence now.
+    var isScrubbingPresence: Bool { presenceAnimator != nil }
+
+    /// ⚠️ A STEP SCRUBS THE GLASS'S OWN MATERIALIZE (#2948). The pill comes
+    /// and goes with the faces' growth, frame by frame, so its glass cannot
+    /// run on a clock: the materialize — the configuration swapped for the
+    /// glass one, its fade and its scale — is one paused property animator,
+    /// and `amount` is its `fractionComplete` (0 gone, 1 whole). A paused
+    /// animator holds every Core Animation animation its block added, the
+    /// glass's own filters included, at that fraction
+    /// (`MapHeardPillViewMotionTests.measureTheScrubbedMaterialize`). No menu
+    /// from it meanwhile. Under Reduce Motion: no scale, the glass and the
+    /// fade alone — a cross-fade with the progress.
+    func setPresence(_ amount: Double, reduceMotion: Bool) {
+        isUserInteractionEnabled = false
+        let animator = presenceAnimator ?? makePresenceAnimator(reduceMotion: reduceMotion)
+        animator.fractionComplete = CGFloat(min(max(amount, 0), 1))
+    }
+
+    /// The scrubbed presence ends: whole, materialized and still (`whole`),
+    /// or gone and hidden, its glass off.
+    func settlePresence(whole: Bool) {
+        guard let animator = presenceAnimator else { return }
+        presenceAnimator = nil
+        animator.stopAnimation(false)
+        animator.finishAnimation(at: whole ? .end : .start)
+        guard !whole else {
+            alpha = 1
+            surface.transform = .identity
+            return
+        }
+        // A configuration is no animatable property: finished at its start,
+        // the glass stays on unless set off again.
+        UIView.performWithoutAnimation {
+            setGlass(false)
+            surface.layoutIfNeeded()
+        }
+        alpha = 0
+        isHidden = true
+    }
+
+    /// From gone to whole, paused at its start: the glass off, no fade, the
+    /// left scale — unanimated — then the materialize inside the animator.
+    private func makePresenceAnimator(reduceMotion: Bool) -> UIViewPropertyAnimator {
+        layer.removeAllAnimations()
+        surface.layer.removeAllAnimations()
+        let scale = Self.leftScale
+        UIView.performWithoutAnimation {
+            setGlass(false)
+            surface.layoutIfNeeded()
+        }
+        alpha = 0
+        surface.transform = reduceMotion ? .identity : CGAffineTransform(scaleX: scale, y: scale)
+        isHidden = false
+        let animator = UIViewPropertyAnimator(duration: Self.arriveDuration, curve: .linear) {
+            self.setGlass(true)
+            self.surface.layoutIfNeeded()
+            self.alpha = 1
+            self.surface.transform = .identity
+        }
+        animator.pausesOnCompletion = true
+        animator.pauseAnimation()
+        presenceAnimator = animator
+        return animator
+    }
+
     /// Leaves where it stands; no menu from it on its way. Hidden once gone.
     func leave(reduceMotion: Bool, completion: @escaping () -> Void) {
+        settlePresence(whole: true)
         isUserInteractionEnabled = false
         guard !isHidden, alpha > 0.01 else {
             setGlass(false)
@@ -268,6 +369,7 @@ final class MapHeardPillView: UIView {
     /// materializes with a light bounce in, or with a fade alone under
     /// Reduce Motion.
     func arrive(reduceMotion: Bool, completion: @escaping () -> Void) {
+        settlePresence(whole: false)
         isHidden = false
         let from = Self.leftScale, over = Self.arrivalOvershoot
         if alpha < 0.01, !reduceMotion { surface.transform = CGAffineTransform(scaleX: from, y: from) }
@@ -337,25 +439,38 @@ final class MapHeardPillView: UIView {
     /// The pill's glass button: its menu opens on a long press, or once
     /// when asked (`openMenu`), then a tap is the pill's again.
     ///
-    /// ⚠️ ITS MENU ALWAYS OPENS DOWNWARD (#2948, the owner 2026-12-15: opened
-    /// upward, it hid the whole heard post). UIKit picks a button menu's side
-    /// by the button's HALF OF THE SCREEN, not by the room: measured on the
-    /// iOS 27 simulator (iPhone 17 Pro Max, 956 pt), the default
+    /// ⚠️ ITS MENU OPENS AWAY FROM THE FACE (#2948, the owner 2026-12-15:
+    /// "under the annotation, downward; above it, upward" — opened toward the
+    /// face it hid the whole heard post). UIKit picks a button menu's side by
+    /// the button's HALF OF THE SCREEN, not by the room: measured on the iOS
+    /// 27 simulator (iPhone 17 Pro Max, 956 pt), the default
     /// `menuAttachmentPoint(for:)` is (0, +22.5) — down — while the button's
     /// centre is above the window's middle, and (0, −22.5) — up, the items
-    /// reversed — past it (centre at 459 pt: down; at 497 pt: up). The
-    /// attachment point is public and the menu still morphs out of the
-    /// button: attached at the pill's bottom edge, it opened downward at
-    /// every height measured, its top on the pill's. Where the room below is
-    /// short, UIKit slides the whole menu up to the safe area's bottom — so
-    /// the map rises first for a pill that low (`MapHeardMenuLift`).
+    /// reversed — past it (centre at 459 pt: down; at 497 pt: up); attached
+    /// at y = 0 or at the bottom edge it opened downward at every height
+    /// measured, its top on the pill's. The attachment point is public and
+    /// the menu still morphs out of the button: a pill under its face
+    /// attaches it at its bottom edge (down), a pill above it at UIKit's own
+    /// upward point (`opensUpward`). Where the room that way is short, UIKit
+    /// slides the whole menu back over the pill and the face — so the map
+    /// moves first for a pill short of room (`MapHeardMenuLift`).
     final class MenuSurface: UIButton {
         /// Asked as a long press starts the menu: true when the screen takes
-        /// it over (the map rises first, then `openMenu`), so none opens now.
+        /// it over (the map moves first, then `openMenu`), so none opens now.
         var defersMenu: (() -> Bool)?
+        /// The pill stands above its face: its menu opens upward.
+        var opensUpward = false
 
         override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
-            CGPoint(x: super.menuAttachmentPoint(for: configuration).x, y: bounds.maxY)
+            let system = super.menuAttachmentPoint(for: configuration)
+            return CGPoint(x: system.x, y: Self.attachment(opensUpward: opensUpward, system: system.y, bounds: bounds))
+        }
+
+        /// Where its menu attaches, vertically: the bottom edge (down), or
+        /// UIKit's own upward point — above the pill — when it opens up. Pure.
+        nonisolated static func attachment(opensUpward: Bool, system: CGFloat, bounds: CGRect) -> CGFloat {
+            guard opensUpward else { return bounds.maxY }
+            return system != 0 ? -abs(system) : -bounds.height
         }
 
         override func contextMenuInteraction(
