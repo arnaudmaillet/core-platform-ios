@@ -44,12 +44,11 @@ final class ToastMessageSheet: UIViewController {
     private(set) var messageLabel = UILabel()
     /// The toolbar's one item, filling it — nil without an action.
     private(set) var actionButton: StretchedBarLabel?
-    /// The bar's close ✕.
-    private(set) lazy var closeItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.close() })
-        item.identifier = "toastSheet.close"
-        return item
-    }()
+    /// The bar's close ✕: the owner's (#2955), an image item rather than the
+    /// system's `.close`, which would draw the SF Symbol.
+    private(set) lazy var closeItem = BarItems.icon(
+        id: "toastSheet.close", image: AppSymbol.closeMark.image(role: .control), label: "Close"
+    ) { [weak self] in self?.close() }
     private var hasGone = false
 
     /// The glyph's size: large, the sheet's headline (the owner, 2026-10-19).

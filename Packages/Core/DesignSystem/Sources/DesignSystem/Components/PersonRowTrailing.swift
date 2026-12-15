@@ -76,7 +76,7 @@ public struct PersonRowTrailingAction {
     /// The search history's ✕: forget this person.
     public static func remove(_ displayName: String, handler: @escaping () -> Void) -> Self {
         Self(
-            image: UIImage.symbol(named: "xmark"), tint: .tertiaryLabel,
+            image: AppSymbol.closeMark.image(role: .control), tint: .tertiaryLabel,
             accessibilityLabel: "Remove \(displayName)", handler: handler
         )
     }
@@ -84,10 +84,10 @@ public struct PersonRowTrailingAction {
     /// A search completion's ↖ (#2854): put `text` in the field to keep
     /// typing from. The ✕'s sibling — the same size, weight and tint, the
     /// same 44 pt target — so the two read as one family of accessories;
-    /// the system's arrow, the convention of every large search list.
+    /// the arrow of every large search list, in the owner's drawing (#2955).
     public static func fillSearch(_ text: String, handler: @escaping () -> Void) -> Self {
         Self(
-            image: UIImage.symbol(named: "arrow.up.left"), tint: .tertiaryLabel,
+            image: AppSymbol.arrowUpLeft.image(role: .control), tint: .tertiaryLabel,
             accessibilityLabel: "Fill search with “\(text)”", handler: handler
         )
     }
@@ -272,7 +272,7 @@ final class PersonRowRelationshipView: UIView {
 final class PersonRowAnswerView: UIView {
     let approve = AppButton(aspect: .rowAction, size: .row, content: .title("Approve"))
     let decline: AppIconButton = {
-        let button = AppIconButton(style: .glyph, content: .symbol("xmark"))
+        let button = AppIconButton(style: .glyph, content: .symbol(AppSymbol.closeMark.rawValue))
         button.inkColor = .secondaryLabel
         return button
     }()

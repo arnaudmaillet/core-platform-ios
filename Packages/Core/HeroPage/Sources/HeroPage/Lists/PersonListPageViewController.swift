@@ -122,7 +122,7 @@ final class PersonListPageViewController: UIViewController {
         }
         guard !row.actions.isEmpty else { return .none }
         return .custom(PersonRowTrailingAction(
-            image: UIImage.symbol(named: "ellipsis"), tint: .secondaryLabel, accessibilityLabel: "Manage \(row.name)"
+            image: AppSymbol.moreDots.image(), tint: .secondaryLabel, accessibilityLabel: "Manage \(row.name)"
         ) { [weak self, weak cell] in self?.presentMenu(for: row, from: cell) })
     }
 
@@ -204,7 +204,7 @@ final class PersonListPageViewController: UIViewController {
             contentUnavailableConfiguration = empty
         case .failed(let message):
             var failed = UIContentUnavailableConfiguration.empty()
-            failed.image = UIImage.symbol(named: "exclamationmark.triangle")
+            failed.image = AppSymbol.alertTriangle.image(role: .mark)
             failed.text = "Couldn't Load"
             failed.secondaryText = message
             var button = UIButton.Configuration.borderless()

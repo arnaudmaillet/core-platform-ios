@@ -124,7 +124,7 @@ final class ToastCloseButton: UIButton {
     init() {
         super.init(frame: .zero)
         var configuration = UIButton.Configuration.filled()
-        configuration.image = UIImage.symbol(named: "xmark")
+        configuration.image = AppSymbol.closeMark.image(role: .control)
         configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
             .applying(UIImage.SymbolConfiguration(weight: .semibold))
         configuration.cornerStyle = .capsule

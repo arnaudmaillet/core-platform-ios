@@ -92,7 +92,8 @@ Beyond the root rows, a glyph swaps where it means the same: Security Checkup, A
 ## Part 6: the lots, every SF Symbol the app still drew (#2954)
 On 2026-12-14 and 15 the owner redrew, in the family, every glyph the app still took from SF Symbols (the inventory of 2026-12-13, `docs/design/icon-inventory-2026-12-13.md`, section 4): **158 drawings in 11 lots**, plus **lot 12, `identification`** (a tag, for the posts a person is tagged in: #2953's Tagged tab). Each is imported here as one `core.*` symbolset per face, the outline and its `.fill`: **159 drawings, 318 symbolsets**. Where a system glyph means what an existing glyph of the family already means, the owner's table reuses it (**16 reuses**, no duplicate).
 
-**No site draws them yet.** Every one is in the manifest's `awaitingPlaces`; the call sites follow in #2955, #2956, #2957, #2958 (and #2953 for `core.posts` and `core.tag`), from the table below. Then #2959 keeps SF Symbols out with a guard.
+**Their call sites, issue by issue** (#2955, #2956, #2957, #2958, and #2953 for `core.posts` and `core.tag`), from the table below. A glyph waits in the manifest's `awaitingPlaces` until its first site draws it, then leaves the list. Then #2959 keeps SF Symbols out with a guard.
+- **#2955** (sites 1/4): the shared components, the toasts' default glyphs (`Feedback.Kind.defaultSymbol`, filled: a toast's glyph is a mark), the "Taking longer than usual" status (`TakingLongerCopy.symbol`), the connectivity toasts, the warning note (`Palette.Warning`), the person rows' ✕ and ↖, the selection mark, the verified seal, the screen-time cover, the Profile tab before its avatar loads (`TabFaces.app`) and the Create menu's Text. The toast sheet's ✕ is an image item now, not the system's `.close`.
 
 ### Where it is
 - **`lots/source/`**: the owner's folder `icones-famille` as exported on 2026-12-15, whole, so the repository rebuilds every drawing without the Desktop:

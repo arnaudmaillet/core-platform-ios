@@ -30,13 +30,13 @@ public enum CreateDestination: String, CaseIterable, Sendable {
         }
     }
 
-    /// The row's glyph: the owner's camera, gallery and megaphone (#2458,
-    /// #2415), resolved by `UIImage.symbol(named:)`.
+    /// The row's glyph: the owner's camera, gallery, text and megaphone
+    /// (#2458, #2955, #2415), resolved by `UIImage.symbol(named:)`.
     public var symbolName: String {
         switch self {
         case .camera: AppSymbol.camera.rawValue
         case .upload: AppSymbol.gallery.rawValue
-        case .text: "textformat"
+        case .text: AppSymbol.textFormat.rawValue
         case .channel: AppSymbol.megaphone.rawValue
         }
     }
