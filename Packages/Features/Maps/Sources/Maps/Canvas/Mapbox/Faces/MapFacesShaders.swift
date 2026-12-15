@@ -507,7 +507,7 @@ enum MapFacesShaders {
     // `MapHaloHandoffUniforms` is its Swift twin. Points, y down.
     struct HandoffUniforms {
         float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; float4 cuts; float4 outlines;
-        float4 aspects;
+        float4 aspects; float4 wave;
     };
 
     // The mark's cut of the faces it leaves and joins (#2792): their tips,
@@ -626,7 +626,11 @@ enum MapFacesShaders {
         // by how far that face's shape has risen; the tail stays the tail
         // outside it. Landed, the head IS the face's shape, cut and all.
         float r1 = max(h.head.z, 0.5);
-        float disc = length(rel) - r1;
+        // On a wide face the head stretches along its long side into the
+        // ellipse the face holds (#2952, `MapHaloShape.waveStretch`): the
+        // wave it melts into the outline lower, spread along it.
+        float stretch = max(h.wave.x, 1.0);
+        float disc = stretch > 1.0001 ? markEllipse(rel, float2(r1 * stretch, r1)) : length(rel) - r1;
         float head = disc;
         if (h.cuts.x > 0.5) {
             float scale = h.outlines.x / max(h.outlines.y, 0.01);

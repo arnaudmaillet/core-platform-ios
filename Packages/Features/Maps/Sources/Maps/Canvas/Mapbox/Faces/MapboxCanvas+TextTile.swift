@@ -45,9 +45,9 @@ extension MapboxCanvas {
     /// tile for the captures, where no touch can be injected. With
     /// `-map-heard-text-scrub`, the step is scrubbed first: the bubble
     /// grows into the tile with a slide held over `seconds`, then commits.
-    /// `-map-heard-text-pick short|fade`: the nearest short post, or the
-    /// nearest whose last line fades. `shown` gets the face once its tile
-    /// shows.
+    /// `-map-heard-text-pick short|truncated`: the nearest short post, or
+    /// the nearest whose last line is cut with "…". `shown` gets the face
+    /// once its tile shows.
     func startHeardTextIfAsked(
         isText: @escaping @MainActor (String) -> Bool, shown: @escaping @MainActor (String) -> Void
     ) {
@@ -64,7 +64,7 @@ extension MapboxCanvas {
                       let tile = faces.textTiles.tiles[candidate.id] else { return false }
                 switch pick {
                 case "short": return tile.isShort
-                case "fade": return tile.fades
+                case "fade", "truncated": return tile.isTruncated
                 default: return true
                 }
             }
@@ -87,7 +87,7 @@ extension MapboxCanvas {
             let tile = faces.textTiles.tiles[target.id]
             let size = tile.map { String(format: "%.0fx%.0f", $0.width, $0.height) } ?? "-"
             print("MAPFACES heard-text shown=\(faces.topIDs.first ?? "-") tile=\(size) lines=\(tile?.lines.count ?? 0)"
-                + " fades=\(tile?.fades ?? false) short=\(tile?.isShort ?? false)")
+                + " truncated=\(tile?.isTruncated ?? false) short=\(tile?.isShort ?? false)")
             shown(target.id)
         }
     }
@@ -105,7 +105,7 @@ extension LaunchArgument {
     /// With `-map-heard-text`: `<seconds>`, the step is scrubbed over that
     /// long first.
     static let mapHeardTextScrub = LaunchArgument("-map-heard-text-scrub")
-    /// With `-map-heard-text`: `short` or `fade`, which text post.
+    /// With `-map-heard-text`: `short` or `truncated`, which text post.
     static let mapHeardTextPick = LaunchArgument("-map-heard-text-pick")
     /// With `-map-heard-text`: `<seconds>` after the tile shows, it is opened
     /// as a tap opens it (the hero); `-maps-demo-grab` closes it.

@@ -61,6 +61,44 @@ struct MapFaceAuthorMarkTests {
         #expect(model.instances().count == 2)
     }
 
+    /// The owner's device check (#2952, 2026-12-15): a face growing into
+    /// its text tile keeps no avatar — the pill under it shows it. Its mark
+    /// fades with the tile's growth and comes back as it narrows; heard, it
+    /// wears none.
+    @Test func aTextBubbleGrowingIntoItsTileLosesItsMarkWithTheGrowth() throws {
+        var model = model(tier: .topFirst)
+        model.setAuthor(7, for: "a")
+        let tile = PlacementShape.Tile(aspect: 2.8, side: 140, corner: MapFaceShape.squareCorner)
+        _ = model.setTile(tile, for: "a", at: 5)
+        func share(at aspect: Double) throws -> Double {
+            model.setVisualShape(MapFaceVisualShape(aspect: aspect, corner: MapFaceShape.squareCorner), of: "a")
+            return MapFacesModel.markShare(of: try #require(model.records["a"]))
+        }
+        let bubble = try share(at: 1), half = try share(at: 2.8.squareRoot()), grown = try share(at: 2.8)
+        #expect(bubble == 1 && half > 0.4 && half < 0.6 && grown == 0, "\(bubble) \(half) \(grown)")
+        // Its instance's alpha follows; gone, no instance at all.
+        _ = try share(at: 2.8.squareRoot())
+        let marked = model.instances()
+        #expect(marked.count == 2 && abs(Double(marked[1].alpha) - half * Double(marked[0].alpha)) < 1e-3)
+        _ = try share(at: 2.8)
+        #expect(model.instances().count == 1, "the grown tile wears none")
+        _ = try share(at: 1.2)
+        #expect(model.instances().count == 2, "narrowing back, it returns")
+    }
+
+    /// A face the swipe grows toward the heard look fades its mark with the
+    /// growth; heard, none, whatever the swipe left; the halo gone, whole.
+    @Test func aFaceTheSwipeGrowsFadesItsMarkAndTheHaloTakesItAll() throws {
+        var model = model(tier: .topSecond)
+        model.setAuthor(7, for: "a")
+        model.setMarkShare(0.3, of: "a")
+        #expect(abs(MapFacesModel.markShare(of: try #require(model.records["a"])) - 0.3) < 1e-9)
+        model.setHalo("a")
+        #expect(MapFacesModel.markShare(of: try #require(model.records["a"])) == 0)
+        model.setHalo(nil)
+        #expect(MapFacesModel.markShare(of: try #require(model.records["a"])) == 1, "not heard any more: whole")
+    }
+
     /// A circle's corner is at 45° on its outline; a rounded square's
     /// further out, inside its square.
     @Test func theCornerIsOnTheOutline() {

@@ -171,7 +171,7 @@ struct MapHaloLeavingTests {
 }
 
 /// The halo's pass (`handoffColour`) run on the GPU at given points.
-private struct HaloGPU {
+struct HaloGPU {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let pipeline: MTLComputePipelineState

@@ -17,7 +17,8 @@ import Metal
 ///
 /// - **The text posts' look** (#2243, #2901): the page's ground — white in
 ///   light mode, the elevated `.content` grey in dark — and its ink.
-/// - **The last line fades at its end** when the post says more (`fades`).
+/// - **The last line ends in "…"** when the post says more: the tile's own
+///   line, cut by `MapTextTile.truncatedTail` (`isTruncated`).
 /// - **Laid for the shader's sampling**: a face reads its picture across
 ///   the middle 96 % (`0.5 ± 0.48`), so the picture is drawn that much
 ///   larger, the face's own content in its middle.
@@ -34,8 +35,6 @@ struct MapTextTileArt: Sendable, Equatable {
 
     /// The face's share of the picture across each side (the shader's 0.48).
     static let faceShare = 0.96
-    /// How long the last line's fade is, in points.
-    static let fadeLength = 48.0
 
     let tile: MapTextTile
     let inks: Inks
@@ -87,7 +86,6 @@ struct MapTextTileArt: Sendable, Equatable {
             top -= rules.voicePanel + rules.voiceGap
         }
         let ink = Self.color(inks.text, space: space)
-        let column = tile.width - 2 * rules.sideInset
         for (index, words) in tile.lines.enumerated() {
             let line = CTLineCreateWithAttributedString(MapTextTileType.attributed(words, size: tile.fontSize, ink: ink))
             let width = CTLineGetTypographicBounds(line, nil, nil, nil)
@@ -95,31 +93,8 @@ struct MapTextTileArt: Sendable, Equatable {
             let x = tile.isShort || tile.lines.count == 1 ? (tile.width - width) / 2 : rules.sideInset
             context.textPosition = CGPoint(x: x, y: baseline)
             CTLineDraw(line, context)
-            // The last line's end fades into the ground: there is more.
-            if tile.fades, index == tile.lines.count - 1 {
-                let end = min(x + width, rules.sideInset + column)
-                let start = max(x, end - Self.fadeLength)
-                fade(context, ground: inks.ground, space: space, rect: CGRect(
-                    x: start, y: top - Double(index + 1) * lineHeight, width: end - start, height: lineHeight
-                ))
-            }
         }
         return context.makeImage()
-    }
-
-    /// The ground over `rect`, from none at its start to whole at its end.
-    private func fade(_ context: CGContext, ground: [Double], space: CGColorSpace, rect: CGRect) {
-        var clear = ground
-        clear[3] = 0
-        guard let gradient = CGGradient(
-            colorSpace: space, colorComponents: (clear + ground).map { CGFloat($0) }, locations: [0, 1], count: 2
-        ) else { return }
-        context.saveGState()
-        context.clip(to: rect)
-        context.drawLinearGradient(
-            gradient, start: CGPoint(x: rect.minX, y: rect.midY), end: CGPoint(x: rect.maxX, y: rect.midY), options: []
-        )
-        context.restoreGState()
     }
 
     private static func color(_ components: [Double], space: CGColorSpace) -> CGColor {

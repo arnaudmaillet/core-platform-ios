@@ -12,7 +12,8 @@ import Foundation
 ///   35–45 characters a line.
 /// - **Lines**: up to `maxLines` of the text page's type (the app's body,
 ///   #2149); the height follows the text, never empty room under it. More
-///   than that: the last line fades at its end (`fades`).
+///   than that: the last line ends in "…", a classic tail truncation (the
+///   owner's device check, 2026-12-15: rather than a fade, `isTruncated`).
 /// - **Short text** (one line, a few words, an emoji): one line in
 ///   `shortSize`, the tile narrowed to its content, never under `minWidth`.
 /// - **A voice post** (#2204, under `-voice-posts`): the shared voice panel
@@ -27,10 +28,11 @@ struct MapTextTile: Sendable, Equatable, Hashable {
     let height: Double
     /// The type's size its lines are set in, in points.
     let fontSize: Double
-    /// The lines it shows, as they break (at most `Rules.maxLines`).
+    /// The lines it shows, as they break (at most `Rules.maxLines`), the
+    /// last cut with "…" when the post says more.
     let lines: [String]
-    /// Whether the last line fades at its end: the post says more.
-    let fades: Bool
+    /// Whether the last line is cut with "…": the post says more.
+    let isTruncated: Bool
     /// One short line, centred in a tile narrowed to it.
     let isShort: Bool
     /// The shared voice panel on top (#2205).
@@ -98,11 +100,13 @@ struct MapTextTile: Sendable, Equatable, Hashable {
         guard column > 0 else { return nil }
         if hasVoice {
             let broken = paragraphs.flatMap { measure.lines(of: $0, size: rules.bodySize, width: column) }
-            let shown = Array(broken.prefix(rules.voiceLines))
+            let shown = shownLines(
+                broken, count: rules.voiceLines, size: rules.bodySize, column: column, measure: measure
+            )
             let words = shown.isEmpty ? 0 : rules.voiceGap + Double(shown.count) * measure.lineHeight(size: rules.bodySize)
             return MapTextTile(
                 width: widest, height: 2 * rules.endInset + rules.voicePanel + words, fontSize: rules.bodySize,
-                lines: shown, fades: broken.count > shown.count, isShort: false, hasVoice: true
+                lines: shown, isTruncated: broken.count > shown.count, isShort: false, hasVoice: true
             )
         }
         guard let first = paragraphs.first else { return nil }
@@ -113,12 +117,12 @@ struct MapTextTile: Sendable, Equatable, Hashable {
                 return MapTextTile(
                     width: min(max(wide + 2 * rules.sideInset, rules.minWidth), widest),
                     height: 2 * rules.endInset + measure.lineHeight(size: rules.shortSize), fontSize: rules.shortSize,
-                    lines: [first], fades: false, isShort: true, hasVoice: false
+                    lines: [first], isTruncated: false, isShort: true, hasVoice: false
                 )
             }
         }
         let broken = paragraphs.flatMap { measure.lines(of: $0, size: rules.bodySize, width: column) }
-        let shown = Array(broken.prefix(rules.maxLines))
+        let shown = shownLines(broken, count: rules.maxLines, size: rules.bodySize, column: column, measure: measure)
         let height = 2 * rules.endInset + Double(shown.count) * measure.lineHeight(size: rules.bodySize)
         // One line at the body's size (too long for the larger one): the
         // tile its width, as a short post's.
@@ -126,10 +130,40 @@ struct MapTextTile: Sendable, Equatable, Hashable {
             ? min(max(measure.width(of: shown[0], size: rules.bodySize) + 2 * rules.sideInset, rules.minWidth), widest)
             : widest
         return MapTextTile(
-            width: width, height: height, fontSize: rules.bodySize, lines: shown, fades: broken.count > shown.count,
-            isShort: false, hasVoice: false
+            width: width, height: height, fontSize: rules.bodySize, lines: shown,
+            isTruncated: broken.count > shown.count, isShort: false, hasVoice: false
         )
     }
+
+    /// The first `count` of the `broken` lines; when there are more, the
+    /// last one shown is cut at the column's end with "…" (`truncatedTail`).
+    static func shownLines(
+        _ broken: [String], count: Int, size: Double, column: Double, measure: any Measuring
+    ) -> [String] {
+        guard broken.count > count, count > 0 else { return Array(broken.prefix(count)) }
+        let rest = broken[(count - 1)...].joined(separator: " ")
+        return Array(broken.prefix(count - 1)) + [truncatedTail(rest, size: size, width: column, measure: measure)]
+    }
+
+    /// The tail truncation every label does (`.byTruncatingTail`): as much
+    /// of `text` as fits `width` with "…" after it, cut at a character, the
+    /// spaces before the "…" dropped. Pure: the measure's widths.
+    static func truncatedTail(_ text: String, size: Double, width: Double, measure: any Measuring) -> String {
+        let characters = Array(text)
+        func line(_ count: Int) -> String {
+            String(characters[..<count]).trimmingCharacters(in: .whitespaces) + ellipsis
+        }
+        // The longest prefix that fits with its "…": the width grows with it.
+        var low = 0, high = characters.count
+        while low < high {
+            let middle = (low + high + 1) / 2
+            if measure.width(of: line(middle), size: size) <= width { low = middle } else { high = middle - 1 }
+        }
+        return line(low)
+    }
+
+    /// The truncation's mark.
+    static let ellipsis = "\u{2026}"
 
     /// The widest tile on a screen `screenWidth` wide, in points.
     static func widest(screenWidth: Double, rules: Rules = .shipped) -> Double {

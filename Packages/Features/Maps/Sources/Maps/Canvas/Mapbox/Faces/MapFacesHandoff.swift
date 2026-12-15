@@ -381,8 +381,18 @@ struct MapHaloHandoff: Equatable {
     /// it joins' by the time it lands — what the resting halo melts by
     /// (`MapHaloHandoffUniforms.resting`), so the landing changes nothing.
     var meltReach: Double {
-        let smaller = min(leaving.slot.radius, target.radius)
-        return Self.melt * Self.mix(smaller, target.radius, Self.arrival(at: progress))
+        let leavingMelt = MapHaloShape(leaving.slot).meltRadius, targetMelt = MapHaloShape(target).meltRadius
+        return Self.melt * Self.mix(min(leavingMelt, targetMelt), targetMelt, Self.arrival(at: progress))
+    }
+
+    /// The head's stretch along a wide face's long side now (#2952,
+    /// `MapHaloShape.waveStretch`): the face it leaves' as it pulls out, a
+    /// disc in flight, the face it joins' by the time it lands — what the
+    /// resting halo holds, so the landing changes nothing.
+    var waveStretch: Double {
+        let pulledOut = Self.smoothstep(0, Self.arriving / 2, progress)
+        let fromLeft = 1 + (MapHaloShape(leaving.slot).waveStretch - 1) * (1 - pulledOut)
+        return Self.mix(fromLeft, MapHaloShape(target).waveStretch, Self.arrival(at: progress))
     }
 
     /// What the shader draws at `now`: the drop's head and tail, the shapes
@@ -396,7 +406,7 @@ struct MapHaloHandoff: Equatable {
         let pad = max(leaving.slot.reach, target.reach) * (1 + Self.bloom) + Double(MapFaceHalo.fullReach) + 2
         let points = [leaving.slot.centre, target.centre, position, tip]
         let xs = points.map(\.x), ys = points.map(\.y)
-        return MapHaloHandoffUniforms(
+        var uniforms = MapHaloHandoffUniforms(
             bounds: SIMD4(
                 Float((xs.min() ?? 0) - pad), Float((ys.min() ?? 0) - pad),
                 Float((xs.max() ?? 0) + pad), Float((ys.max() ?? 0) + pad)
@@ -408,6 +418,8 @@ struct MapHaloHandoff: Equatable {
             view: SIMD4(Float(viewSize.width), Float(viewSize.height), Float(brightness), Float(level)),
             leaving: MapHaloShape(leaving.slot), joining: MapHaloShape(target)
         )
+        uniforms.wave.x = Float(waveStretch)
+        return uniforms
     }
 
     /// A slot's corner in its radii, as the outline reads it: 1 the circle.
@@ -452,6 +464,10 @@ struct MapHaloHandoffUniforms: Equatable {
     /// gradient's axis, turning (#2831, `MapFaceHalo.axis`) — zero: today's
     /// diagonal.
     var aspects = SIMD4<Float>(1, 1, 0, 0)
+    /// The halo's wave (#2952): x how far the drop's head stretches along
+    /// a wide face's long side, its width over its height (1 a disc,
+    /// `MapHaloShape.waveStretch`).
+    var wave = SIMD4<Float>(1, 0, 0, 0)
 
     /// Until the frame says (`MapFacesScene.stepHandoff` sets it).
     static let defaultPixelsPerPoint = 3.0
@@ -499,7 +515,7 @@ struct MapHaloHandoffUniforms: Equatable {
     ) -> MapHaloHandoffUniforms {
         let pad = face.reach * (1 + MapHaloHandoff.bloom) + Double(MapFaceHalo.fullReach) + 2
         let gone = Float(MapHaloHandoff.gone)
-        return MapHaloHandoffUniforms(
+        var uniforms = MapHaloHandoffUniforms(
             bounds: SIMD4(
                 Float(face.centre.x - pad), Float(face.centre.y - pad),
                 Float(face.centre.x + pad), Float(face.centre.y + pad)
@@ -508,7 +524,7 @@ struct MapHaloHandoffUniforms: Equatable {
             // the face holds (#2785), melted in by the face's reach — no tail.
             head: SIMD4(
                 Float(face.centre.x), Float(face.centre.y), Float(face.inscribedRadius),
-                Float(MapHaloHandoff.melt * face.outlineRadius)
+                Float(MapHaloHandoff.melt * face.meltRadius)
             ),
             tail: SIMD4(-1, 0, 0, Float(face.inscribedRadius * MapHaloHandoff.tailTip)),
             from: SIMD4(Float(face.centre.x), Float(face.centre.y), gone, 1),
@@ -517,6 +533,8 @@ struct MapHaloHandoffUniforms: Equatable {
             leaving: MapHaloShape(centre: face.centre, outlineRadius: 0, visibleRadius: 0, corner: 1, cuts: false),
             joining: face
         )
+        uniforms.wave.x = Float(face.waveStretch)
+        return uniforms
     }
 }
 
@@ -566,6 +584,27 @@ struct MapHaloShape: Equatable {
     /// landed drop's head (#2785).
     var inscribedRadius: Double {
         aspect == 1 ? visibleRadius : visibleRadius * min(aspect, 1 / aspect).squareRoot()
+    }
+
+    /// ⚠️ THE HALO'S WAVE FOLLOWS THE SHAPE (#2952, the owner's device
+    /// check 2026-12-15: round a wide, low text tile "the wave looks too high
+    /// and not wide enough"). The landed drop's head — the largest disc the
+    /// shape holds — is melted into its outline by a share of its radius,
+    /// and their smooth union swells the glow where the two meet: on a
+    /// square, a circle or a vertical face all round or along its long
+    /// sides, but on a wide one a hump at the middle of its long sides, as
+    /// high as its whole radius' melt and only as wide as the disc. So on a
+    /// wide shape (its aspect over 1) the head stretches along the long side
+    /// into the ellipse the shape holds (`waveStretch`, its width over its
+    /// height) and melts by its short side's half (`meltRadius`): a lower
+    /// wave spread along it. A shape whose aspect is 1 or under keeps
+    /// today's, exactly.
+    var waveStretch: Double { max(aspect, 1) }
+
+    /// What the head melts by a share of (points): the short side's half on
+    /// a wide shape, its radius otherwise (`waveStretch`).
+    var meltRadius: Double {
+        aspect > 1 ? outlineRadius * MapFaceAspect.shortShare(of: aspect) : outlineRadius
     }
 
     /// How far its outline reaches from its centre at most (points).

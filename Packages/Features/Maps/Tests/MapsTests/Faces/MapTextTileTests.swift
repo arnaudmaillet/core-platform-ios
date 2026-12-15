@@ -43,10 +43,10 @@ struct MapTextTileSizeTests {
     }
 
     /// 60 % of the screen: 241 pt, a 213 pt column — 26 characters at 16 pt.
-    @Test func aLongPostShowsThreeLinesAcrossSixtyPercentOfTheScreenAndFades() throws {
+    @Test func aLongPostShowsThreeLinesAcrossSixtyPercentOfTheScreenAndIsCut() throws {
         let words = Array(repeating: "lorem ipsum dolor", count: 8).joined(separator: " ")
         let tile = try #require(Self.tile(words))
-        #expect(tile.width == 241 && tile.lines.count == 3 && tile.fades && !tile.isShort)
+        #expect(tile.width == 241 && tile.lines.count == 3 && tile.isTruncated && !tile.isShort)
         #expect(tile.fontSize == 16)
         // 3 × 19.2 + 2 × 14.
         #expect(abs(tile.height - 85.6) < 1e-9)
@@ -54,9 +54,34 @@ struct MapTextTileSizeTests {
         #expect(tile.shownWords == tile.lines.joined(separator: " "))
     }
 
+    /// The owner's device check (2026-12-15): rather than a fade, a classic
+    /// tail truncation — the third line runs on into the next words to its
+    /// column's end and stops with "…", cut at a character as a label's.
+    @Test func aPostThatSaysMoreEndsItsLastLineWithAnEllipsis() throws {
+        let words = Array(repeating: "lorem ipsum dolor", count: 8).joined(separator: " ")
+        let tile = try #require(Self.tile(words))
+        let column = MapTextTile.column(screenWidth: Self.screen)
+        let broken = Self.type.lines(of: words, size: 16, width: column)
+        #expect(Array(tile.lines.prefix(2)) == Array(broken.prefix(2)), "the first lines as they break")
+        let last = try #require(tile.lines.last)
+        #expect(last.hasSuffix("…") && Self.type.width(of: last, size: 16) <= column)
+        // 26 characters fit the 213 pt column at 8 pt each: 25 and the "…",
+        // into the next line's words.
+        #expect(last.count == 26 && last.count > broken[2].count, "\(last)")
+        let rest = broken[2...].joined(separator: " ")
+        #expect(rest.hasPrefix(String(last.dropLast())))
+    }
+
+    @Test func theTailTruncationDropsTheSpacesBeforeItsEllipsis() {
+        let cut = MapTextTile.truncatedTail("lorem ipsum dolor", size: 16, width: 8 * 7, measure: Self.type)
+        #expect(cut == "lorem…", "\(cut)")
+        #expect(MapTextTile.truncatedTail("lorem", size: 16, width: 4, measure: Self.type) == "…")
+    }
+
     @Test func theHeightFollowsTheTextTwoLinesNoEmptyRoom() throws {
         let tile = try #require(Self.tile("a post that says rather more than one line"))
-        #expect(tile.lines.count == 2 && !tile.fades && tile.width == 241)
+        #expect(tile.lines.count == 2 && !tile.isTruncated && tile.width == 241)
+        #expect(!tile.lines.contains { $0.hasSuffix(MapTextTile.ellipsis) }, "all its words: no \"…\"")
         #expect(abs(tile.height - 66.4) < 1e-9)
     }
 
@@ -90,7 +115,7 @@ struct MapTextTileSizeTests {
         #expect(alone.hasVoice && alone.lines.isEmpty && alone.width == 241 && alone.height == 28 + 44)
         let words = Array(repeating: "lorem ipsum dolor", count: 8).joined(separator: " ")
         let spoken = try #require(Self.tile(words, voice: true))
-        #expect(spoken.lines.count == 2 && spoken.fades)
+        #expect(spoken.lines.count == 2 && spoken.isTruncated && spoken.lines[1].hasSuffix(MapTextTile.ellipsis))
         #expect(abs(spoken.height - (28 + 44 + 6 + 2 * 19.2)) < 1e-9)
     }
 
@@ -101,7 +126,10 @@ struct MapTextTileSizeTests {
         let three = try #require(MapTextTile.of(
             String(repeating: "A post about the light on the river tonight. ", count: 6), screenWidth: 402, measure: type
         ))
-        #expect(three.lines.count == 3 && three.fades)
+        #expect(three.lines.count == 3 && three.isTruncated)
+        let last = try #require(three.lines.last)
+        #expect(last.hasSuffix(MapTextTile.ellipsis), "\(last)")
+        #expect(type.width(of: last, size: three.fontSize) <= MapTextTile.column(screenWidth: 402), "fits its column")
         #expect(three.height >= 84 && three.height <= 88, "\(three.height)")
         let two = try #require(MapTextTile.of(
             "A post about the light on the river tonight.", screenWidth: 402, measure: type
