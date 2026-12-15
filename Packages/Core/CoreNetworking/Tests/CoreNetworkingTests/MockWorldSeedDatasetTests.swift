@@ -52,7 +52,8 @@ struct MockWorldSeedDatasetTests {
     }
 
     /// Each featured city's trending post leads it clearly — no tie at the
-    /// top — and the geo mock puts every world post where the seed says.
+    /// top — and the geo mock puts every world post where the seed says, at
+    /// neighbourhood precision (#2930): its cell's centre, never the point.
     @Test func everyCityHasOneTrendingPostAndItsPlace() {
         for city in MockWorldSeed.featuredCountries.flatMap(\.cities) {
             let likes = city.posts.map(\.likes).sorted(by: >)
@@ -62,8 +63,9 @@ struct MockWorldSeedDatasetTests {
             uniqueKeysWithValues: MockGeoDiscoveryService(dataset: world).placements().map { ($0.postID, $0) }
         )
         for placement in MockWorldSeed.placements {
-            #expect(placed[placement.postID]?.latitude == placement.latitude)
-            #expect(placed[placement.postID]?.longitude == placement.longitude)
+            let served = MockGeoDiscoveryService.neighbourhood((placement.latitude, placement.longitude))
+            #expect(placed[placement.postID]?.latitude == served.lat)
+            #expect(placed[placement.postID]?.longitude == served.lng)
         }
     }
 
