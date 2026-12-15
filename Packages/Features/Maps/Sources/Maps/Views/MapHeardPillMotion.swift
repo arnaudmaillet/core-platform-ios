@@ -109,6 +109,12 @@ struct MapHeardPillMotion: Equatable {
     /// Whether a step, a swipe or the menu's map move is under way with it.
     var isMoving: Bool { isStepping || phase == .liftingForMenu }
 
+    /// Whether a long press on the heard face may end the ride at once and
+    /// open the menu (#2948): a rewind or a landing — the finger is up, the
+    /// ride runs on its own to a pill at rest; the pill settles there now
+    /// (`MapHeardPillRider.settleNow`) rather than refuse the press.
+    var settlesForMenu: Bool { phase == .rewinding || phase == .landing }
+
     /// The finger slides, at `progress` along the step (#2931's shown
     /// progress: past 1 against the rubber band). Nothing before the scrub
     /// starts.
@@ -127,6 +133,19 @@ struct MapHeardPillMotion: Equatable {
         case .hidden, .landing:
             return .none
         }
+    }
+
+    /// ⚠️ NOTHING AIMED ANY MORE WHILE THE FINGER SLIDES (#2948, the owner's
+    /// recording 2026-12-15: a pill left almost clear, no menu): under the
+    /// scrub's start, or no face that way, the faces rewind
+    /// (`MapFacesScene.clearScrub`) — and a finger lifted then sends no
+    /// release (`MapSnappedNavigator.fingerLifted`: nothing shown). The pill
+    /// rewinds with the faces; were it left scrubbing, nothing would ever
+    /// end its slide: held at its last presence, no menu.
+    mutating func aimLost() -> Move {
+        guard phase == .scrubbing else { return .none }
+        phase = .rewinding
+        return .rewind
     }
 
     /// The finger lifted: the step goes on (`commits`), or the faces rewind.
@@ -158,11 +177,11 @@ struct MapHeardPillMotion: Equatable {
 
     /// The ride came to its end: back on the heard face after a rewind, or
     /// on the new heard face after a landing (`shown`: it found the face
-    /// and its words; else it waits hidden for the heard face at rest).
+    /// and its words; else it waits hidden for the heard face at rest —
+    /// never at rest unseen, where no menu could open from it).
     mutating func rideEnded(shown: Bool) {
         switch phase {
-        case .rewinding: phase = .rest
-        case .landing: phase = shown ? .rest : .hidden
+        case .rewinding, .landing: phase = shown ? .rest : .hidden
         case .hidden, .rest, .scrubbing, .liftingForMenu: break
         }
     }

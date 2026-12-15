@@ -197,6 +197,91 @@ struct MapStepScrubTests {
         #expect(!scrub.isActive)
     }
 
+    /// ⚠️ THE OWNER'S RECORDING (#2948, 2026-12-15, record 3): the finger
+    /// turned mid-slide and the face the aim turned to popped to the slide's
+    /// size in a frame. Two causes: a face joining far behind the finger
+    /// sprang to it on the finger's own 0.16 s follow (90 % in 0.1 s), and
+    /// the follow's clock ran from the last frame drawn — none while the
+    /// finger rests at the turn — so the first frame after it integrated up
+    /// to 0.1 s at once. The face the aim turns to now grows into the slide,
+    /// a few points a frame, and gets there all the same.
+    @Test func aFaceTheAimTurnsToMidSlideGrowsIntoTheSlideAndNeverPops() throws {
+        var scrub = MapFacesScrub()
+        let bases = ["heard": 120.0, "a": 40.0, "b": 40.0]
+        let base: (String) -> Double? = { bases[$0] }
+        var now = 0.0
+        // The slide toward a, out to 0.8 of the step.
+        while now < 0.5 {
+            now += 1.0 / 60
+            scrub.follow(["heard": 80, "a": 120], progress: min(0.8, now * 2.5), lifted: "a", at: now, base: base)
+            scrub.step(at: now)
+        }
+        // The finger rests at the turn (no frame asked for), then the aim
+        // turns to b at the same distance.
+        now += 0.2
+        scrub.follow(["heard": 80, "b": 120], progress: 0.8, lifted: "b", at: now, base: base)
+        var last = try #require(scrub.diameter(of: "b", base: 40, at: now))
+        #expect(last == 40, "b starts from its own size")
+        var steps: [Double] = []
+        for _ in 0..<60 {
+            now += 1.0 / 60
+            scrub.follow(["heard": 80, "b": 120], progress: 0.8, lifted: "b", at: now, base: base)
+            scrub.step(at: now)
+            let size = try #require(scrub.diameter(of: "b", base: 40, at: now))
+            steps.append(size - last)
+            last = size
+        }
+        let span = 120.0 - 40
+        #expect(steps.allSatisfy { $0 <= 0.1 * span }, "a few points a frame, never a pop: \(steps.map { Int($0) })")
+        #expect(steps.allSatisfy { $0 >= -0.01 }, "it only grows toward the slide")
+        #expect(abs(last - (40 + span * 0.8)) < 0.5, "at the slide's size within a second")
+    }
+
+    /// A face that followed the slide toward another size — a neighbour
+    /// making room — and becomes the target grows on from where it is
+    /// drawn, never from its progress toward the other size (measured on the
+    /// simulator, #2948: 48 → 72 pt in one frame).
+    @Test func aNeighbourThatBecomesTheTargetGrowsOnFromWhereItIsDrawn() throws {
+        var scrub = MapFacesScrub()
+        let bases = ["heard": 120.0, "a": 40.0, "n": 40.0]
+        let base: (String) -> Double? = { bases[$0] }
+        scrub.follow(["heard": 80, "a": 120, "n": 30], progress: 0.8, lifted: "a", at: 0, base: base)
+        Self.run(&scrub, from: 0, to: 1)
+        let room = try #require(scrub.diameter(of: "n", base: 40, at: 1))
+        #expect(abs(room - 32) < 0.1, "making room: 40 → 30 by 0.8")
+        scrub.follow(["heard": 80, "n": 120], progress: 0.8, lifted: "n", at: 1, base: base)
+        var last = try #require(scrub.diameter(of: "n", base: 40, at: 1))
+        #expect(abs(last - room) < 0.01, "from where it is drawn")
+        var now = 1.0
+        var steps: [Double] = []
+        for _ in 0..<60 {
+            now += 1.0 / 60
+            scrub.step(at: now)
+            let size = try #require(scrub.diameter(of: "n", base: 40, at: now))
+            steps.append(size - last)
+            last = size
+        }
+        #expect(steps.allSatisfy { abs($0) <= 0.1 * 80 }, "a few points a frame: \(steps.map { Int($0) })")
+        #expect(abs(last - (40 + 80 * 0.8)) < 0.5, "at the slide's size within a second")
+    }
+
+    /// A finger that rests mid-slide (no frame drawn meanwhile) then moves
+    /// on: the faces take the first frame after it as one frame, never as
+    /// the time it rested.
+    @Test func aFingerThatRestsThenMovesOnNeverJumpsTheFacesInOneFrame() throws {
+        var scrub = MapFacesScrub()
+        let base: (String) -> Double? = { _ in 40 }
+        scrub.follow(["a": 120], progress: 0.5, lifted: "a", at: 0, base: base)
+        Self.run(&scrub, from: 0, to: 1)
+        let rested = try #require(scrub.diameter(of: "a", base: 40, at: 1))
+        #expect(abs(rested - 80) < 0.01)
+        scrub.follow(["a": 120], progress: 0.6, lifted: "a", at: 1.4, base: base)
+        scrub.step(at: 1.4 + 1.0 / 60)
+        let next = try #require(scrub.diameter(of: "a", base: 40, at: 1.4 + 1.0 / 60))
+        #expect(next - rested < 0.03 * 80, "one frame's worth of the follow: \(next - rested) pt")
+        #expect(next > rested)
+    }
+
     /// The shape and place morph's weight is the size's own progress while
     /// following, held to 0…1 (the rubber band grows the size only); a
     /// rewind brings it back to 0 over the fixed rewind; a face not

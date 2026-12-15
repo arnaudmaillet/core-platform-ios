@@ -20,6 +20,11 @@ extension LaunchArgument {
     /// scrub's faces (#2931) — lifted after `seconds` if given, for the
     /// simulator's captures, where no touch can be held.
     static let mapSwipeHold = LaunchArgument("-map-swipe-hold")
+    /// `-map-swipe-path <pause>:<x>,<y>,<s>;…/…`: scripted one-finger
+    /// swipes, the first 10 s after launch — each after its pause, through
+    /// its points (a translation reached in `s` seconds), then lifted
+    /// (#2948's captures: a turn mid-slide, a touch while a step lands).
+    static let mapSwipePath = LaunchArgument("-map-swipe-path")
     /// `-mapbox-theme monochrome`: the Mapbox base in Standard's monochrome
     /// theme instead of faded, for the owner's comparison (#2612).
     static let mapboxTheme = LaunchArgument("-mapbox-theme")

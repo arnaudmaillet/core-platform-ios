@@ -154,6 +154,136 @@ struct MapHeardPillMotionTests {
     }
 }
 
+/// The owner's recordings (#2948, 2026-12-15): a pill that no longer came,
+/// or stayed almost clear, a long press that opened no menu (record 1); a
+/// face the aim turned to that popped to the slide's size (record 3). Every
+/// ride ends at a pill whole at rest or gone; a press while it settles opens
+/// the menu; the pill arrives with a face the aim turned to.
+@MainActor
+struct MapHeardPillRideTests {
+    typealias Motion = MapHeardPillMotion
+
+    private func atRest() -> Motion {
+        var motion = Motion()
+        _ = motion.landed(sameFace: true)
+        return motion
+    }
+
+    /// The finger slides, then aims at nothing (under the scrub's start, no
+    /// face that way) and lifts — no release comes then: the pill rewinds
+    /// with the faces, and is at rest, its menu open to a press, once the
+    /// rewind ends.
+    @Test func aSlideThatLosesItsAimRewindsThePillToRest() {
+        let rider = MapHeardPillRider()
+        defer { rider.stop() }
+        var motion = atRest()
+        #expect(rider.take(.aimLost, motion: &motion) == .none, "a touch under the start at rest: nothing")
+        #expect(rider.take(.scrub(0.4, target: "b"), motion: &motion) == .scrub)
+        #expect(rider.take(.aimLost, motion: &motion) == .rewind)
+        #expect(motion.phase == .rewinding && motion.settlesForMenu)
+        #expect(rider.take(.scrub(0.2, target: "b"), motion: &motion) == .scrub, "aimed again: the slide again")
+        #expect(rider.take(.aimLost, motion: &motion) == .rewind)
+        motion.rideEnded(shown: true)
+        #expect(motion.phase == .rest && motion.allowsMenu)
+        // A rewind that ended with the pill unseen (its face off the
+        // screen): hidden, never at rest unseen; the heard face brings it.
+        _ = rider.take(.scrub(0.4, target: "b"), motion: &motion)
+        _ = rider.take(.aimLost, motion: &motion)
+        motion.rideEnded(shown: false)
+        #expect(motion.phase == .hidden && !motion.allowsMenu)
+        #expect(motion.landed(sameFace: true) == .arrive)
+    }
+
+    /// ⚠️ A touch on the map while a step lands — the canvas sends a scrub
+    /// for each move of the finger, under the scrub's start too — never
+    /// takes the landing away: it runs to its end and the pill is at rest.
+    @Test func aTouchWhileAStepLandsNeverTakesTheLandingAway() {
+        let rider = MapHeardPillRider()
+        defer { rider.stop() }
+        var motion = atRest()
+        #expect(rider.take(.stepped, motion: &motion) == .land)
+        var frames: [Double] = []
+        var ended = false
+        rider.land({ frames.append($0) }, then: { ended = true })
+        #expect(rider.take(.aimLost, motion: &motion) == .none)
+        #expect(rider.take(.scrub(0.3, target: "c"), motion: &motion) == .none)
+        #expect(rider.take(.scrubEnded(commits: false), motion: &motion) == .none)
+        #expect(rider.isLanding, "the landing's spring kept")
+        var now = CACurrentMediaTime()
+        for _ in 0..<600 where !ended {
+            now += 1.0 / 60
+            rider.tick(now)
+        }
+        #expect(ended, "the ride reached its end")
+        #expect(!rider.isRunning)
+        #expect((frames.last ?? 0) > 0.99, "the last frame whole: \(frames.last ?? -1)")
+        motion.rideEnded(shown: true)
+        #expect(motion.phase == .rest && motion.allowsMenu)
+    }
+
+    /// A long press on the face while a step lands or a short release
+    /// rewinds: the ride takes its last frame and ends now, the pill at rest
+    /// for the menu — never a press refused.
+    @Test func aPressWhileThePillSettlesEndsTheRideAtOnce() {
+        let rider = MapHeardPillRider()
+        defer { rider.stop() }
+        var landing = atRest()
+        _ = rider.take(.stepped, motion: &landing)
+        #expect(landing.settlesForMenu)
+        var last = -1.0
+        var ended = false
+        rider.land({ last = $0 }, then: { ended = true })
+        rider.settleNow()
+        #expect(ended && last == 1 && !rider.isRunning)
+        var rewinding = atRest()
+        _ = rider.take(.scrub(0.5, target: "b"), motion: &rewinding)
+        rider.start { last = $0 }
+        _ = rider.take(.scrubEnded(commits: false), motion: &rewinding)
+        ended = false
+        rider.rewind { ended = true }
+        #expect(rewinding.settlesForMenu)
+        rider.settleNow()
+        #expect(ended && last == 0 && !rider.isRunning)
+        var sliding = atRest()
+        _ = rider.take(.scrub(0.5, target: "b"), motion: &sliding)
+        #expect(!sliding.settlesForMenu && !atRest().settlesForMenu, "the finger's slide and a pill at rest: no")
+    }
+
+    /// The aim turns to another face mid-slide: that face grows into the
+    /// slide from its own size (`MapFacesScrub.catchingUp`), and the pill
+    /// arrives with it — unseen at first, then a little a frame — never at
+    /// the slide's presence at once.
+    @Test func thePillArrivesWithAFaceTheAimTurnsTo() {
+        let rider = MapHeardPillRider()
+        defer { rider.stop() }
+        var motion = atRest()
+        var shown: [Double] = []
+        #expect(rider.take(.scrub(0.05, target: "a"), motion: &motion) == .scrub)
+        rider.start { shown.append($0) }
+        var now = CACurrentMediaTime()
+        for frame in 1...40 {
+            now += 1.0 / 60
+            _ = rider.take(.scrub(min(0.8, 0.05 + Double(frame) * 0.04), target: "a"), motion: &motion)
+            rider.tick(now)
+        }
+        let before = Motion.presence(progress: shown.last ?? 0)
+        #expect(before.onTarget && before.amount > 0.4, "on a, arriving with it")
+        rider.retarget()
+        let turned = shown.count
+        for _ in 0..<60 {
+            now += 1.0 / 60
+            _ = rider.take(.scrub(0.8, target: "b"), motion: &motion)
+            rider.tick(now)
+        }
+        let amounts = shown[turned...].map { Motion.presence(progress: $0) }
+        #expect(amounts.allSatisfy { $0.onTarget }, "never back on the heard face")
+        #expect((amounts.first?.amount ?? 1) < 0.05, "unseen as b starts to grow")
+        let steps = zip(amounts.dropFirst(), amounts).map { $0.amount - $1.amount }
+        #expect(steps.allSatisfy { $0 <= 0.15 }, "a little a frame: \(steps)")
+        #expect(abs((amounts.last?.amount ?? 0) - Motion.presence(progress: 0.8).amount) < 0.01, "with the slide")
+    }
+}
+
 /// The pill's own leaving and arriving (#2948): a scale and a fade on the
 /// system glass button, which stays the menu's source (#2928).
 @MainActor

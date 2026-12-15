@@ -6,6 +6,8 @@ import UIKit
 /// release, a step.
 enum MapHeardPillCue: Equatable {
     case scrub(Double, target: String?)
+    /// Nothing aimed while the finger slides: the faces rewind.
+    case aimLost
     case scrubEnded(commits: Bool)
     case stepped
 }
@@ -25,16 +27,9 @@ extension MapsViewController {
     }
 
     func heardPillCue(_ cue: MapHeardPillCue) {
-        switch cue {
-        case .scrub(let progress, let target):
-            if let target, mvp.pillMotion.allowsMenu || mvp.pillMotion.isStepping { aimPill(at: target) }
-            mvp.pillRider.follow(progress)
-            playPill(mvp.pillMotion.scrub(progress))
-        case .scrubEnded(let commits):
-            playPill(mvp.pillMotion.scrubEnded(commits: commits))
-        case .stepped:
-            playPill(mvp.pillMotion.stepStarted())
-        }
+        let move = mvp.pillRider.take(cue, motion: &mvp.pillMotion)
+        if move == .scrub, case .scrub(_, let target?) = cue { aimPill(at: target) }
+        playPill(move)
     }
 
     /// Plays what the pill's motion answered.
@@ -91,10 +86,13 @@ extension MapsViewController {
     private func aimPill(at id: String) {
         guard id != mvp.pillFaceID, mvp.pillTarget?.id != id else { return }
         // Another face aimed while the pill stood on the last one: it goes
-        // from there unseen, and comes on the new one with its growth.
+        // from there unseen, and comes on the new one with its growth — the
+        // new face grows into the slide from its own size (#2948,
+        // `MapFacesScrub.catchingUp`), and the pill's arrival with it.
         if mvp.pillTarget != nil, mvp.pillOnTarget { mvp.heardPill?.settlePresence(whole: false) }
         mvp.pillTarget = (id, nil)
         mvp.pillOnTarget = false
+        mvp.pillRider.retarget()
     }
 
     /// One frame of the ride: during a step, the pill where the progress
@@ -104,6 +102,9 @@ extension MapsViewController {
         guard let pill = mvp.heardPill, let mapbox = canvas as? MapboxCanvas else { return }
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         guard mvp.pillMotion.isStepping else {
+            // No step carries it: never a presence held partway (#2948) —
+            // whole at rest, gone otherwise.
+            if pill.isScrubbingPresence { pill.settlePresence(whole: mvp.pillMotion.phase != .hidden) }
             if let face = pillFaceFrame(mapbox, id: mvp.pillFaceID) { standPill(pill, under: face) }
             return
         }
@@ -158,7 +159,11 @@ extension MapsViewController {
     func pillRideEnded() {
         guard let pill = mvp.heardPill else { return }
         let landing = mvp.pillMotion.phase == .landing
-        let shown = landing ? mvp.pillOnTarget && mvp.pillTarget?.post != nil : true
+        // Shown only where the ride showed it: a pill the ride hid on its
+        // way (its face off the screen, no words yet) is never called at
+        // rest while hidden — no pill, no menu (#2948).
+        let showing = pill.isScrubbingPresence || !pill.isHidden
+        let shown = showing && (landing ? mvp.pillOnTarget && mvp.pillTarget?.post != nil : true)
         // Landed nowhere it could show, it names no face: the heard face at
         // rest brings it (`placeHeardPill`).
         if landing { mvp.pillFaceID = shown ? mvp.pillTarget?.id : nil }
@@ -203,6 +208,12 @@ final class MapHeardPillRider {
     private var goal = 0.0
     private var value = 0.0
     private var velocity = 0.0
+    /// After the aim turned mid-slide (`retarget`): the new target's growth,
+    /// restarted from nothing, catches up with the finger as that face does
+    /// (`MapFacesScrub.catchingUp`); meanwhile the pill is past the heard
+    /// face (`floor`) and unseen till the face has grown.
+    private var catchingUp = false
+    private var floor: Double?
     private var rewinding: (from: Double, start: CFTimeInterval)?
     private var landing: MapFaceSpring?
     private var holdUntil: CFTimeInterval?
@@ -212,14 +223,59 @@ final class MapHeardPillRider {
     private var onEnd: (() -> Void)?
 
     var isRunning: Bool { link != nil }
+    var isLanding: Bool { landing != nil }
+    var isRewinding: Bool { rewinding != nil }
+    /// The progress the pill is shown at now.
+    var shown: Double { max(floor ?? value, value) }
+
+    /// ⚠️ THE MOTION DECIDES FIRST, THE RIDE FOLLOWS ONLY WHAT IT TOOK
+    /// (#2948, the owner's recording 2026-12-15: a pill gone for good, or
+    /// left almost clear, and no menu). The ride followed every scrub the
+    /// canvas sent before the motion was asked — and the canvas sends one
+    /// for each move of a finger under the scrub's start too. A touch on the
+    /// map while a step landed took the landing's spring away (`follow`), so
+    /// the ride never ended: the pill stayed `landing` at the presence it had
+    /// — no arrival, no menu, ever. Now a scrub the motion does not take
+    /// (a landing under way; a rewind the finger has not taken back) leaves
+    /// the ride alone, and every ride reaches its end (`pillRideEnded`).
+    func take(_ cue: MapHeardPillCue, motion: inout MapHeardPillMotion) -> MapHeardPillMotion.Move {
+        switch cue {
+        case .scrub(let progress, _):
+            let move = motion.scrub(progress)
+            if move == .scrub { follow(progress) }
+            return move
+        case .aimLost:
+            return motion.aimLost()
+        case .scrubEnded(let commits):
+            return motion.scrubEnded(commits: commits)
+        case .stepped:
+            return motion.stepStarted()
+        }
+    }
 
     /// The swipe's progress now: the ride eases toward it.
     func follow(_ progress: Double) {
-        if link == nil, rewinding == nil { value = progress }
+        if link == nil, rewinding == nil {
+            value = progress
+            catchingUp = false
+            floor = nil
+        }
         goal = progress
         rewinding = nil
         landing = nil
         holdUntil = nil
+    }
+
+    /// The aim turned to another face mid-slide (#2948): that face grows
+    /// into the slide from its own size, on the faces' catch-up spring, and
+    /// the pill — already off the heard face — arrives with it, never at the
+    /// slide's presence at once. A pill still on the heard face goes on.
+    func retarget() {
+        guard rewinding == nil, landing == nil, shown >= MapHeardPillMotion.handover else { return }
+        value = 0
+        velocity = 0
+        floor = MapHeardPillMotion.handover
+        catchingUp = true
     }
 
     func start(_ onFrame: @escaping (Double) -> Void) {
@@ -240,6 +296,8 @@ final class MapHeardPillRider {
         value = 0
         goal = 0
         velocity = 0
+        catchingUp = false
+        floor = nil
         onEnd = nil
         holdUntil = CACurrentMediaTime() + seconds
         start(onFrame)
@@ -252,7 +310,9 @@ final class MapHeardPillRider {
         onEnd = then
         holdUntil = nil
         landing = nil
-        rewinding = (value, CACurrentMediaTime())
+        rewinding = (shown, CACurrentMediaTime())
+        catchingUp = false
+        floor = nil
     }
 
     /// A step lands: from where the ride is to the end, on the faces' own
@@ -261,7 +321,11 @@ final class MapHeardPillRider {
         if link == nil || holdUntil != nil {
             value = 0
             velocity = 0
+        } else {
+            value = shown
         }
+        catchingUp = false
+        floor = nil
         holdUntil = nil
         rewinding = nil
         onEnd = then
@@ -270,6 +334,20 @@ final class MapHeardPillRider {
         spring.retarget(1, at: CACurrentMediaTime())
         landing = spring
         start(onFrame)
+    }
+
+    /// A long press asks for the menu during a rewind or a landing (#2948):
+    /// the ride takes its last frame now — on the heard face after a rewind,
+    /// on the new one after a landing — and ends, the pill at rest.
+    func settleNow() {
+        if landing != nil {
+            onFrame?(1)
+        } else if rewinding != nil {
+            onFrame?(0)
+        } else {
+            return
+        }
+        finish()
     }
 
     func stop() {
@@ -282,6 +360,8 @@ final class MapHeardPillRider {
         velocity = 0
         value = 0
         goal = 0
+        catchingUp = false
+        floor = nil
     }
 
     /// Ends the ride and runs what waited for its end.
@@ -291,7 +371,8 @@ final class MapHeardPillRider {
         end?()
     }
 
-    fileprivate func tick(_ now: CFTimeInterval) {
+    /// One frame at `now` (the display link's; the tests' own clock).
+    func tick(_ now: CFTimeInterval) {
         defer { last = now }
         if let holdUntil {
             onFrame?(0)
@@ -299,22 +380,28 @@ final class MapHeardPillRider {
             return
         }
         if let landing {
-            let shown = landing.evaluate(at: now)
-            value = shown.value
+            value = landing.evaluate(at: now).value
             onFrame?(min(value, 1))
             if landing.isSettled(at: now, tolerance: Self.settled) { finish() }
             return
         }
         if let rewinding {
-            guard let shown = MapStepScrub.rewound(from: rewinding.from, to: 0, elapsed: now - rewinding.start) else {
+            guard let back = MapStepScrub.rewound(from: rewinding.from, to: 0, elapsed: now - rewinding.start) else {
                 onFrame?(0)
                 return finish()
             }
-            value = shown
+            value = back
         } else {
-            (value, velocity) = MapStepScrub.follow(value: value, velocity: velocity, goal: goal, dt: now - (last ?? now))
+            let response = catchingUp ? MapStepScrub.catchUpResponse : MapStepScrub.followResponse
+            (value, velocity) = MapStepScrub.follow(
+                value: value, velocity: velocity, goal: goal, dt: now - (last ?? now), response: response
+            )
+            if catchingUp, abs(value - goal) < MapStepScrub.caughtUp {
+                catchingUp = false
+                floor = nil
+            }
         }
-        onFrame?(value)
+        onFrame?(shown)
     }
 
     /// Within this of its end and nearly still, a landing is over.

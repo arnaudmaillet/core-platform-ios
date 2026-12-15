@@ -31,6 +31,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         installDoubleTapZoom()
         #if DEBUG
         startSwipeHoldIfAsked()
+        startSwipePathIfAsked()
         #endif
     }
 
