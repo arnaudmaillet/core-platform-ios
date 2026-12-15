@@ -4,11 +4,15 @@ import LaunchArguments
 import PostGrid
 import UIKit
 
-// A long press on a face (#2928, `-map-mvp`): Hide · Show less · Fewer from
-// {name} · Report · Block {name}, in the system's glass menu growing out of
-// the face (`MapFaceMenuButton`, the row's #2757 pattern). Each correction is
-// visible at once and lasting (`MapFaceCorrections`); Report and Block are
-// the app's own flows. VoiceOver has the same verbs on the face.
+// The face's menu (#2928, `-map-mvp`): Hide · Show less · Fewer from {name}
+// · Report · Block {name}, in the system's glass menu. It always grows out of
+// the heard pill and folds back into it (the owner 2026-12-15): a face is
+// drawn in Metal and has no view the menu could morph from, and a stand-in
+// over it read as a blur. A long press on the heard face or on its pill opens
+// it there; on another face, the map steps to that face first (the rotor's
+// step), and the menu opens once the pill names it. Each correction is visible at once and lasting
+// (`MapFaceCorrections`); Report and Block are the app's own flows.
+// VoiceOver has the same verbs on the face.
 
 extension MapsViewController {
     /// The press, once (`configureMapView`). Nothing with the flag off.
@@ -50,22 +54,34 @@ extension MapsViewController {
         presentFaceMenu(id)
     }
 
-    /// The menu of face `id`, grown out of it.
+    /// The menu of face `id`, out of the heard pill: at once for the
+    /// heard face, else after the map's step to it.
     func presentFaceMenu(_ id: String) {
         guard let mapbox = canvas as? MapboxCanvas, openGate.canOpen, offerSheet == nil,
-              let entry = mapbox.store.entry(id), let annotation = entry.marker as? MapAnnotation,
-              let frame = mapbox.markerFrame(for: annotation) else { return }
+              mapbox.store.entry(id) != nil else { return }
         // The face's tap lets go: the lift that ends this press opens nothing.
         mapbox.cancelFaceTap()
-        let button = MapFaceMenuButton.make(
-            frame: mapbox.container.convert(frame, to: view), corner: mapbox.markerCorner(for: annotation) ?? 0,
-            picture: entry.view.card.imageView.image ?? entry.view.card.textAvatar, menu: UIMenu(children: [])
-        )
-        button.menu = faceMenu(for: annotation, anchor: button)
-        view.insertSubview(button, belowSubview: barsStack)
-        button.onMenuEnd = { [weak button] in button?.removeFromSuperview() }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        button.performPrimaryAction()
+        if mapbox.faces.heardID == id, let pill = mvp.heardPill, !pill.isHidden, pill.alpha > 0.5 {
+            mvp.pendingFaceMenu = nil
+            return pill.openMenu()
+        }
+        guard let navigator = mapbox.snappedNav else { return }
+        mvp.pendingFaceMenu = (id, Date().addingTimeInterval(Self.faceMenuWait))
+        navigator.focusByRotor(id)
+    }
+
+    /// How long a pressed face may take to be heard and named by the pill.
+    static let faceMenuWait: TimeInterval = 3
+
+    /// The pill names the pressed face now: its menu opens.
+    func openPendingFaceMenu() {
+        guard let pending = mvp.pendingFaceMenu, let mapbox = canvas as? MapboxCanvas,
+              let pill = mvp.heardPill, !pill.isHidden else { return }
+        guard Date() < pending.until else { mvp.pendingFaceMenu = nil; return }
+        guard mapbox.faces.heardID == pending.id else { return }
+        mvp.pendingFaceMenu = nil
+        pill.openMenu()
     }
 
     // MARK: - The verbs

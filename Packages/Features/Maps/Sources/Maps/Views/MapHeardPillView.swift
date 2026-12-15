@@ -47,7 +47,12 @@ enum MapHeardReason: Equatable {
 /// The heard post's pill (#2925, `-map-mvp`): one glass line under the
 /// heard face — `avatar · first name · age · reason` ("Léa · 2h · New"),
 /// four items at most, read at a glance. A tap on the name opens the
-/// profile, anywhere else the post.
+/// profile, anywhere else the post. The pill IS the face's menu's source
+/// (#2928, the owner 2026-12-15): a system glass button whose own image and
+/// title carry the avatar and the words, so the menu morphs out of the whole
+/// pill and back into it — the faces are drawn in Metal and have no view of
+/// their own to grow from. A long press on the pill opens it, as a long press
+/// on the heard face does.
 final class MapHeardPillView: UIView {
     /// What it says.
     struct Content: Equatable {
@@ -59,61 +64,50 @@ final class MapHeardPillView: UIView {
 
     var onOpenProfile: (() -> Void)?
     var onOpenPost: (() -> Void)?
+    /// The heard face's menu (#2928), set with each post the pill names.
+    var menu: UIMenu? {
+        get { surface.menu }
+        set { surface.menu = newValue }
+    }
     private(set) var content: Content?
 
     static let height: CGFloat = 32
     static let avatarSide: CGFloat = 20
+    /// The glass's insets round its avatar and words, and the gap between.
+    static let leading: CGFloat = 6
+    static let trailing: CGFloat = 12
+    static let gap: CGFloat = 6
 
-    private let glass = UIVisualEffectView(effect: {
-        let glass = UIGlassEffect(style: .regular)
-        glass.isInteractive = true
-        return glass
-    }())
-    private let avatar = AvatarView(diameter: MapHeardPillView.avatarSide, size: .avatar)
-    private let nameLabel = UILabel()
-    private let detailLabel = UILabel()
-    private let stack = UIStackView()
+    /// The pill's glass: a system glass button, the menu's source — its
+    /// content is the button's own, so it rides the menu's morph.
+    let surface = MenuSurface(type: .custom)
+    private static let nameFont = UIFont.scaledFont(forTextStyle: .subheadline, weight: .semibold, maximumPointSize: 20)
+    private static let detailFont = UIFont.scaledFont(forTextStyle: .subheadline, weight: .regular, maximumPointSize: 20)
+    private var avatarTask: Task<Void, Never>?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        glass.cornerConfiguration = .capsule()
-        addSubview(glass)
-        glass.translatesAutoresizingMaskIntoConstraints = false
-        nameLabel.font = .scaledFont(forTextStyle: .subheadline, weight: .semibold, maximumPointSize: 20)
-        nameLabel.textColor = .label
-        detailLabel.font = .scaledFont(forTextStyle: .subheadline, weight: .regular, maximumPointSize: 20)
-        detailLabel.textColor = .secondaryLabel
-        for label in [nameLabel, detailLabel] {
-            label.adjustsFontForContentSizeCategory = false
-            label.numberOfLines = 1
-            label.setContentCompressionResistancePriority(.required, for: .horizontal)
-        }
-        detailLabel.lineBreakMode = .byTruncatingTail
-        detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        stack.axis = .horizontal
-        stack.alignment = .center
-        stack.spacing = 6
-        stack.isUserInteractionEnabled = false
-        stack.addArrangedSubview(avatar)
-        stack.addArrangedSubview(nameLabel)
-        stack.addArrangedSubview(detailLabel)
-        glass.contentView.addSubview(stack)
-        stack.translatesAutoresizingMaskIntoConstraints = false
+        var configuration = UIButton.Configuration.glass()
+        configuration.cornerStyle = .capsule
+        configuration.imagePlacement = .leading
+        configuration.imagePadding = Self.gap
+        configuration.contentInsets = NSDirectionalEdgeInsets(
+            top: 0, leading: Self.leading, bottom: 0, trailing: Self.trailing
+        )
+        configuration.titleLineBreakMode = .byTruncatingTail
+        surface.configuration = configuration
+        addSubview(surface)
+        surface.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            glass.leadingAnchor.constraint(equalTo: leadingAnchor),
-            glass.trailingAnchor.constraint(equalTo: trailingAnchor),
-            glass.topAnchor.constraint(equalTo: topAnchor),
-            glass.bottomAnchor.constraint(equalTo: bottomAnchor),
-            stack.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: 6),
-            stack.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -12),
-            stack.centerYAnchor.constraint(equalTo: glass.contentView.centerYAnchor),
-            avatar.widthAnchor.constraint(equalToConstant: Self.avatarSide),
-            avatar.heightAnchor.constraint(equalToConstant: Self.avatarSide)
+            surface.leadingAnchor.constraint(equalTo: leadingAnchor),
+            surface.trailingAnchor.constraint(equalTo: trailingAnchor),
+            surface.topAnchor.constraint(equalTo: topAnchor),
+            surface.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
-        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
+        // On the button itself: a control keeps its ancestors' taps.
+        surface.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
         isAccessibilityElement = false
-        nameLabel.isAccessibilityElement = false
-        detailLabel.isAccessibilityElement = false
+        surface.isAccessibilityElement = false
     }
 
     @available(*, unavailable)
@@ -123,17 +117,70 @@ final class MapHeardPillView: UIView {
     func show(_ content: Content, pipeline: ImagePipeline?) {
         guard content != self.content else { return }
         self.content = content
-        nameLabel.text = content.name
-        detailLabel.text = Self.detail(age: content.age, reason: content.reason)
-        if let url = content.avatarURL {
-            avatar.setPicture(url, pipeline: pipeline)
-        } else {
-            avatar.setMonogram(String(content.name.prefix(1)).uppercased())
-        }
+        surface.configuration?.attributedTitle = Self.title(content)
+        setAvatar(content, pipeline: pipeline)
         // Two doors, as two buttons for VoiceOver: the face's own element
         // says who, when and why (#2925).
-        accessibilityElements = [profileElement(content.name), postElement()]
-        invalidateIntrinsicContentSize()
+        accessibilityElements = [profileElement(content.name), postElement(content)]
+    }
+
+    /// "Léa" in the label's weight, "· 2h · New" in the secondary one.
+    private static func title(_ content: Content) -> AttributedString {
+        var name = AttributedString(content.name)
+        name.font = nameFont
+        name.foregroundColor = .label
+        var detail = AttributedString(" " + detail(age: content.age, reason: content.reason))
+        detail.font = detailFont
+        detail.foregroundColor = .secondaryLabel
+        return name + detail
+    }
+
+    /// The avatar as the button's image: the initial at once, the picture
+    /// once it arrives, cut round.
+    private func setAvatar(_ content: Content, pipeline: ImagePipeline?) {
+        avatarTask?.cancel()
+        let initial = String(content.name.prefix(1)).uppercased()
+        guard let url = content.avatarURL, let pipeline else {
+            surface.configuration?.image = Self.monogram(initial)
+            return
+        }
+        if let cached = pipeline.cachedImage(for: url, size: .avatar) {
+            surface.configuration?.image = Self.round(cached)
+            return
+        }
+        surface.configuration?.image = Self.monogram(initial)
+        avatarTask = Task { [weak self] in
+            guard let image = try? await pipeline.image(for: url, size: .avatar), !Task.isCancelled,
+                  let self, self.content == content else { return }
+            self.surface.configuration?.image = Self.round(image)
+        }
+    }
+
+    private static func round(_ image: UIImage) -> UIImage {
+        let side = avatarSide
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: side, height: side)).addClip()
+            let scale = max(side / max(image.size.width, 1), side / max(image.size.height, 1))
+            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            image.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2,
+                                  width: size.width, height: size.height))
+        }.withRenderingMode(.alwaysOriginal)
+    }
+
+    /// An author without a picture: their initial on the avatars' light grey
+    /// ground (#2051).
+    private static func monogram(_ initial: String) -> UIImage {
+        let side = avatarSide
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            let rect = CGRect(x: 0, y: 0, width: side, height: side)
+            UIColor.systemGray4.setFill()
+            UIBezierPath(ovalIn: rect).fill()
+            let text = NSAttributedString(string: initial, attributes: [
+                .font: UIFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: UIColor.white
+            ])
+            let size = text.size()
+            text.draw(at: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2))
+        }.withRenderingMode(.alwaysOriginal)
     }
 
     /// The line after the name: "· 2h · New".
@@ -143,14 +190,29 @@ final class MapHeardPillView: UIView {
 
     /// Its width for its content, at most `limit`.
     func fittingWidth(limit: CGFloat) -> CGFloat {
-        let fitted = stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width + 18
+        let fitted = surface.systemLayoutSizeFitting(
+            CGSize(width: UIView.layoutFittingCompressedSize.width, height: Self.height)
+        ).width
         return min(limit, ceil(fitted))
     }
 
+    /// Opens the face's menu out of the pill (a long press on the heard
+    /// face, #2928).
+    func openMenu() {
+        guard surface.menu != nil else { return }
+        surface.showsMenuAsPrimaryAction = true
+        surface.performPrimaryAction()
+    }
+
+    /// Where the avatar and the name end, from the pill's leading edge.
+    private var nameEnd: CGFloat {
+        guard let content else { return 0 }
+        let name = (content.name as NSString).size(withAttributes: [.font: Self.nameFont]).width
+        return Self.leading + Self.avatarSide + Self.gap + name + 4
+    }
+
     @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
-        let point = recognizer.location(in: stack)
-        let name = avatar.frame.union(nameLabel.frame).insetBy(dx: -4, dy: -8)
-        if name.contains(point) { onOpenProfile?() } else { onOpenPost?() }
+        if recognizer.location(in: self).x <= nameEnd { onOpenProfile?() } else { onOpenPost?() }
     }
 
     private func profileElement(_ name: String) -> UIAccessibilityElement {
@@ -158,18 +220,37 @@ final class MapHeardPillView: UIView {
         element.accessibilityLabel = name
         element.accessibilityHint = "Opens their profile"
         element.accessibilityTraits = .button
-        element.accessibilityFrameInContainerSpace = avatar.frame.union(nameLabel.frame)
-            .offsetBy(dx: stack.frame.minX, dy: stack.frame.minY)
+        element.accessibilityFrameInContainerSpace = CGRect(x: 0, y: 0, width: nameEnd, height: Self.height)
         return element
     }
 
-    private func postElement() -> UIAccessibilityElement {
+    private func postElement(_ content: Content) -> UIAccessibilityElement {
         let element = PillElement(accessibilityContainer: self) { [weak self] in self?.onOpenPost?() }
-        element.accessibilityLabel = detailLabel.text.map { String($0.dropFirst(2)) }
+        element.accessibilityLabel = String(Self.detail(age: content.age, reason: content.reason).dropFirst(2))
         element.accessibilityHint = "Opens the post"
         element.accessibilityTraits = .button
         element.accessibilityFrameInContainerSpace = bounds
         return element
+    }
+
+    /// The pill's glass button: its menu opens on a long press, or once
+    /// when asked (`openMenu`), then a tap is the pill's again.
+    final class MenuSurface: UIButton {
+        override func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
+            animator: (any UIContextMenuInteractionAnimating)?
+        ) {
+            super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+            showsMenuAsPrimaryAction = false
+        }
+
+        override func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+            animator: (any UIContextMenuInteractionAnimating)?
+        ) {
+            super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+            showsMenuAsPrimaryAction = false
+        }
     }
 
     private final class PillElement: UIAccessibilityElement {

@@ -43,6 +43,9 @@ final class MapMVPState {
     var blocking: (@MainActor (ProfileID) async throws -> Void)?
     var blocked: Set<ProfileID> = []
     var faceMenuPress: MapFaceMenuPress?
+    /// A face pressed long that is not heard yet (#2928): the map steps to
+    /// it, and its menu opens out of the pill once the pill names it.
+    var pendingFaceMenu: (id: String, until: Date)?
     /// The row's stories (#2934): each person's map posts as the row knows
     /// them, the ones being asked for, and the posts the feed holds (the
     /// opened post's kind and picture, for the map's own hero).
@@ -185,6 +188,7 @@ extension MapsViewController {
               let mapbox = canvas as? MapboxCanvas, let marker = mapbox.heardMarker,
               let face = mapbox.markerFrame(for: marker) else { return hideHeardPill() }
         pill.show(content, pipeline: imagePipeline)
+        if let annotation = marker as? MapAnnotation { pill.menu = faceMenu(for: annotation, anchor: pill.surface) }
         #if DEBUG
         print("MAPMVP pill \(content.name) \(MapHeardPillView.detail(age: content.age, reason: content.reason))")
         #endif
@@ -199,6 +203,8 @@ extension MapsViewController {
         UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState]) {
             pill.frame = frame
             pill.alpha = 1
+        } completion: { [weak self] _ in
+            self?.openPendingFaceMenu()
         }
     }
 
