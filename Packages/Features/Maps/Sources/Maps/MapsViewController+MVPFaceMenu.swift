@@ -61,7 +61,7 @@ extension MapsViewController {
               mapbox.store.entry(id) != nil else { return }
         // The face's tap lets go: the lift that ends this press opens nothing.
         mapbox.cancelFaceTap()
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Haptics.play(.held)
         if mapbox.faces.heardID == id, let pill = mvp.heardPill, !pill.isHidden, pill.alpha > 0.5 {
             mvp.pendingFaceMenu = nil
             return pill.openMenu()
@@ -93,29 +93,29 @@ extension MapsViewController {
         let post = annotation.pin.postID
         let author = mvp.postAuthors?.author(of: post)
         var corrections: [UIMenuElement] = [
-            UIAction(title: "Hide this post", image: UIImage(systemName: "eye.slash")) { [weak self] _ in
+            UIAction(title: "Hide this post", image: UIImage.symbol(named: "eye.slash")) { [weak self] _ in
                 self?.correct(post, in: .hidden, confirmation: "Post hidden")
             },
-            UIAction(title: "Show less like this", image: UIImage(systemName: "hand.thumbsdown")) { [weak self] _ in
+            UIAction(title: "Show less like this", image: UIImage.symbol(named: "hand.thumbsdown")) { [weak self] _ in
                 self?.correct(post, in: .showLess, confirmation: "You'll see fewer posts like this")
             }
         ]
         if let author {
             corrections.append(UIAction(
-                title: "Fewer from \(author.firstName)", image: UIImage(systemName: "person.crop.circle.badge.minus")
+                title: "Fewer from \(author.firstName)", image: UIImage.symbol(named: "person.crop.circle.badge.minus")
             ) { [weak self] _ in
                 self?.seeFewer(from: author)
             })
         }
         var safety: [UIMenuElement] = [
-            UIAction(title: "Report", image: UIImage(systemName: "flag"), attributes: .destructive) {
+            UIAction(title: "Report", image: UIImage.symbol(named: "flag"), attributes: .destructive) {
                 [weak self, weak anchor] _ in
                 self?.reportFacePost(post, anchor: anchor)
             }
         ]
         if let author, mvp.blocking != nil {
             safety.append(UIAction(
-                title: "Block \(author.firstName)", image: UIImage(systemName: "hand.raised"), attributes: .destructive
+                title: "Block \(author.firstName)", image: UIImage.symbol(named: "hand.raised"), attributes: .destructive
             ) { [weak self, weak anchor] _ in
                 self?.confirmBlock(author, anchor: anchor)
             })

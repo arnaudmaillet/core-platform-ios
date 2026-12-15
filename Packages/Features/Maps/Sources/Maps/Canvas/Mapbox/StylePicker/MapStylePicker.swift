@@ -266,7 +266,7 @@ final class MapStylePicker {
         }
         let studio = UIAction(
             title: "Style URL…", subtitle: current.style.isStudio ? current.style.title : nil,
-            image: UIImage.symbol(named: "link"), state: current.style.isStudio ? .on : .off
+            image: AppSymbol.link.image(), state: current.style.isStudio ? .on : .off
         ) { [weak self] _ in self?.askForStyleURL() }
         let themes = MapboxBaseStyle.Theme.allCases.map { theme in
             UIAction(title: theme.rawValue, attributes: standard ? [] : .disabled,

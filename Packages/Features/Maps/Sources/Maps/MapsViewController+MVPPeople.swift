@@ -15,10 +15,12 @@ final class MapMVPState {
     /// marks' people. Kept by the follows heard.
     var people = MapKnownPeople()
     var peopleSubscription: FollowGraphSubscription?
-    /// Each author's avatar for the faces' marks, by atlas key, and the
-    /// ones on their way.
-    var avatars: [String: CGImage] = [:]
+    /// The atlas keys whose avatar the faces already hold (the scene keeps
+    /// each picture once; the pixels stay in the image pipeline, #894), the
+    /// ones on their way, and the ones that wear the initial instead.
+    var avatarsGiven: Set<String> = []
     var avatarLoads: Set<String> = []
+    var avatarInitials: Set<String> = []
     /// The heard post's pill (#2925).
     var heardPill: MapHeardPillView?
     var pillPlacement: DispatchWorkItem?
@@ -122,8 +124,14 @@ extension MapsViewController {
                 mapbox.setAuthorMark(nil, picture: nil, for: marker)
                 continue
             }
+            let key = author.avatarKey
+            if mvp.avatarsGiven.contains(key) {
+                mapbox.setAuthorMark(MapFaceAuthorMark(key: key), picture: nil, for: marker)
+                continue
+            }
             guard let picture = avatarPicture(for: author) else { continue }
-            mapbox.setAuthorMark(MapFaceAuthorMark(key: author.avatarKey), picture: picture, for: marker)
+            mvp.avatarsGiven.insert(key)
+            mapbox.setAuthorMark(MapFaceAuthorMark(key: key), picture: picture, for: marker)
         }
     }
 
@@ -131,18 +139,16 @@ extension MapsViewController {
     /// applied again once it has).
     private func avatarPicture(for author: MapPostAuthor) -> CGImage? {
         let key = author.avatarKey
-        if let image = mvp.avatars[key] { return image }
-        guard let url = author.avatarURL else {
-            let image = MapFaceAuthorMark.initialPicture(author.initial)
-            mvp.avatars[key] = image
-            return image
+        guard let url = author.avatarURL, !mvp.avatarInitials.contains(key) else {
+            return MapFaceAuthorMark.initialPicture(author.initial)
         }
+        if let cached = imagePipeline.cachedImage(for: url, size: .avatar)?.cgImage { return cached }
         guard mvp.avatarLoads.insert(key).inserted else { return nil }
-        let initial = author.initial
         Task { [weak self, imagePipeline] in
             let image = try? await imagePipeline.image(for: url, size: .avatar)
             guard let self else { return }
-            mvp.avatars[key] = image?.cgImage ?? MapFaceAuthorMark.initialPicture(initial)
+            mvp.avatarLoads.remove(key)
+            if image?.cgImage == nil { mvp.avatarInitials.insert(key) }
             applyAuthorMarks()
         }
         return nil
