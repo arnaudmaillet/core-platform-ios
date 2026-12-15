@@ -154,6 +154,13 @@ extension MapboxCanvas {
         )
     }
 
+    /// The frame `marker`'s face froze on as it stopped being heard (#2950),
+    /// if it shows one: the picture its hero's card flies, both ways.
+    func frozenStill(for marker: any MapMarker) -> UIImage? {
+        guard let id = store.entry(for: marker)?.id, let still = faces.heardPicture.frozen[id] else { return nil }
+        return UIImage(cgImage: still.image)
+    }
+
     /// The heard face as the HUD and the lines print it (#2769):
     /// `heard=<face>:<live>:<frames>`, `heard=-` with none.
     var heardColumn: String {

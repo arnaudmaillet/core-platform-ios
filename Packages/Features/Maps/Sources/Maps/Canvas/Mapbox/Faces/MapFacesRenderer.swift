@@ -150,6 +150,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             uniforms.clock = SIMD4(sheetClock(at: started), grid.x, grid.y, grid.z)
             let liveFrame = live.bind()
             uniforms.live = liveFrame?.uniforms ?? .zero
+            uniforms.picture = liveFrame?.picture ?? .zero
             uniforms.halo = SIMD4(haloLevel, haloFade, 0, 0)
             if let liveFrame {
                 // The frame's textures live until the GPU is done with them.
@@ -257,6 +258,8 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         let stand = placeholder2D ?? backdropTexture
         if let luma = live?.luma ?? stand { encoder.setFragmentTexture(luma, index: 3) }
         if let chroma = live?.chroma ?? live?.luma ?? stand { encoder.setFragmentTexture(chroma, index: 4) }
+        // Its sharp cover under the frame (#2811, #2950).
+        if let still = live?.still ?? stand { encoder.setFragmentTexture(still, index: 5) }
         // ⚠️ THE HALO ABOVE THE FACES (#2814, the owner 2026-12-09: the
         // neighbours covered it): every other face first, then the halo —
         // at rest or travelling —, then the faces it lifts (`aboveHalo` on).

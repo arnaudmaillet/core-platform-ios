@@ -137,6 +137,10 @@ struct MapFaceUniforms: Equatable {
     /// shows, faded out as its face lifts off into a flight and back once it
     /// is down (#2773, `MapFaceHaloFade`); zw unused.
     var halo = SIMD4<Float>()
+    /// The live face's pictures (#2950, `MapFacesLive.Bound.picture`): x
+    /// the frame's share over what the face showed before, y 1 with the
+    /// sharp cover bound under it, z that cover's width over its height.
+    var picture = SIMD4<Float>()
 }
 
 /// A top face's sprite sheet in one `UInt32` (#2637): its slot in the

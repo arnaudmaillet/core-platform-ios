@@ -19,10 +19,16 @@ extension MapFacesScene {
     static let haloPace: Float = 20
 
     /// `id` is heard now (nil: none): it shows its clip's live picture from
-    /// its first frame (`heardFrame`) — picture and sound start together.
+    /// its first frame (`heardFrame`) — picture and sound start together,
+    /// the frame cross-fading in (#2950). The face heard till now freezes
+    /// on the frame it showed, not its cover (`MapHeardPicture`).
     func setHeard(_ id: String?) {
         guard id != heardID else { return }
+        if let leaving = heardID, renderer.live.frame != nil, let still = renderer.live.snapshot() {
+            freeze(leaving, on: still)
+        }
         heardID = id
+        heardPicture.heardChanged()
         renderer.live.setFrame(nil)
         refreshLiveOwner()
     }
@@ -36,12 +42,23 @@ extension MapFacesScene {
     }
 
     /// The face the live path draws on: the heard one once its clip has a
-    /// frame, else the one whose sharp cover it holds; none when it can draw
+    /// frame, else the one whose sharp cover it holds — never over a frozen
+    /// still (#2950, `MapHeardPicture.liveFace`); none when it can draw
     /// neither.
     func refreshLiveOwner() {
-        let owner = renderer.live.frame != nil ? heardID : stillID
-        setLiveFlag(owner, owner != nil && renderer.live.canDraw)
+        let live = renderer.live
+        let face = MapHeardPicture.liveFace(
+            heard: heardID, hasFrame: live.frame != nil, still: live.still == nil ? nil : stillID,
+            isFrozen: heardPicture.isFrozen
+        )
+        live.drawsStill = face.drawsStill
+        setLiveFlag(face.id, face.id != nil && live.canDraw)
         setNeedsFrame()
+    }
+
+    /// One frame's step of the heard face's cross-fade (#2950).
+    func stepHeardPicture(at now: CFTimeInterval) {
+        renderer.live.share = heardPicture.share(at: now)
     }
 
     /// `id` wears the halo now (nil: none) — the largest of the three. From
@@ -166,12 +183,16 @@ extension MapFacesScene {
     }
 
     /// The heard clip's latest frame, for face `id`: the face turns live
-    /// with the first one the shader can draw.
+    /// with the first one the shader can draw, cross-fading in over what it
+    /// showed (#2950) — at once under the hero's card, which flies it.
     func heardFrame(_ buffer: CVPixelBuffer, for id: String) {
         guard id == heardID else { return }
         let wasDrawn = renderer.live.canDraw
         let hadFrame = renderer.live.frame != nil
         renderer.live.setFrame(buffer)
+        if renderer.live.frame != nil {
+            heardPicture.frameShown(at: CACurrentMediaTime(), instant: model.records[id]?.isConcealed == true)
+        }
         if renderer.live.frameCount == 1, MapboxCanvas.logsTopThree {
             let type = CVPixelBufferGetPixelFormatType(buffer)
             let bytes = (0..<4).reversed().map { UInt8((type >> ($0 * 8)) & 0xFF) }

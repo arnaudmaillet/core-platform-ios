@@ -31,7 +31,7 @@ enum MapFacesShaders {
         float4 mBase; float4 mCol0; float4 mCol1;
         float4 gBase; float4 gCol0; float4 gCol1; float4 gCol2;
         float4 eye; float4 centre; float4 ecCentre; float4 view; float4 misc; float4 rim; float4 clock;
-        float4 tilt; float4 live; float4 halo;
+        float4 tilt; float4 live; float4 halo; float4 picture;
     };
 
     struct Projected { float4 clip; float visible; };
@@ -312,10 +312,16 @@ enum MapFacesShaders {
     // `face` its width over its height, the frame's own `u.live.w`), from
     // the decoder's luma and chroma planes (BT.709, video or full range) or
     // a BGRA frame.
+    //
+    // ⚠️ A BGRA FRAME SAMPLES IN RGB ORDER (#2950, the owner's device
+    // 2026-12-15: a composed clip's live picture turned its blue sky orange
+    // and its red arrow blue at each step): a `bgra8Unorm` texture is read
+    // back as r, g, b, a whatever its bytes' order. It was swizzled `.bgr`
+    // once more, red and blue swapped against the cover beside it.
     static float3 liveFrame(float2 local, float face, texture2d<float> luma, texture2d<float> chroma, sampler s,
                             FaceUniforms u) {
         float2 uv = 0.5 + local * 0.48 * fillScale(face, u.live.w);
-        if (u.live.x > 2.5) { return luma.sample(s, uv).bgr; }
+        if (u.live.x > 2.5) { return luma.sample(s, uv).rgb; }
         float y = luma.sample(s, uv).r;
         float2 c = chroma.sample(s, uv).rg;
         if (u.live.x < 1.5) {
@@ -328,6 +334,22 @@ enum MapFacesShaders {
         return clamp(rgb, 0.0, 1.0);
     }
 
+    // The live face's picture over `before`, the cell's or sheet's (#2769):
+    // its sharp cover (#2811, BGRA, read in RGB order as a frame is), then
+    // its clip's frame over that, cross-fading in as the first is ready
+    // (#2950, `u.picture.x`) — never cut in.
+    static float3 livePicture(float3 before, float2 local, float face, texture2d<float> luma,
+                              texture2d<float> chroma, texture2d<float> still, sampler s, FaceUniforms u) {
+        float3 picture = before;
+        if (u.picture.y > 0.5) {
+            picture = still.sample(s, 0.5 + local * 0.48 * fillScale(face, u.picture.z)).rgb;
+        }
+        if (u.live.x > 0.5) {
+            picture = mix(picture, liveFrame(local, face, luma, chroma, s, u), u.picture.x);
+        }
+        return picture;
+    }
+
 
     fragment float4 faceFragment(VOut in [[stage_in]],
                                  texture2d_array<float> atlas [[texture(0)]],
@@ -337,7 +359,8 @@ enum MapFacesShaders {
                                  texture2d<float> backdrop [[texture(2)]],
                                  constant float &hasBackdrop [[buffer(2)]],
                                  texture2d<float> liveLuma [[texture(3)]],
-                                 texture2d<float> liveChroma [[texture(4)]]) {
+                                 texture2d<float> liveChroma [[texture(4)]],
+                                 texture2d<float> liveStill [[texture(5)]]) {
         // The face's outline: its circle, or its rounded square (#2648). The
         // dot stays a circle (`dpx`).
         float corner = faceCorner(in.flags);
@@ -396,8 +419,8 @@ enum MapFacesShaders {
         if (in.sheet != kNoCell) {
             picture = sheetFrame(in.sheet, in.sheetRate, filled, sheets, s, u);
         }
-        if ((in.flags & 16u) != 0u && u.live.x > 0.5) {
-            picture = liveFrame(across, faceAspect, liveLuma, liveChroma, s, u);
+        if ((in.flags & 16u) != 0u) {
+            picture = livePicture(picture, across, faceAspect, liveLuma, liveChroma, liveStill, s, u);
         }
         if ((in.flags & 4u) != 0u) { picture *= 0.55; }
         // Pressed (#2773): the picture dims, as a pressed cell does; the rim

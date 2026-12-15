@@ -254,6 +254,12 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // third rung: `setPreviewSheet` writes the sheet's own frame zero into
         // the cover, so the card falls to the same picture the marker does.
         card.setPreviewSheet(canvas?.markerCard(for: annotation)?.shownPreview)
+        // A face frozen on its last frame (#2950) shows that frame, not its
+        // cover or its sheet: the card flies the picture on the screen.
+        if let still = (canvas as? MapboxCanvas)?.frozenStill(for: annotation) {
+            card.setPreviewSheet(nil)
+            card.imageView.image = still
+        }
     }
 
     /// A row face's twin (#2934): its person's picture on the row's disc,

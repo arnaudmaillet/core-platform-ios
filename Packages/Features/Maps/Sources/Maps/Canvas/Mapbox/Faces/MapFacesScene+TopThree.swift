@@ -101,8 +101,9 @@ extension MapFacesScene {
         // moves at rest.
         let animated = Self.sheetFaces(topIDs)
         let members = Set(animated)
+        // A frozen face stands still on its last frame (#2950).
         for (id, record) in model.records where record.sheet != MapFaceInstance.noCell {
-            if !members.contains(id) || record.tier?.isTop != true || model.reduceMotion {
+            if !members.contains(id) || record.tier?.isTop != true || model.reduceMotion || heardPicture.isFrozen(id) {
                 setSheet(MapFaceInstance.noCell, rate: 0, for: id)
             }
         }
@@ -111,7 +112,7 @@ extension MapFacesScene {
         // QA (`-map-top-three-sheets-qa`): every top face wears a sheet, the
         // first clip's when it has none, for the budget with three animating.
         let stand = Self.forcesSheets ? sheetSources.values.min { $0.sheetID < $1.sheetID } : nil
-        for id in animated {
+        for id in animated where !heardPicture.isFrozen(id) {
             guard let source = sheetSources[id] ?? stand, let record = model.records[id], record.tier?.isTop == true
             else { continue }
             // Cropped to the face's shape (#2785): a new shape, a new sheet.
