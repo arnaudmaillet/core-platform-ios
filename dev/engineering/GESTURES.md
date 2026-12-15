@@ -90,6 +90,8 @@ The tab bar and the system edges take no part in the slots. A horizontal drag al
 
 Two fingers always pan, pinch and rotate through Mapbox, and make a snapped map free. A pushed map (not its stack's root) has no tab exit; it was not inventoried further.
 
+**Taught by playing (#2940), no new gesture.** Once ever, after 4 s without a touch on the map's screen and only if the viewer has not stepped yet, a ghost thumb lands on the focused face and slides the way a finger would to step onto the nearest face; the faces scrub under it through the swipe's own path (`MapSnappedNavigator.ghostScrub`), silent, to 12 pt short of the 120 pt reach, then rewind in its 250 ms; it never steps, and any touch on the screen stops it at once (`MapTouchWatchRecognizer`, which takes nothing). Reduce Motion: the glass line "Slide to the next post" for 3 s instead; VoiceOver: nothing (the "Posts" rotor). The edge zoom's glow comes after the viewer's third pinch, not at the first run (`MapEdgeZoomHint.pinched`). `Maps/Canvas/Mapbox/Teach/`.
+
 **Who takes a one-finger touch on the map (#2941), in order:** a double tap's second touch (within 0.35 s and 40 pt of a tap on the ground) is the quick zoom's — the snapped swipe and long press refuse it (`MapSnappedGestureDelegate.gestureRecognizerShouldBegin`) and the edge zoom fails at its touch-down (`MapQuickZoomRecognizer.claims`); lifted at once it is the double tap's one level in. A first touch in the right strip: leftward within 8 pt is the tab exit; landing within 16 pt of the edge and staying within 20° of vertical for 12 pt is the edge zoom; anything else is the step, the scrub or the pan. Mapbox's pan, pinch and rotation wait for the edge zoom to fail; nothing waits for the quick zoom.
 
 ### 3. Messages inbox (tab root)

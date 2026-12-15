@@ -516,6 +516,7 @@ final class MapsViewController: UIViewController {
         // The heard face plays again, from where its page left it (#2769).
         isHeardSuspended = false
         refreshHeardFace()
+        teachingAppeared()
         // Back from a reader opened from the map (#2926): its
         // count first (#2935).
         usageReaderClosed()
@@ -601,6 +602,7 @@ final class MapsViewController: UIViewController {
         // (#2769) — sound out, player back to the pool.
         isHeardSuspended = true
         refreshHeardFace()
+        teachingDisappeared()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -769,6 +771,7 @@ final class MapsViewController: UIViewController {
         installSeams()
         installFaceMenu()
         installUsage()
+        installTeaching()
     }
 
     // MARK: - The picture the viewer is leaving

@@ -32,7 +32,8 @@ import UIKit
 ///   round from where they are.
 /// - **Reduce Motion**: fades only — no stagger, no length change, no scale,
 ///   the bubble on the thumb.
-/// - **The first run's hint** (`playHint`): one glow along the right edge.
+/// - **The hint** (`playHint`): one glow along the right edge, after the
+///   viewer's third pinch (#2940).
 ///
 /// Every timing is `MapEdgeZoomMotion`'s. One display link steps it all,
 /// from the values on screen, and stops once everything has settled.
@@ -67,9 +68,8 @@ final class MapEdgeZoomRulerView: UIView {
     private(set) var tape: MapEdgeZoomTape?
     /// Whether the tape is up (or coming up).
     private(set) var isShown = false
-    /// After each layout pass, and each time the view enters a window.
+    /// After each layout pass.
     var onLayout: (() -> Void)?
-    var onWindow: (() -> Void)?
 
     // MARK: Motion
 
@@ -141,7 +141,6 @@ final class MapEdgeZoomRulerView: UIView {
             stopLink()
             return
         }
-        onWindow?()
         kick()
     }
 
@@ -561,7 +560,7 @@ final class MapEdgeZoomRulerView: UIView {
         return (ink.frame, ink.opacity)
     }
 
-    // MARK: - The first run's hint
+    // MARK: - The hint
 
     /// One short glow along the right edge, about 2 s, in the band.
     func playHint(band: ClosedRange<CGFloat>) {

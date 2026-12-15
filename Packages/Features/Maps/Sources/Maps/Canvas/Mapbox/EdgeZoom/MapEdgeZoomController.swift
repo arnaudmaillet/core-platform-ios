@@ -56,7 +56,9 @@ protocol MapEdgeZoomHost: AnyObject {
 /// - **VoiceOver**: one adjustable "Zoom" element, a level per swipe: the
 ///   map's zoom without a gesture (the owner's decision 7, design doc 0018
 ///   Q6).
-/// - **The first run**: one glow along the right edge, never again.
+/// - **The hint**: one glow along the right edge, once ever, after the
+///   viewer's third pinch (#2940): that is when a one-thumb zoom is worth
+///   knowing — not at the first run, before the step was even tried.
 @MainActor
 final class MapEdgeZoomController: NSObject {
     weak var host: (any MapEdgeZoomHost)?
@@ -74,7 +76,7 @@ final class MapEdgeZoomController: NSObject {
     let accessibilityElement = MapEdgeZoomAccessibilityView()
     private let reducesMotion: () -> Bool
     private let clock: () -> TimeInterval
-    /// Where the first run's hint is recorded.
+    /// Where the hint and the pinches before it are recorded.
     private let hintDefaults: UserDefaults
 
     /// The ruler fades this long after the zoom has settled.
@@ -102,7 +104,7 @@ final class MapEdgeZoomController: NSObject {
     /// already reads.
     private var accessibilityTarget: Double?
 
-    /// The hint waits this long after the map appears, so it is seen.
+    /// The hint waits this long after the pinch ends, so it is seen.
     static let hintDelay: TimeInterval = 0.8
 
     init(
@@ -133,14 +135,13 @@ final class MapEdgeZoomController: NSObject {
     /// it, VoiceOver's "Zoom" (#2842, 0018 Q6: the equivalent of the map's
     /// zoom gestures); the edge zoom's gesture on `gestureView`, `gestures`
     /// (the map's own) waiting for it to fail, and the quick zoom's, which
-    /// nothing waits for; and the first run's hint.
+    /// nothing waits for.
     func install(over container: UIView, gestureOn gestureView: UIView, holding gestures: [UIGestureRecognizer]) {
         ruler.frame = container.bounds
         ruler.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         ruler.addSubview(accessibilityElement)
         ruler.onLayout = { [weak self] in self?.layout() }
         container.addSubview(ruler)
-        ruler.onWindow = { [weak self] in self?.didAppear() }
         gestureView.addGestureRecognizer(recognizer)
         gestureView.addGestureRecognizer(quickRecognizer)
         for gesture in gestures { gesture.require(toFail: recognizer) }
@@ -156,10 +157,11 @@ final class MapEdgeZoomController: NSObject {
         accessibilityElement.frame = strips().frame
     }
 
-    /// The map is on screen: the first time ever, one glow along the right
-    /// edge (`MapEdgeZoomHint`).
-    func didAppear() {
-        guard MapEdgeZoomHint.takeTurn(defaults: hintDefaults) else { return }
+    /// A pinch of the viewer's ended, having zoomed by `zoomChange` levels:
+    /// at the third, once ever, one glow along the right edge
+    /// (`MapEdgeZoomHint.pinched`, #2940).
+    func pinchEnded(zoomChange: Double) {
+        guard MapEdgeZoomHint.pinched(zoomChange: zoomChange, defaults: hintDefaults) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.hintDelay) { [weak self] in
             guard let self, let host, ruler.window != nil else { return }
             ruler.playHint(band: host.edgeZoomBand)
@@ -471,10 +473,27 @@ final class MapEdgeZoomAccessibilityView: UIView {
     override func accessibilityDecrement() { step(-1) }
 }
 
-/// The first run's hint (#2668): once per install, the first time the map
-/// opens. Its record is a plain preference.
+/// The edge zoom's hint (#2668): once per install. Since #2940 it waits for
+/// the viewer's third pinch to zoom — the first run teaches the step alone.
+/// Its record and the pinches' count are plain preferences.
 enum MapEdgeZoomHint {
     static let key = "maps.edgeZoom.hintShown"
+    /// The pinches counted so far, up to `pinchesBefore`.
+    static let pinchesKey = "maps.edgeZoom.pinches"
+    /// The pinch that brings the hint.
+    static let pinchesBefore = 3
+    /// A pinch that zoomed less than this, in levels, is not counted: two
+    /// fingers that only panned.
+    static let pinchZoom = 0.25
+
+    /// A pinch that zoomed by `zoomChange` levels ended: true when it is the
+    /// one that brings the hint (marked given then), at most once ever.
+    static func pinched(zoomChange: Double, defaults: UserDefaults) -> Bool {
+        guard abs(zoomChange) >= pinchZoom, !defaults.bool(forKey: key) else { return false }
+        let count = min(defaults.integer(forKey: pinchesKey) + 1, pinchesBefore)
+        defaults.set(count, forKey: pinchesKey)
+        return count >= pinchesBefore && takeTurn(defaults: defaults)
+    }
 
     /// Whether the hint is still owed, and marks it given if so.
     static func takeTurn(defaults: UserDefaults) -> Bool {

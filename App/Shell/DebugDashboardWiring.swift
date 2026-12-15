@@ -49,6 +49,8 @@ enum DebugDashboardWiring {
         entries.append(container.makeMapFaceCornerDebugEntry())
         // The focus spot's trial (#2942).
         entries.append(container.makeMapFocusSpotDebugEntry())
+        // The map's first-run teaching, to try again (#2940).
+        entries.append(container.makeMapTeachingDebugEntry())
         entries.append(DebugDashboard.logsEntry)
         DebugDashboard.entries = entries
         Task { await refreshViewer(container: container) }

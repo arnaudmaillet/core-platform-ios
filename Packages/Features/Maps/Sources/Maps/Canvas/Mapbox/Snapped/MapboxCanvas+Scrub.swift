@@ -34,6 +34,13 @@ extension MapboxCanvas {
         aimThumb?.hide()
     }
 
+    /// The ghost thumb lifted (#2940): the faces rewind as after a release
+    /// short of the reach; the usage measure counts no scrub of the viewer's.
+    func snappedGhostScrubEnded() {
+        faces.endScrub(commits: false)
+        aimThumb?.hide()
+    }
+
     /// The off-screen target's thumbnail where the line from the heard face
     /// toward it meets the stage's edge, inset, its side growing with the
     /// slide (`MapStepScrub.edgeThumbSide`).

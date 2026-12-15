@@ -188,6 +188,12 @@ extension AppContainer {
     func makeMapFocusSpotDebugEntry() -> DebugDashboard.Entry {
         MapFocusSpotPanel.entry()
     }
+
+    /// The debug dashboard's "Map: teaching" (#2940): the ghost thumb's and
+    /// the edge zoom hint's "shown once" marks, and their reset.
+    func makeMapTeachingDebugEntry() -> DebugDashboard.Entry {
+        MapTeachingPanel.entry()
+    }
     #endif
 
     /// Whether the account gave its analytics consent: false for a guest (no

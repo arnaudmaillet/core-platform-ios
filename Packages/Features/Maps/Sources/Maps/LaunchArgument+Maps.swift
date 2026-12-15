@@ -15,6 +15,10 @@ extension LaunchArgument {
     /// glides there that long after launch, for captures; the dashboard's
     /// "Map: focus spot" changes it live.
     static let mapFocusSpot = LaunchArgument("-map-focus-spot")
+    /// `-map-ghost <seconds>[,caption]`: in DEBUG, the ghost thumb (#2940)
+    /// plays that long after the map is made, owed or not — or, with
+    /// `caption`, the Reduce Motion caption — for captures.
+    static let mapGhost = LaunchArgument("-map-ghost")
     /// `-map-heard-menu <seconds>`: in DEBUG, the heard pill's menu (#2928)
     /// opens that long after the map loads, its frames logged — the
     /// captures of #2942's clearance check, where no long press can be held.

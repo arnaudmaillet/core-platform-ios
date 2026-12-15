@@ -27,7 +27,7 @@ the current rules.
   The tape leaves 0.6 s later.
 - **Haptics**: `Haptic.tick` on each named stop crossed, `Haptic.boundary` once at either bound.
 - **VoiceOver**: one adjustable "Zoom" element; a swipe zooms one level; the value is the level's name.
-- **First run**: one ~2 s glow along the right edge, once.
+- **The hint**: one ~2 s glow along the right edge, once ever — after the viewer's third pinch to zoom since #2940 (no longer at the first run, which teaches the step alone).
 
 ### The named stops (Mapbox zoom)
 

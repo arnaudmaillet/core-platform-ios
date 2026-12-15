@@ -164,6 +164,8 @@ extension MapboxCanvas: MapSnappedNavHost {
         onUsage?(.stepped)
         // The heard pill leaves as the step starts (#2948).
         onHeardPillCue?(.stepped)
+        // A step of the viewer's own: the ghost thumb is never owed (#2940).
+        teacher.stepped()
     }
 
     /// The step's glide: the camera carries on in the swipe's direction till

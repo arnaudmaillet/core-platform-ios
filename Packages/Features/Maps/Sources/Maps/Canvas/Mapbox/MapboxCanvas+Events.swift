@@ -396,6 +396,8 @@ extension MapboxCanvas: GestureManagerDelegate {
     nonisolated func gestureManager(_ gestureManager: GestureManager, didBegin gestureType: GestureType) {
         guard gestureType != .singleTap else { return }
         MainActor.assumeIsolated {
+            // The viewer's pinches bring the edge zoom's hint (#2940).
+            if gestureType == .pinch { pinchBegan() }
             countryLayer.onMapGesture?()
             // The viewer moves the map: the faces are laid again (#2863).
             faces.releaseLayout()
@@ -412,8 +414,11 @@ extension MapboxCanvas: GestureManagerDelegate {
     nonisolated func gestureManager(
         _ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool
     ) {
-        guard gestureType != .singleTap, !willAnimate else { return }
-        MainActor.assumeIsolated { endMoving() }
+        guard gestureType != .singleTap else { return }
+        MainActor.assumeIsolated {
+            if gestureType == .pinch { pinchEnded() }
+            if !willAnimate { endMoving() }
+        }
     }
 
     nonisolated func gestureManager(_ gestureManager: GestureManager, didEndAnimatingFor gestureType: GestureType) {

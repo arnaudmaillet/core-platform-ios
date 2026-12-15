@@ -117,6 +117,10 @@ final class MapboxCanvas: NSObject, MapCanvas {
     let quickZoomDelegate = MapQuickZoomDelegate()
     /// The off-screen target's thumbnail at the stage's edge (#2931).
     var aimThumb: MapAimEdgeThumb?
+    /// The map teaches by playing it (#2940, `MapboxCanvas+Teaching`): the
+    /// ghost thumb, and the zoom a pinch of the viewer's started at.
+    let teacher = MapGhostTeacher()
+    var pinchStartZoom: Double?
     /// The posts in a region, asked aside (`MapsViewModel.probe`): where a
     /// snapped reach looks farther (#2803). Nil: no reach, a rebound.
     var snappedProbe: ((MapViewport) async -> [MapSnappedReach.Post])?
@@ -185,6 +189,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         installZoomTilt()
         installEdgeZoom()
         installSnappedNav()
+        installTeaching()
         #if DEBUG
         installFocusSpotTrial()
         stylePicker = picker
