@@ -26,7 +26,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// Where it flies from and home to: the tapped face or a row face; for
     /// the stories, the row face of the person in front (`landing`).
     private var anchor: MapHeroAnchor
-    /// Where a close lands instead of where the flight took off (`-map-mvp`):
+    /// Where a close lands instead of where the flight took off:
     /// the row face of the person in front for the stories (#2934). Nil:
     /// where it took off — a map face's reader always (the owner
     /// 2026-12-15).

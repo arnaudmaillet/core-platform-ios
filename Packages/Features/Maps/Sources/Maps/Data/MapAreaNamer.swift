@@ -1,7 +1,7 @@
 import CoreLocation
 import Foundation
 
-/// Names where a point is (#2927, `-map-mvp`): its neighbourhood and city,
+/// Names where a point is (#2927): its neighbourhood and city,
 /// for the seams' titles. Nil when it cannot tell.
 protocol MapAreaNaming: Sendable {
     func area(at coordinate: CLLocationCoordinate2D) async -> MapArea?

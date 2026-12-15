@@ -6,7 +6,7 @@ import simd
 import Testing
 @testable import Maps
 
-/// The step keeps the viewer's zoom (#2923, revision 2, `-map-mvp`): a pan
+/// The step keeps the viewer's zoom (#2923, revision 2): a pan
 /// up to ~3 screens, a bell of at most 3 levels and a second within the
 /// region, a cut beyond, the globe turning the way of the flick at planet
 /// zoom; the faces frozen through the bell and swapped once at its top; the
@@ -182,11 +182,10 @@ struct MapStepMoveTests {
     }
 
     /// The cone widens instead of stopping: a face 80° off the flick is
-    /// taken with the MVP (40°, 70°, then 90°), none today.
+    /// taken (40°, 70°, then 90°).
     @Test func theConeWidensToNinetyDegrees() {
-        let calm = MapSnappedNavTuning.launch(mvp: true)
-        let today = MapSnappedNavTuning.launch(mvp: false)
-        #expect(calm.cones == [40, 70, 90] && today.cones == [40, 70])
+        let calm = MapSnappedNavTuning.standard
+        #expect(calm.cones == [40, 70, 90])
         let up = CGVector(dx: 0, dy: -1)
         // 80° off "up": almost straight to the right, a little up.
         let side = Self.candidate("side", 200 + 100 * sin(80 * .pi / 180), 400 - 100 * cos(80 * .pi / 180))
@@ -197,7 +196,6 @@ struct MapStepMoveTests {
             ).first?.id
         }
         #expect(first(calm) == "side")
-        #expect(first(today) == nil)
     }
 
     private static func post(_ id: String, _ latitude: Double, _ longitude: Double) -> MapSnappedReach.Post {
@@ -207,7 +205,7 @@ struct MapStepMoveTests {
     /// Past 90°, anywhere: the post closest to the flick's way, the nearer
     /// of two as close; nothing only with no post at all.
     @Test func pastTheLastConeThePostClosestToTheWayAnywhere() {
-        let tuning = MapSnappedNavTuning.launch(mvp: true)
+        let tuning = MapSnappedNavTuning.standard
         let origin = MapSnappedReach.Point(latitude: 48.85, longitude: 2.35)
         // A flick north (bearing 0); every post lies south of the origin.
         let southWest = Self.post("south-west", 48.0, 1.0)     // ~134° off
@@ -254,16 +252,10 @@ struct MapStepMoveTests {
         func snappedIsOnScreen(_ post: MapSnappedReach.Post) -> Bool { false }
         func snappedFaceID(of post: MapSnappedReach.Post) -> String? { faceIDs[post.id] }
         func snappedScreenPoint(of post: MapSnappedReach.Post) -> CGPoint? { nil }
-        func snappedFly(to target: MapSnappedReach.Post, from origin: MapSnappedReach.Point, bearing: Double) {
-            Issue.record("the MVP zoomed out to frame \(target.id)")
-        }
         func snappedRebound(_ direction: CGVector) { rebounds += 1 }
-        func snappedLean(_ offset: CGVector) {}
-        func snappedAim(_ aim: MapSnappedAim.Aim?, from origin: CGPoint?) {}
         func snappedPanBegan() {}
         func snappedPan(by delta: CGVector) {}
         func snappedPanEnded(velocity: CGVector) {}
-        func snappedFreeLockChanged(_ isOn: Bool, at point: CGPoint?, landing: MapSnappedPick.Candidate?) {}
         func snappedPost(ofFace id: String) -> MapSnappedReach.Post? { posts[id] }
         func snappedStepMove(to post: MapSnappedReach.Post, direction: CGVector, allowsBell: Bool) -> MapStepMove {
             asked.append((post.id, allowsBell))
@@ -275,7 +267,6 @@ struct MapStepMoveTests {
 
     static func navigator(_ host: Host, haptics: @escaping (Haptic) -> Void = { _ in }) -> MapSnappedNavigator {
         let navigator = MapSnappedNavigator(host: host)
-        navigator.tuning = .launch(mvp: true)
         navigator.playHaptic = haptics
         navigator.after = { _, _ in }
         return navigator

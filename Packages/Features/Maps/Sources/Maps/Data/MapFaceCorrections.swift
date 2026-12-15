@@ -2,7 +2,7 @@ import CoreModels
 import CoreStorage
 import Foundation
 
-/// The viewer's corrections of what the map shows (#2928, `-map-mvp`): the
+/// The viewer's corrections of what the map shows (#2928): the
 /// posts hidden, the posts marked "show less like this", the people seen
 /// less — on the device, one list per profile (`StorageScope`).
 ///

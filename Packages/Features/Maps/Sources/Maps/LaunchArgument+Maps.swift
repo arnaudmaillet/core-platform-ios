@@ -7,8 +7,6 @@ extension LaunchArgument {
     static let currentCountry = LaunchArgument("-current-country")
     static let focusPullSlow = LaunchArgument("-focus-pull-slow")
     static let grabLog = LaunchArgument("-grab-log")
-    static let mapFreeDemo = LaunchArgument("-map-free-demo")
-    static let mapFreeIndicator = LaunchArgument("-map-free-indicator")
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")
@@ -17,15 +15,11 @@ extension LaunchArgument {
     /// `standard,default,dusk,contrast`, or a Studio URL first. A missing or
     /// unknown word keeps the shipped one.
     static let mapStyle = LaunchArgument("-map-style")
-    /// `-map-swipe-hold <dx>,<dy>[,<seconds>]`: with `-map-swipe-target`, a
-    /// one-finger swipe of (dx, dy) points held on the
-    /// focused face 10 s after launch — the target's pre-halo and the bridge
-    /// (#2906) — lifted after `seconds` if given, for the simulator's
-    /// captures, where no touch can be held.
+    /// `-map-swipe-hold <dx>,<dy>[,<seconds>]`: a one-finger swipe of
+    /// (dx, dy) points held on the focused face 10 s after launch — the
+    /// scrub's faces (#2931) — lifted after `seconds` if given, for the
+    /// simulator's captures, where no touch can be held.
     static let mapSwipeHold = LaunchArgument("-map-swipe-hold")
-    /// `-mapbox-road-labels-off`: the Mapbox base without its road names, for
-    /// the owner to judge (#2612).
-    static let mapboxRoadLabelsOff = LaunchArgument("-mapbox-road-labels-off")
     /// `-mapbox-theme monochrome`: the Mapbox base in Standard's monochrome
     /// theme instead of faded, for the owner's comparison (#2612).
     static let mapboxTheme = LaunchArgument("-mapbox-theme")
@@ -48,7 +42,7 @@ extension LaunchArgument {
     static let mapsEdgeZoomRevealLog = LaunchArgument("-maps-edge-zoom-reveal-log")
     static let mapsFollowPlace = LaunchArgument("-maps-follow-place")
     static let mapsForceVideo = LaunchArgument("-maps-force-video")
-    /// `-maps-hero-live-demo [delay]` (#2926, with `-map-mvp`): opens a video
+    /// `-maps-hero-live-demo [delay]` (#2926): opens a video
     /// face that is not the heard one, then the heard face — the live
     /// arrivals of the present and the close (`installHeroLiveDemo`).
     static let mapsHeroLiveDemo = LaunchArgument("-maps-hero-live-demo")
@@ -64,7 +58,7 @@ extension LaunchArgument {
     static let mapsOpenFirstTextPin = LaunchArgument("-maps-open-first-text-pin")
     static let mapsOpenPost = LaunchArgument("-maps-open-post")
     static let mapsPinFavorite = LaunchArgument("-maps-pin-favorite")
-    /// `-maps-play-row [delay]` (#2934, with `-map-mvp`): `delay` s after the
+    /// `-maps-play-row [delay]` (#2934): `delay` s after the
     /// map loads (8 by default), plays the row's first person with a ring,
     /// closes the reader 7 s later, and unfolds the row 4 s after that —
     /// the captures of the stories, their close and the ring left.

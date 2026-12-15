@@ -9,10 +9,11 @@ import Testing
 /// one at a time, and the choice survives a relaunch.
 @MainActor
 struct MapStylePickTests {
+    /// The map's base (twice: the indices the tests read), and monochrome.
     private static let bases: [MapboxBaseStyle] = [
-        .launch(arguments: ["app"], mvp: false),
-        .launch(arguments: ["app"], mvp: true),
-        .launch(arguments: ["app", "-mapbox-theme", "monochrome"], mvp: false),
+        .launch(arguments: ["app"]),
+        .launch(arguments: ["app"]),
+        .launch(arguments: ["app", "-mapbox-theme", "monochrome"]),
     ]
 
     @Test func theShippedLookIsTheMapsOwnConfigurationKeyByKey() {
@@ -20,7 +21,7 @@ struct MapStylePickTests {
             for dark in [false, true] {
                 let pick = MapStylePick.shipped(for: base)
                 #expect(pick.configuration(base: base, dark: dark) == base.configuration(dark: dark),
-                        "calm=\(base.isCalm) theme=\(base.theme) dark=\(dark)")
+                        "theme=\(base.theme) dark=\(dark)")
             }
         }
     }

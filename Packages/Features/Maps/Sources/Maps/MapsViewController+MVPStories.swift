@@ -6,7 +6,7 @@ import PostGrid
 import Transitions
 import UIKit
 
-// The people row plays like Stories (#2934, `-map-mvp`): a tap on a face
+// The people row plays like Stories (#2934): a tap on a face
 // that wears the ring plays that person's new posts in the reader opened
 // from the map (#2926's session, `MapReaderSession.stories`), the hero
 // growing out of the face; then the next person in the row with something
@@ -20,9 +20,8 @@ extension MapsViewController {
     // MARK: - The row's posts
 
     /// The row changed: each person's map posts are asked for once, for the
-    /// rings' share (`MapRowStories.ringLeft`). Nothing with the flag off.
+    /// rings' share (`MapRowStories.ringLeft`).
     func storiesRowChanged(_ content: MapRowContent) {
-        guard MapFlags.mvp else { return }
         for entry in content.entries {
             guard case .person(let person) = entry else { continue }
             loadStoryPosts(person.id)
@@ -71,7 +70,7 @@ extension MapsViewController {
 
     /// A tap on `person`'s face: their posts play. One opening at a time.
     func playStories(of person: ProfileID) {
-        guard MapFlags.mvp, !mvp.isOpeningStories, openGate.canOpen else { return }
+        guard !mvp.isOpeningStories, openGate.canOpen else { return }
         usageRowTapped(person)
         mvp.isOpeningStories = true
         Task { [weak self] in
@@ -198,7 +197,7 @@ extension MapsViewController {
     /// so the row never visibly scrolls. The map itself never changes
     /// under the reader.
     func storiesRowFollowsUnderReader(_ session: MapReaderSession) {
-        guard MapFlags.mvp, mvp.reader === session, viewIfLoaded?.window == nil,
+        guard mvp.reader === session, viewIfLoaded?.window == nil,
               let person = storyFace(session) else { return }
         filterBar.revealFace(of: person)
     }
@@ -222,7 +221,7 @@ extension MapsViewController {
     /// `-maps-play-row [delay]`: the stories played, closed and the row
     /// unfolded on a schedule, for the captures (#2934).
     func installStoriesDemo() {
-        guard MapFlags.mvp, LaunchArgument.mapsPlayRow.isPassed() else { return }
+        guard LaunchArgument.mapsPlayRow.isPassed() else { return }
         let delay = LaunchArgument.mapsPlayRow.doubleValue() ?? 8
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }

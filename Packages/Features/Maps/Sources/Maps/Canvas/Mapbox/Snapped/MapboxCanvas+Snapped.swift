@@ -28,16 +28,15 @@ extension MapboxCanvas: MapSnappedNavHost {
             if let edge = edgeZoom?.recognizer { recognizer.require(toFail: edge) }
             mapView.addGestureRecognizer(recognizer)
         }
-        installFreeToggle()
-        refreshFreeAction()
+        installDoubleTapZoom()
         #if DEBUG
         startSwipeHoldIfAsked()
         #endif
     }
 
     #if DEBUG
-    /// `-map-swipe-hold <dx>,<dy>[,<seconds>]` (#2906): a swipe held on the
-    /// focused face, re-aimed every quarter second as a finger held still
+    /// `-map-swipe-hold <dx>,<dy>[,<seconds>]`: a swipe held on the
+    /// focused face, scrubbed every quarter second as a finger held still
     /// would be read, then lifted after `seconds` if given.
     private func startSwipeHoldIfAsked() {
         let numbers = LaunchArgument.mapSwipeHold.value()?.split(separator: ",").compactMap { Double($0) } ?? []
@@ -50,14 +49,12 @@ extension MapboxCanvas: MapSnappedNavHost {
             print("MAPFACES swipe-hold down \(translation)")
             var shown: String?
             while let navigator = self?.snappedNav, seconds.map({ CACurrentMediaTime() - started < $0 }) ?? true {
-                navigator.showAim(translation: translation, speed: 0)
-                let aim = navigator.aim(translation: CGVector(dx: translation.x, dy: translation.y), speed: 0)
-                let said = aim.map {
-                    "\($0.target?.id ?? "reach") detent=\($0.detent) onScreen=\($0.onScreen)"
-                } ?? "none"
+                let vector = CGVector(dx: translation.x, dy: translation.y)
+                navigator.scrub(translation: vector, speed: 0)
+                let aim = navigator.aim(translation: vector, speed: 0)
+                let said = aim.map { "\($0.target?.id ?? "reach") onScreen=\($0.onScreen)" } ?? "none"
                 if said != shown, let faces = self?.faces {
-                    print("MAPFACES swipe-hold aims \(said) preHalo=\(faces.preHalo.id ?? "-") "
-                        + "bridge=\(faces.aimBridge.end.map { "\($0)" } ?? "-") halo=\(faces.haloID ?? "-")")
+                    print("MAPFACES swipe-hold aims \(said) halo=\(faces.haloID ?? "-")")
                 }
                 shown = said
                 try? await Task.sleep(for: .milliseconds(250))
@@ -68,15 +65,11 @@ extension MapboxCanvas: MapSnappedNavHost {
     }
     #endif
 
-    /// Whether a reach's camera is under way (till its rest).
+    /// Whether a step's camera is under way to a post (till its rest).
     var snappedIsFlying: Bool { snappedNav.isFlying }
 
     /// Whether the map is free now (the halo out, the sound off).
     var snappedIsFree: Bool { snappedNav.mode.isFree }
-
-    /// Whether the lasting free mode is on (#2809): the halo out, the heard
-    /// face playing on.
-    var snappedIsFreeLocked: Bool { snappedNav.isFreeLocked }
 
     func snappedCandidates() -> [MapSnappedPick.Candidate] {
         // A step lands only on a face drawn on the screen, never on a post
@@ -126,17 +119,11 @@ extension MapboxCanvas: MapSnappedNavHost {
         }
         #endif
         faces.setHaloSuppressed(snappedIsFree)
-        // The lasting free mode looks through its loupe at once (#2809).
-        if snappedIsFreeLocked { scheduleTopThreePick() }
         if !snappedIsFree {
             let navigator = snappedNav
             let drawn = Set(snappedCandidates().map(\.id))
-            // A reach's landing face may not be drawn yet: the halo waits
-            // on it and rides its entrance (`landHalo`), boosted from its
-            // first frame.
             let focus = snappedShownFocus(drawn: drawn)
             if let focus, focus != navigator.focusID { navigator.follow(focus) }
-            if let focus, navigator.arrivingID == focus { faces.landHalo(on: focus) }
             if faces.setTopThree(MapSnappedOrder.three(focus: focus, ranked: faces.topIDs)) {
                 accessibility.setNeedsRebuild()
             }
@@ -147,13 +134,13 @@ extension MapboxCanvas: MapSnappedNavHost {
         onTopThreeChange?()
     }
 
-    /// The face the focus shows on: the focused face if `drawn` (or a
-    /// reach's landing face, not drawn yet); else the face a placement gave
-    /// it to (#2794: the face hiding it stands for it); else none.
+    /// The face the focus shows on: the focused face if `drawn`; else the
+    /// face a placement gave it to (#2794: the face hiding it stands for
+    /// it); else none.
     func snappedShownFocus(drawn: Set<String>) -> String? {
         guard let id = snappedNav.focusID else { return nil }
         return MapSnappedFocus.shown(
-            id, drawn: drawn, arriving: snappedNav.arrivingID,
+            id, drawn: drawn,
             hider: faces.lastLayout?.groups.first { $0.value.contains(id) }?.key, first: faces.topIDs.first
         )
     }
@@ -252,8 +239,8 @@ extension MapboxCanvas: MapSnappedNavHost {
             let point = CGPoint(
                 x: mapView.bounds.midX - velocity.dx * travel, y: mapView.bounds.midY - velocity.dy * travel
             )
-            // The short way round (#2809): free, one finger crosses the
-            // antimeridian, and an ease runs the raw longitude.
+            // The short way round: a pan by hand crosses the antimeridian,
+            // and an ease runs the raw longitude.
             let landing = map.coordinate(for: point)
             let longitude = MapSnappedReach.shortWay(
                 to: landing.longitude, from: map.cameraState.center.longitude, eastOnTie: velocity.dx < 0
@@ -266,47 +253,6 @@ extension MapboxCanvas: MapSnappedNavHost {
             )
         }
         endMoving()
-    }
-
-    /// The halo's lean while a swipe is read; none under Reduce Motion, and
-    /// none once the swipe aims (#2906: the bridge says where it goes).
-    func snappedLean(_ offset: CGVector) {
-        faces.setHaloLean(UIAccessibility.isReduceMotionEnabled ? .zero : offset)
-    }
-
-    /// The swipe's target (#2832): on the screen it wears the quiet
-    /// pre-halo and the dotted bridge runs to it (#2906); off it — or the
-    /// reach — a short arc of the edge light where the line from the focused
-    /// face toward it leaves the screen, the bridge running to that arc.
-    func snappedAim(_ aim: MapSnappedAim.Aim?, from origin: CGPoint?) {
-        guard let aim, !aim.onScreen, let origin else {
-            aimArc?.hideArc()
-            faces.setAim(target: aim?.onScreen == true ? aim?.target : nil, edge: nil)
-            return
-        }
-        let towards = aim.target.map { CGVector(dx: $0.centre.x - origin.x, dy: $0.centre.y - origin.y) } ?? aim.direction
-        let arc = aimArc ?? makeAimArc()
-        guard let point = MapSnappedAim.edgePoint(
-            from: origin, direction: towards, in: arc.bounds, corner: MapFreeGlowLook.displayCorner(of: arc)
-        ) else {
-            arc.hideArc()
-            faces.setAim(target: nil, edge: nil)
-            return
-        }
-        arc.showArc(at: point)
-        faces.setAim(target: nil, edge: arc.convert(point, to: mapView))
-    }
-
-    /// The arc's light, as the free mode's edge light: over the map, under
-    /// the chrome.
-    private func makeAimArc() -> MapFreeGlowMetalView {
-        let arc = MapFreeGlowMetalView(arcLength: MapSnappedAimTuning.standard.arcLength)
-        arc.frame = container.bounds
-        arc.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        container.addSubview(arc)
-        arc.layoutIfNeeded()
-        aimArc = arc
-        return arc
     }
 
     // MARK: - The reach
@@ -357,62 +303,8 @@ extension MapboxCanvas: MapSnappedNavHost {
         return point
     }
 
-    /// The camera that holds `origin` and `target` inside the free map,
-    /// `reachMargin` in, at the zoom now or wider — never closer in — the
-    /// target's longitude brought the short way round; one ease there.
-    func snappedFly(to target: MapSnappedReach.Post, from origin: MapSnappedReach.Point, bearing: Double) {
-        let tuning = snappedNav.tuning
-        let longitude = MapSnappedReach.flightLongitude(to: target.point, from: origin, bearing: bearing)
-        let landing = CLLocationCoordinate2D(latitude: target.point.latitude, longitude: longitude)
-        // Farther than a quarter turn the globe cannot hold both (the owner
-        // 2026-12-09, Paris to its antipode): the target alone, the way the
-        // swipe went.
-        let together = MapSnappedReach.fitTogether(origin, target.point)
-        let coordinates = together
-            ? [CLLocationCoordinate2D(latitude: origin.latitude, longitude: origin.longitude), landing] : [landing]
-        let free = topThreeViewport, bounds = mapView.bounds, margin = tuning.reachMargin
-        let padding = UIEdgeInsets(
-            top: free.minY - bounds.minY + margin, left: free.minX - bounds.minX + margin,
-            bottom: bounds.maxY - free.maxY + margin, right: bounds.maxX - free.maxX + margin
-        )
-        let state = map.cameraState
-        guard var camera = try? map.camera(
-            for: coordinates, camera: CameraOptions(bearing: state.bearing, pitch: state.pitch),
-            coordinatesPadding: padding, maxZoom: Double(state.zoom), offset: nil
-        ) else { return }
-        // The fit wraps its centre back into ±180°, and an ease runs the raw
-        // longitude: the short way from where the camera stands (the owner
-        // 2026-12-09: Asia to North America crossed Africa); for a tie (the
-        // antipode), the way `longitude` goes from the origin.
-        if let centre = camera.center {
-            let start = state.center.longitude, east = MapSnappedReach.isEastward(bearing)
-            let end = MapSnappedReach.isTie(origin, target.point)
-                ? MapSnappedReach.way(to: centre.longitude, from: start, eastward: east)
-                : MapSnappedReach.shortWay(to: centre.longitude, from: start, eastOnTie: east)
-            camera.center = CLLocationCoordinate2D(latitude: centre.latitude, longitude: end)
-        }
-        #if DEBUG
-        if Self.logsTopThree {
-            print("MAPFACES snapped reach to=\(target.id) zoom=\(state.zoom)→\(camera.zoom ?? state.zoom)")
-        }
-        #endif
-        mapView.camera.cancelAnimations()
-        // The landing's posts first, so the faces on the way are the ones
-        // it lands on (the owner 2026-12-09: they all changed at the end).
-        onSnappedFlight?(region(for: camera))
-        let motion: MapCameraMotion = UIAccessibility.isReduceMotionEnabled
-            ? .ease(duration: 0.15, curve: .easeInOut)
-            : together ? .ease(duration: tuning.reachGlide, curve: .easeInOut) : .fly(duration: tuning.farFlight)
-        // A reach lands where the held layout has no face (#2863): laid as
-        // the camera goes. With the MVP the step keeps the zoom instead
-        // (#2923, revision 2, `snappedStep(toPost:move:)`).
-        usageCause = .step
-        move(to: camera, motion: motion, holdsFaces: false)
-    }
-
-    /// Nothing that way on the whole map — with the MVP, no other post at
-    /// all (#2923, revision 2) — the map nudges that way and comes back: a
-    /// small rubber band, without words. None under Reduce Motion (the
+    /// No other post on the whole map (#2923, revision 2): the map nudges
+    /// that way and comes back — a small rubber band, without words. None under Reduce Motion (the
     /// haptic says it).
     func snappedRebound(_ direction: CGVector) {
         #if DEBUG

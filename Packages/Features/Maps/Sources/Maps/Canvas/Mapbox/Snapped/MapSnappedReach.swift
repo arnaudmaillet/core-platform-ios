@@ -4,9 +4,9 @@ import Foundation
 // Snapped navigation's reach (#2803, the owner 2026-12-09): a swipe towards
 // an edge with no post that way, on the screen or just off it, no longer
 // turns a page and leaves the map free: the map asks for the posts farther
-// that way, picks the nearest in the swipe's cone, and the camera backs out
-// and glides in one move till it is in view, the halo landing on it. Nothing
-// that way on the whole map: the map rebounds. This file is the pure half:
+// that way, picks the nearest in the swipe's cone, and steps to it at the
+// zoom it is at (#2923, revision 2, `MapStepMove`), the halo landing on it.
+// Nothing on the whole map: the map rebounds. This file is the pure half:
 // the geography, the pick and the probes. The navigator runs it.
 
 enum MapSnappedReach {
@@ -68,12 +68,6 @@ enum MapSnappedReach {
         distance(from: centre, to: point) < halfTurn * arc / 180
     }
 
-    /// Whether the camera can hold `a` and `b` together: within a quarter
-    /// turn of each other. Farther, the flight goes to `b` alone.
-    static func fitTogether(_ a: Point, _ b: Point) -> Bool {
-        distance(from: a, to: b) < halfTurn / 2
-    }
-
     // MARK: - The camera's way round
 
     // A camera ease runs the raw longitude: from -170° to 120° it crosses
@@ -83,13 +77,6 @@ enum MapSnappedReach {
 
     /// The arithmetic's slack on a half turn, in degrees.
     static let tieTolerance = 1e-6
-
-    /// Whether `b` is a half turn of longitude from `a`: east and west are
-    /// as short (the antipode; or across a pole, which the camera's
-    /// longitude cannot take).
-    static func isTie(_ a: Point, _ b: Point) -> Bool {
-        abs(abs(unwrapped(b.longitude, near: a.longitude) - a.longitude) - 180) <= tieTolerance
-    }
 
     /// `target` unwrapped the short way from `start`; a half turn goes east
     /// if `eastOnTie`, else west.
@@ -105,18 +92,6 @@ enum MapSnappedReach {
         if eastward, value < start { value += 360 }
         if !eastward, value > start { value -= 360 }
         return value
-    }
-
-    /// Whether a compass bearing points east (below 180°) — a half turn's
-    /// way.
-    static func isEastward(_ bearing: Double) -> Bool {
-        normalised(bearing) < 180
-    }
-
-    /// The longitude to fly to `target` at: the short way round from
-    /// `origin`; the antipode, the swipe's way.
-    static func flightLongitude(to target: Point, from origin: Point, bearing: Double) -> Double {
-        shortWay(to: target.longitude, from: origin.longitude, eastOnTie: isEastward(bearing))
     }
 
     /// `longitude` moved by whole turns to within 180° of `origin`: a camera

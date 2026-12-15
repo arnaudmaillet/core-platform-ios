@@ -1,8 +1,8 @@
 import Foundation
 
 /// The map's usage as counts (#2935): what every event adds up to, and the
-/// only thing a 13–17 account's events are kept as. Summable, so one tally per
-/// set of dimensions reads as one for the flag on or off.
+/// only thing a 13–17 account's events are kept as. Summable, so the tallies
+/// of every set of dimensions read as one.
 struct MapUsageTally: Codable, Equatable, Sendable {
     var sessions = 0
     var sessionSeconds = 0.0
@@ -99,8 +99,8 @@ enum MapUsageEnding: String, Codable, Sendable, CaseIterable {
     var isClean: Bool { self == .afterFullWatch || self == .atSeam || self == .atPersonsLastPost }
 }
 
-/// The first day the map was used with the flag on (or off), and whether
-/// the viewer came back the day after and seven days after (#2935).
+/// The first day the map was used, and whether the viewer came back the day
+/// after and seven days after (#2935).
 struct MapUsageReturn: Codable, Equatable, Sendable {
     /// Days in the calendar's era.
     var firstDay: Int
@@ -148,8 +148,8 @@ struct MapUsageFold {
 
     /// The previous opening's faces: kept across launches (`MapUsageArchive`).
     var previousOpening: [String]?
-    /// The returns, by "on" / "off" (the flag).
-    var returns: [String: MapUsageReturn] = [:]
+    /// The returns.
+    var returns: MapUsageReturn?
     /// The current session's tally, live.
     private(set) var session = MapUsageTally()
     private(set) var sessionStart: Date?
@@ -161,8 +161,6 @@ struct MapUsageFold {
     init(calendar: Calendar = .current) {
         self.calendar = calendar
     }
-
-    static func flagKey(_ mvp: Bool) -> String { mvp ? "on" : "off" }
 
     /// The current session, its seconds counted to `now`.
     func liveSession(now: Date) -> MapUsageTally {
@@ -184,7 +182,7 @@ struct MapUsageFold {
             pendingDoubleTaps = []
             ringTapOpen = false
             delta.sessions = 1
-            noteReturn(mvp: record.dimensions.mvp, at: now)
+            noteReturn(at: now)
             session.add(delta)
             return delta
         case .sessionEnded:
@@ -303,14 +301,13 @@ struct MapUsageFold {
     /// `date`'s day, as the returns count them.
     func day(of date: Date) -> Int { calendar.ordinality(of: .day, in: .era, for: date) ?? 0 }
 
-    private mutating func noteReturn(mvp: Bool, at now: Date) {
+    private mutating func noteReturn(at now: Date) {
         let day = day(of: now)
-        let key = Self.flagKey(mvp)
-        guard var entry = returns[key] else {
-            returns[key] = MapUsageReturn(firstDay: day)
+        guard var entry = returns else {
+            returns = MapUsageReturn(firstDay: day)
             return
         }
         entry.session(on: day)
-        returns[key] = entry
+        returns = entry
     }
 }

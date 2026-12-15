@@ -3,30 +3,12 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// The MVP's base map on a diet (#2921, `-map-mvp`): no road or district
-/// labels, a palette clear of the halo's hues, the Mapbox marks above the
-/// row, the faces clear of the chrome — and the flag off, today's map.
+/// The base map on a diet (#2921): no road or district labels, a palette
+/// clear of the halo's hues, the Mapbox marks above the row, the faces clear
+/// of the chrome.
 struct MapCalmBaseTests {
-    /// Today's base, key by key: the flag off changes none.
-    private static let todaysKeys: [String: MapboxBaseStyle.Value] = [
-        "theme": .string("faded"),
-        "lightPreset": .string("day"),
-        "showPointOfInterestLabels": .bool(false),
-        "showTransitLabels": .bool(false),
-        "show3dObjects": .bool(false),
-        "showRoadLabels": .bool(true),
-        "showPlaceLabels": .bool(true),
-        "showAdminBoundaries": .bool(false),
-    ]
-
-    @Test func theFlagOffLeavesTodaysBaseKeyByKey() {
-        let style = MapboxBaseStyle.launch(arguments: ["app"], mvp: false)
-        #expect(!style.isCalm)
-        #expect(style.configuration(dark: false) == Self.todaysKeys)
-    }
-
     @Test func theDietTakesMapboxsRoadAndPlaceLabelsAway() {
-        let configs = MapboxBaseStyle.launch(arguments: ["app"], mvp: true).configuration(dark: false)
+        let configs = MapboxBaseStyle.launch(arguments: ["app"]).configuration(dark: false)
         #expect(configs["showRoadLabels"] == .bool(false))
         #expect(configs["showPlaceLabels"] == .bool(false))
         // The rest of today's base stays.
@@ -38,11 +20,9 @@ struct MapCalmBaseTests {
     /// The night preset lights the map in blue: the diet's dark palette is
     /// lit by the day, so its greys stay grey.
     @Test func theDietIsLitByTheDayInDarkModeToo() {
-        let style = MapboxBaseStyle.launch(arguments: ["app"], mvp: true)
+        let style = MapboxBaseStyle.launch(arguments: ["app"])
         #expect(style.configuration(dark: true)["lightPreset"] == .string("day"))
         #expect(style.configuration(dark: true)["colorLand"] != style.configuration(dark: false)["colorLand"])
-        #expect(MapboxBaseStyle.launch(arguments: ["app"], mvp: false).configuration(dark: true)["lightPreset"]
-            == .string("night"))
     }
 
     /// The halo's own ends fall in the hues the base keeps clear of: the
@@ -130,8 +110,8 @@ struct MapCalmBaseTests {
 }
 
 /// The faces keep clear of the chrome (#2921): a face collides with the
-/// chrome's frames as with another face; with none (the flag off), the
-/// layout is today's to the bit.
+/// chrome's frames as with another face; with none (the engine's own
+/// tests), the layout is the plain pass's to the bit.
 struct PlacementChromeTests {
     private static let camera = PlacementTestCamera(centre: MapPoint(x: 0.5, y: 0.5), zoom: 12)
     /// The top bar and the row, in the camera's screen (393 × 852).

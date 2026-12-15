@@ -3,7 +3,7 @@ import CoreStorage
 import Foundation
 
 /// Which map posts the viewer has seen, and when they last watched one in a
-/// reader (#2926, `-map-mvp`), on the device, one list per profile
+/// reader (#2926), on the device, one list per profile
 /// (`StorageScope`, `MapSeenPeopleStore`'s rule).
 ///
 /// - **Seen**: heard on the map (the heard face, #2769) or shown in a reader.

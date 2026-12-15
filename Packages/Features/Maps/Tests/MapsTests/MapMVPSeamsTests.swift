@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Maps
 
-// Seams, not walls (#2927, `-map-mvp`): the map names a new neighbourhood
+// Seams, not walls (#2927): the map names a new neighbourhood
 // once as it comes to rest in it, a new city after a far cut; no up-to-date
 // card is left to show.
 

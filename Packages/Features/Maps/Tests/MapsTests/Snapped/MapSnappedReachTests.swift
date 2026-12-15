@@ -29,7 +29,7 @@ struct MapSnappedReachTests {
         #expect(bearing > 200 && bearing < 220)
     }
 
-    /// Within the 40° cone the nearest wins; the wider cone only when the
+    /// Within the 40° cone the nearest wins; the wider cones only when the
     /// first is empty; nothing behind.
     @Test func thePickIsTheNearestInTheCone() {
         let posts = [post("lyon", 45.76, 4.84), post("marseille", 43.30, 5.37), post("lille", 50.63, 3.06),
@@ -37,7 +37,7 @@ struct MapSnappedReachTests {
         #expect(MapSnappedReach.pick(from: paris, bearing: 180, among: posts)?.id == "lyon")
         #expect(MapSnappedReach.pick(from: paris, bearing: 0, among: posts)?.id == "lille")
         #expect(MapSnappedReach.pick(from: paris, bearing: 270, among: posts)?.id == "bordeaux", "the wide cone")
-        #expect(MapSnappedReach.pick(from: paris, bearing: 90, among: [post("lille", 50.63, 3.06)]) == nil)
+        #expect(MapSnappedReach.pick(from: paris, bearing: 180, among: [post("lille", 50.63, 3.06)]) == nil)
     }
 
     /// Across the antimeridian, the short way: from Fiji east to Samoa.
@@ -50,15 +50,12 @@ struct MapSnappedReachTests {
         #expect(MapSnappedReach.unwrapped(10, near: 0) == 10)
     }
 
-    /// Behind the globe is off the screen, whatever Mapbox projects; a
-    /// quarter turn apart the camera holds both, not farther.
+    /// Behind the globe is off the screen, whatever Mapbox projects.
     @Test func theFarSideIsNotOnTheScreen() {
         let antipode = MapSnappedReach.Point(latitude: -48.86, longitude: -177.65)
         let lyon = MapSnappedReach.Point(latitude: 45.76, longitude: 4.84)
         #expect(MapSnappedReach.isOnNearSide(lyon, of: paris))
         #expect(!MapSnappedReach.isOnNearSide(antipode, of: paris))
-        #expect(MapSnappedReach.fitTogether(paris, lyon))
-        #expect(!MapSnappedReach.fitTogether(paris, antipode))
     }
 
     /// The view grown four times round the origin, again while narrower
@@ -152,30 +149,6 @@ struct MapSnappedWayRoundTests {
         }
     }
 
-    /// The flight to a post: the short way for every swipe; the antipode,
-    /// the swipe's way — east for a bearing below 180°, else west.
-    @Test func theFlightGoesTheShortWayButToTheAntipode() {
-        for latitude in Self.latitudes {
-            for longitude in Self.longitudes {
-                let origin = point(latitude, longitude)
-                let antipode = point(-latitude, wrapped(longitude + 180))
-                #expect(MapSnappedReach.isTie(origin, antipode))
-                for bearing in Self.bearings {
-                    let sent = MapSnappedReach.flightLongitude(to: antipode, from: origin, bearing: bearing)
-                    #expect(abs(abs(sent - longitude) - 180) < 1e-6)
-                    #expect((sent > longitude) == MapSnappedReach.isEastward(bearing), "\(origin) swiped \(bearing)")
-                    for miss in [-5.0, -1, -0.01, 0.01, 1, 5] {
-                        let near = point(-latitude, wrapped(longitude + 180 + miss))
-                        #expect(!MapSnappedReach.isTie(origin, near))
-                        let shortest = MapSnappedReach.flightLongitude(to: near, from: origin, bearing: bearing)
-                        #expect(abs(shortest - longitude) < 180, "\(origin) to \(near) swiped \(bearing)")
-                        #expect((shortest > longitude) == (miss < 0), "the short side of the antipode")
-                    }
-                }
-            }
-        }
-    }
-
     /// The owner's cases (2026-12-09): the Pacific to Asia goes west, back
     /// east; North America to Asia across the Pacific, and back.
     @Test func thePacificIsCrossedBothWays() {
@@ -225,45 +198,18 @@ struct MapSnappedWayRoundTests {
     }
 }
 
-// MARK: - The free mode's loupe (#2809, the owner 2026-12-09)
+// MARK: - The sound leads (the owner 2026-12-09)
 
-/// Through the loupe: the three nearest the spot, a member held unless a
-/// newcomer is 20% nearer, sized by popularity among themselves.
-struct MapFreeLoupeTests {
-    private let viewport = CGRect(x: 0, y: 0, width: 400, height: 800)
-    private let spot = CGPoint(x: 200, y: 340)
-
+/// A sound always plays from the largest face.
+struct MapSoundLeadTests {
     private func candidate(_ id: String, _ x: CGFloat, _ y: CGFloat, likes: Int64) -> PlacementTopThree.Candidate {
         PlacementTopThree.Candidate(
             id: id, priority: PlacementPriority(rank: .rest, score: Double(likes)), centre: CGPoint(x: x, y: y)
         )
     }
 
-    @Test func theThreeNearestTheSpotBySizeOfPopularity() {
-        let candidates = [
-            candidate("near", 200, 360, likes: 5), candidate("mid", 120, 260, likes: 50),
-            candidate("third", 300, 460, likes: 20), candidate("famousFar", 60, 720, likes: 9_000),
-        ]
-        let picked = PlacementTopThree.loupe(candidates, centre: spot, viewport: viewport, current: [])
-        #expect(picked == ["mid", "third", "near"], "the far famous post stays out; the three by popularity")
-    }
-
-    @Test func aMemberHoldsUnlessANewcomerIsAFifthNearer() {
-        let held = [
-            candidate("a", 200, 340, likes: 1), candidate("b", 200, 440, likes: 1),
-            candidate("member", 200, 560, likes: 1), candidate("newcomer", 200, 140, likes: 1),
-        ]
-        // The member stands 220 pt off, the newcomer 200: not a fifth nearer.
-        let kept = PlacementTopThree.loupe(held, centre: spot, viewport: viewport, current: ["a", "b", "member"])
-        #expect(Set(kept) == ["a", "b", "member"])
-        // Nothing held, the nearer one wins.
-        let fresh = PlacementTopThree.loupe(held, centre: spot, viewport: viewport, current: [])
-        #expect(Set(fresh) == ["a", "b", "newcomer"])
-    }
-
-    /// A sound always plays from the largest face (#2809): the best post
-    /// with a sound leads, the others keep their ranks behind it; none, the
-    /// ranks as they were.
+    /// The best post with a sound leads, the others keep their ranks behind
+    /// it; none, the ranks as they were.
     @Test func theBestPostWithASoundLeads() {
         let candidates = [
             candidate("silentStar", 200, 340, likes: 900), candidate("second", 100, 500, likes: 300),
@@ -273,60 +219,5 @@ struct MapFreeLoupeTests {
         #expect(PlacementTopThree.led(by: "voice", ranked, candidates: candidates) == ["voice", "silentStar", "second"])
         #expect(PlacementTopThree.led(by: nil, ranked, candidates: candidates) == ranked)
         #expect(PlacementTopThree.led(by: "silentStar", ranked, candidates: candidates) == ranked)
-    }
-
-    /// Through the loupe the sound is the most central post that has one,
-    /// held unless another is a fifth nearer.
-    @Test func theLoupesSoundIsTheMostCentral() {
-        let sounding = [candidate("near", 200, 400, likes: 1), candidate("far", 200, 600, likes: 1)]
-        #expect(PlacementTopThree.nearest(sounding, centre: spot, viewport: viewport, current: nil) == "near")
-        let close = [candidate("held", 200, 410, likes: 1), candidate("barely", 200, 400, likes: 1)]
-        // 70 pt off against 60: not a fifth nearer, it holds.
-        #expect(PlacementTopThree.nearest(close, centre: spot, viewport: viewport, current: "held") == "held")
-    }
-}
-
-// MARK: - The free mode's look (#2809, the owner 2026-12-09)
-
-/// The ripple out from the double tap and back in onto the landing face,
-/// and the edge light's outline hugging the display.
-struct MapFreeModeTests {
-    /// Out: nothing before it arrives (2000 pt/s), a sine dying away after.
-    @Test func theRippleTravelsOutAndDiesAway() {
-        #expect(MapFreeWave.push(distance: 1000, elapsed: 0.4) == 0, "it arrives at 0.5 s")
-        #expect(MapFreeWave.push(distance: 0, elapsed: 0.05) > 1)
-        #expect(abs(MapFreeWave.push(distance: 0, elapsed: 1.5)) < 0.01)
-    }
-
-    /// Back: in from the edges, the farthest corner first, the landing face
-    /// last.
-    @Test func theWayBackClosesInFromTheEdges() {
-        let reach: Float = 900
-        #expect(MapFreeWave.push(distance: 900, elapsed: 0.05, inwardFrom: reach) > 1, "the edge moves at once")
-        #expect(MapFreeWave.push(distance: 0, elapsed: 0.3, inwardFrom: reach) == 0, "the face waits till 0.45 s")
-        #expect(MapFreeWave.push(distance: 0, elapsed: 0.5, inwardFrom: reach) != 0)
-        let wave = MapFreeWave(
-            origin: CGPoint(x: 100, y: 100), in: CGSize(width: 400, height: 800), start: 0, inward: true
-        )
-        #expect(abs(wave.reach - hypot(300, 700)) < 0.001)
-    }
-
-    /// The soft edge: forty points, the sides `inset` in, the corners on
-    /// arcs concentric with the display's — no chamfer.
-    @Test func theEdgeLightHugsTheDisplay() {
-        let size = CGSize(width: 400, height: 800), inset: CGFloat = 2, corner: CGFloat = 58
-        let outline = MapFreeGlowLook.edge(size: size, inset: inset, corner: corner, wobble: 0, t: 0)
-        #expect(outline.count == MapFreeGlowLook.outlineCount)
-        for point in outline {
-            #expect(point.x >= inset - 1e-6 && point.x <= size.width - inset + 1e-6)
-            #expect(point.y >= inset - 1e-6 && point.y <= size.height - inset + 1e-6)
-        }
-        // The top-right arc (after the top side's four points).
-        let centre = CGPoint(x: size.width - inset - corner, y: inset + corner)
-        for point in outline[4..<10] {
-            #expect(abs(hypot(point.x - centre.x, point.y - centre.y) - corner) < 1e-6)
-        }
-        #expect(MapFreeGlowLook.easeInOut(0) == 0 && MapFreeGlowLook.easeInOut(1) == 1)
-        #expect(abs(MapFreeGlowLook.easeInOut(0.5) - 0.5) < 1e-9)
     }
 }

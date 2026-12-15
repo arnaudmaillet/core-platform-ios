@@ -61,7 +61,7 @@ public extension FeedHeardPlayback {
 }
 
 /// The heard face's player, kept for its face while the post it opened is
-/// read (#2926, `-map-mvp`): a reader opened from a map face closes home to
+/// read (#2926): a reader opened from a map face closes home to
 /// that face, and the close fades from the page's moving picture into the
 /// face's — the same player the face plays on after, no reload.
 @MainActor

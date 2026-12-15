@@ -65,15 +65,15 @@ struct MapRowBubbleMenuTests {
         #expect(changes.count == 1)
     }
 
-    /// The face, its friend's cut and the fill ride in the glass, so the
-    /// stretch carries them, and the bubble keeps its outline: round for a
-    /// person, the rounded square for a place.
+    /// The face and the fill ride in the glass, so the stretch carries
+    /// them, and the bubble keeps its outline: round for a person, the
+    /// rounded square for a place. No friend's oval in the row (#2922).
     @Test func theBubbleKeepsItsOutlineAndItsContent() throws {
         let (bar, window) = makeBar()
         defer { window.isHidden = true }
         let bea = try #require(bar.debugCell(of: .person(ProfileID("bea"))))
         #expect(bea.stretchesWithContent)
-        #expect(bea.showsFriendDome && bea.isCutForFriendDome)
+        #expect(!bea.showsFriendDome && !bea.isCutForFriendDome)
         #expect(bea.bubbleCornerRadius == MapRowCell.side / 2)
         let paris = try #require(bar.debugCell(of: .place(Self.paris.url)))
         #expect(paris.bubbleCornerRadius == MapRowCell.placeCornerRadius)

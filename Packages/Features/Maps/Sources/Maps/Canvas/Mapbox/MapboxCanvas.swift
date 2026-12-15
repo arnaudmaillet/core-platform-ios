@@ -77,9 +77,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
     let facesTapDelegate = MapFacesTapDelegate()
     /// The top three's pick, waiting for the map to rest (#2637).
     lazy var topThreeRest = MapRestPick()
-    /// When the free mode's loupe last picked while the map moved (#2809).
-    var loupePickedAt: CFTimeInterval = 0
-    /// Whether a post has a sound the map can play (#2809): the largest of
+    /// Whether a post has a sound the map can play: the largest of
     /// the three is the best one that does. Nil: none is told apart.
     var postHasSound: ((PostID) -> Bool)?
     /// The room the screen's chrome takes over the map, in its view: the
@@ -90,11 +88,11 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var topThreeScores: [String: (score: Double, factor: Double)] = [:]
     /// The three changed (#2769): the heard face is chosen again.
     var onTopThreeChange: (() -> Void)?
-    /// What VoiceOver says for a face (#2925, `-map-mvp`): who, when, what,
-    /// where, new, playing. Nil, or nil for a face: today's words.
+    /// What VoiceOver says for a face (#2925): who, when, what, where, new,
+    /// playing. Nil, or nil for a face: the card's own words.
     var faceWords: ((any MapMarker, _ isHeard: Bool) -> String?)?
-    /// A face's verbs for VoiceOver (#2928, `-map-mvp`): its long press's
-    /// menu as custom actions. Nil: none.
+    /// A face's verbs for VoiceOver (#2928): its long press's menu as custom
+    /// actions. Nil: none.
     var faceActions: ((any MapMarker) -> [UIAccessibilityCustomAction])?
     /// The edge zoom (#2668, `MapboxCanvas+EdgeZoom`): the thumb's gesture,
     /// its ruler and VoiceOver's "Zoom" (#2842).
@@ -109,27 +107,22 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The snapped gestures' delegate (#2803): they recognise alongside the
     /// map's.
     let snappedGestureDelegate = MapSnappedGestureDelegate()
-    /// The lasting free mode (#2809): the ground's double tap's delegate,
-    /// and the frame or pill it wears.
-    let freeToggleDelegate = MapFreeToggleDelegate()
-    var freeIndicator: (any MapFreeIndicator)?
-    var freeGlow: (any MapFreeIndicator)?
-    /// The swipe's arc toward a target off the screen (#2832).
-    var aimArc: MapFreeGlowMetalView?
-    /// The MVP's off-screen target's thumbnail at the stage's edge (#2931).
+    /// The ground's double tap's delegate (#2924): it zooms in.
+    let doubleTapDelegate = MapGroundDoubleTapDelegate()
+    /// The off-screen target's thumbnail at the stage's edge (#2931).
     var aimThumb: MapAimEdgeThumb?
     /// The posts in a region, asked aside (`MapsViewModel.probe`): where a
     /// snapped reach looks farther (#2803). Nil: no reach, a rebound.
     var snappedProbe: ((MapViewport) async -> [MapSnappedReach.Post])?
-    /// A reach's flight begins, to the region it lands on: the feature asks
-    /// for that region's posts at once, and none on the way.
+    /// A step's move to a post begins, to the region it lands on: the
+    /// feature asks for that region's posts at once, and none on the way.
     var onSnappedFlight: ((MapRegion) -> Void)?
     /// Where the running quick zoom began: the point it zooms about.
     var tiltQuickZoomAnchor: CGPoint?
-    /// The screen's chrome the MVP's map keeps clear of (#2921,
-    /// `refreshCalmChrome`); nil, or the flag off: none.
+    /// The screen's chrome the map keeps clear of (#2921,
+    /// `refreshCalmChrome`); nil: none.
     var calmChrome: (() -> MapCalmChrome)?
-    /// The MVP's camera (#2923): its move under way (a touch bumps it).
+    /// The calm camera (#2923): its move under way (a touch bumps it).
     var calmMoveToken = 0
     /// The usage measure (#2935): the camera's segments, the next move's
     /// cause, and where the canvas's events go (`MapboxCanvas+Usage`).

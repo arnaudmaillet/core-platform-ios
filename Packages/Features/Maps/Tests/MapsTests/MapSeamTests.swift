@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import Maps
 
-// A place title at each seam (#2926, #2927, `-map-mvp`): the reader's words,
+// A place title at each seam (#2926, #2927): the reader's words,
 // the clock that keeps one title every 5 s and the last only, the places'
 // names as the map's provider gives them.
 

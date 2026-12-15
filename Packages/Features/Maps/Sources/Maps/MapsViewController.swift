@@ -42,7 +42,7 @@ final class MapsViewController: UIViewController {
     lazy var rowFeed = makeRowFeed()
     /// The people muted from the row, for the session.
     var mutedPeople = MapMutedPeople()
-    /// The map MVP's pieces (#2920, `-map-mvp`): one holder.
+    /// The map MVP's pieces (#2920): one holder.
     let mvp = MapMVPState()
     /// The favourites (#2703): people and places in one list, the builder's
     /// one store, shared with a profile's menu and a place page so they
@@ -83,8 +83,8 @@ final class MapsViewController: UIViewController {
     var iconDebugHUD: MapIconDebugHUD?
     #endif
     /// Builds the snap feed a pin/cluster tap expands into (reuses the Feed
-    /// feature via `FeedFeatureBuilding.makeSnapFeedViewController`); with
-    /// `-map-mvp`, going on past its first posts (#2926).
+    /// feature via `FeedFeatureBuilding.makeSnapFeedViewController`), going
+    /// on past its first posts (#2926).
     let makeSnapFeed: ([PostID], SnapFeedOnward?) -> UIViewController
     /// Pushes that same feed with the platform's own slide, for a marker with
     /// nothing to fly. Goes through the feed's `pushSnapFeed` seam rather than
@@ -516,8 +516,8 @@ final class MapsViewController: UIViewController {
         // The heard face plays again, from where its page left it (#2769).
         isHeardSuspended = false
         refreshHeardFace()
-        // Back from a reader opened from the map (#2926, `-map-mvp`): its
-        // count first (#2935), flag on and off.
+        // Back from a reader opened from the map (#2926): its
+        // count first (#2935).
         usageReaderClosed()
         readerDidClose()
         usageSessionStart()

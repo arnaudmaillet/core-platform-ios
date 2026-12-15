@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// A history of steps (#2924's device revision, `-map-mvp`): back and
+/// A history of steps (#2924's device revision): back and
 /// forward like a browser's, each with the step's own move backwards; any
 /// other step drops what lay ahead; the viewer's own pan or zoom keeps the
 /// trail; a new visit starts a new one.
@@ -185,14 +185,5 @@ struct MapStepTrailTests {
         flick(nav, Self.stepUp)
         #expect(nav.focusedID == "a")
         #expect(host.asked.last.map { $0.id == "post-a" && $0.allowsBell } == true, "a new step, not the trail's")
-    }
-
-    /// The flag off: no trail.
-    @Test func theFlagOffHasNoTrail() {
-        let host = Self.host()
-        let nav = MapStepMoveTests.navigator(host)
-        nav.tuning = .launch(mvp: false)
-        flick(nav, Self.stepDown)
-        #expect(nav.trail.behind.isEmpty && nav.retrace(CGVector(dx: 0, dy: -1)) == nil)
     }
 }

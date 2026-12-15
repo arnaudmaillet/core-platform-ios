@@ -4,7 +4,7 @@ import Foundation
 import MapsInterface
 
 /// One of a person's geotagged posts, as the camera needs it: where, and
-/// when (#2703 §3); and, for the row's stories (#2934, `-map-mvp`), which
+/// when (#2703 §3); and, for the row's stories (#2934), which
 /// post and whether it is words only.
 public struct MapAuthorPost: Equatable, Sendable {
     public let latitude: Double

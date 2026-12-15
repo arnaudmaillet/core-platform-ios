@@ -4,13 +4,12 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// One finger, one meaning (#2924, `-map-mvp`): aim beats novelty within
-/// 20°, a flick back always returns, ties outside the narrow cone fall to
-/// the seen weight — and the flag off, #2803's rule.
+/// One finger, one meaning (#2924): aim beats novelty within 20°, a flick
+/// back always returns, ties outside the narrow cone fall to the seen
+/// weight.
 @MainActor
 struct MapOneFingerTests {
-    private static let calm = MapSnappedNavTuning.launch(mvp: true)
-    private static let today = MapSnappedNavTuning.launch(mvp: false)
+    private static let calm = MapSnappedNavTuning.standard
 
     private static func candidate(_ id: String, _ x: CGFloat, _ y: CGFloat) -> MapSnappedPick.Candidate {
         MapSnappedPick.Candidate(id: id, centre: CGPoint(x: x, y: y))
@@ -28,14 +27,13 @@ struct MapOneFingerTests {
 
     // MARK: The aim
 
-    /// Aimed straight at a seen face, the flick lands on it; today the seen
-    /// weight sends it to an unseen one a little off the line.
+    /// Aimed straight at a seen face, the flick lands on it — not, as by
+    /// the seen weight alone, on an unseen one a little off the line.
     @Test func aFlickAimedStraightAtASeenFaceLandsOnIt() {
         let seenFace = Self.candidate("seen", 200, 300)    // straight up, 100 pt
         let offLine = Self.candidate("fresh", 230, 320)    // ~21° off, 85 pt
         let faces = [seenFace, offLine]
         let up = CGVector(dx: 0, dy: -1)
-        #expect(Self.first(faces, direction: up, seen: ["seen"], tuning: Self.today) == "fresh")
         #expect(Self.first(faces, direction: up, seen: ["seen"], tuning: Self.calm) == "seen")
     }
 
@@ -57,11 +55,8 @@ struct MapOneFingerTests {
         #expect(Self.first([left, right], direction: up, seen: ["right"], tuning: Self.calm) == "left")
     }
 
-    @Test func theFlagOffKeepsTodaysRule() {
-        #expect(Self.today.aimCone == nil)
-        #expect(!Self.today.flickBackReturns)
+    @Test func theAimConeIsTwentyDegrees() {
         #expect(Self.calm.aimCone == 20)
-        #expect(Self.calm.flickBackReturns)
     }
 
     // MARK: The flick back
@@ -84,15 +79,12 @@ struct MapOneFingerTests {
         func snappedIsOnScreen(_ post: MapSnappedReach.Post) -> Bool { false }
         func snappedFaceID(of post: MapSnappedReach.Post) -> String? { nil }
         func snappedScreenPoint(of post: MapSnappedReach.Post) -> CGPoint? { nil }
-        func snappedFly(to target: MapSnappedReach.Post, from origin: MapSnappedReach.Point, bearing: Double) {}
         func snappedRebound(_ direction: CGVector) {}
-        func snappedLean(_ offset: CGVector) {}
-        private(set) var aims: [MapSnappedAim.Aim?] = []
-        func snappedAim(_ aim: MapSnappedAim.Aim?, from origin: CGPoint?) { aims.append(aim) }
+        private(set) var scrubs: [MapSnappedScrub?] = []
+        func snappedScrub(_ scrub: MapSnappedScrub?) { scrubs.append(scrub) }
         func snappedPanBegan() {}
         func snappedPan(by delta: CGVector) {}
         func snappedPanEnded(velocity: CGVector) {}
-        func snappedFreeLockChanged(_ isOn: Bool, at point: CGPoint?, landing: MapSnappedPick.Candidate?) {}
     }
 
     private func navigator(_ host: Host, tuning: MapSnappedNavTuning) -> MapSnappedNavigator {
@@ -105,8 +97,7 @@ struct MapOneFingerTests {
 
     /// Ten steps, each followed by a flick back: back on the post just left,
     /// ten times out of ten — though a face lies nearer that way within the
-    /// aim's cone, and the post left is a seen one. Today, the nearer face
-    /// wins (the seen weight), and the flick back does not return.
+    /// aim's cone, and the post left is a seen one.
     @Test func aStepThenAFlickBackReturnsTenTimesOutOfTen() {
         // The focus; the post below it; a decoy beside the focus, 14° off the
         // way back from below and nearer than the focus (165 pt vs 200).
@@ -130,17 +121,10 @@ struct MapOneFingerTests {
         }
         let calm = run(Self.calm)
         #expect(calm.returns == 10)
-        // Without the way back, the aim alone lands on the decoy.
-        var aimOnly = Self.calm
-        aimOnly.flickBackReturns = false
-        #expect(run(aimOnly).returns == 0)
-        // Today the post left, seen once returned to, weighs 1.8: the decoy.
-        #expect(run(Self.today).returns < 10)
-        // The aim shows the way back while the finger is down.
-        calm.nav.aimsLive = true
+        // The scrub grows the way back while the finger is down.
         calm.nav.released(translation: flickUp, speed: 1_200)
-        calm.nav.showAim(translation: CGPoint(x: 0, y: 80), speed: 0)
-        #expect((calm.host.aims.last ?? nil)?.target?.id == "start")
+        calm.nav.scrub(translation: flickDown, speed: 0)
+        #expect((calm.host.scrubs.last ?? nil)?.target.id == "start")
     }
 
     /// The way back is spent once used the other way: a second flick on the

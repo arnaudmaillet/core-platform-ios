@@ -1,7 +1,7 @@
 @preconcurrency import MapboxMaps
 import QuartzCore
 
-// The usage measure on the Mapbox map (#2935, flag on and off): each camera
+// The usage measure on the Mapbox map (#2935): each camera
 // move from its start to its rest, with its cause — a site that moves the
 // camera for a reason names it in `usageCause` first (a finger, a step, the
 // calm camera's dip for a cut), any other is the app's — and a touch against

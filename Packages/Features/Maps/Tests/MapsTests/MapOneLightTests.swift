@@ -6,28 +6,17 @@ import UIKit
 import DesignSystem
 @testable import Maps
 
-/// One meaning for the light (#2922, `-map-mvp`): the halo breathes once,
-/// then only turns slowly (the owner's device revision, 2026-12-15), fully
-/// static under Reduce Motion; rings for
-/// what is new since the last visit, in the brand's primary; no friend dome
-/// in the row — and the flag off, today's.
+/// One meaning for the light (#2922): the halo breathes once, then only
+/// turns slowly (the owner's device revision, 2026-12-15), fully static under
+/// Reduce Motion; rings for what is new since the last visit, in the brand's
+/// primary.
 @MainActor
 struct MapOneLightTests {
     // MARK: The halo
 
-    @Test func theFlagOffBreathesSteadilyAndTurns() {
-        let breath = MapFaceHalo.Breath.of(mvp: false, reducesMotion: false)
-        #expect(breath == .steady)
-        // Under Reduce Motion today's halo still breathes (the issue's
-        // finding); its gradient stands still.
-        #expect(MapFaceHalo.Breath.of(mvp: false, reducesMotion: true) == .steady)
-        let beat = MapFaceHalo.period * 1.5
-        #expect(MapFaceHalo.pulse(at: beat, breath: .steady) == MapFaceHalo.pulse(at: beat))
-        #expect(MapFaceHalo.axis(at: 3, reducesMotion: false) != MapFaceHalo.restingAxis)
-    }
-
-    @Test func theMVPHaloBreathesOnceOnArrivalThenOnlyTurns() {
-        #expect(MapFaceHalo.Breath.of(mvp: true, reducesMotion: false) == .once)
+    @Test func theHaloBreathesOnceOnArrivalThenOnlyTurns() {
+        #expect(MapFaceHalo.Breath.of(reducesMotion: false) == .once)
+        #expect(MapFaceHalo().breath == .once, "the halo's only breath")
         // The one breath: up to full half-way, back to rest.
         #expect(MapFaceHalo.pulse(at: MapFaceHalo.period / 2, breath: .once) > 0.99)
         for beat in [MapFaceHalo.period, MapFaceHalo.period * 1.5, 30, 600] {
@@ -51,8 +40,8 @@ struct MapOneLightTests {
         #expect(abs(round.x - start.x) < 0.001 && abs(round.y - start.y) < 0.001, "one period, one round")
     }
 
-    @Test func underReduceMotionTheMVPHaloIsFullyStatic() {
-        #expect(MapFaceHalo.Breath.of(mvp: true, reducesMotion: true) == MapFaceHalo.Breath.none)
+    @Test func underReduceMotionTheHaloIsFullyStatic() {
+        #expect(MapFaceHalo.Breath.of(reducesMotion: true) == MapFaceHalo.Breath.none)
         var halo = MapFaceHalo()
         halo.breath = .none
         for _ in 0..<120 {
@@ -68,10 +57,9 @@ struct MapOneLightTests {
         }
     }
 
-    @Test func onlyTheHeardFaceAnimatesItsSheetWithTheMVP() {
-        #expect(MapFacesScene.sheetFaces(["a", "b", "c"], mvp: false) == ["a", "b", "c"])
-        #expect(MapFacesScene.sheetFaces(["a", "b", "c"], mvp: true) == ["a"])
-        #expect(MapFacesScene.sheetFaces([], mvp: true).isEmpty)
+    @Test func onlyTheHeardFaceAnimatesItsSheet() {
+        #expect(MapFacesScene.sheetFaces(["a", "b", "c"]) == ["a"])
+        #expect(MapFacesScene.sheetFaces([]).isEmpty)
     }
 
     // MARK: The rings
@@ -108,18 +96,7 @@ struct MapOneLightTests {
         #expect(store.startVisit(at: later.addingTimeInterval(60)) == later)
     }
 
-    @Test func theMVPRingIsTheBrandsPrimaryNotTheGradient() {
-        #expect(MapRowCell.ringColors(mvp: false) == Palette.storyRingGradient)
-        #expect(MapRowCell.ringLocations(mvp: false) == Palette.storyRingGradientLocations)
-        #expect(MapRowCell.ringColors(mvp: true) == [Palette.tint, Palette.tint])
-        #expect(MapRowCell.ringLocations(mvp: true) == nil)
-    }
-
-    // MARK: The dome
-
-    @Test func noFriendDomeInTheRowWithTheMVP() {
-        #expect(MapFilterBarView.bubbleWearsFriendDome(true, mvp: false))
-        #expect(!MapFilterBarView.bubbleWearsFriendDome(true, mvp: true))
-        #expect(!MapFilterBarView.bubbleWearsFriendDome(false, mvp: false))
+    @Test func theRingIsTheBrandsPrimaryNotTheGradient() {
+        #expect(MapRowCell.ringColors == [Palette.tint, Palette.tint])
     }
 }

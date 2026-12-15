@@ -73,7 +73,9 @@ struct MapRowFoldTests {
         #expect(ada.showsUnseenRing && bea.showsUnseenRing)
         #expect(!cy.showsUnseenRing && !paris.showsUnseenRing)
         #expect(ada.debugBubble.accessibilityLabel == "Ada, new posts")
-        #expect(bea.debugBubble.accessibilityLabel == "Bea, friend, new posts")
+        // No friend's oval in the row (#2922), nor its word: the fold and
+        // the long-press menu say it.
+        #expect(bea.debugBubble.accessibilityLabel == "Bea, new posts")
         #expect(cy.debugBubble.accessibilityLabel == "Cy")
         // Seen: the ring goes in place, the row's order unchanged.
         let order = bar.debugItems
@@ -89,11 +91,11 @@ struct MapRowFoldTests {
     /// break): a friend with unseen posts wears a closed ring like anyone,
     /// passing the cut's gap under the friend's oval — and round the oval
     /// it embraces the face and the oval, filling the two wedges beside it
-    /// (#2915), where anyone else's stays the plain closed ring.
+    /// (#2915), where anyone else's stays the plain closed ring. The fold's
+    /// cell (`MapRowFoldView`): the row's bubbles wear no oval (#2922).
     @Test func aFriendsRingIsClosedAndFillsBesideTheOvalAnyoneElsesStaysPlain() throws {
-        let bar = makeBar()
-        let bea = try #require(bar.debugCell(of: .person(ProfileID("bea"))))
-        let ada = try #require(bar.debugCell(of: .person(ProfileID("ada"))))
+        let bea = Self.foldCell("bea", friend: true)
+        let ada = Self.foldCell("ada", friend: false)
         #expect(bea.showsFriendDome && !ada.showsFriendDome, "the friend keeps the oval")
         let friend = try #require(bea.debugRingPath)
         let other = try #require(ada.debugRingPath)
@@ -152,18 +154,26 @@ struct MapRowFoldTests {
     /// friend's face is exactly an un-ringed friend's, tips included — the
     /// ring only embraces it.
     @Test func aRingedFriendsFaceIsAnUnringedFriendsFace() throws {
-        let bar = makeBar()
-        let bea = try #require(bar.debugCell(of: .person(ProfileID("bea"))))
+        let bea = Self.foldCell("bea", friend: true)
         #expect(bea.showsUnseenRing && bea.isCutForFriendDome)
         let ringed = try #require(bea.debugFaceCutPath)
         #expect(ringed == MapRowCell.faceCut.cgPath, "the ring changed the face")
-        bar.setContent(MapRowContent(entries: bar.content.entries.map { entry in
-            guard case .person(var person) = entry else { return entry }
-            person.hasUnseen = false
-            return .person(person)
-        }))
+        bea.configure(.person(Self.favorite("bea"), isFriend: true), selected: false, unseen: false, pipeline: nil)
+        bea.layoutIfNeeded()
         #expect(!bea.showsUnseenRing && bea.isCutForFriendDome)
         #expect(bea.debugFaceCutPath == ringed, "the face differs with and without the ring")
+    }
+
+    private static func favorite(_ id: String) -> MapFavorite {
+        MapFavorite(profileID: ProfileID(id), title: id, handle: id)
+    }
+
+    /// A bubble as the fold draws it: a friend wears the oval there.
+    private static func foldCell(_ id: String, friend: Bool) -> MapRowCell {
+        let cell = MapRowCell(frame: CGRect(x: 0, y: 0, width: MapRowCell.side, height: MapRowCell.side))
+        cell.configure(.person(favorite(id), isFriend: friend), selected: false, unseen: true, pipeline: nil)
+        cell.layoutIfNeeded()
+        return cell
     }
 
     // MARK: - The chips

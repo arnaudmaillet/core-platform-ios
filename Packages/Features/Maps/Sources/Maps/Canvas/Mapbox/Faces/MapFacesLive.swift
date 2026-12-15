@@ -261,10 +261,11 @@ struct MapFaceHaloFade: Equatable {
 
 /// The halo of the top three's largest face (#2769, the owner's picks over
 /// equaliser bars and a gradient ring, 2026-12-07): a soft glow round the
-/// face in the signature gradient (violet to cyan), that pulses at a slow,
-/// steady beat — calm, and nothing to do with the sound: it marks the
-/// largest post of any kind. Stepped as not heard, it settles to rest,
-/// faint and still. Pure, stepped each frame.
+/// face in the signature gradient (violet to cyan), that breathes once as it
+/// lands then stands still, its gradient turning slowly (#2922, #2831) —
+/// calm, and nothing to do with the sound: it marks the largest post of any
+/// kind. Stepped as not heard, it settles to rest, faint and still. Pure,
+/// stepped each frame.
 struct MapFaceHalo: Equatable {
     /// How far it reaches off the face's outline, at rest and at the top of
     /// its pulse, in points, and how strong it is against the outline then.
@@ -298,9 +299,9 @@ struct MapFaceHalo: Equatable {
     /// jumps when it changes face: a unit vector turning clockwise once per
     /// `turnPeriod`, the colours going its way. Pure.
     ///
-    /// With the MVP too (#2922's device revision, the owner 2026-12-15: "le
-    /// refaire tourner lentement, comme avant le MVP"); under Reduce Motion
-    /// it stands still, flag on or off.
+    /// Kept with #2922's one breath (its device revision, the owner
+    /// 2026-12-15: "le refaire tourner lentement"); under Reduce Motion it
+    /// stands still.
     static func axis(at time: Double, reducesMotion: Bool) -> SIMD2<Float> {
         guard turns(reducesMotion: reducesMotion), time.isFinite else { return restingAxis }
         var turn = time.truncatingRemainder(dividingBy: turnPeriod) / turnPeriod
@@ -312,22 +313,19 @@ struct MapFaceHalo: Equatable {
     /// silent, at 60 Hz: soft enough that no change jumps.
     static let follow: Float = 0.3
 
-    /// How the halo breathes (#2922): steadily, as #2769 chose; or — the
-    /// MVP's one meaning for the light, `-map-mvp` — once as it lands, then
-    /// still; or never (the MVP under Reduce Motion).
+    /// How the halo breathes (#2922, one meaning for the light): once as it
+    /// lands, then still; or never, under Reduce Motion.
     enum Breath: Equatable {
-        case steady
         case once
         case none
 
-        /// The MVP's breath, or today's.
-        static func of(mvp: Bool, reducesMotion: Bool) -> Breath {
-            guard mvp else { return .steady }
-            return reducesMotion ? .none : .once
+        /// The breath under `reducesMotion`.
+        static func of(reducesMotion: Bool) -> Breath {
+            reducesMotion ? .none : .once
         }
     }
 
-    var breath = Breath.steady
+    var breath = Breath.once
 
     /// Where the pulse is now, 0 (rest) … 1 (full).
     private(set) var level: Float = 0
@@ -344,7 +342,6 @@ struct MapFaceHalo: Equatable {
     /// none, rest. Pure.
     static func pulse(at beat: Double, breath: Breath) -> Float {
         switch breath {
-        case .steady: pulse(at: beat)
         case .once: beat < period ? pulse(at: beat) : 0
         case .none: 0
         }
@@ -355,8 +352,8 @@ struct MapFaceHalo: Equatable {
     static func turns(reducesMotion: Bool) -> Bool { !reducesMotion }
 
     /// Whether the halo asks for frames: breathing, settling to rest, or
-    /// turning. Under Reduce Motion the MVP's halo (no breath, no turn) asks
-    /// for none (#2922): the map draws nothing at rest but the heard clip.
+    /// turning. Under Reduce Motion the halo (no breath, no turn) asks for
+    /// none (#2922): the map draws nothing at rest but the heard clip.
     func asksFrames(reducesMotion: Bool) -> Bool {
         isMoving || Self.turns(reducesMotion: reducesMotion)
     }
@@ -364,7 +361,6 @@ struct MapFaceHalo: Equatable {
     /// Whether its breath still moves: breathing, or settling to rest.
     var isMoving: Bool {
         switch breath {
-        case .steady: true
         case .once: beat < Self.period || level > 0.002
         case .none: level > 0.002
         }

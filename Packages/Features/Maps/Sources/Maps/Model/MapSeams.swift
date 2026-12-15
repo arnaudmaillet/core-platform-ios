@@ -7,7 +7,7 @@ struct MapArea: Equatable, Sendable {
     let city: String?
 }
 
-/// Seams, not walls (#2927, `-map-mvp`): a short place title when the reader
+/// Seams, not walls (#2927): a short place title when the reader
 /// or the map moves into a new neighbourhood or city — never a count, a
 /// superlative or an urge, never a tap. Pure.
 enum MapSeam {

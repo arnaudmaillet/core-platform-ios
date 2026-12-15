@@ -1,7 +1,7 @@
 import DesignSystem
 import UIKit
 
-/// A seam's place title (#2927, `-map-mvp`): one short glass line —
+/// A seam's place title (#2927): one short glass line —
 /// "Montmartre", "→ Lyon", "→ Montmartre · 600 m" — for about 1.2 s, then it
 /// fades. It takes no touch (a tap goes through to the post or the map
 /// under it), counts nothing, and VoiceOver hears it as an announcement.

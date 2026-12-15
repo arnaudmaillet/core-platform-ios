@@ -1,7 +1,7 @@
 import CoreModels
 import Foundation
 
-/// "Next" in a post opened from the map (#2926, `-map-mvp`): the order the
+/// "Next" in a post opened from the map (#2926): the order the
 /// reader pages through, widening ring by ring around the opened post. Pure:
 /// the screen fetches each ring's posts (`MapsViewModel.pins(in:)`, the tiles
 /// the map loads, #2758) and hands them in.

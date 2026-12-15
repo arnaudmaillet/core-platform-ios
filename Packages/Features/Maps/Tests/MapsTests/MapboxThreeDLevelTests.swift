@@ -31,9 +31,9 @@ struct MapboxThreeDLevelTests {
     @Test func theObjectsTouchNoOtherKey() {
         let keys = Set(MapboxBaseStyle.objects(shown: true).keys)
         #expect(keys == ["show3dObjects", "show3dTrees", "show3dLandmarks", "show3dFacades"])
-        let configuration = MapboxBaseStyle(theme: .monochrome, showsRoadLabels: false).configuration(dark: true)
+        let configuration = MapboxBaseStyle(theme: .monochrome).configuration(dark: true)
         #expect(configuration["theme"] == .string("monochrome"))
-        #expect(configuration["lightPreset"] == .string("night"))
+        #expect(configuration["lightPreset"] == .string("day"))
         #expect(configuration["showRoadLabels"] == .bool(false))
     }
 }

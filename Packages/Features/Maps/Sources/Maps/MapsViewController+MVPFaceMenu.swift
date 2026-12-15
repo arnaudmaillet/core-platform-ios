@@ -4,7 +4,7 @@ import LaunchArguments
 import PostGrid
 import UIKit
 
-// The face's menu (#2928, `-map-mvp`): Hide · Show less · Fewer from {name}
+// The face's menu (#2928): Hide · Show less · Fewer from {name}
 // · Report · Block {name}, in the system's glass menu. It always grows out of
 // the heard pill and folds back into it (the owner 2026-12-15): a face is
 // drawn in Metal and has no view the menu could morph from, and a stand-in
@@ -15,9 +15,9 @@ import UIKit
 // VoiceOver has the same verbs on the face.
 
 extension MapsViewController {
-    /// The press, once (`configureMapView`). Nothing with the flag off.
+    /// The press, once (`configureMapView`).
     func installFaceMenu() {
-        guard MapFlags.mvp, let mapbox = canvas as? MapboxCanvas else { return }
+        guard let mapbox = canvas as? MapboxCanvas else { return }
         let press = UILongPressGestureRecognizer(target: self, action: #selector(faceMenuPressed(_:)))
         press.minimumPressDuration = MapFaceMenuPress.duration
         press.allowableMovement = MapFaceMenuPress.movement
@@ -214,9 +214,9 @@ extension MapsViewController {
 
     /// `ordered` less what the viewer corrected away (#2928): the hidden and
     /// "show less" posts, all but one of a "fewer from" person's, a blocked
-    /// person's. The same pins with the flag off.
+    /// person's.
     func correctedPins(_ ordered: [MapPin]) -> [MapPin] {
-        guard MapFlags.mvp, let corrections = mvp.corrections else { return ordered }
+        guard let corrections = mvp.corrections else { return ordered }
         let authors = mvp.postAuthors
         let blocked = mvp.blocked
         let leftOut = MapFewerFrom.leftOut(ordered, fewer: corrections.ids(.fewerFrom)) {

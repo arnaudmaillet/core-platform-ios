@@ -1,12 +1,11 @@
 import CoreGraphics
 import Foundation
-import Metal
 import Testing
 @testable import Maps
 
-/// The swipe's target while the finger is down (#2832): the release's own
-/// rule, live; the bow's detents; the edge's arc point. Its look — the
-/// pre-halo and the bridge, #2906 — is `MapPreHaloTests`'.
+/// The swipe's live target while the finger is down (#2832): the release's
+/// own rule, from the scrub's start (#2931); and where the line toward an
+/// off-screen target leaves the stage, for its thumbnail.
 @MainActor
 struct MapSnappedAimTests {
     private func candidate(_ id: String, _ x: CGFloat, _ y: CGFloat) -> MapSnappedPick.Candidate {
@@ -21,11 +20,10 @@ struct MapSnappedAimTests {
          candidate("side", 380, 420)]
     }
 
-    private func aim(_ dy: CGFloat, speed: CGFloat = 0, draws: Bool, offScreen: [MapSnappedPick.Candidate] = [])
-        -> MapSnappedAim.Aim? {
+    private func aim(_ dy: CGFloat) -> MapSnappedAim.Aim? {
         MapSnappedAim.aim(MapSnappedAim.Swipe(
-            translation: CGVector(dx: 0, dy: -dy), speed: speed, origin: origin, onScreen: column,
-            offScreen: { offScreen }, reach: 1_200, focused: "me", seen: [], draws: draws
+            translation: CGVector(dx: 0, dy: -dy), origin: origin, onScreen: column,
+            offScreen: { [] }, reach: 1_200, focused: "me", seen: []
         ))
     }
 
@@ -49,52 +47,26 @@ struct MapSnappedAimTests {
             from: origin, direction: CGVector(dx: 0, dy: 1), onScreen: column, offScreen: { [self.candidate("e", 200, 1_000)] },
             reach: 1_200, excluding: "me", seen: [], tuning: tuning
         )
-        #expect(ranked.map(\.id) == ["b", "c", "d", "e"], "nearest first, the screen's, then off it within reach")
+        // Nearest first within the aim's cone, then the cones out to 90° — the
+        // one aside, 84° off — the screen's, then off it within reach.
+        #expect(ranked.map(\.id) == ["b", "c", "d", "side", "e"])
     }
 
-    /// Too short to be a step: no target; past it, the neighbour, on the
-    /// screen.
-    @Test func aSwipeAimsOnlyOnceItCountsAsAStep() throws {
-        #expect(aim(20, draws: false) == nil)
-        let shown = try #require(aim(60, draws: false))
-        #expect(shown.target?.id == "b" && shown.onScreen && shown.detent == 0)
+    /// Under the scrub's start: no target; past it, the neighbour, on the
+    /// screen — or off it, for its thumbnail at the stage's edge.
+    @Test func aSwipeAimsFromTheScrubsStart() throws {
+        #expect(aim(MapStepScrub.start - 1) == nil)
+        let shown = try #require(aim(60))
+        #expect(shown.target?.id == "b" && shown.onScreen)
         let off = try #require(MapSnappedAim.aim(MapSnappedAim.Swipe(
-            translation: CGVector(dx: 0, dy: 60), speed: 0, origin: origin, onScreen: column,
-            offScreen: { [self.candidate("up", 200, -200)] }, reach: 1_200, focused: "me", seen: [], draws: false
+            translation: CGVector(dx: 0, dy: 60), origin: origin, onScreen: column,
+            offScreen: { [self.candidate("up", 200, -200)] }, reach: 1_200, focused: "me", seen: []
         )))
-        #expect(off.target?.id == "up" && !off.onScreen, "off the screen: the arc, not a pre-halo")
+        #expect(off.target?.id == "up" && !off.onScreen)
     }
-
-    // MARK: - The bow
-
-    /// The first detent is wide, then even slices, capped; a flick holds the
-    /// first, whatever its length.
-    @Test func theDetentsAreWideFirstThenEvenAndCapped() {
-        #expect(MapSnappedAim.detent(distance: 60, speed: 0) == 0)
-        #expect(MapSnappedAim.detent(distance: 119, speed: 0) == 0, "an ordinary long swipe skips nothing")
-        #expect(MapSnappedAim.detent(distance: 120, speed: 0) == 1)
-        #expect(MapSnappedAim.detent(distance: 169, speed: 0) == 1)
-        #expect(MapSnappedAim.detent(distance: 170, speed: 0) == 2)
-        #expect(MapSnappedAim.detent(distance: 2_000, speed: 0) == 4, "about the screen's length")
-        #expect(MapSnappedAim.detent(distance: 400, speed: 1_400) == 0, "a flick is the neighbour")
-    }
-
-    /// Drawing farther aims one candidate out per detent, drawing back
-    /// comes in; past the last, the reach.
-    @Test func drawingTheBowAimsFartherOneCandidatePerDetent() {
-        #expect(aim(60, draws: true)?.target?.id == "b")
-        #expect(aim(130, draws: true)?.target?.id == "c")
-        #expect(aim(180, draws: true)?.target?.id == "d")
-        #expect(aim(130, draws: true)?.target?.id == "c", "drawing back shortens the shot")
-        let past = aim(240, draws: true)
-        #expect(past != nil && past?.target == nil && past?.detent == 3, "past the last: the reach")
-        #expect(aim(400, speed: 1_400, draws: true)?.target?.id == "b", "a flick: the neighbour")
-    }
-
-    // MARK: - The arc's point
 
     /// Where the line leaves the screen: on a side, or on a corner's curve.
-    @Test func theArcStandsWhereTheLineLeavesTheScreen() throws {
+    @Test func theLineLeavesTheScreenOnASideOrACornersCurve() throws {
         let screen = CGRect(x: 0, y: 0, width: 400, height: 800)
         let right = try #require(MapSnappedAim.edgePoint(from: CGPoint(x: 200, y: 400), direction: CGVector(dx: 1, dy: 0),
                                                           in: screen, corner: 50))
@@ -106,14 +78,5 @@ struct MapSnappedAimTests {
         #expect(abs(hypot(corner.x - centre.x, corner.y - centre.y) - 50) < 1e-6, "on its curve")
         #expect(MapSnappedAim.edgePoint(from: CGPoint(x: -10, y: 400), direction: CGVector(dx: 1, dy: 0),
                                         in: screen, corner: 50) == nil)
-    }
-
-    /// The edge light's shader, its arc included (#2832), compiles.
-    @Test func theEdgeLightsShaderCompilesWithItsArc() throws {
-        #expect(MapFreeGlowMetalView.source.contains("float4 arc;"))
-        guard let device = MTLCreateSystemDefaultDevice() else { return }
-        let library = try device.makeLibrary(source: MapFreeGlowMetalView.source, options: nil)
-        #expect(library.makeFunction(name: "glowVertex") != nil)
-        #expect(library.makeFunction(name: "glowFragment") != nil)
     }
 }

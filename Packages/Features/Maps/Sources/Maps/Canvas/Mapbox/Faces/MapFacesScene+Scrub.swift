@@ -1,6 +1,6 @@
 import QuartzCore
 
-// The swipe scrubs the step on the faces (#2931, the MVP's `-map-mvp`): the
+// The swipe scrubs the step on the faces (#2931, the MVP): the
 // heard face shrinks toward its rank's size and the target grows toward the
 // heard size with the finger (`MapFacesScrub`); each morphs toward its shape
 // after the step, and every face the step changes — a neighbour making room,

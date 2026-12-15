@@ -4,7 +4,7 @@ import DesignSystem
 import FeedInterface
 import UIKit
 
-// "Next" in the reader (#2926, `-map-mvp`): a post opened from the map goes
+// "Next" in the reader (#2926): a post opened from the map goes
 // on through the posts around it, then ring by ring (`MapReaderTrail`), a
 // place title at each seam (#2927). No counter, no "last one", no end card:
 // for adults it goes on; for 13–17 it ends in the city, its last post titled
@@ -69,12 +69,12 @@ extension MapsViewController {
     static let readerTitleTop: CGFloat = 6
     static let readerTitleSide: CGFloat = 64
 
-    /// The posts a face opens (`openAnnotation`): with the flag on, the
-    /// face's post, the ones it hides, then the first posts around it — the
-    /// reader asks for the rest (`readerOnward`); off, the face's posts.
+    /// The posts a face opens (`openAnnotation`): the face's post, the ones
+    /// it hides, then the first posts around it — the reader asks for the
+    /// rest (`readerOnward`).
     func readerPostIDs(opening ids: [PostID]) -> [PostID] {
         mvp.reader = nil
-        guard MapFlags.mvp, let first = ids.first, let opened = pins[first] else { return ids }
+        guard let first = ids.first, let opened = pins[first] else { return ids }
         // Less what the viewer corrected away (#2928).
         let around = correctedPins(Array(pins.values)).filter(isInUnlockedCountry)
         let minor = mvp.isMinor()
@@ -158,12 +158,11 @@ extension MapsViewController {
         if session.isMinor, let end = session.end, session.front == end { session.title?.show(Self.readerEndTitle) }
     }
 
-    /// The reader opened: its title over it, and the post in front followed.
-    /// With the flag off, only its count (#2935).
+    /// The reader opened: its posts counted (#2935), its title over it, and
+    /// the post in front followed.
     func attachReader(to reader: UIViewController?) {
-        // Its posts counted (#2935), flag on and off.
         usageReaderOpened(reader)
-        guard MapFlags.mvp, let reader, let session = mvp.reader else { return }
+        guard let reader, let session = mvp.reader else { return }
         session.screen = reader
         let title = MapSeamTitleView()
         title.pin(in: reader.view, top: Self.readerTitleTop, side: Self.readerTitleSide)
@@ -247,7 +246,7 @@ extension MapsViewController {
     /// (`returnCover`). The row's stories (#2934): the row face of the
     /// person in front.
     func readerLanding() -> MapHeroAnchor? {
-        guard MapFlags.mvp, let session = mvp.reader, session.stories != nil else { return nil }
+        guard let session = mvp.reader, session.stories != nil else { return nil }
         return storiesLanding(session)
     }
 
@@ -257,7 +256,7 @@ extension MapsViewController {
         // A face that flew home live has adopted its player by now
         // (`refreshHeardFace`, just before); any other kept one goes (#2926).
         heardFace.releaseKept()
-        guard MapFlags.mvp, let session = mvp.reader else { return }
+        guard let session = mvp.reader else { return }
         mvp.reader = nil
         session.pendingTitle?.cancel()
         session.title?.clear()

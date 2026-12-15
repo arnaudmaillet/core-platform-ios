@@ -33,13 +33,8 @@ extension MapboxCanvas {
               let candidates = faces.topThreeCandidates(camera: map.cameraState) else { return }
         let posts = candidates.filter { store.entry($0.id) != nil }
         let viewport = topThreeViewport
-        // The lasting free mode looks through a loupe (#2809): the three
-        // nearest the focus spot, by popularity among themselves.
-        let loupe = snappedNav.isFreeLocked
-        var picked = loupe
-            ? PlacementTopThree.loupe(posts, centre: snappedFocusSpot, viewport: viewport, current: faces.topIDs)
-            : PlacementTopThree.pick(posts, viewport: viewport, current: faces.topIDs)
-        picked = ledBySound(picked, among: posts, loupe: loupe, viewport: viewport)
+        var picked = PlacementTopThree.pick(posts, viewport: viewport, current: faces.topIDs)
+        picked = ledBySound(picked, among: posts, viewport: viewport)
         // The focused post first (#2803), while the map is snapped: drawn in
         // the resting layout or only thanks to its boost (⚠️ the resting
         // layout leaves the boost out: a focus a neighbour hides there lost
@@ -50,7 +45,6 @@ extension MapboxCanvas {
            let focus = snappedShownFocus(drawn: Set(posts.map(\.id)).union(snappedCandidates().map(\.id))) {
             picked = MapSnappedOrder.three(focus: focus, ranked: picked)
             if focus != navigator.focusID { navigator.follow(focus) }
-            if navigator.arrivingID == focus { faces.landHalo(on: focus) }
         }
         if Self.logsTopThree { topThreeScores = PlacementTopThree.scoring(posts, in: viewport) }
         let changed = faces.setTopThree(picked)
@@ -58,54 +52,26 @@ extension MapboxCanvas {
         // The heard face grows away from the screen's edge: the free map it
         // keeps a margin inside (#2811).
         faces.freeArea = viewport
-        // At rest the loupe's heard face is chosen again even when its three
-        // already followed the finger (#2809): the live picture and the
-        // sound change only now.
-        guard changed || loupe else { return }
+        guard changed else { return }
         refreshHeardCover()
         onTopThreeChange?()
         if Self.logsTopThree { print("MAPFACES top3 pick \(topThreeLine())") }
     }
 
-    /// The free mode's loupe while the map moves (#2809, the owner
-    /// 2026-12-09: the three follow the finger; the sound waits for the
-    /// rest): the three nearest the spot among the faces drawn now, a tenth
-    /// of a second apart at most. The heard face is left as it is.
-    func pickLoupeWhileMoving() {
-        guard snappedNav.isFreeLocked else { return }
-        let now = CACurrentMediaTime()
-        guard now - loupePickedAt >= 0.1 else { return }
-        loupePickedAt = now
-        let candidates = faces.drawnFaces().compactMap { face -> PlacementTopThree.Candidate? in
-            guard store.entry(face.id) != nil, let priority = faces.model.records[face.id]?.priority else { return nil }
-            return PlacementTopThree.Candidate(id: face.id, priority: priority, centre: face.centre)
-        }
-        let loupe = PlacementTopThree.loupe(
-            candidates, centre: snappedFocusSpot, viewport: topThreeViewport, current: faces.topIDs
-        )
-        let picked = ledBySound(loupe, among: candidates, loupe: true, viewport: topThreeViewport)
-        guard faces.setTopThree(picked) else { return }
-        accessibility.setNeedsRebuild()
-        refreshHeardCover()
-        onTopThreeChange?()
-    }
-
-    /// The three with the best post that has a sound first (#2809, the owner
+    /// The three with the best post that has a sound first (the owner
     /// 2026-12-09: the sound always plays from the largest face, so the
-    /// viewer knows where it comes from) — the most popular with a sound,
-    /// or through the free mode's loupe the most central; the other two as
-    /// they were ranked. None with a sound: as ranked, and nothing plays.
+    /// viewer knows where it comes from) — the most popular with a sound;
+    /// the other two as they were ranked. None with a sound: as ranked, and
+    /// nothing plays.
     private func ledBySound(
-        _ ranked: [String], among candidates: [PlacementTopThree.Candidate], loupe: Bool, viewport: CGRect
+        _ ranked: [String], among candidates: [PlacementTopThree.Candidate], viewport: CGRect
     ) -> [String] {
         guard let hasSound = postHasSound else { return ranked }
         let sounding = candidates.filter { candidate in
             (store.entry(candidate.id)?.marker as? MapAnnotation).map { hasSound($0.pin.postID) } ?? false
         }
         let current = faces.topIDs.first
-        let lead = loupe
-            ? PlacementTopThree.nearest(sounding, centre: snappedFocusSpot, viewport: viewport, current: current)
-            : PlacementTopThree.pick(sounding, viewport: viewport, current: current.map { [$0] } ?? []).first
+        let lead = PlacementTopThree.pick(sounding, viewport: viewport, current: current.map { [$0] } ?? []).first
         return PlacementTopThree.led(by: lead, ranked, candidates: candidates)
     }
 

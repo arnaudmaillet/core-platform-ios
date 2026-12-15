@@ -5,7 +5,7 @@ import UIKit
 
 /// The debug dashboard's "Map usage" (#2935): the current session's numbers
 /// live, for the hallway test (epic #2920) and the owner's own tries; every
-/// session's with the flag on vs off, with the review's targets; and an
+/// session's, with the review's targets; and an
 /// export as a file, through the share sheet. Debug builds only, like the
 /// measure itself until arnaudmaillet/core-platform-backend#1008.
 @MainActor
@@ -50,16 +50,11 @@ public enum MapUsagePanel {
                 rows: [.info("Analytics consent", consent)] + rows(recorder.currentSession.lines)
             ),
         ]
-        for mvp in [true, false] {
-            let returns: [DebugRow] = [
-                .info("Back on day 1", MapUsageRecorder.word(recorder.returned(mvp: mvp, after: 1))),
-                .info("Back on day 7", MapUsageRecorder.word(recorder.returned(mvp: mvp, after: 7))),
-            ]
-            sections.append(DebugSection(
-                title: mvp ? "All sessions, -map-mvp on" : "All sessions, -map-mvp off",
-                rows: rows(recorder.numbers(mvp: mvp).lines) + returns
-            ))
-        }
+        let returns: [DebugRow] = [
+            .info("Back on day 1", MapUsageRecorder.word(recorder.returned(after: 1))),
+            .info("Back on day 7", MapUsageRecorder.word(recorder.returned(after: 7))),
+        ]
+        sections.append(DebugSection(title: "All sessions", rows: rows(recorder.numbers.lines) + returns))
         sections.append(DebugSection(
             title: nil,
             footer: "A full watch is 10 s in front (no clip reports its end yet). A session's end is read from the "

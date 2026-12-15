@@ -14,7 +14,7 @@ struct MapUsageArchive: Codable, Equatable {
     static let logCapacity = 3000
 
     var tallies: [Entry] = []
-    var returns: [String: MapUsageReturn] = [:]
+    var returns: MapUsageReturn?
     /// The fold's working state, not an event: what the next opening is
     /// compared with (`MapUsageFold.previousOpening`), an adult's only.
     var previousOpening: [String]?
@@ -29,9 +29,9 @@ struct MapUsageArchive: Codable, Equatable {
         }
     }
 
-    /// Every tally with the flag on (or off), whatever the other dimensions.
-    func tally(mvp: Bool) -> MapUsageTally {
-        tallies.filter { $0.dimensions.mvp == mvp }.reduce(MapUsageTally()) { $0 + $1.tally }
+    /// Every tally, whatever its dimensions.
+    var tally: MapUsageTally {
+        tallies.reduce(MapUsageTally()) { $0 + $1.tally }
     }
 }
 
@@ -188,37 +188,31 @@ public final class MapUsageRecorder: MapUsageRecording {
     /// The session under way, its seconds to now.
     var currentSession: MapUsageNumbers { MapUsageNumbers(tally: fold.liveSession(now: now())) }
 
-    /// Everything kept with the flag on (or off).
-    func numbers(mvp: Bool) -> MapUsageNumbers { MapUsageNumbers(tally: archive.tally(mvp: mvp)) }
+    /// Everything kept.
+    var numbers: MapUsageNumbers { MapUsageNumbers(tally: archive.tally) }
 
-    /// Whether the viewer came back `days` after their first day with the
-    /// flag on (or off); nil while it can still come.
-    func returned(mvp: Bool, after days: Int) -> Bool? {
-        archive.returns[MapUsageFold.flagKey(mvp)]?.returned(after: days, today: fold.day(of: now()))
+    /// Whether the viewer came back `days` after their first day; nil while
+    /// it can still come.
+    func returned(after days: Int) -> Bool? {
+        archive.returns?.returned(after: days, today: fold.day(of: now()))
     }
 
-    /// The export (#2935's panel): the numbers by flag, the session's, the
-    /// returns, the tallies by dimensions, the adults' events.
+    /// The export (#2935's panel): every session's numbers, the current
+    /// one's, the returns, the tallies by dimensions, the adults' events.
     func export() -> Data {
         struct Export: Encodable {
             let exportedAt: Date
             let consent: String
             let currentSession: [MapUsageNumbers.Line]
-            let flagOn: [MapUsageNumbers.Line]
-            let flagOff: [MapUsageNumbers.Line]
-            let returns: [String: [String: String]]
+            let allSessions: [MapUsageNumbers.Line]
+            let returns: [String: String]
             let tallies: [MapUsageArchive.Entry]
             let events: [MapUsageRecord]
         }
-        let returns = Dictionary(uniqueKeysWithValues: [true, false].map { mvp in
-            (MapUsageFold.flagKey(mvp), [
-                "day1": Self.word(returned(mvp: mvp, after: 1)), "day7": Self.word(returned(mvp: mvp, after: 7)),
-            ])
-        })
+        let returns = ["day1": Self.word(returned(after: 1)), "day7": Self.word(returned(after: 7))]
         let export = Export(
             exportedAt: now(), consent: "\(consentState)", currentSession: currentSession.lines,
-            flagOn: numbers(mvp: true).lines, flagOff: numbers(mvp: false).lines, returns: returns,
-            tallies: archive.tallies, events: archive.log
+            allSessions: numbers.lines, returns: returns, tallies: archive.tallies, events: archive.log
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

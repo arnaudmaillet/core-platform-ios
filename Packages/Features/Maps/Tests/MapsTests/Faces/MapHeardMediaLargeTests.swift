@@ -134,12 +134,10 @@ struct MapHeardMediaLargeTests {
     /// A post hidden by the heard face itself is the focus; one hidden by any
     /// other face goes to its hider, as before.
     @Test func aPostTheHeardFaceHidesTakesTheFocus() {
-        #expect(MapSnappedFocus.shown("h", drawn: ["big"], arriving: nil, hider: "big", first: "big") == "h")
-        #expect(MapSnappedFocus.shown("h", drawn: ["big", "other"], arriving: nil, hider: "other", first: "big")
-            == "other")
-        #expect(MapSnappedFocus.shown("h", drawn: ["h"], arriving: nil, hider: nil, first: "big") == "h")
-        #expect(MapSnappedFocus.shown("h", drawn: [], arriving: "h", hider: "big", first: "x") == "h")
-        #expect(MapSnappedFocus.shown("h", drawn: [], arriving: nil, hider: nil, first: "big") == nil)
+        #expect(MapSnappedFocus.shown("h", drawn: ["big"], hider: "big", first: "big") == "h")
+        #expect(MapSnappedFocus.shown("h", drawn: ["big", "other"], hider: "other", first: "big") == "other")
+        #expect(MapSnappedFocus.shown("h", drawn: ["h"], hider: nil, first: "big") == "h")
+        #expect(MapSnappedFocus.shown("h", drawn: [], hider: nil, first: "big") == nil)
     }
 
     /// The heard face keeps a margin off the free map's edge (the owner's

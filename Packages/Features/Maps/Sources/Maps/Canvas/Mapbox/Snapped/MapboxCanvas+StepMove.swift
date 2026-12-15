@@ -2,7 +2,7 @@ import CoreLocation
 @preconcurrency import MapboxMaps
 import UIKit
 
-// The step keeps the viewer's zoom (#2923, revision 2, the MVP's `-map-mvp`):
+// The step keeps the viewer's zoom (#2923, revision 2, the MVP):
 // the canvas measures how far a step's post lies (`MapStepMove.choose`) and
 // runs the move — a pan, a bell, a cut, or the globe's turn — at the zoom the
 // viewer chose. The place's title follows at the rest (#2927's seams).

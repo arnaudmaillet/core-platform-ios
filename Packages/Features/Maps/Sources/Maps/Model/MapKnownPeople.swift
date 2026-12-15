@@ -1,7 +1,7 @@
 import CoreModels
 import Foundation
 
-/// The people the viewer knows on the map (#2925, `-map-mvp`): whom they
+/// The people the viewer knows on the map (#2925): whom they
 /// follow, and which of those follow them back — friends. Only their posts
 /// wear the author's small avatar: an unknown face tells the viewer nothing.
 /// The map shows the two alike; the pill, VoiceOver and the face menu

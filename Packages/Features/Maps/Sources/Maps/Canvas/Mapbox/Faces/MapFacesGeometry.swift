@@ -71,7 +71,7 @@ struct MapFaceInstance: Equatable {
         /// Its rim runs round its mark's cut, the map in the cut (#2792,
         /// `MapFaceRim.rimFollowsCut`): an avatar's.
         static let cutRim: UInt32 = 64
-        /// A text post's bubble (#2925, `-map-mvp`): its icon on the faces'
+        /// A text post's bubble (#2925): its icon on the faces'
         /// ground, a hairline round it, where it floated bare (#2756).
         static let bubble: UInt32 = 128
 

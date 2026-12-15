@@ -143,12 +143,11 @@ final class MapFacesScene {
     var haloFadeStep: CFTimeInterval = 0
     /// The halo on its way to the next heard face, if it is (`MapHaloHandoff`).
     var haloHandoff: MapHaloHandoff?
-    /// The MVP's one meaning for the light (#2922, `-map-mvp`), read once:
-    /// the halo breathes once then only turns slowly (the owner's device
-    /// revision, 2026-12-15), the drop of light only after the viewer's own
-    /// step (`haloTravelsNext`), else a quiet cross-fade in place
-    /// (`haloQuietFade`).
-    nonisolated static let oneLight = MapFlags.mvp
+    /// One meaning for the light (#2922): the halo breathes once then only
+    /// turns slowly (the owner's device revision, 2026-12-15), the drop of
+    /// light only after the viewer's own step (`haloTravelsNext`), else a
+    /// quiet cross-fade in place (`haloQuietFade`).
+    ///
     /// The next change of the halo's face is the viewer's own step: its drop
     /// of light runs. Set by the canvas, spent by `setHaloFace`.
     var haloTravelsNext = false
@@ -157,20 +156,12 @@ final class MapFacesScene {
     var haloQuietFade: MapHaloHandoff?
     /// The halo goes out while the map is free (#2803, snapped navigation).
     var haloSuppressed = false
-    /// The halo landed on a face still entering (#2803, a reach's landing):
-    /// it grows and brightens with the face's scale, till that settles.
-    var haloRidesEntry = false
-    /// A reach's landing waits for its face's first frame to set off
-    /// (`landHalo`): the face it leaves (nil: none).
-    var haloLanding: HaloLanding?
-    /// The free mode's wave under way (#2809).
-    var freeWave: MapFreeWave?
     /// The width the media sizes were set for (#2811).
     var heardWidth: Double = 0
     /// The free map, in the view's points: what the heard face keeps a
     /// margin inside (#2811). Nil: no edge shift.
     var freeArea: CGRect?
-    /// The screen's chrome, each frame grown by its margin (#2921, the MVP):
+    /// The screen's chrome, each frame grown by its margin (#2921):
     /// no face is laid on one (`PlacementProjection.keepOut`). Empty: none.
     var keepOut: [CGRect] = []
     /// A face's land for the spread (#2822): its country's outline, so its
@@ -181,19 +172,7 @@ final class MapFacesScene {
         guard let country = CountryAtlas.shared.country(containing: anchor) else { return nil }
         return { country.contains($0) }
     }
-    struct HaloLanding { let from: String? }
-    /// How far the resting halo leans now, and where it is going (#2803:
-    /// thrown in a swipe's direction while it is read, relaxed after).
-    var haloLean = CGVector.zero
-    var haloLeanTarget = CGVector.zero
-    // The swipe's target (#2906, `MapFacesScene+Aim`).
-    /// Its quiet pre-halo, the dotted bridge to it, the halo growing out of
-    /// the pre-halo in place, and their last step.
-    var preHalo = MapPreHalo()
-    var aimBridge = MapAimBridge()
-    var haloGrowth: MapHaloGrowth?
-    var aimStep: CFTimeInterval = 0
-    /// The swipe scrubbing the step (#2931, the MVP, `MapFacesScene+Scrub`):
+    /// The swipe scrubbing the step (#2931, `MapFacesScene+Scrub`):
     /// the faces following the finger, rewinding or settling, and those
     /// drawn at a visual scale last frame.
     var scrub = MapFacesScrub()
@@ -208,8 +187,8 @@ final class MapFacesScene {
 
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
-        model = MapFacesModel(reduceMotion: reduceMotion)
-        heardHalo.breath = .of(mvp: Self.oneLight, reducesMotion: reduceMotion)
+        model = MapFacesModel(placement: .map, reduceMotion: reduceMotion)
+        heardHalo.breath = .of(reducesMotion: reduceMotion)
         renderer.prepare = { [weak self] frame in self?.prepare(frame) ?? .empty }
         renderer.cellsLanded = { [weak self] cells in self?.cellsLanded(cells) }
         renderer.sheetLanded = { [weak self] _ in self?.refreshSheets() }
@@ -259,7 +238,7 @@ final class MapFacesScene {
             dataChanged()
         }
         // A text post is a bubble (#2925): its icon or its words' glyph.
-        let isBubble = Self.marksAuthors && pin?.isText == true
+        let isBubble = pin?.isText == true
         pictures[entry.id] = isBubble
             ? MapFacePicture.bubble(card: card)
             : MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
@@ -451,26 +430,21 @@ final class MapFacesScene {
         model.setEdgeShift(heardEdgeShift(frame), at: now)
         model.step(at: now)
         stepHalo(at: now)
-        stepAim(at: now)
         stepScrub(at: now)
-        // ONE halo pass (#2792): the drop in flight, else the halo at rest;
-        // then the swipe's target's pre-halo (#2906), the same component.
-        // A quiet change (#2922, the MVP): the old halo fades where it stands.
-        var halos = [
-            stepHandoff(frame, at: now) ?? restingHalo(frame), stepQuietFade(frame, at: now), preHaloUniforms(frame),
-        ].compactMap { $0 }
-        // Its gradient turns on the frame's clock (#2831): no frame of its
-        // own. With the MVP too (#2922's device revision); never under
-        // Reduce Motion.
+        // ONE halo pass (#2792): the drop in flight, else the halo at rest.
+        // A quiet change (#2922): the old halo fades where it stands.
+        var halos = [stepHandoff(frame, at: now) ?? restingHalo(frame), stepQuietFade(frame, at: now)]
+            .compactMap { $0 }
+        // Its gradient turns on the frame's clock (#2831, #2922's device
+        // revision): no frame of its own; never under Reduce Motion.
         let axis = MapFaceHalo.axis(at: now, reducesMotion: model.reduceMotion)
         for index in halos.indices {
             halos[index].aspects.z = axis.x
             halos[index].aspects.w = axis.y
         }
-        // The halo over every other face, and its faces over it (#2814) —
-        // the swipe's target's face over its pre-halo too (#2906).
-        // The swipe's growing target over them all (#2931).
-        model.lifted = scrubLift(aimLift(haloLift))
+        // The halo over every other face, and its faces over it (#2814);
+        // the swipe's growing target over them all (#2931).
+        model.lifted = scrubLift(haloLift)
         // A bell's faces shrink and fade, then grow (#2923): no halo then.
         let (instances, aboveHalo) = bellLooks(model.layeredInstances(), zoom: frame.zoom)
         if bell != nil { halos.removeAll() }
@@ -494,9 +468,7 @@ final class MapFacesScene {
         updateRepaintLink()
         var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, halos: halos)
         list.flowers = bell == nil ? flowerPass(frame) : MapFlowerPass()
-        list.bridge = bridgeUniforms(frame)
         list.aboveHalo = aboveHalo
-        list.wave = stepWave(frame, at: now)
         return list
     }
 
@@ -511,9 +483,8 @@ final class MapFacesScene {
     /// pass or an index under way.
     var isAnimating: Bool {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
-            || haloHandoff != nil || haloQuietFade != nil || haloLanding != nil
-            || haloFade.isMoving(shown: haloIsShown) || freeWave != nil
-            || haloLean != haloLeanTarget || aimIsMoving || scrub.isMoving
+            || haloHandoff != nil || haloQuietFade != nil
+            || haloFade.isMoving(shown: haloIsShown) || scrub.isMoving
     }
 
     /// The pace frames are asked for at: every display frame while

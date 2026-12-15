@@ -21,7 +21,7 @@ enum MapRowUnseen {
         return lastActive > seenAt
     }
 
-    /// The MVP's ring (#2922, `-map-mvp`): a map post new since the
+    /// The MVP's ring (#2922): a map post new since the
     /// viewer's last visit (`lastVisit`), and not seen since — a person with
     /// nothing new wears none, however long ago they were seen.
     static func hasNew(lastActive: Date?, seenAt: Date?, lastVisit: Date) -> Bool {

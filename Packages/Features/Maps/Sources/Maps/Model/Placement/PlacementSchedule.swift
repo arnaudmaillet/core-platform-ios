@@ -98,7 +98,7 @@ enum PlacementSchedule {
         return Int((zoom / step).rounded(.down))
     }
 
-    /// `clearsChrome` (#2921, the MVP's `-map-mvp`): the faces keep off
+    /// `clearsChrome` (#2921, the MVP): the faces keep off
     /// the screen's chrome, which a pan moves them under — a camera at rest
     /// anywhere but where the last pass ran runs one more pass there.
     static func decide(

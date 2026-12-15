@@ -2,7 +2,7 @@ import CoreLocation
 @preconcurrency import MapboxMaps
 import UIKit
 
-// The camera moves only for you (#2923, the MVP's `-map-mvp`, the owner's
+// The camera moves only for you (#2923, the MVP, the owner's
 // motion sickness #2582, #2599): every automatic move lasts at most a second,
 // in one of three shapes by distance, keeps north and the tilt as they are,
 // and stops at the first touch.
@@ -82,7 +82,7 @@ enum MapCalmCamera {
 }
 
 extension MapboxCanvas {
-    /// An automatic move with the MVP (#2923): its shape by distance, north
+    /// An automatic move (#2923): its shape by distance, north
     /// and the tilt kept, logged (`MAPMVP camera`).
     func calmMove(to target: CameraOptions, asked: TimeInterval?, holdsFaces: Bool) {
         var target = target
@@ -199,7 +199,6 @@ extension MapboxCanvas {
     /// A touch stops the calm camera at once: the ease where it is, a dip
     /// back to the map as it was.
     func stopCalmMove() {
-        guard style.isCalm else { return }
         calmMoveToken += 1
         mapView.camera.cancelAnimations()
         if mapView.alpha < 1 {

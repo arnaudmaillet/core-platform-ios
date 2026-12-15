@@ -5,8 +5,8 @@ import LaunchArguments
 import Transitions
 import UIKit
 
-// A reader opened from the heard face closes home to it LIVE (#2926,
-// `-map-mvp`): the face's player is kept while the viewer reads on, and the
+// A reader opened from the heard face closes home to it LIVE (#2926): the
+// face's player is kept while the viewer reads on, and the
 // close's card fades from the page's moving picture into the face's — the
 // player the face then plays on, no reload. The hero's one capability for it
 // is `ZoomArrivalLiveMediaProviding`; this is the map's end.
@@ -21,7 +21,7 @@ extension MapsViewController {
     func faceArrival(opened: PostID?, leaving feed: UIViewController) -> MapFaceArrival {
         MapFaceArrival(
             begin: { [weak self, weak feed] in
-                guard let self, MapFlags.mvp, mvp.reader?.stories == nil,
+                guard let self, mvp.reader?.stories == nil,
                       let departure = (feed as? any SnapFeedSettleReporting)?.settledPostID, departure != opened,
                       !HeroMotionPolicy.reducesMotion(), !LowPowerMode.savesBattery
                 else { return nil }
@@ -35,7 +35,7 @@ extension MapsViewController {
 
 #if DEBUG
 extension MapsViewController {
-    /// `-maps-hero-live-demo [delay]` (#2926, with `-map-mvp`, best with
+    /// `-maps-hero-live-demo [delay]` (#2926, best with
     /// `-snap-fling 1 -maps-demo-grab 7`): `delay` s after the map loads (10
     /// by default), opens a video face that is NOT the heard one — the
     /// present's live arrival — and 16 s later the heard face, whose reader
@@ -43,7 +43,7 @@ extension MapsViewController {
     /// then a committed one) — the close's live arrival. For the simulator's
     /// captures, where no touch can be injected.
     func installHeroLiveDemo() {
-        guard MapFlags.mvp, LaunchArgument.mapsHeroLiveDemo.isPassed() else { return }
+        guard LaunchArgument.mapsHeroLiveDemo.isPassed() else { return }
         let delay = LaunchArgument.mapsHeroLiveDemo.doubleValue() ?? 10
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.debugOpenFace(heard: false)

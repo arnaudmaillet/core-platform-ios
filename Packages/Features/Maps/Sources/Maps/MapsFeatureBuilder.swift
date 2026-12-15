@@ -97,7 +97,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// favourites dock, no Friends / Following rows.
         public var isMember: @MainActor () -> Bool
         /// Whether the viewer is 13–17 (`TeenProtections.isMinor`): their
-        /// reader from the map is finite (#2926, `-map-mvp`).
+        /// reader from the map is finite (#2926).
         public var isMinor: @MainActor () -> Bool
         /// Where the device is, for the locate button and the "See posts
         /// around you" card.
@@ -114,15 +114,15 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// followed places, the people rails, the dock — are the active
         /// profile's.
         public var storageScope: StorageScope
-        /// A face's Report (#2928, `-map-mvp`): the post's report, as the
+        /// A face's Report (#2928): the post's report, as the
         /// feed files it. Nil: no Report.
         public var reporting: (any ContentReporting)?
-        /// A face's Block (#2928, `-map-mvp`): the author blocked, as their
+        /// A face's Block (#2928): the author blocked, as their
         /// profile blocks them. Nil: no Block.
         public var blocking: (@MainActor (ProfileID) async throws -> Void)?
         /// The viewer's sound choice (#2929): the speaker on the heard face.
         public var soundChoice: SoundChoice
-        /// Where the map's usage goes (#2935, flag on and off): the
+        /// Where the map's usage goes (#2935): the
         /// on-device recorder in debug builds, `MapUsageOff` in Release.
         public var usage: any MapUsageRecording
 
@@ -208,9 +208,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let favorites: MapFavoritesStore
     /// Whose map posts the viewer has seen (#2813), on the device.
     private let seenPeople: MapSeenPeopleStore
-    /// Which map posts the viewer has seen and watched (#2926, `-map-mvp`).
+    /// Which map posts the viewer has seen and watched (#2926).
     private let seenPosts: MapSeenPosts
-    /// The face menu's corrections, report and block (#2928, `-map-mvp`).
+    /// The face menu's corrections, report and block (#2928).
     private let corrections: MapFaceCorrections
     private let reporting: (any ContentReporting)?
     private let blocking: (@MainActor (ProfileID) async throws -> Void)?
@@ -226,7 +226,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let profileItems: (any ProfileItemSelling)?
     private let isMember: @MainActor () -> Bool
     private let isMinor: @MainActor () -> Bool
-    /// Names the places at the seams (#2927, `-map-mvp`).
+    /// Names the places at the seams (#2927).
     private let areaNamer: any MapAreaNaming
     private let analyticsConsent: @Sendable () async -> Bool
     private let soundChoice: SoundChoice
@@ -375,7 +375,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             // knows its last post is the end, and a swipe up there closes it
             // (#628).
             makeSnapFeed: { postIDs, onward in
-                // With `-map-mvp`, the reader goes on past them (#2926).
+                // The reader goes on past them (#2926).
                 if let onward { return feedFeature().makeSnapFeedViewController(postIDs: postIDs, onward: onward) }
                 return feedFeature().makeSnapFeedViewController(
                     postIDs: postIDs, ownsInteractiveDismissal: true, sourceIsComplete: true
@@ -427,24 +427,22 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         )
         // The dock's and the rows' people open on their last list (#1776).
         map.peopleCache = peopleCache
-        // The usage measure (#2935), flag on and off.
+        // The usage measure (#2935).
         map.usage.recorder = usage
-        // Who posted what (#2925, `-map-mvp`): the posts themselves, as the
-        // feed holds them — `RadarPin` carries no author.
-        if MapFlags.mvp {
-            map.mvp.postAuthors = MapPostAuthors(load: { ids in
-                MapPostAuthorsOverFeed.authors(await feedFeature().galleryPosts(ids))
-            })
-            map.mvp.seenPosts = seenPosts
-            map.mvp.isMinor = isMinor
-            map.mvp.areaNamer = areaNamer
-            map.mvp.corrections = corrections
-            map.mvp.reporting = reporting
-            map.mvp.blocking = blocking
-            // The row's stories (#2934): the posts the feed holds.
-            map.mvp.galleryPosts = { ids in await feedFeature().galleryPosts(ids) }
-            map.mvp.heldGalleryPost = { id in feedFeature().heldGalleryPost(id) }
-        }
+        // Who posted what (#2925): the posts themselves, as the feed holds
+        // them — `RadarPin` carries no author.
+        map.mvp.postAuthors = MapPostAuthors(load: { ids in
+            MapPostAuthorsOverFeed.authors(await feedFeature().galleryPosts(ids))
+        })
+        map.mvp.seenPosts = seenPosts
+        map.mvp.isMinor = isMinor
+        map.mvp.areaNamer = areaNamer
+        map.mvp.corrections = corrections
+        map.mvp.reporting = reporting
+        map.mvp.blocking = blocking
+        // The row's stories (#2934): the posts the feed holds.
+        map.mvp.galleryPosts = { ids in await feedFeature().galleryPosts(ids) }
+        map.mvp.heldGalleryPost = { id in feedFeature().heldGalleryPost(id) }
         // Nothing plays on the map (`AvatarMotionPolicy`).
         map.traitOverrides.avatarMotionScreen = .map
         map.applyAnalyticsConsent(analyticsConsent)

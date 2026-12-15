@@ -199,14 +199,14 @@ final class MapRowFeed {
         didSet { publish() }
     }
 
-    /// When the viewer's last visit to the map started (#2922, the MVP's
-    /// `-map-mvp`): a ring then means a post new since, not yet seen
-    /// (`MapRowUnseen.hasNew`). Nil: #2813's rule.
+    /// When the viewer's last visit to the map started (#2922): a ring then
+    /// means a post new since, not yet seen (`MapRowUnseen.hasNew`). Nil (no
+    /// visit known): #2813's rule.
     var lastVisit: Date? {
         didSet { publish() }
     }
 
-    /// How much of each person's ring is left (#2934, `-map-mvp`): nil, the
+    /// How much of each person's ring is left (#2934): nil, the
     /// closed ring; 0, none — they have nothing new left to watch.
     var ringLeft: ((ProfileID) -> Double?)? {
         didSet { publish() }

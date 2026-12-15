@@ -42,10 +42,10 @@ struct PlacementProjection: Sendable {
     let placed: @Sendable (MapPoint) -> Placed?
     /// The globe's disc on the screen; nil on the flat map.
     let disc: Disc?
-    /// The screen's chrome, each frame grown by its margin (#2921, the MVP's
-    /// `-map-mvp`): no FACE stands on one — it collides with it as with
-    /// another face, and takes its next slot, a smaller tier, or the dot.
-    /// Empty: none (the flag off).
+    /// The screen's chrome, each frame grown by its margin (#2921): no FACE
+    /// stands on one — it collides with it as with another face, and takes
+    /// its next slot, a smaller tier, or the dot. Empty: none (the engine's
+    /// own tests).
     var keepOut: [CGRect] = []
 
     /// Whether `outline` at `point` overlaps none of `frames`: its bounding

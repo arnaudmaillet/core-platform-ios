@@ -2,7 +2,7 @@ import CoreLocation
 import DesignSystem
 import UIKit
 
-// Seams, not walls (#2927, `-map-mvp`): no up-to-date card anywhere. When a
+// Seams, not walls (#2927): no up-to-date card anywhere. When a
 // step, a pan or a far cut (#2923, #2926's close) brings the map to rest in
 // a new neighbourhood or city, its name shows once near the top of the stage
 // (`MapSeam.mapRest`), at most one every 5 s (`MapSeamClock`). The reader's
@@ -12,9 +12,8 @@ extension MapsViewController {
     /// Where the map's title rides: just under the top of the safe area.
     static let mapSeamTop: CGFloat = Spacing.sm
 
-    /// The map's title, once (`configureMapView`). Nothing with the flag off.
+    /// The map's title, once (`configureMapView`).
     func installSeams() {
-        guard MapFlags.mvp else { return }
         let title = MapSeamTitleView()
         title.pin(in: view, top: Self.mapSeamTop)
         // Over the map, under the bars.
@@ -24,7 +23,7 @@ extension MapsViewController {
 
     /// The map rests (`canvasDidRest`): where its centre is, named.
     func seamMapRested() {
-        guard MapFlags.mvp, let namer = mvp.areaNamer, let mapbox = canvas as? MapboxCanvas else { return }
+        guard let namer = mvp.areaNamer, let mapbox = canvas as? MapboxCanvas else { return }
         let state = mapbox.map.cameraState
         let centre = state.center
         let zoom = Double(state.zoom)

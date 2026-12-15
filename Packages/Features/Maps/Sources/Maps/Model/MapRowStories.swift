@@ -1,7 +1,7 @@
 import CoreModels
 import Foundation
 
-/// The row plays like Stories (#2934, `-map-mvp`): what a tap on a face
+/// The row plays like Stories (#2934): what a tap on a face
 /// plays, and how much of the face's ring is left. Pure: the screen hands in
 /// each person's map posts (`MapAuthorPostLocating`), when "new" starts for
 /// them, and which posts were watched (`MapSeenPosts`).

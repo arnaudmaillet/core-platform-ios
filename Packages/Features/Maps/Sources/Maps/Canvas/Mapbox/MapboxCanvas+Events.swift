@@ -22,10 +22,8 @@ extension MapboxCanvas {
     ///   camera (#2612's featured view, gone since #2688); kept, as the spike
     ///   filmed no lag either way and no cost.
     /// - **The logo and (i)** inside the map where the bars leave them
-    ///   readable (Mapbox's terms): top left and top right, under the bar's
-    ///   items — the bottom belongs to the tab bar and the filter pills.
-    ///   The MVP (#2921, `-map-mvp`) puts both bottom-left, just above the
-    ///   row, the (i) in a secondary grey (`refreshCalmChrome`).
+    ///   readable (Mapbox's terms): bottom-left, just above the row, the (i)
+    ///   in a secondary grey (#2921, `refreshCalmChrome`).
     func configureMapView() {
         mapView.gestures.options.doubleTapToZoomInEnabled = false
         mapView.gestures.options.pitchEnabled = false
@@ -39,21 +37,17 @@ extension MapboxCanvas {
         mapView.presentationTransactionMode = .sync
         var ornaments = mapView.ornaments.options
         ornaments.scaleBar.visibility = .hidden
-        ornaments.logo.position = .topLeading
+        // Bottom-left, above the row, once the screen says where it is
+        // (#2921, `refreshCalmChrome`).
+        ornaments.logo.position = .bottomLeading
         ornaments.logo.margins = CGPoint(x: 12, y: 6)
-        ornaments.attributionButton.position = .topTrailing
+        ornaments.attributionButton.position = .bottomLeading
         ornaments.attributionButton.margins = CGPoint(x: 8, y: 2)
         ornaments.compass.position = .topTrailing
         ornaments.compass.margins = CGPoint(x: 10, y: 40)
         ornaments.compass.visibility = .adaptive
-        if style.isCalm {
-            // The MVP (#2921): bottom-left, above the row, once the screen
-            // says where it is (`refreshCalmChrome`).
-            ornaments.logo.position = .bottomLeading
-            ornaments.attributionButton.position = .bottomLeading
-        }
         mapView.ornaments.options = ornaments
-        if style.isCalm { mapView.ornaments.attributionButton.tintColor = .secondaryLabel }
+        mapView.ornaments.attributionButton.tintColor = .secondaryLabel
         let touchDown = MapboxTouchDownRecognizer { [weak self] in
             // A touch against the app's move is a fight (#2935).
             self?.usageTouched()
@@ -85,8 +79,6 @@ extension MapboxCanvas {
         map.onCameraChanged.observe { [weak self] _ in
             guard let self, movers > 0 else { return }
             delegate?.canvasDidMove(self)
-            // The free mode's loupe follows the finger (#2809).
-            pickLoupeWhileMoving()
         }.store(in: &cancelables)
         // Every camera step, gesture or flight: the countries' threshold.
         map.onCameraChanged.observe { [weak self] change in
@@ -162,17 +154,11 @@ extension MapboxCanvas {
             return
         }
         #endif
-        if style.isCalm {
-            // The diet's palette is light's or dark's (#2921).
-            applyBaseStyle()
-            applyCalmInk(dark: dark)
-            // The whole base was set again: the 3D objects as they were.
-            zoomTilt.styleReloaded()
-        } else {
-            try? map.setStyleImportConfigProperty(
-                for: MapboxBaseStyle.importID, config: "lightPreset", value: MapboxBaseStyle.lightPreset(dark: dark)
-            )
-        }
+        // The diet's palette is light's or dark's (#2921).
+        applyBaseStyle()
+        applyCalmInk(dark: dark)
+        // The whole base was set again: the 3D objects as they were.
+        zoomTilt.styleReloaded()
         faces.setDark(dark)
     }
 
@@ -206,13 +192,13 @@ extension MapboxCanvas {
     /// hold (`holdsFaces`: a reach, a free pan's inertia) — lays them as the
     /// camera goes.
     ///
-    /// The MVP (#2923, `calmMove`): an `automatic` animated move — every
-    /// one but the viewer's own (a free pan's inertia, a rebound) — takes
-    /// one of three shapes by distance, at most a second, north and the
-    /// tilt kept.
+    /// The calm camera (#2923, `calmMove`): an `automatic` animated move —
+    /// every one but the viewer's own (a free pan's inertia, a rebound) —
+    /// takes one of three shapes by distance, at most a second, north and
+    /// the tilt kept.
     func move(to target: CameraOptions, motion: MapCameraMotion, holdsFaces: Bool = true, automatic: Bool = true) {
         if holdsFaces, keepsScale(target) { faces.holdLayout() } else { faces.releaseLayout() }
-        if style.isCalm, automatic, motion != .instant {
+        if automatic, motion != .instant {
             let asked: TimeInterval? = switch motion {
             case .ease(let duration, _): duration
             default: nil

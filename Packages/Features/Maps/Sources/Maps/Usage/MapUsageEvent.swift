@@ -1,7 +1,7 @@
 import Foundation
 
-// The map's usage measure (#2935, epic #2920; NOT behind `-map-mvp`: it
-// measures the map with the flag on and off, to compare them). One small set
+// The map's usage measure (#2935, epic #2920). Since the MVP became the map
+// (#2945) it reads one map: no flag dimension. One small set
 // of events, recorded only with the account's analytics consent, carrying no
 // post content and no place — post ids at most, and none for 13–17, whose
 // events only ever feed aggregates (`MapUsageRecorder`). Until
@@ -23,7 +23,7 @@ public enum MapUsageEvent: Codable, Equatable, Sendable {
         /// automatic move.
         case cut
         /// Every other move the app started: a selection's flight, a place,
-        /// the stories' landing (#2934), the snap-back with the flag off.
+        /// the stories' landing (#2934).
         case app
     }
 
@@ -46,9 +46,8 @@ public enum MapUsageEvent: Codable, Equatable, Sendable {
     case stepped
     /// A scrubbed step released (#2931): `short`, it rewound.
     case scrubReleased(short: Bool)
-    /// The step's rebound: with the MVP, the small wordless rubber band of
-    /// an empty map — no other post at all (#2923, revision 2); with the
-    /// flag off, nothing that way on the whole map.
+    /// The step's rebound: the small wordless rubber band of an empty map —
+    /// no other post at all (#2923, revision 2).
     case rebounded
     /// An edge-zoom grab (#2668) ended, `seconds` after it began.
     case edgeZoomGrabbed(seconds: Double)
@@ -84,11 +83,8 @@ public enum MapUsageEvent: Codable, Equatable, Sendable {
     }
 }
 
-/// What every event is read by (#2935): the flag, the audience, the light,
-/// the build.
+/// What every event is read by (#2935): the audience, the light, the build.
 public struct MapUsageDimensions: Codable, Hashable, Sendable {
-    /// `-map-mvp` on.
-    public var mvp: Bool
     /// A 13–17 account (`TeenProtections.isMinor`).
     public var teen: Bool
     /// Dark Mode.
@@ -96,8 +92,7 @@ public struct MapUsageDimensions: Codable, Hashable, Sendable {
     /// The app's version (`CFBundleShortVersionString`).
     public var appVersion: String
 
-    public init(mvp: Bool, teen: Bool, dark: Bool, appVersion: String) {
-        self.mvp = mvp
+    public init(teen: Bool, dark: Bool, appVersion: String) {
         self.teen = teen
         self.dark = dark
         self.appVersion = appVersion

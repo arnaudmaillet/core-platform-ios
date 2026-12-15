@@ -11,7 +11,7 @@ extension MapsViewController {
     func configureRow() {
         filterBar.imagePipeline = imagePipeline
         filterBar.onSelectionChanged = { [weak self] selection in
-            // A person's tap, flag off: the row selects (#2935's count).
+            // A person's tap that selects (#2935's count).
             if case .person(let person) = selection { self?.usageRowTapped(person) }
             self?.rowSelectionChanged(selection)
         }
@@ -23,19 +23,14 @@ extension MapsViewController {
         filterBar.isMuted = { [weak self] id in self?.mutedPeople.isMuted(id) ?? false }
         // A chip of the folded row flies to its posts (#2813).
         filterBar.onChip = { [weak self] chip in self?.selectionFollower.fly(to: chip.posts) }
-        // The MVP (#2934): a face's tap plays their posts, like Stories.
-        if MapFlags.mvp { filterBar.onPlay = { [weak self] person in self?.playStories(of: person) } }
+        // A ringed face's tap plays their posts, like Stories (#2934).
+        filterBar.onPlay = { [weak self] person in self?.playStories(of: person) }
     }
 
-    /// A person's posts landed (#2813): the folded row's chips, and their
-    /// ring goes — every one of their map posts is on show now.
+    /// A person's posts landed (#2813): the folded row's chips. Their ring
+    /// empties as the viewer watches (#2934), not as the row folds.
     func rowLanded(_ selection: MapRowSelection, posts: [MapAuthorPost]) {
         filterBar.setChips(MapRowChips.make(posts, place: MapRowChips.country(of:)), for: selection)
-        // The MVP's ring empties as the viewer watches (#2934), not as the
-        // row folds.
-        guard !MapFlags.mvp, case .person(let id) = selection, let seenPeople else { return }
-        seenPeople.markSeen(id)
-        rowFeed.seenChanged()
     }
 
     /// The feed behind the row: the source's pages, the favourites, the
@@ -51,17 +46,17 @@ extension MapsViewController {
         feed.onChange = { [weak self] content in
             self?.filterBar.setContent(content)
             // The friends' rings on the faces' marks (#2925).
-            if MapFlags.mvp { self?.applyAuthorMarks() }
+            self?.applyAuthorMarks()
             // The rings' share: each person's posts (#2934).
             self?.storiesRowChanged(content)
         }
         // The rings (#2813): a person whose latest map post is newer than the
         // last time the viewer saw their posts.
         if let seenPeople { feed.seenAt = { seenPeople.seenAt($0) } }
-        // The MVP (#2922): only what is new since the last visit.
-        if MapFlags.mvp, let seenPeople { feed.lastVisit = seenPeople.startVisit() }
+        // Only what is new since the last visit (#2922).
+        if let seenPeople { feed.lastVisit = seenPeople.startVisit() }
         // The rings empty as the viewer watches (#2934).
-        if MapFlags.mvp { feed.ringLeft = { [weak self] person in self?.storyRingLeft(person) } }
+        feed.ringLeft = { [weak self] person in self?.storyRingLeft(person) }
         return feed
     }
 
