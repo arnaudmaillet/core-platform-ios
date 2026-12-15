@@ -169,9 +169,9 @@ private final class Declaring: UIViewController, StatusBandDeclaring {
 }
 
 /// A transition the test runs by hand: its alongside animations, then its
-/// completions, cancelled or not.
+/// completions, cancelled or not. Shared with `ScreenBottomEdgeTests`.
 @MainActor
-private final class FakeTransition: NSObject, UIViewControllerTransitionCoordinator {
+final class FakeTransition: NSObject, UIViewControllerTransitionCoordinator {
     private(set) var animations: [(any UIViewControllerTransitionCoordinatorContext) -> Void] = []
     private var completions: [(any UIViewControllerTransitionCoordinatorContext) -> Void] = []
     private var wasCancelled = false

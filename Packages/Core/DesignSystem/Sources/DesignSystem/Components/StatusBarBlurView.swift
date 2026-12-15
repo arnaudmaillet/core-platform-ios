@@ -195,19 +195,9 @@ public final class StatusBarBlurView: UIView {
     /// animated, so an interactive pop's finger drives it, and back to the
     /// strength it had if the transition is cancelled; at once otherwise.
     public func follow(strength target: CGFloat, alongside coordinator: UIViewControllerTransitionCoordinator?) {
-        let target = min(max(target, 0), 1)
-        guard target != strength else { return }
-        guard let coordinator, coordinator.isAnimated else {
-            strength = target
-            return
+        followEdgeStrength(from: strength, to: target, alongside: coordinator) { [weak self] in
+            self?.strength = $0
         }
-        let before = strength
-        coordinator.animate(
-            alongsideTransition: { [weak self] _ in self?.strength = target },
-            completion: { [weak self] context in
-                if context.isCancelled { self?.strength = before }
-            }
-        )
     }
 
     // MARK: - Arithmetic

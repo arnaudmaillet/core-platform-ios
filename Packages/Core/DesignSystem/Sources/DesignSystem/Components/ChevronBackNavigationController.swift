@@ -34,35 +34,59 @@ open class ChevronBackNavigationController: UINavigationController {
         topViewController.map(screenJoins)
         screenJoins(viewController)
         super.pushViewController(viewController, animated: animated)
-        followStatusBand()
+        followScreenEdges()
     }
 
     override open func popViewController(animated: Bool) -> UIViewController? {
         let popped = super.popViewController(animated: animated)
-        followStatusBand()
+        followScreenEdges()
         return popped
     }
 
     override open func popToRootViewController(animated: Bool) -> [UIViewController]? {
         let popped = super.popToRootViewController(animated: animated)
-        followStatusBand()
+        followScreenEdges()
         return popped
     }
 
     override open func popToViewController(_ viewController: UIViewController, animated: Bool) -> [UIViewController]? {
         let popped = super.popToViewController(viewController, animated: animated)
-        followStatusBand()
+        followScreenEdges()
         return popped
     }
 
     override open func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
-        followStatusBand()
+        followScreenEdges()
+    }
+
+    override open func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // A screen whose declared view was not laid in yet when the stack
+        // appeared gets its band now (#2947).
+        followBottomEdge()
     }
 
     override open func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         handBackStatusBand()
+    }
+
+    // MARK: - The screen's edges (#2827, #2947)
+
+    /// The window's status band and this stack's bottom band follow the
+    /// screen on top, alongside the transition that brings it.
+    private func followScreenEdges() {
+        followStatusBand()
+        followBottomEdge()
+    }
+
+    /// This stack's bottom band takes the declaration of its screen on top
+    /// (`ScreenBottomEdge`, #2947): the status band's height, or a band of
+    /// the screen's own behind a view, the stack's faded out alongside the
+    /// push or the pop — an interactive pop's finger included.
+    private func followBottomEdge() {
+        BottomEdgeBlurView.installed(in: self)?.follow(topViewController, alongside: transitionCoordinator)
     }
 
     // MARK: - The status band's strength (#2827, the owner 2026-12-11)
@@ -109,7 +133,7 @@ open class ChevronBackNavigationController: UINavigationController {
     override open func setViewControllers(_ viewControllers: [UIViewController], animated: Bool) {
         viewControllers.forEach(screenJoins)
         super.setViewControllers(viewControllers, animated: animated)
-        followStatusBand()
+        followScreenEdges()
     }
 
     /// Every screen, as it joins the stack (and again when it is re-set):
