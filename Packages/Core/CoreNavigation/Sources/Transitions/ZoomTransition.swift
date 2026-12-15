@@ -10,8 +10,48 @@ import UIKit
 /// `ZoomTransitionSource`s, and the snap feed is the
 /// `ZoomTransitionDestination` for each. The animator reads geometry from both
 /// sides and never needs their concrete types.
+/// ⚠️ ONE CAPABILITY, BOTH LEGS (#2926): the END A FLIGHT LANDS ON may show
+/// its own moving picture on the card, under the departure's blend, so the
+/// fade goes from a moving picture into a moving picture — never into a still
+/// that only starts moving after the landing.
+///
+/// Which end that is depends on the leg, and the capability does not: a
+/// dismissal lands on its SOURCE (a map face), a present on its DESTINATION
+/// (the post's page). `ZoomTransitionSource` and `ZoomTransitionDestination`
+/// both refine this protocol, and `ZoomFlight.build` asks the one the flight
+/// lands on (`ZoomArrivalLiveMedia`). The other end is never asked.
+///
+/// The end that answers owns what it hands over: the surface is joined to the
+/// player it will show once landed (that player held for the flight, outside
+/// any budget), and it is given back when the flight ends — at the landing,
+/// where this end adopts the same player with no reload, or at an abandon.
+///
+/// ⚠️ REQUIREMENTS, with defaults, for the existential-dispatch reason
+/// `zoomLiveMediaSurfaceIfReady` spells out: both ends are held as
+/// existentials everywhere (`ZoomExistentialDispatchTests`).
 @MainActor
-public protocol ZoomTransitionSource: AnyObject {
+public protocol ZoomArrivalLiveMediaProviding: AnyObject {
+    /// The arrival end's live picture, asked ONCE as the flight is built: a
+    /// view already joined to the player this end shows after the landing.
+    /// It fades itself in on its first frame — its alpha is its own, never the
+    /// card's — so the still under it stays until there is a picture. Nil
+    /// (the default): the card lands on its still, as every flight did.
+    func zoomArrivalLiveMediaSurface() -> UIView?
+
+    /// How far the card's picture has crossed to this end: 0 is all
+    /// departure, 1 all arrival — the blend AS DRAWN, every frame the card is
+    /// in the air after `zoomArrivalLiveMediaSurface` answered. What rides the
+    /// picture's curve (the two ends' sounds) reads it here. Default nothing.
+    func zoomArrivalDidCross(_ share: CGFloat)
+}
+
+public extension ZoomArrivalLiveMediaProviding {
+    func zoomArrivalLiveMediaSurface() -> UIView? { nil }
+    func zoomArrivalDidCross(_ share: CGFloat) {}
+}
+
+@MainActor
+public protocol ZoomTransitionSource: ZoomArrivalLiveMediaProviding {
     /// The on-screen rect the hero starts from (present) / returns to (dismiss),
     /// in `container`'s coordinate space. Recomputed at dismiss time, since the
     /// source may have moved (a panned map, a scrolled grid).
@@ -285,7 +325,7 @@ public enum ZoomDismissalKind: Sendable, Equatable {
 }
 
 @MainActor
-public protocol ZoomTransitionDestination: FlightDestination {
+public protocol ZoomTransitionDestination: FlightDestination, ZoomArrivalLiveMediaProviding {
     /// Whether the destination has content to reveal yet.
     ///
     /// A pushed screen whose data has not arrived has nothing to lay out, so

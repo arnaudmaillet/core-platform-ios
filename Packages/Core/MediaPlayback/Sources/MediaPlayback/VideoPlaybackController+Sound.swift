@@ -82,6 +82,8 @@ extension VideoPlaybackController {
     /// pauses it. A clip handed to the surface later is heard at this level.
     public func setAudibleVolume(_ volume: Float) {
         audibleVolume = min(1, max(0, volume))
+        // A hero flight's player is heard at the flight's level (#2926).
+        guard !heroLeases.governsSound(of: surfaceHeardPlayer) else { return }
         surfaceHeardPlayer?.volume = audibleVolume
     }
 
@@ -134,11 +136,21 @@ extension VideoPlaybackController {
         // name (`setMuted`), which this does not get to overrule.
         if let previous = surfaceHeardPlayer, previous !== target,
            !audiblePlayers.contains(ObjectIdentifier(previous)) {
-            previous.isMuted = true
-            previous.volume = 1
+            // Remembered a moment: the sound of a screen being left, which a
+            // hero flight built right after may still cross-fade (#2926).
+            noteSilenced(previous)
+            if !heroLeases.governsSound(of: previous) {
+                previous.isMuted = true
+                previous.volume = 1
+            }
         }
-        target?.isMuted = false
-        target?.volume = audibleVolume
+        // ⚠️ A HERO FLIGHT'S PLAYER IS HEARD AT THE FLIGHT'S LEVEL (#2926):
+        // its sound rides the picture's blend until the lease ends, whoever
+        // names a surface meanwhile.
+        if !heroLeases.governsSound(of: target) {
+            target?.isMuted = false
+            target?.volume = audibleVolume
+        }
         surfaceHeardPlayer = target
     }
 

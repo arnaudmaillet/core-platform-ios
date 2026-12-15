@@ -415,6 +415,9 @@ struct ZoomFlight {
             // later placement is a pose's.
             card.frame = fittedMedia.offsetBy(dx: -pageFrame.minX, dy: -pageFrame.minY)
         }
+        // The END IT LANDS ON, live under the departure's blend (#2926): asked
+        // first, so on a present the page's player is what the card carries.
+        ZoomArrivalLiveMedia.install(on: card, presents: presents, source: source, destination: destination)
         // Live media, either direction: the source may already have mirrored a
         // live-previewing thumbnail inside `makeZoomFlightCard` (present leg);
         // failing that, the destination mirrors its active page's player
