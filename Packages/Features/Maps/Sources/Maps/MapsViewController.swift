@@ -438,7 +438,9 @@ final class MapsViewController: UIViewController {
         observeFavoriteChanges()
         restoreRow()
         loadRow()
-        canvas.setRegion(Self.defaultRegion, animated: false)
+        // The visit's opening (#2938): where the map was left, or the
+        // viewer's own area after a long absence.
+        canvas.setRegion(openLaunchVisit(), animated: false)
         // The pins of the last viewports, on the first frame (#893): offline,
         // the map is not empty; online, the first query revalidates them in
         // place. Not under the locked guest veil, which shows no pins.

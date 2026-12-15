@@ -24,6 +24,14 @@ public protocol CurrentCountryLocating: AnyObject {
     /// Asks for when-in-use permission the first time; afterwards re-reads
     /// where the device is.
     func requestPermission()
+    /// Where the device last was, approximately (#2938: a long absence
+    /// opens the map there). Nil: no permission, or no fix yet.
+    var currentPlace: CLLocationCoordinate2D? { get }
+}
+
+public extension CurrentCountryLocating {
+    /// None: a locator that resolves only the country.
+    var currentPlace: CLLocationCoordinate2D? { nil }
 }
 
 /// Asks the server whether the device's country may open (backend B10,
@@ -48,8 +56,10 @@ public extension Notification.Name {
 ///   `NSLocationDefaultAccuracyReduced` in the Info.plist) — borders are
 ///   kilometres wide, and a precise fix is more than the question needs.
 /// - **Only the code leaves**: the coordinate is turned into a country on the
-///   device (`CountryAtlas.country(owning:)`) and dropped. Nothing here sends
-///   anything anywhere.
+///   device (`CountryAtlas.country(owning:)`). Nothing here sends anything
+///   anywhere. The last (approximate) fix stays in memory only, for the map
+///   to open on the viewer's own area after a long absence (#2938): never
+///   stored, never sent.
 /// - **Kept current**: re-read at every foreground and on significant
 ///   location changes, so travelling opens the new country and the one left
 ///   behind closes again (decision 10) — the current country is never
@@ -57,6 +67,7 @@ public extension Notification.Name {
 @MainActor
 public final class CurrentCountryProvider: NSObject, CurrentCountryLocating {
     public private(set) var currentCountry: String?
+    public private(set) var currentPlace: CLLocationCoordinate2D?
 
     private let manager = CLLocationManager()
     private let resolve: (CLLocationCoordinate2D) -> String?
@@ -178,6 +189,7 @@ extension CurrentCountryProvider: CLLocationManagerDelegate {
                 startUpdating()
             } else {
                 stopUpdating()
+                currentPlace = nil
                 // Permission withdrawn: the country it opened closes with it.
                 settle(on: nil)
             }
@@ -188,6 +200,7 @@ extension CurrentCountryProvider: CLLocationManagerDelegate {
     nonisolated public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let coordinate = locations.last?.coordinate else { return }
         MainActor.assumeIsolated {
+            currentPlace = coordinate
             settle(on: resolve(coordinate))
         }
     }

@@ -43,8 +43,11 @@ extension MapboxCanvas {
         let posts = topThreePosts(candidates)
         let viewport = topThreeViewport
         let current = faces.topIDs
-        var picked = PlacementTopThree.pick(posts, viewport: viewport, current: current)
-        picked = ledBySound(picked, among: posts, viewport: viewport)
+        // The posts heard in the last two visits stay out while others are
+        // in view, the heard post first (#2938).
+        let heard = visitHeardFaces(posts)
+        var picked = PlacementTopThree.pick(posts, viewport: viewport, current: current, heard: heard)
+        picked = ledBySound(picked, among: posts, viewport: viewport, heard: heard)
         // The focused post first (#2803), while the map is snapped: drawn in
         // the resting layout or only thanks to its boost (⚠️ the resting
         // layout leaves the boost out: a focus a neighbour hides there lost
@@ -57,7 +60,9 @@ extension MapboxCanvas {
             if focus != navigator.focusID { navigator.follow(focus) }
         }
         // A lead or a focus put first keeps the three fair (#2939).
-        picked = PlacementTopThree.settled(picked, candidates: posts, viewport: viewport, current: current)
+        picked = PlacementTopThree.settled(
+            picked, candidates: posts, viewport: viewport, current: current, heard: heard
+        )
         if Self.logsTopThree { topThreeScores = PlacementTopThree.scoring(posts, in: viewport) }
         // Decided: a pick coming back to a three it left, nothing having
         // changed, leaves the three as they are (the owner 2026-12-15).
@@ -85,6 +90,7 @@ extension MapboxCanvas {
             )
             post.facts = topThreeFacts?(pin.postID) ?? PlacementTopThree.Facts()
             post.tier = candidate.tier
+            post.ceiling = candidate.ceiling
             return post
         }
     }
@@ -95,14 +101,16 @@ extension MapboxCanvas {
     /// the other two as they were ranked. None with a sound: as ranked, and
     /// nothing plays.
     private func ledBySound(
-        _ ranked: [String], among candidates: [PlacementTopThree.Candidate], viewport: CGRect
+        _ ranked: [String], among candidates: [PlacementTopThree.Candidate], viewport: CGRect, heard: [String: Date]
     ) -> [String] {
         guard let hasSound = postHasSound else { return ranked }
         let sounding = candidates.filter { candidate in
             (store.entry(candidate.id)?.marker as? MapAnnotation).map { hasSound($0.pin.postID) } ?? false
         }
         let current = faces.topIDs.first
-        let lead = PlacementTopThree.pick(sounding, viewport: viewport, current: current.map { [$0] } ?? []).first
+        let lead = PlacementTopThree.pick(
+            sounding, viewport: viewport, current: current.map { [$0] } ?? [], heard: heard
+        ).first
         return PlacementTopThree.led(by: lead, ranked, candidates: candidates)
     }
 

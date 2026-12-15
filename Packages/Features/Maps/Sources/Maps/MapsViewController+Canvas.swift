@@ -44,6 +44,8 @@ extension MapsViewController: MapCanvasDelegate {
         placeHeardPillSoon()
         heardMenuLiftRested()
         seamMapRested()
+        // The faces on screen, seen this visit (#2938).
+        visitMapRested()
     }
 
     func canvasDidMove(_ canvas: any MapCanvas) {

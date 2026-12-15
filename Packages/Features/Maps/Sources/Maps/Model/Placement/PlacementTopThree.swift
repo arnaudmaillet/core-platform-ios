@@ -112,6 +112,8 @@ enum PlacementTopThree {
         var facts = Facts()
         /// Its tier in the resting layout: how large its face is there.
         var tier: PlacementTier = .large
+        /// The largest tier this visit lets its face take (#2938).
+        var ceiling: PlacementTier = .large
     }
 
     /// The ids picked, by rank (the best first): the `count` best
@@ -119,20 +121,24 @@ enum PlacementTopThree {
     /// a member of `current` kept within the leave band and holding its
     /// place and rank unless beaten by the hold margin, a newcomer taken only
     /// past the join inset, one post per author, the third seat kept for a
-    /// fresh or a friend's post (`seated`). Pure.
+    /// fresh or a friend's post (`seated`). The posts `heard` in the last
+    /// two visits (#2938, by id, with when) come after every other in view,
+    /// the least recently heard first. Pure.
     static func pick(
         _ candidates: [Candidate], viewport: CGRect, current: [String], config: PlacementConfig = .default,
-        weighting: Weighting = .shipped
+        weighting: Weighting = .shipped, heard: [String: Date] = [:]
     ) -> [String] {
         guard viewport.width > 0, viewport.height > 0 else { return [] }
-        let ranking = Ranking(candidates, viewport: viewport, current: current, weighting: weighting)
+        let ranking = Ranking(candidates, viewport: viewport, current: current, weighting: weighting, heard: heard)
         var picked: [Candidate] = []
         for candidate in ranking.order where picked.count < count && admits(candidate, after: picked, config: config) {
             picked.append(candidate)
         }
         // Members keep their ranks among themselves unless beaten by the
         // margin (88 ↔ 72 follows the same hold) — where the gaps allow it.
-        let holding = holdingRanks(picked, current: current, scores: ranking.scores, margin: weighting.holdMargin)
+        let holding = holdingRanks(
+            picked, current: current, scores: ranking.scores, margin: weighting.holdMargin, heard: heard
+        )
         let holdingIsClear = holding.indices.allSatisfy { isClear(holding[$0], of: Array(holding[..<$0]), config: config) }
         if holding.map(\.id) != picked.map(\.id), holdingIsClear {
             picked = holding
@@ -142,12 +148,16 @@ enum PlacementTopThree {
 
     /// The standing candidates in `viewport`, best first, and their scores:
     /// a member of `current` within the leave band, held by the margin; a
-    /// newcomer past the join inset.
+    /// newcomer past the join inset. A post `heard` in the last two visits
+    /// (#2938) after every other, the least recently heard first.
     struct Ranking {
         let order: [Candidate]
         let scores: [String: Double]
 
-        init(_ candidates: [Candidate], viewport: CGRect, current: [String], weighting: Weighting) {
+        init(
+            _ candidates: [Candidate], viewport: CGRect, current: [String], weighting: Weighting,
+            heard: [String: Date] = [:]
+        ) {
             let keep = viewport.insetBy(dx: -leaveOutset, dy: -leaveOutset)
             let join = viewport.insetBy(dx: joinInset, dy: joinInset)
             let members = Set(current)
@@ -167,6 +177,9 @@ enum PlacementTopThree {
                 return members.contains(candidate.id) ? value * (1 + weighting.holdMargin) : value
             }
             order = standing.sorted { lhs, rhs in
+                let leftHeard = heard[lhs.id], rightHeard = heard[rhs.id]
+                if (leftHeard == nil) != (rightHeard == nil) { return leftHeard == nil }
+                if let leftHeard, let rightHeard, leftHeard != rightHeard { return leftHeard < rightHeard }
                 let left = held(lhs), right = held(rhs)
                 if left != right { return left > right }
                 // Equal scores: a member keeps its place — a fresh post with
@@ -224,9 +237,10 @@ enum PlacementTopThree {
     }
 
     /// `picked` with its members back in their `current` order wherever the
-    /// one now ahead does not beat the other by `margin`.
+    /// one now ahead does not beat the other by `margin` — never a post
+    /// `heard` in the last two visits back over one that was not (#2938).
     private static func holdingRanks(
-        _ picked: [Candidate], current: [String], scores: [String: Double], margin: Double
+        _ picked: [Candidate], current: [String], scores: [String: Double], margin: Double, heard: [String: Date]
     ) -> [Candidate] {
         guard margin > 0 else { return picked }
         var order = picked
@@ -234,7 +248,8 @@ enum PlacementTopThree {
             var swapped = false
             for index in 0..<max(0, order.count - 1) {
                 let ahead = order[index], behind = order[index + 1]
-                guard let aheadWas = current.firstIndex(of: ahead.id),
+                guard (heard[ahead.id] == nil) == (heard[behind.id] == nil),
+                      let aheadWas = current.firstIndex(of: ahead.id),
                       let behindWas = current.firstIndex(of: behind.id), behindWas < aheadWas else { continue }
                 let aheadScore = scores[ahead.id] ?? 0, behindScore = scores[behind.id] ?? 0
                 guard aheadScore <= behindScore * (1 + margin) else { continue }

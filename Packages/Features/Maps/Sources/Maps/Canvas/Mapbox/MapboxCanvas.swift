@@ -87,6 +87,10 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// What the screen knows of a post for a fair pick (#2939): its author,
     /// its age, a friend's or not. Nil: nothing.
     var topThreeFacts: ((PostID) -> PlacementTopThree.Facts)?
+    /// The posts heard in the last two visits (#2938), with when: the
+    /// three and the heard post keep them out while others are in view.
+    /// Set once at a visit's opening.
+    var visitHeard: [PostID: Date] = [:]
     /// Whether a finger is on the map (#2939): the three never change then.
     lazy var fingerWatch = MapFingerWatch { [weak self] in self?.lastFingerLifted() }
     /// The room the screen's chrome takes over the map, in its view: the

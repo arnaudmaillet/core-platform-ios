@@ -42,6 +42,18 @@ final class MapMVPState {
     var menuLiftedAt: CFTimeInterval = -.infinity
     /// Which map posts the viewer has seen and watched (#2926).
     var seenPosts: MapSeenPosts?
+    /// The map's visits (#2938), and this one's opening, decided once.
+    var visits: MapVisits?
+    var visit: MapVisitOpening?
+    /// Whether the visit's opening faces are still to be read for #2935.
+    var openingToRead = false
+    /// Whether the visit is the launch's, and the touches counted at its
+    /// opening (`MapFingerWatch.touches`): a touch since keeps the camera.
+    var visitIsLaunch = false
+    var openingTouches = 0
+    /// The opening's wait for the viewer's place, and the seen faces' read.
+    var ownAreaWait: Task<Void, Never>?
+    var visitSeenDue: DispatchWorkItem?
     /// The reader open from the map (#2926).
     var reader: MapReaderSession?
     /// Whether the viewer is 13–17 (#2926): their reader is finite.
@@ -84,8 +96,10 @@ extension MapsViewController {
     /// The MVP's people, once (`configureMapView`).
     func installMVPPeople() {
         guard let mapbox = canvas as? MapboxCanvas else { return }
-        mvp.postAuthors?.onChange = { [weak self] _ in
+        mvp.postAuthors?.onChange = { [weak self] posts in
             self?.applyAuthorMarks()
+            // Their dates: the faces not drawn yet take their age (#2938).
+            self?.visitAuthorsLanded(posts)
             // Who posted what is known: the three again, at rest (#2939).
             (self?.canvas as? MapboxCanvas)?.topThreeFactsChanged()
             self?.applyTextTiles()
@@ -132,6 +146,8 @@ extension MapsViewController {
         guard let authors = mvp.postAuthors else { return }
         authors.want(displayed.values.compactMap { ($0 as? MapAnnotation)?.pin.postID })
         applyAuthorMarks()
+        // The new faces' largest tiers this visit (#2938).
+        applyVisitCeilings()
         applyTextTiles()
     }
 

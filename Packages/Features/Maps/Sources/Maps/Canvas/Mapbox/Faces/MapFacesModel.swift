@@ -75,6 +75,9 @@ struct MapFaceRecord {
     var isHighlighted = false
     /// Its place in the last layout; nil when the layout left it out.
     var tier: PlacementTier?
+    /// The largest tier it may take this visit (#2938): the placement's
+    /// `PlacementCandidate.ceiling`.
+    var ceiling: PlacementTier = .large
     var offset: CGVector = .zero
     /// Its diameter when not its tier's: a spread satellite's (#2822).
     var diameter: Double?
@@ -360,6 +363,19 @@ struct MapFacesModel {
     /// `id`'s author mark (#2925): its avatar's cell (`noCell`: none).
     mutating func setAuthor(_ cell: UInt32, for id: String) {
         records[id]?.authorCell = cell
+    }
+
+    /// `id` may take `ceiling` at most this visit (#2938). Only while it is
+    /// not drawn as a face — a dot, or nothing yet — unless `atOpening`: a
+    /// face on screen never resizes for it during a visit. True when it
+    /// changed: the placement's index then needs it.
+    @discardableResult
+    mutating func setCeiling(_ ceiling: PlacementTier, for id: String, atOpening: Bool) -> Bool {
+        guard let record = records[id], record.ceiling != ceiling else { return false }
+        let drawn = record.current.scale > 0.001 && record.current.dot < 0.999
+        guard atOpening || !drawn else { return false }
+        records[id]?.ceiling = ceiling
+        return true
     }
 
     /// `id`'s icon sits in a bubble (#2925) rather than bare.

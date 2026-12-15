@@ -657,6 +657,12 @@ final class MapSnappedNavigator: NSObject {
         trail.reset()
     }
 
+    /// A new visit opens (#2938): the focus a step left goes, and the
+    /// opening's pick decides the heard post.
+    func forgetFocus() {
+        focusID = nil
+    }
+
     /// The focus moves to the face hiding it (`snappedShownFocus`): the
     /// host draws it there already.
     func follow(_ id: String) {

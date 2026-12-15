@@ -55,10 +55,11 @@ extension PlacementTopThree {
     }
 
     /// Whether `candidate`'s face is large enough for the kept seat: a medium
-    /// face or larger in the resting layout. A small one stands where faces
-    /// crowd: grown to the third disc, it would push its neighbours far.
+    /// face or larger in the resting layout, or as large as this visit lets
+    /// it be (#2938's `ceiling`). A small one under its ceiling stands where
+    /// faces crowd: grown to the third disc, it would push its neighbours far.
     static func isLargeEnough(_ candidate: Candidate) -> Bool {
-        candidate.tier <= .medium
+        candidate.tier <= .medium || candidate.tier <= candidate.ceiling
     }
 
     /// Whether `candidate` may follow `above` among the three: clear of
@@ -72,13 +73,13 @@ extension PlacementTopThree {
     /// author stands above it gives its place to the next of the ranking that
     /// is admitted, and the third seat is kept (`seated`). An id the
     /// candidates do not hold (a focus drawn only thanks to its boost) keeps
-    /// its place. Pure.
+    /// its place. `heard`: `pick`'s. Pure.
     static func settled(
         _ ids: [String], candidates: [Candidate], viewport: CGRect, current: [String],
-        config: PlacementConfig = .default, weighting: Weighting = .shipped
+        config: PlacementConfig = .default, weighting: Weighting = .shipped, heard: [String: Date] = [:]
     ) -> [String] {
         let byID = Dictionary(candidates.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let ranking = Ranking(candidates, viewport: viewport, current: current, weighting: weighting)
+        let ranking = Ranking(candidates, viewport: viewport, current: current, weighting: weighting, heard: heard)
         var kept: [String] = []
         for id in ids where kept.count < count {
             guard let candidate = byID[id] else {

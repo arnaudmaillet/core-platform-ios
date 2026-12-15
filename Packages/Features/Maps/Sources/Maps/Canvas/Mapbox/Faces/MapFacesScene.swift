@@ -593,7 +593,8 @@ extension MapFacesScene {
         let version = dataVersion
         let candidates = model.records.values.filter { !$0.isLeaving }.map {
             PlacementCandidate(
-                id: $0.id, anchor: MapPoint($0.coordinate), priority: $0.priority, shape: $0.placementShape
+                id: $0.id, anchor: MapPoint($0.coordinate), priority: $0.priority,
+                shape: $0.placementShape, ceiling: $0.ceiling
             )
         }
         Task { [weak self] in

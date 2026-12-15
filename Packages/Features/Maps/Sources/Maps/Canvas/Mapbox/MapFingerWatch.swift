@@ -12,6 +12,9 @@ import UIKit
 final class MapFingerWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
     /// The fingers on the map now.
     private(set) var fingers = 0
+    /// Every finger that ever landed: a touch since a moment is a change
+    /// of this count (#2938, the opening's late move).
+    private(set) var touches = 0
     private let onLift: @MainActor () -> Void
 
     var isDown: Bool { fingers > 0 }
@@ -45,6 +48,7 @@ final class MapFingerWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
 
     func fingersLanded(_ count: Int) {
         fingers += count
+        touches += count
     }
 
     /// `count` fingers lifted: the last one reports the lift, and the watch

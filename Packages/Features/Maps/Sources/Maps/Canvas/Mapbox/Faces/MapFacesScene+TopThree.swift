@@ -27,8 +27,22 @@ extension MapFacesScene {
                 centre: CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy)
             )
             candidate.tier = entry.tier
+            candidate.ceiling = record.ceiling
             return candidate
         }
+    }
+
+    /// Each face's largest tier this visit (#2938, by id): taken by the
+    /// faces not drawn yet, by every face `atOpening`; the placement lays
+    /// them out again.
+    func setCeilings(_ ceilings: [String: PlacementTier], atOpening: Bool) {
+        var changed: [String] = []
+        for (id, ceiling) in ceilings where model.setCeiling(ceiling, for: id, atOpening: atOpening) {
+            changed.append(id)
+        }
+        guard !changed.isEmpty else { return }
+        hold.touch(changed)
+        dataChanged()
     }
 
     /// The three are `ids` now, by rank: the next frame's schedule runs a

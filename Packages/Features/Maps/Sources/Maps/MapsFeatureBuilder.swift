@@ -210,6 +210,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let seenPeople: MapSeenPeopleStore
     /// Which map posts the viewer has seen and watched (#2926).
     private let seenPosts: MapSeenPosts
+    /// The map's visits (#2938): what each opening decides from.
+    private let visits: MapVisits
     /// The face menu's corrections, report and block (#2928).
     private let corrections: MapFaceCorrections
     private let reporting: (any ContentReporting)?
@@ -272,6 +274,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.favorites = MapFavoritesStore(scope: storageScope)
         self.seenPeople = MapSeenPeopleStore(scope: storageScope)
         self.seenPosts = MapSeenPosts(scope: storageScope)
+        self.visits = MapVisits(scope: storageScope)
         self.corrections = MapFaceCorrections(scope: storageScope)
         self.reporting = dependencies.reporting
         self.blocking = dependencies.blocking
@@ -435,6 +438,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             MapPostAuthorsOverFeed.authors(await feedFeature().galleryPosts(ids))
         })
         map.mvp.seenPosts = seenPosts
+        map.mvp.visits = visits
         map.mvp.isMinor = isMinor
         map.mvp.areaNamer = areaNamer
         map.mvp.corrections = corrections
