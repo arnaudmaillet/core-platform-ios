@@ -261,10 +261,10 @@ struct MediaEditorTransitionsTests {
         try await landed(screen, beyond: loads)
         tools.transitions.debugTapClose()
         screen.window.layoutIfNeeded()
-        #expect(track.debugSeamMarks.map(\.glyph) == ["moon.fill"])
+        #expect(track.debugSeamMarks.map(\.glyph) == ["core.moon.fill"])
         track.select(0)
         screen.window.layoutIfNeeded()
-        #expect(track.debugCapMarks == ["grip", "moon.fill"], "the cap does not say what the cut carries")
+        #expect(track.debugCapMarks == ["grip", "core.moon.fill"], "the cap does not say what the cut carries")
     }
 
     /// ⚠️ **A DRAG FROM THE SAME + TRIMS** and opens nothing.
@@ -508,7 +508,7 @@ struct MediaEditorTransitionsTests {
 
         #expect(screen.preview.loops.last == .some(nil), "the loop outlived the row: \(screen.preview.loops)")
         #expect(screen.editor.debugTransitionSeam == nil && !tools.transitions.isOpen && !tools.track.isCompact)
-        #expect(tools.track.debugSeamMarks.map(\.glyph) == ["moon.fill"], "the cut shows \(tools.track.debugSeamMarks)")
+        #expect(tools.track.debugSeamMarks.map(\.glyph) == ["core.moon.fill"], "the cut shows \(tools.track.debugSeamMarks)")
     }
 
     @Test func leavingTheTimelineClosesTheRow() async throws {

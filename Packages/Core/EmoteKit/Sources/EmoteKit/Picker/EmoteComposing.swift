@@ -21,7 +21,7 @@ public enum EmoteComposing {
     public static func sections(catalog: EmoteCatalog, recents: [Emote]) -> [Section] {
         var sections: [Section] = []
         if !recents.isEmpty {
-            sections.append(Section(id: "recent", title: "Recent", symbol: "clock", emotes: recents))
+            sections.append(Section(id: "recent", title: "Recent", symbol: AppSymbol.clockFace.rawValue, emotes: recents))
         }
         for section in EmoteSection.allCases {
             let emotes = catalog.emotes(in: section)
@@ -33,16 +33,17 @@ public enum EmoteComposing {
 
     static func symbol(for section: EmoteSection) -> String {
         switch section {
-        case .house: "sparkles"
+        // The owner's (#2957); the tabs show their selection by tint.
+        case .house: AppSymbol.sparkles.rawValue
         // The emote, filled as every emote button (#2894).
         case .smileys: AppSymbol.emote.name(role: .control)
-        case .people: "hand.wave"
-        case .nature: "leaf"
-        case .food: "fork.knife"
-        case .activities: "party.popper"
-        case .travel: "airplane"
-        case .objects: "lightbulb"
-        case .symbols: "heart"
+        case .people: AppSymbol.handWave.rawValue
+        case .nature: AppSymbol.leaf.rawValue
+        case .food: AppSymbol.forkKnife.rawValue
+        case .activities: AppSymbol.party.rawValue
+        case .travel: AppSymbol.airplane.rawValue
+        case .objects: AppSymbol.lightbulb.rawValue
+        case .symbols: AppSymbol.like.name(role: .control)
         }
     }
 

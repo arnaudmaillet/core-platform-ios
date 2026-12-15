@@ -329,7 +329,7 @@ private final class TrayCell: UICollectionViewCell {
         // White glyph on a dark disc, stated rather than semantic: this sits on
         // top of a photograph, which has no appearance for a colour to adapt to.
         remove.setImage(
-            UIImage.symbol(named: "xmark.circle.fill", configuration: UIImage.SymbolConfiguration(
+            AppSymbol.closeCircle.image(role: .overMedia, UIImage.SymbolConfiguration(
                     paletteColors: [.white, UIColor.black.withAlphaComponent(0.55)]
                 )),
             for: .normal

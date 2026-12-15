@@ -49,7 +49,7 @@ import UIKit
 /// screen decides what plays (`SoundSheetAutoplay`).
 final class SoundSheetTileCell: UICollectionViewCell {
     private let imageView = UIImageView()
-    private let originalBadge = TileBadge(text: "Original", symbol: "music.note")
+    private let originalBadge = TileBadge(text: "Original", symbol: AppSymbol.musicNote.name(role: .overMedia))
     private let captionLabel = UILabel()
     /// The count over a picture — the galleries' brick's, see the type's note.
     private let pictureLikes = PostMetricLabel(
@@ -155,7 +155,7 @@ final class SoundSheetTileCell: UICollectionViewCell {
     }
 
     private static func makeBadgeStack(original: Bool) -> UIStackView {
-        let originalBadge = TileBadge(text: "Original", symbol: "music.note")
+        let originalBadge = TileBadge(text: "Original", symbol: AppSymbol.musicNote.name(role: .overMedia))
         originalBadge.isHidden = !original
         return badgeStack([originalBadge])
     }

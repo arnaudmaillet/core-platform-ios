@@ -1,4 +1,5 @@
 import CoreGraphics
+import DesignSystem
 import Foundation
 
 /// The shape a capture is FRAMED in.
@@ -100,11 +101,13 @@ enum CaptureFlashMode: String, CaseIterable, Sendable {
         }
     }
 
+    /// The owner's bolts (#2957), filled: the flash stands over the
+    /// camera's picture (#2777, over media).
     var symbolName: String {
         switch self {
-        case .off: "bolt.slash"
-        case .auto: "bolt.badge.automatic"
-        case .on: "bolt.fill"
+        case .off: AppSymbol.boltSlash.name(role: .overMedia)
+        case .auto: AppSymbol.boltAuto.name(role: .overMedia)
+        case .on: AppSymbol.bolt.name(role: .overMedia)
         }
     }
 
@@ -145,11 +148,13 @@ enum CaptureTimer: Int, CaseIterable, Sendable {
         }
     }
 
+    /// The owner's timer and countdowns (#2957), filled over the camera's
+    /// picture as every glyph of the strip now is (#2777, over media).
     var symbolName: String {
         switch self {
-        case .off: "core.timer"
-        case .three: "3.circle"
-        case .ten: "10.circle"
+        case .off: AppSymbol.timer.name(role: .overMedia)
+        case .three: AppSymbol.countdownThree.name(role: .overMedia)
+        case .ten: AppSymbol.countdownTen.name(role: .overMedia)
         }
     }
 }

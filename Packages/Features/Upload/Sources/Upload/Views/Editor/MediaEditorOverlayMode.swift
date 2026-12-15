@@ -50,7 +50,7 @@ final class MediaEditorOverlayMode: MediaEditorMode {
     }
 
     private lazy var textTools: MediaOverlayToolsView = {
-        let tools = MediaOverlayToolsView(addTitle: "Add text", addSymbol: "textformat")
+        let tools = MediaOverlayToolsView(addTitle: "Add text", addSymbol: AppSymbol.textFormat.rawValue)
         tools.onAction = { [weak self] action in self?.toolsDid(action) }
         return tools
     }()

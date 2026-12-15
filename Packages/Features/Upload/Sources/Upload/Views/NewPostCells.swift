@@ -241,7 +241,7 @@ final class NewPostMediaCell: UICollectionViewListCell {
                 // mark stays, because which tile is a clip is still worth
                 // saying — the picker's grid stamps a duration for the same
                 // reason.
-                let badge = UIImageView(image: UIImage.symbol(named: "video.fill"))
+                let badge = UIImageView(image: AppSymbol.videoCamera.image(role: .overMedia))
                 badge.tintColor = .white
                 badge.translatesAutoresizingMaskIntoConstraints = false
                 picture.addSubview(badge)

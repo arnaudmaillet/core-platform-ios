@@ -22,9 +22,9 @@ enum MediaEffectsCatalog {
     static let previewIntensity = 1.0
 
     /// The two fixed icons that stand over the leading end of the row.
-    static let clearGlyph = "circle.slash"
+    static let clearGlyph = AppSymbol.prohibited.rawValue
     static let clearLabel = "Take every look off"
-    static let revertGlyph = "arrow.counterclockwise"
+    static let revertGlyph = AppSymbol.refreshArrow.rawValue
     static let revertLabel = "Back to how it was"
 
     static func name(_ key: LookAdjustments.Key) -> String {
@@ -44,14 +44,13 @@ enum MediaEffectsCatalog {
     static func glyph(_ key: LookAdjustments.Key) -> String {
         switch key {
         case .brightness: AppSymbol.display.name(role: .control)
-        case .contrast: "circle.lefthalf.filled"
-        case .saturation: "drop.halffull"
-        case .warmth: "thermometer.medium"
-        case .highlights: "circle.tophalf.filled"
-        case .shadows: "circle.bottomhalf.filled"
-        case .sharpness: "triangle.lefthalf.filled"
-        case .vignette: "circle.dashed"
-        case .grain: "circle.grid.3x3"
+        // The owner's (#2957): one half-dark circle draws the four tone
+        // dials, as their table has it.
+        case .contrast, .highlights, .shadows, .sharpness: AppSymbol.contrastCircle.rawValue
+        case .saturation: AppSymbol.saturationDrop.rawValue
+        case .warmth: AppSymbol.temperature.rawValue
+        case .vignette: AppSymbol.circleDashed.rawValue
+        case .grain: AppSymbol.grainDots.rawValue
         }
     }
 

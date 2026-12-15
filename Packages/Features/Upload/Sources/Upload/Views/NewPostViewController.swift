@@ -276,7 +276,7 @@ final class NewPostViewController: UIViewController {
     /// takes taps, which reads as a rendering fault on somebody's phone.
     private lazy var saveDraftItem: UIBarButtonItem = {
         let item = UIBarButtonItem(
-            image: UIImage.symbol(named: "square.and.arrow.down.badge.clock"),
+            image: AppSymbol.draftScheduled.image(role: .control),
             style: .plain, target: nil, action: nil
         )
         item.accessibilityLabel = "Save draft"
@@ -595,7 +595,7 @@ final class NewPostViewController: UIViewController {
             cell.backgroundConfiguration = .clear()
             cell.configure(
                 title: "Change cover",
-                symbolName: "square.on.square",
+                symbolName: AppSymbol.copy.rawValue,
                 menu: coverMenu(),
                 // One photo is no choice, and none at all is not a cover.
                 isEnabled: items.count > 1
@@ -628,7 +628,7 @@ final class NewPostViewController: UIViewController {
 
             var configuration = UIButton.Configuration.gray()
             configuration.title = settings.comments.name
-            configuration.image = UIImage.symbol(named: "chevron.up.chevron.down")
+            configuration.image = AppSymbol.chevronUpDown.image(role: .control)
             configuration.imagePlacement = .trailing
             configuration.imagePadding = Spacing.xs
             configuration.cornerStyle = .capsule
@@ -1529,7 +1529,7 @@ final class NewPostViewController: UIViewController {
     /// with it. `Feedback` resolves the presenter (the tab shell) to the
     /// screen on top of its selected tab, whose safe area clears the tab bar.
     static func confirmPublished(on presenter: UIViewController) {
-        Feedback.success(publishedMessage, symbol: "paperplane.fill", from: presenter)
+        Feedback.success(publishedMessage, symbol: AppSymbol.send.name(role: .mark), from: presenter)
     }
 
     /// Adds what was just published to the library. False when nothing, or

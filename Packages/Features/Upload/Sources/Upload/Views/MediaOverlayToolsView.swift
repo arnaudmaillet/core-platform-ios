@@ -121,7 +121,7 @@ final class MediaOverlayToolsView: UIView {
                 card.face.accessibilityHint = "Selects it on the picture"
             }
             card.face.menu = UIMenu(children: [
-                UIAction(title: "Bring to front", image: UIImage.symbol(named: "square.3.layers.3d.top.filled")) {
+                UIAction(title: "Bring to front", image: AppSymbol.layers.image(role: .control)) {
                     [weak self] _ in self?.onAction?(.bringToFront(id: id))
                 },
                 UIAction(title: "Delete", image: AppSymbol.trash.image(), attributes: .destructive) {

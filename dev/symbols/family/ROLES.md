@@ -19,7 +19,7 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 - **Chevrons stay outlines everywhere.** They are arrows, and their fills read heavy. This covers the pull-to-go-back pill, the lock capsule's hint, the column's way back, the comments preview's tab and the disclosures. The table rows' arrows stay the system's.
 - **A read-only like count stays an outline:** a card's like readout, and the like count under a caption. It shows a control's state, and a filled heart there would read as "liked".
 - **The voice composer's paused take** keeps the filled mic on its disc: it is the composer's main control.
-- **The capture screen's timer** stays an outline, beside the system's outline glyphs of its strip.
+- **The capture screen's timer** stayed an outline beside the system's outline glyphs of its strip, until #2957: the strip is the owner's now, every glyph filled over the camera's picture, the timer with them.
 - **The selector tabs** (the emote picker, the media editor's tools) show their selection by tint or capsule, as their system siblings do.
 
 ## Full-screen post (the media page's column is over the video; the black bar under it is chrome)
@@ -163,7 +163,7 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | MediaOverlayTrashView.swift:19 | drop bin over the picture | overMedia | outline → **fill** |
 | CaptureShutterView.swift:329, :359 | record lock over the preview | overMedia | = fill (→ role API) |
 | CaptureControls.swift:237 | camera denied | mark | = fill (→ role API) |
-| CaptureOptions.swift:150 | timer | overMedia | = (kept, see above) |
+| CaptureOptions.swift:150 | timer | overMedia | = (kept, see above) → **fill** (#2957, with the strip) |
 | LoginFlowCoordinator.swift:646 | "Create Account" page's picture | mark | `person.crop.circle.badge.plus` → **core.signup.fill** (#2894) |
 | MediaAlbumPageView.swift:244, MediaDraftsViewController.swift:28, MediaPickerViewController.swift:633, PendingScreenViewController.swift:33 | empty pages | mark | outline → **fill** |
 | MediaPickerViewController.swift:619 | no access | mark | = fill (→ role API) |

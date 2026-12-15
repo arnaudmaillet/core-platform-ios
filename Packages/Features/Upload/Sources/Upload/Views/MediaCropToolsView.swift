@@ -91,14 +91,12 @@ final class MediaCropToolsView: UIView {
     /// glyph occupies outside this mode. A control that undoes the whole screen's
     /// work belongs with "Next" and the chevron, not in a row of shapes.
     private lazy var quarterTurn = makeButton(
-        symbol: "rotate.left", label: "Rotate a quarter turn"
+        symbol: AppSymbol.rotate.rawValue, label: "Rotate a quarter turn"
     ) { [weak self] in self?.onQuarterTurn?() }
 
-    /// ⚠️ THE `trianglehead` VARIANT, to sit with the undo arrow in the bar rather
-    /// than beside it in an older weight. Both spellings exist in this SDK; the
-    /// plain one is the SF Symbols 1 drawing.
+    /// The owner's mirror (#2957), beside their turn and undo.
     private lazy var flip = makeButton(
-        symbol: "arrow.trianglehead.left.and.right.righttriangle.left.righttriangle.right",
+        symbol: AppSymbol.mirror.rawValue,
         label: "Flip the picture left to right"
     ) { [weak self] in self?.onFlip?() }
 
@@ -110,7 +108,7 @@ final class MediaCropToolsView: UIView {
     /// while the author is somewhere else. The row's dissolve follows it for
     /// free — `layoutSubviews` measures the buttons' stack, whatever it holds.
     private lazy var fitGlyph = makeButton(
-        symbol: "arrow.down.right.and.arrow.up.left", label: "Fit the picture"
+        symbol: AppSymbol.collapseArrows.rawValue, label: "Fit the picture"
     ) { [weak self] in self?.onFit?() }
 
     init() {

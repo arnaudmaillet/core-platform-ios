@@ -1,3 +1,4 @@
+import DesignSystem
 import MediaPlayback
 import UIKit
 
@@ -9,23 +10,25 @@ import UIKit
 /// it; a symbol spelled twice is a cut that shows a different picture from the
 /// card that set it.
 extension VideoTransitionKind {
-    /// The SF Symbol drawn for this kind.
+    /// The owner's glyph drawn for this kind (#2957). The kinds the system
+    /// drew filled keep the fill, the kind's own picture (black, white, the
+    /// flash, the curl's shadow beside the plain page): a mark, not a state.
     var glyph: String {
         switch self {
-        case .dipToBlack: "moon.fill"
-        case .dipToWhite: "sun.max.fill"
-        case .zoom: "arrow.up.left.and.arrow.down.right"
-        case .dissolve: "circle.lefthalf.filled"
-        case .swipe: "arrow.right.square"
-        case .bars: "rectangle.split.3x1"
-        case .copyMachine: "core.copy"
-        case .flash: "bolt.fill"
-        case .mod: "hurricane"
-        case .pageCurl: "book.pages"
-        case .pageCurlShadow: "book.closed.fill"
-        case .ripple: "water.waves"
-        case .accordion: "rectangle.compress.vertical"
-        case .disintegrate: "sparkles"
+        case .dipToBlack: AppSymbol.moon.name(role: .mark)
+        case .dipToWhite: AppSymbol.display.name(role: .mark)
+        case .zoom: AppSymbol.expandArrows.rawValue
+        case .dissolve: AppSymbol.contrastCircle.rawValue
+        case .swipe: AppSymbol.continueArrow.rawValue
+        case .bars: AppSymbol.splitStrip.rawValue
+        case .copyMachine: AppSymbol.copy.rawValue
+        case .flash: AppSymbol.bolt.name(role: .mark)
+        case .mod: AppSymbol.swirl.rawValue
+        case .pageCurl: AppSymbol.book.rawValue
+        case .pageCurlShadow: AppSymbol.book.name(role: .mark)
+        case .ripple: AppSymbol.waves.rawValue
+        case .accordion: AppSymbol.compress.rawValue
+        case .disintegrate: AppSymbol.sparkles.rawValue
         }
     }
 
@@ -73,11 +76,11 @@ extension VideoTransitionKind {
 /// The symbols that belong to no kind.
 enum MediaTransitionCatalog {
     /// A cut with nothing on it yet.
-    static let addGlyph = "core.plus"
+    static let addGlyph = AppSymbol.plus.rawValue
     /// The card that takes a transition away.
-    static let noneGlyph = "circle.slash"
+    static let noneGlyph = AppSymbol.prohibited.rawValue
     /// The button that leaves the transitions.
-    static let closeGlyph = "xmark"
+    static let closeGlyph = AppSymbol.closeMark.rawValue
     /// The word on the card that takes a transition away.
     static let noneLabel = "None"
 

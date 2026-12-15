@@ -27,7 +27,7 @@ enum ContentFit {
     var mode: UIView.ContentMode { self == .fill ? .scaleAspectFill : .scaleAspectFit }
     var toggled: ContentFit { self == .fill ? .fit : .fill }
     var symbolName: String {
-        self == .fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+        (self == .fill ? AppSymbol.collapseArrows : .expandArrows).rawValue
     }
     var actionName: String { self == .fill ? "Fit the picture" : "Fill the screen" }
 }
@@ -123,24 +123,22 @@ final class MediaEditorViewController: UIViewController {
 
     /// A photograph's list.
     static let photoCategories: [Category] = [
-        Category(title: "Effects", symbol: "wand.and.stars"),
-        Category(title: "Text", symbol: "textformat"),
+        Category(title: "Effects", symbol: AppSymbol.wand.rawValue),
+        Category(title: "Text", symbol: AppSymbol.textFormat.rawValue),
         Category(title: "Stickers", symbol: AppSymbol.emote.name(role: .control)),
-        Category(title: "Filters", symbol: "camera.filters"),
+        Category(title: "Filters", symbol: AppSymbol.filterCircles.rawValue),
         // Crop and straighten are one mode and one icon: the viewer reaches for
         // the same tool to square a horizon and to cut a border away.
-        Category(title: "Crop", symbol: "crop.rotate")
+        Category(title: "Crop", symbol: AppSymbol.crop.rawValue)
     ]
 
     /// A video's list: the timeline, then everything a photograph is offered.
     static let videoCategories: [Category] = [
-        // ⚠️ `timeline.selection` EXISTS — ASKED OF THE RUNTIME, NOT ASSUMED.
-        // A name that does not resolve draws an empty capsule and nothing
+        // ⚠️ A NAME THAT DOES NOT RESOLVE draws an empty capsule and nothing
         // errors; this strip shipped one once
-        // (`arrow.trianglehead.counterclockwise.rotate`). The plist lookups are
-        // unreliable across bundles; `UIImage(systemName:)` inside the simulator
-        // is the instrument that cannot be wrong.
-        Category(title: "Trim", symbol: "timeline.selection")
+        // (`arrow.trianglehead.counterclockwise.rotate`). The owner's split
+        // (#2957), asked of `UIImage.symbol(named:)` in a test.
+        Category(title: "Trim", symbol: AppSymbol.splitStrip.rawValue)
     ] + photoCategories
 
     // ⚠️ **INTERNAL WHERE A MODE OR THE HOST FILE READS IT, PRIVATE ELSEWHERE.**
@@ -260,9 +258,9 @@ final class MediaEditorViewController: UIViewController {
 
         var symbolName: String {
             switch self {
-            case .split: "scissors"
-            case .speed: "speedometer"
-            case .filter: "camera.filters"
+            case .split: AppSymbol.scissors.rawValue
+            case .speed: AppSymbol.speedDial.rawValue
+            case .filter: AppSymbol.filterCircles.rawValue
             }
         }
 
@@ -343,7 +341,7 @@ final class MediaEditorViewController: UIViewController {
     /// identifier, set animated — the bar morphs the glyph (#1679, R3) —
     /// never an image swapped on the item it shows.
     private static func typingGlyph(hasWords: Bool) -> UIImage? {
-        UIImage.symbol(named: hasWords ? "checkmark" : "xmark")
+        (hasWords ? AppSymbol.check : .closeMark).image(role: .control)
     }
 
     /// Whether the composer holds any words right now — see
@@ -392,7 +390,7 @@ final class MediaEditorViewController: UIViewController {
     /// someone's phone.
     lazy var undoItem: UIBarButtonItem = {
         let item = UIBarButtonItem(
-            image: UIImage.symbol(named: "arrow.uturn.backward"),
+            image: AppSymbol.undo.image(role: .control),
             primaryAction: UIAction { [weak self] _ in self?.stepBack() }
         )
         item.accessibilityLabel = "Undo"
@@ -402,7 +400,7 @@ final class MediaEditorViewController: UIViewController {
 
     lazy var redoItem: UIBarButtonItem = {
         let item = UIBarButtonItem(
-            image: UIImage.symbol(named: "arrow.uturn.forward"),
+            image: RedoGlyph.image(), // The owner's undo, facing forward (#2957).
             primaryAction: UIAction { [weak self] _ in self?.stepForward() }
         )
         item.accessibilityLabel = "Redo"
@@ -827,7 +825,7 @@ final class MediaEditorViewController: UIViewController {
     /// takes taps, which reads as a rendering fault on somebody's phone.
     private lazy var saveDraftItem: UIBarButtonItem = {
         let item = UIBarButtonItem(
-            image: UIImage.symbol(named: "square.and.arrow.down.badge.clock"),
+            image: AppSymbol.draftScheduled.image(role: .control),
             style: .plain, target: nil, action: nil
         )
         item.accessibilityLabel = "Save draft"

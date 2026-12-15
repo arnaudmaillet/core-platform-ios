@@ -518,7 +518,9 @@ extension MediaTimelineTrackView {
         rateStamps.filter { stamp in
             guard !stamp.isHidden, let text = stamp.attributedText, text.length > 0 else { return false }
             let attachment = text.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment
-            return attachment?.image?.description.contains("system: \(Self.filterStampGlyph))") == true
+            // The owner's glyph is a named catalogue image: its name is in the
+            // description, as a system symbol's was (#2957).
+            return attachment?.image?.description.contains(Self.filterStampGlyph) == true
         }.count
     }
     /// Internal for tests: where those stamps are, in content points — which is

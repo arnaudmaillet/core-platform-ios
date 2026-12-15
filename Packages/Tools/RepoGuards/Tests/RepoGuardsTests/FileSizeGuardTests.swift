@@ -73,7 +73,7 @@ struct FileSizeGuardTests {
         "Packages/Features/Settings/Sources/Settings/Views/Settings/TwoStepViewController.swift": 1056,
         "Packages/Features/Upload/Sources/Upload/Capture/CaptureViewController.swift": 2000,
         "Packages/Features/Upload/Sources/Upload/Data/MediaTimelining.swift": 1887,
-        "Packages/Features/Upload/Sources/Upload/Views/MediaEditorViewController.swift": 2100,
+        "Packages/Features/Upload/Sources/Upload/Views/MediaEditorViewController.swift": 2098,
         "Packages/Features/Upload/Sources/Upload/Views/MediaPickerViewController.swift": 1211,
         "Packages/Features/Upload/Sources/Upload/Views/MediaTimelineTrackView.swift": 1935,
         "Packages/Features/Upload/Sources/Upload/Views/NewPostCells.swift": 1085,

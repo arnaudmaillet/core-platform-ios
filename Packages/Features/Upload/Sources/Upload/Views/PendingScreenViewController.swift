@@ -16,11 +16,10 @@ final class PendingScreenViewController: UIViewController {
         super.init(nibName: nil, bundle: nil)
         self.title = title
         guard showsClose else { return }
-        navigationItem.leftBarButtonItem = UIBarButtonItem(
-            systemItem: .close,
-            primaryAction: UIAction { [weak self] _ in self?.closePresentation() }
-        )
-        navigationItem.leftBarButtonItem?.identifier = "upload.pending.close"
+        // The owner's ✕ (#2957): the system's `.close` draws the SF Symbol.
+        navigationItem.leftBarButtonItem = BarItems.icon(
+            id: "upload.pending.close", image: AppSymbol.closeMark.image(role: .control), label: "Close"
+        ) { [weak self] in self?.closePresentation() }
     }
 
     @available(*, unavailable)
