@@ -1,4 +1,5 @@
 import CoreGraphics
+import DesignSystem
 import Foundation
 import QuartzCore
 import simd
@@ -8,7 +9,9 @@ import simd
 /// that travels — the owner's pick over a stretching neck between the faces
 /// — and moves as a thing with weight: a drop of light pulls out of the old
 /// face, its neck thinning and breaking like liquid; a critically damped
-/// spring throws it on a soft lob, a round head and a tapering tail that
+/// spring pulls it straight to the new face (#2951: it leaves the halo's
+/// edge on the side facing its target, never off sideways on a lob), a
+/// round head and a tapering tail that
 /// grows with its speed; it dims and gathers to a spark midway; and it comes
 /// to rest exactly on the new face — never past it (a light that runs past
 /// its face points at the wrong place) — melting into it, the face's shape
@@ -113,7 +116,10 @@ struct MapHaloHandoff: Equatable {
         leaving = Leaving(id: from.id, slot: from.slot, radius: from.slot.visibleRadius, since: now)
         target = to.slot
         position = from.slot.centre
-        velocity = Self.lob(from: from.slot.centre, to: to.slot.centre)
+        // Straight (#2951, the owner 2026-12-15: the drop leaves from the
+        // halo "on the side facing the target"): from rest, the spring pulls
+        // it along the line between the faces — no sideways lob (#2769's).
+        velocity = .zero
         span = hypot(to.slot.centre.x - from.slot.centre.x, to.slot.centre.y - from.slot.centre.y)
         started = now
         time = now
@@ -179,21 +185,12 @@ struct MapHaloHandoff: Equatable {
     /// a long soft braking, no rebound.
     static let response = 0.5
     static var omega: Double { 2 * .pi / response }
-    /// The lob it sets off on: a sideways speed (upward on the screen) that
-    /// lifts it about a ninth of the way off the straight line.
-    static let lift = 0.3
     /// How far along a new target counts it at most: midway in flight, so it
     /// gathers again rather than arrives at once.
     static let relaunch = 0.4
     /// The longest it may run before it counts as landed, whatever its face
     /// does (a map dragged without end).
     static let longest = 3.0
-
-    static func lob(from a: CGPoint, to b: CGPoint) -> CGVector {
-        var normal = CGVector(dx: -(b.y - a.y), dy: b.x - a.x)
-        if normal.dy > 0 { normal = CGVector(dx: -normal.dx, dy: -normal.dy) }
-        return CGVector(dx: normal.dx * lift * omega, dy: normal.dy * lift * omega)
-    }
 
     /// How far along it is, 0…1: how much nearer its face than when it set
     /// off.
@@ -580,5 +577,49 @@ struct MapHaloShape: Equatable {
     /// centre, the radius, its corner.
     func shape(at radius: Double) -> SIMD4<Float> {
         SIMD4(Float(centre.x), Float(centre.y), Float(radius), Float(corner))
+    }
+}
+
+extension MapHaloShape {
+    /// The signed distance from `point` to its edge, where its halo starts
+    /// at rest (points; under 0 inside): the halo shader's `handoffShape` at
+    /// its visible radius, or its `handoffCutShape` when it is cut by its
+    /// badge (#2792), with the same tips (`AvatarMarkCut`) — the CPU twin of
+    /// the picture's edge `leavingHole` keeps clear (#2951). Pure.
+    func edgeDistance(
+        to point: CGPoint, pixelsPerPoint: Double = MapHaloHandoffUniforms.defaultPixelsPerPoint
+    ) -> Double {
+        edgeField(pixelsPerPoint: pixelsPerPoint)(point)
+    }
+
+    /// `edgeDistance` as a function of the point, its badge's tip found once.
+    private func edgeField(pixelsPerPoint: Double) -> (CGPoint) -> Double {
+        let centre = self.centre, visible = visibleRadius, corner = self.corner
+        // The shader's `faceHalf`: its rectangle at its square's area.
+        let root = aspect == 1 ? 1 : max(aspect, 1e-4).squareRoot()
+        let halfWidth = root, halfHeight = 1 / root
+        guard cuts else {
+            return { point in
+                let dx = Double(point.x - centre.x), dy = Double(point.y - centre.y)
+                if visible <= 0.5 { return (dx * dx + dy * dy).squareRoot() - visible }
+                return MapFaceShape.outlineDistance(
+                    x: dx / visible, y: dy / visible, corner: corner, halfWidth: halfWidth, halfHeight: halfHeight
+                ) * visible
+            }
+        }
+        let outline = max(outlineRadius, 0.01), shift = outlineRadius - Double(MapFaceRim.width) - visible
+        let exponent = MapFaceShape.exponent(corner: corner)
+        let tip = AvatarMarkCut.tip(
+            exponent: exponent,
+            radius: max(AvatarMarkCut.unit.tip, Double(AvatarMarkCut.minimumTipPixels) / (outline * pixelsPerPoint)),
+            inset: Double(MapFaceRim.width) / outline, halfWidth: halfWidth, halfHeight: halfHeight
+        )
+        return { point in
+            let cut = AvatarMarkCut.cutDistance(
+                x: Double(point.x - centre.x) / outline, y: Double(point.y - centre.y) / outline, exponent: exponent,
+                tip: tip, halfWidth: halfWidth, halfHeight: halfHeight
+            )
+            return cut * outline + shift
+        }
     }
 }

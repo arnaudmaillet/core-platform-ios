@@ -61,6 +61,13 @@ extension MapFacesScene {
         renderer.live.share = heardPicture.share(at: now)
     }
 
+    /// Whether a change of the halo's face sends the drop of light: the
+    /// viewer's own step only (#2922), never under Reduce Motion — the halos
+    /// cross-fade there (#2951). Pure.
+    nonisolated static func haloTravels(viewerStepped: Bool, reducesMotion: Bool) -> Bool {
+        viewerStepped && !reducesMotion
+    }
+
     /// `id` wears the halo now (nil: none) — the largest of the three. From
     /// another face, the halo travels over first and `id` wears it when it
     /// lands; a new face mid-flight turns it there, and none (or one it
@@ -74,8 +81,9 @@ extension MapFacesScene {
         renderer.haloLevel = heardHalo.level
         heardHaloStep = 0
         // One meaning for the light (#2922): the drop of light answers the
-        // viewer's own step only; any other change cross-fades in place.
-        let travels = haloTravelsNext
+        // viewer's own step only; any other change cross-fades in place —
+        // and every change under Reduce Motion (#2951): the halos cross-fade.
+        let travels = Self.haloTravels(viewerStepped: haloTravelsNext, reducesMotion: model.reduceMotion)
         haloTravelsNext = false
         if travels {
             handHalo(from: previous, to: id, level: level)
@@ -171,7 +179,7 @@ extension MapFacesScene {
         case .draw(var uniforms):
             haloHandoff = handoff
             uniforms.cuts.w = Float(renderer.pixelsPerPoint)
-            return uniforms
+                return uniforms
         case .landed(let id):
             haloHandoff = nil
             if id == haloID { setHaloFlag(id) }

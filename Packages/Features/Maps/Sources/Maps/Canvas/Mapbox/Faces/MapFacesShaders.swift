@@ -562,6 +562,22 @@ enum MapFacesShaders {
         return dot(p, float2(a, b)) - r1;
     }
 
+    // How much of the face the halo leaves covers `p`, 0…1 (#2951): its
+    // picture's edge where the face visibly ends — less its mark's cut, plus
+    // the mark, when it cuts — antialiased over a pixel.
+    // Nothing with no face left (the halo at rest, `outlines.y` 0).
+    static float leavingHole(float2 p, constant HandoffUniforms &h, float4 fromTip, float4 fromDirs) {
+        if (h.outlines.y <= 0.5) { return 0.0; }
+        float ppp = max(h.cuts.w, 1.0);
+        if (h.cuts.x < 0.5) { return coverage(handoffShape(p, h.from.xy, h.outlines.y, h.from.w, h.aspects.x) * ppp); }
+        float rr = max(h.outlines.x, 0.01);
+        float2 box = faceHalf(h.aspects.x);
+        float2 m = (p - h.from.xy) / rr - float2(0.0, kMarkCentreY + box.y - 1.0);
+        float picture = handoffCutShape(p, h.from.xy, h.outlines.x, h.cuts.z, h.outlines.y, h.from.w, h.aspects.x,
+                                        fromTip, fromDirs);
+        return coverage(min(picture, markEllipse(m, kMarkRadii) * rr) * ppp);
+    }
+
     // One point of the halo's pass (`handoffFragment`), its faces' tips found
     // (`handoffTips`): the tests run it on the GPU too.
     static float4 handoffColour(float2 p, constant HandoffUniforms &h, float4 fromTip, float4 fromDirs,
@@ -609,6 +625,16 @@ enum MapFacesShaders {
             : handoffShape(p, h.to.xy, h.to.z, h.to.w, h.aspects.y);
         d = handoffUnion(handoffUnion(d, dFrom, h.head.w), dTo, h.head.w);
         float glow = handoffGlow(d, h.view.w) * h.view.z; // dimmer midway, bright at either face
+        // ⚠️ NEVER OVER THE FACE IT LEAVES (#2951, the owner's device
+        // 2026-12-15: the leaving face turned into an opaque violet-to-cyan
+        // square). The glow is full inside its shapes, and the face it leaves
+        // lies UNDER this pass till the drop has cleared it (#2814): the
+        // drop's fill covered its picture. Masked out inside that face —
+        // its picture less its mark's cut, and its mark (#2792), at its
+        // corner and shape (#2785, #2949) — the halo is a ring with the face
+        // as its hole, and the drop a bead pulled off its edge toward the
+        // target. The picture's edge is `MapHaloShape.edgeDistance`'s.
+        glow *= 1.0 - leavingHole(p, h, fromTip, fromDirs);
         // The signature gradient across it, as round a face — on a face's
         // scale even while the head is a spark, so the tail keeps both ends —
         // along its axis, turning slowly round the face (#2831).
