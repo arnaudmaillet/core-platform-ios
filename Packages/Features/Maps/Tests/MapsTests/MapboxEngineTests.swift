@@ -18,6 +18,21 @@ struct MapTokenTests {
         #expect(!MapFlags.hasPublicToken("$(MAPBOX_ACCESS_TOKEN)"))
         #expect(!MapFlags.hasPublicToken("sk.secret"))
     }
+
+    /// Without a public token (a simulator build), the map starts on the
+    /// plain ground, a style with no source to fetch; with one, on the
+    /// shipped style.
+    @Test func aTokenlessBuildStartsOnAPlainGround() throws {
+        #expect(MapboxTokenlessStyle.json(for: "pk.test") == nil)
+        let json = try #require(MapboxTokenlessStyle.json(for: nil))
+        #expect(MapboxTokenlessStyle.json(for: "$(MAPBOX_ACCESS_TOKEN)") == json)
+        let style = try #require(
+            try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        )
+        #expect(style["version"] as? Int == 8)
+        #expect((style["sources"] as? [String: Any])?.isEmpty == true)
+        #expect((style["layers"] as? [[String: Any]])?.map { $0["type"] as? String } == ["background"])
+    }
 }
 
 struct MapboxBaseStyleTests {
