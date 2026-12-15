@@ -16,7 +16,7 @@ extension MapboxCanvas {
 
     /// Whether the globe is on the screen: a step turns it.
     private var stepsOnThePlanet: Bool {
-        let tuning = snappedNav?.tuning.move ?? .standard
+        let tuning = snappedNav.tuning.move
         return Double(map.cameraState.zoom) < tuning.planetZoom
     }
 
@@ -44,7 +44,7 @@ extension MapboxCanvas {
     /// is drawn in the comfort zone; else by how far its centre moves, in
     /// screens along the move and in metres.
     func snappedStepMove(to post: MapSnappedReach.Post, direction: CGVector, allowsBell: Bool) -> MapStepMove {
-        let tuning = snappedNav?.tuning ?? .standard
+        let tuning = snappedNav.tuning
         if let point = snappedScreenPoint(of: post), snappedIsOnScreen(post), MapSnappedCamera.centre(
             target: point, spot: snappedFocusSpot, free: topThreeViewport,
             viewCentre: CGPoint(x: mapView.bounds.midX, y: mapView.bounds.midY),

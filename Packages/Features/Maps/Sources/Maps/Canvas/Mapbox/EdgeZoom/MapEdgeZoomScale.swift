@@ -2,7 +2,7 @@ import CoreGraphics
 import DesignSystem
 import Foundation
 
-/// The edge zoom's arithmetic (#2668, part 1, `-map-edge-zoom`): the named
+/// The edge zoom's arithmetic (#2668, part 1): the named
 /// stops, the tape's ticks, the thumb's travel and the release's glide. Pure,
 /// for tests: no view, no map.
 ///

@@ -61,7 +61,7 @@ extension MapsViewController {
         guard !usage.isSessionOpen else { return }
         usage.isSessionOpen = true
         // A new visit, a new trail of steps (#2924).
-        (canvas as? MapboxCanvas)?.snappedNav?.startTrail()
+        (canvas as? MapboxCanvas)?.snappedNav.startTrail()
         usageRecord(.sessionStarted)
         usage.openingAsk += 1
         usageReadOpening(ask: usage.openingAsk, delays: Self.usageOpeningDelays)

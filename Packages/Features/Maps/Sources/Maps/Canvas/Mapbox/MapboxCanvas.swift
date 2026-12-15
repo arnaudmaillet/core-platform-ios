@@ -16,11 +16,13 @@ import UIKit
 ///   #2676 — they pack and turn into dots, never cluster — the three most
 ///   popular in view drawn as bigger graded discs
 ///   (`MapboxCanvas+FacesTopThree`, #2637, #2645).
-/// - **The edge zoom** (`MapboxCanvas+EdgeZoom`, #2668): with
-///   `-map-edge-zoom`, a one-thumb zoom along either edge and its ruler.
-/// - **The zoom tilt** (`MapboxCanvas+ZoomTilt`, #2668): with
-///   `-map-zoom-tilt`, the pitch follows the zoom (`MapZoomTilt`), the 3D
-///   buildings with it; the faces stay upright through the tilted camera.
+/// - **The edge zoom** (`MapboxCanvas+EdgeZoom`, #2668): a one-thumb zoom
+///   along either edge and its ruler.
+/// - **The zoom tilt** (`MapboxCanvas+ZoomTilt`, #2668): the pitch follows
+///   the zoom (`MapZoomTilt`), the 3D buildings with it; the faces stay
+///   upright through the tilted camera.
+/// - **Snapped navigation** (`MapboxCanvas+Snapped`, #2803): one finger
+///   steps between posts, two fingers pan.
 /// - **The featured post** (`MapboxCanvas+Featured`): over the symbol layer
 ///   only, the one view, handed over from its layer marker in the spike's
 ///   order. The packed faces show none: the top three stand in its place.
@@ -94,19 +96,16 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// A face's verbs for VoiceOver (#2928, `-map-mvp`): its long press's
     /// menu as custom actions. Nil: none.
     var faceActions: ((any MapMarker) -> [UIAccessibilityCustomAction])?
-    /// The edge zoom (#2668, `MapboxCanvas+EdgeZoom`): VoiceOver's "Zoom"
-    /// always (#2842); the thumb's gesture only with `-map-edge-zoom`
-    /// (`hasGesture`).
+    /// The edge zoom (#2668, `MapboxCanvas+EdgeZoom`): the thumb's gesture,
+    /// its ruler and VoiceOver's "Zoom" (#2842).
     var edgeZoom: MapEdgeZoomController?
     /// Where the map screen's bottom chrome (the filter pills) starts, in
     /// the container: the edge zoom's strips end above it.
     var edgeZoomBottomChrome: (() -> CGFloat?)?
-    /// The tilt that follows the zoom (#2668, `-map-zoom-tilt`,
-    /// `MapboxCanvas+ZoomTilt`); nil with the flag off: the map stays flat.
-    var zoomTilt: MapZoomTiltDriver?
-    /// Snapped navigation between posts (#2803, `-map-snapped-nav`,
-    /// `MapboxCanvas+Snapped`); nil with the flag off: the map is today's.
-    var snappedNav: MapSnappedNavigator?
+    /// The tilt that follows the zoom (#2668, `MapboxCanvas+ZoomTilt`).
+    private(set) lazy var zoomTilt = MapZoomTiltDriver(camera: self)
+    /// Snapped navigation between posts (#2803, `MapboxCanvas+Snapped`).
+    private(set) lazy var snappedNav = MapSnappedNavigator(host: self)
     /// The snapped gestures' delegate (#2803): they recognise alongside the
     /// map's.
     let snappedGestureDelegate = MapSnappedGestureDelegate()
@@ -146,10 +145,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         imagePipeline: ImagePipeline,
         iconCatalog: (any AnimatedIconProviding)?,
         previewCatalog: AnimatedIconCatalog?,
-        style: MapboxBaseStyle = .launch(),
-        edgeZooms: Bool = MapFlags.drawsEdgeZoom(),
-        zoomTilts: Bool = MapFlags.drawsZoomTilt(),
-        snappedNavs: Bool = MapFlags.drawsSnappedNav()
+        style: MapboxBaseStyle = .launch()
     ) {
         self.style = style
         // ⚠️ BEFORE ANY MAPBOX OBJECT: the SDK starts its events service with
@@ -185,9 +181,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         configureMapView()
         observeMap()
-        if zoomTilts { installZoomTilt() }
-        installEdgeZoom(gesture: edgeZooms)
-        if snappedNavs { installSnappedNav() }
+        installZoomTilt()
+        installEdgeZoom()
+        installSnappedNav()
         #if DEBUG
         stylePicker = picker
         picker.attach(to: self)

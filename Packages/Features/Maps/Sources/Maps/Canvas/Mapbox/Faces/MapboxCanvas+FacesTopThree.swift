@@ -35,7 +35,7 @@ extension MapboxCanvas {
         let viewport = topThreeViewport
         // The lasting free mode looks through a loupe (#2809): the three
         // nearest the focus spot, by popularity among themselves.
-        let loupe = snappedNav?.isFreeLocked == true
+        let loupe = snappedNav.isFreeLocked
         var picked = loupe
             ? PlacementTopThree.loupe(posts, centre: snappedFocusSpot, viewport: viewport, current: faces.topIDs)
             : PlacementTopThree.pick(posts, viewport: viewport, current: faces.topIDs)
@@ -45,7 +45,8 @@ extension MapboxCanvas {
         // layout leaves the boost out: a focus a neighbour hides there lost
         // its place, and the halo went back to the old face, the owner
         // 2026-12-09), else the face hiding it.
-        if let navigator = snappedNav, !navigator.mode.isFree,
+        let navigator = snappedNav
+        if !navigator.mode.isFree,
            let focus = snappedShownFocus(drawn: Set(posts.map(\.id)).union(snappedCandidates().map(\.id))) {
             picked = MapSnappedOrder.three(focus: focus, ranked: picked)
             if focus != navigator.focusID { navigator.follow(focus) }
@@ -71,7 +72,7 @@ extension MapboxCanvas {
     /// rest): the three nearest the spot among the faces drawn now, a tenth
     /// of a second apart at most. The heard face is left as it is.
     func pickLoupeWhileMoving() {
-        guard snappedNav?.isFreeLocked == true else { return }
+        guard snappedNav.isFreeLocked else { return }
         let now = CACurrentMediaTime()
         guard now - loupePickedAt >= 0.1 else { return }
         loupePickedAt = now
@@ -108,12 +109,10 @@ extension MapboxCanvas {
         return PlacementTopThree.led(by: lead, ranked, candidates: candidates)
     }
 
-    /// The halo face's sharp cover and the next ones (#2811,
-    /// `-map-heard-media-large`): the first of the three, when its post is a
-    /// media, loads its cover at the heard size; the other two are fetched
-    /// ahead.
+    /// The halo face's sharp cover and the next ones (#2811): the first of
+    /// the three, when its post is a media, loads its cover at the heard
+    /// size; the other two are fetched ahead.
     func refreshHeardCover() {
-        guard MapFacesScene.heardMediaLarge else { return }
         let media: (String) -> URL? = { [store] id in
             guard let pin = (store.entry(id)?.marker as? MapAnnotation)?.pin, !pin.isText else { return nil }
             return pin.thumbnailURL

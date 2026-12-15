@@ -24,7 +24,7 @@ struct MapUsageCameraWatch {
     struct Tilting: Equatable {
         /// Two fingers tilt the map (`pitchEnabled`).
         var byFingers = false
-        /// The pitch follows the zoom (`-map-zoom-tilt`, `MapZoomTilt`): a
+        /// The pitch follows the zoom (#2668, `MapZoomTilt`): a
         /// pitch on its curve is the viewer's zoom's, whatever moved it.
         var followsZoom = false
     }

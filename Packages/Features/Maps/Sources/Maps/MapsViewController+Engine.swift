@@ -24,13 +24,11 @@ extension MapsViewController {
     /// Whether the missing token was said already: once per launch.
     @MainActor private static var saidTokenIsMissing = false
 
-    /// The edge zoom's strips (#2668, `-map-edge-zoom`) end above the
-    /// bottom chrome: the top of its highest row showing (the locate row,
-    /// the row of people and places, #2703), in the map's view. Without the
-    /// flag the strip (the tab exit's, VoiceOver's "Zoom") runs to the
-    /// bottom safe area, as before #2842.
+    /// The edge zoom's strips (#2668) end above the bottom chrome: the top
+    /// of its highest row showing (the locate row, the row of people and
+    /// places, #2703), in the map's view.
     func wireEdgeZoomChrome() {
-        guard let mapbox = canvas as? MapboxCanvas, mapbox.edgeZoom?.hasGesture == true else { return }
+        guard let mapbox = canvas as? MapboxCanvas, mapbox.edgeZoom != nil else { return }
         mapbox.edgeZoomBottomChrome = { [weak self] in
             guard let self, barsStack.window != nil else { return nil }
             return barsStack.arrangedSubviews

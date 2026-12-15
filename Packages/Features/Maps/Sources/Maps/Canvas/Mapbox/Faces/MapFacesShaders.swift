@@ -757,7 +757,7 @@ final class MapFacesShaderCache: @unchecked Sendable {
             // The free mode's ripple (#2809) too: made on its first frame, its
             // pipeline held that frame long enough to lose half the ripple.
             _ = pipeline(device: device, key: usual, program: .wave)
-            if MapFacesScene.spreadHidden { _ = pipeline(device: device, key: usual, program: .flower) }
+            _ = pipeline(device: device, key: usual, program: .flower)
         }
     }
 

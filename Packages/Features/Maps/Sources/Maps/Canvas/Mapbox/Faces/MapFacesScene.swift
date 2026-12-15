@@ -173,11 +173,6 @@ final class MapFacesScene {
     /// The screen's chrome, each frame grown by its margin (#2921, the MVP):
     /// no face is laid on one (`PlacementProjection.keepOut`). Empty: none.
     var keepOut: [CGRect] = []
-    /// `-map-heard-media-large`, read once.
-    nonisolated static let heardMediaLarge = MapFlags.heardMediaLarge()
-    /// `-map-spread-hidden` (#2822), read once.
-    nonisolated static let spreadHidden = MapFlags.spreadHidden()
-
     /// A face's land for the spread (#2822): its country's outline, so its
     /// hidden posts never cross a border or stand on the sea. Nil: a face on
     /// the sea spreads nothing.
@@ -443,9 +438,9 @@ final class MapFacesScene {
     private func prepare(_ frame: MapFacesFrame) -> MapFacesDrawList {
         frameCount += 1
         lastFrame = frame
-        // `-map-heard-media-large` (#2811): the media sizes follow the
-        // screen's width — a third of it for the first.
-        if Self.heardMediaLarge, frame.width > 0, heardWidth != frame.width {
+        // The heard media large (#2811): the media sizes follow the screen's
+        // width — a third of it for the first.
+        if frame.width > 0, heardWidth != frame.width {
             heardWidth = frame.width
             model.placement.topMediaDiameters = PlacementTopThree.mediaDiameters(screenWidth: frame.width)
         }
@@ -715,10 +710,10 @@ extension MapFacesScene {
             // passes chain from the resting layout, without the three.
             topIDs: topIDs, previous: restingLayout ?? lastLayout, config: model.placement,
             // A city's hidden posts around its face, at region zoom (#2822).
-            spread: Self.spreadHidden ? PlacementSpread(
+            spread: PlacementSpread(
                 allowance: PlacementSpread.allowance(zoom: camera.zoom), memory: lastLayout?.spreadMemory ?? .empty,
                 freeArea: freeArea, land: Self.spreadLand
-            ) : nil
+            )
         )
     }
 

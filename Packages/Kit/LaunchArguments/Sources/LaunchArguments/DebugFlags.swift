@@ -49,30 +49,9 @@ public enum DebugFlags {
              detail: "Every profile gets six demo tabs (empty pages) beside its real ones, to see the selector "
                 + "with many tabs: four slots, the arrows, the snap (#2694)",
              appliesAtLaunch: true),
-        Flag(argument: "-map-edge-zoom", title: "Map: edge zoom",
-             detail: "Slide up or down along either edge of the Mapbox map to zoom, a ruler of ticks and the level's "
-                + "name in a glass bubble while you slide (#2668)",
-             appliesAtLaunch: true),
-        Flag(argument: "-map-zoom-tilt", title: "Map: zoom tilt",
-             detail: "The Mapbox map tilts as you zoom in: flat to Neighbourhood, 45° at Street, the 3D buildings "
-                + "only while tilted; zooming out lays it flat (#2668)",
-             appliesAtLaunch: true),
-        Flag(argument: "-map-snapped-nav", title: "Map: snapped navigation",
-             detail: "A short swipe on the Mapbox map steps the halo, its sound and its preview to the next post in "
-                + "that direction; a long drag pans freely, and snapped comes back after a second at rest (#2803)",
-             appliesAtLaunch: true),
         Flag(argument: "-tab-swipe", title: "Swipe between tabs",
              detail: "Past the ends of Messages' and Profile's tabs, and from the map's right edge, a swipe brings "
                 + "the tab beside, on black with the display's rounded corners (#2821)",
-             appliesAtLaunch: true),
-        Flag(argument: "-map-heard-media-large", title: "Map: the heard media large",
-             detail: "The map's heard post, when it is a media, takes a third of the screen's width (4:5); the "
-                + "other two of the top three a quarter more (#2811)",
-             appliesAtLaunch: true),
-        Flag(argument: "-map-spread-hidden", title: "Map: hidden posts spread",
-             detail: "At region zoom, the posts a city's face hides spread into the free room around it, the most "
-                + "popular nearest, never past a border or onto another place; they glide back as the map zooms in "
-                + "(#2822)",
              appliesAtLaunch: true),
         Flag(argument: "-map-mvp", title: "Map: MVP",
              detail: "One gesture, one light, one focus (#2920): a quiet base map, the camera moves only for you, "

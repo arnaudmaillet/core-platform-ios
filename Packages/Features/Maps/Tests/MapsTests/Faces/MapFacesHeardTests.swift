@@ -76,10 +76,11 @@ struct MapFacesHeardTests {
     }
 
     /// A compressed frame (a device decoder's `&8v0`) or any other format
-    /// is converted to a plain `420v` of the disc's size, and drawn.
+    /// is converted to a plain `420v` of the heard media's size (420 px a
+    /// short side, #2811), and drawn.
     @Test func anUnreadableFrameIsConvertedToTheDiscsSize() throws {
-        #expect(MapFacesLive.convertedSize(width: 720, height: 1_280) == (360, 640))
-        #expect(MapFacesLive.convertedSize(width: 1_920, height: 1_080) == (640, 360))
+        #expect(MapFacesLive.convertedSize(width: 720, height: 1_280) == (420, 746))
+        #expect(MapFacesLive.convertedSize(width: 1_920, height: 1_080) == (746, 420))
         #expect(MapFacesLive.convertedSize(width: 200, height: 300) == (200, 300))
         #expect(MapFacesLive.convertedSize(width: 0, height: 300) == (0, 0))
         let device = try #require(MTLCreateSystemDefaultDevice())
@@ -92,7 +93,7 @@ struct MapFacesHeardTests {
         #expect(live.isConverted && live.canDraw)
         let frame = try #require(live.frame)
         #expect(CVPixelBufferGetPixelFormatType(frame) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
-        #expect(CVPixelBufferGetWidth(frame) == 360 && CVPixelBufferGetHeight(frame) == 640)
+        #expect(CVPixelBufferGetWidth(frame) == 420 && CVPixelBufferGetHeight(frame) == 746)
         #expect(live.bind()?.chroma != nil)
     }
 

@@ -66,9 +66,8 @@ extension MapsViewController {
             mvp.pendingFaceMenu = nil
             return pill.openMenu()
         }
-        guard let navigator = mapbox.snappedNav else { return }
         mvp.pendingFaceMenu = (id, Date().addingTimeInterval(Self.faceMenuWait))
-        navigator.focusByRotor(id)
+        mapbox.snappedNav.focusByRotor(id)
     }
 
     /// How long a pressed face may take to be heard and named by the pill.

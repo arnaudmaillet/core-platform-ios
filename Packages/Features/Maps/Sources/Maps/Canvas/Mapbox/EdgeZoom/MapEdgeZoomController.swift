@@ -28,8 +28,8 @@ protocol MapEdgeZoomHost: AnyObject {
     func edgeZoomDidRest()
 }
 
-/// The edge zoom (#2668, part 1, `-map-edge-zoom`): a one-thumb zoom along
-/// either edge of the Mapbox map.
+/// The edge zoom (#2668, part 1; the map's own since #2944): a one-thumb
+/// zoom along either edge of the Mapbox map.
 ///
 /// - **The gesture** (`MapEdgeZoomRecognizer`): a mostly vertical start in a
 ///   28 pt strip (`MapEdgeZoomStrips`); up zooms in, one level per 40 pt the thumb travels from
@@ -45,11 +45,9 @@ protocol MapEdgeZoomHost: AnyObject {
 ///   without speed leaves the zoom where it is. Reduce Motion: no glide.
 /// - **Haptics**: a tick on each named stop, a firmer one at either end
 ///   (`MapEdgeZoomDetents`).
-/// - **VoiceOver**: one adjustable "Zoom" element, a level per swipe. It is
-///   the map's zoom without a gesture (the owner's decision 7, design doc
-///   0018 Q6), so it is there WITH OR WITHOUT the flag, Release included:
-///   only the thumb's gesture, the ruler's showing and the hint are the
-///   flag's (`install(over:gestureOn:holding:)`).
+/// - **VoiceOver**: one adjustable "Zoom" element, a level per swipe: the
+///   map's zoom without a gesture (the owner's decision 7, design doc 0018
+///   Q6).
 /// - **The first run**: one glow along the right edge, never again.
 @MainActor
 final class MapEdgeZoomController: NSObject {
@@ -113,27 +111,16 @@ final class MapEdgeZoomController: NSObject {
         accessibilityElement.step = { [weak self] levels in self?.step(levels: levels) }
     }
 
-    /// Whether the thumb's gesture is installed (`-map-edge-zoom`). Without
-    /// it, VoiceOver's "Zoom" still is (#2842).
-    private(set) var hasGesture = false
-
-    /// The thumb's recogniser once installed, for the map's other gestures
-    /// to wait on; nil without the flag (one in no view never fails).
-    var installedRecognizer: MapEdgeZoomRecognizer? { hasGesture ? recognizer : nil }
-
     /// Puts the zoom over the map, once: the ruler over `container` and, on
-    /// it, VoiceOver's "Zoom" — always (#2842, 0018 Q6: the equivalent of
-    /// the map's zoom gestures). With the flag (`gestureView` given), the
-    /// thumb's gesture on `gestureView` too, `gestures` (the map's own)
-    /// waiting for it to fail, and the first run's hint.
-    func install(over container: UIView, gestureOn gestureView: UIView?, holding gestures: [UIGestureRecognizer]) {
+    /// it, VoiceOver's "Zoom" (#2842, 0018 Q6: the equivalent of the map's
+    /// zoom gestures); the thumb's gesture on `gestureView`, `gestures` (the
+    /// map's own) waiting for it to fail; and the first run's hint.
+    func install(over container: UIView, gestureOn gestureView: UIView, holding gestures: [UIGestureRecognizer]) {
         ruler.frame = container.bounds
         ruler.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         ruler.addSubview(accessibilityElement)
         ruler.onLayout = { [weak self] in self?.layout() }
         container.addSubview(ruler)
-        guard let gestureView else { return }
-        hasGesture = true
         ruler.onWindow = { [weak self] in self?.didAppear() }
         gestureView.addGestureRecognizer(recognizer)
         for gesture in gestures { gesture.require(toFail: recognizer) }
@@ -322,7 +309,7 @@ final class MapEdgeZoomController: NSObject {
 }
 
 extension MapEdgeZoomController {
-    /// `-map-edge-zoom-demo`: a grab mid-way down the right strip, a slide of
+    /// `-maps-edge-zoom-demo`: a grab mid-way down the right strip, a slide of
     /// 135 pt (about 3.4 levels) over 1.5 s, a 6 s hold, the release — what a
     /// thumb does, for the simulator's captures.
     func playDemo(outward: Bool, points: CGFloat = 135) async {
@@ -444,7 +431,7 @@ final class MapEdgeZoomAccessibilityView: UIView {
 }
 
 /// The first run's hint (#2668): once per install, the first time the map
-/// opens with the flag on. Its record is a plain preference.
+/// opens. Its record is a plain preference.
 enum MapEdgeZoomHint {
     static let key = "maps.edgeZoom.hintShown"
 

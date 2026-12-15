@@ -14,9 +14,8 @@ extension MapboxCanvas {
     ///
     /// - **Double-tap zoom off**: a marker tap otherwise waits for the double
     ///   tap to fail — 377 ms on the owner's phone, 21 ms without (the spike).
-    /// - **No pitch by hand**: the map is flat (3D is off) —
-    ///   unless `-map-zoom-tilt` (#2668) tilts it with the zoom; the viewer
-    ///   never tilts it with two fingers either way.
+    /// - **No pitch by hand**: the zoom tilts the map (#2668); the viewer
+    ///   never tilts it with two fingers.
     /// - **120 Hz** on a ProMotion phone: Mapbox draws only while the camera
     ///   moves, so a resting map costs nothing more.
     /// - **`.sync` presentation**: Mapbox's documented mode for views on the
@@ -107,7 +106,7 @@ extension MapboxCanvas {
         isStyleLoaded = true
         applyBaseStyle()
         // The base's configuration has no 3D: the tilt's objects again.
-        zoomTilt?.styleReloaded()
+        zoomTilt.styleReloaded()
         do {
             try map.setProjection(StyleProjection(name: .globe))
         } catch {
@@ -130,7 +129,6 @@ extension MapboxCanvas {
         if isFirstLoad {
             #if DEBUG
             startFacesQAIfAsked()
-            startZoomTiltQAIfAsked()
             #endif
         }
     }
@@ -169,7 +167,7 @@ extension MapboxCanvas {
             applyBaseStyle()
             applyCalmInk(dark: dark)
             // The whole base was set again: the 3D objects as they were.
-            zoomTilt?.styleReloaded()
+            zoomTilt.styleReloaded()
         } else {
             try? map.setStyleImportConfigProperty(
                 for: MapboxBaseStyle.importID, config: "lightPreset", value: MapboxBaseStyle.lightPreset(dark: dark)
@@ -300,7 +298,7 @@ extension MapboxCanvas {
         // The three keep their sizes while the map moves (#2637), and the
         // map draws at its full rate again (`facesPaceChanged`).
         topThreeRest.cancel()
-        snappedNav?.mapMoved()
+        snappedNav.mapMoved()
         mapView.preferredFrameRateRange = Self.mapFrameRateRange
         guard !instantRestPending else { return }
         delegate?.canvasWillMove(self)
@@ -346,7 +344,7 @@ extension MapboxCanvas {
         // At rest: the faces' last pass runs at the exact camera (#2628).
         faces.setNeedsFrame()
         scheduleTopThreePick()
-        snappedNav?.mapRested()
+        snappedNav.mapRested()
         delegate?.canvasDidRest(self)
         accessibility.setNeedsRebuild()
     }
@@ -411,7 +409,7 @@ extension MapboxCanvas: GestureManagerDelegate {
             faces.releaseLayout()
             // Two fingers (the pan needs two with snapped navigation), a
             // pinch or the quick zoom: always free (#2803).
-            snappedNav?.zoomGestureBegan()
+            snappedNav.zoomGestureBegan()
             usageCause = .finger
             beginMoving()
             // A pinch or a pan stops the edge zoom's glide (#2668).

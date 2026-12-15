@@ -1,12 +1,11 @@
 import CoreGraphics
 import DesignSystem
 import Foundation
-import LaunchArguments
 import Testing
 import UIKit
 @testable import Maps
 
-// The edge zoom (#2668, part 1, `-map-edge-zoom`): the stops and ticks, the
+// The edge zoom (#2668, part 1): the stops and ticks, the
 // thumb's travel relative to the grab (the owner's model, 2026-12-02: "comme
 // Snapchat"), the tape under the thumb, the release, the haptics, the
 // gesture's arbitration and VoiceOver's Zoom. None of it needs a Mapbox map:
@@ -314,17 +313,6 @@ struct MapEdgeZoomGestureTests {
         #expect(!MapEdgeZoomArbitration.isUnderWay(.failed))
     }
 
-    @Test func theFlagIsSwitchableFromTheDashboardOffByDefaultAndMapboxOnly() {
-        #expect(DebugFlags.all.contains { $0.argument == "-map-edge-zoom" && $0.appliesAtLaunch })
-        let suite = "MapEdgeZoomFlagTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
-        defer { defaults.removePersistentDomain(forName: suite) }
-        #expect(!DebugFlags.isOn("-map-edge-zoom", arguments: [], defaults: defaults))
-        #expect(MapFlags.edgeZoom(flagOn: true, isDebugBuild: true))
-        #expect(!MapFlags.edgeZoom(flagOn: false, isDebugBuild: true))
-        #expect(!MapFlags.edgeZoom(flagOn: true, isDebugBuild: false))
-    }
-
     @Test func theFirstRunsHintIsOwedOnce() {
         let suite = "MapEdgeZoomHintTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite) ?? .standard
@@ -537,20 +525,17 @@ struct MapEdgeZoomControllerTests {
         }
     }
 
-    /// ⚠️ VOICEOVER'S "ZOOM" WITHOUT THE FLAG (#2842, 0018 Q6): the map's
-    /// zoom has an equivalent with or without `-map-edge-zoom`; only the
-    /// thumb's gesture is the flag's.
-    @Test func voiceOversZoomIsThereWithoutTheThumbsGesture() {
+    /// The edge zoom is the map's own (#2944): the thumb's gesture on the
+    /// map, and VoiceOver's "Zoom" (#2842, 0018 Q6) — the map's zoom's
+    /// equivalent — on the right strip.
+    @Test func theThumbsGestureAndVoiceOversZoomAreBothInstalled() {
         let (controller, host) = controller(zoom: 10.5)
         let container = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         let map = UIView(frame: container.bounds)
         container.addSubview(map)
         withExtendedLifetime((controller, host)) {
-            controller.install(over: container, gestureOn: nil, holding: [])
-            #expect(!controller.hasGesture)
-            #expect(controller.installedRecognizer == nil)
-            #expect(controller.recognizer.view == nil, "no thumb's gesture on the map")
-            #expect((map.gestureRecognizers ?? []).isEmpty)
+            controller.install(over: container, gestureOn: map, holding: [])
+            #expect(controller.recognizer.view === map)
             let element = controller.accessibilityElement
             #expect(element.isDescendant(of: container))
             #expect(element.isAccessibilityElement && element.accessibilityLabel == "Zoom")
@@ -560,21 +545,6 @@ struct MapEdgeZoomControllerTests {
             element.accessibilityIncrement()
             #expect(host.zoom == 11.5)
             #expect(!controller.ruler.isShown, "VoiceOver's step shows no ruler")
-        }
-    }
-
-    /// With the flag, the thumb's gesture joins it on the map.
-    @Test func withTheFlagTheThumbsGestureJoinsIt() {
-        let (controller, host) = controller(zoom: 10.5)
-        let container = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        let map = UIView(frame: container.bounds)
-        container.addSubview(map)
-        withExtendedLifetime((controller, host)) {
-            controller.install(over: container, gestureOn: map, holding: [])
-            #expect(controller.hasGesture)
-            #expect(controller.installedRecognizer === controller.recognizer)
-            #expect(controller.recognizer.view === map)
-            #expect(controller.accessibilityElement.isDescendant(of: container))
         }
     }
 

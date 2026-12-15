@@ -57,10 +57,9 @@ final class MapFacesLive: @unchecked Sendable {
         let textures: [CVMetalTexture]
     }
 
-    /// A converted frame's short side, in pixels: the top face's 88 pt at
-    /// 3x, with room — the heard media's 134 pt at 3x with
-    /// `-map-heard-media-large` (#2811).
-    static let convertedSide = MapFacesScene.heardMediaLarge ? 420 : 360
+    /// A converted frame's short side, in pixels: the heard media's 134 pt
+    /// at 3x (#2811).
+    static let convertedSide = 420
 
     // Main thread only.
     private var cache: CVMetalTextureCache?

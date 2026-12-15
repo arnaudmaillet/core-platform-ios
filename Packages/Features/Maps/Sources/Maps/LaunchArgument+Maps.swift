@@ -7,14 +7,6 @@ extension LaunchArgument {
     static let currentCountry = LaunchArgument("-current-country")
     static let focusPullSlow = LaunchArgument("-focus-pull-slow")
     static let grabLog = LaunchArgument("-grab-log")
-    /// `-map-edge-zoom-demo [out]`: with `-map-edge-zoom`, a scripted grab on
-    /// the right strip a few seconds after launch — up (or down) about four
-    /// levels, held 6 s, let go — logged as `[edge-zoom]` lines, for the
-    /// simulator's captures, where no touch can be injected (#2668).
-    static let mapEdgeZoomDemo = LaunchArgument("-map-edge-zoom-demo")
-    /// `-map-edge-zoom-reveal-log`: with the edge zoom, the rail's tick wave
-    /// as drawn, logged after each show and hide (`[edge-zoom] reveal`).
-    static let mapEdgeZoomRevealLog = LaunchArgument("-map-edge-zoom-reveal-log")
     static let mapFreeDemo = LaunchArgument("-map-free-demo")
     static let mapFreeIndicator = LaunchArgument("-map-free-indicator")
     static let mapIconHud = LaunchArgument("-map-icon-hud")
@@ -25,8 +17,8 @@ extension LaunchArgument {
     /// `standard,default,dusk,contrast`, or a Studio URL first. A missing or
     /// unknown word keeps the shipped one.
     static let mapStyle = LaunchArgument("-map-style")
-    /// `-map-swipe-hold <dx>,<dy>[,<seconds>]`: with `-map-snapped-nav` and
-    /// `-map-swipe-target`, a one-finger swipe of (dx, dy) points held on the
+    /// `-map-swipe-hold <dx>,<dy>[,<seconds>]`: with `-map-swipe-target`, a
+    /// one-finger swipe of (dx, dy) points held on the
     /// focused face 10 s after launch — the target's pre-halo and the bridge
     /// (#2906) — lifted after `seconds` if given, for the simulator's
     /// captures, where no touch can be held.
@@ -46,6 +38,14 @@ extension LaunchArgument {
     static let mapsCameraLog = LaunchArgument("-maps-camera-log")
     static let mapsCountryRegion = LaunchArgument("-maps-country-region")
     static let mapsDemoGrab = LaunchArgument("-maps-demo-grab")
+    /// `-maps-edge-zoom-demo [out]`: a scripted grab on the edge zoom's right
+    /// strip a few seconds after launch — up (or down) about four levels,
+    /// held 6 s, let go — logged as `[edge-zoom]` lines, for the simulator's
+    /// captures, where no touch can be injected (#2668).
+    static let mapsEdgeZoomDemo = LaunchArgument("-maps-edge-zoom-demo")
+    /// `-maps-edge-zoom-reveal-log`: the edge zoom rail's tick wave as drawn,
+    /// logged after each show and hide (`[edge-zoom] reveal`).
+    static let mapsEdgeZoomRevealLog = LaunchArgument("-maps-edge-zoom-reveal-log")
     static let mapsFollowPlace = LaunchArgument("-maps-follow-place")
     static let mapsForceVideo = LaunchArgument("-maps-force-video")
     /// `-maps-hero-live-demo [delay]` (#2926, with `-map-mvp`): opens a video

@@ -242,7 +242,7 @@ final class MapStylePicker {
         } catch {
             print("[style-picker] configuration not taken: \(error)")
         }
-        canvas.zoomTilt?.styleReloaded()
+        canvas.zoomTilt.styleReloaded()
     }
 
     // MARK: The views

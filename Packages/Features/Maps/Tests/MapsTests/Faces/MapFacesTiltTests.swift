@@ -4,12 +4,11 @@ import simd
 import Testing
 @testable import Maps
 
-/// The faces through a tilted camera (#2668, part 2, `-map-zoom-tilt`): the
+/// The faces through a tilted camera (#2668, part 2, the zoom tilt): the
 /// Metal layer (#2628) and the placement (#2627) were built on a flat camera.
 /// A pitched camera is built here as Mapbox frames one — its vertical field
 /// of view, the camera at the centre's distance, tilted south of it — and the
-/// faces' projection is held to a pinhole camera computed directly. (On the
-/// simulator, `-map-zoom-tilt-run` holds it to Mapbox's own `point(for:)`.)
+/// faces' projection is held to a pinhole camera computed directly.
 struct MapFacesTiltTests {
     static let paris = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
 

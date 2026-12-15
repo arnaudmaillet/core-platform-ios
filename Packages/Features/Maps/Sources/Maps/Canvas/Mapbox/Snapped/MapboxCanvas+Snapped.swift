@@ -3,19 +3,18 @@ import LaunchArguments
 @preconcurrency import MapboxMaps
 import UIKit
 
-// Snapped navigation on the Mapbox map (#2803, `-map-snapped-nav`): the
-// canvas as the navigator's host — the faces a step may land on, the focus
+// Snapped navigation on the Mapbox map (#2803; the map's own since #2944):
+// the canvas as the navigator's host — the faces a step may land on, the focus
 // spot, the glide, the reach, and the focus put first among the three.
 
 extension MapboxCanvas: MapSnappedNavHost {
-    /// Sets the navigator up, once (`init`, the flag on, after the edge
-    /// zoom). One finger steps; two fingers pan freely — Mapbox's own pan,
-    /// its inertia included, made to need two touches (the owner
-    /// 2026-12-08: the pinch alone did not pan); a long press then a drag
-    /// pans freely too. No delay for either.
+    /// Sets the navigator up, once (`init`, after the edge zoom). One
+    /// finger steps; two fingers pan freely — Mapbox's own pan, its inertia
+    /// included, made to need two touches (the owner 2026-12-08: the pinch
+    /// alone did not pan); a long press then a drag pans freely too. No
+    /// delay for either.
     func installSnappedNav() {
-        let navigator = MapSnappedNavigator(host: self)
-        snappedNav = navigator
+        let navigator = snappedNav
         (mapView.gestures.panGestureRecognizer as? UIPanGestureRecognizer)?.minimumNumberOfTouches = 2
         let swipe = UIPanGestureRecognizer(target: navigator, action: #selector(MapSnappedNavigator.swipeMoved(_:)))
         swipe.maximumNumberOfTouches = 1
@@ -26,7 +25,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         press.allowableMovement = 12
         for recognizer in [swipe, press] as [UIGestureRecognizer] {
             recognizer.delegate = snappedGestureDelegate
-            if let edge = edgeZoom?.installedRecognizer { recognizer.require(toFail: edge) }
+            if let edge = edgeZoom?.recognizer { recognizer.require(toFail: edge) }
             mapView.addGestureRecognizer(recognizer)
         }
         installFreeToggle()
@@ -64,40 +63,32 @@ extension MapboxCanvas: MapSnappedNavHost {
                 try? await Task.sleep(for: .milliseconds(250))
             }
             print("MAPFACES swipe-hold lifted")
-            self?.snappedNav?.fingerLifted(translation: CGVector(dx: translation.x, dy: translation.y), speed: 0)
+            self?.snappedNav.fingerLifted(translation: CGVector(dx: translation.x, dy: translation.y), speed: 0)
         }
     }
     #endif
 
     /// Whether a reach's camera is under way (till its rest).
-    var snappedIsFlying: Bool { snappedNav?.isFlying ?? false }
+    var snappedIsFlying: Bool { snappedNav.isFlying }
 
     /// Whether the map is free now (the halo out, the sound off).
-    var snappedIsFree: Bool { snappedNav?.mode.isFree ?? false }
+    var snappedIsFree: Bool { snappedNav.mode.isFree }
 
     /// Whether the lasting free mode is on (#2809): the halo out, the heard
     /// face playing on.
-    var snappedIsFreeLocked: Bool { snappedNav?.isFreeLocked ?? false }
+    var snappedIsFreeLocked: Bool { snappedNav.isFreeLocked }
 
     func snappedCandidates() -> [MapSnappedPick.Candidate] {
-        let drawn = faces.drawnFaces().filter { store.entry($0.id).map { $0.marker is MapAnnotation } ?? false }
-        // The posts the focused face alone hides stay within a step (#2811:
-        // a heard media this large covers its neighbours), where they stand.
-        // Not with the spread (#2822, the owner 2026-12-11): a step lands
-        // only on a face drawn on the screen, never on a post that pops up
-        // there — the flower shows what the face hides.
-        guard !MapFacesScene.spreadHidden, let focus = snappedNav?.focusedID else { return drawn }
-        let shown = Set(drawn.map(\.id))
-        let hidden = faces.hiddenPosts(by: focus).filter {
-            !shown.contains($0.id) && (store.entry($0.id).map { $0.marker is MapAnnotation } ?? false)
-        }
-        return drawn + hidden
+        // A step lands only on a face drawn on the screen, never on a post
+        // that pops up there (#2822, the owner 2026-12-11): the flower shows
+        // what a face hides.
+        faces.drawnFaces().filter { store.entry($0.id).map { $0.marker is MapAnnotation } ?? false }
     }
 
     /// The half size `id`'s face takes once heard (#2811): a media among the
     /// three a third of the screen wide, 4:5; anything else, none.
     func heardFaceHalves(of id: String) -> CGSize {
-        guard MapFacesScene.heardMediaLarge, faces.model.records[id]?.shape == .square,
+        guard faces.model.records[id]?.shape == .square,
               let side = faces.model.placement.topMediaDiameters?.first else { return .zero }
         let halves = PlacementShape.halves(radius: side / 2, aspect: 4.0 / 5)
         return CGSize(width: halves.width, height: halves.height)
@@ -111,7 +102,7 @@ extension MapboxCanvas: MapSnappedNavHost {
 
     var snappedFocusSpot: CGPoint {
         let free = topThreeViewport
-        let height = snappedNav?.tuning.focusSpotHeight ?? MapSnappedNavTuning.standard.focusSpotHeight
+        let height = snappedNav.tuning.focusSpotHeight
         return CGPoint(x: free.midX, y: free.minY + free.height * height)
     }
 
@@ -120,7 +111,7 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// The comfort zone (#2923): the free map less `comfortInset` a side.
     var snappedComfortZone: CGRect? {
         let free = topThreeViewport
-        let inset = snappedNav?.tuning.comfortInset ?? MapSnappedNavTuning.standard.comfortInset
+        let inset = snappedNav.tuning.comfortInset
         return free.insetBy(dx: free.width * inset, dy: free.height * inset)
     }
 
@@ -131,13 +122,14 @@ extension MapboxCanvas: MapSnappedNavHost {
     func snappedChanged() {
         #if DEBUG
         if Self.logsTopThree {
-            print("MAPFACES snapped \(snappedIsFree ? "free" : "snapped") focus=\(snappedNav?.focusedID ?? "-")")
+            print("MAPFACES snapped \(snappedIsFree ? "free" : "snapped") focus=\(snappedNav.focusedID ?? "-")")
         }
         #endif
         faces.setHaloSuppressed(snappedIsFree)
         // The lasting free mode looks through its loupe at once (#2809).
         if snappedIsFreeLocked { scheduleTopThreePick() }
-        if !snappedIsFree, let navigator = snappedNav {
+        if !snappedIsFree {
+            let navigator = snappedNav
             let drawn = Set(snappedCandidates().map(\.id))
             // A reach's landing face may not be drawn yet: the halo waits
             // on it and rides its entrance (`landHalo`), boosted from its
@@ -159,9 +151,9 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// reach's landing face, not drawn yet); else the face a placement gave
     /// it to (#2794: the face hiding it stands for it); else none.
     func snappedShownFocus(drawn: Set<String>) -> String? {
-        guard let navigator = snappedNav, let id = navigator.focusID else { return nil }
+        guard let id = snappedNav.focusID else { return nil }
         return MapSnappedFocus.shown(
-            id, drawn: drawn, arriving: navigator.arrivingID,
+            id, drawn: drawn, arriving: snappedNav.arrivingID,
             hider: faces.lastLayout?.groups.first { $0.value.contains(id) }?.key, first: faces.topIDs.first
         )
     }
@@ -178,7 +170,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         let centre = MapSnappedCamera.centre(
             target: target.centre, spot: snappedFocusSpot, free: topThreeViewport,
             viewCentre: CGPoint(x: mapView.bounds.midX, y: mapView.bounds.midY), face: heardFaceHalves(of: target.id),
-            tuning: snappedNav?.tuning ?? .standard
+            tuning: snappedNav.tuning
         )
         #if DEBUG
         if Self.logsTopThree { print("MAPFACES snapped step to=\(target.id) recentres=\(centre != nil)") }
@@ -191,7 +183,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         // Landing in the comfort zone: the map stays.
         guard let centre else { return }
         mapView.camera.cancelAnimations()
-        let glide = snappedNav?.tuning.stepGlide ?? MapSnappedNavTuning.standard.stepGlide
+        let glide = snappedNav.tuning.stepGlide
         let motion: MapCameraMotion = UIAccessibility.isReduceMotionEnabled
             ? .ease(duration: 0.15, curve: .easeInOut) : .ease(duration: glide, curve: .easeOut)
         // The short way round: an ease runs the raw longitude, so -170° to
@@ -208,7 +200,7 @@ extension MapboxCanvas: MapSnappedNavHost {
 
     /// The VoiceOver rotor's posts, in its order (#2803), among `ids`.
     func snappedRotorOrder(_ ids: [String]) -> [String] {
-        guard let navigator = snappedNav else { return ids }
+        let navigator = snappedNav
         let wanted = Set(ids)
         return MapSnappedSpeech.rotorOrder(
             from: navigator.focusedID, among: snappedCandidates().filter { wanted.contains($0.id) },
@@ -219,8 +211,8 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// The rotor's step: focus and glide, then say where the post is from
     /// the one focused before — "2 km south".
     func snappedRotorStep(to id: String, label: String) {
-        let before = snappedNav?.focusedID.flatMap { store.entry($0)?.marker.coordinate }
-        snappedNav?.focusByRotor(id)
+        let before = snappedNav.focusedID.flatMap { store.entry($0)?.marker.coordinate }
+        snappedNav.focusByRotor(id)
         guard let after = store.entry(id)?.marker.coordinate else { return }
         var words = label
         if let before {
@@ -323,10 +315,10 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// bearing, the view grown then the world (`MapSnappedReach.probes`).
     func snappedReachField(_ direction: CGVector) -> MapSnappedReach.Field? {
         guard snappedProbe != nil else { return nil }
-        let focused = snappedNav?.focusedID.flatMap { store.entry($0)?.marker.coordinate }
+        let focused = snappedNav.focusedID.flatMap { store.entry($0)?.marker.coordinate }
         let origin = Self.reachPoint(focused ?? map.cameraState.center)
         let region = self.region
-        let tuning = snappedNav?.tuning ?? .standard
+        let tuning = snappedNav.tuning
         return MapSnappedReach.Field(
             origin: origin,
             bearing: MapSnappedReach.bearing(of: direction, cameraBearing: Double(map.cameraState.bearing)),
@@ -369,7 +361,7 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// `reachMargin` in, at the zoom now or wider — never closer in — the
     /// target's longitude brought the short way round; one ease there.
     func snappedFly(to target: MapSnappedReach.Post, from origin: MapSnappedReach.Point, bearing: Double) {
-        let tuning = snappedNav?.tuning ?? .standard
+        let tuning = snappedNav.tuning
         let longitude = MapSnappedReach.flightLongitude(to: target.point, from: origin, bearing: bearing)
         let landing = CLLocationCoordinate2D(latitude: target.point.latitude, longitude: longitude)
         // Farther than a quarter turn the globe cannot hold both (the owner
@@ -429,7 +421,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         onUsage?(.rebounded)
         let length = hypot(direction.dx, direction.dy)
         guard length > 0, !UIAccessibility.isReduceMotionEnabled else { return }
-        let distance = snappedNav?.tuning.reboundDistance ?? MapSnappedNavTuning.standard.reboundDistance
+        let distance = snappedNav.tuning.reboundDistance
         let home = map.cameraState.center
         let nudge = CGPoint(
             x: mapView.bounds.midX + direction.dx / length * distance,

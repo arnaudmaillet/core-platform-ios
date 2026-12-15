@@ -1,14 +1,13 @@
 import CoreGraphics
 import Foundation
-import LaunchArguments
 import Testing
 import UIKit
 @testable import Maps
 
-// The tilt that follows the zoom (#2668, part 2, `-map-zoom-tilt`): the
-// curve, the one rule every camera move goes through, the 3D buildings with
-// the tilt, the flag, and the edge zoom's bubble naming the angle. None of it
-// needs a Mapbox map: the rule drives a stand-in camera.
+// The tilt that follows the zoom (#2668, part 2; the map's own since #2944):
+// the curve, the one rule every camera move goes through, the 3D buildings
+// with the tilt, and the edge zoom's bubble naming the angle. None of it needs
+// a Mapbox map: the rule drives a stand-in camera.
 
 struct MapZoomTiltCurveTests {
     @Test(arguments: [0.0, 1.5, 6, 10.5, 13, 13.5])
@@ -208,21 +207,10 @@ struct MapZoomTiltRuleTests {
     }
 }
 
-struct MapZoomTiltFlagTests {
-    @Test func theFlagIsSwitchableFromTheDashboardOffByDefaultAndMapboxOnly() {
-        #expect(DebugFlags.all.contains { $0.argument == "-map-zoom-tilt" && $0.appliesAtLaunch })
-        let suite = "MapZoomTiltFlagTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
-        defer { defaults.removePersistentDomain(forName: suite) }
-        #expect(!DebugFlags.isOn("-map-zoom-tilt", arguments: [], defaults: defaults))
-        #expect(MapFlags.zoomTilt(flagOn: true, isDebugBuild: true))
-        #expect(!MapFlags.zoomTilt(flagOn: false, isDebugBuild: true))
-        #expect(!MapFlags.zoomTilt(flagOn: true, isDebugBuild: false))
-    }
-
-    /// The flag off, the base is what it was: no 3D, flat. With the tilt,
-    /// the buildings come with the landmarks' models and the trees, never
-    /// the facades (#2747, the owner's pick).
+struct MapZoomTiltObjectsTests {
+    /// Flat, the base has no 3D. With the tilt, the buildings come with the
+    /// landmarks' models and the trees, never the facades (#2747, the
+    /// owner's pick).
     @Test func theBaseKeepsItsThreeDOffAndTheTiltBringsBuildingsLandmarksAndTrees() {
         let style = MapboxBaseStyle()
         #expect(style.configuration(dark: false)["show3dObjects"] == .bool(false))

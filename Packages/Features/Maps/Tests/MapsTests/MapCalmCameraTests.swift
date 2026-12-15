@@ -52,12 +52,6 @@ struct MapCalmCameraTests {
 
     // MARK: The flags
 
-    @Test func theMVPKeepsTheSnappedSteps() {
-        #expect(MapFlags.snappedNavs(flagOn: false, mvp: true))
-        #expect(MapFlags.snappedNavs(flagOn: true, mvp: false))
-        #expect(!MapFlags.snappedNavs(flagOn: false, mvp: false))
-    }
-
     @Test func theMVPTuningHopsInTheComfortZone() {
         let today = MapSnappedNavTuning.standard
         #expect(!today.hopsInComfortZone)

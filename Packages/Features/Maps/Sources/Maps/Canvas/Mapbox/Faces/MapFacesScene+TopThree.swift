@@ -45,7 +45,7 @@ extension MapFacesScene {
     /// first of the three, a media at its large size, kept
     /// `MapSnappedNavTuning.faceMargin` inside the free map.
     func heardEdgeShift(_ frame: MapFacesFrame) -> (id: String, shift: CGVector)? {
-        guard Self.heardMediaLarge, let free = freeArea, let id = topIDs.first,
+        guard let free = freeArea, let id = topIDs.first,
               let record = model.records[id], record.tier == .topFirst, record.shape == .square, record.hasPicture,
               let point = frame.screenPoint(record.anchor) else { return nil }
         let radius = model.placement.radius(of: .topFirst, media: true)
@@ -56,18 +56,6 @@ extension MapFacesScene {
             centre: centre, halves: CGSize(width: halves.width, height: halves.height), free: free,
             margin: MapSnappedNavTuning.standard.faceMargin
         ).map { (id, $0) }
-    }
-
-    /// The posts face `id` hides in the last layout (#2794's groups), where
-    /// their own points are on the screen (#2811: the heard face's
-    /// neighbours stay within a step).
-    func hiddenPosts(by id: String) -> [MapSnappedPick.Candidate] {
-        guard let frame = lastFrame, let hidden = lastLayout?.groups[id] else { return [] }
-        return hidden.compactMap { member in
-            guard let record = model.records[member], !record.isLeaving, !record.isLocked,
-                  let point = frame.screenPoint(record.anchor) else { return nil }
-            return MapSnappedPick.Candidate(id: member, centre: point)
-        }
     }
 
     /// The post faces drawn now, where the last frame lays them (#2803):

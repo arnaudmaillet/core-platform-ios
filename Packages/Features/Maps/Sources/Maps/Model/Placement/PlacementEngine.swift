@@ -68,8 +68,8 @@ struct PlacementSnapshot: Sendable {
     /// The last layout, for the hysteresis. Nil places from scratch.
     let previous: PlacementLayout?
     let config: PlacementConfig
-    /// The hidden posts spread around their faces (#2822,
-    /// `-map-spread-hidden`). Nil: none, today's layout.
+    /// The hidden posts spread around their faces (#2822): the map's always
+    /// (`MapFacesScene`). Nil: none, for the engine's own tests.
     let spread: PlacementSpread?
 
     init(

@@ -7,9 +7,9 @@ import LaunchArguments
 /// - **Theme:** `faded` by default; `monochrome` with `-mapbox-theme
 ///   monochrome`. The owner chooses between the two.
 /// - **Off:** points of interest, transit, and 3D objects (buildings,
-///   landmarks, trees). The map is about the posts on it. With the zoom tilt
-///   (#2668, `-map-zoom-tilt`), the buildings come up while the map is
-///   tilted (`objects(shown:)`), in the theme's own quiet greys, with the
+///   landmarks, trees). The map is about the posts on it. As the zoom tilts
+///   the map (#2668), the buildings come up while it is tilted
+///   (`objects(shown:)`), in the theme's own quiet greys, with the
 ///   landmarks' models and the trees (#2747, the owner's pick); no facades.
 /// - **Road labels:** on, for the owner to judge; `-mapbox-road-labels-off`
 ///   takes them away.

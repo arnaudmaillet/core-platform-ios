@@ -352,7 +352,6 @@ extension MapFacesScene {
     /// it dropped while their petals glide home, from where their faces
     /// stand now. Remembers the dots drawn, for the taps.
     func flowerPass(_ frame: MapFacesFrame) -> MapFlowerPass {
-        guard Self.spreadHidden else { return MapFlowerPass() }
         var flowers: [MapFlowerShadows.Flower] = []
         let open = lastLayout?.flowers ?? [:]
         for (anchor, petals) in open.merging(closingFlowers, uniquingKeysWith: { own, _ in own })

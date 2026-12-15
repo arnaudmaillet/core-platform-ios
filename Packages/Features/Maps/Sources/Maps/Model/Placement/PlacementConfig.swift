@@ -73,10 +73,10 @@ struct PlacementConfig: Sendable, Equatable {
     var dotDiameter: Double = 8
     /// The top three's diameters by rank (#2637): `PlacementTopThree`'s.
     var topDiameters: [Double] = PlacementTopThree.diameters
-    /// The top three's diameters by rank when their post is a media (#2811,
-    /// `-map-heard-media-large`; the side of their square's area): the
-    /// first a third of the screen's width in 4:5, the others a quarter
-    /// larger (`PlacementTopThree.mediaDiameters`). Nil: `topDiameters`.
+    /// The top three's diameters by rank when their post is a media (#2811;
+    /// the side of their square's area): the first a third of the screen's
+    /// width in 4:5, the others a quarter larger
+    /// (`PlacementTopThree.mediaDiameters`). Nil: `topDiameters`.
     var topMediaDiameters: [Double]?
 
     /// The largest tier each class may take. All large by default: priority

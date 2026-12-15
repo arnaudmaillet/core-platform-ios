@@ -28,9 +28,9 @@ extension MapboxCanvas {
                 try? await Task.sleep(for: .seconds(6))
                 guard let self else { return }
                 let point = CGPoint(x: container.bounds.width / 3, y: container.bounds.height * 2 / 3)
-                snappedNav?.toggleFreeLock(at: point)
+                snappedNav.toggleFreeLock(at: point)
                 try? await Task.sleep(for: .seconds(5))
-                snappedNav?.toggleFreeLock(at: point)
+                snappedNav.toggleFreeLock(at: point)
             }
         }
         #endif
@@ -43,13 +43,13 @@ extension MapboxCanvas {
               !MapEdgeZoomArbitration.isUnderWay(mapView.gestures.quickZoomGestureRecognizer.state) else { return }
         // The MVP (#2924): the double tap zooms in, as every map does.
         guard !style.isCalm else { return zoomIn(at: recognizer.location(in: mapView)) }
-        snappedNav?.toggleFreeLock(at: recognizer.location(in: container))
+        snappedNav.toggleFreeLock(at: recognizer.location(in: container))
     }
 
     /// VoiceOver's "Free navigation" action and the pill's tap: the toggle
     /// from the map's centre.
     func toggleFreeLockFromCentre() {
-        snappedNav?.toggleFreeLock(at: nil)
+        snappedNav.toggleFreeLock(at: nil)
     }
 
     /// The look of the toggle (`MapSnappedNavHost`): on, a ripple out from
@@ -113,8 +113,8 @@ extension MapboxCanvas {
     /// double tap for itself (#2809): on every post the map reads out, and
     /// on the map itself (`MapboxAccessibility`).
     var freeAction: UIAccessibilityCustomAction? {
-        guard let navigator = snappedNav, !style.isCalm else { return nil }
-        let name = navigator.isFreeLocked ? "Leave free navigation" : "Free navigation"
+        guard !style.isCalm else { return nil }
+        let name = snappedNav.isFreeLocked ? "Leave free navigation" : "Free navigation"
         return UIAccessibilityCustomAction(name: name) { [weak self] _ in
             self?.toggleFreeLockFromCentre()
             return true
@@ -176,7 +176,7 @@ final class MapFreeToggleDelegate: NSObject, UIGestureRecognizerDelegate {
     weak var canvas: MapboxCanvas?
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let canvas, canvas.snappedNav != nil else { return false }
+        guard let canvas else { return false }
         return canvas.faceHit(at: gestureRecognizer.location(in: canvas.mapView)) == nil
     }
 

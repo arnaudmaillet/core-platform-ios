@@ -92,7 +92,7 @@ final class MapEdgeZoomRulerView: UIView {
     /// Each tick's presence — its length's share and its opacity's — by half
     /// level, staggered from the thumb (`MapEdgeZoomTickReveal`).
     private(set) var reveals: [Int: MapEdgeZoomTickReveal] = [:]
-    /// `-map-edge-zoom-reveal-log`: the wave's progress as drawn, logged a
+    /// `-maps-edge-zoom-reveal-log`: the wave's progress as drawn, logged a
     /// few times after each show and hide (the simulator's check).
     var logsReveal = false
     private var revealClock: TimeInterval?

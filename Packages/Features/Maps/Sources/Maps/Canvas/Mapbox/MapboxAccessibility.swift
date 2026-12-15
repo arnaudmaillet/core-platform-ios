@@ -114,7 +114,7 @@ final class MapboxAccessibility {
             elements += [ornaments.logoView, ornaments.attributionButton, ornaments.compassView]
         }
         mapView.accessibilityElements = elements
-        mapView.accessibilityCustomRotors = canvas.snappedNav == nil ? nil : [postsRotor(built, in: canvas)]
+        mapView.accessibilityCustomRotors = [postsRotor(built, in: canvas)]
         if dumps { dump(mapView) }
     }
 
@@ -131,7 +131,7 @@ final class MapboxAccessibility {
             guard let canvas else { return nil }
             let order = canvas.snappedRotorOrder(markers.map(\.id))
             let current = markers.first { $0.element === predicate.currentItem.targetElement }?.id
-                ?? canvas.snappedNav?.focusedID
+                ?? canvas.snappedNav.focusedID
             let index = current.flatMap { order.firstIndex(of: $0) }
             let next = predicate.searchDirection == .next ? (index ?? -1) + 1 : (index ?? order.count) - 1
             guard order.indices.contains(next),
