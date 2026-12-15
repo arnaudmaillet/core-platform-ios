@@ -67,6 +67,16 @@ extension MapboxCanvas {
         markerOutline(for: marker)?.corner
     }
 
+    /// The super-ellipse exponent the face of `marker` is drawn with (#2949):
+    /// its tile across its whole short side, at the corner its size draws —
+    /// the outline a hero lands on and takes off from. Nil for a circle.
+    func markerExponent(for marker: any MapMarker) -> CGFloat? {
+        guard let outline = markerOutline(for: marker) else { return nil }
+        let short = min(outline.frame.width, outline.frame.height) / 2
+        guard short > 0.5, outline.corner < short - 0.01 else { return nil }
+        return CGFloat(MapFaceShape.exponent(corner: Double(outline.corner / short)))
+    }
+
     private func markerOutline(for marker: any MapMarker) -> (frame: CGRect, corner: CGFloat)? {
         guard let id = store.id(of: marker), let record = faces.model.records[id],
               record.tier != nil, !record.isLeaving else { return nil }

@@ -202,6 +202,8 @@ final class MapPinZoomSource: ZoomTransitionSource {
         if let mapbox = canvas as? MapboxCanvas,
            let drawn = mapbox.markerFrame(for: annotation) {
             card.restingCornerOverride = mapbox.markerCorner(for: annotation) ?? drawn.width / 2
+            // And its tile (#2949): the flight tends to the face's outline.
+            card.outlineExponent = mapbox.markerExponent(for: annotation)
         }
         #if DEBUG
         // `-map-top-three-run`, `-map-icon-hud-log`: the hero's corner.
@@ -303,6 +305,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
             if let card = flyingCard {
                 let corner = mapbox.markerCorner(for: annotation) ?? face.width / 2
                 if card.restingCornerOverride != corner { card.restingCornerOverride = corner }
+                card.outlineExponent = mapbox.markerExponent(for: annotation)
             }
             return canvas.view.convert(face, to: container)
         }

@@ -188,6 +188,18 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     }
     func applyZoomRestingShadow(to layer: CALayer) { media.applyZoomRestingShadow(to: layer) }
     var zoomRestingRim: ZoomRestingRim? { media.zoomRestingRim }
+    var zoomRestingOutline: ZoomRestingOutline? { media.zoomRestingOutline }
+
+    /// The WINDOW is the outline (#2949): it wears the mask, and its rim
+    /// follows the outline rather than a circular corner.
+    func applyZoomOutline(_ path: CGPath?, size: CGSize) {
+        ZoomOutlineLayers.mask(layer, path: path, size: size)
+        let rim = rimView.isHidden ? nil : media.zoomRestingRim
+        ZoomOutlineLayers.stroke(
+            rimView.layer, path: path, size: size, width: rim?.width ?? 0, color: rim?.color.cgColor
+        )
+        rimView.layer.borderWidth = path == nil ? rim?.width ?? 0 : 0
+    }
 }
 
 /// The rim's display link target, weak: the link must not keep the window.

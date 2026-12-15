@@ -62,6 +62,8 @@ extension ZoomFlight {
         window.rimWidths = (sourceFrame.width, pageFrame.width)
         host.insertSubview(window, at: min(index, host.subviews.count))
         if let chrome { window.addSubview(chrome) }
+        // The window is the outline now (#2949): the card inside it is not.
+        ZoomFlightOutline.transfer(from: card, to: window, outline: mediaCard.zoomRestingOutline)
         if refits {
             // The same place in a window of the same frame: nothing moves.
             mediaCard.frame = standing
