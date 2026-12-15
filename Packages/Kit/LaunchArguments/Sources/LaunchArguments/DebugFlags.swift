@@ -49,10 +49,6 @@ public enum DebugFlags {
              detail: "Every profile gets twelve demo tabs (empty pages) beside its real ones, to see the selector "
                 + "with too many tabs to fit: the scroll, the selection brought in (#2694, #2953)",
              appliesAtLaunch: true),
-        Flag(argument: "-tab-swipe", title: "Swipe between tabs",
-             detail: "Past the ends of Messages' and Profile's tabs, and from the map's right edge, a swipe brings "
-                + "the tab beside, on black with the display's rounded corners (#2821)",
-             appliesAtLaunch: true),
         Flag(argument: "-map-style-picker", title: "Map: style picker",
              detail: "A small button on the map switches the base map's look live: Mapbox's styles, Standard's "
                 + "themes and lights, our palette's steps, a Studio URL; a label names the choice (#2932)",

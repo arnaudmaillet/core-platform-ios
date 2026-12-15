@@ -1,9 +1,9 @@
 import DesignSystem
-import LaunchArguments
 import UIKit
 
-// Swiping between the main tabs (#2821, the owner 2026-12-10, `-tab-swipe`),
-// on the swipe contract since #2842 (design doc 0018).
+// Swiping between the main tabs (#2821, the owner 2026-12-10), on the swipe
+// contract since #2842 (design doc 0018). The app's behaviour in Debug and
+// Release, with no flag (the owner, 2026-12-15, #2943).
 //
 // ONE CONTRACT FOR EVERY TAB ROOT:
 // - a root DECLARES ITS SWIPES (`SwipeDeclaring`): what each slot does on it,
@@ -23,13 +23,6 @@ import UIKit
 //   page's content. A root with no pager joins from its whole surface
 //   (`installTabSwitchSurface`, a guest's Settings, 0018 Q5); the map from
 //   its right edge strip (`TabSwitchEdgeRecognizer`).
-
-/// `-tab-swipe` (#2821): the swipe ships behind it until the owner's device
-/// check; they then decide whether it becomes the default. Off, the roots
-/// set no end-pull and the pagers rubber-band past their ends, as before.
-public enum TabSwitchFlag {
-    public static var isOn: Bool { DebugFlags.isOn("-tab-swipe") }
-}
 
 public extension PagerEnd {
     /// The tab a pull past this end reaches: the previous one before the
@@ -79,17 +72,16 @@ public enum TabSwitchRoots {
 public extension UIViewController {
     /// THE ONE WAY A ROOT JOINS THE SWIPE: what its gesture feeds — its
     /// pager's end-pull (`HorizontalPagerView`, `HeroPagePager`), the map's
-    /// edge recogniser and a surface's (`TabSwitchEdgeRecognizer`). Nil with
-    /// the swipe off: the gesture stays as it was. The table is read at each
-    /// pull, so a root that is pushed later, or not yet in its stack, needs
-    /// nothing else.
+    /// edge recogniser and a surface's (`TabSwitchEdgeRecognizer`). The table
+    /// is read at each pull, so a root that is pushed later, or not yet in its
+    /// stack, needs nothing else.
     ///
     /// Everything else is shared, for every root alike: the neighbours come
     /// from the shell's tab order, and `TabSwitchTransition` moves the
     /// screens (the incoming tab appears as it comes in, the corners are laid
     /// over, never clipped, the bar's selection moves at the release).
-    func makeTabSwitchPull() -> TabSwitchPull? {
-        TabSwitchFlag.isOn ? TabSwitchPull(root: self) : nil
+    func makeTabSwitchPull() -> TabSwitchPull {
+        TabSwitchPull(root: self)
     }
 }
 
@@ -97,8 +89,8 @@ public extension UIViewController {
 @MainActor
 public protocol TabSwitching: AnyObject {
     /// The container's answer for `root` (`place` `.tabRoot`): the switch
-    /// unavailable — the swipe off, something presented, a switch under way,
-    /// `root` not its tab's shown root — or available, with the steps a tab
+    /// unavailable — something presented, a switch under way, `root` not its
+    /// tab's shown root — or available, with the steps a tab
     /// stands at.
     func tabSwitchContext(for root: UIViewController) -> SwipeContext
     /// The switch to the tab beside `root` past `end`, once the resolver

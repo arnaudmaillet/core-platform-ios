@@ -4,6 +4,8 @@ Issue: #2842 (epic #2840, step 2) · Author: Claude (agent session), for the own
 
 This is a design doc ([template](../DESIGN_DOC_TEMPLATE.md)) kept with the decision records, as #2842 asks. The owner approved it on 2026-12-11 and answered its six questions (§ Decisions needed): its § Design is the decision.
 
+**Update, the owner 2026-12-15 (#2943):** swiping between the main tabs is the app's behaviour, in Debug and Release. It no longer ships behind a launch switch, so the tab switch is unavailable only when the shell says so (something presented, a switch under way, the screen not its stack's root).
+
 Path prefixes are those of [`GESTURES.md` § Legend](../GESTURES.md#legend): `CN/` CoreNavigation, `Tr/` Transitions, `DS/` DesignSystem components, `Snap/`, `Maps/`, `Shell/` (`App/Shell/`).
 
 ## Problem
@@ -18,7 +20,7 @@ Goals (each a check a reviewer can make):
 - A screen declares one **swipe table**: for each slot, `action`, `passThrough` or `block`. The table is read when a drag begins.
 - One **pure resolver** turns a drag's start, the content under the finger, the screen's table and its container's answer into one winner and the level that won. It has unit tests for every level, the owner's rule, `block`, the fixed rules and the equivalence requirement.
 - **Native gestures are deferred to, never rebuilt.** UIKit's two pops, sheet dismissal, scroll views and Mapbox keep their recognisers. The resolver answers their begin question through the delegates we already hold, or makes our own recognisers stand aside.
-- The shell, the side drawer and the tab roots (map, Messages, Profile, Settings) declare their tables in step 2. `TabSwitchParticipant` is removed. Every cell of the inventory for these screens behaves as today, with or without `-tab-swipe`, apart from the owner's fixes listed in § Plan.
+- The shell, the side drawer and the tab roots (map, Messages, Profile, Settings) declare their tables in step 2. `TabSwitchParticipant` is removed. Every cell of the inventory for these screens behaves as today, apart from the owner's fixes listed in § Plan.
 
 Non-goals:
 - Migrating the other screens (full-screen post, text page, thread, sheets, upload…), the debug overlay and the `RepoGuards` check. All three are step 3 (#2843).
@@ -116,7 +118,7 @@ public struct SwipeTable {                  // every slot `.passThrough` unless 
 
 - **Slots.** The epic lists ← and → from each edge and from the interior. ← from the leading edge and → from the trailing edge cannot be drawn: the finger leaves the glass at once ([`GESTURES.md` § Slots](../GESTURES.md#slots)). They fold into the interior slot of their direction, as does a vertical drag from an edge strip. `SwipeSlot.classify(origin:velocity:bounds:layoutDirection:)` is pure. It reads the strips from `PagedScreenDismissalPolicy`: 28 pt (`edgeZone`) for both, unless the screen declares the wider trailing strip (`trailingEdgeZone`, 44 pt), which only the full-screen post does, in step 3 (Q3). It mirrors right-to-left as `SwipeStageArbiter.direction` does. The top and bottom edges are the system's and have no slot.
 - **An action names its equivalent.** `SwipeAction` cannot be built without one, and `SwipeEquivalent` has no `none` case: a gesture-only action does not compile. Content is not an action, so a carousel, a map pan or a scrub needs no equivalent (decision 7).
-- **Runtime changes** are the table's own computed answer: Profile in select mode, Messages in search mode, the map pushed or at its root. `switchTab` on a screen is a request to the container. When the container's tab switch is unavailable (flag off, something presented, a switch under way, the screen not its stack's root), it reads as `passThrough`. So `-tab-swipe` is read in one place, the shell's context.
+- **Runtime changes** are the table's own computed answer: Profile in select mode, Messages in search mode, the map pushed or at its root. `switchTab` on a screen is a request to the container. When the container's tab switch is unavailable (something presented, a switch under way, the screen not its stack's root), it reads as `passThrough`. Whether the switch can happen is read in one place, the shell's context.
 - **Features never name another screen.** Kinds are verbs (`switchTab(.next)`, `back`, `refresh`). A `push` (step 3) carries a maker from the feature's own router, as `SwipeStage.push` does today.
 
 ### The resolver (CoreNavigation, `SwipeResolver.swift`, CoreGraphics only)
@@ -272,7 +274,7 @@ The containers answer the rest:
 - **No behaviour change (old against new):**
   - a sweep of `NativePopPolicy`'s inputs, where the enabler's old answer equals the resolver's;
   - each step-2 root (Messages, Profile root, pushed and selecting, map root and pushed), where the old `tabSwitchExits` equals the ends the table now lets the container take; guest Settings (Q5) and the ends with no tab beside (Q4) are the owner's two changes, tested as such;
-  - `-tab-swipe` on and off.
+  - the shell's tab switch available and unavailable.
 - **Kept suites stay green:**
   - `TabSwitchTests`, `SideDrawerContainerTests` (the edge-pan cases go with the edge pan);
   - `NativePopPolicyTests`, `ContentPopDelegateProxyTests`, `PagerGestureYieldingTests`;
@@ -313,7 +315,7 @@ The owner answered all six on 2026-12-11, in the working session: "tout reco", e
 3. **The full-screen post's 44 pt right edge (Q3).** Decision 1 says one edge width, 28 pt. On 2026-10-22 you widened the full-screen post's right strip to 44 pt because your thumb landed past 28 ("44 again"). *Recommend:* 28 pt everywhere, with the post's right edge as the one declared exception at 44 pt, since its trailing column is the edge there. It is settled in step 3 with the post. *Alternatives:* (a) 28 pt there too; (b) 44 pt for every right-edge strip, the map's exit included.
 
    **The owner, 2026-12-11: recommendation taken.** Every strip is 28 pt. The full-screen post's right edge stays at 44 pt, declared as the one exception, and is settled with the post in step 3.
-4. **Past the last tab (Q4).** With `-tab-swipe`, a swipe past Profile's last tab, or a guest's swipe from the map's right edge, slides the whole screen alone on black and springs back. Past any other end, the content's own rubber band shows. *Recommend:* when no tab stands beside, nothing answers and the content's own rubber band shows, as everywhere else (inventory inconsistency 8). The black stage then appears only when a tab really comes in. It lands in step 2 with the shell. *Alternative:* keep the band on black.
+4. **Past the last tab (Q4).** With the tab swipe, a swipe past Profile's last tab, or a guest's swipe from the map's right edge, slides the whole screen alone on black and springs back. Past any other end, the content's own rubber band shows. *Recommend:* when no tab stands beside, nothing answers and the content's own rubber band shows, as everywhere else (inventory inconsistency 8). The black stage then appears only when a tab really comes in. It lands in step 2 with the shell. *Alternative:* keep the band on black.
 
    **The owner, 2026-12-11: recommendation taken.** With no tab beside, nothing answers and the content's own rubber band shows. It lands in step 2 (PR B).
 5. **Guest Settings and the tab swipe (Q5).** A guest's bar is Map · Settings. Settings takes no part today: from the map's right edge a guest gets the band on black, and on Settings a sideways swipe does nothing. The grammar says a tab root's ← and → reach the next and previous tab. *Recommend:* Settings joins. The map's right edge goes to Settings, and a rightward swipe anywhere on Settings goes back to the map, in step 2. *Alternative:* keep it out, declared as a block with that reason.

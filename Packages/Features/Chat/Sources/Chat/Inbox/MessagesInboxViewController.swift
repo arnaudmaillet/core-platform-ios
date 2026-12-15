@@ -220,8 +220,8 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         pagerView = HorizontalPagerView(lazyPages: surfaces.map { surface in { surface.view } }, initialIndex: startIndex)
         pagerView.pin(to: view)
         // A root has no back swipe: the tabs' own gesture from the very edge.
-        // Past its ends, the tab beside (#2821, `-tab-swipe`): the shell says
-        // which, this screen names neither. Off, it rubber-bands. The
+        // Past its ends, the tab beside (#2821, #2943): the shell says which,
+        // this screen names neither; with none that way, it rubber-bands. The
         // notifications drawer opens from the bell only.
         pagerView.reservesLeadingEdge = false
         pagerView.endPullTarget = makeTabSwitchPull()

@@ -388,8 +388,8 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         // The profile TAB's root pages from the very edge (it has no back
-        // swipe), and past its ends reaches the tab beside (#2821,
-        // `-tab-swipe`; the drawer opens from the bell only). A pushed profile
+        // swipe), and past its ends reaches the tab beside (#2821, #2943;
+        // the drawer opens from the bell only). A pushed profile
         // keeps its first-tab dismissal and its back swipe.
         applyTabRootEdges()
         // A guest is known only once a gate is up the chain (#2014): their

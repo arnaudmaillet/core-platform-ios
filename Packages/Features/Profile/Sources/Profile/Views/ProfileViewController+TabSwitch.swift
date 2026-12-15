@@ -3,7 +3,7 @@ import DesignSystem
 import UIKit
 
 // Its swipes (#2842, design doc 0018). Swiping between the main tabs (#2821,
-// `-tab-swipe`): the profile TAB's root is left past either end of its tabs
+// #2943): the profile TAB's root is left past either end of its tabs
 // — past the first, the tab before (Messages); past the last, the tab after,
 // or the pager's own rubber band when there is none (0018 Q4). The shell
 // says which tab stands there: this screen names none. A pushed profile

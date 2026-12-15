@@ -191,11 +191,11 @@ struct SwipeResolverTests {
 
     @Test func aScreensTabSwitchPassesThroughWhenTheShellHasNone() {
         let screen = SwipeTable([.fromTrailingEdge: .action(Self.nextTab), .leftward: .block(reason: "map canvas")])
-        let off = SwipeContext(place: .tabRoot, tabSwitch: .unavailable)
-        #expect(resolve(.fromTrailingEdge, screen: screen, context: off)
-            == resolution(.block(reason: "map canvas"), .interiorSlot), "-tab-swipe off: the edge reads as ← in")
-        #expect(resolve(.leftward, context: off) == resolution(.rubberBand, .rubberBand))
-        #expect(resolve(.rightward, context: off) == resolution(.rubberBand, .rubberBand))
+        let unavailable = SwipeContext(place: .tabRoot, tabSwitch: .unavailable)
+        #expect(resolve(.fromTrailingEdge, screen: screen, context: unavailable)
+            == resolution(.block(reason: "map canvas"), .interiorSlot), "something presented: the edge reads as ← in")
+        #expect(resolve(.leftward, context: unavailable) == resolution(.rubberBand, .rubberBand))
+        #expect(resolve(.rightward, context: unavailable) == resolution(.rubberBand, .rubberBand))
     }
 
     @Test func withNoTabBesideNothingAnswersAndTheContentBands() {

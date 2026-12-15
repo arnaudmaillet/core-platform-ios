@@ -171,8 +171,8 @@ struct TabSwitchTests {
     }
 
     /// The resolver decides before the shell is asked for a switch: a block
-    /// in the root's table, a switch the shell says is unavailable (the
-    /// swipe off, something presented), no tab that way (Q4).
+    /// in the root's table, a switch the shell says is unavailable (something
+    /// presented, a switch under way), no tab that way (Q4).
     @Test func thePullBeginsOnlyWhenTheResolverNamesTheSwitch() {
         hosting(Root()) { shell, root in
             shell.target = Recorder()
@@ -183,7 +183,7 @@ struct TabSwitchTests {
             pull.cancelEndPull(.leading)
             root.table = SwipeTable()
             shell.context = SwipeContext(place: .tabRoot, tabSwitch: .unavailable)
-            #expect(!pull.beginEndPull(.trailing), "-tab-swipe off, or something presented")
+            #expect(!pull.beginEndPull(.trailing), "something presented, or a switch under way")
             shell.context = SwipeContext(place: .tabRoot, tabSwitch: .available(neighbours: [.previous]))
             #expect(!pull.beginEndPull(.trailing), "no tab after the last: the pager's own band (Q4)")
             #expect(shell.asked == [.leading], "the shell is asked only for the granted switch")
@@ -215,13 +215,14 @@ struct TabSwitchTests {
         #expect(!TabSwitchRoots.participates(UIViewController()))
     }
 
-    /// The one way a root joins (`makeTabSwitchPull`): with the swipe off
-    /// (`-tab-swipe` not passed), nothing — the gesture stays as it was.
-    @Test func withTheSwipeOffARootJoinsNothing() {
-        #expect(Root().makeTabSwitchPull() == nil)
+    /// The one way a root joins (`makeTabSwitchPull`): always, with no flag
+    /// (#2943) — a pull for its pager's ends, a recogniser per end for a
+    /// surface.
+    @Test func aRootAlwaysJoinsWithNoFlag() {
         let root = Root()
         root.loadViewIfNeeded()
-        #expect(root.installTabSwitchSurface(holding: []).isEmpty, "no surface either")
+        #expect(root.makeTabSwitchPull().rootView === root.view)
+        #expect(root.installTabSwitchSurface(holding: []).map(\.end) == [.leading, .trailing])
     }
 
     @Test func aRootOffScreenNeverPulls() {
@@ -239,7 +240,7 @@ struct TabSwitchTests {
         root.loadViewIfNeeded()
         root.view.addSubview(list)
         let stack = UINavigationController(rootViewController: root)
-        let recognizers = root.installTabSwitchSurface(holding: [list], pull: TabSwitchPull(root: root))
+        let recognizers = root.installTabSwitchSurface(holding: [list])
         #expect(recognizers.map(\.end) == [.leading, .trailing])
         #expect(recognizers.allSatisfy { $0.view === root.view })
         #expect(recognizers.allSatisfy { $0.inStrip(CGPoint(x: 200, y: 400)) }, "anywhere on the root")
@@ -248,7 +249,7 @@ struct TabSwitchTests {
         let pushed = Root()
         pushed.loadViewIfNeeded()
         stack.pushViewController(pushed, animated: false)
-        let pushedRecognizers = pushed.installTabSwitchSurface(holding: [], pull: TabSwitchPull(root: pushed))
+        let pushedRecognizers = pushed.installTabSwitchSurface(holding: [])
         #expect(pushedRecognizers.allSatisfy { !$0.inStrip(CGPoint(x: 200, y: 400)) },
                 "pushed (a member's Settings): never, UIKit's back swipe untouched")
     }
