@@ -299,9 +299,11 @@ struct MapFaceHalo: Equatable {
     /// jumps when it changes face: a unit vector turning clockwise once per
     /// `turnPeriod`, the colours going its way. Pure.
     ///
-    /// Still (#2922, the MVP's `-map-mvp`): the gradient never turns.
-    static func axis(at time: Double, reducesMotion: Bool, still: Bool = false) -> SIMD2<Float> {
-        guard !reducesMotion, !still, time.isFinite else { return restingAxis }
+    /// With the MVP too (#2922's device revision, the owner 2026-12-15: "le
+    /// refaire tourner lentement, comme avant le MVP"); under Reduce Motion
+    /// it stands still, flag on or off.
+    static func axis(at time: Double, reducesMotion: Bool) -> SIMD2<Float> {
+        guard turns(reducesMotion: reducesMotion), time.isFinite else { return restingAxis }
         var turn = time.truncatingRemainder(dividingBy: turnPeriod) / turnPeriod
         if turn < 0 { turn += 1 }
         let angle = -Double.pi / 4 + 2 * Double.pi * turn
@@ -349,8 +351,18 @@ struct MapFaceHalo: Equatable {
         }
     }
 
-    /// Whether it still moves: breathing, or settling to rest. A still halo
-    /// asks for no frame (#2922).
+    /// Whether its gradient turns (#2831): always, but under Reduce Motion.
+    /// Pure.
+    static func turns(reducesMotion: Bool) -> Bool { !reducesMotion }
+
+    /// Whether the halo asks for frames: breathing, settling to rest, or
+    /// turning. Under Reduce Motion the MVP's halo (no breath, no turn) asks
+    /// for none (#2922): the map draws nothing at rest but the heard clip.
+    func asksFrames(reducesMotion: Bool) -> Bool {
+        isMoving || Self.turns(reducesMotion: reducesMotion)
+    }
+
+    /// Whether its breath still moves: breathing, or settling to rest.
     var isMoving: Bool {
         switch breath {
         case .steady: true

@@ -142,10 +142,11 @@ final class MapFacesScene {
     /// The halo on its way to the next heard face, if it is (`MapHaloHandoff`).
     var haloHandoff: MapHaloHandoff?
     /// The MVP's one meaning for the light (#2922, `-map-mvp`), read once:
-    /// the halo still after one breath, the drop of light only after the
-    /// viewer's own step (`haloTravelsNext`), else a quiet cross-fade in
-    /// place (`haloQuietFade`).
-    nonisolated static let haloStill = MapFlags.mvp
+    /// the halo breathes once then only turns slowly (the owner's device
+    /// revision, 2026-12-15), the drop of light only after the viewer's own
+    /// step (`haloTravelsNext`), else a quiet cross-fade in place
+    /// (`haloQuietFade`).
+    nonisolated static let oneLight = MapFlags.mvp
     /// The next change of the halo's face is the viewer's own step: its drop
     /// of light runs. Set by the canvas, spent by `setHaloFace`.
     var haloTravelsNext = false
@@ -211,7 +212,7 @@ final class MapFacesScene {
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
         model = MapFacesModel(reduceMotion: reduceMotion)
-        heardHalo.breath = .of(mvp: Self.haloStill, reducesMotion: reduceMotion)
+        heardHalo.breath = .of(mvp: Self.oneLight, reducesMotion: reduceMotion)
         renderer.prepare = { [weak self] frame in self?.prepare(frame) ?? .empty }
         renderer.cellsLanded = { [weak self] cells in self?.cellsLanded(cells) }
         renderer.sheetLanded = { [weak self] _ in self?.refreshSheets() }
@@ -462,8 +463,9 @@ final class MapFacesScene {
             stepHandoff(frame, at: now) ?? restingHalo(frame), stepQuietFade(frame, at: now), preHaloUniforms(frame),
         ].compactMap { $0 }
         // Its gradient turns on the frame's clock (#2831): no frame of its
-        // own. Still with the MVP (#2922).
-        let axis = MapFaceHalo.axis(at: now, reducesMotion: model.reduceMotion, still: Self.haloStill)
+        // own. With the MVP too (#2922's device revision); never under
+        // Reduce Motion.
+        let axis = MapFaceHalo.axis(at: now, reducesMotion: model.reduceMotion)
         for index in halos.indices {
             halos[index].aspects.z = axis.x
             halos[index].aspects.w = axis.y
@@ -485,7 +487,9 @@ final class MapFacesScene {
         // The heard face draws at its clip's rate (#2769); the halo alone, at
         // its breath's.
         if heardID != nil { rate = max(rate, Self.heardPace) }
-        if haloID != nil, heardHalo.isMoving { rate = max(rate, Self.haloPace) }
+        if haloID != nil, heardHalo.asksFrames(reducesMotion: model.reduceMotion) {
+            rate = max(rate, Self.haloPace)
+        }
         sheetPace = sheetsMayPlay ? rate : 0
         let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()

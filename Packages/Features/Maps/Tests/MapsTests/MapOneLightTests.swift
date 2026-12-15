@@ -6,8 +6,9 @@ import UIKit
 import DesignSystem
 @testable import Maps
 
-/// One meaning for the light (#2922, `-map-mvp`): the halo still after one
-/// breath (none under Reduce Motion), the gradient never turning; rings for
+/// One meaning for the light (#2922, `-map-mvp`): the halo breathes once,
+/// then only turns slowly (the owner's device revision, 2026-12-15), fully
+/// static under Reduce Motion; rings for
 /// what is new since the last visit, in the brand's primary; no friend dome
 /// in the row — and the flag off, today's.
 @MainActor
@@ -25,7 +26,7 @@ struct MapOneLightTests {
         #expect(MapFaceHalo.axis(at: 3, reducesMotion: false) != MapFaceHalo.restingAxis)
     }
 
-    @Test func theMVPHaloBreathesOnceOnArrivalThenStandsStill() {
+    @Test func theMVPHaloBreathesOnceOnArrivalThenOnlyTurns() {
         #expect(MapFaceHalo.Breath.of(mvp: true, reducesMotion: false) == .once)
         // The one breath: up to full half-way, back to rest.
         #expect(MapFaceHalo.pulse(at: MapFaceHalo.period / 2, breath: .once) > 0.99)
@@ -36,11 +37,18 @@ struct MapOneLightTests {
         halo.breath = .once
         for _ in 0..<(60 * 6) { halo.step(heard: true, elapsed: 1.0 / 60) }
         #expect(halo.level < 0.002)
-        #expect(!halo.isMoving)
-        // Its gradient never turns.
-        for time in [0.0, 2.7, 5.5, 9.1] {
-            #expect(MapFaceHalo.axis(at: time, reducesMotion: false, still: true) == MapFaceHalo.restingAxis)
-        }
+        #expect(!halo.isMoving, "it never breathes again")
+        // Its gradient turns slowly again (#2831's ~10–12 s a round), so
+        // the halo keeps asking for frames.
+        #expect((10...12).contains(MapFaceHalo.turnPeriod))
+        #expect(MapFaceHalo.turns(reducesMotion: false))
+        #expect(halo.asksFrames(reducesMotion: false))
+        let start = MapFaceHalo.axis(at: 0, reducesMotion: false)
+        #expect(start == MapFaceHalo.restingAxis)
+        let quarter = MapFaceHalo.axis(at: MapFaceHalo.turnPeriod / 4, reducesMotion: false)
+        #expect(abs(quarter.x * start.x + quarter.y * start.y) < 0.001, "a quarter of the period, a quarter turn")
+        let round = MapFaceHalo.axis(at: MapFaceHalo.turnPeriod, reducesMotion: false)
+        #expect(abs(round.x - start.x) < 0.001 && abs(round.y - start.y) < 0.001, "one period, one round")
     }
 
     @Test func underReduceMotionTheMVPHaloIsFullyStatic() {
@@ -52,6 +60,12 @@ struct MapOneLightTests {
             #expect(halo.level == 0)
         }
         #expect(!halo.isMoving)
+        // No turn either: no frame asked for, the gradient at rest.
+        #expect(!MapFaceHalo.turns(reducesMotion: true))
+        #expect(!halo.asksFrames(reducesMotion: true))
+        for time in [0.0, 2.7, 5.5, 9.1] {
+            #expect(MapFaceHalo.axis(at: time, reducesMotion: true) == MapFaceHalo.restingAxis)
+        }
     }
 
     @Test func onlyTheHeardFaceAnimatesItsSheetWithTheMVP() {

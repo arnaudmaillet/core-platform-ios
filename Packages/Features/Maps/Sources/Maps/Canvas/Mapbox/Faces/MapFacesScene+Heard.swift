@@ -60,7 +60,7 @@ extension MapFacesScene {
         heardHaloStep = 0
         // The MVP (#2922): the drop of light answers the viewer's own step
         // only; any other change cross-fades in place.
-        let travels = !Self.haloStill || haloTravelsNext
+        let travels = !Self.oneLight || haloTravelsNext
         haloTravelsNext = false
         if travels {
             handHalo(from: previous, to: id, level: level)

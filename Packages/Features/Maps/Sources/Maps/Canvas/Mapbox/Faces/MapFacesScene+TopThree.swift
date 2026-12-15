@@ -109,7 +109,7 @@ extension MapFacesScene {
         let sheets = renderer.sheets
         guard sheets.isEnabled else { return }
         // The MVP (#2922): the heard face's sheet alone moves at rest.
-        let animated = Self.sheetFaces(topIDs, mvp: Self.haloStill)
+        let animated = Self.sheetFaces(topIDs, mvp: Self.oneLight)
         let members = Set(animated)
         for (id, record) in model.records where record.sheet != MapFaceInstance.noCell {
             if !members.contains(id) || record.tier?.isTop != true || model.reduceMotion {
