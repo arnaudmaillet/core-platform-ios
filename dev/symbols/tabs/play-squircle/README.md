@@ -11,7 +11,7 @@ The For You tab's four custom SF Symbols, drawn from the owner's glyph (`source/
 
 ## The decisions
 - **Optical size.** The squircle is scaled so its **area** equals today's filled square's (66 × 66, corner radius 14, on the 100 grid): 1.434 from the 64 grid. Its box is then 68.8 on the 100 grid, against the square's 66, because a squircle fills less of its box. The glyph is drawn at `TabGlyph.symbolConfiguration` (`AppSymbol.fixed(17)`, `.large`), as before.
-- **The stroke** is 6 on the 100 grid, the set's weight (Phosphor's 16 on 256). It grows **inward** from the fill's outer edge, so the glyph keeps its size between outline and fill.
+- **The stroke** is 6 on the 100 grid, placed at the set's weight, 6.4 template units (`../../family/README.md`). It grows **inward** from the fill's outer edge, so the glyph keeps its size between outline and fill.
 - **The play in the outline is 0.85 of the fill's**, scaled about its own centre.
   - At the owner's size it stood 8 clear of the stroke's inner edge and crowded it; at 0.85 it stands 11 clear.
   - The fill keeps the owner's play as drawn.

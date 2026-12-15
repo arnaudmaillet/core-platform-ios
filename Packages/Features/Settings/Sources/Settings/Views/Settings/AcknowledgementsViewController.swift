@@ -1,22 +1,32 @@
 import DesignSystem
 import UIKit
 
-/// The third-party software the app ships with, and the licences it ships
-/// under (#1128): Settings → Legal and About → Acknowledgements.
+/// The third-party software and artwork the app ships with, and the licences
+/// they ship under (#1128): Settings → Legal and About → Acknowledgements.
 ///
-/// Read from `Resources/Acknowledgements.json`, written from each package's
-/// own LICENSE (and NOTICE) file: GRDB (MIT) and the Apache 2.0 packages,
-/// whose licence text is stored once. Phosphor Icons left with the set's
-/// last Phosphor drawing, the heart (#2894): every custom glyph is the
-/// owner's (`dev/symbols`).
+/// Read from `Resources/Acknowledgements.json`:
+/// - **the software**, written from each package's own LICENSE (and NOTICE)
+///   file: GRDB (MIT) and the Apache 2.0 packages, whose licence text is
+///   stored once;
+/// - **the artwork** (#2959): the round country flags (circle-flags, MIT,
+///   from Maps' `Resources/Flags/LICENSE`) and the animated emoji (Noto Emoji
+///   Animation, CC BY 4.0, with the changes made, from EmoteKit's
+///   `Resources/ACKNOWLEDGEMENTS.md`). Those two files stay beside the art;
+///   `SettingsLinksTests` holds the list to them.
+///
+/// Every glyph the app draws is the owner's (`dev/symbols`): no icon set is
+/// credited.
 package struct Acknowledgements: Decodable, Equatable {
-    package struct Package: Decodable, Hashable {
+    /// One credited work: a package of code, or an artwork.
+    package struct Entry: Decodable, Hashable {
         package let name: String
         package let license: String
         package let url: String
-        /// What the app uses it for, in a few words.
+        /// What the app uses a package for, in a few words; for an artwork,
+        /// whose name says what it is in the app, the work and its author.
         package let use: String
-        /// The licence's full text when it is the package's own (MIT).
+        /// The licence's full text when it is the entry's own (MIT, and the
+        /// artwork's attribution).
         package let text: String?
         /// The package's NOTICE, which Apache 2.0 asks to be reproduced.
         package let notice: String?
@@ -24,7 +34,9 @@ package struct Acknowledgements: Decodable, Equatable {
 
     /// The Apache License 2.0, once for every package under it.
     package let apache2: String
-    package let packages: [Package]
+    package let packages: [Entry]
+    /// The third-party art the app draws (#2959).
+    package let artwork: [Entry]
 
     /// The bundled list; nil only if the resource is missing.
     package static let bundled: Acknowledgements? = {
@@ -33,12 +45,12 @@ package struct Acknowledgements: Decodable, Equatable {
         return try? JSONDecoder().decode(Acknowledgements.self, from: data)
     }()
 
-    /// The text a package's page shows: its notice, then its licence, each
+    /// The text an entry's page shows: its notice, then its licence, each
     /// paragraph reflowed to the screen's width.
-    package func licenseText(for package: Package) -> String {
-        var parts: [String] = [package.url]
-        if let notice = package.notice { parts.append(Self.reflowed(notice)) }
-        parts.append(Self.reflowed(package.text ?? apache2))
+    package func licenseText(for entry: Entry) -> String {
+        var parts: [String] = [entry.url]
+        if let notice = entry.notice { parts.append(Self.reflowed(notice)) }
+        parts.append(Self.reflowed(entry.text ?? apache2))
         return parts.joined(separator: "\n\n")
     }
 
@@ -57,13 +69,25 @@ package struct Acknowledgements: Decodable, Equatable {
     }
 }
 
-/// The list: one row per package, its licence beside it; a row opens the text.
+/// The list: the software, then the artwork, one row per entry with its
+/// licence beside it; a row opens the text.
 package final class AcknowledgementsViewController: UIViewController {
     package nonisolated static let title = "Acknowledgements"
 
+    package enum Section: Hashable, CaseIterable {
+        case software, artwork
+
+        package var header: String {
+            switch self {
+            case .software: "Open-Source Software"
+            case .artwork: "Artwork"
+            }
+        }
+    }
+
     private let acknowledgements: Acknowledgements
     private var collectionView: UICollectionView!
-    private var dataSource: UICollectionViewDiffableDataSource<Int, Acknowledgements.Package>!
+    private var dataSource: UICollectionViewDiffableDataSource<Section, Acknowledgements.Entry>!
 
     package init(acknowledgements: Acknowledgements) {
         self.acknowledgements = acknowledgements
@@ -78,56 +102,75 @@ package final class AcknowledgementsViewController: UIViewController {
     package override func viewDidLoad() {
         super.viewDidLoad()
         navigationItem.largeTitleDisplayMode = .never
-        var config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
-        config.footerMode = .supplementary
-        collectionView = UICollectionView(
-            frame: view.bounds, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: config)
-        )
+        // Each section names itself; the thanks close the page, under the last.
+        let last = Section.allCases.count - 1
+        let layout = UICollectionViewCompositionalLayout { index, environment in
+            var config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
+            config.headerMode = .supplementary
+            config.footerMode = index == last ? .supplementary : .none
+            return .list(using: config, layoutEnvironment: environment)
+        }
+        collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.prefersSoftTopEdge()
         collectionView.delegate = self
         view.addSubview(collectionView)
+        configureDataSource()
+        var snapshot = NSDiffableDataSourceSnapshot<Section, Acknowledgements.Entry>()
+        snapshot.appendSections(Section.allCases)
+        snapshot.appendItems(acknowledgements.packages, toSection: .software)
+        snapshot.appendItems(acknowledgements.artwork, toSection: .artwork)
+        dataSource.apply(snapshot, animatingDifferences: false)
+    }
 
-        let registration = UICollectionView.CellRegistration<UICollectionViewListCell, Acknowledgements.Package> { cell, _, package in
+    private func configureDataSource() {
+        typealias Registration = UICollectionView.CellRegistration<UICollectionViewListCell, Acknowledgements.Entry>
+        let registration = Registration { cell, _, entry in
             var content = UIListContentConfiguration.subtitleCell()
-            content.text = package.name
-            content.secondaryText = "\(package.license) · \(package.use)"
+            content.text = entry.name
+            content.secondaryText = "\(entry.license) · \(entry.use)"
             content.secondaryTextProperties.color = .secondaryLabel
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
         }
-        dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { collectionView, indexPath, package in
-            collectionView.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: package)
+        dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { list, indexPath, entry in
+            list.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: entry)
+        }
+        let headerRegistration = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(
+            elementKind: UICollectionView.elementKindSectionHeader
+        ) { [weak self] view, _, indexPath in
+            var content = UIListContentConfiguration.header()
+            content.text = self?.dataSource.sectionIdentifier(for: indexPath.section)?.header
+            view.contentConfiguration = content
         }
         let footerRegistration = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(
             elementKind: UICollectionView.elementKindSectionFooter
         ) { view, _, _ in
             var content = UIListContentConfiguration.footer()
-            content.text = "This app is built with the open-source software above. Thank you to its authors."
+            content.text = "This app is built with the open-source software and the artwork above. "
+                + "Thank you to their authors."
             view.contentConfiguration = content
         }
-        dataSource.supplementaryViewProvider = { collectionView, _, indexPath in
-            collectionView.dequeueConfiguredReusableSupplementary(using: footerRegistration, for: indexPath)
+        dataSource.supplementaryViewProvider = { collectionView, kind, indexPath in
+            kind == UICollectionView.elementKindSectionHeader
+                ? collectionView.dequeueConfiguredReusableSupplementary(using: headerRegistration, for: indexPath)
+                : collectionView.dequeueConfiguredReusableSupplementary(using: footerRegistration, for: indexPath)
         }
-        var snapshot = NSDiffableDataSourceSnapshot<Int, Acknowledgements.Package>()
-        snapshot.appendSections([0])
-        snapshot.appendItems(acknowledgements.packages)
-        dataSource.apply(snapshot, animatingDifferences: false)
     }
 }
 
 extension AcknowledgementsViewController: UICollectionViewDelegate {
     package func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: true)
-        guard let package = dataSource.itemIdentifier(for: indexPath) else { return }
+        guard let entry = dataSource.itemIdentifier(for: indexPath) else { return }
         navigationController?.pushViewController(
-            LicenseTextViewController(title: package.name, text: acknowledgements.licenseText(for: package)),
+            LicenseTextViewController(title: entry.name, text: acknowledgements.licenseText(for: entry)),
             animated: true
         )
     }
 }
 
-/// One package's licence, as plain selectable text.
+/// One entry's licence, as plain selectable text.
 package final class LicenseTextViewController: UIViewController {
     private let text: String
 

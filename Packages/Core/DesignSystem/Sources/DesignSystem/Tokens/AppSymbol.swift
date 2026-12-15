@@ -6,11 +6,11 @@ import UIKit
 /// call site.
 ///
 /// The owner's decisions (2026-10-14, #1128):
-/// - **The art is the owner's** (their icon family, #2693; the heart since
-///   #2894, which retired the set's last Phosphor drawing), imported as
-///   custom SF Symbols (`Resources/Symbols.xcassets`), so a glyph keeps what
-///   a system symbol has: text-baseline alignment, rendering modes, Dynamic
-///   Type through a text style, the symbol effects (bounce, replace).
+/// - **The art is the owner's**, every glyph of the set (their icon family,
+///   #2693; the heart since #2894), imported as custom SF Symbols
+///   (`Resources/Symbols.xcassets`), so a glyph keeps what a system symbol
+///   has: text-baseline alignment, rendering modes, Dynamic Type through a
+///   text style, the symbol effects (bounce, replace).
 /// - **Save is the STAR** (outline / filled gold, `Palette.saveGold`), the
 ///   收藏 convention; the like is the heart.
 /// - **The gems' glyph is the owner's crown** (#2071), traced from the
@@ -112,8 +112,8 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     // road and a side street, taken as drawn from their vectors (#2617,
     // `dev/symbols/tabs/home`; their folded map, #2413, went with it).
     // Messages' is the owner's speech bubble, taken as drawn the same way
-    // (#2643, `dev/symbols/tabs/message`; Phosphor's two bubbles, `core.chats`,
-    // went with it). For You's is the owner's play squircle (#2070).
+    // (#2643, `dev/symbols/tabs/message`). The owner's play squircle (#2070)
+    // was For You's, kept for the tab's return (#2453, `TabGlyph`).
     case home = "core.home"
     case homeFill = "core.home.fill"
     case homeBadge = "core.home.badge"

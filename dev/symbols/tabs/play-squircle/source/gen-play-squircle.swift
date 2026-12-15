@@ -169,7 +169,7 @@ func svgData(_ path: CGPath) -> String {
 // MARK: - Placement (same template conventions as gen.swift)
 
 /// The art is drawn on a 100 grid with a 6 stroke; 6.4 / 6 makes the
-/// stroke as thick as the Phosphor set's (16 × 0.4 on the S scale).
+/// stroke the set's weight, 6.4 template units (`dev/symbols/family/README.md`).
 let scale: CGFloat = 6.4 / 6
 let capMid: CGFloat = -70.459 / 2 + 2.2
 /// Every variant is placed by the plain squircle's outer box, so adding the

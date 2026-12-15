@@ -81,5 +81,23 @@
    "text": null,
    "notice": null
   }
+ ],
+ "artwork": [
+  {
+   "name": "Round country flags",
+   "license": "MIT",
+   "url": "https://github.com/HatScripts/circle-flags",
+   "use": "circle-flags by HatScripts",
+   "text": "The round country flags are from circle-flags by HatScripts, https://github.com/HatScripts/circle-flags (v2.8.0), rasterised to PNG. No other changes were made to the artwork. They are distributed under the MIT License below.\n\nMIT License\n\nCopyright (c) 2024 HatScripts\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+   "notice": null
+  },
+  {
+   "name": "Animated emoji",
+   "license": "CC BY 4.0",
+   "url": "https://googlefonts.github.io/noto-emoji-animation/",
+   "use": "Noto Emoji Animation by Google",
+   "text": "The animated emoji are a subset of Noto Emoji Animation by Google, https://googlefonts.github.io/noto-emoji-animation/, licensed under the Creative Commons Attribution 4.0 International licence (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/legalcode\n\nChanges made: a subset of 220 emoji was selected; each Lottie file was minified,\nits numbers rounded to three decimals, and compressed with XZ. The animations\nare rasterised on the device into sprite sheets at text size. No other changes\nwere made to the artwork.",
+   "notice": null
+  }
  ]
 }
