@@ -84,6 +84,40 @@ struct MapHeardPillMotionTests {
         _ = away.stepStarted()
         #expect(away.hide() == .none)
     }
+
+    /// Its menu asked for too low (#2948): the map rises under it, the pill
+    /// riding its face — the map's own move does not take it away, and no
+    /// menu opens until the map rests.
+    @Test func theMapsRiseForTheMenuKeepsThePillAndHoldsTheMenuTillItRests() {
+        var motion = atRest()
+        let started = motion.liftStarted()
+        #expect(started && motion.phase == .liftingForMenu)
+        #expect(!motion.allowsMenu && motion.isMoving, "no menu, no second press while the map rises")
+        #expect(motion.hide() == .none, "the map's rise is not a move that takes it away")
+        #expect(motion.phase == .liftingForMenu)
+        #expect(motion.landed(sameFace: true) == .none)
+        let landed = motion.liftLanded()
+        #expect(landed && motion.phase == .rest && motion.allowsMenu)
+        let again = motion.liftLanded()
+        #expect(!again, "once")
+    }
+
+    /// Only a pill at rest lifts; a step during the rise takes the pill as
+    /// usual, and the rise's rest then opens nothing.
+    @Test func onlyAPillAtRestLiftsAndAStepTakesItMeanwhile() {
+        var hidden = MapHeardPillMotion()
+        let fromHidden = hidden.liftStarted()
+        #expect(!fromHidden)
+        var riding = atRest()
+        _ = riding.scrub(0.4)
+        let fromRiding = riding.liftStarted()
+        #expect(!fromRiding)
+        var lifting = atRest()
+        _ = lifting.liftStarted()
+        #expect(lifting.stepStarted() == .leave)
+        let landed = lifting.liftLanded()
+        #expect(!landed && lifting.phase == .awayForStep)
+    }
 }
 
 /// The pill's own leaving and arriving (#2948): a scale and a fade on the

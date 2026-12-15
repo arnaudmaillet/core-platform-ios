@@ -14,7 +14,9 @@ import Foundation
 ///   landed**, the new pill arrives under the new heard face with the new
 ///   person's words already in it: never a swap of words in place, never a
 ///   jump.
-/// - **The menu** (#2928) opens only from a pill at rest.
+/// - **The menu** (#2928) opens only from a pill at rest — downward, the
+///   map rising first under a pill too low for it (`liftStarted`): the pill
+///   rides its face up and keeps through the map's move.
 ///
 /// Pure: the screen feeds it the swipe and the steps
 /// (`MapsViewController+MVPPill`), and plays what it answers.
@@ -30,6 +32,9 @@ struct MapHeardPillMotion: Equatable {
         case leftAtThreshold
         /// Gone for a step, until it lands.
         case awayForStep
+        /// Under the heard face as the map rises for its menu (#2948): it
+        /// rides the face, and the menu opens once the map rests.
+        case liftingForMenu
     }
 
     /// What the screen plays.
@@ -67,7 +72,7 @@ struct MapHeardPillMotion: Equatable {
     /// Whether a step or a swipe is under way with it.
     var isMoving: Bool {
         switch phase {
-        case .riding, .leftAtThreshold, .awayForStep: true
+        case .riding, .leftAtThreshold, .awayForStep, .liftingForMenu: true
         case .hidden, .rest: false
         }
     }
@@ -76,7 +81,7 @@ struct MapHeardPillMotion: Equatable {
     /// progress: past 1 against the rubber band).
     mutating func scrub(_ progress: Double) -> Move {
         switch phase {
-        case .rest, .riding:
+        case .rest, .riding, .liftingForMenu:
             guard progress < Self.leaveAt else {
                 phase = .leftAtThreshold
                 return .leave
@@ -109,7 +114,7 @@ struct MapHeardPillMotion: Equatable {
             }
             phase = .rest
             return .arrive(riding: nil)
-        case .rest:
+        case .rest, .liftingForMenu:
             guard commits else { return .none }
             phase = .awayForStep
             return .leave
@@ -122,7 +127,7 @@ struct MapHeardPillMotion: Equatable {
     /// another face): the pill leaves at once if it is still there.
     mutating func stepStarted() -> Move {
         switch phase {
-        case .rest, .riding:
+        case .rest, .riding, .liftingForMenu:
             phase = .awayForStep
             return .leave
         case .leftAtThreshold, .hidden:
@@ -141,7 +146,7 @@ struct MapHeardPillMotion: Equatable {
         case .hidden, .awayForStep:
             phase = .rest
             return .arrive(riding: nil)
-        case .rest:
+        case .rest, .liftingForMenu:
             guard !sameFace else { return .none }
             phase = .awayForStep
             return .leave
@@ -151,10 +156,11 @@ struct MapHeardPillMotion: Equatable {
         }
     }
 
-    /// Nothing to name, or the map moves on its own (a pan, a zoom): it goes.
+    /// Nothing to name, or the map moves on its own (a pan, a zoom): it goes
+    /// — but for the map's own rise under it for its menu.
     mutating func hide() -> Move {
         switch phase {
-        case .hidden: return .none
+        case .hidden, .liftingForMenu: return .none
         case .awayForStep, .leftAtThreshold:
             phase = .hidden
             return .none
@@ -162,5 +168,21 @@ struct MapHeardPillMotion: Equatable {
             phase = .hidden
             return .leave
         }
+    }
+
+    /// Its menu asked for while the pill stands too low (#2948): the map
+    /// rises under it first. Only from a pill at rest.
+    mutating func liftStarted() -> Bool {
+        guard phase == .rest else { return false }
+        phase = .liftingForMenu
+        return true
+    }
+
+    /// The map rested after its rise: at rest again, the menu may open.
+    /// False when something else took the pill meanwhile (a step).
+    mutating func liftLanded() -> Bool {
+        guard phase == .liftingForMenu else { return false }
+        phase = .rest
+        return true
     }
 }

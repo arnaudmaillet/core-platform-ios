@@ -27,6 +27,13 @@ final class MapMVPState {
     var pillMotion = MapHeardPillMotion()
     let pillRider = MapHeardPillRider()
     var pillPostID: PostID?
+    /// The map's rise for the pill's menu while it runs (#2948,
+    /// `MapHeardMenuLift`): the calm camera's token, and whether the pill
+    /// left for it (it changes sides of its face).
+    var menuLift: (token: Int, pillLeft: Bool)?
+    /// When the pill last landed from such a rise: the menu opening then
+    /// takes no second one.
+    var menuLiftedAt: CFTimeInterval = -.infinity
     /// Which map posts the viewer has seen and watched (#2926).
     var seenPosts: MapSeenPosts?
     /// The reader open from the map (#2926).
@@ -162,6 +169,8 @@ extension MapsViewController {
 
     /// The pill goes while the map moves: the face it names moves with it.
     func hideHeardPill() {
+        // The map rises for the pill's menu (#2948): the pill rides its face.
+        guard mvp.pillMotion.phase != .liftingForMenu else { return }
         mvp.pillPlacement?.cancel()
         mvp.pillRider.stop()
         playPill(mvp.pillMotion.hide())

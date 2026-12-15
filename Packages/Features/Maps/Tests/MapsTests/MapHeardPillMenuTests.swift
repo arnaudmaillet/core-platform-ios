@@ -50,4 +50,30 @@ struct MapHeardPillMenuTests {
         #expect(short.fittingWidth(limit: 400) < long.fittingWidth(limit: 400))
         #expect(long.fittingWidth(limit: 120) <= 120)
     }
+
+    /// ⚠️ UIKit opens a button's menu by the button's half of the screen
+    /// (#2948: from a pill below the middle it grew upward over the heard
+    /// post). Attached at the pill's bottom edge, it opens downward wherever
+    /// the pill stands.
+    @Test func itsMenuIsAttachedUnderThePillSoItOpensDownward() {
+        let pill = MapHeardPillView(frame: CGRect(x: 0, y: 0, width: 180, height: MapHeardPillView.height))
+        pill.layoutIfNeeded()
+        let point = pill.surface.menuAttachmentPoint(for: UIContextMenuConfiguration())
+        #expect(point.y == pill.surface.bounds.maxY)
+    }
+
+    /// A long press on the pill too low for its menu: the screen takes it
+    /// over (the map rises first), so none opens from this press.
+    @Test func aLongPressTheScreenTakesOverOpensNoMenuNow() {
+        let pill = MapHeardPillView(frame: CGRect(x: 0, y: 0, width: 180, height: MapHeardPillView.height))
+        pill.menu = UIMenu(children: [UIAction(title: "Hide this post") { _ in }])
+        let interaction = UIContextMenuInteraction(delegate: pill.surface)
+        var asked = 0
+        pill.surface.defersMenu = {
+            asked += 1
+            return true
+        }
+        #expect(pill.surface.contextMenuInteraction(interaction, configurationForMenuAtLocation: .zero) == nil)
+        #expect(asked == 1)
+    }
 }

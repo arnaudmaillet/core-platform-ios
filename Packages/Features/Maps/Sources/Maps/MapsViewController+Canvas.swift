@@ -42,6 +42,7 @@ extension MapsViewController: MapCanvasDelegate {
         flushPendingDiffs()
         scheduleQuery()
         placeHeardPillSoon()
+        heardMenuLiftRested()
         seamMapRested()
     }
 

@@ -9,8 +9,9 @@ import UIKit
 // the heard pill and folds back into it (the owner 2026-12-15): a face is
 // drawn in Metal and has no view the menu could morph from, and a stand-in
 // over it read as a blur. A long press on the heard face or on its pill opens
-// it there; on another face, the map steps to that face first (the rotor's
-// step), and the menu opens once the pill names it. Each correction is visible at once and lasting
+// it there, downward (#2948, `MapHeardMenuLift`); on another face, the map
+// steps to that face first (the rotor's step), and the menu opens once the
+// pill names it. Each correction is visible at once and lasting
 // (`MapFaceCorrections`); Report and Block are the app's own flows.
 // VoiceOver has the same verbs on the face.
 
@@ -64,9 +65,9 @@ extension MapsViewController {
         // The face's tap lets go: the lift that ends this press opens nothing.
         mapbox.cancelFaceTap()
         Haptics.play(.held)
-        if mapbox.faces.heardID == id, let pill = mvp.heardPill, !pill.isHidden, mvp.pillMotion.allowsMenu {
+        if mapbox.faces.heardID == id, mvp.heardPill?.isHidden == false, mvp.pillMotion.allowsMenu {
             mvp.pendingFaceMenu = nil
-            return pill.openMenu()
+            return openHeardMenu()
         }
         mvp.pendingFaceMenu = (id, Date().addingTimeInterval(Self.faceMenuWait))
         mapbox.snappedNav.focusByRotor(id)
@@ -78,11 +79,11 @@ extension MapsViewController {
     /// The pill names the pressed face now: its menu opens.
     func openPendingFaceMenu() {
         guard let pending = mvp.pendingFaceMenu, let mapbox = canvas as? MapboxCanvas,
-              let pill = mvp.heardPill, !pill.isHidden, mvp.pillMotion.allowsMenu else { return }
+              mvp.heardPill?.isHidden == false, mvp.pillMotion.allowsMenu else { return }
         guard Date() < pending.until else { mvp.pendingFaceMenu = nil; return }
         guard mapbox.faces.heardID == pending.id else { return }
         mvp.pendingFaceMenu = nil
-        pill.openMenu()
+        openHeardMenu()
     }
 
     // MARK: - The verbs

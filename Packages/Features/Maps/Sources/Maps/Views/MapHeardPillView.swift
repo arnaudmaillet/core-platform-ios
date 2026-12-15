@@ -336,7 +336,35 @@ final class MapHeardPillView: UIView {
 
     /// The pill's glass button: its menu opens on a long press, or once
     /// when asked (`openMenu`), then a tap is the pill's again.
+    ///
+    /// ⚠️ ITS MENU ALWAYS OPENS DOWNWARD (#2948, the owner 2026-12-15: opened
+    /// upward, it hid the whole heard post). UIKit picks a button menu's side
+    /// by the button's HALF OF THE SCREEN, not by the room: measured on the
+    /// iOS 27 simulator (iPhone 17 Pro Max, 956 pt), the default
+    /// `menuAttachmentPoint(for:)` is (0, +22.5) — down — while the button's
+    /// centre is above the window's middle, and (0, −22.5) — up, the items
+    /// reversed — past it (centre at 459 pt: down; at 497 pt: up). The
+    /// attachment point is public and the menu still morphs out of the
+    /// button: attached at the pill's bottom edge, it opened downward at
+    /// every height measured, its top on the pill's. Where the room below is
+    /// short, UIKit slides the whole menu up to the safe area's bottom — so
+    /// the map rises first for a pill that low (`MapHeardMenuLift`).
     final class MenuSurface: UIButton {
+        /// Asked as a long press starts the menu: true when the screen takes
+        /// it over (the map rises first, then `openMenu`), so none opens now.
+        var defersMenu: (() -> Bool)?
+
+        override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
+            CGPoint(x: super.menuAttachmentPoint(for: configuration).x, y: bounds.maxY)
+        }
+
+        override func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
+        ) -> UIContextMenuConfiguration? {
+            if defersMenu?() == true { return nil }
+            return super.contextMenuInteraction(interaction, configurationForMenuAtLocation: location)
+        }
+
         override func contextMenuInteraction(
             _ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
             animator: (any UIContextMenuInteractionAnimating)?

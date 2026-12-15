@@ -19,6 +19,7 @@ extension MapsViewController {
     /// The canvas's swipe and steps reach the pill, once (`installMVPPeople`).
     func wireHeardPillMotion() {
         (canvas as? MapboxCanvas)?.onHeardPillCue = { [weak self] cue in self?.heardPillCue(cue) }
+        if let pill = mvp.heardPill { wireHeardMenuLift(pill) }
     }
 
     func heardPillCue(_ cue: MapHeardPillCue) {
