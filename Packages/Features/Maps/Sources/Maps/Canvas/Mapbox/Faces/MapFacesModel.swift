@@ -93,9 +93,6 @@ struct MapFaceRecord {
     /// A visual offset over its springs' (#2931): the scrubbed face moves
     /// toward its place after the step with the slide. Zero: none.
     var visualOffset: CGVector = .zero
-    /// How much of its author mark a swipe growing it toward the heard look
-    /// leaves (#2952): 1 − its growth, back to 1 as it rewinds; 1: whole.
-    var markShare = 1.0
 
     var isHidden: Bool { isConcealed }
     /// Its outline as the placement places it: its shape, its picture's
@@ -414,8 +411,6 @@ struct MapFacesModel {
         }
         guard let id, records[id] != nil else { return }
         records[id]?.wearsHalo = true
-        // Heard, it wears no mark whatever a swipe left (`markShare(of:)`).
-        records[id]?.markShare = 1
     }
 
     mutating func setConcealed(_ concealed: Bool, for id: String) {
@@ -630,12 +625,6 @@ struct MapFacesModel {
         records[id]?.visualShape = shape
     }
 
-    /// How much of `id`'s author mark shows as a swipe grows it (#2952).
-    mutating func setMarkShare(_ share: Double, of id: String) {
-        guard records[id] != nil, records[id]?.markShare != share else { return }
-        records[id]?.markShare = share
-    }
-
     /// `id` draws `offset` away from its springs' place (#2931).
     mutating func setVisualOffset(_ offset: CGVector, of id: String) {
         guard records[id] != nil, records[id]?.visualOffset != offset else { return }
@@ -695,9 +684,7 @@ struct MapFacesModel {
             // face, whose pill names its author already — fading out as a
             // face grows into the heard look, back as it shrinks (#2952).
             if record.tier?.isFace == true, !haloOnly,
-               let mark = MapFaceAuthorMark.instance(
-                   for: face, cell: record.authorCell, share: Self.markShare(of: record)
-               ) {
+               let mark = MapFaceAuthorMark.instance(for: face, cell: record.authorCell, share: markShare(of: record)) {
                 out.append(mark)
             }
         }
@@ -719,19 +706,51 @@ struct MapFacesModel {
 
     /// How much of `record`'s author mark shows, 0…1 (#2925, the owner's
     /// device check 2026-12-15 on #2952: "the avatar stays on the tile; it
-    /// must fade out, the pill already shows it"): none on the heard face,
-    /// its pill under it naming the author; on a text bubble widening into
-    /// its tile, 1 − the tile's growth (`MapTextTileFade.growth`) — out as
-    /// it widens, back as it narrows, whatever drives it (the finger, the
-    /// landing's springs, a step away); on a face a swipe grows, 1 − that
-    /// growth (`markShare`). Pure.
-    static func markShare(of record: MapFaceRecord) -> Double {
-        guard !record.wearsHalo else { return 0 }
-        var share = min(max(record.markShare, 0), 1)
+    /// must fade out, the pill already shows it"): 1 − its growth into the
+    /// heard look (`heardGrowth(of:)`) — none on the heard face, its pill
+    /// under it naming the author; out as a face grows into the heard look,
+    /// back as it shrinks out of it.
+    ///
+    /// ⚠️ WHAT THE FACE DRAWS, NEVER A FLAG (the owner's device check
+    /// 2026-12-15 on #2952: "the avatar badge blinks at the end of the
+    /// annotation's resize animation"). Gated by the halo's flag, the mark
+    /// changed in one frame wherever the flag moved apart from the face's
+    /// size: the swipe shrinks the heard face with the halo still on it,
+    /// so its mark stayed out till the release and came back whole in one
+    /// frame; a step's target wore its mark whole as it grew, the scrub's
+    /// share reset at the release, and lost it in one frame as the drop
+    /// landed; a heard media got it back whole as the step began. Measured
+    /// on what the face draws, it follows the face whatever drives it — the
+    /// finger, the springs, a step, a rewind — and whenever the halo moves.
+    func markShare(of record: MapFaceRecord) -> Double {
+        1 - heardGrowth(of: record)
+    }
+
+    /// How far `record` has grown into the heard look now, 0…1, by what it
+    /// draws (#2952): its size from the second of the three's to the heard
+    /// face's — both its shape's (`PlacementConfig.radius(of:shape:)`), so a
+    /// media's heard size (#2811) and a text post's tile — and on a text
+    /// bubble its widening into its tile (`MapTextTileFade.growth`, what its
+    /// words fade by); the further of the two. 0 at the second's size and
+    /// under, 1 at the heard face's. Pure.
+    func heardGrowth(of record: MapFaceRecord) -> Double {
+        let shape = record.placementShape
+        let side = record.drawn.scale * record.visualScale * largestDiameter
+        var growth = Self.growth(
+            of: side, from: placement.radius(of: .topSecond, shape: shape) * 2,
+            to: placement.radius(of: .topFirst, shape: shape) * 2
+        )
         if let tile = record.tile {
-            share = min(share, 1 - MapTextTileFade.growth(aspect: record.drawn.aspect, ratio: tile.aspect))
+            growth = max(growth, MapTextTileFade.growth(aspect: record.drawn.aspect, ratio: tile.aspect))
         }
-        return share
+        return growth
+    }
+
+    /// How far `side` has gone from `rest` to `heard`, 0…1; none when the
+    /// heard size is not larger (a short text's tile: its shape says). Pure.
+    static func growth(of side: Double, from rest: Double, to heard: Double) -> Double {
+        guard heard - rest >= 1 else { return 0 }
+        return min(max((side - rest) / (heard - rest), 0), 1)
     }
 
     /// One record's instance; its corner at its drawn size (#2949).

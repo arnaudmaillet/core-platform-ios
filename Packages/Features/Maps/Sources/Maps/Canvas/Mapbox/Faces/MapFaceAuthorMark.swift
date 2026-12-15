@@ -10,7 +10,8 @@ import Foundation
 /// At low zoom, where a face turns into a dot, the mark fades out with it.
 /// The heard face (the halo's) wears none either: its pill, right under it,
 /// shows the same avatar (the owner 2026-12-15) — and a face growing into the
-/// heard look loses it with its growth (`MapFacesModel.markShare(of:)`).
+/// heard look loses it with its growth, getting it back as it shrinks, by
+/// what it draws, never by a flag (`MapFacesModel.markShare(of:)`).
 ///
 /// Drawn as a face of its own: one more instance of the faces' pipeline,
 /// right after its face's, so a face drawn above covers a neighbour's mark

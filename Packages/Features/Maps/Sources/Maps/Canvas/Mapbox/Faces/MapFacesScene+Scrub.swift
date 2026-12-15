@@ -95,9 +95,6 @@ extension MapFacesScene {
                   let size = scrub.diameter(of: id, base: base, at: now) else { continue }
             setVisualScale(size / base, of: id)
             let weight = scrub.shapeWeight(of: id, at: now) ?? 0
-            // Growing toward the heard look, its author mark fades with the
-            // growth (#2952): the pill it will wear names the author.
-            model.setMarkShare(size > base ? 1 - weight : 1, of: id)
             if let final = scrubShapes[id], let own = ownShape(id) {
                 setVisualShape(MapFaceVisualShape.mix(own, final, weight: weight), of: id)
             }
@@ -113,7 +110,6 @@ extension MapFacesScene {
             setVisualScale(1, of: id)
             setVisualShape(nil, of: id)
             setVisualOffset(.zero, of: id)
-            model.setMarkShare(1, of: id)
             scrubShapes[id] = nil
             scrubGoals[id] = nil
         }
