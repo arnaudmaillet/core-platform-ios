@@ -197,10 +197,6 @@ final class MapRowCell: UICollectionViewCell {
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.isAccessibilityElement = false
         nameLabel.isHidden = true
-        // A halo of the ground round the letters: the name sits on the map.
-        nameLabel.layer.shadowOffset = .zero
-        nameLabel.layer.shadowRadius = 2
-        nameLabel.layer.shadowOpacity = 1
         contentView.addSubview(nameLabel)
         bubble.showsMenuAsPrimaryAction = false
         bubble.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .primaryActionTriggered)
@@ -475,7 +471,6 @@ final class MapRowCell: UICollectionViewCell {
     }
 
     private func updateRingColors() {
-        nameLabel.layer.shadowColor = UIColor.systemBackground.resolvedColor(with: traitCollection).cgColor
         ring.colors = Self.ringColors.map { $0.resolvedColor(with: traitCollection).cgColor }
     }
 
@@ -494,6 +489,8 @@ final class MapRowCell: UICollectionViewCell {
 
     /// Whether the cell names its person, and how. Tests.
     var debugName: String? { nameLabel.isHidden ? nil : nameLabel.text }
+    /// Whether the first name casts anything round its letters (#2947: never). Tests.
+    var debugNameCastsShadow: Bool { nameLabel.layer.shadowOpacity > 0 }
     /// What is left of the ring as it draws: where its arc starts. Tests.
     var debugRingStart: CGFloat { ringLeftMask.strokeStart }
 

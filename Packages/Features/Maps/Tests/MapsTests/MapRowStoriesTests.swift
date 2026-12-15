@@ -204,6 +204,17 @@ struct MapRowStoriesTests {
         #expect(cell.debugName == nil)
     }
 
+    /// The first names read over the bottom blur alone (#2947): no halo of
+    /// the ground round the letters, which smeared them on the device.
+    @Test func theFirstNameCastsNoHalo() {
+        let size = CGSize(width: MapRowCell.side, height: MapFilterBarView.itemHeight)
+        let cell = MapRowCell(frame: CGRect(origin: .zero, size: size))
+        let lea = MapFavorite(profileID: ProfileID("lea"), title: "Léa Martin", handle: "lea")
+        cell.configure(.person(lea, isFriend: false), selected: false, name: "Léa", pipeline: nil)
+        #expect(cell.debugName == "Léa")
+        #expect(!cell.debugNameCastsShadow)
+    }
+
     // MARK: - The tap
 
     private static func entry(_ id: String, ring: Bool) -> MapRowContent.Entry {
