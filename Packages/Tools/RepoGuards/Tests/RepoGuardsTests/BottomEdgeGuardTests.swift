@@ -17,7 +17,10 @@ import Testing
 /// A repository guard (`RepoGuards`, #2371): every pull request runs it.
 struct BottomEdgeGuardTests {
     /// File name → which screen reaches behind which view, and why.
-    static let behindAView: [String: String] = [:]
+    static let behindAView: [String: String] = [
+        "MapsViewController+Row.swift":
+            "the map's root screen: the blur rises behind the people row, 32 pt above it, so the first names under the faces read over the map without a stroke on the letters (#2947)",
+    ]
 
     /// Whether `text`'s code lines declare a band behind a view:
     /// `.behind(` with a `margin:` before the call closes.

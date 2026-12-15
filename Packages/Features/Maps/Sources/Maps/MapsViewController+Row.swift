@@ -1,5 +1,6 @@
 import CoreModels
 import CoreNavigation
+import DesignSystem
 import MapsInterface
 import UIKit
 
@@ -125,5 +126,25 @@ extension MapsViewController {
 extension MapsViewController: MapPersonFocusing {
     func focusOnMap(_ person: ProfileID) {
         selectInRow(.person(person))
+    }
+}
+
+// The blur at the screen's foot rises behind the row (#2947):
+// the first names under the faces sit on it, and it fades out through the
+// faces — the map above stays sharp, the letters stay thin (no stroke, the
+// names' 2 pt halo as before). It tracks the row: its rest (#2875), the tab bar's reveal, the
+// fold (#2813), the hero fades; a screen pushed from the map is standard.
+extension MapsViewController: BottomEdgeDeclaring {
+    /// How far above the row's top the blur reaches. UIKit sizes the soft
+    /// effect to the row itself (153 pt on the iPhone 18 Pro simulator, its
+    /// fade through the faces); these 32 pt stretch the fade higher (165
+    /// pt), toward the faces' tops — the full strength stays under the
+    /// names either way (`BottomEdgeBlurView`, "Behind a view"). To be
+    /// tuned on device.
+    static let rowEdgeMargin: CGFloat = 32
+
+    var bottomEdge: ScreenBottomEdge {
+        guard navigationController?.viewControllers.first === self else { return .standard }
+        return .behind(filterBar, margin: Self.rowEdgeMargin)
     }
 }
