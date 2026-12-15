@@ -10,6 +10,15 @@ extension LaunchArgument {
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")
+    /// `-map-focus-spot 42|50|55 [seconds]`: in DEBUG, the heard post sits
+    /// at that share of the free map's height this launch (#2942), and
+    /// glides there that long after launch, for captures; the dashboard's
+    /// "Map: focus spot" changes it live.
+    static let mapFocusSpot = LaunchArgument("-map-focus-spot")
+    /// `-map-heard-menu <seconds>`: in DEBUG, the heard pill's menu (#2928)
+    /// opens that long after the map loads, its frames logged — the
+    /// captures of #2942's clearance check, where no long press can be held.
+    static let mapHeardMenu = LaunchArgument("-map-heard-menu")
     /// `-map-style <style>,<theme>,<light>,<palette>`: in DEBUG, the map
     /// starts on that look, with the style picker shown (#2932) — e.g.
     /// `standard,default,dusk,contrast`, or a Studio URL first. A missing or

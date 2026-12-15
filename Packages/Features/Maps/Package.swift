@@ -92,6 +92,8 @@ let package = Package(
                 "PlaceInterface",
                 // `AppRoute` / `PlaceLink`: a place's share link opens it (#985).
                 "CoreNavigation", "WalletInterface",
+                // The focus spot's dashboard rows (#2942), DEBUG only.
+                .product(name: "DebugDashboard", package: "CoreNavigation"),
                 "DesignSystem",
                 "CoreModels",
                 "CoreNetworking",

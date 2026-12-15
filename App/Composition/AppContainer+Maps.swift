@@ -182,6 +182,12 @@ extension AppContainer {
     func makeMapFaceCornerDebugEntry() -> DebugDashboard.Entry {
         MapFaceCornerPanel.entry
     }
+
+    /// The debug dashboard's "Map: focus spot" (#2942): where the heard post
+    /// sits, 42, 50 or 55 % of the map's height, switched live.
+    func makeMapFocusSpotDebugEntry() -> DebugDashboard.Entry {
+        MapFocusSpotPanel.entry()
+    }
     #endif
 
     /// Whether the account gave its analytics consent: false for a guest (no

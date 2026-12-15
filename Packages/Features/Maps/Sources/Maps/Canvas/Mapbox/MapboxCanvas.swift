@@ -138,6 +138,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     #if DEBUG
     /// The debug style picker (#2932): shown with the dashboard's switch.
     var stylePicker: MapStylePicker?
+    /// The focus spot's trial (#2942): the dashboard's choice, followed live.
+    var focusSpotFollower: MapFocusSpotFollower?
     #endif
 
     init(
@@ -184,6 +186,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         installEdgeZoom()
         installSnappedNav()
         #if DEBUG
+        installFocusSpotTrial()
         stylePicker = picker
         picker.attach(to: self)
         #endif
