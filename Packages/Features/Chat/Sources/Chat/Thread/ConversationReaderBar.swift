@@ -136,7 +136,7 @@ final class ConversationReaderBar: UIView {
         // Requested stays a way to withdraw (a tap asks first), the ⋯ menu's
         // Cancel Request its twin: the bar is where the request was made.
         case .requested:
-            Spec(primary: .init(title: "Requested", symbol: "clock", action: .cancelRequest), primaryIsQuiet: true)
+            Spec(primary: .init(title: "Requested", symbol: AppSymbol.clockFace.rawValue, action: .cancelRequest), primaryIsQuiet: true)
         case .unavailable:
             Spec(primary: nil, note: "You can't join this channel.")
         // A public group (#2217): Join writes, Follow reads along. Past the

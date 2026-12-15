@@ -97,7 +97,7 @@ public final class AuthorFollowButton: AppButton {
         // fold (#2419, as #2409's).
         if offer.confirmsFollow(from: old), seen, !isHidden {
             isConfirming = true
-            setContent(AppButton.Content(title: "Following", symbol: "checkmark"), selected: true, animated: true)
+            setContent(AppButton.Content(title: "Following", symbol: AppSymbol.check.rawValue), selected: true, animated: true)
             fold = loadClock.schedule(Self.confirmationDuration) { [weak self] in
                 guard let self else { return }
                 fold = nil
@@ -154,7 +154,7 @@ public final class AuthorFollowButton: AppButton {
             menu = nil
             return
         }
-        let cancel = UIAction(title: "Cancel Request", image: UIImage.symbol(named: "xmark"), attributes: .destructive) {
+        let cancel = UIAction(title: "Cancel Request", image: AppSymbol.closeMark.image(role: .control), attributes: .destructive) {
             [weak self] _ in self?.onCancelRequest?()
         }
         menu = UIMenu(children: [cancel])

@@ -293,7 +293,7 @@ final class SearchPeoplePage: UIViewController {
             // viewer set themselves.
             if models.isEmpty {
                 statusView.configure(
-                    symbolName: "line.3.horizontal.decrease",
+                    symbolName: AppSymbol.filterLines.name(role: .mark),
                     title: "Nothing in this scope",
                     subtitle: "The search found people, but none of them are in the "
                         + "scope you picked. Widen it to see the rest."
@@ -322,7 +322,7 @@ final class SearchPeoplePage: UIViewController {
             // results, with a message over them saying there are none.
             dataSource.apply(NSDiffableDataSourceSnapshot<Int, ProfileID>(), animatingDifferences: true)
             statusView.configure(
-                symbolName: "exclamationmark.triangle",
+                symbolName: AppSymbol.alertTriangle.name(role: .mark),
                 title: "Couldn't search",
                 subtitle: message,
                 actionTitle: "Try Again",

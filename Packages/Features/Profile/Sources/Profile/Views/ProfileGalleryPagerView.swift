@@ -236,7 +236,7 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
             // has a way out (#1767): the pull lived on a page whose posts the
             // failure had taken away.
             return .status(PostGridPageStatus(
-                symbolName: "exclamationmark.triangle", title: "Couldn't Load", subtitle: message,
+                symbolName: AppSymbol.alertTriangle.name(role: .mark), title: "Couldn't Load", subtitle: message,
                 actionTitle: "Try Again"
             ))
         }

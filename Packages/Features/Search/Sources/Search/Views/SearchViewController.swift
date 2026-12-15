@@ -907,7 +907,7 @@ final class SearchViewController: UIViewController {
                 // for exactly one round; the keyboard's return key still reads
                 // "Search", and now it is the only thing that does.
                 showStatus(
-                    symbolName: "return",
+                    symbolName: AppSymbol.returnKey.name(role: .mark),
                     title: "Press Search",
                     subtitle: "Press Search on the keyboard to look for “\(query)”."
                 )
@@ -931,7 +931,7 @@ final class SearchViewController: UIViewController {
             // set themselves.
             if models.isEmpty {
                 showStatus(
-                    symbolName: "line.3.horizontal.decrease",
+                    symbolName: AppSymbol.filterLines.name(role: .mark),
                     title: "Nothing in this scope",
                     subtitle: "The search found people, but none of them are in "
                         + "the scope you picked. Widen it to see the rest."
@@ -968,7 +968,7 @@ final class SearchViewController: UIViewController {
             // ⚠️ A WAY OUT (#1767): the view model has always had a retry;
             // the failure never offered it.
             showStatus(
-                symbolName: "exclamationmark.triangle", title: "Couldn't search", subtitle: message,
+                symbolName: AppSymbol.alertTriangle.name(role: .mark), title: "Couldn't search", subtitle: message,
                 actionTitle: "Try Again", action: { [weak self] in self?.viewModel.retryFailedSearch() }
             )
         }

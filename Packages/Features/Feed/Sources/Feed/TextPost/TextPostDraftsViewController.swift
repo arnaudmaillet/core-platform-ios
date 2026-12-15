@@ -46,7 +46,7 @@ final class TextPostDraftsViewController: UIViewController {
         view.backgroundColor = .systemBackground
         configureList()
         emptyState.configure(
-            symbolName: "doc.text",
+            symbolName: AppSymbol.document.name(role: .mark),
             title: "No drafts",
             subtitle: "Posts you save as drafts appear here."
         )

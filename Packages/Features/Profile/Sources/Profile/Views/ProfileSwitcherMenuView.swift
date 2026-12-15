@@ -295,8 +295,8 @@ package final class ProfileSwitcherRowView: UIView {
 
     private static func fallbackImage(for kind: ProfileSwitcherItem.Kind) -> UIImage? {
         switch kind {
-        case .addProfile: UIImage.symbol(named: "person.badge.plus")
-        case .profile: UIImage.symbol(named: "person.crop.circle.fill")
+        case .addProfile: AppSymbol.signup.image(role: .control)
+        case .profile: AppSymbol.profileCircle.image(role: .mark)
         }
     }
 }

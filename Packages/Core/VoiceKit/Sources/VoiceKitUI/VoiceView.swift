@@ -1115,7 +1115,7 @@ public final class VoiceView: UIView, UIGestureRecognizerDelegate {
     private var glyphName: String {
         if !loader.isHidden { return "" }
         return switch state.playback {
-        case .failed: "arrow.clockwise"
+        case .failed: AppSymbol.refreshArrow.rawValue
         case .playing, .loading: AppSymbol.pause.rawValue
         default: AppSymbol.play.rawValue
         }

@@ -77,7 +77,7 @@ public struct SnapSoundFace: Equatable {
             }
         }
     }()
-    static let noSoundSymbol = "music.note.slash"
+    static let noSoundSymbol = AppSymbol.musicNoteSlash.name(role: .mark)
 
     /// The bucket a remote cover is decoded at, for the pill and the sound
     /// bubble alike (#894): a small disc, so the pipeline's avatar size. Its
@@ -92,7 +92,7 @@ public struct SnapSoundFace: Equatable {
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
             UIColor.darkGray.setFill()
             context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            let glyph = UIImage.symbol(named: "music.note")?
+            let glyph = AppSymbol.musicNote.image(role: .mark)?
                 .withConfiguration(UIImage.SymbolConfiguration(pointSize: 26, weight: .semibold))
                 .withTintColor(.white, renderingMode: .alwaysOriginal)
             if let glyph {

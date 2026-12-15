@@ -39,11 +39,11 @@ final class ShowcaseAttachmentView: UIView {
     var onClearPlace: (() -> Void)?
 
     let card = PostEmbedView()
-    private let removeButton = AppIconButton(style: .bubble(.material), content: .symbol("xmark"))
+    private let removeButton = AppIconButton(style: .bubble(.material), content: .symbol(AppSymbol.closeMark.rawValue))
     private let placeButton = AppButton(
-        aspect: .pill(.quiet), size: .row, content: AppButton.Content(title: ShowcaseCopy.addPlace, symbol: "mappin.and.ellipse")
+        aspect: .pill(.quiet), size: .row, content: AppButton.Content(title: ShowcaseCopy.addPlace, symbol: AppSymbol.mappinGround.rawValue)
     )
-    private let clearPlaceButton = AppIconButton(style: .glyph, content: .symbol("xmark.circle.fill"))
+    private let clearPlaceButton = AppIconButton(style: .glyph, content: .symbol(AppSymbol.closeCircle.rawValue))
     private let precisionLine = UILabel()
     private let stack = UIStackView()
     private(set) var place: TextPostPlace?
@@ -112,7 +112,7 @@ final class ShowcaseAttachmentView: UIView {
     /// Shows `place`, or the invitation to add one.
     func setPlace(_ place: TextPostPlace?) {
         self.place = place
-        let content = AppButton.Content(title: place?.name ?? ShowcaseCopy.addPlace, symbol: "mappin.and.ellipse")
+        let content = AppButton.Content(title: place?.name ?? ShowcaseCopy.addPlace, symbol: AppSymbol.mappinGround.rawValue)
         placeButton.setContent(content, animated: window != nil)
         placeButton.accessibilityHint = place == nil ? ShowcaseCopy.addPlaceHint : ShowcaseCopy.changePlaceHint
         clearPlaceButton.isHidden = place == nil

@@ -613,9 +613,9 @@ public final class CommentRowView: UIView {
     /// menu — shared by the row's own menu and the stream's.
     public static func reviewActions(_ review: @escaping (_ approve: Bool) -> Void) -> UIMenu {
         UIMenu(options: .displayInline, children: [
-            UIAction(title: "Approve Comment", image: UIImage.symbol(named: "checkmark.circle")) { _ in review(true) },
+            UIAction(title: "Approve Comment", image: AppSymbol.checkCircle.image(role: .control)) { _ in review(true) },
             UIAction(
-                title: "Decline Comment", image: UIImage.symbol(named: "xmark.circle"), attributes: .destructive
+                title: "Decline Comment", image: AppSymbol.closeCircle.image(role: .control), attributes: .destructive
             ) { _ in review(false) },
         ])
     }
@@ -628,12 +628,12 @@ public final class CommentRowView: UIView {
         var children: [UIMenuElement] = []
         if let onBlock {
             children.append(UIAction(
-                title: "Block User", image: UIImage.symbol(named: "hand.raised"), attributes: .destructive
+                title: "Block User", image: AppSymbol.handRaised.image(role: .control), attributes: .destructive
             ) { _ in onBlock() })
         }
         if let onReport {
             children.append(UIAction(
-                title: "Report", image: UIImage.symbol(named: "flag"), attributes: .destructive
+                title: "Report", image: AppSymbol.reportFlag.image(role: .control), attributes: .destructive
             ) { _ in onReport() })
         }
         return children.isEmpty ? nil : UIMenu(options: .displayInline, children: children)
@@ -746,7 +746,7 @@ public final class CommentRowView: UIView {
     public weak var layoutHost: UIView?
 
     private let sendingSpinner = AppLoaderView(size: .medium)
-    private let failedMark = UIImageView(image: UIImage.symbol(named: "exclamationmark.circle.fill"))
+    private let failedMark = UIImageView(image: AppSymbol.warningCircle.image(role: .mark))
 
     /// The spinner is drawn at the time's size, not a control's (#725).
     public static let spinnerScale = CGAffineTransform(scaleX: 0.6, y: 0.6)

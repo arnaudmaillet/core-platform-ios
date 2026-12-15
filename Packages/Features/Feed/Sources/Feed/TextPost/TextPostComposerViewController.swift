@@ -448,11 +448,11 @@ final class TextPostComposerViewController: UIViewController {
             ) { _ in },
             UIAction(
                 title: "Followers", subtitle: "Coming soon",
-                image: UIImage.symbol(named: "person.2"), attributes: .disabled
+                image: AppSymbol.peopleGroup.image(role: .control), attributes: .disabled
             ) { _ in },
             UIAction(
                 title: "Friends", subtitle: "Coming soon",
-                image: UIImage.symbol(named: "person.2.circle"), attributes: .disabled
+                image: AppSymbol.friends.image(role: .control), attributes: .disabled
             ) { _ in },
         ])
     }
@@ -758,7 +758,7 @@ final class TextPostComposerViewController: UIViewController {
     }
 
     private func showPublishedBars(_ model: FeedItemDisplayModel, author: AuthorSummary) {
-        closeItem = BarItems.icon(id: ItemID.close, image: UIImage.symbol(named: "xmark"), label: "Close") { [weak self] in
+        closeItem = BarItems.icon(id: ItemID.close, image: AppSymbol.closeMark.image(role: .control), label: "Close") { [weak self] in
             self?.close()
         }
         commentTabs.bind(to: panel)

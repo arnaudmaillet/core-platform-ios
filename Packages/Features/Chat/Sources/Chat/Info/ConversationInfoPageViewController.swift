@@ -180,7 +180,7 @@ class ConversationInfoPageViewController: HeroPageViewController<ConversationInf
     /// block, with Try Again.
     func showFailure(_ message: String) {
         statusView.configure(
-            symbolName: "exclamationmark.triangle", title: "Something went wrong", subtitle: message,
+            symbolName: AppSymbol.alertTriangle.name(role: .mark), title: "Something went wrong", subtitle: message,
             actionTitle: "Try Again", actionHandler: { [weak self] in self?.reloadAll() }
         )
         statusView.isHidden = false
@@ -204,7 +204,7 @@ class ConversationInfoPageViewController: HeroPageViewController<ConversationInf
         let menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
             completion(self?.moreMenuElements() ?? [])
         }])
-        let item = BarItems.icon(id: Self.moreID, image: UIImage.symbol(named: "ellipsis"), label: "More", menu: menu)
+        let item = BarItems.icon(id: Self.moreID, image: AppSymbol.moreDots.image(), label: "More", menu: menu)
         item.tintColor = .label
         return item
     }

@@ -708,7 +708,7 @@ final class PostDetailViewController: UIViewController {
             // ⚠️ A WAY OUT (#797): "Pull to retry" was promised over a
             // collection this hides, so it could not be done.
             statusView.configure(
-                symbolName: "exclamationmark.triangle", title: message,
+                symbolName: AppSymbol.alertTriangle.name(role: .mark), title: message,
                 actionTitle: "Try Again", actionHandler: { [weak self] in
                     self?.statusView.setActionBusy(true)
                     self?.viewModel.refresh()

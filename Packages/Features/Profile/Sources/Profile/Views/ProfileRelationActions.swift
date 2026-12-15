@@ -370,9 +370,9 @@ final class ProfileRelationActions {
             // Sourced from the navigation controller, not this screen: the
             // block pops this view controller in the same turn, and a toast
             // parented here would leave with it.
-            Feedback.success(message, symbol: "hand.raised.fill", from: host.blockToastSource)
+            Feedback.success(message, symbol: AppSymbol.handRaised.name(role: .mark), from: host.blockToastSource)
         case .unblocked(let handle):
-            Feedback.success("Unblocked \(handle)", symbol: "hand.raised.slash.fill", from: host)
+            Feedback.success("Unblocked \(handle)", symbol: AppSymbol.handRaisedSlash.name(role: .mark), from: host)
             // Unblocked, the "+" is back (#2014): the button never moved.
             applyRelationMark()
         case .muteChanged(let handle, let scopes):
@@ -381,20 +381,20 @@ final class ProfileRelationActions {
             #endif
             Feedback.success(
                 ProfileViewModel.muteMessage(handle: handle, scopes: scopes),
-                symbol: scopes.isEmpty ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                symbol: (scopes.isEmpty ? AppSymbol.speaker : .speakerSlash).name(role: .mark),
                 from: host
             )
         case .restrictChanged(let handle, let restricted):
             Feedback.success(
                 restricted ? "Restricted \(handle)" : "Unrestricted \(handle)",
-                symbol: restricted ? "person.crop.circle.badge.minus" : "person.crop.circle.badge.checkmark",
+                symbol: (restricted ? AppSymbol.unfollow : .profileCheck).name(role: .mark),
                 from: host
             )
         case .commitFailed(let message):
             // Already put back on screen (#957): say why it came back.
             Feedback.failure(message, from: host)
         case .reported:
-            Feedback.success("Report sent", symbol: "flag.fill", from: host)
+            Feedback.success("Report sent", symbol: AppSymbol.reportFlag.name(role: .mark), from: host)
         case .followFailed(let message):
             // A toast, not the alert below: the button has already flipped
             // back, so there is nothing to decide — only why it moved (#802).

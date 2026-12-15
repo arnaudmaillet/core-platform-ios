@@ -1186,7 +1186,7 @@ final class ConversationThreadViewController: UIViewController {
             // pull — by design (the composer owns the bottom edge) — so a
             // failed first load was a dead end until the viewer backed out.
             statusView.configure(
-                symbolName: "exclamationmark.triangle", title: message,
+                symbolName: AppSymbol.alertTriangle.name(role: .mark), title: message,
                 actionTitle: "Try Again", actionHandler: { [weak self] in
                     self?.statusView.setActionBusy(true)
                     self?.driver.refresh()
@@ -1794,7 +1794,7 @@ final class ConversationThreadViewController: UIViewController {
     private func menu(at indexPath: IndexPath) -> UIMenu? {
         guard case .message(let id) = dataSource.itemIdentifier(for: indexPath),
               let message = messagesByID[id] else { return nil }
-        let reply = UIAction(title: "Reply", image: UIImage.symbol(named: "arrowshape.turn.up.left")) {
+        let reply = UIAction(title: "Reply", image: AppSymbol.replyArrow.image(role: .control)) {
             [weak self] _ in self?.driver.beginReply(to: id)
         }
         let copy = UIAction(title: "Copy", image: UIImage.symbol(named: "core.copy")) { [weak self] _ in

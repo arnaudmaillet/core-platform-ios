@@ -158,7 +158,7 @@ extension ShowcasePlacePickerViewController: UITableViewDataSource, UITableViewD
         content.text = result.title
         content.secondaryText = result.subtitle.isEmpty ? nil : result.subtitle
         content.secondaryTextProperties.color = .secondaryLabel
-        content.image = UIImage.symbol(named: "mappin.circle.fill")
+        content.image = AppSymbol.mappinCircle.image(role: .mark)
         cell.contentConfiguration = content
         return cell
     }

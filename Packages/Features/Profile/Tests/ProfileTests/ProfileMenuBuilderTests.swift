@@ -180,11 +180,11 @@ struct ProfileMenuBuilderTests {
     @Test func theMapRowAddsThenRemoves() throws {
         let add = try #require(ProfileMenuBuilder.mapFavoriteAction(.shown(isFavorite: false)) {})
         #expect(add.title == "Add to Map Favourites")
-        #expect(add.image == UIImage(systemName: "mappin.circle"))
+        #expect(add.image == AppSymbol.mappinCircle.image(role: .control))
         #expect(!add.attributes.contains(.keepsMenuPresented), "a single row closes the menu")
         let remove = try #require(ProfileMenuBuilder.mapFavoriteAction(.shown(isFavorite: true)) {})
         #expect(remove.title == "Remove from Map Favourites")
-        #expect(remove.image == UIImage(systemName: "mappin.slash.circle"))
+        #expect(remove.image == AppSymbol.mappinCircleSlash.image(role: .control))
         #expect(remove.attributes.isEmpty, "removing a favourite is not destructive")
     }
 

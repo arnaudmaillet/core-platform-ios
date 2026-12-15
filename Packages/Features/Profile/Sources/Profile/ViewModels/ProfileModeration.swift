@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import ProfileData
 
 /// What mute, restrict and reports ask of their view model (#2522): the
@@ -70,7 +71,7 @@ final class ProfileModeration {
             let id = profile.id
             host.onUndoable?(UndoableAction(
                 message: Self.muteMessage(handle: handle, scopes: after),
-                symbol: "speaker.slash.fill",
+                symbol: AppSymbol.speakerSlash.name(role: .mark),
                 commit: { [weak self] in
                     // Superseded on this screen (un-muted from the menu, or a
                     // later mute that carries this one): not sent. Gone with
@@ -125,7 +126,7 @@ final class ProfileModeration {
             let id = profile.id
             host.onUndoable?(UndoableAction(
                 message: "Restricted \(handle)",
-                symbol: "person.crop.circle.badge.minus",
+                symbol: AppSymbol.unfollow.name(role: .mark),
                 commit: { [weak self] in
                     // Unrestricted from the menu meanwhile: not sent.
                     if let self, !self.isRestricted { return }

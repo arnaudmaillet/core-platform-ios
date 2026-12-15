@@ -71,8 +71,9 @@ final class VoiceRecordingStrip: UIView {
     private var chipWidth: NSLayoutConstraint?
     private var chipWidthTitle = ""
     /// The chip's three faces: the recording dot, the owner's play and
-    /// pause (#2276).
-    private static let chipFaces = ["circle.fill", AppSymbol.play.rawValue, AppSymbol.pause.rawValue]
+    /// pause (#2276); the dot is the owner's circle, filled (#2956).
+    private static let recordingDot = AppSymbol.circle.name(role: .mark)
+    private static let chipFaces = [recordingDot, AppSymbol.play.rawValue, AppSymbol.pause.rawValue]
     /// The faces shown, by name — a repeat of the same face swaps nothing.
     private var shownTakeFace = AppSymbol.pause.rawValue
     private var shownChipFace = ""
@@ -238,7 +239,7 @@ final class VoiceRecordingStrip: UIView {
         }
         // The chip leads with what it is: a red dot while it records,
         // ▶︎ / ❚❚ to listen back when it is paused.
-        let chipFace = paused ? (playing ? AppSymbol.pause.rawValue : AppSymbol.play.rawValue) : "circle.fill"
+        let chipFace = paused ? (playing ? AppSymbol.pause.rawValue : AppSymbol.play.rawValue) : Self.recordingDot
         if chipFace != shownChipFace {
             let chipWasShown = shownBefore[ObjectIdentifier(chip)] ?? false
             shownChipFace = chipFace

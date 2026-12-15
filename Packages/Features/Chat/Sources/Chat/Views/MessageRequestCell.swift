@@ -56,7 +56,7 @@ final class MessageRequestCell: UITableViewCell {
     /// eye lands on Accept. Its hit region stays 44×44
     /// (`AppControl.hitRegion`).
     private let dismissButton: AppIconButton = {
-        let button = AppIconButton(style: .glyph, content: .symbol("xmark"))
+        let button = AppIconButton(style: .glyph, content: .symbol(AppSymbol.closeMark.rawValue))
         button.inkColor = .tertiaryLabel
         return button
     }()

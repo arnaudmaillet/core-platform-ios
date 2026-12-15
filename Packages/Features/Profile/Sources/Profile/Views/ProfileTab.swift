@@ -135,13 +135,13 @@ extension ProfileTab {
     var emptyState: (symbol: String, title: String, subtitle: String) {
         switch self {
         case .format(.activity):
-            ("rectangle.stack", "No Posts Yet", "Posts and reposts will appear here.")
+            (AppSymbol.postsGrid.name(role: .mark), "No Posts Yet", "Posts and reposts will appear here.")
         case .format(.media):
             (AppSymbol.gallery.name(role: .mark), "No Photos or Videos", "Photos and videos will appear here.")
         case .format(.short):
             // No page shows it since #631. Worded for what it filtered —
             // text posts — not for the video clips it once claimed.
-            ("text.alignleft", "No Text Posts", "Text posts will appear here.")
+            (AppSymbol.alignLeft.name(role: .mark), "No Text Posts", "Text posts will appear here.")
         case .saved:
             (AppSymbol.save.name(role: .mark), "No Saved Posts", "Posts you bookmark will appear here.")
         case .reactions:
@@ -149,14 +149,14 @@ extension ProfileTab {
         case .reposts:
             (PostActionSymbol.repost, "No Reposts Yet", "Reposts will appear here.")
         case .tagged:
-            ("at", "No Tagged Posts", "Posts that mention them will appear here.")
+            (AppSymbol.atSign.name(role: .mark), "No Tagged Posts", "Posts that mention them will appear here.")
         case .history:
             (AppSymbol.activity.name(role: .mark), "No History Yet", "Posts you watch will appear here.")
         case .channels:
             // Never drawn: the tab leaves with its last channel (#2232).
             (AppSymbol.megaphone.name(role: .mark), "No Channels", "Channels will appear here.")
         case .demo(let number):
-            ("square.dashed", "Demo \(number)", "A demo tab: Debug → Profile: many tabs.")
+            (AppSymbol.gridOff.name(role: .mark), "Demo \(number)", "A demo tab: Debug → Profile: many tabs.")
         }
     }
 }

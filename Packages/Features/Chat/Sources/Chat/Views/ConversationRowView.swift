@@ -201,7 +201,7 @@ final class ConversationRowView: UIView {
     static func voicePreview(_ preview: String) -> NSAttributedString? {
         let microphone = "🎤 "
         guard preview.hasPrefix(microphone),
-              let symbol = UIImage.symbol(named: "waveform", configuration: UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .small)) else { return nil }
+              let symbol = AppSymbol.waveform.image(role: .mark, UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .small)) else { return nil }
         let line = NSMutableAttributedString(attachment: NSTextAttachment(image: symbol))
         line.append(NSAttributedString(string: " " + preview.dropFirst(microphone.count)))
         return line

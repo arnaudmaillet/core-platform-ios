@@ -113,7 +113,7 @@ struct ThreadVoiceViewTests {
         #expect(view.debugShowsLoader, "a wait that lasts shows the loader")
         state.playback = .failed
         view.update(state)
-        #expect(view.debugGlyph == "arrow.clockwise")
+        #expect(view.debugGlyph == AppSymbol.refreshArrow.rawValue)
     }
 
     /// The sent copy keeps the pending one's bars (the owner, 2026-11-07):

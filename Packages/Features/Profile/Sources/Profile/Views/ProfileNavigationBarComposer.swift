@@ -136,7 +136,7 @@ final class ProfileNavigationBarComposer {
     private var moreItem: UIBarButtonItem {
         trailingStore.item(Self.moreItemID) {
             let item = BarItems.icon(
-                id: Self.moreItemID, image: UIImage.symbol(named: "ellipsis"), label: "More actions", menu: host.makeMoreMenu()
+                id: Self.moreItemID, image: AppSymbol.moreDots.image(), label: "More actions", menu: host.makeMoreMenu()
             )
             item.tintColor = .label
             return item

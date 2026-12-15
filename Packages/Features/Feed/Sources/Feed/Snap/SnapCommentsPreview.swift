@@ -121,7 +121,7 @@ final class SnapCommentsPreview: UIView {
         pausedMark.translatesAutoresizingMaskIntoConstraints = false
         clip.insertSubview(pausedMark, belowSubview: stashVeil)
         var expand = UIButton.Configuration.plain()
-        expand.image = UIImage.symbol(named: "arrow.up.left.and.arrow.down.right")
+        expand.image = AppSymbol.expandArrows.image(role: .overMedia)
         expand.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .caption1, scale: .medium)
         expand.baseForegroundColor = .white
         expand.background.backgroundColor = UIColor.black.withAlphaComponent(0.45)

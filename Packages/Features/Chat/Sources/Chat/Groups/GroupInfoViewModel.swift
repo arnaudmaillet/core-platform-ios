@@ -271,7 +271,7 @@ final class GroupInfoViewModel {
             case .followers, .subscribers: state.followerCount
             }
             let lead: PersonListTab.LeadingAction? = list == .members && state.canAddMembers
-                ? PersonListTab.LeadingAction(title: "Add Members", symbol: "person.badge.plus") : nil
+                ? PersonListTab.LeadingAction(title: "Add Members", symbol: AppSymbol.signup.rawValue) : nil
             return PersonListTab(id: list.rawValue, title: list.tabTitle(count: count), empty: list.empty(channel: false), leadingAction: lead)
         }
     }

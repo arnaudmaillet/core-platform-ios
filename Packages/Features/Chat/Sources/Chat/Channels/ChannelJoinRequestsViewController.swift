@@ -48,10 +48,10 @@ final class ChannelJoinRequestsViewController: UIViewController {
 
     private func allMenu() -> UIMenu {
         UIMenu(children: [
-            UIAction(title: "Approve All", image: UIImage.symbol(named: "checkmark.circle")) { [weak self] _ in
+            UIAction(title: "Approve All", image: AppSymbol.checkCircle.image(role: .control)) { [weak self] _ in
                 self?.confirmAll(approve: true)
             },
-            UIAction(title: "Decline All", image: UIImage.symbol(named: "xmark.circle"), attributes: .destructive) { [weak self] _ in
+            UIAction(title: "Decline All", image: AppSymbol.closeCircle.image(role: .control), attributes: .destructive) { [weak self] _ in
                 self?.confirmAll(approve: false)
             },
         ])
@@ -146,14 +146,14 @@ final class ChannelJoinRequestsViewController: UIViewController {
             return
         case .failed(let message):
             statusView.configure(
-                symbol: "exclamationmark.triangle", title: "Something went wrong", message: message,
+                symbol: AppSymbol.alertTriangle.name(role: .mark), title: "Something went wrong", message: message,
                 actionTitle: "Try Again", action: { [weak self] in self?.viewModel.load() }
             )
             statusView.isHidden = false
             return
         case .loaded:
             statusView.configure(
-                symbol: "person.crop.circle.badge.checkmark", title: "No requests",
+                symbol: AppSymbol.profileCheck.name(role: .mark), title: "No requests",
                 message: "When someone asks to join a channel you run, they wait here."
             )
             statusView.isHidden = !next.isEmpty || next.isWorking

@@ -116,7 +116,7 @@ final class ThreadPhotoViewerController: UIViewController, UIScrollViewDelegate 
         failedState.pin(to: view)
 
         let close = UIButton(configuration: .glass())
-        close.configuration?.image = UIImage.symbol(named: "xmark")
+        close.configuration?.image = AppSymbol.closeMark.image(role: .overMedia)
         close.accessibilityLabel = "Close"
         close.addAction(UIAction { [weak self] _ in self?.closePresentation() }, for: .primaryActionTriggered)
         close.translatesAutoresizingMaskIntoConstraints = false
@@ -167,7 +167,7 @@ final class ThreadPhotoViewerController: UIViewController, UIScrollViewDelegate 
     private func showFailed() {
         let canRetry = url != nil && pipeline != nil
         failedState.configure(
-            symbolName: "exclamationmark.triangle",
+            symbolName: AppSymbol.alertTriangle.name(role: .mark),
             title: "Couldn't load this photo",
             subtitle: canRetry ? "Check your connection and try again." : nil,
             actionTitle: canRetry ? "Try Again" : nil,

@@ -372,11 +372,11 @@ final class KindBadgeView: UIView {
         switch action {
         case .reaction: (LikesSymbol.glyph, LikesSymbol.tint)
         case .comment: (PostActionSymbol.commentsFilled, neutral)
-        case .reply: ("arrowshape.turn.up.left.fill", neutral)
-        case .mention: ("at", neutral)
+        case .reply: (AppSymbol.replyArrow.name(role: .mark), neutral)
+        case .mention: (AppSymbol.atSign.name(role: .mark), neutral)
         case .supervisionStarted: (AppSymbol.family.name(role: .mark), neutral)
-        case .supervisionEnded: ("xmark", neutral)
-        case .supervisionCameOfAge: ("party.popper.fill", neutral)
+        case .supervisionEnded: (AppSymbol.closeMark.name(role: .mark), neutral)
+        case .supervisionCameOfAge: (AppSymbol.party.name(role: .mark), neutral)
         case .other: (AppSymbol.bell.name(role: .mark), neutral)
         }
     }

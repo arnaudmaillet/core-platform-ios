@@ -65,7 +65,7 @@ public final class ThreadMediaView: UIView {
         durationLabel.shadowColor = UIColor.black.withAlphaComponent(0.4)
         durationLabel.shadowOffset = CGSize(width: 0, height: 1)
 
-        let failedIcon = UIImageView(image: UIImage.symbol(named: "exclamationmark.circle.fill", configuration: UIImage.SymbolConfiguration(pointSize: 26, weight: .semibold))?.withTintColor(.systemRed, renderingMode: .alwaysOriginal))
+        let failedIcon = UIImageView(image: AppSymbol.warningCircle.image(role: .mark, UIImage.SymbolConfiguration(pointSize: 26, weight: .semibold))?.withTintColor(.systemRed, renderingMode: .alwaysOriginal))
         let failedLabel = UILabel()
         failedLabel.text = "Not sent · Tap to retry"
         failedLabel.font = .appFont(forTextStyle: .footnote)

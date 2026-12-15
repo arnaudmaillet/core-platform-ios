@@ -245,7 +245,7 @@ final class ProfileRelationshipListViewController: UIViewController {
 
         case .empty(let title, let message):
             var empty = UIContentUnavailableConfiguration.empty()
-            empty.image = UIImage.symbol(named: "person.2")
+            empty.image = AppSymbol.peopleGroup.image(role: .mark)
             empty.text = title
             empty.secondaryText = message
             configuration = empty
@@ -259,7 +259,7 @@ final class ProfileRelationshipListViewController: UIViewController {
 
         case .failed(let message):
             var failed = UIContentUnavailableConfiguration.empty()
-            failed.image = UIImage.symbol(named: "exclamationmark.triangle")
+            failed.image = AppSymbol.alertTriangle.image(role: .mark)
             failed.text = "Couldn't Load"
             failed.secondaryText = message
             var button = UIButton.Configuration.borderless()

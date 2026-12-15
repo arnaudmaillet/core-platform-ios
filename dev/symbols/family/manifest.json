@@ -3049,23 +3049,7 @@
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
-      "symbol": "core.check",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
       "symbol": "core.question",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.close.circle",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.plus.circle",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.minus.circle",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
@@ -3077,51 +3061,11 @@
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
-      "symbol": "core.wifi.alert",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.eye.slash",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.profile.check",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.profile.question",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
       "symbol": "core.profile.remove",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
       "symbol": "core.profile.clock",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.profile.shield",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.people",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.hand.raised",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.hand.raised.slash",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.thumbs.down",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.mention",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
@@ -3141,43 +3085,7 @@
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
-      "symbol": "core.reply",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.inbox",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.report",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.music.note",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.music.note.slash",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.speaker",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
       "symbol": "core.speaker.low",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.speaker.slash",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.waveform",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.video.play",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
@@ -3197,18 +3105,6 @@
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
-      "symbol": "core.posts",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.carousel",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.expand",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
       "symbol": "core.collapse",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
@@ -3221,15 +3117,7 @@
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
-      "symbol": "core.keyboard",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
       "symbol": "core.filters",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.bolt",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
@@ -3253,10 +3141,6 @@
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
-      "symbol": "core.grid.off",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
       "symbol": "core.grain",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
@@ -3270,10 +3154,6 @@
     },
     {
       "symbol": "core.backspace",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.align.left",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
@@ -3313,18 +3193,6 @@
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
-      "symbol": "core.hashtag",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.return",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.filter",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
       "symbol": "core.sliders",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
@@ -3338,14 +3206,6 @@
     },
     {
       "symbol": "core.rotate",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.undo",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.refresh",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
@@ -3433,18 +3293,6 @@
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
-      "symbol": "core.mappin.circle",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.mappin.circle.slash",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.mappin.ground",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
       "symbol": "core.move",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
@@ -3462,10 +3310,6 @@
     },
     {
       "symbol": "core.calendar",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.briefcase",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
@@ -3505,15 +3349,7 @@
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
-      "symbol": "core.party",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
       "symbol": "core.cup",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.infinity",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
@@ -3570,10 +3406,6 @@
     },
     {
       "symbol": "core.apps.linked",
-      "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
-    },
-    {
-      "symbol": "core.document",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
     },
     {
