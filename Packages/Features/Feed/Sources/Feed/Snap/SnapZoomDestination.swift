@@ -226,12 +226,12 @@ final class SnapZoomDestination {
         // because the still races a fetch it cannot outrun. A still that shows
         // the WRONG content is worse than a landing that is merely late.
         //
-        // What the text page does instead is show the REAL page through a
-        // mask that opens from the row's rect. That is the shape of the answer
-        // here too, and it is not a line of code — see the notes on this
-        // commit.
-        // A spare when one is ready (#2126): this runs in the tap's turn.
-        let chrome = SnapChromeView.make()
+        // So a TEXT page flies no replica at all (#2952: the map's text tile
+        // flew a media rail, emotes and counts, over the page's words).
+        let index = host.lifecycle.activeIndex ?? host.settledPageIndex
+        let held = host.orderedIDs.indices.contains(index) ? host.modelsByID[host.orderedIDs[index]] : nil
+        guard held.map({ $0.mediaURL != nil }) ?? host.arrivalHasMedia else { return nil }
+        let chrome = SnapChromeView.make() // a spare when one is ready (#2126)
         chrome.isUserInteractionEnabled = false
         chrome.markAsFlightReplica()
         // Captured, not ambient: the replica must render at the live cell's

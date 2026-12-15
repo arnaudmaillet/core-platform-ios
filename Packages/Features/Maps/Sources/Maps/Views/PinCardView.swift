@@ -1796,11 +1796,11 @@ extension PinCardView: ZoomFlightCard {
         prepareVideoForFlight(destinationSize: destinationSize)
     }
 
-    /// The still picture flies by transform (#539) — a media marker's cover
-    /// and its baked preview, whose native aspect is the cover's: under a
-    /// preview the cover IS the sheet's frame zero (`setPreviewSheet`).
+    /// The still picture flies by transform (#539): a media marker's cover and
+    /// its preview. A text tile's words (#2952, laid `.center`) keep their size
+    /// on the card's frame instead: its first frame is the tile, never shrunk.
     var zoomStillMediaSurface: UIView? {
-        face == .media && imageView.image != nil ? stillMediaHost : nil
+        face == .media && imageView.image != nil && imageView.contentMode != .center ? stillMediaHost : nil
     }
 
     var zoomStillMediaNativeSize: CGSize? {

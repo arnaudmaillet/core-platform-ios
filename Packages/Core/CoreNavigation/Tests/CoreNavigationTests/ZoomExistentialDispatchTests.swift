@@ -38,6 +38,7 @@ struct ZoomExistentialDispatchTests {
         #expect(source.zoomLandingMediaIsReady == false)
         source.zoomFinalizeLanding()
         #expect(source.zoomLandingAcceptsHero == false)
+        #expect(source.zoomLandingTakesTextPage == true)
         #expect(source.zoomFlightMediaTime == 1.5)
         #expect(source.zoomArrivalLiveMediaSurface() === spy.arrival)
         source.zoomArrivalDidCross(0.5)
@@ -45,7 +46,7 @@ struct ZoomExistentialDispatchTests {
         #expect(spy.calls == [
             "surfaceIfReady", "carriesLivePlayer", "depthView", "willStageDismissal", "abandonDismissal", "adopt",
             "landingReady", "finalizeLanding",
-            "landingAcceptsHero", "flightMediaTime", "arrival", "cross",
+            "landingAcceptsHero", "landingTakesTextPage", "flightMediaTime", "arrival", "cross",
         ])
     }
 
@@ -146,6 +147,7 @@ private final class SpySource: NSObject, ZoomTransitionSource {
     var zoomLandingMediaIsReady: Bool { calls.append("landingReady"); return false }
     func zoomFinalizeLanding() { calls.append("finalizeLanding") }
     var zoomLandingAcceptsHero: Bool { calls.append("landingAcceptsHero"); return false }
+    var zoomLandingTakesTextPage: Bool { calls.append("landingTakesTextPage"); return true }
     var zoomFlightMediaTime: TimeInterval? { calls.append("flightMediaTime"); return 1.5 }
     let arrival = UIView()
     func zoomArrivalLiveMediaSurface() -> UIView? { calls.append("arrival"); return arrival }
