@@ -132,6 +132,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var usageWatch = MapUsageCameraWatch()
     var usageCause: MapUsageEvent.CameraCause?
     var onUsage: ((MapUsageEvent) -> Void)?
+    /// The swipe and the steps, for the heard pill (#2948).
+    var onHeardPillCue: ((MapHeardPillCue) -> Void)?
     #if DEBUG
     /// The debug style picker (#2932): shown with the dashboard's switch.
     var stylePicker: MapStylePicker?

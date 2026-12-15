@@ -59,10 +59,12 @@ extension MapsViewController {
     func presentFaceMenu(_ id: String) {
         guard let mapbox = canvas as? MapboxCanvas, openGate.canOpen, offerSheet == nil,
               mapbox.store.entry(id) != nil else { return }
+        // A step under way: nothing (#2948) — the menu opens from a pill at rest.
+        guard !mvp.pillMotion.isMoving else { return }
         // The face's tap lets go: the lift that ends this press opens nothing.
         mapbox.cancelFaceTap()
         Haptics.play(.held)
-        if mapbox.faces.heardID == id, let pill = mvp.heardPill, !pill.isHidden, pill.alpha > 0.5 {
+        if mapbox.faces.heardID == id, let pill = mvp.heardPill, !pill.isHidden, mvp.pillMotion.allowsMenu {
             mvp.pendingFaceMenu = nil
             return pill.openMenu()
         }
@@ -76,7 +78,7 @@ extension MapsViewController {
     /// The pill names the pressed face now: its menu opens.
     func openPendingFaceMenu() {
         guard let pending = mvp.pendingFaceMenu, let mapbox = canvas as? MapboxCanvas,
-              let pill = mvp.heardPill, !pill.isHidden else { return }
+              let pill = mvp.heardPill, !pill.isHidden, mvp.pillMotion.allowsMenu else { return }
         guard Date() < pending.until else { mvp.pendingFaceMenu = nil; return }
         guard mapbox.faces.heardID == pending.id else { return }
         mvp.pendingFaceMenu = nil

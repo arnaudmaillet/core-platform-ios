@@ -87,15 +87,7 @@ final class MapHeardPillView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        var configuration = UIButton.Configuration.glass()
-        configuration.cornerStyle = .capsule
-        configuration.imagePlacement = .leading
-        configuration.imagePadding = Self.gap
-        configuration.contentInsets = NSDirectionalEdgeInsets(
-            top: 0, leading: Self.leading, bottom: 0, trailing: Self.trailing
-        )
-        configuration.titleLineBreakMode = .byTruncatingTail
-        surface.configuration = configuration
+        surface.configuration = Self.configuration(glass: true)
         addSubview(surface)
         surface.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -194,6 +186,115 @@ final class MapHeardPillView: UIView {
             CGSize(width: UIView.layoutFittingCompressedSize.width, height: Self.height)
         ).width
         return min(limit, ceil(fitted))
+    }
+
+    // MARK: - Leaving and arriving (#2948)
+
+    /// ⚠️ GLASS'S OWN DEMATERIALIZE, WITH A SCALE AND A FADE (#2948). UIKit
+    /// materializes a glass effect set inside an animation and was shown
+    /// dematerializing one set to nil (WWDC25, session 284). Measured on this
+    /// pill — a `UIButton.Configuration.glass()`, which #2928's menu morph
+    /// needs, so it is never rebuilt as a plain glass view —
+    /// (`MapHeardPillViewMotionTests.measureTheGlasssOwnDematerialize`, iOS
+    /// 27 simulator, 2026-12-15):
+    /// - its background's `visualEffect` set to nil inside an animation: the
+    ///   button holds no effect view and nothing glass animates — no way out;
+    /// - a `UIVisualEffectView`'s `UIGlassEffect` set to nil: no animation at
+    ///   all, as developers reported;
+    /// - the CONFIGURATION swapped for a plain one with the same content
+    ///   inside an animation: the glass's own filters animate out (refraction,
+    ///   blur, highlights, its opacity) — the native dematerialize, and the
+    ///   reverse materializes it.
+    /// So the glass leaves and arrives the native way (`setGlass`), and the
+    /// issue's scale and fade go with it, for the content the glass does not
+    /// carry: leaving 1 → 0.85 and a fade in 0.2 s, arriving 0.85 → 1.04 → 1
+    /// and a fade in 0.3 s. The fade is the pill's own alpha (an opacity
+    /// animation on glass alone stayed hidden on iOS 26.1–26.2: here the glass
+    /// goes by its own filters whatever the alpha shows); the scale is the
+    /// button's, so a ride's scale on the pill (`MapsViewController.ridePill`)
+    /// composes with it. Under Reduce Motion: the glass and the fade alone. At
+    /// rest the pill is always glass: the menu morphs out of it (#2928).
+    static let leftScale: CGFloat = 0.85
+    static let arrivalOvershoot: CGFloat = 1.04
+    static let leaveDuration: TimeInterval = 0.2
+    static let arriveDuration: TimeInterval = 0.3
+
+    /// Whether its glass is on: always at rest; off once it has left.
+    private(set) var isMaterialized = true
+
+    /// The button's configuration, its glass on or off, the content set apart.
+    private static func configuration(glass: Bool) -> UIButton.Configuration {
+        var configuration = glass ? UIButton.Configuration.glass() : UIButton.Configuration.plain()
+        configuration.cornerStyle = .capsule
+        configuration.imagePlacement = .leading
+        configuration.imagePadding = gap
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: leading, bottom: 0, trailing: trailing)
+        configuration.titleLineBreakMode = .byTruncatingTail
+        return configuration
+    }
+
+    /// Its glass on or off with the same content: inside an animation, the
+    /// glass materializes or dematerializes the system's way.
+    private func setGlass(_ on: Bool) {
+        guard isMaterialized != on, let current = surface.configuration else { return }
+        var next = Self.configuration(glass: on)
+        next.attributedTitle = current.attributedTitle
+        next.image = current.image
+        surface.configuration = next
+        isMaterialized = on
+    }
+
+    /// Leaves where it stands; no menu from it on its way. Hidden once gone.
+    func leave(reduceMotion: Bool, completion: @escaping () -> Void) {
+        isUserInteractionEnabled = false
+        guard !isHidden, alpha > 0.01 else {
+            setGlass(false)
+            isHidden = true
+            alpha = 0
+            return completion()
+        }
+        let scale = Self.leftScale
+        UIView.animate(withDuration: Self.leaveDuration, delay: 0, options: [.beginFromCurrentState, .curveEaseIn]) {
+            self.setGlass(false)
+            self.alpha = 0
+            if !reduceMotion { self.surface.transform = CGAffineTransform(scaleX: scale, y: scale) }
+        } completion: { _ in
+            if self.alpha < 0.01 { self.isHidden = true }
+            completion()
+        }
+    }
+
+    /// Arrives where it stands, its content already in it: its glass
+    /// materializes with a light bounce in, or with a fade alone under
+    /// Reduce Motion.
+    func arrive(reduceMotion: Bool, completion: @escaping () -> Void) {
+        isHidden = false
+        let from = Self.leftScale, over = Self.arrivalOvershoot
+        if alpha < 0.01, !reduceMotion { surface.transform = CGAffineTransform(scaleX: from, y: from) }
+        UIView.animate(withDuration: Self.arriveDuration, delay: 0, options: [.beginFromCurrentState]) {
+            self.setGlass(true)
+            if reduceMotion { self.alpha = 1 }
+        } completion: { _ in
+            guard reduceMotion else { return }
+            self.isUserInteractionEnabled = true
+            completion()
+        }
+        guard !reduceMotion else {
+            surface.transform = .identity
+            return
+        }
+        UIView.animateKeyframes(withDuration: Self.arriveDuration, delay: 0, options: [.beginFromCurrentState]) {
+            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.6) {
+                self.alpha = 1
+                self.surface.transform = CGAffineTransform(scaleX: over, y: over)
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0.6, relativeDuration: 0.4) {
+                self.surface.transform = .identity
+            }
+        } completion: { _ in
+            self.isUserInteractionEnabled = true
+            completion()
+        }
     }
 
     /// Opens the face's menu out of the pill (a long press on the heard

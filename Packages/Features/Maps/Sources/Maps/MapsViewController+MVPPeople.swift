@@ -20,9 +20,13 @@ final class MapMVPState {
     var avatarsGiven: Set<String> = []
     var avatarLoads: Set<String> = []
     var avatarInitials: Set<String> = []
-    /// The heard post's pill (#2925).
+    /// The heard post's pill (#2925), its motion with the swipe and the
+    /// steps (#2948), its ride, and the post it names.
     var heardPill: MapHeardPillView?
     var pillPlacement: DispatchWorkItem?
+    var pillMotion = MapHeardPillMotion()
+    let pillRider = MapHeardPillRider()
+    var pillPostID: PostID?
     /// Which map posts the viewer has seen and watched (#2926).
     var seenPosts: MapSeenPosts?
     /// The reader open from the map (#2926).
@@ -91,6 +95,7 @@ extension MapsViewController {
         pill.onOpenProfile = { [weak self] in self?.openHeardAuthor() }
         view.insertSubview(pill, belowSubview: barsStack)
         mvp.heardPill = pill
+        wireHeardPillMotion()
         #if DEBUG
         installStoriesDemo()
         installHeroLiveDemo()
@@ -158,12 +163,8 @@ extension MapsViewController {
     /// The pill goes while the map moves: the face it names moves with it.
     func hideHeardPill() {
         mvp.pillPlacement?.cancel()
-        guard let pill = mvp.heardPill, !pill.isHidden else { return }
-        UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState]) {
-            pill.alpha = 0
-        } completion: { done in
-            if done, pill.alpha < 0.01 { pill.isHidden = true }
-        }
+        mvp.pillRider.stop()
+        playPill(mvp.pillMotion.hide())
     }
 
     /// The heard face changed (#2769): its post is seen (#2926), and the pill
@@ -186,30 +187,54 @@ extension MapsViewController {
     /// How long the faces' springs get before the pill reads their frame.
     static let pillSettle: TimeInterval = 0.45
 
+    /// The heard face at rest (#2948): the pill arrives under it with its
+    /// person's words already in it — after a step, or from nothing — or,
+    /// another post heard while it stood, leaves first and then arrives:
+    /// never a swap of words in place, never a jump.
     private func placeHeardPill() {
         guard let pill = mvp.heardPill else { return }
         guard !isRegionTransitioning, let content = heardPillContent(),
               let mapbox = canvas as? MapboxCanvas, let marker = mapbox.heardMarker,
               let face = mapbox.markerFrame(for: marker) else { return hideHeardPill() }
+        let post = (marker as? MapAnnotation)?.pin.postID
+        let move = mvp.pillMotion.landed(sameFace: post == mvp.pillPostID)
+        switch move {
+        case .leave:
+            return playPill(move) { [weak self] in self?.placeHeardPill() }
+        case .arrive:
+            mvp.pillPostID = post
+            dressHeardPill(pill, content, marker: marker, face: face)
+            playPill(move)
+        default:
+            guard mvp.pillMotion.phase == .rest else { return }
+            // The same post, still: its words may age; its face may have moved.
+            dressHeardPill(pill, content, marker: marker, face: face)
+            mvp.pillRider.hold(for: Self.pillHold) { [weak self] progress in self?.ridePill(progress: progress) }
+        }
+    }
+
+    /// The pill's words, menu and size for the heard post; placed under its
+    /// face when it is not shown (it arrives there).
+    private func dressHeardPill(
+        _ pill: MapHeardPillView, _ content: MapHeardPillView.Content, marker: any MapMarker, face: CGRect
+    ) {
         pill.show(content, pipeline: imagePipeline)
         if let annotation = marker as? MapAnnotation { pill.menu = faceMenu(for: annotation, anchor: pill.surface) }
         #if DEBUG
         print("MAPMVP pill \(content.name) \(MapHeardPillView.detail(age: content.age, reason: content.reason))")
         #endif
         let width = pill.fittingWidth(limit: view.bounds.width - 2 * Spacing.lg)
-        let frame = Self.pillFrame(
-            face: face, size: CGSize(width: width, height: MapHeardPillView.height),
-            bounds: view.bounds, insets: chromeInsets
-        )
-        let wasHidden = pill.isHidden
-        pill.isHidden = false
-        if wasHidden { pill.frame = frame }
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState]) {
-            pill.frame = frame
-            pill.alpha = 1
-        } completion: { [weak self] _ in
-            self?.openPendingFaceMenu()
+        pill.bounds = CGRect(x: 0, y: 0, width: width, height: MapHeardPillView.height)
+        if pill.isHidden || pill.alpha < 0.01 {
+            pill.transform = .identity
+            pill.center = heardPillCentre(pill, face: face)
         }
+    }
+
+    /// The pill's centre under `face` at its own size.
+    private func heardPillCentre(_ pill: MapHeardPillView, face: CGRect) -> CGPoint {
+        let frame = Self.pillFrame(face: face, size: pill.bounds.size, bounds: view.bounds, insets: chromeInsets)
+        return CGPoint(x: frame.midX, y: frame.midY)
     }
 
     /// Where the pill stands: centred under the face, 8 pt below it — or

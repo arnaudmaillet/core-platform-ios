@@ -151,6 +151,8 @@ extension MapboxCanvas: MapSnappedNavHost {
     func snappedUserStepped() {
         faces.haloTravelsNext = true
         onUsage?(.stepped)
+        // The heard pill leaves as the step starts (#2948).
+        onHeardPillCue?(.stepped)
     }
 
     /// The step's glide: the camera carries on in the swipe's direction till
