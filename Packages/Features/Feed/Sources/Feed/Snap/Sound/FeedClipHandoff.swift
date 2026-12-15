@@ -33,6 +33,10 @@ enum FeedClipHandoff {
         opened = url
     }
 
+    /// Whether the map's heard clip `url` is the one just opened: its page
+    /// flies in live already (#2769), and no other arrival is added (#2926).
+    static func isOpened(_ url: URL) -> Bool { opened == url }
+
     /// The page leaving for good with `view` heard: when `view` plays the
     /// clip the map opened, it is handed to a carrier, still playing and
     /// heard, for the map's face to take. False otherwise: the page silences

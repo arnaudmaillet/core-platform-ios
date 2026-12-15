@@ -41,6 +41,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// Whether the heard face draws this post's clip live again — the
     /// landing's card waits for it (`zoomLandingMediaIsReady`).
     var liveFaceDraws: (() -> Bool)?
+    /// The face's player kept while the reader read on (#2926): a close
+    /// from another post lands on the face live (`zoomArrivalLiveMediaSurface`).
+    var faceArrival: MapFaceArrival?
+    /// This close's card carries the face's live picture.
+    private var arrivesLive = false
     /// The face the tapped marker was wearing. A text pin has no thumbnail, so
     /// without this the flight card would take off as an empty square from a
     /// marker the viewer just saw showing a symbol.
@@ -345,8 +350,35 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// Landing on the heard face (#2805): the card, the page's live picture,
     /// stays until the face draws the clip live again — never a still between.
     var zoomLandingMediaIsReady: Bool {
-        guard landsOnLiveFace, let liveFaceDraws else { return true }
+        guard landsOnLiveFace || arrivesLive, let liveFaceDraws else { return true }
         return liveFaceDraws()
+    }
+
+    /// A close from another post than the one opened (#2926): the face's
+    /// kept player, live under the page's picture, and the face adopts it at
+    /// the landing — the #2805 hand-off the other way. Nil for a present, a
+    /// row face, a close from the opened post itself (its page carries the
+    /// same player home, #2805), or when the map declines.
+    func zoomArrivalLiveMediaSurface() -> UIView? {
+        guard hasStagedDismissal, anchor.marker != nil, let faceArrival, let view = faceArrival.begin() else {
+            return nil
+        }
+        arrivesLive = true
+        // Not the opened post: the departing page fades off the face.
+        flyingCard?.keepsDonatedMediaOpaque = false
+        return view
+    }
+
+    func zoomArrivalDidCross(_ share: CGFloat) {
+        guard arrivesLive else { return }
+        faceArrival?.cross(share)
+    }
+
+    /// The close was abandoned: the face's player is parked again.
+    func zoomSourceDidAbandonDismissal() {
+        guard arrivesLive else { return }
+        arrivesLive = false
+        faceArrival?.abandon()
     }
 
     /// A map source implements no `zoomLiveMediaSurfaceIfReady`, so a flight
@@ -417,4 +449,15 @@ final class MapPinZoomSource: ZoomTransitionSource {
         case .rowFace(let person): row?.concealFace(of: hidden ? person : nil)
         }
     }
+}
+
+/// What a close lands on live (#2926): the face's kept player, through the
+/// map (`MapHeardFace`).
+struct MapFaceArrival {
+    /// The face's live picture for the card, or nil: the still stays.
+    let begin: @MainActor () -> UIView?
+    /// The picture's share at the face (0…1).
+    let cross: @MainActor (CGFloat) -> Void
+    /// The close was abandoned.
+    let abandon: @MainActor () -> Void
 }

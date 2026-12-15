@@ -89,6 +89,7 @@ extension MapsViewController {
         mvp.heardPill = pill
         #if DEBUG
         installStoriesDemo()
+        installHeroLiveDemo()
         #endif
     }
 

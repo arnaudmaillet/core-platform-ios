@@ -42,4 +42,43 @@ public protocol FeedHeardPlayback: FeedPlaybackWarm {
     /// A held playback plays on from where it held, its sound faded in as at
     /// a start — never cut in at full level.
     func playOn()
+    /// Opened, and KEPT for its face (#2926, the map's reader): what
+    /// `end(opened: true)` does — the page joins the player and hears it —
+    /// except that the player is not let go once the page leaves it. The map
+    /// holds it for the face the reader closes home to (`FeedHeardReturn`).
+    /// Nil — the default — for a playback that keeps nothing (a track): the
+    /// caller then ends it as opened.
+    func keepForReturn() -> (any FeedHeardReturn)?
+}
+
+public extension FeedHeardPlayback {
+    func keepForReturn() -> (any FeedHeardReturn)? { nil }
+}
+
+/// The heard face's player, kept for its face while the post it opened is
+/// read (#2926, `-map-mvp`): a reader opened from a map face closes home to
+/// that face, and the close fades from the page's moving picture into the
+/// face's — the same player the face plays on after, no reload.
+@MainActor
+public protocol FeedHeardReturn: AnyObject {
+    /// The reader shows the opened post (true) or another one. Away, the
+    /// player is parked — paused on its frame, silent, held for the face,
+    /// never given back to the pool; back, the page joins it again.
+    func readerShowsOpenedPost(_ shows: Bool)
+    /// A close stages toward the face: the face's live picture for the card's
+    /// arrival end (`ZoomArrivalLiveMediaProviding`), its player held for the
+    /// flight and playing — started again here if it was let go meanwhile.
+    /// Nil when the flight cannot hold it: the card keeps the face's still.
+    func beginArrival() -> UIView?
+    /// The picture has crossed `share` (0…1) to the face: the face's sound
+    /// comes up on it, the page's goes down.
+    func crossArrival(_ share: CGFloat)
+    /// The close was abandoned: the reader stays, the player is parked again.
+    func abandonArrival()
+    /// The close landed: the face's playback, already playing and heard at
+    /// full level — the face draws its frames from here, nothing restarts.
+    /// Nil when no flight was begun.
+    func land() -> (any FeedHeardPlayback)?
+    /// Let go: no close is coming home to it.
+    func release()
 }

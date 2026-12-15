@@ -99,7 +99,7 @@ final class PinCardView: UIView {
     /// keep their clip's shape) and scaled uniformly, so the card's morphing
     /// bounds are a window onto the picture rather than a frame it is
     /// re-cropped to on every frame — see `ZoomFlightCard.zoomStillMediaSurface`.
-    private let stillMediaHost = UIView()
+    let stillMediaHost = UIView()
     /// The text-only face, above the (empty) cover and below the ring. Hidden
     /// for every media pin, so a recycled view must be told which face to wear
     /// on every configure — see `setFace(_:)`.
@@ -136,7 +136,7 @@ final class PinCardView: UIView {
     /// to show. The blend needs an alpha of its own to fade that picture out
     /// across the return, so it gets the container's and the two drivers never
     /// meet on one property.
-    private let donatedMediaHost = UIView()
+    let donatedMediaHost = UIView()
     /// The surface inside that host. Weak: the flight owns the card, the card
     /// owns the host, and a finished flight must not keep a page's render
     /// surface alive.

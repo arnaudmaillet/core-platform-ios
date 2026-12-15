@@ -177,6 +177,8 @@ extension MapsViewController {
     /// seam's title when it comes from a new place.
     private func readerShows(_ post: PostID) {
         mvp.seenPosts?.markWatched(post)
+        // The opened face's kept player parks while another post shows (#2926).
+        heardFace.readerShows(post)
         guard let session = mvp.reader, session.front != post else { return }
         let before = session.front
         session.front = post
@@ -248,6 +250,9 @@ extension MapsViewController {
     /// The map is back from the reader (`viewDidAppear`): as the viewer
     /// left it — no camera move, no cut.
     func readerDidClose() {
+        // A face that flew home live has adopted its player by now
+        // (`refreshHeardFace`, just before); any other kept one goes (#2926).
+        heardFace.releaseKept()
         guard MapFlags.mvp, let session = mvp.reader else { return }
         mvp.reader = nil
         session.pendingTitle?.cancel()

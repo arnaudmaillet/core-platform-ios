@@ -48,6 +48,10 @@ extension LaunchArgument {
     static let mapsDemoGrab = LaunchArgument("-maps-demo-grab")
     static let mapsFollowPlace = LaunchArgument("-maps-follow-place")
     static let mapsForceVideo = LaunchArgument("-maps-force-video")
+    /// `-maps-hero-live-demo [delay]` (#2926, with `-map-mvp`): opens a video
+    /// face that is not the heard one, then the heard face — the live
+    /// arrivals of the present and the close (`installHeroLiveDemo`).
+    static let mapsHeroLiveDemo = LaunchArgument("-maps-hero-live-demo")
     static let mapsLogGate = LaunchArgument("-maps-log-gate")
     static let mapsLogSheets = LaunchArgument("-maps-log-sheets")
     static let mapsLongTitles = LaunchArgument("-maps-long-titles")

@@ -580,6 +580,7 @@ final class SnapZoomDestination {
         }
         #endif
         host.flight.flightChrome = nil
+        host.flight.endHeroArrival()
         host.flight.isAwaitingZoomPresentation = false
         host.installAuthorPillAfterLanding()
         // Back to the conservative reading for whatever presents next: this

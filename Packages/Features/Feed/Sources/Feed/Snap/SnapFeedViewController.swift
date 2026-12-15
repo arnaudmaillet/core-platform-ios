@@ -29,7 +29,7 @@ final class SnapFeedViewController: UIViewController {
     /// Internal (not private) only for the +QA hooks.
     let viewModel: FeedViewModel
     let imagePipeline: ImagePipeline
-    private let videoPlayback: VideoPlaybackController?
+    let videoPlayback: VideoPlaybackController?
 
     /// Internal (not private) only for the +QA hooks.
     private(set) var collectionView: UICollectionView!

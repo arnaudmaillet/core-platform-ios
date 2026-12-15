@@ -123,6 +123,7 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
     private let rules: HeardSoundRules
     private let fader: HeardSoundFade
     private let url: URL
+    private let scope: String
     /// The page's carrier, back from the post (#2798), until this surface
     /// has its first frame.
     private var carrier: VideoRenderView?
@@ -137,16 +138,44 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
     static let fadeIn: TimeInterval = 0.3
     static let fadeOut: TimeInterval = 0.2
 
-    init(pool: VideoPlaybackController, url: URL, scope: String, rules: HeardSoundRules, fader: HeardSoundFade) {
+    convenience init(
+        pool: VideoPlaybackController, url: URL, scope: String, rules: HeardSoundRules, fader: HeardSoundFade
+    ) {
+        let warm = FlightPlaybackWarm(pool: pool, url: url, scope: scope)
+        #if DEBUG
+        warm.surface.debugLabel = "map-heard"
+        #endif
+        self.init(warm: warm, pool: pool, url: url, scope: scope, rules: rules, fader: fader)
+    }
+
+    private init(
+        warm: FlightPlaybackWarm, pool: VideoPlaybackController, url: URL, scope: String,
+        rules: HeardSoundRules, fader: HeardSoundFade
+    ) {
         self.pool = pool
         self.rules = rules
         self.fader = fader
         self.url = url
-        warm = FlightPlaybackWarm(pool: pool, url: url, scope: scope)
-        #if DEBUG
-        warm.surface.debugLabel = "map-heard"
-        #endif
+        self.scope = scope
+        self.warm = warm
         warm.surface.frameConsumer = self
+    }
+
+    /// The face adopts the player its close flew home live (#2926,
+    /// `HeardClipReturn.land`): already playing, and heard now at full level
+    /// — the flight brought its sound up — so nothing restarts and nothing
+    /// fades in again. Its frames reach the face from its next one.
+    static func adopting(
+        _ warm: FlightPlaybackWarm, pool: VideoPlaybackController, url: URL, scope: String,
+        rules: HeardSoundRules, fader: HeardSoundFade
+    ) -> HeardClipPlayback {
+        let playback = HeardClipPlayback(warm: warm, pool: pool, url: url, scope: scope, rules: rules, fader: fader)
+        rules.session.setWatching(true, by: playback, readsRinger: true)
+        guard rules.mayTakeSound else { return playback }
+        playback.tookSound = true
+        fader.fade(to: 1, over: 0) { pool.setAudibleVolume($0) }
+        pool.setAudibleSurface(warm.surface)
+        return playback
     }
 
     /// Plays from where its page left it, muted until its first frame — or,
@@ -188,7 +217,8 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         guard !hasEnded else { return }
         if !hasFrame {
             hasFrame = true
-            if carrier != nil { releaseCarrier() } else { takeSound() }
+            // An adopted playback is heard already (`adopting`).
+            if carrier != nil { releaseCarrier() } else if !tookSound { takeSound() }
         }
         onFrame?(buffer)
     }
@@ -256,20 +286,15 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
     /// back to the pool.
     func end(opened: Bool) {
         guard !hasEnded else { return }
+        guard !opened else {
+            letGoAsOpened()
+            return warm.end(opened: true)
+        }
         hasEnded = true
         onFrame = nil
         warm.surface.frameConsumer = nil
         rules.session.setWatching(false, by: self)
         releaseCarrier()
-        guard !opened else {
-            FeedClipHandoff.didOpen(url)
-            fader.finish()
-            if tookSound {
-                pool.setAudibleVolume(1)
-                pool.carryAudible(from: warm.surface)
-            }
-            return warm.end(opened: true)
-        }
         let pool = pool, surface = warm.surface, warm = warm
         let release: @MainActor @Sendable () -> Void = {
             if pool.currentAudibleSurface === surface {
@@ -281,6 +306,30 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         guard tookSound else { return release() }
         let step = Self.fadeOutLevel(isHeard: { pool.currentAudibleSurface === surface }, set: pool.setAudibleVolume)
         fader.fade(to: 0, over: Self.fadeOut, apply: step, completion: release)
+    }
+
+    /// Opened: the page hears the player from here (`end(opened:)`), the warm
+    /// still holding it.
+    private func letGoAsOpened() {
+        hasEnded = true
+        onFrame = nil
+        warm.surface.frameConsumer = nil
+        rules.session.setWatching(false, by: self)
+        releaseCarrier()
+        FeedClipHandoff.didOpen(url)
+        fader.finish()
+        guard tookSound else { return }
+        pool.setAudibleVolume(1)
+        pool.carryAudible(from: warm.surface)
+    }
+
+    /// Opened and kept for its face (#2926): the page joins and hears it as
+    /// at any open, and the warm is not let go — the face the reader closes
+    /// home to plays it on (`HeardClipReturn`).
+    func keepForReturn() -> (any FeedHeardReturn)? {
+        guard !hasEnded else { return nil }
+        letGoAsOpened()
+        return HeardClipReturn(warm: warm, pool: pool, url: url, scope: scope, rules: rules, fader: fader)
     }
 
     /// The fade out's step: the pool's audible level is ONE number, whoever

@@ -426,7 +426,9 @@ extension MapsViewController: MapCanvasDelegate {
         // and sound carry on, no restart — and the card flies its live
         // picture. Any touch-down warm then ends unopened.
         let liveView = heardFace.isHeard(postIDs.first) ? heardFace.current?.playback.makeLiveView() : nil
-        let heard = heardFace.takeForOpen(postIDs.first)
+        // With `-map-mvp` its player is kept for the face: the reader closes
+        // home to it, live (#2926).
+        let heard = heardFace.takeForOpen(postIDs.first, keepingForReturn: MapFlags.mvp)
         let warm = touchDownWarm.takeForOpen(heard == nil ? postIDs.first : nil)
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
@@ -454,6 +456,7 @@ extension MapsViewController: MapCanvasDelegate {
         }
         let openedPost = postIDs.first
         source.liveFaceDraws = { [weak self] in self?.heardFace.drawsLive(openedPost) ?? true }
+        if heard != nil { source.faceArrival = faceArrival(opened: openedPost, leaving: feedVC) }
         // A *push*, not a modal: the feed joins this tab's stack, so the one
         // navigation bar cross-fades the map's items into the feed's back item
         // + author capsule natively — no second bar to pop in over the first.
