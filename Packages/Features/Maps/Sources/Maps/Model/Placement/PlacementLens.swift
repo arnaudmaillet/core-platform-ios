@@ -164,10 +164,12 @@ enum PlacementLens {
     /// (at scale 1), at `scale`: a circle, a media's rounded square, a top
     /// media at its aspect; a dot a circle.
     static func outline(
-        tier: PlacementTier, diameter: Double?, shape: PlacementShape, config: PlacementConfig, scale: Double
+        tier: PlacementTier, diameter: Double?, shape own: PlacementShape, config: PlacementConfig, scale: Double
     ) -> PlacementSpread.Outline {
+        let radius = (diameter.map { $0 / 2 } ?? config.radius(of: tier, shape: own)) * scale
+        // A text post's tile at the first top tier (#2952).
+        let shape = own.at(tier)
         let media = !shape.isCircle
-        let radius = (diameter.map { $0 / 2 } ?? config.radius(of: tier, media: media)) * scale
         guard tier.isFace, media else { return .circle(radius) }
         let halves = tier.isTop
             ? PlacementShape.halves(radius: radius, aspect: shape.aspect) : (width: radius, height: radius)
@@ -232,7 +234,7 @@ enum PlacementLens {
             let clearance = rules.dotClearance * body.scale
             let inside: (Vector) -> Vector = { [freeArea, disc, rules] centre in
                 var spot = centre
-                if heard, !place.shape.isCircle, let freeArea {
+                if heard, !place.shape.at(.topFirst).isCircle, let freeArea {
                     spot = Self.inside(freeArea, outline, at: spot, margin: rules.edgeMargin)
                 }
                 return disc.map { Self.inside($0, outline, at: spot) } ?? spot
@@ -505,7 +507,7 @@ enum PlacementLens {
                 guard body.centre != body.laid || body.share < 1 else { continue }
                 var diameter = entry.diameter
                 if body.share < 1, let place = places[entry.id] {
-                    let drawn = entry.diameter ?? 2 * config.radius(of: entry.tier, media: !place.shape.isCircle)
+                    let drawn = entry.diameter ?? 2 * config.radius(of: entry.tier, shape: place.shape)
                     diameter = drawn * body.share
                 }
                 entries[body.index] = PlacementEntry(id: entry.id, tier: entry.tier, offset: offset, diameter: diameter)

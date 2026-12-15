@@ -51,8 +51,8 @@ enum MapFacesAccessibility {
     /// not, playing or not — "Léa, friend, 2 hours ago, video, Belleville,
     /// new, playing", "Sam, 5 hours ago, photo, Montmartre".
     static func spokenLabel(
-        name: String, relation: MapKnownPeople.Relation?, age: String?, kind: MapPin.Kind, place: String?,
-        isNew: Bool, isHeard: Bool
+        name: String, relation: MapKnownPeople.Relation?, age: String?, kind: MapPin.Kind, lines: String? = nil,
+        place: String?, isNew: Bool, isHeard: Bool
     ) -> String {
         var words = [name]
         switch relation {
@@ -62,6 +62,8 @@ enum MapFacesAccessibility {
         }
         if let age { words.append(age) }
         words.append(kindWord(kind))
+        // A heard text post's tile (#2952): the lines it shows, quoted.
+        if let lines, !lines.isEmpty { words.append("\u{201C}\(lines)\u{201D}") }
         if let place, !place.isEmpty { words.append(place) }
         if isNew { words.append("new") }
         if isHeard { words.append("playing") }

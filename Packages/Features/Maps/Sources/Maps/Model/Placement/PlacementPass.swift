@@ -114,7 +114,10 @@ struct PlacementPass {
                 maxDisplacement: settings.maxDisplacement
             ).map { CGVector(dx: $0.dx, dy: $0.dy) }
         }
-        let widest = tops.isEmpty ? settings.largestRadius : settings.largestTopRadius
+        // A tile is wider than any tier (#2952): its half width pads too.
+        let tiles = tops.keys.compactMap { snapshot.index.candidates[$0].shape.tile }
+            .map { PlacementShape.halves(radius: $0.side / 2, aspect: $0.aspect).width }
+        let widest = tops.isEmpty ? settings.largestRadius : max(settings.largestTopRadius, tiles.max() ?? 0)
         let pad = widest * (1 + max(settings.maxDisplacement, 0)) + settings.spacing + 1
         let xs = points.map(\.x)
         let ys = points.map(\.y)
@@ -190,9 +193,10 @@ struct PlacementPass {
     }
 
     /// `slot`'s radius at `tier`: a media face among the top three takes the
-    /// heard size (#2811, `PlacementConfig.topMediaDiameters`).
+    /// heard size (#2811, `PlacementConfig.topMediaDiameters`), a text
+    /// post's tile its own at the first (#2952).
     func scaledRadius(slot: Int, tier: PlacementTier) -> Double {
-        config.radius(of: tier, media: !candidates[slot].shape.isCircle) * scale
+        config.radius(of: tier, shape: candidates[slot].shape) * scale
     }
 
     /// `tier`'s displaced slots for the candidate being placed, at its scale.
@@ -365,7 +369,7 @@ struct PlacementPass {
     /// (#2648): a media face at a face tier. Nil: a circle (a dot, or no
     /// shape). A rectangle's (#2785) is measured on its short side.
     func corner(slot: Int, tier: PlacementTier) -> Double? {
-        let shape = candidates[slot].shape
+        let shape = candidates[slot].shape.at(tier)
         guard !shape.isCircle, tier.isFace else { return nil }
         let half = halves(slot: slot, tier: tier).map { min($0.width, $0.height) }
             ?? scaledRadius(slot: slot, tier: tier)
@@ -378,7 +382,7 @@ struct PlacementPass {
     /// rectangle: one of the top three at its media's shape (#2785), at its
     /// square's area. Nil: its square or circle.
     func halves(slot: Int, tier: PlacementTier) -> (width: Double, height: Double)? {
-        let shape = candidates[slot].shape
+        let shape = candidates[slot].shape.at(tier)
         guard shape.aspect != 1, tier.isTop else { return nil }
         return PlacementShape.halves(radius: scaledRadius(slot: slot, tier: tier), aspect: shape.aspect)
     }

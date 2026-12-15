@@ -45,6 +45,13 @@ struct MapFaceRecord {
     /// bubble rather than bare.
     var authorCell: UInt32 = MapFaceInstance.noCell
     var isBubble = false
+    /// A text post's tile (#2952, `MapTextTile`): its shape and size at the
+    /// first top tier — the face the map focuses — where its bubble grows
+    /// into it. Nil: none (a media, or words not known yet).
+    var tile: PlacementShape.Tile?
+    /// It wears the tile's words (#2952): the one face whose text the
+    /// shader draws (`MapTextTileTexture`).
+    var wearsText = false
     /// Its sprite sheet on the GPU, packed (`MapFaceSheetCode`), and its
     /// frames per second: drawn only while it is one of the top three
     /// (#2637). `noCell`: none.
@@ -88,6 +95,13 @@ struct MapFaceRecord {
     var visualOffset: CGVector = .zero
 
     var isHidden: Bool { isConcealed }
+    /// Its outline as the placement places it: its shape, its picture's
+    /// aspect (#2785) and its tile (#2952).
+    var placementShape: PlacementShape {
+        var shape = self.shape.outline(aspect: aspect)
+        shape.tile = tile
+        return shape
+    }
     /// What it draws now: its springs' sample, under the scrub's shape.
     var drawn: MapFaceMotion.Sample {
         var drawn = current
@@ -353,6 +367,26 @@ struct MapFacesModel {
         records[id]?.isBubble = on
     }
 
+    /// `id`'s tile (#2952): it springs to it where it stands at the first
+    /// top tier. True when it changed: the placement's index then needs the
+    /// new footprint.
+    @discardableResult
+    mutating func setTile(_ tile: PlacementShape.Tile?, for id: String, at time: Double) -> Bool {
+        guard records[id] != nil, records[id]?.tile != tile else { return false }
+        records[id]?.tile = tile
+        retarget(id, at: time)
+        return true
+    }
+
+    /// `id` wears the tile's words (#2952); no other face does. Nil: none.
+    mutating func setTextOwner(_ id: String?) {
+        for (key, record) in records where record.wearsText && key != id {
+            records[key]?.wearsText = false
+        }
+        guard let id, records[id] != nil, records[id]?.wearsText == false else { return }
+        records[id]?.wearsText = true
+    }
+
     /// `id` animates the sprite sheet `code` names at `rate` frames per
     /// second while it is a top face (`noCell`: it stands still).
     mutating func setSheet(_ code: UInt32, rate: Float, for id: String) {
@@ -436,14 +470,14 @@ struct MapFacesModel {
             ).cornered(now.corner).aspected(now.aspect)
         }
         let showsFace = tier.isFace && record.hasPicture
-        // A media among the top three takes the heard size (#2811).
+        // A media among the top three takes the heard size (#2811), a text
+        // post's tile its own (#2952).
         let media = record.shape == .square
-        let diameter = showsFace
-            ? record.diameter ?? placement.radius(of: tier, media: media) * 2 : placement.dotDiameter
+        let side = showsFace ? self.diameter(of: record, at: tier) : placement.dotDiameter
         let shift = edgeShift?.id == record.id ? edgeShift?.shift ?? .zero : .zero
         return MapFaceMotion.Sample(
             dx: Double(record.offset.dx + shift.dx), dy: Double(record.offset.dy + shift.dy),
-            scale: diameter / largestDiameter, opacity: 1, dot: showsFace ? 0 : 1
+            scale: side / largestDiameter, opacity: 1, dot: showsFace ? 0 : 1
         ).cornered(corner(of: record, tier: tier, media: media && showsFace))
             .aspected(Self.aspect(of: record, tier: tier, showsFace: showsFace))
     }
@@ -462,13 +496,25 @@ struct MapFacesModel {
     /// now (#2949, `MapFaceCornerRule`), read where it is drawn: a spring
     /// between two tiers never jumps it.
     func corner(of record: MapFaceRecord, tier: PlacementTier, media: Bool) -> Double {
-        record.shape.outline.corner
+        // A text post's tile (#2952): the tile's corner, its size's.
+        if tier == .topFirst, let tile = record.tile { return tile.corner }
+        return record.shape.outline.corner
+    }
+
+    /// `record`'s diameter as a face at `tier`, in points: its own (a
+    /// spread satellite's, #2822), its tile's at the first top tier (#2952),
+    /// a media's heard size (#2811), else the tier's.
+    func diameter(of record: MapFaceRecord, at tier: PlacementTier) -> Double {
+        if let own = record.diameter { return own }
+        return placement.radius(of: tier, shape: record.placementShape) * 2
     }
 
     /// The width over the height `record` takes at `tier` (#2785): its
     /// picture's shape as one of the top three, a media face's; square
     /// anywhere else — a smaller face, a dot, a circle.
     static func aspect(of record: MapFaceRecord, tier: PlacementTier, showsFace: Bool) -> Double {
+        // A text post's tile at the first top tier (#2952): its own ratio.
+        if showsFace, tier == .topFirst, let tile = record.tile { return tile.aspect }
         guard showsFace, tier.isTop, record.shape == .square else { return 1 }
         return record.aspect.ratio
     }
@@ -671,6 +717,7 @@ struct MapFacesModel {
         if record.isBare { flags |= MapFaceInstance.Flags.bare }
         if record.rimFollowsCut { flags |= MapFaceInstance.Flags.cutRim }
         if record.isBubble { flags |= MapFaceInstance.Flags.bubble }
+        if record.wearsText { flags |= MapFaceInstance.Flags.textTile }
         // The corner rides in the flags' high bits (#2648): a circle's are 0.
         // At the face's drawn short side (#2949): the shaders, the author
         // mark and the halo read it there.
@@ -688,7 +735,9 @@ struct MapFacesModel {
         return MapFaceInstance(
             mercHi: split.hi, mercLo: split.lo, ecef: SIMD4(Float(ecef.x), Float(ecef.y), Float(ecef.z), 0),
             offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale * record.visualScale), size: size,
-            alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell, badge: record.badge,
+            alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell,
+            // A text post's tile wears no mark (#2952): its words say what it is.
+            badge: record.tile != nil && record.tier == .topFirst ? MapFaceInstance.noCell : record.badge,
             flags: flags, rim: rim, sheet: animates ? record.sheet : MapFaceInstance.noCell,
             sheetRate: animates ? record.sheetRate : 0, aspect: Float(now.aspect), content: Float(record.aspect.ratio)
         )

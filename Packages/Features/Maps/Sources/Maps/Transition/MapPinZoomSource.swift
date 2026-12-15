@@ -139,6 +139,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
             if let pin = (annotation as? MapAnnotation)?.pin {
                 face = PinCardView.Face.of(pin)
             }
+            // A heard text post's tile (#2952): its picture, as a cover.
+            if let tile = (canvas as? MapboxCanvas)?.textTilePicture(for: annotation) {
+                thumbnail = tile
+                face = .media
+            }
             if let worn = canvas?.markerCard(for: annotation)?.dress { dress = worn }
         } else {
             // A row face wears its person's picture, never a post's.
@@ -216,6 +221,20 @@ final class MapPinZoomSource: ZoomTransitionSource {
             ))
         }
         #endif
+        // A heard text post's tile (#2952): the face's picture, as a media's
+        // cover — read now, the words the face shows at the tap. No ring
+        // (a bubble floats bare), no icon, no avatar: the tile's twin.
+        if let tile = (canvas as? MapboxCanvas)?.textTilePicture(for: annotation) {
+            card.setFace(.media)
+            card.setDress(MapMarkerDress.neutral.unlocked)
+            card.imageView.image = tile
+            // The words keep their size as the card grows into the page and
+            // back, the page's ground round them — the tile is the top of
+            // the page, never a crop of its letters blown up.
+            card.imageView.contentMode = .center
+            card.imageView.backgroundColor = (canvas as? MapboxCanvas)?.textTileGround
+            return
+        }
         card.setFace(face)
         // ⚠️ READ NOW, like the picture below: the marker re-dresses on every
         // reconcile, and its furniture — ring, badge — must leave the

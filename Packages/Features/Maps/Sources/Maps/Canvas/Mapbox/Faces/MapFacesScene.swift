@@ -190,6 +190,8 @@ final class MapFacesScene {
     var scrubPlaces: (target: String, finals: [String: MapScrubFinal])?
     /// Where each scrubbed face goes, held while it rewinds.
     var scrubGoals: [String: CGVector] = [:]
+    /// The text posts' tiles (#2952, `MapFacesScene+TextTile`).
+    var textTiles = MapFacesTextTiles()
 
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
@@ -228,6 +230,8 @@ final class MapFacesScene {
             sheetSources[id] = nil
             shapes[id] = nil
             authors.marks[id] = nil
+            textTiles.sources[id] = nil
+            textTiles.tiles[id] = nil
         }
         dataChanged()
     }
@@ -293,11 +297,15 @@ final class MapFacesScene {
             // locked, then the most liked. `RadarPin` carries no friendship
             // or date yet (#2627's backend check): every pin ranks as `rest`.
             let isLocked = marker.rank < 1_000_000
-            model.upsert(
+            let isNew = model.upsert(
                 id: marker.id, coordinate: marker.coordinate,
                 priority: PlacementPriority(rank: .rest, score: marker.rank), isLocked: isLocked,
                 shape: shapes[marker.id] ?? .circle
             )
+            // Its words came first (#2952): its tile with it.
+            if isNew, let tile = textTiles.tiles[marker.id] {
+                model.setTile(tile.placement, for: marker.id, at: CACurrentMediaTime())
+            }
             changed = true
         }
         if changed { dataChanged() }
@@ -430,6 +438,7 @@ final class MapFacesScene {
         if frame.width > 0, heardWidth != frame.width {
             heardWidth = frame.width
             model.placement.topMediaDiameters = PlacementTopThree.mediaDiameters(screenWidth: frame.width)
+            refreshTextTiles()
         }
         #if DEBUG
         // The dashboard's k (#2949), until the owner picks one.
@@ -445,6 +454,7 @@ final class MapFacesScene {
         stepHalo(at: now)
         stepHeardPicture(at: now)
         stepScrub(at: now)
+        stepTextTile(at: now)
         // ONE halo pass (#2792): the drop in flight, else the halo at rest.
         // A quiet change (#2922): the old halo fades where it stands.
         var halos = [stepHandoff(frame, at: now) ?? restingHalo(frame), stepQuietFade(frame, at: now)]
@@ -499,7 +509,7 @@ final class MapFacesScene {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
             || haloHandoff != nil || haloQuietFade != nil
             || haloFade.isMoving(shown: haloIsShown) || scrub.isMoving
-            || heardPicture.isFading(at: CACurrentMediaTime())
+            || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading
     }
 
     /// The pace frames are asked for at: every display frame while
@@ -583,8 +593,7 @@ extension MapFacesScene {
         let version = dataVersion
         let candidates = model.records.values.filter { !$0.isLeaving }.map {
             PlacementCandidate(
-                id: $0.id, anchor: MapPoint($0.coordinate), priority: $0.priority,
-                shape: $0.shape.outline(aspect: $0.aspect)
+                id: $0.id, anchor: MapPoint($0.coordinate), priority: $0.priority, shape: $0.placementShape
             )
         }
         Task { [weak self] in

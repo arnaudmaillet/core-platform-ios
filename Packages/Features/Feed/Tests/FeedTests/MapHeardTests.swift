@@ -6,12 +6,15 @@ import Testing
 @testable import Feed
 
 /// What the map's heard face plays of a post (#2769): a single clip by its
-/// clip, a photograph or a carousel by its track, a text or a voice post by
-/// nothing — nor anything under Autoplay off or Low Power Mode.
+/// clip, a photograph or a carousel by its track, a voice post by its voice
+/// (#2952), a text post by nothing — nor anything under Autoplay off or Low
+/// Power Mode.
 struct MapHeardTests {
     private static let track = URL(string: "https://example.com/song.m4a")!
 
-    private static func entry(_ mimes: [String], voice: Bool = false) -> FeedEntry {
+    private static let voiceFile = URL(fileURLWithPath: "/voices/v.m4a")
+
+    private static func entry(_ mimes: [String], voice: Bool = false, voiceURL: URL? = nil) -> FeedEntry {
         FeedEntry(
             post: Post(
                 id: PostID("post-1"), authorID: ProfileID("prof-1"), caption: "",
@@ -22,15 +25,15 @@ struct MapHeardTests {
                     )
                 },
                 publishedAt: Date(timeIntervalSince1970: 0),
-                voice: voice ? PostVoice(assetID: "v", url: nil, duration: 4, waveform: []) : nil
+                voice: voice ? PostVoice(assetID: "v", url: voiceURL, duration: 4, waveform: []) : nil
             ),
             author: AuthorSummary(id: ProfileID("prof-1"), handle: "ava", displayName: "Ava", avatarURL: nil)
         )
     }
 
     private static func heard(_ entry: FeedEntry, track: URL? = Self.track, autoplays: Bool = true,
-                              lowPower: Bool = false) -> MapHeard? {
-        MapHeard.of(entry, track: track, autoplays: autoplays, lowPowerMode: lowPower)
+                              lowPower: Bool = false, voices: Bool = false) -> MapHeard? {
+        MapHeard.of(entry, track: track, autoplays: autoplays, lowPowerMode: lowPower, voices: voices)
     }
 
     @Test func aSingleClipIsHeardByItsClipUnderThePostsScope() {
@@ -47,10 +50,26 @@ struct MapHeardTests {
         #expect(Self.heard(Self.entry(["image/jpeg"]), track: nil) == nil)
     }
 
-    @Test func aTextOrAVoicePostIsNeverHeard() {
+    @Test func aTextPostOrAVoicePostNotDrawnIsNeverHeard() {
         #expect(Self.heard(Self.entry([])) == nil)
         #expect(Self.heard(Self.entry([], voice: true)) == nil)
         #expect(Self.heard(Self.entry(["image/jpeg"], voice: true)) == nil)
+    }
+
+    /// A voice post — a text post whose caption speaks — plays its voice
+    /// when heard (#2952), as a track, while voice posts are drawn; muted at
+    /// launch by the track's own rules (#2929, `HeardSoundRules`). A media
+    /// whose caption speaks, a voice with no file, or voice posts not drawn:
+    /// nothing.
+    @Test func aVoicePostIsHeardByItsVoiceWhileVoicePostsAreDrawn() {
+        let spoken = Self.entry([], voice: true, voiceURL: Self.voiceFile)
+        #expect(Self.heard(spoken, voices: true) == .track(Self.voiceFile))
+        #expect(Self.heard(spoken, voices: true)?.sound == .track)
+        #expect(Self.heard(spoken, voices: false) == nil, "drawn as the text post it is")
+        #expect(Self.heard(Self.entry([], voice: true), voices: true) == nil, "no file")
+        #expect(Self.heard(Self.entry(["image/jpeg"], voice: true, voiceURL: Self.voiceFile), voices: true) == nil)
+        #expect(Self.heard(spoken, autoplays: false, voices: true) == nil)
+        #expect(Self.heard(spoken, lowPower: true, voices: true) == nil)
     }
 
     @Test func autoplayOffOrLowPowerModeHearsNothing() {

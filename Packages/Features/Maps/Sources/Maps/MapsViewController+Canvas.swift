@@ -201,16 +201,21 @@ extension MapsViewController: MapCanvasDelegate {
             }
         }
         let face = Self.face(of: annotation)
+        // A heard text post's tile (#2952) flies, its picture the card's.
+        let tile = (canvas as? MapboxCanvas)?.textTilePicture(for: annotation)
+        let presentation = MapMarkerPresentation(
+            face: face, showsTile: tile != nil, reducesMotion: HeroMotionPolicy.prefersNativePush
+        )
         #if DEBUG
         // Which face a tapped marker wears decides its TRANSITION
         // (`MapMarkerPresentation`: media flies, everything else slides in,
         // #2015). Without this line, "the present animation is wrong" and
         // "this marker is not the face you think" are indistinguishable from
         // outside.
-        print("[maps] tap face=\(face) presentation=\(MapMarkerPresentation(face: face)) "
+        print("[maps] tap face=\(face) presentation=\(presentation) tile=\(tile != nil) "
               + "posts=\(postIDs.count) first=\(postIDs.first?.rawValue ?? "-")")
         #endif
-        switch MapMarkerPresentation(face: face, reducesMotion: HeroMotionPolicy.prefersNativePush) {
+        switch presentation {
         case .plainPush where navigationController != nil:
             // ⚠️ EVERY NON-MEDIA MARKER (#2015, the owner 2026-11-01): a text
             // post — a text marker, an avatar, an emote, a GIF — opens with
@@ -238,7 +243,7 @@ extension MapsViewController: MapCanvasDelegate {
             // No stack to push onto: the window has nowhere to open, so the
             // feed is presented instead — the same concession the plain push
             // already made.
-            presentSnapFeed(postIDs: postIDs, from: .marker(annotation), thumbnail: thumbnail)
+            presentSnapFeed(postIDs: postIDs, from: .marker(annotation), thumbnail: tile ?? thumbnail)
         }
     }
 
@@ -388,7 +393,10 @@ extension MapsViewController: MapCanvasDelegate {
             anchor: anchor,
             thumbnail: thumbnail,
             liveView: liveView,
-            face: anchor.marker.map { Self.face(of: $0) } ?? .media,
+            // A heard text post's tile flies as a media's cover (#2952).
+            face: anchor.marker.map { marker in
+                (canvas as? MapboxCanvas)?.textTile(for: marker) != nil ? .media : Self.face(of: marker)
+            } ?? .media,
             // The marker's ring and badge ride the flight, so the card is the
             // tapped marker's twin down to its furniture.
             dress: anchor.marker.map { dress(for: $0) } ?? .neutral,

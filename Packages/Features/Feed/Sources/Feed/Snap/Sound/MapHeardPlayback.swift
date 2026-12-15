@@ -23,13 +23,22 @@ enum MapHeard: Equatable {
     }
 
     /// What `entry` is heard by on the map: a single clip by its clip, a
-    /// photograph or a carousel by its track; a text post (#1999) and a voice
-    /// post (never heard unasked) by nothing — nor anything with Autoplay off
-    /// or under Low Power Mode, where the map keeps its sheets. Pure.
-    static func of(_ entry: FeedEntry, track: URL?, autoplays: Bool, lowPowerMode: Bool) -> MapHeard? {
-        guard autoplays, !lowPowerMode, !entry.post.hasVoice, let head = entry.post.attachments.first else {
-            return nil
+    /// photograph or a carousel by its track; a voice post — a text post
+    /// whose caption speaks, while voice posts are drawn (`voices`, #2204) —
+    /// by its voice (#2952, the owner 2026-12-15: its tile plays it as a
+    /// media plays its sound, muted at launch like the rest, #2929); a text
+    /// post (#1999), or a media whose caption speaks, by nothing — nor
+    /// anything with Autoplay off or under Low Power Mode, where the map
+    /// keeps its sheets. Pure.
+    static func of(
+        _ entry: FeedEntry, track: URL?, autoplays: Bool, lowPowerMode: Bool, voices: Bool = false
+    ) -> MapHeard? {
+        guard autoplays, !lowPowerMode else { return nil }
+        if let voice = entry.post.voice {
+            guard voices, entry.post.attachments.isEmpty, let url = voice.url else { return nil }
+            return .track(url)
         }
+        guard let head = entry.post.attachments.first else { return nil }
         if entry.post.attachments.count == 1, MediaKind(mimeType: head.mimeType) == .video, let url = head.url {
             return .clip(url: url, scope: entry.post.id.rawValue)
         }

@@ -47,6 +47,15 @@ enum MapPinRevealSource {
         if let mapbox = canvas as? MapboxCanvas, let drawn = mapbox.markerFrame(for: annotation) {
             corner = mapbox.markerCorner(for: annotation) ?? drawn.width / 2
         }
+        // A heard text post's tile (#2952): the window wears its ground.
+        let mapbox = canvas as? MapboxCanvas
+        let fill: UIColor? = if mapbox?.textTile(for: annotation) != nil {
+            mapbox?.textTileGround
+        } else if Self.closesOnNothing(canvas.markerCard(for: annotation), face: face) {
+            nil
+        } else {
+            PinCardView.textRevealGround
+        }
         return TextRevealOrigin(
             rowFrame: { [weak canvas] space in
                 // ⚠️ STILL HELD, not merely still in the viewport. A reconcile
@@ -103,7 +112,10 @@ enum MapPinRevealSource {
             // is exactly what was filmed: a transition carrying an icon the
             // viewer never saw on the pin.
             makeDismissStandIn: { [weak canvas] _ in
-                marker(
+                // A heard text post's tile (#2952): the window closes onto
+                // its words, the tile the map shows.
+                if let tile = tileStandIn(canvas, annotation) { return tile }
+                return marker(
                     face: face, dress: canvas?.markerCard(for: annotation)?.dress ?? dress,
                     avatar: canvas?.markerCard(for: annotation)?.textAvatar,
                     cover: canvas?.markerCard(for: annotation)?.imageView.image,
@@ -147,8 +159,7 @@ enum MapPinRevealSource {
             // `nil` leaves the page its own ground, which fades out with the
             // page across the close, so the window has nothing left to hold.
             // A bare face (#2792): an icon with art.
-            fill: Self.closesOnNothing(canvas.markerCard(for: annotation), face: face)
-                ? nil : PinCardView.textRevealGround,
+            fill: fill,
             setConcealed: concealMarker,
             dismissalDidEnd: dismissalDidEnd
         )
@@ -201,6 +212,20 @@ enum MapPinRevealSource {
         card.setDress(dress.unlocked)
         card.isUserInteractionEnabled = false
         return card
+    }
+
+    /// A heard text post's tile as the window's stand-in (#2952): its
+    /// picture, its words at their size on its ground — the face's twin.
+    /// Nil when the face shows none.
+    private static func tileStandIn(_ canvas: (any MapCanvas)?, _ annotation: any MapMarker) -> UIView? {
+        guard let mapbox = canvas as? MapboxCanvas, let picture = mapbox.textTilePicture(for: annotation) else {
+            return nil
+        }
+        let view = UIImageView(image: picture)
+        view.contentMode = .center
+        view.backgroundColor = mapbox.textTileGround
+        view.isUserInteractionEnabled = false
+        return view
     }
 
     /// Whether the window closes onto nothing (#2792, `MapFaceRim`): a bare

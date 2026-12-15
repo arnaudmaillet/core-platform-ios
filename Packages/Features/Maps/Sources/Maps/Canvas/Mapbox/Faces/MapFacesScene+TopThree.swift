@@ -47,9 +47,10 @@ extension MapFacesScene {
     /// `MapSnappedNavTuning.faceMargin` inside the free map.
     func heardEdgeShift(_ frame: MapFacesFrame) -> (id: String, shift: CGVector)? {
         guard let free = freeArea, let id = topIDs.first,
-              let record = model.records[id], record.tier == .topFirst, record.shape == .square, record.hasPicture,
-              let point = frame.screenPoint(record.anchor) else { return nil }
-        let radius = model.placement.radius(of: .topFirst, media: true)
+              let record = model.records[id], record.tier == .topFirst, record.shape == .square || record.tile != nil,
+              record.hasPicture, let point = frame.screenPoint(record.anchor) else { return nil }
+        // A media's heard size (#2811), a text post's tile (#2952).
+        let radius = model.placement.radius(of: .topFirst, shape: record.placementShape)
         let aspect = MapFacesModel.aspect(of: record, tier: .topFirst, showsFace: true)
         let halves = PlacementShape.halves(radius: radius, aspect: aspect)
         let centre = CGPoint(x: point.x + record.offset.dx, y: point.y + record.offset.dy)

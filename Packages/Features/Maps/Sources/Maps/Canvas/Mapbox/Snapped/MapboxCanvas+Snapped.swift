@@ -80,8 +80,13 @@ extension MapboxCanvas: MapSnappedNavHost {
     }
 
     /// The half size `id`'s face takes once heard (#2811): a media among the
-    /// three a third of the screen wide, 4:5; anything else, none.
+    /// three a third of the screen wide, 4:5; a text post's tile (#2952);
+    /// anything else, none.
     func heardFaceHalves(of id: String) -> CGSize {
+        if let tile = faces.model.records[id]?.tile {
+            let halves = PlacementShape.halves(radius: tile.side / 2, aspect: tile.aspect)
+            return CGSize(width: halves.width, height: halves.height)
+        }
         guard faces.model.records[id]?.shape == .square,
               let side = faces.model.placement.topMediaDiameters?.first else { return .zero }
         let halves = PlacementShape.halves(radius: side / 2, aspect: 4.0 / 5)

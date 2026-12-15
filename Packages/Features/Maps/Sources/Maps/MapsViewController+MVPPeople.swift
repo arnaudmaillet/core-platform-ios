@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreModels
 import DesignSystem
+import LaunchArguments
 import PostGrid
 import UIKit
 
@@ -85,6 +86,7 @@ extension MapsViewController {
         guard let mapbox = canvas as? MapboxCanvas else { return }
         mvp.postAuthors?.onChange = { [weak self] _ in
             self?.applyAuthorMarks()
+            self?.applyTextTiles()
             self?.placeHeardPillSoon()
             (self?.canvas as? MapboxCanvas)?.accessibility.setNeedsRebuild()
         }
@@ -111,6 +113,13 @@ extension MapsViewController {
         #if DEBUG
         installStoriesDemo()
         installHeroLiveDemo()
+        mapbox.startHeardTextIfAsked(isText: { [weak mapbox] id in
+            (mapbox?.store.entry(id)?.marker as? MapAnnotation)?.pin.isText == true
+        }, shown: { [weak self, weak mapbox] id in
+            guard let delay = LaunchArgument.mapHeardTextOpen.doubleValue(),
+                  let marker = mapbox?.store.entry(id)?.marker else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.openAnnotation(marker, thumbnail: nil) }
+        })
         #endif
     }
 
@@ -119,6 +128,7 @@ extension MapsViewController {
         guard let authors = mvp.postAuthors else { return }
         authors.want(displayed.values.compactMap { ($0 as? MapAnnotation)?.pin.postID })
         applyAuthorMarks()
+        applyTextTiles()
     }
 
     /// Whom the viewer knows changed: the marks, the pill and VoiceOver's
@@ -306,7 +316,8 @@ extension MapsViewController {
         return MapFacesAccessibility.spokenLabel(
             name: author.firstName, relation: mvp.people.relation(of: author.profileID),
             age: author.publishedAt.map { MapFacesAccessibility.spokenAge(of: $0, now: now) },
-            kind: annotation.pin.kind, place: annotation.pin.place?.name,
+            kind: annotation.pin.kind, lines: (canvas as? MapboxCanvas)?.shownTileWords(for: marker),
+            place: annotation.pin.place?.name,
             isNew: MapHeardReason.isNew(publishedAt: author.publishedAt, isSeen: false, now: now),
             isHeard: isHeard
         )

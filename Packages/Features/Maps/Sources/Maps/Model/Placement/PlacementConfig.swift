@@ -183,6 +183,13 @@ struct PlacementConfig: Sendable, Equatable {
         return diameters[tier.ordinal] / 2
     }
 
+    /// `tier`'s radius for a face of `shape` (#2952): a tile's own at the
+    /// first top tier, a media's heard size (#2811), else the tier's.
+    func radius(of tier: PlacementTier, shape: PlacementShape) -> Double {
+        if let side = shape.side(at: tier) { return side / 2 }
+        return radius(of: tier, media: !shape.at(tier).isCircle)
+    }
+
     /// A top tier's diameter; the large face's when none is set for it.
     private func topDiameter(of tier: PlacementTier) -> Double {
         let rank = tier.ordinal

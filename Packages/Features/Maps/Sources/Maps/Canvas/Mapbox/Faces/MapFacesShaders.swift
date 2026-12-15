@@ -31,7 +31,7 @@ enum MapFacesShaders {
         float4 mBase; float4 mCol0; float4 mCol1;
         float4 gBase; float4 gCol0; float4 gCol1; float4 gCol2;
         float4 eye; float4 centre; float4 ecCentre; float4 view; float4 misc; float4 rim; float4 clock;
-        float4 tilt; float4 live; float4 halo; float4 picture;
+        float4 tilt; float4 live; float4 halo; float4 picture; float4 text;
     };
 
     struct Projected { float4 clip; float visible; };
@@ -106,6 +106,9 @@ enum MapFacesShaders {
     constant uint kNoCell = 4294967295u; // `MapFaceInstance.noCell`
     // How much a pressed face's picture dims (#2773).
     constant float kPressedDim = \(MapFaceInstance.pressedDim);
+    // A bubble growing into its text tile (#2952, `MapTextTileFade.icon`):
+    // its icon whole up to this width over height, gone past the next.
+    constant float2 kIconFade = float2(\(MapTextTileFade.iconFrom), \(MapTextTileFade.iconTo));
     // The heard face's halo (#2769): its reach off the outline and its
     // strength, at rest and at its pulse's top (points); its gradient's ends.
     constant float2 kHaloReach = float2(\(MapFaceHalo.restReach), \(MapFaceHalo.fullReach));
@@ -199,7 +202,11 @@ enum MapFacesShaders {
         float2 corner = float2((vid & 1u) ? 1.0 : -1.0, (vid & 2u) ? 1.0 : -1.0);
         Projected p = projectAnchor(f.mercHi, f.mercLo, f.ecef.xyz, u);
         float alpha = f.alpha * p.visible;
-        o.local = corner * kMargin;
+        // ⚠️ THE QUAD COVERS THE FACE'S BOX (#2952): a text tile is ~3:1,
+        // its half width ~1.7 radii, past the margin a square or a 4:5 face
+        // fits in — clipped there, its sides were cut square.
+        float2 margin = max(float2(kMargin), faceHalf(f.aspect) + (kMargin - 1.0));
+        o.local = corner * margin;
         o.flags = f.flags;
         o.cell = f.cell;
         o.badge = f.badge;
@@ -238,7 +245,7 @@ enum MapFacesShaders {
             o.position = float4(2.0, 2.0, 2.0, 1.0); // outside the clip volume: culled
             return o;
         }
-        float2 offsetPt = f.offset + corner * radiusPt * kMargin;
+        float2 offsetPt = f.offset + corner * radiusPt * margin;
         float4 clip = p.clip;
         clip.x += offsetPt.x * 2.0 / u.view.x * clip.w;
         clip.y -= offsetPt.y * 2.0 / u.view.y * clip.w;
@@ -360,7 +367,8 @@ enum MapFacesShaders {
                                  constant float &hasBackdrop [[buffer(2)]],
                                  texture2d<float> liveLuma [[texture(3)]],
                                  texture2d<float> liveChroma [[texture(4)]],
-                                 texture2d<float> liveStill [[texture(5)]]) {
+                                 texture2d<float> liveStill [[texture(5)]],
+                                 texture2d<float> textTile [[texture(6)]]) {
         // The face's outline: its circle, or its rounded square (#2648). The
         // dot stays a circle (`dpx`).
         float corner = faceCorner(in.flags);
@@ -411,10 +419,31 @@ enum MapFacesShaders {
         float2 across = in.local / in.box;
         float faceAspect = in.box.x / in.box.y;
         float2 filled = across * fillScale(faceAspect, in.content);
-        if (in.cell != kNoCell) {
+        if (in.cell != kNoCell && bubble && in.box.x != in.box.y) {
+            // A bubble growing into its text tile (#2952): its icon keeps its
+            // size on the face's short side, centred — never stretched — and
+            // fades out as the face widens (`MapTextTileFade.icon`).
+            float2 onShort = in.local / min(in.box.x, in.box.y);
+            float4 pic = float4(0.0);
+            if (max(abs(onShort.x), abs(onShort.y)) <= 1.0) {
+                pic = atlas.sample(s, in.uvOrigin + (onShort * 0.48 + 0.5) * u.misc.y, in.page);
+            }
+            pic *= 1.0 - smoothstep(kIconFade.x, kIconFade.y, max(faceAspect, 1.0 / faceAspect));
+            picture = pic.rgb + disc * (1.0 - pic.a);
+        } else if (in.cell != kNoCell) {
             float2 uv = in.uvOrigin + (filled * 0.48 + 0.5) * u.misc.y;
             float4 pic = atlas.sample(s, uv, in.page);
             picture = pic.rgb + disc * (1.0 - pic.a);
+        }
+        // The heard text tile's words over its bubble (#2952), faded in over
+        // the end of its growth (`u.text.x`, `MapTextTileFade.text`).
+        // Fitted, never cropped: a face not yet at its tile's ratio shows all
+        // its words a little smaller, the ground (the picture's clamped edge)
+        // round them — never a letter cut at its sides.
+        if ((in.flags & 256u) != 0u) {
+            float2 fit = faceAspect < u.text.z ? float2(1.0, u.text.z / faceAspect) : float2(faceAspect / u.text.z, 1.0);
+            float3 words = textTile.sample(s, 0.5 + across * 0.48 * fit).rgb;
+            picture = mix(picture, words, u.text.x);
         }
         if (in.sheet != kNoCell) {
             picture = sheetFrame(in.sheet, in.sheetRate, filled, sheets, s, u);

@@ -5,6 +5,7 @@ import Foundation
 import LaunchArguments
 import MediaPlayback
 import PostSurfaces
+import VoiceKitUI
 
 /// The playback warms: a map marker's clip started before the flight, and the
 /// posts a surface is about to open, with their first comments. Built once by
@@ -38,7 +39,8 @@ struct FeedPlaybackWarms {
         guard let entry = repository.peekPost(postID) else { return nil }
         return MapHeard.of(
             entry, track: soundProvider?.sound(forPost: postID)?.previewURL,
-            autoplays: MediaPlaybackPolicy.autoplays, lowPowerMode: LowPowerMode.savesBattery
+            autoplays: MediaPlaybackPolicy.autoplays, lowPowerMode: LowPowerMode.savesBattery,
+            voices: VoicePostDisplay.areDrawn
         )
     }
 

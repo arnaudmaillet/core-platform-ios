@@ -260,7 +260,7 @@ extension PlacementPass {
     /// half side) rather than the tier's: the shape the faces' layer gives
     /// it there, a top media's 4:5 included.
     private func outline(slot: Int, tier: PlacementTier, radius: Double) -> PlacementSpread.Outline {
-        let shape = candidates[slot].shape
+        let shape = candidates[slot].shape.at(tier)
         let half = shape.aspect != 1 && tier.isTop
             ? PlacementShape.halves(radius: radius, aspect: shape.aspect) : (width: radius, height: radius)
         let short = min(half.width, half.height)

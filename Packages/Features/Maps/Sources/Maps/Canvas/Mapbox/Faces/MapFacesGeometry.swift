@@ -74,6 +74,9 @@ struct MapFaceInstance: Equatable {
         /// A text post's bubble (#2925): its icon on the faces'
         /// ground, a hairline round it, where it floated bare (#2756).
         static let bubble: UInt32 = 128
+        /// The heard text tile's words (#2952, `MapTextTileTexture`): its
+        /// lines over its bubble, by `MapFaceUniforms.text`.
+        static let textTile: UInt32 = 256
 
         /// Bits 16–31 (#2648): how far a face's corner is
         /// from its circle's, toward its rounded square's — 0 the circle, so a
@@ -141,6 +144,9 @@ struct MapFaceUniforms: Equatable {
     /// the frame's share over what the face showed before, y 1 with the
     /// sharp cover bound under it, z that cover's width over its height.
     var picture = SIMD4<Float>()
+    /// The heard text tile's words (#2952, `MapTextTileFade`): x their share
+    /// over the bubble, z the tile's width over its height; yw unused.
+    var text = SIMD4<Float>()
 }
 
 /// A top face's sprite sheet in one `UInt32` (#2637): its slot in the
