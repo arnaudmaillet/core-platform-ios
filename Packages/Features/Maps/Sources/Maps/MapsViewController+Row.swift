@@ -10,7 +10,11 @@ extension MapsViewController {
     /// Wires the row's callbacks (`configureFilterBar`).
     func configureRow() {
         filterBar.imagePipeline = imagePipeline
-        filterBar.onSelectionChanged = { [weak self] selection in self?.rowSelectionChanged(selection) }
+        filterBar.onSelectionChanged = { [weak self] selection in
+            // A person's tap, flag off: the row selects (#2935's count).
+            if case .person(let person) = selection { self?.usageRowTapped(person) }
+            self?.rowSelectionChanged(selection)
+        }
         filterBar.onNearEnd = { [weak self] in _ = self?.rowFeed.loadMore() }
         filterBar.onOpenProfile = { [weak self] favorite in self?.openProfile(favorite) }
         filterBar.onOpenPlace = { [weak self] place in self?.openPlace(place) }

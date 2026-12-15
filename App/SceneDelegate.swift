@@ -53,7 +53,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         if LaunchArgument.debugDashboard.isPassed() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak windowScene] in
-                DebugDashboard.present(in: windowScene)
+                // `-debug-dashboard <section>`: on that section (#2935's "Map usage").
+                DebugDashboard.present(in: windowScene, opening: LaunchArgument.debugDashboard.value())
             }
         }
         let window: UIWindow = shakeWindow

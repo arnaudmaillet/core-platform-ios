@@ -125,6 +125,8 @@ extension MapboxCanvas {
     /// mode, no wave, no frame — Apple's and Google's maps' gesture.
     func zoomIn(at point: CGPoint) {
         let zoom = MapboxCameraMath.clamp(Double(map.cameraState.zoom) + Self.doubleTapZoom)
+        onUsage?(.doubleTapped(zoom: Double(map.cameraState.zoom)))
+        usageCause = .finger
         move(
             to: CameraOptions(anchor: point, zoom: CGFloat(zoom)),
             motion: .ease(duration: Self.doubleTapZoomDuration, curve: .easeOut), automatic: false

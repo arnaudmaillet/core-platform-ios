@@ -159,8 +159,10 @@ extension MapsViewController {
     }
 
     /// The reader opened: its title over it, and the post in front followed.
-    /// Nothing with the flag off.
+    /// With the flag off, only its count (#2935).
     func attachReader(to reader: UIViewController?) {
+        // Its posts counted (#2935), flag on and off.
+        usageReaderOpened(reader)
         guard MapFlags.mvp, let reader, let session = mvp.reader else { return }
         session.screen = reader
         let title = MapSeamTitleView()
@@ -169,6 +171,7 @@ extension MapsViewController {
         // The opened post is watched from the start.
         readerShows(session.opened)
         (reader as? any SnapFeedActivePostReporting)?.onActivePostChange = { [weak self] post in
+            self?.usageReaderShows(post)
             self?.readerShows(post)
         }
     }
@@ -197,6 +200,7 @@ extension MapsViewController {
                   let to = await readerArea(of: post, in: session), session.front == post,
                   let title = MapSeam.readerTitle(from: from, to: to, metres: readerMetres(before, post, in: session))
             else { return }
+            usageSeam()
             readerSeam(title, on: post, in: session)
         }
     }

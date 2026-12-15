@@ -63,6 +63,7 @@ extension MapsViewController: MapCanvasDelegate {
     }
 
     func canvas(_ canvas: any MapCanvas, didTap marker: any MapMarker, picture: UIImage?) {
+        usageTapped(marker)
         openAnnotation(marker, thumbnail: picture)
     }
 

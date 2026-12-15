@@ -44,6 +44,7 @@ extension MapsViewController {
         let rest = MapSeam.mapRest(from: mvp.mapArea, to: area, zoom: zoom)
         mvp.mapArea = rest.now
         guard let title = rest.title else { return }
+        usageSeam()
         mvp.mapSeamDue?.cancel()
         switch mvp.mapClock.offer(title, now: Date()) {
         case .show:

@@ -122,6 +122,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         public var blocking: (@MainActor (ProfileID) async throws -> Void)?
         /// The viewer's sound choice (#2929): the speaker on the heard face.
         public var soundChoice: SoundChoice
+        /// Where the map's usage goes (#2935, flag on and off): the
+        /// on-device recorder in debug builds, `MapUsageOff` in Release.
+        public var usage: any MapUsageRecording
 
         public init(
             repository: any GeoDiscoveryProviding,
@@ -151,7 +154,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             storageScope: StorageScope,
             reporting: (any ContentReporting)?,
             blocking: (@MainActor (ProfileID) async throws -> Void)?,
-            soundChoice: SoundChoice
+            soundChoice: SoundChoice,
+            usage: any MapUsageRecording
         ) {
             self.reporting = reporting
             self.blocking = blocking
@@ -181,6 +185,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.localStore = localStore
             self.storageScope = storageScope
             self.soundChoice = soundChoice
+            self.usage = usage
         }
     }
 
@@ -225,6 +230,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let areaNamer: any MapAreaNaming
     private let analyticsConsent: @Sendable () async -> Bool
     private let soundChoice: SoundChoice
+    private let usage: any MapUsageRecording
     /// "Your posts show at neighbourhood level", once per account (#2930).
     private let precisionNotice: MapPrecisionNotice
     /// One for the app's lifetime: every map the builder makes reads and
@@ -246,6 +252,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.areaNamer = MapboxAreaNamer(token: MapboxAreaNamer.bundleToken())
         self.analyticsConsent = dependencies.analyticsConsent
         self.soundChoice = dependencies.soundChoice
+        self.usage = dependencies.usage
         self.locator = dependencies.locator
         self.countryAccess = dependencies.countryAccess
         self.stakePacks = dependencies.stakePacks
@@ -420,6 +427,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         )
         // The dock's and the rows' people open on their last list (#1776).
         map.peopleCache = peopleCache
+        // The usage measure (#2935), flag on and off.
+        map.usage.recorder = usage
         // Who posted what (#2925, `-map-mvp`): the posts themselves, as the
         // feed holds them — `RadarPin` carries no author.
         if MapFlags.mvp {

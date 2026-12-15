@@ -46,6 +46,8 @@ let package = Package(
                 "CoreContracts",
                 "CoreModels",
                 "CoreNavigation", "WalletInterface", .product(name: "Instrumentation", package: "CoreNavigation"), .product(name: "Transitions", package: "CoreNavigation"),
+                // The debug dashboard's "Map usage" (#2935), DEBUG only.
+                .product(name: "DebugDashboard", package: "CoreNavigation"),
                 // `NetworkFailure`: the repository error keeps why a call
                 // failed, so the screen can say "You're offline" (#794).
                 "CoreNetworking",

@@ -302,6 +302,9 @@ final class MapsViewController: UIViewController {
     /// then revalidates. Set by the builder before the view loads; nil keeps
     /// them for the session.
     var peopleCache: MapPeopleLocalCache?
+    /// The usage measure (#2935): its recorder, set by the builder, and what
+    /// the screen tracks between two events (`MapsViewController+Usage`).
+    let usage = MapUsageScreen()
     /// The raw pin model, updated from each diff. Clustering is computed from
     /// this: the map itself never holds raw pins, only the engine's markers, so
     /// the query/diff layer stays a pure model feed with no engine coupling.
@@ -513,8 +516,11 @@ final class MapsViewController: UIViewController {
         // The heard face plays again, from where its page left it (#2769).
         isHeardSuspended = false
         refreshHeardFace()
-        // Back from a reader opened from the map (#2926, `-map-mvp`).
+        // Back from a reader opened from the map (#2926, `-map-mvp`): its
+        // count first (#2935), flag on and off.
+        usageReaderClosed()
         readerDidClose()
+        usageSessionStart()
         // A tab root always shows the bar (#769).
         ensureAppTabBarAsTabRoot()
         // Where the viewer's posts show, said once (#2930).
@@ -602,6 +608,8 @@ final class MapsViewController: UIViewController {
         // Covered by the row's stories, the opening's flight landed: the row
         // keeps the face of the person in front on show from now on (#2934).
         if let session = mvp.reader, session.stories != nil { storiesRowFollowsUnderReader(session) }
+        // Another tab, or a pushed map popped: the session ends (#2935).
+        usageDidDisappear()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -727,13 +735,18 @@ final class MapsViewController: UIViewController {
                 // Back from Settings with location allowed: unlocked (#564).
                 self?.updateGuestLock(animated: true)
                 self?.refreshHeardFace()
+                self?.usageForeground()
             }
         })
         // The app leaves: the heard face stops (#2769).
         appObservers.add(center.addObserver(
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshHeardFace() }
+            MainActor.assumeIsolated {
+                self?.refreshHeardFace()
+                // The session ends with the app in the background (#2935).
+                self?.usageSessionEnd()
+            }
         })
     }
 
@@ -755,6 +768,7 @@ final class MapsViewController: UIViewController {
         installMVPPeople()
         installSeams()
         installFaceMenu()
+        installUsage()
     }
 
     // MARK: - The picture the viewer is leaving

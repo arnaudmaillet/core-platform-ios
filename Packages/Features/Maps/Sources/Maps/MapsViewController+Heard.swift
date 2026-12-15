@@ -35,6 +35,7 @@ extension MapsViewController {
             mapbox?.faces.setHeard(faceID)
             mapbox?.accessibility.setNeedsRebuild()
             self?.heardFaceChanged()
+            self?.usageHeardChanged()
             // The speaker shows on the face heard (#2929).
             self?.soundToggle?.setFaceHeard(faceID != nil)
         }
@@ -102,6 +103,8 @@ extension MapsViewController {
         guard let mapbox = canvas as? MapboxCanvas else { return }
         let tops = mapbox.topThreeTops, mayPlay = heardFaceMayPlay
         heardFace.update(tops: tops, mayPlay: mayPlay, covered: !mayPlay && heardFaceIsCovered)
+        // The heard post's time counts only while the map plays it (#2935).
+        usageMapCovered(!mayPlay)
         #if DEBUG
         if MapboxCanvas.logsTopThree {
             let picks = tops.map { "\($0.postID.rawValue):\(heardSound($0.postID).map { "\($0)" } ?? "-")" }

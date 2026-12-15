@@ -728,6 +728,10 @@ final class AppContainer {
     /// profile-id resolver reaches the Maps feature (see the repository doc).
     private(set) lazy var mapsFavoritesRepository: MapFavoritesRepository = makeMapsFavoritesRepository()
 
+    /// The map's usage measure (#2935): on the device in debug builds, with
+    /// the analytics consent; nothing in Release (`makeMapUsage`).
+    private(set) lazy var mapUsage: any MapUsageRecording = makeMapUsage()
+
     /// A Maps-dedicated player pool for live pin previews, separate from the
     /// feed's, so the two surfaces never contend for players.
     private(set) lazy var mapsVideoPlayback: VideoPlaybackController = {

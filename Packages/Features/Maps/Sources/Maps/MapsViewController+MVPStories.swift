@@ -72,6 +72,7 @@ extension MapsViewController {
     /// A tap on `person`'s face: their posts play. One opening at a time.
     func playStories(of person: ProfileID) {
         guard MapFlags.mvp, !mvp.isOpeningStories, openGate.canOpen else { return }
+        usageRowTapped(person)
         mvp.isOpeningStories = true
         Task { [weak self] in
             await self?.openStories(of: person)
@@ -180,7 +181,10 @@ extension MapsViewController {
     func storiesShows(_ post: PostID, in session: MapReaderSession) {
         guard let queue = session.stories, let item = queue.item(of: post) else { return }
         if let title = queue.seams[post] { session.title?.show(title) }
-        if storyRingLeft(item.person) == 0 { seenPeople?.markSeen(item.person) }
+        if storyRingLeft(item.person) == 0 {
+            seenPeople?.markSeen(item.person)
+            usageStoryEmptied(item.person)
+        }
         rowFeed.seenChanged()
         storiesRowFollowsUnderReader(session)
     }
@@ -204,6 +208,7 @@ extension MapsViewController {
     /// Back on the map: the hero came home to the row face, the map as
     /// the viewer left it — no fold, no camera move (#2934).
     func storiesDidClose(_ session: MapReaderSession) {
+        usageStoryClosed()
         filterBar.concealFace(of: nil)
         #if DEBUG
         let last = session.front ?? session.served.first

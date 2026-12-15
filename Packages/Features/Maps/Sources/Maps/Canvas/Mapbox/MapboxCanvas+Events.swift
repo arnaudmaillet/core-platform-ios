@@ -56,6 +56,8 @@ extension MapboxCanvas {
         mapView.ornaments.options = ornaments
         if style.isCalm { mapView.ornaments.attributionButton.tintColor = .secondaryLabel }
         let touchDown = MapboxTouchDownRecognizer { [weak self] in
+            // A touch against the app's move is a fight (#2935).
+            self?.usageTouched()
             self?.countryLayer.onTouchDown?()
             // Any touch stops the MVP's automatic move at once (#2923).
             self?.stopCalmMove()
@@ -287,6 +289,8 @@ extension MapboxCanvas {
     }
 
     func beginMoving() {
+        // The move's cause, for the usage measure (#2935).
+        usageMoveBegan()
         movers += 1
         guard movers == 1 else { return }
         #if DEBUG
@@ -331,6 +335,7 @@ extension MapboxCanvas {
     func endMoving() {
         movers = max(0, movers - 1)
         guard movers == 0 else { return }
+        usageRested()
         #if DEBUG
         MapZoomTimeline.gestureEnded()
         #endif
@@ -407,6 +412,7 @@ extension MapboxCanvas: GestureManagerDelegate {
             // Two fingers (the pan needs two with snapped navigation), a
             // pinch or the quick zoom: always free (#2803).
             snappedNav?.zoomGestureBegan()
+            usageCause = .finger
             beginMoving()
             // A pinch or a pan stops the edge zoom's glide (#2668).
             edgeZoom?.interrupt()

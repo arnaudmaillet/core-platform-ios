@@ -54,6 +54,9 @@ protocol MapEdgeZoomHost: AnyObject {
 @MainActor
 final class MapEdgeZoomController: NSObject {
     weak var host: (any MapEdgeZoomHost)?
+    /// A grab let go, after how long (the usage measure, #2935).
+    var onGrabEnded: ((TimeInterval) -> Void)?
+    private var grabStart: TimeInterval?
     let recognizer = MapEdgeZoomRecognizer(target: nil, action: nil)
     let ruler: MapEdgeZoomRulerView
     let accessibilityElement = MapEdgeZoomAccessibilityView()
@@ -189,6 +192,7 @@ final class MapEdgeZoomController: NSObject {
         thumbY = y
         velocity = 0
         lastSample = (time, zoom)
+        grabStart = time
         holdMoving()
         Haptics.prepare(.tick)
         ruler.show(side: side, tape: MapEdgeZoomTape(
@@ -214,6 +218,8 @@ final class MapEdgeZoomController: NSObject {
     func release(time: TimeInterval) {
         guard let travel else { return }
         self.travel = nil
+        if let grabStart { onGrabEnded?(time - grabStart) }
+        grabStart = nil
         let still = lastSample.map { time - $0.time > Self.staleVelocity } ?? true
         let target = travel.settleZoom(from: shownZoom, velocity: still ? 0 : velocity, reducesMotion: reducesMotion())
         settle(to: target, limits: travel.limits, showsRuler: true)

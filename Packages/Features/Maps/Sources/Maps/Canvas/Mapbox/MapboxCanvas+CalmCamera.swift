@@ -72,6 +72,13 @@ enum MapCalmCamera {
         case .dip: dipOut + dipSettle
         }
     }
+
+    /// The cause the usage measure gives a move of `shape` (#2935): the dip
+    /// is a cut, whoever asked for it (#2923's far reach, a far automatic
+    /// move); the others keep their caller's.
+    static func usageCause(of shape: Shape) -> MapUsageEvent.CameraCause? {
+        shape == .dip ? .cut : nil
+    }
 }
 
 extension MapboxCanvas {
@@ -94,6 +101,7 @@ extension MapboxCanvas {
             screensAway(target), Double(state.zoom), toZoom, MapCalmCamera.duration(of: shape)
         ))
         calmMoveToken += 1
+        if let cause = MapCalmCamera.usageCause(of: shape) { usageCause = cause }
         switch shape {
         case .pan(let duration):
             animateCalm { mapView.camera.ease(to: target, duration: duration, curve: .easeOut, completion: $0) }

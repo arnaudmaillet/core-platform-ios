@@ -25,6 +25,7 @@ extension MapboxCanvas {
     /// The finger lifted: the step goes on from where it was (`commits`),
     /// else the faces rewind.
     func snappedScrubEnded(commits: Bool) {
+        onUsage?(.scrubReleased(short: !commits))
         faces.endScrub(commits: commits)
         aimThumb?.hide()
     }

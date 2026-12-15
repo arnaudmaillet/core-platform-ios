@@ -36,9 +36,10 @@ public enum DebugDashboard {
 
     public static var isPresented: Bool { window.map { !$0.isHidden } ?? false }
 
-    /// Opens the dashboard over the foreground scene. A second call while it
-    /// is up does nothing.
-    public static func present(in scene: UIWindowScene? = nil) {
+    /// Opens the dashboard over the foreground scene, on the section titled
+    /// `opening` if there is one (`-debug-dashboard "Map usage"`, for the
+    /// simulator). A second call while it is up does nothing.
+    public static func present(in scene: UIWindowScene? = nil, opening: String? = nil) {
         guard !isPresented, let scene = scene ?? foregroundScene() else { return }
         let host = window ?? DashboardWindow(windowScene: scene)
         window = host
@@ -50,6 +51,9 @@ public enum DebugDashboard {
             systemItem: .close, primaryAction: UIAction { _ in close() }
         )
         let navigation = UINavigationController(rootViewController: root)
+        if let entry = entries.first(where: { $0.title == opening }) {
+            navigation.pushViewController(entry.make(), animated: false)
+        }
         navigation.navigationBar.prefersLargeTitles = true
         navigation.sheetPresentationController?.detents = [.large()]
         navigation.presentationController?.delegate = host

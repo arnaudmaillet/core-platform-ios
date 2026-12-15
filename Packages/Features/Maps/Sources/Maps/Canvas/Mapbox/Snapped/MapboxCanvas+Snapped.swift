@@ -169,6 +169,7 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// The viewer's own step (#2922): the halo's change it brings travels.
     func snappedUserStepped() {
         faces.haloTravelsNext = true
+        onUsage?(.stepped)
     }
 
     /// The step's glide: the camera carries on in the swipe's direction till
@@ -201,6 +202,7 @@ extension MapboxCanvas: MapSnappedNavHost {
             eastOnTie: target.centre.x >= mapView.bounds.midX
         )
         let target = CLLocationCoordinate2D(latitude: point.latitude, longitude: longitude)
+        usageCause = .step
         move(to: CameraOptions(center: target), motion: motion, holdsFaces: holds)
     }
 
@@ -240,6 +242,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         mapView.camera.cancelAnimations()
         // The viewer moves the map: the faces are laid again (#2863).
         faces.releaseLayout()
+        usageCause = .finger
         beginMoving()
     }
 
@@ -413,6 +416,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         // frames both is the viewer's own flick, one ease as asked (≤ 1 s);
         // past a quarter turn, the calm camera's far cut (#2923's dip), the
         // place's title at its rest (#2927) — never a long flight.
+        usageCause = .step
         if style.isCalm, together {
             let glide = min(tuning.reachGlide, MapCalmCamera.longest)
             let ease = MapCameraMotion.ease(duration: glide, curve: .easeInOut)
@@ -429,6 +433,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         #endif
         // The MVP (#2923): nothing that way within reach says so.
         if style.isCalm { onNothingThisWay?() }
+        onUsage?(.rebounded)
         let length = hypot(direction.dx, direction.dy)
         guard length > 0, !UIAccessibility.isReduceMotionEnabled else { return }
         let distance = snappedNav?.tuning.reboundDistance ?? MapSnappedNavTuning.standard.reboundDistance
@@ -438,12 +443,14 @@ extension MapboxCanvas: MapSnappedNavHost {
             y: mapView.bounds.midY + direction.dy / length * distance
         )
         mapView.camera.cancelAnimations()
+        usageCause = .step
         move(
             to: CameraOptions(center: map.coordinate(for: nudge)), motion: .ease(duration: 0.12, curve: .easeOut),
             automatic: false
         )
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
             MainActor.assumeIsolated {
+                self?.usageCause = .step
                 self?.move(
                     to: CameraOptions(center: home), motion: .ease(duration: 0.22, curve: .easeInOut), automatic: false
                 )
