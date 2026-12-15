@@ -412,27 +412,20 @@ extension MapboxCanvas: MapSnappedNavHost {
             ? .ease(duration: 0.15, curve: .easeInOut)
             : together ? .ease(duration: tuning.reachGlide, curve: .easeInOut) : .fly(duration: tuning.farFlight)
         // A reach lands where the held layout has no face (#2863): laid as
-        // the camera goes. The MVP (the owner 2026-12-15): the zoom out that
-        // frames both is the viewer's own flick, one ease as asked (≤ 1 s);
-        // past a quarter turn, the calm camera's far cut (#2923's dip), the
-        // place's title at its rest (#2927) — never a long flight.
+        // the camera goes. With the MVP the step keeps the zoom instead
+        // (#2923, revision 2, `snappedStep(toPost:move:)`).
         usageCause = .step
-        if style.isCalm, together {
-            let glide = min(tuning.reachGlide, MapCalmCamera.longest)
-            let ease = MapCameraMotion.ease(duration: glide, curve: .easeInOut)
-            return move(to: camera, motion: ease, holdsFaces: false, automatic: false)
-        }
         move(to: camera, motion: motion, holdsFaces: false)
     }
 
-    /// Nothing that way on the whole map: the map nudges that way and comes
-    /// back. None under Reduce Motion (the haptic says it).
+    /// Nothing that way on the whole map — with the MVP, no other post at
+    /// all (#2923, revision 2) — the map nudges that way and comes back: a
+    /// small rubber band, without words. None under Reduce Motion (the
+    /// haptic says it).
     func snappedRebound(_ direction: CGVector) {
         #if DEBUG
         if Self.logsTopThree { print("MAPFACES snapped rebound dir=\(Int(direction.dx)),\(Int(direction.dy))") }
         #endif
-        // The MVP (#2923): nothing that way within reach says so.
-        if style.isCalm { onNothingThisWay?() }
         onUsage?(.rebounded)
         let length = hypot(direction.dx, direction.dy)
         guard length > 0, !UIAccessibility.isReduceMotionEnabled else { return }

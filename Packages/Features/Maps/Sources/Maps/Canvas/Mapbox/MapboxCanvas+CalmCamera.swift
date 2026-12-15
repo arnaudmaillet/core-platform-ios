@@ -165,8 +165,9 @@ extension MapboxCanvas {
     }
 
     /// The map layer dips for `dipOut` (the chrome never does), the
-    /// destination appears a little wide and settles in `dipSettle`.
-    private func dip(to target: CameraOptions) {
+    /// destination appears a little wide and settles in `dipSettle`: a far
+    /// automatic move, and a step's cut (#2923, revision 2).
+    func dip(to target: CameraOptions) {
         let token = calmMoveToken
         mapView.camera.cancelAnimations()
         beginMoving()

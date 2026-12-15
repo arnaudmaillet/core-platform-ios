@@ -554,6 +554,18 @@ struct MapFacesModel {
         return moving
     }
 
+    /// Every moving face at its goal at once, no spring (#2923's bell: the
+    /// arrival's faces stand in their layout at its top and grow with the
+    /// zoom in instead); finished leavers go.
+    mutating func settleAll(at time: Double) {
+        for id in active {
+            guard var record = records[id] else { continue }
+            record.motion.snap(record.motion.target, at: time)
+            records[id] = record
+        }
+        step(at: time)
+    }
+
     /// `id` draws at `scale` times what its springs draw (#2931), its place
     /// unchanged.
     mutating func setVisualScale(_ scale: Double, of id: String) {

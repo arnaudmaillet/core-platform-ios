@@ -70,12 +70,27 @@ protocol MapSnappedNavHost: AnyObject {
     /// The scrubbing finger lifted: the step goes on from where the faces
     /// are (`commits`), else they rewind.
     func snappedScrubEnded(commits: Bool)
+    /// The step keeps the viewer's zoom (#2923, revision 2, the MVP): a
+    /// face's post; how the camera would go to a post, the flick going
+    /// `direction` (`MapStepMove`, a bell only if `allowsBell`); the step
+    /// onto a face drawn now (a pan, or the map stays), or onto a post (any
+    /// move, the halo landing at the rest).
+    func snappedPost(ofFace id: String) -> MapSnappedReach.Post?
+    func snappedStepMove(to post: MapSnappedReach.Post, direction: CGVector, allowsBell: Bool) -> MapStepMove
+    func snappedStep(to target: MapSnappedPick.Candidate, move: MapStepMove)
+    func snappedStep(toPost post: MapSnappedReach.Post, move: MapStepMove)
 }
 
 extension MapSnappedNavHost {
     func snappedUserStepped() {}
     func snappedScrub(_ scrub: MapSnappedScrub?) {}
     func snappedScrubEnded(commits: Bool) {}
+    func snappedPost(ofFace id: String) -> MapSnappedReach.Post? { nil }
+    func snappedStepMove(to post: MapSnappedReach.Post, direction: CGVector, allowsBell: Bool) -> MapStepMove {
+        .pan(duration: MapStepMoveTuning.standard.panDurations.lowerBound)
+    }
+    func snappedStep(to target: MapSnappedPick.Candidate, move: MapStepMove) { snappedGlide(to: target) }
+    func snappedStep(toPost post: MapSnappedReach.Post, move: MapStepMove) {}
     /// The comfort zone, in the view's points (#2923): nil, none.
     var snappedComfortZone: CGRect? { nil }
 }
@@ -518,10 +533,27 @@ final class MapSnappedNavigator: NSObject {
         arrivingID = nil
     }
 
-    /// The step lands on `target`, else reaches farther that way.
+    /// The step lands on `target`, else reaches farther that way. With the
+    /// MVP (#2923, revision 2) at the zoom the viewer chose: a face a pan
+    /// reaches takes the focus at once; farther — a bell, a cut, the globe's
+    /// turn — the halo goes out and lands once the camera rests.
     private func land(_ target: MapSnappedPick.Candidate?, direction: CGVector) {
         guard let target else { return reachFarther(direction) }
-        if let from = focusedID, from != target.id { lastStep = (from, target.id, direction) }
+        let from = focusedID
+        let step = from.flatMap { $0 != target.id ? (from: $0, to: target.id, direction: direction) : nil }
+        if tuning.keepsZoom, let post = host.snappedPost(ofFace: target.id) {
+            let move = host.snappedStepMove(to: post, direction: direction, allowsBell: true)
+            guard move.keepsFaces else {
+                travel(to: post, move: move)
+                lastStep = step
+                return
+            }
+            lastStep = step
+            host.snappedUserStepped()
+            focus(target.id)
+            return host.snappedStep(to: target, move: move)
+        }
+        lastStep = step
         host.snappedUserStepped()
         focus(target.id)
         host.snappedGlide(to: target)
@@ -567,13 +599,20 @@ final class MapSnappedNavigator: NSObject {
         host.snappedFetch(field.probes[index]) { [weak self] posts in
             guard let self, token == reachToken else { return }
             let beyond = posts.filter { !self.host.snappedIsOnScreen($0) }
+            // The MVP (#2923, revision 2): the flick always finds a post —
+            // the last probe, the world's, takes the post closest to its way
+            // anywhere; only an empty map rebounds.
+            let last = index == field.probes.count - 1
             guard let target = MapSnappedReach.pick(
                 from: field.origin, bearing: field.bearing, among: beyond, tuning: tuning
-            ) else {
+            ) ?? (last && tuning.anyWay ? MapSnappedReach.pick(
+                from: field.origin, bearing: field.bearing, among: posts, tuning: tuning, anyWay: true
+            ) : nil) else {
                 probe(field, index: index + 1, direction: direction, token: token)
                 return
             }
-            fly(to: target, from: field.origin, bearing: field.bearing)
+            guard tuning.keepsZoom else { return fly(to: target, from: field.origin, bearing: field.bearing) }
+            travel(to: target, move: host.snappedStepMove(to: target, direction: direction, allowsBell: true))
         }
     }
 
@@ -583,6 +622,17 @@ final class MapSnappedNavigator: NSObject {
         flight = target
         host.snappedFly(to: target, from: origin, bearing: bearing)
         watchLanding(token: reachToken)
+    }
+
+    /// The step to `target` at the zoom the viewer chose (#2923, revision 2,
+    /// the MVP): the halo out on the way, landing on its face once the camera
+    /// rests — never mid-move: a bell's faces change once, at its top, and a
+    /// cut's at the end.
+    private func travel(to target: MapSnappedReach.Post, move: MapStepMove) {
+        goFree()
+        landing = target
+        flight = target
+        host.snappedStep(toPost: target, move: move)
     }
 
     /// The halo knows where the flight goes (the owner 2026-12-09: it waited

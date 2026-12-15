@@ -49,11 +49,6 @@ extension MapsViewController {
         if mapbox.style.isCalm {
             mapbox.calmChrome = { [weak self] in self?.calmChrome ?? MapCalmChrome() }
             mapbox.refreshCalmChrome()
-            // A flick with nothing within reach (#2923): a short neutral note.
-            mapbox.onNothingThisWay = { [weak self] in
-                guard let self else { return }
-                Feedback.info("Nothing more this way", symbol: nil, from: self, id: "map.nothingThisWay")
-            }
         }
     }
 

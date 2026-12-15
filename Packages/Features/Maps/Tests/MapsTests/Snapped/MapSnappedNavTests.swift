@@ -287,21 +287,6 @@ struct MapSnappedNavTests {
         #expect(!nav.mode.isFree && nav.focusedID == "b", "a rebound left the focus")
     }
 
-    /// The MVP reaches too (the owner 2026-12-15, #2923): an empty way never
-    /// dead-ends while a post lies farther that way — no rebound, no note.
-    @Test func theMVPReachesTheNextPostInsteadOfADeadEnd() {
-        let host = Host(), clock = Clock()
-        host.candidates = [candidate("a", 200, 300)]
-        host.snappedDefaultFocus = "a"
-        host.field = field(probes: 1)
-        host.answers = [[post("south", 46)]]
-        var haptics: [Haptic] = []
-        let nav = navigator(host, clock) { haptics.append($0) }
-        nav.tuning = .launch(mvp: true)
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
-        #expect(host.flights == ["south"] && host.rebounds == 0 && haptics.isEmpty)
-    }
-
     /// Nothing that way within reach: the probes, nearest first, till one
     /// holds a post in the cone and off the screen; the camera flies there,
     /// the halo out, and lands on its face once the map rests — or on the

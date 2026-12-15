@@ -48,7 +48,7 @@ final class MapFacesScene {
 
     weak var host: (any MapFacesSceneHost)?
     let renderer = MapFacesRenderer()
-    private(set) var model: MapFacesModel
+    var model: MapFacesModel
     private(set) var isInstalled = false
     private weak var map: MapboxMap?
     /// The last frame drawn: the projection the taps, VoiceOver and the hero
@@ -58,22 +58,24 @@ final class MapFacesScene {
     // Placement.
     private var index = PlacementIndex.empty
     private var dataVersion = 0
-    private var indexVersion = -1
+    private(set) var indexVersion = -1
     private var isIndexing = false
-    private var lastRun: PlacementRun?
+    var lastRun: PlacementRun?
     /// The layout drawn: with the top three's discs (#2637).
-    private(set) var lastLayout: PlacementLayout?
+    var lastLayout: PlacementLayout?
     /// The same layout without them: each pass's hysteresis, so the faces
     /// that made room go back to their slots once a face leaves the three
     /// (#2629's room chain), and what the three's pick reads.
-    private(set) var restingLayout: PlacementLayout?
+    var restingLayout: PlacementLayout?
     /// The last pass's shown layout before the lens (#2863): what a hold
     /// keeps.
-    private var laidLayout: PlacementLayout?
+    var laidLayout: PlacementLayout?
     /// The layout held while the app moves the camera (#2863,
     /// `PlacementFreeze`): none, the schedule lays the faces as the camera
     /// goes.
-    private(set) var hold = PlacementHold()
+    var hold = PlacementHold()
+    /// The step's bell under way (#2923, `MapFacesScene+Bell`): no pass.
+    var bell: MapFacesBellRun?
     /// Flowers the last layout dropped (#2863): drawn while their petals
     /// glide home, by anchor.
     var closingFlowers: [String: [String]] = [:]
@@ -474,7 +476,9 @@ final class MapFacesScene {
         // the swipe's target's face over its pre-halo too (#2906).
         // The swipe's growing target over them all (#2931).
         model.lifted = scrubLift(aimLift(haloLift))
-        let (instances, aboveHalo) = model.layeredInstances()
+        // A bell's faces shrink and fade, then grow (#2923): no halo then.
+        let (instances, aboveHalo) = bellLooks(model.layeredInstances(), zoom: frame.zoom)
+        if bell != nil { halos.removeAll() }
         var rate: Float = 0
         for instance in instances {
             if instance.cell != MapFaceInstance.noCell { renderer.atlas.touch(Int(instance.cell), frame: frameCount) }
@@ -494,7 +498,7 @@ final class MapFacesScene {
         let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()
         var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, halos: halos)
-        list.flowers = flowerPass(frame)
+        list.flowers = bell == nil ? flowerPass(frame) : MapFlowerPass()
         list.bridge = bridgeUniforms(frame)
         list.aboveHalo = aboveHalo
         list.wave = stepWave(frame, at: now)
@@ -614,6 +618,7 @@ extension MapFacesScene {
     }
 
     private func schedulePlacement(_ frame: MapFacesFrame, now: Double) {
+        guard bell == nil else { return stepBell() }
         guard indexVersion >= 0, !isPlacing, let host else { return }
         let camera = PlacementCamera(
             // A tilted camera shows more ground than the flat rect: up to
@@ -689,7 +694,7 @@ extension MapFacesScene {
     }
 
     /// What one pass reads for `camera` over `region`.
-    private func placementSnapshot(
+    func placementSnapshot(
         _ frame: MapFacesFrame, camera: PlacementCamera, region: MapRect
     ) -> PlacementSnapshot {
         // On the globe the region is the world: a face is placed only where
@@ -763,7 +768,7 @@ extension MapFacesScene {
 
     /// The last pass's layout, to hold. Not on the globe or a tilted camera,
     /// where a move changes the screen distances.
-    private func heldLayout() -> PlacementFreeze? {
+    func heldLayout() -> PlacementFreeze? {
         guard let run = lastRun, let laid = laidLayout, let resting = restingLayout,
               !run.camera.isGlobe, !run.camera.isTilted else { return nil }
         return PlacementFreeze(
@@ -794,7 +799,7 @@ extension MapFacesScene {
 
 extension MapFacesScene {
     /// Asks the atlas for every placed face's picture and badge it lacks.
-    private func requestPictures() {
+    func requestPictures() {
         for id in model.records.keys { requestPicture(id) }
     }
 

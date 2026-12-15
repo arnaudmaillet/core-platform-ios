@@ -46,7 +46,9 @@ public enum MapUsageEvent: Codable, Equatable, Sendable {
     case stepped
     /// A scrubbed step released (#2931): `short`, it rewound.
     case scrubReleased(short: Bool)
-    /// "Nothing more this way" (#2923): the step's rebound.
+    /// The step's rebound: with the MVP, the small wordless rubber band of
+    /// an empty map — no other post at all (#2923, revision 2); with the
+    /// flag off, nothing that way on the whole map.
     case rebounded
     /// An edge-zoom grab (#2668) ended, `seconds` after it began.
     case edgeZoomGrabbed(seconds: Double)

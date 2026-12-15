@@ -131,27 +131,33 @@ enum MapSnappedReach {
     // MARK: - The pick
 
     /// The post to reach from `origin` along `bearing`: within the first
-    /// cone, else the wider one, the lowest `distance × (1 + w × angle)` —
-    /// the screen pick's rule (`MapSnappedPick`), on the globe. Nil when
-    /// every cone is empty.
+    /// cone, else the wider ones, the lowest `distance × (1 + w × angle)` —
+    /// the screen pick's rule (`MapSnappedPick`), on the globe. Every cone
+    /// empty: nil — or, `anyWay` (#2923, revision 2: the flick always finds
+    /// a post), the post closest to `bearing` whatever its angle, the
+    /// nearest of those equally close; nil only with no post at all.
     static func pick(
-        from origin: Point, bearing: Double, among posts: [Post], tuning: MapSnappedNavTuning = .standard
+        from origin: Point, bearing: Double, among posts: [Post], tuning: MapSnappedNavTuning = .standard,
+        anyWay: Bool = false
     ) -> Post? {
+        let measured: [(post: Post, distance: Double, off: Double)] = posts.compactMap { post in
+            let distance = distance(from: origin, to: post.point)
+            guard distance > 1 else { return nil }
+            // By the antipode every bearing leads there: no angle.
+            let off = distance > halfTurn - tuning.antipodeSlack
+                ? 0 : abs(normalised(initialBearing(from: origin, to: post.point) - bearing + 180) - 180)
+            return (post, distance, off)
+        }
         for cone in tuning.cones {
             var best: (post: Post, score: Double)?
-            for post in posts {
-                let distance = distance(from: origin, to: post.point)
-                guard distance > 1 else { continue }
-                // By the antipode every bearing leads there: no angle.
-                let off = distance > halfTurn - tuning.antipodeSlack
-                    ? 0 : abs(normalised(initialBearing(from: origin, to: post.point) - bearing + 180) - 180)
-                guard off <= cone else { continue }
-                let score = distance * (1 + tuning.angleWeight * radians(off))
-                if best.map({ score < $0.score }) ?? true { best = (post, score) }
+            for entry in measured where entry.off <= cone {
+                let score = entry.distance * (1 + tuning.angleWeight * radians(entry.off))
+                if best.map({ score < $0.score }) ?? true { best = (entry.post, score) }
             }
             if let best { return best.post }
         }
-        return nil
+        guard anyWay else { return nil }
+        return measured.min { ($0.off, $0.distance) < ($1.off, $1.distance) }?.post
     }
 
     // MARK: - The probes

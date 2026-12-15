@@ -51,8 +51,9 @@ struct MapSnappedNavTuning: Equatable {
     /// view grown this many times, again and again, then the world
     /// (`MapSnappedReach.probes`), and backs out and glides
     /// in one move over `reachGlide` till the nearest one that way is in
-    /// view, `reachMargin` points inside the free map. Nothing on the whole
-    /// map: it rebounds `reboundDistance` points that way.
+    /// view, `reachMargin` points inside the free map — with the MVP, at the
+    /// zoom it is at (`keepsZoom`). Nothing on the whole map: it rebounds
+    /// `reboundDistance` points that way.
     var reachGrowth: Double = 4
     /// A post on the origin's antipode lies every way at once: every swipe
     /// reaches it (the owner 2026-12-09, Paris and its antipode: no swipe
@@ -104,6 +105,15 @@ struct MapSnappedNavTuning: Equatable {
     /// of the way back.
     var flickBackReturns = false
     var flickBackCone: Double = 60
+    /// The step keeps the viewer's zoom (#2923, revision 2, the MVP): a pan,
+    /// a bell or a cut by distance, the globe turning at planet zoom
+    /// (`MapStepMove`) — never a zoom out to frame the next post.
+    var keepsZoom = false
+    var move = MapStepMoveTuning.standard
+    /// The flick always finds a post (#2923, revision 2, the MVP): past the
+    /// last cone, on the whole map, the post closest to the flick's way.
+    /// Only an empty map rebounds, without a word.
+    var anyWay = false
 
     static let standard = MapSnappedNavTuning()
 
@@ -114,6 +124,10 @@ struct MapSnappedNavTuning: Equatable {
             tuning.hopsInComfortZone = true
             tuning.aimCone = 20
             tuning.flickBackReturns = true
+            // The cone widens instead of stopping: 40°, 70°, then 90°.
+            tuning.cones = [40, 70, 90]
+            tuning.anyWay = true
+            tuning.keepsZoom = true
         }
         return tuning
     }
