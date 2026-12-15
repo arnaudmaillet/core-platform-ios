@@ -22,6 +22,7 @@ extension MapsViewController: MapCanvasDelegate {
     func canvasWillMove(_ canvas: any MapCanvas) {
         // A zoom/pan started: hold annotation mutations until it settles.
         isRegionTransitioning = true
+        hideHeardPill()
         #if DEBUG
         OfferLog.note("region will change")
         #endif
@@ -40,6 +41,8 @@ extension MapsViewController: MapCanvasDelegate {
         reconcileMarkersForSettle()
         flushPendingDiffs()
         scheduleQuery()
+        placeHeardPillSoon()
+        seamMapRested()
     }
 
     func canvasDidMove(_ canvas: any MapCanvas) {
@@ -53,12 +56,14 @@ extension MapsViewController: MapCanvasDelegate {
         // Markers are drawn now → warm the visible posts so a tap opens
         // instantly.
         prewarmVisiblePosts()
+        peopleMarkersShown()
         #if DEBUG
         debugOpenFirstPinIfRequested(among: markers)
         #endif
     }
 
     func canvas(_ canvas: any MapCanvas, didTap marker: any MapMarker, picture: UIImage?) {
+        usageTapped(marker)
         openAnnotation(marker, thumbnail: picture)
     }
 
@@ -178,7 +183,8 @@ extension MapsViewController: MapCanvasDelegate {
         guard openGate.canOpen else { return }
         // The face's post, then the posts it hides (#2794).
         let hidden = (canvas as? MapboxCanvas)?.markersHidden(by: annotation) ?? []
-        let postIDs = Self.postIDs(of: annotation, hidden: hidden)
+        // With `-map-mvp`, the reader's first posts around it (#2926).
+        let postIDs = readerPostIDs(opening: Self.postIDs(of: annotation, hidden: hidden))
         guard !postIDs.isEmpty else { return }
         // A locked country's marker is a teaser, not a door: it offers the
         // country — what the old locked badge did — and opens nothing.
@@ -225,12 +231,13 @@ extension MapsViewController: MapCanvasDelegate {
             // The face is exact about the post the feed opens on (see
             // `MapMarkerPresentation`): a pin's posts are ids, so a cold open
             // slides in before its model, on the floor this picks (#2723).
-            pushPlainSnapFeed(postIDs, self, nil, MapMarkerPresentation.openingPage(face: face))
+            pushPlainSnapFeed(postIDs, self, nil, MapMarkerPresentation.openingPage(face: face), readerOnward())
+            attachReader(to: navigationController?.topViewController)
         case .plainPush, .hero:
             // No stack to push onto: the window has nowhere to open, so the
             // feed is presented instead — the same concession the plain push
             // already made.
-            presentSnapFeed(postIDs: postIDs, from: annotation, thumbnail: thumbnail)
+            presentSnapFeed(postIDs: postIDs, from: .marker(annotation), thumbnail: thumbnail)
         }
     }
 
@@ -368,29 +375,34 @@ extension MapsViewController: MapCanvasDelegate {
     }
     #endif
 
-    /// The flight's source: the tapped marker. It flies its still; the
-    /// touch-down warm only starts the page's video sooner (#2610).
-    private func makePinZoomSource(
-        for annotation: any MapMarker, thumbnail: UIImage?, leaving feedVC: UIViewController, liveView: UIView? = nil
+    /// The flight's source: the tapped marker, or a row face (#2934, the
+    /// stories) — one source and one card for every map hero. It flies its
+    /// still; the touch-down warm only starts the page's video sooner (#2610).
+    func makePinZoomSource(
+        from anchor: MapHeroAnchor, thumbnail: UIImage?, leaving feedVC: UIViewController, liveView: UIView? = nil
     ) -> MapPinZoomSource {
         MapPinZoomSource(
             canvas: canvas,
-            annotation: annotation,
+            row: filterBar,
+            anchor: anchor,
             thumbnail: thumbnail,
             liveView: liveView,
-            face: Self.face(of: annotation),
+            face: anchor.marker.map { Self.face(of: $0) } ?? .media,
             // The marker's ring and badge ride the flight, so the card is the
             // tapped marker's twin down to its furniture.
-            dress: dress(for: annotation),
+            dress: anchor.marker.map { dress(for: $0) } ?? .neutral,
             // Asked at DISMISSAL staging, so it reports where the viewer
-            // actually stopped rather than where they started. The card lands
-            // on this marker either way; only its departure face adapts.
-            departureCover: { [weak self, weak feedVC] in
-                self?.returnCover(to: annotation, leaving: feedVC) ?? .none
+            // actually stopped rather than where they started. Only the
+            // card's departure face adapts to it.
+            departureCover: { [weak self, weak feedVC] landing in
+                self?.returnCover(to: landing, leaving: feedVC) ?? .none
             },
-            awaitDepartureCover: { [weak self, weak feedVC] report in
-                self?.awaitReturnCover(to: annotation, leaving: feedVC, then: report)
-            }
+            awaitDepartureCover: { [weak self, weak feedVC] landing, report in
+                self?.awaitReturnCover(to: landing, leaving: feedVC, then: report)
+            },
+            // With `-map-mvp`, the person in front's row face for the
+            // stories (#2934); a map face's reader comes home to that face.
+            landing: { [weak self] in self?.readerLanding() }
         )
     }
 
@@ -404,7 +416,10 @@ extension MapsViewController: MapCanvasDelegate {
         }
     }
 
-    private func presentSnapFeed(postIDs: [PostID], from annotation: any MapMarker, thumbnail: UIImage?) {
+    /// The map's hero into the reader (`HeroPushSession`): from a tapped
+    /// face, or from a row face for the stories (#2934) with `pagePicture`,
+    /// the opened post's cover the card dissolves into.
+    func presentSnapFeed(postIDs: [PostID], from anchor: MapHeroAnchor, thumbnail: UIImage?, pagePicture: URL? = nil) {
         // The page about to open joins the player its touch-down started
         // (#646); any other post's warm has nothing to hand over. The marker
         // flies its still: its warm starts the page sooner.
@@ -412,7 +427,9 @@ extension MapsViewController: MapCanvasDelegate {
         // and sound carry on, no restart — and the card flies its live
         // picture. Any touch-down warm then ends unopened.
         let liveView = heardFace.isHeard(postIDs.first) ? heardFace.current?.playback.makeLiveView() : nil
-        let heard = heardFace.takeForOpen(postIDs.first)
+        // With `-map-mvp` its player is kept for the face: the reader closes
+        // home to it, live (#2926).
+        let heard = heardFace.takeForOpen(postIDs.first, keepingForReturn: MapFlags.mvp)
         let warm = touchDownWarm.takeForOpen(heard == nil ? postIDs.first : nil)
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
@@ -420,7 +437,8 @@ extension MapsViewController: MapCanvasDelegate {
                          warm == nil ? "none" : "joins", heard == nil ? "no" : "joins"))
         }
         #endif
-        let feedVC = makeSnapFeed(postIDs)
+        let feedVC = makeSnapFeed(postIDs, readerOnward())
+        attachReader(to: feedVC)
         guard let nav = navigationController,
               let destination = feedVC as? any ZoomTransitionDestination else {
             // ⚠️ THE DEFENSIVE BRANCH TAKES THE LOCK TOO. It set neither flag,
@@ -430,9 +448,16 @@ extension MapsViewController: MapCanvasDelegate {
             presentFeedPlainly(feedVC)
             return
         }
-        let source = makePinZoomSource(for: annotation, thumbnail: thumbnail, leaving: feedVC, liveView: liveView)
+        let source = makePinZoomSource(from: anchor, thumbnail: thumbnail, leaving: feedVC, liveView: liveView)
+        // A row face is not the post: the card dissolves into the page's
+        // picture, from memory or as soon as it loads.
+        if let url = pagePicture,
+           let image = flightPicture(url, late: { [weak source] image in source?.pagePictureArrived(image) }) {
+            source.pagePictureArrived(image)
+        }
         let openedPost = postIDs.first
         source.liveFaceDraws = { [weak self] in self?.heardFace.drawsLive(openedPost) ?? true }
+        if heard != nil { source.faceArrival = faceArrival(opened: openedPost, leaving: feedVC) }
         // A *push*, not a modal: the feed joins this tab's stack, so the one
         // navigation bar cross-fades the map's items into the feed's back item
         // + author capsule natively — no second bar to pop in over the first.
@@ -516,7 +541,9 @@ extension MapsViewController: MapCanvasDelegate {
         // `.card` close outright, and nothing else was listening.
         // `arbitratesWithHeroGrab` keeps the two grabs disjoint and the
         // `.hero` forward happens before any geometry is read, so a media
-        // post's close is still the flight.
+        // post's close is still the flight. A row face's reader holds one
+        // kind of page (#1421): media only, nothing for a card to carry.
+        guard let annotation = anchor.marker else { return }
         attachCardCloseAlongsideFlight(feed: feedVC, markerOrigin: markerRevealOrigin(for: annotation), on: nav)
     }
 

@@ -78,6 +78,14 @@ struct MapFlowerShadowsTests {
         #expect(MapFlowerShadows.draw([shut]).pass.isEmpty)
     }
 
+    /// The dot reads "around here" (#2930): its quad holds a soft area twice
+    /// its radius, and the shadow a point below.
+    @Test func theDotsQuadHoldsItsSoftArea() {
+        let dot = MapFlowerShadows.dot(at: CGPoint(x: 100, y: 100), radius: 6, alpha: 1)
+        #expect(dot.bounds.x <= 88 && dot.bounds.z >= 112)
+        #expect(dot.bounds.y <= 88 && dot.bounds.w >= 113)
+    }
+
     /// A tap within 22 points of a shown dot opens its anchor; a fading dot
     /// takes no tap.
     @Test func aTapOnTheDotOpensItsAnchor() {

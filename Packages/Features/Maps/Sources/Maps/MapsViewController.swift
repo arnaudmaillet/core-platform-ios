@@ -1,6 +1,7 @@
 import CoreLocation
 import CoreModels
 import CoreNavigation
+import CoreStorage
 import DesignSystem
 import FeedInterface
 import LaunchArguments
@@ -41,6 +42,8 @@ final class MapsViewController: UIViewController {
     lazy var rowFeed = makeRowFeed()
     /// The people muted from the row, for the session.
     var mutedPeople = MapMutedPeople()
+    /// The map MVP's pieces (#2920, `-map-mvp`): one holder.
+    let mvp = MapMVPState()
     /// The favourites (#2703): people and places in one list, the builder's
     /// one store, shared with a profile's menu and a place page so they
     /// cannot disagree about who is one. Internal for the extensions.
@@ -80,8 +83,9 @@ final class MapsViewController: UIViewController {
     var iconDebugHUD: MapIconDebugHUD?
     #endif
     /// Builds the snap feed a pin/cluster tap expands into (reuses the Feed
-    /// feature via `FeedFeatureBuilding.makeSnapFeedViewController`).
-    let makeSnapFeed: ([PostID]) -> UIViewController
+    /// feature via `FeedFeatureBuilding.makeSnapFeedViewController`); with
+    /// `-map-mvp`, going on past its first posts (#2926).
+    let makeSnapFeed: ([PostID], SnapFeedOnward?) -> UIViewController
     /// Pushes that same feed with the platform's own slide, for a marker with
     /// nothing to fly. Goes through the feed's `pushSnapFeed` seam rather than
     /// this controller calling `pushViewController` itself: the pushed feed
@@ -91,8 +95,11 @@ final class MapsViewController: UIViewController {
     /// The last argument builds the screen a VERTICAL dismissal lands on
     /// (the semantic cluster's place page), or `nil` for a plain marker
     /// (#2015: every non-media marker opens this way now). Then what the
-    /// first page will be, read off the marker's face (#2723).
-    let pushPlainSnapFeed: ([PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage) -> Void
+    /// first page will be, read off the marker's face (#2723), and how it goes
+    /// on (#2926).
+    let pushPlainSnapFeed: (
+        [PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage, SnapFeedOnward?
+    ) -> Void
     /// The same window built for a CLOSE, pushing nothing — what a feed opened
     /// by a hero uses when the viewer has paged onto a post it cannot fly.
     /// Injected like its push-shaped sibling: Maps depends on FeedInterface and
@@ -134,6 +141,14 @@ final class MapsViewController: UIViewController {
     lazy var heardFace = MapHeardFace(sound: heardSound, start: startHeardPlayback)
     let heardSound: (PostID) -> FeedHeardSound?
     let startHeardPlayback: (PostID) -> (any FeedHeardPlayback)?
+    /// The viewer's sound choice (#2929): the speaker on the heard face.
+    /// Nil: no speaker (tests, previews).
+    let soundChoice: SoundChoice?
+    /// The speaker on the heard face (`MapsViewController+Heard`).
+    lazy var soundToggle: MapSoundToggle? = makeSoundToggle()
+    /// "Your posts show at neighbourhood level", once per account (#2930).
+    /// Nil: never said (tests, previews).
+    let precisionNotice: MapPrecisionNotice?
     /// The map is leaving (its tab, a push): the heard face stops at once.
     var isHeardSuspended = false
     /// Runaway guard: cap the sweep of visible posts warmed at once.
@@ -287,6 +302,9 @@ final class MapsViewController: UIViewController {
     /// then revalidates. Set by the builder before the view loads; nil keeps
     /// them for the session.
     var peopleCache: MapPeopleLocalCache?
+    /// The usage measure (#2935): its recorder, set by the builder, and what
+    /// the screen tracks between two events (`MapsViewController+Usage`).
+    let usage = MapUsageScreen()
     /// The raw pin model, updated from each diff. Clustering is computed from
     /// this: the map itself never holds raw pins, only the engine's markers, so
     /// the query/diff layer stays a pure model feed with no engine coupling.
@@ -332,8 +350,10 @@ final class MapsViewController: UIViewController {
         iconCatalog: (any AnimatedIconProviding)? = nil,
         previewCatalog: AnimatedIconCatalog? = nil,
         videoPlayback: VideoPlaybackController,
-        makeSnapFeed: @escaping ([PostID]) -> UIViewController,
-        pushPlainSnapFeed: @escaping ([PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage) -> Void,
+        makeSnapFeed: @escaping ([PostID], SnapFeedOnward?) -> UIViewController,
+        pushPlainSnapFeed: @escaping (
+            [PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage, SnapFeedOnward?
+        ) -> Void,
         makeRevealGeometry: @escaping
             (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry,
         prewarm: @escaping ([PostID]) async -> Void,
@@ -349,8 +369,12 @@ final class MapsViewController: UIViewController {
         stakePacks: (any StakePackSelling)? = nil,
         profileItems: (any ProfileItemSelling)? = nil,
         isMember: @escaping @MainActor () -> Bool = { true },
-        locator: (any CurrentCountryLocating)? = nil
+        locator: (any CurrentCountryLocating)? = nil,
+        soundChoice: SoundChoice? = nil,
+        precisionNotice: MapPrecisionNotice? = nil
     ) {
+        self.soundChoice = soundChoice
+        self.precisionNotice = precisionNotice
         self.isMember = isMember
         self.locator = locator
         self.countryAccess = countryAccess
@@ -437,6 +461,8 @@ final class MapsViewController: UIViewController {
         super.viewDidLayoutSubviews()
         syncBarsPosition()
         frameWorldIfNeeded()
+        // The MVP's marks and faces follow the row (#2921).
+        (canvas as? MapboxCanvas)?.refreshCalmChrome()
     }
 
     /// The bars' offset is DERIVED from the safe area, so it has to be
@@ -490,8 +516,17 @@ final class MapsViewController: UIViewController {
         // The heard face plays again, from where its page left it (#2769).
         isHeardSuspended = false
         refreshHeardFace()
+        // Back from a reader opened from the map (#2926, `-map-mvp`): its
+        // count first (#2935), flag on and off.
+        usageReaderClosed()
+        readerDidClose()
+        usageSessionStart()
         // A tab root always shows the bar (#769).
         ensureAppTabBarAsTabRoot()
+        // Where the viewer's posts show, said once (#2930).
+        if isMember(), precisionNotice?.takeIfDue() == true {
+            Feedback.info(MapPrecisionNotice.message, from: self, id: "map.precision")
+        }
         #if DEBUG
         debugOfferCountryIfRequested()
         #endif
@@ -566,6 +601,15 @@ final class MapsViewController: UIViewController {
         // (#2769) — sound out, player back to the pool.
         isHeardSuspended = true
         refreshHeardFace()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // Covered by the row's stories, the opening's flight landed: the row
+        // keeps the face of the person in front on show from now on (#2934).
+        if let session = mvp.reader, session.stories != nil { storiesRowFollowsUnderReader(session) }
+        // Another tab, or a pushed map popped: the session ends (#2935).
+        usageDidDisappear()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -691,13 +735,18 @@ final class MapsViewController: UIViewController {
                 // Back from Settings with location allowed: unlocked (#564).
                 self?.updateGuestLock(animated: true)
                 self?.refreshHeardFace()
+                self?.usageForeground()
             }
         })
         // The app leaves: the heard face stops (#2769).
         appObservers.add(center.addObserver(
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshHeardFace() }
+            MainActor.assumeIsolated {
+                self?.refreshHeardFace()
+                // The session ends with the app in the background (#2935).
+                self?.usageSessionEnd()
+            }
         })
     }
 
@@ -716,6 +765,10 @@ final class MapsViewController: UIViewController {
         wireHeardFace()
         configureFilterBar()
         configureCountries()
+        installMVPPeople()
+        installSeams()
+        installFaceMenu()
+        installUsage()
     }
 
     // MARK: - The picture the viewer is leaving
@@ -729,11 +782,12 @@ final class MapsViewController: UIViewController {
     /// tapped has not moved and is what they expect to fall back onto, so what
     /// adapts is the card's departure face, never its landing.
     func returnCover(
-        to annotation: any MapMarker, leaving feed: UIViewController?
+        to anchor: MapHeroAnchor, leaving feed: UIViewController?
     ) -> MapReturnCover {
         let settled = feed as? any SnapFeedSettleReporting
         let departure = settled?.settledPostID
-        let arrival = Self.postIDs(of: annotation).first
+        // A row face (#2934) stands for no post: the page always dissolves.
+        let arrival = anchor.marker.flatMap { Self.postIDs(of: $0).first }
         let cover = MapReturnCover.resolve(
             departure: departure,
             arrival: arrival,
@@ -785,8 +839,15 @@ final class MapsViewController: UIViewController {
            let image = canvas.markerCard(for: annotation)?.imageView.image {
             return image
         }
-        guard let url = pins[postID]?.thumbnailURL else { return nil }
+        guard let url = pictureURL(of: postID) else { return nil }
         return imagePipeline.cachedImage(for: url)
+    }
+
+    /// A post's cover: the map's pin, else the post the feed holds — a row's
+    /// story is not always on the map (#2934). Nil for a text post.
+    private func pictureURL(of postID: PostID) -> URL? {
+        if let pin = pins[postID] { return pin.isText ? nil : pin.thumbnailURL }
+        return mvp.heldGalleryPost?(postID)?.thumbnailURL
     }
 
     /// The same answer, allowed to take as long as a fetch — the row
@@ -798,19 +859,30 @@ final class MapsViewController: UIViewController {
     /// empty. Reports at most once, and only if it actually got a picture, so
     /// the flight's own `none` stands when this comes back with nothing.
     func awaitReturnCover(
-        to annotation: any MapMarker,
+        to anchor: MapHeroAnchor,
         leaving feed: UIViewController?,
         then report: @escaping (MapReturnCover) -> Void
     ) {
         guard let departure = (feed as? any SnapFeedSettleReporting)?.settledPostID,
-              departure != Self.postIDs(of: annotation).first,
-              pins[departure]?.isText == false,
-              let url = pins[departure]?.thumbnailURL
+              departure != anchor.marker.flatMap({ Self.postIDs(of: $0).first }),
+              let url = pictureURL(of: departure)
         else { return }
         Task { [imagePipeline] in
             guard let image = try? await imagePipeline.image(for: url) else { return }
             report(.picture(image))
         }
+    }
+
+    /// A post's picture for a flight's card — the row's stories too (#2934):
+    /// from memory, else loaded and handed to `late` (nil: a peek only).
+    func flightPicture(_ url: URL, late: ((UIImage) -> Void)?) -> UIImage? {
+        if let image = imagePipeline.cachedImage(for: url) { return image }
+        guard let late else { return nil }
+        Task { [imagePipeline] in
+            guard let image = try? await imagePipeline.image(for: url) else { return }
+            late(image)
+        }
+        return nil
     }
 
     /// Re-points and re-faces a marker already on the map for its pin's

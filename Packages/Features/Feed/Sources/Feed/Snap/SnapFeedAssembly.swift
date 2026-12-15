@@ -164,6 +164,16 @@ struct SnapFeedAssembly {
         )
     }
 
+    /// The map's reader (#2926): the set, then on into `onward.next`; its end
+    /// rebounds when `onward.endRebounds`.
+    public func makeSnapFeedViewController(postIDs: [PostID], onward: SnapFeedOnward) -> UIViewController {
+        let feed = makeSnapFeedViewController(
+            postIDs: postIDs, ownsInteractiveDismissal: true, continuation: onward.next
+        )
+        (feed as? SnapFeedViewController)?.viewModel.endRebounds = onward.endRebounds
+        return feed
+    }
+
     /// The feed over a window of posts — and, with `continuation`, on past it
     /// into the source's next posts (#638). `isCompleteSet`: the window is the
     /// whole source, so its last post is the end (#628).

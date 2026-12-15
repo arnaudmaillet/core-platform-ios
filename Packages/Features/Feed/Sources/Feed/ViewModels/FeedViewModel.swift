@@ -101,6 +101,8 @@ public final class FeedViewModel {
     /// page included, which the 2026-10-07 rule kept from counting; the
     /// owner's "systematic" call of 2026-10-10 supersedes it.
     public private(set) var isSourceExhausted = false
+    /// The end is meant (#2926, 13–17's map reader): the last post rebounds a swipe up, never closes.
+    var endRebounds = false
 
     /// Whether posts are on their way — the first page, or a next one (#761):
     /// until they land, the last post loaded is not the end of the list.

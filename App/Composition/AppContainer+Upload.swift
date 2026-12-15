@@ -5,6 +5,7 @@ import Connect
 import CoreContracts
 import CoreModels
 import CoreNetworking
+import CoreStorage
 #if MOCK_BACKEND
 import CoreNetworkingMocks
 import MediaPlaybackFixtures
@@ -95,7 +96,9 @@ extension AppContainer {
                 imagePipeline: imagePipeline,
                 composedChannel: composedPostChannel,
                 // The author's just-published clips (#898): the app's one.
-                publishedVideos: publishedVideos
+                publishedVideos: publishedVideos,
+                // A teen's place is a neighbourhood's, always (#2930).
+                isMinor: { [teenProtections] in teenProtections.isMinor }
             )
             cachedPostComposer = composer
             return composer

@@ -30,11 +30,17 @@ enum MapFlags {
         isDebugBuild && flagOn
     }
 
+    /// Whether the map steps between posts: its flag, or the MVP (#2923:
+    /// one finger steps, the MVP's grammar). Pure, for tests.
+    static func snappedNavs(flagOn: Bool, mvp: Bool) -> Bool {
+        flagOn || mvp
+    }
+
     /// Whether this launch's map steps between posts.
     static func drawsSnappedNav() -> Bool {
         #if DEBUG
         // `-map-snapped-nav`: a short swipe steps post to post (#2803).
-        snappedNav(flagOn: DebugFlags.isOn("-map-snapped-nav"), isDebugBuild: true)
+        snappedNav(flagOn: snappedNavs(flagOn: DebugFlags.isOn("-map-snapped-nav"), mvp: mvp), isDebugBuild: true)
         #else
         false
         #endif
@@ -55,9 +61,10 @@ enum MapFlags {
     /// (#2832, `-map-swipe-target`): the target wears a quiet pre-halo and a
     /// dotted bridge runs to it from the selection (#2906); an arc of the
     /// edge light points to one off the screen, the bridge running to it.
+    /// With the MVP (#2924) always: the target is predictable, and shown.
     static func swipeTarget() -> Bool {
         #if DEBUG
-        DebugFlags.isOn("-map-swipe-target")
+        DebugFlags.isOn("-map-swipe-target") || mvp
         #else
         false
         #endif
@@ -83,6 +90,21 @@ enum MapFlags {
         #endif
     }
 
+    /// Whether the map runs the MVP (#2920, `-map-mvp`): one gesture, one
+    /// light, one focus. THE ONE ACCESSOR every MVP piece (#2921–#2928)
+    /// reads, so making it the default, then removing the old paths, is one
+    /// search. Read once per launch. While on, it overrides the flags it
+    /// replaces: #2809's lasting free mode, `-map-zoom-tilt`'s automatic
+    /// tilt and #2803's snap-back. The teen-safety pieces (#2929, #2930)
+    /// are NOT behind it.
+    static let mvp: Bool = {
+        #if DEBUG
+        DebugFlags.isOn("-map-mvp")
+        #else
+        false
+        #endif
+    }()
+
     /// Whether a city's hidden posts spread round its true point at region
     /// zoom, as a flower (#2822, #2863, `-map-spread-hidden`).
     static func spreadHidden() -> Bool {
@@ -107,6 +129,8 @@ enum MapFlags {
     static func drawsZoomTilt() -> Bool {
         #if DEBUG
         // `-map-zoom-tilt`: flat to Neighbourhood, 45° at Street (#2668).
+        // With the MVP too (the owner 2026-12-15: the tilt follows the
+        // viewer's own zoom; no 3D button).
         zoomTilt(flagOn: DebugFlags.isOn("-map-zoom-tilt"), isDebugBuild: true)
         #else
         false

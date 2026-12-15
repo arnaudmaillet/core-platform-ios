@@ -74,6 +74,15 @@ public enum DebugFlags {
                 + "popular nearest, never past a border or onto another place; they glide back as the map zooms in "
                 + "(#2822)",
              appliesAtLaunch: true),
+        Flag(argument: "-map-mvp", title: "Map: MVP",
+             detail: "One gesture, one light, one focus (#2920): a quiet base map, the camera moves only for you, "
+                + "one finger one meaning, authors on faces, next in the reader; overrides the free mode, the "
+                + "automatic tilt and the snap-back",
+             appliesAtLaunch: true),
+        Flag(argument: "-map-style-picker", title: "Map: style picker",
+             detail: "A small button on the map switches the base map's look live: Mapbox's styles, Standard's "
+                + "themes and lights, our palette's steps, a Studio URL; a label names the choice (#2932)",
+             appliesAtLaunch: false),
         Flag(argument: "-map-swipe-target", title: "Map: the swipe's target",
              detail: "While a snapped swipe is read, its target face lifts and the halo leans to it; a target off "
                 + "the screen gets a short arc of the edge light (#2832)",

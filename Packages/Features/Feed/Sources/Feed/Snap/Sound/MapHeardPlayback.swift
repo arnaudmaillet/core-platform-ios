@@ -99,7 +99,8 @@ private final class HeardFadeTarget: NSObject {
 
 /// The rules the heard face is heard by (#2769), the feed's: the device
 /// decides (`FeedSoundSession`, #1931), and on the map another app's audio
-/// always wins — the face plays its picture and stays silent.
+/// always wins — the face plays its picture and stays silent. So does the
+/// viewer's mute (#2929, `FeedSoundSession.isMutedByChoice`).
 @MainActor
 struct HeardSoundRules {
     let session: FeedSoundSession
@@ -108,8 +109,9 @@ struct HeardSoundRules {
         return audio.isOtherAudioPlaying || audio.secondaryAudioShouldBeSilencedHint
     }
 
-    /// Whether the face may take the sound at all: no other app's audio.
-    var mayTakeSound: Bool { !otherAudioPlaying() }
+    /// Whether the face may take the sound at all: no other app's audio,
+    /// and the viewer has not muted the map.
+    var mayTakeSound: Bool { !otherAudioPlaying() && !session.isMutedByChoice }
 }
 
 /// A single clip heard on the map (#2769): the page's own player, started
@@ -123,6 +125,7 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
     private let rules: HeardSoundRules
     private let fader: HeardSoundFade
     private let url: URL
+    private let scope: String
     /// The page's carrier, back from the post (#2798), until this surface
     /// has its first frame.
     private var carrier: VideoRenderView?
@@ -137,16 +140,44 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
     static let fadeIn: TimeInterval = 0.3
     static let fadeOut: TimeInterval = 0.2
 
-    init(pool: VideoPlaybackController, url: URL, scope: String, rules: HeardSoundRules, fader: HeardSoundFade) {
+    convenience init(
+        pool: VideoPlaybackController, url: URL, scope: String, rules: HeardSoundRules, fader: HeardSoundFade
+    ) {
+        let warm = FlightPlaybackWarm(pool: pool, url: url, scope: scope)
+        #if DEBUG
+        warm.surface.debugLabel = "map-heard"
+        #endif
+        self.init(warm: warm, pool: pool, url: url, scope: scope, rules: rules, fader: fader)
+    }
+
+    private init(
+        warm: FlightPlaybackWarm, pool: VideoPlaybackController, url: URL, scope: String,
+        rules: HeardSoundRules, fader: HeardSoundFade
+    ) {
         self.pool = pool
         self.rules = rules
         self.fader = fader
         self.url = url
-        warm = FlightPlaybackWarm(pool: pool, url: url, scope: scope)
-        #if DEBUG
-        warm.surface.debugLabel = "map-heard"
-        #endif
+        self.scope = scope
+        self.warm = warm
         warm.surface.frameConsumer = self
+    }
+
+    /// The face adopts the player its close flew home live (#2926,
+    /// `HeardClipReturn.land`): already playing, and heard now at full level
+    /// — the flight brought its sound up — so nothing restarts and nothing
+    /// fades in again. Its frames reach the face from its next one.
+    static func adopting(
+        _ warm: FlightPlaybackWarm, pool: VideoPlaybackController, url: URL, scope: String,
+        rules: HeardSoundRules, fader: HeardSoundFade
+    ) -> HeardClipPlayback {
+        let playback = HeardClipPlayback(warm: warm, pool: pool, url: url, scope: scope, rules: rules, fader: fader)
+        rules.session.setWatching(true, by: playback, readsRinger: true)
+        guard rules.mayTakeSound else { return playback }
+        playback.tookSound = true
+        fader.fade(to: 1, over: 0) { pool.setAudibleVolume($0) }
+        pool.setAudibleSurface(warm.surface)
+        return playback
     }
 
     /// Plays from where its page left it, muted until its first frame — or,
@@ -188,7 +219,11 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         guard !hasEnded else { return }
         if !hasFrame {
             hasFrame = true
-            if carrier != nil { releaseCarrier() } else { takeSound() }
+            // A page's carrier, handed back heard, keeps its sound, and an
+            // adopted playback is heard already (`adopting`); handed
+            // back muted (#2929) and unmuted since, the frame takes it.
+            if carrier != nil { releaseCarrier() }
+            if !tookSound { takeSound() }
         }
         onFrame?(buffer)
     }
@@ -233,6 +268,26 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         if hasFrame { takeSound() }
     }
 
+    /// The viewer's mute moved (#2929): muted, the sound fades out and the
+    /// pool hears nothing, the picture plays on; unmuted, it fades in as at
+    /// a start — once the clip has a frame (before, that frame takes it).
+    func soundChoiceChanged() {
+        guard !hasEnded else { return }
+        if !rules.mayTakeSound {
+            guard tookSound else { return }
+            tookSound = false
+            let pool = pool, surface = warm.surface
+            fader.fade(to: 0, over: Self.fadeOut, apply: { pool.setAudibleVolume($0) }) {
+                guard pool.currentAudibleSurface === surface else { return }
+                pool.setAudibleSurface(nil)
+                pool.setAudibleVolume(1)
+            }
+            return
+        }
+        guard !tookSound, hasFrame else { return }
+        takeSound()
+    }
+
     func makeLiveView() -> UIView? {
         let view = VideoRenderView()
         view.videoGravity = .resizeAspectFill
@@ -256,20 +311,15 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
     /// back to the pool.
     func end(opened: Bool) {
         guard !hasEnded else { return }
+        guard !opened else {
+            letGoAsOpened()
+            return warm.end(opened: true)
+        }
         hasEnded = true
         onFrame = nil
         warm.surface.frameConsumer = nil
         rules.session.setWatching(false, by: self)
         releaseCarrier()
-        guard !opened else {
-            FeedClipHandoff.didOpen(url)
-            fader.finish()
-            if tookSound {
-                pool.setAudibleVolume(1)
-                pool.carryAudible(from: warm.surface)
-            }
-            return warm.end(opened: true)
-        }
         let pool = pool, surface = warm.surface, warm = warm
         let release: @MainActor @Sendable () -> Void = {
             if pool.currentAudibleSurface === surface {
@@ -281,6 +331,30 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
         guard tookSound else { return release() }
         let step = Self.fadeOutLevel(isHeard: { pool.currentAudibleSurface === surface }, set: pool.setAudibleVolume)
         fader.fade(to: 0, over: Self.fadeOut, apply: step, completion: release)
+    }
+
+    /// Opened: the page hears the player from here (`end(opened:)`), the warm
+    /// still holding it.
+    private func letGoAsOpened() {
+        hasEnded = true
+        onFrame = nil
+        warm.surface.frameConsumer = nil
+        rules.session.setWatching(false, by: self)
+        releaseCarrier()
+        FeedClipHandoff.didOpen(url)
+        fader.finish()
+        guard tookSound else { return }
+        pool.setAudibleVolume(1)
+        pool.carryAudible(from: warm.surface)
+    }
+
+    /// Opened and kept for its face (#2926): the page joins and hears it as
+    /// at any open, and the warm is not let go — the face the reader closes
+    /// home to plays it on (`HeardClipReturn`).
+    func keepForReturn() -> (any FeedHeardReturn)? {
+        guard !hasEnded else { return nil }
+        letGoAsOpened()
+        return HeardClipReturn(warm: warm, pool: pool, url: url, scope: scope, rules: rules, fader: fader)
     }
 
     /// The fade out's step: the pool's audible level is ONE number, whoever
@@ -356,6 +430,22 @@ final class HeardTrackPlayback: FeedHeardPlayback {
 
     func makeLiveView() -> UIView? { nil }
 
+    /// The viewer's mute moved (#2929): the track plays on, faded to silence
+    /// or back in.
+    func soundChoiceChanged() {
+        guard !hasEnded else { return }
+        let takes = rules.mayTakeSound
+        guard takes != tookSound else { return }
+        let song = song
+        if takes {
+            tookSound = true
+            fadeSound(to: 1, over: HeardClipPlayback.fadeIn)
+        } else {
+            fader.fade(to: 0, over: HeardClipPlayback.fadeOut) { song.volume = $0 }
+            tookSound = false
+        }
+    }
+
     /// The song pauses where it is (`FeedSongPlayer.play(nil)` keeps it).
     func hold() {
         guard !hasEnded else { return }
@@ -395,6 +485,12 @@ final class HeardTrackPlayback: FeedHeardPlayback {
         hasEnded = true
         rules.session.setWatching(false, by: self)
         let song = song
+        // Opened while the map is muted (#2929): the track was silent, so
+        // the page starts its own, heard — nothing to hand over.
+        guard !opened || !rules.session.isMutedByChoice else {
+            fader.finish()
+            return song.stop()
+        }
         guard !opened else {
             fader.finish()
             return FeedTrackHandoff.park(song)

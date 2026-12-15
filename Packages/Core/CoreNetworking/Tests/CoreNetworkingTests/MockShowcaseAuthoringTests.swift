@@ -20,6 +20,11 @@ struct MockShowcaseAuthoringTests {
 
     /// The Bercy skatepark, the issue's own example.
     private static let bercy = (lat: 48.8349, lng: 2.3814)
+    /// Bercy's neighbourhood: where the map shows a post placed there.
+    private static let bercyCell: (lat: Double, lng: Double) = {
+        let centre = NeighbourhoodCell.centre(latitude: bercy.lat, longitude: bercy.lng)
+        return (centre.latitude, centre.longitude)
+    }()
 
     /// Creates and publishes a text post carrying `embed`, at `place` if any.
     private func publish(
@@ -102,8 +107,10 @@ struct MockShowcaseAuthoringTests {
     @Test func aPlacedShowcaseStandsOnTheMapWithItsCard() async throws {
         let backend = backend()
         let id = try await publish("At the skatepark", embed: harbour, place: Self.bercy, on: backend)
-        let pin = try #require(try await pins(around: Self.bercy, on: backend).first { $0.postID == id })
-        #expect(pin.lat == Self.bercy.lat && pin.lng == Self.bercy.lng)
+        let pin = try #require(try await pins(around: Self.bercyCell, on: backend).first { $0.postID == id })
+        // At neighbourhood precision (#2930): the cell's centre, not the
+        // point the request sent.
+        #expect(pin.lat == Self.bercyCell.lat && pin.lng == Self.bercyCell.lng)
         #expect(pin.thumbnailURL.isEmpty, "a showcase's pin has a cover")
         #expect(PostEmbedWire.embed(in: pin)?.channel?.conversationID == ConversationID("ch-harbour"))
     }
@@ -134,5 +141,27 @@ struct MockShowcaseAuthoringTests {
         let view = try await getPost(id, on: backend)
         #expect(PostEmbedWire.embed(in: view) == nil)
         #expect(!view.hasLocation)
+    }
+
+    /// The map's posts, the seeded ones too, are served at neighbourhood
+    /// precision (#2930, core-platform-backend#1007): every pin stands on its
+    /// cell's centre, never on the point it was made at.
+    @Test func everyPinIsServedAtNeighbourhoodPrecision() async throws {
+        let backend = backend()
+        var request = GeoDiscovery_V1_QueryTileRequest()
+        var box = GeoDiscovery_V1_Viewport()
+        box.swLat = -85
+        box.swLng = -180
+        box.neLat = 85
+        box.neLng = 180
+        request.viewport = box
+        request.zoomLevel = 2
+        let pins = try await GeoDiscovery_V1_GeoDiscoveryServiceClient(client: backend.makeRPCClient())
+            .queryTile(request: request, headers: [:]).result.get().pins
+        #expect(!pins.isEmpty)
+        for pin in pins {
+            let cell = NeighbourhoodCell.centre(latitude: pin.lat, longitude: pin.lng)
+            #expect(cell.latitude == pin.lat && cell.longitude == pin.lng, "\(pin.postID) at an exact point")
+        }
     }
 }

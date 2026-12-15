@@ -88,6 +88,12 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var topThreeScores: [String: (score: Double, factor: Double)] = [:]
     /// The three changed (#2769): the heard face is chosen again.
     var onTopThreeChange: (() -> Void)?
+    /// What VoiceOver says for a face (#2925, `-map-mvp`): who, when, what,
+    /// where, new, playing. Nil, or nil for a face: today's words.
+    var faceWords: ((any MapMarker, _ isHeard: Bool) -> String?)?
+    /// A face's verbs for VoiceOver (#2928, `-map-mvp`): its long press's
+    /// menu as custom actions. Nil: none.
+    var faceActions: ((any MapMarker) -> [UIAccessibilityCustomAction])?
     /// The edge zoom (#2668, `MapboxCanvas+EdgeZoom`): VoiceOver's "Zoom"
     /// always (#2842); the thumb's gesture only with `-map-edge-zoom`
     /// (`hasGesture`).
@@ -111,6 +117,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var freeGlow: (any MapFreeIndicator)?
     /// The swipe's arc toward a target off the screen (#2832).
     var aimArc: MapFreeGlowMetalView?
+    /// The MVP's off-screen target's thumbnail at the stage's edge (#2931).
+    var aimThumb: MapAimEdgeThumb?
     /// The posts in a region, asked aside (`MapsViewModel.probe`): where a
     /// snapped reach looks farther (#2803). Nil: no reach, a rebound.
     var snappedProbe: ((MapViewport) async -> [MapSnappedReach.Post])?
@@ -119,6 +127,22 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var onSnappedFlight: ((MapRegion) -> Void)?
     /// Where the running quick zoom began: the point it zooms about.
     var tiltQuickZoomAnchor: CGPoint?
+    /// The screen's chrome the MVP's map keeps clear of (#2921,
+    /// `refreshCalmChrome`); nil, or the flag off: none.
+    var calmChrome: (() -> MapCalmChrome)?
+    /// The MVP's camera (#2923): its move under way (a touch bumps it).
+    var calmMoveToken = 0
+    /// Nothing that way on the whole map (#2923): the screen's note.
+    var onNothingThisWay: (() -> Void)?
+    /// The usage measure (#2935): the camera's segments, the next move's
+    /// cause, and where the canvas's events go (`MapboxCanvas+Usage`).
+    var usageWatch = MapUsageCameraWatch()
+    var usageCause: MapUsageEvent.CameraCause?
+    var onUsage: ((MapUsageEvent) -> Void)?
+    #if DEBUG
+    /// The debug style picker (#2932): shown with the dashboard's switch.
+    var stylePicker: MapStylePicker?
+    #endif
 
     init(
         imagePipeline: ImagePipeline,
@@ -133,9 +157,17 @@ final class MapboxCanvas: NSObject, MapCanvas {
         // ⚠️ BEFORE ANY MAPBOX OBJECT: the SDK starts its events service with
         // the map view, and reads the opt-out then (#2614).
         MapboxTelemetry.prepare()
+        #if DEBUG
+        // The look the debug style picker starts on (#2932): the shipped one
+        // unless it is on.
+        let picker = MapStylePicker(base: style)
+        let styleURI = picker.launchStyleURI
+        #else
+        let styleURI = StyleURI.standard
+        #endif
         let options = MapInitOptions(
             cameraOptions: CameraOptions(center: CLLocationCoordinate2D(latitude: 20, longitude: 0), zoom: 1),
-            styleURI: .standard
+            styleURI: styleURI
         )
         mapView = MapView(frame: .zero, mapInitOptions: options)
         faces = MapFacesScene(map: mapView.mapboxMap)
@@ -158,6 +190,10 @@ final class MapboxCanvas: NSObject, MapCanvas {
         if zoomTilts { installZoomTilt() }
         installEdgeZoom(gesture: edgeZooms)
         if snappedNavs { installSnappedNav() }
+        #if DEBUG
+        stylePicker = picker
+        picker.attach(to: self)
+        #endif
     }
 
     var view: UIView { container }

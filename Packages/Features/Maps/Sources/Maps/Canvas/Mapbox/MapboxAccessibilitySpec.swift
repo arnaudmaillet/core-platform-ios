@@ -51,6 +51,18 @@ enum MapboxAccessibilitySpec {
         }
     }
 
+    /// `ordered` (in reading order) kept in the `previous` build's order
+    /// (#2925, `-map-mvp`): what VoiceOver read stays where it was while the
+    /// camera has not moved — a face that arrived goes after them, one that
+    /// left goes. Pure.
+    static func keepingOrder(_ ordered: [Item], previous: [Target]) -> [Item] {
+        guard !previous.isEmpty else { return ordered }
+        var rank: [Target: Int] = [:]
+        for (index, target) in previous.enumerated() where rank[target] == nil { rank[target] = index }
+        let kept = ordered.filter { rank[$0.target] != nil }.sorted { (rank[$0.target] ?? 0) < (rank[$1.target] ?? 0) }
+        return kept + ordered.filter { rank[$0.target] == nil }
+    }
+
     // MARK: - Markers
 
     /// What VoiceOver says for a marker: what it shows, then its place —

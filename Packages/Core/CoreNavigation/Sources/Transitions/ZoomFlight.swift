@@ -334,14 +334,21 @@ struct ZoomFlight {
 
     /// The spring every flight moves on — the present (`ZoomAnimator`), and a
     /// close that goes back to the page (a grab released short, a caught
-    /// flight reversed) — so they settle with identical physics. Damping just
-    /// under 1 gives a hair of overshoot ("placed", not "switched to"), which
-    /// on a present happens at the page end, past the screen's edges.
+    /// flight reversed) — so they settle with identical physics.
+    ///
+    /// ⚠️ CRITICALLY DAMPED (#2934, the owner 2026-12-14: "the destination
+    /// media does a kind of bounce and lets the source picture show behind
+    /// it"). 0.82 gave "a hair of overshoot" that was meant to happen past the
+    /// screen's edges; since a page fits its picture in a window (#2748) the
+    /// picture overshoots INSIDE the screen — 1 % past its page, then back —
+    /// and reads as a bounce. At 1 nothing passes its mark. (The wide swing
+    /// filmed with it, the picture at 1.94× its card then 0.92× with the face
+    /// round it, was `DepartureCoverLayout`'s two writes, fixed there.)
     ///
     /// A non-interactive leg starts with `springVelocity` (a lively push off
     /// the mark); a grab feeds in the hand's release velocity instead — but the
     /// CURVE is the same one.
-    static let springDamping: CGFloat = 0.82
+    static let springDamping: CGFloat = 1
     static let springDuration: TimeInterval = 0.42
     nonisolated static let springVelocity: CGFloat = 0.6
     // ⚠️ A LANDING ON THE SOURCE IS NOT ON THIS SPRING (#2646): the tap-back,
@@ -408,6 +415,9 @@ struct ZoomFlight {
             // later placement is a pose's.
             card.frame = fittedMedia.offsetBy(dx: -pageFrame.minX, dy: -pageFrame.minY)
         }
+        // The END IT LANDS ON, live under the departure's blend (#2926): asked
+        // first, so on a present the page's player is what the card carries.
+        ZoomArrivalLiveMedia.install(on: card, presents: presents, source: source, destination: destination)
         // Live media, either direction: the source may already have mirrored a
         // live-previewing thumbnail inside `makeZoomFlightCard` (present leg);
         // failing that, the destination mirrors its active page's player

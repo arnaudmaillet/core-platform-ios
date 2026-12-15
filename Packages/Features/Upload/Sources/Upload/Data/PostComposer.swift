@@ -298,6 +298,9 @@ public actor PostComposer: PostComposing {
     private let publishedVideos: PublishedVideoFiles
     private let uploader: MediaAssetUploader
     private let now: @Sendable () -> Date
+    /// Whether the author is 13–17 (#2930, `TeenProtections`): their place
+    /// is a neighbourhood's, whatever was asked.
+    private let isMinor: @Sendable () -> Bool
     /// The waits before a keyed CreatePost asks again while its first call
     /// is still in flight on the server (ABORTED, PST-1010).
     private let inFlightRetryDelays: [Duration]
@@ -329,8 +332,10 @@ public actor PostComposer: PostComposing {
         resolveMaxAttempts: Int = 6,
         resolvePollSeconds: Double = 1,
         now: @escaping @Sendable () -> Date = { Date() },
-        inFlightRetryDelays: [Duration] = IdempotencyKey.inFlightRetryDelays
+        inFlightRetryDelays: [Duration] = IdempotencyKey.inFlightRetryDelays,
+        isMinor: @escaping @Sendable () -> Bool = { true }
     ) {
+        self.isMinor = isMinor
         self.inFlightRetryDelays = inFlightRetryDelays
         self.postClient = postClient
         self.profileClient = profileClient
@@ -703,10 +708,15 @@ public actor PostComposer: PostComposing {
         // A showcase's embed (#2216), on the proposed field until backend
         // #995 — never an attachment — and the place it stands at on the map.
         if let embed { PostEmbedWire.write(embed, to: &request) }
+        // Never more precise than a neighbourhood for anyone else (#2930):
+        // a teen's always, everyone's by default — the server's rule
+        // (backend#1007), and nothing more precise leaves the device.
         if let place {
+            let precision = PostPlacePrecision.published(requested: place.precision, isMinor: isMinor())
+            let sent = precision.point(latitude: place.latitude, longitude: place.longitude)
             var point = Post_V1_GeoPoint()
-            point.lat = place.latitude
-            point.lng = place.longitude
+            point.lat = sent.latitude
+            point.lng = sent.longitude
             request.location = point
         }
 

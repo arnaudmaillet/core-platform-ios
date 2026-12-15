@@ -98,9 +98,12 @@ enum PlacementSchedule {
         return Int((zoom / step).rounded(.down))
     }
 
+    /// `clearsChrome` (#2921, the MVP's `-map-mvp`): the faces keep off
+    /// the screen's chrome, which a pan moves them under — a camera at rest
+    /// anywhere but where the last pass ran runs one more pass there.
     static func decide(
         last: PlacementRun?, camera: PlacementCamera, dataVersion: Int, topIDs: [String] = [],
-        config: PlacementConfig = .default
+        config: PlacementConfig = .default, clearsChrome: Bool = false
     ) -> PlacementDecision {
         guard let last else { return .run(.firstPass) }
         if dataVersion != last.dataVersion { return .run(.dataChanged) }
@@ -122,6 +125,7 @@ enum PlacementSchedule {
         }
         if !encloses(last.region, camera.visible) { return .run(.leftRegion) }
         if !camera.isMoving, last.camera.isMoving, camera.zoom != last.camera.zoom { return .run(.atRest) }
+        if clearsChrome, !camera.isMoving, camera.visible != last.camera.visible { return .run(.atRest) }
         return .reuse
     }
 

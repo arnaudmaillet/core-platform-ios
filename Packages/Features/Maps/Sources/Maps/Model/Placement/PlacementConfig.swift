@@ -89,6 +89,11 @@ struct PlacementConfig: Sendable, Equatable {
     /// from the last pass only needs no overlap (a touch is fine): the gap is
     /// the hysteresis band that stops a pack at its limit from shimmering.
     var spacing: Double = 2
+    /// The gap a circle face and a square one keep MORE than `spacing`, in
+    /// points (#2925, `-map-mvp`): a text post's bubble stays 12 pt from the
+    /// media faces, so an emoji above a video never reads as a reaction to
+    /// it. 0 without the flag: the arithmetic as before, to the bit.
+    var bubbleGap: Double = 0
     /// The extra room a promotion needs, as a fraction of the bigger tier's
     /// radius: a marker grows only with room to spare, so it does not grow
     /// and shrink back on the next step.
@@ -119,7 +124,14 @@ struct PlacementConfig: Sendable, Equatable {
     /// The shortest time between two passes while the globe turns: 10 Hz.
     var globeInterval: TimeInterval = 0.1
 
-    static let `default` = PlacementConfig()
+    static let `default`: PlacementConfig = {
+        var config = PlacementConfig()
+        if MapFlags.mvp { config.bubbleGap = mvpBubbleGap }
+        return config
+    }()
+
+    /// The MVP's bubble gap: 12 pt in all with the spacing.
+    static let mvpBubbleGap = 10.0
 
     /// `tier`'s radius, in points.
     func radius(of tier: PlacementTier) -> Double {

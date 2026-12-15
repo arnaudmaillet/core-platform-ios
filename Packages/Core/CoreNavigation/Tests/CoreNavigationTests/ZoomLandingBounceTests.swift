@@ -97,35 +97,20 @@ struct ZoomLandingBounceTests {
         #expect(abs(atArrival.drawn.height / atArrival.drawn.scaleY - target.height) < 0.01)
     }
 
-    /// The dip is one constant relative to the landing size: the same on both
-    /// axes, 0.92 of the landing at a tap, and back to exactly 1 at the end.
-    @Test func theDipIsTheSameOnBothAxesAndComesBack() throws {
-        let bounce = ZoomLandingBounce(springVelocity: ZoomFlight.springVelocity, reducesMotion: false)
-        #expect(bounce.depth == ZoomLandingBounce.dip)
-        #expect(abs(ZoomLandingBounce.dip - 0.08) < 0.0001)
-        let samples = try landing(onto: roundMarker, bounce: bounce)
-        let deepest = try #require(samples.min { $0.drawn.scaleX < $1.drawn.scaleX })
-        #expect(abs(deepest.drawn.scaleX - (1 - ZoomLandingBounce.dip)) < 0.005)
-        #expect(abs(deepest.drawn.width / roundMarker.width - deepest.drawn.height / roundMarker.height) < 0.001)
-        let last = try #require(samples.last)
-        #expect(abs(last.drawn.scaleX - 1) < 0.0001 && abs(last.drawn.width - roundMarker.width) < 0.01)
-    }
-
-    /// A hand's fling dips deeper than a tap, still uniformly; the deepest a
-    /// fling can go is capped.
-    @Test func aFlingDipsDeeperThanATap() throws {
-        let tap = ZoomLandingBounce(springVelocity: ZoomFlight.springVelocity, reducesMotion: false)
-        let fling = ZoomLandingBounce(springVelocity: 2.5, reducesMotion: false)
-        let gentle = ZoomLandingBounce(springVelocity: 0, reducesMotion: false)
-        #expect(fling.depth > tap.depth)
-        #expect(gentle.depth == tap.depth, "a gentle release lands like a tap")
-        #expect(ZoomLandingBounce(springVelocity: 50, reducesMotion: false).depth == ZoomLandingBounce.deepestDip)
-        let tapped = try landing(onto: roundMarker, bounce: tap)
-        let tapLow = try #require(tapped.map(\.drawn.scaleX).min())
-        let flung = try landing(onto: roundMarker, bounce: fling)
-        let flingLow = try #require(flung.map(\.drawn.scaleX).min())
-        #expect(flingLow < tapLow - 0.02, "fling \(flingLow) against tap \(tapLow)")
-        for (_, drawn) in flung { #expect(abs(drawn.scaleX - drawn.scaleY) < 0.0001) }
+    /// No dip (#2934, the owner's device check): a tap-back and a flung grab
+    /// land on the face at its size and rest there — never smaller than the
+    /// face it hands over to.
+    @Test func aLandingNeverDipsBelowItsFace() throws {
+        for velocity in [0, ZoomFlight.springVelocity, 2.5, 50] as [CGFloat] {
+            let bounce = ZoomLandingBounce(springVelocity: velocity, reducesMotion: false)
+            #expect(bounce.depth == 0 && bounce.keyframes.isEmpty, "a release at \(velocity) dips")
+            let samples = try landing(onto: roundMarker, bounce: bounce)
+            for (progress, drawn) in samples where progress >= ZoomLandingBounce.arrival {
+                #expect(abs(drawn.scaleX - 1) < 0.0001 && abs(drawn.scaleY - 1) < 0.0001)
+                #expect(abs(drawn.width - roundMarker.width) < 0.01 && abs(drawn.height - roundMarker.height) < 0.01,
+                        "\(drawn.width) × \(drawn.height) at \(progress)")
+            }
+        }
     }
 
     /// Reduce Motion: no bounce at all, and the travel takes the whole landing.
@@ -145,7 +130,7 @@ struct ZoomLandingBounceTests {
     /// The keyframes draw the curve the model states, and the bounce covers
     /// the progress from the arrival to the end without a gap.
     @Test func theKeyframesTileTheBounce() {
-        let bounce = ZoomLandingBounce(depth: ZoomLandingBounce.dip)
+        let bounce = ZoomLandingBounce(depth: 0.08)
         let keys = bounce.keyframes
         #expect(abs((keys.first?.start ?? 0) - Double(ZoomLandingBounce.arrival)) < 1e-9)
         #expect(abs((keys.last.map { $0.start + $0.duration } ?? 0) - 1) < 1e-9)

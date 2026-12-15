@@ -52,6 +52,14 @@ extension MapboxCanvas {
         markerOutline(for: marker)?.frame
     }
 
+    /// `markerFrame`, once the map has drawn its current camera: covered by
+    /// a reader the map draws nothing, and a face's record is then the one
+    /// laid before the camera moved (#2934, the row's stories).
+    func drawnMarkerFrame(for marker: any MapMarker) -> CGRect? {
+        guard faces.freshFrame(map.cameraState) != nil else { return nil }
+        return markerFrame(for: marker)
+    }
+
     /// The corner the face of `marker` is drawn with: its circle's (half its
     /// side), or its rounded square's (#2648) — the hero card's resting
     /// corner, both ways.
@@ -76,7 +84,12 @@ extension MapboxCanvas {
         let halves = outline.halves
         let across = CGFloat(halves.width) * scale, down = CGFloat(halves.height) * scale
         let frame = CGRect(x: centre.x - across, y: centre.y - down, width: across * 2, height: down * 2)
-        return (frame, CGFloat(outline.corner) * scale)
+        let corner = CGFloat(outline.corner) * scale
+        // A hero lands on this (#2934): never a rect or a corner a flight
+        // cannot pose — a degenerate projection is no face.
+        guard across > 0, down > 0, frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite,
+              frame.height.isFinite, corner.isFinite, corner >= 0 else { return nil }
+        return (frame, min(corner, min(across, down)))
     }
 
     /// The faces drawn now, as the HUD reads them.
@@ -186,8 +199,9 @@ extension MapboxCanvas {
         guard let slots = faces.slots(camera: map.cameraState) else { return [] }
         return MapFacesAccessibility.items(slots: slots) { [weak self] id in
             guard let entry = self?.store.entry(id) else { return nil }
-            let label = MapFacesAccessibility.label(
-                MapboxAccessibilitySpec.markerLabel(for: entry.marker), isHeard: self?.faces.heardID == id
+            let isHeard = self?.faces.heardID == id
+            let label = self?.faceWords?(entry.marker, isHeard) ?? MapFacesAccessibility.label(
+                MapboxAccessibilitySpec.markerLabel(for: entry.marker), isHeard: isHeard
             )
             return (label, entry.view.accessibilityHint, entry.view.accessibilityValue)
         }

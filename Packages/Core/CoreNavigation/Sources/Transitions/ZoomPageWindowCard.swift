@@ -177,6 +177,7 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     func holdAdoptedLiveMediaUntilLanding() { media.holdAdoptedLiveMediaUntilLanding() }
     func setZoomContentBlend(_ t: CGFloat) { media.setZoomContentBlend(t) }
     func setZoomLandingLiveMedia(_ view: UIView) { media.setZoomLandingLiveMedia(view) }
+    var zoomPresentedContentBlend: CGFloat? { media.zoomPresentedContentBlend }
     func prepareZoomLiveMediaForFlight(destinationSize: CGSize) {
         media.prepareZoomLiveMediaForFlight(destinationSize: destinationSize)
     }

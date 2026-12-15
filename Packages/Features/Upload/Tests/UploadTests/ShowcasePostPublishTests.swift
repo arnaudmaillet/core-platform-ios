@@ -32,7 +32,7 @@ struct ShowcasePostPublishTests {
         let composer: PostComposer
     }
 
-    private func rig() -> Rig {
+    private func rig(isMinor: Bool = false) -> Rig {
         let bff = MockBFF()
         let blobStore = MockBlobStore()
         let postStore = MockPostStore()
@@ -49,7 +49,8 @@ struct ShowcasePostPublishTests {
             uploadTransport: MockMediaUploadTransport(store: blobStore),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
             composedChannel: ComposedPostChannel(),
-            publishedVideos: PublishedVideoFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true))
+            publishedVideos: PublishedVideoFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)),
+            isMinor: { isMinor }
         )
         return Rig(bff: bff, client: client, composer: composer)
     }
@@ -83,7 +84,36 @@ struct ShowcasePostPublishTests {
         #expect(view.kind == .textOnly && view.attachments.isEmpty && !view.hasAudioRef)
         #expect(PostEmbedWire.embed(in: view)?.channel?.conversationID == ConversationID("ch-daily"))
         #expect(view.hasLocation)
-        #expect(view.location.lat == bercy.latitude && view.location.lng == bercy.longitude)
+        // At neighbourhood precision (#2930): the cell's centre, not the
+        // skatepark's gate.
+        #expect(abs(view.location.lat - 48.83) < 1e-9 && abs(view.location.lng - 2.395318040012) < 1e-9)
+    }
+
+    // MARK: - Neighbourhood precision (#2930)
+
+    /// The place as sent: the create request's `location`, as the mock
+    /// stored it.
+    private func sentLocation(_ place: TextPostPlace, isMinor: Bool) async throws -> (lat: Double, lng: Double) {
+        let rig = rig(isMinor: isMinor)
+        let entry = try await rig.composer.publishShowcasePost(
+            caption: "Here", embed: embed, place: place, as: nil, idempotencyKey: "showcase-key-\(UUID().uuidString)"
+        )
+        let view = try await served(entry.post.id, on: rig)
+        return (view.location.lat, view.location.lng)
+    }
+
+    @Test func aTeensPlaceIsAlwaysTheNeighbourhoods() async throws {
+        let precise = TextPostPlace(name: "Gate", latitude: 48.8349, longitude: 2.3814, precision: .precise)
+        let sent = try await sentLocation(precise, isMinor: true)
+        #expect(abs(sent.lat - 48.83) < 1e-9 && abs(sent.lng - 2.395318040012) < 1e-9)
+    }
+
+    @Test func anAdultsPlaceIsTheNeighbourhoodsByDefaultAndPreciseOnlyWhenAsked() async throws {
+        let byDefault = try await sentLocation(bercy, isMinor: false)
+        #expect(abs(byDefault.lat - 48.83) < 1e-9 && abs(byDefault.lng - 2.395318040012) < 1e-9)
+        let precise = TextPostPlace(name: "Gate", latitude: 48.8349, longitude: 2.3814, precision: .precise)
+        let asked = try await sentLocation(precise, isMinor: false)
+        #expect(asked.lat == 48.8349 && asked.lng == 2.3814)
     }
 
     @Test func withoutAPlaceTheRequestCarriesNone() async throws {

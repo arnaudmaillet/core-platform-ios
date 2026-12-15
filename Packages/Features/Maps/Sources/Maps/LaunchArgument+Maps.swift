@@ -20,6 +20,11 @@ extension LaunchArgument {
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")
+    /// `-map-style <style>,<theme>,<light>,<palette>`: in DEBUG, the map
+    /// starts on that look, with the style picker shown (#2932) — e.g.
+    /// `standard,default,dusk,contrast`, or a Studio URL first. A missing or
+    /// unknown word keeps the shipped one.
+    static let mapStyle = LaunchArgument("-map-style")
     /// `-map-swipe-hold <dx>,<dy>[,<seconds>]`: with `-map-snapped-nav` and
     /// `-map-swipe-target`, a one-finger swipe of (dx, dy) points held on the
     /// focused face 10 s after launch — the target's pre-halo and the bridge
@@ -43,6 +48,10 @@ extension LaunchArgument {
     static let mapsDemoGrab = LaunchArgument("-maps-demo-grab")
     static let mapsFollowPlace = LaunchArgument("-maps-follow-place")
     static let mapsForceVideo = LaunchArgument("-maps-force-video")
+    /// `-maps-hero-live-demo [delay]` (#2926, with `-map-mvp`): opens a video
+    /// face that is not the heard one, then the heard face — the live
+    /// arrivals of the present and the close (`installHeroLiveDemo`).
+    static let mapsHeroLiveDemo = LaunchArgument("-maps-hero-live-demo")
     static let mapsLogGate = LaunchArgument("-maps-log-gate")
     static let mapsLogSheets = LaunchArgument("-maps-log-sheets")
     static let mapsLongTitles = LaunchArgument("-maps-long-titles")
@@ -55,6 +64,11 @@ extension LaunchArgument {
     static let mapsOpenFirstTextPin = LaunchArgument("-maps-open-first-text-pin")
     static let mapsOpenPost = LaunchArgument("-maps-open-post")
     static let mapsPinFavorite = LaunchArgument("-maps-pin-favorite")
+    /// `-maps-play-row [delay]` (#2934, with `-map-mvp`): `delay` s after the
+    /// map loads (8 by default), plays the row's first person with a ring,
+    /// closes the reader 7 s later, and unfolds the row 4 s after that —
+    /// the captures of the stories, their close and the ring left.
+    static let mapsPlayRow = LaunchArgument("-maps-play-row")
     static let mapsQueryLog = LaunchArgument("-maps-query-log")
     /// `-maps-zoom-timeline`: the zoom's timeline (#2758) — the gesture's
     /// start and end, each query sent, the tile and the counts answered, the

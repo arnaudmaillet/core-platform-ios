@@ -91,8 +91,32 @@ struct MapSnappedNavTuning: Equatable {
     var comfortInset: CGFloat = 0.2
     /// The room a heard face keeps off the free map's edge (#2811).
     var faceMargin: CGFloat = 16
+    /// Back to snapped after a free move: the post nearest the focus spot;
+    /// with the MVP (#2923) the nearest in the comfort zone, the camera
+    /// staying where it came to rest.
+    var hopsInComfortZone = false
+    /// Aim beats novelty (#2924, the MVP): within this many degrees of the
+    /// flick's way the nearest face wins, seen or not; #2803's score (and
+    /// its seen weight) ranks only what lies outside. Nil: today's rule.
+    var aimCone: Double?
+    /// A flick the opposite way to the last step goes back to the post just
+    /// left, whatever the scores (#2924, the MVP) — within this many degrees
+    /// of the way back.
+    var flickBackReturns = false
+    var flickBackCone: Double = 60
 
     static let standard = MapSnappedNavTuning()
+
+    /// The tuning this launch's map steps with: the MVP's (#2923) or today's.
+    static func launch(mvp: Bool = MapFlags.mvp) -> MapSnappedNavTuning {
+        var tuning = standard
+        if mvp {
+            tuning.hopsInComfortZone = true
+            tuning.aimCone = 20
+            tuning.flickBackReturns = true
+        }
+        return tuning
+    }
 }
 
 /// What a one-finger swipe is (#2803): a step when quick or long enough at
@@ -146,6 +170,14 @@ enum MapSnappedPick {
             if let best { return best.id }
         }
         return nil
+    }
+
+    /// The candidate nearest `spot` inside `zone` (#2923, the comfort
+    /// zone); none there, the nearest anywhere.
+    static func nearest(to spot: CGPoint, among candidates: [Candidate], within zone: CGRect?) -> String? {
+        guard let zone else { return nearest(to: spot, among: candidates) }
+        let inside = candidates.filter { zone.contains($0.centre) }
+        return nearest(to: spot, among: inside.isEmpty ? candidates : inside)
     }
 
     /// The candidate nearest `spot`: the post snapped comes back to.

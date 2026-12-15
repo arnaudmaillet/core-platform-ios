@@ -64,4 +64,12 @@ public protocol MapRowPeopleSource: Sendable {
     /// These people, whoever they are to the viewer: a favourite's face, or
     /// someone just followed. Unresolvable ids are dropped.
     func people(_ ids: [ProfileID]) async -> [MapRowPerson]
+    /// The whole follow graph as ids, or nil when it could not be read: whom
+    /// the map's marks name (#2925, `MapKnownPeople`).
+    func followGraph() async -> MapFollowGraph?
+}
+
+public extension MapRowPeopleSource {
+    /// A source with no graph to give: nobody is known.
+    func followGraph() async -> MapFollowGraph? { nil }
 }

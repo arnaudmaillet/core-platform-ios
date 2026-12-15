@@ -38,18 +38,27 @@ import UIKit
 ///
 /// The text window's close lands the same way, on its own fit
 /// (`RevealLanding`, #2653).
+///
+/// ⚠️ NO DIP SINCE #2934 (the owner's device check, 2026-12-14: on a map
+/// face "the card lands on a rect smaller than the face, then the face jumps
+/// bigger", read as the wrong card). The dip was the card scaled to 0.92 of
+/// its landing — 0.87 on a flung release, measured 0.92 at frame 59 of a
+/// scripted grab on the simulator, the face's record 146.7 × 183.3 all
+/// along — then back: a size the face never has, at the hand-off. Every
+/// landing now arrives on its source at its size and corner and rests
+/// there, as the present arrives on its page (`ZoomFlight.springDamping`).
+/// The split of travel and bounce stays: it is what lands the travel in the
+/// target's own shape, and a depth asked for explicitly still draws.
 struct ZoomLandingBounce: Equatable, Sendable {
-    /// ⚠️ THE ONE CONSTANT. How far a landing dips below its own size, at a tap:
-    /// 0.92 of the landing, about 4 pt on a 48 pt face. Relative to the landing
-    /// size, never to the travel, so every source and every page shape dips
-    /// the same.
-    static let dip: CGFloat = 0.08
-    /// The deepest a fling may take it.
+    /// ⚠️ THE ONE CONSTANT. How far a landing dips below its own size, at a
+    /// tap: none (#2934) — it was 0.08. Relative to the landing size, never
+    /// to the travel, so every source and every page shape lands the same.
+    static let dip: CGFloat = 0
+    /// The deepest any landing may dip.
     static let deepestDip: CGFloat = 0.13
-    /// The extra dip per unit of spring velocity (distances per second, UIKit's
-    /// unit) past a tap-back's own push-off: a flick at the clamp (3) dips to
-    /// about 0.87.
-    static let dipPerVelocity: CGFloat = 0.02
+    /// The extra dip per unit of spring velocity past a tap-back's own
+    /// push-off: none (#2934) — a flick lands like a tap.
+    static let dipPerVelocity: CGFloat = 0
     /// A tap-back's push-off, the velocity that earns exactly `dip`. A slower
     /// release does not dip less: a grab let go gently still lands like a tap.
     static let tapVelocity: CGFloat = ZoomFlight.springVelocity

@@ -329,9 +329,10 @@ extension PlacementPass {
     }
 
     /// Whether `outline` at `centre` stands wholly inside the globe's disc
-    /// (#2863). True on the flat map.
+    /// (#2863) — true on the flat map — and clear of the chrome (#2921).
     private func onGlobe(_ outline: PlacementSpread.Outline, at centre: CGVector) -> Bool {
-        disc?.contains(outline, at: CGPoint(x: centre.dx, y: centre.dy)) ?? true
+        let point = CGPoint(x: centre.dx, y: centre.dy)
+        return (disc?.contains(outline, at: point) ?? true) && PlacementProjection.clears(keepOut, outline, at: point)
     }
 
     /// Whether `outline` at `centre` clears every marker in `grid` (a touch

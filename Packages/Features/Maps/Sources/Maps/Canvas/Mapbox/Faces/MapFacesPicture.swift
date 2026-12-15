@@ -82,6 +82,25 @@ struct MapFacePicture: @unchecked Sendable {
         return MapFacePicture(content: .name(name))
     }
 
+    /// A text post's picture in its bubble (#2925, `-map-mvp`): its icon, or
+    /// the words' glyph — never its author's avatar, which only the mark of
+    /// someone the viewer knows shows. Main thread: it reads the card.
+    @MainActor
+    static func bubble(card: PinCardView) -> MapFacePicture {
+        if let icon = card.wornIcon?.art.firstFrame()?.cgImage { return MapFacePicture(content: .icon(icon)) }
+        return wordsGlyph.map { MapFacePicture(content: .icon($0)) } ?? MapFacePicture(content: .name(""))
+    }
+
+    /// The glyph a text post with no icon wears in its bubble: the app's
+    /// message bubble (`core.message`), in the secondary ink.
+    @MainActor
+    static let wordsGlyph: CGImage? = {
+        let configuration = UIImage.SymbolConfiguration(pointSize: CGFloat(MapFacesAtlas.cell) * 0.5, weight: .medium)
+        guard let symbol = AppSymbol.message.image(configuration)?
+            .withTintColor(UIColor(white: 0.42, alpha: 1), renderingMode: .alwaysOriginal) else { return nil }
+        return UIGraphicsImageRenderer(size: symbol.size).image { _ in symbol.draw(at: .zero) }.cgImage
+    }()
+
     /// The cell's picture, square, at the atlas's cell size. Any thread. A
     /// cover of a portrait or landscape media (#2785) is cropped to its
     /// face's shape and drawn stretched into the square cell: the shader

@@ -17,8 +17,9 @@ extension MapboxCanvas {
         freeToggleDelegate.canvas = self
         mapView.addGestureRecognizer(doubleTap)
         // The edge light made ahead (`makeFreeIndicator`): its shader is
-        // compiled before the first tap, not on its frame.
-        if MapFreeIndicatorStyle.launch() == .edge { freeGlow = MapFreeGlowMetalView() }
+        // compiled before the first tap, not on its frame. None with the MVP
+        // (#2924): no lasting free mode.
+        if !style.isCalm, MapFreeIndicatorStyle.launch() == .edge { freeGlow = MapFreeGlowMetalView() }
         #if DEBUG
         // `-map-free-demo`: on at a third across, two thirds down, 6 s in;
         // off 5 s later — the ripple and the edge light, filmed with no hand.
@@ -40,6 +41,8 @@ extension MapboxCanvas {
     @objc func groundDoubleTapped(_ recognizer: MapGroundDoubleTapRecognizer) {
         guard recognizer.state == .ended, recognizer.secondPressWasQuick,
               !MapEdgeZoomArbitration.isUnderWay(mapView.gestures.quickZoomGestureRecognizer.state) else { return }
+        // The MVP (#2924): the double tap zooms in, as every map does.
+        guard !style.isCalm else { return zoomIn(at: recognizer.location(in: mapView)) }
         snappedNav?.toggleFreeLock(at: recognizer.location(in: container))
     }
 
@@ -110,13 +113,29 @@ extension MapboxCanvas {
     /// double tap for itself (#2809): on every post the map reads out, and
     /// on the map itself (`MapboxAccessibility`).
     var freeAction: UIAccessibilityCustomAction? {
-        guard let navigator = snappedNav else { return nil }
+        guard let navigator = snappedNav, !style.isCalm else { return nil }
         let name = navigator.isFreeLocked ? "Leave free navigation" : "Free navigation"
         return UIAccessibilityCustomAction(name: name) { [weak self] _ in
             self?.toggleFreeLockFromCentre()
             return true
         }
     }
+
+    /// One zoom level in about `point` (#2924, the MVP's double tap): no
+    /// mode, no wave, no frame — Apple's and Google's maps' gesture.
+    func zoomIn(at point: CGPoint) {
+        let zoom = MapboxCameraMath.clamp(Double(map.cameraState.zoom) + Self.doubleTapZoom)
+        onUsage?(.doubleTapped(zoom: Double(map.cameraState.zoom)))
+        usageCause = .finger
+        move(
+            to: CameraOptions(anchor: point, zoom: CGFloat(zoom)),
+            motion: .ease(duration: Self.doubleTapZoomDuration, curve: .easeOut), automatic: false
+        )
+    }
+
+    /// The double tap's zoom: one level, in 0.3 s.
+    static let doubleTapZoom = 1.0
+    static let doubleTapZoomDuration: TimeInterval = 0.3
 
     func refreshFreeAction() {
         mapView.accessibilityCustomActions = freeAction.map { [$0] }

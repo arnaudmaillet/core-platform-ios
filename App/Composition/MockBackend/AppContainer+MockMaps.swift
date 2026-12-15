@@ -136,7 +136,9 @@ struct MockMapAuthorPosts: MapAuthorPostLocating {
             guard let place = places[post.postID] else { continue }
             byAuthor[ProfileID(post.authorProfileID), default: []].append(MapAuthorPost(
                 latitude: place.0, longitude: place.1,
-                publishedAt: Date(timeIntervalSince1970: TimeInterval(post.publishedAtMS) / 1000)
+                publishedAt: Date(timeIntervalSince1970: TimeInterval(post.publishedAtMS) / 1000),
+                // The row's stories (#2934): which post, and its kind.
+                postID: PostID(post.postID), isText: post.media == nil
             ))
         }
         self.byAuthor = byAuthor

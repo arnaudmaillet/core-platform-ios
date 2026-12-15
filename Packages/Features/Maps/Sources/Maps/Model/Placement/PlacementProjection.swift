@@ -42,6 +42,23 @@ struct PlacementProjection: Sendable {
     let placed: @Sendable (MapPoint) -> Placed?
     /// The globe's disc on the screen; nil on the flat map.
     let disc: Disc?
+    /// The screen's chrome, each frame grown by its margin (#2921, the MVP's
+    /// `-map-mvp`): no FACE stands on one — it collides with it as with
+    /// another face, and takes its next slot, a smaller tier, or the dot.
+    /// Empty: none (the flag off).
+    var keepOut: [CGRect] = []
+
+    /// Whether `outline` at `point` overlaps none of `frames`: its bounding
+    /// box against each (a face's corner near a frame's corner counts, as
+    /// the chrome's own margins are rounded too). Pure.
+    static func clears(_ frames: [CGRect], _ outline: PlacementSpread.Outline, at point: CGPoint) -> Bool {
+        guard !frames.isEmpty else { return true }
+        let box = CGRect(
+            x: Double(point.x) - outline.halfWidth, y: Double(point.y) - outline.halfHeight,
+            width: 2 * outline.halfWidth, height: 2 * outline.halfHeight
+        )
+        return !frames.contains { $0.intersects(box) }
+    }
 
     init(_ screenPoint: @escaping @Sendable (MapPoint) -> CGPoint?, disc: Disc? = nil) {
         placed = { anchor in screenPoint(anchor).map { Placed(point: $0, scale: 1) } }

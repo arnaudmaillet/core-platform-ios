@@ -38,16 +38,14 @@ struct RevealLandingTests {
         try expectLandsInShape(samples)
     }
 
-    /// The dip is `ZoomLandingBounce.dip`, the zoom hero's one constant, on
-    /// both axes, and the window is back on the bubble at the end.
-    @Test func aTapBackDipsByTheSharedConstantAndComesBack() throws {
-        #expect(RevealLanding.bounce().depth == ZoomLandingBounce.dip)
+    /// No dip (#2934): the window arrives on the bubble at its size and rests
+    /// there, as the zoom hero's landing does (`ZoomLandingBounce.dip`).
+    @Test func aTapBackLandsOnTheBubbleWithoutADip() throws {
+        #expect(RevealLanding.bounce().depth == 0)
         let samples = try tapBack()
-        let deepest = try #require(samples.min { $0.scaleX < $1.scaleX })
-        #expect(abs(deepest.scaleX - (1 - ZoomLandingBounce.dip)) < 0.005, "deepest \(deepest.scaleX)")
-        #expect(abs(deepest.rect.width / Self.bubble.width - deepest.rect.height / Self.bubble.height) < 0.001)
-        let last = try #require(samples.last)
-        #expect(abs(last.scaleX - 1) < 0.0001 && rect(last.rect, equals: Self.bubble))
+        for sample in samples where sample.progress >= ZoomLandingBounce.arrival {
+            #expect(abs(sample.scaleX - 1) < 0.0001 && rect(sample.rect, equals: Self.bubble), "at \(sample.progress)")
+        }
     }
 
     /// A stand-in mounted beside the host (a map pin wearing its badge) wears
@@ -93,14 +91,11 @@ struct RevealLandingTests {
         #expect(scale > 0.999, "handed over at \(scale) of the bubble's size")
     }
 
-    /// A fling dips deeper than a tap, and still uniformly.
-    @Test func aFlungGrabDipsDeeperStillUniformly() async throws {
-        let tapped = try await releasedGrab(velocity: .zero)
+    /// A fling lands like a tap (#2934): on the bubble, no dip.
+    @Test func aFlungGrabLandsLikeATap() async throws {
         let flung = try await releasedGrab(velocity: CGPoint(x: 2_400, y: 0))
-        let tapLow = try #require(tapped.map(\.scaleX).min())
         let flingLow = try #require(flung.map(\.scaleX).min())
-        #expect(flingLow < tapLow - 0.02, "fling \(flingLow) against tap \(tapLow)")
-        #expect(flingLow >= 1 - ZoomLandingBounce.deepestDip - 0.005)
+        #expect(abs(flingLow - 1) < 0.0001, "a fling dipped to \(flingLow)")
         try expectLandsInShape(flung)
     }
 

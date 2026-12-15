@@ -43,6 +43,8 @@ enum DebugDashboardWiring {
         entries += DebugDashboardTools.entries(
             cacheCoordinator: container.cacheCoordinator, localStore: container.localStore
         )
+        // The map's usage measure (#2935).
+        if let usage = container.makeMapUsageDebugEntry() { entries.append(usage) }
         entries.append(DebugDashboard.logsEntry)
         DebugDashboard.entries = entries
         Task { await refreshViewer(container: container) }

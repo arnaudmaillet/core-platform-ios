@@ -284,6 +284,15 @@ public protocol ZoomFlightCard: UIView {
     /// this in instead.
     func setZoomLandingLiveMedia(_ view: UIView)
 
+    /// The content blend AS DRAWN right now (`setZoomContentBlend`'s value
+    /// on the presentation layer, mid-animation included): 1 the card's own
+    /// content, 0 the picture at the other end. What rides the picture's
+    /// curve reads it every frame (`ZoomArrivalLiveMedia`, #2926). Nil — the
+    /// default — for a card that draws no blend.
+    ///
+    /// ⚠️ A REQUIREMENT, for the reason `setZoomContentBlend` gives.
+    var zoomPresentedContentBlend: CGFloat? { get }
+
     /// Re-anchors the live surface for a flight. An `AVPlayerLayer` whose
     /// *bounds* animate does not track the animation smoothly — its video rect
     /// snaps — so the surface is laid out once at destination size and driven
@@ -350,6 +359,7 @@ public extension ZoomFlightCard {
     var zoomLiveMediaTracksCardBounds: Bool { false }
     func setZoomContentBlend(_ t: CGFloat) {}
     func setZoomLandingLiveMedia(_ view: UIView) {}
+    var zoomPresentedContentBlend: CGFloat? { nil }
     func prepareZoomLiveMediaForFlight(destinationSize: CGSize) {}
     var zoomStillMediaSurface: UIView? { nil }
     var zoomStillMediaNativeSize: CGSize? { nil }

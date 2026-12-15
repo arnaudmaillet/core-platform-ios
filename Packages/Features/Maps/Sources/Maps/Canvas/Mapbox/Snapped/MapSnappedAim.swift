@@ -71,6 +71,20 @@ enum MapSnappedAim {
         guard length > 0 else { return [] }
         var taken: Set<String> = []
         var ranked: [MapSnappedPick.Candidate] = []
+        // Aim beats novelty (#2924): within the narrow cone, the nearest.
+        if let aim = tuning.aimCone {
+            typealias Aimed = (candidate: MapSnappedPick.Candidate, distance: Double, index: Int)
+            let aimed = candidates.enumerated().compactMap { index, candidate -> Aimed? in
+                guard candidate.id != focused,
+                      let seen = bearing(of: candidate, from: origin, direction: direction, length: length),
+                      seen.angle <= aim * .pi / 180 else { return nil }
+                return (candidate, seen.distance, index)
+            }.sorted { ($0.distance, $0.index) < ($1.distance, $1.index) }
+            for (candidate, _, _) in aimed {
+                taken.insert(candidate.id)
+                ranked.append(candidate)
+            }
+        }
         for cone in tuning.cones {
             let half = cone * .pi / 180
             var scored: [(candidate: MapSnappedPick.Candidate, score: Double, index: Int)] = []
@@ -95,6 +109,18 @@ enum MapSnappedAim {
         return ranked
     }
 
+    /// `candidate`'s distance from `origin` and its angle off `direction`
+    /// (radians); nil on `origin` itself.
+    private static func bearing(
+        of candidate: MapSnappedPick.Candidate, from origin: CGPoint, direction: CGVector, length: CGFloat
+    ) -> (distance: Double, angle: Double)? {
+        let dx = Double(candidate.centre.x - origin.x), dy = Double(candidate.centre.y - origin.y)
+        let distance = hypot(dx, dy)
+        guard distance > 0.5 else { return nil }
+        let cosine = (dx * Double(direction.dx) + dy * Double(direction.dy)) / (distance * Double(length))
+        return (distance, acos(max(-1, min(1, cosine))))
+    }
+
     /// The detent a drawn `distance` (from the gesture's start to the finger
     /// now) holds: the first wide, then even slices, capped. A flick (`speed`
     /// past `flickSpeed`) holds the first, whatever its length.
@@ -117,6 +143,9 @@ enum MapSnappedAim {
         let focused: String?
         let seen: Set<String>
         let draws: Bool
+        /// The swipe scrubs the step (#2931, the MVP): it aims from
+        /// `MapStepScrub.start`, before it counts as a step.
+        var scrubs = false
     }
 
     /// What `swipe` aims at: nil while it would not count as a step. Plain,
@@ -126,7 +155,9 @@ enum MapSnappedAim {
         _ swipe: Swipe, tuning: MapSnappedNavTuning = .standard, aimTuning: MapSnappedAimTuning = .standard
     ) -> Aim? {
         let distance = hypot(swipe.translation.dx, swipe.translation.dy)
-        guard MapSwipeClassifier.isStep(distance: distance, speed: swipe.speed, tuning: tuning) else { return nil }
+        guard swipe.scrubs
+            ? distance >= MapStepScrub.start
+            : MapSwipeClassifier.isStep(distance: distance, speed: swipe.speed, tuning: tuning) else { return nil }
         let direction = MapSwipeClassifier.stepDirection(forTranslation: swipe.translation)
         let shown = Set(swipe.onScreen.map(\.id))
         let ranked = ranked(

@@ -109,12 +109,15 @@ struct PlacementCollisionGrid {
     ///
     /// `corner` makes the candidate a rounded square (#2648); nil, a circle.
     /// `halves`, a rounded rectangle (#2785: half its width and height, with
-    /// a corner).
+    /// a corner). `crossGap`: more clearance between a circle and a square
+    /// (#2925, `PlacementConfig.bubbleGap`); 0, none.
     func isFree(
         x: Double, y: Double, radius: Double, corner: Double? = nil,
-        halves: (width: Double, height: Double)? = nil, clearance: Double
+        halves: (width: Double, height: Double)? = nil, clearance: Double, crossGap: Double = 0
     ) -> Bool {
-        blocker(x: x, y: y, radius: radius, corner: corner, halves: halves, clearance: clearance) == nil
+        blocker(
+            x: x, y: y, radius: radius, corner: corner, halves: halves, clearance: clearance, crossGap: crossGap
+        ) == nil
     }
 
     /// The first placed circle (in a fixed order: by cell, then latest filed)
@@ -122,10 +125,11 @@ struct PlacementCollisionGrid {
     /// it is free.
     func blocker(
         x: Double, y: Double, radius: Double, corner: Double? = nil,
-        halves: (width: Double, height: Double)? = nil, clearance: Double
+        halves: (width: Double, height: Double)? = nil, clearance: Double, crossGap: Double = 0
     ) -> Circle? {
         let reach = radius + clearance
-        let span = max(max(halves.map { max($0.width, $0.height) } ?? radius, radius) + clearance, 0)
+        let isCircle = corner == nil && halves == nil
+        let span = max(max(halves.map { max($0.width, $0.height) } ?? radius, radius) + clearance + crossGap, 0)
         let halfWidth = halves?.width ?? radius
         let halfHeight = halves?.height ?? radius
         let firstColumn = clampedCell((x - span - originX) / cell, limit: columns)
@@ -146,11 +150,13 @@ struct PlacementCollisionGrid {
                     }
                     let circle = circles[Int(entry.circle)]
                     tally.circleTests += 1
-                    let hit = corner == nil && halves == nil && circle.isCircle
+                    // A circle and a square keep the cross gap more (#2925).
+                    let cross = circle.isCircle == isCircle ? 0 : crossGap
+                    let hit = isCircle && circle.isCircle
                         ? overlaps(circle, x: x, y: y, reach: reach)
                         : overlaps(
                             circle, x: x, y: y, halfWidth: halfWidth, halfHeight: halfHeight,
-                            corner: corner ?? radius, clearance: clearance
+                            corner: corner ?? radius, clearance: clearance + cross
                         )
                     if hit { return circle }
                     filing = entry.next

@@ -20,6 +20,7 @@ extension MapboxCanvas {
     func installEdgeZoom(gesture: Bool) {
         let controller = MapEdgeZoomController()
         controller.host = self
+        controller.onGrabEnded = { [weak self] seconds in self?.onUsage?(.edgeZoomGrabbed(seconds: seconds)) }
         edgeZoom = controller
         let ruler = controller.ruler
         // The bubble names the angle once the map tilts (#2668, part 2).
@@ -135,6 +136,7 @@ extension MapboxCanvas: MapEdgeZoomHost {
         faces.releaseLayout()
         // Free, but with the halo lit: about the focused post (#2808).
         snappedNav?.edgeZoomBegan()
+        usageCause = .finger
         beginMoving()
     }
 

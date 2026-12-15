@@ -96,6 +96,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// Whether the viewer has an account. A guest has no people: no
         /// favourites dock, no Friends / Following rows.
         public var isMember: @MainActor () -> Bool
+        /// Whether the viewer is 13–17 (`TeenProtections.isMinor`): their
+        /// reader from the map is finite (#2926, `-map-mvp`).
+        public var isMinor: @MainActor () -> Bool
         /// Where the device is, for the locate button and the "See posts
         /// around you" card.
         public var locator: any CurrentCountryLocating
@@ -111,6 +114,17 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// followed places, the people rails, the dock — are the active
         /// profile's.
         public var storageScope: StorageScope
+        /// A face's Report (#2928, `-map-mvp`): the post's report, as the
+        /// feed files it. Nil: no Report.
+        public var reporting: (any ContentReporting)?
+        /// A face's Block (#2928, `-map-mvp`): the author blocked, as their
+        /// profile blocks them. Nil: no Block.
+        public var blocking: (@MainActor (ProfileID) async throws -> Void)?
+        /// The viewer's sound choice (#2929): the speaker on the heard face.
+        public var soundChoice: SoundChoice
+        /// Where the map's usage goes (#2935, flag on and off): the
+        /// on-device recorder in debug builds, `MapUsageOff` in Release.
+        public var usage: any MapUsageRecording
 
         public init(
             repository: any GeoDiscoveryProviding,
@@ -133,11 +147,18 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             stakePacks: (any StakePackSelling)?,
             profileItems: (any ProfileItemSelling)?,
             isMember: @escaping @MainActor () -> Bool,
+            isMinor: @escaping @MainActor () -> Bool,
             locator: any CurrentCountryLocating,
             analyticsConsent: @escaping @Sendable () async -> Bool,
             localStore: LocalStore?,
-            storageScope: StorageScope
+            storageScope: StorageScope,
+            reporting: (any ContentReporting)?,
+            blocking: (@MainActor (ProfileID) async throws -> Void)?,
+            soundChoice: SoundChoice,
+            usage: any MapUsageRecording
         ) {
+            self.reporting = reporting
+            self.blocking = blocking
             self.repository = repository
             self.rowPeople = rowPeople
             self.followEvents = followEvents
@@ -158,10 +179,13 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.stakePacks = stakePacks
             self.profileItems = profileItems
             self.isMember = isMember
+            self.isMinor = isMinor
             self.locator = locator
             self.analyticsConsent = analyticsConsent
             self.localStore = localStore
             self.storageScope = storageScope
+            self.soundChoice = soundChoice
+            self.usage = usage
         }
     }
 
@@ -184,6 +208,12 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let favorites: MapFavoritesStore
     /// Whose map posts the viewer has seen (#2813), on the device.
     private let seenPeople: MapSeenPeopleStore
+    /// Which map posts the viewer has seen and watched (#2926, `-map-mvp`).
+    private let seenPosts: MapSeenPosts
+    /// The face menu's corrections, report and block (#2928, `-map-mvp`).
+    private let corrections: MapFaceCorrections
+    private let reporting: (any ContentReporting)?
+    private let blocking: (@MainActor (ProfileID) async throws -> Void)?
     /// The interface-typed seam the composition root hands to other features.
     public var profileFavorites: any MapProfileFavoriting { favorites }
     /// Whether a person has posts on the map (#2713): the search's "View on
@@ -195,7 +225,14 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let stakePacks: (any StakePackSelling)?
     private let profileItems: (any ProfileItemSelling)?
     private let isMember: @MainActor () -> Bool
+    private let isMinor: @MainActor () -> Bool
+    /// Names the places at the seams (#2927, `-map-mvp`).
+    private let areaNamer: any MapAreaNaming
     private let analyticsConsent: @Sendable () async -> Bool
+    private let soundChoice: SoundChoice
+    private let usage: any MapUsageRecording
+    /// "Your posts show at neighbourhood level", once per account (#2930).
+    private let precisionNotice: MapPrecisionNotice
     /// One for the app's lifetime: every map the builder makes reads and
     /// folds into the same stored pins.
     private let pinsCache: MapPinsLocalCache?
@@ -211,7 +248,11 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             ? nil : localStore.map(MapPinsLocalCache.init(store:))
         self.peopleCache = localStore.map(MapPeopleLocalCache.init(store:))
         self.isMember = dependencies.isMember
+        self.isMinor = dependencies.isMinor
+        self.areaNamer = MapboxAreaNamer(token: MapboxAreaNamer.bundleToken())
         self.analyticsConsent = dependencies.analyticsConsent
+        self.soundChoice = dependencies.soundChoice
+        self.usage = dependencies.usage
         self.locator = dependencies.locator
         self.countryAccess = dependencies.countryAccess
         self.stakePacks = dependencies.stakePacks
@@ -230,6 +271,11 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.authorPosts = dependencies.authorPosts
         self.favorites = MapFavoritesStore(scope: storageScope)
         self.seenPeople = MapSeenPeopleStore(scope: storageScope)
+        self.seenPosts = MapSeenPosts(scope: storageScope)
+        self.corrections = MapFaceCorrections(scope: storageScope)
+        self.reporting = dependencies.reporting
+        self.blocking = dependencies.blocking
+        self.precisionNotice = MapPrecisionNotice(scope: storageScope)
         #if DEBUG
         favorites.resetIfAsked()
         #endif
@@ -328,8 +374,10 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             // A marker's or a cluster's posts are everything it has: the feed
             // knows its last post is the end, and a swipe up there closes it
             // (#628).
-            makeSnapFeed: { postIDs in
-                feedFeature().makeSnapFeedViewController(
+            makeSnapFeed: { postIDs, onward in
+                // With `-map-mvp`, the reader goes on past them (#2926).
+                if let onward { return feedFeature().makeSnapFeedViewController(postIDs: postIDs, onward: onward) }
+                return feedFeature().makeSnapFeedViewController(
                     postIDs: postIDs, ownsInteractiveDismissal: true, sourceIsComplete: true
                 )
             },
@@ -340,7 +388,11 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             // carries the semantic cluster's place page through, so a
             // text-faced city or country dismisses downward into it like a
             // media-faced one does.
-            pushPlainSnapFeed: { postIDs, presenter, beneath, opening in
+            pushPlainSnapFeed: { postIDs, presenter, beneath, opening, onward in
+                if let onward {
+                    feedFeature().pushSnapFeed(postIDs: postIDs, from: presenter, onward: onward, opening: opening)
+                    return
+                }
                 feedFeature().pushSnapFeed(
                     postIDs: postIDs, from: presenter, sourceIsComplete: true, beneath: beneath, opening: opening
                 )
@@ -369,10 +421,30 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             // Always: the locked guest map's card is its only way out, on
             // the fleet too, where there is no country access yet (#564).
             // Members there still see no location controls without it.
-            locator: locator
+            locator: locator,
+            soundChoice: soundChoice,
+            precisionNotice: precisionNotice
         )
         // The dock's and the rows' people open on their last list (#1776).
         map.peopleCache = peopleCache
+        // The usage measure (#2935), flag on and off.
+        map.usage.recorder = usage
+        // Who posted what (#2925, `-map-mvp`): the posts themselves, as the
+        // feed holds them — `RadarPin` carries no author.
+        if MapFlags.mvp {
+            map.mvp.postAuthors = MapPostAuthors(load: { ids in
+                MapPostAuthorsOverFeed.authors(await feedFeature().galleryPosts(ids))
+            })
+            map.mvp.seenPosts = seenPosts
+            map.mvp.isMinor = isMinor
+            map.mvp.areaNamer = areaNamer
+            map.mvp.corrections = corrections
+            map.mvp.reporting = reporting
+            map.mvp.blocking = blocking
+            // The row's stories (#2934): the posts the feed holds.
+            map.mvp.galleryPosts = { ids in await feedFeature().galleryPosts(ids) }
+            map.mvp.heldGalleryPost = { id in feedFeature().heldGalleryPost(id) }
+        }
         // Nothing plays on the map (`AvatarMotionPolicy`).
         map.traitOverrides.avatarMotionScreen = .map
         map.applyAnalyticsConsent(analyticsConsent)

@@ -108,7 +108,9 @@ extension MapFacesScene {
     func refreshSheets() {
         let sheets = renderer.sheets
         guard sheets.isEnabled else { return }
-        let members = Set(topIDs)
+        // The MVP (#2922): the heard face's sheet alone moves at rest.
+        let animated = Self.sheetFaces(topIDs, mvp: Self.haloStill)
+        let members = Set(animated)
         for (id, record) in model.records where record.sheet != MapFaceInstance.noCell {
             if !members.contains(id) || record.tier?.isTop != true || model.reduceMotion {
                 setSheet(MapFaceInstance.noCell, rate: 0, for: id)
@@ -119,7 +121,7 @@ extension MapFacesScene {
         // QA (`-map-top-three-sheets-qa`): every top face wears a sheet, the
         // first clip's when it has none, for the budget with three animating.
         let stand = Self.forcesSheets ? sheetSources.values.min { $0.sheetID < $1.sheetID } : nil
-        for id in topIDs {
+        for id in animated {
             guard let source = sheetSources[id] ?? stand, let record = model.records[id], record.tier?.isTop == true
             else { continue }
             // Cropped to the face's shape (#2785): a new shape, a new sheet.
@@ -142,6 +144,13 @@ extension MapFacesScene {
             }
         }
         if changed { setNeedsFrame() }
+    }
+
+    /// The faces whose sheet animates: the three; with the MVP (#2922,
+    /// "at rest, the only motion is the heard post's own video") the first
+    /// alone, the heard face. Pure.
+    nonisolated static func sheetFaces(_ topIDs: [String], mvp: Bool) -> [String] {
+        mvp ? Array(topIDs.prefix(1)) : topIDs
     }
 
     static func sheetKey(_ sheetID: String, aspect: MapFaceAspect = .square) -> String {

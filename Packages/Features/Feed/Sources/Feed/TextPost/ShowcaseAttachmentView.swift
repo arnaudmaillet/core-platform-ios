@@ -18,6 +18,7 @@ import UIKit
 ///   │ [            Open           ] │
 ///   ╰───────────────────────────────╯
 ///   [📍 Add a Place]   or   [📍 Skatepark de Bercy ✕]
+///                              Shown on the map in this neighbourhood, …
 /// ```
 ///
 /// - **The card is a preview here:** it takes no touch — its Open would
@@ -25,6 +26,10 @@ import UIKit
 ///   and the place answer.
 /// - **The place is the showcase's:** removing the card removes it too, as a
 ///   text post carries no place (`TextPostPlace`).
+/// - **Under a place, one plain line** (#2930): the post shows around its
+///   neighbourhood, never at the exact spot (`PostPlacePrecision`). Fixed
+///   for everyone today — a teen's always is; an adult's "Precise location"
+///   switch is its own issue.
 final class ShowcaseAttachmentView: UIView {
     /// The ✕: the author takes the card off.
     var onRemove: (() -> Void)?
@@ -39,6 +44,7 @@ final class ShowcaseAttachmentView: UIView {
         aspect: .pill(.quiet), size: .row, content: AppButton.Content(title: ShowcaseCopy.addPlace, symbol: "mappin.and.ellipse")
     )
     private let clearPlaceButton = AppIconButton(style: .glyph, content: .symbol("xmark.circle.fill"))
+    private let precisionLine = UILabel()
     private let stack = UIStackView()
     private(set) var place: TextPostPlace?
 
@@ -80,10 +86,19 @@ final class ShowcaseAttachmentView: UIView {
             removeButton.trailingAnchor.constraint(equalTo: cardHolder.trailingAnchor, constant: -Spacing.xs),
         ])
 
+        precisionLine.text = ShowcaseCopy.precisionLine
+        precisionLine.font = .appFont(forTextStyle: .footnote)
+        precisionLine.adjustsFontForContentSizeCategory = true
+        precisionLine.textColor = .secondaryLabel
+        precisionLine.numberOfLines = 0
+        precisionLine.isHidden = true
+
         stack.axis = .vertical
         stack.spacing = Spacing.sm
         stack.addArrangedSubview(cardHolder)
         stack.addArrangedSubview(placeRow)
+        stack.addArrangedSubview(precisionLine)
+        stack.setCustomSpacing(Spacing.xs, after: placeRow)
         stack.pin(to: self)
     }
 
@@ -101,11 +116,13 @@ final class ShowcaseAttachmentView: UIView {
         placeButton.setContent(content, animated: window != nil)
         placeButton.accessibilityHint = place == nil ? ShowcaseCopy.addPlaceHint : ShowcaseCopy.changePlaceHint
         clearPlaceButton.isHidden = place == nil
+        precisionLine.isHidden = place == nil
     }
 
     #if DEBUG
     var debugPlaceTitle: String? { placeButton.content.title }
     var debugShowsClearPlace: Bool { !clearPlaceButton.isHidden }
+    var debugPrecisionLine: String? { precisionLine.isHidden ? nil : precisionLine.text }
     func debugRemove() { onRemove?() }
     func debugClearPlace() { onClearPlace?() }
     #endif
@@ -118,4 +135,6 @@ enum ShowcaseCopy {
     static let changePlaceHint = "Choose another place."
     static let removePlace = "Remove place"
     static let removeCard = "Remove channel card"
+    /// Under a place (#2930): where others see the post.
+    static let precisionLine = "Shown on the map in this neighbourhood, never at the exact spot."
 }

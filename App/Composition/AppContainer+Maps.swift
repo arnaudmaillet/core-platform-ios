@@ -3,6 +3,9 @@ import Connect
 import CoreContracts
 import CoreModels
 import CoreNavigation
+#if DEBUG
+import DebugDashboard
+#endif
 import CoreStorage
 import EmoteKit
 import FeedInterface
@@ -133,6 +136,8 @@ extension AppContainer {
             profileItems: profileItems,
             // A guest has no people: no favourites dock, no Friends / Following.
             isMember: { [unowned self] in self.memberGate.isMember },
+            // 13–17: the map's reader is finite (#2926).
+            isMinor: { [unowned self] in self.teenProtections.isMinor },
             locator: currentCountry,
             // Mapbox's telemetry follows it (#2614).
             analyticsConsent: { [accountRepository] in await Self.analyticsConsent(from: accountRepository) },
@@ -140,9 +145,38 @@ extension AppContainer {
             // its markers (#893).
             localStore: localStore,
             // The map's own stores are the active profile's (#2376).
-            storageScope: storageScope
+            storageScope: storageScope,
+            // A face's Report and Block (#2928, `-map-mvp`): the app's own —
+            // the report the feed files, the block a profile makes.
+            reporting: profileReportRepository,
+            blocking: { [profileRepository] id in try await profileRepository.setBlocked(true, for: id) },
+            soundChoice: soundChoice,
+            usage: mapUsage
         ))
     }
+
+    /// The map's usage measure (#2935): until
+    /// arnaudmaillet/core-platform-backend#1008 lands, the events stay on the
+    /// device in debug builds only — with the account's analytics consent,
+    /// read again at every session — and nothing is recorded in Release.
+    func makeMapUsage() -> any MapUsageRecording {
+        #if DEBUG
+        MapUsageRecorder(
+            consent: { [accountRepository] in await Self.analyticsConsent(from: accountRepository) },
+            defaults: .standard, scope: storageScope, now: { Date() }, calendar: .current
+        )
+        #else
+        MapUsageOff()
+        #endif
+    }
+
+    #if DEBUG
+    /// The debug dashboard's "Map usage" (#2935): the session's numbers live,
+    /// flag on vs off, and the export.
+    func makeMapUsageDebugEntry() -> DebugDashboard.Entry? {
+        (mapUsage as? MapUsageRecorder).map(MapUsagePanel.entry(for:))
+    }
+    #endif
 
     /// Whether the account gave its analytics consent: false for a guest (no
     /// account to read) and when the record cannot be read — no usage data

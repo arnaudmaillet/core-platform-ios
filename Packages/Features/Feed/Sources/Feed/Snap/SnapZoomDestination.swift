@@ -580,6 +580,7 @@ final class SnapZoomDestination {
         }
         #endif
         host.flight.flightChrome = nil
+        host.flight.endHeroArrival()
         host.flight.isAwaitingZoomPresentation = false
         host.installAuthorPillAfterLanding()
         // Back to the conservative reading for whatever presents next: this
@@ -736,7 +737,9 @@ final class SnapZoomDestination {
     /// Never while the side list is open or moving (#1425): a rightward drag
     /// then closes the list, and the screen stays.
     var isReadyForInteractiveDismissal: Bool {
-        !host.collectionView.isDecelerating && !(host.sideList?.isEngaged ?? false)
+        // Never mid page scroll, flung or dragged off its page (#2934, `SnapPagerScrollLock`).
+        !host.collectionView.isDecelerating && !SnapPagerScrollLock.isBetweenPages(host.collectionView)
+            && !(host.sideList?.isEngaged ?? false)
     }
 
     /// ⚠️ THE POST ON SCREEN RIGHT NOW, not the one that opened this screen.
@@ -840,7 +843,7 @@ final class SnapZoomDestination {
                 + " streamAtBottom=\((host.commentsContentVC as? PostDetailViewController)?.streamIsAtBottom.description ?? "-")")
         }
         #endif
-        guard host.isAtEndOfSource, !host.isKeyboardOnScreen else { return false }
+        guard host.isAtEndOfSource, !host.isKeyboardOnScreen, !host.viewModel.endRebounds else { return false }
         let point = host.collectionView.convert(location, from: view)
         guard let hit = host.collectionView.hitTest(point, with: nil) else { return true }
         let inPageDriveBand = host.commentsEngagedID != nil && host.commentsCoordinator.engagedCell().map { cell in

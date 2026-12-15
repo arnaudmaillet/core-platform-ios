@@ -86,7 +86,9 @@ final class MapHeardFace {
         // Straight from one face to the next, no "none" between: the faces
         // carry the halo across (`MapHaloHandoff`).
         stop(notifying: false)
-        guard let playback = start(heard.postID) else {
+        // A close that flew home live (#2926): the face adopts the player it
+        // landed on — playing and heard, nothing restarts.
+        guard let playback = landedPlayback(for: heard.postID) ?? start(heard.postID) else {
             onFaceChange?(nil, nil)
             return
         }
@@ -137,7 +139,11 @@ final class MapHeardFace {
     /// The face of `postID` opens: its playback, handed to the page — which
     /// joins its player, picture and sound carrying on — and ended as opened.
     /// Nil when that post is not the one heard.
-    func takeForOpen(_ postID: PostID?) -> (any FeedHeardPlayback)? {
+    ///
+    /// `keepingForReturn` (#2926, the map's reader): the player is KEPT for
+    /// the face, the reader closing home to it (`kept`), rather than let go
+    /// once the page leaves it.
+    func takeForOpen(_ postID: PostID?, keepingForReturn: Bool = false) -> (any FeedHeardPlayback)? {
         guard let current, current.top.postID == postID else { return nil }
         self.current = nil
         if isHeld {
@@ -145,8 +151,47 @@ final class MapHeardFace {
             current.playback.playOn()
         }
         onFaceChange?(nil, nil)
-        current.playback.end(opened: true)
+        releaseKept()
+        if keepingForReturn, let heardReturn = current.playback.keepForReturn() {
+            kept = (current.top, heardReturn)
+        } else {
+            current.playback.end(opened: true)
+        }
         return current.playback
+    }
+
+    // MARK: - The face kept for its reader's close (#2926)
+
+    /// The opened face's player, kept while its post is read.
+    private(set) var kept: (top: Top, heardReturn: any FeedHeardReturn)?
+
+    /// The reader shows `postID`: away from the opened post the kept player
+    /// parks, back on it the page joins it again.
+    func readerShows(_ postID: PostID) {
+        guard let kept else { return }
+        kept.heardReturn.readerShowsOpenedPost(kept.top.postID == postID)
+    }
+
+    /// A close stages toward the kept face: its live picture for the card.
+    func beginArrival() -> UIView? { kept?.heardReturn.beginArrival() }
+
+    /// The close's picture has crossed `share` to the face.
+    func crossArrival(_ share: CGFloat) { kept?.heardReturn.crossArrival(share) }
+
+    /// The close was abandoned.
+    func abandonArrival() { kept?.heardReturn.abandonArrival() }
+
+    /// The face that flew home live, taken by the pick that names it.
+    private func landedPlayback(for postID: PostID) -> (any FeedHeardPlayback)? {
+        guard let kept, kept.top.postID == postID, let landed = kept.heardReturn.land() else { return nil }
+        self.kept = nil
+        return landed
+    }
+
+    /// No close is coming home to the kept face any more.
+    func releaseKept() {
+        kept?.heardReturn.release()
+        kept = nil
     }
 
     // MARK: - What stops it from outside
@@ -196,6 +241,12 @@ final class MapHeardFace {
         let timer = Timer(timeInterval: interval, repeats: true) { _ in MainActor.assumeIsolated { check() } }
         RunLoop.main.add(timer, forMode: .common)
         watch = timer
+    }
+
+    /// The viewer muted or unmuted the map (#2929): the face heard keeps its
+    /// picture, its sound fades out or back in (`FeedHeardPlayback`).
+    func soundChoiceChanged() {
+        current?.playback.soundChoiceChanged()
     }
 
     /// Whether `postID` is the post heard now.

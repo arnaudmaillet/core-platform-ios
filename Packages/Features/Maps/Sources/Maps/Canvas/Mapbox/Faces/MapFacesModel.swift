@@ -2,6 +2,27 @@ import CoreGraphics
 import CoreLocation
 import simd
 
+/// A face's shape as drawn: its width over its height (1 the square) and its
+/// corner over its radius (1 the circle) — `MapFaceMotion.Sample`'s.
+struct MapFaceVisualShape: Equatable {
+    var aspect: Double
+    var corner: Double
+
+    /// From `from` toward `to` by `weight` (0…1); the aspect through its
+    /// logarithm, so 4:5 and 5:4 are as far from the square.
+    static func mix(_ from: MapFaceVisualShape, _ to: MapFaceVisualShape, weight: Double) -> MapFaceVisualShape {
+        let weight = min(max(weight, 0), 1)
+        let aspect = exp(log(max(from.aspect, 0.01)) * (1 - weight) + log(max(to.aspect, 0.01)) * weight)
+        return MapFaceVisualShape(aspect: aspect, corner: from.corner + (to.corner - from.corner) * weight)
+    }
+
+    /// Whether `other` is this shape, near enough that no one would see
+    /// the difference.
+    func isNear(_ other: MapFaceVisualShape) -> Bool {
+        abs(aspect - other.aspect) < 0.01 && abs(corner - other.corner) < 0.01
+    }
+}
+
 /// One identity on the faces layer (#2628): where it stands, how much it
 /// matters, its pictures, its place in the last layout and its springs.
 struct MapFaceRecord {
@@ -19,6 +40,11 @@ struct MapFaceRecord {
     var isBare = false
     /// Its rim runs round its mark's cut (`MapFaceRim.rimFollowsCut`, #2792).
     var rimFollowsCut = false
+    /// Its author's avatar on the GPU (#2925, `-map-mvp`,
+    /// `MapFaceAuthorMark`): `noCell`, no mark. A text post's icon in a
+    /// bubble rather than bare.
+    var authorCell: UInt32 = MapFaceInstance.noCell
+    var isBubble = false
     /// Its sprite sheet on the GPU, packed (`MapFaceSheetCode`), and its
     /// frames per second: drawn only while it is one of the top three
     /// (#2637). `noCell`: none.
@@ -50,8 +76,26 @@ struct MapFaceRecord {
     var motion: MapFaceMotion
     /// What it shows now (stepped while it moves).
     var current: MapFaceMotion.Sample
+    /// A visual scale over what its springs draw (#2931, the swipe
+    /// scrubbing the step): its size. 1: none.
+    var visualScale = 1.0
+    /// A visual shape over what its springs draw (#2931): the aspect and
+    /// corner a scrubbed face morphs toward with the slide, so a face that
+    /// will stand as a 4:5 rectangle turns into one as it grows. Nil: none.
+    var visualShape: MapFaceVisualShape?
+    /// A visual offset over its springs' (#2931): the scrubbed face moves
+    /// toward its place after the step with the slide. Zero: none.
+    var visualOffset: CGVector = .zero
 
     var isHidden: Bool { isConcealed }
+    /// What it draws now: its springs' sample, under the scrub's shape.
+    var drawn: MapFaceMotion.Sample {
+        var drawn = current
+        if let shape = visualShape { drawn = drawn.aspected(shape.aspect).cornered(shape.corner) }
+        drawn.dx += Double(visualOffset.dx)
+        drawn.dy += Double(visualOffset.dy)
+        return drawn
+    }
     var hasPicture: Bool { cell != MapFaceInstance.noCell }
 }
 
@@ -299,6 +343,16 @@ struct MapFacesModel {
         records[id]?.badge = cell
     }
 
+    /// `id`'s author mark (#2925): its avatar's cell (`noCell`: none).
+    mutating func setAuthor(_ cell: UInt32, for id: String) {
+        records[id]?.authorCell = cell
+    }
+
+    /// `id`'s icon sits in a bubble (#2925) rather than bare.
+    mutating func setBubble(_ on: Bool, for id: String) {
+        records[id]?.isBubble = on
+    }
+
     /// `id` animates the sprite sheet `code` names at `rate` frames per
     /// second while it is a top face (`noCell`: it stands still).
     mutating func setSheet(_ code: UInt32, rate: Float, for id: String) {
@@ -500,6 +554,41 @@ struct MapFacesModel {
         return moving
     }
 
+    /// `id` draws at `scale` times what its springs draw (#2931), its place
+    /// unchanged.
+    mutating func setVisualScale(_ scale: Double, of id: String) {
+        guard records[id] != nil, records[id]?.visualScale != scale else { return }
+        records[id]?.visualScale = scale
+    }
+
+    /// `id` draws at `shape`'s aspect and corner (#2931); nil, its springs'.
+    mutating func setVisualShape(_ shape: MapFaceVisualShape?, of id: String) {
+        guard records[id] != nil, records[id]?.visualShape != shape else { return }
+        records[id]?.visualShape = shape
+    }
+
+    /// `id` draws `offset` away from its springs' place (#2931).
+    mutating func setVisualOffset(_ offset: CGVector, of id: String) {
+        guard records[id] != nil, records[id]?.visualOffset != offset else { return }
+        records[id]?.visualOffset = offset
+    }
+
+    /// The scrubbed step committed (#2931): `id`'s springs take over from
+    /// what it draws now — size, shape and place — and the visual layers
+    /// go, so the layout after the step springs on from there, unseen.
+    mutating func bakeVisual(of id: String, at time: Double) {
+        guard var record = records[id] else { return }
+        var drawn = record.drawn
+        drawn.scale *= record.visualScale
+        record.motion.snap(drawn, at: time)
+        record.current = record.motion.sample(at: time)
+        record.visualScale = 1
+        record.visualShape = nil
+        record.visualOffset = .zero
+        records[id] = record
+        active.insert(id)
+    }
+
     /// Whether `record` draws anything now.
     func isDrawn(_ record: MapFaceRecord) -> Bool {
         !record.isHidden && isOnTheMap(record)
@@ -531,7 +620,14 @@ struct MapFacesModel {
             guard let record = records[id] else { continue }
             let haloOnly = keepingHalo && record.isHidden && record.wearsHalo && isOnTheMap(record)
             guard isDrawn(record) || haloOnly else { continue }
-            out.append(Self.instance(of: record, size: Float(largestDiameter)))
+            let face = Self.instance(of: record, size: Float(largestDiameter))
+            out.append(face)
+            // Its author's mark, right after it (#2925); never on the heard
+            // face, whose pill names its author already.
+            if record.tier?.isFace == true, !haloOnly, !record.wearsHalo,
+               let mark = MapFaceAuthorMark.instance(for: face, cell: record.authorCell) {
+                out.append(mark)
+            }
         }
         if split == order.count { aboveHalo = out.count }
         return (out, aboveHalo)
@@ -553,13 +649,14 @@ struct MapFacesModel {
     static func instance(of record: MapFaceRecord, size: Float) -> MapFaceInstance {
         let split = MapFacesGeo.split(record.anchor.mercator)
         let ecef = record.anchor.ecef
-        let now = record.current
+        let now = record.drawn
         var flags: UInt32 = 0
         if record.isHidden { flags |= MapFaceInstance.Flags.hidden }
         if record.isHighlighted { flags |= MapFaceInstance.Flags.highlight }
         if record.isLocked { flags |= MapFaceInstance.Flags.locked }
         if record.isBare { flags |= MapFaceInstance.Flags.bare }
         if record.rimFollowsCut { flags |= MapFaceInstance.Flags.cutRim }
+        if record.isBubble { flags |= MapFaceInstance.Flags.bubble }
         // The corner rides in the flags' high bits (#2648): a circle's are 0.
         flags |= MapFaceInstance.Flags.cornerBits(now.corner)
         let rim = Float(now.dot) * dotRimWidth + Float(1 - now.dot) * rimWidth
@@ -573,7 +670,7 @@ struct MapFacesModel {
         }
         return MapFaceInstance(
             mercHi: split.hi, mercLo: split.lo, ecef: SIMD4(Float(ecef.x), Float(ecef.y), Float(ecef.z), 0),
-            offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale), size: size,
+            offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale * record.visualScale), size: size,
             alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell, badge: record.badge,
             flags: flags, rim: rim, sheet: animates ? record.sheet : MapFaceInstance.noCell,
             sheetRate: animates ? record.sheetRate : 0, aspect: Float(now.aspect), content: Float(record.aspect.ratio)
@@ -605,12 +702,13 @@ struct MapFacesModel {
         guard let record = records[id], let tier = record.tier, !record.isLeaving,
               isDrawn(record) || (includingHidden && isOnTheMap(record)),
               let anchor = placing(record.anchor) else { return nil }
-        let now = record.current
+        let now = record.drawn
         let outline = outline(of: now)
+        let scale = anchor.scale * record.visualScale
         return MapFaceSlot(
             id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
-            radius: outline.radius * anchor.scale, isDot: now.dot >= 0.5, tier: tier,
-            corner: outline.corner * anchor.scale, isBare: record.isBare,
+            radius: outline.radius * scale, isDot: now.dot >= 0.5, tier: tier,
+            corner: outline.corner * scale, isBare: record.isBare,
             isMarked: record.badge != MapFaceInstance.noCell, rimFollowsCut: record.rimFollowsCut,
             aspect: outline.aspect
         )

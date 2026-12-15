@@ -298,7 +298,7 @@ public final class VideoPlaybackController {
     /// How many surfaces are holding a player right now. The measurement the
     /// capacity claim is worth nothing without — see `VideoPoolIdentityTests`,
     /// which asserts it against the number of distinct clips on screen.
-    public var activePlayerCount: Int { activePlayers.count }
+    public var activePlayerCount: Int { activePlayers.count - heroLeasedLoanCount }
 
     /// `poolSize` is the size of the **idle-player cache**, not a concurrency
     /// limit: `play` mints a new `AVPlayer` when the cache is empty, and the
@@ -1735,7 +1735,7 @@ public final class VideoPlaybackController {
         generationCounter += 1
         return generationCounter
     }
-
+    var heroLeases = HeroLeaseLedger() // The hero flight's players (#2926): `+HeroLease`.
 }
 
 /// The asset a parked frame is read from, handed off the main actor.

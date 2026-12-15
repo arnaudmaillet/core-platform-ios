@@ -117,6 +117,13 @@ extension MapboxCanvas: MapSnappedNavHost {
 
     var snappedDefaultFocus: String? { faces.topIDs.first }
 
+    /// The comfort zone (#2923): the free map less `comfortInset` a side.
+    var snappedComfortZone: CGRect? {
+        let free = topThreeViewport
+        let inset = snappedNav?.tuning.comfortInset ?? MapSnappedNavTuning.standard.comfortInset
+        return free.insetBy(dx: free.width * inset, dy: free.height * inset)
+    }
+
     var snappedZoom: Double { Double(map.cameraState.zoom) }
 
     /// The halo out while free; the focus first among the three, at once
@@ -142,6 +149,8 @@ extension MapboxCanvas: MapSnappedNavHost {
                 accessibility.setNeedsRebuild()
             }
         }
+        // A step's drop of light was for this change only (#2922).
+        faces.haloTravelsNext = false
         refreshHeardCover()
         onTopThreeChange?()
     }
@@ -155,6 +164,12 @@ extension MapboxCanvas: MapSnappedNavHost {
             id, drawn: drawn, arriving: navigator.arrivingID,
             hider: faces.lastLayout?.groups.first { $0.value.contains(id) }?.key, first: faces.topIDs.first
         )
+    }
+
+    /// The viewer's own step (#2922): the halo's change it brings travels.
+    func snappedUserStepped() {
+        faces.haloTravelsNext = true
+        onUsage?(.stepped)
     }
 
     /// The step's glide: the camera carries on in the swipe's direction till
@@ -187,6 +202,7 @@ extension MapboxCanvas: MapSnappedNavHost {
             eastOnTie: target.centre.x >= mapView.bounds.midX
         )
         let target = CLLocationCoordinate2D(latitude: point.latitude, longitude: longitude)
+        usageCause = .step
         move(to: CameraOptions(center: target), motion: motion, holdsFaces: holds)
     }
 
@@ -226,6 +242,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         mapView.camera.cancelAnimations()
         // The viewer moves the map: the faces are laid again (#2863).
         faces.releaseLayout()
+        usageCause = .finger
         beginMoving()
     }
 
@@ -252,7 +269,8 @@ extension MapboxCanvas: MapSnappedNavHost {
             let centre = CLLocationCoordinate2D(latitude: landing.latitude, longitude: longitude)
             // The viewer's own pan: it holds no layout (#2863).
             move(
-                to: CameraOptions(center: centre), motion: .ease(duration: 0.6, curve: .easeOut), holdsFaces: false
+                to: CameraOptions(center: centre), motion: .ease(duration: 0.6, curve: .easeOut), holdsFaces: false,
+                automatic: false
             )
         }
         endMoving()
@@ -394,7 +412,16 @@ extension MapboxCanvas: MapSnappedNavHost {
             ? .ease(duration: 0.15, curve: .easeInOut)
             : together ? .ease(duration: tuning.reachGlide, curve: .easeInOut) : .fly(duration: tuning.farFlight)
         // A reach lands where the held layout has no face (#2863): laid as
-        // the camera goes.
+        // the camera goes. The MVP (the owner 2026-12-15): the zoom out that
+        // frames both is the viewer's own flick, one ease as asked (≤ 1 s);
+        // past a quarter turn, the calm camera's far cut (#2923's dip), the
+        // place's title at its rest (#2927) — never a long flight.
+        usageCause = .step
+        if style.isCalm, together {
+            let glide = min(tuning.reachGlide, MapCalmCamera.longest)
+            let ease = MapCameraMotion.ease(duration: glide, curve: .easeInOut)
+            return move(to: camera, motion: ease, holdsFaces: false, automatic: false)
+        }
         move(to: camera, motion: motion, holdsFaces: false)
     }
 
@@ -404,6 +431,9 @@ extension MapboxCanvas: MapSnappedNavHost {
         #if DEBUG
         if Self.logsTopThree { print("MAPFACES snapped rebound dir=\(Int(direction.dx)),\(Int(direction.dy))") }
         #endif
+        // The MVP (#2923): nothing that way within reach says so.
+        if style.isCalm { onNothingThisWay?() }
+        onUsage?(.rebounded)
         let length = hypot(direction.dx, direction.dy)
         guard length > 0, !UIAccessibility.isReduceMotionEnabled else { return }
         let distance = snappedNav?.tuning.reboundDistance ?? MapSnappedNavTuning.standard.reboundDistance
@@ -413,10 +443,17 @@ extension MapboxCanvas: MapSnappedNavHost {
             y: mapView.bounds.midY + direction.dy / length * distance
         )
         mapView.camera.cancelAnimations()
-        move(to: CameraOptions(center: map.coordinate(for: nudge)), motion: .ease(duration: 0.12, curve: .easeOut))
+        usageCause = .step
+        move(
+            to: CameraOptions(center: map.coordinate(for: nudge)), motion: .ease(duration: 0.12, curve: .easeOut),
+            automatic: false
+        )
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
             MainActor.assumeIsolated {
-                self?.move(to: CameraOptions(center: home), motion: .ease(duration: 0.22, curve: .easeInOut))
+                self?.usageCause = .step
+                self?.move(
+                    to: CameraOptions(center: home), motion: .ease(duration: 0.22, curve: .easeInOut), automatic: false
+                )
             }
         }
     }

@@ -98,6 +98,8 @@ final class MapFacesScene {
     private var owners: [String: String] = [:]
     /// Each face picture's key, the shape its cell is drawn at (#2785).
     private var keyAspects: [String: MapFaceAspect] = [:]
+    /// The faces' authors (#2925, `MapFacesScene+Authors`).
+    var authors = MapFaceAuthorsState()
     private var atlasEpoch = 0
     private(set) var frameCount = 0
 
@@ -139,6 +141,17 @@ final class MapFacesScene {
     var haloFadeStep: CFTimeInterval = 0
     /// The halo on its way to the next heard face, if it is (`MapHaloHandoff`).
     var haloHandoff: MapHaloHandoff?
+    /// The MVP's one meaning for the light (#2922, `-map-mvp`), read once:
+    /// the halo still after one breath, the drop of light only after the
+    /// viewer's own step (`haloTravelsNext`), else a quiet cross-fade in
+    /// place (`haloQuietFade`).
+    nonisolated static let haloStill = MapFlags.mvp
+    /// The next change of the halo's face is the viewer's own step: its drop
+    /// of light runs. Set by the canvas, spent by `setHaloFace`.
+    var haloTravelsNext = false
+    /// The old halo fading where it stands, after a change the viewer did
+    /// not make (#2922).
+    var haloQuietFade: MapHaloHandoff?
     /// The halo goes out while the map is free (#2803, snapped navigation).
     var haloSuppressed = false
     /// The halo landed on a face still entering (#2803, a reach's landing):
@@ -154,6 +167,9 @@ final class MapFacesScene {
     /// The free map, in the view's points: what the heard face keeps a
     /// margin inside (#2811). Nil: no edge shift.
     var freeArea: CGRect?
+    /// The screen's chrome, each frame grown by its margin (#2921, the MVP):
+    /// no face is laid on one (`PlacementProjection.keepOut`). Empty: none.
+    var keepOut: [CGRect] = []
     /// `-map-heard-media-large`, read once.
     nonisolated static let heardMediaLarge = MapFlags.heardMediaLarge()
     /// `-map-spread-hidden` (#2822), read once.
@@ -179,10 +195,23 @@ final class MapFacesScene {
     var aimBridge = MapAimBridge()
     var haloGrowth: MapHaloGrowth?
     var aimStep: CFTimeInterval = 0
+    /// The swipe scrubbing the step (#2931, the MVP, `MapFacesScene+Scrub`):
+    /// the faces following the finger, rewinding or settling, and those
+    /// drawn at a visual scale last frame.
+    var scrub = MapFacesScrub()
+    var scrubbedIDs: Set<String> = []
+    /// The shape each scrubbed face takes after the step (#2931).
+    var scrubShapes: [String: MapFaceVisualShape] = [:]
+    /// The places the faces take after a step onto `target` (#2931): the
+    /// layout a pass would give, worked out while the finger scrubs.
+    var scrubPlaces: (target: String, finals: [String: MapScrubFinal])?
+    /// Where each scrubbed face goes, held while it rewinds.
+    var scrubGoals: [String: CGVector] = [:]
 
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
         model = MapFacesModel(reduceMotion: reduceMotion)
+        heardHalo.breath = .of(mvp: Self.haloStill, reducesMotion: reduceMotion)
         renderer.prepare = { [weak self] frame in self?.prepare(frame) ?? .empty }
         renderer.cellsLanded = { [weak self] cells in self?.cellsLanded(cells) }
         renderer.sheetLanded = { [weak self] _ in self?.refreshSheets() }
@@ -214,6 +243,7 @@ final class MapFacesScene {
             badges[id] = nil
             sheetSources[id] = nil
             shapes[id] = nil
+            authors.marks[id] = nil
         }
         dataChanged()
     }
@@ -230,7 +260,12 @@ final class MapFacesScene {
             hold.touch([entry.id])
             dataChanged()
         }
-        pictures[entry.id] = MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
+        // A text post is a bubble (#2925): its icon or its words' glyph.
+        let isBubble = Self.marksAuthors && pin?.isText == true
+        pictures[entry.id] = isBubble
+            ? MapFacePicture.bubble(card: card)
+            : MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
+        model.setBubble(isBubble, for: entry.id)
         badges[entry.id] = pin.flatMap { MapFaceBadge.of(dress: card.dress, kind: $0.kind, hasVoice: $0.hasVoice) }
         if let pin, pin.hasPreviewSheet, let sheetID = pin.previewSheetID {
             sheetSources[entry.id] = (sheetID, pin.iconPhase)
@@ -330,10 +365,72 @@ final class MapFacesScene {
         model.setHalo(id)
     }
 
+    /// `id` drawn at `scale` times its own size (#2931, `MapFacesScene+Scrub`).
+    func setVisualScale(_ scale: Double, of id: String) {
+        model.setVisualScale(scale, of: id)
+    }
+
+    /// `id` drawn at `shape`'s aspect and corner (#2931); nil, its own.
+    func setVisualShape(_ shape: MapFaceVisualShape?, of id: String) {
+        model.setVisualShape(shape, of: id)
+    }
+
+    /// `id` drawn `offset` from its own place (#2931); zero, none.
+    func setVisualOffset(_ offset: CGVector, of id: String) {
+        model.setVisualOffset(offset, of: id)
+    }
+
+    /// The scrubbed step committed: `id`'s springs go on from what it draws.
+    func bakeVisual(of id: String) {
+        model.bakeVisual(of: id, at: CACurrentMediaTime())
+    }
+
+    /// The layout a step onto `target` lands on (#2931): the same pass as
+    /// the next one, with the three led by `target`, off the main thread;
+    /// `ready` gets it.
+    func placeAhead(focus target: String, ready: @escaping (PlacementLayout, MapFacesFrame) -> Void) {
+        guard let frame = lastFrame, let host else { return }
+        let camera = PlacementCamera(
+            zoom: frame.zoom, visible: frame.isPerspective ? frame.groundRect() ?? host.facesVisibleRect
+                : host.facesVisibleRect, isGlobe: frame.phase > 0,
+            isMoving: host.facesCameraIsMoving, time: CACurrentMediaTime(), isTilted: frame.isPerspective
+        )
+        let three = MapSnappedOrder.three(focus: target, ranked: topIDs)
+        // The step is the app's move: its layout is the held one, the focus
+        // grown through the lens and the faces in its way pushed aside, none
+        // hidden (#2863, `relens`). Ahead of it, the same.
+        if var freeze = hold.freeze ?? heldLayout() {
+            freeze.shownFor = three
+            let snapshot = placementSnapshot(frame, camera: camera, region: freeze.region)
+                .with(topIDs: three, previous: restingLayout ?? lastLayout)
+            let free = freeArea
+            Task { [weak self] in
+                let held = await PlacementOffMain.held(freeze, snapshot, freeArea: free)
+                guard self != nil else { return }
+                ready(held, frame)
+            }
+            return
+        }
+        let region = camera.isGlobe
+            ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
+        let snapshot = placementSnapshot(frame, camera: camera, region: region)
+            .with(topIDs: three, previous: restingLayout ?? lastLayout)
+        Task { [weak self] in
+            let layouts = await PlacementOffMain.layouts(snapshot)
+            guard self != nil else { return }
+            ready(layouts.shown, frame)
+        }
+    }
+
 
     /// `id` animates the sheet `code` names (`MapFacesScene+TopThree`).
     func setSheet(_ code: UInt32, rate: Float, for id: String) {
         model.setSheet(code, rate: rate, for: id)
+    }
+
+    /// `id` wears its author's avatar from `cell` (#2925); `noCell`: none.
+    func setAuthorFlag(_ cell: UInt32, for id: String) {
+        model.setAuthor(cell, for: id)
     }
 
     // MARK: - The frame
@@ -357,18 +454,24 @@ final class MapFacesScene {
         model.step(at: now)
         stepHalo(at: now)
         stepAim(at: now)
+        stepScrub(at: now)
         // ONE halo pass (#2792): the drop in flight, else the halo at rest;
         // then the swipe's target's pre-halo (#2906), the same component.
-        var halos = [stepHandoff(frame, at: now) ?? restingHalo(frame), preHaloUniforms(frame)].compactMap { $0 }
-        // Its gradient turns on the frame's clock (#2831): no frame of its own.
-        let axis = MapFaceHalo.axis(at: now, reducesMotion: model.reduceMotion)
+        // A quiet change (#2922, the MVP): the old halo fades where it stands.
+        var halos = [
+            stepHandoff(frame, at: now) ?? restingHalo(frame), stepQuietFade(frame, at: now), preHaloUniforms(frame),
+        ].compactMap { $0 }
+        // Its gradient turns on the frame's clock (#2831): no frame of its
+        // own. Still with the MVP (#2922).
+        let axis = MapFaceHalo.axis(at: now, reducesMotion: model.reduceMotion, still: Self.haloStill)
         for index in halos.indices {
             halos[index].aspects.z = axis.x
             halos[index].aspects.w = axis.y
         }
         // The halo over every other face, and its faces over it (#2814) —
         // the swipe's target's face over its pre-halo too (#2906).
-        model.lifted = aimLift(haloLift)
+        // The swipe's growing target over them all (#2931).
+        model.lifted = scrubLift(aimLift(haloLift))
         let (instances, aboveHalo) = model.layeredInstances()
         var rate: Float = 0
         for instance in instances {
@@ -382,7 +485,7 @@ final class MapFacesScene {
         // The heard face draws at its clip's rate (#2769); the halo alone, at
         // its breath's.
         if heardID != nil { rate = max(rate, Self.heardPace) }
-        if haloID != nil { rate = max(rate, Self.haloPace) }
+        if haloID != nil, heardHalo.isMoving { rate = max(rate, Self.haloPace) }
         sheetPace = sheetsMayPlay ? rate : 0
         let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()
@@ -405,8 +508,9 @@ final class MapFacesScene {
     /// pass or an index under way.
     var isAnimating: Bool {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
-            || haloHandoff != nil || haloLanding != nil || haloFade.isMoving(shown: haloIsShown) || freeWave != nil
-            || haloLean != haloLeanTarget || aimIsMoving
+            || haloHandoff != nil || haloQuietFade != nil || haloLanding != nil
+            || haloFade.isMoving(shown: haloIsShown) || freeWave != nil
+            || haloLean != haloLeanTarget || aimIsMoving || scrub.isMoving
     }
 
     /// The pace frames are asked for at: every display frame while
@@ -516,7 +620,8 @@ extension MapFacesScene {
         )
         // The top three lead (#2645).
         let decision = PlacementSchedule.decide(
-            last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: topIDs, config: model.placement
+            last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: topIDs, config: model.placement,
+            clearsChrome: !keepOut.isEmpty
         )
         // The app moves the camera (#2863): no pass mid-animation, the
         // focus through the lens, the hold lifted at rest when its layout no
@@ -596,11 +701,7 @@ extension MapFacesScene {
             index: index, region: region,
             // Each face at its size where it lands: smaller in the distance on
             // a tilted camera (#2668), as the shader draws it.
-            projection: PlacementProjection(placing: { anchor in
-                guard let placed = frame.placed(MapFaceAnchor(anchor.coordinate)) else { return nil }
-                guard !culls || screen.contains(placed.point) else { return nil }
-                return PlacementProjection.Placed(point: placed.point, scale: placed.scale)
-            }, disc: camera.isGlobe ? frame.globeDisc : nil),
+            projection: projection(frame, culling: culls ? screen : nil, disc: camera.isGlobe ? frame.globeDisc : nil),
             // The top three are placed first at their ranks' sizes, and the
             // passes chain from the resting layout, without the three.
             topIDs: topIDs, previous: restingLayout ?? lastLayout, config: model.placement,
@@ -612,6 +713,19 @@ extension MapFacesScene {
         )
     }
 
+    /// The camera's projection for one pass: each face at its size where it
+    /// lands, none past `culling` when given, none on the chrome (#2921).
+    private func projection(
+        _ frame: MapFacesFrame, culling: CGRect?, disc: PlacementProjection.Disc?
+    ) -> PlacementProjection {
+        var projection = PlacementProjection(placing: { anchor in
+            guard let placed = frame.placed(MapFaceAnchor(anchor.coordinate)) else { return nil }
+            guard culling?.contains(placed.point) ?? true else { return nil }
+            return PlacementProjection.Placed(point: placed.point, scale: placed.scale)
+        }, disc: disc)
+        projection.keepOut = keepOut
+        return projection
+    }
 }
 
 // MARK: - The hold
@@ -632,6 +746,15 @@ extension MapFacesScene {
         guard hold.isHeld || hold.waitsForPass else { return }
         hold.release(lastTopIDs: lastRun?.topIDs)
         setNeedsFrame()
+    }
+
+    /// At rest after the app moved the camera (#2921, the MVP): a held face
+    /// the move brought onto the chrome lifts the hold, and a pass lays the
+    /// faces clear of it.
+    func clearChromeAtRest(camera: CameraState) {
+        guard !keepOut.isEmpty, hold.isHeld, let slots = slots(camera: camera) else { return }
+        let onChrome = slots.contains { slot in !slot.isDot && keepOut.contains { $0.intersects(slot.frame) } }
+        if onChrome { releaseLayout() }
     }
 
     /// The last pass's layout, to hold. Not on the globe or a tilted camera,
@@ -697,14 +820,17 @@ extension MapFacesScene {
                 model.setBadge(UInt32(cell), for: id)
             }
         }
+        requestAuthor(id)
     }
 
     /// `id` shows the picture under `key`, at the shape its cell is drawn
     /// at (#2785); the one it showed is let go. A new shape is a new
     /// footprint for the placement, and a new crop for its sheet.
     private func show(_ key: String, cell: Int, for id: String) {
+        // A bubble is never bare (#2925).
+        let bare = (pictures[id]?.isBare ?? false) && model.records[id]?.isBubble != true
         let reshaped = model.setPicture(
-            cell: UInt32(cell), isBare: pictures[id]?.isBare ?? false,
+            cell: UInt32(cell), isBare: bare,
             rimFollowsCut: pictures[id]?.rimFollowsCut ?? false, aspect: keyAspects[key] ?? .square,
             for: id, at: CACurrentMediaTime()
         )
@@ -730,6 +856,8 @@ extension MapFacesScene {
                 show(key, cell: cell, for: id)
             } else if key.hasPrefix("badge:") {
                 for (id, badge) in badges where badge.key == key { model.setBadge(UInt32(cell), for: id) }
+            } else if key.hasPrefix(MapFaceAuthorMark.keyPrefix) {
+                authorCellLanded(key)
             }
         }
     }
@@ -752,6 +880,8 @@ extension MapFacesScene {
                 model.setPicture(cell: MapFaceInstance.noCell, for: id, at: CACurrentMediaTime())
             }
             if wantedKeys[id] == key { wantedKeys[id] = nil }
+        } else if key.hasPrefix(MapFaceAuthorMark.keyPrefix) {
+            authorEvicted(key)
         } else {
             for (id, badge) in badges where badge.key == key { model.setBadge(MapFaceInstance.noCell, for: id) }
         }
@@ -769,6 +899,7 @@ extension MapFacesScene {
         for id in model.records.keys {
             model.setPicture(cell: MapFaceInstance.noCell, for: id, at: now)
             model.setBadge(MapFaceInstance.noCell, for: id)
+            model.setAuthor(MapFaceInstance.noCell, for: id)
         }
         shownKeys.removeAll()
         wantedKeys.removeAll()

@@ -36,6 +36,8 @@ struct PersonListContractGuardTests {
         "PostHistoryRowCell.swift": "a post, not a person: the author is beside the content (#2145)",
         "CommentRowView.swift": "a comment thread: a conversation, not a list of items (#2902, out of scope)",
         "EditProfileViewController.swift": "Edit Profile's hero, a form, not a list (#2902, out of scope)",
+        "MapRowCell.swift":
+            "the map's row of faces, sideways like Stories, not a vertical list: a face with the unseen ring and its first name under it (#2813, #2934)",
     ]
 
     /// Where the shared row and its skeleton may be registered by hand: the

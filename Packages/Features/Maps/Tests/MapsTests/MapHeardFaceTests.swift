@@ -17,6 +17,7 @@ struct MapHeardFaceTests {
         private(set) var ended: [Bool] = []
         private(set) var holds = 0
         private(set) var playsOn = 0
+        private(set) var soundChoices = 0
         var onFrame: ((CVPixelBuffer) -> Void)?
         var hasPicture: Bool { false }
 
@@ -34,6 +35,7 @@ struct MapHeardFaceTests {
         func unmirror(from surface: UIView) {}
         func hold() { holds += 1 }
         func playOn() { playsOn += 1 }
+        func soundChoiceChanged() { soundChoices += 1 }
     }
 
     /// A feed whose posts are heard by `sounds`; it records each start.
@@ -289,6 +291,20 @@ struct MapHeardFaceTests {
         #expect(heard.takeForOpen(PostID("a")) === feed.started[0])
         #expect(feed.started[0].playsOn == 1 && feed.started[0].ended == [true])
         #expect(!heard.isHeld)
+    }
+
+    /// The viewer's speaker (#2929) reaches the face heard, its picture kept:
+    /// no stop, no new start — and with nothing heard, nothing.
+    @Test func theViewersMuteReachesTheFaceHeardOnly() {
+        let feed = Feed()
+        feed.sounds = [PostID("a"): .clip]
+        let heard = Self.make(feed)
+        heard.soundChoiceChanged()
+        #expect(feed.started.isEmpty)
+        heard.update(tops: Self.tops("a"), mayPlay: true)
+        heard.soundChoiceChanged()
+        #expect(feed.started.count == 1 && feed.started[0].soundChoices == 1)
+        #expect(feed.started[0].ended.isEmpty && heard.isPlaying)
     }
 
     /// The app inactive and active again (Notification or Control Centre)

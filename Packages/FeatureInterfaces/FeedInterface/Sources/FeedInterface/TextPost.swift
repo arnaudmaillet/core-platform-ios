@@ -32,17 +32,22 @@ public protocol TextPostPublishing: Sendable {
 /// Where a showcase stands on the map (#2216): a place the author picked in
 /// the text composer — "the Bercy skatepark's channel". Its name is the
 /// composer's, the point is what the create request carries
-/// (`CreatePostRequest.location`).
+/// (`CreatePostRequest.location`) — at `precision` (#2930): the
+/// neighbourhood's, unless an adult opted into precise.
 public struct TextPostPlace: Sendable, Equatable, Hashable {
     /// What the author picked, as the composer shows it: "Skatepark de Bercy".
     public let name: String
     public let latitude: Double
     public let longitude: Double
+    /// How precisely the post shows there (#2930). A neighbourhood by
+    /// default; a teen's always is (`PostPlacePrecision.published`).
+    public let precision: PostPlacePrecision
 
-    public init(name: String, latitude: Double, longitude: Double) {
+    public init(name: String, latitude: Double, longitude: Double, precision: PostPlacePrecision = .neighbourhood) {
         self.name = name
         self.latitude = latitude
         self.longitude = longitude
+        self.precision = precision
     }
 }
 

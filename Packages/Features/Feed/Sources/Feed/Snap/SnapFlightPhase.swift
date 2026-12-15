@@ -57,6 +57,16 @@ struct SnapFlightPhase {
     /// mid-flight (cold tap) can still fill in the replica's labels; the card
     /// owns the view itself.
     weak var flightChrome: SnapChromeView?
+    /// The live arrival a present's card carries (#2926,
+    /// `zoomArrivalLiveMediaSurface`): the page's player, held for the flight.
+    var heroArrival: HeroLiveArrival?
+
+    /// The present is over: its live arrival ends — landed, unless the
+    /// flight takes this screen away (`isDepartingWithFlight`).
+    @MainActor mutating func endHeroArrival() {
+        heroArrival?.end(landed: !isDepartingWithFlight)
+        heroArrival = nil
+    }
 
     /// True while any flight — zoom or reveal — has the screen on its way.
     var isAwaitingAnyFlight: Bool {

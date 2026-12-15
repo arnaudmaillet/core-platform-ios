@@ -383,6 +383,16 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         )
     }
 
+    public func makeSnapFeedViewController(postIDs: [PostID], onward: SnapFeedOnward) -> UIViewController {
+        snapFeed.makeSnapFeedViewController(postIDs: postIDs, onward: onward)
+    }
+
+    public func pushSnapFeed(
+        postIDs: [PostID], from presenter: UIViewController, onward: SnapFeedOnward, opening: SnapFeedOpeningPage?
+    ) {
+        snapFeed.pushSnapFeed(postIDs: postIDs, from: presenter, onward: onward, opening: opening)
+    }
+
     public func makePostFeedViewController(for postID: PostID, opensComments: Bool) -> UIViewController {
         snapFeed.makePostFeedViewController(for: postID, opensComments: opensComments)
     }

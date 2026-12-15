@@ -148,6 +148,7 @@ final class SnapSoundPlayback {
             host.isOnScreen && isForeground && !isAudioYielded, by: host,
             readsRinger: MediaPlaybackPolicy.playsInBackground || MediaPlaybackPolicy.floatsInPictureInPicture
         )
+        // The map's mute (#2929) is the map's: a page plays its sound.
         if host.isOnScreen, isForeground, !isAudioYielded,
            let owner = host.playbackOwner, ownerModel.map(SnapSoundState.clipIsHeard(in:)) ?? true,
            let cell = ownerCell ?? host.lifecycleCell(at: owner) as? SnapFeedCell {
