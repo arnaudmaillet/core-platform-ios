@@ -174,6 +174,8 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// The step's glide: the camera carries on in the swipe's direction till
     /// the target sits on the focus spot; Mapbox's inertia gives way.
     func snappedGlide(to target: MapSnappedPick.Candidate) {
+        // The new heard face stays where it stands; the others move (#2982).
+        faces.pinFocus(target.id)
         let centre = MapSnappedCamera.centre(
             target: target.centre, spot: snappedFocusSpot, free: topThreeViewport,
             viewCentre: CGPoint(x: mapView.bounds.midX, y: mapView.bounds.midY), face: heardFaceHalves(of: target.id),

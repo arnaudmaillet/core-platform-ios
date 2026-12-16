@@ -110,7 +110,8 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
         }
         let origin = navigator.focusedID.flatMap { slot($0)?.centre } ?? canvas.snappedFocusSpot
         if reachDirty || reach == nil {
-            let candidates = canvas.snappedCandidates()
+            // The faces the swipe aims at: held still while it does (#2982).
+            let candidates = navigator.aimCandidates()
             // The faces off the screen, read once for the whole turn.
             var offScreen: [MapSnappedPick.Candidate]?
             let held = { () -> [MapSnappedPick.Candidate] in
@@ -198,8 +199,8 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
         guard let canvas, isOn, hub.isOn(.trace) || hub.isOn(.reach), let start = trace.start else { return drawing }
         let navigator = canvas.snappedNav
         // The navigator's own: the swipe's corridor starts where the aim
-        // began (#2982).
-        let origin = navigator.aimOrigin(canvas.snappedCandidates())
+        // began, over the faces as they stood then (#2982).
+        let origin = navigator.aimOrigin(navigator.aimCandidates())
         let direction = trace.direction
         if hub.isOn(.reach), let direction {
             drawAimGeometry(&drawing, navigator, origin: origin, direction: direction, side: canvas.container.bounds)
@@ -289,7 +290,8 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
         _ drawing: inout MapDebugDrawing, _ canvas: MapboxCanvas, origin: CGPoint, direction: CGVector
     ) {
         let navigator = canvas.snappedNav
-        let candidates = canvas.snappedCandidates()
+        // The frames the aim reads: as they stood when it began (#2982).
+        let candidates = navigator.aimCandidates()
         let ranking = navigator.debugRanking(direction, candidates: candidates)
         if let retrace = navigator.retrace(direction) {
             let face = retrace.target.face ?? "a post"
@@ -316,7 +318,7 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
         }
         if let target = trace.target, let best = trace.best, target != best {
             let margin = Int(MapStepScrub.hysteresis)
-            drawing.label("held: \(target) (±\(margin)° before it switches, or a face moved first)",
+            drawing.label("held: \(target) (±\(margin)° before it switches)",
                           at: offset(origin, direction, -30), MapDebugPalette.shrank)
         }
     }

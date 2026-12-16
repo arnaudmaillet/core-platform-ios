@@ -11,7 +11,8 @@ import Foundation
 /// - **The focus** takes its top tier's full size (the heard size) where the
 ///   pass put it; a petal steps straight out from its own dot just enough to
 ///   keep the dot's clearance, and the heard media stays `edgeMargin` inside
-///   the free map, as the faces' layer would shift it (#2811).
+///   the free map, as the faces' layer would shift it (#2811). Pinned
+///   (#2982, `PlacementPin`), it grows where it stood and never moves.
 /// - **The push:** every other drawn marker the grown focus overlaps, or
 ///   comes nearer than `gap`, moves straight away from the focus's centre,
 ///   just enough to clear it by `gap`. One that then reaches another marker
@@ -117,10 +118,13 @@ enum PlacementLens {
 
     /// `layout` with `focus` at its full size and the markers round it pushed
     /// aside (see the type). The layout as is when the focus is not drawn.
-    /// `disc`: the globe's on the screen, nil on the flat map.
+    /// `disc`: the globe's on the screen, nil on the flat map. `pinned`: the
+    /// focus's offset from its anchor where it stays (#2982); nil, where
+    /// the pass laid it.
     static func apply(
         _ layout: PlacementLayout, focus: String, places: [String: Place], config: PlacementConfig,
-        freeArea: CGRect?, disc: PlacementProjection.Disc? = nil, rules: Rules = .standard
+        freeArea: CGRect?, disc: PlacementProjection.Disc? = nil, pinned: CGVector? = nil,
+        rules: Rules = .standard
     ) -> PlacementLayout {
         guard let focusEntry = layout.entries.firstIndex(where: { $0.id == focus }) else { return layout }
         var flowerOf: [String: String] = [:]
@@ -155,7 +159,8 @@ enum PlacementLens {
         var lens = Lens(
             bodies: bodies, dots: dots, focus: focusIndex, freeArea: freeArea, disc: disc, rules: rules
         )
-        lens.grow(config: config, place: places[focus], heard: config.topMediaDiameters != nil)
+        let pin = pinned.map { bodies[focusIndex].anchor + Vector(x: Double($0.dx), y: Double($0.dy)) }
+        lens.grow(config: config, place: places[focus], heard: config.topMediaDiameters != nil, pinned: pin)
         lens.push()
         return lens.layout(from: layout, config: config, places: places)
     }
@@ -222,14 +227,20 @@ enum PlacementLens {
         /// The focus at its full size, off its own dot, inside the free map
         /// as the heard media, inside the globe's disc — the spot nearest
         /// where it was laid that keeps them all, else inside over its dot
-        /// (the dot under the focus).
-        mutating func grow(config: PlacementConfig, place: Place?, heard: Bool) {
+        /// (the dot under the focus). `pinned`: at that spot, whatever it
+        /// covers (#2982): the others move.
+        mutating func grow(config: PlacementConfig, place: Place?, heard: Bool, pinned: Vector?) {
             guard let place else { return }
             var body = bodies[focus]
             let outline = PlacementLens.outline(
                 tier: .topFirst, diameter: nil, shape: place.shape, config: config, scale: body.scale
             )
             body.outline = outline
+            if let pinned {
+                body.centre = pinned
+                bodies[focus] = body
+                return
+            }
             let dot = body.flower.flatMap { flower in dots.first { $0.flower == flower } }
             let clearance = rules.dotClearance * body.scale
             let inside: (Vector) -> Vector = { [freeArea, disc, rules] centre in

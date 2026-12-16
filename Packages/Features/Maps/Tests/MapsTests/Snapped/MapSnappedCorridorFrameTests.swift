@@ -176,19 +176,6 @@ struct MapSnappedCorridorFrameTests {
         #expect(navigator.aimOrigin(host.candidates) == CGPoint(x: 290, y: 300))
     }
 
-    /// The latch: a face the faces moved the aim off never takes it back
-    /// while the finger holds; a turn past the margin clears that.
-    @Test func theLatchNeverHandsTheAimBackToAFaceTheFacesMovedOff() {
-        var latch = MapAimLatch()
-        let way = CGVector(dx: 0, dy: 1), turned = CGVector(dx: 1, dy: 1)
-        #expect(latch.update(best: "t", direction: way, latchedHolds: false) == "t")
-        #expect(latch.update(best: "t", direction: way, latchedHolds: true, stillFirst: true) == "t")
-        #expect(latch.update(best: "n", direction: way, latchedHolds: true, stillFirst: true) == "t", "nothing moved")
-        #expect(latch.update(best: "n", direction: way, latchedHolds: true, stillFirst: false) == "n", "n came first")
-        #expect(latch.update(best: "t", direction: way, latchedHolds: true, stillFirst: false) == "n", "no way back")
-        #expect(latch.update(best: "t", direction: turned, latchedHolds: true, stillFirst: false) == "t", "a turn")
-    }
-
     // MARK: - The overlay's reach
 
     #if DEBUG

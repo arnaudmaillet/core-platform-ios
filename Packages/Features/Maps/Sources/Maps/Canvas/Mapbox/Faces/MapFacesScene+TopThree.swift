@@ -38,6 +38,8 @@ extension MapFacesScene {
     func setTopThree(_ ids: [String]) -> Bool {
         guard ids != topIDs else { return false }
         topIDs = ids
+        // A pin holds for its face only while it is heard (#2982).
+        if focusPin?.id != ids.first { focusPin = nil }
         refreshSheets()
         setHaloFace(ids.first)
         // A text post's words, drawn before its bubble grows (#2952).
@@ -78,10 +80,10 @@ extension MapFacesScene {
             var candidate = MapSnappedPick.Candidate(
                 id: entry.id, centre: CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
             )
-            // And as it is drawn now (#2982, the owner 2026-12-16: the aim
-            // read where the faces were laid while the scrub grew the target
-            // and moved its neighbours, up to 44 pt away): what the swipe's
-            // corridor meets — the taps' slot (`MapFaceSlot`).
+            // And as it is drawn now (#2982): what the swipe's corridor
+            // meets — the taps' slot (`MapFaceSlot`), the lens's push
+            // included. A swipe reads them once, as it starts, and holds
+            // them still till it lifts (`MapSnappedNavigator.aimCandidates`).
             if let slot = model.slot(of: entry.id, includingHidden: true, placing: { frame.placed($0) }) {
                 let halves = slot.halves
                 candidate.drawn = MapSnappedPick.Frame(

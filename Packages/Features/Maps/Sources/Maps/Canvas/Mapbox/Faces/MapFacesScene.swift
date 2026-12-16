@@ -179,17 +179,18 @@ final class MapFacesScene {
         return { country.contains($0) }
     }
     /// The swipe scrubbing the step (#2931, `MapFacesScene+Scrub`):
-    /// the faces following the finger, rewinding or settling, and those
+    /// the target growing with the finger or rewinding, and the faces
     /// drawn at a visual scale last frame.
     var scrub = MapFacesScrub()
     var scrubbedIDs: Set<String> = []
-    /// The shape each scrubbed face takes after the step (#2931).
+    /// The shape the scrubbed target takes after the step (#2931).
     var scrubShapes: [String: MapFaceVisualShape] = [:]
-    /// The places the faces take after a step onto `target` (#2931): the
-    /// layout a pass would give, worked out while the finger scrubs.
-    var scrubPlaces: (target: String, finals: [String: MapScrubFinal])?
-    /// Where each scrubbed face goes, held while it rewinds.
-    var scrubGoals: [String: CGVector] = [:]
+    /// A finger aims (#2982): no pass, no push, till it lifts; a layout
+    /// landing meanwhile waits for the lift.
+    var aimHeld = false
+    var layoutAfterAim: PlacementLayout?
+    /// The heard face that stays where it stood (#2982, `PlacementPin`).
+    var focusPin: PlacementPin?
     /// The text posts' tiles (#2952, `MapFacesScene+TextTile`).
     var textTiles = MapFacesTextTiles()
     #if DEBUG
@@ -372,53 +373,10 @@ final class MapFacesScene {
         model.setVisualShape(shape, of: id)
     }
 
-    /// `id` drawn `offset` from its own place (#2931); zero, none.
-    func setVisualOffset(_ offset: CGVector, of id: String) {
-        model.setVisualOffset(offset, of: id)
-    }
-
     /// The scrubbed step committed: `id`'s springs go on from what it draws.
     func bakeVisual(of id: String) {
         model.bakeVisual(of: id, at: CACurrentMediaTime())
     }
-
-    /// The layout a step onto `target` lands on (#2931): the same pass as
-    /// the next one, with the three led by `target`, off the main thread;
-    /// `ready` gets it.
-    func placeAhead(focus target: String, ready: @escaping (PlacementLayout, MapFacesFrame) -> Void) {
-        guard let frame = lastFrame, let host else { return }
-        let camera = PlacementCamera(
-            zoom: frame.zoom, visible: frame.isPerspective ? frame.groundRect() ?? host.facesVisibleRect
-                : host.facesVisibleRect, isGlobe: frame.phase > 0,
-            isMoving: host.facesCameraIsMoving, time: CACurrentMediaTime(), isTilted: frame.isPerspective
-        )
-        let three = MapSnappedOrder.three(focus: target, ranked: topIDs)
-        // The step is the app's move: its layout is the held one, the focus
-        // grown through the lens and the faces in its way pushed aside, none
-        // hidden (#2863, `relens`). Ahead of it, the same.
-        if var freeze = hold.freeze ?? heldLayout() {
-            freeze.shownFor = three
-            let snapshot = placementSnapshot(frame, camera: camera, region: freeze.region)
-                .with(topIDs: three, previous: restingLayout ?? lastLayout)
-            let free = freeArea
-            Task { [weak self] in
-                let held = await PlacementOffMain.held(freeze, snapshot, freeArea: free)
-                guard self != nil else { return }
-                ready(held, frame)
-            }
-            return
-        }
-        let region = camera.isGlobe
-            ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
-        let snapshot = placementSnapshot(frame, camera: camera, region: region)
-            .with(topIDs: three, previous: restingLayout ?? lastLayout)
-        Task { [weak self] in
-            let layouts = await PlacementOffMain.layouts(snapshot, picks: false)
-            guard self != nil else { return }
-            ready(layouts.shown, frame)
-        }
-    }
-
 
     /// `id` animates the sheet `code` names (`MapFacesScene+TopThree`).
     func setSheet(_ code: UInt32, rate: Float, for id: String) {
@@ -620,7 +578,8 @@ extension MapFacesScene {
         #if DEBUG
         if debugTap?.holdsPasses == true { return }
         #endif
-        guard indexVersion >= 0, !isPlacing, let host else { return }
+        // Nothing moves while the finger aims (#2982): the pass waits.
+        guard indexVersion >= 0, !isPlacing, !aimHeld, let host else { return }
         let camera = PlacementCamera(
             // A tilted camera shows more ground than the flat rect: up to
             // the top's far edge (#2668).
@@ -684,8 +643,13 @@ extension MapFacesScene {
         }
     }
 
-    /// `layout` drawn: the faces spring to it.
-    private func applyLayout(_ layout: PlacementLayout) {
+    /// `layout` drawn: the faces spring to it — once the finger lifts, if
+    /// one aims (#2982).
+    func applyLayout(_ layout: PlacementLayout) {
+        guard !aimHeld else {
+            layoutAfterAim = layout
+            return
+        }
         #if DEBUG
         debugTap?.layoutWillApply(layout)
         #endif
@@ -711,7 +675,7 @@ extension MapFacesScene {
         let screen = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
             .insetBy(dx: -frame.width * model.placement.overscan, dy: -frame.height * model.placement.overscan)
         let culls = camera.isGlobe || camera.isTilted
-        return PlacementSnapshot(
+        var snapshot = PlacementSnapshot(
             index: index, region: region,
             // Each face at its size where it lands: smaller in the distance on
             // a tilted camera (#2668), as the shader draws it.
@@ -725,6 +689,9 @@ extension MapFacesScene {
                 freeArea: freeArea, land: Self.spreadLand
             )
         )
+        // The heard face stays where it stood (#2982).
+        snapshot.pin = focusPin.flatMap { $0.holds(focus: topIDs.first, zoom: camera.zoom) ? $0 : nil }
+        return snapshot
     }
 
     /// The camera's projection for one pass: each face at its size where it

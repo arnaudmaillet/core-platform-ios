@@ -1,9 +1,10 @@
 import UIKit
 
-// The swipe scrubs the step on the Mapbox map (#2931): the faces follow the
-// finger (`MapFacesScene.setScrub`), and a target off the screen is stood in
-// for by its own thumbnail at the stage's edge, growing with the slide.
-// Never the gradient, never a glowing arc.
+// The swipe scrubs the step on the Mapbox map (#2931): the target grows with
+// the finger (`MapFacesScene.setScrub`), nothing else moving while it aims
+// (#2982), and a target off the screen is stood in for by its own thumbnail
+// at the stage's edge, growing with the slide. Never the gradient, never a
+// glowing arc.
 
 extension MapboxCanvas {
     /// What the swipe scrubs now; nil: nothing (the faces rewind).
@@ -23,6 +24,12 @@ extension MapboxCanvas {
             return
         }
         showAimThumb(for: scrub)
+    }
+
+    /// A finger aims (#2982): the faces hold still — no pass, no push — till
+    /// it lifts.
+    func snappedAimHold(_ holds: Bool) {
+        faces.setAimHold(holds)
     }
 
     /// The finger lifted: the step goes on from where it was (`commits`),

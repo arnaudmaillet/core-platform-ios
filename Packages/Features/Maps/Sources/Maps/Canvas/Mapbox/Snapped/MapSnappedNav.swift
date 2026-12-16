@@ -130,9 +130,9 @@ enum MapSnappedPick {
         /// Where the pass laid its face on the screen (#2863): what a step's
         /// camera centres and the nearest to a spot are measured on.
         let centre: CGPoint
-        /// Its frame as drawn now (#2982): the springs, the lens's push and
-        /// the scrub's growth and move included — what the swipe's aim
-        /// reads. Nil: a point at `centre` (a face off the screen).
+        /// Its frame as drawn (#2982): the springs and the lens's push
+        /// included — what the swipe's aim reads, as the faces stood when
+        /// it began. Nil: a point at `centre` (a face off the screen).
         var drawn: Frame?
 
         /// Where the aim sees it: its drawn centre, else `centre`.

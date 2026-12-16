@@ -50,6 +50,9 @@ protocol MapSnappedNavHost: AnyObject {
     /// The swipe scrubs the step (#2931): the face it grows and how far
     /// along; nil, nothing — the faces rewind.
     func snappedScrub(_ scrub: MapSnappedScrub?)
+    /// A finger aims (#2982): from its first slide till it lifts, nothing
+    /// moves but the target growing in place — no pass, no push.
+    func snappedAimHold(_ holds: Bool)
     /// The scrubbing finger lifted: the step goes on from where the faces
     /// are (`commits`), else they rewind.
     func snappedScrubEnded(commits: Bool)
@@ -70,6 +73,7 @@ protocol MapSnappedNavHost: AnyObject {
 extension MapSnappedNavHost {
     func snappedUserStepped() {}
     func snappedScrub(_ scrub: MapSnappedScrub?) {}
+    func snappedAimHold(_ holds: Bool) {}
     func snappedScrubEnded(commits: Bool) {}
     func snappedGhostScrubEnded() { snappedScrubEnded(commits: false) }
     func snappedPost(ofFace id: String) -> MapSnappedReach.Post? { nil }
@@ -141,17 +145,20 @@ final class MapSnappedNavigator: NSObject {
     /// flick against the last step's way goes back with the same move
     /// backwards, one the next step's way forward again.
     private(set) var trail = MapStepTrail()
-    /// The swipe scrubs the step (#2931): the faces follow the finger. The
-    /// face it grows — the swipe's live target (`MapSnappedAim`), held by the
-    /// aim's hysteresis — and the threshold's tick. The aim reads the faces
-    /// as drawn, every time the finger moves (#2982).
+    /// The swipe scrubs the step (#2931): the target grows with the finger.
+    /// The face it grows — the swipe's live target (`MapSnappedAim`), held
+    /// by the aim's hysteresis — and the threshold's tick.
     private(set) var scrubTarget: MapSnappedPick.Candidate?
     private var aimLatch = MapAimLatch()
     private var arming = MapScrubArming()
     /// Where the scrubbed swipe's corridor starts (#2982): the focused
-    /// face's drawn centre when the aim began, kept for the swipe — the
-    /// heard face shrinks and moves with the slide, its corridor does not.
+    /// face's drawn centre when the aim began, kept for the swipe.
     private var swipeOrigin: CGPoint?
+    /// ⚠️ NOTHING MOVES WHILE THE FINGER AIMS (#2982, the owner 2026-12-16):
+    /// the faces as drawn when the swipe's scrub began, held — no pass, no
+    /// push — till the finger lifts (`snappedAimHold`). The aim reads these,
+    /// never the target growing over its neighbours. Nil: no swipe aims.
+    private var aimFrames: [MapSnappedPick.Candidate]?
     #if DEBUG
     /// The debug overlay (#2981): told what the gestures and the steps do.
     weak var debugObserver: (any MapSnappedNavDebugObserving)?
@@ -295,13 +302,19 @@ final class MapSnappedNavigator: NSObject {
     func aim(
         translation: CGVector, speed: CGFloat, candidates drawn: [MapSnappedPick.Candidate]? = nil
     ) -> MapSnappedAim.Aim? {
-        let candidates = drawn ?? host.snappedCandidates()
+        let candidates = drawn ?? aimCandidates()
         let swipe = MapSnappedAim.Swipe(
             translation: translation, origin: aimOrigin(candidates), onScreen: candidates,
             offScreen: { self.host.snappedOffscreenCandidates() }, reach: tuning.offscreenReach * host.snappedViewSide,
             focused: focusedID, seen: seen
         )
         return MapSnappedAim.aim(swipe, tuning: tuning)
+    }
+
+    /// The faces the swipe aims at (#2982): as they stood when its scrub
+    /// began, held still till the finger lifts; else as drawn now.
+    func aimCandidates() -> [MapSnappedPick.Candidate] {
+        aimFrames ?? host.snappedCandidates()
     }
 
     /// Where a step starts: the focused face's drawn centre (#2982) — as it
@@ -322,13 +335,19 @@ final class MapSnappedNavigator: NSObject {
 
     // MARK: - The scrub (#2931)
 
-    /// The swipe scrubs the step: the face it aims at grows with the slide
-    /// toward the reach, the heard face shrinks, and crossing it ticks once.
+    /// The swipe scrubs the step: the face it aims at grows in place with
+    /// the slide toward the reach, nothing else moves (#2982), and crossing
+    /// it ticks once.
     /// The aim switches faces only past the hysteresis; each change of
     /// target ticks lightly (#2832, the owner 2026-12-15: "garde le tick").
     /// Without `haptics` (the ghost thumb's, #2940), neither ticks.
     func scrub(translation: CGVector, speed: CGFloat, haptics: Bool = true) {
-        let candidates = host.snappedCandidates()
+        if aimFrames == nil {
+            // The first slide: the faces hold still from here (#2982).
+            aimFrames = host.snappedCandidates()
+            host.snappedAimHold(true)
+        }
+        let candidates = aimCandidates()
         let origin = aimOrigin(candidates)
         let aim = aim(translation: translation, speed: speed, candidates: candidates)
         if aim != nil, swipeOrigin == nil { swipeOrigin = origin }
@@ -350,15 +369,7 @@ final class MapSnappedNavigator: NSObject {
             let way = CGVector(dx: centre.x - origin.x, dy: centre.y - origin.y)
             return MapStepScrub.angle(way, aim.direction) <= (tuning.cones.last ?? 70)
         } ?? false
-        // The faces moved under the finger (#2982): the way the held face
-        // won, is it still the first?
-        let stillFirst = latched.map { held in
-            guard let won = aimLatch.won, held.id != best.id else { return true }
-            return plannedStep(won, candidates: candidates)?.id == held.id
-        } ?? true
-        let id = aimLatch.update(
-            best: best.id, direction: aim.direction, latchedHolds: holds, stillFirst: stillFirst
-        )
+        let id = aimLatch.update(best: best.id, direction: aim.direction, latchedHolds: holds)
         let target = id == best.id ? best : latched ?? best
         if target.id != aimKey, haptics { playHaptic(.tick) }
         aimKey = target.id
@@ -371,11 +382,18 @@ final class MapSnappedNavigator: NSObject {
         ))
     }
 
+    /// Nothing aimed. `keepingArming`: the finger still slides (back under
+    /// the aim's start), the faces still held; else the swipe is over and
+    /// the faces are let go (#2982).
     private func resetScrub(keepingArming: Bool = false) {
         scrubTarget = nil
         swipeOrigin = nil
         aimLatch.reset()
-        if !keepingArming { arming = MapScrubArming() }
+        guard !keepingArming else { return }
+        arming = MapScrubArming()
+        guard aimFrames != nil else { return }
+        aimFrames = nil
+        host.snappedAimHold(false)
     }
 
     // MARK: - The ghost thumb (#2940)

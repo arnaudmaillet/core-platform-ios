@@ -2,9 +2,9 @@ import CoreGraphics
 import Foundation
 
 // The swipe scrubs the step (#2931, the owner 2026-12-14): while the finger
-// slides, the heard face shrinks and the target grows with it, through a
-// spring, up to the reach; released short of it (projected with its speed, as
-// iOS decides), both rewind on their own. Direct manipulation, as iOS's
+// slides, the target grows with it, in place, through a spring, up to the
+// reach (#2982: nothing else moves, `aimGrowthCap`); released short of it
+// (projected with its speed, as iOS decides), it rewinds on its own. Direct manipulation, as iOS's
 // interactive transitions: the faces themselves show the gesture. Pure: the
 // navigator and the faces read it.
 
@@ -50,6 +50,12 @@ enum MapStepScrub {
     /// A crossing of the reach arms the step once; it re-arms below this
     /// much of it, silently.
     static let rearmBelow = 0.85
+    /// ⚠️ NOTHING MOVES WHILE THE FINGER AIMS (#2982, the owner 2026-12-16:
+    /// faces moving under the finger made chaining targets impossible). The
+    /// target grows in place over its neighbours, up to this many times its
+    /// own size, never to the heard size: that comes at the commit, where it
+    /// stands, the others re-arranged round it.
+    static let aimGrowthCap = 1.5
     /// The off-screen target's edge thumbnail, smallest to largest (points).
     static let edgeThumbSides: ClosedRange<CGFloat> = 20...24
 
@@ -158,54 +164,29 @@ struct MapScrubArming: Equatable {
 
 /// The aim's hysteresis (#2931): the face the swipe grows stays until the
 /// finger's way has turned `MapStepScrub.hysteresis` degrees from where that
-/// face last won — no flicker between two faces near the boundary.
-///
-/// The faces move under a still finger too (#2982): the target grows, its
-/// neighbours make room. When, the way the face won, another now comes first
-/// — a neighbour pushed onto the way — that one takes it; never back to a
-/// face the faces moved off, till the finger turns (the face left rewinds,
-/// and the one it pushed would come back: a flicker).
+/// face last won — no flicker between two faces near the boundary. Nothing
+/// moves while the finger aims (#2982, the owner 2026-12-16): the aim reads
+/// the faces as they stood when it began, so only the finger switches it.
 struct MapAimLatch: Equatable {
     /// The face aimed at now.
     private(set) var id: String?
     /// The finger's way the last time `id` was the best.
-    private(set) var won: CGVector?
-    /// The faces the faces' own moves took the aim off, since the finger
-    /// last turned.
-    private var movedOff: Set<String> = []
+    private var won: CGVector?
 
     /// The best face for the way `direction` is `best`; `latchedHolds`
-    /// whether the face aimed at until now is still within reach of the way;
-    /// `stillFirst` whether it is still the first the way it won
-    /// (`won`), the faces as they are drawn now. Returns the face aimed at.
+    /// whether the face aimed at until now is still within reach of the way.
+    /// Returns the face aimed at.
     mutating func update(
-        best: String?, direction: CGVector, latchedHolds: Bool, stillFirst: Bool = true,
-        margin: Double = MapStepScrub.hysteresis
+        best: String?, direction: CGVector, latchedHolds: Bool, margin: Double = MapStepScrub.hysteresis
     ) -> String? {
-        if best == id {
+        if best == id || id == nil || !latchedHolds {
+            id = best
             won = direction
             return id
         }
-        if id == nil || !latchedHolds {
-            return take(best, direction)
-        }
-        if let won, MapStepScrub.angle(direction, won) < margin {
-            // The finger holds its way: the face holds, unless another now
-            // stands first where it won.
-            guard !stillFirst, let best, let held = id, !movedOff.contains(best) else { return id }
-            movedOff.insert(held)
-            id = best
-            self.won = direction
-            return id
-        }
-        return take(best, direction)
-    }
-
-    /// The finger turned, or the face left: `best`, the slate clean.
-    private mutating func take(_ best: String?, _ direction: CGVector) -> String? {
+        if let won, MapStepScrub.angle(direction, won) < margin { return id }
         id = best
         won = direction
-        movedOff = []
         return id
     }
 

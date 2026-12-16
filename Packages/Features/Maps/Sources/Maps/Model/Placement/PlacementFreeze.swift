@@ -128,9 +128,11 @@ struct PlacementFreeze: Sendable, Equatable {
                 gap: $0.petalGap, spacing: config.spacing, dotClearance: $0.dotClearance, edgeMargin: margin
             )
         } ?? PlacementLens.Rules(gap: config.spacing, spacing: config.spacing, edgeMargin: margin)
+        // A focus pinned where it stood stays there (#2982, `PlacementPin`).
         return PlacementLens.apply(
             layout, focus: focus, places: Self.places(of: layout, snapshot), config: config,
-            freeArea: freeArea ?? snapshot.spread?.freeArea, disc: snapshot.projection.disc, rules: rules
+            freeArea: freeArea ?? snapshot.spread?.freeArea, disc: snapshot.projection.disc,
+            pinned: snapshot.pinnedFocus, rules: rules
         )
     }
 
