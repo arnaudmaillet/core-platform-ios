@@ -3,7 +3,7 @@ import DesignSystem
 @preconcurrency import MapboxMaps
 import UIKit
 
-// The map's way to the tab beside (#2821, `-tab-swipe`): a leftward swipe
+// The map's way to the tab beside (#2821, #2943): a leftward swipe
 // from its right edge, the map's declared edge slot (#2842,
 // `MapsViewController+TabSwitch`). The strip is the edge zoom's (#2668,
 // 28 pt, the contract's edge width, under the top bar, above the bottom
@@ -13,7 +13,7 @@ import UIKit
 // one finger still steps between posts (#2803) and two still pan.
 
 extension MapboxCanvas {
-    /// Sets the exit up, once (the map's screen, the flag on). Every other
+    /// Sets the exit up, once (the map's screen). Every other
     /// gesture of the map waits for it to fail, which it does at the
     /// touch-down outside the strip, so none is delayed there; in the strip
     /// a vertical start fails it within 8 pt. Once it has begun the map is

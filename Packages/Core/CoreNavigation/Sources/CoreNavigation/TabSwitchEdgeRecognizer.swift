@@ -52,8 +52,9 @@ public struct TabSwitchEdgeStart: Equatable, Sendable {
 /// It begins only if `pullTarget` takes the pull. A `TabSwitchPull` asks the
 /// resolver (#2842) with the drag's own slot — the edge's when it started in
 /// a 28 pt strip (`SwipeSlot.classify`) — and the content under its start
-/// (`SwipeContent.probe`): with the swipe off, a block, content that owns the
-/// drag, or nothing beside, it fails and the touch is the screen's again.
+/// (`SwipeContent.probe`): with the switch unavailable, a block, content that
+/// owns the drag, or nothing beside, it fails and the touch is the screen's
+/// again.
 public final class TabSwitchEdgeRecognizer: UIGestureRecognizer {
     /// Whether a touch-down point (in the recogniser's view) is in the strip.
     public var inStrip: (CGPoint) -> Bool = { _ in false }

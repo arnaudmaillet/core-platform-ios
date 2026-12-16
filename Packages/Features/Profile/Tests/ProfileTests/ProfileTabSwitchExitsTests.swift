@@ -42,6 +42,7 @@ struct ProfileTabSwitchExitsTests {
         #expect(Self.exits(root.swipeTable(at: .zero)) == [.leading, .trailing], "as before #2842")
         #expect(TabSwitchRoots.participates(root))
         #expect(!root.galleryPager.reservesLeadingEdge, "a root has no back swipe")
+        #expect(root.galleryPager.endPullTarget is TabSwitchPull, "its ends pull the tab beside, with no flag (#2943)")
         _ = stack
     }
 

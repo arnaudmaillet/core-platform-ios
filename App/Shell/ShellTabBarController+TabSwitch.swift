@@ -2,9 +2,9 @@ import CoreNavigation
 import DesignSystem
 import UIKit
 
-// Swiping between the main tabs (#2821, `-tab-swipe`): the shell side of the
-// contract, the tab roots' container (#2842, design doc 0018). A root
-// declares its swipes (`SwipeDeclaring`); the shell, which owns the bar,
+// Swiping between the main tabs (#2821, always on since #2943): the shell
+// side of the contract, the tab roots' container (#2842, design doc 0018). A
+// root declares its swipes (`SwipeDeclaring`); the shell, which owns the bar,
 // says whether the switch is available and which way a tab stands — member:
 // Home · Messages · Profile; guest: Home · Settings, which joins since 0018
 // Q5 — and drives the switch (`TabSwitchTransition`). With no tab that way it
@@ -43,11 +43,10 @@ extension ShellTabBarController: TabSwitching {
         return transition
     }
 
-    /// The selected tab, when the switch is available from `root`: the swipe
-    /// on, nothing presented, no switch under way, and `root` its tab's
-    /// shown root.
+    /// The selected tab, when the switch is available from `root`: nothing
+    /// presented, no switch under way, and `root` its tab's shown root.
     private func shownTab(of root: UIViewController) -> UITab? {
-        guard TabSwitchFlag.isOn, tabSwitchUnderWay == nil, presentedViewController == nil,
+        guard tabSwitchUnderWay == nil, presentedViewController == nil,
               let selected = selectedTab, let stack = selected.viewController,
               Self.root(of: stack) === root
         else { return nil }

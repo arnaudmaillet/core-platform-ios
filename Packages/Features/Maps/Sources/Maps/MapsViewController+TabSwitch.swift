@@ -7,8 +7,8 @@ import UIKit
 // edge zoom — so every interior slot is blocked, and the tab beside is
 // reached from the right edge's strip alone (the owner's decision 1: the
 // one declared exception of the grammar, at the app's one width, 28 pt).
-// The shell says which tab stands there, and whether the switch is on
-// (`-tab-swipe`); this screen names none. It has no leading exit: it is the
+// The shell says which tab stands there, and whether the switch is
+// available; this screen names none. It has no leading exit: it is the
 // first tab, and its left edge folds into the canvas's block. A pushed map
 // keeps the blocks only: its left edge is back (F1), its right edge the
 // canvas's.
@@ -28,9 +28,9 @@ extension MapsViewController: SwipeDeclaring {
         return table
     }
 
-    /// The right edge's exit, on the Mapbox map with the flag on (`viewDidLoad`).
+    /// The right edge's exit, on the Mapbox map (`viewDidLoad`).
     func installTabSwitchExit() {
-        guard let pull = makeTabSwitchPull(), let mapbox = canvas as? MapboxCanvas else { return }
-        mapbox.installTabExit(pull)
+        guard let mapbox = canvas as? MapboxCanvas else { return }
+        mapbox.installTabExit(makeTabSwitchPull())
     }
 }

@@ -114,8 +114,9 @@ struct MapSwipeTableTests {
         #expect(pushed.violations(at: .pushed).isEmpty, "F1: no leading-edge entry")
     }
 
-    /// With the switch off, or no tab after the map (0018 Q4): nothing
-    /// answers the edge, and the touch is the canvas's again.
+    /// With the switch unavailable (something presented), or no tab after the
+    /// map (0018 Q4): nothing answers the edge, and the touch is the canvas's
+    /// again.
     @Test func withNoTabBesideTheEdgeIsTheCanvas() {
         let root = MapsViewController.swipeTable(isStackRoot: true)
         for context in [

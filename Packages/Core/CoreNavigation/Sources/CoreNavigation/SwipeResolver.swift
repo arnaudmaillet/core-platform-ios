@@ -190,10 +190,9 @@ public enum SwipeResolver {
 
     /// The winner an answer makes, or nil when it passes through.
     ///
-    /// ⚠️ A `switchTab` IS A REQUEST TO THE CONTAINER: unavailable (the swipe
-    /// off, something presented, a switch under way), or with no tab that
-    /// way, it reads as `passThrough`. So `-tab-swipe` is read in one place,
-    /// the shell's context.
+    /// ⚠️ A `switchTab` IS A REQUEST TO THE CONTAINER: unavailable (something
+    /// presented, a switch under way), or with no tab that way, it reads as
+    /// `passThrough`. Whether it can happen is the shell's context alone.
     private static func decisive(_ answer: SwipeAnswer, context: SwipeContext) -> SwipeResolution.Winner? {
         switch answer {
         case .passThrough:
