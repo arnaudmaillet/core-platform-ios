@@ -132,6 +132,9 @@ extension MapboxCanvas: MapSnappedNavHost {
         faces.setHaloSuppressed(snappedIsFree)
         // The viewer's step or the map freed: the three may change (#2803).
         topThreeLatch.inputChanged()
+        #if DEBUG
+        debugOverlay?.latchReset("a step, or the map freed")
+        #endif
         if !snappedIsFree {
             let navigator = snappedNav
             let drawn = Set(snappedCandidates().map(\.id))

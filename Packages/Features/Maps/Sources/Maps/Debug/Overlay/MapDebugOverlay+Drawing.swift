@@ -39,8 +39,10 @@ extension MapDebugOverlay {
         guard let canvas, isOn else { return drawing }
         if hub.isOn(.groups) { drawGroups(&drawing, canvas) }
         if hub.isOn(.reach) { drawReach(&drawing, canvas) }
+        if hub.isOn(.top) { drawTopThree(&drawing, canvas) }
         var lines: [(text: String, color: UIColor)] = []
         if hub.isOn(.status) { lines += statusLines(&drawing, canvas) }
+        if hub.isOn(.top) { lines.append(("latch: \(latch)", MapDebugPalette.top)) }
         if hub.switches.freeze {
             let since = frozenSince.map { CACurrentMediaTime() - $0 } ?? 0
             lines.append((String(format: "FROZEN: placement passes held (%.0f s)", since), MapDebugPalette.left))

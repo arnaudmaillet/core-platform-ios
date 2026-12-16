@@ -56,6 +56,11 @@ final class MapDebugOverlay: MapFacesDebugTap {
     var ghosts: [Ghost] = []
     var churn = MapDebugFaceChanges.Churn()
     var passes = 0
+    // The top three (`MapDebugOverlay+TopThree`).
+    var topThree: TopThree?
+    var latch = "—"
+    var latchWasReset = false
+    var lastData: Int?
 
     init(canvas: MapboxCanvas, hub: MapDebugOverlayHub) {
         self.canvas = canvas

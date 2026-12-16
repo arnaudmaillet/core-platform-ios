@@ -291,6 +291,9 @@ extension MapboxCanvas {
         // map draws at its full rate again (`facesPaceChanged`).
         topThreeRest.cancel()
         topThreeLatch.inputChanged()
+        #if DEBUG
+        debugOverlay?.latchReset("the camera moved")
+        #endif
         snappedNav.mapMoved()
         mapView.preferredFrameRateRange = Self.mapFrameRateRange
         guard !instantRestPending else { return }
