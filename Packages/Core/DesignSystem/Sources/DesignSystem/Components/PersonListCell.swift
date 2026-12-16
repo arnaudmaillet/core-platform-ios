@@ -440,7 +440,7 @@ public final class PersonListCell: UICollectionViewListCell {
         )
         if model.isVerified {
             let seal = NSTextAttachment()
-            seal.image = UIImage.symbol(named: "checkmark.seal.fill", configuration: UIImage.SymbolConfiguration(font: font))?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
+            seal.image = AppSymbol.verified.image(role: .mark, UIImage.SymbolConfiguration(font: font))?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
             name.append(NSAttributedString(string: "\u{00A0}"))
             name.append(NSAttributedString(attachment: seal))
         }

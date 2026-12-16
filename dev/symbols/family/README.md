@@ -58,7 +58,7 @@ The owner drew, in the family, the glyphs that were traced from their PNGs or ta
 | `signup/` | `inscription` | `core.signup`, `.fill` | `person.crop.circle.badge.plus` on the "Create Account" page | 84.42 |
 | `empty/` | `vide` | `core.empty`, `.fill` (`AppSymbol.emptyFrame`) | new: "nothing here / unavailable"; its places, the owner's choice of 2026-12-13, filled (a mark): "This post isn't available" (`eye.slash` in four places: the text page, the reader's block, the empty reader, the toast), the blocked channel card (`nosign`, `ThreadSharedPostView` and `PostEmbeds`) and "Couldn't load this photo" (`photo`, the reader's card). The editor's "none" options keep `circle.slash` | 81.653 (the gallery's frame) |
 
-`manifest.json`'s `awaitingPlaces` lists the built glyphs no site draws yet, each with the reason (empty since the owner placed the Log Out and the empty frame); `IconFamilyGuardTests` lets them be unused and asks that one leave the list once drawn. The guest's Sign in bubble draws the door filled, role 4 (the owner's choice of 2026-12-13). Boards: `previews/part4-replaced.png` (`develop`'s then the owner's, at 17 and 28 pt, light and dark) and `previews/part4-new.png` (the three new beside the system glyphs they stand for).
+`manifest.json`'s `awaitingPlaces` lists the built glyphs no site draws yet, each with the reason (the Log Out and the empty frame left it once the owner placed them; the lots of part 6 wait there for their call sites); `IconFamilyGuardTests` lets them be unused and asks that one leave the list once drawn. The guest's Sign in bubble draws the door filled, role 4 (the owner's choice of 2026-12-13). Boards: `previews/part4-replaced.png` (`develop`'s then the owner's, at 17 and 28 pt, light and dark) and `previews/part4-new.png` (the three new beside the system glyphs they stand for).
 
 ## Part 5: Settings (#2894)
 The owner drew one glyph per Settings root row (their `reglages.py`); the page draws them in **outline**, the owner's choice of 2026-12-13 (the mockup's left column, `previews/settings-outline.png`; the fills, no site yet, `previews/settings-fill.png`). Privacy, Notifications and Emojis take the family's lock, bell (no badge in a row) and emote (outline: the page is one family; the emote buttons elsewhere fill). Every file is a filled outline of 5-unit strokes (`filledOutlines`). Each takes the family's **optical size** (step 3 below), not the height of the system glyph its row drew.
@@ -88,6 +88,297 @@ Beyond the root rows, a glyph swaps where it means the same: Security Checkup, A
 - **The chevrons** are sized like the others: right and left as tall as the system's `chevron.right` (70.46 units); up and down to the system's `chevron.up` image (41.2 units, the owner's chevron being wider than the system's at the same height). Every site that drew `chevron.right`, `.left`, `.up`, `.down`, `.forward` or `.backward` draws the owner's; `.forward` and `.backward` take right and left flipped for a right-to-left layout.
 - **The back button** (`BackIndicatorStyle`, DesignSystem): UIKit's button, with the owner's chevron as its indicator. A launch rule (`chevronAppWide()`) reaches every bar whose screen sets no appearance; a screen that sets its own makes it with `BackIndicatorStyle.barAppearance()`, since a bare `UINavigationBarAppearance()` brings the system's chevron back (`IconFamilyGuardTests` keeps bare ones out). Drawn at 16 pt regular, its alignment rect shifted 1.8 pt, its ink lands on the system's: same left edge, same height, centres 0.33 pt apart (`BackIndicatorStyleTests`). The swipe back, the long-press history and the glass are UIKit's.
 - **Not swapped:** the table rows' disclosure arrows (`accessoryType = .disclosureIndicator`, 38 sites). UIKit offers no shared place to change that image, and drawing an accessory per row is what the issue rules out, so they stay the system's. The pickers' `chevron.up.chevron.down` has no file in the folder and stays too.
+
+## Part 6: the lots, every SF Symbol the app still drew (#2954)
+On 2026-12-14 and 15 the owner redrew, in the family, every glyph the app still took from SF Symbols (the inventory of 2026-12-13, `docs/design/icon-inventory-2026-12-13.md`, section 4): **158 drawings in 11 lots**, plus **lot 12, `identification`** (a tag, for the posts a person is tagged in: #2953's Tagged tab). Each is imported here as one `core.*` symbolset per face, the outline and its `.fill`: **159 drawings, 318 symbolsets**. Where a system glyph means what an existing glyph of the family already means, the owner's table reuses it (**16 reuses**, no duplicate).
+
+**Their call sites, issue by issue** (#2955, #2956, #2957, #2958, and #2953 for `core.posts` and `core.tag`), from the table below. A glyph waits in the manifest's `awaitingPlaces` until its first site draws it, then leaves the list. Then #2959 keeps SF Symbols out with a guard.
+- **#2955** (sites 1/4): the shared components, the toasts' default glyphs (`Feedback.Kind.defaultSymbol`, filled: a toast's glyph is a mark), the "Taking longer than usual" status (`TakingLongerCopy.symbol`), the connectivity toasts, the warning note (`Palette.Warning`), the person rows' ✕ and ↖, the selection mark, the verified seal, the screen-time cover, the Profile tab before its avatar loads (`TabFaces.app`) and the Create menu's Text. The toast sheet's ✕ is an image item now, not the system's `.close`.
+- **#2956** (sites 2/4): the feed reader, the post cards, grid and their menus, the post detail and text posts, the comments and thread pieces, Messages, Notifications, Search and Profile. Menus hand the outline (controls), status and empty pages, toasts, a row's face and the notification kinds' discs the fill (marks), a mark over a picture (the history's carousel stack, the banner picker's tick, the floating media's expand, the photo viewer's ✕) the fill. The member picker's and the new channel's Cancel are the owner's ✕ as image items, not the system's `.cancel`. The profile's empty tabs take theirs here; the tabs' own icons are #2953's.
+- **#2957** (sites 3/4): Create. Over the camera's picture every glyph is filled (the flip, the flash's three bolts, the ✕, the undo's backspace, the strip's ratio, filters, grid and timer, which leaves its outline exception). The editor's tools are controls: outline at rest, and the selector bars fill the chosen one (`IconSelectorBar` asks for the name's `.fill`). The transitions the system drew filled keep the fill, as the kind's own picture (the black moon, the white sun, the flash, the curl's shadow beside the plain page). Redo is the owner's undo turned to face forward. The sound sheet's ✕ and share are image items (the owner's ✕ and the family's share glyph, #2416), not the system's `.close` and `.action`; its "Original" badges are filled over the tiles. The emote picker's tabs are the owner's outlines.
+- **#2958** (sites 4/4, part 1): the place page, the shop and countries, the wallet, sign in and sign up, the share sheet and Settings (lots 9, 10 and 11 among them). Settings' rows, the wallet history's rows, the share sheet's ✕ and the sign-in buttons are controls, the outline (Find Contacts, sessions' devices, the links, the storage kinds…); status and empty pages, toasts, consent and consequence lines, a tile's or thumbnail's picture, the verified seals, the How it works steps and the shop's trophies the fill (marks). Two state glyphs read their state as a control's on: the wallet's streak flame (outline before a streak, filled once fed) and Two-Step Sign-In's shield (the plain shield's outline off, the shield and tick filled on); a selection mark (Appearance, the place's pin) fills when chosen. The likes coin is the owner's disc with the heart cut out, baked over a white disc so the heart stays white on the bar's glass. The share sheet's Send is the owner's `envoi`, filled (primary) in the pink capsule. The wallet's, the country sheet's and the sign-in forms' ✕, the account decision's Cancel and Two-Step's Done are image items (`.close`, `.cancel` and `.done` drew the SF Symbols); Done stays prominent. Kept: `apple.logo` and `g.circle` (their guidelines). **Part 2, the map's own sites** (the map screen's location controls, filter bar menu, row chips and fold, free-mode badge, faces' badges, pin card, the Home bar's Allow location), waits for the map's rewrite.
+
+### Where it is
+- **`lots/source/`**: the owner's folder `icones-famille` as exported on 2026-12-15, whole, so the repository rebuilds every drawing without the Desktop:
+  - every drawing, `<name>.svg` (outline) and `<name>-plein.svg` (fill): 438 files. The earlier glyphs' files are there too, byte-identical to the copies in their own folders, which their recipes keep reading;
+  - `correspondance-sf.md`: the owner's table, in French (each drawing, the SF Symbols it replaces, its status, `reprise de …` for a reuse);
+  - `sources/`: the owner's Python generators (numpy, `rsvg-convert`, ImageMagick's `magick`), with their README in French. One change from the Desktop: the ten older scripts that named the Desktop folder (`D='/Users/…/icones-famille/'`) name it `D='../'`, the folder above `sources/`. `cd lots/source/sources && python3 regenerer.py` writes every icon it can rebuild to `sources/sortie/` (not committed) and compares it with the folder's: on 2026-12-15, all 187 came out identical (the lots, Settings' sixteen and the older twelve).
+  - Not copied: `apercus/` (the owner's boards) and `explorations/` (set aside, as before).
+- **`lots/previews/`**: each symbol's preview, written by the recipe (`SymbolSourceTests` compares the glyph with it).
+- **`previews/lots-overview.png`**: the board, every new glyph at 22 pt, outline and fill, light and dark, from the compiled catalogue (`owner-trace/render-lots.swift`).
+
+### Weight and size
+- **The set's stroke.** Every file of the lots is a filled outline of 5-unit strokes (the owner's `lisse.py`, through `fin()`), as Settings' sixteen: `gen-family.swift` thins the ink all round to the set's 6.4 units (every glyph with a `lot` in the manifest).
+- **As large to the eye as the system glyph it replaces.** Each glyph's optical size, ⁴√(ink width × ink height × convex hull area) (`opticalSize`, part 5), equals the optical size of the system glyph it replaces (the first the owner's table names, `sizedTo` in the manifest; `optical` is the target in template units), read at 100 pt semibold and converted at 0.785 template units per point of ink (read on the set's compiled glyphs: the lock, copy, link, log out, chevron, empty frame and sign-up all give 0.783 to 0.786). Matching heights, as part 2 did, gave the right size only to glyphs drawn in the system's proportions: the ⋯ came out 1.65 times as wide as the system's, the phone with waves 1.7 times. The set's earlier glyphs, sized by height, stand at 0.88 to 1.18 times their system glyph's optical size, about 1 in the middle: the rule keeps the set's scale.
+- **Three held to the set's tallest**, `core.copy`'s 95.72 units (`height` and `why` in the manifest): `core.crop`, `core.party` and `core.motion` would stand 97 to 105 units tall at their system glyph's optical size, past the family's band (`SymbolExtentGuardTests`).
+- **The ⋯ is solid** (`"solid": true`): three discs, no stroke. A thinning would only shrink and spread them; they keep their drawn ink.
+- **A fill drawn with heavier strokes** (the owner's 6.5 to 7.5 for the line glyphs: the tick, the cross, the arrows, the letters) is larger than its outline's box, so it is fitted into it (step 4 below): × 0.906 to 0.968 for 42 glyphs, × 0.727 for the ⋯'s larger discs. An off/on swap never grows the image.
+- **The family's band moved**: with 318 more glyphs, the fence of `SymbolExtentGuardTests` is 15.39 units below the baseline (13.67 before). The copy and paste glyphs, listed as taller than the band until now, are inside it, and the list is empty.
+- Every glyph was checked on the Mac before the suites: ink inside its image at 12, 17 and 34 pt, regular and bold; between 5 % and 90 % of a stretched square, as `AppSymbolTests` asks; every fill fuller than its outline; every margin at 3.9 units or more; nothing past the band.
+
+### Names
+English, in the set's convention (`core.alert`, `core.close`, `core.clock`, `core.people`…); French stays in the sources. Each name has an `AppSymbol` case and its fill (`case closeMark = "core.close"`, `case closeMarkFill = "core.close.fill"`), with its VoiceOver label in `AppSymbol+Lots.swift`. Where the plain word is a common Swift shorthand (`.close`, `.info`, `.filter`, `.video`, `.profile`…), the case takes a longer name, as `emptyFrame` did: `IconFamilyGuardTests` would read `.close` in a file that names `AppSymbol` as the glyph drawn. Names cannot hold digits (the guard reads `core.[a-z.]+`): the camera's timers are `core.countdown.three` and `core.countdown.ten`. `IconFamilyLotsTests` (DesignSystem) lists every new name and loads both faces.
+
+### The name table: French source → `core.*` → the SF Symbols it replaces
+A site that drew the system glyph's outline takes the `core.*` outline, one that drew its `.fill` takes the `.fill`, then #2777's roles apply. A half-filled system face (`circle.lefthalf.filled`, `drop.halffull`, `square.3.layers.3d.top.filled`) takes the owner's outline, which draws the half itself. A reuse maps to the existing glyph.
+
+#### Lot 1: Alerts and statuses
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `alerte` | `core.alert` | `exclamationmark.triangle`, `exclamationmark.triangle.fill` |
+| `avertissement` | `core.warning` | `exclamationmark.circle`, `exclamationmark.circle.fill` |
+| `erreur-synchro` | `core.sync.error` | `exclamationmark.arrow.circlepath` |
+| `coche` | `core.check` | `checkmark` |
+| `valide` | `core.check.circle` | `checkmark.circle`, `checkmark.circle.fill` |
+| `certifie` | `core.verified` | `checkmark.seal`, `checkmark.seal.fill` |
+| `info` | `core.info` | `info.circle`, `info.circle.fill` |
+| `question` | `core.question` | `questionmark.circle` |
+| `fermer` | `core.close` | `xmark` |
+| `croix-cercle` | `core.close.circle` | `xmark.circle`, `xmark.circle.fill` |
+| `ajouter-cercle` | `core.plus.circle` | `plus.circle.fill` |
+| `retirer-cercle` | `core.minus.circle` | `minus.circle`, `minus.circle.fill` |
+| `rond` | `core.circle` | `circle`, `circle.fill` |
+| `rond-pointille` | `core.circle.dashed` | `circle.dashed`, `circle.dotted`, `circle.dashed.inset.filled` |
+| `interdit` | `core.prohibited` | `nosign`, `circle.slash` |
+| `horloge` | `core.clock` | `clock`, `clock.fill` |
+| `sablier` | `core.hourglass` | `hourglass` |
+| `wifi` | `core.wifi` | `wifi` |
+| `wifi-barre` | `core.wifi.slash` | `wifi.slash` |
+| `wifi-alerte` | `core.wifi.alert` | `wifi.exclamationmark` |
+| `options` | `core.more` (solid: not thinned) | `ellipsis` |
+| `masquer` | `core.eye.slash` | `eye.slash` |
+| `activite` (reuse) | `core.activity`, existing | `clock.arrow.circlepath` |
+
+#### Lot 2: People and contacts
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `profil-cercle` | `core.profile` | `person.crop.circle`, `person.crop.circle.fill` |
+| `inscription` (reuse) | `core.signup`, existing | `person.badge.plus`, `person.crop.circle.badge.plus` |
+| `unfollow` (reuse) | `core.unfollow`, existing | `person.crop.circle.badge.minus` |
+| `profil-valide` | `core.profile.check` | `person.crop.circle.badge.checkmark` |
+| `profil-question` | `core.profile.question` | `person.crop.circle.badge.questionmark` |
+| `profil-retire` | `core.profile.remove` | `person.crop.circle.badge.xmark` |
+| `profil-horloge` | `core.profile.clock` | `person.badge.clock` |
+| `profil-bouclier` | `core.profile.shield` | `person.badge.shield.checkmark` |
+| `compte` (reuse) | `core.account`, existing | `person.crop.rectangle` |
+| `personnes` | `core.people` | `person.2`, `person.2.fill`, `person.2.circle`, `person.3` |
+| `main-levee` | `core.hand.raised` | `hand.raised`, `hand.raised.fill` |
+| `main-barree` | `core.hand.raised.slash` | `hand.raised.slash`, `hand.raised.slash.fill` |
+| `pouce-bas` | `core.thumbs.down` | `hand.thumbsdown` |
+| `arobase` | `core.mention` | `at` |
+| `enveloppe` | `core.envelope` | `envelope` |
+| `telephone` | `core.phone` | `phone` |
+| `commentaire-a-lignes` (reuse) | `core.comment`, existing | `text.bubble` |
+| `sous-titres` | `core.captions` | `captions.bubble` |
+| `message-valide` | `core.message.check` | `checkmark.message` |
+| `repondre` | `core.reply` | `arrowshape.turn.up.left`, `arrowshape.turn.up.left.fill` |
+| `boite-reception` | `core.inbox` | `tray` |
+| `signaler` | `core.report` | `flag`, `flag.fill` |
+
+#### Lot 3: Media and sound
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `note` | `core.music.note` | `music.note` |
+| `note-barree` | `core.music.note.slash` | `music.note.slash` |
+| `haut-parleur` | `core.speaker` | `speaker.wave.2`, `speaker.wave.2.fill` |
+| `haut-parleur-faible` | `core.speaker.low` | `speaker.wave.1` |
+| `haut-parleur-muet` | `core.speaker.slash` | `speaker.slash`, `speaker.slash.fill` |
+| `onde-audio` | `core.waveform` | `waveform` |
+| `video-lecture` | `core.video.play` | `play.rectangle`, `play.rectangle.fill`, `rectangle.on.rectangle.angled` |
+| `camera-video` | `core.video` | `video.fill` |
+| `camera-video-barree` | `core.video.slash` | `video.slash.fill` |
+| `pellicule` | `core.film` | `film` |
+| `galerie-c-fisheye` (reuse) | `core.gallery`, existing | `photo` |
+| `pip` | `core.pip` | `pip` |
+| `publications` | `core.posts` | `rectangle.stack` |
+| `stockage` (reuse) | `core.storage`, existing | `square.stack.3d.up` |
+| `copier` (reuse) | `core.copy`, existing | `square.on.square` |
+| `carrousel` | `core.carousel` | `square.fill.on.square.fill` |
+| `compte` (reuse) | `core.account`, existing | `rectangle.portrait.on.rectangle.portrait` |
+| `agrandir` | `core.expand` | `arrow.up.left.and.arrow.down.right` |
+| `reduire` | `core.collapse` | `arrow.down.right.and.arrow.up.left` |
+| `page-cornee` | `core.book` | `book.pages`, `book.closed.fill` |
+| `dossier` | `core.folder` | `folder` |
+| `clavier` | `core.keyboard` | `keyboard` |
+
+#### Lot 4: Camera
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `filtres` | `core.filters` | `camera.filters` |
+| `eclair` | `core.bolt` | `bolt`, `bolt.fill` |
+| `eclair-barre` | `core.bolt.slash` | `bolt.slash` |
+| `eclair-auto` | `core.bolt.auto` | `bolt.badge.automatic` |
+| `retourner-camera` | `core.camera.flip` | `arrow.triangle.2.circlepath.camera` |
+| `format` | `core.aspect.ratio` | `aspectratio` |
+| `grille` | `core.grid` | `squareshape.split.3x3` |
+| `grille-desactivee` | `core.grid.off` | `square.dashed` |
+| `grain` | `core.grain` | `circle.grid.3x3` |
+| `minuteur-3` | `core.countdown.three` | `3.circle` |
+| `minuteur-10` | `core.countdown.ten` | `10.circle` |
+| `effacer-gauche` | `core.backspace` | `delete.left`, `delete.left.fill` |
+
+#### Lot 5: Text and lists
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `aligner-gauche` | `core.align.left` | `text.alignleft` |
+| `aligner-centre` | `core.align.center` | `text.aligncenter` |
+| `aligner-droite` | `core.align.right` | `text.alignright` |
+| `texte` | `core.text.format` | `textformat` |
+| `abc` | `core.text.abc` | `textformat.abc` |
+| `lettre` | `core.letter` | `character` |
+| `lettre-surlignee` | `core.letter.box` | `character.textbox` |
+| `taille-texte` | `core.text.size` | `textformat.size` |
+| `citation` | `core.quote` | `text.quote` |
+| `texte-barre` | `core.text.slash` | `text.badge.xmark` |
+| `liste` | `core.list.bullet` | `list.bullet`, `list.bullet.rectangle` |
+| `diese` | `core.hashtag` | `number` |
+| `retour-ligne` | `core.return` | `return` |
+| `filtrer` | `core.filter` | `line.3.horizontal.decrease` |
+| `curseurs` | `core.sliders` | `slider.horizontal.3` |
+| `remplir-recherche` | `core.arrow.up.left` | `arrow.up.left` |
+
+#### Lot 6: Editor: tools
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `ciseaux` | `core.scissors` | `scissors` |
+| `recadrer` | `core.crop` (held to 95.72 units) | `crop.rotate` |
+| `pivoter` | `core.rotate` | `rotate.left` |
+| `annuler` | `core.undo` | `arrow.uturn.backward`, `arrow.uturn.forward` |
+| `actualiser` | `core.refresh` | `arrow.clockwise`, `arrow.counterclockwise` |
+| `baguette` | `core.wand` | `wand.and.stars` |
+| `etincelles` | `core.sparkles` | `sparkles` |
+| `miroir` | `core.mirror` | `arrow.trianglehead.left.and.right.righttriangle.left.righttriangle.right` |
+| `calques` | `core.layers` | `square.3.layers.3d.top.filled` |
+| `decouper` | `core.split` | `rectangle.split.3x1`, `timeline.selection` |
+| `compresser` | `core.compress` | `rectangle.compress.vertical` |
+| `vitesse` | `core.speed` | `speedometer` |
+| `continuer` | `core.continue` | `arrow.right.square` |
+| `brouillon-programme` | `core.draft.scheduled` | `square.and.arrow.down.badge.clock` |
+| `carre` | `core.square` | `square.fill`, `rectangle.fill` |
+| `selecteur` | `core.chevron.up.down` | `chevron.up.chevron.down` |
+| `partage-avion` (reuse) | `core.send`, existing | `paperplane`, `paperplane.fill` |
+
+#### Lot 7: Editor: image adjustments
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `affichage` (reuse) | `core.display`, existing | `sun.max.fill` |
+| `lune` | `core.moon` | `moon`, `moon.fill` |
+| `contraste` | `core.contrast` | `circle.lefthalf.filled`, `circle.tophalf.filled`, `circle.bottomhalf.filled`, `triangle.lefthalf.filled` |
+| `saturation` | `core.saturation` | `drop.halffull` |
+| `temperature` | `core.temperature` | `thermometer.medium` |
+| `tourbillon` | `core.swirl` | `hurricane` |
+| `vagues` | `core.waves` | `water.waves` |
+
+#### Lot 8: Map and places
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `localisation` | `core.location` | `location`, `location.fill` |
+| `localisation-barree` | `core.location.slash` | `location.slash` |
+| `repere` | `core.mappin` | `mappin` |
+| `repere-barre` | `core.mappin.slash` | `mappin.slash` |
+| `repere-cercle` | `core.mappin.circle` | `mappin.circle`, `mappin.circle.fill` |
+| `repere-cercle-barre` | `core.mappin.circle.slash` | `mappin.slash.circle` |
+| `repere-sol` | `core.mappin.ground` | `mappin.and.ellipse` |
+| `langue` (reuse) | `core.globe`, existing | `globe.europe.africa`, `globe.europe.africa.fill` |
+| `ville-c-immeuble-l` (reuse) | `core.city`, existing | `building.2.fill` |
+| `deplacer` | `core.move` | `arrow.up.and.down.and.arrow.left.and.right` |
+| `trophee` | `core.trophy` | `trophy.fill` |
+| `boutique` | `core.shop` | `storefront.fill` |
+| `avion` | `core.airplane` | `airplane` |
+| `calendrier` | `core.calendar` | `calendar` |
+| `mallette` | `core.briefcase` | `briefcase` |
+
+#### Lot 9: Wallet, emotes and celebrations
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `coeur-cercle` | `core.heart.circle` | `heart.circle.fill` |
+| `flamme` | `core.flame` | `flame`, `flame.fill` |
+| `cadeau` | `core.gift` | `gift` |
+| `palette` | `core.palette` | `paintpalette` |
+| `appli-badge` | `core.app.badge` | `app.badge`, `app.badge.checkmark` |
+| `lien-externe` | `core.link.external` | `arrow.up.forward.circle` |
+| `couverts` | `core.food` | `fork.knife` |
+| `feuille` | `core.leaf` | `leaf` |
+| `ampoule` | `core.lightbulb` | `lightbulb` |
+| `cotillon` | `core.party` (held to 95.72 units) | `party.popper`, `party.popper.fill` |
+| `coeur` (reuse) | `core.heart`, existing | `heart` |
+| `tasse` | `core.cup` | `cup.and.saucer` |
+| `infini` | `core.infinity` | `infinity` |
+| `main-salut` | `core.hand.wave` | `hand.wave` |
+| `panier-retrait` | `core.cart.minus` | `cart.badge.minus` |
+| `copyright` | `core.copyright` | `c.circle` |
+
+#### Lot 10: Devices and connections
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `telephone-mobile` | `core.smartphone` | `iphone`, `candybarphone` |
+| `tablette` | `core.tablet` | `ipad` |
+| `ordinateur` | `core.laptop` | `laptopcomputer`, `pc` |
+| `appareils` | `core.devices` | `laptopcomputer.and.iphone` |
+| `telephone-ondes` | `core.smartphone.waves` | `iphone.radiowaves.left.and.right` |
+| `antenne` | `core.antenna` | `antenna.radiowaves.left.and.right` |
+| `telephone-verrouille` | `core.smartphone.lock` | `lock.iphone` |
+| `cle-scan` | `core.key.scan` | `key.viewfinder` |
+| `serveur` | `core.server` | `server.rack` |
+| `bouclier` | `core.shield` | `shield` |
+| `securite-interactions` (reuse) | `core.shield.check`, existing | `checkmark.shield.fill` |
+| `applis-liees` | `core.apps.linked` | `app.connected.to.app.below.fill` |
+| `envoi` (reuse) | `core.send.message`, existing | `arrow.up` |
+
+#### Lot 11: Documents and data
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `document` | `core.document` | `doc.text` |
+| `document-recherche` | `core.document.search` | `doc.text.magnifyingglass` |
+| `archive` | `core.archive` | `doc.zipper` |
+| `telecharger-document` | `core.document.download` | `arrow.down.doc` |
+| `telecharger` | `core.download` | `arrow.down.circle`, `square.and.arrow.down` |
+| `exporter` | `core.export` | `square.and.arrow.up` |
+| `graphique` | `core.chart` | `chart.bar`, `chart.bar.doc.horizontal` |
+| `sante-coeur` | `core.health` | `heart.text.square` |
+| `transparence` | `core.transparency` | `checkerboard.rectangle` |
+| `mouvement` | `core.motion` (held to 95.72 units) | `figure.walk.motion` |
+| `bug` | `core.bug` | `ant` |
+
+#### Lot 12: Beyond the inventory
+
+| The owner's file | Symbol (+ `.fill`) | Replaces |
+|---|---|---|
+| `identification` | `core.tag` | `tag` |
+
+#### Already replaced (#2897, #2898, on `develop`)
+Inventory glyphs the owner's table leaves out because their sites already wear the family's: `heart` (Phosphor's, the like) → `core.heart`; `globe` → `core.globe`; `checkmark.shield`, `exclamationmark.shield`, `lock.shield` → `core.shield.check`; `person.badge.key` → `core.key`; `rectangle.portrait.and.arrow.right` → `core.logout`; `eye` → `core.eye`; `figure.2.and.child.holdinghands` → `core.family`; `internaldrive` → `core.storage`; `questionmark` → `core.help`; `battery.50` → `core.battery`; `building.columns` → `core.legal`; `creditcard` → `core.wallet`; `sun.max` → `core.display`.
+
+#### Out of scope, by design
+- **`apple.logo`** (Sign in with Apple) and **`g.circle`** (Google's mark): their sign-in guidelines require their own marks.
+- **What UIKit draws by itself** (the inventory's section 3): the table rows' disclosure arrows (`chevron.forward`, `.disclosureIndicator`), the list rows' check accessory and the menus' checkmarks (`checkmark`), a search field's clear button (`xmark.circle.fill`) and Cancel, the share sheet's activity icons, the edit menu, the keyboard, the system pickers, sheets and controls, the passkey and Apple sheets, AVPlayer's controls, the Mapbox ornaments. Where the app draws one of those names itself (`checkmark`, `xmark`, `xmark.circle.fill`, `square.and.arrow.up` as images it sets), the site takes the `core.*` glyph above; what UIKit draws stays the system's.
+
+#### Counts
+- **The inventory**: 239 distinct glyphs, 238 SF Symbols and Phosphor's heart. **222** of the SF Symbols are in the table above (with `tag`, not in the inventory, 223 names), **14** and the heart were replaced by #2897 and #2898, and **2** are out of scope: every one is mapped, **none left**.
+- **The lots**: 159 new drawings (158 and the tag), 318 symbolsets, 16 reuse rows (14 existing glyphs: `compte` twice).
+
+### Regenerate
+```bash
+cd dev/symbols/family/source
+../../owner-trace/run.sh gen-family.swift ../../template-head.svg \
+  ../../../../Packages/Core/DesignSystem/Sources/DesignSystem/Resources/Symbols.xcassets ../.. \
+  $(python3 -c "import json; print(' '.join(g['symbol'] for g in json.load(open('../manifest.json'))['glyphs'] if 'lot' in g))")
+# the board
+cd ../../owner-trace && ./compile.sh ../../../Packages/Core/DesignSystem/Sources/DesignSystem/Resources/Symbols.xcassets /tmp/symbols
+swift render-lots.swift /tmp/symbols ../family/previews/lots-overview.png ../family/manifest.json
+```
+Run without names, the recipe rebuilds the whole family: on 2026-12-15 all 432 symbolsets and their previews came out byte-identical to the committed ones.
 
 ## One list, one way in (the owner's "logique commune")
 - **`manifest.json`** names every file of the owner's folder and the symbol it is: the glyphs this recipe builds, the three built by their own recipe (the house, the Messages bubble, the comment), and the variants the owner set aside (no file is pending since part 3). The recipe reads its glyphs from it.

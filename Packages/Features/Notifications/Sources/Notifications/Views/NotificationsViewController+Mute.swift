@@ -131,7 +131,7 @@ extension NotificationsViewController {
         let adding: Bool = if case .until = muteModel.pause { true } else { false }
         var rows: [UIMenuElement] = muteModel.choices.map { choice in
             let title = adding && choice.duration != nil ? "Add \(choice.title)" : choice.title
-            return UIAction(title: title, image: UIImage.symbol(named: choice.duration == nil ? "infinity" : "clock")) {
+            return UIAction(title: title, image: (choice.duration == nil ? AppSymbol.infinitySign : .clockFace).image(role: .control)) {
                 [weak self] _ in self?.muteChoiceTapped(choice)
             }
         }

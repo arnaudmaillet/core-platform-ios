@@ -390,7 +390,7 @@ final class NotificationsViewController: UIViewController {
         case .failed(let message):
             refreshControl.endRefreshing()
             emptyState.configure(
-                symbolName: "wifi.exclamationmark",
+                symbolName: AppSymbol.wifiAlert.name(role: .mark),
                 title: message,
                 actionTitle: "Try Again"
             ) { [weak self] in

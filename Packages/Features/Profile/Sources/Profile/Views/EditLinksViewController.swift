@@ -62,7 +62,7 @@ final class EditLinksViewController: UIViewController {
         let addButton = UIButton(configuration: {
             var config = UIButton.Configuration.plain()
             config.title = "Add link"
-            config.image = UIImage.symbol(named: "plus.circle.fill")
+            config.image = AppSymbol.plusCircle.image(role: .control)
             config.imagePadding = Spacing.sm
             config.contentInsets = NSDirectionalEdgeInsets(top: Spacing.md, leading: 0, bottom: Spacing.md, trailing: 0)
             return config
@@ -170,7 +170,7 @@ private final class LinkRowView: UIView {
 
         let removeButton = UIButton(configuration: {
             var config = UIButton.Configuration.plain()
-            config.image = UIImage.symbol(named: "minus.circle.fill")
+            config.image = AppSymbol.minusCircle.image(role: .control)
             config.baseForegroundColor = .systemRed
             return config
         }())

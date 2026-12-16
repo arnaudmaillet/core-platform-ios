@@ -155,11 +155,11 @@ final class SnapPostActions {
         // here, and on the profile.
         if let unfollow = unfollowAction(for: id) { actions.append(unfollow) }
         if let notifications = commentNotificationsAction(for: id) { actions.append(notifications) }
-        actions.append(ShareSheetAction(title: "Not interested", symbol: "hand.thumbsdown") { [weak self] in
+        actions.append(ShareSheetAction(title: "Not interested", symbol: AppSymbol.thumbsDown.rawValue) { [weak self] in
             self?.markNotInterested(id)
         })
         if reporting != nil {
-            actions.append(ShareSheetAction(title: "Report", symbol: "flag") { [weak self] in
+            actions.append(ShareSheetAction(title: "Report", symbol: AppSymbol.reportFlag.rawValue) { [weak self] in
                 self?.presentReportReasons(for: id)
             })
         }
@@ -228,7 +228,7 @@ final class SnapPostActions {
         // moved past, and inserting it behind them would shift the page they
         // are on — the next render brings it back.
         Feedback.undoable(
-            "Hidden from this feed", symbol: "hand.thumbsdown", from: host,
+            "Hidden from this feed", symbol: AppSymbol.thumbsDown.name(role: .mark), from: host,
             commit: {},
             undo: { [weak self] in self?.notInterestedIDs.remove(id) }
         )
@@ -254,7 +254,7 @@ final class SnapPostActions {
                 // reported from the feed and from a profile are different
                 // reports.
                 try await reporting.report(.post(id), reason: reason, surface: "ios.feed")
-                pending.succeed("Report sent", symbol: "flag.fill")
+                pending.succeed("Report sent", symbol: AppSymbol.reportFlag.name(role: .mark))
             } catch {
                 pending.fail("Couldn't send this report")
             }

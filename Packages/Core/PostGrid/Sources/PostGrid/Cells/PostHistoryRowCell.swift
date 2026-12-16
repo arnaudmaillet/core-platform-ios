@@ -877,8 +877,8 @@ public final class PostHistorySquareView: UIView {
         textLabel.isHidden = true
         addSubview(textLabel)
 
-        // The clip's mark is the owner's play (#2276).
-        for (mark, symbol) in [(playMark, AppSymbol.play.rawValue), (stackMark, "square.fill.on.square.fill")] {
+        // The owner's play (#2276) and carousel stack, filled (#2956).
+        for (mark, symbol) in [(playMark, AppSymbol.play.rawValue), (stackMark, AppSymbol.carouselStack.name(role: .overMedia))] {
             mark.image = UIImage.symbol(named: symbol)
             mark.tintColor = .white
             mark.contentMode = .center

@@ -91,7 +91,11 @@ package final class AppearancePickerView: UIControl {
             ])
             return view
         }()
-        mark.image = UIImage.symbol(named: isSelected ? "checkmark.circle.fill" : "circle")
+        // The owner's circle, and their tick in a circle filled when chosen
+        // (#2958; a control on, #2777).
+        mark.image = isSelected
+            ? AppSymbol.checkCircle.image(role: .control, isOn: true)
+            : AppSymbol.circle.image(role: .control)
         mark.tintColor = isSelected ? .tintColor : .tertiaryLabel
         button.configuration?.contentInsets.bottom = 34
     }

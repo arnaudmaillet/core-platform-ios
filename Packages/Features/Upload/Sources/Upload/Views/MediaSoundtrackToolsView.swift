@@ -36,13 +36,13 @@ final class MediaSoundtrackToolsView: UIView {
     /// What the empty tools say.
     static let emptyHint = "Pick a song from Files, or use the sound of another video."
 
-    /// The symbols this view draws: SF Symbols, and the owner's bin (#2459).
+    /// The symbols this view draws: the owner's (#2459, #2957).
     enum Symbol {
-        static let files = "folder"
-        static let video = "film"
+        static let files = AppSymbol.folder.rawValue
+        static let video = AppSymbol.film.rawValue
         static let remove = AppSymbol.trash.rawValue
-        static let song = "music.note"
-        static let film = "speaker.wave.2"
+        static let song = AppSymbol.musicNote.rawValue
+        static let film = AppSymbol.speaker.rawValue
     }
 
     /// Every symbol above — asked of the runtime in a test, since a name that

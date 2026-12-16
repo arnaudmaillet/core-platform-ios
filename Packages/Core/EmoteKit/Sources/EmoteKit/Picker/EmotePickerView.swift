@@ -132,7 +132,7 @@ public final class EmotePickerView: UIInputView {
         searchButton.tintColor = .secondaryLabel
         deleteButton.tintColor = .secondaryLabel
         searchButton.addAction(UIAction { [weak self] _ in self?.onSearch?() }, for: .primaryActionTriggered)
-        deleteButton.setImage(UIImage.symbol(named: "delete.left", configuration: symbol), for: .normal)
+        deleteButton.setImage(AppSymbol.backspace.image(role: .control, symbol), for: .normal)
         deleteButton.accessibilityLabel = "Delete"
         deleteButton.addAction(UIAction { [weak self] _ in self?.deleteTapped() }, for: .touchDown)
         deleteButton.addAction(UIAction { [weak self] _ in self?.stopRepeatingDelete() },

@@ -28,13 +28,11 @@ struct SymbolExtentGuardTests {
     /// The template's cap height above the baseline (`template-head.svg`).
     static let capHeight = 70.459
 
-    /// Glyphs past the family's fence, and why.
-    static let tallGlyphs: [String: String] = [
-        "core.copy": "as tall as the system's doc.on.doc, which it replaces (AppSymbolSizeTests)",
-        "core.copy.fill": "core.copy's box",
-        "core.paste": "as tall as core.copy, beside it in the code fields",
-        "core.paste.fill": "core.paste's box",
-    ]
+    /// Glyphs past the family's fence, and why. None since the owner's lots
+    /// (#2954) widened the family's band: the copy and paste glyphs, listed
+    /// until then (as tall as the system's `doc.on.doc`), are in it, and the
+    /// lots' tallest are held to their height (`family/manifest.json`).
+    static let tallGlyphs: [String: String] = [:]
 
     struct Extent {
         let name: String

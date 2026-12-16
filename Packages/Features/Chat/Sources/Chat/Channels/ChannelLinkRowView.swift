@@ -87,7 +87,7 @@ final class JoinRequestsCell: UITableViewCell {
 
     func configure(with entry: ChannelJoinRequestsDigest.Entry) {
         row.configure(
-            symbol: "person.crop.circle.badge.questionmark",
+            symbol: AppSymbol.profileQuestion.name(role: .mark),
             title: ChannelCopy.joinRequestsRow(channel: entry.channel.name, count: entry.count),
             message: ChannelCopy.joinRequestsRowMessage, emphasised: true
         )

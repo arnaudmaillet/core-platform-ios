@@ -204,7 +204,7 @@ package final class SupervisionInviteViewController: UIViewController {
             spinner.stopAnimating()
             scroll.isHidden = true
             failureView.configure(
-                symbolName: "exclamationmark.triangle",
+                symbolName: AppSymbol.alertTriangle.name(role: .mark),
                 title: "Couldn't Create a Code",
                 subtitle: message,
                 actionTitle: "Try Again",

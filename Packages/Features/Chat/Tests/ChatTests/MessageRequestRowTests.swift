@@ -153,7 +153,7 @@ struct MessageRequestRowTests {
         let cell = laidOut(model())
         let decline = cell.debugDismissButton
         #expect(decline.style == .glyph)
-        #expect(decline.content.symbol == "xmark")
+        #expect(decline.content.symbol == AppSymbol.closeMark.rawValue)
         #expect(decline.inkColor == .tertiaryLabel)
         #expect(decline.accessibilityLabel == "Decline request from Ava Moreau")
     }

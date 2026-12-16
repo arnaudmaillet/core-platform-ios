@@ -546,7 +546,7 @@ public final class PlaceStatView: UIView {
                 ofSize: 20, weight: .heavy, relativeTo: .title3, maximumPointSize: 28
             )
             captionLabel.font = Self.headlineCaptionFont
-            let trophy = UIImageView(image: UIImage.symbol(named: "trophy.fill", configuration: UIImage.SymbolConfiguration(font: valueLabel.font, scale: .small)))
+            let trophy = UIImageView(image: AppSymbol.trophy.image(role: .mark, UIImage.SymbolConfiguration(font: valueLabel.font, scale: .small)))
             trophy.contentMode = .center
             trophy.setContentCompressionResistancePriority(.required, for: .horizontal)
             trophy.isAccessibilityElement = false

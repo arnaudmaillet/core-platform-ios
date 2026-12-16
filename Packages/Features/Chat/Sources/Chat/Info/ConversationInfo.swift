@@ -49,18 +49,18 @@ enum ConversationInfoList: String, CaseIterable, Sendable {
     func empty(channel: Bool) -> PersonListTab.Empty {
         switch self {
         case .members:
-            PersonListTab.Empty(symbol: "person.2", title: "No members yet")
+            PersonListTab.Empty(symbol: AppSymbol.peopleGroup.name(role: .mark), title: "No members yet")
         case .subscribers:
-            PersonListTab.Empty(symbol: "person.2", title: "No subscribers yet",
+            PersonListTab.Empty(symbol: AppSymbol.peopleGroup.name(role: .mark), title: "No subscribers yet",
                                 message: "Share the channel's link to bring people in.")
         case .admins:
-            PersonListTab.Empty(symbol: "person.badge.shield.checkmark", title: "No admins",
+            PersonListTab.Empty(symbol: AppSymbol.profileShield.name(role: .mark), title: "No admins",
                                 message: channel ? "Admins post and answer join requests." : "Admins add and manage members.")
         case .requests:
-            PersonListTab.Empty(symbol: "person.crop.circle.badge.questionmark", title: "No requests",
+            PersonListTab.Empty(symbol: AppSymbol.profileQuestion.name(role: .mark), title: "No requests",
                                 message: "When someone asks to join, they wait here.")
         case .followers:
-            PersonListTab.Empty(symbol: "person.2", title: "No followers yet")
+            PersonListTab.Empty(symbol: AppSymbol.peopleGroup.name(role: .mark), title: "No followers yet")
         }
     }
 
@@ -176,7 +176,7 @@ enum ConversationInfoPosts {
     static func status(channel: Bool, manages: Bool, canShareAsPost: Bool) -> PostGridPageStatus {
         guard manages, channel else {
             return PostGridPageStatus(
-                symbolName: "text.bubble", title: "No posts yet",
+                symbolName: AppSymbol.comment.name(role: .mark), title: "No posts yet",
                 subtitle: channel ? "Posts that show this channel appear here." : "Posts that show this group appear here."
             )
         }

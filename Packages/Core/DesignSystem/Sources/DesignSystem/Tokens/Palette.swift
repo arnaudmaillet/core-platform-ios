@@ -332,8 +332,9 @@ public enum Warning {
     public static let glyphTint: UIColor = .systemYellow
     /// A warning's words.
     public static let textColor: UIColor = .secondaryLabel
-    /// The glyph a warning wears beside its words.
-    public static let symbol = "exclamationmark.triangle.fill"
+    /// The glyph a warning wears beside its words: the owner's triangle,
+    /// filled (a mark, #2777, #2955).
+    public static let symbol = AppSymbol.alertTriangle.name(role: .mark)
 
     /// `text` led by the yellow triangle, the words in the neutral ink — for
     /// a label that has room for one line and no image view of its own.

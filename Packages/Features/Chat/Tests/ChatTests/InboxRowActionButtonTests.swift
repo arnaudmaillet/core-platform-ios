@@ -131,7 +131,7 @@ struct InboxRowActionButtonTests {
         #expect(cell.debugFollowButton.accessibilityTraits.contains(.toggleButton))
 
         #expect(cell.debugDismissButton.style == .glyph)
-        #expect(cell.debugDismissButton.content.symbol == "xmark")
+        #expect(cell.debugDismissButton.content.symbol == AppSymbol.closeMark.rawValue)
         expectOnePress(cell.debugFollowButton, "Follow")
         expectOnePress(cell.debugDismissButton, "the ✕")
     }
@@ -221,7 +221,7 @@ struct InboxRowActionButtonTests {
         #expect(cell.debugAcceptButton.aspect == .rowAction)
         #expect(cell.debugAcceptButton.currentGround == .tinted)
         let decline = cell.debugDismissButton
-        #expect(decline.content.symbol == "xmark" && decline.content.count == nil, "Decline is not the ✕")
+        #expect(decline.content.symbol == AppSymbol.closeMark.rawValue && decline.content.count == nil, "Decline is not the ✕")
         #expect(decline.style == .glyph)
         expectOnePress(cell.debugAcceptButton, "Accept")
         expectOnePress(cell.debugDismissButton, "Decline")

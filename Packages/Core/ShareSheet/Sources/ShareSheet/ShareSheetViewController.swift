@@ -383,7 +383,7 @@ public final class ShareSheetViewController: UIViewController {
         searchBar.isHidden = true
 
         cancelSearchButton.setImage(
-            UIImage.symbol(named: "xmark", configuration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)),
+            AppSymbol.closeMark.image(role: .control, UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)),
             for: .normal
         )
         cancelSearchButton.tintColor = .label

@@ -1178,17 +1178,17 @@ struct CaptureFlowTests {
             action.performWithSender(nil, target: nil)
         }
         for mode in CaptureFlashMode.allCases {
-            #expect(UIImage(systemName: mode.symbolName) != nil, "\(mode.symbolName) exists at runtime")
+            #expect(UIImage.symbol(named: mode.symbolName) != nil, "\(mode.symbolName) exists at runtime")
         }
-        #expect(camera.flashSymbol == "bolt.slash")
+        #expect(camera.flashSymbol == "core.bolt.slash.fill")
         #expect(camera.debugFlashItem?.accessibilityLabel == "Flash, off")
         try tap(camera.debugFlashItem)
         #expect(camera.settings.flash == .auto)
-        #expect(camera.flashSymbol == "bolt.badge.automatic")
+        #expect(camera.flashSymbol == "core.bolt.auto.fill")
         #expect(camera.debugFlashItem?.accessibilityLabel == "Flash, auto")
         try tap(camera.debugFlashItem)
         #expect(camera.settings.flash == .on)
-        #expect(camera.flashSymbol == "bolt.fill")
+        #expect(camera.flashSymbol == "core.bolt.fill")
         try tap(camera.debugFlashItem)
         #expect(camera.settings.flash == .off)
 
@@ -1222,7 +1222,7 @@ struct CaptureFlowTests {
         #expect(!items.contains { $0.identifier == CaptureViewController.closeItemID }, "the close button left the toolbar")
         let close = try #require(camera.navigationItem.rightBarButtonItems?.first)
         #expect(close.identifier == CaptureViewController.closeItemID, "the header's trailing edge")
-        #expect(close.image == UIImage(systemName: "xmark"))
+        #expect(close.image == AppSymbol.closeMark.image(role: .overMedia))
         #expect(close.tintColor == .systemRed, "the one red control on the screen")
         #expect(!close.sharesBackground, "a bubble of its own")
         #expect(camera.debugSelector.hosting == .platter, "the toolbar supplies the glass")

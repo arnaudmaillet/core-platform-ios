@@ -99,11 +99,11 @@ package final class StorageSettingsViewController: UIViewController {
 
     package static func symbol(_ category: CacheCategory) -> String {
         switch category {
-        case .images: "photo"
-        case .videos: "play.rectangle"
-        case .sounds: "music.note"
+        case .images: AppSymbol.gallery.rawValue
+        case .videos: AppSymbol.videoPlay.rawValue
+        case .sounds: AppSymbol.musicNote.rawValue
         case .messages: AppSymbol.message.rawValue
-        case .other: "square.stack.3d.up"
+        case .other: AppSymbol.storage.rawValue
         }
     }
 
@@ -225,7 +225,7 @@ package final class StorageSettingsViewController: UIViewController {
                 cell.accessibilityTraits.insert(.selected)
             }
         case .lessCellularData:
-            cell.contentConfiguration = Self.label("Use Less Cellular Data", symbol: "antenna.radiowaves.left.and.right")
+            cell.contentConfiguration = Self.label("Use Less Cellular Data", symbol: AppSymbol.antenna.rawValue)
             let toggle = UISwitch()
             toggle.isOn = model.usesLessCellularData
             toggle.addAction(UIAction { [weak self] action in

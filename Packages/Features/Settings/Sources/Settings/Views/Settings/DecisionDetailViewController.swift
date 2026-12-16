@@ -181,7 +181,7 @@ package final class DecisionDetailViewController: UIViewController {
                 content.text = restriction.title
                 content.secondaryText = AccountStatusViewController.period(of: restriction)
                 content.secondaryTextProperties.color = .secondaryLabel
-                content.image = UIImage.symbol(named: "exclamationmark.triangle")
+                content.image = AppSymbol.alertTriangle.image(role: .mark)
                 content.imageProperties.tintColor = Warning.glyphTint
                 cell.contentConfiguration = content
             case .detail(let title, let value):
@@ -205,7 +205,7 @@ package final class DecisionDetailViewController: UIViewController {
                 content.text = text.title
                 content.secondaryText = text.detail
                 content.secondaryTextProperties.color = .secondaryLabel
-                content.image = UIImage.symbol(named: appeal.status == .pending ? "clock" : "checkmark.circle")
+                content.image = (appeal.status == .pending ? AppSymbol.clockFace : .checkCircle).image(role: .mark)
                 content.imageProperties.tintColor = appeal.status == .overturned ? .systemGreen : .secondaryLabel
                 cell.contentConfiguration = content
             case .retry:
@@ -414,10 +414,11 @@ package final class AppealComposerViewController: UIViewController, UITextViewDe
         // the Settings guard reads every screen here the same (#1906).
         navigationItem.largeTitleDisplayMode = .never
         view.backgroundColor = Surface.sheet(Surface.page)
-        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
-            self?.closePresentation()
-        })
-        navigationItem.leftBarButtonItem?.identifier = "settings.decision.cancel"
+        // The owner's ✕ (#2958), an image item still called Cancel: the
+        // system's `.cancel` draws the SF Symbol.
+        navigationItem.leftBarButtonItem = BarItems.icon(
+            id: "settings.decision.cancel", image: AppSymbol.closeMark.image(role: .control), label: "Cancel"
+        ) { [weak self] in self?.closePresentation() }
         navigationItem.rightBarButtonItem = sendItem()
 
         let intro = UILabel()

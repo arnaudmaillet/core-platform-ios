@@ -22,7 +22,7 @@ final class HiddenRequestsRowView: UIControl {
         disc.layer.cornerRadius = MonogramAvatarView.rowDiameter / 2
         disc.layer.cornerCurve = .circular
         disc.isUserInteractionEnabled = false
-        symbolView.image = UIImage.symbol(named: "eye.slash")
+        symbolView.image = AppSymbol.eyeSlash.image(role: .mark)
         symbolView.tintColor = .secondaryLabel
         symbolView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body)
         symbolView.constrain(in: disc) { parent in

@@ -37,6 +37,7 @@ extension LaunchArgument {
     static let profileShareDemo = LaunchArgument("-profile-share-demo")
     static let profileStretchSweep = LaunchArgument("-profile-stretch-sweep")
     static let profileTab = LaunchArgument("-profile-tab")
+    static let profileTabProgress = LaunchArgument("-profile-tab-progress")
     static let profileVerifyReveal = LaunchArgument("-profile-verify-reveal")
     static let profileViewAll = LaunchArgument("-profile-view-all")
     static let relationshipsTraceProgress = LaunchArgument("-relationships-trace-progress")

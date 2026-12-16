@@ -122,7 +122,7 @@ final class VideoBannerPickerViewController: UIViewController {
                 self.spinner.stopAnimating()
                 self.emptyLabel.isHidden = true
                 self.failureView.configure(
-                    symbolName: "exclamationmark.triangle", title: "Couldn't load your videos.",
+                    symbolName: AppSymbol.alertTriangle.name(role: .mark), title: "Couldn't load your videos.",
                     actionTitle: "Try Again", actionHandler: { [weak self] in self?.reload() }
                 )
                 self.failureView.isHidden = false
@@ -181,7 +181,7 @@ private final class VideoBannerTileCell: UICollectionViewCell {
     static let reuseID = "VideoBannerTileCell"
     private let cover = UIImageView()
     private let mark = UIImageView(image: AppSymbol.play.image())
-    private let check = UIImageView(image: UIImage.symbol(named: "checkmark.circle.fill"))
+    private let check = UIImageView(image: AppSymbol.checkCircle.image(role: .overMedia))
     /// The cover on the media slot (#1505): the cache first, drawn in the
     /// configure pass; else the bone, then dissolved in. One per cell, so a
     /// recycled tile drops the late cover of the post it was.

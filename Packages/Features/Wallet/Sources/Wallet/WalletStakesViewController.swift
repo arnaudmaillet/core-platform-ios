@@ -290,7 +290,7 @@ final class WalletStakesViewController: UIViewController {
         guard isEmpty else { return nil }
         if failed {
             var content = UIContentUnavailableConfiguration.empty()
-            content.image = UIImage.symbol(named: "wifi.exclamationmark")
+            content.image = AppSymbol.wifiAlert.image(role: .mark)
             content.text = "Couldn't load your stakes"
             content.secondaryText = "Check your connection and try again."
             var button = UIButton.Configuration.bordered()

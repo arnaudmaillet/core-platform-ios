@@ -721,14 +721,13 @@ final class SoundSheetViewController: UIViewController {
 
     // MARK: - Close
 
-    /// The bar's close item: UIKit's own `.close` glyph in its glass circle,
-    /// at the bar's trailing end, over the header's trailing corner.
+    /// The bar's close item: the owner's ✕ (#2957, not the system's `.close`)
+    /// in its glass circle, at the bar's trailing end, over the header's corner.
     private func makeCloseItem() -> UIBarButtonItem {
-        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-            self?.close()
-        })
+        let close = BarItems.icon(
+            id: "soundSheet.close", image: AppSymbol.closeMark.image(role: .control), label: "Close"
+        ) { [weak self] in self?.close() }
         close.accessibilityIdentifier = "sound.close"
-        close.identifier = "soundSheet.close"
         closeItem = close
         return close
     }
@@ -762,8 +761,9 @@ final class SoundSheetViewController: UIViewController {
     /// BAR's, prominent in the theme's pink: the item draws no glass of its
     /// own (the bar contract, `dev/BAR_CONTRACT.md`).
     private func makeToolbarItems(primary: Bool) -> [UIBarButtonItem] {
-        let share = UIBarButtonItem(systemItem: .action)
+        let share = UIBarButtonItem() // The family's share glyph (#2416), not `.action`.
         share.primaryAction = UIAction { [weak self, weak share] _ in self?.share(from: share) }
+        share.image = AppSymbol.send.image(role: .control)
         share.accessibilityLabel = "Share sound"
         share.identifier = "soundSheet.share"
         // ⚠️ AN ACTION WITHOUT AN IMAGE, the glyph on the ITEM: an action's
@@ -970,7 +970,7 @@ final class SoundSheetViewController: UIViewController {
         if let likes = tile.likeCount { drawn.reactionCount = likes }
         cell.cornerRadius = SoundSheetTileCell.cornerRadius
         cell.configure(with: drawn, imagePipeline: pipeline, showsInfo: true)
-        cell.setRibbon(tile.isOriginal ? "Original" : nil, symbolName: "music.note")
+        cell.setRibbon(tile.isOriginal ? "Original" : nil, symbolName: AppSymbol.musicNote.name(role: .overMedia))
     }
 
     private func configureDataSource() {

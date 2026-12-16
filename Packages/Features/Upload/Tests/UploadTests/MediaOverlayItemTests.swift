@@ -1,3 +1,4 @@
+import DesignSystem
 import MediaPlayback
 import Testing
 import UIKit
@@ -143,11 +144,11 @@ struct MediaOverlayItemTests {
 
     /// ⚠️ A NAME THAT DOES NOT RESOLVE DRAWS NOTHING AND NOTHING ERRORS.
     @Test func everySymbolExists() {
-        var names = ["textformat", "trash", "square.3.layers.3d.top.filled"]
+        var names = [AppSymbol.textFormat.rawValue, AppSymbol.trash.rawValue, AppSymbol.layers.rawValue]
         names += TextBackground.allCases.map(MediaTextStyleBar.symbol(for:))
         names += OverlayTextAlignment.allCases.map(MediaTextStyleBar.symbol(for:))
         for name in names {
-            #expect(UIImage(systemName: name) != nil, "\(name)")
+            #expect(UIImage.symbol(named: name) != nil, "\(name)")
         }
     }
 }

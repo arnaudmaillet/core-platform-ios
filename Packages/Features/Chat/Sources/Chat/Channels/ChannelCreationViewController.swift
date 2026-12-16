@@ -59,9 +59,10 @@ final class ChannelCreationViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = Surface.sheet(.systemBackground)
         if onCancel != nil {
-            navigationItem.leftBarButtonItem = UIBarButtonItem(
-                systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.onCancel?() }
-            )
+            // The owner's ✕ (#2956): the system's `.cancel` draws the SF Symbol.
+            navigationItem.leftBarButtonItem = BarItems.icon(
+                id: "channelCreation.cancel", image: AppSymbol.closeMark.image(role: .control), label: "Cancel"
+            ) { [weak self] in self?.onCancel?() }
         }
         introLabel.text = ChannelCopy.whatItIs
         introLabel.font = .appFont(forTextStyle: .subheadline)

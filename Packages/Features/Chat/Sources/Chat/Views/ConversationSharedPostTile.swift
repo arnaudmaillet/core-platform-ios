@@ -13,9 +13,8 @@ final class ConversationSharedPostTile: UIView {
 
     private let imageView = UIImageView()
     private lazy var cover = CoverSlot(view: imageView, size: .px128)
-    private let glyphView = UIImageView(image: UIImage.symbol(
-        named: "text.alignleft",
-        configuration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+    private let glyphView = UIImageView(image: AppSymbol.alignLeft.image(
+        role: .mark, UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
     ))
 
     override init(frame: CGRect) {

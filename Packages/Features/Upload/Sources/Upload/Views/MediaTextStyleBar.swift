@@ -314,9 +314,10 @@ final class MediaTextStyleBar: UIView {
 
     static func symbol(for background: TextBackground) -> String {
         switch background {
-        case .none: "character"
-        case .highlight: "character.textbox"
-        case .box: "square.fill"
+        case .none: AppSymbol.letter.rawValue
+        case .highlight: AppSymbol.letterBox.rawValue
+        // A solid box, as the system's was: the background on.
+        case .box: AppSymbol.squareShape.name(role: .control, isOn: true)
         }
     }
 
@@ -330,9 +331,9 @@ final class MediaTextStyleBar: UIView {
 
     static func symbol(for alignment: OverlayTextAlignment) -> String {
         switch alignment {
-        case .leading: "text.alignleft"
-        case .centre: "text.aligncenter"
-        case .trailing: "text.alignright"
+        case .leading: AppSymbol.alignLeft.rawValue
+        case .centre: AppSymbol.alignCenter.rawValue
+        case .trailing: AppSymbol.alignRight.rawValue
         }
     }
 

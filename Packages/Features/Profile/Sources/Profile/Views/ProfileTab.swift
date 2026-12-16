@@ -66,6 +66,31 @@ public enum ProfileTab: Equatable, Sendable {
         }
     }
 
+    /// The glyph its selector tab wears (#2953, the owner 2026-12-15): every
+    /// tab is its glyph, the selected one its title too. All the owner's
+    /// family (#2954): Posts the stack of posts, History the clock with its
+    /// arrow (history in Settings too), Tagged the tag; Saved the star (the
+    /// app's save; the pin stays the conversations'), Channels the megaphone
+    /// (#2415). A new tab needs one.
+    public var symbol: AppSymbol {
+        switch self {
+        case .format(.activity): .postsGrid
+        case .format(.media): .gallery
+        case .format(.short): .squarePlay
+        case .saved: .save
+        case .reactions: .like
+        case .reposts: .repost
+        case .tagged: .tag
+        case .history: .activity
+        case .channels: .megaphone
+        // A debug page (`-profile-many-tabs`): the gallery's glyph.
+        case .demo: .gallery
+        }
+    }
+
+    /// Its tab in the selector: title and glyph.
+    var selectorTab: SelectorTab { SelectorTab(title: title, symbol: symbol) }
+
     /// Whether the page loads more as it scrolls: the published-content
     /// pages. Saved and Liked arrive whole.
     var pages: Bool {
@@ -108,12 +133,14 @@ public enum ProfileTab: Equatable, Sendable {
     /// profile only — its data is empty anywhere else, so it never shows there.
     public static let ownTabs: [ProfileTab] = publicTabs + [.saved, .history, .reactions]
 
-    /// Six demo pages after the real ones when the `-profile-many-tabs`
+    /// Twelve demo pages after the real ones when the `-profile-many-tabs`
     /// switch is on (#2694, the owner 2026-12-04: "alimente mon profile avec
     /// beaucoup d'onglet dans le selecteur pour que je vois comment ca se
-    /// comporte"); none otherwise.
+    /// comporte"); none otherwise. Twelve since #2953: as glyphs, the mock
+    /// profile's two real tabs and six demo pages fit the column, and the
+    /// switch is there to show the scroll.
     static func demoTabs(on: Bool = DebugFlags.isOn("-profile-many-tabs")) -> [ProfileTab] {
-        on ? (1...6).map(ProfileTab.demo) : []
+        on ? (1...12).map(ProfileTab.demo) : []
     }
 }
 
@@ -135,13 +162,13 @@ extension ProfileTab {
     var emptyState: (symbol: String, title: String, subtitle: String) {
         switch self {
         case .format(.activity):
-            ("rectangle.stack", "No Posts Yet", "Posts and reposts will appear here.")
+            (AppSymbol.postsGrid.name(role: .mark), "No Posts Yet", "Posts and reposts will appear here.")
         case .format(.media):
             (AppSymbol.gallery.name(role: .mark), "No Photos or Videos", "Photos and videos will appear here.")
         case .format(.short):
             // No page shows it since #631. Worded for what it filtered —
             // text posts — not for the video clips it once claimed.
-            ("text.alignleft", "No Text Posts", "Text posts will appear here.")
+            (AppSymbol.alignLeft.name(role: .mark), "No Text Posts", "Text posts will appear here.")
         case .saved:
             (AppSymbol.save.name(role: .mark), "No Saved Posts", "Posts you bookmark will appear here.")
         case .reactions:
@@ -149,14 +176,14 @@ extension ProfileTab {
         case .reposts:
             (PostActionSymbol.repost, "No Reposts Yet", "Reposts will appear here.")
         case .tagged:
-            ("at", "No Tagged Posts", "Posts that mention them will appear here.")
+            (AppSymbol.atSign.name(role: .mark), "No Tagged Posts", "Posts that mention them will appear here.")
         case .history:
             (AppSymbol.activity.name(role: .mark), "No History Yet", "Posts you watch will appear here.")
         case .channels:
             // Never drawn: the tab leaves with its last channel (#2232).
             (AppSymbol.megaphone.name(role: .mark), "No Channels", "Channels will appear here.")
         case .demo(let number):
-            ("square.dashed", "Demo \(number)", "A demo tab: Debug → Profile: many tabs.")
+            (AppSymbol.gridOff.name(role: .mark), "Demo \(number)", "A demo tab: Debug → Profile: many tabs.")
         }
     }
 }

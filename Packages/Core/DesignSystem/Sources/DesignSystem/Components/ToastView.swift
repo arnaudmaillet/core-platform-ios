@@ -434,7 +434,7 @@ public final class ToastView: UIView {
     @discardableResult
     public static func present(
         _ message: String,
-        symbol: String? = "checkmark.circle.fill",
+        symbol: String? = Feedback.Kind.success.defaultSymbol,
         in host: UIView,
         style: Style = .confirmation
     ) -> ToastView {

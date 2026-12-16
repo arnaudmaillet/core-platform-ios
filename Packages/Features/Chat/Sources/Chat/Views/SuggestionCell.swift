@@ -32,7 +32,7 @@ final class SuggestionCell: UITableViewCell {
     }()
     /// A bare ✕, quiet enough that the eye lands on Follow.
     private let dismissButton: AppIconButton = {
-        let button = AppIconButton(style: .glyph, content: .symbol("xmark"))
+        let button = AppIconButton(style: .glyph, content: .symbol(AppSymbol.closeMark.rawValue))
         button.inkColor = .tertiaryLabel
         return button
     }()

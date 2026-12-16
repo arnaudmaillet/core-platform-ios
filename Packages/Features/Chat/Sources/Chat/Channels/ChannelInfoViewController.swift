@@ -96,7 +96,7 @@ final class ChannelInfoViewController: ConversationInfoPageViewController {
             case .visibility:
                 plain.append(UIMenu(
                     title: "Who Can Join", subtitle: ChannelCopy.visibilityTitle(state.visibility),
-                    image: UIImage.symbol(named: state.visibility == .public ? AppSymbol.globe.rawValue : "hand.raised"),
+                    image: (state.visibility == .public ? AppSymbol.globe : .handRaised).image(role: .control),
                     children: ChannelCopy.choosableVisibilities.map { choice in
                         UIAction(
                             title: ChannelCopy.visibilityTitle(choice), subtitle: ChannelCopy.visibilityExplanation(choice),
@@ -107,7 +107,7 @@ final class ChannelInfoViewController: ConversationInfoPageViewController {
             case .transferOwnership:
                 // The owner hands the channel to an admin, from the admin's
                 // own menu ("Make Owner"): the admins, where it is.
-                plain.append(UIAction(title: "Transfer Ownership", image: UIImage.symbol(named: "person.crop.circle.badge.checkmark")) {
+                plain.append(UIAction(title: "Transfer Ownership", image: AppSymbol.profileCheck.image(role: .control)) {
                     [weak self] _ in self?.openLists(.admins)
                 })
             case .leave:

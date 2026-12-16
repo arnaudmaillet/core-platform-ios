@@ -120,7 +120,7 @@ package final class PasskeysViewController: UIViewController {
                 content.text = passkey.name
                 content.secondaryText = Self.subtitle(for: passkey)
                 content.secondaryTextProperties.color = .secondaryLabel
-                content.image = UIImage.symbol(named: passkey.staff ? "person.badge.shield.checkmark" : AppSymbol.key.rawValue)
+                content.image = (passkey.staff ? AppSymbol.profileShield : .key).image(role: .control)
                 content.imageProperties.tintColor = .label
             case .add:
                 content.text = "Add a Passkey"

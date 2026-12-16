@@ -69,14 +69,16 @@ public enum Feedback {
             }
         }
 
-        /// The glyph a toast of this kind leads with unless told otherwise.
+        /// The glyph a toast of this kind leads with unless told otherwise:
+        /// the owner's (#2955), filled, as a toast's glyph is a mark (#2777).
+        /// The ⋯ is solid in both faces and keeps its plain one (`SymbolRole`).
         public var defaultSymbol: String {
             switch self {
-            case .success: "checkmark.circle.fill"
-            case .failure: "exclamationmark.triangle.fill"
-            case .info: "info.circle.fill"
-            case .warning: "exclamationmark.circle.fill"
-            case .loading: "ellipsis"
+            case .success: AppSymbol.checkCircle.name(role: .mark)
+            case .failure: AppSymbol.alertTriangle.name(role: .mark)
+            case .info: AppSymbol.infoCircle.name(role: .mark)
+            case .warning: AppSymbol.warningCircle.name(role: .mark)
+            case .loading: AppSymbol.moreDots.rawValue
             }
         }
     }

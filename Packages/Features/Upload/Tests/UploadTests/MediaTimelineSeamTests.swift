@@ -59,7 +59,7 @@ struct MediaTimelineSeamTests {
     @Test func aSeamSaysWhatItCarries() {
         var segments = Self.cutAtThreeAndSix
         segments[1].transitionOut = .dipToBlack
-        #expect(track(segments).debugSeamMarks.map(\.glyph) == ["core.plus", "moon.fill"])
+        #expect(track(segments).debugSeamMarks.map(\.glyph) == ["core.plus", "core.moon.fill"])
     }
 
     /// ⚠️ **THE HELD PIECE'S CUTS ARE CARRIED BY ITS CAPS**, so their discs go
@@ -148,7 +148,7 @@ struct MediaTimelineSeamTests {
         segments[1].transitionOut = .dipToBlack
         let track = track(segments, holding: 1)
 
-        #expect(track.debugCapMarks == ["core.plus", "moon.fill"], "got \(track.debugCapMarks)")
+        #expect(track.debugCapMarks == ["core.plus", "core.moon.fill"], "got \(track.debugCapMarks)")
         #expect(track.debugSelectionIsDrawn)
         #expect(track.debugSeamMarks.isEmpty, "a disc stands on a held cap")
         let glyphs = track.debugCapGlyphs
@@ -182,16 +182,16 @@ struct MediaTimelineSeamTests {
         segments[0].transitionOut = .dipToBlack
         segments[1].transitionOut = .zoom
         let track = track(segments, holding: 1)
-        #expect(track.debugCapMarks == ["moon.fill", "arrow.up.left.and.arrow.down.right"])
+        #expect(track.debugCapMarks == ["core.moon.fill", "core.expand"])
 
         segments[1].transitionOut = .dipToWhite
         track.configure(duration: 10, timeline: MediaTimeline(segments: segments))
         track.layoutIfNeeded()
-        #expect(track.debugCapMarks == ["moon.fill", "sun.max.fill"])
+        #expect(track.debugCapMarks == ["core.moon.fill", "core.display.fill"])
 
         track.select(0)
         track.layoutIfNeeded()
-        #expect(track.debugCapMarks == ["grip", "moon.fill"])
+        #expect(track.debugCapMarks == ["grip", "core.moon.fill"])
     }
 
     /// ⚠️ **THE REPORTED DEFECT**: *"quand on cut … le + entre les segments doit
@@ -427,7 +427,7 @@ struct MediaTimelineSeamTests {
         track.debugDrop()
         track.layoutIfNeeded()
         try #require(track.selectedPiece == 1, "guard: the carried piece is held at \(String(describing: track.selectedPiece))")
-        #expect(track.debugCapMarks == ["moon.fill", "sun.max.fill"], "got \(track.debugCapMarks)")
+        #expect(track.debugCapMarks == ["core.moon.fill", "core.display.fill"], "got \(track.debugCapMarks)")
 
         track.debugLift(atContentX: track.debugPieceFrames[1].lowerBound + 90)
         track.layoutIfNeeded()
@@ -446,8 +446,8 @@ struct MediaTimelineSeamTests {
     /// size.
     @Test func everyCapGlyphFitsInsideItsCap() throws {
         let cases: [(VideoTransitionKind?, String)] = [
-            (nil, "core.plus"), (.dipToBlack, "moon.fill"), (.dipToWhite, "sun.max.fill"),
-            (.zoom, "arrow.up.left.and.arrow.down.right")
+            (nil, "core.plus"), (.dipToBlack, "core.moon.fill"), (.dipToWhite, "core.display.fill"),
+            (.zoom, "core.expand")
         ]
         for (kind, name) in cases {
             var segments = Self.cutAtThreeAndSix

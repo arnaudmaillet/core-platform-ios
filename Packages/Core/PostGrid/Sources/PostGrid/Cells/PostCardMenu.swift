@@ -132,13 +132,13 @@ public enum PostCardMenuAction {
         case .edit: "core.edit"
         case .delete: AppSymbol.trash.rawValue
         case .removeFromHistory: "core.history.clear"
-        case .viewProfile: "person.crop.circle"
-        case .follow: "person.badge.plus"
+        case .viewProfile: AppSymbol.profileCircle.rawValue
+        case .follow: AppSymbol.signup.rawValue
         case .unfollow: "core.unfollow"
-        case .hide: "eye.slash"
-        case .mute: "speaker.slash"
-        case .block: "hand.raised"
-        case .report: "flag"
+        case .hide: AppSymbol.eyeSlash.rawValue
+        case .mute: AppSymbol.speakerSlash.rawValue
+        case .block: AppSymbol.handRaised.rawValue
+        case .report: AppSymbol.reportFlag.rawValue
         }
     }
 
@@ -274,7 +274,7 @@ public enum PostCardMenu {
         if !authorRows.isEmpty {
             if let author, !author.handle.isEmpty {
                 sections.append(UIMenu(options: .displayInline, children: [
-                    UIMenu(title: "@" + author.handle, image: author.face ?? UIImage.symbol(named: "person.crop.circle"),
+                    UIMenu(title: "@" + author.handle, image: author.face ?? AppSymbol.profileCircle.image(role: .control),
                            children: authorRows)
                 ]))
             } else {

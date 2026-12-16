@@ -99,7 +99,7 @@ final class CaptureViewController: UIViewController {
     private let shutterRowBand = UIView()
     private lazy var undoButton: UIButton = {
         let button = UIButton(configuration: .glass())
-        button.configuration?.image = UIImage.symbol(named: "delete.left.fill")
+        button.configuration?.image = AppSymbol.backspace.image(role: .overMedia)
         button.accessibilityLabel = "Delete last clip"
         button.addAction(UIAction { [weak self] _ in self?.undoTapped() }, for: .primaryActionTriggered)
         return button
@@ -156,7 +156,7 @@ final class CaptureViewController: UIViewController {
         let shown = !isChromeHidden && notice == nil
         if shown, headerItems == nil {
             let flip = UIBarButtonItem(
-                image: UIImage.symbol(named: "arrow.triangle.2.circlepath.camera"),
+                image: AppSymbol.cameraFlip.image(role: .overMedia),
                 primaryAction: UIAction { [weak self] _ in self?.flip() }
             )
             flip.identifier = Self.flipItemID
@@ -700,9 +700,9 @@ final class CaptureViewController: UIViewController {
     static func symbol(for option: CaptureOption, settings: CaptureSettings) -> String {
         switch option {
         case .timer: settings.timer.symbolName
-        case .ratio: "aspectratio"
-        case .filters: "camera.filters"
-        case .grid: settings.showsGrid ? "squareshape.split.3x3" : "square.dashed"
+        case .ratio: AppSymbol.aspectRatio.name(role: .overMedia)
+        case .filters: AppSymbol.filterCircles.name(role: .overMedia)
+        case .grid: (settings.showsGrid ? AppSymbol.gridLines : .gridOff).name(role: .overMedia)
         }
     }
 
@@ -1414,7 +1414,7 @@ final class CaptureViewController: UIViewController {
             undo = .prominentGlass()
             undo.baseBackgroundColor = .systemRed
         }
-        undo.image = UIImage.symbol(named: "delete.left.fill")
+        undo.image = AppSymbol.backspace.image(role: .overMedia)
         undo.baseForegroundColor = .white
         undoButton.configuration = undo
         undoButton.accessibilityLabel = take.isArmedToUndo ? "Delete last clip — tap again to confirm" : "Delete last clip"
@@ -1478,7 +1478,7 @@ final class CaptureViewController: UIViewController {
             // away) — a system item takes the tint.
             let close = trailingStore.item(Self.closeItemID) {
                 let item = UIBarButtonItem(
-                    image: UIImage.symbol(named: "xmark"),
+                    image: AppSymbol.closeMark.image(role: .overMedia),
                     primaryAction: UIAction { [weak self] _ in self?.closeTapped() }
                 )
                 item.accessibilityLabel = "Close camera"

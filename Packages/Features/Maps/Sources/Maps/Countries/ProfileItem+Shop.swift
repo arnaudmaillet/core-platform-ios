@@ -1,4 +1,5 @@
 import CoreStorage
+import DesignSystem
 import WalletInterface
 
 /// The shop's words and symbols for each profile item (the seller's contract,
@@ -25,9 +26,10 @@ extension ProfileItem {
         }
     }
 
+    /// The item's picture on its card: the owner's (#2958), filled (a mark).
     var shopSymbol: String {
         switch self {
-        case .videoBanner: "play.rectangle.fill"
+        case .videoBanner: AppSymbol.videoPlay.name(role: .mark)
         }
     }
 }

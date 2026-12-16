@@ -1,0 +1,36 @@
+# Lot 12 — compléments hors inventaire (voir ../correspondance-sf.md)
+# usage : python3 lot12.py <dossier de sortie> [noms…]
+import math, os, sys
+ICI = os.path.dirname(os.path.abspath(__file__))
+R = {'__file__': os.path.join(ICI, 'lot1.py')}
+exec(open(os.path.join(ICI, 'lot1.py')).read().split('\nif __name__')[0], R)
+f, P, st, fill, disque, cercle, masque, blanc, lisse, GAP, K = (R[k] for k in
+    'f P st fill disque cercle masque blanc lisse GAP K'.split())
+
+# ---------- identification : étiquette inclinée à 45° avec œillet (piste A) ----------
+def identification():
+    T, A, rp = (15.5, 32), (28.5, 19.5), 7             # pointe, coin haut, rayon de l'arrondi de la pointe
+    u = (A[0] - T[0], A[1] - T[1]); n_ = math.hypot(*u); u = (u[0]/n_, u[1]/n_)
+    d = rp / (-u[1] / u[0])                           # recul du point de tangence (r / tan du demi-angle)
+    p1, p2 = (T[0] + d*u[0], T[1] + d*u[1]), (T[0] + d*u[0], T[1] - d*u[1])
+    loc = 'M28.5 19.5H44A6 6 0 0 1 50 25.5V38.5A6 6 0 0 1 44 44.5H28.5L%sA%s %s 0 0 1 %sZ' % (P(p2), f(rp), f(rp), P(p1))
+    g = lambda b: '<g transform="rotate(45 32 32) translate(32 32) scale(1.3) translate(-32 -32)">%s</g>' % b
+    cc, pp = lisse.trait(g(fill(loc, '#000', 0.01)), ro=1.5, ep=5)
+    trou = (25.5, 32)
+    return cc + g(disque(*trou, 2.5)), masque(pp.replace('#000', '#fff'), g(disque(*trou, 2.6)))
+
+PISTES = {'identification': identification}
+RO_PLEIN = {'identification': 1.0}
+
+def construire(nm):
+    c, p = PISTES[nm]()
+    return R['R']['fin'](c, p, ro=RO_PLEIN.get(nm, R['R']['RO']))
+
+if __name__ == '__main__':
+    out = sys.argv[1]
+    for nm in (sys.argv[2:] or list(PISTES)):
+        print(nm, end=' ', flush=True)
+        c, p, bb = construire(nm)
+        for suf, b in (('', c), ('-plein', p)):
+            open(os.path.join(out, nm + suf + '.svg'), 'w').write(lisse.H + b + '</svg>')
+        print('taille', round(float(bb[2]-bb[0]), 1), '×', round(float(bb[3]-bb[1]), 1))

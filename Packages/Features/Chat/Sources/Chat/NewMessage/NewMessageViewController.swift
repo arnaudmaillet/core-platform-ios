@@ -98,7 +98,7 @@ final class NewMessageViewController: UIViewController {
         // field leaves the bar so little room that its items go into a `•••`.
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.leftBarButtonItem = BarItems.icon(
-            id: Self.closeItemID, image: UIImage.symbol(named: "xmark"), label: "Close"
+            id: Self.closeItemID, image: AppSymbol.closeMark.image(role: .control), label: "Close"
         ) { [weak self] in self?.onClose?() }
         definesPresentationContext = true
         navigationItem.searchController = searchController
@@ -185,7 +185,7 @@ final class NewMessageViewController: UIViewController {
         default:
             PersonRowContent(
                 displayName: "New group", handle: "Talk with several people at once", monogram: "",
-                subject: .symbol("person.2.fill")
+                subject: .symbol(AppSymbol.peopleGroup.name(role: .mark))
             )
         }
     }
@@ -293,7 +293,7 @@ final class NewMessageViewController: UIViewController {
             statusView.isHidden = false
         case .failed(let message):
             statusView.configure(
-                symbol: "exclamationmark.triangle", title: "Something went wrong", message: message,
+                symbol: AppSymbol.alertTriangle.name(role: .mark), title: "Something went wrong", message: message,
                 actionTitle: "Try Again", action: { [weak self] in self?.viewModel.retry() }
             )
             statusView.isHidden = false

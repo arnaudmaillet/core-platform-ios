@@ -1621,7 +1621,7 @@ final class SnapFeedViewController: UIViewController {
             // ⚠️ A WAY OUT (#797): this screen has no pull, so "Pull to
             // retry" was a promise it could not keep.
             statusView.configure(
-                symbolName: "exclamationmark.triangle", title: message,
+                symbolName: AppSymbol.alertTriangle.name(role: .mark), title: message,
                 actionTitle: "Try Again", actionHandler: { [weak self] in
                     self?.statusView.setActionBusy(true)
                     self?.viewModel.refresh()

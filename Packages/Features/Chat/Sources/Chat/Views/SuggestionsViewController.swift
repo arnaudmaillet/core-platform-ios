@@ -146,7 +146,7 @@ final class SuggestionsViewController: UIViewController {
     private func dismiss(_ id: ProfileID) {
         viewModel.dismiss(id)
         Feedback.undoable(
-            "Hidden from suggestions", symbol: "hand.thumbsdown", from: self,
+            "Hidden from suggestions", symbol: AppSymbol.thumbsDown.name(role: .mark), from: self,
             commit: {},
             undo: { [weak self] in self?.viewModel.undoDismiss(id) }
         )
@@ -188,14 +188,14 @@ final class SuggestionsViewController: UIViewController {
             if viewModel.canPageOnItsOwn { askIfTheEndIsInView() }
         case .empty:
             statusView.configure(
-                symbol: "person.2",
+                symbol: AppSymbol.peopleGroup.name(role: .mark),
                 title: "No suggestions right now",
                 message: "Follow a few accounts and we'll find people you might know."
             )
             loading.showStatus()
         case .failed(let message):
             statusView.configure(
-                symbol: "exclamationmark.triangle", title: "Something went wrong", message: message,
+                symbol: AppSymbol.alertTriangle.name(role: .mark), title: "Something went wrong", message: message,
                 actionTitle: "Try Again", action: { [weak self] in self?.retryLoad() }
             )
             loading.showStatus()
@@ -300,11 +300,11 @@ extension SuggestionsViewController: UITableViewDelegate {
             }
             let follow = UIAction(
                 title: isRequested ? "Withdraw Request" : isFollowing ? "Unfollow" : "Follow",
-                image: UIImage.symbol(named: isRequested || isFollowing ? "core.unfollow" : "person.badge.plus")
+                image: (isRequested || isFollowing ? AppSymbol.unfollow : .signup).image(role: .control)
             ) { [weak self] _ in self?.toggleFollow(id) }
             let hide = UIAction(
                 title: "Not interested",
-                image: UIImage.symbol(named: "hand.thumbsdown"),
+                image: AppSymbol.thumbsDown.image(role: .control),
                 attributes: .destructive
             ) { [weak self] _ in self?.dismiss(id) }
             return UIMenu(children: [message, follow, UIMenu(options: .displayInline, children: [hide])])

@@ -206,7 +206,7 @@ open class HeroHeaderView: UIView {
     /// The name, and the friends mark after it (#2603): a `.person` header's
     /// relation, the disc whole.
     private let nameLabel = FriendsNameLabel()
-    private let verifiedBadge = UIImageView(image: UIImage.symbol(named: "checkmark.seal.fill"))
+    private let verifiedBadge = UIImageView(image: AppSymbol.verified.image(role: .mark))
     /// The content's `titleSymbol` after the name (a channel's megaphone,
     /// #2237); hidden with none.
     private let titleMark = UIImageView()

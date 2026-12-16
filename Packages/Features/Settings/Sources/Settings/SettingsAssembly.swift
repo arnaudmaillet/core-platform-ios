@@ -371,28 +371,28 @@ public struct SettingsAssembly: SettingsFeatureBuilding {
         let imagePipeline = dependencies.imagePipeline
         let settingsCache = settingsCache
         return SafetySettingsViewController(destinations: [
-            .init(title: "Blocked Accounts", symbolName: "nosign") {
+            .init(title: "Blocked Accounts", symbolName: AppSymbol.prohibited.rawValue) {
                 BlockedAccountsViewController(viewModel: BlockedAccountsViewModel(blocks: profile), imagePipeline: imagePipeline)
             },
-            .init(title: "Muted Accounts", symbolName: "speaker.slash") {
+            .init(title: "Muted Accounts", symbolName: AppSymbol.speakerSlash.rawValue) {
                 MutedAccountsViewController(viewModel: MutedAccountsViewModel(muting: profile), imagePipeline: imagePipeline)
             },
-            .init(title: "Restricted Accounts", symbolName: "person.crop.circle.badge.minus") {
+            .init(title: "Restricted Accounts", symbolName: AppSymbol.unfollow.rawValue) {
                 RestrictedAccountsViewController(
                     viewModel: RestrictedAccountsViewModel(restricting: profile),
                     imagePipeline: imagePipeline
                 )
             },
-            .init(title: "Limits", symbolName: "hand.raised") {
+            .init(title: "Limits", symbolName: AppSymbol.handRaised.rawValue) {
                 LimitInteractionsViewController(manager: profile).cachingSettings(in: settingsCache)
             },
-            .init(title: "Hidden Words", symbolName: "text.badge.xmark") {
+            .init(title: "Hidden Words", symbolName: AppSymbol.textSlash.rawValue) {
                 HiddenWordsViewController(manager: profile).cachingSettings(in: settingsCache)
             },
             .init(title: "Account Status", symbolName: AppSymbol.shieldCheck.rawValue) {
                 AccountStatusViewController(status: accountStatus, reviewer: accountStatus)
             },
-            .init(title: "Your Reports", symbolName: "flag") {
+            .init(title: "Your Reports", symbolName: AppSymbol.reportFlag.rawValue) {
                 YourReportsViewController(history: reports, appeals: accountStatus)
             }
         ], planned: [])

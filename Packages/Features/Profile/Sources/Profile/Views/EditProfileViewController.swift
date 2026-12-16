@@ -159,7 +159,7 @@ final class EditProfileViewController: UIViewController {
         let accountTypeRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, _ in
             var content = UIListContentConfiguration.valueCell()
             content.text = "Account Type"
-            content.image = UIImage.symbol(named: "briefcase")
+            content.image = AppSymbol.briefcase.image(role: .control)
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
         }
@@ -167,7 +167,7 @@ final class EditProfileViewController: UIViewController {
         let videoBannerRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, _ in
             var content = UIListContentConfiguration.valueCell()
             content.text = "Video Banner"
-            content.image = UIImage.symbol(named: "play.rectangle")
+            content.image = AppSymbol.videoPlay.image(role: .control)
             switch self?.viewModel.videoBannerRow {
             case .locked(let price)?:
                 content.secondaryText = GemSymbol.amount(price)
@@ -194,7 +194,7 @@ final class EditProfileViewController: UIViewController {
             var content = UIListContentConfiguration.valueCell()
             content.text = "Video Banner"
             content.secondaryText = "Off"
-            content.image = UIImage.symbol(named: "play.rectangle")
+            content.image = AppSymbol.videoPlay.image(role: .control)
             cell.contentConfiguration = SkeletonRowConfiguration(redacting: content)
             cell.accessories = []
         }
@@ -303,7 +303,7 @@ final class EditProfileViewController: UIViewController {
             isShowingSkeleton = false
             dataSource.apply(NSDiffableDataSourceSnapshot<Section, Item>(), animatingDifferences: false)
             loadFailure.configure(
-                symbolName: "exclamationmark.triangle", title: message,
+                symbolName: AppSymbol.alertTriangle.name(role: .mark), title: message,
                 actionTitle: "Try Again", actionHandler: { [weak self] in self?.retryFirstLoad() }
             )
             loadFailure.isHidden = false

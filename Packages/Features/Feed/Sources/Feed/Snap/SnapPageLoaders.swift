@@ -97,7 +97,7 @@ final class SnapPageLoaders {
     lazy var retryButton: AppButton = {
         let button = AppButton(
             aspect: .pill(.quiet), size: .row,
-            content: AppButton.Content(title: SnapPageLoaders.retryTitle, symbol: "arrow.clockwise")
+            content: AppButton.Content(title: SnapPageLoaders.retryTitle, symbol: AppSymbol.refreshArrow.rawValue)
         )
         button.accessibilityLabel = SnapPageLoaders.retryLabel
         button.isHidden = true

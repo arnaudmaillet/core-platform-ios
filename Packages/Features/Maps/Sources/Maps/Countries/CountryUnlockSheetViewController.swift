@@ -112,9 +112,11 @@ final class CountryUnlockSheetViewController: UIViewController {
         view.backgroundColor = .clear
         // ✕ top-RIGHT, the sound sheet's side (the owner, 2026-10-22: it was
         // left in #1600, "la croix … doit être à droite").
-        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-            self?.closePresentation()
-        })
+        // The owner's ✕ (#2958), an image item: the system's `.close` draws
+        // the SF Symbol.
+        let close = BarItems.icon(
+            id: "countryUnlock.close", image: AppSymbol.closeMark.image(role: .control), label: "Close"
+        ) { [weak self] in self?.closePresentation() }
         close.accessibilityIdentifier = "countryUnlock.close"
         close.identifier = "countryUnlock.close"
         navigationItem.rightBarButtonItem = close

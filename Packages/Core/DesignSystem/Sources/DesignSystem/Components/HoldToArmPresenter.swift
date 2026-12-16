@@ -172,7 +172,7 @@ public final class HoldToArmPresenter: NSObject {
         case .symbol(let name):
             disc = HoldRingDiscView(symbolName: name)
         case .picture(let image):
-            disc = HoldRingDiscView(symbolName: "music.note")
+            disc = HoldRingDiscView(symbolName: AppSymbol.musicNote.name(role: .mark))
             disc.setPicture(image)
         }
         disc.frame = frame

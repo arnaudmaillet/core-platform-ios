@@ -161,7 +161,7 @@ package final class YourActivityViewController: UIViewController {
         switch item {
         case .dailyLimit:
             cell.contentConfiguration = Self.valueContent(
-                "Daily Limit", symbol: "hourglass", value: Self.limitTitle(settings.dailyLimitMinutes)
+                "Daily Limit", symbol: AppSymbol.hourglass.rawValue, value: Self.limitTitle(settings.dailyLimitMinutes)
             )
             cell.accessories = [menuAccessory(
                 choices: ScreenTimeSettings.dailyLimitChoices, selected: settings.dailyLimitMinutes
@@ -171,7 +171,7 @@ package final class YourActivityViewController: UIViewController {
             }]
         case .breakReminder:
             cell.contentConfiguration = Self.valueContent(
-                "Break Reminder", symbol: "cup.and.saucer", value: Self.limitTitle(settings.breakReminderMinutes)
+                "Break Reminder", symbol: AppSymbol.cup.rawValue, value: Self.limitTitle(settings.breakReminderMinutes)
             )
             cell.accessories = [menuAccessory(
                 choices: ScreenTimeSettings.breakChoices, selected: settings.breakReminderMinutes
@@ -182,7 +182,7 @@ package final class YourActivityViewController: UIViewController {
         case .today:
             let seconds = store.ledger.seconds(on: now(), calendar: calendar)
             cell.contentConfiguration = Self.valueContent(
-                "Today", symbol: "clock", value: ScreenTimeLedger.durationText(seconds)
+                "Today", symbol: AppSymbol.clockFace.rawValue, value: ScreenTimeLedger.durationText(seconds)
             )
         case .week:
             let days = store.ledger.lastDays(7, endingOn: now(), calendar: calendar)

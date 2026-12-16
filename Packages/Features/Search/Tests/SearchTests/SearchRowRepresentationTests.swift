@@ -79,7 +79,7 @@ struct SearchRowRepresentationTests {
     @Test func aRememberedQueryIsDrawnWithAClock() throws {
         let entry = try #require(RecentSearch.query("swift", searchedAtMS: 1))
 
-        #expect(historyRow(entry).subject == .symbol("clock"))
+        #expect(historyRow(entry).subject == .symbol(AppSymbol.clockFace.rawValue))
     }
 
     @Test func aHashtagCompletionIsDrawnWithANumberSign() {
@@ -87,7 +87,7 @@ struct SearchRowRepresentationTests {
             suggestion: SearchSuggestion(text: "swift", kind: .hashtag, id: "")
         )
 
-        #expect(row.subject == .symbol("number"))
+        #expect(row.subject == .symbol(AppSymbol.hashSign.rawValue))
     }
 
     @Test func aPlainCompletionIsDrawnWithAMagnifier() {

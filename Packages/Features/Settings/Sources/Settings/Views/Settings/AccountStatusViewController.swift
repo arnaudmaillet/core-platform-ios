@@ -86,10 +86,10 @@ package final class AccountStatusViewController: UIViewController {
     package static func summary(for phase: Phase) -> (title: String, symbol: String, color: UIColor) {
         switch phase {
         // A sample: the row is drawn redacted while it loads (#1769).
-        case .loading: ("Your account's status", "hourglass", .secondaryLabel)
-        case .failed: ("Couldn't check your account status.", "exclamationmark.circle", .secondaryLabel)
+        case .loading: ("Your account's status", AppSymbol.hourglass.name(role: .mark), .secondaryLabel)
+        case .failed: ("Couldn't check your account status.", AppSymbol.warningCircle.name(role: .mark), .secondaryLabel)
         case .loaded(let restrictions) where restrictions.isEmpty: ("No restrictions on your account", AppSymbol.shieldCheck.name(role: .mark), .systemGreen)
-        case .loaded: ("Your account has restrictions", "exclamationmark.triangle", Warning.glyphTint)
+        case .loaded: ("Your account has restrictions", AppSymbol.alertTriangle.name(role: .mark), Warning.glyphTint)
         }
     }
 

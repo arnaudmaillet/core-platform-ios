@@ -76,7 +76,7 @@ public final class PostAuthorBandView: UIView {
         return max((PostActionPillView.controlWidth - ink) / 2, 0)
     }
     /// The "..." control's symbol.
-    static let menuSymbol = "ellipsis"
+    static let menuSymbol = AppSymbol.moreDots.rawValue
     /// How far below a card's top edge its caption begins, when the card wears
     /// a band of the given shape. The card's own top inset cancels — the band
     /// starts at `captionTopInset` and so does the caption inside a reveal's

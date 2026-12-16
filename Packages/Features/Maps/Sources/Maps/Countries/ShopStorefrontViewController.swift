@@ -362,7 +362,7 @@ public final class ShopStorefrontViewController: UIViewController {
             // A label, not an action: disabled in its own arguments, which is
             // what `EmptyActionGuardTests` reads (#801).
             let used = UIAction(
-                title: "Owned", image: UIImage.symbol(named: "checkmark.circle"), attributes: .disabled
+                title: "Owned", image: AppSymbol.checkCircle.image(role: .control), attributes: .disabled
             ) { _ in }
             used.subtitle = item.whereToUse
             return UIMenu(title: item.shopTitle, children: [used])
@@ -1158,7 +1158,7 @@ final class ShopCountryCardView: ShopCardView {
         let ink = UIColor.white.withAlphaComponent(0.85)
         let symbol = UIImage.SymbolConfiguration(font: font, scale: .small)
         let line = NSMutableAttributedString()
-        if let trophy = UIImage.symbol(named: "trophy.fill", configuration: symbol)?
+        if let trophy = AppSymbol.trophy.image(role: .overMedia, symbol)?
             .withTintColor(.systemYellow, renderingMode: .alwaysOriginal) {
             line.append(NSAttributedString(attachment: NSTextAttachment(image: trophy)))
         }

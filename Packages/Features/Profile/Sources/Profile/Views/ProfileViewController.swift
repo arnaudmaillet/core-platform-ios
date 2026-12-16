@@ -900,7 +900,7 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
             // ⚠️ A WAY OUT (#797): the pull lives on the gallery this hides,
             // so "Pull to retry" could not be done.
             statusView.configure(
-                symbolName: "exclamationmark.triangle", title: message,
+                symbolName: AppSymbol.alertTriangle.name(role: .mark), title: message,
                 actionTitle: "Try Again", actionHandler: { [weak self] in
                     self?.statusView.setActionBusy(true)
                     self?.viewModel.refresh()
@@ -923,7 +923,7 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
             galleryPager.isHidden = true
             headerView.render(phase, profileKnown: viewModel.profile != nil, animated: false)
             statusView.configure(
-                symbolName: "person.crop.circle.badge.questionmark", title: message, subtitle: detail
+                symbolName: AppSymbol.profileQuestion.name(role: .mark), title: message, subtitle: detail
             )
             statusView.isHidden = false
             // The ⋯ and the toolbar have no one to act on: the bars

@@ -3370,7 +3370,7 @@ final public class PostGridPageView: UIView {
             apply(posts, skeleton: false)
         case .empty(let empty):
             showStatus(
-                symbolName: style == .grid ? AppSymbol.gallery.name(role: .mark) : "tray",
+                symbolName: style == .grid ? AppSymbol.gallery.name(role: .mark) : AppSymbol.inbox.name(role: .mark),
                 title: empty.title,
                 subtitle: empty.subtitle
             )
@@ -3379,7 +3379,7 @@ final public class PostGridPageView: UIView {
             // press. Pull-to-refresh is already here, but a page with no rows
             // is a page with nothing to pull, so the retry has to be visible.
             showStatus(
-                symbolName: "exclamationmark.triangle",
+                symbolName: AppSymbol.alertTriangle.name(role: .mark),
                 title: message,
                 actionTitle: "Try Again",
                 action: { [weak self] in self?.onRefresh?() }

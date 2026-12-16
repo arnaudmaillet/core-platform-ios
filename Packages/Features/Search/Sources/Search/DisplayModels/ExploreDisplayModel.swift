@@ -133,7 +133,7 @@ public struct SearchRowDisplayModel: Equatable, Sendable, Identifiable {
             monogram = MonogramAvatarView.monogram(name: entry.text, handle: entry.text)
         } else {
             action = .search
-            subject = .symbol("clock")
+            subject = .symbol(AppSymbol.clockFace.rawValue)
             avatarURL = nil
             monogram = ""
         }
@@ -171,7 +171,7 @@ public struct SearchRowDisplayModel: Equatable, Sendable, Identifiable {
             monogram = MonogramAvatarView.monogram(name: "", handle: suggestion.text)
         } else if suggestion.kind == .hashtag {
             action = .openHashtag(String(shown.dropFirst()).lowercased())
-            subject = .symbol("number")
+            subject = .symbol(AppSymbol.hashSign.rawValue)
             avatarURL = nil
             monogram = ""
         } else {

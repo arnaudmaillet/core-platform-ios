@@ -417,8 +417,9 @@ class WalletStakeCell: UICollectionViewListCell {
             // read as still loading.
             cover.reset()
             thumbnail.contentMode = .center
-            let symbol = post != nil ? "text.quote" : failed ? "exclamationmark.triangle" : "circle.dotted"
-            thumbnail.image = UIImage.symbol(named: symbol, configuration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
+            // The owner's (#2958), filled: the tile's picture is a mark.
+            let symbol: AppSymbol = post != nil ? .quote : failed ? .alertTriangle : .circleDashed
+            thumbnail.image = symbol.image(role: .mark, UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
             return
         }
         thumbnail.contentMode = .scaleAspectFill

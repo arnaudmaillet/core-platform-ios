@@ -629,7 +629,7 @@ struct VoiceComposerTests {
     /// widest face fits its bubble; the field's send fits its slot (#2913).
     @Test func theEmoteButtonIsLargerAndFitsItsSlot() throws {
         let small = try #require(AppSymbol.emote.image(role: .control, UIImage.SymbolConfiguration(pointSize: 17, weight: .medium, scale: .large)))
-        let keyboard = try #require(UIImage(systemName: "keyboard", withConfiguration: CommentsInputBar.emoteToggleConfiguration))
+        let keyboard = try #require(AppSymbol.keyboardKeys.image(role: .control, CommentsInputBar.emoteToggleConfiguration))
         let smile = try #require(AppSymbol.emote.image(role: .control, CommentsInputBar.emoteToggleConfiguration))
         #expect(smile.size.width > small.size.width, "the face is no larger than at 17 pt")
         #expect(max(keyboard.size.width, smile.size.width) <= CommentsInputBar.Metrics.controlSize,

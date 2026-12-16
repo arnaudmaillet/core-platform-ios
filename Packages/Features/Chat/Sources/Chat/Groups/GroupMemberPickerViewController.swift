@@ -57,9 +57,10 @@ final class GroupMemberPickerViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = Surface.sheet(.systemBackground)
         if onCancel != nil {
-            navigationItem.leftBarButtonItem = UIBarButtonItem(
-                systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.onCancel?() }
-            )
+            // The owner's ✕ (#2956): the system's `.cancel` draws the SF Symbol.
+            navigationItem.leftBarButtonItem = BarItems.icon(
+                id: "groupMemberPicker.cancel", image: AppSymbol.closeMark.image(role: .control), label: "Cancel"
+            ) { [weak self] in self?.onCancel?() }
         }
         navigationItem.rightBarButtonItem = nextItem
         configureHeader()
@@ -199,7 +200,7 @@ final class GroupMemberPickerViewController: UIViewController {
                 aspect: .pill(.quiet), size: .row,
                 content: AppButton.Content(
                     title: ChatProfile.firstName(of: person.displayName, handle: person.handle),
-                    symbol: "xmark", imagePlacement: .trailing
+                    symbol: AppSymbol.closeMark.rawValue, imagePlacement: .trailing
                 )
             )
             chip.accessibilityLabel = "Remove \(person.displayName)"

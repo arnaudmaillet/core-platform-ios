@@ -332,7 +332,7 @@ final class MediaTimelineTrackView: UIView, UIScrollViewDelegate, UIGestureRecog
     var rateStampWords: [String] = []
 
     /// The symbol a filtered piece's stamp carries.
-    static let filterStampGlyph = "camera.filters"
+    static let filterStampGlyph = AppSymbol.filterCircles.name(role: .overMedia)
 
     static func filterStamp(rate: String?) -> NSAttributedString {
         let symbol = UIImage.symbol(named: filterStampGlyph, configuration: UIImage.SymbolConfiguration(pointSize: 9, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal)

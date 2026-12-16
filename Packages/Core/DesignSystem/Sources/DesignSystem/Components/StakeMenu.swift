@@ -125,7 +125,7 @@ public enum StakeMenu {
         if state.undoable > 0, let undo {
             actions.append(UIAction(
                 title: "Undo stakes (\(state.undoable))",
-                image: UIImage.symbol(named: "arrow.uturn.backward"),
+                image: AppSymbol.undo.image(role: .control),
                 attributes: .destructive
             ) { _ in undo() })
         }
@@ -136,8 +136,9 @@ public enum StakeMenu {
     /// and the menu's entry both read it.
     public nonisolated static func shotName(_ shotAmount: Int) -> String { "×\(shotAmount)" }
 
-    /// The shot glyph — the menu's entry and the shop's row.
-    public nonisolated static let shotGlyph = "bolt.fill"
+    /// The shot glyph — the menu's entry and the shop's row: the owner's
+    /// bolt, filled, the shot's mark (#2956).
+    public nonisolated static let shotGlyph = AppSymbol.bolt.name(role: .mark)
 
     /// "×100 — 2 left" with a pack. Without one, "×100 · Get ×100 cartridges
     /// in the Shop": the Shop's door when there is one, disabled when not.

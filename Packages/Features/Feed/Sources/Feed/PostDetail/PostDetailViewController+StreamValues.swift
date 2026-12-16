@@ -83,7 +83,7 @@ extension PostDetailViewController {
     /// the way out of it.
     static func commentsFailedPageCopy(_ message: String) -> EmptyPageCopy {
         EmptyPageCopy(
-            symbol: "exclamationmark.triangle",
+            symbol: AppSymbol.alertTriangle.name(role: .mark),
             title: commentsFailureTitle(message),
             subtitle: "Check your connection and try again.",
             actionTitle: "Try Again"

@@ -25,7 +25,8 @@ public enum LoadingTiming {
 /// for every screen — the glyph, the title, the way out. The subtitle is the
 /// screen's own ("Your conversations are still on their way.").
 public enum TakingLongerCopy {
-    public static let symbol = "clock"
+    /// The owner's clock (#2955), filled: a status's picture is a mark (#2777).
+    public static let symbol = AppSymbol.clockFace.name(role: .mark)
     public static let title = "Taking longer than usual"
     public static let action = "Try Again"
     /// The same, as a list row a tap retries (`ListSkeletonGate`).

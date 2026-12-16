@@ -108,7 +108,7 @@ enum ProfileMenuBuilder {
 
         let report = UIAction(
             title: "Report",
-            image: UIImage.symbol(named: "flag"),
+            image: AppSymbol.reportFlag.image(role: .control),
             attributes: .destructive
         ) { _ in handlers.report() }
         // A guest can report (anyone may flag illegal content, DSA Art. 16)
@@ -126,7 +126,7 @@ enum ProfileMenuBuilder {
             // by them and you.
             groups.append(UIMenu(options: .displayInline, children: [UIAction(
                 title: restricted ? "Unrestrict" : "Restrict",
-                image: UIImage.symbol(named: restricted ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.minus")
+                image: (restricted ? AppSymbol.profileCheck : .unfollow).image(role: .control)
             ) { _ in handlers.toggleRestrict() }]))
         }
 
@@ -134,7 +134,7 @@ enum ProfileMenuBuilder {
         groups.append(UIMenu(options: .displayInline, children: [
             UIAction(
                 title: blocked ? "Unblock" : "Block",
-                image: UIImage.symbol(named: blocked ? "hand.raised.slash" : "hand.raised"),
+                image: (blocked ? AppSymbol.handRaisedSlash : .handRaised).image(role: .control),
                 // Unblocking is a restorative action, so it sheds the
                 // destructive red that blocking earns.
                 attributes: blocked ? [] : .destructive
@@ -177,7 +177,7 @@ enum ProfileMenuBuilder {
         guard case .shown(let isFavorite) = state else { return nil }
         return UIAction(
             title: mapFavoriteTitle(isFavorite: isFavorite),
-            image: UIImage.symbol(named: isFavorite ? "mappin.slash.circle" : "mappin.circle"),
+            image: (isFavorite ? AppSymbol.mappinCircleSlash : .mappinCircle).image(role: .control),
             identifier: mapFavoriteIdentifier
         ) { _ in onToggle() }
     }

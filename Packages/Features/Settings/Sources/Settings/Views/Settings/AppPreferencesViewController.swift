@@ -302,23 +302,23 @@ package final class AppPreferencesViewController: UIViewController {
             }, for: .valueChanged)
             install(picker, in: cell, title: nil)
         case .interfaceSounds:
-            cell.contentConfiguration = Self.label("Interface Sounds", symbol: "speaker.wave.1")
+            cell.contentConfiguration = Self.label("Interface Sounds", symbol: AppSymbol.speakerLow.rawValue)
             cell.accessories = [switchAccessory(isOn: InterfaceSoundPreference.isOn) { isOn in
                 InterfaceSoundPreference.isOn = isOn
             }]
         case .haptics:
-            cell.contentConfiguration = Self.label("Haptics", symbol: "iphone.radiowaves.left.and.right")
+            cell.contentConfiguration = Self.label("Haptics", symbol: AppSymbol.smartphoneWaves.rawValue)
             cell.accessories = [switchAccessory(isOn: HapticPreference.isOn) { isOn in
                 HapticPreference.isOn = isOn
             }]
         case .careMode:
-            cell.contentConfiguration = Self.label("Care Mode", symbol: "textformat.size")
+            cell.contentConfiguration = Self.label("Care Mode", symbol: AppSymbol.textSize.rawValue)
             cell.accessories = [switchAccessory(isOn: CareModePreference.isOn) { [weak self] isOn in
                 guard let self else { return }
                 Self.applyCareMode(isOn, store: store)
             }]
         case .reduceMotion:
-            cell.contentConfiguration = Self.label("Reduce Motion", symbol: "figure.walk.motion")
+            cell.contentConfiguration = Self.label("Reduce Motion", symbol: AppSymbol.motionWalker.rawValue)
             cell.accessories = [switchAccessory(
                 isOn: MotionPreference.appReducesMotion || isSavingBattery, isEnabled: !isSavingBattery
             ) { isOn in
@@ -350,12 +350,12 @@ package final class AppPreferencesViewController: UIViewController {
             }, for: .valueChanged)
             install(control, in: cell, title: "Autoplay Videos")
         case .backgroundPlay:
-            cell.contentConfiguration = Self.label("Background Play", symbol: "lock.iphone")
+            cell.contentConfiguration = Self.label("Background Play", symbol: AppSymbol.smartphoneLock.rawValue)
             cell.accessories = [switchAccessory(isOn: playback.preferences.backgroundPlay) { [weak self] isOn in
                 self?.playback.update { $0.backgroundPlay = isOn }
             }]
         case .pictureInPicture:
-            cell.contentConfiguration = Self.label("Picture in Picture", symbol: "pip")
+            cell.contentConfiguration = Self.label("Picture in Picture", symbol: AppSymbol.pip.rawValue)
             cell.accessories = [switchAccessory(isOn: playback.preferences.pictureInPicture) { [weak self] isOn in
                 self?.playback.update { $0.pictureInPicture = isOn }
             }]
@@ -368,13 +368,13 @@ package final class AppPreferencesViewController: UIViewController {
             // The section's header already says "Video Players": no caption.
             install(control, in: cell, title: nil)
         case .bandSwitch:
-            cell.contentConfiguration = Self.label("Show Reaction Band", symbol: "text.bubble")
+            cell.contentConfiguration = Self.label("Show Reaction Band", symbol: AppSymbol.comment.rawValue)
             cell.accessories = [switchAccessory(isOn: preferences.showsReactionBand) { [weak self] isOn in
                 self?.store.update { $0.showsReactionBand = isOn }
                 self?.reconfigure([.opacity, .speed, .dontCoverPeople])
             }]
         case .dontCoverPeople:
-            cell.contentConfiguration = Self.label("Don't Cover People", symbol: "person.crop.rectangle")
+            cell.contentConfiguration = Self.label("Don't Cover People", symbol: AppSymbol.account.rawValue)
             cell.accessories = [switchAccessory(
                 isOn: preferences.avoidsPeople, isEnabled: preferences.showsReactionBand
             ) { [weak self] isOn in
@@ -383,13 +383,18 @@ package final class AppPreferencesViewController: UIViewController {
         case .opacity:
             installSlider(
                 in: cell, title: "Opacity", range: MediaCommentPreferences.opacityRange, value: preferences.bandOpacity,
-                isEnabled: preferences.showsReactionBand, symbols: ("circle.dotted", "circle.fill")
+                isEnabled: preferences.showsReactionBand,
+                // The slider's ends, the owner's (#2958): the dashed ring at
+                // the faint end, the full disc at the solid one.
+                symbols: (AppSymbol.circleDashed.rawValue, AppSymbol.circle.name(role: .mark))
             ) { $0.bandOpacity = $1 }
         case .subtitleBackground:
             installSlider(
                 in: cell, title: "Background", range: MediaCommentPreferences.subtitleBackgroundRange,
                 value: preferences.subtitleBackgroundOpacity, isEnabled: preferences.showsSubtitles,
-                symbols: ("checkerboard.rectangle", "rectangle.fill")
+                // The see-through end, the owner's checkerboard; the opaque one,
+                // their square, filled (#2958).
+                symbols: (AppSymbol.transparency.rawValue, AppSymbol.squareShape.name(role: .mark))
             ) { $0.subtitleBackgroundOpacity = $1 }
         case .speed:
             cell.contentConfiguration = nil
@@ -405,17 +410,17 @@ package final class AppPreferencesViewController: UIViewController {
             }, for: .valueChanged)
             install(control, in: cell, title: "Speed")
         case .mutedWords:
-            var content = Self.label("Muted Words", symbol: "textformat.abc")
+            var content = Self.label("Muted Words", symbol: AppSymbol.textAbc.rawValue)
             content.secondaryText = preferences.mutedKeywords.isEmpty ? "None" : "\(preferences.mutedKeywords.count)"
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
         case .mutedAccounts:
-            var content = Self.label("Muted Accounts", symbol: "person.crop.circle.badge.minus")
+            var content = Self.label("Muted Accounts", symbol: AppSymbol.unfollow.rawValue)
             content.secondaryText = preferences.mutedHandles.isEmpty ? "None" : "\(preferences.mutedHandles.count)"
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
         case .subtitlesSwitch:
-            cell.contentConfiguration = Self.label("Show Subtitles", symbol: "captions.bubble")
+            cell.contentConfiguration = Self.label("Show Subtitles", symbol: AppSymbol.captions.rawValue)
             cell.accessories = [switchAccessory(isOn: preferences.showsSubtitles) { [weak self] isOn in
                 self?.store.update { $0.showsSubtitles = isOn }
                 self?.reconfigure([.subtitleBackground])

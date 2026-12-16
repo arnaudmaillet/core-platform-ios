@@ -11,6 +11,8 @@ import UIKit
 /// backend can also list a teen's connections and reports to a supervisor;
 /// the app shows neither, and if it ever does, these lines must say so.
 package enum SupervisionConsent {
+    /// A line's glyph is the owner's (#2958), filled: it labels the words
+    /// beside it (a mark, #2777).
     package struct Line: Hashable {
         package let symbol: String
         package let text: String
@@ -28,14 +30,14 @@ package enum SupervisionConsent {
             ? "Shared since you linked, not before."
             : "This is shared from the moment you link, not before."
         return [
-            Line(symbol: "clock", text: "Your daily time in this app, on every device you use it on."),
+            Line(symbol: AppSymbol.clockFace.name(role: .mark), text: "Your daily time in this app, on every device you use it on."),
             Line(
-                symbol: "slider.horizontal.3",
+                symbol: AppSymbol.sliders.name(role: .mark),
                 text: "The limits they set on your account: a daily limit, a private account, who can message or comment, and hiding you from search."
             ),
-            Line(symbol: "calendar", text: from),
+            Line(symbol: AppSymbol.calendar.name(role: .mark), text: from),
             Line(
-                symbol: "xmark.circle",
+                symbol: AppSymbol.closeCircle.name(role: .mark),
                 text: "You can end the supervision at any time in Settings → Family and Teens. They'll be told."
             ),
         ]

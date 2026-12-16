@@ -1264,7 +1264,7 @@ public final class CommentsInputBar: UIView {
     /// (#2894) (the keyboard while the panel is up), in the row's quiet ink.
     static let sendSymbol = AppSymbol.sendMessage.name(role: .primary)
     static let emoteSymbol = AppSymbol.emote.name(role: .control)
-    static let keyboardSymbol = "keyboard"
+    static let keyboardSymbol = AppSymbol.keyboardKeys.rawValue
     /// Every glyph in the row has a POINT SIZE of its own: one size at every
     /// text size, as a bar's.
     static let sendConfiguration = UIImage.SymbolConfiguration(pointSize: 24, weight: .semibold)

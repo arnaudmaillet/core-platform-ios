@@ -58,8 +58,9 @@ final class ProfileTabCoordinator: TabCoordinator {
 
     /// ⚠️ OUTLINE AND FILL, AS THE GLYPH TABS (#2073): a plain symbol image
     /// on a tab is drawn filled in both states by the bar. The person until
-    /// the avatar arrives.
-    private static let placeholder = TabFaces.system(outline: "person.crop.circle", fill: "person.crop.circle.fill")
+    /// the avatar arrives: the owner's person in a circle (#2955), the tab
+    /// bar's own pair, as the guest's gear.
+    private static let placeholder = TabFaces.app(outline: AppSymbol.profileCircle, fill: AppSymbol.profileCircleFill)
     /// A guest's tab: Settings, wearing the gear the guest Profile page used to
     /// carry in its header (#626) — its outline, and its fill when selected:
     /// the owner's gear (#2433).

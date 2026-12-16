@@ -29,12 +29,12 @@ public final class ConnectivityToast {
         if !isOnline {
             guard !saidOffline || shown?.superview == nil else { return }
             saidOffline = true
-            shown = Feedback.condition("Offline", symbol: "wifi.slash", id: Self.id, from: source)
+            shown = Feedback.condition("Offline", symbol: AppSymbol.wifiSlash.name(role: .mark), id: Self.id, from: source)
         } else if saidOffline {
             saidOffline = false
             // The way back is part of the message: the same toast, updated —
             // a notice, with no haptic (nothing the viewer did succeeded).
-            shown = Feedback.info("Back online", symbol: "wifi", from: source, id: Self.id)
+            shown = Feedback.info("Back online", symbol: AppSymbol.wifi.name(role: .mark), from: source, id: Self.id)
         }
     }
 }

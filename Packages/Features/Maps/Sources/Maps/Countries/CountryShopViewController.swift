@@ -373,7 +373,7 @@ public final class CountryShopViewController: UIViewController {
                 label.textColor = .secondaryLabel
             } else {
                 let text = NSMutableAttributedString(attachment: NSTextAttachment(
-                    image: UIImage.symbol(named: "checkmark.circle.fill")!
+                    image: AppSymbol.checkCircle.image(role: .mark)!
                         .withTintColor(.systemGreen, renderingMode: .alwaysOriginal)
                 ))
                 text.append(NSAttributedString(string: " Unlocked"))

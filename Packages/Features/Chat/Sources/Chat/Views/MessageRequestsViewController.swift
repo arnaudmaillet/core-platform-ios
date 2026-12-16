@@ -313,21 +313,21 @@ final class MessageRequestsViewController: UIViewController {
             DispatchQueue.main.async { [weak self] in self?.resolveRelations() }
         case .empty where viewModel.folder == .hiddenRequests:
             statusView.configure(
-                symbol: "eye.slash",
+                symbol: AppSymbol.eyeSlash.name(role: .mark),
                 title: "No hidden requests",
                 message: "Requests that match your hidden words will wait here."
             )
             loading.showStatus()
         case .empty:
             statusView.configure(
-                symbol: "tray",
+                symbol: AppSymbol.inbox.name(role: .mark),
                 title: "No requests",
                 message: "Messages from people you don't follow will wait here."
             )
             loading.showStatus()
         case .failed(let message):
             statusView.configure(
-                symbol: "exclamationmark.triangle", title: "Something went wrong", message: message,
+                symbol: AppSymbol.alertTriangle.name(role: .mark), title: "Something went wrong", message: message,
                 actionTitle: "Try Again", action: { [weak self] in self?.retryLoad() }
             )
             loading.showStatus()
@@ -483,7 +483,7 @@ extension MessageRequestsViewController: UITableViewDelegate {
     private func contextMenu(for id: ConversationID) -> UIMenu {
         let accept = UIAction(
             title: "Accept",
-            image: UIImage.symbol(named: "checkmark")
+            image: AppSymbol.check.image(role: .control)
         ) { [weak self] _ in self?.viewModel.accept(id) }
         let decline = UIAction(
             title: "Delete",

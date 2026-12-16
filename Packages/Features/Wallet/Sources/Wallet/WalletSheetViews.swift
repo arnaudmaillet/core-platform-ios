@@ -188,8 +188,8 @@ final class WalletHeaderView: UIView {
         streak.spacing = Spacing.xs
         streak.alignment = .center
 
-        settledTile.configure(symbol: "checkmark.seal", title: "Settled")
-        activityTile.configure(symbol: "list.bullet", title: "Activity")
+        settledTile.configure(symbol: AppSymbol.verified.rawValue, title: "Settled")
+        activityTile.configure(symbol: AppSymbol.listBullet.rawValue, title: "Activity")
         shopTile.addAction(UIAction { [weak self] _ in self?.onShop?() }, for: .touchUpInside)
         settledTile.addAction(UIAction { [weak self] _ in self?.onSettled?() }, for: .touchUpInside)
         activityTile.addAction(UIAction { [weak self] _ in self?.onActivity?() }, for: .touchUpInside)
@@ -257,7 +257,11 @@ final class WalletHeaderView: UIView {
     /// today's claims against the day's cap.
     private func applyStreak(_ snapshot: WalletSnapshot) {
         let active = snapshot.streakDays > 0
-        streakIcon.image = UIImage.symbol(named: active ? "flame.fill" : "flame", configuration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))?.withTintColor(active ? WalletWeekStrip.ink : .secondaryLabel, renderingMode: .alwaysOriginal)
+        // The owner's flame (#2958), drawn as a state: outline before a
+        // streak, filled once fed (#2777's on).
+        streakIcon.image = AppSymbol.flame.image(
+            role: .control, isOn: active, UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+        )?.withTintColor(active ? WalletWeekStrip.ink : .secondaryLabel, renderingMode: .alwaysOriginal)
         streakLine.text = Self.streakText(for: snapshot)
         earnedLine.text = "\(snapshot.claimedToday) / \(snapshot.dailyClaimCap) today"
     }

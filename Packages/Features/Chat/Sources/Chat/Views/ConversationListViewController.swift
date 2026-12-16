@@ -451,7 +451,7 @@ final class ConversationListViewController: UIViewController {
             loading.showStatus()
         case .failed(let message):
             statusView.configure(
-                symbol: "exclamationmark.triangle", title: "Something went wrong", message: message,
+                symbol: AppSymbol.alertTriangle.name(role: .mark), title: "Something went wrong", message: message,
                 actionTitle: "Try Again", action: { [weak self] in self?.retryLoad() }
             )
             loading.showStatus()

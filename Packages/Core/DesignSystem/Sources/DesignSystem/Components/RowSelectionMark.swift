@@ -35,7 +35,11 @@ public final class RowSelectionMark: UIImageView {
     }
 
     private func drawCheck(animated: Bool) {
-        let image = UIImage.symbol(named: isChecked ? "checkmark.circle.fill" : "circle")
+        // The owner's circle, and their tick in a circle filled when checked
+        // (#2955; a control on, #2777).
+        let image = isChecked
+            ? AppSymbol.checkCircle.image(role: .control, isOn: true)
+            : AppSymbol.circle.image(role: .control)
         tintColor = isChecked ? Palette.tint : .tertiaryLabel
         if animated, !MotionPreference.reducesMotion, let image {
             setSymbolImage(image, contentTransition: .replace)

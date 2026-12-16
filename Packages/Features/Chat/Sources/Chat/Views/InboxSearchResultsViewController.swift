@@ -253,7 +253,7 @@ final class InboxSearchResultsViewController: UIViewController {
             // ⚠️ A WAY OUT (#1767): the failure had no action, so the only
             // retry was retyping the query.
             showStatus(
-                symbol: "exclamationmark.triangle", title: "Something went wrong", message: message,
+                symbol: AppSymbol.alertTriangle.name(role: .mark), title: "Something went wrong", message: message,
                 actionTitle: "Try Again", action: { [weak self] in self?.viewModel.retry() }
             )
         }

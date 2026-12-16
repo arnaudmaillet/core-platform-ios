@@ -34,7 +34,7 @@ final class SearchPendingSurfaceViewController: UIViewController, SearchPostSurf
 
         var symbol: String {
             switch self {
-            case .posts: "rectangle.stack"
+            case .posts: AppSymbol.postsGrid.name(role: .mark)
             }
         }
     }

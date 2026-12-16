@@ -276,7 +276,7 @@ final class ShareTargetsView: UIView {
         cut.frame = CGRect(x: 0, y: 0, width: Metrics.avatarDiameter, height: Metrics.avatarDiameter)
         cut.path = Self.checkCut(progress: 0)
         well.layer.mask = cut
-        let check = UIImageView(image: UIImage.symbol(named: "checkmark.circle.fill"))
+        let check = UIImageView(image: AppSymbol.checkCircle.image(role: .mark))
         check.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: side, weight: .regular)
         check.tintColor = Palette.tint
         check.contentMode = .center

@@ -253,7 +253,7 @@ struct CaptionRowFollowTests {
         cell.setAuthorFollowOffer(.following, animated: true)
         #expect(button.isConfirming)
         #expect(button.content.title == "Following")
-        #expect(button.content.symbol == "checkmark")
+        #expect(button.content.symbol == AppSymbol.check.rawValue)
         #expect(Self.geometry(of: cell) == resting, "\"✓ Following\" moved the line")
         clock.advance(AuthorFollowButton.confirmationDuration - 0.1)
         #expect(!button.isHidden, "folded before its moment")

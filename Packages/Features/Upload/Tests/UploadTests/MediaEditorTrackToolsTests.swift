@@ -255,7 +255,7 @@ struct MediaEditorTrackToolsTests {
     /// be wrong.
     @Test func everyActionGlyphExists() {
         for action in MediaEditorViewController.TrackAction.allCases {
-            #expect(UIImage(systemName: action.symbolName) != nil,
+            #expect(UIImage.symbol(named: action.symbolName) != nil,
                     "\(action.symbolName) draws a blank capsule that still takes taps")
         }
     }
@@ -271,7 +271,7 @@ struct MediaEditorTrackToolsTests {
         let screen = open(Self.items(1, videosAt: [0]))
         let bar = screen.editor.debugActionBar
 
-        #expect(bar.debugSymbols == ["scissors", "speedometer", "camera.filters"])
+        #expect(bar.debugSymbols == ["core.scissors", "core.speed", "core.filters"])
         #expect(filter.rawValue == 2)
         #expect(filter.spoken == "Filter this clip")
         #expect(!bar.isEnabled(at: filter.rawValue), "alive before the timeline even opened")

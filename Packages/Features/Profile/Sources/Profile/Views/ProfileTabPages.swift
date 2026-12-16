@@ -51,6 +51,8 @@ final class ProfileTabPages {
     /// source pick re-filters every page in place.
     func configureFilterTray() {
         guard host.viewModel.hasGallery else { return }
+        // Each tab its glyph (#2953), from the first frame.
+        host.selector.setTabs(tabs.map(\.selectorTab))
 
         // Both ways (`HeroPageSelector.bind`): the lens tracks the pages, the
         // pill scrubs them, a reselect goes back to the top of the tab.
@@ -182,7 +184,7 @@ final class ProfileTabPages {
         let active = tabs.indices.contains(host.galleryPager.activePageIndex) ? tabs[host.galleryPager.activePageIndex] : nil
         tabs = shown
         host.galleryPager.setVisibleTabs(shown)
-        host.selector.setTitles(shown.map(\.title))
+        host.selector.setTabs(shown.map(\.selectorTab))
         let index = active.flatMap { shown.firstIndex(of: $0) } ?? 0
         mirrorSelection(to: index)
         // ⚠️ THE PAGE ON SCREEN IS ADOPTED WHEN ITS TAB WENT (#772). An account

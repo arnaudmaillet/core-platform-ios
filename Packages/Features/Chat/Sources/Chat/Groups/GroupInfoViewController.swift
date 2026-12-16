@@ -106,11 +106,11 @@ final class GroupInfoViewController: ConversationInfoPageViewController {
             case .transferOwnership:
                 // Handing over is a member's own menu ("Make Owner"): the
                 // members, where it is.
-                plain.append(UIAction(title: "Transfer Ownership", image: UIImage.symbol(named: "person.crop.circle.badge.checkmark")) {
+                plain.append(UIAction(title: "Transfer Ownership", image: AppSymbol.profileCheck.image(role: .control)) {
                     [weak self] _ in self?.openLists(.members)
                 })
             case .unfollow:
-                ways.append(UIAction(title: "Unfollow", image: UIImage.symbol(named: "minus.circle"), attributes: .destructive) {
+                ways.append(UIAction(title: "Unfollow", image: AppSymbol.minusCircle.image(role: .control), attributes: .destructive) {
                     [weak self] _ in self?.confirmUnfollow()
                 })
             case .leave:

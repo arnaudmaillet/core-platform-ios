@@ -168,7 +168,7 @@ struct AuthorBandFollowTests {
         #expect(button.isConfirming)
         #expect(!button.isHidden)
         #expect(button.content.title == "Following")
-        #expect(button.content.symbol == "checkmark")
+        #expect(button.content.symbol == AppSymbol.check.rawValue)
         clock.advance(AuthorFollowButton.confirmationDuration - 0.1)
         #expect(!button.isHidden, "folded before its moment")
         clock.advance(0.2)
