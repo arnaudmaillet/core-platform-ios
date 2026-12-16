@@ -86,6 +86,14 @@ struct PlacementConfig: Sendable, Equatable {
     /// the size the top three's third seat had — above the large face,
     /// well below the heard one. A text post's bubble too.
     var satelliteDiameter: Double = 60
+    /// How far a satellite turns onto its way's axis at most, in points at
+    /// scale 1 (#2982, the owner 2026-12-16: what you see matches what the
+    /// swipe does): a far one moves toward its axis without reaching it
+    /// (`PlacementSatellites.seat`).
+    var satelliteAxisCap: Double = 40
+    /// The turn past which a satellite's true point shows (#2982): a dot
+    /// there and a faint tether to the face (`PlacementLayout.tethers`).
+    var satelliteTetherShift: Double = 12
 
     /// The largest tier each class may take. All large by default: priority
     /// alone decides who stays big, as in the reference video.

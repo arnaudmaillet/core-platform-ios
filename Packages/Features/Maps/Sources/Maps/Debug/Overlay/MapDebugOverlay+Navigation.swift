@@ -186,20 +186,29 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
             drawing.label(applies ? (name == "back" ? "⟲ back" : "⟳ fwd") : "\(name): a face on the way", at: point,
                           color, below: true)
         }
-        drawSatellites(&drawing, navigator.satellites)
+        drawSatellites(&drawing, navigator.satellites, shifts: canvas.faces.lastLayout?.axisShifts ?? [:])
         drawing.circle(origin, 4, MapDebugPalette.finger, fill: MapDebugPalette.finger)
     }
 
     /// The heard face's satellites (#2982, `MapSatellites`): each ringed,
-    /// with the way it was frozen for — the faces the arrows step to.
-    private func drawSatellites(_ drawing: inout MapDebugDrawing, _ satellites: MapSatellites?) {
+    /// with the way it was frozen for — the faces the arrows step to — and
+    /// a thin line from its post's true point to where it is drawn, on its
+    /// way's axis, with how far the lens turned it there (`shifts`,
+    /// `PlacementLayout.axisShifts`).
+    private func drawSatellites(
+        _ drawing: inout MapDebugDrawing, _ satellites: MapSatellites?, shifts: [String: CGVector]
+    ) {
         guard let satellites else { return }
         for satellite in satellites.satellites {
             guard let slot = slot(satellite.id) else { continue }
             let ring = outline(slot, inset: 7)
             drawing.rect(ring, MapDebugPalette.focus, corner: CGFloat(slot.corner) + 7, width: 2.5)
             let way = MapSatellites.ways[satellite.way].name
-            drawing.label("◎ \(way)", at: CGPoint(x: ring.midX, y: ring.minY), MapDebugPalette.focus)
+            let turn = shifts[satellite.id].map { String(format: " ↻%.0f", hypot($0.dx, $0.dy)) } ?? ""
+            drawing.label("◎ \(way)\(turn)", at: CGPoint(x: ring.midX, y: ring.minY), MapDebugPalette.focus)
+            guard let truth = anchorPoint(satellite.id) else { continue }
+            drawing.line(truth, slot.centre, MapDebugPalette.focus, width: 1, dash: [2, 2])
+            drawing.circle(truth, 2.5, MapDebugPalette.focus, fill: MapDebugPalette.focus)
         }
     }
 

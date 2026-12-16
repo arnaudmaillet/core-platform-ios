@@ -11,6 +11,11 @@ import CoreGraphics
 //   own growth — one spring, one timing — and the last heard face's shrink
 //   back in it. They change only when the canvas freezes new ones
 //   (`setSatellites`): never from a layout they changed.
+// - **On their way's axis** (the owner 2026-12-16): each turns round the
+//   heard face onto its way's ray, by `PlacementConfig.satelliteAxisCap` at
+//   most (`PlacementSatellites.seat`), and glides there with the rest of the
+//   layout; turned past `satelliteTetherShift`, its true point shows with
+//   a faint tether (`MapFlowerShadows`, `PlacementLayout.tethers`).
 // - **While a finger aims**, nothing moves; the target grows over every
 //   face, but never over the heard face: it slides straight away from it
 //   just enough (`aimNudge`).
@@ -25,11 +30,11 @@ extension MapFacesScene {
         return satellites
     }
 
-    /// What a pass is laid for: the heard face and its satellites. A change
-    /// of either runs a pass, or relenses a held layout
-    /// (`PlacementSchedule`, `PlacementHold`).
+    /// What a pass is laid for: the heard face and its satellites, with
+    /// their ways (the axes they sit on). A change of either runs a pass, or
+    /// relenses a held layout (`PlacementSchedule`, `PlacementHold`).
     var placementKey: [String] {
-        placedTops + (activeSatellites?.ids.sorted().map { "satellite:" + $0 } ?? [])
+        placedTops + (activeSatellites?.satellites.map { "satellite:\($0.id)@\($0.way)" }.sorted() ?? [])
     }
 
     /// The heard face's satellites are `new` now: the next frame lays them.

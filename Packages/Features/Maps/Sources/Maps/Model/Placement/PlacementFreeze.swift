@@ -133,7 +133,8 @@ struct PlacementFreeze: Sendable, Equatable {
         return PlacementLens.apply(
             layout, focus: focus, places: Self.places(of: layout, snapshot), config: config,
             freeArea: freeArea ?? snapshot.spread?.freeArea, disc: snapshot.projection.disc,
-            pinned: snapshot.pinnedFocus, satellites: snapshot.satelliteIDs, rules: rules
+            pinned: snapshot.pinnedFocus, satellites: snapshot.satelliteIDs, axes: snapshot.satelliteAxes,
+            rules: rules
         )
     }
 

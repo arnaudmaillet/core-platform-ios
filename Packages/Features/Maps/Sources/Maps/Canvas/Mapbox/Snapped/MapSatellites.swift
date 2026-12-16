@@ -15,8 +15,13 @@ import Foundation
 // one, again and again.
 //
 // They are the step's targets (`target`): a swipe lands on the satellite
-// whose recorded bearing lies nearest its way, within ±45°; none that way,
-// the map looks off the screen and farther, as before. Pure.
+// whose way lies nearest its own, within ±45°; none that way, the map looks
+// off the screen and farther, as before. Pure.
+//
+// They are drawn on their way's axis (`PlacementSatellites.seat`, the owner
+// 2026-12-16: what you see matches what the swipe does): the target is read
+// from the way frozen here, never from where a satellite is drawn, so the
+// turn onto its axis never changes which face a swipe reaches.
 
 struct MapSatellites: Equatable {
     /// One satellite: its face, the way it was found, its bearing from the
@@ -42,8 +47,13 @@ struct MapSatellites: Equatable {
 
     var ids: Set<String> { Set(satellites.map(\.id)) }
 
-    /// What the placement reads (`PlacementSatellites`).
-    var placement: PlacementSatellites { PlacementSatellites(heard: heard, ids: ids) }
+    /// What the placement reads (`PlacementSatellites`): the ids and each
+    /// one's way, the axis it sits on round the heard face.
+    var placement: PlacementSatellites {
+        var axes: [String: CGVector] = [:]
+        for satellite in satellites { axes[satellite.id] = Self.ways[satellite.way].vector }
+        return PlacementSatellites(heard: heard, ids: ids, axes: axes)
+    }
 
     /// The eight ways, on the screen (y down), with their names.
     static let ways: [(name: String, vector: CGVector)] = {
@@ -80,23 +90,25 @@ struct MapSatellites: Equatable {
     }
 
     /// The satellite a step `direction` lands on, as drawn now among
-    /// `drawn`: the one whose recorded bearing lies nearest the way, within
-    /// `fallbackCone` (±45°); ties, the nearer at the freeze. Nil: none
-    /// answers that way (or it is no longer drawn).
+    /// `drawn`: the one whose way — the axis it is drawn on — lies nearest
+    /// the step's, within `fallbackCone` (±45°); ties, the recorded bearing
+    /// nearer the step's, then the nearer at the freeze. Nil: none answers
+    /// that way (or it is no longer drawn).
     func target(
         _ direction: CGVector, among drawn: [MapSnappedPick.Candidate], tuning: MapSnappedNavTuning
     ) -> MapSnappedPick.Candidate? {
         guard hypot(direction.dx, direction.dy) > 0 else { return nil }
         let way = atan2(Double(direction.dy), Double(direction.dx))
         let half = tuning.fallbackCone * .pi / 180
-        var best: (face: MapSnappedPick.Candidate, angle: Double, distance: Double)?
+        var best: (face: MapSnappedPick.Candidate, angle: Double, bearing: Double, distance: Double)?
         for satellite in satellites {
-            let angle = Self.difference(satellite.bearing, way)
+            let angle = Self.angle(way, way: satellite.way)
             guard angle <= half + 1e-9, let face = drawn.first(where: { $0.id == satellite.id }) else { continue }
+            let bearing = Self.difference(satellite.bearing, way)
             let centre = satellite.frame.centre
             let distance = hypot(Double(centre.x - origin.x), Double(centre.y - origin.y))
-            if let held = best, (held.angle, held.distance) <= (angle, distance) { continue }
-            best = (face, angle, distance)
+            if let held = best, (held.angle, held.bearing, held.distance) <= (angle, bearing, distance) { continue }
+            best = (face, angle, bearing, distance)
         }
         return best?.face
     }

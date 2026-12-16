@@ -24,8 +24,9 @@ import Foundation
 // springs (`MapSnappedPick.Candidate.drawn`) — every time the finger moves.
 //
 // ⚠️ WITH SATELLITES (#2982, `MapSatellites`): the heard face's satellites
-// are the step's targets — the one whose bearing lies nearest the way within
-// ±45° — and only when none answers, step 3 and 4: off the screen, farther.
+// are the step's targets — the one whose frozen way (the axis it is drawn
+// on) lies nearest the step's within ±45°, never where it is drawn — and
+// only when none answers, step 3 and 4: off the screen, farther.
 
 enum MapSnappedAim {
     /// What the swipe aims at now.

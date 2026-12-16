@@ -42,6 +42,15 @@ struct PlacementLayout: Sendable, Equatable {
     /// stepped off its dot. The snapped steps read these, so a push never
     /// changes their order. Empty: nothing moved.
     var undisplaced: [String: CGVector] = [:]
+    /// How far the lens turned each satellite onto its way's axis (#2982,
+    /// `PlacementSatellites.seat`): from where it was laid to its seat.
+    /// Absent: it was on its axis already.
+    var axisShifts: [String: CGVector] = [:]
+    /// The satellites turned past `PlacementConfig.satelliteTetherShift`
+    /// (#2982): their true point shows, a dot and a faint tether to the
+    /// face — the flowers' (`MapFlowerShadows`). A flower's petal keeps its
+    /// flower's own.
+    var tethers: Set<String> = []
 
     init(entries: [PlacementEntry], region: MapRect, considered: Int, groups: [String: [String]] = [:]) {
         self.entries = entries
@@ -112,6 +121,13 @@ struct PlacementSnapshot: Sendable {
     var satelliteIDs: Set<String> {
         guard let satellites, satellites.heard == topIDs.first else { return [] }
         return satellites.ids
+    }
+
+    /// The axes the focus's satellites sit on (#2982,
+    /// `PlacementSatellites.seat`); none otherwise.
+    var satelliteAxes: [String: CGVector] {
+        guard let satellites, satellites.heard == topIDs.first else { return [:] }
+        return satellites.axes
     }
 
     /// The same pass without the spread: what the neighbours rest on.
@@ -303,7 +319,8 @@ enum PlacementEngine {
             ) : PlacementLens.Rules(gap: spacing, spacing: spacing, edgeMargin: margin)
         return PlacementLens.apply(
             layout, focus: focus, places: places, config: snapshot.config, freeArea: spread.freeArea,
-            disc: snapshot.projection.disc, pinned: pinned, satellites: satellites, rules: rules
+            disc: snapshot.projection.disc, pinned: pinned, satellites: satellites, axes: snapshot.satelliteAxes,
+            rules: rules
         )
     }
 
