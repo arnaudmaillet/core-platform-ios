@@ -6,9 +6,12 @@ import Foundation
 /// #2645): the sizes, the pick and its give, in one place for the owner to
 /// tune on the device.
 ///
-/// - **The sizes** are three placement tiers above the large face
-///   (`PlacementTier.tops`): the engine places the three first, at their
-///   rank's size, and the neighbours make room (`PlacementPass`).
+/// - **The sizes**: ⚠️ ONE SINCE #2982 (the owner 2026-12-16: the top three
+///   are no longer a size). The pick still ranks three — its first is the
+///   heard face, placed first at the first top tier — but the map lays the
+///   second and the third as any face (`MapFacesScene.placedTops`): bigger
+///   means a satellite, a face a step reaches (`PlacementSatellites`). The
+///   ranks' sizes below stay for the pick's count and the engine's tests.
 /// - **The pick** reads the resting layout (no boost): the faces placed in
 ///   the free map (the map less the chrome, #2766), never a dot, by a SCORE
 ///   — a post's likes, faded by its age, times its centre factor
@@ -42,15 +45,16 @@ enum PlacementTopThree {
     /// owner 2026-12-09: the heard post a third of the screen's width, an
     /// Instagram grid tile): the first is the side of the square with the
     /// area of a 4:5 rectangle `screenWidth × share` wide (~150 pt on a
-    /// 402 pt iPhone: 134 × 168), the others `factor` times today's. Pure.
+    /// 402 pt iPhone: 134 × 168). The first alone since #2982 (the owner
+    /// 2026-12-16: the top three are no longer a size; ranks 2–3's 1.25 ×
+    /// went): the heard face's. Pure.
     /// The heard media's tighter corner (#2811, the owner 2026-12-10:
     /// "réduire un peu le radius, garder l'effet ellipse") is its size's
     /// since #2949 (`MapFaceCornerRule`): every face past the classic one's
     /// side is a little less round, continuously.
 
-    static func mediaDiameters(screenWidth: Double, share: Double = 1.0 / 3, factor: Double = 1.25) -> [Double] {
-        let width = screenWidth * share
-        return [width * (5.0 / 4).squareRoot()] + diameters.dropFirst().map { $0 * factor }
+    static func mediaDiameters(screenWidth: Double, share: Double = 1.0 / 3) -> [Double] {
+        [screenWidth * share * (5.0 / 4).squareRoot()]
     }
     /// How far inside the viewport a face's centre must stand to join, in
     /// points.

@@ -121,6 +121,31 @@ extension MapboxCanvas: MapSnappedNavHost {
 
     var snappedZoom: Double { Double(map.cameraState.zoom) }
 
+    var snappedSatellites: MapSatellites? { faces.activeSatellites }
+
+    /// The heard face's satellites frozen from the faces as drawn now
+    /// (#2982, `MapSatellites`): at every focus while snapped (`force`: a
+    /// step's commit, the halo back after the viewer's own pan or zoom, a
+    /// landing), else only when the heard face changed (the opening's pick)
+    /// or the zoom did (an edge zoom at rest). Never from a layout they
+    /// changed: a pass never calls this.
+    func freezeSatellites(force: Bool) {
+        guard !snappedIsFree, let heard = faces.topIDs.first else { return }
+        let zoom = snappedZoom
+        if !force, let held = faces.satellites, held.heard == heard,
+           abs(held.zoom - zoom) <= PlacementFreeze.zoomTolerance { return }
+        let frozen = MapSatellites.freeze(
+            heard: heard, among: snappedCandidates(), zoom: zoom, tuning: snappedNav.tuning
+        )
+        faces.setSatellites(frozen)
+        #if DEBUG
+        if Self.logsTopThree {
+            let names = frozen?.satellites.map { "\(MapSatellites.ways[$0.way].name):\($0.id)" } ?? []
+            print("MAPFACES satellites heard=\(heard) \(names.joined(separator: " "))")
+        }
+        #endif
+    }
+
     /// The halo out while free; the focus first among the three, at once
     /// (a step's target grows while the camera glides); the heard face then.
     func snappedChanged() {
@@ -143,6 +168,9 @@ extension MapboxCanvas: MapSnappedNavHost {
             if faces.setTopThree(MapSnappedOrder.three(focus: focus, ranked: faces.topIDs)) {
                 accessibility.setNeedsRebuild()
             }
+            // The new heard face's satellites, from the faces as they stand
+            // (#2982): they grow with it.
+            freezeSatellites(force: true)
         }
         // A step's drop of light was for this change only (#2922).
         faces.haloTravelsNext = false

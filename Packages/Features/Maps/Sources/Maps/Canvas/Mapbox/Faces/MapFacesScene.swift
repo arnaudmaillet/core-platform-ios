@@ -191,6 +191,8 @@ final class MapFacesScene {
     var layoutAfterAim: PlacementLayout?
     /// The heard face that stays where it stood (#2982, `PlacementPin`).
     var focusPin: PlacementPin?
+    /// The heard face's satellites (#2982, `MapFacesScene+Satellites`).
+    var satellites: MapSatellites?
     /// The text posts' tiles (#2952, `MapFacesScene+TextTile`).
     var textTiles = MapFacesTextTiles()
     #if DEBUG
@@ -589,13 +591,13 @@ extension MapFacesScene {
         )
         // The top three lead (#2645).
         let decision = PlacementSchedule.decide(
-            last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: topIDs, config: model.placement,
+            last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: placementKey, config: model.placement,
             clearsChrome: !keepOut.isEmpty
         )
         // The app moves the camera (#2863): no pass mid-animation, the
         // focus through the lens, the hold lifted at rest when its layout no
         // longer covers the view (`PlacementHold`).
-        switch hold.step(camera: camera, topIDs: topIDs, wantsPass: decision != .reuse) {
+        switch hold.step(camera: camera, topIDs: placementKey, wantsPass: decision != .reuse) {
         case .pass: return run(frame, camera: camera)
         case .relens: return relens(frame, camera: camera)
         case .hold: return
@@ -624,7 +626,7 @@ extension MapFacesScene {
     private func run(_ frame: MapFacesFrame, camera: PlacementCamera) {
         let region = camera.isGlobe
             ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
-        lastRun = PlacementRun(camera: camera, region: region, dataVersion: indexVersion, topIDs: topIDs)
+        lastRun = PlacementRun(camera: camera, region: region, dataVersion: indexVersion, topIDs: placementKey)
         layoutBearing = frame.bearing
         let snapshot = placementSnapshot(frame, camera: camera, region: region)
         isPlacing = true
@@ -680,9 +682,10 @@ extension MapFacesScene {
             // Each face at its size where it lands: smaller in the distance on
             // a tilted camera (#2668), as the shader draws it.
             projection: projection(frame, culling: culls ? screen : nil, disc: camera.isGlobe ? frame.globeDisc : nil),
-            // The top three are placed first at their ranks' sizes, and the
-            // passes chain from the resting layout, without the three.
-            topIDs: topIDs, previous: restingLayout ?? lastLayout, config: model.placement,
+            // The heard face is placed first at its size (the three no
+            // longer a size, #2982), and the passes chain from the resting
+            // layout, without it.
+            topIDs: placedTops, previous: restingLayout ?? lastLayout, config: model.placement,
             // A city's hidden posts around its face, at region zoom (#2822).
             spread: PlacementSpread(
                 allowance: PlacementSpread.allowance(zoom: camera.zoom), memory: lastLayout?.spreadMemory ?? .empty,
@@ -691,6 +694,8 @@ extension MapFacesScene {
         )
         // The heard face stays where it stood (#2982).
         snapshot.pin = focusPin.flatMap { $0.holds(focus: topIDs.first, zoom: camera.zoom) ? $0 : nil }
+        // Its satellites grow round it (#2982).
+        snapshot.satellites = activeSatellites?.placement
         return snapshot
     }
 

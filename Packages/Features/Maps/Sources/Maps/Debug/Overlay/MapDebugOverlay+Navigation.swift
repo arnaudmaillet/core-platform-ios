@@ -103,7 +103,7 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
     /// Every post a flick reaches from the focused face, coloured by the
     /// octant that reaches it most, with the share of the turn that lands
     /// there; an arrow per octant to its pick, with its score; the trail's
-    /// way back and forward.
+    /// way back and forward; the satellites ringed with their way (#2982).
     func drawReach(_ drawing: inout MapDebugDrawing, _ canvas: MapboxCanvas) {
         let navigator = canvas.snappedNav
         guard !navigator.mode.isFree else {
@@ -186,7 +186,21 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
             drawing.label(applies ? (name == "back" ? "⟲ back" : "⟳ fwd") : "\(name): a face on the way", at: point,
                           color, below: true)
         }
+        drawSatellites(&drawing, navigator.satellites)
         drawing.circle(origin, 4, MapDebugPalette.finger, fill: MapDebugPalette.finger)
+    }
+
+    /// The heard face's satellites (#2982, `MapSatellites`): each ringed,
+    /// with the way it was frozen for — the faces the arrows step to.
+    private func drawSatellites(_ drawing: inout MapDebugDrawing, _ satellites: MapSatellites?) {
+        guard let satellites else { return }
+        for satellite in satellites.satellites {
+            guard let slot = slot(satellite.id) else { continue }
+            let ring = outline(slot, inset: 7)
+            drawing.rect(ring, MapDebugPalette.focus, corner: CGFloat(slot.corner) + 7, width: 2.5)
+            let way = MapSatellites.ways[satellite.way].name
+            drawing.label("◎ \(way)", at: CGPoint(x: ring.midX, y: ring.minY), MapDebugPalette.focus)
+        }
     }
 
     // MARK: - The gesture

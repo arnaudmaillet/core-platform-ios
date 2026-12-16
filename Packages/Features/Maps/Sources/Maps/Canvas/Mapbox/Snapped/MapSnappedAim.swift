@@ -22,6 +22,10 @@ import Foundation
 //
 // The faces are read as drawn — the scrub's growth, the lens's push, the
 // springs (`MapSnappedPick.Candidate.drawn`) — every time the finger moves.
+//
+// ⚠️ WITH SATELLITES (#2982, `MapSatellites`): the heard face's satellites
+// are the step's targets — the one whose bearing lies nearest the way within
+// ±45° — and only when none answers, step 3 and 4: off the screen, farther.
 
 enum MapSnappedAim {
     /// What the swipe aims at now.
@@ -54,6 +58,28 @@ enum MapSnappedAim {
             from: origin, direction: direction, onScreen: onScreen, offScreen: offScreen, reach: reach,
             excluding: focused, seen: seen, tuning: tuning, whole: whole
         ).map(\.candidate)
+    }
+
+    /// The step's target `direction` (#2982): with `satellites`, the one
+    /// answering that way among `onScreen`, else the first off the screen
+    /// within `reach`; without, the ranking's first (`ranked`, not whole).
+    /// Nil: the map reaches farther.
+    static func first(
+        from origin: CGPoint, direction: CGVector, onScreen: [MapSnappedPick.Candidate],
+        offScreen: () -> [MapSnappedPick.Candidate], reach: CGFloat, excluding focused: String?,
+        seen: Set<String>, tuning: MapSnappedNavTuning, satellites: MapSatellites?
+    ) -> MapSnappedPick.Candidate? {
+        guard let satellites else {
+            return ranked(
+                from: origin, direction: direction, onScreen: onScreen, offScreen: offScreen, reach: reach,
+                excluding: focused, seen: seen, tuning: tuning, whole: false
+            ).first
+        }
+        if let satellite = satellites.target(direction, among: onScreen, tuning: tuning) { return satellite }
+        return ranked(
+            from: origin, direction: direction, onScreen: [], offScreen: offScreen, reach: reach, excluding: focused,
+            seen: seen, tuning: tuning, whole: false
+        ).first
     }
 
     /// Where a candidate was ranked (#2982).
@@ -211,6 +237,8 @@ enum MapSnappedAim {
         let reach: CGFloat
         let focused: String?
         let seen: Set<String>
+        /// The heard face's satellites (#2982): the targets first.
+        var satellites: MapSatellites?
     }
 
     /// What `swipe` aims at: nil under the scrub's start
@@ -221,10 +249,11 @@ enum MapSnappedAim {
         let direction = MapSwipeClassifier.stepDirection(
             forTranslation: swipe.translation, pointsTheWay: tuning.pointsTheWay
         )
-        let target = ranked(
+        let target = first(
             from: swipe.origin, direction: direction, onScreen: swipe.onScreen, offScreen: swipe.offScreen,
-            reach: swipe.reach, excluding: swipe.focused, seen: swipe.seen, tuning: tuning, whole: false
-        ).first
+            reach: swipe.reach, excluding: swipe.focused, seen: swipe.seen, tuning: tuning,
+            satellites: swipe.satellites
+        )
         let onScreen = target.map { target in swipe.onScreen.contains { $0.id == target.id } } ?? false
         return Aim(target: target, direction: direction, onScreen: onScreen)
     }

@@ -19,6 +19,9 @@ protocol MapSnappedNavHost: AnyObject {
     var snappedDefaultFocus: String? { get }
     /// The camera's zoom now.
     var snappedZoom: Double { get }
+    /// The heard face's satellites (#2982), frozen when it became heard:
+    /// the step's targets. Nil: none.
+    var snappedSatellites: MapSatellites? { get }
     /// The mode or the focus changed: the halo, the three's order and the
     /// heard face follow.
     func snappedChanged()
@@ -84,6 +87,7 @@ extension MapSnappedNavHost {
     func snappedStep(toPost post: MapSnappedReach.Post, move: MapStepMove) {}
     /// The comfort zone, in the view's points (#2923): nil, none.
     var snappedComfortZone: CGRect? { nil }
+    var snappedSatellites: MapSatellites? { nil }
 }
 
 /// Snapped navigation's live half (#2803, the owner 2026-12-08: no delay for
@@ -306,7 +310,7 @@ final class MapSnappedNavigator: NSObject {
         let swipe = MapSnappedAim.Swipe(
             translation: translation, origin: aimOrigin(candidates), onScreen: candidates,
             offScreen: { self.host.snappedOffscreenCandidates() }, reach: tuning.offscreenReach * host.snappedViewSide,
-            focused: focusedID, seen: seen
+            focused: focusedID, seen: seen, satellites: satellites
         )
         var tuning = tuning
         tuning.pointsTheWay = pointsTheWay
@@ -322,6 +326,12 @@ final class MapSnappedNavigator: NSObject {
         #else
         tuning.pointsTheWay
         #endif
+    }
+
+    /// The focused face's satellites (#2982, `MapSatellites`): the step's
+    /// targets; nil when the map holds none for it.
+    var satellites: MapSatellites? {
+        host.snappedSatellites.flatMap { $0.heard == focusedID && !$0.satellites.isEmpty ? $0 : nil }
     }
 
     /// The faces the swipe aims at (#2982): as they stood when its scrub
@@ -622,7 +632,8 @@ final class MapSnappedNavigator: NSObject {
         Self.next(
             from: aimOrigin(candidates), direction: direction, onScreen: candidates,
             offScreen: offScreen ?? { self.host.snappedOffscreenCandidates() },
-            reach: tuning.offscreenReach * host.snappedViewSide, excluding: focusedID, seen: seen, tuning: tuning
+            reach: tuning.offscreenReach * host.snappedViewSide, excluding: focusedID, seen: seen, tuning: tuning,
+            satellites: satellites
         )
     }
 
@@ -745,17 +756,19 @@ final class MapSnappedNavigator: NSObject {
     /// off the screen in the cone, within `reach` of `origin` — the camera
     /// then glides it in (the owner 2026-12-09: a swipe towards the screen's
     /// empty edge only rebounded). Nil: the map reaches.
+    /// With `satellites` (#2982), the satellite answering that way, else
+    /// the first off the screen.
     static func next(
         from origin: CGPoint, direction: CGVector, onScreen: [MapSnappedPick.Candidate],
         offScreen: () -> [MapSnappedPick.Candidate], reach: CGFloat, excluding focused: String?,
-        seen: Set<String>, tuning: MapSnappedNavTuning
+        seen: Set<String>, tuning: MapSnappedNavTuning, satellites: MapSatellites? = nil
     ) -> MapSnappedPick.Candidate? {
         // The live aim's ranking, its first (#2832): what the swipe shows
         // while the finger is down is what the release lands on.
-        MapSnappedAim.ranked(
+        MapSnappedAim.first(
             from: origin, direction: direction, onScreen: onScreen, offScreen: offScreen, reach: reach,
-            excluding: focused, seen: seen, tuning: tuning, whole: false
-        ).first
+            excluding: focused, seen: seen, tuning: tuning, satellites: satellites
+        )
     }
 
     /// The rotor's step (VoiceOver, #2803): focus `id` and glide to it.

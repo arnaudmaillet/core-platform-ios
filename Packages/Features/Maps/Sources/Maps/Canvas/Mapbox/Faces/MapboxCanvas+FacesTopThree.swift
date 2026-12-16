@@ -77,6 +77,8 @@ extension MapboxCanvas {
         #endif
         let changed = faces.setTopThree(picked)
         if changed { accessibility.setNeedsRebuild() }
+        // A new heard face, or a new zoom, at rest: its satellites (#2982).
+        freezeSatellites(force: false)
         // The heard face grows away from the screen's edge: the free map it
         // keeps a margin inside (#2811).
         faces.freeArea = viewport

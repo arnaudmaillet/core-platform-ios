@@ -32,6 +32,12 @@ import Foundation
 ///   as little as clears it, `smallest` of its size at worst; at that size it
 ///   is pushed again; past that, as the last resort, it stands where it
 ///   clears everything but the focus, under it (the focus is drawn on top).
+/// - **The satellites** (#2982, `PlacementSatellites`): taken right after
+///   the focus, before every other marker, each grown to
+///   `PlacementConfig.satelliteDiameter` where it stands — pushed only when
+///   it cannot — and pushing the others in turn. With satellites, a marker
+///   out of room drops to a dot instead of standing under the focus: never
+///   gone.
 ///
 /// Temporary and reversible (#2829): it reads the layout and returns another
 /// — nothing is stored in the flowers' memory, no flower is laid again, no
@@ -79,6 +85,10 @@ enum PlacementLens {
         let scale: Double
         let laid: Vector
         let laidOutline: PlacementSpread.Outline
+        /// The size it takes: its laid one, a satellite's (#2982) larger.
+        let full: PlacementSpread.Outline
+        /// One of the focus's satellites (#2982): taken before the others.
+        let isSatellite: Bool
         var centre: Vector
         var outline: PlacementSpread.Outline
         /// The flower it is a petal of: its anchor.
@@ -92,8 +102,10 @@ enum PlacementLens {
         let onGlobe: Bool
         /// How many pushes from the focus it is.
         var depth = 0
-        /// Its share of its laid size: 1 unless it shrank.
+        /// Its share of its full size: 1 unless it shrank.
         var share = 1.0
+        /// Out of room among satellites (#2982): drawn as a dot.
+        var dotted = false
     }
 
     /// A flower's dot: its true point, which never moves.
@@ -120,11 +132,11 @@ enum PlacementLens {
     /// aside (see the type). The layout as is when the focus is not drawn.
     /// `disc`: the globe's on the screen, nil on the flat map. `pinned`: the
     /// focus's offset from its anchor where it stays (#2982); nil, where
-    /// the pass laid it.
+    /// the pass laid it. `satellites`: the focus's (#2982), grown round it.
     static func apply(
         _ layout: PlacementLayout, focus: String, places: [String: Place], config: PlacementConfig,
         freeArea: CGRect?, disc: PlacementProjection.Disc? = nil, pinned: CGVector? = nil,
-        rules: Rules = .standard
+        satellites: Set<String> = [], rules: Rules = .standard
     ) -> PlacementLayout {
         guard let focusEntry = layout.entries.firstIndex(where: { $0.id == focus }) else { return layout }
         var flowerOf: [String: String] = [:]
@@ -148,16 +160,24 @@ enum PlacementLens {
                 tier: entry.tier, diameter: entry.diameter, shape: place.shape, config: config, scale: place.scale
             )
             if index == focusEntry { focusIndex = bodies.count }
+            let isSatellite = index != focusEntry && satellites.contains(entry.id)
+            // A satellite's size (#2982): its shape at the satellites' size.
+            let full = isSatellite ? Self.outline(
+                tier: Self.satelliteTier(entry.tier), diameter: config.satelliteDiameter, shape: place.shape,
+                config: config, scale: place.scale
+            ) : outline
             bodies.append(Body(
-                index: index, anchor: anchor, scale: place.scale, laid: laid, laidOutline: outline, centre: laid,
-                outline: outline, flower: flowerOf[entry.id], isDot: !entry.tier.isFace,
+                index: index, anchor: anchor, scale: place.scale, laid: laid, laidOutline: outline, full: full,
+                isSatellite: isSatellite, centre: laid, outline: outline, flower: flowerOf[entry.id],
+                isDot: !entry.tier.isFace && !isSatellite,
                 onFreeMap: freeArea.map { onFreeMap(outline, at: laid, in: $0, margin: 0) } ?? false,
                 onGlobe: disc?.contains(outline, at: CGPoint(x: laid.x, y: laid.y)) ?? false
             ))
         }
         guard let focusIndex else { return layout }
         var lens = Lens(
-            bodies: bodies, dots: dots, focus: focusIndex, freeArea: freeArea, disc: disc, rules: rules
+            bodies: bodies, dots: dots, focus: focusIndex, freeArea: freeArea, disc: disc, rules: rules,
+            dropsToDot: !satellites.isEmpty, dotRadius: config.dotDiameter / 2
         )
         let pin = pinned.map { bodies[focusIndex].anchor + Vector(x: Double($0.dx), y: Double($0.dy)) }
         lens.grow(config: config, place: places[focus], heard: config.topMediaDiameters != nil, pinned: pin)
@@ -185,6 +205,12 @@ enum PlacementLens {
         return PlacementSpread.Outline(halfWidth: halves.width, halfHeight: halves.height, corner: corner)
     }
 
+    /// The tier a satellite is drawn at (#2982): its own if a face below the
+    /// three, else the large face's; its diameter is the satellites'.
+    static func satelliteTier(_ tier: PlacementTier) -> PlacementTier {
+        tier.isFace && !tier.isTop ? tier : .large
+    }
+
     /// Whether `outline` at `centre` stands wholly `margin` inside `area`.
     private static func onFreeMap(
         _ outline: PlacementSpread.Outline, at centre: Vector, in area: CGRect, margin: Double
@@ -208,13 +234,17 @@ enum PlacementLens {
         let freeArea: CGRect?
         let disc: PlacementProjection.Disc?
         let rules: Rules
+        /// With satellites (#2982): a marker out of room drops to a dot.
+        let dropsToDot: Bool
+        let dotRadius: Double
         /// The bodies taken so far, the focus first.
         private var settled: [Int] = []
         /// The bodies taken that stand elsewhere or larger than laid.
         private var moved: [Int] = []
 
         init(
-            bodies: [Body], dots: [Dot], focus: Int, freeArea: CGRect?, disc: PlacementProjection.Disc?, rules: Rules
+            bodies: [Body], dots: [Dot], focus: Int, freeArea: CGRect?, disc: PlacementProjection.Disc?, rules: Rules,
+            dropsToDot: Bool, dotRadius: Double
         ) {
             self.bodies = bodies
             self.dots = dots
@@ -222,6 +252,8 @@ enum PlacementLens {
             self.freeArea = freeArea
             self.disc = disc
             self.rules = rules
+            self.dropsToDot = dropsToDot
+            self.dotRadius = dotRadius
         }
 
         /// The focus at its full size, off its own dot, inside the free map
@@ -274,9 +306,10 @@ enum PlacementLens {
             bodies[focus] = body
         }
 
-        /// Every other body taken once, the nearest the focus first: left
-        /// where it stands when it clears what moved, else pushed, shrunk,
-        /// or, last, left under the focus.
+        /// Every other body taken once, the satellites first (#2982), each
+        /// group the nearest the focus first: left where it stands when it
+        /// clears what moved, else pushed, shrunk, or, last, left under the
+        /// focus — or a dot, among satellites.
         mutating func push() {
             settled = [focus]
             moved = [focus]
@@ -285,7 +318,10 @@ enum PlacementLens {
                 let near = (bodies[lhs].laid - centre).length, far = (bodies[rhs].laid - centre).length
                 return near != far ? near < far : lhs < rhs
             }
-            for index in order {
+            for index in order where bodies[index].isSatellite {
+                settleSatellite(index)
+            }
+            for index in order where !bodies[index].isSatellite {
                 let pushers = moved.filter { conflicts(index, with: $0) }
                 if !pushers.isEmpty {
                     bodies[index].depth = 1 + (pushers.map { bodies[$0].depth }.max() ?? 0)
@@ -295,13 +331,29 @@ enum PlacementLens {
             }
         }
 
+        /// A satellite (#2982): grown where it stands when it clears the
+        /// focus and the satellites before it; else resolved as any body,
+        /// at its grown size. It grew: it pushes the others.
+        private mutating func settleSatellite(_ index: Int) {
+            bodies[index].depth = 1
+            let body = bodies[index]
+            let near = neighbours(of: index)
+            if clears(index, at: body.laid, outline: body.full, near: near, ignoringFocus: false) {
+                place(index, at: body.laid, share: 1)
+            } else {
+                resolve(index)
+            }
+            settled.append(index)
+        }
+
         /// A body that conflicts with what moved, resolved: pushed whole,
         /// else shrunk in place, else pushed shrunk, else as little under
-        /// the focus as it can, clear of everything else.
+        /// the focus as it can, clear of everything else — or, among
+        /// satellites (#2982), a dot.
         private mutating func resolve(_ index: Int) {
             let body = bodies[index]
             let near = neighbours(of: index)
-            if body.depth <= rules.depth, let spot = push(index, outline: body.laidOutline, near: near) {
+            if body.depth <= rules.depth, let spot = push(index, outline: body.full, near: near) {
                 place(index, at: spot, share: 1)
                 return
             }
@@ -310,12 +362,26 @@ enum PlacementLens {
                 return
             }
             let share = body.isDot ? 1 : rules.smallest
-            let small = PlacementLens.scaled(body.laidOutline, by: share)
+            let small = PlacementLens.scaled(body.full, by: share)
             if let spot = push(index, outline: small, near: near) {
                 place(index, at: spot, share: share)
                 return
             }
+            if dropsToDot, !body.isSatellite, !body.isDot { return dropToDot(index, near: near) }
             place(index, at: underFocus(index, outline: small, near: near) ?? body.laid, share: share)
+        }
+
+        /// Out of room among satellites (#2982): a dot where it was laid if
+        /// it clears there, else pushed as one; never gone.
+        private mutating func dropToDot(_ index: Int, near: [Int]) {
+            let body = bodies[index]
+            let dot = PlacementSpread.Outline.circle(dotRadius * body.scale)
+            let spot = clears(index, at: body.laid, outline: dot, near: near, ignoringFocus: false)
+                ? body.laid : push(index, outline: dot, near: near) ?? body.laid
+            bodies[index].centre = spot
+            bodies[index].outline = dot
+            bodies[index].dotted = true
+            if spot != body.laid { moved.append(index) }
         }
 
         /// The turns a push tries after straight away from the focus: 30°,
@@ -379,8 +445,9 @@ enum PlacementLens {
         private mutating func place(_ index: Int, at centre: Vector, share: Double) {
             bodies[index].centre = centre
             bodies[index].share = share
-            bodies[index].outline = PlacementLens.scaled(bodies[index].laidOutline, by: share)
-            if centre != bodies[index].laid { moved.append(index) }
+            bodies[index].outline = PlacementLens.scaled(bodies[index].full, by: share)
+            // A satellite grew in place: it pushes as a moved one does.
+            if centre != bodies[index].laid || bodies[index].isSatellite { moved.append(index) }
         }
 
         /// The settled bodies a push of `index` may reach: within its reach
@@ -486,7 +553,7 @@ enum PlacementLens {
         private func shrinkInPlace(_ index: Int, near: [Int]) -> Double? {
             let body = bodies[index]
             func fits(_ share: Double) -> Bool {
-                clears(index, at: body.laid, outline: PlacementLens.scaled(body.laidOutline, by: share), near: near,
+                clears(index, at: body.laid, outline: PlacementLens.scaled(body.full, by: share), near: near,
                        ignoringFocus: false)
             }
             guard fits(rules.smallest) else { return nil }
@@ -500,8 +567,8 @@ enum PlacementLens {
 
         /// The layout drawn: each body where the lens put it, at the size it
         /// took (`PlacementEntry.diameter`), the focus at its full top size
-        /// and first, so it draws on top; `undisplaced`, where each moved
-        /// one was laid.
+        /// and first, so it draws on top, then the satellites (#2982) at
+        /// theirs; `undisplaced`, where each moved one was laid.
         func layout(
             from layout: PlacementLayout, config: PlacementConfig, places: [String: Place]
         ) -> PlacementLayout {
@@ -515,6 +582,17 @@ enum PlacementLens {
                     entries[body.index] = PlacementEntry(id: entry.id, tier: .topFirst, offset: offset)
                     continue
                 }
+                if body.isSatellite {
+                    entries[body.index] = PlacementEntry(
+                        id: entry.id, tier: PlacementLens.satelliteTier(entry.tier), offset: offset,
+                        diameter: config.satelliteDiameter * body.share
+                    )
+                    continue
+                }
+                if body.dotted {
+                    entries[body.index] = PlacementEntry(id: entry.id, tier: .dot, offset: offset)
+                    continue
+                }
                 guard body.centre != body.laid || body.share < 1 else { continue }
                 var diameter = entry.diameter
                 if body.share < 1, let place = places[entry.id] {
@@ -524,7 +602,9 @@ enum PlacementLens {
                 entries[body.index] = PlacementEntry(id: entry.id, tier: entry.tier, offset: offset, diameter: diameter)
             }
             let first = entries.remove(at: bodies[focus].index)
-            entries.insert(first, at: 0)
+            let satellites = Set(bodies.filter(\.isSatellite).map { layout.entries[$0.index].id })
+            entries = [first] + entries.filter { satellites.contains($0.id) }
+                + entries.filter { !satellites.contains($0.id) }
             var result = PlacementLayout(
                 entries: entries, region: layout.region, considered: layout.considered, groups: layout.groups
             )

@@ -74,6 +74,8 @@ struct PlacementSnapshot: Sendable {
     /// The heard face that stays where it stood (#2982): the lens grows the
     /// focus there and moves the others. Nil: none, or not the focus.
     var pin: PlacementPin?
+    /// The heard face's satellites (#2982): grown round it by the lens.
+    var satellites: PlacementSatellites?
 
     init(
         index: PlacementIndex, region: MapRect, projection: PlacementProjection, topIDs: [String] = [],
@@ -95,6 +97,7 @@ struct PlacementSnapshot: Sendable {
             spread: spread
         )
         snapshot.pin = pin
+        snapshot.satellites = satellites
         return snapshot
     }
 
@@ -103,6 +106,12 @@ struct PlacementSnapshot: Sendable {
     var pinnedFocus: CGVector? {
         guard let pin, pin.id == topIDs.first else { return nil }
         return pin.offset
+    }
+
+    /// The satellites the lens grows (#2982): the focus's, none otherwise.
+    var satelliteIDs: Set<String> {
+        guard let satellites, satellites.heard == topIDs.first else { return [] }
+        return satellites.ids
     }
 
     /// The same pass without the spread: what the neighbours rest on.
@@ -269,12 +278,14 @@ enum PlacementEngine {
     /// its full size, the markers round it pushed aside while it is focused.
     /// A post-pass: the pass, its memory and the resting layout never see
     /// it. As is when the flowers are shut or nothing is focused — unless
-    /// the focus is pinned where it stood (#2982): it stays, the others move.
+    /// the focus is pinned where it stood (#2982): it stays, the others move
+    /// — or has satellites (#2982): they grow round it.
     private static func lensed(
         _ layout: PlacementLayout, _ snapshot: PlacementSnapshot, slots: [Int], points: [CGPoint], scales: [Double]
     ) -> PlacementLayout {
         let pinned = snapshot.pinnedFocus
-        guard let spread = snapshot.spread, spread.isOpen || pinned != nil,
+        let satellites = snapshot.satelliteIDs
+        guard let spread = snapshot.spread, spread.isOpen || pinned != nil || !satellites.isEmpty,
               let focus = snapshot.topIDs.first else { return layout }
         var places: [String: PlacementLens.Place] = [:]
         for index in slots.indices {
@@ -292,7 +303,7 @@ enum PlacementEngine {
             ) : PlacementLens.Rules(gap: spacing, spacing: spacing, edgeMargin: margin)
         return PlacementLens.apply(
             layout, focus: focus, places: places, config: snapshot.config, freeArea: spread.freeArea,
-            disc: snapshot.projection.disc, pinned: pinned, rules: rules
+            disc: snapshot.projection.disc, pinned: pinned, satellites: satellites, rules: rules
         )
     }
 

@@ -75,12 +75,17 @@ struct PlacementConfig: Sendable, Equatable {
     var topDiameters: [Double] = PlacementTopThree.diameters
     /// The top three's diameters by rank when their post is a media (#2811;
     /// the side of their square's area): the first a third of the screen's
-    /// width in 4:5, the others a quarter larger
-    /// (`PlacementTopThree.mediaDiameters`). Nil: `topDiameters`.
+    /// width in 4:5 — the first alone since #2982, the three no longer a
+    /// size (`PlacementTopThree.mediaDiameters`). Nil: `topDiameters`.
     var topMediaDiameters: [Double]?
     /// A media face's corner by its size (#2949): the map's grows slower
     /// than the side; the engine's own default keeps it proportional.
     var cornerRule: MapFaceCornerRule = .proportional
+    /// A satellite's diameter (#2982, the owner 2026-12-16): the faces a
+    /// step reaches from the heard face (`PlacementSatellites`) grow to it,
+    /// the size the top three's third seat had — above the large face,
+    /// well below the heard one. A text post's bubble too.
+    var satelliteDiameter: Double = 60
 
     /// The largest tier each class may take. All large by default: priority
     /// alone decides who stays big, as in the reference video.
@@ -131,9 +136,11 @@ struct PlacementConfig: Sendable, Equatable {
 
     /// The map's faces' config (`MapFacesScene`): the default with the
     /// bubble gap (#2925) and the corner that grows slower than the side
-    /// (#2949).
+    /// (#2949). One seat (#2982, the owner 2026-12-16: the top three are no
+    /// longer a size): the heard face's; "bigger" is a satellite.
     static let map: PlacementConfig = {
         var config = PlacementConfig.default
+        config.topDiameters = Array(PlacementTopThree.diameters.prefix(1))
         config.bubbleGap = mapBubbleGap
         config.cornerRule = .shipped
         return config

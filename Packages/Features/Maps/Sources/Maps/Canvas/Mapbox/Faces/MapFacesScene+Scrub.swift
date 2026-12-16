@@ -8,7 +8,9 @@ import QuartzCore
 // runs and nothing is pushed (`aimHeld`): only the target grows, in place,
 // over its neighbours (`scrubLift`), up to `MapStepScrub.aimGrowthCap` times
 // its own size (`MapFacesScrub`), morphing toward its heard shape. The heard
-// face keeps its size and its halo. Released short, the target rewinds in
+// face keeps its size and its halo, and is never covered: the target slides
+// straight away from it just enough (`aimNudge`, #2982 satellites). Its own
+// satellites grow only once it is heard. Released short, the target rewinds in
 // place: nothing else moved. On commit its springs go on from what it draws
 // (`bakeVisual`), and the step pins it where it stands (`pinFocus`): the
 // relens or the pass grows it there to its heard size and moves the others
@@ -72,11 +74,15 @@ extension MapFacesScene {
             if let final = scrubShapes[id], let own = ownShape(id) {
                 setVisualShape(MapFaceVisualShape.mix(own, final, weight: weight), of: id)
             }
+            // Never over the heard face (#2982): a slide away, as it grows
+            // or shrinks back.
+            model.setVisualOffset(aimNudge(of: id), of: id)
             drawn.insert(id)
         }
         for id in scrubbedIDs.subtracting(drawn) {
             setVisualScale(1, of: id)
             setVisualShape(nil, of: id)
+            model.setVisualOffset(.zero, of: id)
             scrubShapes[id] = nil
         }
         scrubbedIDs = drawn
