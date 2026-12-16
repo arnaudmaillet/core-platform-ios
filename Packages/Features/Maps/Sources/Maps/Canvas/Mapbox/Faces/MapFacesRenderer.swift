@@ -17,6 +17,9 @@ struct MapFacesDrawList {
     var aboveHalo: Int?
     /// The flowers' shadows and dots (#2863), drawn under every face.
     var flowers = MapFlowerPass()
+    /// The aim's bridge (#2982, r24): drawn after the halo's passes, under
+    /// the faces they lift (the heard face and the target).
+    var bridge: MapAimBridgeUniforms?
     static let empty = MapFacesDrawList(instances: [])
 }
 
@@ -64,6 +67,8 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     private var handoffPipeline: MTLRenderPipelineState?
     /// The flowers' shadows and dots (#2863): drawn first in the same pass.
     private var flowerPipeline: MTLRenderPipelineState?
+    /// The aim's bridge (#2982, r24): drawn with the halo's passes.
+    private var bridgePipeline: MTLRenderPipelineState?
     private var pipelineSamples = 0
     private var depthState: MTLDepthStencilState?
     private var sampler: MTLSamplerState?
@@ -184,6 +189,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         pipeline = nil
         handoffPipeline = nil
         flowerPipeline = nil
+        bridgePipeline = nil
         buffers = []
         capacity = 0
         atlas.dropTexture()
@@ -208,6 +214,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             pipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key)
             handoffPipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .handoff)
             flowerPipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .flower)
+            bridgePipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .bridge)
             pipelineSamples = samples
         }
         guard let pipeline, let texture = atlas.texture else { return }
@@ -275,8 +282,10 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         // ⚠️ THE HALO ABOVE THE FACES (#2814, the owner 2026-12-09: the
         // neighbours covered it): every other face first, then the halo —
         // at rest or travelling —, then the faces it lifts (`aboveHalo` on).
+        // The aim's bridge over the halo, under the faces it lifts (#2982).
         let split = min(max(list.aboveHalo ?? instances.count, 0), instances.count)
-        if !list.halos.isEmpty, let handoffPipeline {
+        let bridge = bridgePipeline == nil ? nil : list.bridge
+        if !list.halos.isEmpty || bridge != nil, let handoffPipeline {
             if split > 0 {
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: split)
             }
@@ -285,6 +294,12 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
                 var haloValues = halo
                 encoder.setVertexBytes(&haloValues, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
                 encoder.setFragmentBytes(&haloValues, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            }
+            if var bridgeValues = bridge, let bridgePipeline {
+                encoder.setRenderPipelineState(bridgePipeline)
+                encoder.setVertexBytes(&bridgeValues, length: MemoryLayout<MapAimBridgeUniforms>.stride, index: 1)
+                encoder.setFragmentBytes(&bridgeValues, length: MemoryLayout<MapAimBridgeUniforms>.stride, index: 1)
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             }
             if split < instances.count {

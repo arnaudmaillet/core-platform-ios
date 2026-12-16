@@ -3,8 +3,9 @@ import UIKit
 // The swipe scrubs the step on the Mapbox map (#2931): the target grows with
 // the finger (`MapFacesScene.setScrub`), nothing else moving while it aims
 // (#2982), and a target off the screen is stood in for by its own thumbnail
-// at the stage's edge, growing with the slide. Never the gradient, never a
-// glowing arc.
+// at the stage's edge, growing with the slide. The aim's cue (#2982, r24,
+// `MapFacesScene.setAim`): the bridge that fills toward the target — or its
+// thumbnail —, the target's pre-halo, the other satellites dimmed.
 
 extension MapboxCanvas {
     /// What the swipe scrubs now; nil: nothing (the faces rewind).
@@ -14,16 +15,22 @@ extension MapboxCanvas {
         guard let scrub else {
             onHeardPillCue?(.aimLost)
             faces.clearScrub()
+            faces.setAim(target: nil, onScreen: false, edge: nil, fill: 0)
             aimThumb?.hide()
             return
         }
         onHeardPillCue?(.scrub(scrub.progress, target: scrub.onScreen ? scrub.target.id : nil))
         faces.setScrub(target: scrub.target.id, onScreen: scrub.onScreen, progress: scrub.progress)
         guard !scrub.onScreen else {
+            faces.setAim(target: scrub.target.id, onScreen: true, edge: nil, fill: scrub.fill)
             aimThumb?.hide()
             return
         }
-        showAimThumb(for: scrub)
+        let thumb = showAimThumb(for: scrub)
+        faces.setAim(
+            target: scrub.target.id, onScreen: false, edge: thumb.map { container.convert($0, to: mapView) },
+            fill: scrub.fill
+        )
     }
 
     /// A finger aims (#2982): the faces hold still — no pass, no push — till
@@ -37,6 +44,7 @@ extension MapboxCanvas {
     func snappedScrubEnded(commits: Bool) {
         onUsage?(.scrubReleased(short: !commits))
         onHeardPillCue?(.scrubEnded(commits: commits))
+        faces.endAim(commits: commits)
         faces.endScrub(commits: commits)
         aimThumb?.hide()
     }
@@ -44,14 +52,17 @@ extension MapboxCanvas {
     /// The ghost thumb lifted (#2940): the faces rewind as after a release
     /// short of the reach; the usage measure counts no scrub of the viewer's.
     func snappedGhostScrubEnded() {
+        faces.endAim(commits: false)
         faces.endScrub(commits: false)
         aimThumb?.hide()
     }
 
     /// The off-screen target's thumbnail where the line from the heard face
     /// toward it meets the stage's edge, inset, its side growing with the
-    /// slide (`MapStepScrub.edgeThumbSide`).
-    private func showAimThumb(for scrub: MapSnappedScrub) {
+    /// slide (`MapStepScrub.edgeThumbSide`): where it stands in the
+    /// container, nil when none shows.
+    @discardableResult
+    private func showAimThumb(for scrub: MapSnappedScrub) -> CGPoint? {
         let thumb = aimThumb ?? makeAimThumb()
         let side = MapStepScrub.edgeThumbSide(progress: scrub.progress)
         let inset = MapAimEdgeThumb.edgeInset + MapStepScrub.edgeThumbSides.upperBound / 2
@@ -62,9 +73,10 @@ extension MapboxCanvas {
             from: mapView.convert(scrub.origin, to: container), direction: towards, in: stage, corner: corner
         ) else {
             thumb.hide()
-            return
+            return nil
         }
         thumb.show(store.entry(scrub.target.id)?.view.card.imageView.image, side: side, at: point)
+        return point
     }
 
     private func makeAimThumb() -> MapAimEdgeThumb {

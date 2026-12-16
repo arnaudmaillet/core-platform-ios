@@ -513,8 +513,19 @@ struct MapHaloHandoffUniforms: Equatable {
     static func resting(
         on face: MapHaloShape, level: Float, brightness: Float, viewSize: CGSize
     ) -> MapHaloHandoffUniforms {
+        growing(on: face, inset: 0, growth: 1, level: level, brightness: brightness, viewSize: viewSize)
+    }
+
+    /// The halo on `face` as the aimed target's quiet pre-halo (#2906,
+    /// #2982 r24, `MapPreHalo`): its shape `inset` points inside the face's
+    /// visible edge at `growth` 0 — the landed drop's head not there at all
+    /// — and the halo at rest at 1 (`resting`, to the bit).
+    static func growing(
+        on face: MapHaloShape, inset: Double, growth: Double, level: Float, brightness: Float, viewSize: CGSize
+    ) -> MapHaloHandoffUniforms {
         let pad = face.reach * (1 + MapHaloHandoff.bloom) + Double(MapFaceHalo.fullReach) + 2
         let gone = Float(MapHaloHandoff.gone)
+        let grown = min(max(growth, 0), 1)
         var uniforms = MapHaloHandoffUniforms(
             bounds: SIMD4(
                 Float(face.centre.x - pad), Float(face.centre.y - pad),
@@ -522,13 +533,14 @@ struct MapHaloHandoffUniforms: Equatable {
             ),
             // The drop as it landed: its head on the face, at the largest disc
             // the face holds (#2785), melted in by the face's reach — no tail.
+            // Growing, the head grows from its centre with the shape.
             head: SIMD4(
-                Float(face.centre.x), Float(face.centre.y), Float(face.inscribedRadius),
-                Float(MapHaloHandoff.melt * face.meltRadius)
+                Float(face.centre.x), Float(face.centre.y), Float(face.inscribedRadius * grown),
+                Float(MapHaloHandoff.melt * face.meltRadius * grown)
             ),
-            tail: SIMD4(-1, 0, 0, Float(face.inscribedRadius * MapHaloHandoff.tailTip)),
+            tail: SIMD4(-1, 0, 0, Float(face.inscribedRadius * grown * MapHaloHandoff.tailTip)),
             from: SIMD4(Float(face.centre.x), Float(face.centre.y), gone, 1),
-            to: face.shape(at: face.visibleRadius),
+            to: face.shape(at: face.visibleRadius - inset * (1 - grown)),
             view: SIMD4(Float(viewSize.width), Float(viewSize.height), brightness, level),
             leaving: MapHaloShape(centre: face.centre, outlineRadius: 0, visibleRadius: 0, corner: 1, cuts: false),
             joining: face

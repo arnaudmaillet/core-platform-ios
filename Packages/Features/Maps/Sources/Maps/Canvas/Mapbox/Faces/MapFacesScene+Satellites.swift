@@ -131,8 +131,9 @@ extension MapFacesScene {
     /// How far the aimed `id`, drawn now, slides so it never covers the
     /// heard face (#2982): out along its way's axis when it is a satellite,
     /// else straight away from the heard face's centre, just enough to keep
-    /// `PlacementLens.Rules.gap` from it; zero when it clears. The aimed
-    /// target's only: a resting satellite never slides.
+    /// `aimRoom` from it — `PlacementLens.Rules.gap`, grown to the aim's
+    /// bridge's room as its cue comes up (r24); zero when it clears. The
+    /// aimed target's only: a resting satellite never slides.
     func aimNudge(of id: String) -> CGVector {
         guard let frame = lastFrame, let heard = haloID ?? topIDs.first, heard != id,
               let record = model.records[id],
@@ -145,8 +146,8 @@ extension MapFacesScene {
         let way = activeSatellites?.satellites.first(where: { $0.id == id })?.way
         let axis = way.map { MapSatellites.ways[$0].vector }
         return Self.nudge(
-            Self.outline(mine), at: centre, clearOf: Self.outline(theirs), at: theirs.centre,
-            gap: PlacementLens.Rules.standard.gap, along: axis
+            Self.outline(mine), at: centre, clearOf: Self.outline(theirs), at: theirs.centre, gap: aimRoom(of: id),
+            along: axis
         )
     }
 

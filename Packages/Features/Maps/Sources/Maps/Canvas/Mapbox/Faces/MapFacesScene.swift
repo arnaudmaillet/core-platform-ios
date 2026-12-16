@@ -185,6 +185,13 @@ final class MapFacesScene {
     var scrubbedIDs: Set<String> = []
     /// The shape the scrubbed target takes after the step (#2931).
     var scrubShapes: [String: MapFaceVisualShape] = [:]
+    /// The aim's cue (#2982, r24, `MapFacesScene+Aim`): the target's
+    /// pre-halo, the bridge that fills, the other satellites' dim; their
+    /// last step.
+    var preHalo = MapPreHalo()
+    var aimBridge = MapAimBridge()
+    var aimDim = MapAimDim()
+    var aimStep: CFTimeInterval = 0
     /// A finger aims (#2982): no pass, no push, till it lifts; a layout
     /// landing meanwhile waits for the lift.
     var aimHeld = false
@@ -421,10 +428,13 @@ final class MapFacesScene {
         stepHeardPicture(at: now)
         stepScrub(at: now)
         stepTextTile(at: now)
+        stepAim(at: now)
         // ONE halo pass (#2792): the drop in flight, else the halo at rest.
-        // A quiet change (#2922): the old halo fades where it stands.
-        var halos = [stepHandoff(frame, at: now) ?? restingHalo(frame), stepQuietFade(frame, at: now)]
-            .compactMap { $0 }
+        // A quiet change (#2922): the old halo fades where it stands. Under
+        // them, the aimed target's pre-halo (#2982, r24): the same component.
+        var halos = [
+            preHaloUniforms(frame), stepHandoff(frame, at: now) ?? restingHalo(frame), stepQuietFade(frame, at: now),
+        ].compactMap { $0 }
         // Its gradient turns on the frame's clock (#2831, #2922's device
         // revision): no frame of its own; never under Reduce Motion.
         let axis = MapFaceHalo.axis(at: now, reducesMotion: model.reduceMotion)
@@ -432,9 +442,10 @@ final class MapFacesScene {
             halos[index].aspects.z = axis.x
             halos[index].aspects.w = axis.y
         }
-        // The halo over every other face, and its faces over it (#2814);
-        // the swipe's growing target over them all (#2931).
-        model.lifted = scrubLift(haloLift)
+        // The halo over every other face, and its faces over it (#2814) —
+        // the aimed target over its pre-halo too; the swipe's growing target
+        // over them all (#2931).
+        model.lifted = scrubLift(aimLift(haloLift))
         // A bell's faces shrink and fade, then grow (#2923): no halo then.
         let (instances, aboveHalo) = bellLooks(model.layeredInstances(), zoom: frame.zoom)
         if bell != nil { halos.removeAll() }
@@ -458,6 +469,7 @@ final class MapFacesScene {
         updateRepaintLink()
         var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, halos: halos)
         list.flowers = bell == nil ? flowerPass(frame) : MapFlowerPass()
+        list.bridge = bell == nil ? bridgeUniforms(frame) : nil
         list.aboveHalo = aboveHalo
         #if DEBUG
         debugTap?.frameDrawn()
@@ -477,7 +489,7 @@ final class MapFacesScene {
     var isAnimating: Bool {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
             || haloHandoff != nil || haloQuietFade != nil
-            || haloFade.isMoving(shown: haloIsShown) || scrub.isMoving
+            || haloFade.isMoving(shown: haloIsShown) || scrub.isMoving || aimIsMoving
             || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading
     }
 

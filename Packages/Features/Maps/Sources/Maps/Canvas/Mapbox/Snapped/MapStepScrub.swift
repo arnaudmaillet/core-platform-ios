@@ -53,11 +53,13 @@ enum MapStepScrub {
     /// ⚠️ NOTHING MOVES WHILE THE FINGER AIMS (#2982, the owner 2026-12-16:
     /// faces moving under the finger made chaining targets impossible). The
     /// target grows in place over its neighbours, up to this many times its
-    /// own size and never past its heard size. The owner 2026-12-16 (device
-    /// r13): it must grow as much as before — to the heard size — so the cap
-    /// is off; lower it to keep neighbours visible. The others re-arrange
-    /// round it at the commit, where it stands.
-    static let aimGrowthCap = Double.infinity
+    /// own size and never past its heard size. Device r13 asked for the heard
+    /// size (no cap); since r24 the aim's cue carries the signal — the bridge
+    /// that fills and the pre-halo (`MapAimCueTuning`) — so the growth is
+    /// discreet (the owner's design, 2026-12-16). None under Reduce Motion:
+    /// the cue fades in instead. The others re-arrange round it at the
+    /// commit, where it stands.
+    static let aimGrowthCap = 1.2
     /// The off-screen target's edge thumbnail, smallest to largest (points).
     static let edgeThumbSides: ClosedRange<CGFloat> = 20...24
 
@@ -82,6 +84,18 @@ enum MapStepScrub {
     /// reach crossed, or the slide projected with its speed past it.
     static func commits(distance: CGFloat, speed: CGFloat) -> Bool {
         Double(distance) + Double(speed) * projection >= Double(reach)
+    }
+
+    /// How far a release now is from taking the step, 0…1 (#2982, r24: the
+    /// aim's bridge fills with it): the slide projected with its speed, 0 at
+    /// `start`, 1 exactly when a release would step (`commits`) — never 1
+    /// below it, so the full bridge and the step are one rule.
+    static func commitProgress(distance: CGFloat, speed: CGFloat) -> Double {
+        if commits(distance: distance, speed: speed) { return 1 }
+        let projected = Double(distance) + Double(speed) * projection
+        let span = Double(reach - start)
+        guard span > 0 else { return 0 }
+        return min(max((projected - Double(start)) / span, 0), Double(1).nextDown)
     }
 
     /// One frame of the critically damped follow: `value` and its
@@ -205,4 +219,7 @@ struct MapSnappedScrub: Equatable {
     let onScreen: Bool
     let progress: Double
     let origin: CGPoint
+    /// How full the aim's bridge is (#2982, r24): `MapStepScrub
+    /// .commitProgress`, 1 when a release now steps.
+    var fill: Double = 0
 }

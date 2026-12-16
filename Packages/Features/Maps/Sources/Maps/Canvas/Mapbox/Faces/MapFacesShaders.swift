@@ -703,8 +703,9 @@ enum MapFacesShaders {
     }
     """
 
-    /// The whole library: the faces' and the flowers' (#2863).
-    static var library: String { source + MapFlowerShaders.source }
+    /// The whole library: the faces', the flowers' (#2863) and the aim's
+    /// bridge (#2982, r24).
+    static var library: String { source + MapFlowerShaders.source + MapAimBridgeShaders.source }
 
     static let vertexName = "faceVertex"
     static let fragmentName = "faceFragment"
@@ -731,12 +732,15 @@ final class MapFacesShaderCache: @unchecked Sendable {
         case handoff
         /// The flowers' shadows and dots (#2863).
         case flower
+        /// The aim's bridge (#2982, r24).
+        case bridge
 
         var functions: (vertex: String, fragment: String) {
             switch self {
             case .faces: (MapFacesShaders.vertexName, MapFacesShaders.fragmentName)
             case .handoff: (MapFacesShaders.handoffVertexName, MapFacesShaders.handoffFragmentName)
             case .flower: (MapFlowerShaders.vertexName, MapFlowerShaders.fragmentName)
+            case .bridge: (MapAimBridgeShaders.vertexName, MapAimBridgeShaders.fragmentName)
             }
         }
     }

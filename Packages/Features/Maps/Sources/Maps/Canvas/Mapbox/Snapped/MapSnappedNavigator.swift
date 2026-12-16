@@ -359,11 +359,13 @@ final class MapSnappedNavigator: NSObject {
     // MARK: - The scrub (#2931)
 
     /// The swipe scrubs the step: the face it aims at grows in place with
-    /// the slide toward the reach, nothing else moves (#2982), and crossing
-    /// it ticks once.
-    /// The aim switches faces only past the hysteresis; each change of
-    /// target ticks lightly (#2832, the owner 2026-12-15: "garde le tick").
-    /// Without `haptics` (the ghost thumb's, #2940), neither ticks.
+    /// the slide toward the reach, nothing else moves (#2982), and the aim's
+    /// bridge fills toward it (r24, `MapStepScrub.commitProgress`): a light
+    /// impact once it is full — a release now steps — once per crossing,
+    /// again only after falling back under `MapStepScrub.rearmBelow`.
+    /// The aim switches faces only past the hysteresis; the first target and
+    /// each change of target tick (#2832, the owner 2026-12-15: "garde le
+    /// tick"). Without `haptics` (the ghost thumb's, #2940), neither plays.
     func scrub(translation: CGVector, speed: CGFloat, haptics: Bool = true) {
         if aimFrames == nil {
             // The first slide: the faces hold still from here (#2982).
@@ -375,7 +377,8 @@ final class MapSnappedNavigator: NSObject {
         let aim = aim(translation: translation, speed: speed, candidates: candidates)
         if aim != nil, swipeOrigin == nil { swipeOrigin = origin }
         let distance = hypot(translation.dx, translation.dy)
-        if arming.update(MapStepScrub.progress(distance: distance)), haptics { playHaptic(.armed) }
+        let fill = MapStepScrub.commitProgress(distance: distance, speed: speed)
+        let filled = arming.update(fill)
         let progress = MapStepScrub.shownProgress(distance: distance)
         guard let aim, let best = aim.target else {
             resetScrub(keepingArming: true)
@@ -395,13 +398,16 @@ final class MapSnappedNavigator: NSObject {
         let id = aimLatch.update(best: best.id, direction: aim.direction, latchedHolds: holds)
         let target = id == best.id ? best : latched ?? best
         if target.id != aimKey, haptics { playHaptic(.tick) }
+        // The bridge full (r24): a light impact, a target aimed only.
+        if filled, haptics { playHaptic(.step) }
         aimKey = target.id
         scrubTarget = target
         #if DEBUG
         debugNote(.aimed(target: target.id, best: best.id))
         #endif
         host.snappedScrub(MapSnappedScrub(
-            target: target, onScreen: candidates.contains { $0.id == target.id }, progress: progress, origin: origin
+            target: target, onScreen: candidates.contains { $0.id == target.id }, progress: progress, origin: origin,
+            fill: fill
         ))
     }
 

@@ -93,6 +93,9 @@ struct MapFaceRecord {
     /// A visual offset over its springs' (#2931): the scrubbed face moves
     /// toward its place after the step with the slide. Zero: none.
     var visualOffset: CGVector = .zero
+    /// A visual opacity over its springs' (#2982, r24: the other satellites
+    /// dim while a target is aimed). 1: none.
+    var visualAlpha = 1.0
 
     var isHidden: Bool { isConcealed }
     /// Its outline as the placement places it: its shape, its picture's
@@ -631,6 +634,12 @@ struct MapFacesModel {
         records[id]?.visualOffset = offset
     }
 
+    /// `id` draws at `alpha` times its springs' opacity (#2982, r24).
+    mutating func setVisualAlpha(_ alpha: Double, of id: String) {
+        guard records[id] != nil, records[id]?.visualAlpha != alpha else { return }
+        records[id]?.visualAlpha = alpha
+    }
+
     /// The scrubbed step committed (#2931): `id`'s springs take over from
     /// what it draws now — size, shape and place — and the visual layers
     /// go, so the layout after the step springs on from there, unseen.
@@ -785,7 +794,7 @@ struct MapFacesModel {
         return MapFaceInstance(
             mercHi: split.hi, mercLo: split.lo, ecef: SIMD4(Float(ecef.x), Float(ecef.y), Float(ecef.z), 0),
             offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale * record.visualScale), size: size,
-            alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell,
+            alpha: Float(now.opacity * record.visualAlpha), dot: Float(now.dot), cell: record.cell,
             // A text post's tile wears no mark (#2952): its words say what it is.
             badge: record.tile != nil && record.tier == .topFirst ? MapFaceInstance.noCell : record.badge,
             flags: flags, rim: rim, sheet: animates ? record.sheet : MapFaceInstance.noCell,

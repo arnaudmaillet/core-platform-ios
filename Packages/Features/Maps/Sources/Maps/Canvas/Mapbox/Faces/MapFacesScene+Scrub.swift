@@ -164,7 +164,8 @@ extension MapFacesScene {
     }
 
     /// The size the target `id` grows to while the finger aims (#2982):
-    /// `MapStepScrub.aimGrowthCap` times its resting size, never past the
+    /// `MapStepScrub.aimGrowthCap` times its resting size (r24: discreet,
+    /// the aim's cue carries the signal), never past the
     /// size it takes once heard — the first of the three's, for its kind (a
     /// media's a third of the screen wide, #2811; a text post's tile, #2952).
     private func aimDiameter(of id: String) -> Double? {
@@ -172,6 +173,8 @@ extension MapFacesScene {
         let heard = model.placement.radius(of: .topFirst, shape: record.placementShape) * 2
         let own = model.goal(of: record).scale * model.largestDiameter
         guard own > 0.1 else { return heard }
-        return max(own, min(heard, own * MapStepScrub.aimGrowthCap))
+        // Under Reduce Motion it keeps its size: its cue fades in (r24).
+        let cap = model.reduceMotion ? 1 : MapStepScrub.aimGrowthCap
+        return max(own, min(heard, own * cap))
     }
 }
