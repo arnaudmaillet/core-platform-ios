@@ -42,18 +42,16 @@ final class MapMVPState {
     var menuLiftedAt: CFTimeInterval = -.infinity
     /// Which map posts the viewer has seen and watched (#2926).
     var seenPosts: MapSeenPosts?
-    /// The map's visits (#2938), and this one's opening, decided once.
+    /// The map's visits (#2938).
     var visits: MapVisits?
-    var visit: MapVisitOpening?
     /// Whether the visit's opening faces are still to be read for #2935.
     var openingToRead = false
     /// Whether the visit is the launch's, and the touches counted at its
     /// opening (`MapFingerWatch.touches`): a touch since keeps the camera.
     var visitIsLaunch = false
     var openingTouches = 0
-    /// The opening's wait for the viewer's place, and the seen faces' read.
+    /// The opening's wait for the viewer's place.
     var ownAreaWait: Task<Void, Never>?
-    var visitSeenDue: DispatchWorkItem?
     /// The reader open from the map (#2926).
     var reader: MapReaderSession?
     /// Whether the viewer is 13–17 (#2926): their reader is finite.
@@ -144,8 +142,6 @@ extension MapsViewController {
         guard let authors = mvp.postAuthors else { return }
         authors.want(displayed.values.compactMap { ($0 as? MapAnnotation)?.pin.postID })
         applyAuthorMarks()
-        // The new faces' largest tiers this visit (#2938).
-        applyVisitCeilings()
         applyTextTiles()
     }
 

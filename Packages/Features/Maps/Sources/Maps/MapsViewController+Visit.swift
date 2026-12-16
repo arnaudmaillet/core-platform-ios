@@ -6,10 +6,9 @@ import UIKit
 // A new window every visit (#2938) on the map screen: a visit opens at the
 // launch and back after `MapVisitOpening.newVisitAfter` away; its opening
 // is decided once from the visits before (`MapVisits`) — where the map
-// opens, the posts the three and the heard post keep out, each face's
-// largest tier — and nothing of it moves anything until the next visit.
-// Meanwhile the visit keeps what it heard and showed, and where it left
-// the map.
+// opens, the posts the three and the heard post keep out — and nothing of
+// it moves anything until the next visit. Meanwhile the visit keeps what it
+// heard, and where it left the map. No face's size comes from a visit.
 
 extension MapsViewController {
     /// The launch's visit opens as the screen loads: the region the map
@@ -40,8 +39,8 @@ extension MapsViewController {
         if locator?.currentPlace == nil { awaitOwnArea() }
     }
 
-    /// A visit begins at `now`: its opening decided once, the faces' tiers
-    /// and the pick's posts set, the opening's faces to be read for #2935.
+    /// A visit begins at `now`: its opening decided once, the pick's posts
+    /// set, the opening's faces to be read for #2935.
     @discardableResult
     private func beginVisit(at now: Date, isLaunch: Bool) -> MapVisitOpening? {
         guard let visits = mvp.visits else { return nil }
@@ -53,8 +52,8 @@ extension MapsViewController {
 
     /// The viewer became known after the opening, or changed (`MapVisits.reopen`):
     /// the visit is theirs, its opening read again from their own visits —
-    /// the pick's posts and the faces' tiers at once; the map moves there
-    /// only while no finger has touched it since the opening.
+    /// the pick's posts at once; the map moves there only while no finger
+    /// has touched it since the opening.
     private func visitViewerChanged() {
         guard let reopened = mvp.visits?.reopen() else { return }
         let opening = applyOpening(Self.debugAway(reopened, isLaunch: mvp.visitIsLaunch))
@@ -70,17 +69,14 @@ extension MapsViewController {
         if opening.opensOnOwnArea, locator?.currentPlace == nil { awaitOwnArea() }
     }
 
-    /// `opening` holds for the visit: the posts the pick keeps out, the
-    /// faces' tiers.
+    /// `opening` holds for the visit: the posts the pick keeps out.
     private func applyOpening(_ opening: MapVisitOpening) -> MapVisitOpening {
-        mvp.visit = opening
         mvp.ownAreaWait?.cancel()
         (canvas as? MapboxCanvas)?.openVisit(heard: opening.recentlyHeard)
-        applyVisitCeilings(atOpening: true)
         #if DEBUG
         let away = opening.away.map { "\(Int($0))s" } ?? "-"
         print("MAPMVP visit opens away=\(away) heard=\(opening.recentlyHeard.count) "
-            + "seen=\(opening.seenLastVisit.count) own_area=\(opening.opensOnOwnArea ? 1 : 0)")
+            + "own_area=\(opening.opensOnOwnArea ? 1 : 0)")
         #endif
         return opening
     }
@@ -119,13 +115,9 @@ extension MapsViewController {
     /// How many quarter seconds the opening waits for the viewer's place.
     static let ownAreaLooks = 20
 
-    /// The map leaves the viewer (`usageSessionEnd`): the faces on screen
-    /// seen — a visit that never moved has had no rest since the viewer was
-    /// known — then when, and where.
+    /// The map leaves the viewer (`usageSessionEnd`): when, and where.
     func visitLeft() {
         mvp.ownAreaWait?.cancel()
-        mvp.visitSeenDue?.cancel()
-        if let mapbox = canvas as? MapboxCanvas { mvp.visits?.saw(mapbox.visitPostsOnScreen) }
         mvp.visits?.left(region: canvas.region, at: Date())
     }
 
@@ -139,29 +131,6 @@ extension MapsViewController {
     /// `post` was opened from the map, or shown in its reader: heard.
     func visitOpened(_ post: PostID) {
         mvp.visits?.heard(post)
-    }
-
-    /// The map rested (`canvasDidRest`): once its faces have settled, the
-    /// ones on screen are seen this visit.
-    func visitMapRested() {
-        mvp.visitSeenDue?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, let mapbox = canvas as? MapboxCanvas else { return }
-            mvp.visits?.saw(mapbox.visitPostsOnScreen)
-        }
-        mvp.visitSeenDue = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pillSettle, execute: work)
-    }
-
-    /// Each face's largest tier this visit (`MapVisitOpening.ceiling`): at
-    /// the opening, every face's; later, only the faces not drawn yet — a
-    /// face on screen never resizes for this. Whether it was seen at the
-    /// previous visit decides it, never its post's age.
-    func applyVisitCeilings(atOpening: Bool = false) {
-        guard let mapbox = canvas as? MapboxCanvas, let visit = mvp.visit else { return }
-        mapbox.setFaceCeilings(atOpening: atOpening) { pin in
-            visit.ceiling(for: pin.postID, likes: pin.likeCount)
-        }
     }
 }
 

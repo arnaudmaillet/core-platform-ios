@@ -7,9 +7,9 @@ import Testing
 @testable import Maps
 
 // A new window every visit (#2938): the opening never repeats the last two
-// visits, faces seen last time step down a tier, and a long absence opens on
-// the viewer's own area — all decided once, at the opening. A post's age
-// never sizes its face (the owner, 2026-12-16).
+// visits' heard posts, and a long absence opens on the viewer's own area —
+// all decided once, at the opening. Neither a post's age nor having been
+// seen before sizes its face (the owner, 2026-12-16).
 
 private let hour: TimeInterval = 3600
 
@@ -43,19 +43,6 @@ struct MapVisitsTests {
         #expect(Set(fourth.recentlyHeard.keys) == [PostID("a"), PostID("b")])
         visits.left(region: nil, at: start.addingTimeInterval(3 * hour + 60))
         #expect(visits.begin(at: start.addingTimeInterval(4 * hour)).recentlyHeard.isEmpty)
-    }
-
-    /// The faces seen at the previous visit, with their likes then, and
-    /// only that visit's.
-    @Test func theOpeningKnowsTheFacesSeenAtThePreviousVisit() {
-        let visits = store()
-        _ = visits.begin(at: start)
-        visits.saw([PostID("a"): 10, PostID("b"): 3])
-        visits.saw([PostID("a"): 12])
-        let second = visits.begin(at: start.addingTimeInterval(hour))
-        #expect(second.seenLastVisit == [PostID("a"): 12, PostID("b"): 3])
-        visits.saw([PostID("c"): 1])
-        #expect(visits.begin(at: start.addingTimeInterval(2 * hour)).seenLastVisit == [PostID("c"): 1])
     }
 
     /// Away is measured from the map's last moment with the viewer; the
@@ -107,32 +94,8 @@ struct MapVisitsTests {
 
 /// The opening's rules (`MapVisitOpening`), pure.
 struct MapVisitOpeningRulesTests {
-    private func opening(
-        seen: [PostID: Int64] = [:], away: TimeInterval? = hour, left: MapRegion? = nil
-    ) -> MapVisitOpening {
-        MapVisitOpening(recentlyHeard: [:], seenLastVisit: seen, away: away, leftRegion: left)
-    }
-
-    // MARK: - Size tiers
-
-    /// A face seen at the previous visit is one tier smaller, the medium;
-    /// one not seen is the large face.
-    @Test func aFaceSeenLastVisitStepsDownOneTier() {
-        let visit = opening(seen: [PostID("seen"): 40])
-        #expect(visit.ceiling(for: PostID("seen"), likes: 40) == .medium)
-        #expect(visit.ceiling(for: PostID("other"), likes: 40) == .large)
-    }
-
-    /// A new like wave since the last visit gives the face its size back.
-    @Test func aLikeWaveRestoresTheSize() {
-        let visit = opening(seen: [PostID("seen"): 40])
-        #expect(visit.ceiling(for: PostID("seen"), likes: 49) == .medium)
-        #expect(visit.ceiling(for: PostID("seen"), likes: 50) == .large)
-        // A small count needs the minimum; a large one its share.
-        #expect(!MapVisitOpening.isLikeWave(from: 2, to: 11))
-        #expect(MapVisitOpening.isLikeWave(from: 2, to: 12))
-        #expect(!MapVisitOpening.isLikeWave(from: 1_000, to: 1_199))
-        #expect(MapVisitOpening.isLikeWave(from: 1_000, to: 1_200))
+    private func opening(away: TimeInterval? = hour, left: MapRegion? = nil) -> MapVisitOpening {
+        MapVisitOpening(recentlyHeard: [:], away: away, leftRegion: left)
     }
 
     // MARK: - Where the map opens
@@ -240,85 +203,44 @@ struct MapVisitOpeningPickTests {
     }
 }
 
-/// A face's ceiling in the placement and on the faces (#2938).
-struct MapVisitCeilingTests {
+/// A face's size means importance only (#2938, the owner, 2026-12-16:
+/// points 4 and 5 removed): neither its post's age nor having been on screen
+/// at the previous visit sizes it.
+struct MapVisitFaceSizeTests {
     private static let region = MapRect(x: -1000, y: -1000, width: 2000, height: 2000)
+    let defaults = UserDefaults(suiteName: "MapVisitFaceSizeTests-\(UUID().uuidString)")!
 
-    private static func layout(_ candidates: [PlacementCandidate], topIDs: [String] = []) -> PlacementLayout {
-        PlacementEngine.layout(PlacementSnapshot(
-            index: PlacementIndex(candidates), region: region,
-            projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: 1), topIDs: topIDs
-        ))
-    }
-
-    /// Alone on the map, a face takes its ceiling, never larger; one of the
-    /// three takes its rank's size whatever its ceiling.
-    private static func face(_ id: String, x: Double, ceiling: PlacementTier) -> PlacementCandidate {
-        var candidate = PlacementCandidate(
-            id: id, anchor: MapPoint(x: x, y: 0), priority: PlacementPriority(rank: .rest)
-        )
-        candidate.ceiling = ceiling
-        return candidate
-    }
-
-    @Test func aFaceIsPlacedAtItsCeilingAndTheThreeAtTheirRanks() {
-        let seen = Self.face("seen", x: 0, ceiling: .medium)
-        let other = Self.face("other", x: -400, ceiling: .large)
-        let layout = Self.layout([seen, other])
-        let tiers = Dictionary(uniqueKeysWithValues: layout.entries.map { ($0.id, $0.tier) })
-        #expect(tiers == ["seen": .medium, "other": .large])
-        let topped = Self.layout([seen, other], topIDs: ["seen"])
-        #expect(topped.entries.first { $0.id == "seen" }?.tier == .topFirst)
-    }
-
-    /// Size means importance only (the owner, 2026-12-16, point 5 of #2938
-    /// removed): posts of today, of two days and of a week, alone on the map,
-    /// all take the large face — and seen at the previous visit, all the
-    /// medium. Their dates rank them (a recent post's class), never size them.
-    @Test func aFacesSizeNeverDependsOnItsPostsAge() {
+    /// Posts of today, of two days and of a week, alone on the map: all take
+    /// the large face — their dates rank them (a recent post's class), never
+    /// size them. A visit that showed and heard them all hands the next
+    /// opening only what it heard, for the three: nothing a face's size reads.
+    @Test func aFacesSizeDependsNeitherOnItsAgeNorOnHavingBeenSeen() {
         let nowMs: Int64 = 2_000_000_000_000
         let hourMs: Int64 = 3_600_000
         let ages: [String: Int64] = ["today": 2 * hourMs, "twoDays": 50 * hourMs, "aWeek": 7 * 24 * hourMs]
-        let unseen = MapVisitOpening(recentlyHeard: [:], seenLastVisit: [:], away: hour, leftRegion: nil)
-        let seen = MapVisitOpening(
-            recentlyHeard: [:], seenLastVisit: Dictionary(uniqueKeysWithValues: ages.keys.map { (PostID($0), 10) }),
-            away: hour, leftRegion: nil
-        )
-        for (visit, expected) in [(unseen, PlacementTier.large), (seen, .medium)] {
-            let candidates = ages.keys.sorted().enumerated().map { index, id in
-                var candidate = PlacementCandidate(
-                    id: id, anchor: MapPoint(x: Double(index) * 400 - 400, y: 0),
-                    priority: .of(isFriend: false, publishedAtMs: nowMs - (ages[id] ?? 0), likeCount: 10, nowMs: nowMs)
-                )
-                candidate.ceiling = visit.ceiling(for: PostID(id), likes: 10)
-                return candidate
-            }
-            let tiers = Self.layout(candidates).entries.map(\.tier)
-            #expect(tiers.count == ages.count)
-            #expect(Set(tiers) == [expected], "sized by age: \(tiers)")
+        let candidates = ages.keys.sorted().enumerated().map { index, id in
+            PlacementCandidate(
+                id: id, anchor: MapPoint(x: Double(index) * 400 - 400, y: 0),
+                priority: .of(isFriend: false, publishedAtMs: nowMs - (ages[id] ?? 0), likeCount: 10, nowMs: nowMs)
+            )
         }
-    }
+        let tiers = PlacementEngine.layout(PlacementSnapshot(
+            index: PlacementIndex(candidates), region: Self.region,
+            projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: 1)
+        )).entries.map(\.tier)
+        #expect(tiers.count == ages.count)
+        #expect(Set(tiers) == [.large], "sized by age: \(tiers)")
 
-    /// A face drawn on screen keeps its size for the visit; a dot or a face
-    /// not drawn yet takes the ceiling; the opening sets every face's.
-    @Test func aFaceOnScreenNeverResizesForTheCeilingDuringAVisit() {
-        var model = MapFacesModel()
-        let coordinate = CLLocationCoordinate2D(latitude: 48.85, longitude: 2.35)
-        model.upsert(id: "new", coordinate: coordinate, priority: PlacementPriority(rank: .rest), isLocked: false)
-        let undrawn = model.setCeiling(.medium, for: "new", atOpening: false)
-        #expect(undrawn, "not drawn yet")
-        model.upsert(id: "shown", coordinate: coordinate, priority: PlacementPriority(rank: .rest), isLocked: false)
-        model.setPicture(cell: 1, for: "shown", at: 0)
-        model.apply(PlacementLayout(
-            entries: [PlacementEntry(id: "shown", tier: .large, offset: .zero)],
-            region: Self.region, considered: 1
-        ), at: 0)
-        model.step(at: 4)
-        let resized = model.setCeiling(.medium, for: "shown", atOpening: false)
-        #expect(!resized, "a face on screen resized")
-        #expect(model.records["shown"]?.ceiling == .large)
-        let opened = model.setCeiling(.medium, for: "shown", atOpening: true)
-        #expect(opened)
-        #expect(model.records["shown"]?.ceiling == .medium)
+        let visits = MapVisits(defaults: defaults, scope: StorageScope())
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        _ = visits.begin(at: start)
+        for id in ages.keys { visits.heard(PostID(id), at: start.addingTimeInterval(10)) }
+        visits.left(region: nil, at: start.addingTimeInterval(60))
+        let next = visits.begin(at: start.addingTimeInterval(hour))
+        let heardAt = start.addingTimeInterval(10)
+        #expect(next == MapVisitOpening(
+            recentlyHeard: Dictionary(uniqueKeysWithValues: ages.keys.map { (PostID($0), heardAt) }),
+            away: hour - 60, leftRegion: nil
+        ))
     }
 }

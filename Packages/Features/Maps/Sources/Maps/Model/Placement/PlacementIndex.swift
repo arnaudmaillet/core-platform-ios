@@ -47,10 +47,6 @@ struct PlacementCandidate: Sendable, Equatable {
     /// Its face's outline (#2648): a media face's rounded square collides as
     /// a square. A circle by default; a dot is always one.
     var shape: PlacementShape = .circle
-    /// The largest tier it may take (#2938, `MapVisitOpening.ceiling`): a
-    /// face seen at the last visit is the medium; a dot only where it does
-    /// not fit. Not the top three's: they take their ranks' sizes.
-    var ceiling: PlacementTier = .large
 }
 
 /// The markers in priority order, with the KD-tree over their anchors.

@@ -31,19 +31,6 @@ extension MapFacesScene {
         }
     }
 
-    /// Each face's largest tier this visit (#2938, by id): taken by the
-    /// faces not drawn yet, by every face `atOpening`; the placement lays
-    /// them out again.
-    func setCeilings(_ ceilings: [String: PlacementTier], atOpening: Bool) {
-        var changed: [String] = []
-        for (id, ceiling) in ceilings where model.setCeiling(ceiling, for: id, atOpening: atOpening) {
-            changed.append(id)
-        }
-        guard !changed.isEmpty else { return }
-        hold.touch(changed)
-        dataChanged()
-    }
-
     /// The three are `ids` now, by rank: the next frame's schedule runs a
     /// pass that boosts them (`PlacementSchedule`, `topThreeChanged`).
     /// True when they changed.

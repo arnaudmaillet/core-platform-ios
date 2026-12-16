@@ -212,10 +212,8 @@ struct PlacementPass {
         topTiers[slot] != nil
     }
 
-    /// The largest tier `slot` may take: its class's, and its own this
-    /// visit (#2938, `PlacementCandidate.ceiling`); the three's, the large.
     func ceiling(of slot: Int) -> PlacementTier {
-        isFirst(slot) ? .large : max(config.ceiling(for: candidates[slot].priority.rank), candidates[slot].ceiling)
+        isFirst(slot) ? .large : config.ceiling(for: candidates[slot].priority.rank)
     }
 
     /// Steps 1–3 for a marker the last pass placed at `tier`: grow in place,

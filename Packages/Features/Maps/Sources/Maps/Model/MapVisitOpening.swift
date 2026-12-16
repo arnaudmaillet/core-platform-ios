@@ -5,8 +5,7 @@ import Foundation
 /// A new window every visit (#2938, the map review's N7, ranked first
 /// against "repetition"): two clocks, as in a calm shop with a fast rotation
 /// — within a visit nothing reshuffles unless the viewer acts; between
-/// visits, the opening changes. What the viewer has already seen steps back
-/// instead of vanishing, so the map still feels familiar.
+/// visits, the opening changes.
 ///
 /// Everything here is decided ONCE, at the visit's opening, from the visits
 /// before (`MapVisits`): nothing of it moves anything during the visit.
@@ -15,11 +14,9 @@ import Foundation
 ///   candidate was, the least recently heard (`recentlyHeard`, read by
 ///   `PlacementTopThree.pick`'s `heard`).
 /// - **The top three** skip those posts while others are in view.
-/// - **Faces seen at the previous visit** step down one tier (`ceiling`):
-///   never hidden, never a dot for that alone; their size comes back when
-///   something new happens to them — a new like wave. That is the only
-///   thing a visit does to a face's size: a post's age never sets it (the
-///   owner, 2026-12-16 — size means importance only).
+/// - **No face's size** comes from a visit: neither its post's age nor
+///   having been seen before sets it (the owner, 2026-12-16 — size means
+///   importance only; the rotation between visits is the two rules above).
 /// - **After `ownAreaAfter` away**, the map opens on the viewer's own area
 ///   at neighbourhood zoom; under it, where it was left (`region`).
 /// Pure.
@@ -28,8 +25,6 @@ struct MapVisitOpening: Equatable {
     /// heard post, muted or not, or opened), each with when it was last
     /// heard.
     let recentlyHeard: [PostID: Date]
-    /// The faces on screen at the previous visit, with their likes then.
-    let seenLastVisit: [PostID: Int64]
     /// How long the viewer was away: from the previous visit's last moment
     /// on the map to this opening. Nil: the first visit.
     var away: TimeInterval?
@@ -46,10 +41,6 @@ struct MapVisitOpening: Equatable {
     /// launch always is one. Analytics' usual session timeout (30 min): a
     /// glance at a message and back is the same visit.
     static let newVisitAfter: TimeInterval = 30 * 60
-    /// A like wave: the likes grew by this share of what they were at the
-    /// previous visit, and by `likeWaveMinimum` at least.
-    static let likeWaveShare = 0.2
-    static let likeWaveMinimum: Int64 = 10
 
     /// Whether a return to the map after `away` (nil: no visit known)
     /// starts a new visit: `newVisitAfter` or more.
@@ -84,27 +75,5 @@ struct MapVisitOpening: Equatable {
         let down = abs(target.center.latitude - current.center.latitude) / width
         let ratio = target.span.longitudeDelta / width
         return max(across, down) >= 0.05 || abs(ratio - 1) >= 0.1
-    }
-
-    /// Whether `post`'s face steps down this visit: seen at the previous
-    /// one, and nothing new since — no like wave over the likes it had then
-    /// (`likes` now).
-    func stepsDown(_ post: PostID, likes: Int64) -> Bool {
-        guard let before = seenLastVisit[post] else { return false }
-        return !Self.isLikeWave(from: before, to: likes)
-    }
-
-    /// Whether the likes went from `before` to `now` in a wave: up by
-    /// `likeWaveShare` of `before`, and by `likeWaveMinimum` at least.
-    static func isLikeWave(from before: Int64, to now: Int64) -> Bool {
-        let share = Int64((Double(max(before, 0)) * likeWaveShare).rounded(.up))
-        return now - before >= max(likeWaveMinimum, share)
-    }
-
-    /// The largest tier `post`'s face may take this visit, outside the top
-    /// three: the large face, the medium when it steps down (`stepsDown`).
-    /// A dot only where it does not fit.
-    func ceiling(for post: PostID, likes: Int64) -> PlacementTier {
-        stepsDown(post, likes: likes) ? .medium : .large
     }
 }

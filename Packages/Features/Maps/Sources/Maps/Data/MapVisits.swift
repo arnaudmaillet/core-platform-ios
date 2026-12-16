@@ -5,9 +5,9 @@ import Foundation
 
 /// The map's visits on the device (#2938), one list per profile
 /// (`StorageScope`, `MapSeenPosts`' rule): for this visit and the two
-/// before it, when it started and last showed the map, the posts heard, the
-/// faces seen with their likes then, and where the map was left — what a
-/// visit's opening decides from (`MapVisitOpening`).
+/// before it, when it started and last showed the map, the posts heard and
+/// where the map was left — what a visit's opening decides from
+/// (`MapVisitOpening`). No face it showed: a visit never sizes a face.
 ///
 /// A visit starts with #2922's (`MapSeenPeopleStore.startVisit`): at a
 /// launch, and back after `MapVisitOpening.newVisitAfter` away.
@@ -18,10 +18,9 @@ final class MapVisits: @unchecked Sendable {
     static let baseKey = "maps.visits"
     /// The visits kept: this one and the remembered ones before it.
     static let kept = MapVisitOpening.rememberedVisits + 1
-    /// The most posts one visit keeps as heard, and as seen: past them, the
-    /// first seen stay.
+    /// The most posts one visit keeps as heard: past them, the most
+    /// recently heard stay.
     static let heardCapacity = 200
-    static let seenCapacity = 400
 
     struct Visit: Codable, Equatable {
         var startedAt: TimeInterval
@@ -29,8 +28,6 @@ final class MapVisits: @unchecked Sendable {
         var lastSeenAt: TimeInterval
         /// Post → when last heard, in seconds.
         var heard: [String: TimeInterval] = [:]
-        /// Post → its likes when last seen.
-        var seen: [String: Int64] = [:]
         /// Where the map was left: latitude, longitude, and the span's.
         var region: [Double]?
     }
@@ -107,21 +104,6 @@ final class MapVisits: @unchecked Sendable {
         }
     }
 
-    /// `posts` were on screen, with their likes now. Kept only when it
-    /// tells something new: a face not seen yet this visit, or new likes.
-    func saw(_ posts: [PostID: Int64]) {
-        guard !posts.isEmpty else { return }
-        update { visit in
-            var changed = false
-            for (post, likes) in posts where visit.seen[post.rawValue] != likes {
-                guard visit.seen[post.rawValue] != nil || visit.seen.count < Self.seenCapacity else { continue }
-                visit.seen[post.rawValue] = likes
-                changed = true
-            }
-            return changed
-        }
-    }
-
     /// The map leaves the viewer at `date` (the app in the background,
     /// another tab), showing `region`.
     func left(region: MapRegion?, at date: Date = Date()) {
@@ -148,10 +130,8 @@ final class MapVisits: @unchecked Sendable {
             }
         }
         let last = visits.last
-        var seen: [PostID: Int64] = [:]
-        for (post, likes) in last?.seen ?? [:] { seen[PostID(post)] = likes }
         return MapVisitOpening(
-            recentlyHeard: heard, seenLastVisit: seen,
+            recentlyHeard: heard,
             away: last.map { max(0, now.timeIntervalSince1970 - $0.lastSeenAt) }, leftRegion: region(of: last)
         )
     }
