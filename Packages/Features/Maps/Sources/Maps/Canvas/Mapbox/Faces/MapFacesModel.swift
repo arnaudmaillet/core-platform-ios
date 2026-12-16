@@ -49,9 +49,10 @@ struct MapFaceRecord {
     /// first top tier — the face the map focuses — where its bubble grows
     /// into it. Nil: none (a media, or words not known yet).
     var tile: PlacementShape.Tile?
-    /// It wears the tile's words (#2952): the one face whose text the
-    /// shader draws (`MapTextTileTexture`).
-    var wearsText = false
+    /// The words' slot it wears (#2952; two since #2982 r26,
+    /// `MapFacesTextTiles.wearers`): whose text the shader draws
+    /// (`MapTextTileTexture`). Nil: none.
+    var textSlot: Int?
     /// Its sprite sheet on the GPU, packed (`MapFaceSheetCode`), and its
     /// frames per second: drawn only while it is one of the top three
     /// (#2637). `noCell`: none.
@@ -381,13 +382,15 @@ struct MapFacesModel {
         return true
     }
 
-    /// `id` wears the tile's words (#2952); no other face does. Nil: none.
-    mutating func setTextOwner(_ id: String?) {
-        for (key, record) in records where record.wearsText && key != id {
-            records[key]?.wearsText = false
+    /// `ids` wear their tiles' words (#2952), each in its slot — its index;
+    /// no other face does.
+    mutating func setTextOwners(_ ids: [String]) {
+        for (key, record) in records where record.textSlot != nil && !ids.contains(key) {
+            records[key]?.textSlot = nil
         }
-        guard let id, records[id] != nil, records[id]?.wearsText == false else { return }
-        records[id]?.wearsText = true
+        for (slot, id) in ids.enumerated() where records[id] != nil && records[id]?.textSlot != slot {
+            records[id]?.textSlot = slot
+        }
     }
 
     /// `id` animates the sprite sheet `code` names at `rate` frames per
@@ -776,7 +779,9 @@ struct MapFacesModel {
         if record.isBare { flags |= MapFaceInstance.Flags.bare }
         if record.rimFollowsCut { flags |= MapFaceInstance.Flags.cutRim }
         if record.isBubble { flags |= MapFaceInstance.Flags.bubble }
-        if record.wearsText { flags |= MapFaceInstance.Flags.textTile }
+        if let slot = record.textSlot {
+            flags |= slot == 0 ? MapFaceInstance.Flags.textTile : MapFaceInstance.Flags.textTileSecond
+        }
         // The corner rides in the flags' high bits (#2648): a circle's are 0.
         // At the face's drawn short side (#2949): the shaders, the author
         // mark and the halo read it there.

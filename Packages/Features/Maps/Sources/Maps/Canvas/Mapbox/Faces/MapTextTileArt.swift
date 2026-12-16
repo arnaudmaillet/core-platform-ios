@@ -128,17 +128,17 @@ struct MapTextTilePixels: Sendable {
     }
 }
 
-/// The heard text tiles' words on the GPU (#2952): the face wearing the
-/// words binds its picture (`MapFaceRecord.wearsText`) — the scrub hands them
-/// from the face being left to the one growing at mid-slide, where neither
-/// shows any (`MapTextTileFade`). A few pictures are kept, by key, so the
-/// next heard tile's is drawn AHEAD (a scrub aiming at it, the step's new
+/// The text tiles' words on the GPU (#2952): each face wearing its words
+/// binds its picture (`MapFaceRecord.textSlot`, two slots since #2982 r26:
+/// the heard tile and the face growing toward its own, each with its
+/// words). A few pictures are kept, by key, so the next heard tile's is
+/// drawn AHEAD (a scrub aiming at it, the step's new
 /// focus) while the shown one keeps its words. Filled on the main thread
 /// inside the custom layer's `render`, from pixels drawn off it or, when the
 /// growth would start without them, on it (`MapFacesScene+TextTile`).
 final class MapTextTileTexture: @unchecked Sendable {
-    /// The pictures kept: the shown tile's, the next one's, one spare.
-    static let capacity = 3
+    /// The pictures kept: the two shown tiles', the next one's, one spare.
+    static let capacity = 4
 
     // Main thread only. The least recently bound first.
     private var pending: [MapTextTilePixels] = []

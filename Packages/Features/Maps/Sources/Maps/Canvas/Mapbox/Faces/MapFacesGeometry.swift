@@ -77,6 +77,10 @@ struct MapFaceInstance: Equatable {
         /// The heard text tile's words (#2952, `MapTextTileTexture`): its
         /// lines over its bubble, by `MapFaceUniforms.text`.
         static let textTile: UInt32 = 256
+        /// The second face wearing its words (#2982, r26): the aimed text
+        /// target beside the heard tile, or the two of a commit's crossing —
+        /// by `MapFaceUniforms.text`'s y and w, its own texture.
+        static let textTileSecond: UInt32 = 512
 
         /// Bits 16–31 (#2648): how far a face's corner is
         /// from its circle's, toward its rounded square's — 0 the circle, so a
@@ -144,8 +148,9 @@ struct MapFaceUniforms: Equatable {
     /// the frame's share over what the face showed before, y 1 with the
     /// sharp cover bound under it, z that cover's width over its height.
     var picture = SIMD4<Float>()
-    /// The heard text tile's words (#2952, `MapTextTileFade`): x their share
-    /// over the bubble, z the tile's width over its height; yw unused.
+    /// The text tiles' words (#2952, `MapTextTileFade`): x their share over
+    /// the bubble, z the tile's width over its height — the first slot's;
+    /// y and w the second's (#2982, r26).
     var text = SIMD4<Float>()
 }
 

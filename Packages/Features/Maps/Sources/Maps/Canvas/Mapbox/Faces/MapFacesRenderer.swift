@@ -76,10 +76,11 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     let backdrop = MapFacesBackdrop()
     /// The heard face's live frame (#2769), and where its halo's pulse is (main).
     let live = MapFacesLive()
-    /// The heard text tile's words (#2952): their picture, its key and the
-    /// shader's numbers this frame (main, `MapFacesScene+TextTile`).
+    /// The text tiles' words (#2952): their pictures, the two slots' keys
+    /// (#2982, r26) and the shader's numbers this frame (main,
+    /// `MapFacesScene+TextTile`).
     let textTile = MapTextTileTexture()
-    var textKey: String?
+    var textKeys: [String?] = []
     var textUniform = SIMD4<Float>()
     var haloLevel: Float = 0
     /// How much of the halo shows (`MapFaceHaloFade`, #2773).
@@ -162,9 +163,15 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             uniforms.live = liveFrame?.uniforms ?? .zero
             uniforms.picture = liveFrame?.picture ?? .zero
             uniforms.halo = SIMD4(haloLevel, haloFade, 0, 0)
-            // The tile's words, once their picture is on the GPU (#2952).
-            let words = textTile.bind(textKey, device: device)
-            uniforms.text = words == nil ? .zero : textUniform
+            // The tiles' words, once their pictures are on the GPU (#2952):
+            // a slot whose picture is not there shows none.
+            let words = (0..<MapFacesTextTiles.slots).map { slot in
+                textTile.bind(slot < textKeys.count ? textKeys[slot] : nil, device: device)
+            }
+            uniforms.text = textUniform
+            for (slot, bound) in words.enumerated() where bound == nil {
+                uniforms.text[slot] = 0
+            }
             if let liveFrame {
                 // The frame's textures live until the GPU is done with them.
                 let kept = liveFrame.keep
@@ -205,7 +212,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     private func encode(
         _ list: MapFacesDrawList, uniforms: MapFaceUniforms, frame: MapFacesFrame,
         commandBuffer: MTLCommandBuffer, descriptor: MTLRenderPassDescriptor, live: MapFacesLive.Bound?,
-        words: MTLTexture?
+        words: [MTLTexture?]
     ) {
         let instances = list.instances
         let samples = descriptor.colorAttachments[0].texture?.sampleCount ?? 1
@@ -277,8 +284,10 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         if let chroma = live?.chroma ?? live?.luma ?? stand { encoder.setFragmentTexture(chroma, index: 4) }
         // Its sharp cover under the frame (#2811, #2950).
         if let still = live?.still ?? stand { encoder.setFragmentTexture(still, index: 5) }
-        // The heard text tile's words (#2952).
-        if let words = words ?? stand { encoder.setFragmentTexture(words, index: 6) }
+        // The text tiles' words (#2952), a slot each (#2982, r26).
+        for (slot, bound) in words.enumerated() {
+            if let picture = bound ?? stand { encoder.setFragmentTexture(picture, index: 6 + slot) }
+        }
         // ⚠️ THE HALO ABOVE THE FACES (#2814, the owner 2026-12-09: the
         // neighbours covered it): every other face first, then the halo —
         // at rest or travelling —, then the faces it lifts (`aboveHalo` on).

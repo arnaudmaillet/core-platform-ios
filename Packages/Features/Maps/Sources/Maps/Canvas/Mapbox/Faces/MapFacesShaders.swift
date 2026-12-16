@@ -358,6 +358,16 @@ enum MapFacesShaders {
     }
 
 
+    // A text tile's words over `picture` (#2952), `text` x their share, y
+    // the tile's ratio. Fitted, never cropped: a face not yet at its tile's
+    // ratio shows all its words a little smaller, the ground (the picture's
+    // clamped edge) round them — never a letter cut at its sides.
+    static float3 tileWords(float3 picture, float2 across, float faceAspect, float2 text, texture2d<float> words,
+                            sampler s) {
+        float2 fit = faceAspect < text.y ? float2(1.0, text.y / faceAspect) : float2(faceAspect / text.y, 1.0);
+        return mix(picture, words.sample(s, 0.5 + across * 0.48 * fit).rgb, text.x);
+    }
+
     fragment float4 faceFragment(VOut in [[stage_in]],
                                  texture2d_array<float> atlas [[texture(0)]],
                                  texture2d_array<float> sheets [[texture(1)]],
@@ -368,7 +378,8 @@ enum MapFacesShaders {
                                  texture2d<float> liveLuma [[texture(3)]],
                                  texture2d<float> liveChroma [[texture(4)]],
                                  texture2d<float> liveStill [[texture(5)]],
-                                 texture2d<float> textTile [[texture(6)]]) {
+                                 texture2d<float> textTile [[texture(6)]],
+                                 texture2d<float> textTileSecond [[texture(7)]]) {
         // The face's outline: its circle, or its rounded square (#2648). The
         // dot stays a circle (`dpx`).
         float corner = faceCorner(in.flags);
@@ -435,15 +446,13 @@ enum MapFacesShaders {
             float4 pic = atlas.sample(s, uv, in.page);
             picture = pic.rgb + disc * (1.0 - pic.a);
         }
-        // The heard text tile's words over its bubble (#2952), faded in over
-        // the end of its growth (`u.text.x`, `MapTextTileFade.text`).
-        // Fitted, never cropped: a face not yet at its tile's ratio shows all
-        // its words a little smaller, the ground (the picture's clamped edge)
-        // round them — never a letter cut at its sides.
+        // A text tile's words over its bubble (#2952), faded in over the end
+        // of its growth (`MapTextTileFade.text`): the first slot's by
+        // `u.text.xz`, the second's by `u.text.yw` (#2982, r26).
         if ((in.flags & 256u) != 0u) {
-            float2 fit = faceAspect < u.text.z ? float2(1.0, u.text.z / faceAspect) : float2(faceAspect / u.text.z, 1.0);
-            float3 words = textTile.sample(s, 0.5 + across * 0.48 * fit).rgb;
-            picture = mix(picture, words, u.text.x);
+            picture = tileWords(picture, across, faceAspect, u.text.xz, textTile, s);
+        } else if ((in.flags & 512u) != 0u) {
+            picture = tileWords(picture, across, faceAspect, u.text.yw, textTileSecond, s);
         }
         if (in.sheet != kNoCell) {
             picture = sheetFrame(in.sheet, in.sheetRate, filled, sheets, s, u);
