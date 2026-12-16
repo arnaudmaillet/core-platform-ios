@@ -78,6 +78,10 @@ struct MapFaceRecord {
     /// The largest tier it may take this visit (#2938): the placement's
     /// `PlacementCandidate.ceiling`.
     var ceiling: PlacementTier = .large
+    /// Its post's age is not known yet (#2938): it waits as a dot, as for
+    /// its picture, so it never shows at a size its age then takes back.
+    /// One of the three shows: its size is its rank's.
+    var awaitsAge = false
     var offset: CGVector = .zero
     /// Its diameter when not its tier's: a spread satellite's (#2822).
     var diameter: Double?
@@ -365,16 +369,23 @@ struct MapFacesModel {
         records[id]?.authorCell = cell
     }
 
-    /// `id` may take `ceiling` at most this visit (#2938). Only while it is
-    /// not drawn as a face — a dot, or nothing yet — unless `atOpening`: a
-    /// face on screen never resizes for it during a visit. True when it
-    /// changed: the placement's index then needs it.
+    /// `id` may take `ceiling` at most this visit (#2938), and waits as a
+    /// dot while `awaitsAge` (its post's age, which decides it, not known
+    /// yet). Only while it is not drawn as a face — a dot, or nothing yet —
+    /// unless `atOpening`: a face on screen never resizes for it during a
+    /// visit, nor turns back into a dot. True when it changed: the placement
+    /// then lays it out again.
     @discardableResult
-    mutating func setCeiling(_ ceiling: PlacementTier, for id: String, atOpening: Bool) -> Bool {
-        guard let record = records[id], record.ceiling != ceiling else { return false }
+    mutating func setCeiling(
+        _ ceiling: PlacementTier, awaitsAge: Bool = false, for id: String, atOpening: Bool
+    ) -> Bool {
+        guard let record = records[id] else { return false }
         let drawn = record.current.scale > 0.001 && record.current.dot < 0.999
         guard atOpening || !drawn else { return false }
+        let awaits = awaitsAge && !drawn
+        guard record.ceiling != ceiling || record.awaitsAge != awaits else { return false }
         records[id]?.ceiling = ceiling
+        records[id]?.awaitsAge = awaits
         return true
     }
 
@@ -455,6 +466,8 @@ struct MapFacesModel {
             guard records[entry.id] != nil, records[entry.id]?.isLeaving == false else { continue }
             placed.insert(entry.id)
             before.updateValue(records[entry.id]?.tier, forKey: entry.id)
+            // One of the three drew it: it no longer waits for its age (#2938).
+            if records[entry.id]?.tier?.isTop == true { records[entry.id]?.awaitsAge = false }
             records[entry.id]?.tier = entry.tier
             records[entry.id]?.offset = entry.offset
             records[entry.id]?.diameter = entry.diameter
@@ -485,7 +498,7 @@ struct MapFacesModel {
                 : MapFaceMotion.Sample(dx: now.dx, dy: now.dy, scale: 0, opacity: 1, dot: now.dot)
             ).cornered(now.corner).aspected(now.aspect)
         }
-        let showsFace = tier.isFace && record.hasPicture
+        let showsFace = tier.isFace && record.hasPicture && (tier.isTop || !record.awaitsAge)
         // A media among the top three takes the heard size (#2811), a text
         // post's tile its own (#2952).
         let media = record.shape == .square

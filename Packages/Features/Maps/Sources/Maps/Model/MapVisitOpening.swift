@@ -125,3 +125,41 @@ struct MapVisitOpening: Equatable {
         return min(aged.demoted ?? .small, .small)
     }
 }
+
+/// A face's largest tier this visit (`MapVisitOpening.ceiling`), and whether
+/// it waits as a dot for its post's age (`MapVisitAgeWait`).
+struct MapFaceCeiling: Equatable {
+    var tier: PlacementTier
+    var awaitsAge = false
+}
+
+/// A face waits for its post's age before it first shows (#2938): the age
+/// decides its size, and a face on screen never resizes for it. The dates
+/// come with the posts' authors (`MapPostAuthors`), a moment after the pins
+/// — at an install's first visit, after the faces would have shown at full
+/// size, so that visit alone skipped the rule. A face waits as a dot, as it
+/// does for its picture, at most `limit`: past it, the date the map learned
+/// at an earlier visit, else full size. Pure, on the caller's clock.
+struct MapVisitAgeWait {
+    /// The longest a face waits for its age.
+    static let limit: TimeInterval = 1.5
+    /// When each post first waited.
+    private var since: [PostID: TimeInterval] = [:]
+
+    /// Whether `post`'s face waits at `now`: its author not `known` yet,
+    /// and first asked under `limit` ago.
+    mutating func waits(_ post: PostID, known: Bool, now: TimeInterval) -> Bool {
+        guard !known else {
+            since[post] = nil
+            return false
+        }
+        let start = since[post] ?? now
+        since[post] = start
+        return now - start < Self.limit
+    }
+
+    /// When the next wait runs out, after `now`; nil, none.
+    func nextEnd(after now: TimeInterval) -> TimeInterval? {
+        since.values.map { $0 + Self.limit }.filter { $0 > now }.min()
+    }
+}

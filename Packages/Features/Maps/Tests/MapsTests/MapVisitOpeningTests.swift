@@ -324,3 +324,75 @@ struct MapVisitCeilingTests {
         #expect(model.records["shown"]?.ceiling == .small)
     }
 }
+
+/// Every visit sizes its faces by their age before they show (#2938, the
+/// owner, 2026-12-16): the dates come with the posts' authors, a moment after
+/// the pins — at an install's first visit none was known yet, its faces
+/// showed at full size and could not shrink, where later visits (the dates
+/// kept) showed the ages.
+struct MapVisitAgeWaitTests {
+    private static let region = MapRect(x: -1000, y: -1000, width: 2000, height: 2000)
+
+    private static func laid(_ id: String, _ tier: PlacementTier) -> PlacementLayout {
+        PlacementLayout(entries: [PlacementEntry(id: id, tier: tier, offset: .zero)], region: region, considered: 1)
+    }
+
+    /// The first visit: a face whose age is not known waits as a dot, its
+    /// picture there; its age lands (two days old) and it first shows one
+    /// tier smaller — never at full size first.
+    @Test func theFirstVisitsFacesTakeTheirAgeBeforeTheyShow() {
+        var model = MapFacesModel()
+        let coordinate = CLLocationCoordinate2D(latitude: 48.85, longitude: 2.35)
+        model.upsert(id: "new", coordinate: coordinate, priority: PlacementPriority(rank: .rest), isLocked: false)
+        model.setPicture(cell: 1, for: "new", at: 0)
+        model.setCeiling(.large, awaitsAge: true, for: "new", atOpening: false)
+        model.apply(Self.laid("new", .large), at: 0)
+        model.step(at: 4)
+        #expect((model.records["new"]?.current.dot ?? 0) > 0.999, "shown before its age was known")
+
+        let aged = model.setCeiling(.medium, awaitsAge: false, for: "new", atOpening: false)
+        #expect(aged, "the age that landed was refused")
+        model.apply(Self.laid("new", .medium), at: 4)
+        model.step(at: 8)
+        #expect((model.records["new"]?.current.dot ?? 1) < 0.001)
+        #expect(model.records["new"]?.ceiling == .medium)
+    }
+
+    /// A face on screen never turns back into a dot to wait; one of the
+    /// three shows whatever its age: its size is its rank's.
+    @Test func aShownFaceNeverWaitsAndTheThreeNeverDo() {
+        var model = MapFacesModel()
+        let coordinate = CLLocationCoordinate2D(latitude: 48.85, longitude: 2.35)
+        for id in ["shown", "top"] {
+            model.upsert(id: id, coordinate: coordinate, priority: PlacementPriority(rank: .rest), isLocked: false)
+            model.setPicture(cell: 1, for: id, at: 0)
+        }
+        model.apply(Self.laid("shown", .large), at: 0)
+        model.step(at: 4)
+        model.setCeiling(.large, awaitsAge: true, for: "shown", atOpening: true)
+        #expect(model.records["shown"]?.awaitsAge == false)
+        model.setCeiling(.large, awaitsAge: true, for: "top", atOpening: false)
+        model.apply(Self.laid("top", .topFirst), at: 4)
+        model.step(at: 8)
+        #expect((model.records["top"]?.current.dot ?? 1) < 0.001)
+    }
+
+    /// A face waits while its post's author is not known, at most `limit`;
+    /// known, never; the next wait's end is when the earliest runs out.
+    @Test func aFaceWaitsForItsAgeAtMostTheLimit() {
+        var wait = MapVisitAgeWait()
+        let limit = MapVisitAgeWait.limit
+        let first = wait.waits(PostID("a"), known: false, now: 10)
+        let second = wait.waits(PostID("b"), known: false, now: 11)
+        #expect(first && second)
+        #expect(wait.nextEnd(after: 11) == 10 + limit)
+        let halfway = wait.waits(PostID("a"), known: false, now: 10 + limit / 2)
+        #expect(halfway)
+        let past = wait.waits(PostID("a"), known: false, now: 10 + limit)
+        #expect(!past, "past the limit: full size")
+        #expect(wait.nextEnd(after: 10 + limit) == 11 + limit)
+        let known = wait.waits(PostID("b"), known: true, now: 11.1)
+        #expect(!known, "known: its age decides at once")
+        #expect(wait.nextEnd(after: 11 + limit) == nil)
+    }
+}

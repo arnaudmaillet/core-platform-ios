@@ -78,8 +78,9 @@ struct PostWindowTests {
     }
 
     /// Done when: older posts disappear for visitors without being deleted.
-    /// Another author's one-month window hides their older posts from the
-    /// viewer; widening it brings them back.
+    /// Another author's three-day window hides their older posts from the
+    /// viewer; widening it brings them back. (The seed runs over the last
+    /// week since #2938: three days, not a month, has posts to hide.)
     @Test func olderPostsDisappearForVisitorsAndComeBack() async throws {
         let fixture = makeFixture()
         let author = ProfileID("prof-3")
@@ -88,13 +89,13 @@ struct PostWindowTests {
 
         var narrow = Profile_V1_SetTabSettingsRequest()
         narrow.profileID = author.rawValue
-        narrow.postWindow = .oneMonth
+        narrow.postWindow = .threeDays
         _ = try await fixture.profileClient.setTabSettings(request: narrow, headers: [:]).result.get()
 
-        let monthAgoMS = Int64((Date().timeIntervalSince1970 - 30 * 86_400) * 1_000)
+        let threeDaysAgoMS = Int64((Date().timeIntervalSince1970 - 3 * 86_400) * 1_000)
         let windowed = try await fixture.gallery.authoredPosts(for: author)
-        #expect(windowed.allSatisfy { $0.publishedAtMS >= monthAgoMS })
-        #expect(windowed.count < everything.count, "the seed has posts older than a month")
+        #expect(windowed.allSatisfy { $0.publishedAtMS >= threeDaysAgoMS })
+        #expect(windowed.count < everything.count, "the seed has posts older than three days")
 
         var wide = narrow
         wide.postWindow = .all

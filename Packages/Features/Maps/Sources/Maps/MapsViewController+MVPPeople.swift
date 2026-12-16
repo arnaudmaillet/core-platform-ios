@@ -54,6 +54,10 @@ final class MapMVPState {
     /// The opening's wait for the viewer's place, and the seen faces' read.
     var ownAreaWait: Task<Void, Never>?
     var visitSeenDue: DispatchWorkItem?
+    /// The faces waiting for their post's age (#2938), and the end of the
+    /// next wait.
+    var ageWait = MapVisitAgeWait()
+    var ageWaitEnd: DispatchWorkItem?
     /// The reader open from the map (#2926).
     var reader: MapReaderSession?
     /// Whether the viewer is 13–17 (#2926): their reader is finite.

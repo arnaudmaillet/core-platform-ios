@@ -343,7 +343,7 @@ public final class MockSearchService: @unchecked Sendable {
     /// rule: the last day's posts count three times the rest of the week's,
     /// and a tag unused this week is left out; each carries its whole
     /// `post_count`. The mock's "now" is its newest TAGGED post, so a corpus
-    /// seeded on fixed dates still has a week to trend in.
+    /// seeded over the last week (`MockSocialDataset.Ages`) has a week to trend in.
     private func listTrendingHashtags(
         _ request: Search_V1_ListTrendingHashtagsRequest
     ) -> Result<Search_V1_ListTrendingHashtagsResponse, ConnectError> {

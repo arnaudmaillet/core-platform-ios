@@ -32,12 +32,13 @@ extension MapFacesScene {
         }
     }
 
-    /// Each face's largest tier this visit (#2938, by id): taken by the
-    /// faces not drawn yet, by every face `atOpening`; the placement lays
-    /// them out again.
-    func setCeilings(_ ceilings: [String: PlacementTier], atOpening: Bool) {
+    /// Each face's largest tier this visit (#2938, by id), and whether it
+    /// still waits for its post's age: taken by the faces not drawn yet, by
+    /// every face `atOpening`; the placement lays them out again.
+    func setCeilings(_ ceilings: [String: MapFaceCeiling], atOpening: Bool) {
         var changed: [String] = []
-        for (id, ceiling) in ceilings where model.setCeiling(ceiling, for: id, atOpening: atOpening) {
+        for (id, ceiling) in ceilings
+        where model.setCeiling(ceiling.tier, awaitsAge: ceiling.awaitsAge, for: id, atOpening: atOpening) {
             changed.append(id)
         }
         guard !changed.isEmpty else { return }
