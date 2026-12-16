@@ -171,7 +171,7 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// free map that fits its axis (#2982, the owner after r21: a swipe
     /// right met nothing while a face stood there); none, the axis empties.
     private func replaceUnlaidSatellites(_ laid: [MapSnappedPick.Candidate]) {
-        guard let held = faces.activeSatellites else { return }
+        guard let held = faces.frozenSatellites else { return }
         let unlaid = faces.unlaidSatellites()
         guard !unlaid.isEmpty else { return }
         let replaced = held.replacing(
@@ -188,6 +188,33 @@ extension MapboxCanvas: MapSnappedNavHost {
     }
 
     #if DEBUG
+    /// The crown as the last layout drew it (#2982, r22), on change:
+    /// `MAPFACES satellites heard=m66 drawn E:m35 SW:m70* …
+    /// unseated=m62(SW:pill→edge) blocked=m13(S)<m62` — `*` a reserve;
+    /// `unseated`, no seat on its axis inside its sector (what refused the
+    /// seat → its farthest slide); `blocked`, another satellite on its path.
+    func logCrownOutcome() {
+        guard Self.logsTopThree, let frozen = faces.frozenSatellites, let crown = faces.lastLayout?.crown,
+              crown.heard == frozen.heard else { return }
+        let primaries = frozen.ids
+        let drawn = frozen.drawn(crown.seated).satellites.map { satellite in
+            "\(MapSatellites.ways[satellite.way].name):\(satellite.id)" + (primaries.contains(satellite.id) ? "" : "*")
+        }
+        func way(_ axis: CGVector) -> String { MapSatellites.ways.first { $0.vector == axis }?.name ?? "?" }
+        var line = "MAPFACES satellites heard=\(frozen.heard) drawn " + drawn.joined(separator: " ")
+        if !crown.unseated.isEmpty {
+            line += " unseated=" + crown.unseated.map { "\($0.id)(\(way($0.axis)):\($0.by ?? "-"))" }
+                .joined(separator: ",")
+        }
+        if !crown.blocked.isEmpty {
+            line += " blocked=" + crown.blocked.map { "\($0.id)(\(way($0.axis)))<\($0.by ?? "-")" }
+                .joined(separator: ",")
+        }
+        guard line != crownLogged else { return }
+        crownLogged = line
+        print(line)
+    }
+
     /// A crown as the lines print it: `EΔ25°:m44 NEΔ18°:m42 …`.
     private static func satellitesLine(_ crown: MapSatellites?) -> String {
         let names: [String] = crown?.satellites.map { satellite -> String in

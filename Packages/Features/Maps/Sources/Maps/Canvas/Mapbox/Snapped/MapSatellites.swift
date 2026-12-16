@@ -41,6 +41,15 @@ import Foundation
 // neighbour within ±45° answers; none, the map looks off the screen and
 // farther, as before. Pure.
 //
+// ⚠️ A TARGET IS ONLY WHAT IS DRAWN ON ITS AXIS (r22, the owner: « a target
+// must never be reachable if another target lies on its path »). Each way
+// owns its 45° sector; the lens seats a satellite on its axis inside it or
+// not at all, and drops one whose path another satellite lies on
+// (`PlacementSatellites.Outcome`). A way whose satellite found no seat
+// takes its next reserve that does (`reserves`, the next nearest faces that
+// fit it), else stays empty. The targets are the crown as drawn (`drawn`):
+// a satellite the layout did not seat on its axis is none.
+//
 // They are drawn in a crown round the heard face, each on its axis just
 // outside its outline (`PlacementSatellites.seat`, the owner 2026-12-16):
 // the target is read from the axis frozen here, never from where a satellite
@@ -73,6 +82,11 @@ struct MapSatellites: Equatable {
     let zoom: Double
     /// By way.
     let satellites: [Satellite]
+    /// Each way's next candidates (#2982, r22): the next nearest faces
+    /// whose bearing fits it within `maxOffAxis`, no satellite, nearest
+    /// first, `reservesPerWay` at most — the way's satellite when the one
+    /// before finds no seat in its sector. By way, then nearest.
+    var reserves: [Satellite] = []
     /// The fingers that had landed on the map at the freeze
     /// (`MapFingerWatch.touches`): a pass at rest may work them out again
     /// (`outgrown`) till the next one lands — then they are held.
@@ -86,13 +100,34 @@ struct MapSatellites: Equatable {
 
     var ids: Set<String> { Set(satellites.map(\.id)) }
 
-    /// What the placement reads (`PlacementSatellites`): the ids and each
-    /// one's way, the axis it sits on round the heard face.
+    /// What the placement reads (`PlacementSatellites`): each way's axis
+    /// and its candidates, its satellite first, then its reserves.
     var placement: PlacementSatellites {
-        var axes: [String: CGVector] = [:]
-        for satellite in satellites { axes[satellite.id] = Self.ways[satellite.way].vector }
-        return PlacementSatellites(heard: heard, ids: ids, axes: axes)
+        let crown = Self.ways.indices.compactMap { way -> PlacementSatellites.Way? in
+            let ids = (satellites + reserves).filter { $0.way == way }.map(\.id)
+            return ids.isEmpty ? nil : PlacementSatellites.Way(axis: Self.ways[way].vector, candidates: ids)
+        }
+        return PlacementSatellites(heard: heard, ways: crown)
     }
+
+    /// The crown as the layout drew it (#2982, r22): on each way, the
+    /// candidate the lens seated on that way's axis — its satellite, else a
+    /// reserve — none when none was (no seat in its sector, or another
+    /// satellite on its path). What the steps reach and the overlay rings.
+    func drawn(_ seated: [String: CGVector]) -> MapSatellites {
+        let picks = Self.ways.indices.compactMap { way -> Satellite? in
+            let axis = Self.ways[way].vector
+            return (satellites + reserves).first { $0.way == way && seated[$0.id] == axis }
+        }
+        var drawn = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: picks)
+        drawn.touches = touches
+        drawn.owesRest = owesRest
+        drawn.considered = considered
+        return drawn
+    }
+
+    /// The most reserves a way keeps (#2982, r22).
+    static let reservesPerWay = 2
 
     /// The eight ways, on the screen (y down), with their names.
     static let ways: [(name: String, vector: CGVector)] = {
@@ -133,6 +168,7 @@ struct MapSatellites: Equatable {
         var empty = Set(ways.indices).subtracting(picks.map(\.way))
         picks += Self.fill(&empty, from: ranked.dropFirst(ways.count))
         var frozen = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: Self.sorted(picks))
+        frozen.reserves = Self.reserves(besides: picks, from: ranked)
         frozen.considered = seen.union(candidates.map(\.id))
         return frozen
     }
@@ -167,6 +203,7 @@ struct MapSatellites: Equatable {
         var empty = Set(satellites.filter { undrawn.contains($0.id) }.map(\.way))
         let picks = kept + Self.fill(&empty, from: free)
         var replaced = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: Self.sorted(picks))
+        replaced.reserves = Self.reserves(besides: picks, from: free)
         replaced.touches = touches
         replaced.owesRest = owesRest
         replaced.considered = considered
@@ -206,6 +243,19 @@ struct MapSatellites: Equatable {
             empty.remove(best.way)
         }
         return picks
+    }
+
+    /// Each way's reserves among `ranked` (nearest first): the faces that
+    /// are no satellite in `picks` and whose bearing fits the way within
+    /// `maxOffAxis`, `reservesPerWay` at most — a face may stand by for two
+    /// ways; the lens seats it on one at most.
+    private static func reserves(besides picks: [Satellite], from ranked: [Near]) -> [Satellite] {
+        let taken = Set(picks.map(\.id))
+        return ways.indices.flatMap { way in
+            ranked.filter { !taken.contains($0.face.id) && angle($0.bearing, way: way) <= maxOffAxis + 1e-9 }
+                .prefix(reservesPerWay)
+                .map { Satellite(id: $0.face.id, way: way, bearing: $0.bearing, frame: $0.face.aimFrame) }
+        }
     }
 
     /// By way, then id.

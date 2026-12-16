@@ -149,6 +149,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The swipe and the steps, for the heard pill (#2948).
     var onHeardPillCue: ((MapHeardPillCue) -> Void)?
     #if DEBUG
+    /// The last crown outcome logged (#2982, r22): logged again on change.
+    var crownLogged = ""
     /// The debug style picker (#2932): shown with the dashboard's switch.
     var stylePicker: MapStylePicker?
     /// The focus spot's trial (#2942): the dashboard's choice, followed live.

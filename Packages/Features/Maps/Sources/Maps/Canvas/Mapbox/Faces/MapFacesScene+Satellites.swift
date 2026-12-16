@@ -23,33 +23,68 @@ import CoreGraphics
 //   along its axis just enough (`aimNudge`).
 // - **At the commit** the new heard face glides to its true point, not its
 //   seat (`pinFocus`), and its own crown forms round it in the same layout.
+// - **One sector per way** (r22, the owner: a target is never reachable
+//   past another on its path): the lens seats each way's satellite on its
+//   axis inside its 45° sector, clear of the chrome and the heard pill, or
+//   gives the way to its next reserve, or leaves it empty; and drops a
+//   satellite another lies on the path to. The targets and the overlay read
+//   the crown as drawn (`activeSatellites`), the placement the frozen one
+//   (`frozenSatellites`).
 
 extension MapFacesScene {
     /// The tops the placement lays (#2982): the heard face alone.
     var placedTops: [String] { Array(topIDs.prefix(1)) }
 
-    /// The satellites, while they are the heard face's.
-    var activeSatellites: MapSatellites? {
+    /// The satellites as frozen, while they are the heard face's: what
+    /// the placement seats.
+    var frozenSatellites: MapSatellites? {
         guard let satellites, satellites.heard == topIDs.first else { return nil }
         return satellites
     }
 
+    /// The satellites as drawn (#2982, r22): the frozen crown's faces the
+    /// last layout seated on their way's axis round this heard face — what
+    /// a step reaches and the debug overlay rings. Empty till a layout
+    /// seats them.
+    var activeSatellites: MapSatellites? {
+        guard let frozen = frozenSatellites else { return nil }
+        let crown = lastLayout?.crown
+        return frozen.drawn(crown?.heard == frozen.heard ? crown?.seated ?? [:] : [:])
+    }
+
     /// What a pass is laid for: the heard face and its satellites, with
-    /// their ways (the axes they sit on). A change of either runs a pass, or
-    /// relenses a held layout (`PlacementSchedule`, `PlacementHold`).
+    /// their ways (the axes they sit on), their reserves and the heard
+    /// pill. A change runs a pass, or relenses a held layout
+    /// (`PlacementSchedule`, `PlacementHold`).
     var placementKey: [String] {
-        guard let active = activeSatellites else { return placedTops }
-        let keepOut = haloSuppressed ? [] : ["crown keep-out"]
-        return placedTops + active.satellites.map { "satellite:\($0.id)@\($0.way)" }.sorted() + keepOut
+        guard let frozen = frozenSatellites else { return placedTops }
+        guard !haloSuppressed else { return placedTops + Self.crownKey(frozen) }
+        let pill = heardPill.map { "pill:\(Int($0.width.rounded()))x\(Int($0.height.rounded()))" }
+        return placedTops + Self.crownKey(frozen) + ["crown keep-out"] + (pill.map { [$0] } ?? [])
+    }
+
+    private static func crownKey(_ crown: MapSatellites) -> [String] {
+        crown.satellites.map { "satellite:\($0.id)@\($0.way)" }.sorted()
+            + crown.reserves.map { "reserve:\($0.id)@\($0.way)" }.sorted()
     }
 
     /// The satellites the placement reads (#2982): the others keep out of
-    /// their crown only while snapped — free, the halo is out
-    /// (`haloSuppressed`) and no step reads the crown.
+    /// their crown, and the satellites off the heard pill, only while
+    /// snapped — free, the halo is out (`haloSuppressed`) and no step reads
+    /// the crown.
     var placedSatellites: PlacementSatellites? {
-        guard var placement = activeSatellites?.placement else { return nil }
+        guard var placement = frozenSatellites?.placement else { return nil }
         placement.keepsOut = !haloSuppressed
+        placement.pill = haloSuppressed ? nil : heardPill
         return placement
+    }
+
+    /// The heard pill's size is `size` now (#2948): the crown keeps off it.
+    func setHeardPill(_ size: CGSize?) {
+        let rounded = size.map { CGSize(width: $0.width.rounded(), height: $0.height.rounded()) }
+        guard rounded != heardPill else { return }
+        heardPill = rounded
+        setNeedsFrame()
     }
 
     /// The heard face's satellites are `new` now: the next frame lays them.
@@ -68,7 +103,7 @@ extension MapFacesScene {
     /// frame or so later, drawn from the marker's own card), a seat past
     /// the screen's edge (any face on that axis would sit there).
     func unlaidSatellites() -> [(id: String, hider: String?)] {
-        guard let crown = activeSatellites, let frame = lastFrame, let laid = laidLayout else { return [] }
+        guard let crown = frozenSatellites, let frame = lastFrame, let laid = laidLayout else { return [] }
         let ids = Set(laid.entries.map(\.id))
         return crown.satellites.compactMap { satellite -> (id: String, hider: String?)? in
             let id = satellite.id

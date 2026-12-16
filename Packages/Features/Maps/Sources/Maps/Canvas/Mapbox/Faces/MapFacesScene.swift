@@ -193,6 +193,8 @@ final class MapFacesScene {
     var focusPin: PlacementPin?
     /// The heard face's satellites (#2982, `MapFacesScene+Satellites`).
     var satellites: MapSatellites?
+    /// The heard pill's size: no satellite sits on it (#2982, r22).
+    var heardPill: CGSize?
     /// The next satellites are a step's (#2982): frozen as its glide
     /// starts, they owe the rest (`MapSatellites.owesRest`).
     var satellitesFollowStep = false

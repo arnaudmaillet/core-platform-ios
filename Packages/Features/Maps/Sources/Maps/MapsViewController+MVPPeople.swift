@@ -269,6 +269,9 @@ extension MapsViewController {
         #endif
         let width = pill.fittingWidth(limit: view.bounds.width - 2 * Spacing.lg)
         pill.bounds = CGRect(x: 0, y: 0, width: width, height: MapHeardPillView.height)
+        // No satellite sits on the pill (#2982, r22): it stands under every
+        // heard face, so its last size holds while it comes and goes.
+        (canvas as? MapboxCanvas)?.faces.setHeardPill(pill.bounds.size)
         if let face, pill.isHidden || pill.alpha < 0.01 {
             pill.transform = .identity
             standPill(pill, under: face)
@@ -278,12 +281,14 @@ extension MapsViewController {
     /// Where the pill stands: centred under the face, 8 pt below it — or
     /// above it where the row would cover it — and inside the side margins.
     /// Never over the face. Pure.
+    /// The rule is the placement's (`PlacementSatellites.pillFrame`, #2982):
+    /// no satellite is seated on the pill.
     nonisolated static func pillFrame(face: CGRect, size: CGSize, bounds: CGRect, insets: UIEdgeInsets) -> CGRect {
-        let gap: CGFloat = 8
-        var y = face.maxY + gap
-        if y + size.height > bounds.height - insets.bottom { y = face.minY - gap - size.height }
-        let x = min(max(face.midX - size.width / 2, insets.left), bounds.width - insets.right - size.width)
-        return CGRect(x: x, y: y, width: size.width, height: size.height)
+        let free = CGRect(
+            x: insets.left, y: insets.top, width: bounds.width - insets.left - insets.right,
+            height: bounds.height - insets.top - insets.bottom
+        )
+        return PlacementSatellites.pillFrame(under: face, size: size, free: free)
     }
 
     /// What the pill says for `marker`'s post: nil while its author is not
