@@ -1,0 +1,284 @@
+// ⚠️ THE WHOLE FILE: DEBUG only — the map's debug overlay (#2981).
+#if DEBUG
+import CoreGraphics
+@preconcurrency import MapboxMaps
+import QuartzCore
+import UIKit
+
+// The swipe reach and the gesture trace (#2981's first two layers): what
+// the navigator tells, and what its own pick and ranking answer.
+
+extension MapDebugOverlay: MapSnappedNavDebugObserving {
+    /// The swipe under way, or the last one while its decision shows.
+    struct Trace {
+        var isDown = false
+        var start: CGPoint?
+        var path: [CGPoint] = []
+        var translation = CGVector.zero
+        var speed: CGFloat = 0
+        /// The face the swipe grows (the aim's hysteresis held), and the
+        /// ranking's best.
+        var target: String?
+        var best: String?
+        var decision: String?
+        var decisionColor = MapDebugPalette.text
+
+        /// The way the focus steps: the opposite of the finger.
+        var direction: CGVector? {
+            hypot(translation.dx, translation.dy) > 0.5 ? MapSwipeClassifier.stepDirection(forTranslation: translation) : nil
+        }
+    }
+
+    func navigatorNoted(_ event: MapNavDebugEvent) {
+        switch event {
+        case .swipeBegan(let point):
+            trace = Trace(isDown: true, start: point, path: [point])
+            MapDebugOverlayView.show(view.trace)
+        case .swipeMoved(let point, let translation, let speed):
+            trace.path.append(point)
+            if trace.path.count > 400 { trace.path.removeFirst(trace.path.count - 400) }
+            trace.translation = translation
+            trace.speed = speed
+            return view.redraw(onlyTrace: true)
+        case .aimed(let target, let best):
+            trace.target = target
+            trace.best = best
+            return view.redraw(onlyTrace: true)
+        case .released(let release):
+            released(release)
+        case .stepped(let to, let post, let move, let way):
+            lastStepMove = move
+            let text = "\(way.text) → \(to ?? "-")\(post.map { " (post \($0))" } ?? "") \(Self.describe(move))"
+            hub.record(.step, text)
+            if trace.decision?.hasPrefix("STEP") == true { trace.decision = "STEP " + text }
+            reachDirty = true
+        case .reaching(let probes):
+            hub.record(.reach, "nothing that way within reach: \(probes) regions asked, nearest first")
+        case .rebounded:
+            hub.record(.reach, "nothing on the whole map: rebound")
+            trace.decision = "REBOUND: nothing on the whole map"
+        case .wentFree:
+            hub.record(.mode, "free: the halo out")
+            reachDirty = true
+        case .snappedAgain(let focus, let why):
+            hub.record(.mode, "snapped on \(focus ?? "the largest face") (\(why))")
+            reachDirty = true
+        }
+        view.redraw()
+    }
+
+    private func released(_ release: MapNavDebugEvent.Release) {
+        trace.isDown = false
+        let reach = MapStepScrub.reach
+        switch release {
+        case .committed(let distance, let speed):
+            trace.decision = "STEP (\(Int(distance)) pt, \(Int(speed)) pt/s)"
+            trace.decisionColor = MapDebugPalette.grew
+        case .rewound(let distance, let speed):
+            let projected = Double(distance) + Double(speed) * MapStepScrub.projection
+            let text = String(format: "%.0f + %.0f × %.1f = %.0f < %.0f pt", distance, speed, MapStepScrub.projection,
+                              projected, reach)
+            trace.decision = "REWIND: " + text
+            trace.decisionColor = MapDebugPalette.shrank
+            hub.record(.rewind, text)
+        case .tooShort(let distance, let speed):
+            let tuning = MapSnappedNavTuning.standard
+            let text = "\(Int(distance)) pt, \(Int(speed)) pt/s: a step needs \(Int(tuning.stepMinDistance)) pt "
+                + "or \(Int(tuning.stepMinSpeed)) pt/s"
+            trace.decision = "NOTHING: " + text
+            trace.decisionColor = MapDebugPalette.dim
+            hub.record(.cancel, text)
+        case .cancelled(let reason):
+            trace.decision = "CANCEL: " + reason
+            trace.decisionColor = MapDebugPalette.left
+            hub.record(.cancel, reason)
+        }
+        MapDebugOverlayView.showThenFade(view.trace, hold: 1.4, fade: 0.8)
+    }
+
+    // MARK: Swipe reach
+
+    /// Every post a flick reaches from the focused face, coloured by the
+    /// octant that reaches it most, with the share of the turn that lands
+    /// there; an arrow per octant to its pick, with its score; the trail's
+    /// way back and forward.
+    func drawReach(_ drawing: inout MapDebugDrawing, _ canvas: MapboxCanvas) {
+        let navigator = canvas.snappedNav
+        guard !navigator.mode.isFree else {
+            drawing.label("free: no step until the halo hops back", at: canvas.snappedFocusSpot, MapDebugPalette.dim)
+            return
+        }
+        let origin = navigator.focusedID.flatMap { slot($0)?.centre } ?? canvas.snappedFocusSpot
+        if reachDirty || reach == nil {
+            let candidates = canvas.snappedCandidates()
+            // The faces off the screen, read once for the whole turn.
+            var offScreen: [MapSnappedPick.Candidate]?
+            let held = { () -> [MapSnappedPick.Candidate] in
+                if let offScreen { return offScreen }
+                let read = canvas.snappedOffscreenCandidates()
+                offScreen = read
+                return read
+            }
+            let swept = MapDebugReach.sweep { navigator.debugPick($0, candidates: candidates, offScreen: held) }
+            var scores: [Int: Double] = [:]
+            for arrow in swept.arrows {
+                guard case .face(let face) = arrow.pick else { continue }
+                scores[arrow.octant] = navigator.debugRanking(arrow.direction, candidates: candidates, offScreen: held)
+                    .first { $0.candidate.id == face.id }?.score
+            }
+            reach = (swept.arrows, swept.reached, scores)
+            reachDirty = false
+            reachAt = CACurrentMediaTime()
+        }
+        guard let reach else { return }
+        for post in reach.reached {
+            guard let slot = slot(post.id) else { continue }
+            let color = MapDebugPalette.direction(post.octant)
+            drawing.rect(outline(slot, inset: 3), color, corner: CGFloat(slot.corner) + 3, width: 2,
+                         dash: post.byTrail ? [4, 3] : [])
+            drawing.label(String(format: "%.0f°", post.span), at: CGPoint(x: slot.centre.x, y: outline(slot, inset: 3).maxY),
+                          color, below: true)
+        }
+        let bounds = canvas.container.bounds.insetBy(dx: 10, dy: 10)
+        for arrow in reach.arrows {
+            let color = MapDebugPalette.direction(arrow.octant)
+            let glyph = MapDebugReach.glyphs[arrow.octant]
+            switch arrow.pick {
+            case .face(let face):
+                let target = slot(face.id)?.centre ?? face.centre
+                let score = reach.scores[arrow.octant].map { String(format: " %.0f", $0) } ?? ""
+                if bounds.contains(target) {
+                    drawing.arrow(origin, shortened(origin, target, by: 10), color)
+                    drawing.label(glyph + score, at: along(origin, target, 0.55), color)
+                } else if let edge = MapSnappedAim.edgePoint(
+                    from: origin, direction: CGVector(dx: target.x - origin.x, dy: target.y - origin.y), in: bounds,
+                    corner: 0
+                ) {
+                    drawing.arrow(origin, edge, color, dash: [6, 3])
+                    drawing.label("\(glyph) off \(face.id)\(score)", at: edge, color)
+                }
+            case .retrace(let retrace, let drawn):
+                let way = retrace.backwards ? "back" : "fwd"
+                if let target = (drawn?.id ?? retrace.target.face).flatMap({ slot($0)?.centre }) ?? drawn?.centre {
+                    drawing.arrow(origin, shortened(origin, target, by: 10), color, dash: [3, 3])
+                    drawing.label("\(glyph) \(way)", at: along(origin, target, 0.55), color)
+                } else {
+                    drawing.label("\(glyph) \(way): far", at: along(origin, offset(origin, arrow.direction, 60), 1), color)
+                }
+            case .reach:
+                let end = offset(origin, arrow.direction, 44)
+                drawing.arrow(origin, end, color, width: 1, dash: [2, 3])
+                drawing.label("\(glyph) reach", at: offset(origin, arrow.direction, 58), color)
+            }
+        }
+        // The trail (#2924): the post a flick back returns to, and forward.
+        let trail = navigator.trail
+        if let back = trail.behind.last?.from.face, let point = slot(back)?.centre {
+            drawing.line(origin, point, MapDebugPalette.finger, width: 1.5, dash: [1, 4], outlined: true)
+            drawing.label("⟲ back", at: point, MapDebugPalette.finger, below: true)
+        }
+        if let forward = trail.ahead.last?.to.face, let point = slot(forward)?.centre {
+            drawing.line(origin, point, MapDebugPalette.finger, width: 1.5, dash: [1, 4], outlined: true)
+            drawing.label("⟳ fwd", at: point, MapDebugPalette.finger, below: true)
+        }
+        drawing.circle(origin, 4, MapDebugPalette.finger, fill: MapDebugPalette.finger)
+    }
+
+    // MARK: - The gesture
+
+    /// The finger's path and speed, the scrub's rings (18 pt: the aim
+    /// starts; 40: a plain step's distance; 120: the reach), the release
+    /// projected with its speed; the live target and its runner-up with
+    /// what ranked them; the cones when the reach layer is on; the
+    /// release's decision.
+    func buildTrace() -> MapDebugDrawing {
+        var drawing = MapDebugDrawing()
+        guard let canvas, isOn, hub.isOn(.trace) || hub.isOn(.reach), let start = trace.start else { return drawing }
+        let navigator = canvas.snappedNav
+        let origin = navigator.focusedID.flatMap { slot($0)?.centre } ?? canvas.snappedFocusSpot
+        let direction = trace.direction
+        if hub.isOn(.reach), let direction {
+            let far = max(canvas.container.bounds.width, canvas.container.bounds.height) * 1.2
+            let color = MapDebugPalette.direction(MapDebugReach.octant(of: direction))
+            drawing.wedge(origin, direction: direction, half: navigator.tuning.aimCone, radius: far, color, width: 1.5,
+                          dash: [4, 3])
+            for cone in navigator.tuning.cones {
+                drawing.wedge(origin, direction: direction, half: cone, radius: far, color.withAlphaComponent(0.6), width: 1)
+            }
+            let reach = navigator.tuning.offscreenReach * navigator.host.snappedViewSide
+            drawing.circle(origin, reach, color.withAlphaComponent(0.5), width: 1, dash: [10, 6])
+            let cones = navigator.tuning.cones.map { "\(Int($0))" }.joined(separator: "/")
+            drawing.label("aim ±\(Int(navigator.tuning.aimCone))° · cones ±\(cones)° · off-screen reach \(Int(reach)) pt",
+                          at: offset(origin, direction, 190), color)
+        }
+        guard hub.isOn(.trace) else { return drawing }
+        let finger = trace.path.last ?? start
+        for (radius, name) in [(MapStepScrub.start, "aim"), (MapSnappedNavTuning.standard.stepMinDistance, "step"),
+                               (MapStepScrub.reach, "reach")] {
+            drawing.circle(start, radius, MapDebugPalette.threshold, width: 1, dash: name == "reach" ? [] : [3, 3],
+                           outlined: true)
+            drawing.label("\(Int(radius)) \(name)", at: CGPoint(x: start.x, y: start.y - radius), MapDebugPalette.dim)
+        }
+        if trace.path.count > 1 {
+            let path = CGMutablePath()
+            path.addLines(between: trace.path)
+            drawing.stroke(path, MapDebugPalette.finger, width: 2.5, outlined: true)
+        }
+        let distance = hypot(trace.translation.dx, trace.translation.dy)
+        if distance > 0.5 {
+            let projected = distance + trace.speed * CGFloat(MapStepScrub.projection)
+            let unit = CGVector(dx: trace.translation.dx / distance, dy: trace.translation.dy / distance)
+            let mark = CGPoint(x: start.x + unit.dx * projected, y: start.y + unit.dy * projected)
+            drawing.line(finger, mark, MapDebugPalette.threshold, width: 1, dash: [2, 2], outlined: true)
+            drawing.circle(mark, 3, projected >= MapStepScrub.reach ? MapDebugPalette.grew : MapDebugPalette.shrank)
+        }
+        drawing.circle(finger, 6, MapDebugPalette.finger, width: 2, outlined: true)
+        let speedLine = String(format: "%.0f pt · %.0f pt/s (a plain step: ≥%.0f pt or ≥%.0f pt/s)", distance, trace.speed,
+                               navigator.tuning.stepMinDistance, navigator.tuning.stepMinSpeed)
+        drawing.label(speedLine, at: CGPoint(x: finger.x, y: finger.y + 10), MapDebugPalette.finger, below: true)
+        if let direction, distance >= MapStepScrub.start {
+            drawTarget(&drawing, canvas, origin: origin, direction: direction)
+        }
+        if let decision = trace.decision {
+            drawing.plate([(decision, trace.decisionColor)], at: CGPoint(x: max(8, finger.x - 120), y: finger.y + 30))
+        }
+        return drawing
+    }
+
+    /// The live target and its runner-up, with their angle, distance and
+    /// score, and what holds the target when it is not the best.
+    private func drawTarget(
+        _ drawing: inout MapDebugDrawing, _ canvas: MapboxCanvas, origin: CGPoint, direction: CGVector
+    ) {
+        let navigator = canvas.snappedNav
+        if let retrace = navigator.retrace(direction) {
+            drawing.label("the trail: \(retrace.backwards ? "back" : "forward") to \(retrace.target.face ?? "a post")",
+                          at: offset(origin, direction, 30), MapDebugPalette.finger)
+            return
+        }
+        let ranking = navigator.debugRanking(direction, candidates: canvas.snappedCandidates())
+        let color = MapDebugPalette.direction(MapDebugReach.octant(of: direction))
+        for (index, ranked) in ranking.prefix(2).enumerated() {
+            let target = slot(ranked.candidate.id)?.centre ?? ranked.candidate.centre
+            let cone = ranked.isAimed ? "aim cone" : "±\(Int(ranked.cone))°"
+            let text = String(format: "%@ %@ a%.0f° d%.0f s%.0f (%@)", index == 0 ? "best" : "2nd", ranked.candidate.id,
+                              ranked.angle * 180 / .pi, ranked.distance, ranked.score, cone)
+            if index == 0 {
+                drawing.arrow(origin, shortened(origin, target, by: 8), color, width: 3)
+            } else {
+                drawing.arrow(origin, shortened(origin, target, by: 8), color.withAlphaComponent(0.7), width: 1.5,
+                              dash: [5, 4])
+            }
+            drawing.label(text, at: along(origin, target, index == 0 ? 0.7 : 0.45), index == 0 ? color : MapDebugPalette.dim)
+        }
+        if ranking.isEmpty {
+            drawing.label("nothing in reach that way: the map reaches farther", at: offset(origin, direction, 50), color)
+        }
+        if let target = trace.target, let best = trace.best, target != best {
+            drawing.label("held: \(target) (±\(Int(MapStepScrub.hysteresis))° before it switches)",
+                          at: offset(origin, direction, -30), MapDebugPalette.shrank)
+        }
+    }
+
+}
+#endif

@@ -37,6 +37,7 @@ extension MapDebugOverlay {
     func buildBase() -> MapDebugDrawing {
         var drawing = MapDebugDrawing()
         guard let canvas, isOn else { return drawing }
+        if hub.isOn(.reach) { drawReach(&drawing, canvas) }
         var lines: [(text: String, color: UIColor)] = []
         if hub.isOn(.status) { lines += statusLines(&drawing, canvas) }
         if hub.switches.freeze {

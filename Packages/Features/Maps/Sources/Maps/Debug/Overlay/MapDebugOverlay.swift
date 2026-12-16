@@ -41,11 +41,20 @@ final class MapDebugOverlay: MapFacesDebugTap {
     static let frameInterval: CFTimeInterval = 1.0 / 30
     var drawnAt: CFTimeInterval = 0
     var trailing = false
+    // The swipe reach and the gesture (`MapDebugOverlay+Navigation`).
+    var trace = Trace()
+    /// The reach, worked out again after a change, and at most every
+    /// `reachInterval` while the map moves.
+    var reach: (arrows: [MapDebugReach.Arrow], reached: [MapDebugReach.Reached], scores: [Int: Double])?
+    var reachDirty = true
+    var reachAt: CFTimeInterval = 0
+    static let reachInterval: CFTimeInterval = 0.1
 
     init(canvas: MapboxCanvas, hub: MapDebugOverlayHub) {
         self.canvas = canvas
         self.hub = hub
         view.base.build = { [weak self] in self?.buildBase() ?? MapDebugDrawing() }
+        view.trace.build = { [weak self] in self?.buildTrace() ?? MapDebugDrawing() }
         view.changes.layer.opacity = 0
         view.trace.layer.opacity = 0
         hub.follow(self) { [weak self] in self?.switchesChanged() }
@@ -59,6 +68,7 @@ final class MapDebugOverlay: MapFacesDebugTap {
     func switchesChanged() {
         guard let canvas else { return }
         let on = isOn
+        canvas.snappedNav.debugObserver = on ? self : nil
         canvas.faces.debugTap = on ? self : nil
         if on, view.superview == nil {
             view.frame = canvas.container.bounds
@@ -71,6 +81,7 @@ final class MapDebugOverlay: MapFacesDebugTap {
         frozenSince = hub.switches.freeze ? frozenSince ?? CACurrentMediaTime() : nil
         // The freeze lifted: the pass it held runs at the next frame.
         if wasFrozen, !hub.switches.freeze { canvas.faces.setNeedsFrame() }
+        reachDirty = true
         view.redraw()
     }
 
@@ -97,6 +108,7 @@ final class MapDebugOverlay: MapFacesDebugTap {
             return
         }
         drawnAt = now
+        if now - reachAt >= Self.reachInterval { reachDirty = true }
         view.redraw()
     }
 
@@ -132,6 +144,7 @@ final class MapDebugOverlay: MapFacesDebugTap {
         let seconds = moveStarted.map { CACurrentMediaTime() - $0 } ?? 0
         moveStarted = nil
         hub.record(.camera, String(format: "rests after %.2f s at zoom %.2f", seconds, Double(canvas.map.cameraState.zoom)))
+        reachDirty = true
         view.redraw()
     }
 

@@ -50,14 +50,24 @@ extension MapboxCanvas {
         print(String(format: "MAPFACES swipe-path down t=%.3f", started))
         var from = CGVector.zero
         var finger = CGVector.zero
+        // The debug overlay's trace (#2981): the finger lands on the focused
+        // face, as a thumb would.
+        let touch = snappedNav.focusedID.flatMap { id in snappedCandidates().first { $0.id == id }?.centre }
+            ?? snappedFocusSpot
+        snappedNav.debugNote(.swipeBegan(at: touch))
         for point in gesture.points {
             let frames = max(1, Int((point.seconds * 120).rounded()))
             for frame in 1...frames {
                 let along = Double(frame) / Double(frames)
+                let last = finger
                 finger = CGVector(
                     dx: from.dx + (point.translation.dx - from.dx) * along,
                     dy: from.dy + (point.translation.dy - from.dy) * along
                 )
+                snappedNav.debugNote(.swipeMoved(
+                    at: CGPoint(x: touch.x + finger.dx, y: touch.y + finger.dy), translation: finger,
+                    speed: hypot(finger.dx - last.dx, finger.dy - last.dy) * 120
+                ))
                 snappedNav.scrub(translation: finger, speed: 0)
                 logSwipePathFrame(finger, since: started)
                 try? await Task.sleep(for: .milliseconds(8))

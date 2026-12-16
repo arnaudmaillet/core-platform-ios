@@ -31,12 +31,38 @@ enum MapSnappedAim {
         offScreen: () -> [MapSnappedPick.Candidate], reach: CGFloat, excluding focused: String?,
         seen: Set<String>, tuning: MapSnappedNavTuning, whole: Bool = true
     ) -> [MapSnappedPick.Candidate] {
+        scored(
+            from: origin, direction: direction, onScreen: onScreen, offScreen: offScreen, reach: reach,
+            excluding: focused, seen: seen, tuning: tuning, whole: whole
+        ).map(\.candidate)
+    }
+
+    /// A candidate as the ranking met it (#2981: the debug overlay shows
+    /// why the target wins): its distance and angle off the way, the cone it
+    /// was ranked in (degrees, half angle) — the aim cone's are ranked by
+    /// distance alone — and `MapSnappedPick`'s score.
+    struct Ranked: Equatable {
+        let candidate: MapSnappedPick.Candidate
+        let distance: Double
+        /// Radians.
+        let angle: Double
+        let cone: Double
+        let isAimed: Bool
+        let score: Double
+    }
+
+    /// `ranked`, each candidate with what ranked it.
+    static func scored(
+        from origin: CGPoint, direction: CGVector, onScreen: [MapSnappedPick.Candidate],
+        offScreen: () -> [MapSnappedPick.Candidate], reach: CGFloat, excluding focused: String?,
+        seen: Set<String>, tuning: MapSnappedNavTuning, whole: Bool = true
+    ) -> [Ranked] {
         let near = rank(onScreen, from: origin, direction: direction, excluding: focused, seen: seen, tuning: tuning)
         if !whole, !near.isEmpty { return near }
         let within = offScreen().filter { hypot($0.centre.x - origin.x, $0.centre.y - origin.y) <= reach }
         let far = rank(within, from: origin, direction: direction, excluding: focused, seen: seen, tuning: tuning)
-        let shown = Set(near.map(\.id))
-        return near + far.filter { !shown.contains($0.id) }
+        let shown = Set(near.map(\.candidate.id))
+        return near + far.filter { !shown.contains($0.candidate.id) }
     }
 
     /// `candidates` in the cones round `direction`: within the aim cone the
@@ -45,26 +71,33 @@ enum MapSnappedAim {
     private static func rank(
         _ candidates: [MapSnappedPick.Candidate], from origin: CGPoint, direction: CGVector,
         excluding focused: String?, seen: Set<String>, tuning: MapSnappedNavTuning
-    ) -> [MapSnappedPick.Candidate] {
+    ) -> [Ranked] {
         let length = hypot(direction.dx, direction.dy)
         guard length > 0 else { return [] }
         var taken: Set<String> = []
-        var ranked: [MapSnappedPick.Candidate] = []
+        var ranked: [Ranked] = []
+        func score(_ id: String, distance: Double, angle: Double) -> Double {
+            let score = distance * (1 + tuning.angleWeight * angle)
+            return seen.contains(id) ? score * tuning.seenWeight : score
+        }
         // Aim beats novelty (#2924): within the narrow cone, the nearest.
-        typealias Aimed = (candidate: MapSnappedPick.Candidate, distance: Double, index: Int)
+        typealias Aimed = (candidate: MapSnappedPick.Candidate, distance: Double, angle: Double, index: Int)
         let aimed = candidates.enumerated().compactMap { index, candidate -> Aimed? in
             guard candidate.id != focused,
                   let seen = bearing(of: candidate, from: origin, direction: direction, length: length),
                   seen.angle <= tuning.aimCone * .pi / 180 else { return nil }
-            return (candidate, seen.distance, index)
+            return (candidate, seen.distance, seen.angle, index)
         }.sorted { ($0.distance, $0.index) < ($1.distance, $1.index) }
-        for (candidate, _, _) in aimed {
+        for (candidate, distance, angle, _) in aimed {
             taken.insert(candidate.id)
-            ranked.append(candidate)
+            ranked.append(Ranked(
+                candidate: candidate, distance: distance, angle: angle, cone: tuning.aimCone, isAimed: true,
+                score: score(candidate.id, distance: distance, angle: angle)
+            ))
         }
         for cone in tuning.cones {
             let half = cone * .pi / 180
-            var scored: [(candidate: MapSnappedPick.Candidate, score: Double, index: Int)] = []
+            var scored: [(ranked: Ranked, index: Int)] = []
             for (index, candidate) in candidates.enumerated() where candidate.id != focused && !taken.contains(candidate.id) {
                 let dx = Double(candidate.centre.x - origin.x), dy = Double(candidate.centre.y - origin.y)
                 let distance = hypot(dx, dy)
@@ -72,15 +105,17 @@ enum MapSnappedAim {
                 let cosine = (dx * Double(direction.dx) + dy * Double(direction.dy)) / (distance * Double(length))
                 let angle = acos(max(-1, min(1, cosine)))
                 guard angle <= half else { continue }
-                var score = distance * (1 + tuning.angleWeight * angle)
-                if seen.contains(candidate.id) { score *= tuning.seenWeight }
-                scored.append((candidate, score, index))
+                let entry = Ranked(
+                    candidate: candidate, distance: distance, angle: angle, cone: cone, isAimed: false,
+                    score: score(candidate.id, distance: distance, angle: angle)
+                )
+                scored.append((entry, index))
             }
             // Ties as `MapSnappedPick.next`: the first met.
-            scored.sort { ($0.score, $0.index) < ($1.score, $1.index) }
+            scored.sort { ($0.ranked.score, $0.index) < ($1.ranked.score, $1.index) }
             for entry in scored {
-                taken.insert(entry.candidate.id)
-                ranked.append(entry.candidate)
+                taken.insert(entry.ranked.candidate.id)
+                ranked.append(entry.ranked)
             }
         }
         return ranked
