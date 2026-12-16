@@ -59,6 +59,40 @@ extension MapFacesScene {
         setNeedsFrame()
     }
 
+    /// The satellites the pass lays no more (#2982, the owner after r21),
+    /// each with the face hiding it, if any: absent from its layout before
+    /// the lens (`laidLayout`) — hidden in a neighbour's group (`groups`),
+    /// gone from the data — or off the map's projection. No layout draws
+    /// them (the lens never drops a satellite it is given): their axis
+    /// points to nothing. Not counted: a picture not landed yet (it lands a
+    /// frame or so later, drawn from the marker's own card), a seat past
+    /// the screen's edge (any face on that axis would sit there).
+    func unlaidSatellites() -> [(id: String, hider: String?)] {
+        guard let crown = activeSatellites, let frame = lastFrame, let laid = laidLayout else { return [] }
+        let ids = Set(laid.entries.map(\.id))
+        return crown.satellites.compactMap { satellite -> (id: String, hider: String?)? in
+            let id = satellite.id
+            if ids.contains(id), let record = model.records[id], !record.isLeaving,
+               frame.screenPoint(record.anchor) != nil { return nil }
+            return (id: id, hider: laid.groups.first { $0.value.contains(id) }?.key)
+        }
+    }
+
+    /// The faces drawn on `screen` now (#2982, after r21): in the layout
+    /// drawn, a face or a dot the crown's keep-out made of one, standing
+    /// inside it, open, staying — what a satellite the pass no longer lays
+    /// gives its axis to.
+    func shownFaceIDs(on screen: CGRect) -> Set<String> {
+        guard let frame = lastFrame, let layout = lastLayout else { return [] }
+        return Set(layout.entries.compactMap { entry -> String? in
+            guard let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
+                  let anchor = frame.screenPoint(record.anchor),
+                  screen.contains(CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy))
+            else { return nil }
+            return entry.id
+        })
+    }
+
     /// How far the aimed `id`, drawn now, slides so it never covers the
     /// heard face (#2982): out along its way's axis when it is a satellite,
     /// else straight away from the heard face's centre, just enough to keep

@@ -130,39 +130,73 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// to a dot included): at every focus while snapped (`force`: a step's
     /// commit, the halo back after the viewer's own pan or zoom, a landing),
     /// else when the heard face changed (the opening's pick) or the zoom did
-    /// (an edge zoom at rest) — or, after a pass at rest, when a crown that
-    /// came without a step lays a face its freezes never saw
-    /// (`MapSatellites.outgrown`, r19: the opening's crown froze before its
-    /// faces were laid). Never while a finger aims; never from a layout
-    /// they changed.
+    /// (an edge zoom at rest) — or, after a pass at rest, when the crown
+    /// lays a face its freezes never saw, or owes its rest (a step's,
+    /// frozen as its glide starts), no finger having landed on the map since
+    /// (`MapSatellites.outgrown`, r19 and r21: a crown frozen while its
+    /// faces arrive held one satellite, or none where a face showed). Held,
+    /// a satellite the pass lays no more gives its axis to a face drawn
+    /// (`replaceUnlaidSatellites`). Never while a finger aims; never from a
+    /// layout they changed.
     func freezeSatellites(force: Bool) {
         guard !snappedIsFree, let heard = faces.topIDs.first else { return }
         let zoom = snappedZoom
         let laid = satelliteCandidates()
+        let touches = fingerWatch.touches
         var seen: Set<String> = []
+        var why = force ? "focus" : "new"
         if !force, let held = faces.satellites, held.heard == heard,
            abs(held.zoom - zoom) <= PlacementFreeze.zoomTolerance {
-            guard !faces.aimHeld, held.outgrown(by: laid) else { return }
+            guard !faces.aimHeld else { return }
+            guard held.outgrown(by: laid, touches: touches) else { return replaceUnlaidSatellites(laid) }
             seen = held.considered
+            why = held.owesRest ? "landed" : "settled"
         }
+        // A step's crown, frozen as its glide starts: again at its rest.
         let stepped = faces.satellitesFollowStep
         faces.satellitesFollowStep = false
-        let frozen = MapSatellites.freeze(heard: heard, among: laid, zoom: zoom, settles: !stepped, seen: seen)
+        var frozen = MapSatellites.freeze(heard: heard, among: laid, zoom: zoom, seen: seen)
+        frozen?.touches = touches
+        frozen?.owesRest = stepped
         faces.setSatellites(frozen)
         #if DEBUG
         if Self.logsTopThree {
-            let names: [String] = frozen?.satellites.map { satellite -> String in
-                let off = Int((satellite.offAxis * 180 / .pi).rounded())
-                return "\(MapSatellites.ways[satellite.way].name)Δ\(off)°:\(satellite.id)"
-            } ?? []
-            let why = force ? "focus" : seen.isEmpty ? "new" : "settled"
-            print(
-                "MAPFACES satellites heard=\(heard) \(why) laid=\(laid.count) settles=\(!stepped) "
-                    + names.joined(separator: " ")
-            )
+            print("MAPFACES satellites heard=\(heard) \(why) laid=\(laid.count) " + Self.satellitesLine(frozen))
         }
         #endif
     }
+
+    /// The crown held, each satellite the pass lays no more — hidden in a
+    /// neighbour's group, gone — replaced by the nearest face drawn on the
+    /// free map that fits its axis (#2982, the owner after r21: a swipe
+    /// right met nothing while a face stood there); none, the axis empties.
+    private func replaceUnlaidSatellites(_ laid: [MapSnappedPick.Candidate]) {
+        guard let held = faces.activeSatellites else { return }
+        let unlaid = faces.unlaidSatellites()
+        guard !unlaid.isEmpty else { return }
+        let replaced = held.replacing(
+            Set(unlaid.map(\.id)), among: laid, shown: faces.shownFaceIDs(on: topThreeViewport)
+        )
+        faces.setSatellites(replaced)
+        #if DEBUG
+        if Self.logsTopThree {
+            // `m44<m71`: m44 hidden in m71's group; bare, gone.
+            let gone = unlaid.map { face in face.id + (face.hider.map { "<" + $0 } ?? "") }.joined(separator: ",")
+            print("MAPFACES satellites heard=\(held.heard) replaced unlaid=\(gone) " + Self.satellitesLine(replaced))
+        }
+        #endif
+    }
+
+    #if DEBUG
+    /// A crown as the lines print it: `EΔ25°:m44 NEΔ18°:m42 …`.
+    private static func satellitesLine(_ crown: MapSatellites?) -> String {
+        let names: [String] = crown?.satellites.map { satellite -> String in
+            let off = Int((satellite.offAxis * 180 / .pi).rounded())
+            return "\(MapSatellites.ways[satellite.way].name)Δ\(off)°:\(satellite.id)"
+        } ?? []
+        return names.joined(separator: " ")
+    }
+    #endif
 
     /// The faces a crown is frozen among: the faces laid, posts only
     /// (`snappedCandidates`' rule).
@@ -216,7 +250,8 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// The viewer's own step (#2922): the halo's change it brings travels.
     func snappedUserStepped() {
         faces.haloTravelsNext = true
-        // The crown it lands on is a step's: held (#2982).
+        // The crown it lands on is frozen as the glide starts (#2982):
+        // worked out again once the camera rests.
         faces.satellitesFollowStep = true
         onUsage?(.stepped)
         // The heard pill leaves as the step starts (#2948).

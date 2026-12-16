@@ -22,11 +22,19 @@ import Foundation
 // counts), and held till the next. Never from the layout they change: they
 // grow, push the others, and would change who is one, again and again.
 //
-// ⚠️ THE OPENING SETTLES (`settles`, the owner after r19): frozen while
-// the opening's faces still arrive, a crown held one satellite. A crown
-// that came without a step is worked out again after a pass at rest that
-// lays a face its freezes never saw (`outgrown`), till the first step; the
-// faces seen only grow (`considered`), so it never loops.
+// ⚠️ EVERY CROWN SETTLES (`outgrown`, the owner after r19 and r21): frozen
+// while the faces still arrive — the opening's, a step's landing's — a
+// crown held one satellite, or none on a way a face showed. A crown is
+// worked out again after a pass at rest that lays a face its freezes never
+// saw, till the next finger lands on the map (`touches`); a step's crown,
+// frozen at the commit before its glide, once more at the first pass at
+// rest (`owesRest`). The faces seen only grow (`considered`): no loop.
+//
+// ⚠️ NO AXIS POINTS TO A FACE NOT DRAWN (`replacing`, the owner after r21:
+// after a step, E's satellite was laid no more — the pass hid it — and a
+// swipe right met nothing while a face stood there). A satellite the pass
+// no longer lays gives its axis to the nearest face drawn on the screen
+// that fits it, as a freeze would; none, the axis stays empty.
 //
 // They are the step's targets (`target`): a swipe lands on the satellite
 // whose axis lies nearest its own way, within ±45°; an empty axis, its
@@ -65,10 +73,13 @@ struct MapSatellites: Equatable {
     let zoom: Double
     /// By way.
     let satellites: [Satellite]
-    /// Whether a pass at rest may work them out again (`outgrown`): the
-    /// heard face came without a step — the opening, the halo back — and
-    /// none was made since. A step's are held.
-    var settles = false
+    /// The fingers that had landed on the map at the freeze
+    /// (`MapFingerWatch.touches`): a pass at rest may work them out again
+    /// (`outgrown`) till the next one lands — then they are held.
+    var touches = 0
+    /// Frozen before the camera came to rest — a step's commit, its glide
+    /// to come: worked out again at the first pass at rest (`outgrown`).
+    var owesRest = false
     /// The faces they were frozen among, with every earlier freeze's for
     /// this heard face while it settles.
     var considered: Set<String> = []
@@ -107,44 +118,99 @@ struct MapSatellites: Equatable {
     /// centre to centre (ties: the id), each on the axis `assign` gives it,
     /// if any; then each axis left empty takes the next nearest face whose
     /// bearing fits it within `maxOffAxis`, up to the `reach` nearest — a
-    /// face fitting two, the one it fits best. Nil when `heard` is not laid.
-    /// `settles` and the faces `seen` before: `settles`, `considered`.
+    /// face fitting two, the one it fits best (`fill`). Nil when `heard` is
+    /// not laid. The faces `seen` before: `considered`.
     static func freeze(
-        heard: String, among candidates: [MapSnappedPick.Candidate], zoom: Double, settles: Bool = false,
-        seen: Set<String> = []
+        heard: String, among candidates: [MapSnappedPick.Candidate], zoom: Double, seen: Set<String> = []
     ) -> MapSatellites? {
         guard let origin = candidates.first(where: { $0.id == heard })?.aimCentre else { return nil }
-        let ranked = candidates.filter { $0.id != heard }.map { candidate in
-            let centre = candidate.aimCentre
-            let dx = Double(centre.x - origin.x), dy = Double(centre.y - origin.y)
-            return (face: candidate, distance: (dx * dx + dy * dy).squareRoot(), bearing: atan2(dy, dx))
-        }.sorted { ($0.distance, $0.face.id) < ($1.distance, $1.face.id) }.prefix(reach)
+        let ranked = Self.ranked(candidates, from: origin, heard: heard)
         let nearest = ranked.prefix(ways.count)
-        var picks: [Satellite] = zip(nearest, assign(nearest.map { $0.bearing })).compactMap { near, way in
+        var picks: [Satellite] = zip(nearest, assign(nearest.map(\.bearing))).compactMap { near, way in
             way.map { Satellite(id: near.face.id, way: $0, bearing: near.bearing, frame: near.face.aimFrame) }
         }
         // The axes left empty: the next nearest that fits, if any.
         var empty = Set(ways.indices).subtracting(picks.map(\.way))
-        for near in ranked.dropFirst(ways.count) where !empty.isEmpty {
+        picks += Self.fill(&empty, from: ranked.dropFirst(ways.count))
+        var frozen = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: Self.sorted(picks))
+        frozen.considered = seen.union(candidates.map(\.id))
+        return frozen
+    }
+
+    /// Whether a pass at rest that lays `candidates`, `touches` fingers
+    /// having landed on the map, asks for them again (#2982, after r19 and
+    /// r21): no finger landed since the freeze, and it owes the rest, or
+    /// lays a face none of their freezes saw. A face gone (a dot, out of
+    /// the screen) asks nothing: `considered` only grows, so a crown never
+    /// re-freezes in a loop.
+    func outgrown(by candidates: [MapSnappedPick.Candidate], touches: Int) -> Bool {
+        touches == self.touches && (owesRest || candidates.contains { !considered.contains($0.id) })
+    }
+
+    /// The same crown, each satellite in `undrawn` (the pass lays it no
+    /// more) replaced (#2982, the owner after r21): its axis takes the
+    /// nearest face of `candidates` (the faces laid now, at their true
+    /// places) that is `shown` — drawn on the screen now — and no satellite,
+    /// among the `reach` nearest, whose bearing fits it within `maxOffAxis`;
+    /// a face fitting two freed axes, the one it fits best (`fill`). None:
+    /// the axis stays empty. The others stay as frozen.
+    func replacing(
+        _ undrawn: Set<String>, among candidates: [MapSnappedPick.Candidate], shown: Set<String>
+    ) -> MapSatellites {
+        let kept = satellites.filter { !undrawn.contains($0.id) }
+        guard kept.count < satellites.count else { return self }
+        let centre = candidates.first(where: { $0.id == heard })?.aimCentre ?? origin
+        let taken = Set(kept.map(\.id))
+        let free = Self.ranked(candidates, from: centre, heard: heard).filter { near in
+            shown.contains(near.face.id) && !taken.contains(near.face.id)
+        }
+        var empty = Set(satellites.filter { undrawn.contains($0.id) }.map(\.way))
+        let picks = kept + Self.fill(&empty, from: free)
+        var replaced = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: Self.sorted(picks))
+        replaced.touches = touches
+        replaced.owesRest = owesRest
+        replaced.considered = considered
+        return replaced
+    }
+
+    /// A face round the heard one: how far, and its true bearing.
+    private struct Near {
+        let face: MapSnappedPick.Candidate
+        let distance: Double
+        let bearing: Double
+    }
+
+    /// The `reach` nearest of `candidates` to `origin`, centre to centre
+    /// (ties: the id), `heard` left out.
+    private static func ranked(
+        _ candidates: [MapSnappedPick.Candidate], from origin: CGPoint, heard: String
+    ) -> [Near] {
+        let near = candidates.filter { $0.id != heard }.map { candidate in
+            let centre = candidate.aimCentre
+            let dx = Double(centre.x - origin.x), dy = Double(centre.y - origin.y)
+            return Near(face: candidate, distance: (dx * dx + dy * dy).squareRoot(), bearing: atan2(dy, dx))
+        }
+        return Array(near.sorted { ($0.distance, $0.face.id) < ($1.distance, $1.face.id) }.prefix(reach))
+    }
+
+    /// Each of `ranked` in turn, nearest first, on the axis of `empty` its
+    /// bearing fits best within `maxOffAxis`, if any; that axis no longer
+    /// empty.
+    private static func fill(_ empty: inout Set<Int>, from ranked: some Sequence<Near>) -> [Satellite] {
+        var picks: [Satellite] = []
+        for near in ranked where !empty.isEmpty {
             let fits = empty.map { (way: $0, angle: angle(near.bearing, way: $0)) }
                 .filter { $0.angle <= maxOffAxis + 1e-9 }
             guard let best = fits.min(by: { ($0.angle, $0.way) < ($1.angle, $1.way) }) else { continue }
             picks.append(Satellite(id: near.face.id, way: best.way, bearing: near.bearing, frame: near.face.aimFrame))
             empty.remove(best.way)
         }
-        let satellites = picks.sorted { ($0.way, $0.id) < ($1.way, $1.id) }
-        var frozen = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: satellites)
-        frozen.settles = settles
-        frozen.considered = seen.union(candidates.map(\.id))
-        return frozen
+        return picks
     }
 
-    /// Whether a pass at rest that lays `candidates` asks for them again
-    /// (#2982, after r19): they settle, and it lays a face none of their
-    /// freezes saw. A face gone (a dot, out of the screen) asks nothing:
-    /// `considered` only grows, so a crown never re-freezes in a loop.
-    func outgrown(by candidates: [MapSnappedPick.Candidate]) -> Bool {
-        settles && candidates.contains { !considered.contains($0.id) }
+    /// By way, then id.
+    private static func sorted(_ satellites: [Satellite]) -> [Satellite] {
+        satellites.sorted { ($0.way, $0.id) < ($1.way, $1.id) }
     }
 
     /// One axis in `ways`, or none, for each of `bearings` (radians; at
