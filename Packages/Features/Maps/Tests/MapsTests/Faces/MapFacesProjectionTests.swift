@@ -277,18 +277,21 @@ struct MapFacesGeometryTests {
         #expect(MapFacesShaders.source.contains(order))
     }
 
-    @Test func theUniformsAreSeventeenFloat4s() {
-        #expect(MemoryLayout<MapFaceUniforms>.stride == 272)
+    @Test func theUniformsAreNineteenFloat4s() {
+        #expect(MemoryLayout<MapFaceUniforms>.stride == 304)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.misc) == 176)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.rim) == 192)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.clock) == 208)
         // The tilt (#2668).
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.tilt) == 224)
-        // The heard face's live frame, then the halo (#2769), last — the
-        // MSL `FaceUniforms`' order: `float4 tilt; float4 live; float4 halo;`.
+        // The heard face's live frame, the halo (#2769), the live face's
+        // pictures (#2950), then the text tile's words (#2952), last — the
+        // MSL `FaceUniforms`' order.
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.live) == 240)
         #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.halo) == 256)
-        #expect(MapFacesShaders.source.contains("float4 tilt; float4 live; float4 halo;"))
+        #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.picture) == 272)
+        #expect(MemoryLayout<MapFaceUniforms>.offset(of: \.text) == 288)
+        #expect(MapFacesShaders.source.contains("float4 tilt; float4 live; float4 halo; float4 picture; float4 text;"))
     }
 
     @Test func hiPlusLoCarriesADoublesPrecision() {

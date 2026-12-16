@@ -59,9 +59,15 @@ extension MapsViewController {
     func usageSessionStart() {
         guard !usage.isSessionOpen else { return }
         usage.isSessionOpen = true
+        // Back after a while: a new visit (#2938).
+        beginVisitIfAway()
         // A new visit, a new trail of steps (#2924).
         (canvas as? MapboxCanvas)?.snappedNav.startTrail()
         usageRecord(.sessionStarted)
+        // The faces at a visit's opening, once a visit (#2938): a tab's or
+        // a glance's return shows the same map, and counted it as repeated.
+        guard mvp.openingToRead else { return }
+        mvp.openingToRead = false
         usage.openingAsk += 1
         usageReadOpening(ask: usage.openingAsk, delays: Self.usageOpeningDelays)
     }
@@ -80,6 +86,8 @@ extension MapsViewController {
     func usageSessionEnd() {
         guard usage.isSessionOpen else { return }
         usageHeard(nil)
+        // When the map left the viewer, and where (#2938).
+        visitLeft()
         usage.isSessionOpen = false
         usage.openingAsk += 1
         usageRecord(.sessionEnded)
@@ -112,6 +120,8 @@ extension MapsViewController {
     private func usageHeard(_ post: PostID?) {
         guard let ended = usage.heard.change(to: post, at: CACurrentMediaTime()) else { return }
         usageRecord(.heard(post: ended.post.rawValue, seconds: ended.seconds))
+        // Heard for the next openings (#2938).
+        visitHeard(ended.post, seconds: ended.seconds)
     }
 
     /// The map is covered — a reader, the stories, a sheet, the app inactive

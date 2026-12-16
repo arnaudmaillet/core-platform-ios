@@ -8,11 +8,15 @@ import UIKit
 extension MapboxCanvas {
     /// What the swipe scrubs now; nil: nothing (the faces rewind).
     func snappedScrub(_ scrub: MapSnappedScrub?) {
+        // The heard pill rides the swipe (#2948): off the heard face and onto
+        // the face it grows; nothing aimed, back with the rewinding faces.
         guard let scrub else {
+            onHeardPillCue?(.aimLost)
             faces.clearScrub()
             aimThumb?.hide()
             return
         }
+        onHeardPillCue?(.scrub(scrub.progress, target: scrub.onScreen ? scrub.target.id : nil))
         faces.setScrub(target: scrub.target.id, onScreen: scrub.onScreen, progress: scrub.progress)
         guard !scrub.onScreen else {
             aimThumb?.hide()
@@ -25,7 +29,15 @@ extension MapboxCanvas {
     /// else the faces rewind.
     func snappedScrubEnded(commits: Bool) {
         onUsage?(.scrubReleased(short: !commits))
+        onHeardPillCue?(.scrubEnded(commits: commits))
         faces.endScrub(commits: commits)
+        aimThumb?.hide()
+    }
+
+    /// The ghost thumb lifted (#2940): the faces rewind as after a release
+    /// short of the reach; the usage measure counts no scrub of the viewer's.
+    func snappedGhostScrubEnded() {
+        faces.endScrub(commits: false)
         aimThumb?.hide()
     }
 

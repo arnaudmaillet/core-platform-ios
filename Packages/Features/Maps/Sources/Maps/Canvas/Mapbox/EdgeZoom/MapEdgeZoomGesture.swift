@@ -2,60 +2,55 @@ import DesignSystem
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
-/// Which edge a grab is on.
-enum MapEdgeZoomSide: Equatable, Sendable {
-    case left
-    case right
-}
-
-/// The two strips the edge zoom listens in (#2668), between the top bar's
-/// items and the bottom chrome. On a pushed map the left strip is off: a
-/// horizontal start there is the back swipe, and a vertical one must not
-/// take it. Pure, for tests.
+/// The right strip, the only one (#2941, the review's C10): the edge zoom
+/// starts in its bezel half, the tab exit and VoiceOver's "Zoom" use all of
+/// it. The left edge never zooms — it is where left-handed flicks start and
+/// a pushed map's back swipe. Pure, for tests.
 ///
 /// ⚠️ THE APP'S ONE EDGE WIDTH, 28 pt (`PagedScreenDismissalPolicy.edgeZone`;
-/// the owner, 2026-12-11, design doc 0018 Q2 and Q3): the right strip is
-/// also the tab exit's (`MapboxCanvas+TabExit`), and the swipe contract
-/// reads the edge slot at that width (`SwipeSlot.classify`). One number, so
-/// a leftward start in the strip is always the edge's, a vertical one
-/// always the zoom's. It was 22 pt before #2842.
+/// the owner, 2026-12-11, design doc 0018 Q2 and Q3): the strip is also the
+/// tab exit's (`MapboxCanvas+TabExit`), and the swipe contract reads the
+/// edge slot at that width (`SwipeSlot.classify`). One number, so a leftward
+/// start in the strip is always the edge's.
+///
+/// ⚠️ THE ZOOM STARTS ONLY FROM THE BEZEL (#2941): within `startWidth` of the
+/// screen's edge. A right thumb's flick to step starts a little inside it; a
+/// zoom there was the wrong gesture, with a camera move nobody meant.
 struct MapEdgeZoomStrips: Equatable {
     static let width: CGFloat = PagedScreenDismissalPolicy.edgeZone
+    /// How close to the screen's edge a touch lands to start a zoom: the
+    /// bezel side of the strip.
+    static let startWidth: CGFloat = 16
 
     let bounds: CGRect
     /// The band between the bars, in the same space as `bounds`.
     let band: ClosedRange<CGFloat>
-    let leftEdgeZooms: Bool
 
-    /// Whether the left strip zooms: only on a map at its stack's root.
-    static func leftEdgeZooms(isStackRoot: Bool) -> Bool { isStackRoot }
-
-    /// The strip under `point`, if any.
-    func side(at point: CGPoint) -> MapEdgeZoomSide? {
-        guard band.contains(point.y), point.x >= bounds.minX, point.x <= bounds.maxX else { return nil }
-        if point.x >= bounds.maxX - Self.width { return .right }
-        if leftEdgeZooms, point.x <= bounds.minX + Self.width { return .left }
-        return nil
+    /// Whether `point` lies in the right strip (the tab exit's, and
+    /// VoiceOver's element).
+    func contains(_ point: CGPoint) -> Bool {
+        band.contains(point.y) && point.x <= bounds.maxX && point.x >= bounds.maxX - Self.width
     }
 
-    /// The strip's frame on `side` (empty when that side is off).
-    func frame(_ side: MapEdgeZoomSide) -> CGRect {
+    /// Whether a touch landing at `point` may start the edge zoom: in the
+    /// strip, within `startWidth` of the edge.
+    func startsZoom(at point: CGPoint) -> Bool {
+        contains(point) && point.x >= bounds.maxX - Self.startWidth
+    }
+
+    /// The strip's frame.
+    var frame: CGRect {
         let height = max(band.upperBound - band.lowerBound, 0)
-        switch side {
-        case .right:
-            return CGRect(x: bounds.maxX - Self.width, y: band.lowerBound, width: Self.width, height: height)
-        case .left:
-            guard leftEdgeZooms else { return .zero }
-            return CGRect(x: bounds.minX, y: band.lowerBound, width: Self.width, height: height)
-        }
+        return CGRect(x: bounds.maxX - Self.width, y: band.lowerBound, width: Self.width, height: height)
     }
 }
 
-/// The grab's first points decide it (#2668): once the thumb has moved
-/// `decisionDistance` from where it landed, a mostly vertical start is the
-/// edge zoom and anything else is the map's (its pan, or the back swipe).
-/// Under that, a lift is a tap: it reaches the marker, the featured view or
-/// the bar item under it. Pure, for tests.
+/// The grab's first points decide it (#2668, made strict by #2941): the zoom
+/// begins once the thumb has travelled `decisionDistance` from where it
+/// landed within `maxAngle` of vertical all the way; the moment it has gone
+/// further sideways than that cone allows, it is the map's (a step, a scrub,
+/// a pan) or the tab exit's. Under that, a lift is a tap: it reaches the
+/// face or the bar item under it. Pure, for tests.
 struct MapEdgeZoomStart: Equatable {
     enum Verdict: Equatable {
         case undecided
@@ -63,18 +58,23 @@ struct MapEdgeZoomStart: Equatable {
         case fail
     }
 
-    /// The first stretch of movement that decides, in points.
-    static let decisionDistance: CGFloat = 8
+    /// The first stretch of travel that decides, in points.
+    static let decisionDistance: CGFloat = 12
+    /// The cone round the vertical the first stretch stays in, in degrees.
+    static let maxAngle: Double = 20
+    /// The most the thumb may go sideways before the decision: the cone's
+    /// half width at `decisionDistance`.
+    static var sidewaysLimit: CGFloat { decisionDistance * CGFloat(tan(maxAngle * .pi / 180)) }
 
     let origin: CGPoint
 
-    /// "Mostly vertical": more up or down than sideways (within 45° of
-    /// the edge).
     func verdict(at point: CGPoint) -> Verdict {
-        let dx = point.x - origin.x
-        let dy = point.y - origin.y
+        let dx = abs(point.x - origin.x)
+        let dy = abs(point.y - origin.y)
+        guard dx <= Self.sidewaysLimit else { return .fail }
         guard hypot(dx, dy) >= Self.decisionDistance else { return .undecided }
-        return abs(dy) > abs(dx) ? .begin : .fail
+        let angle = Double(atan2(dx, dy)) * 180 / .pi
+        return angle <= Self.maxAngle ? .begin : .fail
     }
 }
 
@@ -93,18 +93,21 @@ enum MapEdgeZoomArbitration {
     }
 }
 
-/// The edge zoom's recogniser (#2668): one finger landing in a strip
-/// (`strips`), decided by its first points (`MapEdgeZoomStart`). It fails at
-/// once anywhere else, so the map's own gestures — which wait for it to
-/// fail (`MapboxCanvas.installEdgeZoom`) — are not delayed outside the
-/// strips. Once it has begun, a second finger is ignored: the pinch waits
-/// for this to fail, and it never does before the lift.
+/// The edge zoom's recogniser (#2668): one finger landing in the strip's
+/// bezel half (`MapEdgeZoomStrips.startsZoom`), decided by its first points
+/// (`MapEdgeZoomStart`). It fails at once anywhere else, so the map's own
+/// gestures — which wait for it to fail (`MapboxCanvas.installEdgeZoom`) —
+/// are not delayed there. A double tap's second touch is the quick zoom's,
+/// never this one's (#2941). Once it has begun, a second finger is ignored:
+/// the pinch waits for this to fail, and it never does before the lift.
 final class MapEdgeZoomRecognizer: UIGestureRecognizer {
-    /// The strip at a touch-down point (in the recogniser's view).
-    var sideAt: (CGPoint) -> MapEdgeZoomSide? = { _ in nil }
+    /// Whether a touch-down point (in the recogniser's view) may start it.
+    var startsAt: (CGPoint) -> Bool = { _ in false }
     /// Whether one of the map's gestures is under way.
     var mapGestureUnderWay: () -> Bool = { false }
-    private(set) var side: MapEdgeZoomSide?
+    /// Whether a touch landing there then is a double tap's second touch:
+    /// the quick zoom's (`MapQuickZoomRecognizer.claims`).
+    var quickZoomClaims: (CGPoint, TimeInterval) -> Bool = { _, _ in false }
     private var start: MapEdgeZoomStart?
     private weak var tracked: UITouch?
 
@@ -128,13 +131,13 @@ final class MapEdgeZoomRecognizer: UIGestureRecognizer {
         }
         guard let touch = touches.first,
               MapEdgeZoomArbitration.mayStart(touchCount: touches.count, mapGestureUnderWay: mapGestureUnderWay()),
-              let side = sideAt(touch.location(in: view))
+              startsAt(touch.location(in: view)),
+              !quickZoomClaims(touch.location(in: view), touch.timestamp)
         else {
             state = .failed
             return
         }
         tracked = touch
-        self.side = side
         start = MapEdgeZoomStart(origin: touch.location(in: view))
     }
 
@@ -173,6 +176,5 @@ final class MapEdgeZoomRecognizer: UIGestureRecognizer {
         super.reset()
         tracked = nil
         start = nil
-        side = nil
     }
 }

@@ -176,6 +176,24 @@ extension AppContainer {
     func makeMapUsageDebugEntry() -> DebugDashboard.Entry? {
         (mapUsage as? MapUsageRecorder).map(MapUsagePanel.entry(for:))
     }
+
+    /// The debug dashboard's "Map: face corner" (#2949): the slider for k,
+    /// until the owner picks one.
+    func makeMapFaceCornerDebugEntry() -> DebugDashboard.Entry {
+        MapFaceCornerPanel.entry
+    }
+
+    /// The debug dashboard's "Map: focus spot" (#2942): where the heard post
+    /// sits, 42, 50 or 55 % of the map's height, switched live.
+    func makeMapFocusSpotDebugEntry() -> DebugDashboard.Entry {
+        MapFocusSpotPanel.entry()
+    }
+
+    /// The debug dashboard's "Map: teaching" (#2940): the ghost thumb's and
+    /// the edge zoom hint's "shown once" marks, and their reset.
+    func makeMapTeachingDebugEntry() -> DebugDashboard.Entry {
+        MapTeachingPanel.entry()
+    }
     #endif
 
     /// Whether the account gave its analytics consent: false for a guest (no

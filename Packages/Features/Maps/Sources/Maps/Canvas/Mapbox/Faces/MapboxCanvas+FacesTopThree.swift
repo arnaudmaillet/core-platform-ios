@@ -26,15 +26,28 @@ extension MapboxCanvas {
         topThreeRest.schedule { [weak self] in self?.pickTopThree() }
     }
 
+    /// What the pick knows of the posts changed (their authors landed): the
+    /// three are picked again, at rest and with no finger down.
+    func topThreeFactsChanged() {
+        guard movers == 0, !fingerWatch.isDown, !topThreeRest.isPending else { return }
+        scheduleTopThreePick()
+    }
+
     /// The pick (`PlacementTopThree.pick`) over the faces placed in view in
-    /// the resting layout — posts only (a synthetic face has no post).
+    /// the resting layout — posts only (a synthetic face has no post). Never
+    /// while the map moves or a finger is down (#2939): the finger's lift
+    /// picks again.
     func pickTopThree() {
-        guard movers == 0,
+        guard MapFingerWatch.mayPick(movers: movers, fingers: fingerWatch.fingers),
               let candidates = faces.topThreeCandidates(camera: map.cameraState) else { return }
-        let posts = candidates.filter { store.entry($0.id) != nil }
+        let posts = topThreePosts(candidates)
         let viewport = topThreeViewport
-        var picked = PlacementTopThree.pick(posts, viewport: viewport, current: faces.topIDs)
-        picked = ledBySound(picked, among: posts, viewport: viewport)
+        let current = faces.topIDs
+        // The posts heard in the last two visits stay out while others are
+        // in view, the heard post first (#2938).
+        let heard = visitHeardFaces(posts)
+        var picked = PlacementTopThree.pick(posts, viewport: viewport, current: current, heard: heard)
+        picked = ledBySound(picked, among: posts, viewport: viewport, heard: heard)
         // The focused post first (#2803), while the map is snapped: drawn in
         // the resting layout or only thanks to its boost (⚠️ the resting
         // layout leaves the boost out: a focus a neighbour hides there lost
@@ -46,6 +59,10 @@ extension MapboxCanvas {
             picked = MapSnappedOrder.three(focus: focus, ranked: picked)
             if focus != navigator.focusID { navigator.follow(focus) }
         }
+        // A lead or a focus put first keeps the three fair (#2939).
+        picked = PlacementTopThree.settled(
+            picked, candidates: posts, viewport: viewport, current: current, heard: heard
+        )
         if Self.logsTopThree { topThreeScores = PlacementTopThree.scoring(posts, in: viewport) }
         // Decided: a pick coming back to a three it left, nothing having
         // changed, leaves the three as they are (the owner 2026-12-15).
@@ -61,20 +78,38 @@ extension MapboxCanvas {
         if Self.logsTopThree { print("MAPFACES top3 pick \(topThreeLine())") }
     }
 
+    /// The candidates that are posts, scored by their likes — not the
+    /// layer's order, whose million for an open post drowned them (#2939) —
+    /// with what the screen knows of their author and age.
+    private func topThreePosts(_ candidates: [PlacementTopThree.Candidate]) -> [PlacementTopThree.Candidate] {
+        candidates.compactMap { candidate in
+            guard let pin = (store.entry(candidate.id)?.marker as? MapAnnotation)?.pin else { return nil }
+            var post = PlacementTopThree.Candidate(
+                id: candidate.id, priority: PlacementPriority(rank: .rest, score: Double(pin.likeCount)),
+                centre: candidate.centre
+            )
+            post.facts = topThreeFacts?(pin.postID) ?? PlacementTopThree.Facts()
+            post.tier = candidate.tier
+            return post
+        }
+    }
+
     /// The three with the best post that has a sound first (the owner
     /// 2026-12-09: the sound always plays from the largest face, so the
     /// viewer knows where it comes from) — the most popular with a sound;
     /// the other two as they were ranked. None with a sound: as ranked, and
     /// nothing plays.
     private func ledBySound(
-        _ ranked: [String], among candidates: [PlacementTopThree.Candidate], viewport: CGRect
+        _ ranked: [String], among candidates: [PlacementTopThree.Candidate], viewport: CGRect, heard: [String: Date]
     ) -> [String] {
         guard let hasSound = postHasSound else { return ranked }
         let sounding = candidates.filter { candidate in
             (store.entry(candidate.id)?.marker as? MapAnnotation).map { hasSound($0.pin.postID) } ?? false
         }
         let current = faces.topIDs.first
-        let lead = PlacementTopThree.pick(sounding, viewport: viewport, current: current.map { [$0] } ?? []).first
+        let lead = PlacementTopThree.pick(
+            sounding, viewport: viewport, current: current.map { [$0] } ?? [], heard: heard
+        ).first
         return PlacementTopThree.led(by: lead, ranked, candidates: candidates)
     }
 
@@ -152,6 +187,13 @@ extension MapboxCanvas {
             topThreeLine(), stats.sheetFPS, stats.sheetGPUMean, stats.sheetGPUP95, faces.renderer.sheets.uploadedRows,
             heardColumn
         )
+    }
+
+    /// The frame `marker`'s face froze on as it stopped being heard (#2950),
+    /// if it shows one: the picture its hero's card flies, both ways.
+    func frozenStill(for marker: any MapMarker) -> UIImage? {
+        guard let id = store.entry(for: marker)?.id, let still = faces.heardPicture.frozen[id] else { return nil }
+        return UIImage(cgImage: still.image)
     }
 
     /// The heard face as the HUD and the lines print it (#2769):

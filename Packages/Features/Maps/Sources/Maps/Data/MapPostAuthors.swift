@@ -18,6 +18,10 @@ struct MapPostAuthor: Equatable, Sendable {
     let handle: String?
     let avatarURL: URL?
     let publishedAt: Date?
+    /// The post's words and its voice (#2952): what a heard text post's
+    /// tile shows. Empty, none.
+    var caption = ""
+    var voice: PostVoice?
 
     /// The name a short line shows: the display name's first word, else the
     /// handle (`ChatProfile.firstName`'s rule, which Maps cannot import).
@@ -108,7 +112,8 @@ enum MapPostAuthorsOverFeed {
                 profileID: profileID, name: post.authorName ?? "", handle: post.authorHandle,
                 avatarURL: post.authorAvatarURL,
                 publishedAt: post.publishedAtMS > 0
-                    ? Date(timeIntervalSince1970: Double(post.publishedAtMS) / 1000) : nil
+                    ? Date(timeIntervalSince1970: Double(post.publishedAtMS) / 1000) : nil,
+                caption: post.caption, voice: post.voice
             )
         }
         return found

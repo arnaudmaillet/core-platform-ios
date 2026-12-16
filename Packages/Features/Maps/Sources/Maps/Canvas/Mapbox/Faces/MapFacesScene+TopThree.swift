@@ -22,10 +22,12 @@ extension MapFacesScene {
         return pickable.entries.compactMap { entry in
             guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
                   record.hasPicture, let anchor = frame.screenPoint(record.anchor) else { return nil }
-            return PlacementTopThree.Candidate(
+            var candidate = PlacementTopThree.Candidate(
                 id: entry.id, priority: record.priority,
                 centre: CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy)
             )
+            candidate.tier = entry.tier
+            return candidate
         }
     }
 
@@ -38,6 +40,8 @@ extension MapFacesScene {
         topIDs = ids
         refreshSheets()
         setHaloFace(ids.first)
+        // A text post's words, drawn before its bubble grows (#2952).
+        if let first = ids.first { prepareTextTile(first) }
         setNeedsFrame()
         return true
     }
@@ -47,9 +51,10 @@ extension MapFacesScene {
     /// `MapSnappedNavTuning.faceMargin` inside the free map.
     func heardEdgeShift(_ frame: MapFacesFrame) -> (id: String, shift: CGVector)? {
         guard let free = freeArea, let id = topIDs.first,
-              let record = model.records[id], record.tier == .topFirst, record.shape == .square, record.hasPicture,
-              let point = frame.screenPoint(record.anchor) else { return nil }
-        let radius = model.placement.radius(of: .topFirst, media: true)
+              let record = model.records[id], record.tier == .topFirst, record.shape == .square || record.tile != nil,
+              record.hasPicture, let point = frame.screenPoint(record.anchor) else { return nil }
+        // A media's heard size (#2811), a text post's tile (#2952).
+        let radius = model.placement.radius(of: .topFirst, shape: record.placementShape)
         let aspect = MapFacesModel.aspect(of: record, tier: .topFirst, showsFace: true)
         let halves = PlacementShape.halves(radius: radius, aspect: aspect)
         let centre = CGPoint(x: point.x + record.offset.dx, y: point.y + record.offset.dy)
@@ -101,8 +106,9 @@ extension MapFacesScene {
         // moves at rest.
         let animated = Self.sheetFaces(topIDs)
         let members = Set(animated)
+        // A frozen face stands still on its last frame (#2950).
         for (id, record) in model.records where record.sheet != MapFaceInstance.noCell {
-            if !members.contains(id) || record.tier?.isTop != true || model.reduceMotion {
+            if !members.contains(id) || record.tier?.isTop != true || model.reduceMotion || heardPicture.isFrozen(id) {
                 setSheet(MapFaceInstance.noCell, rate: 0, for: id)
             }
         }
@@ -111,7 +117,7 @@ extension MapFacesScene {
         // QA (`-map-top-three-sheets-qa`): every top face wears a sheet, the
         // first clip's when it has none, for the budget with three animating.
         let stand = Self.forcesSheets ? sheetSources.values.min { $0.sheetID < $1.sheetID } : nil
-        for id in animated {
+        for id in animated where !heardPicture.isFrozen(id) {
             guard let source = sheetSources[id] ?? stand, let record = model.records[id], record.tier?.isTop == true
             else { continue }
             // Cropped to the face's shape (#2785): a new shape, a new sheet.

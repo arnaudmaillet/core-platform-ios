@@ -10,9 +10,10 @@ extension MapboxCanvas {
     ///
     /// ⚠️ THE VIEWER STILL CANNOT TILT BY HAND: `pitchEnabled` stays off. The
     /// pitch is the zoom's (`MapZoomTilt`), set by `MapZoomTiltDriver` after
-    /// every camera change — the camera-changed signal covers the pinch, the
-    /// quick zoom, every animation and every instant move. The edge zoom
-    /// sets its pitch with its zoom, in one camera set (`edgeZoomApply`).
+    /// every camera change — the camera-changed signal covers the pinch,
+    /// every animation and every instant move. The thumb zooms, the edge's
+    /// and the quick one (#2941), set their pitch with their zoom, in one
+    /// camera set (`edgeZoomApply`).
     func installZoomTilt() {
         map.onCameraChanged.observe { [weak self] _ in
             guard let self else { return }
@@ -22,32 +23,26 @@ extension MapboxCanvas {
         // the camera (its target was added first).
         guard let gestures = mapView.gestures else { return }
         gestures.pinchGestureRecognizer.addTarget(self, action: #selector(tiltGestureMoved(_:)))
-        gestures.quickZoomGestureRecognizer.addTarget(self, action: #selector(tiltGestureMoved(_:)))
     }
 
-    /// A pinch or a quick zoom moved: the pitch follows at once, about the
-    /// point that gesture zooms about.
+    /// A pinch moved: the pitch follows at once, about the point it zooms
+    /// about.
     @objc private func tiltGestureMoved(_ recognizer: UIGestureRecognizer) {
-        if recognizer === mapView.gestures.quickZoomGestureRecognizer, recognizer.state == .began {
-            tiltQuickZoomAnchor = recognizer.location(in: mapView)
-        }
         zoomTilt.cameraChanged(anchor: tiltGestureAnchor())
     }
 
     /// The point a running zoom gesture keeps still, in the map view: the
-    /// pinch's fingers, or where the quick zoom began (Mapbox's own anchors,
-    /// `PinchGestureHandler`, `QuickZoomGestureHandler`) — so the ground under
-    /// the fingers stays there while the map tilts. Nil: the camera's centre
-    /// (an animation's target, an instant move).
+    /// pinch's fingers (Mapbox's own anchor, `PinchGestureHandler`), or the
+    /// quick zoom's double tap (#2941) — so the ground under the fingers
+    /// stays there while the map tilts. Nil: the camera's centre (an
+    /// animation's target, an instant move).
     func tiltGestureAnchor() -> CGPoint? {
         guard let gestures = mapView.gestures else { return nil }
         let pinch = gestures.pinchGestureRecognizer
         if MapEdgeZoomArbitration.isUnderWay(pinch.state), pinch.numberOfTouches == 2 {
             return pinch.location(in: mapView)
         }
-        if MapEdgeZoomArbitration.isUnderWay(gestures.quickZoomGestureRecognizer.state) {
-            return tiltQuickZoomAnchor
-        }
+        if quickZoomUnderWay { return edgeZoom?.anchor }
         return nil
     }
 

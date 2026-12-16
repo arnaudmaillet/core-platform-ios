@@ -46,6 +46,14 @@ enum MapMarkerPresentation: Equatable {
         self = reducesMotion ? .plainPush : MapMarkerPresentation(face: face)
     }
 
+    /// A face showing its text tile (#2952, the owner 2026-12-15) flies as a
+    /// media's does, through the same hero: the tile is the top of its page,
+    /// a picture at both ends — its words — and its close lands back on it.
+    /// Under Reduce Motion, the plain push as every face.
+    init(face: PinCardView.Face, showsTile: Bool, reducesMotion: Bool) {
+        self = showsTile && !reducesMotion ? .hero : MapMarkerPresentation(face: face, reducesMotion: reducesMotion)
+    }
+
     init(face: PinCardView.Face) {
         // ⚠️ Written as "is it media" rather than "is it text", so a face
         // added later gets the PLAIN PUSH by default. An icon pin is a text

@@ -312,7 +312,8 @@ public final class ZoomTransitionController: NSObject, UINavigationControllerDel
             let landing = dismissSource(for: toVC)
             guard DismissalArbiter.heroCarries(
                 kind: destination.zoomDismissalKind,
-                landingAcceptsHero: landing.zoomLandingAcceptsHero
+                landingAcceptsHero: landing.zoomLandingAcceptsHero,
+                landingTakesTextPage: landing.zoomLandingTakesTextPage
             ) else {
                 // The push's hide is this controller's to pay back. Only the
                 // return FLIGHT ever did, so declining without this would land

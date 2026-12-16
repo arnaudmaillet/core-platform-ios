@@ -1,3 +1,4 @@
+import CoreGraphics
 import CoreVideo
 import DesignSystem
 import Metal
@@ -42,11 +43,19 @@ final class MapFacesLive: @unchecked Sendable {
         }
     }
 
-    /// One draw's textures and what the shader needs of them.
+    /// One draw's textures and what the shader needs of them: the clip's
+    /// frame (its planes; none before its first), and the sharp cover under
+    /// it (#2811) while its face shows it (`drawsStill`).
     struct Bound {
-        let luma: MTLTexture
+        let luma: MTLTexture?
         let chroma: MTLTexture?
+        /// The frame's numbers (`MapFaceUniforms.live`): zero with no frame.
         let uniforms: SIMD4<Float>
+        let still: MTLTexture?
+        /// `MapFaceUniforms.picture` (#2950): x the frame's share over the
+        /// picture its face showed before, y 1 with the sharp cover bound,
+        /// z that cover's width over its height.
+        let picture: SIMD4<Float>
         /// Kept until the command buffer completes.
         let keep: Kept
     }
@@ -74,6 +83,14 @@ final class MapFacesLive: @unchecked Sendable {
     private(set) var still: CVPixelBuffer?
     /// Frames handed over since the heard face started. Tests and the HUD.
     private(set) var frameCount = 0
+    /// Whether the face the live path draws on shows the sharp cover under
+    /// the frame (#2950): its own cover, never a frozen face's. Set by the
+    /// scene with the live face.
+    var drawsStill = false
+    /// How much of the frame shows over the picture its face showed before,
+    /// 0…1 (#2950, `MapHeardPicture`): the cross-fade as the clip's first
+    /// frame is ready. Set by the scene each frame.
+    var share: Float = 1
 
     func makeCache(device: MTLDevice) {
         guard cache == nil else { return }
@@ -156,13 +173,46 @@ final class MapFacesLive: @unchecked Sendable {
         still = buffer
     }
 
-    /// What a draw shows: the clip's latest frame, else the sharp cover.
-    private var drawn: CVPixelBuffer? { frame ?? still }
-
     /// Whether the latest frame (or the sharp cover) can be drawn.
     var canDraw: Bool {
-        guard let frame = drawn else { return false }
-        return Format(pixelFormat: CVPixelBufferGetPixelFormatType(frame)) != .none
+        [frame, still].contains { buffer in
+            buffer.map { Format(pixelFormat: CVPixelBufferGetPixelFormatType($0)) != .none } ?? false
+        }
+    }
+
+    /// The side a frozen still's short side is scaled to (#2950): the
+    /// converted frame's, enough for the heard media and the hero's card.
+    static let snapshotSide = convertedSide
+
+    /// The frame drawn now, as a still that keeps nothing of the player's
+    /// (#2950): the face that stops being heard freezes on it. Scaled to
+    /// `snapshotSide` on its short side and made BGRA by VideoToolbox, which
+    /// reads the frame's own colour attachments. Nil with no frame, or if it
+    /// could not.
+    func snapshot() -> CGImage? {
+        frame.flatMap { Self.image(of: $0, shortSide: Self.snapshotSide) }
+    }
+
+    /// `buffer` as an image, its short side at most `shortSide`. Any thread.
+    static func image(of buffer: CVPixelBuffer, shortSide: Int) -> CGImage? {
+        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+        guard width > 0, height > 0 else { return nil }
+        let scale = min(1, Double(shortSide) / Double(min(width, height)))
+        let size = (Int((Double(width) * scale).rounded()), Int((Double(height) * scale).rounded()))
+        let attributes: [CFString: Any] = [
+            kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any](),
+        ]
+        var out: CVPixelBuffer?
+        var session: VTPixelTransferSession?
+        VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &session)
+        defer { if let session { VTPixelTransferSessionInvalidate(session) } }
+        guard let session, CVPixelBufferCreate(
+            nil, max(size.0, 1), max(size.1, 1), kCVPixelFormatType_32BGRA, attributes as CFDictionary, &out
+        ) == kCVReturnSuccess, let out,
+              VTPixelTransferSessionTransferImage(session, from: buffer, to: out) == noErr else { return nil }
+        var image: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(out, options: nil, imageOut: &image)
+        return image
     }
 
     /// The aspect fill of a `width` × `height` frame in a square: the UV
@@ -181,29 +231,52 @@ final class MapFacesLive: @unchecked Sendable {
         return Float(width) / Float(height)
     }
 
-    /// The latest frame's textures for this draw; nil with none, or a
-    /// format the shader does not read.
+    /// This draw's textures: the latest frame's, and the sharp cover's while
+    /// `drawsStill`; nil with neither, or formats the shader does not read.
     func bind() -> Bound? {
-        guard let frame = drawn, let cache else { return nil }
-        let format = Format(pixelFormat: CVPixelBufferGetPixelFormatType(frame))
-        let width = CVPixelBufferGetWidth(frame), height = CVPixelBufferGetHeight(frame)
+        guard let cache else { return nil }
+        var kept: [CVMetalTexture] = []
+        var luma: MTLTexture?, chroma: MTLTexture?, uniforms = SIMD4<Float>()
+        if let frame, let planes = Self.planes(of: frame, cache: cache) {
+            (luma, chroma, uniforms) = (planes.luma, planes.chroma, planes.uniforms)
+            kept += planes.kept
+        }
+        var stillTexture: MTLTexture?, picture = SIMD4<Float>(luma == nil ? 0 : share, 0, 1, 0)
+        if drawsStill, let still, let planes = Self.planes(of: still, cache: cache), planes.chroma == nil {
+            stillTexture = planes.luma
+            picture.y = 1
+            picture.z = planes.uniforms.w
+            kept += planes.kept
+        }
+        guard luma != nil || stillTexture != nil else { return nil }
+        return Bound(
+            luma: luma, chroma: chroma, uniforms: uniforms, still: stillTexture, picture: picture,
+            keep: Kept(textures: kept)
+        )
+    }
+
+    /// `buffer`'s planes as textures, and the shader's numbers for it.
+    private static func planes(
+        of buffer: CVPixelBuffer, cache: CVMetalTextureCache
+    ) -> (luma: MTLTexture, chroma: MTLTexture?, uniforms: SIMD4<Float>, kept: [CVMetalTexture])? {
+        let format = Format(pixelFormat: CVPixelBufferGetPixelFormatType(buffer))
+        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
         let fill = Self.fill(width: width, height: height)
         let uniforms = SIMD4(format.rawValue, fill.x, fill.y, Self.aspect(width: width, height: height))
         switch format {
         case .none:
             return nil
         case .bgra:
-            guard let (texture, wrapped) = Self.texture(frame, plane: 0, format: .bgra8Unorm, cache: cache) else {
+            guard let (texture, wrapped) = Self.texture(buffer, plane: 0, format: .bgra8Unorm, cache: cache) else {
                 return nil
             }
-            return Bound(luma: texture, chroma: nil, uniforms: uniforms, keep: Kept(textures: [wrapped]))
+            return (texture, nil, uniforms, [wrapped])
         case .videoRange, .fullRange:
-            guard CVPixelBufferGetPlaneCount(frame) == 2,
-                  let (luma, lumaWrapped) = Self.texture(frame, plane: 0, format: .r8Unorm, cache: cache),
-                  let (chroma, chromaWrapped) = Self.texture(frame, plane: 1, format: .rg8Unorm, cache: cache)
+            guard CVPixelBufferGetPlaneCount(buffer) == 2,
+                  let (luma, lumaWrapped) = Self.texture(buffer, plane: 0, format: .r8Unorm, cache: cache),
+                  let (chroma, chromaWrapped) = Self.texture(buffer, plane: 1, format: .rg8Unorm, cache: cache)
             else { return nil }
-            let keep = Kept(textures: [lumaWrapped, chromaWrapped])
-            return Bound(luma: luma, chroma: chroma, uniforms: uniforms, keep: keep)
+            return (luma, chroma, uniforms, [lumaWrapped, chromaWrapped])
         }
     }
 

@@ -60,6 +60,12 @@ enum MapFaceAspect: Sendable, Equatable, Hashable, CaseIterable {
         PlacementShape.halves(radius: radius, aspect: ratio)
     }
 
+    /// A face of `ratio`'s short half over its square's radius: 1 for the
+    /// square, √(5/4)⁻¹ for 4:5 (#2949: the corner is its short side's).
+    static func shortShare(of ratio: Double) -> Double {
+        ratio == 1 ? 1 : min(ratio, 1 / ratio).squareRoot()
+    }
+
     /// The same for this shape.
     func halves(radius: Double) -> (width: Double, height: Double) {
         Self.halves(radius: radius, ratio: ratio)

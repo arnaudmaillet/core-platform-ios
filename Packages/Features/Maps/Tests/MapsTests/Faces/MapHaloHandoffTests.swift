@@ -107,7 +107,7 @@ struct MapHaloHandoffTests {
         #expect(abs(last.radius - 30) < 1 && last.brightness > 0.95 && last.level < 0.05)
     }
 
-    /// On its way it lobs off the straight line, gathers to a spark, dims
+    /// On its way it runs the straight line to its face (#2951), gathers to a spark, dims
     /// to about half, trails a tail behind it as long as its speed, and
     /// blooms a touch as it lands; the old face's shape sinks as it pulls
     /// out, the new one's rises only as it lands.
@@ -120,12 +120,11 @@ struct MapHaloHandoffTests {
         #expect((radii.max() ?? 0) > 30 * 1.03 && (radii.max() ?? 99) < 30 * 1.2, "the bloom: \(radii.max() ?? 0)")
         let dimmest = moments.map(\.brightness).min() ?? 1
         #expect(dimmest > 0.5 && dimmest < 0.7, "dimmest \(dimmest)")
-        // A lob: off the line from a to b, on the upper side.
-        let lifted = moments.map { m -> Double in
-            let t = ((m.position.x - 100) * 150 + (m.position.y - 300) * 120) / (150 * 150 + 120 * 120)
-            return (300 + 120 * t) - m.position.y
-        }.max() ?? 0
-        #expect(lifted > 5, "no lob: \(lifted) pt")
+        // Straight (#2951): never off the line from a to b, never back.
+        let offLine = moments.map { m -> Double in
+            abs((m.position.x - 100) * 120 - (m.position.y - 300) * 150) / (150 * 150 + 120 * 120).squareRoot()
+        }.max() ?? 99
+        #expect(offLine < 0.01, "off the straight line by \(offLine) pt")
         let fastest = try #require(moments.max { $0.speed < $1.speed })
         let tail = fastest.uniforms(at: fastest.time, viewSize: Self.screen).tail
         #expect(tail.z > 10 && Double(tail.z) <= 30 * MapHaloHandoff.longestTail && Double(tail.w) < fastest.radius)
@@ -309,11 +308,11 @@ struct MapHaloHandoffTests {
     // MARK: - The shader
 
     /// Its pipeline builds from the faces' library, and its numbers are the
-    /// MSL struct's nine `float4`s (the mark's cut's two since #2792, the
-    /// faces' shapes since #2785).
+    /// MSL struct's ten `float4`s (the mark's cut's two since #2792, the
+    /// faces' shapes since #2785, the wave since #2952).
     @Test func itsPipelineBuilds() throws {
-        #expect(MemoryLayout<MapHaloHandoffUniforms>.stride == 144)
-        #expect(MapFacesShaders.source.contains("float4 cuts; float4 outlines;\n    float4 aspects;\n};"))
+        #expect(MemoryLayout<MapHaloHandoffUniforms>.stride == 160)
+        #expect(MapFacesShaders.source.contains("float4 cuts; float4 outlines;\n    float4 aspects; float4 wave;\n};"))
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         let library = try device.makeLibrary(source: MapFacesShaders.source, options: nil)
         #expect(library.makeFunction(name: MapFacesShaders.handoffVertexName) != nil)

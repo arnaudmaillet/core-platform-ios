@@ -10,8 +10,9 @@ import UIKit
 /// track under its picture. At most one; the other two keep their sheets.
 ///
 /// - **Which**: the first of the three, by rank, if the feed says its post
-///   is heard (`FeedFeatureBuilding.heardSound`): never a text post (#1999),
-///   never a voice post (a voice heard unasked is intrusive). Otherwise none
+///   is heard (`FeedFeatureBuilding.heardSound`): never a text post (#1999)
+///   but a voice post, by its voice (#2952: its tile plays it, muted at
+///   launch like the rest, #2929). Otherwise none
 ///   — the sound never comes from another face than the halo's (the owner,
 ///   2026-12-07: the halo marks the largest post of any kind, the sound
 ///   follows it).

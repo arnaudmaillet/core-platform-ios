@@ -45,6 +45,12 @@ enum DebugDashboardWiring {
         )
         // The map's usage measure (#2935).
         if let usage = container.makeMapUsageDebugEntry() { entries.append(usage) }
+        // The map faces' corner by size (#2949), until the owner picks k.
+        entries.append(container.makeMapFaceCornerDebugEntry())
+        // The focus spot's trial (#2942).
+        entries.append(container.makeMapFocusSpotDebugEntry())
+        // The map's first-run teaching, to try again (#2940).
+        entries.append(container.makeMapTeachingDebugEntry())
         entries.append(DebugDashboard.logsEntry)
         DebugDashboard.entries = entries
         Task { await refreshViewer(container: container) }

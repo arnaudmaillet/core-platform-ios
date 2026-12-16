@@ -17,10 +17,11 @@ extension MapboxCanvas {
     }
 
     /// The second tap lifted on the ground, quickly and in place: the quick
-    /// zoom's double tap (its second touch held or moved) is left alone.
+    /// zoom's double tap (its second touch held or slid, #2941) is left
+    /// alone, even when it zoomed nothing.
     @objc func groundDoubleTapped(_ recognizer: MapGroundDoubleTapRecognizer) {
-        guard recognizer.state == .ended, recognizer.secondPressWasQuick,
-              !MapEdgeZoomArbitration.isUnderWay(mapView.gestures.quickZoomGestureRecognizer.state) else { return }
+        guard recognizer.state == .ended, recognizer.secondPressWasQuick, !quickZoomUnderWay,
+              edgeZoom?.quickRecognizer.tookLastSecondTouch != true else { return }
         zoomIn(at: recognizer.location(in: mapView))
     }
 
@@ -44,8 +45,9 @@ extension MapboxCanvas {
 /// the quick zoom's double tap — whose second touch holds, then drags — never
 /// zooms in.
 final class MapGroundDoubleTapRecognizer: UITapGestureRecognizer {
-    /// The longest a quick second tap stays down, in seconds.
-    static let quickPress: TimeInterval = 0.3
+    /// The longest a quick second tap stays down, in seconds: held longer,
+    /// it is the quick zoom's (#2941).
+    static let quickPress: TimeInterval = MapQuickZoomRule.holdToBegin
     private var pressedAt: TimeInterval = 0
     private(set) var secondPressWasQuick = false
 

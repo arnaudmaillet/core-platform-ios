@@ -139,6 +139,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
             if let pin = (annotation as? MapAnnotation)?.pin {
                 face = PinCardView.Face.of(pin)
             }
+            // A heard text post's tile (#2952): its picture, as a cover.
+            if let tile = (canvas as? MapboxCanvas)?.textTilePicture(for: annotation) {
+                thumbnail = tile
+                face = .media
+            }
             if let worn = canvas?.markerCard(for: annotation)?.dress { dress = worn }
         } else {
             // A row face wears its person's picture, never a post's.
@@ -172,8 +177,10 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // The other end of the flight, when it is not this face: nil on a
         // marker's present and on every dismissal that lands where it took
         // off, which leaves the card's blend channel inert; the page's
-        // picture on a row face's present (#2934).
-        card.setDeparturePicture(stagedCover.image())
+        // picture on a row face's present (#2934); a text tile's page's bare
+        // ground (#2952), so its words dissolve into the page — and stay
+        // under the page a grab carries, never a second copy of them.
+        card.setDeparturePicture(stagedCover.image() ?? textPageGround)
         // Back onto the heard face it opened from, on the same post (#2805):
         // the page's live picture flies home at full opacity — the face plays
         // that clip on, so a fade to the cover would be the cut.
@@ -202,6 +209,8 @@ final class MapPinZoomSource: ZoomTransitionSource {
         if let mapbox = canvas as? MapboxCanvas,
            let drawn = mapbox.markerFrame(for: annotation) {
             card.restingCornerOverride = mapbox.markerCorner(for: annotation) ?? drawn.width / 2
+            // And its tile (#2949): the flight tends to the face's outline.
+            card.outlineExponent = mapbox.markerExponent(for: annotation)
         }
         #if DEBUG
         // `-map-top-three-run`, `-map-icon-hud-log`: the hero's corner.
@@ -214,6 +223,20 @@ final class MapPinZoomSource: ZoomTransitionSource {
             ))
         }
         #endif
+        // A heard text post's tile (#2952): the face's picture, as a media's
+        // cover — read now, the words the face shows at the tap. No ring
+        // (a bubble floats bare), no icon, no avatar: the tile's twin.
+        if let tile = (canvas as? MapboxCanvas)?.textTilePicture(for: annotation) {
+            card.setFace(.media)
+            card.setDress(MapMarkerDress.neutral.unlocked)
+            card.imageView.image = tile
+            // The words keep their size as the card grows into the page and
+            // back, the page's ground round them — the tile is the top of
+            // the page, never a crop of its letters blown up.
+            card.imageView.contentMode = .center
+            card.imageView.backgroundColor = (canvas as? MapboxCanvas)?.textTileGround
+            return
+        }
         card.setFace(face)
         // ⚠️ READ NOW, like the picture below: the marker re-dresses on every
         // reconcile, and its furniture — ring, badge — must leave the
@@ -254,6 +277,12 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // third rung: `setPreviewSheet` writes the sheet's own frame zero into
         // the cover, so the card falls to the same picture the marker does.
         card.setPreviewSheet(canvas?.markerCard(for: annotation)?.shownPreview)
+        // A face frozen on its last frame (#2950) shows that frame, not its
+        // cover or its sheet: the card flies the picture on the screen.
+        if let still = (canvas as? MapboxCanvas)?.frozenStill(for: annotation) {
+            card.setPreviewSheet(nil)
+            card.imageView.image = still
+        }
     }
 
     /// A row face's twin (#2934): its person's picture on the row's disc,
@@ -297,6 +326,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
             if let card = flyingCard {
                 let corner = mapbox.markerCorner(for: annotation) ?? face.width / 2
                 if card.restingCornerOverride != corner { card.restingCornerOverride = corner }
+                card.outlineExponent = mapbox.markerExponent(for: annotation)
             }
             return canvas.view.convert(face, to: container)
         }
@@ -379,6 +409,26 @@ final class MapPinZoomSource: ZoomTransitionSource {
         guard arrivesLive else { return }
         arrivesLive = false
         faceArrival?.abandon()
+    }
+
+    /// A heard text post's tile (#2952) is the top of its page, its words a
+    /// picture: a text page flies home to it through this hero — the card
+    /// the tile's own picture — as a media page does. Read at every ask: the
+    /// face shows its tile only while the map focuses it.
+    var zoomLandingTakesTextPage: Bool {
+        guard let marker = anchor.marker else { return false }
+        return (canvas as? MapboxCanvas)?.textTile(for: marker) != nil
+    }
+
+    /// A text tile's page end (#2952): the page's ground, its words gone —
+    /// the card dissolves from the tile's words into it, both ways. Nil for
+    /// any other face.
+    private var textPageGround: UIImage? {
+        guard zoomLandingTakesTextPage, let ground = (canvas as? MapboxCanvas)?.textTileGround else { return nil }
+        return UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { context in
+            ground.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
     }
 
     /// A map source implements no `zoomLiveMediaSurfaceIfReady`, so a flight

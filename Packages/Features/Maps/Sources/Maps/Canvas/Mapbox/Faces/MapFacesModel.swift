@@ -45,6 +45,13 @@ struct MapFaceRecord {
     /// bubble rather than bare.
     var authorCell: UInt32 = MapFaceInstance.noCell
     var isBubble = false
+    /// A text post's tile (#2952, `MapTextTile`): its shape and size at the
+    /// first top tier — the face the map focuses — where its bubble grows
+    /// into it. Nil: none (a media, or words not known yet).
+    var tile: PlacementShape.Tile?
+    /// It wears the tile's words (#2952): the one face whose text the
+    /// shader draws (`MapTextTileTexture`).
+    var wearsText = false
     /// Its sprite sheet on the GPU, packed (`MapFaceSheetCode`), and its
     /// frames per second: drawn only while it is one of the top three
     /// (#2637). `noCell`: none.
@@ -88,6 +95,13 @@ struct MapFaceRecord {
     var visualOffset: CGVector = .zero
 
     var isHidden: Bool { isConcealed }
+    /// Its outline as the placement places it: its shape, its picture's
+    /// aspect (#2785) and its tile (#2952).
+    var placementShape: PlacementShape {
+        var shape = self.shape.outline(aspect: aspect)
+        shape.tile = tile
+        return shape
+    }
     /// What it draws now: its springs' sample, under the scrub's shape.
     var drawn: MapFaceMotion.Sample {
         var drawn = current
@@ -353,6 +367,26 @@ struct MapFacesModel {
         records[id]?.isBubble = on
     }
 
+    /// `id`'s tile (#2952): it springs to it where it stands at the first
+    /// top tier. True when it changed: the placement's index then needs the
+    /// new footprint.
+    @discardableResult
+    mutating func setTile(_ tile: PlacementShape.Tile?, for id: String, at time: Double) -> Bool {
+        guard records[id] != nil, records[id]?.tile != tile else { return false }
+        records[id]?.tile = tile
+        retarget(id, at: time)
+        return true
+    }
+
+    /// `id` wears the tile's words (#2952); no other face does. Nil: none.
+    mutating func setTextOwner(_ id: String?) {
+        for (key, record) in records where record.wearsText && key != id {
+            records[key]?.wearsText = false
+        }
+        guard let id, records[id] != nil, records[id]?.wearsText == false else { return }
+        records[id]?.wearsText = true
+    }
+
     /// `id` animates the sprite sheet `code` names at `rate` frames per
     /// second while it is a top face (`noCell`: it stands still).
     mutating func setSheet(_ code: UInt32, rate: Float, for id: String) {
@@ -436,14 +470,14 @@ struct MapFacesModel {
             ).cornered(now.corner).aspected(now.aspect)
         }
         let showsFace = tier.isFace && record.hasPicture
-        // A media among the top three takes the heard size (#2811).
+        // A media among the top three takes the heard size (#2811), a text
+        // post's tile its own (#2952).
         let media = record.shape == .square
-        let diameter = showsFace
-            ? record.diameter ?? placement.radius(of: tier, media: media) * 2 : placement.dotDiameter
+        let side = showsFace ? self.diameter(of: record, at: tier) : placement.dotDiameter
         let shift = edgeShift?.id == record.id ? edgeShift?.shift ?? .zero : .zero
         return MapFaceMotion.Sample(
             dx: Double(record.offset.dx + shift.dx), dy: Double(record.offset.dy + shift.dy),
-            scale: diameter / largestDiameter, opacity: 1, dot: showsFace ? 0 : 1
+            scale: side / largestDiameter, opacity: 1, dot: showsFace ? 0 : 1
         ).cornered(corner(of: record, tier: tier, media: media && showsFace))
             .aspected(Self.aspect(of: record, tier: tier, showsFace: showsFace))
     }
@@ -457,18 +491,30 @@ struct MapFacesModel {
             .map { CGVector(dx: -$0.dx, dy: -$0.dy) }
     }
 
-    /// `record`'s corner at `tier`: its shape's, a little tighter for the
-    /// heard media at its large size (#2811, `PlacementTopThree
-    /// .heardMediaCorner`).
+    /// `record`'s corner at `tier`, as its springs carry it: its shape's at
+    /// every tier. The heard media's tighter corner (#2811) is the size's
+    /// now (#2949, `MapFaceCornerRule`), read where it is drawn: a spring
+    /// between two tiers never jumps it.
     func corner(of record: MapFaceRecord, tier: PlacementTier, media: Bool) -> Double {
-        guard media, tier == .topFirst, placement.topMediaDiameters != nil else { return record.shape.outline.corner }
-        return PlacementTopThree.heardMediaCorner
+        // A text post's tile (#2952): the tile's corner, its size's.
+        if tier == .topFirst, let tile = record.tile { return tile.corner }
+        return record.shape.outline.corner
+    }
+
+    /// `record`'s diameter as a face at `tier`, in points: its own (a
+    /// spread satellite's, #2822), its tile's at the first top tier (#2952),
+    /// a media's heard size (#2811), else the tier's.
+    func diameter(of record: MapFaceRecord, at tier: PlacementTier) -> Double {
+        if let own = record.diameter { return own }
+        return placement.radius(of: tier, shape: record.placementShape) * 2
     }
 
     /// The width over the height `record` takes at `tier` (#2785): its
     /// picture's shape as one of the top three, a media face's; square
     /// anywhere else — a smaller face, a dot, a circle.
     static func aspect(of record: MapFaceRecord, tier: PlacementTier, showsFace: Bool) -> Double {
+        // A text post's tile at the first top tier (#2952): its own ratio.
+        if showsFace, tier == .topFirst, let tile = record.tile { return tile.aspect }
         guard showsFace, tier.isTop, record.shape == .square else { return 1 }
         return record.aspect.ratio
     }
@@ -632,12 +678,13 @@ struct MapFacesModel {
             guard let record = records[id] else { continue }
             let haloOnly = keepingHalo && record.isHidden && record.wearsHalo && isOnTheMap(record)
             guard isDrawn(record) || haloOnly else { continue }
-            let face = Self.instance(of: record, size: Float(largestDiameter))
+            let face = Self.instance(of: record, size: Float(largestDiameter), corners: placement.cornerRule)
             out.append(face)
             // Its author's mark, right after it (#2925); never on the heard
-            // face, whose pill names its author already.
-            if record.tier?.isFace == true, !haloOnly, !record.wearsHalo,
-               let mark = MapFaceAuthorMark.instance(for: face, cell: record.authorCell) {
+            // face, whose pill names its author already — fading out as a
+            // face grows into the heard look, back as it shrinks (#2952).
+            if record.tier?.isFace == true, !haloOnly,
+               let mark = MapFaceAuthorMark.instance(for: face, cell: record.authorCell, share: markShare(of: record)) {
                 out.append(mark)
             }
         }
@@ -657,8 +704,59 @@ struct MapFacesModel {
         return drawOrder.filter { !raised.contains($0) } + below + above
     }
 
-    /// One record's instance.
-    static func instance(of record: MapFaceRecord, size: Float) -> MapFaceInstance {
+    /// How much of `record`'s author mark shows, 0…1 (#2925, the owner's
+    /// device check 2026-12-15 on #2952: "the avatar stays on the tile; it
+    /// must fade out, the pill already shows it"): 1 − its growth into the
+    /// heard look (`heardGrowth(of:)`) — none on the heard face, its pill
+    /// under it naming the author; out as a face grows into the heard look,
+    /// back as it shrinks out of it.
+    ///
+    /// ⚠️ WHAT THE FACE DRAWS, NEVER A FLAG (the owner's device check
+    /// 2026-12-15 on #2952: "the avatar badge blinks at the end of the
+    /// annotation's resize animation"). Gated by the halo's flag, the mark
+    /// changed in one frame wherever the flag moved apart from the face's
+    /// size: the swipe shrinks the heard face with the halo still on it,
+    /// so its mark stayed out till the release and came back whole in one
+    /// frame; a step's target wore its mark whole as it grew, the scrub's
+    /// share reset at the release, and lost it in one frame as the drop
+    /// landed; a heard media got it back whole as the step began. Measured
+    /// on what the face draws, it follows the face whatever drives it — the
+    /// finger, the springs, a step, a rewind — and whenever the halo moves.
+    func markShare(of record: MapFaceRecord) -> Double {
+        1 - heardGrowth(of: record)
+    }
+
+    /// How far `record` has grown into the heard look now, 0…1, by what it
+    /// draws (#2952): its size from the second of the three's to the heard
+    /// face's — both its shape's (`PlacementConfig.radius(of:shape:)`), so a
+    /// media's heard size (#2811) and a text post's tile — and on a text
+    /// bubble its widening into its tile (`MapTextTileFade.growth`, what its
+    /// words fade by); the further of the two. 0 at the second's size and
+    /// under, 1 at the heard face's. Pure.
+    func heardGrowth(of record: MapFaceRecord) -> Double {
+        let shape = record.placementShape
+        let side = record.drawn.scale * record.visualScale * largestDiameter
+        var growth = Self.growth(
+            of: side, from: placement.radius(of: .topSecond, shape: shape) * 2,
+            to: placement.radius(of: .topFirst, shape: shape) * 2
+        )
+        if let tile = record.tile {
+            growth = max(growth, MapTextTileFade.growth(aspect: record.drawn.aspect, ratio: tile.aspect))
+        }
+        return growth
+    }
+
+    /// How far `side` has gone from `rest` to `heard`, 0…1; none when the
+    /// heard size is not larger (a short text's tile: its shape says). Pure.
+    static func growth(of side: Double, from rest: Double, to heard: Double) -> Double {
+        guard heard - rest >= 1 else { return 0 }
+        return min(max((side - rest) / (heard - rest), 0), 1)
+    }
+
+    /// One record's instance; its corner at its drawn size (#2949).
+    static func instance(
+        of record: MapFaceRecord, size: Float, corners: MapFaceCornerRule = .proportional
+    ) -> MapFaceInstance {
         let split = MapFacesGeo.split(record.anchor.mercator)
         let ecef = record.anchor.ecef
         let now = record.drawn
@@ -669,8 +767,12 @@ struct MapFacesModel {
         if record.isBare { flags |= MapFaceInstance.Flags.bare }
         if record.rimFollowsCut { flags |= MapFaceInstance.Flags.cutRim }
         if record.isBubble { flags |= MapFaceInstance.Flags.bubble }
+        if record.wearsText { flags |= MapFaceInstance.Flags.textTile }
         // The corner rides in the flags' high bits (#2648): a circle's are 0.
-        flags |= MapFaceInstance.Flags.cornerBits(now.corner)
+        // At the face's drawn short side (#2949): the shaders, the author
+        // mark and the halo read it there.
+        let side = now.scale * record.visualScale * Double(size) * MapFaceAspect.shortShare(of: now.aspect)
+        flags |= MapFaceInstance.Flags.cornerBits(corners.corner(now.corner, side: side))
         let rim = Float(now.dot) * dotRimWidth + Float(1 - now.dot) * rimWidth
         // Only a top face animates its sheet: one that left the three stands
         // still at once, whatever the scene has not let go yet.
@@ -683,7 +785,9 @@ struct MapFacesModel {
         return MapFaceInstance(
             mercHi: split.hi, mercLo: split.lo, ecef: SIMD4(Float(ecef.x), Float(ecef.y), Float(ecef.z), 0),
             offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale * record.visualScale), size: size,
-            alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell, badge: record.badge,
+            alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell,
+            // A text post's tile wears no mark (#2952): its words say what it is.
+            badge: record.tile != nil && record.tier == .topFirst ? MapFaceInstance.noCell : record.badge,
             flags: flags, rim: rim, sheet: animates ? record.sheet : MapFaceInstance.noCell,
             sheetRate: animates ? record.sheetRate : 0, aspect: Float(now.aspect), content: Float(record.aspect.ratio)
         )
@@ -715,7 +819,7 @@ struct MapFacesModel {
               isDrawn(record) || (includingHidden && isOnTheMap(record)),
               let anchor = placing(record.anchor) else { return nil }
         let now = record.drawn
-        let outline = outline(of: now)
+        let outline = outline(of: now, visualScale: record.visualScale)
         let scale = anchor.scale * record.visualScale
         return MapFaceSlot(
             id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
@@ -730,13 +834,16 @@ struct MapFacesModel {
     /// its corner — a rounded square's turning to the dot's circle as it
     /// fades to one (#2648) — and its aspect (#2785). A circle's corner is
     /// its radius; a rectangle's is measured on its short side, whose tile
-    /// it wears.
-    func outline(of sample: MapFaceMotion.Sample) -> MapFaceOutline {
+    /// it wears. The corner is the one its size draws (#2949): `visualScale`
+    /// is what the scrub draws over the springs (#2931); the outline stays
+    /// at the springs' size, the caller scales it.
+    func outline(of sample: MapFaceMotion.Sample, visualScale: Double = 1) -> MapFaceOutline {
         let radius = sample.scale * largestDiameter / 2
-        let short = sample.aspect == 1 ? radius : radius * min(sample.aspect, 1 / sample.aspect).squareRoot()
+        let short = radius * MapFaceAspect.shortShare(of: sample.aspect)
         guard sample.corner != 1 else { return MapFaceOutline(radius: radius, corner: short, aspect: sample.aspect) }
+        let corner = placement.cornerRule.corner(sample.corner, side: 2 * short * visualScale)
         return MapFaceOutline(
-            radius: radius, corner: short * (sample.corner * (1 - sample.dot) + sample.dot), aspect: sample.aspect
+            radius: radius, corner: short * (corner * (1 - sample.dot) + sample.dot), aspect: sample.aspect
         )
     }
 

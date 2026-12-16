@@ -107,9 +107,9 @@ struct PlacementFreeze: Sendable, Equatable {
                 ?? restingTiers[entry.id] ?? .large
             // Never larger: the tiers' raw values grow as they shrink.
             guard wanted.rawValue > entry.tier.rawValue else { return entry }
-            let media = !snapshot.index.candidates[slot].shape.isCircle
-            let held = entry.diameter ?? 2 * config.radius(of: entry.tier, media: media)
-            let diameter = held < 2 * config.radius(of: wanted, media: media) ? held : nil
+            let shape = snapshot.index.candidates[slot].shape
+            let held = entry.diameter ?? 2 * config.radius(of: entry.tier, shape: shape)
+            let diameter = held < 2 * config.radius(of: wanted, shape: shape) ? held : nil
             return PlacementEntry(id: entry.id, tier: wanted, offset: entry.offset, diameter: diameter)
         }
         var layout = PlacementLayout(

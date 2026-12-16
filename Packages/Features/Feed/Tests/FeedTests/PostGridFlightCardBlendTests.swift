@@ -52,6 +52,16 @@ struct PostGridFlightCardBlendTests {
         return card
     }
 
+    /// The grid's hero — the feed's, the profile's, a shelf's — states no
+    /// outline (#2949): it lands on its own rounded corner, as before the map
+    /// face's tile came into the one hero API.
+    @Test func theGridCardLandsOnItsOwnCorner() {
+        for style in [PostGridFlightCard.Style.tile, .listMedia] {
+            let card: any ZoomFlightCard = makeCard(style)
+            #expect(card.zoomRestingOutline == nil, "\(style)")
+        }
+    }
+
     /// A real (tiny) bitmap rather than `UIImage()`: the blend keys off whether
     /// an image is present, and an empty one would satisfy that test while being
     /// nothing a viewer could see.

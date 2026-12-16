@@ -259,45 +259,41 @@ struct MapEdgeZoomDetentsTests {
 }
 
 struct MapEdgeZoomGestureTests {
-    @Test func aMostlyVerticalStartBeginsAndAHorizontalOneFails() {
+    /// #2941: the first 12 pt stay within 20° of vertical all the way, or
+    /// the touch is the map's (a step, a scrub, a pan).
+    @Test func aStartStraightUpOrDownBeginsAndADiagonalOneFails() {
         let start = MapEdgeZoomStart(origin: CGPoint(x: 395, y: 400))
-        #expect(start.verdict(at: CGPoint(x: 395, y: 391)) == .begin)
-        #expect(start.verdict(at: CGPoint(x: 390, y: 408)) == .begin)
-        #expect(start.verdict(at: CGPoint(x: 386, y: 400)) == .fail)
-        #expect(start.verdict(at: CGPoint(x: 387, y: 396)) == .fail)
-        // Under 8 pt: still a tap, for the marker.
-        #expect(start.verdict(at: CGPoint(x: 392, y: 396)) == .undecided)
+        #expect(start.verdict(at: CGPoint(x: 395, y: 388)) == .begin, "straight up")
+        #expect(start.verdict(at: CGPoint(x: 391, y: 412)) == .begin, "down, 18° off")
+        // Diagonal: past the cone, decided before 12 pt.
+        #expect(start.verdict(at: CGPoint(x: 389, y: 394)) == .fail, "45°")
+        #expect(start.verdict(at: CGPoint(x: 390, y: 413)) == .fail, "21°")
+        #expect(start.verdict(at: CGPoint(x: 386, y: 400)) == .fail, "sideways")
+        // Under 12 pt and inside the cone: still a tap, for the face.
+        #expect(start.verdict(at: CGPoint(x: 394, y: 391)) == .undecided)
+        #expect(MapEdgeZoomStart.decisionDistance == 12 && MapEdgeZoomStart.maxAngle == 20)
     }
 
-    /// 28 pt, the app's one edge width (0018 Q2): 22 pt before #2842.
-    @Test func theStripsAre28PointsOnEachEdgeBetweenTheBars() {
-        let strips = MapEdgeZoomStrips(
-            bounds: CGRect(x: 0, y: 0, width: 402, height: 874), band: band, leftEdgeZooms: true
-        )
-        #expect(strips.side(at: CGPoint(x: 395, y: 400)) == .right)
-        #expect(strips.side(at: CGPoint(x: 375, y: 400)) == .right)
-        #expect(strips.side(at: CGPoint(x: 6, y: 400)) == .left)
-        #expect(strips.side(at: CGPoint(x: 27, y: 400)) == .left)
-        #expect(strips.side(at: CGPoint(x: 200, y: 400)) == nil)
-        #expect(strips.side(at: CGPoint(x: 373, y: 400)) == nil)
-        #expect(strips.side(at: CGPoint(x: 29, y: 400)) == nil)
+    /// #2941: one strip, the right one, 28 pt (the app's one edge width,
+    /// 0018 Q2) for the tab exit and VoiceOver; the zoom starts only in its
+    /// 16 pt bezel half. The left edge never zooms.
+    @Test func theZoomStartsOnlyFromTheRightBezelBetweenTheBars() {
+        let strips = MapEdgeZoomStrips(bounds: CGRect(x: 0, y: 0, width: 402, height: 874), band: band)
+        #expect(strips.startsZoom(at: CGPoint(x: 401, y: 400)))
+        #expect(strips.startsZoom(at: CGPoint(x: 386, y: 400)), "16 pt from the edge")
+        #expect(!strips.startsZoom(at: CGPoint(x: 385, y: 400)), "a little inside: a step's start")
+        #expect(!strips.startsZoom(at: CGPoint(x: 375, y: 400)))
+        #expect(strips.contains(CGPoint(x: 375, y: 400)), "still the strip: the tab exit's")
+        #expect(!strips.contains(CGPoint(x: 373, y: 400)))
+        // The left edge: nothing, root or pushed.
+        for x: CGFloat in [0, 6, 16, 27] {
+            #expect(!strips.startsZoom(at: CGPoint(x: x, y: 400)))
+            #expect(!strips.contains(CGPoint(x: x, y: 400)))
+        }
         // Above the band: the bar's items; below: the pills and the tab bar.
-        #expect(strips.side(at: CGPoint(x: 395, y: 100)) == nil)
-        #expect(strips.side(at: CGPoint(x: 395, y: 700)) == nil)
-        #expect(strips.frame(.right) == CGRect(x: 374, y: 120, width: 28, height: 560))
-    }
-
-    /// On a pushed map the left edge is the back swipe's.
-    @Test func theLeftStripIsOffOnAPushedMap() {
-        #expect(MapEdgeZoomStrips.leftEdgeZooms(isStackRoot: true))
-        #expect(!MapEdgeZoomStrips.leftEdgeZooms(isStackRoot: false))
-        let pushed = MapEdgeZoomStrips(
-            bounds: CGRect(x: 0, y: 0, width: 402, height: 874), band: band,
-            leftEdgeZooms: MapEdgeZoomStrips.leftEdgeZooms(isStackRoot: false)
-        )
-        #expect(pushed.side(at: CGPoint(x: 6, y: 400)) == nil)
-        #expect(pushed.side(at: CGPoint(x: 395, y: 400)) == .right)
-        #expect(pushed.frame(.left) == .zero)
+        #expect(!strips.startsZoom(at: CGPoint(x: 395, y: 100)))
+        #expect(!strips.startsZoom(at: CGPoint(x: 395, y: 700)))
+        #expect(strips.frame == CGRect(x: 374, y: 120, width: 28, height: 560))
     }
 
     /// ⚠️ ONE ZOOM AT A TIME: a pinch under way keeps the map; a second
@@ -322,34 +318,6 @@ struct MapEdgeZoomGestureTests {
     }
 }
 
-/// The map, as the edge zoom sees it.
-@MainActor
-private final class EdgeZoomHostStandIn: MapEdgeZoomHost {
-    var zoom: Double
-    var bounds: ClosedRange<Double> = 0...22
-    var leftEdgeZooms = true
-    var mapGestureUnderWay = false
-    private(set) var applied: [Double] = []
-    private(set) var willMove = 0
-    private(set) var didRest = 0
-
-    init(zoom: Double) { self.zoom = zoom }
-
-    var edgeZoomCurrent: Double { zoom }
-    var edgeZoomBounds: ClosedRange<Double> { bounds }
-    var edgeZoomBand: ClosedRange<CGFloat> { band }
-    var edgeZoomLeftEdgeZooms: Bool { leftEdgeZooms }
-    var edgeZoomMapGestureUnderWay: Bool { mapGestureUnderWay }
-
-    func edgeZoomApply(_ zoom: Double) {
-        applied.append(zoom)
-        self.zoom = min(max(zoom, bounds.lowerBound), bounds.upperBound)
-    }
-
-    func edgeZoomWillMove() { willMove += 1 }
-    func edgeZoomDidRest() { didRest += 1 }
-}
-
 @MainActor
 struct MapEdgeZoomControllerTests {
     /// ⚠️ The controller holds its host weakly: keep both to the end.
@@ -370,10 +338,10 @@ struct MapEdgeZoomControllerTests {
     @Test func theGrabMovesNothingAndTheDragZoomsAboutTheGrab() {
         let (controller, host) = controller(zoom: 10.5)
         withExtendedLifetime((controller, host)) {
-            controller.begin(side: .right, atY: 600, time: 0)
+            controller.begin(atY: 600, time: 0)
             #expect(host.applied.isEmpty)
             #expect(host.willMove == 1)
-            #expect(controller.ruler.isShown && controller.ruler.side == .right)
+            #expect(controller.ruler.isShown)
             controller.move(toY: 600, time: 0.01)
             #expect(host.applied == [10.5])
             controller.move(toY: 560, time: 0.02)
@@ -390,7 +358,7 @@ struct MapEdgeZoomControllerTests {
     @Test func pastTheEndTheCameraHoldsAtItsBound() {
         let (controller, host) = controller(zoom: 17)
         withExtendedLifetime((controller, host)) {
-            controller.begin(side: .left, atY: 400, time: 0)
+            controller.begin(atY: 400, time: 0)
             controller.move(toY: -600, time: 0.1)
             #expect(host.applied.last == 22)
             // No overshoot: the tape is frozen at the bound.
@@ -408,7 +376,7 @@ struct MapEdgeZoomControllerTests {
         recorder.clock = { now }
         withExtendedLifetime((controller, host)) {
             Haptics.$recorder.withValue(recorder) {
-                controller.begin(side: .right, atY: 600, time: 0)
+                controller.begin(atY: 600, time: 0)
                 // 10 → 10.5 (City), 14 (Neighbourhood), 17.5 (Street), 22.5 (the end).
                 for y: CGFloat in [590, 580, 560, 520, 440, 360, 300, 200, 100, 0, -100] {
                     now += 1
@@ -421,23 +389,24 @@ struct MapEdgeZoomControllerTests {
         #expect(recorder.played == [.tick, .tick, .tick, .boundary], "\(recorder.played)")
     }
 
-    @Test func thePinchFirstAndThePushedLeftEdgeReachTheRecogniser() {
+    @Test func thePinchFirstAndTheRightBezelOnlyReachTheRecogniser() {
         let (controller, host) = controller(zoom: 10)
         withExtendedLifetime((controller, host)) {
             #expect(!controller.recognizer.mapGestureUnderWay())
             host.mapGestureUnderWay = true
             #expect(controller.recognizer.mapGestureUnderWay())
-            #expect(controller.recognizer.sideAt(CGPoint(x: 6, y: 400)) == .left)
-            host.leftEdgeZooms = false
-            #expect(controller.recognizer.sideAt(CGPoint(x: 6, y: 400)) == nil)
-            #expect(controller.recognizer.sideAt(CGPoint(x: 396, y: 400)) == .right)
+            #expect(!controller.recognizer.startsAt(CGPoint(x: 6, y: 400)), "the left edge never zooms")
+            #expect(!controller.recognizer.startsAt(CGPoint(x: 380, y: 400)))
+            #expect(controller.recognizer.startsAt(CGPoint(x: 396, y: 400)))
+            controller.layout()
+            #expect(controller.accessibilityElement.frame.minX == 374, "VoiceOver's Zoom on the right strip")
         }
     }
 
     @Test func theTapeAndTheBubbleFollowTheThumb() {
         let (controller, host) = controller(zoom: 10.5)
         withExtendedLifetime((controller, host)) {
-            controller.begin(side: .right, atY: 500, time: 0)
+            controller.begin(atY: 500, time: 0)
             let ruler = controller.ruler
             ruler.settle()
             #expect(ruler.bubbleText == "City")
@@ -471,7 +440,7 @@ struct MapEdgeZoomControllerTests {
         recorder.clock = { now }
         withExtendedLifetime((controller, host)) {
             Haptics.$recorder.withValue(recorder) {
-                controller.begin(side: .right, atY: 400, time: 0)
+                controller.begin(atY: 400, time: 0)
                 for y: CGFloat in [380, 360, 340, 320, 300] {
                     now += 1
                     controller.move(toY: y, time: now)
@@ -536,6 +505,7 @@ struct MapEdgeZoomControllerTests {
         withExtendedLifetime((controller, host)) {
             controller.install(over: container, gestureOn: map, holding: [])
             #expect(controller.recognizer.view === map)
+            #expect(controller.quickRecognizer.view === map, "the quick zoom's, on the map too (#2941)")
             let element = controller.accessibilityElement
             #expect(element.isDescendant(of: container))
             #expect(element.isAccessibilityElement && element.accessibilityLabel == "Zoom")
@@ -654,7 +624,7 @@ struct MapEdgeZoomRulerMotionTests {
     /// its window, its opacity and the bubble's scale carry on, never from 0.
     @Test func aRegrabDuringTheExitTurnsItRoundFromWhereItIs() {
         let ruler = ruler()
-        ruler.show(side: .right, tape: tape())
+        ruler.show(tape: tape())
         #expect(ruler.presence.value == 0)
         ruler.settle()
         #expect(ruler.presence.value == 1 && ruler.bubbleScale == 1)
@@ -669,7 +639,7 @@ struct MapEdgeZoomRulerMotionTests {
         // (stretching before they shrink), the thumb's still whole.
         #expect((ruler.reveals[15]?.length ?? 1) != 1)
         #expect(ruler.reveals[21]?.length == 1 && ruler.reveals[21]?.opacity == 1)
-        ruler.show(side: .right, tape: tape())
+        ruler.show(tape: tape())
         #expect(ruler.presence.value == leaving)
         #expect(abs(ruler.bubbleScale - scale) < 0.01)
         ruler.advance(by: 1.0 / 120)
@@ -683,7 +653,7 @@ struct MapEdgeZoomRulerMotionTests {
     /// Motion keeps it on the thumb.
     @Test func theBubbleFollowsTheThumbOnASpring() {
         let ruler = ruler()
-        ruler.show(side: .right, tape: tape())
+        ruler.show(tape: tape())
         ruler.settle()
         #expect(abs(ruler.bubbleFrame.midY - 400) < 1e-6)
         ruler.update(zoom: 13, thumbY: 300)
@@ -693,7 +663,7 @@ struct MapEdgeZoomRulerMotionTests {
         ruler.settle()
         #expect(abs(ruler.bubbleFrame.midY - 300) < 1e-6)
         let still = self.ruler(reducesMotion: true)
-        still.show(side: .right, tape: tape())
+        still.show(tape: tape())
         still.settle()
         still.update(zoom: 13, thumbY: 300)
         still.advance(by: 1.0 / 120)
@@ -708,7 +678,7 @@ struct MapEdgeZoomRulerMotionTests {
     /// TICK'S TURN (the owner saw every tick move at once).
     @Test func theTicksUnrollFromTheThumbAsAWave() {
         let ruler = ruler()
-        ruler.show(side: .right, tape: tape())
+        ruler.show(tape: tape())
         // Zoom 10.5 under the thumb (key 21); the window's ends are ±3
         // levels (keys 15 and 27), six tick steps (120 pt) away.
         var time = 0.0
@@ -757,7 +727,7 @@ struct MapEdgeZoomRulerMotionTests {
         reveal.step(0.02)
         #expect(reveal.length > 0)
         let ruler = ruler()
-        ruler.show(side: .right, tape: tape())
+        ruler.show(tape: tape())
         for _ in 0..<6 { ruler.advance(by: 1.0 / 120) }
         guard let index = ruler.marks.firstIndex(where: { abs($0.y - 400) < 0.5 }),
               let drawn = ruler.drawnTick(index), let tick = ruler.reveal(ofMark: index) else {
@@ -865,7 +835,7 @@ struct MapEdgeZoomRulerMotionTests {
     /// rail folds back into the finger.
     @Test func theTicksLeaveFromTheEndsIn() {
         let ruler = ruler()
-        ruler.show(side: .right, tape: tape())
+        ruler.show(tape: tape())
         ruler.settle()
         ruler.hide()
         for _ in 0..<6 { ruler.advance(by: 1.0 / 120) }
@@ -901,13 +871,13 @@ struct MapEdgeZoomRulerMotionTests {
         for _ in 0..<60 { reveal.step(1.0 / 120) }
         #expect(reveal.length > length)
         let ruler = ruler()
-        ruler.show(side: .right, tape: tape())
+        ruler.show(tape: tape())
         ruler.settle()
         ruler.hide()
         for _ in 0..<18 { ruler.advance(by: 1.0 / 120) }
         let before = ruler.reveals
         #expect(before.values.contains { $0.value > 0 && $0.value < 1 })
-        ruler.show(side: .right, tape: tape())
+        ruler.show(tape: tape())
         ruler.advance(by: 1.0 / 120)
         for (key, was) in before where was.value > 0 && was.value < 1 {
             #expect((ruler.reveals[key]?.value ?? 0) > was.value, "tick \(key)")
@@ -919,7 +889,7 @@ struct MapEdgeZoomRulerMotionTests {
     /// Reduce Motion: fades only — every tick at once, at its full length.
     @Test func reduceMotionFadesTheTicksAtTheirLength() {
         let ruler = ruler(reducesMotion: true)
-        ruler.show(side: .right, tape: tape())
+        ruler.show(tape: tape())
         ruler.advance(by: 1.0 / 120)
         #expect((ruler.reveals[15]?.value ?? 0) > 0)
         #expect(abs((ruler.reveals[15]?.value ?? 0) - (ruler.reveals[21]?.value ?? 1)) < 1e-9)
@@ -933,7 +903,7 @@ struct MapEdgeZoomRulerMotionTests {
     /// The bubble's width springs to the new name's instead of jumping.
     @Test func theBubblesWidthSpringsToTheNewName() {
         let ruler = ruler()
-        ruler.show(side: .right, tape: tape())
+        ruler.show(tape: tape())
         ruler.settle()
         let city = ruler.bubbleFrame.width
         ruler.update(zoom: 13.5, thumbY: 280)

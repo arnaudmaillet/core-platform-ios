@@ -136,6 +136,9 @@ final class MapFacesScene {
     var heardID: String?
     /// The face the sharp cover is for (#2811): the halo's, a media.
     var stillID: String?
+    /// The heard face's picture across a step (#2950): the leaving face's
+    /// frozen still, the arriving one's cross-fade.
+    var heardPicture = MapHeardPicture()
     /// The face wearing the halo (or the halo on its way to it): the
     /// largest of the three, whatever its post (the owner, 2026-12-07).
     var haloID: String?
@@ -187,6 +190,8 @@ final class MapFacesScene {
     var scrubPlaces: (target: String, finals: [String: MapScrubFinal])?
     /// Where each scrubbed face goes, held while it rewinds.
     var scrubGoals: [String: CGVector] = [:]
+    /// The text posts' tiles (#2952, `MapFacesScene+TextTile`).
+    var textTiles = MapFacesTextTiles()
 
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
@@ -218,12 +223,15 @@ final class MapFacesScene {
         for id in ids {
             model.remove(id, at: now)
             releasePictures(of: id)
+            heardPicture.remove(id)
             pictures[id] = nil
             pictureVersions[id] = nil
             badges[id] = nil
             sheetSources[id] = nil
             shapes[id] = nil
             authors.marks[id] = nil
+            textTiles.sources[id] = nil
+            textTiles.tiles[id] = nil
         }
         dataChanged()
     }
@@ -253,6 +261,7 @@ final class MapFacesScene {
             sheetSources[entry.id] = nil
         }
         pictureVersions[entry.id, default: 0] += 1
+        _ = heardPicture.dress(entry.id, post: pin?.postID.rawValue)
         requestPicture(entry.id)
         setNeedsFrame()
     }
@@ -288,11 +297,15 @@ final class MapFacesScene {
             // locked, then the most liked. `RadarPin` carries no friendship
             // or date yet (#2627's backend check): every pin ranks as `rest`.
             let isLocked = marker.rank < 1_000_000
-            model.upsert(
+            let isNew = model.upsert(
                 id: marker.id, coordinate: marker.coordinate,
                 priority: PlacementPriority(rank: .rest, score: marker.rank), isLocked: isLocked,
                 shape: shapes[marker.id] ?? .circle
             )
+            // Its words came first (#2952): its tile with it.
+            if isNew, let tile = textTiles.tiles[marker.id] {
+                model.setTile(tile.placement, for: marker.id, at: CACurrentMediaTime())
+            }
             changed = true
         }
         if changed { dataChanged() }
@@ -425,7 +438,13 @@ final class MapFacesScene {
         if frame.width > 0, heardWidth != frame.width {
             heardWidth = frame.width
             model.placement.topMediaDiameters = PlacementTopThree.mediaDiameters(screenWidth: frame.width)
+            refreshTextTiles()
         }
+        #if DEBUG
+        // The dashboard's k (#2949), until the owner picks one.
+        let growth = MapFaceCornerPanel.growth() ?? MapFaceCornerRule.shipped.growth
+        if model.placement.cornerRule.growth != growth { model.placement.cornerRule.growth = growth }
+        #endif
         let now = CACurrentMediaTime()
         if atlasEpochChanged() { resetPictures() }
         schedulePlacement(frame, now: now)
@@ -433,7 +452,9 @@ final class MapFacesScene {
         model.setEdgeShift(heardEdgeShift(frame), at: now)
         model.step(at: now)
         stepHalo(at: now)
+        stepHeardPicture(at: now)
         stepScrub(at: now)
+        stepTextTile(at: now)
         // ONE halo pass (#2792): the drop in flight, else the halo at rest.
         // A quiet change (#2922): the old halo fades where it stands.
         var halos = [stepHandoff(frame, at: now) ?? restingHalo(frame), stepQuietFade(frame, at: now)]
@@ -488,6 +509,7 @@ final class MapFacesScene {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
             || haloHandoff != nil || haloQuietFade != nil
             || haloFade.isMoving(shown: haloIsShown) || scrub.isMoving
+            || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading
     }
 
     /// The pace frames are asked for at: every display frame while
@@ -572,7 +594,7 @@ extension MapFacesScene {
         let candidates = model.records.values.filter { !$0.isLeaving }.map {
             PlacementCandidate(
                 id: $0.id, anchor: MapPoint($0.coordinate), priority: $0.priority,
-                shape: $0.shape.outline(aspect: $0.aspect)
+                shape: $0.placementShape
             )
         }
         Task { [weak self] in
@@ -778,7 +800,8 @@ extension MapFacesScene {
     private func requestPicture(_ id: String) {
         guard let record = model.records[id], record.tier?.isFace == true, !record.isLeaving else { return }
         let atlas = renderer.atlas
-        if let picture = pictures[id] {
+        // A frozen face keeps its still (#2950): no cover over it.
+        if let picture = pictures[id], !heardPicture.isFrozen(id) {
             let key = "face:\(id)#\(pictureVersions[id] ?? 0)"
             if shownKeys[id] != key, wantedKeys[id] != key || atlas.existingCell(for: key) == nil {
                 wantedKeys[id] = key
@@ -841,6 +864,28 @@ extension MapFacesScene {
         }
     }
 
+    /// `id` freezes on `image` (#2950, `MapHeardPicture`), at the shape it
+    /// has: drawn now and first in the atlas's line, the next frame shows it
+    /// where the live picture was. Its sheet stands still from now.
+    func freeze(_ id: String, on image: CGImage) {
+        guard model.records[id]?.tier?.isFace == true, let shown = shownKeys[id] else { return }
+        let aspect = keyAspects[shown] ?? .square
+        guard let drawn = MapFacePicture(content: .still(image, aspect: aspect)).draw(),
+              let levels = MapFacesAtlas.levels(of: drawn) else { return }
+        let key = heardPicture.freeze(id, on: image)
+        guard renderer.atlas.place(key, levels: levels, frame: frameCount) != nil else {
+            return heardPicture.forget(id)
+        }
+        if let wanted = wantedKeys[id] {
+            owners[wanted] = nil
+            keyAspects[wanted] = nil
+            renderer.atlas.release(wanted)
+        }
+        (wantedKeys[id], owners[key], keyAspects[key]) = (key, id, aspect)
+        setSheet(MapFaceInstance.noCell, rate: 0, for: id)
+        setNeedsFrame()
+    }
+
     private func releasePictures(of id: String) {
         for key in [shownKeys.removeValue(forKey: id), wantedKeys.removeValue(forKey: id)].compactMap({ $0 }) {
             owners[key] = nil
@@ -854,6 +899,7 @@ extension MapFacesScene {
     private func evicted(_ key: String) {
         if let id = owners.removeValue(forKey: key) {
             keyAspects[key] = nil
+            heardPicture.forget(id, key: key)
             if shownKeys[id] == key {
                 shownKeys[id] = nil
                 model.setPicture(cell: MapFaceInstance.noCell, for: id, at: CACurrentMediaTime())

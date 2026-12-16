@@ -50,15 +50,65 @@ struct MapFaceAuthorMarkTests {
         #expect(diameter >= 12 && diameter <= 18)
     }
 
-    /// The heard face (the halo's) wears no mark: its pill shows the same
-    /// avatar (the owner 2026-12-15). The halo gone, the mark is back.
+    /// The heard face wears no mark: its pill shows the same avatar (the
+    /// owner 2026-12-15). Its size says so, not the halo's flag (#2952): the
+    /// second of the three wears it, flag or not.
     @Test func theHeardFaceWearsNoMark() {
-        var model = model()
+        var heard = model(tier: .topFirst)
+        heard.setAuthor(7, for: "a")
+        heard.setHalo("a")
+        #expect(heard.instances().count == 1)
+        var second = model(tier: .topSecond)
+        second.setAuthor(7, for: "a")
+        #expect(second.instances().count == 2)
+        second.setHalo("a")
+        #expect(second.instances().count == 2, "the flag alone changes nothing")
+    }
+
+    /// The owner's device check (#2952, 2026-12-15): a face growing into
+    /// its text tile keeps no avatar — the pill under it shows it. Its mark
+    /// fades with the tile's growth and comes back as it narrows; heard, it
+    /// wears none.
+    @Test func aTextBubbleGrowingIntoItsTileLosesItsMarkWithTheGrowth() throws {
+        // At the second's size, so the widening alone says how far it grew.
+        var model = model(tier: .topSecond)
         model.setAuthor(7, for: "a")
+        let tile = PlacementShape.Tile(aspect: 2.8, side: 140, corner: MapFaceShape.squareCorner)
+        _ = model.setTile(tile, for: "a", at: 5)
+        func share(at aspect: Double) throws -> Double {
+            model.setVisualShape(MapFaceVisualShape(aspect: aspect, corner: MapFaceShape.squareCorner), of: "a")
+            return model.markShare(of: try #require(model.records["a"]))
+        }
+        let bubble = try share(at: 1), half = try share(at: 2.8.squareRoot()), grown = try share(at: 2.8)
+        #expect(bubble == 1 && half > 0.4 && half < 0.6 && grown == 0, "\(bubble) \(half) \(grown)")
+        // Its instance's alpha follows; gone, no instance at all.
+        _ = try share(at: 2.8.squareRoot())
+        let marked = model.instances()
+        #expect(marked.count == 2 && abs(Double(marked[1].alpha) - half * Double(marked[0].alpha)) < 1e-3)
+        _ = try share(at: 2.8)
+        #expect(model.instances().count == 1, "the grown tile wears none")
+        _ = try share(at: 1.2)
+        #expect(model.instances().count == 2, "narrowing back, it returns")
+    }
+
+    /// A face the swipe grows toward the heard look fades its mark with its
+    /// size, from the second's (72 pt, whole) to the heard face's (88 pt,
+    /// none); the halo's flag moving changes nothing (#2952).
+    @Test func aFaceTheSwipeGrowsFadesItsMarkWithItsSize() throws {
+        var model = model(tier: .topSecond)
+        model.setAuthor(7, for: "a")
+        let second = PlacementTopThree.diameters[1], heard = PlacementTopThree.diameters[0]
+        func share(at side: Double) throws -> Double {
+            model.setVisualScale(side / second, of: "a")
+            return model.markShare(of: try #require(model.records["a"]))
+        }
+        #expect(abs(try share(at: second) - 1) < 1e-9)
+        #expect(abs(try share(at: (second + heard) / 2) - 0.5) < 1e-9)
+        #expect(try share(at: heard) < 1e-9)
         model.setHalo("a")
-        #expect(model.instances().count == 1)
+        #expect(try share(at: (second + heard) / 2) > 0.49, "the flag alone changes nothing")
         model.setHalo(nil)
-        #expect(model.instances().count == 2)
+        #expect(try share(at: heard) < 1e-9)
     }
 
     /// A circle's corner is at 45° on its outline; a rounded square's

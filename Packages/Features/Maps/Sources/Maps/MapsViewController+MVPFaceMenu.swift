@@ -9,8 +9,9 @@ import UIKit
 // the heard pill and folds back into it (the owner 2026-12-15): a face is
 // drawn in Metal and has no view the menu could morph from, and a stand-in
 // over it read as a blur. A long press on the heard face or on its pill opens
-// it there; on another face, the map steps to that face first (the rotor's
-// step), and the menu opens once the pill names it. Each correction is visible at once and lasting
+// it there, downward (#2948, `MapHeardMenuLift`); on another face, the map
+// steps to that face first (the rotor's step), and the menu opens once the
+// pill names it. Each correction is visible at once and lasting
 // (`MapFaceCorrections`); Report and Block are the app's own flows.
 // VoiceOver has the same verbs on the face.
 
@@ -40,7 +41,7 @@ extension MapsViewController {
             let delay = LaunchArgument.mapFaceMenuDemo.doubleValue() ?? 18
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak mapbox] in
                 guard let mapbox else { return }
-                let id = mapbox.faces.heardID ?? mapbox.faces.slots(camera: mapbox.map.cameraState)?
+                let id = mapbox.heardFaceID ?? mapbox.faces.slots(camera: mapbox.map.cameraState)?
                     .first { !$0.isDot && mapbox.store.entry($0.id) != nil }?.id
                 if let id { self?.presentFaceMenu(id) }
             }
@@ -59,12 +60,35 @@ extension MapsViewController {
     func presentFaceMenu(_ id: String) {
         guard let mapbox = canvas as? MapboxCanvas, openGate.canOpen, offerSheet == nil,
               mapbox.store.entry(id) != nil else { return }
+        // ⚠️ A PRESS ON THE FACE A PILL SETTLES ON OPENS THE MENU
+        // (#2948, the owner's recording 2026-12-15: "sometimes a long press
+        // doesn't open the menu"). A rewind or a landing runs on its own to
+        // a pill at rest: the ride ends now, the pill whole under its face,
+        // and the menu opens out of it (`openPendingFaceMenu`, from the
+        // ride's end or the heard face's placement). The finger's own slide
+        // still holds the menu: the press is the navigator's then.
+        let settlesOn = mvp.pillMotion.phase == .rewinding
+            ? mvp.pillFaceID : mvp.pillTarget?.id ?? mapbox.snappedNav.focusedID
+        if mvp.pillMotion.settlesForMenu, id == settlesOn {
+            mapbox.cancelFaceTap()
+            Haptics.play(.held)
+            mvp.pendingFaceMenu = (id, Date().addingTimeInterval(Self.faceMenuWait))
+            mvp.pillRider.settleNow()
+            return
+        }
+        guard !mvp.pillMotion.isMoving else { return }
         // The face's tap lets go: the lift that ends this press opens nothing.
         mapbox.cancelFaceTap()
         Haptics.play(.held)
-        if mapbox.faces.heardID == id, let pill = mvp.heardPill, !pill.isHidden, pill.alpha > 0.5 {
+        // ⚠️ THE FACE IN THE LIGHT, NOT ONLY A HEARD ONE (#2948, the owner's
+        // recording 2026-12-15): the pill names a text post's face and a
+        // silent media's too (`heardMarker`), which no sound makes heard;
+        // checked against `faces.heardID` alone, a press on them stepped to
+        // the face it was on and waited for a heard face that never came —
+        // no menu.
+        if mapbox.heardFaceID == id, mvp.heardPill?.isHidden == false, mvp.pillMotion.allowsMenu {
             mvp.pendingFaceMenu = nil
-            return pill.openMenu()
+            return openHeardMenu()
         }
         mvp.pendingFaceMenu = (id, Date().addingTimeInterval(Self.faceMenuWait))
         mapbox.snappedNav.focusByRotor(id)
@@ -76,11 +100,11 @@ extension MapsViewController {
     /// The pill names the pressed face now: its menu opens.
     func openPendingFaceMenu() {
         guard let pending = mvp.pendingFaceMenu, let mapbox = canvas as? MapboxCanvas,
-              let pill = mvp.heardPill, !pill.isHidden else { return }
+              mvp.heardPill?.isHidden == false, mvp.pillMotion.allowsMenu else { return }
         guard Date() < pending.until else { mvp.pendingFaceMenu = nil; return }
-        guard mapbox.faces.heardID == pending.id else { return }
+        guard mapbox.heardFaceID == pending.id else { return }
         mvp.pendingFaceMenu = nil
-        pill.openMenu()
+        openHeardMenu()
     }
 
     // MARK: - The verbs

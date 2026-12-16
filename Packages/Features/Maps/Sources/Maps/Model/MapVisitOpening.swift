@@ -1,0 +1,79 @@
+import CoreLocation
+import CoreModels
+import Foundation
+
+/// A new window every visit (#2938, the map review's N7, ranked first
+/// against "repetition"): two clocks, as in a calm shop with a fast rotation
+/// — within a visit nothing reshuffles unless the viewer acts; between
+/// visits, the opening changes.
+///
+/// Everything here is decided ONCE, at the visit's opening, from the visits
+/// before (`MapVisits`): nothing of it moves anything during the visit.
+///
+/// - **The heard post** is never one heard in the last two visits; if every
+///   candidate was, the least recently heard (`recentlyHeard`, read by
+///   `PlacementTopThree.pick`'s `heard`).
+/// - **The top three** skip those posts while others are in view.
+/// - **No face's size** comes from a visit: neither its post's age nor
+///   having been seen before sets it (the owner, 2026-12-16 — size means
+///   importance only; the rotation between visits is the two rules above).
+/// - **After `ownAreaAfter` away**, the map opens on the viewer's own area
+///   at neighbourhood zoom; under it, where it was left (`region`).
+/// Pure.
+struct MapVisitOpening: Equatable {
+    /// The posts heard in the last two visits (≥ `heardSeconds` as the
+    /// heard post, muted or not, or opened), each with when it was last
+    /// heard.
+    let recentlyHeard: [PostID: Date]
+    /// How long the viewer was away: from the previous visit's last moment
+    /// on the map to this opening. Nil: the first visit.
+    var away: TimeInterval?
+    /// Where the map was left at the previous visit.
+    let leftRegion: MapRegion?
+
+    /// The visits whose heard posts the opening keeps out.
+    static let rememberedVisits = 2
+    /// The seconds a post is heard for to count as heard.
+    static let heardSeconds: TimeInterval = 3
+    /// Away this long or more: the map opens on the viewer's own area.
+    static let ownAreaAfter: TimeInterval = 6 * 3600
+    /// Back after this long away, the app still running: a new visit. A
+    /// launch always is one. Analytics' usual session timeout (30 min): a
+    /// glance at a message and back is the same visit.
+    static let newVisitAfter: TimeInterval = 30 * 60
+
+    /// Whether a return to the map after `away` (nil: no visit known)
+    /// starts a new visit: `newVisitAfter` or more.
+    static func startsNewVisit(away: TimeInterval?) -> Bool {
+        guard let away else { return true }
+        return away >= newVisitAfter
+    }
+
+    /// Whether the map opens on the viewer's own area: away
+    /// `ownAreaAfter` or more.
+    var opensOnOwnArea: Bool { (away ?? 0) >= Self.ownAreaAfter }
+
+    /// Where the map opens: after `ownAreaAfter` away, the viewer's own
+    /// area — `here` (their place, location allowed and known), else where
+    /// the map was left — at neighbourhood zoom (`neighbourhood`'s span);
+    /// under it, where it was left. Nil: nothing to go by (the first visit),
+    /// the screen's own default.
+    func region(here: CLLocationCoordinate2D?, neighbourhood: MapSpan) -> MapRegion? {
+        guard opensOnOwnArea else { return leftRegion }
+        guard let centre = here ?? leftRegion?.center else { return nil }
+        return MapRegion(center: centre, span: neighbourhood)
+    }
+
+    /// Whether showing `target` from `current` is a move at all: its centre
+    /// a twentieth of the view's width away or more, or its width a tenth
+    /// larger or smaller. Widths, not heights: a region is fitted to the
+    /// screen by its width, and the map's own region is the screen's
+    /// shape. A move to where the map already is only holds the faces.
+    static func moves(from current: MapRegion, to target: MapRegion) -> Bool {
+        let width = max(current.span.longitudeDelta, 1e-9)
+        let across = abs(target.center.longitude - current.center.longitude) / width
+        let down = abs(target.center.latitude - current.center.latitude) / width
+        let ratio = target.span.longitudeDelta / width
+        return max(across, down) >= 0.05 || abs(ratio - 1) >= 0.1
+    }
+}

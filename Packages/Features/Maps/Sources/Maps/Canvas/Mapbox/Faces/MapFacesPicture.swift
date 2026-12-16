@@ -19,6 +19,9 @@ struct MapFacePicture: @unchecked Sendable {
         /// A synthetic face's picture (`-map-faces-synthetic`): a hue and a
         /// number.
         case swatch(hue: Double, label: String)
+        /// A heard face's last frame, frozen as it stopped being heard
+        /// (#2950), drawn at the shape the face had then.
+        case still(CGImage, aspect: MapFaceAspect)
     }
 
     let content: Content
@@ -27,7 +30,7 @@ struct MapFacePicture: @unchecked Sendable {
     /// synthetic swatch, which keeps the rim.
     var rimKind: MapFaceRim.Kind? {
         switch content {
-        case .cover: .cover
+        case .cover, .still: .cover
         case .icon: .icon
         case .avatar: .avatar
         case .name: .name
@@ -48,6 +51,7 @@ struct MapFacePicture: @unchecked Sendable {
     /// backend caps the thumbnail's long side, the clip's poster is its first
     /// frame) — and square for anything else.
     var aspect: MapFaceAspect {
+        if case .still(_, let aspect) = content { return aspect }
         guard case .cover = content else { return .square }
         return MapFaceAspect.of(shownCover)
     }
@@ -113,6 +117,9 @@ struct MapFacePicture: @unchecked Sendable {
             let aspect = MapFaceAspect.of(cover)
             guard aspect != .square else { return cover }
             return Self.stretched(cover, cropTo: aspect.ratio, side: side)
+        case .still(let image, let aspect):
+            guard aspect != .square else { return image }
+            return Self.stretched(image, cropTo: aspect.ratio, side: side)
         case .avatar(let avatar):
             return avatar
         case .icon(let icon):

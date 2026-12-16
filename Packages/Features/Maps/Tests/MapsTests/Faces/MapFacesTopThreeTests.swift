@@ -34,14 +34,16 @@ struct PlacementTopThreePickTests {
         #expect(PlacementTopThree.tier(rank: 3) == nil)
     }
 
-    @Test func aClassOutranksLikesAsThePlacementOrdersThem() {
+    /// #2939: a friend's post no longer leads by its class — it holds the
+    /// kept seat, after the most liked.
+    @Test func aFriendsPostTakesTheKeptSeatNotTheLead() {
         let candidates = [
             PlacementTopThree.Candidate(
                 id: "friend", priority: PlacementPriority(rank: .friend, score: 1), centre: CGPoint(x: 100, y: 100)
             ),
             spot("liked", 200, 200, score: 5_000),
         ]
-        #expect(PlacementTopThree.pick(candidates, viewport: viewport, current: [], weighting: .flat) == ["friend", "liked"])
+        #expect(PlacementTopThree.pick(candidates, viewport: viewport, current: [], weighting: .flat) == ["liked", "friend"])
     }
 
     /// A, B and D picked; a more popular N just past the left edge, C near
@@ -81,8 +83,8 @@ struct PlacementTopThreePickTests {
 }
 
 /// The pick leans to the centre (#2766, the owner 2026-12-06): inside the
-/// free map, popularity times a centre factor, the class first, members
-/// holding their place and rank unless beaten by the margin.
+/// free map, popularity times a centre factor, members holding their place
+/// and rank unless beaten by the margin.
 struct PlacementTopThreeCentreTests {
     /// The free map of a 400 × 800 screen less a 60 pt top bar and a
     /// 140 pt bottom row: its centre (200, 360).
@@ -130,14 +132,16 @@ struct PlacementTopThreeCentreTests {
         #expect(abs(previous - weighting.edgeFloor) < 1e-12)
     }
 
-    @Test func theClassStillComesFirst() {
+    /// #2939: the class no longer comes first — a friend's post at the edge
+    /// stands after the liked one, in the kept seat.
+    @Test func aFriendsPostAtTheEdgeStandsAfterTheLiked() {
         let candidates = [
             PlacementTopThree.Candidate(
                 id: "friend", priority: PlacementPriority(rank: .friend, score: 1), centre: CGPoint(x: 40, y: 100)
             ),
             spot("liked", 200, 360, score: 5_000),
         ]
-        #expect(PlacementTopThree.pick(candidates, viewport: free, current: []) == ["friend", "liked"])
+        #expect(PlacementTopThree.pick(candidates, viewport: free, current: []) == ["liked", "friend"])
     }
 
     @Test func theRanksFollowTheScore() {
@@ -202,10 +206,17 @@ struct PlacementTopThreeLayoutTests {
         let faces = Dictionary(uniqueKeysWithValues: layout.entries.filter(\.tier.isFace).map { ($0.id, $0) })
         let candidates = PlacementFixtures.circles(layout, index: index, projection: camera.projection)
             .compactMap { circle -> PlacementTopThree.Candidate? in
-                guard faces[circle.id] != nil, let slot = index.slot(of: circle.id) else { return nil }
-                return PlacementTopThree.Candidate(
-                    id: circle.id, priority: index.candidates[slot].priority, centre: CGPoint(x: circle.x, y: circle.y)
+                guard let face = faces[circle.id], let slot = index.slot(of: circle.id) else { return nil }
+                // Scored by its place in the placement's order, as on the
+                // map, where both follow the likes (#2939: the pick ranks by
+                // likes, not by the fixture's classes).
+                let score = Double(index.candidates.count - slot)
+                var candidate = PlacementTopThree.Candidate(
+                    id: circle.id, priority: PlacementPriority(rank: .rest, score: score),
+                    centre: CGPoint(x: circle.x, y: circle.y)
                 )
+                candidate.tier = face.tier
+                return candidate
             }
         return PlacementTopThree.pick(candidates, viewport: screen, current: current, weighting: .flat)
     }

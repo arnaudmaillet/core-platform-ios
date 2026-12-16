@@ -53,6 +53,9 @@ protocol MapSnappedNavHost: AnyObject {
     /// The scrubbing finger lifted: the step goes on from where the faces
     /// are (`commits`), else they rewind.
     func snappedScrubEnded(commits: Bool)
+    /// The ghost thumb's scrub lifted (#2940): the faces rewind, as a
+    /// finger's released short would, and nothing is measured.
+    func snappedGhostScrubEnded()
     /// The step keeps the viewer's zoom (#2923, revision 2): a face's post;
     /// how the camera would go to a post, the flick going `direction`
     /// (`MapStepMove`, a bell only if `allowsBell`); the step onto a face
@@ -68,6 +71,7 @@ extension MapSnappedNavHost {
     func snappedUserStepped() {}
     func snappedScrub(_ scrub: MapSnappedScrub?) {}
     func snappedScrubEnded(commits: Bool) {}
+    func snappedGhostScrubEnded() { snappedScrubEnded(commits: false) }
     func snappedPost(ofFace id: String) -> MapSnappedReach.Post? { nil }
     func snappedStepMove(to post: MapSnappedReach.Post, direction: CGVector, allowsBell: Bool) -> MapStepMove {
         .pan(duration: MapStepMoveTuning.standard.panDurations.lowerBound)
@@ -301,12 +305,13 @@ final class MapSnappedNavigator: NSObject {
     /// toward the reach, the heard face shrinks, and crossing it ticks once.
     /// The aim switches faces only past the hysteresis; each change of
     /// target ticks lightly (#2832, the owner 2026-12-15: "garde le tick").
-    func scrub(translation: CGVector, speed: CGFloat) {
+    /// Without `haptics` (the ghost thumb's, #2940), neither ticks.
+    func scrub(translation: CGVector, speed: CGFloat, haptics: Bool = true) {
         let candidates = host.snappedCandidates()
         let origin = aimOrigin(candidates)
         let aim = aim(translation: translation, speed: speed)
         let distance = hypot(translation.dx, translation.dy)
-        if arming.update(MapStepScrub.progress(distance: distance)) { playHaptic(.armed) }
+        if arming.update(MapStepScrub.progress(distance: distance)), haptics { playHaptic(.armed) }
         let progress = MapStepScrub.shownProgress(distance: distance)
         guard let aim, let best = aim.target else {
             resetScrub(keepingArming: true)
@@ -321,7 +326,7 @@ final class MapSnappedNavigator: NSObject {
         } ?? false
         let id = aimLatch.update(best: best.id, direction: aim.direction, latchedHolds: holds)
         let target = id == best.id ? best : latched ?? best
-        if target.id != aimKey { playHaptic(.tick) }
+        if target.id != aimKey, haptics { playHaptic(.tick) }
         aimKey = target.id
         scrubTarget = target
         host.snappedScrub(MapSnappedScrub(
@@ -333,6 +338,24 @@ final class MapSnappedNavigator: NSObject {
         scrubTarget = nil
         aimLatch.reset()
         if !keepingArming { arming = MapScrubArming() }
+    }
+
+    // MARK: - The ghost thumb (#2940)
+
+    /// The ghost thumb slides by `translation`: the finger's own scrub, the
+    /// faces following as they would under a finger, silent — no tick.
+    func ghostScrub(translation: CGVector) {
+        guard !mode.isFree else { return }
+        scrub(translation: translation, speed: 0, haptics: false)
+    }
+
+    /// The ghost thumb lifts: the faces rewind in the scrub's fixed rewind.
+    /// A ghost never steps, whatever it slid.
+    func ghostLifted() {
+        aimKey = nil
+        let wasScrubbing = scrubTarget != nil
+        resetScrub()
+        if wasScrubbing { host.snappedGhostScrubEnded() }
     }
 
     // MARK: - Free
@@ -632,6 +655,12 @@ final class MapSnappedNavigator: NSObject {
     /// A new visit (#2924): a new trail.
     func startTrail() {
         trail.reset()
+    }
+
+    /// A new visit opens (#2938): the focus a step left goes, and the
+    /// opening's pick decides the heard post.
+    func forgetFocus() {
+        focusID = nil
     }
 
     /// The focus moves to the face hiding it (`snappedShownFocus`): the

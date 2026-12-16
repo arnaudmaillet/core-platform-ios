@@ -76,6 +76,28 @@ struct SnapDeviceRound2Tests {
         #expect(replica.overrideUserInterfaceStyle == .dark)
     }
 
+    /// A TEXT page flies no replica (#2952): the map's text tile flies into
+    /// it through the hero, and a media page's rail, emotes and counts flew
+    /// over its words. A media page keeps its replica (above).
+    @Test func aTextPageFliesNoReplica() {
+        let feed = SnapFeedViewController(
+            viewModel: FeedViewModel(repository: RoundTwoSilentProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
+            bookmarks: PostBookmarkStore(scope: StorageScope()),
+            savedSounds: SavedSoundStore(scope: StorageScope()),
+            viewer: { nil }
+        )
+        feed.loadViewIfNeeded()
+        feed.view.frame = Layout.screen
+        feed.seedProjection([FeedItemDisplayModel(
+            id: PostID("t"), authorID: ProfileID("a"), authorName: "Ava", metaText: "",
+            avatarURL: nil, caption: "words", mediaURL: nil, mediaKind: .image,
+            thumbnailURL: nil, audioText: nil
+        )])
+        feed.view.layoutIfNeeded()
+        #expect(feed.zoomFlightChrome() == nil, "a media rail flew over a text page")
+    }
+
     /// The replica is built in the opening tap's turn, so it takes a spare
     /// built at rest (#2126) — and is configured all the same.
     @Test func theFlightReplicaTakesASpare() throws {

@@ -438,7 +438,9 @@ final class MapsViewController: UIViewController {
         observeFavoriteChanges()
         restoreRow()
         loadRow()
-        canvas.setRegion(Self.defaultRegion, animated: false)
+        // The visit's opening (#2938): where the map was left, or the
+        // viewer's own area after a long absence.
+        canvas.setRegion(openLaunchVisit(), animated: false)
         // The pins of the last viewports, on the first frame (#893): offline,
         // the map is not empty; online, the first query revalidates them in
         // place. Not under the locked guest veil, which shows no pins.
@@ -516,6 +518,7 @@ final class MapsViewController: UIViewController {
         // The heard face plays again, from where its page left it (#2769).
         isHeardSuspended = false
         refreshHeardFace()
+        teachingAppeared()
         // Back from a reader opened from the map (#2926): its
         // count first (#2935).
         usageReaderClosed()
@@ -601,6 +604,7 @@ final class MapsViewController: UIViewController {
         // (#2769) — sound out, player back to the pool.
         isHeardSuspended = true
         refreshHeardFace()
+        teachingDisappeared()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -769,6 +773,7 @@ final class MapsViewController: UIViewController {
         installSeams()
         installFaceMenu()
         installUsage()
+        installTeaching()
     }
 
     // MARK: - The picture the viewer is leaving

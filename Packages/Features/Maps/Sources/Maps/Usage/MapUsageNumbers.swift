@@ -11,6 +11,9 @@ struct MapUsageNumbers: Equatable {
     static let notFingerSecondsPerMinute = 3.0
     static let ringFullWatchShare = 0.7
     static let facesSeenShare = 0.2
+    /// Above this share of accidental edge-zoom starts, the owner decides
+    /// whether the edge zoom goes (#2941).
+    static let accidentalEdgeZoomShare = 0.05
 
     var minutes: Double { tally.sessionSeconds / 60 }
 
@@ -31,6 +34,10 @@ struct MapUsageNumbers: Equatable {
 
     /// Faces at an opening already seen at the previous one (target < 20 %).
     var facesSeen: Double? { Self.share(tally.openingFacesSeen, of: tally.openingFaces) }
+
+    /// Edge-zoom starts let go within 300 ms, accidental (#2941, target
+    /// ≤ 5 %).
+    var accidentalEdgeZooms: Double? { Self.share(tally.cancelledEdgeZooms, of: tally.edgeZoomGrabs) }
 
     var heardPerMinute: Double? { minutes > 0 ? Double(tally.heard) / minutes : nil }
     var heardOpenRate: Double? { Self.share(tally.heardOpened, of: tally.heard) }
@@ -71,7 +78,7 @@ struct MapUsageNumbers: Equatable {
 
     var targets: [Line] {
         let notFinger = notFingerPerMinute
-        let ring = ringFullWatch, seen = facesSeen
+        let ring = ringFullWatch, seen = facesSeen, accidental = accidentalEdgeZooms
         return [
             Line(
                 title: "Camera not driven by the finger (cuts, app)",
@@ -89,6 +96,10 @@ struct MapUsageNumbers: Equatable {
             Line(
                 title: "Faces already seen at the last opening", value: Self.percent(seen), target: "< 20 %",
                 met: seen.map { $0 < Self.facesSeenShare }
+            ),
+            Line(
+                title: "Edge zooms let go ≤ 300 ms (accidental)", value: Self.percent(accidental), target: "≤ 5 %",
+                met: accidental.map { $0 <= Self.accidentalEdgeZoomShare }
             ),
         ]
     }

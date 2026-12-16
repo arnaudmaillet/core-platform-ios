@@ -31,7 +31,7 @@ enum MapFacesShaders {
         float4 mBase; float4 mCol0; float4 mCol1;
         float4 gBase; float4 gCol0; float4 gCol1; float4 gCol2;
         float4 eye; float4 centre; float4 ecCentre; float4 view; float4 misc; float4 rim; float4 clock;
-        float4 tilt; float4 live; float4 halo;
+        float4 tilt; float4 live; float4 halo; float4 picture; float4 text;
     };
 
     struct Projected { float4 clip; float visible; };
@@ -106,6 +106,9 @@ enum MapFacesShaders {
     constant uint kNoCell = 4294967295u; // `MapFaceInstance.noCell`
     // How much a pressed face's picture dims (#2773).
     constant float kPressedDim = \(MapFaceInstance.pressedDim);
+    // A bubble growing into its text tile (#2952, `MapTextTileFade.icon`):
+    // its icon whole up to this width over height, gone past the next.
+    constant float2 kIconFade = float2(\(MapTextTileFade.iconFrom), \(MapTextTileFade.iconTo));
     // The heard face's halo (#2769): its reach off the outline and its
     // strength, at rest and at its pulse's top (points); its gradient's ends.
     constant float2 kHaloReach = float2(\(MapFaceHalo.restReach), \(MapFaceHalo.fullReach));
@@ -199,7 +202,11 @@ enum MapFacesShaders {
         float2 corner = float2((vid & 1u) ? 1.0 : -1.0, (vid & 2u) ? 1.0 : -1.0);
         Projected p = projectAnchor(f.mercHi, f.mercLo, f.ecef.xyz, u);
         float alpha = f.alpha * p.visible;
-        o.local = corner * kMargin;
+        // ⚠️ THE QUAD COVERS THE FACE'S BOX (#2952): a text tile is ~3:1,
+        // its half width ~1.7 radii, past the margin a square or a 4:5 face
+        // fits in — clipped there, its sides were cut square.
+        float2 margin = max(float2(kMargin), faceHalf(f.aspect) + (kMargin - 1.0));
+        o.local = corner * margin;
         o.flags = f.flags;
         o.cell = f.cell;
         o.badge = f.badge;
@@ -238,7 +245,7 @@ enum MapFacesShaders {
             o.position = float4(2.0, 2.0, 2.0, 1.0); // outside the clip volume: culled
             return o;
         }
-        float2 offsetPt = f.offset + corner * radiusPt * kMargin;
+        float2 offsetPt = f.offset + corner * radiusPt * margin;
         float4 clip = p.clip;
         clip.x += offsetPt.x * 2.0 / u.view.x * clip.w;
         clip.y -= offsetPt.y * 2.0 / u.view.y * clip.w;
@@ -312,10 +319,16 @@ enum MapFacesShaders {
     // `face` its width over its height, the frame's own `u.live.w`), from
     // the decoder's luma and chroma planes (BT.709, video or full range) or
     // a BGRA frame.
+    //
+    // ⚠️ A BGRA FRAME SAMPLES IN RGB ORDER (#2950, the owner's device
+    // 2026-12-15: a composed clip's live picture turned its blue sky orange
+    // and its red arrow blue at each step): a `bgra8Unorm` texture is read
+    // back as r, g, b, a whatever its bytes' order. It was swizzled `.bgr`
+    // once more, red and blue swapped against the cover beside it.
     static float3 liveFrame(float2 local, float face, texture2d<float> luma, texture2d<float> chroma, sampler s,
                             FaceUniforms u) {
         float2 uv = 0.5 + local * 0.48 * fillScale(face, u.live.w);
-        if (u.live.x > 2.5) { return luma.sample(s, uv).bgr; }
+        if (u.live.x > 2.5) { return luma.sample(s, uv).rgb; }
         float y = luma.sample(s, uv).r;
         float2 c = chroma.sample(s, uv).rg;
         if (u.live.x < 1.5) {
@@ -328,6 +341,22 @@ enum MapFacesShaders {
         return clamp(rgb, 0.0, 1.0);
     }
 
+    // The live face's picture over `before`, the cell's or sheet's (#2769):
+    // its sharp cover (#2811, BGRA, read in RGB order as a frame is), then
+    // its clip's frame over that, cross-fading in as the first is ready
+    // (#2950, `u.picture.x`) — never cut in.
+    static float3 livePicture(float3 before, float2 local, float face, texture2d<float> luma,
+                              texture2d<float> chroma, texture2d<float> still, sampler s, FaceUniforms u) {
+        float3 picture = before;
+        if (u.picture.y > 0.5) {
+            picture = still.sample(s, 0.5 + local * 0.48 * fillScale(face, u.picture.z)).rgb;
+        }
+        if (u.live.x > 0.5) {
+            picture = mix(picture, liveFrame(local, face, luma, chroma, s, u), u.picture.x);
+        }
+        return picture;
+    }
+
 
     fragment float4 faceFragment(VOut in [[stage_in]],
                                  texture2d_array<float> atlas [[texture(0)]],
@@ -337,7 +366,9 @@ enum MapFacesShaders {
                                  texture2d<float> backdrop [[texture(2)]],
                                  constant float &hasBackdrop [[buffer(2)]],
                                  texture2d<float> liveLuma [[texture(3)]],
-                                 texture2d<float> liveChroma [[texture(4)]]) {
+                                 texture2d<float> liveChroma [[texture(4)]],
+                                 texture2d<float> liveStill [[texture(5)]],
+                                 texture2d<float> textTile [[texture(6)]]) {
         // The face's outline: its circle, or its rounded square (#2648). The
         // dot stays a circle (`dpx`).
         float corner = faceCorner(in.flags);
@@ -388,16 +419,37 @@ enum MapFacesShaders {
         float2 across = in.local / in.box;
         float faceAspect = in.box.x / in.box.y;
         float2 filled = across * fillScale(faceAspect, in.content);
-        if (in.cell != kNoCell) {
+        if (in.cell != kNoCell && bubble && in.box.x != in.box.y) {
+            // A bubble growing into its text tile (#2952): its icon keeps its
+            // size on the face's short side, centred — never stretched — and
+            // fades out as the face widens (`MapTextTileFade.icon`).
+            float2 onShort = in.local / min(in.box.x, in.box.y);
+            float4 pic = float4(0.0);
+            if (max(abs(onShort.x), abs(onShort.y)) <= 1.0) {
+                pic = atlas.sample(s, in.uvOrigin + (onShort * 0.48 + 0.5) * u.misc.y, in.page);
+            }
+            pic *= 1.0 - smoothstep(kIconFade.x, kIconFade.y, max(faceAspect, 1.0 / faceAspect));
+            picture = pic.rgb + disc * (1.0 - pic.a);
+        } else if (in.cell != kNoCell) {
             float2 uv = in.uvOrigin + (filled * 0.48 + 0.5) * u.misc.y;
             float4 pic = atlas.sample(s, uv, in.page);
             picture = pic.rgb + disc * (1.0 - pic.a);
         }
+        // The heard text tile's words over its bubble (#2952), faded in over
+        // the end of its growth (`u.text.x`, `MapTextTileFade.text`).
+        // Fitted, never cropped: a face not yet at its tile's ratio shows all
+        // its words a little smaller, the ground (the picture's clamped edge)
+        // round them — never a letter cut at its sides.
+        if ((in.flags & 256u) != 0u) {
+            float2 fit = faceAspect < u.text.z ? float2(1.0, u.text.z / faceAspect) : float2(faceAspect / u.text.z, 1.0);
+            float3 words = textTile.sample(s, 0.5 + across * 0.48 * fit).rgb;
+            picture = mix(picture, words, u.text.x);
+        }
         if (in.sheet != kNoCell) {
             picture = sheetFrame(in.sheet, in.sheetRate, filled, sheets, s, u);
         }
-        if ((in.flags & 16u) != 0u && u.live.x > 0.5) {
-            picture = liveFrame(across, faceAspect, liveLuma, liveChroma, s, u);
+        if ((in.flags & 16u) != 0u) {
+            picture = livePicture(picture, across, faceAspect, liveLuma, liveChroma, liveStill, s, u);
         }
         if ((in.flags & 4u) != 0u) { picture *= 0.55; }
         // Pressed (#2773): the picture dims, as a pressed cell does; the rim
@@ -455,7 +507,7 @@ enum MapFacesShaders {
     // `MapHaloHandoffUniforms` is its Swift twin. Points, y down.
     struct HandoffUniforms {
         float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; float4 cuts; float4 outlines;
-        float4 aspects;
+        float4 aspects; float4 wave;
     };
 
     // The mark's cut of the faces it leaves and joins (#2792): their tips,
@@ -539,6 +591,22 @@ enum MapFacesShaders {
         return dot(p, float2(a, b)) - r1;
     }
 
+    // How much of the face the halo leaves covers `p`, 0…1 (#2951): its
+    // picture's edge where the face visibly ends — less its mark's cut, plus
+    // the mark, when it cuts — antialiased over a pixel.
+    // Nothing with no face left (the halo at rest, `outlines.y` 0).
+    static float leavingHole(float2 p, constant HandoffUniforms &h, float4 fromTip, float4 fromDirs) {
+        if (h.outlines.y <= 0.5) { return 0.0; }
+        float ppp = max(h.cuts.w, 1.0);
+        if (h.cuts.x < 0.5) { return coverage(handoffShape(p, h.from.xy, h.outlines.y, h.from.w, h.aspects.x) * ppp); }
+        float rr = max(h.outlines.x, 0.01);
+        float2 box = faceHalf(h.aspects.x);
+        float2 m = (p - h.from.xy) / rr - float2(0.0, kMarkCentreY + box.y - 1.0);
+        float picture = handoffCutShape(p, h.from.xy, h.outlines.x, h.cuts.z, h.outlines.y, h.from.w, h.aspects.x,
+                                        fromTip, fromDirs);
+        return coverage(min(picture, markEllipse(m, kMarkRadii) * rr) * ppp);
+    }
+
     // One point of the halo's pass (`handoffFragment`), its faces' tips found
     // (`handoffTips`): the tests run it on the GPU too.
     static float4 handoffColour(float2 p, constant HandoffUniforms &h, float4 fromTip, float4 fromDirs,
@@ -558,7 +626,11 @@ enum MapFacesShaders {
         // by how far that face's shape has risen; the tail stays the tail
         // outside it. Landed, the head IS the face's shape, cut and all.
         float r1 = max(h.head.z, 0.5);
-        float disc = length(rel) - r1;
+        // On a wide face the head stretches along its long side into the
+        // ellipse the face holds (#2952, `MapHaloShape.waveStretch`): the
+        // wave it melts into the outline lower, spread along it.
+        float stretch = max(h.wave.x, 1.0);
+        float disc = stretch > 1.0001 ? markEllipse(rel, float2(r1 * stretch, r1)) : length(rel) - r1;
         float head = disc;
         if (h.cuts.x > 0.5) {
             float scale = h.outlines.x / max(h.outlines.y, 0.01);
@@ -586,6 +658,16 @@ enum MapFacesShaders {
             : handoffShape(p, h.to.xy, h.to.z, h.to.w, h.aspects.y);
         d = handoffUnion(handoffUnion(d, dFrom, h.head.w), dTo, h.head.w);
         float glow = handoffGlow(d, h.view.w) * h.view.z; // dimmer midway, bright at either face
+        // ⚠️ NEVER OVER THE FACE IT LEAVES (#2951, the owner's device
+        // 2026-12-15: the leaving face turned into an opaque violet-to-cyan
+        // square). The glow is full inside its shapes, and the face it leaves
+        // lies UNDER this pass till the drop has cleared it (#2814): the
+        // drop's fill covered its picture. Masked out inside that face —
+        // its picture less its mark's cut, and its mark (#2792), at its
+        // corner and shape (#2785, #2949) — the halo is a ring with the face
+        // as its hole, and the drop a bead pulled off its edge toward the
+        // target. The picture's edge is `MapHaloShape.edgeDistance`'s.
+        glow *= 1.0 - leavingHole(p, h, fromTip, fromDirs);
         // The signature gradient across it, as round a face — on a face's
         // scale even while the head is a spark, so the tail keeps both ends —
         // along its axis, turning slowly round the face (#2831).

@@ -27,6 +27,10 @@ struct MapFacesScrub: Equatable {
     private(set) var goal: Double = 0
     /// The last frame's time: the follow's clock.
     private var lastStep: Double?
+    /// The faces that joined far behind the finger and catch up with it on
+    /// the faces' own spring (`MapStepScrub.catchUpResponse`), not the
+    /// finger's: a face the aim turns to mid-slide grows into it (#2948).
+    private(set) var catchingUp: Set<String> = []
 
     /// Whether anything scrubs or rewinds.
     var isActive: Bool { !phases.isEmpty }
@@ -43,26 +47,41 @@ struct MapFacesScrub: Equatable {
     /// The finger now: the faces in `finals` follow it toward their size at
     /// `progress`; a face that followed and is no longer named rewinds from
     /// where it is. `lifted` grows over the others.
+    ///
+    /// ⚠️ THE CLOCK RUNS TO NOW FIRST, ON THE FINGER AS IT WAS (#2948): no
+    /// frame is drawn while the finger rests (at a turn, say), and the next
+    /// frame's step took that whole rest — up to the follow's 0.1 s cap — at
+    /// once toward the new goal: a jump. A face joining far behind the
+    /// finger catches up (`MapStepScrub.catchUpGap`).
     mutating func follow(
         _ finals: [String: Double], progress: Double, lifted: String?, at now: Double, base: (String) -> Double?
     ) {
+        step(at: now)
         for (id, phase) in phases where finals[id] == nil {
             guard case .following = phase, let from = base(id).flatMap({ diameter(of: id, base: $0, at: now) }) else {
                 continue
             }
             phases[id] = .rewinding(from: from, start: now, weight: shapeWeight(of: id, at: now) ?? 0)
+            catchingUp.remove(id)
         }
         for (id, final) in finals {
-            switch phases[id] {
-            case .following(_, let shown, let velocity):
+            if case .following(let was, let shown, let velocity) = phases[id], abs(was - final) < Self.sameFinal {
                 phases[id] = .following(final: final, progress: shown, velocity: velocity)
-            default:
-                // A face joining (or caught mid-rewind) starts from where it
-                // is drawn, and springs from there.
-                let start = base(id).flatMap { own in
-                    diameter(of: id, base: own, at: now).map { Self.fraction(of: $0, from: own, toward: final) }
-                } ?? 0
-                phases[id] = .following(final: final, progress: start, velocity: 0)
+                continue
+            }
+            // A face joining (or caught mid-rewind) starts from where it is
+            // drawn, and springs from there. ⚠️ So does one that followed
+            // toward another size (#2948, measured on the simulator): a
+            // neighbour making room that becomes the target kept its progress
+            // toward its new, heard size — 48 → 72 pt in one frame.
+            let start = base(id).flatMap { own in
+                diameter(of: id, base: own, at: now).map { Self.fraction(of: $0, from: own, toward: final) }
+            } ?? 0
+            phases[id] = .following(final: final, progress: start, velocity: 0)
+            if abs(progress - start) > MapStepScrub.catchUpGap {
+                catchingUp.insert(id)
+            } else {
+                catchingUp.remove(id)
             }
         }
         goal = progress
@@ -79,6 +98,7 @@ struct MapFacesScrub: Equatable {
                   let from = base(id).flatMap({ diameter(of: id, base: $0, at: now) }) else { continue }
             phases[id] = .rewinding(from: from, start: now, weight: shapeWeight(of: id, at: now) ?? 0)
         }
+        catchingUp = []
         liftedID = nil
     }
 
@@ -87,6 +107,10 @@ struct MapFacesScrub: Equatable {
     func diameter(of id: String, base: Double, at now: Double) -> Double? {
         switch phases[id] {
         case .following(let final, let progress, _):
+            // Under 0: drawn past its own size, away from its final one —
+            // a face re-based from where it was drawn (a neighbour that
+            // shrank to make room, now the target) — on the line through it.
+            guard progress >= 0 else { return base + (final - base) * progress }
             return final >= base
                 ? MapStepScrub.grown(own: base, heard: final, progress: progress)
                 : MapStepScrub.shrunk(heard: base, rank: final, progress: progress)
@@ -119,19 +143,31 @@ struct MapFacesScrub: Equatable {
         for (id, phase) in phases {
             switch phase {
             case .following(let final, let progress, let velocity):
-                let (shown, speed) = MapStepScrub.follow(value: progress, velocity: velocity, goal: goal, dt: dt)
+                let catching = catchingUp.contains(id)
+                let (shown, speed) = MapStepScrub.follow(
+                    value: progress, velocity: velocity, goal: goal, dt: dt,
+                    response: catching ? MapStepScrub.catchUpResponse : MapStepScrub.followResponse
+                )
                 phases[id] = .following(final: final, progress: shown, velocity: speed)
+                if catching, abs(shown - goal) < MapStepScrub.caughtUp { catchingUp.remove(id) }
             case .rewinding(_, let start, _):
-                if now - start >= MapStepScrub.rewindDuration { phases[id] = nil }
+                if now - start >= MapStepScrub.rewindDuration {
+                    phases[id] = nil
+                    catchingUp.remove(id)
+                }
             }
         }
         if let lifted = liftedID, phases[lifted] == nil { liftedID = nil }
     }
 
+    /// A face's final size changed by less than this (points) keeps its
+    /// progress: the layout ahead settling, not another size.
+    static let sameFinal = 0.5
+
     /// How far from `own` toward `final` a face drawn at `drawn` is.
     private static func fraction(of drawn: Double, from own: Double, toward final: Double) -> Double {
         let span = final - own
         guard abs(span) > 0.01 else { return 0 }
-        return min(max((drawn - own) / span, 0), 1 + MapStepScrub.overshoot)
+        return min(max((drawn - own) / span, -1), 1 + MapStepScrub.overshoot)
     }
 }

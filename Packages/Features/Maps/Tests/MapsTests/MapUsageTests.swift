@@ -296,10 +296,10 @@ struct MapUsageTests {
         #expect(numbers.heardPerMinute == 5)
         #expect(numbers.heardOpenRate == 0.3)
         #expect(numbers.unrequestedTurns == 1)
-        #expect(numbers.targets.map(\.met) == [false, false, nil, nil])
+        #expect(numbers.targets.map(\.met) == [false, false, nil, nil, nil])
         tally.cameraSeconds = ["finger": 30, "step": 40, "app": 6]
         tally.unrequestedTilts = 0
-        #expect(MapUsageNumbers(tally: tally).targets.map(\.met) == [true, true, nil, nil])
+        #expect(MapUsageNumbers(tally: tally).targets.map(\.met) == [true, true, nil, nil, nil])
     }
 
     // MARK: - The camera

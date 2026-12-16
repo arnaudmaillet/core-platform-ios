@@ -537,7 +537,7 @@ public enum MockWorldSeed {
     /// The world's post records, dated just before `olderThanMS` and a
     /// minute apart, so they sit at the timeline's tail in the same order as
     /// the array (the mock timeline is served in array order, never sorted).
-    static func records(authors: [MockSocialDataset.Author], olderThanMS: Int64) -> [MockSocialDataset.PostRecord] {
+    static func records(authors: [MockSocialDataset.Author], nowMS: Int64) -> [MockSocialDataset.PostRecord] {
         guard !authors.isEmpty else { return [] }
         let shapes: [(Int, Int)] = [(1080, 1350), (1600, 900), (1080, 1080)]
         // Each kind's run of ordinals, in placement order (see
@@ -572,7 +572,7 @@ public enum MockWorldSeed {
                 authorProfileID: authors[placement.post.author % authors.count].profileID,
                 caption: placement.post.caption,
                 media: media,
-                publishedAtMS: olderThanMS - Int64(index + 1) * 60_000,
+                publishedAtMS: nowMS - MockSocialDataset.Ages.world(index, of: placements.count),
                 parentID: ""
             )
             record.seededLikes = placement.post.likes

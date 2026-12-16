@@ -38,6 +38,7 @@ struct ZoomExistentialDispatchTests {
         #expect(source.zoomLandingMediaIsReady == false)
         source.zoomFinalizeLanding()
         #expect(source.zoomLandingAcceptsHero == false)
+        #expect(source.zoomLandingTakesTextPage == true)
         #expect(source.zoomFlightMediaTime == 1.5)
         #expect(source.zoomArrivalLiveMediaSurface() === spy.arrival)
         source.zoomArrivalDidCross(0.5)
@@ -45,7 +46,7 @@ struct ZoomExistentialDispatchTests {
         #expect(spy.calls == [
             "surfaceIfReady", "carriesLivePlayer", "depthView", "willStageDismissal", "abandonDismissal", "adopt",
             "landingReady", "finalizeLanding",
-            "landingAcceptsHero", "flightMediaTime", "arrival", "cross",
+            "landingAcceptsHero", "landingTakesTextPage", "flightMediaTime", "arrival", "cross",
         ])
     }
 
@@ -112,11 +113,13 @@ struct ZoomExistentialDispatchTests {
         card.fadeInAdoptedLiveMedia(over: 0.1)
         card.zoomLiveMediaDidStall()
         #expect(card.zoomPresentedContentBlend == 0.25)
+        #expect(card.zoomRestingOutline == ZoomRestingOutline(exponent: 3))
+        card.applyZoomOutline(nil, size: .zero)
 
         #expect(spy.calls == [
             "isDrawing", "debugState", "nativeSize", "surface", "cover", "contentRect",
             "adoptMirror", "adoptView", "hold", "tracksBounds", "blend", "landingLive", "prepare",
-            "applyShadow", "fadeIn", "stalled", "presentedBlend",
+            "applyShadow", "fadeIn", "stalled", "presentedBlend", "outline", "applyOutline",
         ])
     }
 }
@@ -144,6 +147,7 @@ private final class SpySource: NSObject, ZoomTransitionSource {
     var zoomLandingMediaIsReady: Bool { calls.append("landingReady"); return false }
     func zoomFinalizeLanding() { calls.append("finalizeLanding") }
     var zoomLandingAcceptsHero: Bool { calls.append("landingAcceptsHero"); return false }
+    var zoomLandingTakesTextPage: Bool { calls.append("landingTakesTextPage"); return true }
     var zoomFlightMediaTime: TimeInterval? { calls.append("flightMediaTime"); return 1.5 }
     let arrival = UIView()
     func zoomArrivalLiveMediaSurface() -> UIView? { calls.append("arrival"); return arrival }
@@ -224,4 +228,6 @@ private final class SpyCard: UIView, ZoomFlightCard {
     func fadeInAdoptedLiveMedia(over duration: TimeInterval) { calls.append("fadeIn") }
     func zoomLiveMediaDidStall() { calls.append("stalled") }
     var zoomPresentedContentBlend: CGFloat? { calls.append("presentedBlend"); return 0.25 }
+    var zoomRestingOutline: ZoomRestingOutline? { calls.append("outline"); return ZoomRestingOutline(exponent: 3) }
+    func applyZoomOutline(_ path: CGPath?, size: CGSize) { calls.append("applyOutline") }
 }

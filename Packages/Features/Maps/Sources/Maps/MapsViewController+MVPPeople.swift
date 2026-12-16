@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreModels
 import DesignSystem
+import LaunchArguments
 import PostGrid
 import UIKit
 
@@ -20,11 +21,37 @@ final class MapMVPState {
     var avatarsGiven: Set<String> = []
     var avatarLoads: Set<String> = []
     var avatarInitials: Set<String> = []
-    /// The heard post's pill (#2925).
+    /// The heard post's pill (#2925), its motion with the swipe and the
+    /// steps (#2948), its ride, and the post it names.
     var heardPill: MapHeardPillView?
     var pillPlacement: DispatchWorkItem?
+    var pillMotion = MapHeardPillMotion()
+    let pillRider = MapHeardPillRider()
+    var pillPostID: PostID?
+    /// The face the pill names at rest, and during a step the face it goes
+    /// to — its post once its words are known — and whether it stands on
+    /// that one now (#2948).
+    var pillFaceID: String?
+    var pillTarget: (id: String, post: PostID?)?
+    var pillOnTarget = false
+    /// The map's move for the pill's menu while it runs (#2948,
+    /// `MapHeardMenuLift`): the calm camera's token.
+    var menuLift: Int?
+    /// When the pill last landed from such a rise: the menu opening then
+    /// takes no second one.
+    var menuLiftedAt: CFTimeInterval = -.infinity
     /// Which map posts the viewer has seen and watched (#2926).
     var seenPosts: MapSeenPosts?
+    /// The map's visits (#2938).
+    var visits: MapVisits?
+    /// Whether the visit's opening faces are still to be read for #2935.
+    var openingToRead = false
+    /// Whether the visit is the launch's, and the touches counted at its
+    /// opening (`MapFingerWatch.touches`): a touch since keeps the camera.
+    var visitIsLaunch = false
+    var openingTouches = 0
+    /// The opening's wait for the viewer's place.
+    var ownAreaWait: Task<Void, Never>?
     /// The reader open from the map (#2926).
     var reader: MapReaderSession?
     /// Whether the viewer is 13–17 (#2926): their reader is finite.
@@ -69,10 +96,15 @@ extension MapsViewController {
         guard let mapbox = canvas as? MapboxCanvas else { return }
         mvp.postAuthors?.onChange = { [weak self] _ in
             self?.applyAuthorMarks()
+            // Who posted what is known: the three again, at rest (#2939).
+            (self?.canvas as? MapboxCanvas)?.topThreeFactsChanged()
+            self?.applyTextTiles()
             self?.placeHeardPillSoon()
             (self?.canvas as? MapboxCanvas)?.accessibility.setNeedsRebuild()
         }
         mapbox.faceWords = { [weak self] marker, isHeard in self?.spokenWords(for: marker, isHeard: isHeard) }
+        // A fair top three (#2939): each post's author, age and friend.
+        mapbox.topThreeFacts = { [weak self] post in self?.topThreeFacts(of: post) ?? PlacementTopThree.Facts() }
         // Whom the viewer knows: the graph, then the follows heard.
         mvp.peopleSubscription = followEvents?.subscribeOnMain { [weak self] change in
             self?.mvp.people.heard(change)
@@ -91,9 +123,17 @@ extension MapsViewController {
         pill.onOpenProfile = { [weak self] in self?.openHeardAuthor() }
         view.insertSubview(pill, belowSubview: barsStack)
         mvp.heardPill = pill
+        wireHeardPillMotion()
         #if DEBUG
         installStoriesDemo()
         installHeroLiveDemo()
+        mapbox.startHeardTextIfAsked(isText: { [weak mapbox] id in
+            (mapbox?.store.entry(id)?.marker as? MapAnnotation)?.pin.isText == true
+        }, shown: { [weak self, weak mapbox] id in
+            guard let delay = LaunchArgument.mapHeardTextOpen.doubleValue(),
+                  let marker = mapbox?.store.entry(id)?.marker else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.openAnnotation(marker, thumbnail: nil) }
+        })
         #endif
     }
 
@@ -102,6 +142,7 @@ extension MapsViewController {
         guard let authors = mvp.postAuthors else { return }
         authors.want(displayed.values.compactMap { ($0 as? MapAnnotation)?.pin.postID })
         applyAuthorMarks()
+        applyTextTiles()
     }
 
     /// Whom the viewer knows changed: the marks, the pill and VoiceOver's
@@ -157,13 +198,12 @@ extension MapsViewController {
 
     /// The pill goes while the map moves: the face it names moves with it.
     func hideHeardPill() {
+        // The map moves for the pill's menu, or a step's glide carries it
+        // (#2948): the pill rides its face.
+        guard !mvp.pillMotion.isMoving else { return }
         mvp.pillPlacement?.cancel()
-        guard let pill = mvp.heardPill, !pill.isHidden else { return }
-        UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState]) {
-            pill.alpha = 0
-        } completion: { done in
-            if done, pill.alpha < 0.01 { pill.isHidden = true }
-        }
+        mvp.pillRider.stop()
+        playPill(mvp.pillMotion.hide())
     }
 
     /// The heard face changed (#2769): its post is seen (#2926), and the pill
@@ -186,29 +226,52 @@ extension MapsViewController {
     /// How long the faces' springs get before the pill reads their frame.
     static let pillSettle: TimeInterval = 0.45
 
+    /// The heard face at rest (#2948): the pill arrives under it with its
+    /// person's words already in it — from nothing — or, another post heard
+    /// while it stood, leaves first and then arrives: never a swap of words
+    /// in place, never a jump. (A step carries it on its own ride.)
     private func placeHeardPill() {
         guard let pill = mvp.heardPill else { return }
-        guard !isRegionTransitioning, let content = heardPillContent(),
-              let mapbox = canvas as? MapboxCanvas, let marker = mapbox.heardMarker,
-              let face = mapbox.markerFrame(for: marker) else { return hideHeardPill() }
+        guard !isRegionTransitioning, let mapbox = canvas as? MapboxCanvas, let marker = mapbox.heardMarker,
+              let content = pillContent(for: marker), let face = mapbox.markerFrame(for: marker) else {
+            return hideHeardPill()
+        }
+        let post = (marker as? MapAnnotation)?.pin.postID
+        let move = mvp.pillMotion.landed(sameFace: post == mvp.pillPostID)
+        switch move {
+        case .leave:
+            return playPill(move) { [weak self] in self?.placeHeardPill() }
+        case .arrive:
+            mvp.pillPostID = post
+            mvp.pillFaceID = mapbox.store.id(of: marker)
+            dressHeardPill(pill, content, marker: marker, face: face)
+            playPill(move)
+        default:
+            guard mvp.pillMotion.phase == .rest else { return }
+            // The same post, still: its words may age; its face may have moved.
+            mvp.pillFaceID = mapbox.store.id(of: marker)
+            dressHeardPill(pill, content, marker: marker, face: face)
+            mvp.pillRider.hold(for: Self.pillHold) { [weak self] progress in self?.ridePill(progress: progress) }
+            // A face pressed long and stepped to: named now, its menu opens.
+            openPendingFaceMenu()
+        }
+    }
+
+    /// The pill's words, menu and size for `marker`'s post; placed under its
+    /// `face` when it is not shown (it arrives there).
+    func dressHeardPill(
+        _ pill: MapHeardPillView, _ content: MapHeardPillView.Content, marker: any MapMarker, face: CGRect?
+    ) {
         pill.show(content, pipeline: imagePipeline)
         if let annotation = marker as? MapAnnotation { pill.menu = faceMenu(for: annotation, anchor: pill.surface) }
         #if DEBUG
         print("MAPMVP pill \(content.name) \(MapHeardPillView.detail(age: content.age, reason: content.reason))")
         #endif
         let width = pill.fittingWidth(limit: view.bounds.width - 2 * Spacing.lg)
-        let frame = Self.pillFrame(
-            face: face, size: CGSize(width: width, height: MapHeardPillView.height),
-            bounds: view.bounds, insets: chromeInsets
-        )
-        let wasHidden = pill.isHidden
-        pill.isHidden = false
-        if wasHidden { pill.frame = frame }
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState]) {
-            pill.frame = frame
-            pill.alpha = 1
-        } completion: { [weak self] _ in
-            self?.openPendingFaceMenu()
+        pill.bounds = CGRect(x: 0, y: 0, width: width, height: MapHeardPillView.height)
+        if let face, pill.isHidden || pill.alpha < 0.01 {
+            pill.transform = .identity
+            standPill(pill, under: face)
         }
     }
 
@@ -223,16 +286,27 @@ extension MapsViewController {
         return CGRect(x: x, y: y, width: size.width, height: size.height)
     }
 
-    /// What the pill says for the heard post: nil while its author is not
+    /// What the pill says for `marker`'s post: nil while its author is not
     /// known.
-    private func heardPillContent() -> MapHeardPillView.Content? {
-        guard let marker = (canvas as? MapboxCanvas)?.heardMarker as? MapAnnotation,
+    func pillContent(for marker: any MapMarker) -> MapHeardPillView.Content? {
+        guard let marker = marker as? MapAnnotation,
               let author = mvp.postAuthors?.author(of: marker.pin.postID) else { return nil }
         let now = Date()
         return MapHeardPillView.Content(
             name: author.firstName, avatarURL: author.avatarURL,
             age: author.publishedAt.map { RelativeAgeFormatter.short(from: $0, to: now) },
             reason: heardReason(for: marker.pin, author: author, now: now)
+        )
+    }
+
+    /// What the top three's pick knows of `post` (#2939): its author, how
+    /// long ago it was posted, and whether a friend did. Nothing while its
+    /// author is not known.
+    func topThreeFacts(of post: PostID, now: Date = Date()) -> PlacementTopThree.Facts {
+        guard let author = mvp.postAuthors?.author(of: post) else { return PlacementTopThree.Facts() }
+        return PlacementTopThree.Facts(
+            author: author.profileID.rawValue, age: author.publishedAt.map { now.timeIntervalSince($0) },
+            isFriend: mvp.people.relation(of: author.profileID) == .friend
         )
     }
 
@@ -267,7 +341,8 @@ extension MapsViewController {
         return MapFacesAccessibility.spokenLabel(
             name: author.firstName, relation: mvp.people.relation(of: author.profileID),
             age: author.publishedAt.map { MapFacesAccessibility.spokenAge(of: $0, now: now) },
-            kind: annotation.pin.kind, place: annotation.pin.place?.name,
+            kind: annotation.pin.kind, lines: (canvas as? MapboxCanvas)?.shownTileWords(for: marker),
+            place: annotation.pin.place?.name,
             isNew: MapHeardReason.isNew(publishedAt: author.publishedAt, isSeen: false, now: now),
             isHeard: isHeard
         )

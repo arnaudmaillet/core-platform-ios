@@ -14,6 +14,10 @@ extension MapboxCanvas {
     ///
     /// - **Double-tap zoom off**: a marker tap otherwise waits for the double
     ///   tap to fail — 377 ms on the owner's phone, 21 ms without (the spike).
+    ///   The ground's own double tap zooms instead (#2924).
+    /// - **Mapbox's quick zoom off**: it zooms in as the finger goes DOWN;
+    ///   ours, up in like the edge zoom, takes its place (#2941,
+    ///   `MapQuickZoomRule`).
     /// - **No pitch by hand**: the zoom tilts the map (#2668); the viewer
     ///   never tilts it with two fingers.
     /// - **120 Hz** on a ProMotion phone: Mapbox draws only while the camera
@@ -26,6 +30,7 @@ extension MapboxCanvas {
     ///   in a secondary grey (#2921, `refreshCalmChrome`).
     func configureMapView() {
         mapView.gestures.options.doubleTapToZoomInEnabled = false
+        mapView.gestures.options.quickZoomEnabled = false
         mapView.gestures.options.pitchEnabled = false
         // ⚠️ NO HEIGHT CONSTRAINT: Mapbox's default keeps the flat world's
         // height on screen, and at world zoom that pinned the globe's centre
@@ -56,6 +61,7 @@ extension MapboxCanvas {
             self?.stopCalmMove()
         }
         mapView.addGestureRecognizer(touchDown)
+        mapView.addGestureRecognizer(fingerWatch)
         configureFaces()
         // VoiceOver's elements (#2614): built now, so the logo is labelled and
         // a VoiceOver turned on later is heard.
@@ -391,11 +397,13 @@ extension MapboxCanvas: GestureManagerDelegate {
     nonisolated func gestureManager(_ gestureManager: GestureManager, didBegin gestureType: GestureType) {
         guard gestureType != .singleTap else { return }
         MainActor.assumeIsolated {
+            // The viewer's pinches bring the edge zoom's hint (#2940).
+            if gestureType == .pinch { pinchBegan() }
             countryLayer.onMapGesture?()
             // The viewer moves the map: the faces are laid again (#2863).
             faces.releaseLayout()
-            // Two fingers (the pan needs two with snapped navigation), a
-            // pinch or the quick zoom: always free (#2803).
+            // Two fingers (the pan needs two with snapped navigation) or a
+            // pinch: always free (#2803).
             snappedNav.zoomGestureBegan()
             usageCause = .finger
             beginMoving()
@@ -407,8 +415,11 @@ extension MapboxCanvas: GestureManagerDelegate {
     nonisolated func gestureManager(
         _ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool
     ) {
-        guard gestureType != .singleTap, !willAnimate else { return }
-        MainActor.assumeIsolated { endMoving() }
+        guard gestureType != .singleTap else { return }
+        MainActor.assumeIsolated {
+            if gestureType == .pinch { pinchEnded() }
+            if !willAnimate { endMoving() }
+        }
     }
 
     nonisolated func gestureManager(_ gestureManager: GestureManager, didEndAnimatingFor gestureType: GestureType) {

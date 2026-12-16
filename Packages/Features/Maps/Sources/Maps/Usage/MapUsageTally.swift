@@ -136,7 +136,8 @@ struct MapUsageFold {
     static let fullWatch: TimeInterval = 10
     /// A flick this close to the end: the session ended mid-flick.
     static let midFlickWindow: TimeInterval = 3
-    /// An edge-zoom grab let go this soon was cancelled.
+    /// An edge-zoom grab let go this soon was cancelled: an accidental start
+    /// (#2941).
     static let edgeZoomCancel: TimeInterval = 0.3
 
     /// The viewer's last action, for the session's end: a gesture, or a

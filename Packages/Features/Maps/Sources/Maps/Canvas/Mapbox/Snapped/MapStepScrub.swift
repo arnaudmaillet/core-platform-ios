@@ -27,6 +27,20 @@ enum MapStepScrub {
     /// The faces follow the finger through a critically damped spring of
     /// this response, in seconds: the pan's raw values never reach a face.
     static let followResponse = 0.16
+    /// ⚠️ A FACE JOINING FAR BEHIND THE FINGER CATCHES UP, IT NEVER POPS
+    /// (#2948, the owner's recording 2026-12-15: "when I change direction the
+    /// target jumps to the swipe's size at once"). The finger's follow is
+    /// built for a finger that moves on, a little each frame; a face the aim
+    /// turns to mid-slide starts at its own size with the whole slide ahead
+    /// of it, and on that follow it got 90 % there in 0.1 s. Past `catchUpGap`
+    /// it follows on the faces' own scale spring's response, critically
+    /// damped — a few points a frame — until within `caughtUp` of the finger,
+    /// then on the finger's follow, its speed kept.
+    static let catchUpResponse = MapFaceSpringConfig.default.response
+    /// The gap to the finger past which a joining face catches up.
+    static let catchUpGap = 0.1
+    /// Within this of the finger, a catching-up face follows it again.
+    static let caughtUp = 0.02
     /// The rewind of a release short of the step, and of a face the aim
     /// left: fixed, whatever the finger's speed (the owner's spec).
     static let rewindDuration = 0.25
@@ -63,9 +77,12 @@ enum MapStepScrub {
     }
 
     /// One frame of the critically damped follow: `value` and its
-    /// `velocity` toward `goal` over `dt` seconds.
-    static func follow(value: Double, velocity: Double, goal: Double, dt: Double) -> (Double, Double) {
-        let omega = 2 * .pi / followResponse
+    /// `velocity` toward `goal` over `dt` seconds, on the finger's
+    /// `response` (`followResponse`) or a joining face's (`catchUpResponse`).
+    static func follow(
+        value: Double, velocity: Double, goal: Double, dt: Double, response: Double = followResponse
+    ) -> (Double, Double) {
+        let omega = 2 * .pi / max(response, 0.01)
         var value = value
         var velocity = velocity
         var left = min(max(dt, 0), 0.1)

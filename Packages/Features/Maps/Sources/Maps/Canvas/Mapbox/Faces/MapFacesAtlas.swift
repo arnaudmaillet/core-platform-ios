@@ -176,6 +176,23 @@ final class MapFacesAtlas: @unchecked Sendable {
         return cell
     }
 
+    /// A cell for `key` whose picture's `levels` are drawn already (#2950,
+    /// a face's frozen still): first in line, so the next frame uploads it
+    /// before it draws the faces. Nil when the atlas is full.
+    func place(_ key: String, levels: [Data], frame: Int) -> Int? {
+        guard let (cell, evicted) = table.allocate(key, frame: frame) else { return nil }
+        if let evicted {
+            evictions += 1
+            onEvict?(evicted)
+        }
+        ready.remove(cell)
+        generations[cell] += 1
+        lock.lock()
+        pending.insert(Pending(cell: cell, generation: generations[cell], levels: levels), at: 0)
+        lock.unlock()
+        return cell
+    }
+
     /// The cell `key` holds, if any (its picture may still be on its way).
     func existingCell(for key: String) -> Int? { table.cell(of: key) }
 

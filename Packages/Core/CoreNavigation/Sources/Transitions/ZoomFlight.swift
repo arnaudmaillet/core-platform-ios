@@ -563,6 +563,8 @@ struct ZoomFlight {
             roundedRect: CGRect(origin: .zero, size: sourceFrame.size),
             cornerRadius: card.zoomRestingCornerRadius
         ).cgPath
+        // The source's outline (#2949): the flying unit tends to it all the way.
+        ZoomFlightOutline.install(on: window ?? card, outline: card.zoomRestingOutline)
         return ZoomFlight(
             card: window ?? card, mediaCard: card, framing: window == nil ? nil : framing,
             chrome: chrome, shadow: shadow,
@@ -589,6 +591,7 @@ struct ZoomFlight {
     func poseAtSource(at landing: CGRect) {
         card.frame = landing
         card.setZoomCornerRadius(card.zoomRestingCornerRadius)
+        ZoomFlightOutline.posed(card)
         // A page window's picture is the WHOLE window at this end — the
         // source's own aspect-fill crop, at the source's own corner — so the
         // take-off and the landing are the tile, pixel for pixel, and the
@@ -628,6 +631,7 @@ struct ZoomFlight {
     func poseAsPage(cornerRadius: CGFloat) {
         card.frame = pageFrame
         card.setZoomCornerRadius(cornerRadius)
+        ZoomFlightOutline.posed(card)
         // A page window's picture is FITTED at this end, square-cornered, on
         // the page's backdrop: the page's own composition.
         let media = mediaRect(inWindowOfSize: pageFrame.size, fit: 1)

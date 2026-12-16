@@ -4,9 +4,10 @@ import Testing
 import UIKit
 @testable import Maps
 
-/// The map's right edge strip is shared (#2821): its first 8 pt decide —
-/// vertical is the edge zoom (#2668), leftward the switch to the tab after,
-/// never both, and a rightward start is neither (the map's).
+/// The map's right edge strip is shared (#2821): its first points decide —
+/// within 20° of vertical for 12 pt is the edge zoom (#2668, #2941),
+/// leftward within 8 pt the switch to the tab after, never both, and a
+/// rightward start is neither (the map's).
 struct MapTabExitTests {
     private static let origin = CGPoint(x: 392, y: 420)
 
@@ -32,6 +33,7 @@ struct MapTabExitTests {
         #expect(right.zoom == .fail && right.exit == .fail)
     }
 
+    /// Under 8 pt and inside the edge zoom's cone, nothing is decided yet.
     @Test func underEightPointsNothingIsDecided() {
         let still = Self.verdicts(at: CGPoint(x: 388, y: 423))
         #expect(still.zoom == .undecided && still.exit == .undecided)
@@ -40,11 +42,10 @@ struct MapTabExitTests {
     /// The exit's strip is the edge zoom's right strip: the left edge does
     /// nothing, the map being the first tab.
     @Test func theExitListensInTheRightStripOnly() {
-        let strips = MapEdgeZoomStrips(bounds: CGRect(x: 0, y: 0, width: 402, height: 874), band: 120...700,
-                                       leftEdgeZooms: false)
-        #expect(strips.side(at: CGPoint(x: 395, y: 400)) == .right)
-        #expect(strips.side(at: CGPoint(x: 6, y: 400)) == nil)
-        #expect(strips.side(at: CGPoint(x: 395, y: 60)) == nil, "under the top bar's items")
+        let strips = MapEdgeZoomStrips(bounds: CGRect(x: 0, y: 0, width: 402, height: 874), band: 120...700)
+        #expect(strips.contains(CGPoint(x: 395, y: 400)))
+        #expect(!strips.contains(CGPoint(x: 6, y: 400)))
+        #expect(!strips.contains(CGPoint(x: 395, y: 60)), "under the top bar's items")
     }
 
     /// ⚠️ ONE STRIP, THE CONTRACT'S (0018 Q2): the exit and the edge zoom
@@ -53,15 +54,15 @@ struct MapTabExitTests {
     /// in the strip is `fromTrailingEdge` — never the canvas's interior.
     @Test func theStripIsTheContractsEdgeSlot() {
         let bounds = CGRect(x: 0, y: 0, width: 402, height: 874)
-        let strips = MapEdgeZoomStrips(bounds: bounds, band: 120...700, leftEdgeZooms: true)
+        let strips = MapEdgeZoomStrips(bounds: bounds, band: 120...700)
         #expect(MapEdgeZoomStrips.width == PagedScreenDismissalPolicy.edgeZone)
         for x in stride(from: CGFloat(374), through: 402, by: 1) {
             let origin = CGPoint(x: x, y: 400)
-            #expect(strips.side(at: origin) == .right)
+            #expect(strips.contains(origin))
             #expect(SwipeSlot.classify(origin: origin, velocity: CGPoint(x: -300, y: 20), bounds: bounds,
                                        layoutDirection: .leftToRight) == .fromTrailingEdge)
         }
-        #expect(strips.side(at: CGPoint(x: 373, y: 400)) == nil)
+        #expect(!strips.contains(CGPoint(x: 373, y: 400)))
     }
 }
 

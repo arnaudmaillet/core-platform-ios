@@ -3,7 +3,8 @@ import Transitions
 import UIKit
 
 // The flight twin's ring (#2773): the colour its face wears on the map, and on
-// a page window's edge rather than round the picture.
+// a page window's edge rather than round the picture; and its outline, the
+// face's tile, which the flight tends to (#2949).
 
 extension PinCardView {
     /// Wears exactly `color` at `width` as its ring: the flight's twin takes
@@ -55,8 +56,34 @@ extension PinCardView {
         ridesPageWindow = true
         ringView.isHidden = true
     }
+
+    // MARK: - The face's outline (#2949)
+
+    /// The exponent of the map face this card flies from or to (the map's
+    /// source sets it: `MapPinZoomSource`), its tile across its whole short
+    /// side; nil — a row face, a reveal's card — flies on its corner alone.
+    var outlineExponent: CGFloat? {
+        get { objc_getAssociatedObject(self, &PinCardFlightRimKey.outlineExponent) as? CGFloat }
+        set {
+            objc_setAssociatedObject(
+                self, &PinCardFlightRimKey.outlineExponent, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+            )
+        }
+    }
+
+    var zoomRestingOutline: ZoomRestingOutline? { outlineExponent.map(ZoomRestingOutline.init(exponent:)) }
+
+    /// The whole card takes the outline, and its ring follows it: a border
+    /// keeps a circular corner, which leaves the tile's diagonal bare on a
+    /// large face (its corner sits up to 2 pt inside the circle's there).
+    func applyZoomOutline(_ path: CGPath?, size: CGSize) {
+        ZoomOutlineLayers.mask(layer, path: path, size: size)
+        let rim = ridesPageWindow || !wearsRim ? 0 : ringView.layer.borderWidth
+        ZoomOutlineLayers.stroke(ringView.layer, path: path, size: size, width: rim, color: ringView.layer.borderColor)
+    }
 }
 
 private enum PinCardFlightRimKey {
     nonisolated(unsafe) static var ridesPageWindow: UInt8 = 0
+    nonisolated(unsafe) static var outlineExponent: UInt8 = 0
 }

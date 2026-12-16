@@ -13,8 +13,34 @@ struct PlacementShape: Sendable, Equatable, Hashable {
     /// at its media's shape, at its square's area); every other tier is
     /// square. 1: square everywhere.
     var aspect: Double = 1
+    /// A heard text post's tile (#2952, `MapTextTile`): its own shape and
+    /// size at the FIRST top tier — the face the map focuses — and this
+    /// shape (its bubble's circle) everywhere else. Nil: none.
+    var tile: Tile?
+
+    /// A tile at the first top tier: its width over its height, the side of
+    /// the square of its area (its own size, not the tier's), its corner.
+    struct Tile: Sendable, Equatable, Hashable {
+        let aspect: Double
+        let side: Double
+        let corner: Double
+    }
 
     static let circle = PlacementShape(corner: 1)
+
+    /// Its outline at `tier` (#2952): its tile at the first top tier, its
+    /// own shape at every other.
+    func at(_ tier: PlacementTier) -> PlacementShape {
+        guard let tile else { return self }
+        guard tier == .topFirst else { return PlacementShape(corner: corner, aspect: aspect) }
+        return PlacementShape(corner: tile.corner, aspect: tile.aspect)
+    }
+
+    /// Its own size at `tier`, as a diameter: its tile's at the first top
+    /// tier; nil, the tier's.
+    func side(at tier: PlacementTier) -> Double? {
+        tier == .topFirst ? tile?.side : nil
+    }
 
     /// Whether it is the circle: the placement then keeps its exact circle
     /// arithmetic, so a layout without shapes is the same to the bit.

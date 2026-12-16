@@ -179,6 +179,8 @@ extension MapsViewController {
     /// seam's title when it comes from a new place.
     private func readerShows(_ post: PostID) {
         mvp.seenPosts?.markWatched(post)
+        // Opened: heard for the next openings (#2938).
+        visitOpened(post)
         // The opened face's kept player parks while another post shows (#2926).
         heardFace.readerShows(post)
         guard let session = mvp.reader, session.front != post else { return }

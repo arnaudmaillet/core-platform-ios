@@ -2,23 +2,29 @@ import LaunchArguments
 @preconcurrency import MapboxMaps
 import UIKit
 
-// The edge zoom on the Mapbox map (#2668, part 1): the recogniser on the
-// map view, Mapbox's own gestures waiting for it to fail, the ruler over the
-// map, VoiceOver's "Zoom" (#2842, 0018 Q6), and the camera it drives.
+// The thumb zooms on the Mapbox map (#2668, part 1; #2941): the edge zoom's
+// recogniser on the map view, Mapbox's own gestures waiting for it to fail,
+// the quick zoom's, the ruler over the map, VoiceOver's "Zoom" (#2842, 0018
+// Q6), and the camera they drive.
 
 extension MapboxCanvas {
     /// Sets the zoom up, once (`init`): the thumb's gesture, its ruler and
     /// VoiceOver's "Zoom".
     ///
-    /// ⚠️ ONE ZOOM AT A TIME: Mapbox's pan, pinch, rotation and quick zoom
-    /// wait for the edge zoom's recogniser to fail. It fails at the
-    /// touch-down outside the strips, so the map's gestures are not delayed
-    /// there; in a strip it decides within 8 pt. Once it has begun, a second
-    /// finger is ignored and the pinch never starts; a pinch already under
-    /// way keeps the map (`edgeZoomMapGestureUnderWay`): the first wins.
+    /// ⚠️ ONE ZOOM AT A TIME: Mapbox's pan, pinch and rotation wait for the
+    /// edge zoom's recogniser to fail. It fails at the touch-down outside
+    /// the strip's bezel half, so the map's gestures are not delayed there;
+    /// in it, it decides within 12 pt. Once it has begun, a second finger is
+    /// ignored and the pinch never starts; a pinch or the quick zoom already
+    /// under way keeps the map (`edgeZoomMapGestureUnderWay`): the first
+    /// wins. A double tap's second touch is the quick zoom's, never the edge
+    /// zoom's.
     func installEdgeZoom() {
         let controller = MapEdgeZoomController()
         controller.host = self
+        controller.quickRecognizer.delegate = quickZoomDelegate
+        controller.quickRecognizer.isGround = { [weak self] point in self?.faceHit(at: point) == nil }
+        quickZoomDelegate.canvas = self
         controller.onGrabEnded = { [weak self] seconds in self?.onUsage?(.edgeZoomGrabbed(seconds: seconds)) }
         edgeZoom = controller
         let ruler = controller.ruler
@@ -35,25 +41,36 @@ extension MapboxCanvas {
         }
     }
 
-    /// Mapbox's gestures that move the camera with a finger.
+    /// Mapbox's gestures that move the camera with a finger (its quick zoom
+    /// is off, `configureMapView`).
     private var mapGestures: [UIGestureRecognizer] {
         // `gestures` is implicitly unwrapped: bound, it would be optional.
         guard let gestures = mapView.gestures else { return [] }
-        return [
-            gestures.panGestureRecognizer, gestures.pinchGestureRecognizer,
-            gestures.rotateGestureRecognizer, gestures.quickZoomGestureRecognizer,
-        ]
+        return [gestures.panGestureRecognizer, gestures.pinchGestureRecognizer, gestures.rotateGestureRecognizer]
     }
 
-    /// Whether the map's screen is its stack's root: on a pushed map the
-    /// left strip is the back swipe's.
-    private var isStackRoot: Bool {
-        var responder: UIResponder? = container
-        while let current = responder, !(current is UIViewController) { responder = current.next }
-        guard var screen = responder as? UIViewController else { return true }
-        while let parent = screen.parent, !(parent is UINavigationController) { screen = parent }
-        guard let stack = screen.parent as? UINavigationController else { return true }
-        return stack.viewControllers.first === screen
+    /// Whether the quick zoom is under way.
+    var quickZoomUnderWay: Bool {
+        edgeZoom.map { MapEdgeZoomArbitration.isUnderWay($0.quickRecognizer.state) } ?? false
+    }
+}
+
+/// The quick zoom's delegate (#2941): it begins only where the double tap
+/// does, on the ground, and recognises alongside the map's own gestures.
+@MainActor
+final class MapQuickZoomDelegate: NSObject, UIGestureRecognizerDelegate {
+    weak var canvas: MapboxCanvas?
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let canvas, let quick = gestureRecognizer as? MapQuickZoomRecognizer else { return false }
+        return canvas.faceHit(at: quick.anchor) == nil
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
     }
 }
 
@@ -75,20 +92,26 @@ extension MapboxCanvas: MapEdgeZoomHost {
         return top...max(top, bottom)
     }
 
-    var edgeZoomLeftEdgeZooms: Bool { MapEdgeZoomStrips.leftEdgeZooms(isStackRoot: isStackRoot) }
-
     var edgeZoomMapGestureUnderWay: Bool {
-        mapGestures.contains { MapEdgeZoomArbitration.isUnderWay($0.state) }
+        mapGestures.contains { MapEdgeZoomArbitration.isUnderWay($0.state) } || quickZoomUnderWay
     }
 
-    /// The zoom about what the viewer looks at: the focused post with the
+    /// The zoom about `anchor`, the quick zoom's double tap, which stays
+    /// put; else about what the viewer looks at: the focused post with the
     /// halo lit (#2808), brought to the middle as it zooms in; else the centre
     /// of the visible map, the area between the bars, which stays put. The
-    /// camera's bounds clamp it (`maxZoom`, the depth ceiling).
-    func edgeZoomApply(_ zoom: Double) {
+    /// camera's bounds clamp it (`maxZoom`, the depth ceiling). The tilt
+    /// follows the zoom in the same set (#2923's revision).
+    func edgeZoomApply(_ zoom: Double, about anchor: CGPoint?) {
         // A camera held still for 2 s is called at rest (`watchForLostRest`):
         // a thumb that paused on the strip moves the map again.
         if movers == 0 { beginMoving() }
+        if let anchor {
+            map.setCamera(to: CameraOptions(
+                anchor: anchor, zoom: CGFloat(zoom), pitch: CGFloat(MapZoomTilt.pitch(atZoom: zoom))
+            ))
+            return
+        }
         let band = edgeZoomBand
         let visibleCentre = CGPoint(x: container.bounds.midX, y: (band.lowerBound + band.upperBound) / 2)
         let middle = mapView.convert(visibleCentre, from: container)
@@ -130,12 +153,13 @@ extension MapboxCanvas: MapEdgeZoomHost {
     /// ruler is the viewer zooming the map themselves, as a pinch is: the
     /// map hears it as one (#2712 — a selection's camera is not restored over
     /// a zoom the viewer chose).
-    func edgeZoomWillMove() {
+    func edgeZoomWillMove(about anchor: CGPoint?) {
         countryLayer.onMapGesture?()
         // The viewer zooms the map: the faces are laid again (#2863).
         faces.releaseLayout()
-        // Free, but with the halo lit: about the focused post (#2808).
-        snappedNav.edgeZoomBegan()
+        // The quick zoom: free, as after a pinch (#2941). The edge zoom:
+        // free, but with the halo lit — about the focused post (#2808).
+        if anchor != nil { snappedNav.zoomGestureBegan() } else { snappedNav.edgeZoomBegan() }
         usageCause = .finger
         beginMoving()
     }

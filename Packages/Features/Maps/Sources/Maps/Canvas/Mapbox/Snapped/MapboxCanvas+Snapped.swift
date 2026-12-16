@@ -23,6 +23,11 @@ extension MapboxCanvas: MapSnappedNavHost {
         )
         press.minimumPressDuration = 0.3
         press.allowableMovement = 12
+        // A double tap's second touch is the quick zoom's (#2941): the
+        // swipe and the press refuse it, so it never steps or scrubs.
+        snappedGestureDelegate.quickZoomClaims = { [weak self] in
+            self?.edgeZoom?.quickRecognizer.claimsCurrentTouch ?? false
+        }
         for recognizer in [swipe, press] as [UIGestureRecognizer] {
             recognizer.delegate = snappedGestureDelegate
             if let edge = edgeZoom?.recognizer { recognizer.require(toFail: edge) }
@@ -31,6 +36,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         installDoubleTapZoom()
         #if DEBUG
         startSwipeHoldIfAsked()
+        startSwipePathIfAsked()
         #endif
     }
 
@@ -79,8 +85,13 @@ extension MapboxCanvas: MapSnappedNavHost {
     }
 
     /// The half size `id`'s face takes once heard (#2811): a media among the
-    /// three a third of the screen wide, 4:5; anything else, none.
+    /// three a third of the screen wide, 4:5; a text post's tile (#2952);
+    /// anything else, none.
     func heardFaceHalves(of id: String) -> CGSize {
+        if let tile = faces.model.records[id]?.tile {
+            let halves = PlacementShape.halves(radius: tile.side / 2, aspect: tile.aspect)
+            return CGSize(width: halves.width, height: halves.height)
+        }
         guard faces.model.records[id]?.shape == .square,
               let side = faces.model.placement.topMediaDiameters?.first else { return .zero }
         let halves = PlacementShape.halves(radius: side / 2, aspect: 4.0 / 5)
@@ -151,6 +162,10 @@ extension MapboxCanvas: MapSnappedNavHost {
     func snappedUserStepped() {
         faces.haloTravelsNext = true
         onUsage?(.stepped)
+        // The heard pill leaves as the step starts (#2948).
+        onHeardPillCue?(.stepped)
+        // A step of the viewer's own: the ghost thumb is never owed (#2940).
+        teacher.stepped()
     }
 
     /// The step's glide: the camera carries on in the swipe's direction till
@@ -340,7 +355,19 @@ extension MapboxCanvas: MapSnappedNavHost {
 
 /// The snapped gestures recognise alongside the map's own: a second finger
 /// starts Mapbox's pinch while the swipe gives way (`swipeAbandoned`).
+///
+/// ⚠️ A STEP OR A SCRUB ALWAYS STARTS FROM A FIRST TOUCH (#2931, #2941): a
+/// double tap's second touch is the quick zoom's, and the swipe and the
+/// long press never begin on it.
 final class MapSnappedGestureDelegate: NSObject, UIGestureRecognizerDelegate {
+    /// Whether the touch down now is a double tap's second (the quick
+    /// zoom's).
+    var quickZoomClaims: @MainActor () -> Bool = { false }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        !quickZoomClaims()
+    }
+
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer

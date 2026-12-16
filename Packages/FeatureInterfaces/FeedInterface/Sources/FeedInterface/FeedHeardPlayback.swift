@@ -4,7 +4,8 @@ import UIKit
 
 /// What a post is heard by on the map (#2769): the one face of its top
 /// three that plays with its sound is the best ranked of those that have
-/// one. A text post has none (#1999); a voice post is never heard unasked.
+/// one. A text post has none (#1999); a voice post plays its voice as a
+/// track (#2952), muted at launch like the rest (#2929).
 public enum FeedHeardSound: Sendable, Equatable {
     /// Its clip: its picture and its sound, from the posts' own player.
     case clip

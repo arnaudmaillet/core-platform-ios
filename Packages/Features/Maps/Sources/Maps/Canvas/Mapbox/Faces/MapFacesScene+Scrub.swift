@@ -30,6 +30,8 @@ extension MapFacesScene {
         // target turns into its rectangle as it grows, the heard face back.
         if let shape = rankShape(of: heard, after: target) { scrubShapes[heard] = shape }
         if onScreen, let shape = shape(of: target, at: .topFirst) { scrubShapes[target] = shape }
+        // A text post's words, drawn before its bubble grows (#2952).
+        if onScreen { prepareTextTile(target) }
         // And toward its place: the layout after the step, worked out ahead.
         // Every face it changes follows the slide too — a neighbour making
         // room, a rank's new size, a face the step hides (the owner,
@@ -165,9 +167,10 @@ extension MapFacesScene {
     /// `offset` for `id` as the heard face: pushed in from the screen's edge
     /// as the heard face is (#2811, `heardEdgeShift`).
     private func edgeShifted(_ offset: CGVector, of id: String, in frame: MapFacesFrame) -> CGVector {
-        guard let free = freeArea, let record = model.records[id], record.shape == .square,
+        guard let free = freeArea, let record = model.records[id], record.shape == .square || record.tile != nil,
               record.hasPicture, let point = frame.screenPoint(record.anchor) else { return offset }
-        let radius = model.placement.radius(of: .topFirst, media: true)
+        // A media's heard size (#2811), a text post's tile (#2952).
+        let radius = model.placement.radius(of: .topFirst, shape: record.placementShape)
         let aspect = MapFacesModel.aspect(of: record, tier: .topFirst, showsFace: true)
         let halves = PlacementShape.halves(radius: radius, aspect: aspect)
         let centre = CGPoint(x: point.x + offset.dx, y: point.y + offset.dy)
@@ -207,10 +210,11 @@ extension MapFacesScene {
     }
 
     /// The size `id` takes once heard: the first of the three's, for its
-    /// kind (a media's a third of the screen wide, #2811).
+    /// kind (a media's a third of the screen wide, #2811; a text post's tile,
+    /// #2952).
     private func heardDiameter(of id: String) -> Double? {
         guard let record = model.records[id] else { return nil }
-        return model.placement.radius(of: .topFirst, media: record.shape == .square) * 2
+        return model.placement.radius(of: .topFirst, shape: record.placementShape) * 2
     }
 
     /// The size the heard face `id` takes once `target` is heard: its rank
@@ -220,6 +224,6 @@ extension MapFacesScene {
         guard let record = model.records[id] else { return nil }
         let three = MapSnappedOrder.three(focus: target, ranked: topIDs)
         let tier = three.firstIndex(of: id).map { PlacementTier.tops[$0] } ?? .large
-        return record.diameter ?? model.placement.radius(of: tier, media: record.shape == .square) * 2
+        return model.diameter(of: record, at: tier)
     }
 }

@@ -243,7 +243,7 @@ public struct MockSocialDataset: Sendable {
         ("\(MockPhotoCatalog.scheme)unbundled-\(name)?w=\(shape.0)&h=\(shape.1)", shape.0, shape.1)
     }
 
-    static func viewerRecords(mediaCatalog: MediaCatalog, after count: Int) -> [PostRecord] {
+    static func viewerRecords(mediaCatalog: MediaCatalog) -> [PostRecord] {
         let captions = [
             "Testing in production is fine if production is your simulator. :lmao:",
             "Shipping the new build tonight. 🚀",
@@ -256,7 +256,7 @@ public struct MockSocialDataset: Sendable {
             "New city, same habits. ✈️"
         ]
         let shapes: [(Int, Int)] = [(1080, 1350), (1600, 900), (1080, 1080)]
-        let newestMS: Int64 = 1_780_000_000_000
+        let nowMS = launchMS
         return (0..<captions.count).map { index in
             let hasMedia = index % 3 != 2
             let isVideo = Self.mediaIsAlwaysVideo || index % 3 == 0
@@ -278,7 +278,7 @@ public struct MockSocialDataset: Sendable {
                 // Older than the seeded corpus, so the shared timeline keeps
                 // the order it had and these sit at its tail rather than
                 // pushing everyone else down.
-                publishedAtMS: newestMS - Int64(count + index) * 180_000,
+                publishedAtMS: nowMS - Ages.viewer(index),
                 parentID: ""
             )
         }
@@ -904,7 +904,7 @@ public struct MockSocialDataset: Sendable {
         let mediaShapes: [(Int, Int)] = [(1080, 1350), (1600, 900), (1080, 1080), (900, 1600)]
 
         var records: [PostRecord] = []
-        let newestMS: Int64 = 1_780_000_000_000 // fixed epoch so ordering is stable
+        let nowMS = Self.launchMS // over the last week (`Ages`), newest first
         for index in 0..<postCount {
             let author = authors[index % authors.count]
             var caption = captionBank[index % captionBank.count]
@@ -950,7 +950,7 @@ public struct MockSocialDataset: Sendable {
                 authorProfileID: author.profileID,
                 caption: caption,
                 media: media,
-                publishedAtMS: newestMS - Int64(index) * 180_000, // 3 minutes apart, newest first
+                publishedAtMS: nowMS - Ages.corpus(index, of: postCount),
                 parentID: isRepost ? String(format: "post-%04d", index - 8) : ""
             )
             records.append(record)
@@ -959,7 +959,7 @@ public struct MockSocialDataset: Sendable {
         // the timeline. See `justArrivedRecords`.
         let seeded = Self.justArrivedRecords(authors: authors, mediaCatalog: mediaCatalog)
             + records
-            + Self.viewerRecords(mediaCatalog: mediaCatalog, after: postCount)
+            + Self.viewerRecords(mediaCatalog: mediaCatalog)
         // The world goes LAST: like counts and the geo mock's venue walk read
         // array positions, so anything inserted ahead would move them all.
         // Authored by the first eight authors, whose profiles already carry
@@ -967,7 +967,7 @@ public struct MockSocialDataset: Sendable {
         posts = seedsWorld
             ? seeded + MockWorldSeed.records(
                 authors: Array(authors.prefix(8)),
-                olderThanMS: seeded.map(\.publishedAtMS).min() ?? newestMS
+                nowMS: nowMS
             )
             : seeded
 
