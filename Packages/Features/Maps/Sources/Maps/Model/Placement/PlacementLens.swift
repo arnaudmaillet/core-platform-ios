@@ -224,15 +224,15 @@ enum PlacementLens {
         lens.ids = bodies.map { layout.entries[$0.index].id }
         lens.seatObstacles = chrome
         if keepsOut, let pill = own?.pill, let freeArea {
-            // The heard pill under the grown focus (#2948), the crown's gap
-            // round it.
+            // The heard pill over the grown focus (#2948, r23), the crown's
+            // gap round it.
             let grown = lens.bodies[focusIndex]
             let face = CGRect(
                 x: grown.centre.x - grown.outline.halfWidth, y: grown.centre.y - grown.outline.halfHeight,
                 width: 2 * grown.outline.halfWidth, height: 2 * grown.outline.halfHeight
             )
             let margin = CGFloat(-config.satelliteCrownGap * grown.scale)
-            let frame = PlacementSatellites.pillFrame(under: face, size: pill, free: freeArea)
+            let frame = PlacementSatellites.pillFrame(over: face, size: pill, free: freeArea)
             lens.pillObstacle = frame.insetBy(dx: margin, dy: margin)
         }
         lens.push(crown: ways)

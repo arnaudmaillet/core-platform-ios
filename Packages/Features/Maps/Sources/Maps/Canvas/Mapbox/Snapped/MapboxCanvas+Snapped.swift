@@ -130,40 +130,92 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// to a dot included): at every focus while snapped (`force`: a step's
     /// commit, the halo back after the viewer's own pan or zoom, a landing),
     /// else when the heard face changed (the opening's pick) or the zoom did
-    /// (an edge zoom at rest) — or, after a pass at rest, when the crown
-    /// lays a face its freezes never saw, or owes its rest (a step's,
-    /// frozen as its glide starts), no finger having landed on the map since
-    /// (`MapSatellites.outgrown`, r19 and r21: a crown frozen while its
-    /// faces arrive held one satellite, or none where a face showed). Held,
-    /// a satellite the pass lays no more gives its axis to a face drawn
-    /// (`replaceUnlaidSatellites`). Never while a finger aims; never from a
-    /// layout they changed.
+    /// (an edge zoom at rest). Each such crown owes ONE settle (#2982, r23,
+    /// the owner: « un seul recalcul »): worked out again once its faces
+    /// have stopped arriving (`settleCrown`), then held till the next focus.
+    /// Held, a satellite the pass lays no more gives its axis to a face
+    /// drawn (`replaceUnlaidSatellites`). Never while a finger aims; never
+    /// from a layout they changed.
     func freezeSatellites(force: Bool) {
         guard !snappedIsFree, let heard = faces.topIDs.first else { return }
         let zoom = snappedZoom
         let laid = satelliteCandidates()
-        let touches = fingerWatch.touches
-        var seen: Set<String> = []
-        var why = force ? "focus" : "new"
         if !force, let held = faces.satellites, held.heard == heard,
            abs(held.zoom - zoom) <= PlacementFreeze.zoomTolerance {
             guard !faces.aimHeld else { return }
-            guard held.outgrown(by: laid, touches: touches) else { return replaceUnlaidSatellites(laid) }
-            seen = held.considered
-            why = held.owesRest ? "landed" : "settled"
+            crownPassAtRest()
+            return replaceUnlaidSatellites(laid)
         }
-        // A step's crown, frozen as its glide starts: again at its rest.
-        let stepped = faces.satellitesFollowStep
-        faces.satellitesFollowStep = false
-        var frozen = MapSatellites.freeze(heard: heard, among: laid, zoom: zoom, seen: seen)
-        frozen?.touches = touches
-        frozen?.owesRest = stepped
+        var frozen = MapSatellites.freeze(heard: heard, among: laid, zoom: zoom)
+        frozen?.touches = fingerWatch.touches
+        frozen?.owesSettle = true
+        crownSettle.reset()
         faces.setSatellites(frozen)
         #if DEBUG
         if Self.logsTopThree {
+            let why = force ? "focus" : "new"
             print("MAPFACES satellites heard=\(heard) \(why) laid=\(laid.count) " + Self.satellitesLine(frozen))
         }
         #endif
+        // The opening's pick comes at rest: its wait starts now.
+        if !force { crownPassAtRest() }
+    }
+
+    /// A pass at rest (#2982, r23): a crown that owes its settle waits
+    /// for the faces to stop arriving (`MapCrownSettle`) — the first such
+    /// pass is its landing; a step's camera still under way is none.
+    func crownPassAtRest() {
+        guard faces.frozenSatellites?.owesSettle == true, movers == 0, !fingerWatch.isDown, !snappedIsFlying
+        else { return }
+        crownSettle.passAtRest(now: CACurrentMediaTime()) { [weak self] in self?.settleCrown() }
+    }
+
+    /// The crown's one settle (#2982, r23): worked out again from the faces
+    /// laid now, once, then held till the next focus. A finger landed on the
+    /// map since the freeze, or the map freed: held as it stands. The map
+    /// moving: the next pass at rest waits again.
+    func settleCrown() {
+        guard let held = faces.frozenSatellites, held.owesSettle else { return }
+        var settled = held
+        settled.owesSettle = false
+        guard !snappedIsFree, held.touches == fingerWatch.touches, !faces.aimHeld else {
+            #if DEBUG
+            if Self.logsTopThree { print("MAPFACES satellites heard=\(held.heard) settled held (touched)") }
+            #endif
+            return faces.setSatellites(settled)
+        }
+        guard movers == 0, !fingerWatch.isDown, !snappedIsFlying else { return }
+        let laid = satelliteCandidates()
+        if var frozen = MapSatellites.freeze(heard: held.heard, among: laid, zoom: snappedZoom) {
+            frozen.touches = held.touches
+            settled = frozen
+        }
+        faces.setSatellites(settled)
+        #if DEBUG
+        if Self.logsTopThree {
+            print("MAPFACES satellites heard=\(held.heard) settled laid=\(laid.count) " + Self.satellitesLine(settled))
+        }
+        #endif
+    }
+
+    /// A layout drawn (#2982, r23): a way's reserve the lens drew is held
+    /// as its satellite (`MapSatellites.holdingDrawn`: a drawn satellite is
+    /// never swapped for a better one), and a crown owing its settle counts
+    /// the pass if at rest.
+    func crownLaidOut() {
+        guard let frozen = faces.frozenSatellites, !faces.aimHeld else { return }
+        if let crown = faces.lastLayout?.crown, crown.heard == frozen.heard {
+            let held = frozen.holdingDrawn(crown.seated)
+            if held != frozen {
+                faces.setSatellites(held)
+                #if DEBUG
+                if Self.logsTopThree {
+                    print("MAPFACES satellites heard=\(frozen.heard) held " + Self.satellitesLine(held))
+                }
+                #endif
+            }
+        }
+        crownPassAtRest()
     }
 
     /// The crown held, each satellite the pass lays no more — hidden in a
@@ -174,8 +226,9 @@ extension MapboxCanvas: MapSnappedNavHost {
         guard let held = faces.frozenSatellites else { return }
         let unlaid = faces.unlaidSatellites()
         guard !unlaid.isEmpty else { return }
+        let drawn = faces.activeSatellites?.ids ?? []
         let replaced = held.replacing(
-            Set(unlaid.map(\.id)), among: laid, shown: faces.shownFaceIDs(on: topThreeViewport)
+            Set(unlaid.map(\.id)), among: laid, shown: faces.shownFaceIDs(on: topThreeViewport), drawn: drawn
         )
         faces.setSatellites(replaced)
         #if DEBUG
@@ -277,9 +330,6 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// The viewer's own step (#2922): the halo's change it brings travels.
     func snappedUserStepped() {
         faces.haloTravelsNext = true
-        // The crown it lands on is frozen as the glide starts (#2982):
-        // worked out again once the camera rests.
-        faces.satellitesFollowStep = true
         onUsage?(.stepped)
         // The heard pill leaves as the step starts (#2948).
         onHeardPillCue?(.stepped)

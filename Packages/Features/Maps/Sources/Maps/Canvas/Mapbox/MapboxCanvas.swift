@@ -148,6 +148,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var onUsage: ((MapUsageEvent) -> Void)?
     /// The swipe and the steps, for the heard pill (#2948).
     var onHeardPillCue: ((MapHeardPillCue) -> Void)?
+    /// The heard face's crown's one settle (#2982, r23).
+    let crownSettle = MapCrownSettle()
     #if DEBUG
     /// The last crown outcome logged (#2982, r22): logged again on change.
     var crownLogged = ""

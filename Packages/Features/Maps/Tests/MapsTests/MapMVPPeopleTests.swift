@@ -228,22 +228,22 @@ struct MapHeardPillTests {
         #expect(MapHeardPillView.detail(age: nil, reason: .topNearby) == "· Top nearby")
     }
 
-    /// Under the face, or above it where the row is; never over it; inside
-    /// the margins.
+    /// Above the face (#2982, r23), or under it where the top bar is; never
+    /// on it; inside the margins.
     @Test func thePillNeverCoversTheFace() {
         let bounds = CGRect(x: 0, y: 0, width: 402, height: 874)
         let insets = UIEdgeInsets(top: 60, left: 16, bottom: 160, right: 16)
         let size = CGSize(width: 140, height: 32)
         let face = CGRect(x: 150, y: 300, width: 100, height: 100)
-        let below = MapsViewController.pillFrame(face: face, size: size, bounds: bounds, insets: insets)
-        #expect(below.minY == face.maxY + 8 && abs(below.midX - face.midX) < 0.5)
-        let low = CGRect(x: 150, y: 620, width: 100, height: 100)
-        let above = MapsViewController.pillFrame(face: low, size: size, bounds: bounds, insets: insets)
-        #expect(above.maxY == low.minY - 8)
+        let above = MapsViewController.pillFrame(face: face, size: size, bounds: bounds, insets: insets)
+        #expect(above.maxY == face.minY - 8 && abs(above.midX - face.midX) < 0.5)
+        let high = CGRect(x: 150, y: 80, width: 100, height: 100)
+        let below = MapsViewController.pillFrame(face: high, size: size, bounds: bounds, insets: insets)
+        #expect(below.minY == high.maxY + 8)
         let edge = CGRect(x: -20, y: 300, width: 60, height: 60)
         let inside = MapsViewController.pillFrame(face: edge, size: size, bounds: bounds, insets: insets)
         #expect(inside.minX == 16)
-        #expect(!below.intersects(face) && !above.intersects(low))
+        #expect(!above.intersects(face) && !below.intersects(high))
     }
 }
 

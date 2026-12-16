@@ -22,19 +22,26 @@ import Foundation
 // counts), and held till the next. Never from the layout they change: they
 // grow, push the others, and would change who is one, again and again.
 //
-// ⚠️ EVERY CROWN SETTLES (`outgrown`, the owner after r19 and r21): frozen
-// while the faces still arrive — the opening's, a step's landing's — a
-// crown held one satellite, or none on a way a face showed. A crown is
-// worked out again after a pass at rest that lays a face its freezes never
-// saw, till the next finger lands on the map (`touches`); a step's crown,
-// frozen at the commit before its glide, once more at the first pass at
-// rest (`owesRest`). The faces seen only grow (`considered`): no loop.
+// ⚠️ ONE SETTLE, THEN HELD (`owesSettle`, the owner after r22: « un seul
+// recalcul »). Frozen while the faces still arrive — the opening's, a
+// step's commit — a crown held one satellite, or none on a way a face
+// showed (r19, r21); worked out again at every pass that laid a new face
+// (r21), it re-formed up to six times within seconds of a landing, a
+// back-and-forth. Now each crown is worked out again exactly ONCE, when
+// the faces have stopped arriving (`MapCrownSettle`: a quiet spell after
+// the last pass at rest, never later than its cap after the landing),
+// unless a finger has landed on the map since (`touches`); then it is held
+// till the next focus.
 //
 // ⚠️ NO AXIS POINTS TO A FACE NOT DRAWN (`replacing`, the owner after r21:
 // after a step, E's satellite was laid no more — the pass hid it — and a
 // swipe right met nothing while a face stood there). A satellite the pass
 // no longer lays gives its axis to the nearest face drawn on the screen
-// that fits it, as a freeze would; none, the axis stays empty.
+// that fits it and is no satellite drawn, as a freeze would; none, the
+// axis stays empty. Only a satellite really gone: a drawn one is never
+// swapped for a better one (r23) — and a way's reserve the lens drew is
+// held as its satellite (`holdingDrawn`), so its first candidate seated
+// again never takes the way back.
 //
 // They are the step's targets (`target`): a swipe lands on the satellite
 // whose axis lies nearest its own way, within ±45°; an empty axis, its
@@ -88,15 +95,13 @@ struct MapSatellites: Equatable {
     /// before finds no seat in its sector. By way, then nearest.
     var reserves: [Satellite] = []
     /// The fingers that had landed on the map at the freeze
-    /// (`MapFingerWatch.touches`): a pass at rest may work them out again
-    /// (`outgrown`) till the next one lands — then they are held.
+    /// (`MapFingerWatch.touches`): one landed since, they owe no settle —
+    /// they are held as they stand.
     var touches = 0
-    /// Frozen before the camera came to rest — a step's commit, its glide
-    /// to come: worked out again at the first pass at rest (`outgrown`).
-    var owesRest = false
-    /// The faces they were frozen among, with every earlier freeze's for
-    /// this heard face while it settles.
-    var considered: Set<String> = []
+    /// Frozen as the heard face came (the opening's pick, a step's commit,
+    /// the halo back): worked out again ONCE, when the faces have stopped
+    /// arriving (#2982, r23, `MapCrownSettle`), then held.
+    var owesSettle = false
 
     var ids: Set<String> { Set(satellites.map(\.id)) }
 
@@ -121,9 +126,34 @@ struct MapSatellites: Equatable {
         }
         var drawn = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: picks)
         drawn.touches = touches
-        drawn.owesRest = owesRest
-        drawn.considered = considered
+        drawn.owesSettle = owesSettle
         return drawn
+    }
+
+    /// The same crown, each way whose drawn candidate (`seated`) is a
+    /// reserve given it as its satellite (#2982, r23, the owner: never a
+    /// drawn satellite swapped for a better one): its satellite before
+    /// becomes its first reserve, so a later pass that could seat it again
+    /// keeps the one drawn. Unchanged when every way draws its satellite.
+    func holdingDrawn(_ seated: [String: CGVector]) -> MapSatellites {
+        var picks = satellites
+        var spare = reserves
+        for way in Self.ways.indices {
+            let axis = Self.ways[way].vector
+            guard let shown = spare.first(where: { $0.way == way && seated[$0.id] == axis }) else { continue }
+            let before = picks.firstIndex { $0.way == way }
+            let demoted = before.map { picks[$0] }
+            if let before { picks.remove(at: before) }
+            picks.append(shown)
+            spare.removeAll { $0.id == shown.id }
+            if let demoted { spare.insert(demoted, at: spare.firstIndex { $0.way == way } ?? spare.endIndex) }
+        }
+        guard picks != satellites else { return self }
+        var held = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: Self.sorted(picks))
+        held.reserves = Self.ways.indices.flatMap { way in spare.filter { $0.way == way }.prefix(Self.reservesPerWay) }
+        held.touches = touches
+        held.owesSettle = owesSettle
+        return held
     }
 
     /// The most reserves a way keeps (#2982, r22).
@@ -154,9 +184,9 @@ struct MapSatellites: Equatable {
     /// if any; then each axis left empty takes the next nearest face whose
     /// bearing fits it within `maxOffAxis`, up to the `reach` nearest — a
     /// face fitting two, the one it fits best (`fill`). Nil when `heard` is
-    /// not laid. The faces `seen` before: `considered`.
+    /// not laid.
     static func freeze(
-        heard: String, among candidates: [MapSnappedPick.Candidate], zoom: Double, seen: Set<String> = []
+        heard: String, among candidates: [MapSnappedPick.Candidate], zoom: Double
     ) -> MapSatellites? {
         guard let origin = candidates.first(where: { $0.id == heard })?.aimCentre else { return nil }
         let ranked = Self.ranked(candidates, from: origin, heard: heard)
@@ -169,44 +199,39 @@ struct MapSatellites: Equatable {
         picks += Self.fill(&empty, from: ranked.dropFirst(ways.count))
         var frozen = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: Self.sorted(picks))
         frozen.reserves = Self.reserves(besides: picks, from: ranked)
-        frozen.considered = seen.union(candidates.map(\.id))
         return frozen
-    }
-
-    /// Whether a pass at rest that lays `candidates`, `touches` fingers
-    /// having landed on the map, asks for them again (#2982, after r19 and
-    /// r21): no finger landed since the freeze, and it owes the rest, or
-    /// lays a face none of their freezes saw. A face gone (a dot, out of
-    /// the screen) asks nothing: `considered` only grows, so a crown never
-    /// re-freezes in a loop.
-    func outgrown(by candidates: [MapSnappedPick.Candidate], touches: Int) -> Bool {
-        touches == self.touches && (owesRest || candidates.contains { !considered.contains($0.id) })
     }
 
     /// The same crown, each satellite in `undrawn` (the pass lays it no
     /// more) replaced (#2982, the owner after r21): its axis takes the
     /// nearest face of `candidates` (the faces laid now, at their true
     /// places) that is `shown` — drawn on the screen now — and no satellite,
-    /// among the `reach` nearest, whose bearing fits it within `maxOffAxis`;
-    /// a face fitting two freed axes, the one it fits best (`fill`). None:
-    /// the axis stays empty. The others stay as frozen.
+    /// none `drawn` in the crown now either (r23: a drawn satellite never
+    /// changes way), among the `reach` nearest, whose bearing fits it within
+    /// `maxOffAxis`; a face fitting two freed axes, the one it fits best
+    /// (`fill`). None: the axis stays empty. The others stay as frozen,
+    /// their reserves too; a freed axis takes new ones.
     func replacing(
-        _ undrawn: Set<String>, among candidates: [MapSnappedPick.Candidate], shown: Set<String>
+        _ undrawn: Set<String>, among candidates: [MapSnappedPick.Candidate], shown: Set<String>,
+        drawn: Set<String> = []
     ) -> MapSatellites {
         let kept = satellites.filter { !undrawn.contains($0.id) }
         guard kept.count < satellites.count else { return self }
         let centre = candidates.first(where: { $0.id == heard })?.aimCentre ?? origin
-        let taken = Set(kept.map(\.id))
+        let taken = Set(kept.map(\.id)).union(drawn)
         let free = Self.ranked(candidates, from: centre, heard: heard).filter { near in
             shown.contains(near.face.id) && !taken.contains(near.face.id)
         }
-        var empty = Set(satellites.filter { undrawn.contains($0.id) }.map(\.way))
+        let freed = Set(satellites.filter { undrawn.contains($0.id) }.map(\.way))
+        var empty = freed
         let picks = kept + Self.fill(&empty, from: free)
+        let ids = Set(picks.map(\.id))
         var replaced = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: Self.sorted(picks))
-        replaced.reserves = Self.reserves(besides: picks, from: free)
+        let held = reserves.filter { !freed.contains($0.way) && !ids.contains($0.id) && !undrawn.contains($0.id) }
+        let fresh = Self.reserves(besides: picks, from: free).filter { freed.contains($0.way) }
+        replaced.reserves = Self.ways.indices.flatMap { way in (held + fresh).filter { $0.way == way } }
         replaced.touches = touches
-        replaced.owesRest = owesRest
-        replaced.considered = considered
+        replaced.owesSettle = owesSettle
         return replaced
     }
 
@@ -401,5 +426,50 @@ struct MapSatellites: Equatable {
     static func difference(_ lhs: Double, _ rhs: Double) -> Double {
         let turn = abs(lhs - rhs).truncatingRemainder(dividingBy: 2 * .pi)
         return min(turn, 2 * .pi - turn)
+    }
+}
+
+/// When a crown's one settle comes (#2982, r23, the owner: « un seul
+/// recalcul »): after its landing — the first pass at rest once it was
+/// frozen — the faces still arrive, a pass at rest each; the settle waits
+/// for `quiet` without one, never past `cap` after the landing, so it never
+/// waits forever. Then the canvas works the crown out again, once
+/// (`MapboxCanvas.settleCrown`).
+@MainActor
+final class MapCrownSettle {
+    /// The quiet spell, in seconds, that tells the faces have arrived.
+    nonisolated static let quiet: CFTimeInterval = 0.4
+    /// The latest the settle comes after the landing, in seconds.
+    nonisolated static let cap: CFTimeInterval = 1.5
+
+    private var landedAt: CFTimeInterval?
+    private var task: Task<Void, Never>?
+
+    /// When the settle is due after a pass at rest at `now`, the crown
+    /// having landed at `landed`. Pure.
+    nonisolated static func due(now: CFTimeInterval, landed: CFTimeInterval) -> CFTimeInterval {
+        min(now + quiet, landed + cap)
+    }
+
+    /// A new crown, or none owed any more: no settle waits.
+    func reset() {
+        task?.cancel()
+        task = nil
+        landedAt = nil
+    }
+
+    /// A pass at rest at `now` (the first is the landing): `settle` runs
+    /// when due, unless another pass comes first or `reset`.
+    func passAtRest(now: CFTimeInterval, settle: @escaping @MainActor @Sendable () -> Void) {
+        let landed = landedAt ?? now
+        landedAt = landed
+        let wait = max(0, Self.due(now: now, landed: landed) - now)
+        task?.cancel()
+        task = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            self?.task = nil
+            settle()
+        }
     }
 }

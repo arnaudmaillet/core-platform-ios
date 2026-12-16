@@ -6,10 +6,10 @@ import UIKit
 /// pill sits below the annotation the menu opens downward, when it sits
 /// above it, upward").
 ///
-/// A pill under its face attaches its menu under itself
-/// (`MapHeardPillView.MenuSurface`), so UIKit opens it downward, its top on
-/// the pill's; a pill above its face — near the row — attaches it above, and
-/// it opens upward, its bottom on the pill's. Where the room that way is
+/// A pill under its face — near the free map's top — attaches its menu under
+/// itself (`MapHeardPillView.MenuSurface`), so UIKit opens it downward, its
+/// top on the pill's; a pill above its face — where it stands since #2982
+/// r23 — attaches it above, and it opens upward, its bottom on the pill's. Where the room that way is
 /// short of the menu, UIKit slides the whole menu back to the window's safe
 /// area — over the pill, then over the face. So a pill short of room first
 /// moves with its face: the map glides by the shortfall in one calm pan
@@ -42,8 +42,8 @@ enum MapHeardMenuLift {
 
     /// How far the map rises so a menu `menuHeight` tall, opening down from
     /// the top of the pill under `face`, ends above `bottom` (the window's
-    /// safe-area bottom). The pill stands under the face once the map has
-    /// risen (`pillFrame` puts it above only near the row). `edgeShift`: how
+    /// safe-area bottom). The pill stands under the face only near the free
+    /// map's top (`pillFrame`, #2982 r23). `edgeShift`: how
     /// far #2811 already lifts the face off the free map's bottom edge — the
     /// map rises that much more, since the shift melts as it goes. Capped so
     /// the face's top stays `margin` under `freeTop`. Zero when the menu fits.
@@ -62,8 +62,8 @@ enum MapHeardMenuLift {
     /// How far the map lowers so a menu `menuHeight` tall, opening up from
     /// the bottom of the pill above `face`, starts under `top` (the window's
     /// safe-area top) — the mirror of `lift`. Capped so the face's bottom
-    /// stays `margin` above `freeBottom` (a pill above its face stands near
-    /// the row, so there is seldom room: UIKit's slide covers the rest).
+    /// stays `margin` above `freeBottom` (short of room, UIKit's slide covers
+    /// the rest).
     /// Zero when the menu fits.
     static func lower(
         face: CGRect, menuHeight: CGFloat, top: CGFloat, freeBottom: CGFloat, margin: CGFloat

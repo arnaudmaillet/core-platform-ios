@@ -74,7 +74,7 @@ struct PlacementSatellites: Sendable, Equatable {
     /// `PlacementConfig.crownClearance`): only while the map is snapped —
     /// free, there is no step to read the crown for.
     var keepsOut = true
-    /// The heard pill's size (#2948), standing under the heard face
+    /// The heard pill's size (#2948), standing over the heard face
     /// (`pillFrame`): no satellite is seated on it, while snapped. Nil: none.
     var pill: CGSize?
 }
@@ -156,13 +156,21 @@ extension PlacementSatellites {
     }
 
     /// Where the heard pill of `size` stands round the heard face drawn in
-    /// `face` (#2948): centred under it, 8 pt below — above it where it
-    /// would pass the free map's bottom — and inside the free map's sides.
-    /// The pill's own rule (`MapsViewController.pillFrame` reads it). Pure.
-    static func pillFrame(under face: CGRect, size: CGSize, free: CGRect) -> CGRect {
+    /// `face` (#2948): centred OVER it, 8 pt above (#2982, r23, the owner:
+    /// « pastille au-dessus » — under it, it took the S and SW satellites'
+    /// seats) — under it only where it would pass the free map's top (a
+    /// heard face landed high in the comfort zone) — and inside the free
+    /// map's sides. The pill is never wider than its heard face (the view
+    /// controller truncates its words, `dressHeardPill`): it stands in the
+    /// N way's column, so the NW and NE satellites keep a seat — for a
+    /// 134 × 168 heard media, slid out along their axis by ≈ 13 pt (a
+    /// media satellite) to ≈ 20 pt (a round one) past their clean seat; the
+    /// N satellite slides out past the pill. The pill's own rule
+    /// (`MapsViewController.pillFrame` reads it). Pure.
+    static func pillFrame(over face: CGRect, size: CGSize, free: CGRect) -> CGRect {
         let gap: CGFloat = 8
-        var y = face.maxY + gap
-        if y + size.height > free.maxY { y = face.minY - gap - size.height }
+        var y = face.minY - gap - size.height
+        if y < free.minY { y = face.maxY + gap }
         let x = min(max(face.midX - size.width / 2, free.minX), free.maxX - size.width)
         return CGRect(x: x, y: y, width: size.width, height: size.height)
     }
