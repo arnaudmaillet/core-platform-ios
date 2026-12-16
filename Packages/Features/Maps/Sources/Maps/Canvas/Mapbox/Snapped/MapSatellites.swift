@@ -7,8 +7,13 @@ import Foundation
 // direction's first face left a face first two ways kept once and the other
 // way empty, so near faces up-right could not be reached), each given ONE of
 // the eight crown axes (E, NE, N, NW, W, SW, S, SE), one face per axis, by
-// the assignment that fits their true bearings best (`assign`). Fewer than
-// eight faces drawn: all of them, some axes empty.
+// the assignment that fits their true bearings best (`assign`).
+//
+// ⚠️ NEVER PAST `maxOffAxis` (67.5°, the owner after r19: Δ99° and Δ68°
+// read as wrong ways, tethers ~200 pt). A face goes on an axis only if its
+// true bearing lies within it; one of the eight that fits no free axis is
+// no satellite. An axis none of the eight takes takes the next nearest face
+// that fits it, among the `reach` nearest; none, it stays empty.
 //
 // ⚠️ FROZEN. Worked out ONCE when a face becomes heard — the step's commit,
 // the opening's pick, the halo back after the viewer's own pan or zoom —
@@ -89,25 +94,45 @@ struct MapSatellites: Equatable {
         ]
     }()
 
+    /// The most a satellite's true bearing lies off its axis (#2982, the
+    /// owner after r19): 67.5°, radians.
+    static let maxOffAxis = 67.5 * Double.pi / 180
+
+    /// How many of the nearest faces a freeze looks at (#2982): the eight
+    /// nearest, then the next ones for an axis none of them takes.
+    static let reach = 24
+
     /// `heard`'s satellites among `candidates` (the faces laid now, at
-    /// their true places), at `zoom`: the `ways.count` nearest to it, centre
-    /// to centre (ties: the id), each on the axis `assign` gives it. Nil
-    /// when `heard` is not laid. `settles` and the faces `seen` before:
-    /// `settles`, `considered`.
+    /// their true places), at `zoom`: of the `ways.count` nearest to it,
+    /// centre to centre (ties: the id), each on the axis `assign` gives it,
+    /// if any; then each axis left empty takes the next nearest face whose
+    /// bearing fits it within `maxOffAxis`, up to the `reach` nearest — a
+    /// face fitting two, the one it fits best. Nil when `heard` is not laid.
+    /// `settles` and the faces `seen` before: `settles`, `considered`.
     static func freeze(
         heard: String, among candidates: [MapSnappedPick.Candidate], zoom: Double, settles: Bool = false,
         seen: Set<String> = []
     ) -> MapSatellites? {
         guard let origin = candidates.first(where: { $0.id == heard })?.aimCentre else { return nil }
-        let nearest = candidates.filter { $0.id != heard }.map { candidate in
+        let ranked = candidates.filter { $0.id != heard }.map { candidate in
             let centre = candidate.aimCentre
             let dx = Double(centre.x - origin.x), dy = Double(centre.y - origin.y)
             return (face: candidate, distance: (dx * dx + dy * dy).squareRoot(), bearing: atan2(dy, dx))
-        }.sorted { ($0.distance, $0.face.id) < ($1.distance, $1.face.id) }.prefix(ways.count)
-        let axes = assign(nearest.map { $0.bearing })
-        let satellites = zip(nearest, axes).map { near, way in
-            Satellite(id: near.face.id, way: way, bearing: near.bearing, frame: near.face.aimFrame)
-        }.sorted { ($0.way, $0.id) < ($1.way, $1.id) }
+        }.sorted { ($0.distance, $0.face.id) < ($1.distance, $1.face.id) }.prefix(reach)
+        let nearest = ranked.prefix(ways.count)
+        var picks: [Satellite] = zip(nearest, assign(nearest.map { $0.bearing })).compactMap { near, way in
+            way.map { Satellite(id: near.face.id, way: $0, bearing: near.bearing, frame: near.face.aimFrame) }
+        }
+        // The axes left empty: the next nearest that fits, if any.
+        var empty = Set(ways.indices).subtracting(picks.map(\.way))
+        for near in ranked.dropFirst(ways.count) where !empty.isEmpty {
+            let fits = empty.map { (way: $0, angle: angle(near.bearing, way: $0)) }
+                .filter { $0.angle <= maxOffAxis + 1e-9 }
+            guard let best = fits.min(by: { ($0.angle, $0.way) < ($1.angle, $1.way) }) else { continue }
+            picks.append(Satellite(id: near.face.id, way: best.way, bearing: near.bearing, frame: near.face.aimFrame))
+            empty.remove(best.way)
+        }
+        let satellites = picks.sorted { ($0.way, $0.id) < ($1.way, $1.id) }
         var frozen = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: satellites)
         frozen.settles = settles
         frozen.considered = seen.union(candidates.map(\.id))
@@ -122,51 +147,97 @@ struct MapSatellites: Equatable {
         settles && candidates.contains { !considered.contains($0.id) }
     }
 
-    /// One axis in `ways` for each of `bearings` (radians; at most
-    /// `ways.count`, nearest the heard face first), one face per axis: the
-    /// assignment with the least total angle between each bearing and its
-    /// axis; ties, the least sum of their squares (no two tethers crossing
-    /// for nothing), then the nearer face's angle the smaller, face by
-    /// face, then the axes in `ways`' order. Every injective assignment is
-    /// tried, each face's best axes first and the hopeless pruned: 8! =
-    /// 40 320 at most, once a freeze.
-    static func assign(_ bearings: [Double]) -> [Int] {
+    /// One axis in `ways`, or none, for each of `bearings` (radians; at
+    /// most `ways.count`, nearest the heard face first), one face per axis,
+    /// an axis only within `maxOffAxis` of the bearing: the assignment that
+    /// gives the most faces an axis; ties, the least total angle between
+    /// each bearing and its axis; then the least sum of their squares (no
+    /// two tethers crossing for nothing); then the nearer face's angle the
+    /// smaller, face by face (none, last); then the axes in `ways`' order.
+    /// Searched with each face's best axes first and none last, the
+    /// hopeless pruned: a face fits four axes at most, so 5⁸ leaves at
+    /// worst, far fewer pruned, once a freeze.
+    static func assign(_ bearings: [Double]) -> [Int?] {
         let count = min(bearings.count, ways.count)
         guard count > 0 else { return [] }
-        let axes = ways.map { atan2(Double($0.vector.dy), Double($0.vector.dx)) }
-        let off = bearings.prefix(count).map { bearing in axes.map { difference(bearing, $0) } }
-        // Each face's axes, the best fitting first: a good assignment early
-        // prunes the rest.
-        let order = off.map { angles in axes.indices.sorted { (angles[$0], $0) < (angles[$1], $1) } }
-        var best: (axes: [Int], total: Double, squares: Double, angles: [Double])?
-        var chosen: [Int] = [], angles: [Double] = [], used = 0
-        func better(total: Double, squares: Double) -> Bool {
-            guard let best else { return true }
-            let tolerance = 1e-9
-            if abs(total - best.total) > tolerance { return total < best.total }
-            if abs(squares - best.squares) > tolerance { return squares < best.squares }
-            for (angle, held) in zip(angles, best.angles) where abs(angle - held) > tolerance { return angle < held }
-            return false
+        let tolerance = 1e-9
+        let off = bearings.prefix(count).map { bearing in ways.indices.map { angle(bearing, way: $0) } }
+        // Each face's axes within the limit, the best fitting first: a good
+        // assignment early prunes the rest.
+        let order = off.map { angles in
+            ways.indices.filter { angles[$0] <= maxOffAxis + tolerance }.sorted { (angles[$0], $0) < (angles[$1], $1) }
         }
-        func search(_ face: Int, total: Double, squares: Double) {
-            if let best, total > best.total + 1e-9 { return }
+        var best: Assignment?
+        var current = Assignment()
+        var used = 0
+        func search(_ face: Int) {
+            if let best {
+                // Even every face left given an axis cannot reach the best.
+                let reachable = current.given + count - face
+                if reachable < best.given || (reachable == best.given && current.total > best.total + tolerance) {
+                    return
+                }
+            }
             guard face < count else {
-                if better(total: total, squares: squares) { best = (chosen, total, squares, angles) }
+                if best.map({ current.beats($0, tolerance: tolerance) }) ?? true { best = current }
                 return
             }
             for axis in order[face] where used & (1 << axis) == 0 {
-                let angle = off[face][axis]
-                chosen.append(axis)
-                angles.append(angle)
                 used |= 1 << axis
-                search(face + 1, total: total + angle, squares: squares + angle * angle)
+                current.push(axis, angle: off[face][axis])
+                search(face + 1)
+                current.pop()
                 used &= ~(1 << axis)
-                angles.removeLast()
-                chosen.removeLast()
             }
+            // No axis fits: this face is no satellite.
+            current.push(nil, angle: .infinity)
+            search(face + 1)
+            current.pop()
         }
-        search(0, total: 0, squares: 0)
+        search(0)
         return best?.axes ?? []
+    }
+
+    /// An assignment under way in `assign`: each face's axis or none, and
+    /// what ranks it.
+    private struct Assignment {
+        var axes: [Int?] = []
+        /// Each face's angle off its axis; none, infinity.
+        var angles: [Double] = []
+        var given = 0
+        var total = 0.0
+        var squares = 0.0
+
+        mutating func push(_ axis: Int?, angle: Double) {
+            axes.append(axis)
+            angles.append(angle)
+            guard axis != nil else { return }
+            given += 1
+            total += angle
+            squares += angle * angle
+        }
+
+        mutating func pop() {
+            let angle = angles.removeLast()
+            guard axes.removeLast() != nil else { return }
+            given -= 1
+            total -= angle
+            squares -= angle * angle
+        }
+
+        /// Whether it ranks before `other`: more faces given an axis, then
+        /// less total angle, then less sum of squares, then face by face
+        /// the smaller angle. Equal: no (the first found, in axis order).
+        func beats(_ other: Assignment, tolerance: Double) -> Bool {
+            if given != other.given { return given > other.given }
+            if abs(total - other.total) > tolerance { return total < other.total }
+            if abs(squares - other.squares) > tolerance { return squares < other.squares }
+            for (angle, held) in zip(angles, other.angles) where angle != held {
+                if angle.isInfinite || held.isInfinite { return held.isInfinite }
+                if abs(angle - held) > tolerance { return angle < held }
+            }
+            return false
+        }
     }
 
     /// The satellite a step `direction` lands on, as drawn now among
