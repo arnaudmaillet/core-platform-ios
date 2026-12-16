@@ -155,8 +155,11 @@ extension PlacementSatellites {
         return high
     }
 
+    /// The gap between the heard pill and its heard face (`pillFrame`).
+    static let pillGap: CGFloat = 8
+
     /// Where the heard pill of `size` stands round the heard face drawn in
-    /// `face` (#2948): centred OVER it, 8 pt above (#2982, r23, the owner:
+    /// `face` (#2948): centred OVER it, `pillGap` above (#2982, r23, the owner:
     /// « pastille au-dessus » — under it, it took the S and SW satellites'
     /// seats) — under it only where it would pass the free map's top (a
     /// heard face landed high in the comfort zone) — and inside the free
@@ -168,9 +171,8 @@ extension PlacementSatellites {
     /// N satellite slides out past the pill. The pill's own rule
     /// (`MapsViewController.pillFrame` reads it). Pure.
     static func pillFrame(over face: CGRect, size: CGSize, free: CGRect) -> CGRect {
-        let gap: CGFloat = 8
-        var y = face.minY - gap - size.height
-        if y < free.minY { y = face.maxY + gap }
+        var y = face.minY - pillGap - size.height
+        if y < free.minY { y = face.maxY + pillGap }
         let x = min(max(face.midX - size.width / 2, free.minX), free.maxX - size.width)
         return CGRect(x: x, y: y, width: size.width, height: size.height)
     }

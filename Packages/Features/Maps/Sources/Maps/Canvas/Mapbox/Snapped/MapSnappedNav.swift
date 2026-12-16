@@ -94,11 +94,21 @@ struct MapSnappedNavTuning: Equatable {
     var zoomCentringRange: Double = 4
     /// The comfort zone (the owner 2026-12-08: the map moving at every step
     /// tires the eye): the free map less this share of its width and height
-    /// on each side. A step whose post lands inside moves only the halo; one
-    /// outside re-centres the post on the focus spot, in one glide.
+    /// on each side. A step whose post lands inside, its crown wholly in the
+    /// free map (`crownPillRoom`, `crownRingRoom`), moves only the halo; any
+    /// other re-centres the post on the focus spot, in one glide.
     var comfortInset: CGFloat = 0.2
     /// The room a heard face keeps off the free map's edge (#2811).
     var faceMargin: CGFloat = 16
+    /// The comfort zone counts the heard face's crown (#2982, r25, the owner
+    /// 2026-12-17): a step stays put only when the pill over the new heard
+    /// face and a satellite ring round both fit in the free map
+    /// (`MapSnappedCamera.crownRoom`). The pill's room over the face: its
+    /// height and its gap (`PlacementSatellites.pillFrame`), 40 pt.
+    var crownPillRoom: CGFloat = MapHeardPillView.height + PlacementSatellites.pillGap
+    /// The ring's depth round the heard face and its pill: a satellite's gap
+    /// off the heard face and its diameter (`PlacementConfig`), 68 pt.
+    var crownRingRoom = CGFloat(PlacementConfig.default.satelliteCrownGap + PlacementConfig.default.satelliteDiameter)
     /// Aim beats novelty (#2924): within this many degrees of the flick's
     /// way the nearest face wins, seen or not; #2803's score (and its seen
     /// weight) ranks only what lies outside. Since #2982, among the faces off
@@ -299,7 +309,8 @@ struct MapSnappedNavMode: Equatable {
 
 /// Where the camera goes for a step (#2803, the owner 2026-12-08: the map
 /// moving at every step tires the eye): nowhere when the post lands in the
-/// comfort zone, else the post re-centred on the focus spot. Pure: the
+/// comfort zone with room for its crown (#2982, r25), else the post
+/// re-centred on the focus spot. Pure: the
 /// camera's new centre in the view, nil to stay.
 enum MapSnappedCamera {
     /// How far along its centring an edge zoom is (#2808), 0 to 1: the
@@ -329,18 +340,41 @@ enum MapSnappedCamera {
 
     /// `face`: the focused face's half width and height once it is heard
     /// (#2811: a media a third of the screen wide) — the comfort zone keeps
-    /// it wholly inside the free map.
+    /// it, with its crown, wholly inside the free map (`crownRoom`).
     static func centre(
         target: CGPoint, spot: CGPoint, free: CGRect, viewCentre: CGPoint, face: CGSize = .zero,
         tuning: MapSnappedNavTuning = .standard
     ) -> CGPoint? {
         let comfort = free.insetBy(dx: free.width * tuning.comfortInset, dy: free.height * tuning.comfortInset)
-        // The face wholly inside, and a margin off the free map's edge (the
-        // owner's recording, 2026-12-10: the heard face landed against it).
-        let margin = face == .zero ? 0 : tuning.faceMargin
-        let wholly = free.insetBy(dx: face.width + margin, dy: face.height + margin)
-        guard !(comfort.contains(target) && wholly.contains(target)) else { return nil }
+        guard !(comfort.contains(target) && free.contains(crownRoom(at: target, face: face, tuning: tuning))) else {
+            return nil
+        }
         return CGPoint(x: viewCentre.x + target.x - spot.x, y: viewCentre.y + target.y - spot.y)
+    }
+
+    /// The room a heard face of half size `face` round `target` takes with
+    /// its crown (#2982, r25, the owner 2026-12-17): its outline, the pill
+    /// over it, and a ring a satellite deep round both — `ring` the larger
+    /// of `crownRingRoom` (crown gap + satellite diameter, 68 pt) and
+    /// `faceMargin` (16 pt, the owner's recording 2026-12-10: the heard face
+    /// landed against the edge), `pill` = `crownPillRoom` (pill height + its
+    /// gap, 40 pt):
+    ///
+    ///     x: target.x ± (face.width + ring)
+    ///     y: target.y − (face.height + pill + ring) … target.y + face.height + ring
+    ///
+    /// For a 134 × 168 heard media: 270 × 344 pt, its centre 192 pt below
+    /// the top. A step inside the comfort zone whose crown does not fit
+    /// recentres: in r24 a heard face that stayed ~84 pt above the focus
+    /// spot, near the top left, left its pill no room and its N and NW
+    /// satellites were refused (`pill→edge`, `edge→edge`).
+    static func crownRoom(at target: CGPoint, face: CGSize, tuning: MapSnappedNavTuning = .standard) -> CGRect {
+        let ring = max(tuning.crownRingRoom, tuning.faceMargin)
+        let above = face.height + tuning.crownPillRoom + ring
+        return CGRect(
+            x: target.x - face.width - ring, y: target.y - above,
+            width: 2 * (face.width + ring), height: above + face.height + ring
+        )
     }
 }
 

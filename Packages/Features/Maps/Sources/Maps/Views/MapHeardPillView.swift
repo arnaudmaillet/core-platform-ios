@@ -71,7 +71,8 @@ final class MapHeardPillView: UIView {
     }
     private(set) var content: Content?
 
-    static let height: CGFloat = 32
+    /// Nonisolated: the step's comfort zone counts it (`MapSnappedNavTuning.crownPillRoom`).
+    nonisolated static let height: CGFloat = 32
     static let avatarSide: CGFloat = 20
     /// The glass's insets round its avatar and words, and the gap between.
     static let leading: CGFloat = 6
