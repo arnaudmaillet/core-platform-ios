@@ -11,6 +11,8 @@ import UIKit
 protocol MapFacesDebugTap: AnyObject {
     /// The freeze (#2981): no placement pass runs while it holds.
     var holdsPasses: Bool { get }
+    /// `layout` is about to be drawn; the scene still holds the last one.
+    func layoutWillApply(_ layout: PlacementLayout)
     /// A frame of the faces was drawn.
     func frameDrawn()
 }
@@ -49,11 +51,17 @@ final class MapDebugOverlay: MapFacesDebugTap {
     var reachDirty = true
     var reachAt: CFTimeInterval = 0
     static let reachInterval: CFTimeInterval = 0.1
+    // The face changes and the groups (`MapDebugOverlay+Faces`).
+    var changes: [MapDebugFaceChanges.Change] = []
+    var ghosts: [Ghost] = []
+    var churn = MapDebugFaceChanges.Churn()
+    var passes = 0
 
     init(canvas: MapboxCanvas, hub: MapDebugOverlayHub) {
         self.canvas = canvas
         self.hub = hub
         view.base.build = { [weak self] in self?.buildBase() ?? MapDebugDrawing() }
+        view.changes.build = { [weak self] in self?.buildChanges() ?? MapDebugDrawing() }
         view.trace.build = { [weak self] in self?.buildTrace() ?? MapDebugDrawing() }
         view.changes.layer.opacity = 0
         view.trace.layer.opacity = 0

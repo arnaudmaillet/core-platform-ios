@@ -93,6 +93,7 @@ struct MapDebugOverlayTests {
         let hub: MapDebugOverlayHub
         init(hub: MapDebugOverlayHub) { self.hub = hub }
         var holdsPasses: Bool { hub.switches.freeze }
+        func layoutWillApply(_ layout: PlacementLayout) {}
         func frameDrawn() {}
     }
 

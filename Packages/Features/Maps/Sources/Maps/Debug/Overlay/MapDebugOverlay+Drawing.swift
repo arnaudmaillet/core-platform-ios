@@ -37,6 +37,7 @@ extension MapDebugOverlay {
     func buildBase() -> MapDebugDrawing {
         var drawing = MapDebugDrawing()
         guard let canvas, isOn else { return drawing }
+        if hub.isOn(.groups) { drawGroups(&drawing, canvas) }
         if hub.isOn(.reach) { drawReach(&drawing, canvas) }
         var lines: [(text: String, color: UIColor)] = []
         if hub.isOn(.status) { lines += statusLines(&drawing, canvas) }
@@ -80,6 +81,7 @@ extension MapDebugOverlay {
             (String(format: "zoom %.2f  pitch %.0f°  %@  focus %@", Double(state.zoom), Double(state.pitch), mode,
                     navigator.focusedID ?? "-"), MapDebugPalette.text),
             ("move: \(cameraLine)", MapDebugPalette.text),
+            ("pass #\(passes): churn \(churn.text)", churn.total > 0 ? MapDebugPalette.shrank : MapDebugPalette.text),
         ]
     }
 

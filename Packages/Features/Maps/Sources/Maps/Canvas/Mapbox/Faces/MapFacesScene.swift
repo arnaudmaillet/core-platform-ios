@@ -686,6 +686,9 @@ extension MapFacesScene {
 
     /// `layout` drawn: the faces spring to it.
     private func applyLayout(_ layout: PlacementLayout) {
+        #if DEBUG
+        debugTap?.layoutWillApply(layout)
+        #endif
         noteClosingFlowers(from: lastLayout, to: layout)
         lastLayout = layout
         model.apply(layout, at: CACurrentMediaTime())
