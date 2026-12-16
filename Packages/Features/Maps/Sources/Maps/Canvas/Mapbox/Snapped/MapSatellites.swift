@@ -18,10 +18,12 @@ import Foundation
 // whose way lies nearest its own, within ±45°; none that way, the map looks
 // off the screen and farther, as before. Pure.
 //
-// They are drawn on their way's axis (`PlacementSatellites.seat`, the owner
-// 2026-12-16: what you see matches what the swipe does): the target is read
-// from the way frozen here, never from where a satellite is drawn, so the
-// turn onto its axis never changes which face a swipe reaches.
+// They are drawn in a crown round the heard face, each on its way's axis
+// just outside its outline (`PlacementSatellites.seat`, the owner
+// 2026-12-16): the target is read from the way frozen here, never from where
+// a satellite is drawn, so the crown never changes which face a swipe
+// reaches. They are frozen from the faces' true places (the canvas's
+// `freezeSatellites`), never from a crown's seats: steps never drift.
 
 struct MapSatellites: Equatable {
     /// One satellite: its face, the way it was found, its bearing from the
@@ -123,5 +125,16 @@ struct MapSatellites: Equatable {
     static func difference(_ lhs: Double, _ rhs: Double) -> Double {
         let turn = abs(lhs - rhs).truncatingRemainder(dividingBy: 2 * .pi)
         return min(turn, 2 * .pi - turn)
+    }
+}
+
+extension MapSnappedPick.Candidate {
+    /// Its drawn frame, at its drawn size, moved to where the pass laid it
+    /// (`centre`): its true place (#2982), what the satellites are frozen
+    /// from.
+    var atLaidPlace: MapSnappedPick.Candidate {
+        var moved = self
+        moved.drawn = drawn.map { MapSnappedPick.Frame(centre: centre, halves: $0.halves, corner: $0.corner) }
+        return moved
     }
 }

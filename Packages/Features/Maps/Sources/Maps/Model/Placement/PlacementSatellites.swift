@@ -11,9 +11,9 @@ import Foundation
 ///
 /// 1. **The heard face**, pinned where it stood (`PlacementPin`), pushes
 ///    everything.
-/// 2. **Its satellites** sit on their way's axis (`seat`) at
-///    `PlacementConfig.satelliteDiameter`, as far as they can, and push the
-///    others.
+/// 2. **Its satellites** sit in a crown round it (`seat`), each on its way's
+///    axis just outside its outline, at `PlacementConfig.satelliteDiameter`,
+///    whatever their true distance, and push the others.
 /// 3. **Every other face** is pushed aside; out of room, it drops to a dot —
 ///    never gone.
 ///
@@ -30,44 +30,24 @@ struct PlacementSatellites: Sendable, Equatable {
 }
 
 extension PlacementSatellites {
-    /// Where a satellite laid at `laid` sits round the heard face drawn at
-    /// `centre` (#2982, the owner 2026-12-16: what you see matches what the
-    /// swipe does):
+    /// A satellite's seat in the crown round the heard face drawn at
+    /// `centre` (#2982, the owner 2026-12-16 after r17: a satellite ~270 pt
+    /// off, ordinary faces nearer, did not read as reachable): on `axis`'s
+    /// ray — its way, the centre of its 45° sector — at the least distance
+    /// where its `own` outline keeps `gap` from the heard face's `heard` one
+    /// (a 4:5 media, a text tile or a circle, as drawn), whatever its true
+    /// distance. Its true point shows with a tether
+    /// (`PlacementLayout.tethers`).
     ///
-    /// - **Angle only:** it turns round `centre` onto `axis`'s ray, keeping
-    ///   its distance;
-    /// - **capped:** by `cap` at most (the chord it travels) — a far one
-    ///   moves toward its axis without reaching it;
-    /// - **never too near:** its `own` outline keeps `gap` from the heard
-    ///   face's `heard` one along the ray it ends on, so two satellites on
-    ///   neighbouring axes never stand over the heard face.
-    ///
-    /// Pure: square roots and bisections only.
+    /// Pure: a square root and a bisection.
     static func seat(
-        laid: CGPoint, round centre: CGPoint, axis: CGVector, cap: Double, own: PlacementSpread.Outline,
-        heard: PlacementSpread.Outline, gap: Double
+        round centre: CGPoint, axis: CGVector, own: PlacementSpread.Outline, heard: PlacementSpread.Outline,
+        gap: Double
     ) -> CGPoint {
         let axisLength = (Double(axis.dx) * Double(axis.dx) + Double(axis.dy) * Double(axis.dy)).squareRoot()
-        guard axisLength > 1e-9 else { return laid }
-        let unitX = Double(axis.dx) / axisLength, unitY = Double(axis.dy) / axisLength
-        let dx = Double(laid.x - centre.x), dy = Double(laid.y - centre.y)
-        let distance = (dx * dx + dy * dy).squareRoot()
-        var way = (x: unitX, y: unitY)
-        if distance > 1e-9 {
-            let fromX = dx / distance, fromY = dy / distance
-            let apartX = fromX - unitX, apartY = fromY - unitY
-            let chord = distance * (apartX * apartX + apartY * apartY).squareRoot()
-            if chord > cap {
-                // The turn whose chord is `cap`: sin(φ/2) = cap / 2d.
-                let half = min(max(cap, 0) / (2 * distance), 1)
-                let halfCos = (1 - half * half).squareRoot()
-                let sine = 2 * half * halfCos, cosine = 1 - 2 * half * half
-                // Toward the axis: the cross product's sign.
-                let sign: Double = fromX * unitY - fromY * unitX >= 0 ? 1 : -1
-                way = (fromX * cosine - fromY * sine * sign, fromX * sine * sign + fromY * cosine)
-            }
-        }
-        let reach = max(distance, nearest(along: way, own: own, heard: heard, gap: gap))
+        guard axisLength > 1e-9 else { return centre }
+        let way = (x: Double(axis.dx) / axisLength, y: Double(axis.dy) / axisLength)
+        let reach = nearest(along: way, own: own, heard: heard, gap: gap)
         return CGPoint(x: Double(centre.x) + way.x * reach, y: Double(centre.y) + way.y * reach)
     }
 

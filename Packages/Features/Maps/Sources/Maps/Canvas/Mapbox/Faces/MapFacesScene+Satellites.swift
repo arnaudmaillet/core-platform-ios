@@ -11,14 +11,18 @@ import CoreGraphics
 //   own growth — one spring, one timing — and the last heard face's shrink
 //   back in it. They change only when the canvas freezes new ones
 //   (`setSatellites`): never from a layout they changed.
-// - **On their way's axis** (the owner 2026-12-16): each turns round the
-//   heard face onto its way's ray, by `PlacementConfig.satelliteAxisCap` at
-//   most (`PlacementSatellites.seat`), and glides there with the rest of the
-//   layout; turned past `satelliteTetherShift`, its true point shows with
-//   a faint tether (`MapFlowerShadows`, `PlacementLayout.tethers`).
+// - **In a crown** (the owner 2026-12-16): each sits on its way's axis
+//   just outside the heard face's outline, `PlacementConfig
+//   .satelliteCrownGap` off, whatever its true distance
+//   (`PlacementSatellites.seat`), and glides there with the rest of the
+//   layout; drawn past `satelliteTetherShift` from its true point, that
+//   point shows with a faint tether (`MapFlowerShadows`,
+//   `PlacementLayout.tethers`). Resting, nothing else moves them.
 // - **While a finger aims**, nothing moves; the target grows over every
-//   face, but never over the heard face: it slides straight away from it
-//   just enough (`aimNudge`).
+//   face, but never over the heard face: the aimed target alone slides out
+//   along its axis just enough (`aimNudge`).
+// - **At the commit** the new heard face glides to its true point, not its
+//   seat (`pinFocus`), and its own crown forms round it in the same layout.
 
 extension MapFacesScene {
     /// The tops the placement lays (#2982): the heard face alone.
@@ -45,8 +49,10 @@ extension MapFacesScene {
     }
 
     /// How far the aimed `id`, drawn now, slides so it never covers the
-    /// heard face (#2982): straight away from the heard face's centre, just
-    /// enough to keep `PlacementLens.Rules.gap` from it; zero when it clears.
+    /// heard face (#2982): out along its way's axis when it is a satellite,
+    /// else straight away from the heard face's centre, just enough to keep
+    /// `PlacementLens.Rules.gap` from it; zero when it clears. The aimed
+    /// target's only: a resting satellite never slides.
     func aimNudge(of id: String) -> CGVector {
         guard let frame = lastFrame, let heard = haloID ?? topIDs.first, heard != id,
               let record = model.records[id],
@@ -56,21 +62,25 @@ extension MapFacesScene {
         // Where it stands without the slide.
         let shift = record.visualOffset
         let centre = CGPoint(x: mine.centre.x - shift.dx, y: mine.centre.y - shift.dy)
+        let way = activeSatellites?.satellites.first(where: { $0.id == id })?.way
+        let axis = way.map { MapSatellites.ways[$0].vector }
         return Self.nudge(
             Self.outline(mine), at: centre, clearOf: Self.outline(theirs), at: theirs.centre,
-            gap: PlacementLens.Rules.standard.gap
+            gap: PlacementLens.Rules.standard.gap, along: axis
         )
     }
 
-    /// `own` at `centre` moved straight away from `other` at `there` the
-    /// least to keep `gap` from it. Pure.
+    /// `own` at `centre` moved the least to keep `gap` from `other` at
+    /// `there`: out along the unit `axis` when given (a satellite's way),
+    /// else straight away from `there`. Pure.
     nonisolated static func nudge(
         _ own: PlacementSpread.Outline, at centre: CGPoint, clearOf other: PlacementSpread.Outline, at there: CGPoint,
-        gap: Double
+        gap: Double, along axis: CGVector? = nil
     ) -> CGVector {
         let from = CGVector(dx: there.x, dy: there.y)
         let startX = Double(centre.x), startY = Double(centre.y)
-        let dx = startX - Double(there.x), dy = startY - Double(there.y)
+        let dx = axis.map { Double($0.dx) } ?? startX - Double(there.x)
+        let dy = axis.map { Double($0.dy) } ?? startY - Double(there.y)
         let length = (dx * dx + dy * dy).squareRoot()
         let unitX = length > 0.5 ? dx / length : 0, unitY = length > 0.5 ? dy / length : -1
         func clears(_ distance: Double) -> Bool {

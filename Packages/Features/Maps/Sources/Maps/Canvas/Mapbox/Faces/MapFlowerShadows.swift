@@ -61,8 +61,9 @@ enum MapFlowerShadows {
     /// a third of its darkest half way, darkest at the petal.
     static let gradientCurve = 1.6
     /// A satellite's tether's darkness, a share of a petal's (#2982, the
-    /// owner 2026-12-16: a faint tether from the face to its true point).
-    static let tetherStrength = 0.6
+    /// owner 2026-12-16: a discreet tether from the face in its crown to its
+    /// true point — long ones across the map are common).
+    static let tetherStrength = 0.35
 
     /// A shadow's darkness along it, 0…1 of `shadowOpacity`: 0 at the dot
     /// (`t` 0), 1 at its petal's nearest edge (`t` 1) and under it. The

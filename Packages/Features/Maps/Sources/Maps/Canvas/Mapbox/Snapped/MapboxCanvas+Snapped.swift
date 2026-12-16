@@ -123,19 +123,20 @@ extension MapboxCanvas: MapSnappedNavHost {
 
     var snappedSatellites: MapSatellites? { faces.activeSatellites }
 
-    /// The heard face's satellites frozen from the faces as drawn now
-    /// (#2982, `MapSatellites`): at every focus while snapped (`force`: a
-    /// step's commit, the halo back after the viewer's own pan or zoom, a
-    /// landing), else only when the heard face changed (the opening's pick)
-    /// or the zoom did (an edge zoom at rest). Never from a layout they
-    /// changed: a pass never calls this.
+    /// The heard face's satellites frozen from the faces drawn now, at
+    /// their true places (#2982, `MapSatellites`: a crown's seats are not
+    /// where the posts are — frozen from them, each step would drift): at
+    /// every focus while snapped (`force`: a step's commit, the halo back
+    /// after the viewer's own pan or zoom, a landing), else only when the
+    /// heard face changed (the opening's pick) or the zoom did (an edge zoom
+    /// at rest). Never from a layout they changed: a pass never calls this.
     func freezeSatellites(force: Bool) {
         guard !snappedIsFree, let heard = faces.topIDs.first else { return }
         let zoom = snappedZoom
         if !force, let held = faces.satellites, held.heard == heard,
            abs(held.zoom - zoom) <= PlacementFreeze.zoomTolerance { return }
         let frozen = MapSatellites.freeze(
-            heard: heard, among: snappedCandidates(), zoom: zoom, tuning: snappedNav.tuning
+            heard: heard, among: snappedCandidates().map(\.atLaidPlace), zoom: zoom, tuning: snappedNav.tuning
         )
         faces.setSatellites(frozen)
         #if DEBUG

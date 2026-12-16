@@ -12,9 +12,10 @@ import QuartzCore
 // straight away from it just enough (`aimNudge`, #2982 satellites). Its own
 // satellites grow only once it is heard. Released short, the target rewinds in
 // place: nothing else moved. On commit its springs go on from what it draws
-// (`bakeVisual`), and the step pins it where it stands (`pinFocus`): the
-// relens or the pass grows it there to its heard size and moves the others
-// round it — the previous heard face shrinking back among them.
+// (`bakeVisual`), and the step pins it (`pinFocus`) — a satellite at its
+// true point, not its seat in the crown (#2982): the relens or the pass
+// grows it there to its heard size and moves the others round it — the
+// previous heard face shrinking back among them.
 
 extension MapFacesScene {
     /// The swipe scrubs toward `target` by `progress`: the target, when it
@@ -51,7 +52,7 @@ extension MapFacesScene {
             return setNeedsFrame()
         }
         // Committed: its springs go on from what it draws — size and shape —
-        // to its heard size where it stands (`pinFocus`). Nothing jumps.
+        // to its heard size where it is pinned (`pinFocus`). Nothing jumps.
         stepScrub(at: CACurrentMediaTime())
         for id in scrub.phases.keys { bakeVisual(of: id) }
         scrub = MapFacesScrub()
@@ -112,16 +113,30 @@ extension MapFacesScene {
         setNeedsFrame()
     }
 
-    /// A step onto `id`, drawn now: it stays where it is drawn while it is
+    /// A step onto `id`, drawn now: it stays where it stands while it is
     /// heard (`PlacementPin`), and the others move round it as it grows.
+    /// A satellite moved into the last heard face's crown (#2982, the owner
+    /// 2026-12-16; the layout drawn still says so, `crownShifts`: the
+    /// satellites are already the new heard face's) stands at its true
+    /// point — where the pass laid it, never its seat in the crown, or each
+    /// step would drift from the map: it glides there as the camera
+    /// follows, its own crown forming round it in the same layout. Any
+    /// other face, where it is drawn.
     func pinFocus(_ id: String) {
         guard let frame = lastFrame, !frame.isPerspective, let record = model.records[id],
               record.tier?.isFace == true, !record.isLeaving else {
             focusPin = nil
             return
         }
-        let drawn = record.drawn
-        focusPin = PlacementPin(id: id, offset: CGVector(dx: drawn.dx, dy: drawn.dy), zoom: frame.zoom)
+        let offset: CGVector
+        if let layout = lastLayout, layout.crownShifts[id] != nil,
+           let entry = layout.entries.first(where: { $0.id == id }) {
+            offset = layout.undisplaced[id] ?? entry.offset
+        } else {
+            let drawn = record.drawn
+            offset = CGVector(dx: drawn.dx, dy: drawn.dy)
+        }
+        focusPin = PlacementPin(id: id, offset: offset, zoom: frame.zoom)
     }
 
     // MARK: - Sizes and shapes

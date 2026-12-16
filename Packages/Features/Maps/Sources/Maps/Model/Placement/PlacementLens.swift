@@ -34,12 +34,13 @@ import Foundation
 ///   clears everything but the focus, under it (the focus is drawn on top).
 /// - **The satellites** (#2982, `PlacementSatellites`): taken right after
 ///   the focus, before every other marker, each grown to
-///   `PlacementConfig.satelliteDiameter` on its seat — turned round the
-///   focus onto its way's axis, by `satelliteAxisCap` at most, never nearer
-///   the focus than `gap` (`PlacementSatellites.seat`) — pushed only when
-///   it cannot stand there, and pushing the others in turn. With
-///   satellites, a marker out of room drops to a dot instead of standing
-///   under the focus: never gone.
+///   `PlacementConfig.satelliteDiameter` on its seat in the focus's crown —
+///   on its way's axis, `satelliteCrownGap` outside the focus's outline,
+///   whatever its true distance (`PlacementSatellites.seat`); one that
+///   would overlap a satellite taken before it slides out along its axis
+///   till it clears it — and pushing the others in turn. With satellites,
+///   a marker out of room drops to a dot instead of standing under the
+///   focus: never gone.
 ///
 /// Temporary and reversible (#2829): it reads the layout and returns another
 /// — nothing is stored in the flowers' memory, no flower is laid again, no
@@ -94,8 +95,9 @@ enum PlacementLens {
         /// A satellite's way (#2982): the unit axis it sits on round the
         /// focus. Nil: it stays where it was laid.
         let axis: CGVector?
-        /// Where it starts from: where it was laid, a satellite's seat on
-        /// its axis (#2982). Where it is pushed, shrunk or left from.
+        /// Where it starts from: where it was laid, a satellite's seat in
+        /// the focus's crown (#2982). Where it is pushed, shrunk or left
+        /// from.
         var seat: Vector
         var centre: Vector
         var outline: PlacementSpread.Outline
@@ -140,8 +142,8 @@ enum PlacementLens {
     /// aside (see the type). The layout as is when the focus is not drawn.
     /// `disc`: the globe's on the screen, nil on the flat map. `pinned`: the
     /// focus's offset from its anchor where it stays (#2982); nil, where
-    /// the pass laid it. `satellites`: the focus's (#2982), grown round it,
-    /// each on its unit axis in `axes` (`PlacementSatellites.seat`).
+    /// the pass laid it. `satellites`: the focus's (#2982), in a crown round
+    /// it, each on its unit axis in `axes` (`PlacementSatellites.seat`).
     static func apply(
         _ layout: PlacementLayout, focus: String, places: [String: Place], config: PlacementConfig,
         freeArea: CGRect?, disc: PlacementProjection.Disc? = nil, pinned: CGVector? = nil,
@@ -187,11 +189,11 @@ enum PlacementLens {
         guard let focusIndex else { return layout }
         var lens = Lens(
             bodies: bodies, dots: dots, focus: focusIndex, freeArea: freeArea, disc: disc, rules: rules,
-            dropsToDot: !satellites.isEmpty, dotRadius: config.dotDiameter / 2
+            dropsToDot: !satellites.isEmpty, dotRadius: config.dotDiameter / 2, crownGap: config.satelliteCrownGap
         )
         let pin = pinned.map { bodies[focusIndex].anchor + Vector(x: Double($0.dx), y: Double($0.dy)) }
         lens.grow(config: config, place: places[focus], heard: config.topMediaDiameters != nil, pinned: pin)
-        lens.push(config: config)
+        lens.push()
         return lens.layout(from: layout, config: config, places: places)
     }
 
@@ -247,6 +249,9 @@ enum PlacementLens {
         /// With satellites (#2982): a marker out of room drops to a dot.
         let dropsToDot: Bool
         let dotRadius: Double
+        /// The gap round the focus's crown and between two satellites
+        /// (#2982, `PlacementConfig.satelliteCrownGap`), at scale 1.
+        let crownGap: Double
         /// The bodies taken so far, the focus first.
         private var settled: [Int] = []
         /// The bodies taken that stand elsewhere or larger than laid.
@@ -254,7 +259,7 @@ enum PlacementLens {
 
         init(
             bodies: [Body], dots: [Dot], focus: Int, freeArea: CGRect?, disc: PlacementProjection.Disc?, rules: Rules,
-            dropsToDot: Bool, dotRadius: Double
+            dropsToDot: Bool, dotRadius: Double, crownGap: Double
         ) {
             self.bodies = bodies
             self.dots = dots
@@ -264,6 +269,7 @@ enum PlacementLens {
             self.rules = rules
             self.dropsToDot = dropsToDot
             self.dotRadius = dotRadius
+            self.crownGap = crownGap
         }
 
         /// The focus at its full size, off its own dot, inside the free map
@@ -320,7 +326,7 @@ enum PlacementLens {
         /// group the nearest the focus first: left where it stands when it
         /// clears what moved, else pushed, shrunk, or, last, left under the
         /// focus — or a dot, among satellites.
-        mutating func push(config: PlacementConfig) {
+        mutating func push() {
             settled = [focus]
             moved = [focus]
             let centre = bodies[focus].centre
@@ -329,7 +335,7 @@ enum PlacementLens {
                 return near != far ? near < far : lhs < rhs
             }
             for index in order where bodies[index].isSatellite {
-                settleSatellite(index, config: config)
+                settleSatellite(index)
             }
             for index in order where !bodies[index].isSatellite {
                 let pushers = moved.filter { conflicts(index, with: $0) }
@@ -341,25 +347,34 @@ enum PlacementLens {
             }
         }
 
-        /// A satellite (#2982): grown on its seat — turned onto its way's
-        /// axis (`PlacementSatellites.seat`) — when it clears the focus and
-        /// the satellites before it there; else resolved as any body, from
+        /// A satellite (#2982): grown on its seat in the focus's crown —
+        /// on its way's axis, `crownGap` outside the focus's outline
+        /// (`PlacementSatellites.seat`) — when it clears the focus and the
+        /// satellites before it there; else slid out along its axis, never
+        /// toward the focus, till it clears them (a small focus's crown is
+        /// tight: the later one gives way); else resolved as any body, from
         /// its seat, at its grown size. It grew: it pushes the others.
-        private mutating func settleSatellite(_ index: Int, config: PlacementConfig) {
+        private mutating func settleSatellite(_ index: Int) {
             bodies[index].depth = 1
+            var outward: Vector?
             if let axis = bodies[index].axis {
                 let body = bodies[index], grown = bodies[focus]
                 let seat = PlacementSatellites.seat(
-                    laid: CGPoint(x: body.laid.x, y: body.laid.y), round: CGPoint(x: grown.centre.x, y: grown.centre.y),
-                    axis: axis, cap: config.satelliteAxisCap * body.scale, own: body.full, heard: grown.outline,
-                    gap: rules.gap * body.scale
+                    round: CGPoint(x: grown.centre.x, y: grown.centre.y), axis: axis, own: body.full,
+                    heard: grown.outline, gap: crownGap * body.scale
                 )
                 bodies[index].seat = Vector(x: Double(seat.x), y: Double(seat.y))
+                let away = bodies[index].seat - grown.centre
+                outward = away.length > 1e-9 ? away * (1 / away.length) : nil
             }
             let body = bodies[index]
             let near = neighbours(of: index)
             if clears(index, at: body.seat, outline: body.full, near: near, ignoringFocus: false) {
                 place(index, at: body.seat, share: 1)
+            } else if let outward, let slid = march(
+                index, along: outward, outline: body.full, near: near, within: rules.reach * body.scale
+            ) {
+                place(index, at: slid.spot, share: 1)
             } else {
                 resolve(index)
             }
@@ -496,6 +511,9 @@ enum PlacementLens {
             let rule = rule(index, other)
             guard other != focus else { return rule }
             let body = bodies[index], there = bodies[other]
+            // Two satellites in the crown (#2982): where they were laid says
+            // nothing of where they sit.
+            if body.isSatellite, there.isSatellite { return max(rule, crownGap * body.scale) }
             let had = PlacementSpread.gap(body.laidOutline, at: body.laid.cg, there.laidOutline, at: there.laid.cg)
             return min(rule, had)
         }
@@ -589,7 +607,7 @@ enum PlacementLens {
         /// took (`PlacementEntry.diameter`), the focus at its full top size
         /// and first, so it draws on top, then the satellites (#2982) at
         /// theirs; `undisplaced`, where each moved one was laid; the
-        /// satellites' turns onto their axes and their tethers (#2982).
+        /// satellites' shifts into the crown and their tethers (#2982).
         func layout(
             from layout: PlacementLayout, config: PlacementConfig, places: [String: Place]
         ) -> PlacementLayout {
@@ -606,9 +624,10 @@ enum PlacementLens {
                     continue
                 }
                 if body.isSatellite {
-                    // Turned onto its axis (#2982): past the threshold, its
-                    // true point shows — unless a flower tethers it already.
-                    let shift = body.seat - body.laid
+                    // In the crown (#2982): drawn past the threshold from
+                    // its true point, that point shows — unless a flower
+                    // tethers it already.
+                    let shift = body.centre - body.laid
                     if shift.length > 0.5 { shifts[entry.id] = shift.cg }
                     if shift.length > config.satelliteTetherShift * body.scale, body.flower == nil {
                         tethers.insert(entry.id)
@@ -641,7 +660,7 @@ enum PlacementLens {
             result.spreadMemory = layout.spreadMemory
             result.flowers = layout.flowers
             result.undisplaced = undisplaced
-            result.axisShifts = shifts
+            result.crownShifts = shifts
             result.tethers = tethers
             return result
         }

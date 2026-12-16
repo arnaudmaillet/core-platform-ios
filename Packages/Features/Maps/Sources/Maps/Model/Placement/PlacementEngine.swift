@@ -42,14 +42,14 @@ struct PlacementLayout: Sendable, Equatable {
     /// stepped off its dot. The snapped steps read these, so a push never
     /// changes their order. Empty: nothing moved.
     var undisplaced: [String: CGVector] = [:]
-    /// How far the lens turned each satellite onto its way's axis (#2982,
-    /// `PlacementSatellites.seat`): from where it was laid to its seat.
-    /// Absent: it was on its axis already.
-    var axisShifts: [String: CGVector] = [:]
-    /// The satellites turned past `PlacementConfig.satelliteTetherShift`
-    /// (#2982): their true point shows, a dot and a faint tether to the
-    /// face — the flowers' (`MapFlowerShadows`). A flower's petal keeps its
-    /// flower's own.
+    /// How far the lens moved each satellite into its crown round the
+    /// heard face (#2982, `PlacementSatellites.seat`): from where it was
+    /// laid, its true point, to where it is drawn. Absent: it stands there.
+    var crownShifts: [String: CGVector] = [:]
+    /// The satellites drawn farther than
+    /// `PlacementConfig.satelliteTetherShift` from their true point (#2982):
+    /// it shows, a dot and a faint tether to the face — the flowers'
+    /// (`MapFlowerShadows`). A flower's petal keeps its flower's own.
     var tethers: Set<String> = []
 
     init(entries: [PlacementEntry], region: MapRect, considered: Int, groups: [String: [String]] = [:]) {
