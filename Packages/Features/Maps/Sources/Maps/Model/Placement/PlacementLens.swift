@@ -41,6 +41,12 @@ import Foundation
 ///   till it clears it — and pushing the others in turn. With satellites,
 ///   a marker out of room drops to a dot instead of standing under the
 ///   focus: never gone.
+/// - **The crown's keep-out** (#2982, the owner 2026-12-16 after r18: no
+///   reachable-looking face by the heard face): snapped, satellites drawn,
+///   every other face keeps the crown's width past the focus's outline —
+///   `satelliteCrownGap + satelliteDiameter + crownClearance` — pushed out
+///   past it, else dropping to a dot (a dot may stay inside: it is a true
+///   point, not a face to step to).
 ///
 /// Temporary and reversible (#2829): it reads the layout and returns another
 /// — nothing is stored in the flowers' memory, no flower is laid again, no
@@ -143,11 +149,13 @@ enum PlacementLens {
     /// `disc`: the globe's on the screen, nil on the flat map. `pinned`: the
     /// focus's offset from its anchor where it stays (#2982); nil, where
     /// the pass laid it. `satellites`: the focus's (#2982), in a crown round
-    /// it, each on its unit axis in `axes` (`PlacementSatellites.seat`).
+    /// it, each on its unit axis in `axes` (`PlacementSatellites.seat`);
+    /// `keepsOut`, every other face kept out of their crown (snapped only).
     static func apply(
         _ layout: PlacementLayout, focus: String, places: [String: Place], config: PlacementConfig,
         freeArea: CGRect?, disc: PlacementProjection.Disc? = nil, pinned: CGVector? = nil,
-        satellites: Set<String> = [], axes: [String: CGVector] = [:], rules: Rules = .standard
+        satellites: Set<String> = [], axes: [String: CGVector] = [:], keepsOut: Bool = false,
+        rules: Rules = .standard
     ) -> PlacementLayout {
         guard let focusEntry = layout.entries.firstIndex(where: { $0.id == focus }) else { return layout }
         var flowerOf: [String: String] = [:]
@@ -191,6 +199,9 @@ enum PlacementLens {
             bodies: bodies, dots: dots, focus: focusIndex, freeArea: freeArea, disc: disc, rules: rules,
             dropsToDot: !satellites.isEmpty, dotRadius: config.dotDiameter / 2, crownGap: config.satelliteCrownGap
         )
+        if keepsOut, bodies.contains(where: \.isSatellite) {
+            lens.keepOut = config.satelliteCrownGap + config.satelliteDiameter + config.crownClearance
+        }
         let pin = pinned.map { bodies[focusIndex].anchor + Vector(x: Double($0.dx), y: Double($0.dy)) }
         lens.grow(config: config, place: places[focus], heard: config.topMediaDiameters != nil, pinned: pin)
         lens.push()
@@ -252,6 +263,10 @@ enum PlacementLens {
         /// The gap round the focus's crown and between two satellites
         /// (#2982, `PlacementConfig.satelliteCrownGap`), at scale 1.
         let crownGap: Double
+        /// With satellites drawn (#2982): the gap every face but them keeps
+        /// from the focus — its crown's width and `crownClearance` — at
+        /// scale 1. Nil: none.
+        var keepOut: Double?
         /// The bodies taken so far, the focus first.
         private var settled: [Int] = []
         /// The bodies taken that stand elsewhere or larger than laid.
@@ -407,15 +422,16 @@ enum PlacementLens {
         }
 
         /// Out of room among satellites (#2982): a dot where it was laid if
-        /// it clears there, else pushed as one; never gone.
+        /// it clears there, else pushed as one; never gone. A dot keeps no
+        /// crown's keep-out.
         private mutating func dropToDot(_ index: Int, near: [Int]) {
+            bodies[index].dotted = true
             let body = bodies[index]
             let dot = PlacementSpread.Outline.circle(dotRadius * body.scale)
             let spot = clears(index, at: body.laid, outline: dot, near: near, ignoringFocus: false)
                 ? body.laid : push(index, outline: dot, near: near) ?? body.laid
             bodies[index].centre = spot
             bodies[index].outline = dot
-            bodies[index].dotted = true
             if spot != body.laid { moved.append(index) }
         }
 
@@ -497,25 +513,37 @@ enum PlacementLens {
         }
 
         /// Whether `index`, where it was laid, comes nearer `other` (which
-        /// moved or grew) than the pair's rule allows.
+        /// moved or grew) than the pair's rule allows — or inside the
+        /// focus's crown (#2982, `crownKeepOut(for:)`).
         private func conflicts(_ index: Int, with other: Int) -> Bool {
             let body = bodies[index], there = bodies[other]
             let gap = PlacementSpread.gap(body.outline, at: body.laid.cg, there.outline, at: there.centre.cg)
+            if other == focus, let keepOut = crownKeepOut(for: index), gap < keepOut - 1e-9 { return true }
             let had = PlacementSpread.gap(body.laidOutline, at: body.laid.cg, there.laidOutline, at: there.laid.cg)
             return gap < min(rule(index, other), had) - 1e-9
         }
 
         /// The gap the pair `index`, `other` keeps when `index` moves: the
-        /// focus's `gap`; else the pair's rule, or what it had if less.
+        /// focus's `gap`, past its crown with satellites (#2982,
+        /// `crownKeepOut(for:)`); else the pair's rule, or what it had if less.
         private func required(_ index: Int, from other: Int) -> Double {
             let rule = rule(index, other)
-            guard other != focus else { return rule }
+            guard other != focus else { return max(rule, crownKeepOut(for: index) ?? 0) }
             let body = bodies[index], there = bodies[other]
             // Two satellites in the crown (#2982): where they were laid says
             // nothing of where they sit.
             if body.isSatellite, there.isSatellite { return max(rule, crownGap * body.scale) }
             let had = PlacementSpread.gap(body.laidOutline, at: body.laid.cg, there.laidOutline, at: there.laid.cg)
             return min(rule, had)
+        }
+
+        /// The gap `index` keeps from the focus past its crown (#2982):
+        /// with satellites drawn, a face that is none of them and no dot;
+        /// nil otherwise.
+        private func crownKeepOut(for index: Int) -> Double? {
+            let body = bodies[index]
+            guard let keepOut, !body.isSatellite, !body.isDot, !body.dotted else { return nil }
+            return keepOut * body.scale
         }
 
         private func rule(_ index: Int, _ other: Int) -> Double {

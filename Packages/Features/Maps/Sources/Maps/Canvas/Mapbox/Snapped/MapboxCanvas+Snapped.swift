@@ -135,13 +135,14 @@ extension MapboxCanvas: MapSnappedNavHost {
         let zoom = snappedZoom
         if !force, let held = faces.satellites, held.heard == heard,
            abs(held.zoom - zoom) <= PlacementFreeze.zoomTolerance { return }
-        let frozen = MapSatellites.freeze(
-            heard: heard, among: snappedCandidates().map(\.atLaidPlace), zoom: zoom, tuning: snappedNav.tuning
-        )
+        let frozen = MapSatellites.freeze(heard: heard, among: snappedCandidates().map(\.atLaidPlace), zoom: zoom)
         faces.setSatellites(frozen)
         #if DEBUG
         if Self.logsTopThree {
-            let names = frozen?.satellites.map { "\(MapSatellites.ways[$0.way].name):\($0.id)" } ?? []
+            let names: [String] = frozen?.satellites.map { satellite -> String in
+                let off = Int((satellite.offAxis * 180 / .pi).rounded())
+                return "\(MapSatellites.ways[satellite.way].name)Δ\(off)°:\(satellite.id)"
+            } ?? []
             print("MAPFACES satellites heard=\(heard) \(names.joined(separator: " "))")
         }
         #endif

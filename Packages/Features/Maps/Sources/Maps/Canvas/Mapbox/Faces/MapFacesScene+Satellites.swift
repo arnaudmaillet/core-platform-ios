@@ -38,7 +38,18 @@ extension MapFacesScene {
     /// their ways (the axes they sit on). A change of either runs a pass, or
     /// relenses a held layout (`PlacementSchedule`, `PlacementHold`).
     var placementKey: [String] {
-        placedTops + (activeSatellites?.satellites.map { "satellite:\($0.id)@\($0.way)" }.sorted() ?? [])
+        guard let active = activeSatellites else { return placedTops }
+        let keepOut = haloSuppressed ? [] : ["crown keep-out"]
+        return placedTops + active.satellites.map { "satellite:\($0.id)@\($0.way)" }.sorted() + keepOut
+    }
+
+    /// The satellites the placement reads (#2982): the others keep out of
+    /// their crown only while snapped — free, the halo is out
+    /// (`haloSuppressed`) and no step reads the crown.
+    var placedSatellites: PlacementSatellites? {
+        guard var placement = activeSatellites?.placement else { return nil }
+        placement.keepsOut = !haloSuppressed
+        return placement
     }
 
     /// The heard face's satellites are `new` now: the next frame lays them.

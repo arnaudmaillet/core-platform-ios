@@ -95,6 +95,13 @@ struct PlacementConfig: Sendable, Equatable {
     /// shows (#2982): a dot there and a faint tether to the face
     /// (`PlacementLayout.tethers`).
     var satelliteTetherShift: Double = 12
+    /// The margin past the crown's outer edge that every face other than
+    /// the satellites keeps from the heard face (#2982, the owner 2026-12-16
+    /// after r18: no reachable-looking face by the heard face), in points at
+    /// scale 1: the lens keeps them `satelliteCrownGap + satelliteDiameter +
+    /// crownClearance` off the heard face's outline, or drops them to dots
+    /// (`PlacementLens`).
+    var crownClearance: Double = 12
 
     /// The largest tier each class may take. All large by default: priority
     /// alone decides who stays big, as in the reference video.

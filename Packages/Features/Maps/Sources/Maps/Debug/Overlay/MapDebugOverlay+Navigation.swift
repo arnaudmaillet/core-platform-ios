@@ -191,10 +191,11 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
     }
 
     /// The heard face's satellites (#2982, `MapSatellites`): each ringed,
-    /// with the way it was frozen for — the faces the arrows step to — and
-    /// a thin line from its post's true point to where it is drawn, in the
-    /// heard face's crown on its way's axis, with how far the lens moved it
-    /// there (`shifts`, `PlacementLayout.crownShifts`).
+    /// with the axis the freeze gave it — the faces the arrows step to —
+    /// and its true bearing's angle off that axis (`NE Δ23°`), and a thin
+    /// line from its post's true point to where it is drawn, in the heard
+    /// face's crown on its axis, with how far the lens moved it there
+    /// (`shifts`, `PlacementLayout.crownShifts`).
     private func drawSatellites(
         _ drawing: inout MapDebugDrawing, _ satellites: MapSatellites?, shifts: [String: CGVector]
     ) {
@@ -204,8 +205,9 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
             let ring = outline(slot, inset: 7)
             drawing.rect(ring, MapDebugPalette.focus, corner: CGFloat(slot.corner) + 7, width: 2.5)
             let way = MapSatellites.ways[satellite.way].name
+            let off = String(format: " Δ%.0f°", satellite.offAxis * 180 / .pi)
             let shift = shifts[satellite.id].map { String(format: " ↦%.0f", hypot($0.dx, $0.dy)) } ?? ""
-            drawing.label("◎ \(way)\(shift)", at: CGPoint(x: ring.midX, y: ring.minY), MapDebugPalette.focus)
+            drawing.label("◎ \(way)\(off)\(shift)", at: CGPoint(x: ring.midX, y: ring.minY), MapDebugPalette.focus)
             guard let truth = anchorPoint(satellite.id) else { continue }
             drawing.line(truth, slot.centre, MapDebugPalette.focus, width: 1, dash: [2, 2])
             drawing.circle(truth, 2.5, MapDebugPalette.focus, fill: MapDebugPalette.focus)

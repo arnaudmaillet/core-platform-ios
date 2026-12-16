@@ -695,7 +695,7 @@ extension MapFacesScene {
         // The heard face stays where it stood (#2982).
         snapshot.pin = focusPin.flatMap { $0.holds(focus: topIDs.first, zoom: camera.zoom) ? $0 : nil }
         // Its satellites grow round it (#2982).
-        snapshot.satellites = activeSatellites?.placement
+        snapshot.satellites = placedSatellites
         return snapshot
     }
 

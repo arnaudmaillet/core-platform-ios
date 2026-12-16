@@ -134,7 +134,7 @@ struct PlacementFreeze: Sendable, Equatable {
             layout, focus: focus, places: Self.places(of: layout, snapshot), config: config,
             freeArea: freeArea ?? snapshot.spread?.freeArea, disc: snapshot.projection.disc,
             pinned: snapshot.pinnedFocus, satellites: snapshot.satelliteIDs, axes: snapshot.satelliteAxes,
-            rules: rules
+            keepsOut: snapshot.satellitesKeepOut, rules: rules
         )
     }
 

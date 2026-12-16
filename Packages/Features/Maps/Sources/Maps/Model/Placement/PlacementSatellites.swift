@@ -3,8 +3,9 @@ import Foundation
 
 /// The heard face's satellites as the placement reads them (#2982, the owner
 /// 2026-12-16: a magnifier round the heard face): the faces a step reaches
-/// from it, at most one per direction over eight (`MapSatellites`), frozen
-/// when the face became heard and held till the next focus.
+/// from it, its eight nearest, each on the crown axis that best fits its
+/// bearing (`MapSatellites`), frozen when the face became heard and held
+/// till the next focus.
 ///
 /// While they are the heard face's, every pass and the held layout's relens
 /// lay them through the lens (`PlacementLens`), in priority:
@@ -14,7 +15,8 @@ import Foundation
 /// 2. **Its satellites** sit in a crown round it (`seat`), each on its way's
 ///    axis just outside its outline, at `PlacementConfig.satelliteDiameter`,
 ///    whatever their true distance, and push the others.
-/// 3. **Every other face** is pushed aside; out of room, it drops to a dot —
+/// 3. **Every other face** is pushed aside, out past the crown by
+///    `PlacementConfig.crownClearance`; out of room, it drops to a dot —
 ///    never gone.
 ///
 /// The ids and their ways only: never worked out again from the layout they
@@ -27,6 +29,10 @@ struct PlacementSatellites: Sendable, Equatable {
     /// on round the heard face, on the screen (y down). Absent: it stays
     /// where it was laid.
     var axes: [String: CGVector] = [:]
+    /// Whether every other face keeps out of their crown (#2982,
+    /// `PlacementConfig.crownClearance`): only while the map is snapped —
+    /// free, there is no step to read the crown for.
+    var keepsOut = true
 }
 
 extension PlacementSatellites {

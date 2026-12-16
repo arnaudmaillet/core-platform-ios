@@ -123,6 +123,13 @@ struct PlacementSnapshot: Sendable {
         return satellites.ids
     }
 
+    /// Whether the other faces keep out of the focus's satellites' crown
+    /// (#2982, `PlacementSatellites.keepsOut`); never without satellites.
+    var satellitesKeepOut: Bool {
+        guard let satellites, satellites.heard == topIDs.first else { return false }
+        return satellites.keepsOut
+    }
+
     /// The axes the focus's satellites sit on (#2982,
     /// `PlacementSatellites.seat`); none otherwise.
     var satelliteAxes: [String: CGVector] {
@@ -320,6 +327,7 @@ enum PlacementEngine {
         return PlacementLens.apply(
             layout, focus: focus, places: places, config: snapshot.config, freeArea: spread.freeArea,
             disc: snapshot.projection.disc, pinned: pinned, satellites: satellites, axes: snapshot.satelliteAxes,
+            keepsOut: snapshot.satellitesKeepOut,
             rules: rules
         )
     }
