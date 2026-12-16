@@ -13,6 +13,8 @@ extension MapboxCanvas {
     func openVisit(heard: [PostID: Date]) {
         visitHeard = heard
         snappedNav.forgetFocus()
+        // The opening's crown settles (#2982): no step's left over.
+        faces.satellitesFollowStep = false
         guard MapFingerWatch.mayPick(movers: movers, fingers: fingerWatch.fingers) else { return }
         scheduleTopThreePick()
     }

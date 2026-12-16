@@ -123,19 +123,31 @@ extension MapboxCanvas: MapSnappedNavHost {
 
     var snappedSatellites: MapSatellites? { faces.activeSatellites }
 
-    /// The heard face's satellites frozen from the faces drawn now, at
+    /// The heard face's satellites frozen from the faces laid now, at
     /// their true places (#2982, `MapSatellites`: a crown's seats are not
-    /// where the posts are — frozen from them, each step would drift): at
-    /// every focus while snapped (`force`: a step's commit, the halo back
-    /// after the viewer's own pan or zoom, a landing), else only when the
-    /// heard face changed (the opening's pick) or the zoom did (an edge zoom
-    /// at rest). Never from a layout they changed: a pass never calls this.
+    /// where the posts are — frozen from them, each step would drift; and
+    /// the pass's faces before the lens, a face the crown's keep-out dropped
+    /// to a dot included): at every focus while snapped (`force`: a step's
+    /// commit, the halo back after the viewer's own pan or zoom, a landing),
+    /// else when the heard face changed (the opening's pick) or the zoom did
+    /// (an edge zoom at rest) — or, after a pass at rest, when a crown that
+    /// came without a step lays a face its freezes never saw
+    /// (`MapSatellites.outgrown`, r19: the opening's crown froze before its
+    /// faces were laid). Never while a finger aims; never from a layout
+    /// they changed.
     func freezeSatellites(force: Bool) {
         guard !snappedIsFree, let heard = faces.topIDs.first else { return }
         let zoom = snappedZoom
+        let laid = satelliteCandidates()
+        var seen: Set<String> = []
         if !force, let held = faces.satellites, held.heard == heard,
-           abs(held.zoom - zoom) <= PlacementFreeze.zoomTolerance { return }
-        let frozen = MapSatellites.freeze(heard: heard, among: snappedCandidates().map(\.atLaidPlace), zoom: zoom)
+           abs(held.zoom - zoom) <= PlacementFreeze.zoomTolerance {
+            guard !faces.aimHeld, held.outgrown(by: laid) else { return }
+            seen = held.considered
+        }
+        let stepped = faces.satellitesFollowStep
+        faces.satellitesFollowStep = false
+        let frozen = MapSatellites.freeze(heard: heard, among: laid, zoom: zoom, settles: !stepped, seen: seen)
         faces.setSatellites(frozen)
         #if DEBUG
         if Self.logsTopThree {
@@ -143,9 +155,19 @@ extension MapboxCanvas: MapSnappedNavHost {
                 let off = Int((satellite.offAxis * 180 / .pi).rounded())
                 return "\(MapSatellites.ways[satellite.way].name)Δ\(off)°:\(satellite.id)"
             } ?? []
-            print("MAPFACES satellites heard=\(heard) \(names.joined(separator: " "))")
+            let why = force ? "focus" : seen.isEmpty ? "new" : "settled"
+            print(
+                "MAPFACES satellites heard=\(heard) \(why) laid=\(laid.count) settles=\(!stepped) "
+                    + names.joined(separator: " ")
+            )
         }
         #endif
+    }
+
+    /// The faces a crown is frozen among: the faces laid, posts only
+    /// (`snappedCandidates`' rule).
+    private func satelliteCandidates() -> [MapSnappedPick.Candidate] {
+        faces.laidFaces().filter { store.entry($0.id).map { $0.marker is MapAnnotation } ?? false }
     }
 
     /// The halo out while free; the focus first among the three, at once
@@ -194,6 +216,8 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// The viewer's own step (#2922): the halo's change it brings travels.
     func snappedUserStepped() {
         faces.haloTravelsNext = true
+        // The crown it lands on is a step's: held (#2982).
+        faces.satellitesFollowStep = true
         onUsage?(.stepped)
         // The heard pill leaves as the step starts (#2948).
         onHeardPillCue?(.stepped)

@@ -3,7 +3,7 @@ import Foundation
 
 // The heard face's satellites (#2982, the owner 2026-12-16: a magnifier
 // round the heard face): the faces a step reaches from it — its EIGHT
-// NEAREST drawn faces by true distance (the owner after r18: keeping each
+// NEAREST laid faces by true distance (the owner after r18: keeping each
 // direction's first face left a face first two ways kept once and the other
 // way empty, so near faces up-right could not be reached), each given ONE of
 // the eight crown axes (E, NE, N, NW, W, SW, S, SE), one face per axis, by
@@ -12,9 +12,16 @@ import Foundation
 //
 // ⚠️ FROZEN. Worked out ONCE when a face becomes heard — the step's commit,
 // the opening's pick, the halo back after the viewer's own pan or zoom —
-// from the faces as drawn then, and held till the next. Never from the
-// layout they change: they grow, push the others, and would change who is
-// one, again and again.
+// from the faces as LAID then (the pass's layout before the lens: a face
+// the crown's keep-out dropped to a dot, or whose picture has not landed,
+// counts), and held till the next. Never from the layout they change: they
+// grow, push the others, and would change who is one, again and again.
+//
+// ⚠️ THE OPENING SETTLES (`settles`, the owner after r19): frozen while
+// the opening's faces still arrive, a crown held one satellite. A crown
+// that came without a step is worked out again after a pass at rest that
+// lays a face its freezes never saw (`outgrown`), till the first step; the
+// faces seen only grow (`considered`), so it never loops.
 //
 // They are the step's targets (`target`): a swipe lands on the satellite
 // whose axis lies nearest its own way, within ±45°; an empty axis, its
@@ -53,6 +60,13 @@ struct MapSatellites: Equatable {
     let zoom: Double
     /// By way.
     let satellites: [Satellite]
+    /// Whether a pass at rest may work them out again (`outgrown`): the
+    /// heard face came without a step — the opening, the halo back — and
+    /// none was made since. A step's are held.
+    var settles = false
+    /// The faces they were frozen among, with every earlier freeze's for
+    /// this heard face while it settles.
+    var considered: Set<String> = []
 
     var ids: Set<String> { Set(satellites.map(\.id)) }
 
@@ -75,11 +89,15 @@ struct MapSatellites: Equatable {
         ]
     }()
 
-    /// `heard`'s satellites among `candidates` (the faces drawn now, at
+    /// `heard`'s satellites among `candidates` (the faces laid now, at
     /// their true places), at `zoom`: the `ways.count` nearest to it, centre
     /// to centre (ties: the id), each on the axis `assign` gives it. Nil
-    /// when `heard` is not drawn.
-    static func freeze(heard: String, among candidates: [MapSnappedPick.Candidate], zoom: Double) -> MapSatellites? {
+    /// when `heard` is not laid. `settles` and the faces `seen` before:
+    /// `settles`, `considered`.
+    static func freeze(
+        heard: String, among candidates: [MapSnappedPick.Candidate], zoom: Double, settles: Bool = false,
+        seen: Set<String> = []
+    ) -> MapSatellites? {
         guard let origin = candidates.first(where: { $0.id == heard })?.aimCentre else { return nil }
         let nearest = candidates.filter { $0.id != heard }.map { candidate in
             let centre = candidate.aimCentre
@@ -90,7 +108,18 @@ struct MapSatellites: Equatable {
         let satellites = zip(nearest, axes).map { near, way in
             Satellite(id: near.face.id, way: way, bearing: near.bearing, frame: near.face.aimFrame)
         }.sorted { ($0.way, $0.id) < ($1.way, $1.id) }
-        return MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: satellites)
+        var frozen = MapSatellites(heard: heard, origin: origin, zoom: zoom, satellites: satellites)
+        frozen.settles = settles
+        frozen.considered = seen.union(candidates.map(\.id))
+        return frozen
+    }
+
+    /// Whether a pass at rest that lays `candidates` asks for them again
+    /// (#2982, after r19): they settle, and it lays a face none of their
+    /// freezes saw. A face gone (a dot, out of the screen) asks nothing:
+    /// `considered` only grows, so a crown never re-freezes in a loop.
+    func outgrown(by candidates: [MapSnappedPick.Candidate]) -> Bool {
+        settles && candidates.contains { !considered.contains($0.id) }
     }
 
     /// One axis in `ways` for each of `bearings` (radians; at most
@@ -185,16 +214,5 @@ struct MapSatellites: Equatable {
     static func difference(_ lhs: Double, _ rhs: Double) -> Double {
         let turn = abs(lhs - rhs).truncatingRemainder(dividingBy: 2 * .pi)
         return min(turn, 2 * .pi - turn)
-    }
-}
-
-extension MapSnappedPick.Candidate {
-    /// Its drawn frame, at its drawn size, moved to where the pass laid it
-    /// (`centre`): its true place (#2982), what the satellites are frozen
-    /// from.
-    var atLaidPlace: MapSnappedPick.Candidate {
-        var moved = self
-        moved.drawn = drawn.map { MapSnappedPick.Frame(centre: centre, halves: $0.halves, corner: $0.corner) }
-        return moved
     }
 }

@@ -95,6 +95,28 @@ extension MapFacesScene {
         }
     }
 
+    /// The faces as the last pass laid them, before the lens (#2982,
+    /// `laidLayout`): what the satellites are frozen from. A face the
+    /// crown's keep-out dropped to a dot, or whose picture has not landed
+    /// yet, counts — `drawnFaces` leaves both out, and a crown frozen from
+    /// them starved itself (r19). Each at its laid place, at its drawn size
+    /// when drawn.
+    func laidFaces() -> [MapSnappedPick.Candidate] {
+        guard let frame = lastFrame, let laid = laidLayout else { return [] }
+        var drawn: [String: MapSnappedPick.Frame] = [:]
+        for face in drawnFaces() { drawn[face.id] = face.drawn }
+        return laid.entries.compactMap { entry in
+            guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
+                  let anchor = frame.screenPoint(record.anchor) else { return nil }
+            let centre = CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy)
+            var candidate = MapSnappedPick.Candidate(id: entry.id, centre: centre)
+            candidate.drawn = drawn[entry.id].map { face in
+                MapSnappedPick.Frame(centre: centre, halves: face.halves, corner: face.corner)
+            }
+            return candidate
+        }
+    }
+
     /// The faces the map holds but does not draw because they are off the
     /// screen, where the last frame's projection puts them (#2803): where a
     /// step goes when nothing on screen lies that way.

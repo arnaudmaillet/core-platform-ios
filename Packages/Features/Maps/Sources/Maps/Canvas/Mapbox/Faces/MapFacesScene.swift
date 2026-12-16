@@ -193,6 +193,8 @@ final class MapFacesScene {
     var focusPin: PlacementPin?
     /// The heard face's satellites (#2982, `MapFacesScene+Satellites`).
     var satellites: MapSatellites?
+    /// The next satellites are a step's (#2982): held, never settling.
+    var satellitesFollowStep = false
     /// The text posts' tiles (#2952, `MapFacesScene+TextTile`).
     var textTiles = MapFacesTextTiles()
     #if DEBUG
