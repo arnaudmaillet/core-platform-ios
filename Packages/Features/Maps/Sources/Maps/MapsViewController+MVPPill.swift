@@ -125,10 +125,14 @@ extension MapsViewController {
         if let target = mvp.pillTarget, !mvp.pillOnTarget || target.post == nil {
             pillChangesFace(pill, toTarget: true)
         }
-        guard let target = mvp.pillTarget, target.post != nil, let face = pillFaceFrame(mapbox, id: target.id) else {
+        guard let target = mvp.pillTarget, target.post != nil, let face = pillFaceFrame(mapbox, id: target.id),
+              Self.targetPillFrame(
+                  face: face, heard: pillFaceFrame(mapbox, id: mvp.pillFaceID), size: pill.bounds.size,
+                  bounds: view.bounds, insets: chromeInsets
+              ) != nil else {
             // No target yet (a flick's focus comes a moment later), no face
-            // drawn for it (off the screen), or no author to name: nothing
-            // shows until there is.
+            // drawn for it (off the screen), no author to name, or no place
+            // off the heard face: nothing shows until there is.
             pill.settlePresence(whole: false)
             return
         }
@@ -186,6 +190,29 @@ extension MapsViewController {
     private func pillFaceFrame(_ mapbox: MapboxCanvas, id: String?) -> CGRect? {
         guard let id, let face = mapbox.faceFrame(of: id) else { return nil }
         return mapbox.mapView.convert(face.frame, to: view)
+    }
+
+    /// Where the pill stands on a step's target `face`: over it, as at rest
+    /// (`pillFrame`) — or nil where it would lie on the `heard` face it
+    /// leaves. Pure.
+    ///
+    /// ⚠️ OVER A TARGET UNDER THE HEARD FACE IS ON THE HEARD FACE (#2982,
+    /// r24: a capture at the opening showed "Chloé · 2d · Top nearby",
+    /// half materialized, over the bottom of the heard face). The ghost
+    /// thumb's lesson (#2940, `MAPTEACH ghost … way=0.08,1.00 toward=m47`)
+    /// scrubbed toward the S satellite, and the pill arrived on it with the
+    /// scrub's presence — over it since r23, so in the crown's 8 pt gap and
+    /// 32 pt into the heard face; the ghost lifted and the pill went back
+    /// over the heard face. Any swipe toward the S, SW or SE ways did the
+    /// same. There the pill stays unseen: it shows on the target once it
+    /// stands clear of the face it leaves, else at rest, over the new heard
+    /// face, where it fades in (`placeHeardPill`).
+    nonisolated static func targetPillFrame(
+        face: CGRect, heard: CGRect?, size: CGSize, bounds: CGRect, insets: UIEdgeInsets
+    ) -> CGRect? {
+        let frame = pillFrame(face: face, size: size, bounds: bounds, insets: insets)
+        guard let heard, frame.intersects(heard) else { return frame }
+        return nil
     }
 
     /// The pill over `face` (under it near the free map's top, #2982 r23),
