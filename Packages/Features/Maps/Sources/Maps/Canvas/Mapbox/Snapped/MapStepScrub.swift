@@ -53,9 +53,11 @@ enum MapStepScrub {
     /// ⚠️ NOTHING MOVES WHILE THE FINGER AIMS (#2982, the owner 2026-12-16:
     /// faces moving under the finger made chaining targets impossible). The
     /// target grows in place over its neighbours, up to this many times its
-    /// own size, never to the heard size: that comes at the commit, where it
-    /// stands, the others re-arranged round it.
-    static let aimGrowthCap = 1.5
+    /// own size and never past its heard size. The owner 2026-12-16 (device
+    /// r13): it must grow as much as before — to the heard size — so the cap
+    /// is off; lower it to keep neighbours visible. The others re-arrange
+    /// round it at the commit, where it stands.
+    static let aimGrowthCap = Double.infinity
     /// The off-screen target's edge thumbnail, smallest to largest (points).
     static let edgeThumbSides: ClosedRange<CGFloat> = 20...24
 
