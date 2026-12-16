@@ -2,6 +2,7 @@
 // once a value is picked.
 #if DEBUG
 import DebugDashboard
+import DesignSystem
 import Foundation
 import UIKit
 
@@ -58,7 +59,7 @@ final class MapFaceCornerSliderViewController: UIViewController {
         let note = UILabel()
         note.text = "How fast a media face's corner grows past the classic 48 pt face: corner ∝ side^k. "
             + "1 keeps today's proportional shape. The faces follow at their next frame."
-        note.font = .preferredFont(forTextStyle: .footnote)
+        note.font = .appFont(forTextStyle: .footnote)
         note.textColor = .secondaryLabel
         note.numberOfLines = 0
         let reset = UIButton(configuration: .gray())
@@ -98,5 +99,15 @@ final class MapFaceCornerSliderViewController: UIViewController {
             k, preview, MapFaceShape.exponent(corner: rule.corner(MapFaceShape.squareCorner, side: 134))
         )
     }
+}
+
+// The dashboard pushes it on its stack: the plain content ground, left by
+// the stack's back (`ScreenGroundGuardTests`, `StackScreenGuardTests`).
+extension MapFaceCornerSliderViewController: GroundedScreen {
+    var ground: ScreenGround { .content }
+}
+
+extension MapFaceCornerSliderViewController: StackScreen {
+    var leaving: ScreenLeaving { .nativeBack }
 }
 #endif
