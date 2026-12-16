@@ -437,8 +437,8 @@ struct MapStepScrubTests {
     /// A slow slide: nothing under 18 pt; then the target grows with the
     /// finger, all of it at the 120 pt reach and a little past it on the
     /// band, a light tick as the target first shows and a light impact as
-    /// its bridge fills, crossing the reach (#2982, r24); released past it
-    /// the step lands on the face that grew.
+    /// its halo bridge joins, crossing the reach (#2982, r24, r26); released
+    /// past it the step lands on the face that grew.
     @Test func aSlowSlideScrubsTicksAtTheReachAndLandsOnTheFaceThatGrew() throws {
         let (host, nav, haptics) = scene()
         nav.scrub(translation: CGVector(dx: 0, dy: -12), speed: 0)
@@ -453,7 +453,7 @@ struct MapStepScrubTests {
         #expect(progresses == progresses.sorted())
         #expect(abs(progresses[0] - 6.0 / 102) < 1e-9 && progresses[4] == 1)
         #expect(progresses[5] > 1 && progresses[5] <= 1 + MapStepScrub.overshoot, "the band past the reach")
-        #expect(haptics() == [.tick, .step], "the target's tick, then the bridge full: one crossing the reach")
+        #expect(haptics() == [.tick, .step], "the target's tick, then the bridge joined: one crossing the reach")
         nav.fingerLifted(translation: CGVector(dx: 0, dy: -144), speed: 60)
         #expect(host.ends == [true])
         #expect(nav.focusedID == "below" && host.glides == ["below"])

@@ -54,8 +54,8 @@ enum MapStepScrub {
     /// faces moving under the finger made chaining targets impossible). The
     /// target grows in place over its neighbours, up to this many times its
     /// own size and never past its heard size. Device r13 asked for the heard
-    /// size (no cap); since r24 the aim's cue carries the signal — the bridge
-    /// that fills and the pre-halo (`MapAimCueTuning`) — so the growth is
+    /// size (no cap); since r24 the aim's cue carries the signal — the halo
+    /// bridge (r26) and the pre-halo (`MapAimCueTuning`) — so the growth is
     /// discreet (the owner's design, 2026-12-16). None under Reduce Motion:
     /// the cue fades in instead. The others re-arrange round it at the
     /// commit, where it stands.
@@ -87,9 +87,10 @@ enum MapStepScrub {
     }
 
     /// How far a release now is from taking the step, 0…1 (#2982, r24: the
-    /// aim's bridge fills with it): the slide projected with its speed, 0 at
-    /// `start`, 1 exactly when a release would step (`commits`) — never 1
-    /// below it, so the full bridge and the step are one rule.
+    /// aim's halo bridge reaches across with it, r26): the slide projected
+    /// with its speed, 0 at `start`, 1 exactly when a release would step
+    /// (`commits`) — never 1 below it, so the joined bridge and the step are
+    /// one rule.
     static func commitProgress(distance: CGFloat, speed: CGFloat) -> Double {
         if commits(distance: distance, speed: speed) { return 1 }
         let projected = Double(distance) + Double(speed) * projection
@@ -219,7 +220,7 @@ struct MapSnappedScrub: Equatable {
     let onScreen: Bool
     let progress: Double
     let origin: CGPoint
-    /// How full the aim's bridge is (#2982, r24): `MapStepScrub
+    /// How far the aim's halo bridge reaches (#2982, r24, r26): `MapStepScrub
     /// .commitProgress`, 1 when a release now steps.
     var fill: Double = 0
 }

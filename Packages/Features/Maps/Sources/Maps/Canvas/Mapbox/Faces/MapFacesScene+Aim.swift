@@ -3,30 +3,30 @@ import QuartzCore
 import UIKit
 
 // The aim's cue on the faces (#2982, r24, `MapAimCue`): while a finger aims,
-// the target wears the quiet pre-halo (`MapPreHalo`), a bridge in the halo's
-// gradient runs to it from the heard face and fills with the gesture
-// (`MapAimBridge`), and the heard face's other satellites dim in place
-// (`MapAimDim`). Nothing else moves: the target alone keeps the bridge's
-// room from the heard face (`aimRoom`). At a commit the halo travels as
-// ever: the drop runs along the bridge and erases it, then lands on the
-// ringed target, whose pre-halo gives way; on a cancel all three fade.
+// the target wears the quiet pre-halo (`MapPreHalo`), the heard face's halo
+// flows out to it with the gesture and joins it (`MapHaloBridge`, r26), and
+// the heard face's other satellites dim in place (`MapAimDim`). Nothing else
+// moves: the target grows from its seat, never toward the heard face
+// (`aimRoom`). At a commit the halo travels as ever: the drop runs along the
+// bridge, then lands on the ringed target, whose pre-halo gives way; on a
+// cancel the bridge retracts and the rest fades.
 
 extension MapFacesScene {
     var aimTuning: MapAimCueTuning { .standard }
 
     /// What the finger aims at now: `target`, standing `onScreen` (it wears
-    /// the pre-halo and the bridge runs to it) or off it (the bridge runs to
-    /// `edge`, its thumbnail's point, in the view's points), the bridge
-    /// `fill` full. Nil: nothing — the cue fades.
+    /// the pre-halo and the halo bridge runs to it) or off it (the bridge
+    /// runs to `edge`, its thumbnail's point, in the view's points), `fill`
+    /// of the way to the step. Nil: nothing — the cue goes.
     func setAim(target: String?, onScreen: Bool, edge: CGPoint?, fill: Double) {
         guard let target else {
             preHalo.aim(nil)
-            aimBridge.aim(nil, fill: 0)
+            haloBridge.aim(nil, fill: 0)
             aimDim.dim(nil)
             return setNeedsFrame()
         }
         preHalo.aim(onScreen ? target : nil)
-        aimBridge.aim(onScreen ? .face(target) : edge.map { .edge($0) }, fill: fill)
+        haloBridge.aim(onScreen ? .face(target) : edge.map { .edge($0) }, fill: fill)
         // The heard face's other satellites, in place; none under Reduce
         // Transparency.
         let others = (activeSatellites?.ids ?? []).subtracting([target])
@@ -38,7 +38,7 @@ extension MapFacesScene {
     /// cancel fades it.
     func endAim(commits: Bool) {
         preHalo.release(commits: commits)
-        aimBridge.release(from: haloID ?? topIDs.first, commits: commits)
+        haloBridge.release(from: haloID ?? topIDs.first, commits: commits)
         aimDim.dim(nil)
         setNeedsFrame()
     }
@@ -51,8 +51,8 @@ extension MapFacesScene {
         let tuning = aimTuning
         let arriving = preHalo.id.map { haloHandoff?.isHeading(to: $0) == true } ?? false
         preHalo.step(elapsed: elapsed, haloArriving: arriving, tuning: tuning)
-        let heading = aimBridge.run.map { haloHandoff?.isHeading(to: $0.to) == true } ?? false
-        aimBridge.step(elapsed: elapsed, dropHeading: heading, tuning: tuning)
+        let heading = haloBridge.run.map { haloHandoff?.isHeading(to: $0.to) == true } ?? false
+        haloBridge.step(elapsed: elapsed, dropHeading: heading, reduceMotion: model.reduceMotion, tuning: tuning)
         aimDim.step(elapsed: elapsed, tuning: tuning)
         let alpha = aimDim.alpha(tuning: tuning)
         let dimmed = alpha < 0.999 ? aimDim.ids : []
@@ -62,16 +62,18 @@ extension MapFacesScene {
     }
 
     /// Whether the cue still moves.
-    var aimIsMoving: Bool { preHalo.isMoving || aimBridge.isMoving || aimDim.isMoving }
+    var aimIsMoving: Bool { preHalo.isMoving || haloBridge.isMoving || aimDim.isMoving }
 
     /// The room the aimed `id` keeps from the heard face's outline
-    /// (`aimNudge`): the lens's gap, grown to the bridge's room as its
-    /// pre-halo comes up and back as it goes; the gap alone under Reduce
-    /// Motion.
+    /// (`aimNudge`): a satellite its crown seat's gap — it grows from its
+    /// seat outward, its edge by the heard face where the crown put it, the
+    /// halo bridge across the same 8 pt (r26: r24's 18 pt slide is gone,
+    /// the owner: nothing moves during the aim but the target's growth) —
+    /// any other face the lens's gap.
     func aimRoom(of id: String) -> Double {
         let gap = PlacementLens.Rules.standard.gap
-        guard !model.reduceMotion, preHalo.id == id else { return gap }
-        return gap + max(aimTuning.bridgeRoom - gap, 0) * preHalo.eased
+        guard activeSatellites?.ids.contains(id) == true else { return gap }
+        return max(gap, model.placement.satelliteCrownGap)
     }
 
     /// The faces the halo lifts (#2814), and the pre-halo's: its face over
@@ -96,31 +98,37 @@ extension MapFacesScene {
         return uniforms
     }
 
-    /// The bridge's pass, its ends on the faces where they are drawn now:
-    /// from the heard face — the one a committed step leaves — to the
-    /// target's edge, or to the thumbnail's point. Nil with none.
-    func bridgeUniforms(_ frame: MapFacesFrame) -> MapAimBridgeUniforms? {
-        guard !haloSuppressed, aimBridge.isShown, let end = aimBridge.end,
-              let fromID = aimBridge.run?.from ?? haloID ?? topIDs.first,
-              let fromSlot = model.slot(of: fromID, includingHidden: true, placing: { frame.placed($0) }),
-              !fromSlot.isDot else { return nil }
+    /// The heard face's `halo` — at rest, or the committed step's drop in
+    /// flight along the bridge — with the halo bridge, its ends on the faces
+    /// where they are drawn now: from the heard face (the one a committed
+    /// step leaves) to the target's edge, or to the thumbnail's point.
+    /// Unchanged with none, or when the pass is another halo's (a drop
+    /// heading elsewhere, a halo on another face).
+    func bridged(_ halo: MapHaloHandoffUniforms, _ frame: MapFacesFrame) -> MapHaloHandoffUniforms {
+        guard !haloSuppressed, haloBridge.isShown, let end = haloBridge.end,
+              let fromID = haloBridge.run?.from ?? haloID ?? topIDs.first else { return halo }
+        if let handoff = haloHandoff {
+            guard let run = haloBridge.run, handoff.isHeading(to: run.to) else { return halo }
+        } else if haloID != fromID {
+            return halo
+        }
+        guard let fromSlot = model.slot(of: fromID, includingHidden: true, placing: { frame.placed($0) }),
+              !fromSlot.isDot else { return halo }
         let from = MapHaloShape(fromSlot)
         let pixels = renderer.pixelsPerPoint
+        var target: MapHaloShape?
         let ends: (start: CGPoint, end: CGPoint)?
         switch end {
         case .face(let id):
-            guard let slot = model.slot(of: id, placing: { frame.placed($0) }), !slot.isDot else { return nil }
-            ends = MapAimBridge.ends(from: from, to: MapHaloShape(slot), pixelsPerPoint: pixels)
+            guard let slot = model.slot(of: id, placing: { frame.placed($0) }), !slot.isDot else { return halo }
+            target = MapHaloShape(slot)
+            ends = target.flatMap { MapHaloBridge.ends(from: from, to: $0, pixelsPerPoint: pixels) }
         case .edge(let point):
-            ends = MapAimBridge.ends(from: from, toward: point, pixelsPerPoint: pixels)
+            ends = MapHaloBridge.ends(from: from, toward: point, pixelsPerPoint: pixels)
         }
-        guard let ends else { return nil }
-        let drop = aimBridge.run.flatMap { run in
-            haloHandoff?.isHeading(to: run.to) == true ? haloHandoff?.position : nil
-        }
-        return aimBridge.uniforms(
-            start: ends.start, end: ends.end, drop: drop, viewSize: CGSize(width: frame.width, height: frame.height),
-            pixelsPerPoint: pixels, tuning: aimTuning
-        )
+        guard let ends else { return halo }
+        var bridged = halo
+        haloBridge.apply(to: &bridged, start: ends.start, end: ends.end, target: target, tuning: aimTuning)
+        return bridged
     }
 }

@@ -5,41 +5,52 @@ import Foundation
 // aims a snapped swipe, nothing moves but the target, and three things say
 // where the release goes and whether it will:
 //
-// 1. **A bridge that fills** (`MapAimBridge`): a stroke in the halo's
-//    gradient from the heard face's edge to the target's, faint from the
-//    aim's start, filling from the heard face toward the target with the
-//    gesture's progress toward the step (`MapStepScrub.commitProgress`):
-//    full, a release now steps; short of it, a release cancels.
+// 1. **A halo bridge** (`MapHaloBridge`, r26, the owner's design
+//    2026-12-17; r24's stroke before it): the heard face's halo itself
+//    flows out toward the target with the gesture's progress toward the
+//    step (`MapStepScrub.commitProgress`) and joins the target's pre-halo:
+//    joined, a release now steps; short of it, a release cancels.
 // 2. **A pre-halo** on the target (`MapPreHalo`): the halo's own pass in a
 //    quiet state round its shape — at the commit the travelling halo lands
 //    on it and it gives way (#2906's pre-halo, back without its flag).
 // 3. **The other satellites dim** a little, in place (`satelliteDim`).
 //
 // The haptics are the navigator's (`MapSnappedNavigator.scrub`): a tick at
-// each target, a light impact as the bridge fills.
+// each target, a light impact as the bridge joins.
 
 /// Every number of the aim's cue, in one place.
 struct MapAimCueTuning: Equatable {
-    /// The bridge's stroke, in points, and how strong its unfilled part is
-    /// (its filled part is whole): seen from the aim's first slide.
-    var bridgeWidth = 3.0
-    var bridgeFaint = 0.3
-    /// How long the bridge and the pre-halo take to show, and to go on a
-    /// cancel (seconds): quick.
+    /// The halo bridge's neck (`MapHaloBridge`): its radius once grown and
+    /// how far it melts into the heard face's halo (points) — both grown
+    /// over the first `neckGrowth` of its reach: across a crown seat's 8 pt
+    /// the neck's thickening says the progress as much as its reach (tried
+    /// on the Mac's GPU with the halo's shader, r26).
+    var neckRadius = 6.0
+    var rootMelt = 12.0
+    var neckGrowth = 0.6
+    /// How far past the target's visible edge the neck reaches when full
+    /// (points): under the face, where its pre-halo glows.
+    var joinDepth = 4.0
+    /// From what share of its reach the target's shape melts into the neck,
+    /// how far round the neck's end (points) and by how much (points).
+    var joinFrom = 0.7
+    var joinSpread = 18.0
+    var joinMelt = 10.0
+    /// How long the neck takes, at most, to flow out over its whole reach
+    /// toward the finger, and to retract on a cancel (seconds).
+    var regrow = 0.12
+    var retract = 0.15
+    /// On a commit, over how much of the drop's way to the neck's end
+    /// (points) the neck thins away: the drop lands on the target with
+    /// nothing left of it.
+    var landingThin = 24.0
+    /// How long the pre-halo takes to show, and the cue to go on a cancel
+    /// (seconds; the bridge's fade under Reduce Motion): quick.
     var fadeIn = 0.12
     var fadeOut = 0.15
-    /// How far behind the travelling halo's drop the filled bridge fades on
-    /// a commit (points): the drop runs along it and erases it.
-    var wake = 10.0
     /// After a commit, how long the cue waits for the halo to set off
-    /// before it fades (seconds): the step's focus lands a moment later.
+    /// before it goes (seconds): the step's focus lands a moment later.
     var releaseGrace = 0.15
-    /// The room the aimed target keeps from the heard face's outline while
-    /// aimed (points), so the bridge shows between them: a satellite seated
-    /// 8 pt off slides out along its axis as the cue comes up (the target
-    /// alone moves). Never under the lens's own gap. None under Reduce
-    /// Motion.
-    var bridgeRoom = 18.0
     /// The pre-halo's steady pulse (`MapFaceHalo.level`, never beating) and
     /// how far inside the face's visible edge its shape is drawn (points):
     /// only the outer part of its glow shows past the face — a thin ring.
@@ -47,7 +58,7 @@ struct MapAimCueTuning: Equatable {
     var preHaloInset = 2.5
     /// The other satellites' opacity while a target is aimed, and how long
     /// they take to dim and to come back (seconds). None under Reduce
-    /// Transparency: the bridge and the pre-halo say it.
+    /// Transparency: the halo bridge and the pre-halo say it.
     var satelliteDim = 0.7
     var dimFade = 0.15
 

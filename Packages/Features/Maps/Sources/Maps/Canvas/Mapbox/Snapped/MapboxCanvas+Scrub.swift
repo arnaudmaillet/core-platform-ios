@@ -4,8 +4,9 @@ import UIKit
 // the finger (`MapFacesScene.setScrub`), nothing else moving while it aims
 // (#2982), and a target off the screen is stood in for by its own thumbnail
 // at the stage's edge, growing with the slide. The aim's cue (#2982, r24,
-// `MapFacesScene.setAim`): the bridge that fills toward the target — or its
-// thumbnail —, the target's pre-halo, the other satellites dimmed.
+// `MapFacesScene.setAim`): the heard face's halo flowing out toward the
+// target — or its thumbnail — (r26), the target's pre-halo, the other
+// satellites dimmed.
 
 extension MapboxCanvas {
     /// What the swipe scrubs now; nil: nothing (the faces rewind).

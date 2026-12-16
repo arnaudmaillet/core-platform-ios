@@ -186,10 +186,10 @@ final class MapFacesScene {
     /// The shape the scrubbed target takes after the step (#2931).
     var scrubShapes: [String: MapFaceVisualShape] = [:]
     /// The aim's cue (#2982, r24, `MapFacesScene+Aim`): the target's
-    /// pre-halo, the bridge that fills, the other satellites' dim; their
+    /// pre-halo, the halo bridge (r26), the other satellites' dim; their
     /// last step.
     var preHalo = MapPreHalo()
-    var aimBridge = MapAimBridge()
+    var haloBridge = MapHaloBridge()
     var aimDim = MapAimDim()
     var aimStep: CFTimeInterval = 0
     /// A finger aims (#2982): no pass, no push, till it lifts; a layout
@@ -431,10 +431,10 @@ final class MapFacesScene {
         stepAim(at: now)
         // ONE halo pass (#2792): the drop in flight, else the halo at rest.
         // A quiet change (#2922): the old halo fades where it stands. Under
-        // them, the aimed target's pre-halo (#2982, r24): the same component.
-        var halos = [
-            preHaloUniforms(frame), stepHandoff(frame, at: now) ?? restingHalo(frame), stepQuietFade(frame, at: now),
-        ].compactMap { $0 }
+        // them, the aimed target's pre-halo (#2982, r24): the same component;
+        // the heard face's flows out to it as the finger aims (r26).
+        let heard = (stepHandoff(frame, at: now) ?? restingHalo(frame)).map { bridged($0, frame) }
+        var halos = [preHaloUniforms(frame), heard, stepQuietFade(frame, at: now)].compactMap { $0 }
         // Its gradient turns on the frame's clock (#2831, #2922's device
         // revision): no frame of its own; never under Reduce Motion.
         let axis = MapFaceHalo.axis(at: now, reducesMotion: model.reduceMotion)
@@ -469,7 +469,6 @@ final class MapFacesScene {
         updateRepaintLink()
         var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, halos: halos)
         list.flowers = bell == nil ? flowerPass(frame) : MapFlowerPass()
-        list.bridge = bell == nil ? bridgeUniforms(frame) : nil
         list.aboveHalo = aboveHalo
         #if DEBUG
         debugTap?.frameDrawn()

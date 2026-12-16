@@ -468,6 +468,18 @@ struct MapHaloHandoffUniforms: Equatable {
     /// a wide face's long side, its width over its height (1 a disc,
     /// `MapHaloShape.waveStretch`).
     var wave = SIMD4<Float>(1, 0, 0, 0)
+    /// The aim's halo bridge (#2982, r26, `MapHaloBridge`): its neck, from
+    /// the head's centre — xy where it reaches now (points), z its radius
+    /// (points; 0, no bridge), w how far it melts into the halo's shape
+    /// (points).
+    var neck = SIMD4<Float>()
+    /// The aimed target's shape the bridge joins: xy its centre, z its
+    /// radius (points; under 0.5, none), w its corner (radii).
+    var joint = SIMD4<Float>()
+    /// x the target's width over its height, y how far the neck melts into
+    /// it (points), z how far round the neck's end its shape joins (points),
+    /// w how much of the bridge shows (0…1).
+    var link = SIMD4<Float>(1, 0, 0, 0)
 
     /// Until the frame says (`MapFacesScene.stepHandoff` sets it).
     static let defaultPixelsPerPoint = 3.0

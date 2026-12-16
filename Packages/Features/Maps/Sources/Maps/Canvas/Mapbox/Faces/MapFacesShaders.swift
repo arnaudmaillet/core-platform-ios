@@ -516,7 +516,7 @@ enum MapFacesShaders {
     // `MapHaloHandoffUniforms` is its Swift twin. Points, y down.
     struct HandoffUniforms {
         float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; float4 cuts; float4 outlines;
-        float4 aspects; float4 wave;
+        float4 aspects; float4 wave; float4 neck; float4 joint; float4 link;
     };
 
     // The mark's cut of the faces it leaves and joins (#2792): their tips,
@@ -600,6 +600,26 @@ enum MapFacesShaders {
         return dot(p, float2(a, b)) - r1;
     }
 
+    // THE AIM'S HALO BRIDGE (#2982, r26, the owner's design 2026-12-17,
+    // `MapHaloBridge`): the halo's own shape grows a neck toward the aimed
+    // target — a capsule from the head's centre (the heard face's at rest,
+    // the drop's in flight) to `neck.xy`, `neck.z` thick, melted into the
+    // halo's shape by `neck.w` like liquid — and, as it arrives, the
+    // target's shape round the neck's end (`joint`, within `link.z` of it)
+    // melts into it by `link.y`: one outline flowing from the heard face to
+    // the target's pre-halo, glowing as the halo glows.
+    static float bridgeShape(float2 p, float d, constant HandoffUniforms &h) {
+        float2 pa = p - h.head.xy;
+        float2 way = h.neck.xy - h.head.xy;
+        float t = clamp(dot(pa, way) / max(dot(way, way), 1e-4), 0.0, 1.0);
+        float joined = handoffUnion(d, length(pa - way * t) - h.neck.z, h.neck.w);
+        if (h.joint.z > 0.5 && h.link.z > 0.0) {
+            float target = handoffShape(p, h.joint.xy, h.joint.z, h.joint.w, h.link.x);
+            joined = handoffUnion(joined, max(target, length(p - h.neck.xy) - h.link.z), h.link.y);
+        }
+        return joined;
+    }
+
     // How much of the face the halo leaves covers `p`, 0…1 (#2951): its
     // picture's edge where the face visibly ends — less its mark's cut, plus
     // the mark, when it cuts — antialiased over a pixel.
@@ -666,7 +686,12 @@ enum MapFacesShaders {
             ? handoffCutShape(p, h.to.xy, h.outlines.z, h.cuts.z, h.to.z, h.to.w, h.aspects.y, toTip, toDirs)
             : handoffShape(p, h.to.xy, h.to.z, h.to.w, h.aspects.y);
         d = handoffUnion(handoffUnion(d, dFrom, h.head.w), dTo, h.head.w);
-        float glow = handoffGlow(d, h.view.w) * h.view.z; // dimmer midway, bright at either face
+        float glow = handoffGlow(d, h.view.w);
+        // The aim's halo bridge (#2982, r26), shown by `link.w`.
+        if (h.neck.z > 0.0) {
+            glow = mix(glow, handoffGlow(bridgeShape(p, d, h), h.view.w), clamp(h.link.w, 0.0, 1.0));
+        }
+        glow *= h.view.z; // dimmer midway, bright at either face
         // ⚠️ NEVER OVER THE FACE IT LEAVES (#2951, the owner's device
         // 2026-12-15: the leaving face turned into an opaque violet-to-cyan
         // square). The glow is full inside its shapes, and the face it leaves
@@ -712,9 +737,8 @@ enum MapFacesShaders {
     }
     """
 
-    /// The whole library: the faces', the flowers' (#2863) and the aim's
-    /// bridge (#2982, r24).
-    static var library: String { source + MapFlowerShaders.source + MapAimBridgeShaders.source }
+    /// The whole library: the faces' and the flowers' (#2863).
+    static var library: String { source + MapFlowerShaders.source }
 
     static let vertexName = "faceVertex"
     static let fragmentName = "faceFragment"
@@ -741,15 +765,12 @@ final class MapFacesShaderCache: @unchecked Sendable {
         case handoff
         /// The flowers' shadows and dots (#2863).
         case flower
-        /// The aim's bridge (#2982, r24).
-        case bridge
 
         var functions: (vertex: String, fragment: String) {
             switch self {
             case .faces: (MapFacesShaders.vertexName, MapFacesShaders.fragmentName)
             case .handoff: (MapFacesShaders.handoffVertexName, MapFacesShaders.handoffFragmentName)
             case .flower: (MapFlowerShaders.vertexName, MapFlowerShaders.fragmentName)
-            case .bridge: (MapAimBridgeShaders.vertexName, MapAimBridgeShaders.fragmentName)
             }
         }
     }
