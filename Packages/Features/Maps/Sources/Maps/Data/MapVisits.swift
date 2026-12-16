@@ -7,9 +7,7 @@ import Foundation
 /// (`StorageScope`, `MapSeenPosts`' rule): for this visit and the two
 /// before it, when it started and last showed the map, the posts heard, the
 /// faces seen with their likes then, and where the map was left — what a
-/// visit's opening decides from (`MapVisitOpening`). And the posts' dates
-/// as the map learned them, so a face seen before shows its age at once,
-/// before its author is fetched again.
+/// visit's opening decides from (`MapVisitOpening`).
 ///
 /// A visit starts with #2922's (`MapSeenPeopleStore.startVisit`): at a
 /// launch, and back after `MapVisitOpening.newVisitAfter` away.
@@ -24,8 +22,6 @@ final class MapVisits: @unchecked Sendable {
     /// first seen stay.
     static let heardCapacity = 200
     static let seenCapacity = 400
-    /// The most post dates kept: the earliest learned go first.
-    static let datesCapacity = 2_000
 
     struct Visit: Codable, Equatable {
         var startedAt: TimeInterval
@@ -45,10 +41,7 @@ final class MapVisits: @unchecked Sendable {
     /// What the defaults hold, read once per profile (`cacheKey`).
     private var cacheKey: String?
     private var visits: [Visit]?
-    /// Post → [published at, learned at], in seconds.
-    private var dates: [String: [TimeInterval]]?
     private var key: String { scope.profileKey(Self.baseKey, adoptingLegacyIn: defaults) }
-    private var datesKey: String { key + ".dates" }
     /// The key the current visit began under, and when it began.
     private var began: (key: String, at: Date)?
     /// Told when the viewer changes (on the main actor): the visit is the
@@ -144,31 +137,6 @@ final class MapVisits: @unchecked Sendable {
         }
     }
 
-    /// The posts' publication dates as the map learned them (their authors
-    /// fetched).
-    func learn(_ learned: [PostID: Date], at now: Date = Date()) {
-        lock.withLock {
-            var all = loadedDates()
-            var changed = false
-            for (post, date) in learned where all[post.rawValue]?.first != date.timeIntervalSince1970 {
-                all[post.rawValue] = [date.timeIntervalSince1970, now.timeIntervalSince1970]
-                changed = true
-            }
-            guard changed else { return }
-            if all.count > Self.datesCapacity {
-                let earliest = all.sorted { ($0.value.last ?? 0) < ($1.value.last ?? 0) }
-                for (post, _) in earliest.prefix(all.count - Self.datesCapacity) { all[post] = nil }
-            }
-            dates = all
-            defaults.set(all, forKey: datesKey)
-        }
-    }
-
-    /// When `post` was published, if the map ever learned it.
-    func publishedAt(_ post: PostID) -> Date? {
-        lock.withLock { loadedDates()[post.rawValue]?.first.map(Date.init(timeIntervalSince1970:)) }
-    }
-
     /// The opening after `visits` (oldest first, the last the previous
     /// visit), at `now`. Pure.
     static func opening(after visits: [Visit], at now: Date) -> MapVisitOpening {
@@ -183,7 +151,7 @@ final class MapVisits: @unchecked Sendable {
         var seen: [PostID: Int64] = [:]
         for (post, likes) in last?.seen ?? [:] { seen[PostID(post)] = likes }
         return MapVisitOpening(
-            openedAt: now, recentlyHeard: heard, seenLastVisit: seen,
+            recentlyHeard: heard, seenLastVisit: seen,
             away: last.map { max(0, now.timeIntervalSince1970 - $0.lastSeenAt) }, leftRegion: region(of: last)
         )
     }
@@ -218,7 +186,6 @@ final class MapVisits: @unchecked Sendable {
         guard cacheKey != current else { return }
         cacheKey = current
         visits = nil
-        dates = nil
     }
 
     private func loadedVisits() -> [Visit] {
@@ -226,14 +193,6 @@ final class MapVisits: @unchecked Sendable {
         if let visits { return visits }
         let read = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([Visit].self, from: $0) } ?? []
         visits = read
-        return read
-    }
-
-    private func loadedDates() -> [String: [TimeInterval]] {
-        checkProfile()
-        if let dates { return dates }
-        let read = defaults.dictionary(forKey: datesKey) as? [String: [TimeInterval]] ?? [:]
-        dates = read
         return read
     }
 

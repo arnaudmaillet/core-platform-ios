@@ -90,7 +90,6 @@ extension MapboxCanvas {
             )
             post.facts = topThreeFacts?(pin.postID) ?? PlacementTopThree.Facts()
             post.tier = candidate.tier
-            post.ceiling = candidate.ceiling
             return post
         }
     }

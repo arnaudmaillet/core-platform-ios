@@ -112,8 +112,6 @@ enum PlacementTopThree {
         var facts = Facts()
         /// Its tier in the resting layout: how large its face is there.
         var tier: PlacementTier = .large
-        /// The largest tier this visit lets its face take (#2938).
-        var ceiling: PlacementTier = .large
     }
 
     /// The ids picked, by rank (the best first): the `count` best

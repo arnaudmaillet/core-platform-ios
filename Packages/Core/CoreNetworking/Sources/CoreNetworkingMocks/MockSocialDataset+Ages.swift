@@ -2,11 +2,10 @@ import Foundation
 
 // When the mock's posts were published (#2938, the owner, 2026-12-16): over
 // the last week, measured back from this launch. They sat on a fixed epoch
-// (2026-05-28), so a few months on every post was ~28 weeks old — and the
-// map's "age shows by size" drew every face outside the top three at the
-// smallest size. Spread over the week, the map shows the rule as the fleet
-// would: some posts from today at full size, some from the last three days a
-// tier smaller, some older two tiers smaller.
+// (2026-05-28), so a few months on every post was ~28 weeks old. Spread over
+// the week, the mock has what the fleet would: some posts from today, some
+// from the last three days, some older — what a time window on the map
+// (#2980) will choose from.
 //
 // Deterministic: an age is a pure function of the post's place in the
 // timeline, so every launch shows the same mix, and the timeline stays
@@ -25,9 +24,8 @@ extension MockSocialDataset {
         static let day: Int64 = 24 * hour
 
         /// The corpus's bands, newest first: each a share of the corpus and
-        /// the ages it runs over, clear of the map's age bounds (1 and 3
-        /// days, `MapVisitOpening.ageTier`) so a session's hours never move
-        /// a post across one.
+        /// the ages it runs over, clear of the 1- and 3-day bounds so a
+        /// session's hours never move a post from one band to the next.
         static let corpusBands: [(share: Double, from: Int64, to: Int64)] = [
             (0.35, 2 * minute, 22 * hour), // today
             (0.35, 25 * hour, 71 * hour), // one to three days

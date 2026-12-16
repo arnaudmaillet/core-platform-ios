@@ -34,8 +34,8 @@ extension MapboxCanvas {
     /// Each face's largest tier this visit, `ceiling` of its post: every
     /// face's `atOpening`, else only the faces not drawn yet
     /// (`MapFacesModel.setCeiling`).
-    func setFaceCeilings(atOpening: Bool, _ ceiling: (MapPin) -> MapFaceCeiling) {
-        var ceilings: [String: MapFaceCeiling] = [:]
+    func setFaceCeilings(atOpening: Bool, _ ceiling: (MapPin) -> PlacementTier) {
+        var ceilings: [String: PlacementTier] = [:]
         for marker in store.markers {
             guard let pin = (marker as? MapAnnotation)?.pin, let id = store.entry(for: marker)?.id else { continue }
             ceilings[id] = ceiling(pin)

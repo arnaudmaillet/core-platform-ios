@@ -17,15 +17,13 @@ import Foundation
 /// - **The top three** skip those posts while others are in view.
 /// - **Faces seen at the previous visit** step down one tier (`ceiling`):
 ///   never hidden, never a dot for that alone; their size comes back when
-///   something new happens to them — a new like wave.
-/// - **Age shows by size** outside the three: today full size, 1–3 days one
-///   tier smaller, older two (`ageTier`).
+///   something new happens to them — a new like wave. That is the only
+///   thing a visit does to a face's size: a post's age never sets it (the
+///   owner, 2026-12-16 — size means importance only).
 /// - **After `ownAreaAfter` away**, the map opens on the viewer's own area
 ///   at neighbourhood zoom; under it, where it was left (`region`).
 /// Pure.
 struct MapVisitOpening: Equatable {
-    /// When the visit opened: the clock every age is read at.
-    let openedAt: Date
     /// The posts heard in the last two visits (≥ `heardSeconds` as the
     /// heard post, muted or not, or opened), each with when it was last
     /// heard.
@@ -52,10 +50,6 @@ struct MapVisitOpening: Equatable {
     /// previous visit, and by `likeWaveMinimum` at least.
     static let likeWaveShare = 0.2
     static let likeWaveMinimum: Int64 = 10
-    /// The age tiers' bounds: a post younger than `today` is full size;
-    /// younger than `recent`, one tier smaller; older, two.
-    static let today: TimeInterval = 24 * 3600
-    static let recent: TimeInterval = 3 * 24 * 3600
 
     /// Whether a return to the map after `away` (nil: no visit known)
     /// starts a new visit: `newVisitAfter` or more.
@@ -92,14 +86,6 @@ struct MapVisitOpening: Equatable {
         return max(across, down) >= 0.05 || abs(ratio - 1) >= 0.1
     }
 
-    /// The tier a post's age allows (#2938): posted under `today`, the
-    /// large face; under `recent`, the medium; older, the small. Unknown, or
-    /// ahead of the clock: full size. Never hidden for age alone.
-    static func ageTier(age: TimeInterval?) -> PlacementTier {
-        guard let age, age >= today else { return .large }
-        return age < recent ? .medium : .small
-    }
-
     /// Whether `post`'s face steps down this visit: seen at the previous
     /// one, and nothing new since — no like wave over the likes it had then
     /// (`likes` now).
@@ -116,50 +102,9 @@ struct MapVisitOpening: Equatable {
     }
 
     /// The largest tier `post`'s face may take this visit, outside the top
-    /// three: its age's (`ageTier`), a tier smaller again when it steps
-    /// down (`stepsDown`) — never smaller than the small face: a dot only
-    /// where it does not fit.
-    func ceiling(for post: PostID, publishedAt: Date?, likes: Int64) -> PlacementTier {
-        let aged = Self.ageTier(age: publishedAt.map { openedAt.timeIntervalSince($0) })
-        guard stepsDown(post, likes: likes) else { return aged }
-        return min(aged.demoted ?? .small, .small)
-    }
-}
-
-/// A face's largest tier this visit (`MapVisitOpening.ceiling`), and whether
-/// it waits as a dot for its post's age (`MapVisitAgeWait`).
-struct MapFaceCeiling: Equatable {
-    var tier: PlacementTier
-    var awaitsAge = false
-}
-
-/// A face waits for its post's age before it first shows (#2938): the age
-/// decides its size, and a face on screen never resizes for it. The dates
-/// come with the posts' authors (`MapPostAuthors`), a moment after the pins
-/// — at an install's first visit, after the faces would have shown at full
-/// size, so that visit alone skipped the rule. A face waits as a dot, as it
-/// does for its picture, at most `limit`: past it, the date the map learned
-/// at an earlier visit, else full size. Pure, on the caller's clock.
-struct MapVisitAgeWait {
-    /// The longest a face waits for its age.
-    static let limit: TimeInterval = 1.5
-    /// When each post first waited.
-    private var since: [PostID: TimeInterval] = [:]
-
-    /// Whether `post`'s face waits at `now`: its author not `known` yet,
-    /// and first asked under `limit` ago.
-    mutating func waits(_ post: PostID, known: Bool, now: TimeInterval) -> Bool {
-        guard !known else {
-            since[post] = nil
-            return false
-        }
-        let start = since[post] ?? now
-        since[post] = start
-        return now - start < Self.limit
-    }
-
-    /// When the next wait runs out, after `now`; nil, none.
-    func nextEnd(after now: TimeInterval) -> TimeInterval? {
-        since.values.map { $0 + Self.limit }.filter { $0 > now }.min()
+    /// three: the large face, the medium when it steps down (`stepsDown`).
+    /// A dot only where it does not fit.
+    func ceiling(for post: PostID, likes: Int64) -> PlacementTier {
+        stepsDown(post, likes: likes) ? .medium : .large
     }
 }

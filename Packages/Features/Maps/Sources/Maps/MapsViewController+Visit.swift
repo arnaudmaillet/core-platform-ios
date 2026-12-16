@@ -155,44 +155,13 @@ extension MapsViewController {
 
     /// Each face's largest tier this visit (`MapVisitOpening.ceiling`): at
     /// the opening, every face's; later, only the faces not drawn yet — a
-    /// face on screen never resizes for this. A face whose post's author
-    /// (who, and when) has not landed waits for it as a dot, at most
-    /// `MapVisitAgeWait.limit` (#2938): every visit, an install's first
-    /// included, sizes its faces by their age before they show.
+    /// face on screen never resizes for this. Whether it was seen at the
+    /// previous visit decides it, never its post's age.
     func applyVisitCeilings(atOpening: Bool = false) {
         guard let mapbox = canvas as? MapboxCanvas, let visit = mvp.visit else { return }
-        let authors = mvp.postAuthors, visits = mvp.visits, state = mvp, now = CACurrentMediaTime()
         mapbox.setFaceCeilings(atOpening: atOpening) { pin in
-            let post = MapPostAuthors.base(of: pin.postID)
-            let author = authors?.author(of: post)
-            let waits = authors != nil && state.ageWait.waits(post, known: author != nil, now: now)
-            let published = author?.publishedAt ?? visits?.publishedAt(post)
-            let tier = visit.ceiling(for: pin.postID, publishedAt: published, likes: pin.likeCount)
-            return MapFaceCeiling(tier: tier, awaitsAge: waits)
+            visit.ceiling(for: pin.postID, likes: pin.likeCount)
         }
-        scheduleAgeWaitEnd(after: now)
-    }
-
-    /// The next face's wait for its age runs out: the faces take their size
-    /// then, from what is known.
-    private func scheduleAgeWaitEnd(after now: TimeInterval) {
-        mvp.ageWaitEnd?.cancel()
-        guard let end = mvp.ageWait.nextEnd(after: now) else { return }
-        let work = DispatchWorkItem { [weak self] in self?.applyVisitCeilings() }
-        mvp.ageWaitEnd = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + (end - now), execute: work)
-    }
-
-    /// Authors landed (`MapPostAuthors.onChange`): their posts' dates kept
-    /// for the next visits, and the faces not drawn yet take their age.
-    func visitAuthorsLanded(_ posts: [PostID]) {
-        guard let authors = mvp.postAuthors else { return }
-        var dates: [PostID: Date] = [:]
-        for post in posts {
-            if let date = authors.author(of: post)?.publishedAt { dates[MapPostAuthors.base(of: post)] = date }
-        }
-        mvp.visits?.learn(dates)
-        applyVisitCeilings()
     }
 }
 

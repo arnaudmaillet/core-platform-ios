@@ -54,10 +54,6 @@ final class MapMVPState {
     /// The opening's wait for the viewer's place, and the seen faces' read.
     var ownAreaWait: Task<Void, Never>?
     var visitSeenDue: DispatchWorkItem?
-    /// The faces waiting for their post's age (#2938), and the end of the
-    /// next wait.
-    var ageWait = MapVisitAgeWait()
-    var ageWaitEnd: DispatchWorkItem?
     /// The reader open from the map (#2926).
     var reader: MapReaderSession?
     /// Whether the viewer is 13–17 (#2926): their reader is finite.
@@ -100,10 +96,8 @@ extension MapsViewController {
     /// The MVP's people, once (`configureMapView`).
     func installMVPPeople() {
         guard let mapbox = canvas as? MapboxCanvas else { return }
-        mvp.postAuthors?.onChange = { [weak self] posts in
+        mvp.postAuthors?.onChange = { [weak self] _ in
             self?.applyAuthorMarks()
-            // Their dates: the faces not drawn yet take their age (#2938).
-            self?.visitAuthorsLanded(posts)
             // Who posted what is known: the three again, at rest (#2939).
             (self?.canvas as? MapboxCanvas)?.topThreeFactsChanged()
             self?.applyTextTiles()
