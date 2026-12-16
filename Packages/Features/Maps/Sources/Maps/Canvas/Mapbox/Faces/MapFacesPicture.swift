@@ -82,7 +82,7 @@ struct MapFacePicture: @unchecked Sendable {
         return MapFacePicture(content: .name(name))
     }
 
-    /// A text post's picture in its bubble (#2925, `-map-mvp`): its icon, or
+    /// A text post's picture in its bubble (#2925): its icon, or
     /// the words' glyph — never its author's avatar, which only the mark of
     /// someone the viewer knows shows. Main thread: it reads the card.
     @MainActor

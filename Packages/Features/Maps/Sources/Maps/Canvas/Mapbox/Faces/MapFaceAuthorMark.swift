@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// The faces of people the viewer knows show their author (#2925,
-/// `-map-mvp`): a small avatar on the face's bottom-leading corner, its rim
+/// The faces of people the viewer knows show their author (#2925): a small
+/// avatar on the face's bottom-leading corner, its rim
 /// the faces' rim — the face's own colour round it reads as the cut the
 /// shared avatar mark makes (#2756, #2792). ONE mark for a friend and for
 /// someone followed: no ring, no badge (the pill and the menu tell them

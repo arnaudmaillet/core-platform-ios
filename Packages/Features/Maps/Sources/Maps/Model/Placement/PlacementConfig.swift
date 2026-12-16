@@ -73,10 +73,10 @@ struct PlacementConfig: Sendable, Equatable {
     var dotDiameter: Double = 8
     /// The top three's diameters by rank (#2637): `PlacementTopThree`'s.
     var topDiameters: [Double] = PlacementTopThree.diameters
-    /// The top three's diameters by rank when their post is a media (#2811,
-    /// `-map-heard-media-large`; the side of their square's area): the
-    /// first a third of the screen's width in 4:5, the others a quarter
-    /// larger (`PlacementTopThree.mediaDiameters`). Nil: `topDiameters`.
+    /// The top three's diameters by rank when their post is a media (#2811;
+    /// the side of their square's area): the first a third of the screen's
+    /// width in 4:5, the others a quarter larger
+    /// (`PlacementTopThree.mediaDiameters`). Nil: `topDiameters`.
     var topMediaDiameters: [Double]?
 
     /// The largest tier each class may take. All large by default: priority
@@ -90,9 +90,9 @@ struct PlacementConfig: Sendable, Equatable {
     /// the hysteresis band that stops a pack at its limit from shimmering.
     var spacing: Double = 2
     /// The gap a circle face and a square one keep MORE than `spacing`, in
-    /// points (#2925, `-map-mvp`): a text post's bubble stays 12 pt from the
-    /// media faces, so an emoji above a video never reads as a reaction to
-    /// it. 0 without the flag: the arithmetic as before, to the bit.
+    /// points (#2925): a text post's bubble stays 12 pt from the media faces,
+    /// so an emoji above a video never reads as a reaction to it. The map's
+    /// faces take `map`'s; 0 (`default`, the engine's own tests): none.
     var bubbleGap: Double = 0
     /// The extra room a promotion needs, as a fraction of the bigger tier's
     /// radius: a marker grows only with room to spare, so it does not grow
@@ -124,14 +124,18 @@ struct PlacementConfig: Sendable, Equatable {
     /// The shortest time between two passes while the globe turns: 10 Hz.
     var globeInterval: TimeInterval = 0.1
 
-    static let `default`: PlacementConfig = {
-        var config = PlacementConfig()
-        if MapFlags.mvp { config.bubbleGap = mvpBubbleGap }
+    static let `default` = PlacementConfig()
+
+    /// The map's faces' config (`MapFacesScene`): the default with the
+    /// bubble gap (#2925).
+    static let map: PlacementConfig = {
+        var config = PlacementConfig.default
+        config.bubbleGap = mapBubbleGap
         return config
     }()
 
-    /// The MVP's bubble gap: 12 pt in all with the spacing.
-    static let mvpBubbleGap = 10.0
+    /// The map's bubble gap: 12 pt in all with the spacing.
+    static let mapBubbleGap = 10.0
 
     /// `tier`'s radius, in points.
     func radius(of tier: PlacementTier) -> Double {

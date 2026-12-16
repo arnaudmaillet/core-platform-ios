@@ -4,9 +4,9 @@ import Foundation
 // Snapped navigation's reach (#2803, the owner 2026-12-09): a swipe towards
 // an edge with no post that way, on the screen or just off it, no longer
 // turns a page and leaves the map free: the map asks for the posts farther
-// that way, picks the nearest in the swipe's cone, and the camera backs out
-// and glides in one move till it is in view, the halo landing on it. Nothing
-// that way on the whole map: the map rebounds. This file is the pure half:
+// that way, picks the nearest in the swipe's cone, and steps to it at the
+// zoom it is at (#2923, revision 2, `MapStepMove`), the halo landing on it.
+// Nothing on the whole map: the map rebounds. This file is the pure half:
 // the geography, the pick and the probes. The navigator runs it.
 
 enum MapSnappedReach {
@@ -68,12 +68,6 @@ enum MapSnappedReach {
         distance(from: centre, to: point) < halfTurn * arc / 180
     }
 
-    /// Whether the camera can hold `a` and `b` together: within a quarter
-    /// turn of each other. Farther, the flight goes to `b` alone.
-    static func fitTogether(_ a: Point, _ b: Point) -> Bool {
-        distance(from: a, to: b) < halfTurn / 2
-    }
-
     // MARK: - The camera's way round
 
     // A camera ease runs the raw longitude: from -170° to 120° it crosses
@@ -83,13 +77,6 @@ enum MapSnappedReach {
 
     /// The arithmetic's slack on a half turn, in degrees.
     static let tieTolerance = 1e-6
-
-    /// Whether `b` is a half turn of longitude from `a`: east and west are
-    /// as short (the antipode; or across a pole, which the camera's
-    /// longitude cannot take).
-    static func isTie(_ a: Point, _ b: Point) -> Bool {
-        abs(abs(unwrapped(b.longitude, near: a.longitude) - a.longitude) - 180) <= tieTolerance
-    }
 
     /// `target` unwrapped the short way from `start`; a half turn goes east
     /// if `eastOnTie`, else west.
@@ -107,18 +94,6 @@ enum MapSnappedReach {
         return value
     }
 
-    /// Whether a compass bearing points east (below 180°) — a half turn's
-    /// way.
-    static func isEastward(_ bearing: Double) -> Bool {
-        normalised(bearing) < 180
-    }
-
-    /// The longitude to fly to `target` at: the short way round from
-    /// `origin`; the antipode, the swipe's way.
-    static func flightLongitude(to target: Point, from origin: Point, bearing: Double) -> Double {
-        shortWay(to: target.longitude, from: origin.longitude, eastOnTie: isEastward(bearing))
-    }
-
     /// `longitude` moved by whole turns to within 180° of `origin`: a camera
     /// fit then goes the short way round the antimeridian.
     static func unwrapped(_ longitude: Double, near origin: Double) -> Double {
@@ -131,27 +106,33 @@ enum MapSnappedReach {
     // MARK: - The pick
 
     /// The post to reach from `origin` along `bearing`: within the first
-    /// cone, else the wider one, the lowest `distance × (1 + w × angle)` —
-    /// the screen pick's rule (`MapSnappedPick`), on the globe. Nil when
-    /// every cone is empty.
+    /// cone, else the wider ones, the lowest `distance × (1 + w × angle)` —
+    /// the screen pick's rule (`MapSnappedPick`), on the globe. Every cone
+    /// empty: nil — or, `anyWay` (#2923, revision 2: the flick always finds
+    /// a post), the post closest to `bearing` whatever its angle, the
+    /// nearest of those equally close; nil only with no post at all.
     static func pick(
-        from origin: Point, bearing: Double, among posts: [Post], tuning: MapSnappedNavTuning = .standard
+        from origin: Point, bearing: Double, among posts: [Post], tuning: MapSnappedNavTuning = .standard,
+        anyWay: Bool = false
     ) -> Post? {
+        let measured: [(post: Post, distance: Double, off: Double)] = posts.compactMap { post in
+            let distance = distance(from: origin, to: post.point)
+            guard distance > 1 else { return nil }
+            // By the antipode every bearing leads there: no angle.
+            let off = distance > halfTurn - tuning.antipodeSlack
+                ? 0 : abs(normalised(initialBearing(from: origin, to: post.point) - bearing + 180) - 180)
+            return (post, distance, off)
+        }
         for cone in tuning.cones {
             var best: (post: Post, score: Double)?
-            for post in posts {
-                let distance = distance(from: origin, to: post.point)
-                guard distance > 1 else { continue }
-                // By the antipode every bearing leads there: no angle.
-                let off = distance > halfTurn - tuning.antipodeSlack
-                    ? 0 : abs(normalised(initialBearing(from: origin, to: post.point) - bearing + 180) - 180)
-                guard off <= cone else { continue }
-                let score = distance * (1 + tuning.angleWeight * radians(off))
-                if best.map({ score < $0.score }) ?? true { best = (post, score) }
+            for entry in measured where entry.off <= cone {
+                let score = entry.distance * (1 + tuning.angleWeight * radians(entry.off))
+                if best.map({ score < $0.score }) ?? true { best = (entry.post, score) }
             }
             if let best { return best.post }
         }
-        return nil
+        guard anyWay else { return nil }
+        return measured.min { ($0.off, $0.distance) < ($1.off, $1.distance) }?.post
     }
 
     // MARK: - The probes

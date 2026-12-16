@@ -2,8 +2,8 @@ import Foundation
 @preconcurrency import MapboxMaps
 import UIKit
 
-/// The base map on a diet (#2921, `-map-mvp`, part of the MVP #2920): a map
-/// drawn for walking pace, quiet under the posts.
+/// The base map on a diet (#2921, part of the MVP #2920): a map drawn for
+/// walking pace, quiet under the posts.
 ///
 /// - **Labels by zoom.** Mapbox's own road labels (names and shields) and
 ///   place labels are off; ours (`placeLayers`) read Mapbox Streets v8's
@@ -15,9 +15,6 @@ import UIKit
 ///   warm grey for every road. Nothing in the halo's hues (`haloHues`,
 ///   violet `7235FF` to cyan `00E5F5`) unless it is all but grey: the
 ///   gradient means "playing now" and nothing on the ground competes with it.
-///
-/// The flag off, nothing here is read: the base is `MapboxBaseStyle`'s, as
-/// before.
 enum MapboxCalmBase {
     // MARK: The palette
 
@@ -226,7 +223,7 @@ enum MapboxCalmBase {
     }
 }
 
-/// The screen's chrome as the MVP's map keeps clear of it (#2921): the top
+/// The screen's chrome as the map keeps clear of it (#2921): the top
 /// bar (and the status bar over it), the locate button, the row and the tab
 /// bar under it, in the map view's points.
 struct MapCalmChrome: Equatable {
@@ -234,8 +231,6 @@ struct MapCalmChrome: Equatable {
     var frames: [CGRect] = []
     /// The row's top: the Mapbox marks sit just above it. Nil: no row shown.
     var rowTop: CGFloat?
-    /// The locate button: the MVP's tilt controls stand above it (#2923).
-    var locate: CGRect?
 
     /// The room a face keeps from a frame of the chrome.
     static let margin: CGFloat = 8
@@ -265,10 +260,10 @@ struct MapCalmChrome: Equatable {
 }
 
 extension MapboxCanvas {
-    /// The MVP's chrome (#2921) read again: the faces keep off it, the
-    /// Mapbox marks sit bottom-left above the row, the (i) in grey.
+    /// The chrome (#2921) read again: the faces keep off it, the Mapbox
+    /// marks sit bottom-left above the row, the (i) in grey.
     func refreshCalmChrome() {
-        guard style.isCalm, let chrome = calmChrome?() else { return }
+        guard let chrome = calmChrome?() else { return }
         faces.keepOut = chrome.keepOut
         let safeBottom = mapView.bounds.height - mapView.safeAreaInsets.bottom
         guard let marks = MapCalmChrome.marks(rowTop: chrome.rowTop, safeBottom: safeBottom) else { return }
@@ -287,7 +282,6 @@ extension MapboxCanvas {
     /// The diet's place labels (#2921), again after a style reload; their
     /// ink follows light and dark.
     func installCalmPlaces() {
-        guard style.isCalm else { return }
         let dark = container.traitCollection.userInterfaceStyle == .dark
         do {
             if !map.sourceExists(withId: MapboxCalmBase.sourceID) { try map.addSource(MapboxCalmBase.source()) }
@@ -303,7 +297,6 @@ extension MapboxCanvas {
 
     /// The labels' ink for light or dark.
     func applyCalmInk(dark: Bool) {
-        guard style.isCalm else { return }
         let ink = MapboxCalmBase.ink(dark: dark)
         for id in MapboxCalmBase.layerIDs where map.layerExists(withId: id) {
             try? map.setLayerProperty(for: id, property: "text-color", value: StyleColor(ink.text).rawValue)

@@ -60,7 +60,7 @@ struct PlacementPass {
     /// The globe's disc on the screen (#2863): nothing stands past it. Nil
     /// on the flat map.
     let disc: PlacementProjection.Disc?
-    /// The chrome no face stands on (#2921): empty with the flag off.
+    /// The chrome no face stands on (#2921): empty, none (the engine's tests).
     let keepOut: [CGRect]
     /// Each tier's spiral offsets, by `rawValue`: computed once per pass.
     private let spirals: [[CGVector]]

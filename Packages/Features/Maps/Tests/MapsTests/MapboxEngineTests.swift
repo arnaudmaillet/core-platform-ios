@@ -21,34 +21,32 @@ struct MapTokenTests {
 }
 
 struct MapboxBaseStyleTests {
-    @Test func theDefaultBaseIsFadedWithRoadLabelsAndNoPOITransitOr3D() {
+    @Test func theDefaultBaseIsFadedWithNoPOITransitOr3D() {
         let style = MapboxBaseStyle.launch(arguments: ["app"])
-        #expect(style == MapboxBaseStyle(theme: .faded, showsRoadLabels: true))
+        #expect(style == MapboxBaseStyle(theme: .faded))
         let configs = style.configuration(dark: false)
         #expect(configs["theme"] == .string("faded"))
         #expect(configs["showPointOfInterestLabels"] == .bool(false))
         #expect(configs["showTransitLabels"] == .bool(false))
         #expect(configs["show3dObjects"] == .bool(false))
-        #expect(configs["showRoadLabels"] == .bool(true))
-        #expect(configs["showPlaceLabels"] == .bool(true))
     }
 
-    @Test func theOwnersComparisonArgumentsTakeMonochromeAndTheRoadLabelsOff() {
-        let style = MapboxBaseStyle.launch(arguments: ["app", "-mapbox-theme", "monochrome", "-mapbox-road-labels-off"])
+    @Test func theOwnersComparisonArgumentTakesMonochrome() {
+        let style = MapboxBaseStyle.launch(arguments: ["app", "-mapbox-theme", "monochrome"])
         #expect(style.theme == .monochrome)
-        #expect(!style.showsRoadLabels)
         #expect(style.configuration(dark: false)["theme"] == .string("monochrome"))
-        #expect(style.configuration(dark: false)["showRoadLabels"] == .bool(false))
     }
 
     @Test func anUnknownThemeKeepsFaded() {
         #expect(MapboxBaseStyle.launch(arguments: ["app", "-mapbox-theme", "neon"]).theme == .faded)
     }
 
-    @Test func theLightFollowsLightAndDarkMode() {
+    /// The diet is lit by the day in dark mode too (#2921): the night
+    /// preset lights the map in blue; dark mode is the palette's.
+    @Test func theDayLightsTheMapInLightAndDarkMode() {
         let style = MapboxBaseStyle()
         #expect(style.configuration(dark: false)["lightPreset"] == .string("day"))
-        #expect(style.configuration(dark: true)["lightPreset"] == .string("night"))
+        #expect(style.configuration(dark: true)["lightPreset"] == .string("day"))
     }
 }
 

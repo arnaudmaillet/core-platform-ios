@@ -6,10 +6,9 @@ import MediaUI
 import UIKit
 
 /// One cell of the map's row (#2703, #2712): a person or a place, each in
-/// its own Liquid Glass bubble. No names: a long press says who or what it
-/// is (the bubble's menu, `MapFilterBarView.bubbleMenu`) — with the MVP
-/// (#2934, `-map-mvp`), a person's first name under the bubble, 11 pt, one
-/// line, truncated (`showsNames`).
+/// its own Liquid Glass bubble. A person's first name under the bubble
+/// (#2934), 11 pt, one line, truncated; a long press says who or what it is
+/// (the bubble's menu, `MapFilterBarView.bubbleMenu`).
 ///
 /// - a **person** is the app's avatar (`AvatarView`), round, in a round
 ///   bubble;
@@ -20,18 +19,18 @@ import UIKit
 ///   selected person folds the row onto them (`MapRowFoldView`), and the
 ///   primary fill of 2026-12-04 goes;
 /// - a person with a **map post the viewer hasn't seen** wears the brand's
-///   ring round the face (#2813, `Palette.storyRingGradient`; the brand's
-///   primary with the MVP, #2922, and only for posts new since the last
-///   visit, `MapRowUnseen`), always a
+///   ring round the face (#2813) in the brand's primary (#2922: the
+///   gradient means "playing now" on the map), only for posts new since the
+///   last visit (`MapRowUnseen`), always a
 ///   closed circle, a friend's too (#2899, the owner 2026-12-13): it passes
 ///   its gap under the friend's oval, which rests inside the face
 ///   (`AvatarMarkCut.ringPath`). Round a friend it embraces the face and
 ///   the oval at its gap (#2915): it fills the two wedges beside the oval,
 ///   with a rounded corner where a tip of the face meets the oval. The face
 ///   itself is never touched: a ringed friend's is an un-ringed friend's;
-/// - a **friend** wears a dark oval at the bottom of the face (never in the
-///   row with the MVP, #2922: friendship isn't news; the fold keeps it) with the
-///   friends glyph in it (`core.friends.fill`, #2603), set in a cut-out of
+/// - a **friend** wears a dark oval at the bottom of the face in the fold
+///   (`MapRowFoldView`; never in the row, #2922: friendship isn't news) with
+///   the friends glyph in it (`core.friends.fill`, #2603), set in a cut-out of
 ///   the face (#2726): the corner badge stuck out of the circle and made
 ///   every friend's bubble read off-centre; a dome laid over the photo met
 ///   the circle in two sharp corners (the owner 2026-12-05: "faire une
@@ -88,8 +87,6 @@ final class MapRowCell: UICollectionViewCell {
     static let nameFont = UIFont.systemFont(ofSize: 11, weight: .medium)
     static let nameGap: CGFloat = 2
     static var nameBlock: CGFloat { nameGap + ceil(nameFont.lineHeight) }
-    /// Whether the row's cells name their people (#2934): the MVP's.
-    static var showsNames: Bool { MapFlags.mvp }
 
     private(set) var kind: Kind?
     private(set) var isChosen = false
@@ -156,7 +153,7 @@ final class MapRowCell: UICollectionViewCell {
         ring.mask = ringMask
         ring.startPoint = Palette.brandGradientStart
         ring.endPoint = Palette.brandGradientEnd
-        ring.locations = Self.ringLocations(mvp: MapFlags.mvp)
+        ring.locations = nil
         ring.opacity = 0
 
         tile.backgroundColor = .secondarySystemBackground
@@ -200,10 +197,6 @@ final class MapRowCell: UICollectionViewCell {
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.isAccessibilityElement = false
         nameLabel.isHidden = true
-        // A halo of the ground round the letters: the name sits on the map.
-        nameLabel.layer.shadowOffset = .zero
-        nameLabel.layer.shadowRadius = 2
-        nameLabel.layer.shadowOpacity = 1
         contentView.addSubview(nameLabel)
         bubble.showsMenuAsPrimaryAction = false
         bubble.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .primaryActionTriggered)
@@ -478,20 +471,12 @@ final class MapRowCell: UICollectionViewCell {
     }
 
     private func updateRingColors() {
-        nameLabel.layer.shadowColor = UIColor.systemBackground.resolvedColor(with: traitCollection).cgColor
-        ring.colors = Self.ringColors(mvp: MapFlags.mvp).map { $0.resolvedColor(with: traitCollection).cgColor }
+        ring.colors = Self.ringColors.map { $0.resolvedColor(with: traitCollection).cgColor }
     }
 
-    /// The ring's colours: the signature gradient (#2813); with the MVP
-    /// (#2922, `-map-mvp`) the brand's primary — the gradient means
-    /// "playing now" on the map, nothing else.
-    static func ringColors(mvp: Bool) -> [UIColor] {
-        mvp ? [Palette.tint, Palette.tint] : Palette.storyRingGradient
-    }
-
-    static func ringLocations(mvp: Bool) -> [NSNumber]? {
-        mvp ? nil : Palette.storyRingGradientLocations
-    }
+    /// The ring's colours (#2922): the brand's primary — the signature
+    /// gradient means "playing now" on the map, nothing else.
+    static let ringColors: [UIColor] = [Palette.tint, Palette.tint]
 
     /// The bubble in a cell of `size`: centred, or — with a name under it —
     /// at the top, the name below (#2934).
@@ -504,6 +489,8 @@ final class MapRowCell: UICollectionViewCell {
 
     /// Whether the cell names its person, and how. Tests.
     var debugName: String? { nameLabel.isHidden ? nil : nameLabel.text }
+    /// Whether the first name casts anything round its letters (#2947: never). Tests.
+    var debugNameCastsShadow: Bool { nameLabel.layer.shadowOpacity > 0 }
     /// What is left of the ring as it draws: where its arc starts. Tests.
     var debugRingStart: CGFloat { ringLeftMask.strokeStart }
 

@@ -1,12 +1,12 @@
 @preconcurrency import MapboxMaps
 import UIKit
 
-// The tilt that follows the zoom on the Mapbox map (#2668, part 2,
-// `-map-zoom-tilt`): the rule applied after every camera change, the anchor
-// it keeps, and the 3D buildings while tilted.
+// The tilt that follows the zoom on the Mapbox map (#2668, part 2; the map's
+// own since #2944): the rule applied after every camera change, the anchor it
+// keeps, and the 3D buildings while tilted.
 
 extension MapboxCanvas {
-    /// Sets the rule up, once (`init`, the flag on).
+    /// Sets the rule up, once (`init`).
     ///
     /// ⚠️ THE VIEWER STILL CANNOT TILT BY HAND: `pitchEnabled` stays off. The
     /// pitch is the zoom's (`MapZoomTilt`), set by `MapZoomTiltDriver` after
@@ -14,11 +14,9 @@ extension MapboxCanvas {
     /// quick zoom, every animation and every instant move. The edge zoom
     /// sets its pitch with its zoom, in one camera set (`edgeZoomApply`).
     func installZoomTilt() {
-        let driver = MapZoomTiltDriver(camera: self)
-        zoomTilt = driver
         map.onCameraChanged.observe { [weak self] _ in
             guard let self else { return }
-            zoomTilt?.cameraChanged(anchor: tiltGestureAnchor())
+            zoomTilt.cameraChanged(anchor: tiltGestureAnchor())
         }.store(in: &cancelables)
         // The fingers' anchor, read right after Mapbox's own handler moved
         // the camera (its target was added first).
@@ -33,7 +31,7 @@ extension MapboxCanvas {
         if recognizer === mapView.gestures.quickZoomGestureRecognizer, recognizer.state == .began {
             tiltQuickZoomAnchor = recognizer.location(in: mapView)
         }
-        zoomTilt?.cameraChanged(anchor: tiltGestureAnchor())
+        zoomTilt.cameraChanged(anchor: tiltGestureAnchor())
     }
 
     /// The point a running zoom gesture keeps still, in the map view: the
@@ -56,10 +54,8 @@ extension MapboxCanvas {
     /// `target` as the rule wants it: an instant move takes its zoom's pitch
     /// in the same set; an animation takes none, and the rule tilts it frame
     /// by frame from the zoom it is at (Mapbox's fly would otherwise ease
-    /// the pitch on its own clock, 45° high over a zoomed-out flight). The
-    /// flag off: the target as asked.
+    /// the pitch on its own clock, 45° high over a zoomed-out flight).
     func tiltedTarget(_ target: CameraOptions, instant: Bool) -> CameraOptions {
-        guard zoomTilt != nil else { return target }
         var tilted = target
         if instant {
             let zoom = target.zoom.map(Double.init) ?? Double(map.cameraState.zoom)
@@ -68,11 +64,6 @@ extension MapboxCanvas {
             tilted.pitch = nil
         }
         return tilted
-    }
-
-    /// The pitch the edge zoom sets with `zoom`; nil with the rule off.
-    func tiltPitch(forEdgeZoom zoom: Double) -> CGFloat? {
-        zoomTilt == nil ? nil : CGFloat(MapZoomTilt.pitch(atZoom: zoom))
     }
 }
 

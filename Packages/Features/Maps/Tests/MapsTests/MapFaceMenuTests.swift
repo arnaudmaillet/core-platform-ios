@@ -5,7 +5,7 @@ import Testing
 import UIKit
 @testable import Maps
 
-// A long press on a face (#2928, `-map-mvp`): the corrections kept, what the
+// A long press on a face (#2928): the corrections kept, what the
 // map leaves out, the menu's verbs and the press's timing.
 
 struct MapFaceCorrectionsTests {

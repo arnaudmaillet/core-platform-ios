@@ -4,8 +4,8 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// A place's hidden posts spread round its true point as a flower (#2863,
-/// `-map-spread-hidden`): a dot on the point, the anchor face and its first
+/// A place's hidden posts spread round its true point as a flower (#2863;
+/// the map's own since #2944): a dot on the point, the anchor face and its first
 /// hidden posts packed round it — ten at most, each its own shape, 6 pt apart
 /// and 16 pt clear of the dot, the anchor first, facing the most room, the
 /// next nested into the first ring's gaps; never over another face, nearer

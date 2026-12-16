@@ -41,7 +41,7 @@ final class MapFilterBarView: UIView {
     var isMuted: ((ProfileID) -> Bool)?
     /// A chip of the folded row (#2813): fly to its posts.
     var onChip: ((MapRowChip) -> Void)?
-    /// A tap on a person plays their posts (#2934, `-map-mvp`) instead of
+    /// A tap on a ringed person plays their posts (#2934) instead of
     /// selecting them: set, it is what the tap does.
     var onPlay: ((ProfileID) -> Void)?
     /// Decodes the faces (`AvatarView`).
@@ -67,14 +67,12 @@ final class MapFilterBarView: UIView {
     /// rim light.
     static let verticalPadding: CGFloat = 2
     /// What the owner constrains the bar to — the height the filter bar had,
-    /// and with the MVP the first names under the faces (#2934): the row
-    /// grows by them alone, upward, its bottom on its floor (#2875).
-    static var barHeight: CGFloat { barHeight(showsNames: MapRowCell.showsNames) }
-    static func barHeight(showsNames: Bool) -> CGFloat { itemHeight(showsNames: showsNames) + verticalPadding * 2 }
+    /// and the first names under the faces (#2934): the row grows by them
+    /// alone, upward, its bottom on its floor (#2875).
+    static var barHeight: CGFloat { itemHeight + verticalPadding * 2 }
     /// A cell's height: the bubble, and the name under it.
-    static var itemHeight: CGFloat { itemHeight(showsNames: MapRowCell.showsNames) }
-    static func itemHeight(showsNames: Bool) -> CGFloat {
-        MapRowCell.side + (showsNames ? MapRowCell.nameBlock : 0)
+    static var itemHeight: CGFloat {
+        MapRowCell.side + MapRowCell.nameBlock
     }
     /// How many items before the end the next page is asked for: about half
     /// a screen of bubbles, so it lands before the finger gets there.
@@ -146,26 +144,18 @@ final class MapFilterBarView: UIView {
         cell.menu = bubbleMenu(for: item)
     }
 
-    /// Whether a row bubble wears the friend's dome (#2726): never with
-    /// the MVP (#2922, `-map-mvp`) — friendship isn't news; the fold and the
-    /// long-press menu still say it.
-    static func bubbleWearsFriendDome(_ isFriend: Bool, mvp: Bool) -> Bool {
-        isFriend && !mvp
-    }
-
-    /// The first name under a person's face (#2934); nil without the MVP,
-    /// and for a place.
+    /// The first name under a person's face (#2934); nil for a place.
     private func name(for item: MapRowContent.Item) -> String? {
-        guard MapRowCell.showsNames, case .person(let id) = item, let person = content.person(id) else { return nil }
+        guard case .person(let id) = item, let person = content.person(id) else { return nil }
         return MapPostAuthor.firstName(name: person.favorite.title, handle: person.favorite.handle)
     }
 
     private func kind(for item: MapRowContent.Item) -> MapRowCell.Kind? {
         switch item {
         case .person(let id):
-            return content.person(id).map {
-                .person($0.favorite, isFriend: Self.bubbleWearsFriendDome($0.isFriend, mvp: MapFlags.mvp))
-            }
+            // No friend's dome in the row (#2922: friendship isn't news; the
+            // fold and the long-press menu still say it).
+            return content.person(id).map { .person($0.favorite, isFriend: false) }
         case .place(let url):
             return content.place(url).map { .place($0) }
         }
@@ -233,8 +223,8 @@ final class MapFilterBarView: UIView {
         }
     }
 
-    /// A tap, as a finger reaches it. With the MVP, a face wearing the ring
-    /// plays that person's new posts (#2934, `onPlay`; the owner
+    /// A tap, as a finger reaches it. A face wearing the ring plays that
+    /// person's new posts (#2934, `onPlay`; the owner
     /// 2026-12-14: the ring on show decides, never a load in flight); any
     /// other tap selects.
     func tap(_ item: MapRowContent.Item) {
@@ -297,7 +287,7 @@ final class MapFilterBarView: UIView {
         guard let indexPath = dataSource.indexPath(for: item),
               let cell = collectionView.layoutAttributesForItem(at: indexPath)?.frame else { return nil }
         // The bubble, not the cell: a name may sit under it (#2934).
-        let bubble = MapRowCell.bubbleRect(in: cell.size, named: MapRowCell.showsNames && name(for: item) != nil)
+        let bubble = MapRowCell.bubbleRect(in: cell.size, named: name(for: item) != nil)
         let shown = convert(bubble.offsetBy(dx: cell.minX, dy: cell.minY), from: collectionView)
         return bounds.insetBy(dx: -shown.width, dy: -bounds.height).intersects(shown) ? shown : nil
     }

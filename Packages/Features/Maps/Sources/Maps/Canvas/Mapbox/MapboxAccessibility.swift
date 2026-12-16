@@ -27,7 +27,7 @@ final class MapboxAccessibility {
     private let dumps = LaunchArgument.mapsA11yDump.isPassed()
     private var activateIndex = LaunchArgument.mapsA11yActivate.intValue()
     private var isActivationDue = false
-    /// The camera the reading order was set at (#2925, `-map-mvp`): it stays
+    /// The camera the reading order was set at (#2925): it stays
     /// till the camera moves.
     private var orderCamera: [Double]?
 
@@ -81,27 +81,17 @@ final class MapboxAccessibility {
         let found = canvas.accessibilityMarkerItems()
         var ordered = MapboxAccessibilitySpec.readingOrder(found, in: mapView.bounds)
         // The order stays while the camera does (#2925).
-        if MapFlags.mvp {
-            let state = canvas.map.cameraState
-            let camera = [state.center.latitude, state.center.longitude, Double(state.zoom), state.bearing]
-            if orderCamera == camera {
-                ordered = MapboxAccessibilitySpec.keepingOrder(ordered, previous: items.map(\.target))
-            }
-            orderCamera = camera
+        let state = canvas.map.cameraState
+        let camera = [state.center.latitude, state.center.longitude, Double(state.zoom), state.bearing]
+        if orderCamera == camera {
+            ordered = MapboxAccessibilitySpec.keepingOrder(ordered, previous: items.map(\.target))
         }
+        orderCamera = camera
         let built = ordered.compactMap { item in
             element(for: item, in: canvas).map { (item, $0) }
         }
         items = built.map(\.0)
-        // The free mode's action (#2809) on every post read out.
-        if let free = canvas.freeAction {
-            for (_, element) in built {
-                guard let object = element as? NSObject else { continue }
-                let others = (object.accessibilityCustomActions ?? []).filter { !$0.name.hasSuffix("ree navigation") }
-                object.accessibilityCustomActions = others + [free]
-            }
-        }
-        // The face's long-press verbs (#2928, `-map-mvp`).
+        // The face's long-press verbs (#2928).
         if let verbs = canvas.faceActions {
             for (item, element) in built {
                 guard case .marker(let id) = item.target, let object = element as? NSObject,
@@ -114,7 +104,7 @@ final class MapboxAccessibility {
             elements += [ornaments.logoView, ornaments.attributionButton, ornaments.compassView]
         }
         mapView.accessibilityElements = elements
-        mapView.accessibilityCustomRotors = canvas.snappedNav == nil ? nil : [postsRotor(built, in: canvas)]
+        mapView.accessibilityCustomRotors = [postsRotor(built, in: canvas)]
         if dumps { dump(mapView) }
     }
 
@@ -131,7 +121,7 @@ final class MapboxAccessibility {
             guard let canvas else { return nil }
             let order = canvas.snappedRotorOrder(markers.map(\.id))
             let current = markers.first { $0.element === predicate.currentItem.targetElement }?.id
-                ?? canvas.snappedNav?.focusedID
+                ?? canvas.snappedNav.focusedID
             let index = current.flatMap { order.firstIndex(of: $0) }
             let next = predicate.searchDirection == .next ? (index ?? -1) + 1 : (index ?? order.count) - 1
             guard order.indices.contains(next),

@@ -18,7 +18,7 @@ import Foundation
 /// The source orders groups 1, 3 and 4 with it (`MapRowPeopleOverGraph`, and
 /// backend#1000 later); the client seats the favourites (`MapRowRoster`).
 ///
-/// With the MVP (#2934, `-map-mvp`), **within each group the people with
+/// With the MVP (#2934), **within each group the people with
 /// something new come first** (`isNew`: the row's ring, #2922), then the
 /// group's own order.
 enum MapRowOrder {

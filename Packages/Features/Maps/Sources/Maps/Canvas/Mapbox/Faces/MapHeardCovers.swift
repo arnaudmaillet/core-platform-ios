@@ -4,7 +4,7 @@ import CoreVideo
 import Foundation
 import MediaCore
 
-/// The heard face's sharp cover (#2811, `-map-heard-media-large`): a media
+/// The heard face's sharp cover (#2811): a media
 /// a third of the screen wide needs ~400 × 500 px on a 3x screen, and the
 /// faces' atlas holds 144 px cells. The face wearing the halo — the first of
 /// the three — loads its post's cover (the pin's URL: the feed's poster of

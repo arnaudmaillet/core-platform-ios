@@ -7,21 +7,16 @@ import LaunchArguments
 /// - **Theme:** `faded` by default; `monochrome` with `-mapbox-theme
 ///   monochrome`. The owner chooses between the two.
 /// - **Off:** points of interest, transit, and 3D objects (buildings,
-///   landmarks, trees). The map is about the posts on it. With the zoom tilt
-///   (#2668, `-map-zoom-tilt`), the buildings come up while the map is
-///   tilted (`objects(shown:)`), in the theme's own quiet greys, with the
+///   landmarks, trees). The map is about the posts on it. As the zoom tilts
+///   the map (#2668), the buildings come up while it is tilted
+///   (`objects(shown:)`), in the theme's own quiet greys, with the
 ///   landmarks' models and the trees (#2747, the owner's pick); no facades.
-/// - **Road labels:** on, for the owner to judge; `-mapbox-road-labels-off`
-///   takes them away.
-/// - **Light:** `day`, or `night` in dark mode (`lightPreset`), switched on
-///   every trait change.
+/// - **The diet** (#2921, `MapboxCalmBase`): no road or place labels of
+///   Mapbox's, our own by zoom, and a palette clear of the halo's hues, lit
+///   by the day in dark mode too.
 ///
 /// The globe at world zoom is the Standard style's own projection, stated by
 /// the adapter.
-///
-/// **The MVP's diet** (#2921, `-map-mvp`, `isCalm`): no road or place labels
-/// of Mapbox's, our own by zoom, and a palette clear of the halo's hues
-/// (`MapboxCalmBase`). The flag off, the base is as above.
 struct MapboxBaseStyle: Equatable, Sendable {
     enum Theme: String, CaseIterable, Sendable {
         /// Standard's own colours: the debug style picker's (#2932), or
@@ -48,19 +43,11 @@ struct MapboxBaseStyle: Equatable, Sendable {
     static let importID = "basemap"
 
     var theme: Theme = .faded
-    var showsRoadLabels = true
-    /// The MVP's diet (#2921): `MapboxCalmBase` over the base.
-    var isCalm = false
 
-    /// The base this launch asked for. Pure over `arguments` and `mvp`, for
-    /// tests.
-    static func launch(
-        arguments: [String] = ProcessInfo.processInfo.arguments, mvp: Bool = MapFlags.mvp
-    ) -> MapboxBaseStyle {
+    /// The base this launch asked for. Pure over `arguments`, for tests.
+    static func launch(arguments: [String] = ProcessInfo.processInfo.arguments) -> MapboxBaseStyle {
         MapboxBaseStyle(
-            theme: LaunchArgument.mapboxTheme.value(in: arguments).flatMap(Theme.init(rawValue:)) ?? .faded,
-            showsRoadLabels: !LaunchArgument.mapboxRoadLabelsOff.isPassed(in: arguments),
-            isCalm: mvp
+            theme: LaunchArgument.mapboxTheme.value(in: arguments).flatMap(Theme.init(rawValue:)) ?? .faded
         )
     }
 
@@ -96,20 +83,18 @@ struct MapboxBaseStyle: Equatable, Sendable {
         Self.objects(shown: shown)
     }
 
-    /// Every configuration property the base sets, for the appearance.
+    /// Every configuration property the base sets, for the appearance: the
+    /// Standard style's switches, then the diet's (`MapboxCalmBase`) over
+    /// them.
     func configuration(dark: Bool) -> [String: Value] {
         let base: [String: Value] = [
             "theme": .string(theme.rawValue),
-            "lightPreset": .string(Self.lightPreset(dark: dark)),
             "showPointOfInterestLabels": .bool(false),
             "showTransitLabels": .bool(false),
             "show3dObjects": .bool(false),
-            "showRoadLabels": .bool(showsRoadLabels),
-            "showPlaceLabels": .bool(true),
             // The countries' borders are ours alone (#2772, the owner).
             "showAdminBoundaries": .bool(false),
         ]
-        guard isCalm else { return base }
         return base.merging(MapboxCalmBase.configuration(dark: dark)) { _, calm in calm }
     }
 }

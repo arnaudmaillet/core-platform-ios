@@ -101,7 +101,9 @@ struct MapRowTests {
         #expect(![ada, paris, bea].contains { $0.debugWearsPrimaryFill })
         // The old row's 44 pt photo in a 4 pt rim of glass (the owner,
         // 2026-12-04: "plus grand, comme on avait avant").
-        #expect(MapRowCell.faceSide == 44 && MapRowCell.side == 52 && MapFilterBarView.barHeight == 56)
+        #expect(MapRowCell.faceSide == 44 && MapRowCell.side == 52)
+        // The first names under the faces (#2934) grow the row by their line.
+        #expect(MapFilterBarView.barHeight == 56 + MapRowCell.nameBlock)
     }
 
     /// The friend's oval is one flattened image drawn as is: in the glass's
@@ -186,18 +188,14 @@ struct MapRowTests {
         #expect(sharpest < .pi / 18, "the outline turns by \(sharpest * 180 / .pi)° at one point")
     }
 
-    /// A friend wears the dome, a one-way follow nothing.
-    @Test func aFriendWearsTheDomeAOneWayFollowNothing() throws {
+    /// No friend wears the oval in the row (#2922: friendship isn't news);
+    /// the fold and the long-press menu still say it.
+    @Test func noFaceInTheRowWearsTheFriendsOval() throws {
         let bar = makeBar()
-        let bea = try #require(bar.debugCell(of: .person(ProfileID("bea"))))
-        #expect(bea.showsFriendDome && bea.isCutForFriendDome)
-        let ada = try #require(bar.debugCell(of: .person(ProfileID("ada"))))
-        #expect(!ada.showsFriendDome && !ada.isCutForFriendDome)
-        let paris = try #require(bar.debugCell(of: .place(Self.paris.url)))
-        #expect(!paris.showsFriendDome && !paris.isCutForFriendDome)
-        // Selected, the dome stays on the face.
-        bar.tap(.person(ProfileID("bea")))
-        #expect(try #require(bar.debugCell(of: .person(ProfileID("bea")))).showsFriendDome)
+        for item in [MapRowContent.Item.person(ProfileID("bea")), .person(ProfileID("ada")), .place(Self.paris.url)] {
+            let cell = try #require(bar.debugCell(of: item))
+            #expect(!cell.showsFriendDome && !cell.isCutForFriendDome, "\(item)")
+        }
     }
 
     /// A friendship that changes on a bubble on show fades the dome in or

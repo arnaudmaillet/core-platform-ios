@@ -44,7 +44,7 @@ enum MapHeardReason: Equatable {
     }
 }
 
-/// The heard post's pill (#2925, `-map-mvp`): one glass line under the
+/// The heard post's pill (#2925): one glass line under the
 /// heard face — `avatar · first name · age · reason` ("Léa · 2h · New"),
 /// four items at most, read at a glance. A tap on the name opens the
 /// profile, anywhere else the post. The pill IS the face's menu's source

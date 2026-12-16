@@ -7,13 +7,13 @@ import Synchronization
 import Testing
 @testable import Maps
 
-/// The heard media large (#2811, `-map-heard-media-large`): the first of the
+/// The heard media large (#2811; the map's own since #2944): the first of the
 /// three a third of the screen wide in 4:5 when its post is a media, the
 /// other two a quarter larger, text posts and every other face as today.
 struct MapHeardMediaLargeTests {
     /// One face `a` at `tier`: a media (a square shape, a picture of
     /// `aspect`) or a text post (a circle), with the media sizes of a
-    /// `width` screen, or none (the flag off).
+    /// `width` screen, or none (no screen width yet: the discs' sizes).
     func model(
         tier: PlacementTier, media: Bool = true, aspect: MapFaceAspect = .portrait, width: Double? = 402
     ) -> MapFacesModel {
@@ -70,7 +70,7 @@ struct MapHeardMediaLargeTests {
         }
     }
 
-    @Test func flagOffGivesTodaysSizesExactly() throws {
+    @Test func withoutAScreenWidthTheMediaTakeTheDiscsSizesExactly() throws {
         let config = PlacementConfig()
         #expect(config.topMediaDiameters == nil)
         for tier in PlacementTier.allCases {
@@ -102,7 +102,7 @@ struct MapHeardMediaLargeTests {
     /// The heard media's corner is a little tighter (the owner, 2026-12-10:
     /// "réduire un peu le radius, garder l'effet ellipse"): a tighter
     /// super-ellipse, never a straight corner; every other face keeps the
-    /// tile's, and the flag off changes nothing.
+    /// tile's, and without a screen width nothing changes.
     @Test func theHeardMediaHasATighterCorner() throws {
         #expect(abs(MapFaceShape.exponent(corner: MapFaceShape.squareCorner) - MapFaceShape.tileExponent) < 1e-9)
         #expect(MapFaceShape.exponent(corner: 1) == 2)
@@ -134,12 +134,10 @@ struct MapHeardMediaLargeTests {
     /// A post hidden by the heard face itself is the focus; one hidden by any
     /// other face goes to its hider, as before.
     @Test func aPostTheHeardFaceHidesTakesTheFocus() {
-        #expect(MapSnappedFocus.shown("h", drawn: ["big"], arriving: nil, hider: "big", first: "big") == "h")
-        #expect(MapSnappedFocus.shown("h", drawn: ["big", "other"], arriving: nil, hider: "other", first: "big")
-            == "other")
-        #expect(MapSnappedFocus.shown("h", drawn: ["h"], arriving: nil, hider: nil, first: "big") == "h")
-        #expect(MapSnappedFocus.shown("h", drawn: [], arriving: "h", hider: "big", first: "x") == "h")
-        #expect(MapSnappedFocus.shown("h", drawn: [], arriving: nil, hider: nil, first: "big") == nil)
+        #expect(MapSnappedFocus.shown("h", drawn: ["big"], hider: "big", first: "big") == "h")
+        #expect(MapSnappedFocus.shown("h", drawn: ["big", "other"], hider: "other", first: "big") == "other")
+        #expect(MapSnappedFocus.shown("h", drawn: ["h"], hider: nil, first: "big") == "h")
+        #expect(MapSnappedFocus.shown("h", drawn: [], hider: nil, first: "big") == nil)
     }
 
     /// The heard face keeps a margin off the free map's edge (the owner's

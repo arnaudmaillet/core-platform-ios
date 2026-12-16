@@ -4,14 +4,14 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// The swipe scrubs the step (#2931, `-map-mvp`): the heard face shrinks and
+/// The swipe scrubs the step (#2931): the heard face shrinks and
 /// the target grows with the slide, through a critically damped follow, from
 /// 18 pt up to the 120 pt reach and a little past it on a rubber band; a tick
 /// crossing the reach; released, the step commits at the reach or projected
 /// past it with its speed, else a fixed rewind; every face the step changes
 /// morphs toward its size, shape and place after it, baked into its springs
-/// on commit; an 18° hysteresis on the aim, no pre-halo or bridge — and the
-/// flag off, #2906's aim as before.
+/// on commit; an 18° hysteresis on the aim; a light tick at each new target
+/// (#2832's, always on since #2945).
 @MainActor
 struct MapStepScrubTests {
     // MARK: The maths
@@ -140,7 +140,6 @@ struct MapStepScrubTests {
         #expect(latch.update(best: "b", direction: way(22), latchedHolds: true) == "b", "19° past")
         #expect(latch.update(best: "a", direction: way(12), latchedHolds: true) == "b", "back 10°: no flicker")
         #expect(latch.update(best: "a", direction: way(2), latchedHolds: true) == "a")
-        #expect(latch.update(best: "c", direction: way(3), latchedHolds: true, forced: true) == "c", "a detent")
         #expect(latch.update(best: "d", direction: way(4), latchedHolds: false) == "d", "c left the cones")
     }
 
@@ -312,7 +311,6 @@ struct MapStepScrubTests {
         var snappedDefaultFocus: String?
         var snappedZoom = 14.0
         private(set) var glides: [String] = []
-        private(set) var aims: [MapSnappedAim.Aim?] = []
         private(set) var scrubs: [MapSnappedScrub?] = []
         private(set) var ends: [Bool] = []
         func snappedCandidates() -> [MapSnappedPick.Candidate] { candidates }
@@ -326,14 +324,10 @@ struct MapStepScrubTests {
         func snappedIsOnScreen(_ post: MapSnappedReach.Post) -> Bool { false }
         func snappedFaceID(of post: MapSnappedReach.Post) -> String? { nil }
         func snappedScreenPoint(of post: MapSnappedReach.Post) -> CGPoint? { nil }
-        func snappedFly(to target: MapSnappedReach.Post, from origin: MapSnappedReach.Point, bearing: Double) {}
         func snappedRebound(_ direction: CGVector) {}
-        func snappedLean(_ offset: CGVector) {}
-        func snappedAim(_ aim: MapSnappedAim.Aim?, from origin: CGPoint?) { aims.append(aim) }
         func snappedPanBegan() {}
         func snappedPan(by delta: CGVector) {}
         func snappedPanEnded(velocity: CGVector) {}
-        func snappedFreeLockChanged(_ isOn: Bool, at point: CGPoint?, landing: MapSnappedPick.Candidate?) {}
         func snappedScrub(_ scrub: MapSnappedScrub?) { scrubs.append(scrub) }
         func snappedScrubEnded(commits: Bool) { ends.append(commits) }
     }
@@ -343,17 +337,12 @@ struct MapStepScrubTests {
     }
 
     /// The focus at (200, 300); "below" straight down, "beside" 30° off it.
-    private func scene(scrubs: Bool) -> (Host, MapSnappedNavigator, haptics: () -> [Haptic]) {
+    private func scene() -> (Host, MapSnappedNavigator, haptics: () -> [Haptic]) {
         let host = Host()
         host.candidates = [Self.candidate("focus", 200, 300), Self.candidate("below", 200, 500),
                            Self.candidate("beside", 315, 500)]
         host.snappedDefaultFocus = "focus"
         let nav = MapSnappedNavigator(host: host)
-        nav.tuning = .launch(mvp: true)
-        nav.aimsLive = true
-        nav.drawsBow = false
-        nav.ticksAim = false
-        nav.scrubs = scrubs
         var haptics: [Haptic] = []
         nav.playHaptic = { haptics.append($0) }
         nav.after = { _, _ in }
@@ -362,15 +351,16 @@ struct MapStepScrubTests {
 
     /// A slow slide: nothing under 18 pt; then the target grows with the
     /// finger, all of it at the 120 pt reach and a little past it on the
-    /// band, one tick crossing the reach, no pre-halo or bridge; released
-    /// past it the step lands on the face that grew.
+    /// band, a light tick as the target first shows and one firm tick
+    /// crossing the reach; released past it the step lands on the face that
+    /// grew.
     @Test func aSlowSlideScrubsTicksAtTheReachAndLandsOnTheFaceThatGrew() throws {
-        let (host, nav, haptics) = scene(scrubs: true)
-        nav.showAim(translation: CGPoint(x: 0, y: -12), speed: 0)
+        let (host, nav, haptics) = scene()
+        nav.scrub(translation: CGVector(dx: 0, dy: -12), speed: 0)
         #expect(host.scrubs.last == .some(nil), "under 18 pt nothing is aimed")
         var progresses: [Double] = []
         for distance in stride(from: 24.0, through: 144, by: 24) {
-            nav.showAim(translation: CGPoint(x: 0, y: -distance), speed: 60)
+            nav.scrub(translation: CGVector(dx: 0, dy: -distance), speed: 60)
             let shown = try #require(host.scrubs.last ?? nil)
             #expect(shown.target.id == "below" && shown.onScreen)
             progresses.append(shown.progress)
@@ -378,8 +368,7 @@ struct MapStepScrubTests {
         #expect(progresses == progresses.sorted())
         #expect(abs(progresses[0] - 6.0 / 102) < 1e-9 && progresses[4] == 1)
         #expect(progresses[5] > 1 && progresses[5] <= 1 + MapStepScrub.overshoot, "the band past the reach")
-        #expect(haptics() == [.armed], "one tick, crossing the reach")
-        #expect(host.aims.allSatisfy { $0 == nil }, "no pre-halo, no bridge")
+        #expect(haptics() == [.tick, .armed], "the target's tick, then one crossing the reach")
         nav.fingerLifted(translation: CGVector(dx: 0, dy: -144), speed: 60)
         #expect(host.ends == [true])
         #expect(nav.focusedID == "below" && host.glides == ["below"])
@@ -388,8 +377,8 @@ struct MapStepScrubTests {
     /// Released short and slow — even past the old 40 pt step — both faces
     /// rewind, nothing steps.
     @Test func aShortSlowReleaseRewindsAndStaysPut() {
-        let (host, nav, _) = scene(scrubs: true)
-        nav.showAim(translation: CGPoint(x: 0, y: -60), speed: 50)
+        let (host, nav, _) = scene()
+        nav.scrub(translation: CGVector(dx: 0, dy: -60), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "below")
         nav.fingerLifted(translation: CGVector(dx: 0, dy: -60), speed: 50)
         #expect(host.ends == [false])
@@ -399,58 +388,48 @@ struct MapStepScrubTests {
     /// A short quick flick steps, its release projected past the reach; one
     /// too quick to have shown a face steps as before (`isStep`).
     @Test func aShortFastFlickSteps() {
-        let (host, nav, _) = scene(scrubs: true)
-        nav.showAim(translation: CGPoint(x: 0, y: -24), speed: 900)
+        let (host, nav, _) = scene()
+        nav.scrub(translation: CGVector(dx: 0, dy: -24), speed: 900)
         nav.fingerLifted(translation: CGVector(dx: 0, dy: -40), speed: 900)
         #expect(host.ends == [true] && nav.focusedID == "below")
         // Too quick to have shown a face at all: it still steps.
-        let (other, flick, _) = scene(scrubs: true)
+        let (other, flick, _) = scene()
         flick.fingerLifted(translation: CGVector(dx: 0, dy: -20), speed: 900)
         #expect(other.ends.isEmpty && flick.focusedID == "below")
     }
 
     /// The finger drifting keeps the growing face till it has turned 18°
     /// from where that face last won; then the other face takes it (the
-    /// margin itself: `theAimSwitchesFacesOnlyPastEighteenDegrees`).
-    @Test func aDriftingFingerKeepsTheGrowingFace() throws {
-        let (host, nav, _) = scene(scrubs: true)
-        nav.showAim(translation: CGPoint(x: 0, y: -30), speed: 50)
+    /// margin itself: `theAimSwitchesFacesOnlyPastEighteenDegrees`). Each
+    /// new target ticks, lightly (#2832, the owner 2026-12-15: "garde le
+    /// tick"); a target held ticks no more.
+    @Test func aDriftingFingerKeepsTheGrowingFaceAndTicksAtEachNewTarget() throws {
+        let (host, nav, haptics) = scene()
+        nav.scrub(translation: CGVector(dx: 0, dy: -30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "below")
         // 16° toward "beside": within the 20° cone the nearest still wins.
-        nav.showAim(translation: CGPoint(x: -8.6, y: -30), speed: 50)
+        nav.scrub(translation: CGVector(dx: -8.6, dy: -30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "below")
         // 30°: "beside" is the best now, but only 14° past below's last win.
-        nav.showAim(translation: CGPoint(x: -17.3, y: -30), speed: 50)
+        nav.scrub(translation: CGVector(dx: -17.3, dy: -30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "below")
         // 40°: past the margin, "beside" grows.
-        nav.showAim(translation: CGPoint(x: -25.2, y: -30), speed: 50)
+        nav.scrub(translation: CGVector(dx: -25.2, dy: -30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "beside")
         // Easing back a little: still "beside".
-        nav.showAim(translation: CGPoint(x: -20.2, y: -30), speed: 50)
+        nav.scrub(translation: CGVector(dx: -20.2, dy: -30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "beside")
+        #expect(haptics() == [.tick, .tick], "one tick for below, one for beside")
     }
 
     /// A target off the screen is scrubbed as such: the canvas shows its
     /// edge thumbnail.
     @Test func anOffScreenTargetIsScrubbedOffScreen() throws {
-        let (host, nav, _) = scene(scrubs: true)
+        let (host, nav, _) = scene()
         host.candidates = [Self.candidate("focus", 200, 300)]
         host.offscreen = [Self.candidate("far", 200, 1_100)]
-        nav.showAim(translation: CGPoint(x: 0, y: -69), speed: 0)
+        nav.scrub(translation: CGVector(dx: 0, dy: -69), speed: 0)
         let shown = try #require(host.scrubs.last ?? nil)
         #expect(shown.target.id == "far" && !shown.onScreen && shown.progress == 0.5)
-    }
-
-    /// The flag off: #2906's aim — the pre-halo and the bridge get the
-    /// target — and nothing scrubs.
-    @Test func theFlagOffKeepsThePreHaloAndTheBridge() {
-        let (host, nav, _) = scene(scrubs: false)
-        nav.showAim(translation: CGPoint(x: 0, y: -60), speed: 0)
-        #expect((host.aims.last ?? nil)?.target?.id == "below")
-        nav.fingerLifted(translation: CGVector(dx: 0, dy: -60), speed: 0)
-        #expect(host.scrubs.isEmpty && host.ends.isEmpty)
-        #expect(nav.focusedID == "below")
-        // Only the MVP scrubs.
-        #expect(MapSnappedNavigator(host: host).scrubs == MapFlags.mvp)
     }
 }

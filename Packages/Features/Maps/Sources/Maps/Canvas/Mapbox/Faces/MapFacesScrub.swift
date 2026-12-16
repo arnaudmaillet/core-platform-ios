@@ -1,6 +1,6 @@
 import Foundation
 
-/// The faces' half of the scrubbed step (#2931, the MVP's `-map-mvp`): which
+/// The faces' half of the scrubbed step (#2931, the MVP): which
 /// faces follow the finger or rewind, and how far along each is — the size
 /// it draws at (a visual scale over its springs) and the weight of its shape
 /// and place morph (`MapFacesScene+Scrub`). A committed step leaves the

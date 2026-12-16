@@ -40,7 +40,7 @@ struct MapFaceRecord {
     var isBare = false
     /// Its rim runs round its mark's cut (`MapFaceRim.rimFollowsCut`, #2792).
     var rimFollowsCut = false
-    /// Its author's avatar on the GPU (#2925, `-map-mvp`,
+    /// Its author's avatar on the GPU (#2925,
     /// `MapFaceAuthorMark`): `noCell`, no mark. A text post's icon in a
     /// bubble rather than bare.
     var authorCell: UInt32 = MapFaceInstance.noCell
@@ -552,6 +552,18 @@ struct MapFacesModel {
             drawOrder.removeAll { leaving.contains($0) }
         }
         return moving
+    }
+
+    /// Every moving face at its goal at once, no spring (#2923's bell: the
+    /// arrival's faces stand in their layout at its top and grow with the
+    /// zoom in instead); finished leavers go.
+    mutating func settleAll(at time: Double) {
+        for id in active {
+            guard var record = records[id] else { continue }
+            record.motion.snap(record.motion.target, at: time)
+            records[id] = record
+        }
+        step(at: time)
     }
 
     /// `id` draws at `scale` times what its springs draw (#2931), its place

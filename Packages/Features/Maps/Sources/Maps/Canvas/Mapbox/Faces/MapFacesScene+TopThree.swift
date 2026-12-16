@@ -11,14 +11,15 @@ import UIKit
 // keeps their sheets on the GPU.
 
 extension MapFacesScene {
-    /// The faces the pick may take, where their resting slots stand in the
-    /// last frame: placed as faces in the resting layout (no boost), with
-    /// their picture (a face waiting for it is a dot), open (a locked
+    /// The faces the pick may take, where their slots stand in the last
+    /// frame: placed as faces in the pick's layout (`pickableLayout`: no
+    /// three, no boost, the flowers open — the same whatever the three are),
+    /// with their picture (a face waiting for it is a dot), open (a locked
     /// country's face is a teaser), staying. Nil while the last frame is
-    /// stale or no pass has run.
+    /// stale or the last pass ran on the move.
     func topThreeCandidates(camera: CameraState) -> [PlacementTopThree.Candidate]? {
-        guard let frame = freshFrame(camera), let resting = restingLayout else { return nil }
-        return resting.entries.compactMap { entry in
+        guard let frame = freshFrame(camera), let pickable = pickableLayout else { return nil }
+        return pickable.entries.compactMap { entry in
             guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
                   record.hasPicture, let anchor = frame.screenPoint(record.anchor) else { return nil }
             return PlacementTopThree.Candidate(
@@ -45,7 +46,7 @@ extension MapFacesScene {
     /// first of the three, a media at its large size, kept
     /// `MapSnappedNavTuning.faceMargin` inside the free map.
     func heardEdgeShift(_ frame: MapFacesFrame) -> (id: String, shift: CGVector)? {
-        guard Self.heardMediaLarge, let free = freeArea, let id = topIDs.first,
+        guard let free = freeArea, let id = topIDs.first,
               let record = model.records[id], record.tier == .topFirst, record.shape == .square, record.hasPicture,
               let point = frame.screenPoint(record.anchor) else { return nil }
         let radius = model.placement.radius(of: .topFirst, media: true)
@@ -56,18 +57,6 @@ extension MapFacesScene {
             centre: centre, halves: CGSize(width: halves.width, height: halves.height), free: free,
             margin: MapSnappedNavTuning.standard.faceMargin
         ).map { (id, $0) }
-    }
-
-    /// The posts face `id` hides in the last layout (#2794's groups), where
-    /// their own points are on the screen (#2811: the heard face's
-    /// neighbours stay within a step).
-    func hiddenPosts(by id: String) -> [MapSnappedPick.Candidate] {
-        guard let frame = lastFrame, let hidden = lastLayout?.groups[id] else { return [] }
-        return hidden.compactMap { member in
-            guard let record = model.records[member], !record.isLeaving, !record.isLocked,
-                  let point = frame.screenPoint(record.anchor) else { return nil }
-            return MapSnappedPick.Candidate(id: member, centre: point)
-        }
     }
 
     /// The post faces drawn now, where the last frame lays them (#2803):
@@ -108,8 +97,9 @@ extension MapFacesScene {
     func refreshSheets() {
         let sheets = renderer.sheets
         guard sheets.isEnabled else { return }
-        // The MVP (#2922): the heard face's sheet alone moves at rest.
-        let animated = Self.sheetFaces(topIDs, mvp: Self.haloStill)
+        // One meaning for the light (#2922): the heard face's sheet alone
+        // moves at rest.
+        let animated = Self.sheetFaces(topIDs)
         let members = Set(animated)
         for (id, record) in model.records where record.sheet != MapFaceInstance.noCell {
             if !members.contains(id) || record.tier?.isTop != true || model.reduceMotion {
@@ -146,11 +136,11 @@ extension MapFacesScene {
         if changed { setNeedsFrame() }
     }
 
-    /// The faces whose sheet animates: the three; with the MVP (#2922,
-    /// "at rest, the only motion is the heard post's own video") the first
-    /// alone, the heard face. Pure.
-    nonisolated static func sheetFaces(_ topIDs: [String], mvp: Bool) -> [String] {
-        mvp ? Array(topIDs.prefix(1)) : topIDs
+    /// The faces whose sheet animates (#2922, "at rest, the only motion is
+    /// the heard post's own video"): the first of the three alone, the heard
+    /// face. Pure.
+    nonisolated static func sheetFaces(_ topIDs: [String]) -> [String] {
+        Array(topIDs.prefix(1))
     }
 
     static func sheetKey(_ sheetID: String, aspect: MapFaceAspect = .square) -> String {

@@ -1,6 +1,6 @@
 import QuartzCore
 
-// The swipe scrubs the step on the faces (#2931, the MVP's `-map-mvp`): the
+// The swipe scrubs the step on the faces (#2931, the MVP): the
 // heard face shrinks toward its rank's size and the target grows toward the
 // heard size with the finger (`MapFacesScrub`); each morphs toward its shape
 // after the step, and every face the step changes — a neighbour making room,
@@ -165,7 +165,7 @@ extension MapFacesScene {
     /// `offset` for `id` as the heard face: pushed in from the screen's edge
     /// as the heard face is (#2811, `heardEdgeShift`).
     private func edgeShifted(_ offset: CGVector, of id: String, in frame: MapFacesFrame) -> CGVector {
-        guard Self.heardMediaLarge, let free = freeArea, let record = model.records[id], record.shape == .square,
+        guard let free = freeArea, let record = model.records[id], record.shape == .square,
               record.hasPicture, let point = frame.screenPoint(record.anchor) else { return offset }
         let radius = model.placement.radius(of: .topFirst, media: true)
         let aspect = MapFacesModel.aspect(of: record, tier: .topFirst, showsFace: true)
@@ -207,7 +207,7 @@ extension MapFacesScene {
     }
 
     /// The size `id` takes once heard: the first of the three's, for its
-    /// kind (a media's at `-map-heard-media-large`).
+    /// kind (a media's a third of the screen wide, #2811).
     private func heardDiameter(of id: String) -> Double? {
         guard let record = model.records[id] else { return nil }
         return model.placement.radius(of: .topFirst, media: record.shape == .square) * 2

@@ -4,12 +4,11 @@ import DesignSystem
 import PostGrid
 import UIKit
 
-/// The map MVP's state on the screen (#2920, `-map-mvp`): one holder, so
-/// the screen keeps a single stored property for every MVP piece and the
-/// cleanup is one search.
+/// The map MVP's state on the screen (#2920): one holder, so the screen
+/// keeps a single stored property for the pieces the MVP brought.
 @MainActor
 final class MapMVPState {
-    /// Who posted what (#2925); nil with the flag off.
+    /// Who posted what (#2925).
     var postAuthors: MapPostAuthors?
     /// Whom the viewer follows, and the friends among them (#2925): the
     /// marks' people. Kept by the follows heard.
@@ -59,15 +58,15 @@ final class MapMVPState {
 }
 
 // The faces of people the viewer knows show their author, and the heard
-// post gets one pill (#2925, `-map-mvp`): the authors asked for as faces
+// post gets one pill (#2925): the authors asked for as faces
 // show, the avatars of the people followed and the friends on their faces
 // (`MapKnownPeople`), every heard post's pill under its face at rest, and
 // VoiceOver's words for every face, strangers included.
 
 extension MapsViewController {
-    /// The MVP's people, once (`configureMapView`). Nothing with the flag off.
+    /// The MVP's people, once (`configureMapView`).
     func installMVPPeople() {
-        guard MapFlags.mvp, let mapbox = canvas as? MapboxCanvas else { return }
+        guard let mapbox = canvas as? MapboxCanvas else { return }
         mvp.postAuthors?.onChange = { [weak self] _ in
             self?.applyAuthorMarks()
             self?.placeHeardPillSoon()
@@ -100,7 +99,7 @@ extension MapsViewController {
 
     /// Markers were drawn: their authors are asked for, and worn.
     func peopleMarkersShown() {
-        guard MapFlags.mvp, let authors = mvp.postAuthors else { return }
+        guard let authors = mvp.postAuthors else { return }
         authors.want(displayed.values.compactMap { ($0 as? MapAnnotation)?.pin.postID })
         applyAuthorMarks()
     }
@@ -170,7 +169,7 @@ extension MapsViewController {
     /// The heard face changed (#2769): its post is seen (#2926), and the pill
     /// follows it.
     func heardFaceChanged() {
-        if MapFlags.mvp, let post = ((canvas as? MapboxCanvas)?.heardMarker as? MapAnnotation)?.pin.postID {
+        if let post = ((canvas as? MapboxCanvas)?.heardMarker as? MapAnnotation)?.pin.postID {
             mvp.seenPosts?.markSeen(post)
         }
         placeHeardPillSoon()
@@ -178,7 +177,6 @@ extension MapsViewController {
 
     /// The pill comes back under the heard face once the faces have settled.
     func placeHeardPillSoon() {
-        guard MapFlags.mvp else { return }
         mvp.pillPlacement?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.placeHeardPill() }
         mvp.pillPlacement = work

@@ -1,7 +1,7 @@
 @preconcurrency import MapboxMaps
 import QuartzCore
 
-// The usage measure on the Mapbox map (#2935, flag on and off): each camera
+// The usage measure on the Mapbox map (#2935): each camera
 // move from its start to its rest, with its cause — a site that moves the
 // camera for a reason names it in `usageCause` first (a finger, a step, the
 // calm camera's dip for a cut), any other is the app's — and a touch against
@@ -14,9 +14,9 @@ extension MapboxCanvas {
     }
 
     /// What tilts the map besides the app: two fingers only where the
-    /// gesture is on, the zoom wherever the zoom tilt is (`-map-zoom-tilt`).
+    /// gesture is on, and the zoom (#2668).
     private var usageTilting: MapUsageCameraWatch.Tilting {
-        MapUsageCameraWatch.Tilting(byFingers: mapView.gestures.options.pitchEnabled, followsZoom: zoomTilt != nil)
+        MapUsageCameraWatch.Tilting(byFingers: mapView.gestures.options.pitchEnabled, followsZoom: true)
     }
 
     /// A move begins (`beginMoving`, every call): its cause opens a segment,

@@ -46,7 +46,7 @@ enum MapFacesAccessibility {
         isHeard ? label + ", playing sound" : label
     }
 
-    /// A face's words with its author known (#2925, `-map-mvp`): who, a
+    /// A face's words with its author known (#2925): who, a
     /// friend or followed (nothing for a stranger), when, what, where, new or
     /// not, playing or not — "Léa, friend, 2 hours ago, video, Belleville,
     /// new, playing", "Sam, 5 hours ago, photo, Montmartre".

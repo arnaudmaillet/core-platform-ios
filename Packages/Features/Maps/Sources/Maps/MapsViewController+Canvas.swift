@@ -183,7 +183,7 @@ extension MapsViewController: MapCanvasDelegate {
         guard openGate.canOpen else { return }
         // The face's post, then the posts it hides (#2794).
         let hidden = (canvas as? MapboxCanvas)?.markersHidden(by: annotation) ?? []
-        // With `-map-mvp`, the reader's first posts around it (#2926).
+        // The reader's first posts around it (#2926).
         let postIDs = readerPostIDs(opening: Self.postIDs(of: annotation, hidden: hidden))
         guard !postIDs.isEmpty else { return }
         // A locked country's marker is a teaser, not a door: it offers the
@@ -400,8 +400,8 @@ extension MapsViewController: MapCanvasDelegate {
             awaitDepartureCover: { [weak self, weak feedVC] landing, report in
                 self?.awaitReturnCover(to: landing, leaving: feedVC, then: report)
             },
-            // With `-map-mvp`, the person in front's row face for the
-            // stories (#2934); a map face's reader comes home to that face.
+            // The person in front's row face for the stories (#2934); a map
+            // face's reader comes home to that face.
             landing: { [weak self] in self?.readerLanding() }
         )
     }
@@ -427,9 +427,9 @@ extension MapsViewController: MapCanvasDelegate {
         // and sound carry on, no restart — and the card flies its live
         // picture. Any touch-down warm then ends unopened.
         let liveView = heardFace.isHeard(postIDs.first) ? heardFace.current?.playback.makeLiveView() : nil
-        // With `-map-mvp` its player is kept for the face: the reader closes
-        // home to it, live (#2926).
-        let heard = heardFace.takeForOpen(postIDs.first, keepingForReturn: MapFlags.mvp)
+        // Its player is kept for the face: the reader closes home to it,
+        // live (#2926).
+        let heard = heardFace.takeForOpen(postIDs.first)
         let warm = touchDownWarm.takeForOpen(heard == nil ? postIDs.first : nil)
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {

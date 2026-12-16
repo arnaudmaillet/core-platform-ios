@@ -14,19 +14,16 @@ extension MapboxCanvas {
     ///
     /// - **Double-tap zoom off**: a marker tap otherwise waits for the double
     ///   tap to fail — 377 ms on the owner's phone, 21 ms without (the spike).
-    /// - **No pitch by hand**: the map is flat (3D is off) —
-    ///   unless `-map-zoom-tilt` (#2668) tilts it with the zoom; the viewer
-    ///   never tilts it with two fingers either way.
+    /// - **No pitch by hand**: the zoom tilts the map (#2668); the viewer
+    ///   never tilts it with two fingers.
     /// - **120 Hz** on a ProMotion phone: Mapbox draws only while the camera
     ///   moves, so a resting map costs nothing more.
     /// - **`.sync` presentation**: Mapbox's documented mode for views on the
     ///   camera (#2612's featured view, gone since #2688); kept, as the spike
     ///   filmed no lag either way and no cost.
     /// - **The logo and (i)** inside the map where the bars leave them
-    ///   readable (Mapbox's terms): top left and top right, under the bar's
-    ///   items — the bottom belongs to the tab bar and the filter pills.
-    ///   The MVP (#2921, `-map-mvp`) puts both bottom-left, just above the
-    ///   row, the (i) in a secondary grey (`refreshCalmChrome`).
+    ///   readable (Mapbox's terms): bottom-left, just above the row, the (i)
+    ///   in a secondary grey (#2921, `refreshCalmChrome`).
     func configureMapView() {
         mapView.gestures.options.doubleTapToZoomInEnabled = false
         mapView.gestures.options.pitchEnabled = false
@@ -40,21 +37,17 @@ extension MapboxCanvas {
         mapView.presentationTransactionMode = .sync
         var ornaments = mapView.ornaments.options
         ornaments.scaleBar.visibility = .hidden
-        ornaments.logo.position = .topLeading
+        // Bottom-left, above the row, once the screen says where it is
+        // (#2921, `refreshCalmChrome`).
+        ornaments.logo.position = .bottomLeading
         ornaments.logo.margins = CGPoint(x: 12, y: 6)
-        ornaments.attributionButton.position = .topTrailing
+        ornaments.attributionButton.position = .bottomLeading
         ornaments.attributionButton.margins = CGPoint(x: 8, y: 2)
         ornaments.compass.position = .topTrailing
         ornaments.compass.margins = CGPoint(x: 10, y: 40)
         ornaments.compass.visibility = .adaptive
-        if style.isCalm {
-            // The MVP (#2921): bottom-left, above the row, once the screen
-            // says where it is (`refreshCalmChrome`).
-            ornaments.logo.position = .bottomLeading
-            ornaments.attributionButton.position = .bottomLeading
-        }
         mapView.ornaments.options = ornaments
-        if style.isCalm { mapView.ornaments.attributionButton.tintColor = .secondaryLabel }
+        mapView.ornaments.attributionButton.tintColor = .secondaryLabel
         let touchDown = MapboxTouchDownRecognizer { [weak self] in
             // A touch against the app's move is a fight (#2935).
             self?.usageTouched()
@@ -86,8 +79,6 @@ extension MapboxCanvas {
         map.onCameraChanged.observe { [weak self] _ in
             guard let self, movers > 0 else { return }
             delegate?.canvasDidMove(self)
-            // The free mode's loupe follows the finger (#2809).
-            pickLoupeWhileMoving()
         }.store(in: &cancelables)
         // Every camera step, gesture or flight: the countries' threshold.
         map.onCameraChanged.observe { [weak self] change in
@@ -107,7 +98,7 @@ extension MapboxCanvas {
         isStyleLoaded = true
         applyBaseStyle()
         // The base's configuration has no 3D: the tilt's objects again.
-        zoomTilt?.styleReloaded()
+        zoomTilt.styleReloaded()
         do {
             try map.setProjection(StyleProjection(name: .globe))
         } catch {
@@ -130,7 +121,6 @@ extension MapboxCanvas {
         if isFirstLoad {
             #if DEBUG
             startFacesQAIfAsked()
-            startZoomTiltQAIfAsked()
             #endif
         }
     }
@@ -164,17 +154,11 @@ extension MapboxCanvas {
             return
         }
         #endif
-        if style.isCalm {
-            // The diet's palette is light's or dark's (#2921).
-            applyBaseStyle()
-            applyCalmInk(dark: dark)
-            // The whole base was set again: the 3D objects as they were.
-            zoomTilt?.styleReloaded()
-        } else {
-            try? map.setStyleImportConfigProperty(
-                for: MapboxBaseStyle.importID, config: "lightPreset", value: MapboxBaseStyle.lightPreset(dark: dark)
-            )
-        }
+        // The diet's palette is light's or dark's (#2921).
+        applyBaseStyle()
+        applyCalmInk(dark: dark)
+        // The whole base was set again: the 3D objects as they were.
+        zoomTilt.styleReloaded()
         faces.setDark(dark)
     }
 
@@ -208,13 +192,13 @@ extension MapboxCanvas {
     /// hold (`holdsFaces`: a reach, a free pan's inertia) — lays them as the
     /// camera goes.
     ///
-    /// The MVP (#2923, `calmMove`): an `automatic` animated move — every
-    /// one but the viewer's own (a free pan's inertia, a rebound) — takes
-    /// one of three shapes by distance, at most a second, north and the
-    /// tilt kept.
+    /// The calm camera (#2923, `calmMove`): an `automatic` animated move —
+    /// every one but the viewer's own (a free pan's inertia, a rebound) —
+    /// takes one of three shapes by distance, at most a second, north and
+    /// the tilt kept.
     func move(to target: CameraOptions, motion: MapCameraMotion, holdsFaces: Bool = true, automatic: Bool = true) {
         if holdsFaces, keepsScale(target) { faces.holdLayout() } else { faces.releaseLayout() }
-        if style.isCalm, automatic, motion != .instant {
+        if automatic, motion != .instant {
             let asked: TimeInterval? = switch motion {
             case .ease(let duration, _): duration
             default: nil
@@ -300,7 +284,8 @@ extension MapboxCanvas {
         // The three keep their sizes while the map moves (#2637), and the
         // map draws at its full rate again (`facesPaceChanged`).
         topThreeRest.cancel()
-        snappedNav?.mapMoved()
+        topThreeLatch.inputChanged()
+        snappedNav.mapMoved()
         mapView.preferredFrameRateRange = Self.mapFrameRateRange
         guard !instantRestPending else { return }
         delegate?.canvasWillMove(self)
@@ -346,7 +331,7 @@ extension MapboxCanvas {
         // At rest: the faces' last pass runs at the exact camera (#2628).
         faces.setNeedsFrame()
         scheduleTopThreePick()
-        snappedNav?.mapRested()
+        snappedNav.mapRested()
         delegate?.canvasDidRest(self)
         accessibility.setNeedsRebuild()
     }
@@ -411,7 +396,7 @@ extension MapboxCanvas: GestureManagerDelegate {
             faces.releaseLayout()
             // Two fingers (the pan needs two with snapped navigation), a
             // pinch or the quick zoom: always free (#2803).
-            snappedNav?.zoomGestureBegan()
+            snappedNav.zoomGestureBegan()
             usageCause = .finger
             beginMoving()
             // A pinch or a pan stops the edge zoom's glide (#2668).

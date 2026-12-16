@@ -146,7 +146,7 @@ extension AppContainer {
             localStore: localStore,
             // The map's own stores are the active profile's (#2376).
             storageScope: storageScope,
-            // A face's Report and Block (#2928, `-map-mvp`): the app's own —
+            // A face's Report and Block (#2928): the app's own —
             // the report the feed files, the block a profile makes.
             reporting: profileReportRepository,
             blocking: { [profileRepository] id in try await profileRepository.setBlocked(true, for: id) },

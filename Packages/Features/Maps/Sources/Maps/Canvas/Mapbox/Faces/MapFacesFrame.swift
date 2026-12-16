@@ -14,7 +14,7 @@ import simd
 /// Both compute relative to the camera's centre, in the same order, so the
 /// shader's floats and these doubles agree within 0.5 pt (#2626: 0.001 pt).
 ///
-/// **A tilted camera** (#2668, `-map-zoom-tilt`) needs nothing new to put a
+/// **A tilted camera** (#2668, the zoom tilt) needs nothing new to put a
 /// face on its spot: Mapbox's projection matrix carries the pitch, and the
 /// anchor is projected through it. What changes is the size: a face stays
 /// an upright billboard, smaller in the distance (`perspectiveScale`).

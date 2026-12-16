@@ -3,7 +3,7 @@ import CoreLocation
 import Foundation
 
 /// A place's hidden posts spread round its true point at region zoom, as a
-/// flower (#2863, `-map-spread-hidden`; #2822 laid them as a honeycomb).
+/// flower (#2863; #2822 laid them as a honeycomb).
 ///
 /// At region zoom a city is a few points wide: its top face takes them, and
 /// nearly every other post of it ends hidden (`PlacementPass`, step 4) while

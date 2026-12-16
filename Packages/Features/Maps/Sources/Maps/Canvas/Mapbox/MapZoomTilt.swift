@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// The tilt that follows the zoom (#2668, part 2, `-map-zoom-tilt`): one rule
-/// from the zoom to the camera's pitch. Pure, for tests.
+/// The tilt that follows the zoom (#2668, part 2): one rule from the zoom to
+/// the camera's pitch. Pure, for tests.
 ///
 /// - **Flat down to Neighbourhood** (zoom 13.5), **45° from Street** (16.5)
 ///   on; between them a smoothstep, so the tilt starts and ends with no step
@@ -78,7 +78,7 @@ final class MapZoomTiltDriver {
     private(set) var objectsShown: Bool?
     /// A pitch set from inside a camera change: the change it causes is ours.
     private var isSetting = false
-    /// How many pitch sets the rule made (for the tests and the QA line).
+    /// How many pitch sets the rule made (for the tests).
     private(set) var corrections = 0
 
     init(camera: any MapZoomTiltCamera) {

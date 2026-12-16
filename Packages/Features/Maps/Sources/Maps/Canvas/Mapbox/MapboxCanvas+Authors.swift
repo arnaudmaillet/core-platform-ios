@@ -1,8 +1,7 @@
 import CoreGraphics
 
-// The faces of people the viewer knows show their author (#2925,
-// `-map-mvp`): the canvas hands each marker's mark to its face
-// (`MapFacesScene+Authors`).
+// The faces of people the viewer knows show their author (#2925): the canvas
+// hands each marker's mark to its face (`MapFacesScene+Authors`).
 
 extension MapboxCanvas {
     /// `marker`'s face wears `mark` (nil: none), its avatar `picture` the

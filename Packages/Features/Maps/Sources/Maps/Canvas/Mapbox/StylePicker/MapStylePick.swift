@@ -156,9 +156,9 @@ struct MapStylePick: Equatable, Sendable {
     var palette: Palette
 
     /// The look the map ships with for `base`: Standard, its theme, its own
-    /// light, the diet's palette when it is on (#2921).
+    /// light, the diet's palette (#2921).
     static func shipped(for base: MapboxBaseStyle) -> MapStylePick {
-        MapStylePick(style: .standard, theme: base.theme, light: .automatic, palette: base.isCalm ? .diet : .mapbox)
+        MapStylePick(style: .standard, theme: base.theme, light: .automatic, palette: .diet)
     }
 
     // MARK: Token

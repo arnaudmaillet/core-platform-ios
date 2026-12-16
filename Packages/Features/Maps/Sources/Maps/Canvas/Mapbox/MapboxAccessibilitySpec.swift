@@ -52,7 +52,7 @@ enum MapboxAccessibilitySpec {
     }
 
     /// `ordered` (in reading order) kept in the `previous` build's order
-    /// (#2925, `-map-mvp`): what VoiceOver read stays where it was while the
+    /// (#2925): what VoiceOver read stays where it was while the
     /// camera has not moved — a face that arrived goes after them, one that
     /// left goes. Pure.
     static func keepingOrder(_ ordered: [Item], previous: [Target]) -> [Item] {

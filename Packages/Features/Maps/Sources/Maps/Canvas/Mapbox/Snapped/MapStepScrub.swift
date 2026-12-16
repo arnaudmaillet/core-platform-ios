@@ -1,13 +1,12 @@
 import CoreGraphics
 import Foundation
 
-// The swipe scrubs the step (#2931, the MVP's `-map-mvp`, the owner
-// 2026-12-14): while the finger slides, the heard face shrinks and the
-// target grows with it, through a spring, up to the reach; released short of
-// it (projected with its speed, as iOS decides), both rewind on their own. Direct manipulation, as iOS's interactive
-// transitions: the faces themselves show the gesture, no pre-halo and no
-// bridge (#2906's, kept with the flag off). Pure: the navigator and the
-// faces read it.
+// The swipe scrubs the step (#2931, the owner 2026-12-14): while the finger
+// slides, the heard face shrinks and the target grows with it, through a
+// spring, up to the reach; released short of it (projected with its speed, as
+// iOS decides), both rewind on their own. Direct manipulation, as iOS's
+// interactive transitions: the faces themselves show the gesture. Pure: the
+// navigator and the faces read it.
 
 /// Every number of the scrub, in one place.
 enum MapStepScrub {
@@ -150,13 +149,12 @@ struct MapAimLatch: Equatable {
     private var won: CGVector?
 
     /// The best face for the way `direction` is `best`; `latchedHolds`
-    /// whether the face aimed at until now is still in the cones; `forced`
-    /// switches at once (a detent of the bow). Returns the face aimed at.
+    /// whether the face aimed at until now is still in the cones. Returns
+    /// the face aimed at.
     mutating func update(
-        best: String?, direction: CGVector, latchedHolds: Bool, forced: Bool = false,
-        margin: Double = MapStepScrub.hysteresis
+        best: String?, direction: CGVector, latchedHolds: Bool, margin: Double = MapStepScrub.hysteresis
     ) -> String? {
-        if best == id || id == nil || forced || !latchedHolds {
+        if best == id || id == nil || !latchedHolds {
             id = best
             won = direction
             return id

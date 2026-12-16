@@ -2,14 +2,13 @@ import LaunchArguments
 @preconcurrency import MapboxMaps
 import UIKit
 
-// The edge zoom on the Mapbox map (#2668, part 1, `-map-edge-zoom`): the
-// recogniser on the map view, Mapbox's own gestures waiting for it to fail,
-// the ruler over the map, and the camera it drives. VoiceOver's "Zoom" is
-// there without the flag too (#2842, 0018 Q6).
+// The edge zoom on the Mapbox map (#2668, part 1): the recogniser on the
+// map view, Mapbox's own gestures waiting for it to fail, the ruler over the
+// map, VoiceOver's "Zoom" (#2842, 0018 Q6), and the camera it drives.
 
 extension MapboxCanvas {
-    /// Sets the zoom up, once (`init`): VoiceOver's "Zoom" always, the
-    /// thumb's gesture only with the flag (`gesture`).
+    /// Sets the zoom up, once (`init`): the thumb's gesture, its ruler and
+    /// VoiceOver's "Zoom".
     ///
     /// ⚠️ ONE ZOOM AT A TIME: Mapbox's pan, pinch, rotation and quick zoom
     /// wait for the edge zoom's recogniser to fail. It fails at the
@@ -17,18 +16,18 @@ extension MapboxCanvas {
     /// there; in a strip it decides within 8 pt. Once it has begun, a second
     /// finger is ignored and the pinch never starts; a pinch already under
     /// way keeps the map (`edgeZoomMapGestureUnderWay`): the first wins.
-    func installEdgeZoom(gesture: Bool) {
+    func installEdgeZoom() {
         let controller = MapEdgeZoomController()
         controller.host = self
         controller.onGrabEnded = { [weak self] seconds in self?.onUsage?(.edgeZoomGrabbed(seconds: seconds)) }
         edgeZoom = controller
         let ruler = controller.ruler
         // The bubble names the angle once the map tilts (#2668, part 2).
-        if zoomTilt != nil { ruler.tilt = { MapZoomTilt.pitch(atZoom: $0) } }
-        ruler.logsReveal = LaunchArgument.mapEdgeZoomRevealLog.isPassed()
-        controller.install(over: container, gestureOn: gesture ? mapView : nil, holding: mapGestures)
-        if gesture, LaunchArgument.mapEdgeZoomDemo.isPassed() {
-            let outward = LaunchArgument.mapEdgeZoomDemo.value() == "out"
+        ruler.tilt = { MapZoomTilt.pitch(atZoom: $0) }
+        ruler.logsReveal = LaunchArgument.mapsEdgeZoomRevealLog.isPassed()
+        controller.install(over: container, gestureOn: mapView, holding: mapGestures)
+        if LaunchArgument.mapsEdgeZoomDemo.isPassed() {
+            let outward = LaunchArgument.mapsEdgeZoomDemo.value() == "out"
             Task { @MainActor [weak controller] in
                 try? await Task.sleep(for: .seconds(5))
                 await controller?.playDemo(outward: outward)
@@ -95,15 +94,16 @@ extension MapboxCanvas: MapEdgeZoomHost {
         let middle = mapView.convert(visibleCentre, from: container)
         let before = Double(map.cameraState.zoom)
         let focus = edgeZoomFocusPoint
-        // With the zoom tilt (#2668), the zoom's pitch in the same set, about
-        // the same anchor: one camera change, nothing left to correct.
+        // The zoom tilt (#2668): the zoom's pitch in the same set, about the
+        // same anchor — one camera change, nothing left to correct.
         map.setCamera(to: CameraOptions(
-            anchor: focus ?? middle, zoom: CGFloat(zoom), pitch: tiltPitch(forEdgeZoom: zoom)
+            anchor: focus ?? middle, zoom: CGFloat(zoom), pitch: CGFloat(MapZoomTilt.pitch(atZoom: zoom))
         ))
         // The post, still under the anchor, slides towards the middle by what
         // this frame zoomed in (#2808, the owner 2026-12-09: kept over the
         // post staying put).
-        guard let focus, let navigator = snappedNav else { return }
+        guard let focus else { return }
+        let navigator = snappedNav
         let progress = navigator.zoomCentring
         let next = MapSnappedCamera.centringProgress(
             progress, zoomGain: Double(map.cameraState.zoom) - before, tuning: navigator.tuning
@@ -118,7 +118,7 @@ extension MapboxCanvas: MapEdgeZoomHost {
     /// The focused post's point on the map view while the edge zoom zooms
     /// about it (#2808); nil off the screen or behind the globe.
     private var edgeZoomFocusPoint: CGPoint? {
-        guard let id = snappedNav?.zoomAnchorID, let coordinate = store.entry(id)?.marker.coordinate else { return nil }
+        guard let id = snappedNav.zoomAnchorID, let coordinate = store.entry(id)?.marker.coordinate else { return nil }
         let point = map.point(for: coordinate)
         guard point.x.isFinite, point.y.isFinite, point != CGPoint(x: -1, y: -1),
               mapView.bounds.contains(point) else { return nil }
@@ -135,13 +135,13 @@ extension MapboxCanvas: MapEdgeZoomHost {
         // The viewer zooms the map: the faces are laid again (#2863).
         faces.releaseLayout()
         // Free, but with the halo lit: about the focused post (#2808).
-        snappedNav?.edgeZoomBegan()
+        snappedNav.edgeZoomBegan()
         usageCause = .finger
         beginMoving()
     }
 
     func edgeZoomDidRest() {
-        snappedNav?.edgeZoomEnded()
+        snappedNav.edgeZoomEnded()
         guard movers > 0 else { return }
         endMoving()
     }

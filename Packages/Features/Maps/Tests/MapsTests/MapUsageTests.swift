@@ -17,12 +17,12 @@ private final class ConsentSwitch: @unchecked Sendable {
 }
 
 /// The map's usage measure (#2935): the consent decides, 13–17 only in
-/// counts, the review's numbers, the flag read apart.
+/// counts, the review's numbers, every dimension adding up.
 @MainActor
 struct MapUsageTests {
     static let start = Date(timeIntervalSince1970: 1_800_000_000)
-    static let adult = MapUsageDimensions(mvp: true, teen: false, dark: false, appVersion: "1.0")
-    static let teen = MapUsageDimensions(mvp: true, teen: true, dark: true, appVersion: "1.0")
+    static let adult = MapUsageDimensions(teen: false, dark: false, appVersion: "1.0")
+    static let teen = MapUsageDimensions(teen: true, dark: true, appVersion: "1.0")
 
     static func calendar() -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -68,7 +68,7 @@ struct MapUsageTests {
         await startSession(recorder)
         recorder.record(.stepped, dimensions: Self.adult)
         recorder.record(.sessionEnded, dimensions: Self.adult)
-        #expect(recorder.numbers(mvp: true).tally.steps == 1)
+        #expect(recorder.numbers.tally.steps == 1)
         // Withdrawn in Settings: the next session finds it off, and what was
         // kept goes too.
         consent.given = false
@@ -116,24 +116,22 @@ struct MapUsageTests {
         #expect(!export.contains("post-7") && !kept.contains("post-7"))
     }
 
-    // MARK: - The flag
+    // MARK: - The dimensions
 
-    @Test func theFlagOnAndOffAreReadApart() async throws {
+    /// One map since #2945: no flag dimension; the light and the build are
+    /// kept apart, and every session's numbers add them all up.
+    @Test func everyDimensionAddsUpToOneMap() async throws {
         let recorder = makeRecorder(consent: ConsentSwitch(true), clock: Clock(), defaults: try freshDefaults())
-        var off = Self.adult
-        off.mvp = false
         await startSession(recorder)
         recorder.record(.stepped, dimensions: Self.adult)
         recorder.record(.stepped, dimensions: Self.adult)
-        recorder.record(.rebounded, dimensions: off)
-        // The light and the build are dimensions too, yet add up by flag.
         var dark = Self.adult
         dark.dark = true
         recorder.record(.stepped, dimensions: dark)
-        #expect(recorder.numbers(mvp: true).tally.steps == 3)
-        #expect(recorder.numbers(mvp: false).tally.steps == 0)
-        #expect(recorder.numbers(mvp: false).tally.rebounds == 1)
-        #expect(recorder.archive.tallies.count == 3)
+        recorder.record(.rebounded, dimensions: dark)
+        #expect(recorder.numbers.tally.steps == 3)
+        #expect(recorder.numbers.tally.rebounds == 1)
+        #expect(recorder.archive.tallies.count == 2)
     }
 
     // MARK: - The fold
@@ -242,19 +240,16 @@ struct MapUsageTests {
         #expect(MapUsageNumbers(tally: total).targets[3].met == false)
     }
 
-    @Test func dayOneAndDaySevenReturnsAreCountedFromTheFirstDayPerFlag() {
+    @Test func dayOneAndDaySevenReturnsAreCountedFromTheFirstDay() {
         var fold = MapUsageFold(calendar: Self.calendar())
         let day: TimeInterval = 24 * 3600
-        var off = Self.adult
-        off.mvp = false
         _ = fold.fold(record(.sessionStarted, at: 0))
         _ = fold.fold(record(.sessionStarted, at: day))
-        _ = fold.fold(record(.sessionStarted, at: 2 * day, off))
-        let on = fold.returns["on"]
-        #expect(on?.day1 == true && on?.day7 == false)
-        #expect(on.flatMap { $0.returned(after: 7, today: $0.firstDay + 3) } == nil)
-        #expect(on.flatMap { $0.returned(after: 7, today: $0.firstDay + 8) } == false)
-        #expect(fold.returns["off"]?.day1 == false)
+        _ = fold.fold(record(.sessionStarted, at: 2 * day))
+        let returns = fold.returns
+        #expect(returns?.day1 == true && returns?.day7 == false)
+        #expect(returns.flatMap { $0.returned(after: 7, today: $0.firstDay + 3) } == nil)
+        #expect(returns.flatMap { $0.returned(after: 7, today: $0.firstDay + 8) } == false)
     }
 
     // MARK: - The heard clock

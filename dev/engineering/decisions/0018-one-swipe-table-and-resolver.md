@@ -237,7 +237,7 @@ The containers answer the rest:
    - guest Settings joins the tab swipe (Q5).
 
    Packages: CoreNavigation, Maps, Chat, Profile, Settings, Notifications, App. Debug app build locally. CI runs the selected lanes.
-3. **C: equivalents on step 2's screens** (Q6, its own small pull request): VO "Refresh" on Messages, Profile and the notifications list, and VO "Zoom" on the map without `-map-edge-zoom` (decisions 7, 8).
+3. **C: equivalents on step 2's screens** (Q6, its own small pull request): VO "Refresh" on Messages, Profile and the notifications list, and VO "Zoom" on the map without the edge zoom's gesture (decisions 7, 8).
 
 ### Tests (Swift Testing, `Packages/Core/CoreNavigation/Tests/CoreNavigationTests/SwipeResolverTests.swift`, pure, no window)
 
@@ -307,7 +307,7 @@ The owner answered all six on 2026-12-11, in the working session: "tout reco", e
    Only controls that drag (a crop surface, a slider, the upload editor's band) keep the edge. *Recommend:* write the order as system → content that owns its drag → the screen's edge slot → content that scrolls → interior slot → container → rubber band. This keeps today's behaviour. *Alternative:* the epic's order as written, where a carousel at the left edge of a pushed screen would take the back swipe.
 
    **The owner, 2026-12-11: recommendation taken.** The order is system → content that owns its drag → F1 (a pushed screen's leading edge is back) → the edge slot → content that scrolls → the interior slot → the container → the rubber band, as § The resolver writes it.
-2. **One strip on the map (Q2).** Decision 1 widens the map's tab exit from 22 to 28 pt. That strip is shared with the edge zoom (`-map-edge-zoom`), and the first 8 pt of movement decide between them: leftward switches tab, vertical zooms. *Recommend:* both move to 28 pt together. Otherwise, between 22 and 28 pt a leftward drag switches tab but a vertical one pans the map instead of zooming. *Alternative:* only the exit widens.
+2. **One strip on the map (Q2).** Decision 1 widens the map's tab exit from 22 to 28 pt. That strip is shared with the edge zoom (then a DEBUG flag; the map's own since #2944), and the first 8 pt of movement decide between them: leftward switches tab, vertical zooms. *Recommend:* both move to 28 pt together. Otherwise, between 22 and 28 pt a leftward drag switches tab but a vertical one pans the map instead of zooming. *Alternative:* only the exit widens.
 
    **The owner, 2026-12-11: recommendation taken.** The map's tab exit and its edge zoom share one 28 pt strip.
 3. **The full-screen post's 44 pt right edge (Q3).** Decision 1 says one edge width, 28 pt. On 2026-10-22 you widened the full-screen post's right strip to 44 pt because your thumb landed past 28 ("44 again"). *Recommend:* 28 pt everywhere, with the post's right edge as the one declared exception at 44 pt, since its trailing column is the edge there. It is settled in step 3 with the post. *Alternatives:* (a) 28 pt there too; (b) 44 pt for every right-edge strip, the map's exit included.
@@ -321,8 +321,8 @@ The owner answered all six on 2026-12-11, in the working session: "tout reco", e
    **The owner, 2026-12-11: recommendation taken.** Guest Settings joins the tab swipe in step 2 (PR B): the map's right edge reaches Settings, and → on Settings reaches the map.
 6. **Step 2's equivalents (Q6).** Decisions 7 and 8 give every screen action a way without the gesture. On step 2's screens that means:
    - VoiceOver "Refresh" on Messages' pages, the Profile tab and the notifications list;
-   - VoiceOver "Zoom" on the map without `-map-edge-zoom`.
+   - VoiceOver "Zoom" on the map without the edge zoom's gesture.
 
    *Recommend:* land them in step 2, in their own small pull request (C), so the tables declared in step 2 are complete. *Alternative:* in step 2, treat pull-to-refresh as content (no equivalent needed yet) and move every equivalent to step 3.
 
-   **The owner, 2026-12-11: recommendation taken.** VoiceOver "Refresh" on Messages, Profile and the notifications list, and "Zoom" on the map without `-map-edge-zoom`, land in step 2, in their own small pull request (C).
+   **The owner, 2026-12-11: recommendation taken.** VoiceOver "Refresh" on Messages, Profile and the notifications list, and "Zoom" on the map without the edge zoom's gesture, land in step 2, in their own small pull request (C).

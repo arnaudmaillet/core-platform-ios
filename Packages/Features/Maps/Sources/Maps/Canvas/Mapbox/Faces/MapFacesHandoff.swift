@@ -76,13 +76,6 @@ struct MapHaloHandoff: Equatable {
     /// asks for there: it melts away (`carryTime`), so turning changes
     /// nothing at once, and the curves stay exact otherwise.
     private(set) var carry = SIMD3<Double>()
-    /// The radius its face's shape rises from (points): gone, or — a step
-    /// released on the swipe's target (#2906) — the quiet pre-halo's ring,
-    /// which grows into the halo instead of rising out of nothing.
-    private(set) var arrivalStart = MapHaloHandoff.gone
-    /// Whether that shape glows at its own pulse and brightness — the
-    /// pre-halo's: at rest, full — rather than the drop's (#2906).
-    private(set) var joinsOwnGlow = false
 
     // MARK: - Starting, turning, fading
 
@@ -103,28 +96,15 @@ struct MapHaloHandoff: Equatable {
 
     /// A handoff from `from` to `to`, or nil where the halo comes up in
     /// place: Reduce Motion, a face off the screen, the old one a dot, or
-    /// the two too far apart or on top of each other. `preHalo`: the
-    /// target's quiet pre-halo's radius at the release (#2906) — the drop
-    /// runs straight along the bridge, and that ring grows into the halo.
+    /// the two too far apart or on top of each other.
     static func begin(
         from: (id: String, slot: MapFaceSlot?), to: (id: String, slot: MapFaceSlot?), level: Float,
-        reduceMotion: Bool, viewSize: CGSize, now: CFTimeInterval, preHalo: Double? = nil
+        reduceMotion: Bool, viewSize: CGSize, now: CFTimeInterval
     ) -> MapHaloHandoff? {
         guard !reduceMotion, from.id != to.id, let start = from.slot, let end = to.slot, !start.isDot,
               CGRect(origin: .zero, size: viewSize).contains(start.centre),
               reaches(end, from: start.centre, viewSize: viewSize) else { return nil }
-        var handoff = MapHaloHandoff(from: (from.id, start), to: (to.id, end), level: level, now: now)
-        if let preHalo { handoff.growsOutOfPreHalo(radius: preHalo) }
-        return handoff
-    }
-
-    /// The target wore the quiet pre-halo (#2906): no lob — the drop runs
-    /// the bridge's straight line — and its face's shape rises from that
-    /// ring, glowing as it did.
-    private mutating func growsOutOfPreHalo(radius: Double) {
-        velocity = .zero
-        arrivalStart = radius
-        joinsOwnGlow = true
+        return MapHaloHandoff(from: (from.id, start), to: (to.id, end), level: level, now: now)
     }
 
     private init(from: (id: String, slot: MapFaceSlot), to: (id: String, slot: MapFaceSlot), level: Float,
@@ -159,9 +139,7 @@ struct MapHaloHandoff: Equatable {
     /// bends its way to it; nearly settled on its face, it lifts off again
     /// as from a face it leaves. False where it cannot reach that face (off
     /// the screen, too far, already fading): the caller fades it out.
-    mutating func retarget(
-        to id: String, slot: MapFaceSlot?, viewSize: CGSize, now: CFTimeInterval, preHalo: Double? = nil
-    ) -> Bool {
+    mutating func retarget(to id: String, slot: MapFaceSlot?, viewSize: CGSize, now: CFTimeInterval) -> Bool {
         guard fadingSince == nil else { return false }
         if id == to { return true }
         guard let slot, Self.reaches(slot, from: position, viewSize: viewSize) else { return false }
@@ -169,9 +147,6 @@ struct MapHaloHandoff: Equatable {
         leaveTheShapeMostThere(at: now)
         to = id
         target = slot
-        // The new face's shape rises from nothing, or from its pre-halo.
-        arrivalStart = preHalo ?? Self.gone
-        if preHalo != nil { joinsOwnGlow = true }
         let away = hypot(slot.centre.x - position.x, slot.centre.y - position.y)
         span = max(away / (1 - progress), Self.nearest)
         carry = SIMD3(radius, brightness, level) - look(at: now)
@@ -396,9 +371,9 @@ struct MapHaloHandoff: Equatable {
     /// it fades.
     var arrivingRadius: Double {
         guard to != nil, fadingSince == nil else { return Self.gone }
-        // The visible edge (#2792): a bare face's disc, not its outline;
-        // from nothing, or from the target's pre-halo (#2906).
-        return Self.mix(arrivalStart, target.visibleRadius, Self.arrival(at: progress))
+        // The visible edge (#2792): a bare face's disc, not its outline,
+        // rising from nothing.
+        return Self.mix(Self.gone, target.visibleRadius, Self.arrival(at: progress))
     }
 
     /// How much the faces' shapes melt into the drop: their smooth union's
@@ -434,20 +409,8 @@ struct MapHaloHandoff: Equatable {
             from: MapHaloShape(leaving.slot).shape(at: leavingRadius(at: now)),
             to: MapHaloShape(target).shape(at: arrivingRadius),
             view: SIMD4(Float(viewSize.width), Float(viewSize.height), Float(brightness), Float(level)),
-            leaving: MapHaloShape(leaving.slot), joining: MapHaloShape(target),
-            joiningGlow: joiningGlow
+            leaving: MapHaloShape(leaving.slot), joining: MapHaloShape(target)
         )
-    }
-
-    /// The pre-halo's own look in the shape it joins (#2906): fully bright,
-    /// its steady pulse settling to the landed halo's rest, its gradient
-    /// about its centre on the scale of the head as it lands there — the
-    /// pre-halo's at the release, the resting halo's at the landing. Zero:
-    /// the drop's, as ever.
-    private var joiningGlow: SIMD4<Float> {
-        guard joinsOwnGlow else { return .zero }
-        let landed = Self.arrival(at: progress)
-        return SIMD4(1, MapPreHalo.quietLevel * Float(1 - landed), 1, Float(radius * landed))
     }
 
     /// A slot's corner in its radii, as the outline reads it: 1 the circle.
@@ -492,11 +455,6 @@ struct MapHaloHandoffUniforms: Equatable {
     /// gradient's axis, turning (#2831, `MapFaceHalo.axis`) — zero: today's
     /// diagonal.
     var aspects = SIMD4<Float>(1, 1, 0, 0)
-    /// The shape it joins glowing at its own look (#2906, the swipe's
-    /// target's pre-halo growing into the halo): x 1 when it does, y its
-    /// pulse, z its brightness, w its gradient's radius about its own
-    /// centre (points); zero: the drop's, as the rest.
-    var joining = SIMD4<Float>()
 
     /// Until the frame says (`MapFacesScene.stepHandoff` sets it).
     static let defaultPixelsPerPoint = 3.0
@@ -504,8 +462,7 @@ struct MapHaloHandoffUniforms: Equatable {
     init(
         bounds: SIMD4<Float> = .zero, head: SIMD4<Float> = .zero, tail: SIMD4<Float> = .zero,
         from: SIMD4<Float> = .zero, to: SIMD4<Float> = .zero, view: SIMD4<Float> = .zero,
-        cuts: SIMD4<Float> = .zero, outlines: SIMD4<Float> = .zero, aspects: SIMD4<Float> = SIMD4(1, 1, 0, 0),
-        joining: SIMD4<Float> = .zero
+        cuts: SIMD4<Float> = .zero, outlines: SIMD4<Float> = .zero, aspects: SIMD4<Float> = SIMD4(1, 1, 0, 0)
     ) {
         self.bounds = bounds
         self.head = head
@@ -516,14 +473,12 @@ struct MapHaloHandoffUniforms: Equatable {
         self.cuts = cuts
         self.outlines = outlines
         self.aspects = aspects
-        self.joining = joining
     }
 
     /// The same, the two faces' arrival shapes filling the cut and the sizes.
     init(
         bounds: SIMD4<Float>, head: SIMD4<Float>, tail: SIMD4<Float>, from fromShape: SIMD4<Float>,
-        to toShape: SIMD4<Float>, view: SIMD4<Float>, leaving left: MapHaloShape, joining joined: MapHaloShape,
-        joiningGlow: SIMD4<Float> = .zero
+        to toShape: SIMD4<Float>, view: SIMD4<Float>, leaving left: MapHaloShape, joining joined: MapHaloShape
     ) {
         self.init(
             bounds: bounds, head: head, tail: tail, from: fromShape, to: toShape, view: view,
@@ -532,8 +487,7 @@ struct MapHaloHandoffUniforms: Equatable {
                 Float(left.outlineRadius), Float(left.visibleRadius),
                 Float(joined.outlineRadius), Float(joined.visibleRadius)
             ),
-            aspects: SIMD4(Float(left.aspect), Float(joined.aspect), 0, 0),
-            joining: joiningGlow
+            aspects: SIMD4(Float(left.aspect), Float(joined.aspect), 0, 0)
         )
     }
 
@@ -546,20 +500,8 @@ struct MapHaloHandoffUniforms: Equatable {
     static func resting(
         on face: MapHaloShape, level: Float, brightness: Float, viewSize: CGSize
     ) -> MapHaloHandoffUniforms {
-        growing(on: face, inset: 0, growth: 1, level: level, brightness: brightness, viewSize: viewSize)
-    }
-
-    /// The halo on `face` growing out of the swipe's target's quiet
-    /// pre-halo (#2906) where no drop travels (Reduce Motion, too far):
-    /// its shape `inset` points inside the face's visible edge at `growth`
-    /// 0 — the pre-halo itself, the landed drop's head not there yet — and
-    /// the halo at rest at 1 (`resting`, to the bit).
-    static func growing(
-        on face: MapHaloShape, inset: Double, growth: Double, level: Float, brightness: Float, viewSize: CGSize
-    ) -> MapHaloHandoffUniforms {
         let pad = face.reach * (1 + MapHaloHandoff.bloom) + Double(MapFaceHalo.fullReach) + 2
         let gone = Float(MapHaloHandoff.gone)
-        let grown = min(max(growth, 0), 1)
         return MapHaloHandoffUniforms(
             bounds: SIMD4(
                 Float(face.centre.x - pad), Float(face.centre.y - pad),
@@ -567,15 +509,13 @@ struct MapHaloHandoffUniforms: Equatable {
             ),
             // The drop as it landed: its head on the face, at the largest disc
             // the face holds (#2785), melted in by the face's reach — no tail.
-            // Growing (#2906), the head grows from its centre with the shape,
-            // and melts in with it: not there at all in the pre-halo.
             head: SIMD4(
-                Float(face.centre.x), Float(face.centre.y), Float(face.inscribedRadius * grown),
-                Float(MapHaloHandoff.melt * face.outlineRadius * grown)
+                Float(face.centre.x), Float(face.centre.y), Float(face.inscribedRadius),
+                Float(MapHaloHandoff.melt * face.outlineRadius)
             ),
-            tail: SIMD4(-1, 0, 0, Float(face.inscribedRadius * grown * MapHaloHandoff.tailTip)),
+            tail: SIMD4(-1, 0, 0, Float(face.inscribedRadius * MapHaloHandoff.tailTip)),
             from: SIMD4(Float(face.centre.x), Float(face.centre.y), gone, 1),
-            to: face.shape(at: face.visibleRadius - inset * (1 - grown)),
+            to: face.shape(at: face.visibleRadius),
             view: SIMD4(Float(viewSize.width), Float(viewSize.height), brightness, level),
             leaving: MapHaloShape(centre: face.centre, outlineRadius: 0, visibleRadius: 0, corner: 1, cuts: false),
             joining: face
@@ -589,7 +529,7 @@ struct MapHaloHandoffUniforms: Equatable {
 /// LESS its badge's cut (`cuts`), measured to where the face visibly ends.
 /// The travelling drop melts into it, the resting halo glows round it.
 struct MapHaloShape: Equatable {
-    /// Its centre; a resting halo leans off it while a swipe is read (#2803).
+    /// Its centre.
     var centre: CGPoint
     /// Its outline, and where the face visibly ends (points): a bare face's
     /// picture stops a rim inside its outline (`MapFaceSlot.visibleRadius`).

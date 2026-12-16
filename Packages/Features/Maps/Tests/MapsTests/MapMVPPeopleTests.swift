@@ -7,7 +7,7 @@ import UIKit
 @testable import Maps
 
 // The faces of people the viewer knows show their author, and the heard post
-// gets one pill (#2925, `-map-mvp`): who is known, the mark's place and
+// gets one pill (#2925): who is known, the mark's place and
 // instance, the model's draw order, the bubbles' gap, the pill's words and
 // place, VoiceOver's words and order, the authors' source.
 
@@ -25,7 +25,7 @@ struct MapFaceAuthorMarkTests {
         return model
     }
 
-    /// The flag off draws what it drew: no author cell, no second instance.
+    /// A face with no author known: no author cell, no second instance.
     @Test func aFaceWithNoAuthorDrawsOneInstanceAsBefore() {
         let model = model()
         #expect(model.instances().count == 1)
@@ -101,11 +101,11 @@ struct MapFaceAuthorMarkTests {
         #expect(MapFaceInstance.Flags.bubble < 1 << MapFaceInstance.Flags.cornerShift)
     }
 
-    /// The flag is off in the tests' process: the scene wears no marks and
-    /// bubbles, and the placement keeps no bubble gap.
-    @Test func theFlagIsOffByDefault() {
-        #expect(MapFlags.mvp == false)
-        #expect(MapFacesScene.marksAuthors == false)
+    /// The map's placement keeps the bubbles 12 pt clear of the media faces
+    /// (#2925): 10 pt more than the spacing; the engine's default none.
+    @Test func theMapsPlacementKeepsTheBubbleGap() {
+        #expect(PlacementConfig.map.bubbleGap == PlacementConfig.mapBubbleGap)
+        #expect(PlacementConfig.mapBubbleGap + PlacementConfig.map.spacing == 12)
         #expect(PlacementConfig.default.bubbleGap == 0)
     }
 }

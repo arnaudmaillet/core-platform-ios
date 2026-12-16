@@ -4,7 +4,7 @@ import Testing
 import UIKit
 @testable import Maps
 
-/// The row plays like Stories (#2934, `-map-mvp`): what a tap plays, the
+/// The row plays like Stories (#2934): what a tap plays, the
 /// queue across the row's people and its "→ Tom" seams, the ring that
 /// empties as the viewer watches, the row's order (new first within each
 /// group, the groups kept), the names under the faces, and the tap that
@@ -161,31 +161,29 @@ struct MapRowStoriesTests {
         let new: Set<String> = ["fresh", "newpal"]
         let sorted = MapRowOrder.sorted(people, now: Self.now) { new.contains($0.id.rawValue) }
         #expect(sorted.map(\.id.rawValue) == ["newpal", "pal", "fresh", "busy"])
-        // Flag off: no `isNew`, the order as before.
+        // No `isNew` (no visit known): the groups' own order.
         #expect(MapRowOrder.sorted(people, now: Self.now).map(\.id.rawValue) == ["pal", "newpal", "busy", "fresh"])
     }
 
-    /// The roster orders so only when asked (the MVP): off, as before.
-    @Test func theRosterPutsNewFirstOnlyWithTheMVP() {
+    /// The roster orders so only when asked (a visit known, #2922).
+    @Test func theRosterPutsNewFirstOnlyWhenAsked() {
         var roster = MapRowRoster()
         roster.replaceStream(with: MapRowPeoplePage(people: [
             Self.person("busy", active: 1 * Self.hour), Self.person("fresh", active: 5 * Self.hour)
         ], next: nil))
         let unseen: (MapRowPerson) -> Bool = { $0.id.rawValue == "fresh" }
-        let mvp = roster.content(now: Self.now, unseen: unseen, newFirst: true).items
+        let asked = roster.content(now: Self.now, unseen: unseen, newFirst: true).items
         let off = roster.content(now: Self.now, unseen: unseen).items
-        #expect(mvp == [.person(ProfileID("fresh")), .person(ProfileID("busy"))])
+        #expect(asked == [.person(ProfileID("fresh")), .person(ProfileID("busy"))])
         #expect(off == [.person(ProfileID("busy")), .person(ProfileID("fresh"))])
     }
 
     // MARK: - Names under the faces
 
-    /// The row grows by the names alone; without the MVP, its height as
-    /// before.
+    /// The row grows by the names alone.
     @Test func theRowGrowsByTheNamesOnly() {
-        #expect(MapFilterBarView.barHeight(showsNames: false) == MapRowCell.side + 2 * MapFilterBarView.verticalPadding)
-        #expect(MapFilterBarView.barHeight(showsNames: true)
-            == MapFilterBarView.barHeight(showsNames: false) + MapRowCell.nameBlock)
+        #expect(MapFilterBarView.barHeight
+            == MapRowCell.side + MapRowCell.nameBlock + 2 * MapFilterBarView.verticalPadding)
         #expect(MapRowCell.nameFont.pointSize == 11)
         #expect(MapRowCell.nameBlock < 20)
     }
@@ -193,7 +191,7 @@ struct MapRowStoriesTests {
     /// A named cell shows the first name under the bubble, the bubble at
     /// the top; unnamed, the bubble centred as before.
     @Test func aNamedCellShowsTheFirstNameUnderTheBubble() {
-        let size = CGSize(width: MapRowCell.side, height: MapFilterBarView.itemHeight(showsNames: true))
+        let size = CGSize(width: MapRowCell.side, height: MapFilterBarView.itemHeight)
         let cell = MapRowCell(frame: CGRect(origin: .zero, size: size))
         let lea = MapFavorite(profileID: ProfileID("lea"), title: "Léa Martin", handle: "lea")
         let name = MapPostAuthor.firstName(name: lea.title, handle: lea.handle)
@@ -204,6 +202,17 @@ struct MapRowStoriesTests {
         #expect(MapRowCell.bubbleRect(in: plain, named: false) == CGRect(origin: .zero, size: plain))
         cell.configure(.person(lea, isFriend: false), selected: false, pipeline: nil)
         #expect(cell.debugName == nil)
+    }
+
+    /// The first names read over the bottom blur alone (#2947): no halo of
+    /// the ground round the letters, which smeared them on the device.
+    @Test func theFirstNameCastsNoHalo() {
+        let size = CGSize(width: MapRowCell.side, height: MapFilterBarView.itemHeight)
+        let cell = MapRowCell(frame: CGRect(origin: .zero, size: size))
+        let lea = MapFavorite(profileID: ProfileID("lea"), title: "Léa Martin", handle: "lea")
+        cell.configure(.person(lea, isFriend: false), selected: false, name: "Léa", pipeline: nil)
+        #expect(cell.debugName == "Léa")
+        #expect(!cell.debugNameCastsShadow)
     }
 
     // MARK: - The tap

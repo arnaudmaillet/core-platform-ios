@@ -1,14 +1,14 @@
 import CoreGraphics
 import Foundation
 
-// Snapped navigation on the map (#2803, the owner 2026-12-08): besides the
-// classic pan, the viewer moves post to post. A short, brief swipe steps the
-// focus — the halo, its sound and its live picture — to the next post in that
-// direction, and the camera follows; a long drag pans freely. Free lasts while
-// the map moves; ~1 s at rest, snapped comes back on the post nearest the
-// focus spot. This file is the pure half: the tunables, the gesture's
-// classifier, the pick and the mode's clock. The canvas wires them
-// (`MapboxCanvas+Snapped`).
+// Snapped navigation on the map (#2803, the owner 2026-12-08): the viewer
+// moves post to post. One finger steps the focus — the halo, its sound and its
+// live picture — to the next post in that direction; two fingers, a quick
+// zoom or a long press then a drag move the map freely. Free lasts while the
+// map moves; ~1 s at rest, the halo hops to the post nearest the focus spot in
+// the comfort zone, the camera staying where it rested (#2923). This file is
+// the pure half: the tunables, the gesture's classifier, the pick and the
+// mode's clock. The canvas wires them (`MapboxCanvas+Snapped`).
 
 /// Every number the owner tunes on the device, in one place (#2803).
 struct MapSnappedNavTuning: Equatable {
@@ -18,8 +18,8 @@ struct MapSnappedNavTuning: Equatable {
     var stepMinSpeed: CGFloat = 250
     var stepMinDistance: CGFloat = 40
     /// The cones around the gesture's direction, in degrees: the first, then
-    /// the wider one when the first is empty.
-    var cones: [Double] = [40, 70]
+    /// the wider ones when it is empty — widening instead of stopping (#2923).
+    var cones: [Double] = [40, 70, 90]
     /// The score's angle weight: `distance × (1 + angleWeight × angle)`, the
     /// angle in radians.
     var angleWeight: Double = 2
@@ -32,7 +32,7 @@ struct MapSnappedNavTuning: Equatable {
     /// A zoom past this many levels while free puts the focus back on the
     /// largest face, as on arriving.
     var zoomChange: Double = 0.25
-    /// Free comes back to snapped after this long at rest…
+    /// The halo hops back after this long at rest…
     var restDelay: TimeInterval = 1
     /// …or this long, when the finger was already still at its release.
     var stillRestDelay: TimeInterval = 0.5
@@ -44,15 +44,12 @@ struct MapSnappedNavTuning: Equatable {
     var offscreenReach: CGFloat = 1.5
     /// The step's camera glide.
     var stepGlide: TimeInterval = 0.33
-    /// How far the halo leans in the swipe's direction, in points.
-    var lean: CGFloat = 6
     /// Nothing that way within reach (the owner 2026-12-09: a page turned
     /// into nothing left the map free): the map asks for the posts in its
     /// view grown this many times, again and again, then the world
-    /// (`MapSnappedReach.probes`), and backs out and glides
-    /// in one move over `reachGlide` till the nearest one that way is in
-    /// view, `reachMargin` points inside the free map. Nothing on the whole
-    /// map: it rebounds `reboundDistance` points that way.
+    /// (`MapSnappedReach.probes`), and steps to the nearest one that way at
+    /// the zoom it is at (`MapStepMove`). Nothing on the whole map: it
+    /// rebounds `reboundDistance` points that way.
     var reachGrowth: Double = 4
     /// A post on the origin's antipode lies every way at once: every swipe
     /// reaches it (the owner 2026-12-09, Paris and its antipode: no swipe
@@ -60,20 +57,9 @@ struct MapSnappedNavTuning: Equatable {
     /// not a region: only the antipode itself has two ways (the owner
     /// 2026-12-09); anywhere else lies one way, the shortest.
     var antipodeSlack: Double = 1_000
-    var reachGlide: TimeInterval = 0.7
-    /// Farther than a quarter turn, a flight instead (out to the globe,
-    /// across, back in at the zoom it left), over this long (the owner
-    /// 2026-12-09: Paris to its antipode crossed grey tiles at street zoom).
-    var farFlight: TimeInterval = 1.6
-    var reachMargin: CGFloat = 56
     var reboundDistance: CGFloat = 18
-    /// The reach's landing (the owner 2026-12-09: the halo came late): its
-    /// post's face, looked for every `landingWatch` during the flight
-    /// (`landingWatchTries` at most) and focused as soon as the map holds
-    /// it — the halo then rides its entrance; else at the camera's rest,
-    /// `landingTries` looks every `landingRetry`, then the nearest drawn.
-    var landingWatch: TimeInterval = 1.0 / 30
-    var landingWatchTries = 60
+    /// A step onto a post's landing, at the camera's rest: `landingTries`
+    /// looks every `landingRetry` for its face, then the nearest drawn.
     var landingRetry: TimeInterval = 0.08
     var landingTries = 5
     /// Where the focus sits in the free map: its horizontal middle, this far
@@ -91,32 +77,19 @@ struct MapSnappedNavTuning: Equatable {
     var comfortInset: CGFloat = 0.2
     /// The room a heard face keeps off the free map's edge (#2811).
     var faceMargin: CGFloat = 16
-    /// Back to snapped after a free move: the post nearest the focus spot;
-    /// with the MVP (#2923) the nearest in the comfort zone, the camera
-    /// staying where it came to rest.
-    var hopsInComfortZone = false
-    /// Aim beats novelty (#2924, the MVP): within this many degrees of the
-    /// flick's way the nearest face wins, seen or not; #2803's score (and
-    /// its seen weight) ranks only what lies outside. Nil: today's rule.
-    var aimCone: Double?
-    /// A flick the opposite way to the last step goes back to the post just
-    /// left, whatever the scores (#2924, the MVP) — within this many degrees
-    /// of the way back.
-    var flickBackReturns = false
-    var flickBackCone: Double = 60
+    /// Aim beats novelty (#2924): within this many degrees of the flick's
+    /// way the nearest face wins, seen or not; #2803's score (and its seen
+    /// weight) ranks only what lies outside.
+    var aimCone: Double = 20
+    /// The step keeps the viewer's zoom (#2923, revision 2): a pan, a bell or
+    /// a cut by distance, the globe turning at planet zoom (`MapStepMove`) —
+    /// never a zoom out to frame the next post. A flick back retraces the
+    /// session's trail (#2924, `MapStepTrail`), and a flick always finds a
+    /// post: past the last cone, on the whole map, the post closest to its
+    /// way. Only an empty map rebounds, without a word.
+    var move = MapStepMoveTuning.standard
 
     static let standard = MapSnappedNavTuning()
-
-    /// The tuning this launch's map steps with: the MVP's (#2923) or today's.
-    static func launch(mvp: Bool = MapFlags.mvp) -> MapSnappedNavTuning {
-        var tuning = standard
-        if mvp {
-            tuning.hopsInComfortZone = true
-            tuning.aimCone = 20
-            tuning.flickBackReturns = true
-        }
-        return tuning
-    }
 }
 
 /// What a one-finger swipe is (#2803): a step when quick or long enough at
@@ -173,14 +146,14 @@ enum MapSnappedPick {
     }
 
     /// The candidate nearest `spot` inside `zone` (#2923, the comfort
-    /// zone); none there, the nearest anywhere.
+    /// zone); none there, or no zone, the nearest anywhere.
     static func nearest(to spot: CGPoint, among candidates: [Candidate], within zone: CGRect?) -> String? {
         guard let zone else { return nearest(to: spot, among: candidates) }
         let inside = candidates.filter { zone.contains($0.centre) }
         return nearest(to: spot, among: inside.isEmpty ? candidates : inside)
     }
 
-    /// The candidate nearest `spot`: the post snapped comes back to.
+    /// The candidate nearest `spot`.
     static func nearest(to spot: CGPoint, among candidates: [Candidate]) -> String? {
         candidates.min { lhs, rhs in
             hypot(lhs.centre.x - spot.x, lhs.centre.y - spot.y) < hypot(rhs.centre.x - spot.x, rhs.centre.y - spot.y)
@@ -189,9 +162,10 @@ enum MapSnappedPick {
 }
 
 /// The mode's clock (#2803): snapped, or free while the map moves and for a
-/// moment after. Pure: the canvas tells it what happens, with the time.
+/// moment after, till the halo hops back (#2923). Pure: the canvas tells it
+/// what happens, with the time.
 struct MapSnappedNavMode: Equatable {
-    /// Free: the halo is out, the map pans as today.
+    /// Free: the halo is out.
     private(set) var isFree = false
     /// When a free gesture let go, and whether the finger was still then.
     private var freeReleasedAt: TimeInterval?
@@ -248,19 +222,19 @@ struct MapSnappedNavMode: Equatable {
         restedAt = nil
     }
 
-    /// Whether snapped comes back now: free, at rest for its delay.
-    func snapsBack(at now: TimeInterval, tuning: MapSnappedNavTuning = .standard) -> Bool {
+    /// Whether the halo hops back now: free, at rest for its delay.
+    func hopsBack(at now: TimeInterval, tuning: MapSnappedNavTuning = .standard) -> Bool {
         guard isFree, !isBusy, let restedAt else { return false }
         return now - restedAt >= delay(tuning)
     }
 
-    /// How long after the rest snapped comes back.
+    /// How long after the rest the halo hops back.
     func delay(_ tuning: MapSnappedNavTuning = .standard) -> TimeInterval {
         releasedStill ? tuning.stillRestDelay : tuning.restDelay
     }
 
     /// Snapped again (on the post nearest the spot).
-    mutating func snappedBack() {
+    mutating func snappedAgain() {
         isFree = false
         restedAt = nil
         freeReleasedAt = nil
@@ -334,17 +308,15 @@ extension MapSnappedCamera {
 
 /// Which face the focus is shown on (#2803). Pure.
 enum MapSnappedFocus {
-    /// `focus` when it is drawn, arriving, or hidden by the first of the
-    /// three — the heard face — itself; else the face hiding it, if any.
+    /// `focus` when it is drawn, or hidden by the first of the three — the
+    /// heard face — itself; else the face hiding it, if any.
     ///
     /// ⚠️ HIDDEN BY THE HEARD FACE ITSELF (#2811): a step past the large face
     /// reached a post it covers; it comes forward as the first and is drawn.
     /// Sent back to the hider, the step went nowhere and the map was stuck on
     /// the large face (the owner's recording, 2026-12-10).
-    static func shown(
-        _ focus: String, drawn: Set<String>, arriving: String?, hider: String?, first: String?
-    ) -> String? {
-        if drawn.contains(focus) || focus == arriving { return focus }
+    static func shown(_ focus: String, drawn: Set<String>, hider: String?, first: String?) -> String? {
+        if drawn.contains(focus) { return focus }
         if let hider, hider == first { return focus }
         return hider
     }

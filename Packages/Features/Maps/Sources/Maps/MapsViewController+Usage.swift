@@ -3,8 +3,7 @@ import FeedInterface
 import QuartzCore
 import UIKit
 
-// The map's usage measure on its screen (#2935, NOT behind `-map-mvp`: flag
-// on and off). The hooks stay thin: each says what happened, the recorder
+// The map's usage measure on its screen (#2935). The hooks stay thin: each says what happened, the recorder
 // the builder handed in (`MapUsageRecording`) decides what is kept — with
 // the analytics consent, aggregates only for 13–17, nothing in Release.
 //
@@ -41,7 +40,7 @@ extension MapsViewController {
     /// The events' dimensions now.
     private var usageDimensions: MapUsageDimensions {
         MapUsageDimensions(
-            mvp: MapFlags.mvp, teen: mvp.isMinor(), dark: traitCollection.userInterfaceStyle == .dark,
+            teen: mvp.isMinor(), dark: traitCollection.userInterfaceStyle == .dark,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         )
     }
@@ -60,6 +59,8 @@ extension MapsViewController {
     func usageSessionStart() {
         guard !usage.isSessionOpen else { return }
         usage.isSessionOpen = true
+        // A new visit, a new trail of steps (#2924).
+        (canvas as? MapboxCanvas)?.snappedNav.startTrail()
         usageRecord(.sessionStarted)
         usage.openingAsk += 1
         usageReadOpening(ask: usage.openingAsk, delays: Self.usageOpeningDelays)
@@ -126,7 +127,7 @@ extension MapsViewController {
         usageRecord(.heardOpened(post: post.rawValue))
     }
 
-    /// A reader opened from the map (`attachReader`, flag on and off): its
+    /// A reader opened from the map (`attachReader`): its
     /// posts counted as they come in front.
     func usageReaderOpened(_ reader: UIViewController?) {
         // The reader covers the map: no post is heard on it meanwhile.

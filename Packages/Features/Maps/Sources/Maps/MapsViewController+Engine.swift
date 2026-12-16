@@ -24,13 +24,11 @@ extension MapsViewController {
     /// Whether the missing token was said already: once per launch.
     @MainActor private static var saidTokenIsMissing = false
 
-    /// The edge zoom's strips (#2668, `-map-edge-zoom`) end above the
-    /// bottom chrome: the top of its highest row showing (the locate row,
-    /// the row of people and places, #2703), in the map's view. Without the
-    /// flag the strip (the tab exit's, VoiceOver's "Zoom") runs to the
-    /// bottom safe area, as before #2842.
+    /// The edge zoom's strips (#2668) end above the bottom chrome: the top
+    /// of its highest row showing (the locate row, the row of people and
+    /// places, #2703), in the map's view.
     func wireEdgeZoomChrome() {
-        guard let mapbox = canvas as? MapboxCanvas, mapbox.edgeZoom?.hasGesture == true else { return }
+        guard let mapbox = canvas as? MapboxCanvas, mapbox.edgeZoom != nil else { return }
         mapbox.edgeZoomBottomChrome = { [weak self] in
             guard let self, barsStack.window != nil else { return nil }
             return barsStack.arrangedSubviews
@@ -45,19 +43,12 @@ extension MapsViewController {
     func wireTopThreeChrome() {
         guard let mapbox = canvas as? MapboxCanvas else { return }
         mapbox.topThreeChrome = { [weak self] in self?.chromeInsets ?? .zero }
-        // The MVP's map keeps clear of the chrome (#2921).
-        if mapbox.style.isCalm {
-            mapbox.calmChrome = { [weak self] in self?.calmChrome ?? MapCalmChrome() }
-            mapbox.refreshCalmChrome()
-            // A flick with nothing within reach (#2923): a short neutral note.
-            mapbox.onNothingThisWay = { [weak self] in
-                guard let self else { return }
-                Feedback.info("Nothing more this way", symbol: nil, from: self, id: "map.nothingThisWay")
-            }
-        }
+        // The map keeps clear of the chrome (#2921).
+        mapbox.calmChrome = { [weak self] in self?.calmChrome ?? MapCalmChrome() }
+        mapbox.refreshCalmChrome()
     }
 
-    /// The chrome the MVP's faces keep clear of and its marks sit above
+    /// The chrome the faces keep clear of and the Mapbox marks sit above
     /// (#2921), in the map's view: the top bar with the status bar over it,
     /// the locate button, and the row with the tab bar under it — the row's
     /// band runs to the screen's bottom. Hidden bars take no room.
@@ -67,10 +58,7 @@ extension MapsViewController {
         let barBottom = view.safeAreaInsets.top
         chrome.frames.append(CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: barBottom))
         if barsStack.window != nil, barsStack.alpha > 0.01 {
-            if let locate = locationControls.shownControlFrame(in: mapView) {
-                chrome.frames.append(locate)
-                chrome.locate = locate
-            }
+            if let locate = locationControls.shownControlFrame(in: mapView) { chrome.frames.append(locate) }
             if !filterBar.isHidden, filterBar.bounds.height > 0 {
                 let top = filterBar.convert(filterBar.bounds, to: mapView).minY
                 chrome.frames.append(CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top))

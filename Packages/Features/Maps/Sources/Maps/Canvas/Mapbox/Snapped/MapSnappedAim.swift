@@ -1,30 +1,10 @@
 import CoreGraphics
 import Foundation
 
-// The swipe's target while the finger is down (#2832, `-map-swipe-target`,
-// the owner 2026-12-11): which face the release would land on, shown before
-// the finger lifts — and, drawing the bow (`-map-swipe-draw`), a longer
-// swipe aiming farther, one candidate per detent. Pure: the navigator feeds
-// it the gesture, the canvas draws what it answers: the target's quiet
-// pre-halo and the dotted bridge to it (#2906, `MapPreHalo`, `MapAimBridge`).
-
-/// Every number of the aim, tuned on the device.
-struct MapSnappedAimTuning: Equatable {
-    /// The neighbour holds this much of the drawn distance, in points: an
-    /// ordinary, slightly long swipe never skips a post.
-    var firstDetent: CGFloat = 120
-    /// Each slice of drag past it aims one candidate farther, in points.
-    var detentSlice: CGFloat = 50
-    /// The most detents: about the screen's length.
-    var maxDetents = 5
-    /// A release this fast (points a second) is a flick: the neighbour,
-    /// whatever its length — only the drawn distance adds reach.
-    var flickSpeed: CGFloat = 900
-    /// The off-screen arc's length along the edge, in points.
-    var arcLength: CGFloat = 120
-
-    static let standard = MapSnappedAimTuning()
-}
+// The swipe's live target while the finger is down (#2832, the owner
+// 2026-12-11): which face the release would land on, known before the finger
+// lifts — the face the scrub grows (#2931). Pure: the navigator feeds it the
+// gesture, the faces draw what it answers.
 
 enum MapSnappedAim {
     /// What the swipe aims at now.
@@ -35,10 +15,8 @@ enum MapSnappedAim {
         /// Which way the step goes, on the screen: the opposite of the
         /// finger.
         let direction: CGVector
-        /// The detent drawn: 0 the neighbour.
-        let detent: Int
-        /// Whether the target stands on the screen (its pre-halo, #2906) or
-        /// off it (the edge's arc).
+        /// Whether the target stands on the screen or off it (its thumbnail
+        /// at the stage's edge, #2931).
         let onScreen: Bool
     }
 
@@ -61,8 +39,9 @@ enum MapSnappedAim {
         return near + far.filter { !shown.contains($0.id) }
     }
 
-    /// `candidates` in the cones round `direction`, by `MapSnappedPick`'s
-    /// score: the first cone's, then those only in the wider one.
+    /// `candidates` in the cones round `direction`: within the aim cone the
+    /// nearest first (#2924), then by `MapSnappedPick`'s score, the first
+    /// cone's, then those only in the wider ones.
     private static func rank(
         _ candidates: [MapSnappedPick.Candidate], from origin: CGPoint, direction: CGVector,
         excluding focused: String?, seen: Set<String>, tuning: MapSnappedNavTuning
@@ -72,18 +51,16 @@ enum MapSnappedAim {
         var taken: Set<String> = []
         var ranked: [MapSnappedPick.Candidate] = []
         // Aim beats novelty (#2924): within the narrow cone, the nearest.
-        if let aim = tuning.aimCone {
-            typealias Aimed = (candidate: MapSnappedPick.Candidate, distance: Double, index: Int)
-            let aimed = candidates.enumerated().compactMap { index, candidate -> Aimed? in
-                guard candidate.id != focused,
-                      let seen = bearing(of: candidate, from: origin, direction: direction, length: length),
-                      seen.angle <= aim * .pi / 180 else { return nil }
-                return (candidate, seen.distance, index)
-            }.sorted { ($0.distance, $0.index) < ($1.distance, $1.index) }
-            for (candidate, _, _) in aimed {
-                taken.insert(candidate.id)
-                ranked.append(candidate)
-            }
+        typealias Aimed = (candidate: MapSnappedPick.Candidate, distance: Double, index: Int)
+        let aimed = candidates.enumerated().compactMap { index, candidate -> Aimed? in
+            guard candidate.id != focused,
+                  let seen = bearing(of: candidate, from: origin, direction: direction, length: length),
+                  seen.angle <= tuning.aimCone * .pi / 180 else { return nil }
+            return (candidate, seen.distance, index)
+        }.sorted { ($0.distance, $0.index) < ($1.distance, $1.index) }
+        for (candidate, _, _) in aimed {
+            taken.insert(candidate.id)
+            ranked.append(candidate)
         }
         for cone in tuning.cones {
             let half = cone * .pi / 180
@@ -121,53 +98,30 @@ enum MapSnappedAim {
         return (distance, acos(max(-1, min(1, cosine))))
     }
 
-    /// The detent a drawn `distance` (from the gesture's start to the finger
-    /// now) holds: the first wide, then even slices, capped. A flick (`speed`
-    /// past `flickSpeed`) holds the first, whatever its length.
-    static func detent(distance: CGFloat, speed: CGFloat, tuning: MapSnappedAimTuning = .standard) -> Int {
-        guard speed < tuning.flickSpeed, distance >= tuning.firstDetent, tuning.detentSlice > 0 else { return 0 }
-        let past = Int(((distance - tuning.firstDetent) / tuning.detentSlice).rounded(.down)) + 1
-        return min(past, max(tuning.maxDetents - 1, 0))
-    }
-
-    /// A swipe to aim: `translation` at `speed`, from the focused face at
-    /// `origin`, among the faces on the screen and those off it within
-    /// `reach`; `draws` when the bow is on.
+    /// A swipe to aim: `translation`, from the focused face at `origin`,
+    /// among the faces on the screen and those off it within `reach`.
     struct Swipe {
         let translation: CGVector
-        let speed: CGFloat
         let origin: CGPoint
         let onScreen: [MapSnappedPick.Candidate]
         let offScreen: () -> [MapSnappedPick.Candidate]
         let reach: CGFloat
         let focused: String?
         let seen: Set<String>
-        let draws: Bool
-        /// The swipe scrubs the step (#2931, the MVP): it aims from
-        /// `MapStepScrub.start`, before it counts as a step.
-        var scrubs = false
     }
 
-    /// What `swipe` aims at: nil while it would not count as a step. Plain,
-    /// the release's own target; drawing, the candidate its detent holds, or
-    /// the reach past the last one.
-    static func aim(
-        _ swipe: Swipe, tuning: MapSnappedNavTuning = .standard, aimTuning: MapSnappedAimTuning = .standard
-    ) -> Aim? {
-        let distance = hypot(swipe.translation.dx, swipe.translation.dy)
-        guard swipe.scrubs
-            ? distance >= MapStepScrub.start
-            : MapSwipeClassifier.isStep(distance: distance, speed: swipe.speed, tuning: tuning) else { return nil }
+    /// What `swipe` aims at: nil under the scrub's start
+    /// (`MapStepScrub.start`); else the release's own target — the
+    /// neighbour that way — or none when it reaches farther.
+    static func aim(_ swipe: Swipe, tuning: MapSnappedNavTuning = .standard) -> Aim? {
+        guard hypot(swipe.translation.dx, swipe.translation.dy) >= MapStepScrub.start else { return nil }
         let direction = MapSwipeClassifier.stepDirection(forTranslation: swipe.translation)
-        let shown = Set(swipe.onScreen.map(\.id))
-        let ranked = ranked(
+        let target = ranked(
             from: swipe.origin, direction: direction, onScreen: swipe.onScreen, offScreen: swipe.offScreen,
-            reach: swipe.reach, excluding: swipe.focused, seen: swipe.seen, tuning: tuning, whole: swipe.draws
-        )
-        // Plain, the neighbour: the release's own target.
-        let detent = swipe.draws ? detent(distance: distance, speed: swipe.speed, tuning: aimTuning) : 0
-        let target = ranked.indices.contains(detent) ? ranked[detent] : nil
-        return Aim(target: target, direction: direction, detent: detent, onScreen: target.map { shown.contains($0.id) } ?? false)
+            reach: swipe.reach, excluding: swipe.focused, seen: swipe.seen, tuning: tuning, whole: false
+        ).first
+        let onScreen = target.map { target in swipe.onScreen.contains { $0.id == target.id } } ?? false
+        return Aim(target: target, direction: direction, onScreen: onScreen)
     }
 
     /// Where the line from `origin` along `direction` leaves `rect`, whose

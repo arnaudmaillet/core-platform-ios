@@ -347,8 +347,7 @@ enum MapFacesShaders {
         float dpxFace = outlineBox(in.local, corner, in.box) * in.radiusPx;
         float aDisc = coverage(dpxFace);
         // No shadow behind a face or a dot (#2670, the owner, 2026-12-02):
-        // nothing is drawn outside it — the swipe's target included (#2906:
-        // its lift went, its quiet pre-halo marks it).
+        // nothing is drawn outside it.
 
         // The face: a rim, the picture inside it — less the mark's cut on a
         // badged face, whose gap shows the rim's colour as the row's shows
@@ -456,7 +455,7 @@ enum MapFacesShaders {
     // `MapHaloHandoffUniforms` is its Swift twin. Points, y down.
     struct HandoffUniforms {
         float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; float4 cuts; float4 outlines;
-        float4 aspects; float4 joining;
+        float4 aspects;
     };
 
     // The mark's cut of the faces it leaves and joins (#2792): their tips,
@@ -585,30 +584,13 @@ enum MapFacesShaders {
         float dTo = h.cuts.y > 0.5
             ? handoffCutShape(p, h.to.xy, h.outlines.z, h.cuts.z, h.to.z, h.to.w, h.aspects.y, toTip, toDirs)
             : handoffShape(p, h.to.xy, h.to.z, h.to.w, h.aspects.y);
-        float dRest = handoffUnion(d, dFrom, h.head.w);
-        d = handoffUnion(dRest, dTo, h.head.w);
-        // The swipe's target's pre-halo growing into the halo (#2906): the
-        // shape it joins keeps its own pulse and brightness (`joining`),
-        // blended into the drop's where they melt — no jump at the release.
-        // Its gradient, about the head (below) — or about that shape's own
-        // centre, on the scale of the head it lands with (`joining.w`).
-        float level = h.view.w;
-        float bright = h.view.z;
-        float2 gradientCentre = h.head.xy;
-        float gradientScale = max(h.head.z, 24.0);
-        if (h.joining.x > 0.5) {
-            float share = clamp(0.5 + 0.5 * (dRest - dTo) / max(h.head.w, 1.0), 0.0, 1.0);
-            level = mix(level, h.joining.y, share);
-            bright = mix(bright, h.joining.z, share);
-            gradientCentre = mix(gradientCentre, h.to.xy, share);
-            gradientScale = mix(gradientScale, max(h.joining.w, 24.0), share);
-        }
-        float glow = handoffGlow(d, level) * bright; // dimmer midway, bright at either face
+        d = handoffUnion(handoffUnion(d, dFrom, h.head.w), dTo, h.head.w);
+        float glow = handoffGlow(d, h.view.w) * h.view.z; // dimmer midway, bright at either face
         // The signature gradient across it, as round a face — on a face's
         // scale even while the head is a spark, so the tail keeps both ends —
         // along its axis, turning slowly round the face (#2831).
         float2 axis = length(h.aspects.zw) > 0.5 ? h.aspects.zw : float2(0.70710678, -0.70710678);
-        float g = clamp(0.5 + dot(p - gradientCentre, axis) / gradientScale * 0.5, 0.0, 1.0);
+        float g = clamp(0.5 + dot(p - h.head.xy, axis) / max(h.head.z, 24.0) * 0.5, 0.0, 1.0);
         return float4(mix(kHaloStart, kHaloEnd, g) * glow, glow);
     }
 
@@ -637,58 +619,15 @@ enum MapFacesShaders {
     fragment float4 handoffFragment(HOut in [[stage_in]], constant HandoffUniforms &h [[buffer(1)]]) {
         return handoffColour(in.pt, h, in.fromTip, in.fromDirs, in.toTip, in.toDirs);
     }
-    // The free mode's ripple (#2809; WWDC24's "Create custom visual
-    // effects"): from the double tap, a sine travelling out at a steady
-    // speed and dying away, pushing the map copied this frame along the
-    // radius and lightening it where it lifts. Before it arrives and once it
-    // has died away, nothing: the map as Mapbox drew it.
-    struct WaveUniforms {
-        float4 view;    // xy: the screen (points); z: seconds since the tap
-        float4 origin;  // xy: the tap; z: 1 inward; w: the farthest corner's distance
-        float4 ripple;  // x: amplitude (points); y: frequency; z: decay; w: speed
-        float4 light;   // x: how much it lightens where it lifts
-    };
-
-    struct WOut {
-        float4 position [[position]];
-        float2 pt;
-    };
-
-    vertex WOut waveVertex(uint vid [[vertex_id]], constant WaveUniforms &w [[buffer(1)]]) {
-        float2 corner = float2((vid & 1u) ? 1.0 : 0.0, (vid & 2u) ? 1.0 : 0.0);
-        WOut o;
-        o.pt = corner * w.view.xy;
-        o.position = float4(corner.x * 2.0 - 1.0, 1.0 - corner.y * 2.0, 0.5, 1.0);
-        return o;
-    }
-
-    fragment float4 waveFragment(WOut in [[stage_in]], constant WaveUniforms &w [[buffer(1)]],
-                                 texture2d<float> map [[texture(0)]], sampler s [[sampler(0)]]) {
-        float2 p = in.pt;
-        float2 rel = p - w.origin.xy;
-        float d = length(rel);
-        // Out from the tap, or in from the edges onto it.
-        float travel = w.origin.z > 0.5 ? max(0.0, w.origin.w - d) : d;
-        float t = max(0.0, w.view.z - travel / max(w.ripple.w, 1.0));
-        float amount = w.ripple.x * sin(w.ripple.y * t) * exp(-w.ripple.z * t);
-        if (abs(amount) < 0.02) { discard_fragment(); }
-        float2 n = d > 0.001 ? rel / d : float2(0.0);
-        float3 colour = map.sample(s, clamp((p + amount * n) / w.view.xy, 0.0, 1.0)).rgb;
-        colour += w.light.x * (amount / max(w.ripple.x, 0.001));
-        return float4(colour, 1.0);
-    }
     """
 
-    /// The whole library: the faces', the flowers' (#2863), and the swipe's
-    /// dotted bridge (#2906).
-    static var library: String { source + MapFlowerShaders.source + MapAimBridgeShaders.source }
+    /// The whole library: the faces' and the flowers' (#2863).
+    static var library: String { source + MapFlowerShaders.source }
 
     static let vertexName = "faceVertex"
     static let fragmentName = "faceFragment"
     static let handoffVertexName = "handoffVertex"
     static let handoffFragmentName = "handoffFragment"
-    static let waveVertexName = "waveVertex"
-    static let waveFragmentName = "waveFragment"
 }
 
 /// The faces' library and pipelines, compiled once per process and off the
@@ -708,20 +647,14 @@ final class MapFacesShaderCache: @unchecked Sendable {
     enum Program: Hashable {
         case faces
         case handoff
-        /// The free mode's ripple (#2809).
-        case wave
         /// The flowers' shadows and dots (#2863).
         case flower
-        /// The swipe's dotted bridge (#2906).
-        case bridge
 
         var functions: (vertex: String, fragment: String) {
             switch self {
             case .faces: (MapFacesShaders.vertexName, MapFacesShaders.fragmentName)
             case .handoff: (MapFacesShaders.handoffVertexName, MapFacesShaders.handoffFragmentName)
-            case .wave: (MapFacesShaders.waveVertexName, MapFacesShaders.waveFragmentName)
             case .flower: (MapFlowerShaders.vertexName, MapFlowerShaders.fragmentName)
-            case .bridge: (MapAimBridgeShaders.vertexName, MapAimBridgeShaders.fragmentName)
             }
         }
     }
@@ -754,10 +687,9 @@ final class MapFacesShaderCache: @unchecked Sendable {
             lock.unlock()
             let usual = Key(color: .bgra8Unorm, depth: .depth32Float_stencil8, samples: 1)
             _ = pipeline(device: device, key: usual)
-            // The free mode's ripple (#2809) too: made on its first frame, its
-            // pipeline held that frame long enough to lose half the ripple.
-            _ = pipeline(device: device, key: usual, program: .wave)
-            if MapFacesScene.spreadHidden { _ = pipeline(device: device, key: usual, program: .flower) }
+            // The flowers' too: made on their first frame, a pipeline held
+            // that frame long enough to be seen.
+            _ = pipeline(device: device, key: usual, program: .flower)
         }
     }
 

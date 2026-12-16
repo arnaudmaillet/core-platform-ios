@@ -64,7 +64,7 @@ struct MapHeardFaceReturnTests {
             return starts == 1 ? first : Playback()
         })
         heard.update(tops: top, mayPlay: true)
-        _ = heard.takeForOpen(PostID("a"), keepingForReturn: true)
+        _ = heard.takeForOpen(PostID("a"))
         #expect(first.ended.isEmpty, "a kept playback was ended as opened")
         return (heard, kept, { starts })
     }
@@ -101,7 +101,7 @@ struct MapHeardFaceReturnTests {
     @Test func aNewOpenLetsTheKeptFaceGo() {
         let (heard, kept, _) = Self.opened()
         heard.update(tops: Self.top, mayPlay: true)
-        _ = heard.takeForOpen(PostID("a"), keepingForReturn: false)
+        _ = heard.takeForOpen(PostID("a"))
         #expect(kept.released == 1)
     }
 }

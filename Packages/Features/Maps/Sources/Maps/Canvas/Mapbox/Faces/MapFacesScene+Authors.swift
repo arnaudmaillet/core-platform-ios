@@ -1,19 +1,13 @@
 import CoreGraphics
 
-// The faces of people the viewer knows show their author (#2925,
-// `-map-mvp`): the scene keeps each face's mark and asks the atlas for each
-// author's avatar once — a cell per author, shared by every face of theirs
-// (`MapFaceAuthorMark`).
+// The faces of people the viewer knows show their author (#2925): the scene
+// keeps each face's mark and asks the atlas for each author's avatar once — a
+// cell per author, shared by every face of theirs (`MapFaceAuthorMark`).
 
 extension MapFacesScene {
-    /// Whether the faces wear their known authors and text posts their
-    /// bubbles (#2925): the map's MVP, read once.
-    nonisolated static let marksAuthors = MapFlags.mvp
-
     /// `id`'s author mark, its avatar `picture` (nil: one already given for
     /// its key); nil mark: none.
     func setAuthorMark(_ mark: MapFaceAuthorMark?, picture: CGImage?, for id: String) {
-        guard Self.marksAuthors else { return }
         if let mark, let picture, authors.pictures[mark.key] == nil {
             authors.pictures[mark.key] = SendableImage(image: picture)
             authorCellLanded(mark.key)

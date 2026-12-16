@@ -140,10 +140,10 @@ final class MapHeardFace {
     /// joins its player, picture and sound carrying on — and ended as opened.
     /// Nil when that post is not the one heard.
     ///
-    /// `keepingForReturn` (#2926, the map's reader): the player is KEPT for
-    /// the face, the reader closing home to it (`kept`), rather than let go
-    /// once the page leaves it.
-    func takeForOpen(_ postID: PostID?, keepingForReturn: Bool = false) -> (any FeedHeardPlayback)? {
+    /// The player is KEPT for the face (#2926, the map's reader), the reader
+    /// closing home to it (`kept`), rather than let go once the page leaves
+    /// it — when the playback can be kept.
+    func takeForOpen(_ postID: PostID?) -> (any FeedHeardPlayback)? {
         guard let current, current.top.postID == postID else { return nil }
         self.current = nil
         if isHeld {
@@ -152,7 +152,7 @@ final class MapHeardFace {
         }
         onFaceChange?(nil, nil)
         releaseKept()
-        if keepingForReturn, let heardReturn = current.playback.keepForReturn() {
+        if let heardReturn = current.playback.keepForReturn() {
             kept = (current.top, heardReturn)
         } else {
             current.playback.end(opened: true)

@@ -3,9 +3,9 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// The camera moves only for you (#2923, `-map-mvp`): three shapes by
-/// distance, none past a second; no snap-back camera; a capped reach; tilt
-/// on request — and the flag off, today's.
+/// The camera moves only for you (#2923): three shapes by distance, none
+/// past a second; after a free move the halo hops back in the comfort zone,
+/// the camera staying where it rested.
 struct MapCalmCameraTests {
     @Test func aStepIsAStraightEaseOf250To350Milliseconds() {
         #expect(MapCalmCamera.shape(screens: 0.4, fromZoom: 12, toZoom: 12, asked: 0.33, reducesMotion: false)
@@ -50,25 +50,10 @@ struct MapCalmCameraTests {
         }
     }
 
-    // MARK: The flags
+    // MARK: The hop back
 
-    @Test func theMVPKeepsTheSnappedSteps() {
-        #expect(MapFlags.snappedNavs(flagOn: false, mvp: true))
-        #expect(MapFlags.snappedNavs(flagOn: true, mvp: false))
-        #expect(!MapFlags.snappedNavs(flagOn: false, mvp: false))
-    }
-
-    @Test func theMVPTuningHopsInTheComfortZone() {
-        let today = MapSnappedNavTuning.standard
-        #expect(!today.hopsInComfortZone)
-        let calm = MapSnappedNavTuning.launch(mvp: true)
-        #expect(calm.hopsInComfortZone)
-        #expect(calm.offscreenReach == 1.5)
-        #expect(MapSnappedNavTuning.launch(mvp: false) == today)
-    }
-
-    /// No snap-back camera: the halo hops to the nearest post in the comfort
-    /// zone, a farther one left where it is.
+    /// No camera move after a free move: the halo hops to the nearest post
+    /// in the comfort zone, a farther one left where it is.
     @Test func theHaloHopsToTheNearestPostInTheComfortZone() {
         let comfort = CGRect(x: 100, y: 100, width: 200, height: 300)
         let candidates = [

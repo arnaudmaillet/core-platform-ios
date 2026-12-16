@@ -1,7 +1,7 @@
-# #2668 part 1 evidence: the edge zoom (`-map-edge-zoom`)
+# #2668 part 1 evidence: the edge zoom
 
-A one-thumb zoom along either edge of the Mapbox map (`-map-engine-mapbox`), behind the DEBUG flag `-map-edge-zoom`
-("Map: edge zoom" in the debug dashboard, off by default). The owner validated part 1 on the device on 2026-12-02.
+A one-thumb zoom along either edge of the Mapbox map (`-map-engine-mapbox`), first behind a DEBUG flag and the map's
+own, in Debug and Release, since #2944. The owner validated part 1 on the device on 2026-12-02.
 
 ## What ships
 
@@ -65,9 +65,9 @@ Reduce Motion: fades only.
 ## Captures
 
 iOS simulator (iPhone 18 Pro), Debug build of this branch, 640 px. The simulator takes no injected touches, so each run
-plays a scripted grab with **`-map-edge-zoom-demo [out]`**: about 5 s after the map is built, a grab mid-way down the
+plays a scripted grab with **`-maps-edge-zoom-demo [out]`**: about 5 s after the map is built, a grab mid-way down the
 right strip, a 135 pt slide up (or down with `out`) over 1.5 s, a 6 s hold, the release, logged as `[edge-zoom]` lines.
-Every run passes `-mock-auto-login -select-tab 0 -idle-calm-off -map-engine-mapbox -map-packed-markers -map-edge-zoom`;
+Every run passed `-mock-auto-login -select-tab 0 -idle-calm-off -map-engine-mapbox -map-packed-markers` and the flag;
 the sea runs add `-maps-set-region 46.0,-6.0,3` (Bay of Biscay), the bound run `-maps-set-region 20,0,60`.
 
 | Still | What it shows | Log (held) |

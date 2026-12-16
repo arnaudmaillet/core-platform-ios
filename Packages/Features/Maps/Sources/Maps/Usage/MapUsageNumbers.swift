@@ -106,7 +106,7 @@ struct MapUsageNumbers: Equatable {
             ("Steps", "\(tally.steps)"),
             ("Scrubs released short", "\(tally.shortScrubs) of \(tally.scrubs)"),
             ("Double taps undone ≤ 10 s", "\(tally.undoneDoubleTaps) of \(tally.doubleTaps)"),
-            ("\"Nothing more this way\"", "\(tally.rebounds)"),
+            ("Rebounds (an empty map)", "\(tally.rebounds)"),
             ("Edge zooms cancelled ≤ 300 ms", "\(tally.cancelledEdgeZooms) of \(tally.edgeZoomGrabs)"),
             ("Posts heard", "\(tally.heard) · \(Self.decimal(tally.heardSeconds)) s"),
             ("Seams crossed", "\(tally.seams)"),

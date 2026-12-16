@@ -5,7 +5,7 @@ import Foundation
 import Testing
 @testable import Maps
 
-// "Next" in the reader (#2926, `-map-mvp`): the trail's order, its rings and
+// "Next" in the reader (#2926): the trail's order, its rings and
 // when it leaves one early, its variety rules, a minor's end; the seen store.
 
 struct MapReaderTrailTests {

@@ -47,7 +47,8 @@ struct MapSnappedNavTests {
     }
 
     /// A post at 55° is outside the 40° cone but inside the 70° one: picked
-    /// only when the first cone is empty.
+    /// only when the first cone is empty; the cone widens to 90° (#2923),
+    /// never past it.
     @Test func theWiderConeOnlyWhenTheFirstIsEmpty() {
         let origin = CGPoint.zero
         let at55 = candidate("at55", 100 * sin(55 * .pi / 180), 100 * cos(55 * .pi / 180))
@@ -57,7 +58,9 @@ struct MapSnappedNavTests {
                 == "at30", "the first cone's post lost to a nearer one outside it")
         #expect(MapSnappedPick.next(from: origin, direction: down, among: [at55], excluding: nil, seen: []) == "at55")
         let at80 = candidate("at80", 100 * sin(80 * .pi / 180), 100 * cos(80 * .pi / 180))
-        #expect(MapSnappedPick.next(from: origin, direction: down, among: [at80], excluding: nil, seen: []) == nil,
+        #expect(MapSnappedPick.next(from: origin, direction: down, among: [at80], excluding: nil, seen: []) == "at80")
+        let at100 = candidate("at100", 100 * sin(100 * .pi / 180), 100 * cos(100 * .pi / 180))
+        #expect(MapSnappedPick.next(from: origin, direction: down, among: [at100], excluding: nil, seen: []) == nil,
                 "a post outside every cone was picked")
     }
 
@@ -83,8 +86,9 @@ struct MapSnappedNavTests {
     // MARK: - The mode's clock
 
     /// Free while the map moves and within the chain window; a fresh pan
-    /// well after is classified anew; snapped comes back after the rest delay.
-    @Test func freeStaysFreeThenSnapsBackAtRest() {
+    /// well after is classified anew; the halo hops back after the rest
+    /// delay.
+    @Test func freeStaysFreeThenTheHaloHopsBackAtRest() {
         var mode = MapSnappedNavMode()
         mode.panBegan(at: 0, mapMoving: false)
         mode.becameFree()
@@ -97,19 +101,19 @@ struct MapSnappedNavTests {
         #expect(mode.isFree, "a touch within the chain window made a step")
         mode.freeReleased(at: 2.5, speed: 900)
         mode.mapRested(at: 3)
-        #expect(!mode.snapsBack(at: 3.9))
-        #expect(mode.snapsBack(at: 4.0))
-        mode.snappedBack()
+        #expect(!mode.hopsBack(at: 3.9))
+        #expect(mode.hopsBack(at: 4.0))
+        mode.snappedAgain()
         #expect(!mode.isFree)
     }
 
-    /// A finger still at its release snaps back sooner.
-    @Test func aStillReleaseSnapsBackSooner() {
+    /// A finger still at its release hops back sooner.
+    @Test func aStillReleaseHopsBackSooner() {
         var mode = MapSnappedNavMode()
         mode.becameFree()
         mode.freeReleased(at: 0, speed: 10)
         mode.mapRested(at: 0.1)
-        #expect(mode.snapsBack(at: 0.6))
+        #expect(mode.hopsBack(at: 0.6))
     }
 
     /// A pan well after the last free release is a fresh gesture.
@@ -164,7 +168,7 @@ struct MapSnappedNavTests {
         var screenPoints: [String: CGPoint] = [:]
         var faceIDs: [String: String] = [:]
         private(set) var fetches = 0
-        private(set) var flights: [String] = []
+        private(set) var travels: [String] = []
         private(set) var rebounds = 0
 
         func snappedCandidates() -> [MapSnappedPick.Candidate] { candidates }
@@ -179,23 +183,11 @@ struct MapSnappedNavTests {
         func snappedIsOnScreen(_ post: MapSnappedReach.Post) -> Bool { onScreen.contains(post.id) }
         func snappedFaceID(of post: MapSnappedReach.Post) -> String? { faceIDs[post.id] }
         func snappedScreenPoint(of post: MapSnappedReach.Post) -> CGPoint? { screenPoints[post.id] }
-        func snappedFly(to target: MapSnappedReach.Post, from origin: MapSnappedReach.Point, bearing: Double) {
-            flights.append(target.id)
-        }
+        func snappedStep(toPost post: MapSnappedReach.Post, move: MapStepMove) { travels.append(post.id) }
         func snappedRebound(_ direction: CGVector) { rebounds += 1 }
-        private(set) var leans: [CGVector] = []
-        func snappedLean(_ offset: CGVector) { leans.append(offset) }
-        private(set) var aims: [MapSnappedAim.Aim?] = []
-        func snappedAim(_ aim: MapSnappedAim.Aim?, from origin: CGPoint?) { aims.append(aim) }
         func snappedPanBegan() {}
         func snappedPan(by delta: CGVector) {}
         func snappedPanEnded(velocity: CGVector) {}
-        private(set) var freeLocks: [Bool] = []
-        private(set) var freeLandings: [String?] = []
-        func snappedFreeLockChanged(_ isOn: Bool, at point: CGPoint?, landing: MapSnappedPick.Candidate?) {
-            freeLocks.append(isOn)
-            freeLandings.append(landing?.id)
-        }
     }
 
     @MainActor
@@ -222,54 +214,6 @@ struct MapSnappedNavTests {
         return navigator
     }
 
-    // MARK: - The swipe's target (#2832)
-
-    /// While the finger is down the target shows — the halo upright, no lean
-    /// once it aims (#2906: the bridge says where it goes) — and the release
-    /// lands on exactly that face; a tick per change of target only when
-    /// asked.
-    @Test func theSwipeShowsItsTargetAndTheReleaseLandsOnIt() throws {
-        let host = Host(), clock = Clock()
-        host.candidates = [candidate("a", 200, 300), candidate("b", 260, 420), candidate("c", 140, 420)]
-        host.snappedDefaultFocus = "a"
-        var haptics: [Haptic] = []
-        let nav = navigator(host, clock) { haptics.append($0) }
-        nav.aimsLive = true
-        nav.drawsBow = false
-        nav.ticksAim = false
-        nav.showAim(translation: CGPoint(x: 0, y: -10), speed: 0)
-        #expect(host.aims.last == .some(nil), "too short: no target")
-        #expect(host.leans.last.map { $0.dy > 0 } == true, "too short: the halo leans with the finger, as before")
-        nav.showAim(translation: CGPoint(x: -20, y: -60), speed: 0)
-        let shown = try #require(host.aims.last ?? nil)
-        #expect(shown.target?.id == "b" && shown.onScreen)
-        #expect(host.leans.last == .zero, "aiming, the halo stands upright: the bridge points")
-        nav.released(translation: CGVector(dx: -20, dy: -60), speed: 0)
-        #expect(nav.focusedID == "b" && host.glides == ["b"])
-        #expect(haptics.isEmpty, "no tick unless asked")
-    }
-
-    /// The bow: a slow long draw lands one candidate farther per detent, a
-    /// tick at each; a flick lands on the neighbour.
-    @Test func drawingTheBowLandsFartherAndTicksAtEachDetent() {
-        let host = Host(), clock = Clock()
-        host.candidates = [candidate("a", 200, 100), candidate("b", 200, 220), candidate("c", 200, 340),
-                           candidate("d", 200, 460)]
-        host.snappedDefaultFocus = "a"
-        var haptics: [Haptic] = []
-        let nav = navigator(host, clock) { haptics.append($0) }
-        nav.drawsBow = true
-        nav.showAim(translation: CGPoint(x: 0, y: -60), speed: 0)
-        nav.showAim(translation: CGPoint(x: 0, y: -130), speed: 0)
-        nav.showAim(translation: CGPoint(x: 0, y: -135), speed: 0)
-        nav.showAim(translation: CGPoint(x: 0, y: -180), speed: 0)
-        #expect(haptics == [.tick, .tick, .tick], "a tick per detent, none within one")
-        nav.released(translation: CGVector(dx: 0, dy: -180), speed: 0)
-        #expect(nav.focusedID == "d", "the third candidate, as aimed")
-        nav.released(translation: CGVector(dx: 0, dy: 400), speed: 1_500)
-        #expect(nav.focusedID == "c", "a flick back: the neighbour")
-    }
-
     /// A step focuses the next post and glides to it, silently; nothing
     /// that way on the whole map rebounds with `.boundary`, still snapped.
     @Test func aStepIsSilentAndNothingThatWayRebounds() {
@@ -287,25 +231,11 @@ struct MapSnappedNavTests {
         #expect(!nav.mode.isFree && nav.focusedID == "b", "a rebound left the focus")
     }
 
-    /// The MVP reaches too (the owner 2026-12-15, #2923): an empty way never
-    /// dead-ends while a post lies farther that way — no rebound, no note.
-    @Test func theMVPReachesTheNextPostInsteadOfADeadEnd() {
-        let host = Host(), clock = Clock()
-        host.candidates = [candidate("a", 200, 300)]
-        host.snappedDefaultFocus = "a"
-        host.field = field(probes: 1)
-        host.answers = [[post("south", 46)]]
-        var haptics: [Haptic] = []
-        let nav = navigator(host, clock) { haptics.append($0) }
-        nav.tuning = .launch(mvp: true)
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
-        #expect(host.flights == ["south"] && host.rebounds == 0 && haptics.isEmpty)
-    }
-
     /// Nothing that way within reach: the probes, nearest first, till one
-    /// holds a post in the cone and off the screen; the camera flies there,
-    /// the halo out, and lands on its face once the map rests — or on the
-    /// face drawn nearest where it stands, when another hides it.
+    /// holds a post in the cone and off the screen; the step goes there at
+    /// the zoom it is at (#2923, revision 2), the halo out, and lands on its
+    /// face once the map rests — or, after a few looks, on the face drawn
+    /// nearest where it stands, when another hides it.
     @Test func anEmptyWayReachesTheNextPostFarther() {
         let host = Host(), clock = Clock()
         host.candidates = [candidate("a", 200, 300)]
@@ -318,8 +248,8 @@ struct MapSnappedNavTests {
         var haptics: [Haptic] = []
         let nav = navigator(host, clock) { haptics.append($0) }
         nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
-        #expect(host.flights == ["south"] && haptics.isEmpty)
-        #expect(nav.mode.isFree, "the halo stayed on during the flight")
+        #expect(host.travels == ["south"] && haptics.isEmpty)
+        #expect(nav.mode.isFree && nav.isFlying, "the halo stayed on during the move")
         host.candidates = [candidate("hider", 210, 500), candidate("other", 30, 40)]
         host.screenPoints = ["south": CGPoint(x: 200, y: 520)]
         host.snappedZoom = 11
@@ -328,11 +258,11 @@ struct MapSnappedNavTests {
         clock.run(until: 1.3)
         #expect(nav.mode.isFree, "landed before its face was looked for")
         clock.run(until: 1.5)
-        #expect(!nav.mode.isFree && nav.focusedID == "hider", "the zoom put the focus on the largest face")
+        #expect(!nav.mode.isFree && nav.focusedID == "hider", "not the face drawn nearest the post")
         host.candidates = [candidate("hider", 200, 300)]
         host.answers = [[post("farSouth", 40)]]
         nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
-        #expect(host.flights == ["south", "farSouth"])
+        #expect(host.travels == ["south", "farSouth"])
         host.candidates = [candidate("hider", 200, 100), candidate("far-face", 300, 700)]
         host.faceIDs = ["farSouth": "far-face"]
         clock.now = 3
@@ -340,36 +270,8 @@ struct MapSnappedNavTests {
         #expect(!nav.mode.isFree && nav.focusedID == "far-face", "a drawn face waited for a rest delay")
     }
 
-    /// The halo knows where the flight goes: the post's face is focused as
-    /// soon as the map holds it, drawn or not yet, the camera still gliding
-    /// (the halo rides its entrance); at the rest, a face the final zoom
-    /// hides gives way, after a few looks, to the one drawn nearest the post.
-    @Test func theLandingFaceIsFocusedAsSoonAsTheMapHoldsIt() {
-        let host = Host(), clock = Clock()
-        host.candidates = [candidate("a", 200, 300)]
-        host.snappedDefaultFocus = "a"
-        host.field = field(probes: 1)
-        host.answers = [[post("south", 46)]]
-        let nav = navigator(host, clock) { _ in }
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
-        #expect(nav.mode.isFree && nav.isFlying)
-        clock.run(until: 0.3)
-        #expect(nav.mode.isFree, "landed on a post the map does not hold")
-        host.faceIDs = ["south": "south-face"]
-        clock.run(until: 0.35)
-        #expect(!nav.mode.isFree && nav.focusedID == "south-face", "the halo waited for the face to be drawn")
-        #expect(nav.arrivingID == "south-face" && nav.isFlying, "the flight ended with the landing")
-        host.candidates = [candidate("a", 200, 100), candidate("cover", 230, 520)]
-        host.screenPoints = ["south": CGPoint(x: 220, y: 500)]
-        clock.now = 0.8
-        nav.mapRested()
-        #expect(!nav.isFlying && nav.focusedID == "south-face", "gave up on a face still being placed")
-        clock.run(until: 1.25)
-        #expect(nav.focusedID == "cover" && nav.arrivingID == nil)
-    }
-
-    /// The focus follows the face hiding it: a reach's landing with it.
-    @Test func theFocusFollowsTheFaceHidingIt() {
+    /// Its face drawn at the rest, the step lands on it.
+    @Test func aStepsFaceDrawnAtTheRestTakesTheFocus() {
         let host = Host(), clock = Clock()
         host.candidates = [candidate("a", 200, 300)]
         host.snappedDefaultFocus = "a"
@@ -378,34 +280,14 @@ struct MapSnappedNavTests {
         host.faceIDs = ["south": "south-face"]
         let nav = navigator(host, clock) { _ in }
         nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
-        clock.run(until: 0.1)
-        nav.follow("hider")
-        #expect(nav.focusedID == "hider" && nav.arrivingID == "hider")
-        host.candidates = [candidate("hider", 220, 500)]
-        clock.now = 0.8
-        nav.mapRested()
-        #expect(nav.focusedID == "hider" && nav.arrivingID == nil)
-    }
-
-    /// Its face drawn at the rest, the landing stands.
-    @Test func aLandingFaceDrawnAtTheRestKeepsTheFocus() {
-        let host = Host(), clock = Clock()
-        host.candidates = [candidate("a", 200, 300)]
-        host.snappedDefaultFocus = "a"
-        host.field = field(probes: 1)
-        host.answers = [[post("south", 46)]]
-        host.faceIDs = ["south": "south-face"]
-        let nav = navigator(host, clock) { _ in }
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
-        clock.run(until: 0.1)
-        #expect(nav.focusedID == "south-face" && nav.arrivingID == "south-face")
+        #expect(nav.mode.isFree && nav.landing?.id == "south", "the halo out on the way")
         host.candidates = [candidate("a", 200, 100), candidate("south-face", 220, 500)]
         clock.now = 0.8
         nav.mapRested()
-        #expect(nav.focusedID == "south-face" && nav.arrivingID == nil && !nav.isFlying)
+        #expect(nav.focusedID == "south-face" && !nav.mode.isFree && !nav.isFlying)
     }
 
-    /// A gesture during the flight drops the landing: the map is the
+    /// A gesture during the move drops the landing: the map is the
     /// viewer's again.
     @Test func aGestureDuringTheFlightDropsTheLanding() {
         let host = Host(), clock = Clock()
@@ -431,7 +313,7 @@ struct MapSnappedNavTests {
         MapSnappedReach.Post(id: id, point: .init(latitude: latitude, longitude: longitude))
     }
 
-    /// Two fingers free the map, silently; snapped comes back on the post
+    /// Two fingers free the map, silently; the halo hops back to the post
     /// nearest the focus spot, silently, when the zoom barely changed.
     @Test func freeAndBackAreSilentAndLandNearTheSpot() {
         let host = Host(), clock = Clock()
@@ -446,10 +328,10 @@ struct MapSnappedNavTests {
         nav.mapRested()
         clock.run(until: 2.6)
         #expect(!nav.mode.isFree && nav.focusedID == "spot")
-        #expect(haptics.isEmpty, "free or snapped-back buzzed")
+        #expect(haptics.isEmpty, "free or the hop back buzzed")
     }
 
-    /// After a zoom, snapped comes back on the largest face, as on arriving.
+    /// After a zoom, the halo hops back to the largest face, as on arriving.
     @Test func afterAZoomTheLargestFaceLeads() {
         let host = Host(), clock = Clock()
         host.candidates = [candidate("spot", 200, 300), candidate("big", 50, 50)]
@@ -461,40 +343,6 @@ struct MapSnappedNavTests {
         nav.mapRested()
         clock.run(until: 2)
         #expect(!nav.mode.isFree && nav.focusID == nil && nav.focusedID == "big")
-    }
-
-    /// A double tap on the ground locks the map free (#2809): `.toggleOn`
-    /// once, the look's turn, and no snapping back however long it rests.
-    @Test func aDoubleTapLocksTheMapFree() {
-        let host = Host(), clock = Clock()
-        host.candidates = [candidate("a", 200, 300), candidate("b", 50, 50)]
-        host.snappedDefaultFocus = "a"
-        var haptics: [Haptic] = []
-        let nav = navigator(host, clock) { haptics.append($0) }
-        nav.toggleFreeLock(at: CGPoint(x: 100, y: 500))
-        #expect(nav.isFreeLocked && nav.mode.isFree && haptics == [.toggleOn] && host.freeLocks == [true])
-        nav.mapMoved()
-        clock.now = 0.5
-        nav.mapRested()
-        clock.run(until: 10)
-        #expect(nav.isFreeLocked && nav.mode.isFree, "the lasting free mode snapped back at rest")
-        nav.edgeZoomBegan()
-        #expect(nav.zoomAnchorID == nil && nav.isFreeLocked, "an edge zoom in free mode is free")
-    }
-
-    /// The next double tap ends it silently (the owner 2026-10-29), back on
-    /// the post nearest the focus spot — the face the host's ripple closes
-    /// in on.
-    @Test func theNextDoubleTapLandsNearTheSpotSilently() {
-        let host = Host(), clock = Clock()
-        host.candidates = [candidate("far", 20, 700), candidate("spot", 205, 310)]
-        var haptics: [Haptic] = []
-        let nav = navigator(host, clock) { haptics.append($0) }
-        nav.toggleFreeLock(at: nil)
-        nav.toggleFreeLock(at: nil)
-        #expect(!nav.isFreeLocked && !nav.mode.isFree && nav.focusedID == "spot")
-        #expect(host.freeLocks == [true, false] && host.freeLandings == [nil, "spot"])
-        #expect(haptics == [.toggleOn], "leaving buzzed")
     }
 
     /// The edge zoom with the halo lit (#2808): about the focused post,
@@ -590,7 +438,7 @@ struct MapSnappedNavTests {
     /// farther is the reach's (here: none, a rebound). A post on screen in the cone always wins.
     @Test func anEmptyEdgeStepsToTheNextPostOffTheScreen() {
         let host = Host(), clock = Clock()
-        host.candidates = [candidate("a", 200, 300), candidate("left", 20, 300)]
+        host.candidates = [candidate("a", 200, 300), candidate("left", 20, 250)]
         host.offscreen = [candidate("below", 220, 1_000), candidate("farBelow", 200, 1_600)]
         host.snappedDefaultFocus = "a"
         var haptics: [Haptic] = []
@@ -610,8 +458,8 @@ struct MapSnappedNavTests {
         #expect(nav.focusedID == "onScreen", "an off-screen post beat one on the screen")
     }
 
-    /// A swipe while free snaps back on the post nearest the spot and steps
-    /// from it.
+    /// A swipe while free is snapped again on the post nearest the spot and
+    /// steps from it.
     @Test func aSwipeWhileFreeStepsFromTheSpot() {
         let host = Host(), clock = Clock()
         host.candidates = [candidate("spot", 200, 300), candidate("below", 200, 420), candidate("big", 50, 50)]
@@ -630,18 +478,6 @@ struct MapSnappedNavTests {
         nav.pressBegan(at: CGPoint(x: 100, y: 100))
         #expect(nav.mode.isFree && haptics == [.held])
         withExtendedLifetime(host) {}
-    }
-
-    /// The halo leans towards where the step would go, up to `lean` points.
-    @Test func theHaloLeansWhereTheStepGoes() {
-        let host = Host()
-        let nav = MapSnappedNavigator(host: host)
-        defer { withExtendedLifetime(host) {} }
-        let short = nav.lean(forTranslation: CGPoint(x: 0, y: -20))
-        #expect(short.dx == 0 && abs(short.dy - nav.tuning.lean / 2) < 1e-6, "a swipe up leans down, halfway")
-        let long = nav.lean(forTranslation: CGPoint(x: 80, y: 0))
-        #expect(abs(long.dx + nav.tuning.lean) < 1e-6 && long.dy == 0)
-        #expect(nav.lean(forTranslation: .zero) == .zero)
     }
 
     // MARK: - VoiceOver

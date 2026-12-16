@@ -7,7 +7,7 @@ import QuartzCore
 import UIKit
 
 /// The map's heard clip, kept for its face while the post it opened is read
-/// (#2926, `-map-mvp`): the close comes home to that face, and fades from the
+/// (#2926): the close comes home to that face, and fades from the
 /// page's moving picture into the face's — on this very player.
 ///
 /// - **Reading on.** The reader leaves the opened post: the player is PARKED

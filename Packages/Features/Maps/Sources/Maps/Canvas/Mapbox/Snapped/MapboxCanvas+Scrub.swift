@@ -1,10 +1,9 @@
 import UIKit
 
-// The swipe scrubs the step on the Mapbox map (#2931, the MVP's
-// `-map-mvp`): the faces follow the finger (`MapFacesScene.setScrub`), and
-// a target off the screen is stood in for by its own thumbnail at the
-// stage's edge, growing with the slide. Never the gradient, never a
-// glowing arc: #2906's pre-halo, bridge and arc stay with the flag off.
+// The swipe scrubs the step on the Mapbox map (#2931): the faces follow the
+// finger (`MapFacesScene.setScrub`), and a target off the screen is stood in
+// for by its own thumbnail at the stage's edge, growing with the slide.
+// Never the gradient, never a glowing arc.
 
 extension MapboxCanvas {
     /// What the swipe scrubs now; nil: nothing (the faces rewind).
@@ -38,7 +37,7 @@ extension MapboxCanvas {
         let side = MapStepScrub.edgeThumbSide(progress: scrub.progress)
         let inset = MapAimEdgeThumb.edgeInset + MapStepScrub.edgeThumbSides.upperBound / 2
         let stage = container.bounds.insetBy(dx: inset, dy: inset)
-        let corner = max(0, MapFreeGlowLook.displayCorner(of: container) - inset)
+        let corner = max(0, MapAimEdgeThumb.displayCorner(of: container) - inset)
         let towards = CGVector(dx: scrub.target.centre.x - scrub.origin.x, dy: scrub.target.centre.y - scrub.origin.y)
         guard let point = MapSnappedAim.edgePoint(
             from: mapView.convert(scrub.origin, to: container), direction: towards, in: stage, corner: corner
@@ -64,6 +63,14 @@ final class MapAimEdgeThumb: UIImageView {
     /// Its gap from the stage's edge, in points.
     static let edgeInset: CGFloat = 12
     static let fade = 0.12
+
+    /// The display's corner radius as `view` sees it (concentric with its
+    /// container, iOS 26's `effectiveRadius`); `fallback` before it is laid
+    /// out in a window.
+    static func displayCorner(of view: UIView, fallback: CGFloat = 55) -> CGFloat {
+        let radius = view.effectiveRadius(corner: .topLeft)
+        return radius > 0 ? radius : fallback
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
