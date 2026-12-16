@@ -192,6 +192,10 @@ final class MapFacesScene {
     var scrubGoals: [String: CGVector] = [:]
     /// The text posts' tiles (#2952, `MapFacesScene+TextTile`).
     var textTiles = MapFacesTextTiles()
+    #if DEBUG
+    /// The debug overlay while it is on (#2981): told each layout and frame.
+    weak var debugTap: (any MapFacesDebugTap)?
+    #endif
 
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
@@ -493,6 +497,9 @@ final class MapFacesScene {
         var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, halos: halos)
         list.flowers = bell == nil ? flowerPass(frame) : MapFlowerPass()
         list.aboveHalo = aboveHalo
+        #if DEBUG
+        debugTap?.frameDrawn()
+        #endif
         return list
     }
 
@@ -610,6 +617,9 @@ extension MapFacesScene {
 
     private func schedulePlacement(_ frame: MapFacesFrame, now: Double) {
         guard bell == nil else { return stepBell() }
+        #if DEBUG
+        if debugTap?.holdsPasses == true { return }
+        #endif
         guard indexVersion >= 0, !isPlacing, let host else { return }
         let camera = PlacementCamera(
             // A tilted camera shows more ground than the flat rect: up to

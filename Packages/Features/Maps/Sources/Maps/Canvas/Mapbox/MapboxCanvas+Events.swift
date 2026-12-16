@@ -328,6 +328,9 @@ extension MapboxCanvas {
         guard movers == 0 else { return }
         usageRested()
         #if DEBUG
+        debugOverlay?.cameraRested()
+        #endif
+        #if DEBUG
         MapZoomTimeline.gestureEnded()
         #endif
         applyDepthBound()

@@ -51,6 +51,8 @@ enum DebugDashboardWiring {
         entries.append(container.makeMapFocusSpotDebugEntry())
         // The map's first-run teaching, to try again (#2940).
         entries.append(container.makeMapTeachingDebugEntry())
+        // The map's debug overlay: gestures, navigation and faces (#2981).
+        entries.append(container.makeMapDebugOverlayEntry())
         entries.append(DebugDashboard.logsEntry)
         DebugDashboard.entries = entries
         Task { await refreshViewer(container: container) }

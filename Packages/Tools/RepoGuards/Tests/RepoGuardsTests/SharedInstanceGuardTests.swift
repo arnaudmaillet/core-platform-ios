@@ -68,6 +68,8 @@ struct SharedInstanceGuardTests {
     static let processWide: [String: String] = [
         "Packages/Features/Maps/Sources/Maps/Canvas/Mapbox/Faces/MapFacesShaders.swift":
             "the packed faces' compiled Metal library and pipelines: a GPU compile cache, no viewer state (#2628)",
+        "Packages/Features/Maps/Sources/Maps/Debug/Overlay/MapDebugOverlaySwitches.swift":
+            "the map's DEBUG overlay's switches and event log, set by the dashboard: a debug log, no viewer state (#2981)",
     ]
 
     @Test func noNewSharedInstance() throws {

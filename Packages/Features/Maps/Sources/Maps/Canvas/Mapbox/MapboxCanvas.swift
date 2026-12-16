@@ -153,6 +153,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var stylePicker: MapStylePicker?
     /// The focus spot's trial (#2942): the dashboard's choice, followed live.
     var focusSpotFollower: MapFocusSpotFollower?
+    /// The debug overlay (#2981): what the gestures and the faces do.
+    var debugOverlay: MapDebugOverlay?
     #endif
 
     init(
@@ -201,6 +203,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         installTeaching()
         #if DEBUG
         installFocusSpotTrial()
+        debugOverlay = MapDebugOverlay(canvas: self, hub: .shared)
         stylePicker = picker
         picker.attach(to: self)
         #endif
