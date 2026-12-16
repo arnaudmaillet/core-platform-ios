@@ -66,9 +66,9 @@ protocol MapSnappedNavDebugObserving: AnyObject {
 
 extension MapSnappedNavigator {
     /// What a flick `direction` would do from here (#2981's swipe reach):
-    /// the navigator's own step, run without its effects — the trail first
-    /// (`plannedRetrace`), else the new step's face (`plannedStep`); none,
-    /// the map reaches farther.
+    /// the navigator's own step, run without its effects — the new step's
+    /// face (`plannedStep`), by the trail when it is the trail's
+    /// (`plannedRetrace`, #2982); none, the map reaches farther.
     enum DebugPick: Equatable {
         case face(MapSnappedPick.Candidate)
         case retrace(MapStepTrail.Retrace, drawn: MapSnappedPick.Candidate?)
@@ -90,12 +90,15 @@ extension MapSnappedNavigator {
         _ direction: CGVector, candidates: [MapSnappedPick.Candidate],
         offScreen: (() -> [MapSnappedPick.Candidate])? = nil
     ) -> DebugPick {
-        if let planned = plannedRetrace(direction) { return .retrace(planned.retrace, drawn: planned.drawn) }
-        return plannedStep(direction, candidates: candidates, offScreen: offScreen).map(DebugPick.face) ?? .reach
+        let face = plannedStep(direction, candidates: candidates, offScreen: offScreen)
+        if let planned = plannedRetrace(direction, onto: face?.id) {
+            return .retrace(planned.retrace, drawn: planned.drawn)
+        }
+        return face.map(DebugPick.face) ?? .reach
     }
 
     /// The step's ranking towards `direction`, each candidate with its
-    /// distance, angle, cone and score (`MapSnappedAim.scored`): its first is
+    /// distance, angle, stage and key (`MapSnappedAim.scored`): its first is
     /// `plannedStep`'s.
     func debugRanking(
         _ direction: CGVector, candidates: [MapSnappedPick.Candidate],

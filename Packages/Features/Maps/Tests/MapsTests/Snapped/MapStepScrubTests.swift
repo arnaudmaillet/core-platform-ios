@@ -490,9 +490,16 @@ struct MapStepScrubTests {
     /// tick"); a target held ticks no more.
     @Test func aDriftingFingerKeepsTheGrowingFaceAndTicksAtEachNewTarget() throws {
         let (host, nav, haptics) = scene()
+        // Drawn as faces 50 pt wide (#2982: the corridor meets frames).
+        host.candidates = host.candidates.map { face in
+            var drawn = face
+            drawn.drawn = MapSnappedPick.Frame(centre: face.centre, halves: CGSize(width: 25, height: 25), corner: 25)
+            return drawn
+        }
         nav.scrub(translation: CGVector(dx: 0, dy: -30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "below")
-        // 16° toward "beside": within the 20° cone the nearest still wins.
+        // 16° toward "beside": neither on the corridor, the nearest within
+        // ±45° still wins.
         nav.scrub(translation: CGVector(dx: -8.6, dy: -30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "below")
         // 30°: "beside" is the best now, but only 14° past below's last win.

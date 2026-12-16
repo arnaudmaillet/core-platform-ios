@@ -127,7 +127,7 @@ struct MapDebugReachTests {
     }
 
     /// The ranking the trace shows is the step's: its first is the face a
-    /// plain step lands on, with the score `MapSnappedPick` gives it.
+    /// plain step lands on, ranked by where the corridor meets it (#2982).
     @Test func theTracesRankingLeadsWithTheStepsTarget() throws {
         let host = Host.dense()
         let navigator = navigator(host)
@@ -136,8 +136,12 @@ struct MapDebugReachTests {
         let first = try #require(ranking.first)
         #expect(first.candidate.id == navigator.plannedStep(down, candidates: host.candidates)?.id)
         #expect(ranking.count >= 2, "no runner-up for two near-equal faces below")
-        let expected = first.distance * (1 + navigator.tuning.angleWeight * first.angle)
-        #expect(abs(first.score - expected) < 1e-9)
+        #expect(first.stage == .corridor)
+        let expected = MapSnappedCorridor.entry(
+            of: first.candidate.aimFrame, from: CGPoint(x: 200, y: 300), way: down,
+            halfWidth: navigator.tuning.corridorHalfWidth
+        )
+        #expect(first.key == expected)
     }
 
     // MARK: - Every layer on, the same map

@@ -4,8 +4,9 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// One finger, one meaning (#2924): aim beats novelty within 20°, a flick
-/// back always returns, ties outside the narrow cone fall to the seen
+/// One finger, one meaning (#2924): aim beats novelty — on the screen the
+/// first face on the way since #2982, off it within 20° —, a flick back
+/// returns, ties off the screen outside the narrow cone fall to the seen
 /// weight.
 @MainActor
 struct MapOneFingerTests {
@@ -17,10 +18,11 @@ struct MapOneFingerTests {
 
     private static func first(
         _ candidates: [MapSnappedPick.Candidate], direction: CGVector, seen: Set<String> = [],
-        tuning: MapSnappedNavTuning
+        tuning: MapSnappedNavTuning, offScreen: Bool = false
     ) -> String? {
         MapSnappedAim.ranked(
-            from: CGPoint(x: 200, y: 400), direction: direction, onScreen: candidates, offScreen: { [] }, reach: 0,
+            from: CGPoint(x: 200, y: 400), direction: direction, onScreen: offScreen ? [] : candidates,
+            offScreen: { offScreen ? candidates : [] }, reach: offScreen ? 1_000 : 0,
             excluding: nil, seen: seen, tuning: tuning, whole: false
         ).first?.id
     }
@@ -37,22 +39,30 @@ struct MapOneFingerTests {
         #expect(Self.first(faces, direction: up, seen: ["seen"], tuning: Self.calm) == "seen")
     }
 
-    /// Within 20°, the nearest wins, whatever its angle or its being seen.
-    @Test func withinTwentyDegreesTheNearestWins() {
-        let near = Self.candidate("near", 230, 300)        // ~17° off, 104 pt
+    /// On the screen (#2982): the face on the way wins over a nearer one
+    /// beside it, seen or not; off the screen, within 20°, the nearest, as
+    /// before (#2924).
+    @Test func theFaceOnTheWayWinsOnTheScreenTheNearestWithin20DegreesOffIt() {
+        let near = Self.candidate("near", 230, 300)        // ~17° off, 104 pt: 30 pt beside the way
         let straight = Self.candidate("straight", 200, 280) // on the line, 120 pt
         let up = CGVector(dx: 0, dy: -1)
-        #expect(Self.first([straight, near], direction: up, tuning: Self.calm) == "near")
-        #expect(Self.first([straight, near], direction: up, seen: ["near"], tuning: Self.calm) == "near")
+        #expect(Self.first([straight, near], direction: up, tuning: Self.calm) == "straight")
+        #expect(Self.first([straight, near], direction: up, seen: ["straight"], tuning: Self.calm) == "straight")
+        #expect(Self.first([straight, near], direction: up, tuning: Self.calm, offScreen: true) == "near")
+        #expect(Self.first([straight, near], direction: up, seen: ["near"], tuning: Self.calm, offScreen: true)
+                == "near")
     }
 
-    /// Outside the narrow cone, #2803's score: the seen weight breaks ties.
+    /// Off the screen, outside the narrow cone, #2803's score: the seen
+    /// weight breaks ties. On the screen, off the corridor: the nearest
+    /// within ±45° (#2982), the first met on a tie.
     @Test func outsideTheNarrowConeTiesFallToTheSeenWeight() {
         let left = Self.candidate("left", 150, 330)        // 35.5° off on the left
         let right = Self.candidate("right", 250, 330)      // the same on the right
         let up = CGVector(dx: 0, dy: -1)
-        #expect(Self.first([left, right], direction: up, seen: ["left"], tuning: Self.calm) == "right")
-        #expect(Self.first([left, right], direction: up, seen: ["right"], tuning: Self.calm) == "left")
+        #expect(Self.first([left, right], direction: up, seen: ["left"], tuning: Self.calm, offScreen: true) == "right")
+        #expect(Self.first([left, right], direction: up, seen: ["right"], tuning: Self.calm, offScreen: true) == "left")
+        #expect(Self.first([left, right], direction: up, seen: ["left"], tuning: Self.calm) == "left")
     }
 
     @Test func theAimConeIsTwentyDegrees() {

@@ -47,7 +47,7 @@ final class MapDebugOverlay: MapFacesDebugTap {
     var trace = Trace()
     /// The reach, worked out again after a change, and at most every
     /// `reachInterval` while the map moves.
-    var reach: (arrows: [MapDebugReach.Arrow], reached: [MapDebugReach.Reached], scores: [Int: Double])?
+    var reach: (arrows: [MapDebugReach.Arrow], reached: [MapDebugReach.Reached], scores: [Int: String])?
     var reachDirty = true
     var reachAt: CFTimeInterval = 0
     static let reachInterval: CFTimeInterval = 0.1

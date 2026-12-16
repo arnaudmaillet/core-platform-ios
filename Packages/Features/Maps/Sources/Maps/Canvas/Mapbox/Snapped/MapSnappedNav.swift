@@ -19,7 +19,21 @@ struct MapSnappedNavTuning: Equatable {
     var stepMinDistance: CGFloat = 40
     /// The cones around the gesture's direction, in degrees: the first, then
     /// the wider ones when it is empty — widening instead of stopping (#2923).
+    /// Since #2982, for the faces off the screen only (`MapSnappedAim`).
     var cones: [Double] = [40, 70, 90]
+    /// The swipe's corridor (#2982, the owner 2026-12-16: "the first face
+    /// the finger points at"): a band this many points either side of the
+    /// step's way, from the focused face's drawn centre; a face whose drawn
+    /// frame it meets lies on the way. Half a large face (48 pt, the map's
+    /// commonest): the band is a face wide. Fixed — not the focused face's
+    /// size (the heard face is 88 to 168 pt: a band that wide takes the faces
+    /// beside the way) nor the candidate's (its own frame already counts).
+    var corridorHalfWidth: CGFloat = 24
+    /// The faces on the screen a step may land on lie within this many
+    /// degrees of its way (#2982): the corridor's, and when it meets none,
+    /// the nearest — the eight directions. Wider, the faces off the screen
+    /// (`cones`), then the reach.
+    var fallbackCone: Double = 45
     /// The score's angle weight: `distance × (1 + angleWeight × angle)`, the
     /// angle in radians.
     var angleWeight: Double = 2
@@ -79,7 +93,8 @@ struct MapSnappedNavTuning: Equatable {
     var faceMargin: CGFloat = 16
     /// Aim beats novelty (#2924): within this many degrees of the flick's
     /// way the nearest face wins, seen or not; #2803's score (and its seen
-    /// weight) ranks only what lies outside.
+    /// weight) ranks only what lies outside. Since #2982, among the faces off
+    /// the screen only: on the screen, the corridor's first, seen or not.
     var aimCone: Double = 20
     /// The step keeps the viewer's zoom (#2923, revision 2): a pan, a bell or
     /// a cut by distance, the globe turning at planet zoom (`MapStepMove`) —
@@ -112,8 +127,28 @@ enum MapSwipeClassifier {
 enum MapSnappedPick {
     struct Candidate: Equatable {
         let id: String
-        /// Where its face is on the screen.
+        /// Where the pass laid its face on the screen (#2863): what a step's
+        /// camera centres and the nearest to a spot are measured on.
         let centre: CGPoint
+        /// Its frame as drawn now (#2982): the springs, the lens's push and
+        /// the scrub's growth and move included — what the swipe's aim
+        /// reads. Nil: a point at `centre` (a face off the screen).
+        var drawn: Frame?
+
+        /// Where the aim sees it: its drawn centre, else `centre`.
+        var aimCentre: CGPoint { drawn?.centre ?? centre }
+        /// What the corridor meets: its drawn frame, else a point.
+        var aimFrame: Frame { drawn ?? Frame(centre: centre, halves: .zero, corner: 0) }
+    }
+
+    /// A face's frame on the screen (#2982): a rectangle with rounded
+    /// corners, a circle when they are its halves.
+    struct Frame: Equatable {
+        let centre: CGPoint
+        /// Half its width and half its height, in points.
+        let halves: CGSize
+        /// Its corners' radius, in points: at most its shorter half.
+        let corner: CGFloat
     }
 
     /// The candidate to focus from `origin` (the post focused when the

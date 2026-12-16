@@ -120,11 +120,11 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
                 return read
             }
             let swept = MapDebugReach.sweep { navigator.debugPick($0, candidates: candidates, offScreen: held) }
-            var scores: [Int: Double] = [:]
+            var scores: [Int: String] = [:]
             for arrow in swept.arrows {
                 guard case .face(let face) = arrow.pick else { continue }
                 scores[arrow.octant] = navigator.debugRanking(arrow.direction, candidates: candidates, offScreen: held)
-                    .first { $0.candidate.id == face.id }?.score
+                    .first { $0.candidate.id == face.id }.map(Self.why)
             }
             reach = (swept.arrows, swept.reached, scores)
             reachDirty = false
@@ -146,7 +146,7 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
             switch arrow.pick {
             case .face(let face):
                 let target = slot(face.id)?.centre ?? face.centre
-                let score = reach.scores[arrow.octant].map { String(format: " %.0f", $0) } ?? ""
+                let score = reach.scores[arrow.octant].map { " " + $0 } ?? ""
                 if bounds.contains(target) {
                     drawing.arrow(origin, shortened(origin, target, by: 10), color)
                     drawing.label(glyph + score, at: along(origin, target, 0.55), color)
@@ -171,15 +171,17 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
                 drawing.label("\(glyph) reach", at: offset(origin, arrow.direction, 58), color)
             }
         }
-        // The trail (#2924): the post a flick back returns to, and forward.
+        // The trail (#2924): the post a flick back returns to, and forward —
+        // the way back only when it is first on the way (#2982).
         let trail = navigator.trail
-        if let back = trail.behind.last?.from.face, let point = slot(back)?.centre {
-            drawing.line(origin, point, MapDebugPalette.finger, width: 1.5, dash: [1, 4], outlined: true)
-            drawing.label("⟲ back", at: point, MapDebugPalette.finger, below: true)
-        }
-        if let forward = trail.ahead.last?.to.face, let point = slot(forward)?.centre {
-            drawing.line(origin, point, MapDebugPalette.finger, width: 1.5, dash: [1, 4], outlined: true)
-            drawing.label("⟳ fwd", at: point, MapDebugPalette.finger, below: true)
+        let retraced = Set(reach.reached.filter(\.byTrail).map(\.id))
+        for (face, name) in [(trail.behind.last?.from.face, "back"), (trail.ahead.last?.to.face, "fwd")] {
+            guard let face, let point = slot(face)?.centre else { continue }
+            let applies = retraced.contains(face)
+            let color = applies ? MapDebugPalette.finger : MapDebugPalette.dim
+            drawing.line(origin, point, color, width: 1.5, dash: [1, 4], outlined: applies)
+            drawing.label(applies ? (name == "back" ? "⟲ back" : "⟳ fwd") : "\(name): a face on the way", at: point,
+                          color, below: true)
         }
         drawing.circle(origin, 4, MapDebugPalette.finger, fill: MapDebugPalette.finger)
     }
@@ -195,21 +197,12 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
         var drawing = MapDebugDrawing()
         guard let canvas, isOn, hub.isOn(.trace) || hub.isOn(.reach), let start = trace.start else { return drawing }
         let navigator = canvas.snappedNav
-        let origin = navigator.focusedID.flatMap { slot($0)?.centre } ?? canvas.snappedFocusSpot
+        // The navigator's own: the swipe's corridor starts where the aim
+        // began (#2982).
+        let origin = navigator.aimOrigin(canvas.snappedCandidates())
         let direction = trace.direction
         if hub.isOn(.reach), let direction {
-            let far = max(canvas.container.bounds.width, canvas.container.bounds.height) * 1.2
-            let color = MapDebugPalette.direction(MapDebugReach.octant(of: direction))
-            drawing.wedge(origin, direction: direction, half: navigator.tuning.aimCone, radius: far, color, width: 1.5,
-                          dash: [4, 3])
-            for cone in navigator.tuning.cones {
-                drawing.wedge(origin, direction: direction, half: cone, radius: far, color.withAlphaComponent(0.6), width: 1)
-            }
-            let reach = navigator.tuning.offscreenReach * navigator.host.snappedViewSide
-            drawing.circle(origin, reach, color.withAlphaComponent(0.5), width: 1, dash: [10, 6])
-            let cones = navigator.tuning.cones.map { "\(Int($0))" }.joined(separator: "/")
-            drawing.label("aim ±\(Int(navigator.tuning.aimCone))° · cones ±\(cones)° · off-screen reach \(Int(reach)) pt",
-                          at: offset(origin, direction, 190), color)
+            drawAimGeometry(&drawing, navigator, origin: origin, direction: direction, side: canvas.container.bounds)
         }
         guard hub.isOn(.trace) else { return drawing }
         let finger = trace.path.last ?? start
@@ -245,24 +238,71 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
         return drawing
     }
 
-    /// The live target and its runner-up, with their angle, distance and
-    /// score, and what holds the target when it is not the best.
+    /// The corridor (#2982): the band a face wide along the way from the
+    /// focused face's drawn centre, the fallback's ±45° cone, and the reach
+    /// of the faces off the screen.
+    private func drawAimGeometry(
+        _ drawing: inout MapDebugDrawing, _ navigator: MapSnappedNavigator, origin: CGPoint, direction: CGVector,
+        side bounds: CGRect
+    ) {
+        let length = hypot(direction.dx, direction.dy)
+        guard length > 0 else { return }
+        let tuning = navigator.tuning
+        let far = max(bounds.width, bounds.height) * 1.2
+        let color = MapDebugPalette.direction(MapDebugReach.octant(of: direction))
+        let ux = direction.dx / length, uy = direction.dy / length
+        let half = tuning.corridorHalfWidth
+        let band = CGMutablePath()
+        band.addLines(between: [
+            CGPoint(x: origin.x - uy * half, y: origin.y + ux * half),
+            CGPoint(x: origin.x - uy * half + ux * far, y: origin.y + ux * half + uy * far),
+            CGPoint(x: origin.x + uy * half + ux * far, y: origin.y - ux * half + uy * far),
+            CGPoint(x: origin.x + uy * half, y: origin.y - ux * half),
+        ])
+        band.closeSubpath()
+        drawing.stroke(band, color, width: 1.5, fill: color.withAlphaComponent(0.12))
+        drawing.wedge(origin, direction: direction, half: tuning.fallbackCone, radius: far,
+                      color.withAlphaComponent(0.6), width: 1, dash: [4, 3])
+        let reach = tuning.offscreenReach * navigator.host.snappedViewSide
+        drawing.circle(origin, reach, color.withAlphaComponent(0.5), width: 1, dash: [10, 6])
+        let cones = tuning.cones.map { "\(Int($0))" }.joined(separator: "/")
+        drawing.label("corridor ±\(Int(half)) pt · else nearest ±\(Int(tuning.fallbackCone))° · off-screen: aim "
+                      + "±\(Int(tuning.aimCone))°, cones ±\(cones)° within \(Int(reach)) pt",
+                      at: offset(origin, direction, 190), color)
+    }
+
+    /// Why the ranking put a face where it did (#2982), in a few letters:
+    /// where the corridor meets it, the fallback's distance, or off the
+    /// screen the aim cone's distance or the cones' score.
+    static func why(_ ranked: MapSnappedAim.Ranked) -> String {
+        switch ranked.stage {
+        case .corridor: String(format: "⟂%.0f", ranked.key)
+        case .fallback: String(format: "±45 d%.0f", ranked.key)
+        case .offScreen(_, let aimed) where aimed: String(format: "off d%.0f", ranked.key)
+        case .offScreen(let cone, _): String(format: "off ±%.0f s%.0f", cone, ranked.key)
+        }
+    }
+
+    /// The live target and its runner-up, with what ranked them, and what
+    /// holds the target when it is not the best.
     private func drawTarget(
         _ drawing: inout MapDebugDrawing, _ canvas: MapboxCanvas, origin: CGPoint, direction: CGVector
     ) {
         let navigator = canvas.snappedNav
+        let candidates = canvas.snappedCandidates()
+        let ranking = navigator.debugRanking(direction, candidates: candidates)
         if let retrace = navigator.retrace(direction) {
-            drawing.label("the trail: \(retrace.backwards ? "back" : "forward") to \(retrace.target.face ?? "a post")",
-                          at: offset(origin, direction, 30), MapDebugPalette.finger)
-            return
+            let face = retrace.target.face ?? "a post"
+            let applies = navigator.plannedRetrace(direction, onto: ranking.first?.candidate.id) != nil
+            let way = retrace.backwards ? "back" : "forward"
+            let text = applies ? "the trail: \(way) to \(face)" : "the trail's \(way) (\(face)): not first on the way"
+            drawing.label(text, at: offset(origin, direction, 30), applies ? MapDebugPalette.finger : MapDebugPalette.dim)
         }
-        let ranking = navigator.debugRanking(direction, candidates: canvas.snappedCandidates())
         let color = MapDebugPalette.direction(MapDebugReach.octant(of: direction))
         for (index, ranked) in ranking.prefix(2).enumerated() {
-            let target = slot(ranked.candidate.id)?.centre ?? ranked.candidate.centre
-            let cone = ranked.isAimed ? "aim cone" : "±\(Int(ranked.cone))°"
-            let text = String(format: "%@ %@ a%.0f° d%.0f s%.0f (%@)", index == 0 ? "best" : "2nd", ranked.candidate.id,
-                              ranked.angle * 180 / .pi, ranked.distance, ranked.score, cone)
+            let target = slot(ranked.candidate.id)?.centre ?? ranked.candidate.aimCentre
+            let text = String(format: "%@ %@ %@ (a%.0f° d%.0f)", index == 0 ? "best" : "2nd", ranked.candidate.id,
+                              Self.why(ranked), ranked.angle * 180 / .pi, ranked.distance)
             if index == 0 {
                 drawing.arrow(origin, shortened(origin, target, by: 8), color, width: 3)
             } else {
@@ -275,7 +315,8 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
             drawing.label("nothing in reach that way: the map reaches farther", at: offset(origin, direction, 50), color)
         }
         if let target = trace.target, let best = trace.best, target != best {
-            drawing.label("held: \(target) (±\(Int(MapStepScrub.hysteresis))° before it switches)",
+            let margin = Int(MapStepScrub.hysteresis)
+            drawing.label("held: \(target) (±\(margin)° before it switches, or a face moved first)",
                           at: offset(origin, direction, -30), MapDebugPalette.shrank)
         }
     }

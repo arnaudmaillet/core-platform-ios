@@ -143,10 +143,15 @@ final class MapSnappedNavigator: NSObject {
     private(set) var trail = MapStepTrail()
     /// The swipe scrubs the step (#2931): the faces follow the finger. The
     /// face it grows — the swipe's live target (`MapSnappedAim`), held by the
-    /// aim's hysteresis — and the threshold's tick.
+    /// aim's hysteresis — and the threshold's tick. The aim reads the faces
+    /// as drawn, every time the finger moves (#2982).
     private(set) var scrubTarget: MapSnappedPick.Candidate?
     private var aimLatch = MapAimLatch()
     private var arming = MapScrubArming()
+    /// Where the scrubbed swipe's corridor starts (#2982): the focused
+    /// face's drawn centre when the aim began, kept for the swipe — the
+    /// heard face shrinks and moves with the slide, its corridor does not.
+    private var swipeOrigin: CGPoint?
     #if DEBUG
     /// The debug overlay (#2981): told what the gestures and the steps do.
     weak var debugObserver: (any MapSnappedNavDebugObserving)?
@@ -256,7 +261,7 @@ final class MapSnappedNavigator: NSObject {
         guard let target, !mode.isFree else { return released(translation: translation, speed: speed) }
         let direction = MapSwipeClassifier.stepDirection(forTranslation: translation)
         // The trail's face grew (#2924): back, or forward again.
-        if retraceIfAsked(direction) { return }
+        if retraceIfAsked(direction, onto: target.id) { return }
         stepped()
         land(target, direction: direction)
     }
@@ -277,31 +282,20 @@ final class MapSnappedNavigator: NSObject {
                 to: host.snappedFocusSpot, among: host.snappedCandidates(), within: host.snappedComfortZone
             )
         }
-        let direction = MapSwipeClassifier.stepDirection(forTranslation: translation)
-        // The trail first (#2924): back, or forward again.
-        if retraceIfAsked(direction) { return }
-        step(direction)
+        step(MapSwipeClassifier.stepDirection(forTranslation: translation))
     }
 
     // MARK: - The aim (#2832)
 
     /// What a swipe of `translation` at `speed` aims at now, from the
-    /// focused face, once it has slid past the scrub's start: the trail's
-    /// face when the flick retraces it (#2924) — on the screen or just off
-    /// it; farther, nothing grows and the release retraces it all the same —
-    /// else the release's own rule (`MapSnappedAim.aim`).
-    func aim(translation: CGVector, speed: CGFloat) -> MapSnappedAim.Aim? {
-        let candidates = host.snappedCandidates()
-        if hypot(translation.dx, translation.dy) >= MapStepScrub.start {
-            let direction = MapSwipeClassifier.stepDirection(forTranslation: translation)
-            if let retrace = retrace(direction) {
-                guard let face = retrace.target.face,
-                      let target = (candidates + host.snappedOffscreenCandidates()).first(where: { $0.id == face })
-                else { return nil }
-                let onScreen = candidates.contains { $0.id == face }
-                return MapSnappedAim.Aim(target: target, direction: direction, onScreen: onScreen)
-            }
-        }
+    /// focused face, once it has slid past the scrub's start: the release's
+    /// own rule (`MapSnappedAim.aim`), the faces as drawn now. The trail's
+    /// face (#2924) only when it is that face (#2982): the way back never
+    /// jumps over a face.
+    func aim(
+        translation: CGVector, speed: CGFloat, candidates drawn: [MapSnappedPick.Candidate]? = nil
+    ) -> MapSnappedAim.Aim? {
+        let candidates = drawn ?? host.snappedCandidates()
         let swipe = MapSnappedAim.Swipe(
             translation: translation, origin: aimOrigin(candidates), onScreen: candidates,
             offScreen: { self.host.snappedOffscreenCandidates() }, reach: tuning.offscreenReach * host.snappedViewSide,
@@ -310,10 +304,12 @@ final class MapSnappedNavigator: NSObject {
         return MapSnappedAim.aim(swipe, tuning: tuning)
     }
 
-    /// Where a step starts: the focused face, else the focus spot.
+    /// Where a step starts: the focused face's drawn centre (#2982) — as it
+    /// was when a scrubbed swipe's aim began — else the focus spot.
     func aimOrigin(_ candidates: [MapSnappedPick.Candidate]) -> CGPoint {
+        if let swipeOrigin { return swipeOrigin }
         let focused = focusedID
-        return candidates.first { $0.id == focused }?.centre ?? host.snappedFocusSpot
+        return candidates.first { $0.id == focused }?.aimCentre ?? host.snappedFocusSpot
     }
 
     /// Nothing aimed any more: the faces rewind.
@@ -334,7 +330,8 @@ final class MapSnappedNavigator: NSObject {
     func scrub(translation: CGVector, speed: CGFloat, haptics: Bool = true) {
         let candidates = host.snappedCandidates()
         let origin = aimOrigin(candidates)
-        let aim = aim(translation: translation, speed: speed)
+        let aim = aim(translation: translation, speed: speed, candidates: candidates)
+        if aim != nil, swipeOrigin == nil { swipeOrigin = origin }
         let distance = hypot(translation.dx, translation.dy)
         if arming.update(MapStepScrub.progress(distance: distance)), haptics { playHaptic(.armed) }
         let progress = MapStepScrub.shownProgress(distance: distance)
@@ -349,10 +346,19 @@ final class MapSnappedNavigator: NSObject {
             (candidates + host.snappedOffscreenCandidates()).first { $0.id == held.id }
         }
         let holds = latched.map { held in
-            let way = CGVector(dx: held.centre.x - origin.x, dy: held.centre.y - origin.y)
+            let centre = held.aimCentre
+            let way = CGVector(dx: centre.x - origin.x, dy: centre.y - origin.y)
             return MapStepScrub.angle(way, aim.direction) <= (tuning.cones.last ?? 70)
         } ?? false
-        let id = aimLatch.update(best: best.id, direction: aim.direction, latchedHolds: holds)
+        // The faces moved under the finger (#2982): the way the held face
+        // won, is it still the first?
+        let stillFirst = latched.map { held in
+            guard let won = aimLatch.won, held.id != best.id else { return true }
+            return plannedStep(won, candidates: candidates)?.id == held.id
+        } ?? true
+        let id = aimLatch.update(
+            best: best.id, direction: aim.direction, latchedHolds: holds, stillFirst: stillFirst
+        )
         let target = id == best.id ? best : latched ?? best
         if target.id != aimKey, haptics { playHaptic(.tick) }
         aimKey = target.id
@@ -367,6 +373,7 @@ final class MapSnappedNavigator: NSObject {
 
     private func resetScrub(keepingArming: Bool = false) {
         scrubTarget = nil
+        swipeOrigin = nil
         aimLatch.reset()
         if !keepingArming { arming = MapScrubArming() }
     }
@@ -535,9 +542,11 @@ final class MapSnappedNavigator: NSObject {
     /// the last step left, or forward to the one the next step reached —
     /// with the step's own move, backwards going back, while the camera is
     /// where the trail left it; after the viewer's own move, a pan or a cut
-    /// from where the map is. False: a new step.
-    private func retraceIfAsked(_ direction: CGVector) -> Bool {
-        guard let planned = plannedRetrace(direction) else { return false }
+    /// from where the map is. Only when that post's face is the one the
+    /// step lands on, `face` (#2982): the first the finger points at. False:
+    /// a new step.
+    private func retraceIfAsked(_ direction: CGVector, onto face: String?) -> Bool {
+        guard let planned = plannedRetrace(direction, onto: face) else { return false }
         let retrace = planned.retrace, drawn = planned.drawn
         let spot = retrace.target
         let move = trail.move(for: retrace)
@@ -556,10 +565,15 @@ final class MapSnappedNavigator: NSObject {
     }
 
     /// The retrace a flick `direction` takes (#2924), and the trail's face
-    /// drawn now: nil when the trail holds nothing that way, or nothing
-    /// there to go to. The step reads it, and the debug overlay (#2981).
-    func plannedRetrace(_ direction: CGVector) -> (retrace: MapStepTrail.Retrace, drawn: MapSnappedPick.Candidate?)? {
-        guard let retrace = retrace(direction) else { return nil }
+    /// drawn now: nil when the trail holds nothing that way, nothing there
+    /// to go to, or when its face is not the step's own target `face` — the
+    /// first the finger points at (#2982): a re-composed layout, a long step
+    /// or a pan put another face on the way, and the geometry wins. The step
+    /// reads it, and the debug overlay (#2981).
+    func plannedRetrace(
+        _ direction: CGVector, onto face: String?
+    ) -> (retrace: MapStepTrail.Retrace, drawn: MapSnappedPick.Candidate?)? {
+        guard let face, let retrace = retrace(direction), retrace.target.face == face else { return nil }
         let spot = retrace.target
         let drawn = spot.face.flatMap { face in host.snappedCandidates().first { $0.id == face } }
         guard drawn != nil || spot.post != nil else { return nil }
@@ -581,13 +595,14 @@ final class MapSnappedNavigator: NSObject {
         )
     }
 
-    /// One step in `direction` from the focused post.
+    /// One step in `direction` from the focused post: to the first face
+    /// that way (#2982), back or forward on the trail when it is the trail's
+    /// (#2924).
     func step(_ direction: CGVector) {
-        // The trail first (#2924), whatever the scores.
-        if retraceIfAsked(direction) { return }
-        let candidates = host.snappedCandidates()
+        let target = plannedStep(direction, candidates: host.snappedCandidates())
+        if retraceIfAsked(direction, onto: target?.id) { return }
         stepped()
-        land(plannedStep(direction, candidates: candidates), direction: direction)
+        land(target, direction: direction)
     }
 
     /// Nothing that way, on the screen or within reach (the owner
@@ -694,10 +709,11 @@ final class MapSnappedNavigator: NSObject {
         return MapSnappedPick.nearest(to: point, among: candidates)
     }
 
-    /// The step's target: a post drawn on the screen in the cone first; else
-    /// the nearest off the screen in the cone, within `reach` of `origin` —
-    /// the camera then glides it in (the owner 2026-12-09: a swipe towards
-    /// the screen's empty edge only rebounded). Nil: the map reaches.
+    /// The step's target: the first face drawn on the screen that way (the
+    /// corridor's, else the nearest within ±45°, #2982); else the nearest
+    /// off the screen in the cone, within `reach` of `origin` — the camera
+    /// then glides it in (the owner 2026-12-09: a swipe towards the screen's
+    /// empty edge only rebounded). Nil: the map reaches.
     static func next(
         from origin: CGPoint, direction: CGVector, onScreen: [MapSnappedPick.Candidate],
         offScreen: () -> [MapSnappedPick.Candidate], reach: CGFloat, excluding focused: String?,

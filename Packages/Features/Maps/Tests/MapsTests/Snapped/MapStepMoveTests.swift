@@ -181,21 +181,24 @@ struct MapStepMoveTests {
         MapSnappedPick.Candidate(id: id, centre: CGPoint(x: x, y: y))
     }
 
-    /// The cone widens instead of stopping: a face 80° off the flick is
-    /// taken (40°, 70°, then 90°).
+    /// Off the screen, the cone widens instead of stopping: a face 80° off
+    /// the flick is taken (40°, 70°, then 90°). On the screen, a step stays
+    /// within ±45° (#2982).
     @Test func theConeWidensToNinetyDegrees() {
         let calm = MapSnappedNavTuning.standard
         #expect(calm.cones == [40, 70, 90])
         let up = CGVector(dx: 0, dy: -1)
         // 80° off "up": almost straight to the right, a little up.
         let side = Self.candidate("side", 200 + 100 * sin(80 * .pi / 180), 400 - 100 * cos(80 * .pi / 180))
-        func first(_ tuning: MapSnappedNavTuning) -> String? {
+        func first(_ tuning: MapSnappedNavTuning, onScreen: Bool = false) -> String? {
             MapSnappedAim.ranked(
-                from: CGPoint(x: 200, y: 400), direction: up, onScreen: [side], offScreen: { [] }, reach: 0,
-                excluding: nil, seen: [], tuning: tuning, whole: false
+                from: CGPoint(x: 200, y: 400), direction: up, onScreen: onScreen ? [side] : [],
+                offScreen: { onScreen ? [] : [side] }, reach: 1_000, excluding: nil, seen: [], tuning: tuning,
+                whole: false
             ).first?.id
         }
         #expect(first(calm) == "side")
+        #expect(first(calm, onScreen: true) == nil)
     }
 
     private static func post(_ id: String, _ latitude: Double, _ longitude: Double) -> MapSnappedReach.Post {

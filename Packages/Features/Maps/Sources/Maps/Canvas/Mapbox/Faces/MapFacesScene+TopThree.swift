@@ -73,11 +73,23 @@ extension MapFacesScene {
             guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
                   record.hasPicture, let anchor = frame.screenPoint(record.anchor) else { return nil }
             // Where the pass laid it, not where the focus pushed it (#2863,
-            // `PlacementLens`): a push never changes the steps' order.
+            // `PlacementLens`): the camera centres a step's post there.
             let offset = layout.undisplaced[entry.id] ?? entry.offset
-            return MapSnappedPick.Candidate(
+            var candidate = MapSnappedPick.Candidate(
                 id: entry.id, centre: CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
             )
+            // And as it is drawn now (#2982, the owner 2026-12-16: the aim
+            // read where the faces were laid while the scrub grew the target
+            // and moved its neighbours, up to 44 pt away): what the swipe's
+            // corridor meets — the taps' slot (`MapFaceSlot`).
+            if let slot = model.slot(of: entry.id, includingHidden: true, placing: { frame.placed($0) }) {
+                let halves = slot.halves
+                candidate.drawn = MapSnappedPick.Frame(
+                    centre: slot.centre, halves: CGSize(width: halves.width, height: halves.height),
+                    corner: CGFloat(slot.corner)
+                )
+            }
+            return candidate
         }
     }
 
