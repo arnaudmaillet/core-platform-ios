@@ -2,7 +2,8 @@ import UIKit
 
 // The map teaches by playing it (#2940) on the Mapbox map: the ghost thumb
 // drives the swipe's own scrub (`MapSnappedNavigator.ghostScrub`), from the
-// focused face toward its nearest neighbour's step; the viewer's steps end
+// focused face the way a finger steps onto its nearest neighbour (toward it
+// when the swipe points the way, #2982); the viewer's steps end
 // its lesson; the viewer's pinches bring the edge zoom's hint at the third.
 
 extension MapboxCanvas: MapGhostHost {
@@ -25,7 +26,9 @@ extension MapboxCanvas: MapGhostHost {
               edgeZoom?.isMoving != true, let focused = navigator.focusedID else { return nil }
         let candidates = snappedCandidates()
         guard let face = candidates.first(where: { $0.id == focused }),
-              let route = MapGhostRoute.toward(nearestTo: face, among: candidates) else { return nil }
+              let route = MapGhostRoute.toward(
+                  nearestTo: face, among: candidates, pointsTheWay: navigator.pointsTheWay
+              ) else { return nil }
         return MapGhostRoute(
             origin: mapView.convert(route.origin, to: container), way: route.way, neighbour: route.neighbour
         )

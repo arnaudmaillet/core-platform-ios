@@ -51,6 +51,8 @@ enum DebugDashboardWiring {
         entries.append(container.makeMapFocusSpotDebugEntry())
         // The map's first-run teaching, to try again (#2940).
         entries.append(container.makeMapTeachingDebugEntry())
+        // The swipe's way: pointing (shipped) or the drag, to compare (#2982).
+        entries.append(container.makeMapSwipeWayDebugEntry())
         // The map's debug overlay: gestures, navigation and faces (#2981).
         entries.append(container.makeMapDebugOverlayEntry())
         entries.append(DebugDashboard.logsEntry)

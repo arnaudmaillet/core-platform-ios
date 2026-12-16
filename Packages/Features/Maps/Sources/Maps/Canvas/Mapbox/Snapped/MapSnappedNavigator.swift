@@ -266,7 +266,7 @@ final class MapSnappedNavigator: NSObject {
         #endif
         guard commits else { return }
         guard let target, !mode.isFree else { return released(translation: translation, speed: speed) }
-        let direction = MapSwipeClassifier.stepDirection(forTranslation: translation)
+        let direction = MapSwipeClassifier.stepDirection(forTranslation: translation, pointsTheWay: pointsTheWay)
         // The trail's face grew (#2924): back, or forward again.
         if retraceIfAsked(direction, onto: target.id) { return }
         stepped()
@@ -289,7 +289,7 @@ final class MapSnappedNavigator: NSObject {
                 to: host.snappedFocusSpot, among: host.snappedCandidates(), within: host.snappedComfortZone
             )
         }
-        step(MapSwipeClassifier.stepDirection(forTranslation: translation))
+        step(MapSwipeClassifier.stepDirection(forTranslation: translation, pointsTheWay: pointsTheWay))
     }
 
     // MARK: - The aim (#2832)
@@ -308,7 +308,20 @@ final class MapSnappedNavigator: NSObject {
             offScreen: { self.host.snappedOffscreenCandidates() }, reach: tuning.offscreenReach * host.snappedViewSide,
             focused: focusedID, seen: seen
         )
+        var tuning = tuning
+        tuning.pointsTheWay = pointsTheWay
         return MapSnappedAim.aim(swipe, tuning: tuning)
+    }
+
+    /// Whether the swipe points the way now (#2982): the tuning's; in DEBUG,
+    /// the dashboard's "Map: swipe points the way" when switched off, read at
+    /// every gesture.
+    var pointsTheWay: Bool {
+        #if DEBUG
+        MapSwipeWayPanel.pointsTheWay() ?? tuning.pointsTheWay
+        #else
+        tuning.pointsTheWay
+        #endif
     }
 
     /// The faces the swipe aims at (#2982): as they stood when its scrub

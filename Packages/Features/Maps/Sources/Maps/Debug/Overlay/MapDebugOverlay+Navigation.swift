@@ -23,9 +23,11 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
         var decision: String?
         var decisionColor = MapDebugPalette.text
 
-        /// The way the focus steps: the opposite of the finger.
-        var direction: CGVector? {
-            hypot(translation.dx, translation.dy) > 0.5 ? MapSwipeClassifier.stepDirection(forTranslation: translation) : nil
+        /// The way the focus steps: the finger's when it points the way
+        /// (#2982), else its opposite — the navigator's own rule.
+        func direction(pointsTheWay: Bool) -> CGVector? {
+            guard hypot(translation.dx, translation.dy) > 0.5 else { return nil }
+            return MapSwipeClassifier.stepDirection(forTranslation: translation, pointsTheWay: pointsTheWay)
         }
     }
 
@@ -201,7 +203,7 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
         // The navigator's own: the swipe's corridor starts where the aim
         // began, over the faces as they stood then (#2982).
         let origin = navigator.aimOrigin(navigator.aimCandidates())
-        let direction = trace.direction
+        let direction = trace.direction(pointsTheWay: navigator.pointsTheWay)
         if hub.isOn(.reach), let direction {
             drawAimGeometry(&drawing, navigator, origin: origin, direction: direction, side: canvas.container.bounds)
         }

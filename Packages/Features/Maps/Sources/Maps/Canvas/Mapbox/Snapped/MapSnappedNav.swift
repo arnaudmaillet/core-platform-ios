@@ -17,6 +17,14 @@ struct MapSnappedNavTuning: Equatable {
     /// finger never pans the map, so nothing waits on a decision (#2803).
     var stepMinSpeed: CGFloat = 250
     var stepMinDistance: CGFloat = 40
+    /// The swipe points the way (#2982, the owner 2026-12-16): a swipe left
+    /// aims at and steps to the face on the left of the heard one, right to
+    /// the right, up to the face above, down to the face below — the corridor
+    /// runs the finger's way. False: the drag it replaced (#2803), the step
+    /// against the finger, as a list. DEBUG: the dashboard's "Map: swipe
+    /// points the way" (`MapSwipeWayPanel`), read at every gesture
+    /// (`MapSnappedNavigator.pointsTheWay`).
+    var pointsTheWay = true
     /// The cones around the gesture's direction, in degrees: the first, then
     /// the wider ones when it is empty — widening instead of stopping (#2923).
     /// Since #2982, for the faces off the screen only (`MapSnappedAim`).
@@ -114,11 +122,24 @@ enum MapSwipeClassifier {
         speed >= tuning.stepMinSpeed || distance >= tuning.stepMinDistance
     }
 
-    /// The direction the focus steps in for a swipe of `translation`: a swipe
-    /// up brings the post below — the opposite of the finger, as a list or
-    /// TikTok.
-    static func stepDirection(forTranslation translation: CGVector) -> CGVector {
-        CGVector(dx: -translation.dx, dy: -translation.dy)
+    /// The direction the focus steps in for a swipe of `translation` — the
+    /// one place the finger becomes the step's way (#2982): pointing, the
+    /// finger's own way (a swipe up, the post above); else its opposite (a
+    /// swipe up brings the post below, as a list). Everything after it — the
+    /// aim, the corridor, the trail's way back, the camera — reads the step's
+    /// way, never the finger's.
+    static func stepDirection(
+        forTranslation translation: CGVector, pointsTheWay: Bool = MapSnappedNavTuning.standard.pointsTheWay
+    ) -> CGVector {
+        pointsTheWay ? translation : CGVector(dx: -translation.dx, dy: -translation.dy)
+    }
+
+    /// The finger's way for a step `direction`: `stepDirection`'s inverse
+    /// (the ghost thumb's slide, #2940).
+    static func fingerWay(
+        forStep direction: CGVector, pointsTheWay: Bool = MapSnappedNavTuning.standard.pointsTheWay
+    ) -> CGVector {
+        stepDirection(forTranslation: direction, pointsTheWay: pointsTheWay)
     }
 }
 
