@@ -11,16 +11,19 @@ import CoreGraphics
 ///   anchors (the author's face and name);
 /// - **tile end**: what only the tile end draws — a same layout's cut
 ///   ("… Show more"), a different layout's tile words, a different kind's
-///   own content;
+///   landing (the row's words, the tile's picture);
 /// - **page end**: what only the page end draws — the words the cut hid, a
-///   Follow button, the page's words, the picture at the other end.
+///   Follow button, the page's words, a different kind's departing content
+///   (the page's picture, its text card).
 ///
 /// ⚠️ NEVER TWO TEXTS ABOVE ZERO AT ONCE (the owner, 2026-12-16). For the
 /// two relations whose ends are both words, the tile end is gone before the
 /// page end begins: out over the first `fadeSpan` of the flight, in over the
 /// last, the window's ground and the shared parts alone in between. A
-/// different kind has one picture opaque behind and only the other operand
-/// moving: at most one of them is words.
+/// different kind has one operand opaque behind and only the other moving:
+/// at most one of them is words (#2987: the landing's content behind for the
+/// whole flight, the page's fading over it, so what departs fades over what
+/// it lands on).
 ///
 /// Measured against the flight's share, not its time, so it is the same
 /// curve on a present, a tap-back, a released grab and a caught flight, and
@@ -65,11 +68,13 @@ public struct ZoomContentPose: Equatable, Sendable {
             tileEnd = Self.eased((share - (1 - Self.fadeSpan)) / Self.fadeSpan)
             pageEnd = Self.eased((Self.fadeSpan - share) / Self.fadeSpan)
         case .differentKind:
-            // The two-operand blend, as `PostGridFlightCard` draws it: the
-            // picture at the other end opaque behind, the card's own content
-            // rising over it toward the tile.
-            tileEnd = share
-            pageEnd = 1
+            // The two-operand blend (#2987): the landing's content opaque
+            // behind, the page's fading over it as the flight nears the tile.
+            // A picture card draws the same two operands its own way — the
+            // page's picture behind, its own rising (`PostGridFlightCard`):
+            // two opaque pictures make the same frame either way round.
+            tileEnd = 1
+            pageEnd = 1 - share
         }
     }
 

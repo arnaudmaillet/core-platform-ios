@@ -70,6 +70,10 @@ public final class PostGridWordsFlightCard: UIView, ZoomFlightCard {
     private var footShift: (tile: CGFloat, page: CGFloat) = (0, 0)
     /// The progress last posed (1 the tile, 0 the page).
     private(set) var posedShare: CGFloat = 1
+    /// What the row stands on in its list (#2987): the ground a close whose
+    /// page is another kind lands on (`zoomContentGround`). Nil: the
+    /// window's, as a close onto the post's own page wears it.
+    public var ground: UIColor?
 
     /// `page` nil: the page could not say where its card is (not laid out
     /// yet); the twin then lands at the top of the page's window, under its
@@ -186,6 +190,8 @@ public final class PostGridWordsFlightCard: UIView, ZoomFlightCard {
         // last of the flight, against the window's ground.
         if zoomContentRelation == .differentLayout { row.alpha = pose.tileEnd }
     }
+
+    public var zoomContentGround: UIColor? { ground }
 
     /// Whether the twin rides a page window — the flight's crop — rather
     /// than being its own window.

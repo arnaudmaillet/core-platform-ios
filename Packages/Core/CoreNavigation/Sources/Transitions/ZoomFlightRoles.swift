@@ -41,7 +41,9 @@ public enum ZoomContentRelation: Sendable, Equatable, CaseIterable {
     /// two-operand blend (`ZoomFlightContent.setZoomContentBlend`), one
     /// operand opaque behind, only the other fades. Every picture's flight is
     /// this one: with the same picture at both ends the blend is inert and
-    /// the picture flies as one view, exactly as before #2984.
+    /// the picture flies as one view, exactly as before #2984. A picture and
+    /// words (#2987) fly as `ZoomMixedEndsCard`: the landing's content opaque
+    /// behind, the page's fading over it.
     case differentKind
 
     /// Whether the FLIGHT places the content in its window — a picture's page
@@ -145,6 +147,28 @@ public protocol ZoomFlightContent: UIView {
     /// the alphas follow the law rather than the flight's linear sweep.
     /// Default: nothing — a picture's content is posed by its blend.
     func applyZoomContentPose(_ pose: ZoomContentPose)
+
+    /// Whether the content places itself in its window rather than being
+    /// placed by the flight (#2987): words, and a content whose two ends are
+    /// different kinds (`ZoomMixedEndsCard`), whose relation is
+    /// `.differentKind` and whose parts are still its own to place. Nil — the
+    /// default — as its relation says (`ZoomContentRelation.flightPlacesContent`),
+    /// so the relation is still read once.
+    var zoomContentPlacesItself: Bool? { get }
+
+    /// Whether the content is WORDS (#2987): what decides, with the page's
+    /// own content, whether a close's two ends differ in kind. Nil — the
+    /// default — as its relation says: words unless `.differentKind`. A
+    /// picture OF words (the map's heard text tile, #2952) says true: a
+    /// page's words must never fade over it.
+    var zoomContentDrawsWords: Bool? { get }
+
+    /// What the content stands on at its own end (#2987): the ground of the
+    /// landing it is the twin of — a list's ground under a row of words. A
+    /// close whose two ends differ takes it as its window's ground, so the
+    /// departing content fades over the colour it lands on. Nil — the
+    /// default — for a content that covers its window (a picture).
+    var zoomContentGround: UIColor? { get }
 }
 
 public extension ZoomFlightContent {
@@ -152,6 +176,9 @@ public extension ZoomFlightContent {
     func setZoomContentBlend(_ t: CGFloat) {}
     var zoomPresentedContentBlend: CGFloat? { nil }
     func applyZoomContentPose(_ pose: ZoomContentPose) {}
+    var zoomContentPlacesItself: Bool? { nil }
+    var zoomContentDrawsWords: Bool? { nil }
+    var zoomContentGround: UIColor? { nil }
 }
 
 /// The WINDOW role (#2984): the post's outline — its frame, its corner and

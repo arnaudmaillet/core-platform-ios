@@ -62,6 +62,10 @@ struct SnapFlightPhase {
     /// (`carryTextPageWords`) — and the panel ground it cleared.
     var carriesWords = false
     var carriedPanelGround: UIColor?
+    /// The close being built fades this page over a landing of another kind
+    /// (#2987, `makeZoomDepartureContent`): a grab cuts the page's interface
+    /// at a committed release, as a page of words' does.
+    var departsMixed = false
     /// The live arrival a present's card carries (#2926,
     /// `zoomArrivalLiveMediaSurface`): the page's player, held for the flight.
     var heroArrival: HeroLiveArrival?

@@ -79,13 +79,25 @@ extension PostGridPageView {
             captionLines: captionExpansion.isExpanded(postID) ? nil : PostGridListRowCell.captionLineLimit,
             revealTitle: PostGridListRowCell.showMoreTitle
         )
-        return PostGridWordsFlightCard(
+        let twin = PostGridWordsFlightCard(
             post: post, width: width, imagePipeline: bandImagePipeline, scenery: rowScenery(for: post),
             tile: tile, page: wordsPageEnd(pageEnd, tile: tile),
             pageCardIsOnScreen: pageEnd?.cardIsOnScreen ?? true,
             // Their emotes take over from the twin's on the same frame (#2986).
             playsAlongside: [row, pageEnd?.cardView].compactMap { $0 }
         )
+        twin.ground = listGround
+        return twin
+    }
+
+    /// What this list's rows stand on (#2987): the first opaque ground under
+    /// it — the screen's — as drawn now. A close whose page is another kind
+    /// lands on it (`PostGridWordsFlightCard.ground`).
+    var listGround: UIColor? {
+        let grounds = sequence(first: self as UIView, next: { $0.superview }).compactMap { view in
+            view.backgroundColor.map { $0.resolvedColor(with: view.traitCollection) }
+        }
+        return grounds.first { $0.cgColor.alpha > 0.99 }
     }
 
     /// The page end the twin lands on: the page's card, or — a page that

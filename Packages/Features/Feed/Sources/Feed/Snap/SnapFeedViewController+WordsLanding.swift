@@ -41,14 +41,14 @@ extension SnapFeedViewController {
 
     /// The page a flight lands on or leaves from: the active one, else the
     /// settled one (a page not on screen yet, at a present).
-    private var flightPageID: PostID? {
+    var flightPageID: PostID? {
         let index = lifecycle.activeIndex ?? settledPageIndex
         return orderedIDs.indices.contains(index) ? orderedIDs[index] : nil
     }
 
     /// Whether `id`'s page stands on words: a text post, or — its model not
     /// held yet — a page its route said was text.
-    private func pageStandsOnWords(_ id: PostID) -> Bool {
+    func pageStandsOnWords(_ id: PostID) -> Bool {
         modelsByID[id].map { $0.mediaURL == nil } ?? !arrivalHasMedia
     }
 
@@ -68,7 +68,7 @@ extension SnapFeedViewController {
 
     /// The text page `id`'s card row, realized: its engaged or previewed
     /// panel's, else its stand-in's (#2855).
-    private func textPageCardCell(for id: PostID) -> TextPageCardCell? {
+    func textPageCardCell(for id: PostID) -> TextPageCardCell? {
         textPagePanel(for: id)?.stream.captionCardCell ?? commentsCoordinator.standInCardCell(for: id)
     }
 
@@ -84,6 +84,9 @@ extension SnapFeedViewController {
     /// after the landing.
     func carryTextPageWords(_ carried: Bool) {
         if carried, isKeyboardOnScreen { view.window?.endEditing(true) }
+        // A page fading over another kind's landing (#2987): its interface
+        // is cut at the release too, never faded over the landing's content.
+        if carried, flight.departsMixed { activeSnapCell?.pageGrab.cutsOnRelease = true }
         guard flight.carriesWords || !carried, let id = flightPageID else { return }
         let panel = textPagePanel(for: id)
         textPageCardCell(for: id)?.alpha = carried ? 0 : 1
@@ -102,6 +105,7 @@ extension SnapFeedViewController {
         let carried = flight.carriesWords
         carryTextPageWords(false)
         flight.carriesWords = false
+        flight.departsMixed = false
         // The page's card takes the emotes over from the twin in this very
         // transaction, on the shared clock (#2986), not on the monitor's tick.
         if carried { EmoteLabel.recheckVisibility() }

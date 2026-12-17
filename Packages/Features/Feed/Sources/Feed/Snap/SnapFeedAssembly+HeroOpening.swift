@@ -187,12 +187,15 @@ extension SnapFeedAssembly {
         }
         #endif
         #if DEBUG
-        // `-hero-demo-grab`: dismiss the pushed post by grab once it lands, so a
-        // scripted run can see the surface UNDERNEATH in its returned state.
-        // The reveal that runs while the post covers it is only observable there.
+        // `-hero-demo-grab [delay]`: dismiss the pushed post by grab once it
+        // lands, so a scripted run can see the surface UNDERNEATH in its
+        // returned state. The reveal that runs while the post covers it is
+        // only observable there. A longer delay lets `-snap-start-index` page
+        // the reader first: a close onto another kind (#2987).
         if LaunchArgument.heroDemoGrab.isPassed() {
+            let delay = LaunchArgument.heroDemoGrab.doubleValue() ?? 1.5
             transition.onDestinationShown = { [weak transition] in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                     transition?.debugScriptedGrab()
                 }
             }
@@ -260,10 +263,10 @@ extension SnapFeedAssembly {
                 feed: destination, landing: cardLanding, on: nav,
                 retainer: retainer, session: session
             )
-            // A row of words (#2985): the hero carries its own words home, the
-            // card close everything else — a photograph, or another post's
-            // words the reader paged on to. One question, asked from both sides.
-            if origin.words != nil, let close = retainer.cardClose {
+            // The hero carries every close home (#2985, #2987): a row's own
+            // words, a page of another kind, another post's words — the card
+            // close declines them all. One question, asked from both sides.
+            if let close = retainer.cardClose {
                 close.heroLandingAcceptsHero = { [weak source] in source?.zoomLandingAcceptsHero ?? false }
                 close.heroLandingReceivesWords = { [weak source] in source?.zoomLandingReceivesWords ?? false }
             }

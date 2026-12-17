@@ -163,9 +163,13 @@ public final class PostAuthorBandView: UIView {
         return PostCardMenuAuthor(handle: model.handle, face: face.shownPicture)
     }
 
+    /// Whether the "..." is drawn: what a twin of the row wears (#2987,
+    /// `PostGridRowScenery(drawnBy:)`).
+    var drawsMenu: Bool { !menuButton.isHidden }
+
     #if DEBUG
     /// Whether the "..." is drawn.
-    var debugShowsMenu: Bool { !menuButton.isHidden }
+    var debugShowsMenu: Bool { drawsMenu }
     #endif
 
     /// What the band is currently drawing.

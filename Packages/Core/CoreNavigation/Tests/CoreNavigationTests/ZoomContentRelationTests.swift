@@ -54,13 +54,18 @@ struct ZoomContentRelationTests {
 
     // MARK: - Different kind: the two-operand blend
 
-    /// Text ↔ picture, or two pictures: one operand opaque behind for the
-    /// whole flight, only the card's own content moving over it.
-    @Test func aDifferentKindKeepsOneOperandOpaqueAndMovesOnlyTheOther() {
-        #expect(shows(pose(.differentKind, 1), shared: 1, tile: 1, page: 1))
-        #expect(shows(pose(.differentKind, 0.5), shared: 1, tile: 0.5, page: 1),
-                "the operand behind must stay opaque: two transparent pictures otherwise")
-        #expect(shows(pose(.differentKind, 0), shared: 1, tile: 0, page: 1))
+    /// Text ↔ picture, or two pictures (#2987): the landing's operand opaque
+    /// behind for the whole flight, only the page's moving over it — what
+    /// departs fades over what it lands on.
+    @Test func aDifferentKindKeepsTheLandingOpaqueAndFadesOnlyThePage() {
+        #expect(shows(pose(.differentKind, 1), shared: 1, tile: 1, page: 0))
+        #expect(shows(pose(.differentKind, 0.5), shared: 1, tile: 1, page: 0.5),
+                "the operand behind must stay opaque: two transparent operands otherwise")
+        #expect(shows(pose(.differentKind, 0), shared: 1, tile: 1, page: 1))
+        for step in 0...100 {
+            let current = pose(.differentKind, CGFloat(step) / 100)
+            #expect(current.tileEnd == 1, "the landing behind moved at \(current.tileShare)")
+        }
     }
 
     /// The flight places a picture's content; words place themselves, so the

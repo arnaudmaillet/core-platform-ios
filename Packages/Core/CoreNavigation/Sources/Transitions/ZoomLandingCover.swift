@@ -55,7 +55,7 @@ extension ZoomFlight {
         let corner = card.layer.cornerRadius
         let standing = mediaCard.frame
         let window = ZoomPageWindowCard(
-            media: mediaCard, framing: framing, frame: frame, relation: contentPoser.relation
+            media: mediaCard, framing: framing, frame: frame, contentPlacesItself: contentPoser.placesItself
         )
         window.autoresizingMask = resizing
         window.isUserInteractionEnabled = false

@@ -76,6 +76,20 @@ public struct ZoomPageFraming {
         self.fillsArea = fillsArea && area != nil
     }
 
+    /// A page whose content covers the whole window, on `backdrop` (#2987):
+    /// a mixed close's window on the landing's ground, a page that fills.
+    /// Its aspect is unused: the content covers its area, the whole window.
+    static func whole(on backdrop: Backdrop) -> ZoomPageFraming {
+        ZoomPageFraming(wholeOn: backdrop)
+    }
+
+    private init(wholeOn backdrop: Backdrop) {
+        mediaAspect = CGSize(width: 1, height: 1)
+        self.backdrop = backdrop
+        pictureArea = CGRect(x: 0, y: 0, width: 1, height: 1)
+        fillsArea = true
+    }
+
     /// The picture's area in a window of `size`: the share, scaled to it.
     public func areaRect(inWindowOfSize size: CGSize) -> CGRect {
         guard let area = pictureArea else { return CGRect(origin: .zero, size: size) }

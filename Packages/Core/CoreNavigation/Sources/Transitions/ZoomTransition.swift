@@ -227,6 +227,15 @@ public protocol ZoomTransitionSource: ZoomArrivalLiveMediaProviding {
     /// ⚠️ A REQUIREMENT, read through the existential (`zoomLandingAcceptsHero`).
     var zoomLandingReceivesWords: Bool { get }
 
+    /// Whether the close being staged leaves from ANOTHER post than the one
+    /// it lands on (#2987): asked after `zoomSourceWillStageDismissal`. Two
+    /// posts' words are never one view, so their close fades one into the
+    /// other through the ground (`ZoomMixedEndsCard`, `.differentLayout`).
+    /// Default false: the post it lands on, or a source that cannot tell.
+    ///
+    /// ⚠️ A REQUIREMENT, read through the existential (`zoomLandingAcceptsHero`).
+    var zoomDismissalLeavesAnotherPost: Bool { get }
+
     /// The time in its clip of the picture this source is showing, when it is
     /// a clip played back as something other than a player — a map marker's
     /// baked preview sheet (#625). The destination starts its own playback
@@ -249,6 +258,7 @@ public extension ZoomTransitionSource {
     func zoomFinalizeLanding() {}
     var zoomLandingAcceptsHero: Bool { true }
     var zoomLandingReceivesWords: Bool { false }
+    var zoomDismissalLeavesAnotherPost: Bool { false }
     var zoomFlightMediaTime: TimeInterval? { nil }
 }
 
@@ -405,6 +415,23 @@ public protocol ZoomTransitionDestination: FlightDestination, ZoomArrivalLiveMed
     /// existential — the conformer's answer invisible, the default's nil the
     /// only one anyone gets (`ZoomExistentialDispatchTests` guards it).
     func zoomPageFraming(sourcePicture: UIImage?) -> ZoomPageFraming?
+
+    /// The page's OWN content, as a close's departing operand when the
+    /// landing is another kind or another post's words (#2987): a live twin
+    /// of a text page's words (its emotes playing), or a media page's
+    /// picture as the page shows it. The flight sets it in the page's own
+    /// composition (`zoomPageFraming`: its ground, its backdrop, its picture
+    /// area) and fades it over the landing's content (`ZoomMixedEndsCard`).
+    ///
+    /// Asked only once a close has decided its ends differ, so a page may
+    /// get ready for it here — put its words aside under a grab, cut its
+    /// interface on the release. A page that cannot draw its words yet (a
+    /// post not loaded) answers a content of words with nothing drawn: the
+    /// window then flies the page's ground. Default nil: no second operand,
+    /// the card flies alone.
+    ///
+    /// ⚠️ A REQUIREMENT, for the reason `zoomPageFraming` gives.
+    func makeZoomDepartureContent() -> (any ZoomFlightCard)?
 
     /// A fresh, *inert*, full-bleed replica of the active page's chrome
     /// (scrim, caption, engagement rail — page content only, never navigation
@@ -624,6 +651,7 @@ public extension ZoomTransitionDestination {
     var zoomGrabCarriesLiveInterface: Bool { false }
     var zoomDestinationMediaIsRendering: Bool { true }
     func zoomPageFraming(sourcePicture: UIImage?) -> ZoomPageFraming? { nil }
+    func makeZoomDepartureContent() -> (any ZoomFlightCard)? { nil }
     func zoomVerticalDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool { true }
     func zoomHorizontalDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool { true }
     func zoomUpwardDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool { false }

@@ -199,8 +199,13 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
 
     public func makeZoomFlightCard() -> any ZoomFlightCard {
         // A row of words flies its live twin (#2985), built fresh at every
-        // staging: today's counts, today's Dynamic Type.
-        if let words = origin.words, let twin = words(wordsPageEnd?()) { return twin }
+        // staging: today's counts, today's Dynamic Type. Onto its own page's
+        // card; a close from another post (#2987) asks the page nothing — the
+        // twin stands as the row, and the page's content is the flight's
+        // other operand (`ZoomMixedEndsCard`).
+        if let words = origin.words, let twin = words(zoomDismissalLeavesAnotherPost ? nil : wordsPageEnd?()) {
+            return twin
+        }
         let card = PostGridFlightCard(
             post: origin.post,
             // A close lands on what the origin draws NOW (#1332): a row kept
@@ -300,18 +305,20 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
         origin.words == nil && !(origin.fliesNoPlayer || drawsFace && origin.donateLiveMedia == nil)
     }
 
-    /// A row of words receives its own words (#2985): the page of the post
-    /// it opened. A page the reader paged on to is another post's words —
-    /// the card close carries those home, as a window, until the hero can
-    /// fade one post's words into another's.
-    public var zoomLandingReceivesWords: Bool {
-        guard origin.words != nil else { return false }
-        return (settle?().id ?? origin.post.id) == origin.post.id
-    }
+    /// Every landing of this source receives a page's words, and a row of
+    /// words a picture (`zoomLandingAcceptsHero`'s default): a row of words
+    /// its own page's words as one view (#2985); a page of another kind, or
+    /// another post's words, as the flight's second operand fading over the
+    /// landing (#2987, `ZoomMixedEndsCard`). A reader opened through the hero
+    /// closes through it, whatever it has paged onto.
+    public var zoomLandingReceivesWords: Bool { true }
 
-    /// A row of words receives no picture (#2987 owns the mixed ends): a
-    /// photograph paged onto goes home through the card close.
-    public var zoomLandingAcceptsHero: Bool { origin.words == nil }
+    /// The close being staged leaves from another post than the item's
+    /// (#2987); a later page of the same collection is the same post.
+    public var zoomDismissalLeavesAnotherPost: Bool {
+        guard isStagingDismissal, let settled = settle?().id else { return false }
+        return settled != origin.post.id
+    }
 
     /// A close's landing: the item takes the surface the card was flying, so
     /// it is drawing before the card is taken away — see

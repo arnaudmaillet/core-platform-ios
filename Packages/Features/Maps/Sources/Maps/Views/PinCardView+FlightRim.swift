@@ -81,9 +81,26 @@ extension PinCardView {
         let rim = ridesPageWindow || !wearsRim ? 0 : ringView.layer.borderWidth
         ZoomOutlineLayers.stroke(ringView.layer, path: path, size: size, width: rim, color: ringView.layer.borderColor)
     }
+
+    // MARK: - What it carries (#2987)
+
+    /// Whether the card is a picture OF WORDS — the heard text tile (#2952),
+    /// dressed so by the map's source: a page's words are its own, never an
+    /// operand fading over it (`ZoomFlightContent.zoomContentDrawsWords`).
+    var flightDrawsWords: Bool {
+        get { (objc_getAssociatedObject(self, &PinCardFlightRimKey.flightDrawsWords) as? Bool) ?? false }
+        set {
+            objc_setAssociatedObject(
+                self, &PinCardFlightRimKey.flightDrawsWords, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+            )
+        }
+    }
+
+    var zoomContentDrawsWords: Bool? { flightDrawsWords ? true : nil }
 }
 
 private enum PinCardFlightRimKey {
     nonisolated(unsafe) static var ridesPageWindow: UInt8 = 0
     nonisolated(unsafe) static var outlineExponent: UInt8 = 0
+    nonisolated(unsafe) static var flightDrawsWords: UInt8 = 0
 }

@@ -64,9 +64,10 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     var rimWidths: (tile: CGFloat, page: CGFloat)?
     private var rimLink: CADisplayLink?
 
-    /// `relation`: the content's, as the flight read it at staging. A
-    /// content that places itself keeps the size it laid itself out at.
-    init(media: any ZoomFlightCard, framing: ZoomPageFraming, frame: CGRect, relation: ZoomContentRelation) {
+    /// `contentPlacesItself`: the content's, as the flight read it at
+    /// staging (`ZoomContentPoser`). A content that places itself keeps the
+    /// size it laid itself out at.
+    init(media: any ZoomFlightCard, framing: ZoomPageFraming, frame: CGRect, contentPlacesItself: Bool) {
         self.media = media
         self.framing = framing
         super.init(frame: frame)
@@ -98,7 +99,7 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
         addSubview(backdropView)
         media.autoresizingMask = []
         media.isUserInteractionEnabled = false
-        if relation.flightPlacesContent { media.frame = bounds }
+        if !contentPlacesItself { media.frame = bounds }
         addSubview(media)
         // Its ground is black now, not the source: see the requirement.
         media.zoomCardDidEnterPageWindow()
@@ -161,6 +162,9 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     var zoomWindowContent: any ZoomFlightContent { media }
     var zoomContentRelation: ZoomContentRelation { media.zoomContentRelation }
     func applyZoomContentPose(_ pose: ZoomContentPose) { media.applyZoomContentPose(pose) }
+    var zoomContentPlacesItself: Bool? { media.zoomContentPlacesItself }
+    var zoomContentDrawsWords: Bool? { media.zoomContentDrawsWords }
+    var zoomContentGround: UIColor? { media.zoomContentGround }
 
     // MARK: - ZoomFlightCard
 

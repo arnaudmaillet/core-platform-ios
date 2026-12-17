@@ -292,10 +292,10 @@ struct ZoomFlight {
     ///
     /// Called ONLY from the poses, inside their animation blocks — see
     /// `ZoomPageWindowCard` for what a second writer cost.
-    /// A content that places itself (`ZoomContentRelation.flightPlacesContent`)
-    /// is never written here: resizing it would be a layout pass.
+    /// A content that places itself (`ZoomContentPoser.placesItself`) is
+    /// never written here: resizing it would be a layout pass.
     private func placeMedia(_ rect: CGRect) {
-        guard isFramed, contentPoser.relation.flightPlacesContent else { return }
+        guard isFramed, !contentPoser.placesItself else { return }
         mediaCard.frame = rect
     }
 
@@ -392,24 +392,35 @@ struct ZoomFlight {
             print(String(format: "[zoom-live] %.3f flight staged", CACurrentMediaTime()))
         }
         #endif
-        let card = source.makeZoomFlightCard()
+        let sourceCard = source.makeZoomFlightCard()
         // How the content's two ends differ: read here, ONCE (#2984). A
         // content that places itself keeps the size its owner laid it out at.
-        let poser = ZoomContentPoser(relation: card.zoomContentRelation)
-        if poser.relation.flightPlacesContent { card.frame = pageFrame }
+        let relation = sourceCard.zoomContentRelation
+        // The card's own still is the page's fallback for a shape it has not
+        // measured and a backdrop it has not rendered — a cold open's page has
+        // neither yet, and the tile's cover is the same picture.
+        let pageFraming = destination?.zoomPageFraming(
+            sourcePicture: (sourceCard.zoomCoverSurface as? UIImageView)?.image
+        )
+        // A close whose page is another kind, or another post's words
+        // (#2987): the page's own content joins the card as a second operand.
+        let mixed = presents ? nil : ZoomMixedEndsCard.wrapping(
+            .init(sourceCard, relation: relation), source: source, destination: destination,
+            pageFraming: pageFraming, pageSize: pageFrame.size
+        )
+        let card: any ZoomFlightCard = mixed ?? sourceCard
+        let poser = mixed.map { ZoomContentPoser(relation: $0.zoomContentRelation, placesItself: true) }
+            ?? ZoomContentPoser(relation: relation, placesItself: sourceCard.zoomContentPlacesItself)
+        if !poser.placesItself { card.frame = pageFrame }
         card.isUserInteractionEnabled = false
         // A twin, not content: VoiceOver reads the real screens on either side.
         // Left exposed, it read a duplicate caption and author off the chrome
         // replica — for up to 3s when the card stays on as a landing cover.
         card.accessibilityElementsHidden = true
-        // The card's own still is the page's fallback for a shape it has not
-        // measured and a backdrop it has not rendered — a cold open's page has
-        // neither yet, and the tile's cover is the same picture.
-        let framing = destination?.zoomPageFraming(
-            sourcePicture: (card.zoomCoverSurface as? UIImageView)?.image
-        )
+        // A mixed close's window stands on the landing's ground (#2987).
+        let framing = mixed?.windowFraming ?? pageFraming
         let window = framing.map {
-            ZoomPageWindowCard(media: card, framing: $0, frame: pageFrame, relation: poser.relation)
+            ZoomPageWindowCard(media: card, framing: $0, frame: pageFrame, contentPlacesItself: poser.placesItself)
         }
         window?.accessibilityElementsHidden = true
         window?.rimWidths = (sourceFrame.width, pageFrame.width)
@@ -425,7 +436,7 @@ struct ZoomFlight {
                 width: size.width, height: size.height
             )
         } ?? pageFrame
-        if window != nil, poser.relation.flightPlacesContent {
+        if window != nil, !poser.placesItself {
             // In the window's space from here on, at its page-end place; every
             // later placement is a pose's.
             card.frame = fittedMedia.offsetBy(dx: -pageFrame.minX, dy: -pageFrame.minY)
@@ -445,11 +456,14 @@ struct ZoomFlight {
         // flight. Moving the view that is already rendering has no such window;
         // mirroring stays as the fallback for sources that cannot give theirs
         // up.
-        if card.zoomLiveMediaSurface == nil, let destination,
+        // A content that places itself takes no surface from the page (#2987):
+        // the surface poses below never reach into it, and a page's clip it
+        // did not adopt would be lost to the page on a cancelled grab.
+        if card.zoomLiveMediaSurface == nil, !poser.placesItself, let destination,
            let donated = destination.zoomDonateLiveMediaView() {
             card.adoptZoomLiveMediaView(donated)
         }
-        if card.zoomLiveMediaSurface == nil, let destination {
+        if card.zoomLiveMediaSurface == nil, !poser.placesItself, let destination {
             card.adoptZoomLiveMedia { surface in destination.zoomMirrorLiveMedia(onto: surface) }
             // ⚠️ THE SAME DOOR THE RETRY GOES THROUGH NEEDS THE SAME MANNERS.
             //
@@ -508,7 +522,10 @@ struct ZoomFlight {
         }
         #endif
 
-        let chrome = destination?.zoomFlightChrome()
+        // A mixed close flies no replica of the page's furniture (#2987): a
+        // caption fading over the landing's words would be two texts. The
+        // page's interface leaves at take-off, as a page of words' does.
+        let chrome = mixed == nil ? destination?.zoomFlightChrome() : nil
         if let chrome {
             chrome.autoresizingMask = []
             chrome.bounds = CGRect(origin: .zero, size: pageFrame.size)

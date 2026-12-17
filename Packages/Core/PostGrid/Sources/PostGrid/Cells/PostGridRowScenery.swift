@@ -94,3 +94,24 @@ public struct PostGridRowScenery {
         card.setAuthorFollowOffer(authorFollow, animated: false)
     }
 }
+
+public extension PostGridRowScenery {
+    /// What `row` is drawing beside its post, read off it (#2987): the twin
+    /// of a row ON SCREEN — the text page's card, as a close's departing
+    /// operand — wears exactly that, so its first frame is the card's.
+    @MainActor
+    init(drawnBy row: PostGridListRowCell) {
+        let shown = row.visibleRowActions
+        self.init(
+            showsAuthorMenu: row.authorBand.drawsMenu,
+            showsAuthorIdentity: row.authorBandModel?.showsIdentity ?? true,
+            actions: Actions(
+                repost: shown.repost, bookmark: shown.bookmark, share: shown.share, saved: shown.saved,
+                stake: row.likesKeepsGlyph ? row.viewerStake : nil
+            ),
+            ageText: row.renderedAgeText,
+            authorMark: row.authorRelationMark,
+            authorFollow: row.authorFollowOffer
+        )
+    }
+}

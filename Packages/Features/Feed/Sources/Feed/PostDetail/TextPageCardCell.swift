@@ -74,11 +74,15 @@ final class TextPageCardCell: UICollectionViewCell {
     }
     private var decidedCap: DecidedCap?
     private var caption = ""
+    /// The post the card draws: what a twin of it is built from, as a close
+    /// departs from the page (#2987).
+    private(set) var drawnPost: GalleryPost?
 
     /// The post: whole, or capped at half the page while `fold` says so.
     func configure(with post: GalleryPost, imagePipeline: ImagePipeline, fold: Fold? = nil) {
         card.configure(with: post, imagePipeline: imagePipeline, captionExpanded: true)
         caption = post.caption
+        drawnPost = post
         self.fold = fold
         decidedCap = nil
         card.onRevealFullCaption = { [weak self] in

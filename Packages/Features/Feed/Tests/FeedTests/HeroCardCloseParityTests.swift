@@ -131,11 +131,11 @@ struct HeroCardCloseParityTests {
         #expect(close?.prepareForDismissal != nil)
     }
 
-    /// ⚠️ A ROW OF WORDS (#2985): the hero carries the row's own words home,
-    /// so the card close beside it declines them — and takes a photograph
-    /// paged onto, which a row of words cannot receive (#2987). One question
-    /// (`DismissalArbiter`), asked from both sides.
-    @Test func aRowOfWordsLeavesItsOwnWordsToTheHero() {
+    /// ⚠️ A ROW OF WORDS (#2985, #2987): the hero carries the row's own
+    /// words home, and a page of another kind or another post's words as the
+    /// flight's second operand — so the card close beside it declines them
+    /// all. One question (`DismissalArbiter`), asked from both sides.
+    @Test func aRowOfWordsLeavesEveryCloseToTheHero() {
         let stack = Stack()
         stack.builder.presentSnapFeedHero(
             postIDs: [PostID("t1")], from: stack.presenter,
@@ -144,7 +144,21 @@ struct HeroCardCloseParityTests {
         let close = stack.nav.leasedDelegate as? InteractiveSlideDismissal
         #expect(close != nil, "a flight of words left no card close beside it")
         #expect(close?.heroLandingReceivesWords?() == true, "the card close would take the row's own words")
-        #expect(close?.heroLandingAcceptsHero?() == false, "a photograph paged onto would fly onto words")
+        #expect(close?.heroLandingAcceptsHero?() == true, "the card close would take a photograph paged onto")
+    }
+
+    /// ⚠️ A PHOTOGRAPH'S ROW (#2987): a text page paged onto flies home
+    /// through the hero, the page's card fading over the row's picture —
+    /// never the card-shaped close (`RevealDismissCardView`).
+    @Test func aPicturesRowLeavesATextPageToTheHero() {
+        let stack = Stack()
+        stack.builder.presentSnapFeedHero(
+            postIDs: [PostID("m1")], from: stack.presenter,
+            origin: origin(reveal: reveal(Box()))
+        )
+        let close = stack.nav.leasedDelegate as? InteractiveSlideDismissal
+        #expect(close?.heroLandingReceivesWords?() == true, "the card close would take a text page paged onto")
+        #expect(close?.heroLandingAcceptsHero?() == true)
     }
 
     // MARK: - The dock is UIKit's, and comes back once a close is committed
