@@ -4,9 +4,10 @@ import Foundation
 
 /// A heard text post's tile (#2952, the owner 2026-12-15): the 💬 face of the
 /// post the map focuses grows into a wide, low tile of its own ratio showing
-/// its first lines — no author (the pill under it names them, #2925), no
-/// counts, no "see more" (a tap opens the page). Every other text post keeps
-/// its bubble: two lines on every text face would be a wall of text.
+/// its first lines — no author line (its mark names a known author, #2925,
+/// #2995), no counts, no "see more" (a tap opens the page). Every other text
+/// post keeps its bubble: two lines on every text face would be a wall of
+/// text.
 ///
 /// - **Width**: `widthShare` of the screen's (~240 pt on a 402 pt iPhone),
 ///   35–45 characters a line.

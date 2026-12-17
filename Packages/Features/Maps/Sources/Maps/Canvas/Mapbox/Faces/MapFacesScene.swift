@@ -200,8 +200,6 @@ final class MapFacesScene {
     var focusPin: PlacementPin?
     /// The heard face's satellites (#2982, `MapFacesScene+Satellites`).
     var satellites: MapSatellites?
-    /// The heard pill's size: no satellite sits on it (#2982, r22).
-    var heardPill: CGSize?
     /// The text posts' tiles (#2952, `MapFacesScene+TextTile`).
     var textTiles = MapFacesTextTiles()
     #if DEBUG

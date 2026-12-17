@@ -149,22 +149,23 @@ extension MapsViewController {
         openHeardMenuIfAsked()
     }
 
-    /// `-map-heard-menu <seconds>` (#2942): the heard pill's menu opens, as
-    /// a long press on the heard face would; the pill, the row and the tab
-    /// bar are logged, for the focus spot's clearance check.
+    /// `-map-heard-menu <seconds>` (#2942): the heard face's menu opens, as
+    /// a long press on it would (#2995); the face, the row and the tab bar
+    /// are logged, for the focus spot's clearance check.
     private func openHeardMenuIfAsked() {
         guard let delay = LaunchArgument.mapHeardMenu.doubleValue() else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self, let pill = mvp.heardPill, !pill.isHidden else {
-                return print("[maps] heard menu: no pill")
+            guard let self, let mapbox = canvas as? MapboxCanvas, let id = mapbox.heardFaceID,
+                  let face = mapbox.faceFrame(of: id)?.frame else {
+                return print("[maps] heard menu: no heard face")
             }
             let tabTop = tabBarController.map { $0.tabBar.convert($0.tabBar.bounds, to: view).minY } ?? -1
             print(String(
-                format: "[maps] heard menu: pill=%@ rowTop=%.1f tabTop=%.1f view=%@",
-                NSCoder.string(for: pill.frame.integral), barsStack.frame.minY, tabTop,
+                format: "[maps] heard menu: face=%@ rowTop=%.1f tabTop=%.1f view=%@",
+                NSCoder.string(for: mapbox.mapView.convert(face, to: view).integral), barsStack.frame.minY, tabTop,
                 NSCoder.string(for: view.bounds.size)
             ))
-            pill.openMenu()
+            presentFaceMenu(id)
         }
     }
 

@@ -14,8 +14,6 @@ import UIKit
 /// ```
 ///
 /// - **Where**: on the halo's face, while a face is heard (playing or held).
-///   Under the map MVP flag the issue puts it on the heard pill (#2925),
-///   which does not exist yet: that piece moves `view` there.
 /// - **Follows the face** frame by frame (`frame`, the canvas's answer):
 ///   the faces are drawn in Metal, so the speaker is a view over them, moved
 ///   on the display's clock while it shows.
