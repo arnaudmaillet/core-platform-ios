@@ -529,7 +529,10 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
             return .success(response)
         }
         bff.register(path: "/geo_discovery.v1.GeoDiscoveryService/QueryTile") { [self] (request: GeoDiscovery_V1_QueryTileRequest, headers: Headers) in
-            queryTile(request, filter: headers[Self.filterHeader]?.first, readers: readers(headers))
+            queryTile(
+                request, filter: headers[Self.filterHeader]?.first,
+                since: headers[Self.sinceHeader]?.first.flatMap { Int64($0) }, readers: readers(headers)
+            )
         }
         bff.register(path: "/geo_discovery.v1.GeoDiscoveryService/ListPlacePosts") { [self] (request: GeoDiscovery_V1_ListPlacePostsRequest, headers: Headers) in
             listPlacePosts(request, readers: readers(headers))
@@ -620,9 +623,17 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
     /// unknown or absent tokens fail open to "all".
     static let filterHeader = "x-map-filter"
 
+    /// The map's recent period (#2980, backend#1010 until it lands): the
+    /// earliest publication time, milliseconds since 1970, as the Maps
+    /// repository sends it (`MapRecentWindow.headerName`). Only posts
+    /// published since show; absent or unreadable, every post, as before.
+    /// The widening of a quiet view is the client's: it asks again.
+    static let sinceHeader = "x-map-since"
+
     private func queryTile(
         _ request: GeoDiscovery_V1_QueryTileRequest,
         filter: String?,
+        since: Int64? = nil,
         readers: [String]
     ) -> Result<GeoDiscovery_V1_QueryTileResponse, ConnectError> {
         let viewport = request.viewport
@@ -644,7 +655,7 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
             // everything else keeps its own scattered point — each at its
             // author's level, and only at that level's scale (#3101).
             if Self.antipodes, antipodePositions[post.postID] == nil { return nil }
-            guard matches(filter: filter, post: post),
+            guard matches(filter: filter, post: post), post.publishedAtMS >= since ?? .min,
                   let point = shown(post, at: index, to: readers), Self.shows(point, in: viewport)
             else { return nil }
 
