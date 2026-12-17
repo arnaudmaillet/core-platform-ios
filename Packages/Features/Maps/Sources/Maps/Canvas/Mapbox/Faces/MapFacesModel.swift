@@ -257,6 +257,9 @@ struct MapFacesModel {
     /// from the edge, a margin inside, and the camera stays (the owner,
     /// 2026-12-10: no second movement after a zoom out).
     private(set) var edgeShift: (id: String, shift: CGVector)?
+    /// While set, every retarget springs at its response (DEBUG
+    /// `-map-free-nav`'s un-hearing, `MapFaceQuickSprings`).
+    var quickSprings: MapFaceQuickSprings?
 
     /// The heard face's move off the edge changes: its springs take it (and
     /// the face it left, back to its slot). Half a point is no change.
@@ -432,6 +435,16 @@ struct MapFacesModel {
 
     // MARK: - Layouts
 
+    /// `entry` alone, now (DEBUG `-map-free-nav`'s un-hearing): its face
+    /// springs to that slot and tier; the others wait for the pass.
+    mutating func apply(_ entry: PlacementEntry, at time: Double) {
+        guard records[entry.id]?.isLeaving == false else { return }
+        records[entry.id]?.tier = entry.tier
+        records[entry.id]?.offset = entry.offset
+        records[entry.id]?.diameter = entry.diameter
+        retarget(entry.id, at: time)
+    }
+
     /// A placement pass landed: every record springs to its new slot, tier or
     /// absence, and the draw order follows the layout's priority.
     ///
@@ -571,7 +584,7 @@ struct MapFacesModel {
             ).cornered(goal.corner).aspected(goal.aspect)
             record.motion.snap(jump, at: time)
         }
-        record.motion.retarget(goal, at: max(time, start ?? time))
+        record.motion.retarget(goal, at: max(time, start ?? time), response: quickSprings?.response(at: time))
         record.current = record.motion.sample(at: time)
         records[id] = record
         active.insert(id)

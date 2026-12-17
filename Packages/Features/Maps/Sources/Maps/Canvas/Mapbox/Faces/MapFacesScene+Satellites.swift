@@ -33,8 +33,16 @@ import CoreGraphics
 //   (`frozenSatellites`).
 
 extension MapFacesScene {
-    /// The tops the placement lays (#2982): the heard face alone.
-    var placedTops: [String] { Array(topIDs.prefix(1)) }
+    /// The tops the placement lays (#2982): the heard face alone. None
+    /// while the free map (DEBUG `-map-free-nav`) is free, the halo out:
+    /// no face is heard while it moves, so none grows or drifts — the heard
+    /// one springs back to its true point at its plain size (the owner
+    /// 2026-12-17), and grows again when the halo hops back
+    /// (`MapFreeNav.restDelay`).
+    var placedTops: [String] {
+        guard !(haloSuppressed && MapFlags.freeNav) else { return [] }
+        return Array(topIDs.prefix(1))
+    }
 
     /// The satellites as frozen, while they are the heard face's: what
     /// the placement seats.

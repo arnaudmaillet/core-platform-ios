@@ -9,11 +9,14 @@ struct MapFaceSpring: Equatable {
     private(set) var velocity: Double = 0
     private(set) var target: Double
     private(set) var start: Double = 0
-    let omega: Double
+    private(set) var omega: Double
     let zeta: Double
+    /// Its own response's: what a retarget with none of its own springs at.
+    private let baseOmega: Double
 
     init(response: Double, damping: Double, value: Double) {
-        omega = 2 * .pi / max(response, 0.001)
+        omega = Self.omega(response: response)
+        baseOmega = omega
         zeta = max(damping, 0)
         origin = value
         target = value
@@ -47,14 +50,19 @@ struct MapFaceSpring: Equatable {
         return (value, speed)
     }
 
-    /// Springs to `newTarget` from wherever it is at `time`, its velocity kept.
-    mutating func retarget(_ newTarget: Double, at time: Double) {
+    /// Springs to `newTarget` from wherever it is at `time`, its velocity
+    /// kept — at `response` when given (`MapFaceQuickSprings`), else at its
+    /// own.
+    mutating func retarget(_ newTarget: Double, at time: Double, response: Double? = nil) {
         let now = evaluate(at: time)
         origin = now.value
         velocity = now.velocity
         target = newTarget
         start = time
+        omega = response.map { Self.omega(response: $0) } ?? baseOmega
     }
+
+    private static func omega(response: Double) -> Double { 2 * .pi / max(response, 0.001) }
 
     /// Jumps to `value`, at rest.
     mutating func snap(to value: Double, at time: Double) {
@@ -84,6 +92,18 @@ struct MapFaceSpringConfig: Equatable {
     var fadeResponse: Double = 0.25
 
     static let `default` = MapFaceSpringConfig()
+}
+
+/// A moment in which every face retargeted springs at a response of its own
+/// (DEBUG `-map-free-nav`'s un-hearing, the owner 2026-12-17: the heard face
+/// back to its plain size and place at once, not at the faces' 0.4 s). Its
+/// opacity and dot-ness keep their fade. Past `until`, the springs' own.
+struct MapFaceQuickSprings: Equatable {
+    var response: Double
+    var until: Double
+
+    /// The response a retarget at `time` takes: nil, the springs' own.
+    func response(at time: Double) -> Double? { time < until ? response : nil }
 }
 
 /// One identity's motion: its offset from its anchor (x, y, in points), its
@@ -173,14 +193,16 @@ struct MapFaceMotion: Equatable {
         )
     }
 
-    mutating func retarget(_ goal: Sample, at time: Double) {
-        if x.target != goal.dx { x.retarget(goal.dx, at: time) }
-        if y.target != goal.dy { y.retarget(goal.dy, at: time) }
-        if scale.target != goal.scale { scale.retarget(goal.scale, at: time) }
+    /// Springs to `goal` from where it is at `time`: its place, size,
+    /// corner and aspect at `response` when given, else at their own.
+    mutating func retarget(_ goal: Sample, at time: Double, response: Double? = nil) {
+        if x.target != goal.dx { x.retarget(goal.dx, at: time, response: response) }
+        if y.target != goal.dy { y.retarget(goal.dy, at: time, response: response) }
+        if scale.target != goal.scale { scale.retarget(goal.scale, at: time, response: response) }
         if opacity.target != goal.opacity { opacity.retarget(goal.opacity, at: time) }
         if dot.target != goal.dot { dot.retarget(goal.dot, at: time) }
-        if corner.target != goal.corner { corner.retarget(goal.corner, at: time) }
-        if aspect.target != goal.aspect { aspect.retarget(goal.aspect, at: time) }
+        if corner.target != goal.corner { corner.retarget(goal.corner, at: time, response: response) }
+        if aspect.target != goal.aspect { aspect.retarget(goal.aspect, at: time, response: response) }
     }
 
     mutating func snap(_ goal: Sample, at time: Double) {

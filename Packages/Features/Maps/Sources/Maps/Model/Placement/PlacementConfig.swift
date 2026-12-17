@@ -99,6 +99,10 @@ struct PlacementConfig: Sendable, Equatable {
     /// shows (#2982): a dot there and a faint tether to the face
     /// (`PlacementLayout.tethers`).
     var satelliteTetherShift: Double = 12
+    /// The heard face's drift toward the free map's centre as it grows
+    /// (DEBUG `-map-free-nav`, `PlacementHeardDrift`); its true point shows
+    /// past `satelliteTetherShift` too. Nil: none (the snapped map).
+    var heardDrift: PlacementHeardDrift?
     /// The margin past the crown's outer edge that every face other than
     /// the satellites keeps from the heard face (#2982, the owner 2026-12-16
     /// after r18: no reachable-looking face by the heard face), in points at
