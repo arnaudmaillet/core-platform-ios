@@ -198,6 +198,8 @@ final class MapFacesScene {
     var aimStep: CFTimeInterval = 0
     /// The heard face leaning toward an empty way (#2989, `+Lean`).
     var emptyWayLean = MapEmptyWayLean()
+    /// Satellites fading from one seat to another (#2992, `+CrownMoves`).
+    var seatFades = MapCrownSeatFades()
     /// A finger aims (#2982): no pass, no push, till it lifts; a layout
     /// landing meanwhile waits for the lift.
     var aimHeld = false
@@ -435,6 +437,7 @@ final class MapFacesScene {
         stepTextTile(at: now)
         stepAim(at: now)
         stepLean(at: now)
+        stepSeatFades(at: now)
         // ONE halo pass (#2792): the drop in flight, else the halo at rest.
         // A quiet change (#2922): the old halo fades where it stands. Under
         // them, the aimed target's pre-halo (#2982, r24): the same component;
@@ -495,7 +498,7 @@ final class MapFacesScene {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
             || haloHandoff != nil || haloQuietFade != nil
             || haloFade.isMoving(shown: haloIsShown) || scrub.isMoving || aimIsMoving
-            || emptyWayLean.isMoving(at: CACurrentMediaTime())
+            || emptyWayLean.isMoving(at: CACurrentMediaTime()) || !seatFades.isEmpty
             || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading
     }
 
@@ -678,6 +681,7 @@ extension MapFacesScene {
         debugTap?.layoutWillApply(layout)
         #endif
         noteClosingFlowers(from: lastLayout, to: layout)
+        noteCrownMoves(to: layout)
         lastLayout = layout
         model.apply(layout, at: CACurrentMediaTime())
         requestPictures()
