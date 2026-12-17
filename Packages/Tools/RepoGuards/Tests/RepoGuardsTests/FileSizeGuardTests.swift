@@ -24,7 +24,7 @@ struct FileSizeGuardTests {
         "Packages/Core/CoreNavigation/Sources/Transitions/InteractiveSlideDismissal.swift": 1194,
         "Packages/Core/CoreNavigation/Sources/Transitions/RevealTransition.swift": 1958,
         "Packages/Core/CoreNavigation/Sources/Transitions/ZoomAnimator.swift": 1641,
-        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomDismissInteractionController.swift": 1287,
+        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomDismissInteractionController.swift": 1271,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockEngagementServices.swift": 1114,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialDataset.swift": 1166,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialServices.swift": 1330,

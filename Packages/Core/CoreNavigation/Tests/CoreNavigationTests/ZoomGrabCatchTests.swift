@@ -1,3 +1,4 @@
+import TestSupport
 import Testing
 import UIKit
 @testable import CoreNavigation
@@ -182,6 +183,27 @@ struct DismissDragCatchTests {
         }
     }
 
+    /// #3004: UIKit may stage a pop a pass after it was asked for, so a flick
+    /// whose pan began and ended in one pass is released BEFORE its flight is
+    /// staged. The release is held and flown once staged — not dropped, which
+    /// left a staged grab no finger would ever release: the page frozen in the
+    /// grab, every later grab refused.
+    @Test func aReleaseBeforeTheStagingStillFlies() async throws {
+        try await hosting(startsDeferred: true) { rig in
+            let view = rig.feed.view!
+            rig.driver.beginGrab()
+            rig.driver.releaseGrab(
+                translation: CGPoint(x: 24, y: 0), velocity: CGPoint(x: 2_500, y: 0), ended: true, in: view
+            )
+            #expect(rig.driver.isInteracting, "a release before the staging disarmed the grab")
+            rig.startDeferredPop()
+            #expect(await TestSupport.settle { rig.driver.debugReleaseShield != nil },
+                    "the staged grab was never released: the page waits for a finger that has lifted")
+            #expect(await TestSupport.settle { rig.context.completed != nil })
+            #expect(rig.context.completed == true, "the flick did not fly home")
+        }
+    }
+
     // MARK: - Harness
 
     /// Animation keys on a layer other than the give's transform.
@@ -195,8 +217,8 @@ struct DismissDragCatchTests {
         abs(a.x - b.x) < tolerance && abs(a.y - b.y) < tolerance
     }
 
-    private func hosting(_ body: (CatchRig) async throws -> Void) async rethrows {
-        let rig = CatchRig()
+    private func hosting(startsDeferred: Bool = false, _ body: (CatchRig) async throws -> Void) async rethrows {
+        let rig = CatchRig(startsDeferred: startsDeferred)
         defer { rig.takeDown() }
         try await body(rig)
     }
@@ -218,7 +240,9 @@ private final class CatchRig {
     let driver = ZoomDismissInteractionController()
     let context: CatchTransitionContext
 
-    init() {
+    /// `startsDeferred`: the pop is staged only by `startDeferredPop`, as UIKit
+    /// stages it in a later layout pass (#3004).
+    init(startsDeferred: Bool = false) {
         container = UIView(frame: window.bounds)
         window.addSubview(container)
         window.isHidden = false
@@ -229,9 +253,13 @@ private final class CatchRig {
         let staged = CatchTransitionContext(container: container, from: feed, to: presenter)
         context = staged
         driver.attach(to: feed.view, source: source, destination: feed) { [driver] in
-            driver.startInteractiveTransition(staged)
+            if !startsDeferred { driver.startInteractiveTransition(staged) }
         }
+        // The pop is on its way, not yet staged: the screen is off its stack.
+        if startsDeferred { driver.dismissalIsPending = { _ in true } }
     }
+
+    func startDeferredPop() { driver.startInteractiveTransition(context) }
 
     func takeDown() {
         window.subviews.forEach { $0.removeFromSuperview() }
