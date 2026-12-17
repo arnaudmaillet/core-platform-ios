@@ -87,20 +87,17 @@ struct MapSnappedNavTuning: Equatable {
     /// The comfort zone (the owner 2026-12-08: the map moving at every step
     /// tires the eye): the free map less this share of its width and height
     /// on each side. A step whose post lands inside, its crown wholly in the
-    /// free map (`crownPillRoom`, `crownRingRoom`), moves only the halo; any
+    /// free map (`crownRingRoom`), moves only the halo; any
     /// other re-centres the post on the focus spot, in one glide.
     var comfortInset: CGFloat = 0.2
     /// The room a heard face keeps off the free map's edge (#2811).
     var faceMargin: CGFloat = 16
     /// The comfort zone counts the heard face's crown (#2982, r25, the owner
-    /// 2026-12-17): a step stays put only when the pill over the new heard
-    /// face and a satellite ring round both fit in the free map
-    /// (`MapSnappedCamera.crownRoom`). The pill's room over the face: its
-    /// height and its gap (`PlacementSatellites.pillFrame`), 40 pt.
-    var crownPillRoom: CGFloat = MapHeardPillView.height + PlacementSatellites.pillGap
-    /// The ring's depth round the heard face and its pill: one cell of the
-    /// crown's grid and its gap (`PlacementConfig.satelliteCrownGap`,
-    /// `satelliteDiameter`, `PlacementSatellites.Grid`), 68 pt.
+    /// 2026-12-17): a step stays put only when a satellite ring round the
+    /// new heard face fits in the free map (`MapSnappedCamera.crownRoom`).
+    /// The ring's depth: one cell of the crown's grid and its gap
+    /// (`PlacementConfig.satelliteCrownGap`, `satelliteDiameter`,
+    /// `PlacementSatellites.Grid`), 66 pt.
     var crownRingRoom = CGFloat(PlacementConfig.default.satelliteCrownGap + PlacementConfig.default.satelliteDiameter)
     /// Aim beats novelty (#2924): within this many degrees of the flick's
     /// way the nearest face wins, seen or not; #2803's score (and its seen
@@ -338,32 +335,26 @@ enum MapSnappedCamera {
 
     /// The room a heard face of half size `face` round `target` takes with
     /// its crown (#2982, r25, the owner 2026-12-17): the crown's grid's
-    /// bounding box (#2994, `PlacementSatellites.Grid.room`) — its frame,
-    /// the pill over it, and one grid cell round both — `ring` the larger
-    /// of `crownRingRoom` (crown gap + cell, 68 pt) and
-    /// `faceMargin` (16 pt, the owner's recording 2026-12-10: the heard face
-    /// landed against the edge), `pill` = `crownPillRoom` (pill height + its
-    /// gap, 40 pt):
+    /// bounding box (#2994, `PlacementSatellites.Grid.room`) — its frame and
+    /// one grid cell round it (#2995: no pill over it) — `ring` the larger
+    /// of `crownRingRoom` (crown gap + cell, 66 pt) and `faceMargin` (16 pt,
+    /// the owner's recording 2026-12-10: the heard face landed against the
+    /// edge):
     ///
     ///     x: target.x ± (face.width + ring)
-    ///     y: target.y − (face.height + pill + ring) … target.y + face.height + ring
+    ///     y: target.y ± (face.height + ring)
     ///
-    /// For a 134 × 168 heard media: 270 × 344 pt, its centre 192 pt below
-    /// the top. A step inside the comfort zone whose crown does not fit
-    /// recentres: in r24 a heard face that stayed ~84 pt above the focus
-    /// spot, near the top left, left its pill no room and its N and NW
-    /// satellites were refused (`pill→edge`, `edge→edge`).
+    /// For a 134 × 168 heard media: 266 × 300 pt. A step inside the comfort
+    /// zone whose crown does not fit recentres: in r24 a heard face that
+    /// stayed ~84 pt above the focus spot, near the top left, had its N and
+    /// NW satellites refused (`edge`).
     static func crownRoom(at target: CGPoint, face: CGSize, tuning: MapSnappedNavTuning = .standard) -> CGRect {
         let frame = CGRect(
             x: target.x - face.width, y: target.y - face.height, width: 2 * face.width, height: 2 * face.height
         )
-        let pill = CGRect(
-            x: frame.minX, y: frame.minY - tuning.crownPillRoom, width: frame.width,
-            height: tuning.crownPillRoom - PlacementSatellites.pillGap
-        )
         let gap = PlacementConfig.default.satelliteCrownGap
         let ring = Double(max(tuning.crownRingRoom, tuning.faceMargin))
-        return PlacementSatellites.grid(face: frame, pill: pill, cell: ring - gap, gap: gap).room
+        return PlacementSatellites.grid(face: frame, cell: ring - gap, gap: gap).room
     }
 }
 

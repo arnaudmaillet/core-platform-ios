@@ -6,10 +6,10 @@ import Testing
 import UIKit
 @testable import Maps
 
-// The faces of people the viewer knows show their author, and the heard post
-// gets one pill (#2925): who is known, the mark's place and
-// instance, the model's draw order, the bubbles' gap, the pill's words and
-// place, VoiceOver's words and order, the authors' source.
+// The faces of people the viewer knows show their author (#2925): who is
+// known, the mark's place and instance — the heard face's too since its pill
+// went (#2995) — the model's draw order, the bubbles' gap, VoiceOver's words
+// and order, the authors' source.
 
 struct MapFaceAuthorMarkTests {
     /// One face `a` at `tier`, its picture on the GPU.
@@ -50,65 +50,22 @@ struct MapFaceAuthorMarkTests {
         #expect(diameter >= 12 && diameter <= 18)
     }
 
-    /// The heard face wears no mark: its pill shows the same avatar (the
-    /// owner 2026-12-15). Its size says so, not the halo's flag (#2952): the
-    /// second of the three wears it, flag or not.
-    @Test func theHeardFaceWearsNoMark() {
+    /// The heard face wears its mark (#2995): its pill, which showed the
+    /// same avatar, went from the map. Grown to the heard size, the halo on
+    /// it or a text bubble grown into its tile, the mark stays whole.
+    @Test func theHeardFaceWearsItsMark() throws {
         var heard = model(tier: .topFirst)
         heard.setAuthor(7, for: "a")
         heard.setHalo("a")
-        #expect(heard.instances().count == 1)
-        var second = model(tier: .topSecond)
-        second.setAuthor(7, for: "a")
-        #expect(second.instances().count == 2)
-        second.setHalo("a")
-        #expect(second.instances().count == 2, "the flag alone changes nothing")
-    }
-
-    /// The owner's device check (#2952, 2026-12-15): a face growing into
-    /// its text tile keeps no avatar — the pill under it shows it. Its mark
-    /// fades with the tile's growth and comes back as it narrows; heard, it
-    /// wears none.
-    @Test func aTextBubbleGrowingIntoItsTileLosesItsMarkWithTheGrowth() throws {
-        // At the second's size, so the widening alone says how far it grew.
-        var model = model(tier: .topSecond)
-        model.setAuthor(7, for: "a")
+        let marked = heard.instances()
+        #expect(marked.count == 2)
+        #expect(abs(Double(marked[1].alpha) - Double(marked[0].alpha)) < 1e-6, "whole")
+        var text = model(tier: .topSecond)
+        text.setAuthor(7, for: "a")
         let tile = PlacementShape.Tile(aspect: 2.8, side: 140, corner: MapFaceShape.squareCorner)
-        _ = model.setTile(tile, for: "a", at: 5)
-        func share(at aspect: Double) throws -> Double {
-            model.setVisualShape(MapFaceVisualShape(aspect: aspect, corner: MapFaceShape.squareCorner), of: "a")
-            return model.markShare(of: try #require(model.records["a"]))
-        }
-        let bubble = try share(at: 1), half = try share(at: 2.8.squareRoot()), grown = try share(at: 2.8)
-        #expect(bubble == 1 && half > 0.4 && half < 0.6 && grown == 0, "\(bubble) \(half) \(grown)")
-        // Its instance's alpha follows; gone, no instance at all.
-        _ = try share(at: 2.8.squareRoot())
-        let marked = model.instances()
-        #expect(marked.count == 2 && abs(Double(marked[1].alpha) - half * Double(marked[0].alpha)) < 1e-3)
-        _ = try share(at: 2.8)
-        #expect(model.instances().count == 1, "the grown tile wears none")
-        _ = try share(at: 1.2)
-        #expect(model.instances().count == 2, "narrowing back, it returns")
-    }
-
-    /// A face the swipe grows toward the heard look fades its mark with its
-    /// size, from the second's (72 pt, whole) to the heard face's (88 pt,
-    /// none); the halo's flag moving changes nothing (#2952).
-    @Test func aFaceTheSwipeGrowsFadesItsMarkWithItsSize() throws {
-        var model = model(tier: .topSecond)
-        model.setAuthor(7, for: "a")
-        let second = PlacementTopThree.diameters[1], heard = PlacementTopThree.diameters[0]
-        func share(at side: Double) throws -> Double {
-            model.setVisualScale(side / second, of: "a")
-            return model.markShare(of: try #require(model.records["a"]))
-        }
-        #expect(abs(try share(at: second) - 1) < 1e-9)
-        #expect(abs(try share(at: (second + heard) / 2) - 0.5) < 1e-9)
-        #expect(try share(at: heard) < 1e-9)
-        model.setHalo("a")
-        #expect(try share(at: (second + heard) / 2) > 0.49, "the flag alone changes nothing")
-        model.setHalo(nil)
-        #expect(try share(at: heard) < 1e-9)
+        _ = text.setTile(tile, for: "a", at: 5)
+        text.setVisualShape(MapFaceVisualShape(aspect: 2.8, corner: MapFaceShape.squareCorner), of: "a")
+        #expect(text.instances().count == 2, "the grown tile wears it")
     }
 
     /// A circle's corner is at 45° on its outline; a rounded square's
@@ -204,78 +161,6 @@ struct MapBubbleGapTests {
     }
 }
 
-struct MapHeardPillTests {
-    let now = Date(timeIntervalSince1970: 1_000_000)
-
-    /// A friend's post plays as a friend's, a followed person's as
-    /// "Following" — strangers' posts get the pill too, as new or the top
-    /// nearby.
-    @Test func theReasonSaysFriendFollowingNewOrTopNearby() {
-        #expect(MapHeardReason.of(relation: .friend, publishedAt: now, isSeen: false, now: now) == .friend)
-        #expect(MapHeardReason.of(relation: .following, publishedAt: now, isSeen: false, now: now) == .following)
-        #expect(MapHeardReason.following.title == "Following")
-        let hourAgo = now.addingTimeInterval(-3600)
-        #expect(MapHeardReason.of(relation: nil, publishedAt: hourAgo, isSeen: false, now: now) == .new)
-        #expect(MapHeardReason.of(relation: nil, publishedAt: hourAgo, isSeen: true, now: now) == .topNearby)
-        let twoDaysAgo = now.addingTimeInterval(-2 * 86_400)
-        #expect(MapHeardReason.of(relation: nil, publishedAt: twoDaysAgo, isSeen: false, now: now) == .topNearby)
-        #expect(MapHeardReason.of(relation: nil, publishedAt: nil, isSeen: false, now: now) == .topNearby)
-    }
-
-    /// Four items at most: avatar, name, age, reason.
-    @Test func theLineReadsAgeThenReason() {
-        #expect(MapHeardPillView.detail(age: "2h", reason: .new) == "· 2h · New")
-        #expect(MapHeardPillView.detail(age: nil, reason: .topNearby) == "· Top nearby")
-    }
-
-    /// Above the face (#2982, r23), or under it where the top bar is; never
-    /// on it; inside the margins.
-    @Test func thePillNeverCoversTheFace() {
-        let bounds = CGRect(x: 0, y: 0, width: 402, height: 874)
-        let insets = UIEdgeInsets(top: 60, left: 16, bottom: 160, right: 16)
-        let size = CGSize(width: 140, height: 32)
-        let face = CGRect(x: 150, y: 300, width: 100, height: 100)
-        let above = MapsViewController.pillFrame(face: face, size: size, bounds: bounds, insets: insets)
-        #expect(above.maxY == face.minY - 8 && abs(above.midX - face.midX) < 0.5)
-        let high = CGRect(x: 150, y: 80, width: 100, height: 100)
-        let below = MapsViewController.pillFrame(face: high, size: size, bounds: bounds, insets: insets)
-        #expect(below.minY == high.maxY + 8)
-        let edge = CGRect(x: -20, y: 300, width: 60, height: 60)
-        let inside = MapsViewController.pillFrame(face: edge, size: size, bounds: bounds, insets: insets)
-        #expect(inside.minX == 16)
-        #expect(!above.intersects(face) && !below.intersects(high))
-    }
-
-    /// A swipe's target under the heard face (#2982, r24: the ghost
-    /// thumb's lesson toward the S satellite showed the pill, half
-    /// materialized, over the heard face's bottom): over that target the
-    /// pill would lie on the heard face, so it has no place there and stays
-    /// unseen; over a target beside the heard face it stands as at rest.
-    @Test func thePillOnATargetNeverLiesOnTheHeardFace() {
-        let bounds = CGRect(x: 0, y: 0, width: 440, height: 956)
-        let insets = UIEdgeInsets(top: 70, left: 16, bottom: 219, right: 16)
-        let size = CGSize(width: 134, height: 32)
-        let heard = CGRect(x: 100, y: 213, width: 134, height: 168)
-        // The S satellite: 60 pt, 8 pt under the heard face.
-        let south = CGRect(x: 137, y: heard.maxY + 8, width: 60, height: 60)
-        let plain = MapsViewController.pillFrame(face: south, size: size, bounds: bounds, insets: insets)
-        #expect(plain.intersects(heard), "over the S target, the pill is on the heard face")
-        #expect(MapsViewController.targetPillFrame(
-            face: south, heard: heard, size: size, bounds: bounds, insets: insets
-        ) == nil)
-        // The E target grown to its heard size beside it: the pill over it
-        // is clear.
-        let east = CGRect(x: heard.maxX + 8, y: heard.minY, width: 134, height: 168)
-        let beside = MapsViewController.targetPillFrame(
-            face: east, heard: heard, size: size, bounds: bounds, insets: insets
-        )
-        #expect(beside == MapsViewController.pillFrame(face: east, size: size, bounds: bounds, insets: insets))
-        #expect(MapsViewController.targetPillFrame(
-            face: south, heard: nil, size: size, bounds: bounds, insets: insets
-        ) == plain, "no heard face drawn: as at rest")
-    }
-}
-
 struct MapMVPSpokenTests {
     /// Every face names its author, a stranger's too; a friend and someone
     /// followed say so.
@@ -294,6 +179,14 @@ struct MapMVPSpokenTests {
             name: "Tom", relation: .following, age: nil, kind: .text, place: nil, isNew: false, isHeard: false
         )
         #expect(followed == "Tom, following, text")
+    }
+
+    /// New to VoiceOver: published in the last day; no date, not new.
+    @Test func aPostIsNewForADay() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(MapFacesAccessibility.isNew(publishedAt: now.addingTimeInterval(-3600), now: now))
+        #expect(!MapFacesAccessibility.isNew(publishedAt: now.addingTimeInterval(-2 * 86_400), now: now))
+        #expect(!MapFacesAccessibility.isNew(publishedAt: nil, now: now))
     }
 
     /// The order read stays while the camera does: an arrival goes last,

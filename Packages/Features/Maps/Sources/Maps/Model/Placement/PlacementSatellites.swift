@@ -14,8 +14,8 @@ import Foundation
 ///    everything.
 /// 2. **Its satellites** sit in a crown round it, a fixed 3×3 grid
 ///    (`Grid`, #2994): each on its way's cell, `PlacementConfig
-///    .satelliteCrownGap` off the heard face's frame (and the pill's), at
-///    the crown's one size, `PlacementConfig.satelliteDiameter`, whatever
+///    .satelliteCrownGap` off the heard face's frame, at the crown's one
+///    size, `PlacementConfig.satelliteDiameter`, whatever
 ///    their true distance, and push the others.
 /// 3. **Every other face** is pushed aside, out past the grid by
 ///    `PlacementConfig.crownClearance`; out of room, it drops to a dot —
@@ -48,8 +48,8 @@ struct PlacementSatellites: Sendable, Equatable {
     struct Outcome: Sendable, Equatable {
         /// A face left out of the crown on `axis`; `by`, the nearer
         /// satellite on its path when it was blocked, what refused its
-        /// grid seat when it found none (`edge`, `pill`, `chrome`, `globe`,
-        /// `heard`, a satellite's id).
+        /// grid seat when it found none (`edge`, `chrome`, `globe`, `heard`,
+        /// a satellite's id).
         struct Miss: Sendable, Equatable {
             let id: String
             let axis: CGVector
@@ -78,17 +78,14 @@ struct PlacementSatellites: Sendable, Equatable {
     /// `PlacementConfig.crownClearance`): only while the map is snapped —
     /// free, there is no step to read the crown for.
     var keepsOut = true
-    /// The heard pill's size (#2948), standing over the heard face
-    /// (`pillFrame`): no satellite is seated on it, while snapped. Nil: none.
-    var pill: CGSize?
 }
 
 extension PlacementSatellites {
     /// The crown's grid round the heard face (#2994, the owner 2026-12-17:
     /// « les emplacements des satellites sont les mêmes » — the same eight
     /// places for every heard post, so the viewer knows which gesture
-    /// reaches which face). A numeric keypad: the heard face, and the pill
-    /// over it, are the middle key; each way's seat is the key round it.
+    /// reaches which face). A numeric keypad: the heard face is the middle
+    /// key (#2995: its pill went); each way's seat is the key round it.
     ///
     ///     NW | N  | NE
     ///     W  | ●  | E
@@ -100,7 +97,7 @@ extension PlacementSatellites {
     ///     x: W, NW, SW   core.minX − g − s/2
     ///        N, S        c.x
     ///        E, NE, SE   core.maxX + g + s/2
-    ///     y: N, NW, NE   core.minY − g − s/2   (above the pill)
+    ///     y: N, NW, NE   core.minY − g − s/2
     ///        W, E        c.y
     ///        S, SW, SE   core.maxY + g + s/2
     ///
@@ -110,7 +107,7 @@ extension PlacementSatellites {
     /// Every satellite keeps the same gap from the heard face — round,
     /// media or a wide text tile — and from its neighbours.
     struct Grid: Sendable, Equatable {
-        /// The middle key: the heard face's drawn frame and the pill's.
+        /// The middle key: the heard face's drawn frame.
         let core: CGRect
         /// The heard face's centre: N and S's column, E and W's row.
         let centre: CGPoint
@@ -166,40 +163,18 @@ extension PlacementSatellites {
         }
     }
 
-    /// The grid round the heard face drawn in `face` (#2994), the heard
-    /// pill in `pill` over or under it (`pillFrame`), cells of side `cell`
-    /// `gap` apart. The middle key is the face's frame and the pill's, at
-    /// least `cell / 2 + gap / 2` from the face's centre each way: round a
-    /// face smaller than a cell, the cells would touch, and a corner's
-    /// path would graze E's or N's (`Outcome.blocked`). Pure.
-    static func grid(face: CGRect, pill: CGRect?, cell: Double, gap: Double) -> Grid {
-        var core = pill.map { face.union($0) } ?? face
+    /// The grid round the heard face drawn in `face` (#2994), cells of side
+    /// `cell` `gap` apart. The middle key is the face's frame, at least
+    /// `cell / 2 + gap / 2` from its centre each way: round a face smaller
+    /// than a cell, the cells would touch, and a corner's path would graze
+    /// E's or N's (`Outcome.blocked`). Pure.
+    static func grid(face: CGRect, cell: Double, gap: Double) -> Grid {
         let least = CGFloat(cell / 2 + gap / 2)
         let middle = CGPoint(x: face.midX, y: face.midY)
-        let minX = min(core.minX, middle.x - least), maxX = max(core.maxX, middle.x + least)
-        let minY = min(core.minY, middle.y - least), maxY = max(core.maxY, middle.y + least)
-        core = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        let minX = min(face.minX, middle.x - least), maxX = max(face.maxX, middle.x + least)
+        let minY = min(face.minY, middle.y - least), maxY = max(face.maxY, middle.y + least)
+        let core = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
         return Grid(core: core, centre: middle, cell: cell, gap: gap)
-    }
-
-    /// The gap between the heard pill and its heard face (`pillFrame`).
-    static let pillGap: CGFloat = 8
-
-    /// Where the heard pill of `size` stands round the heard face drawn in
-    /// `face` (#2948): centred OVER it, `pillGap` above (#2982, r23, the owner:
-    /// « pastille au-dessus » — under it, it took the S and SW satellites'
-    /// seats) — under it only where it would pass the free map's top (a
-    /// heard face landed high in the comfort zone) — and inside the free
-    /// map's sides. The pill is never wider than its heard face (the view
-    /// controller truncates its words, `dressHeardPill`): it stands in the
-    /// N way's column, and the grid's top row above it (`grid`). The
-    /// pill's own rule
-    /// (`MapsViewController.pillFrame` reads it). Pure.
-    static func pillFrame(over face: CGRect, size: CGSize, free: CGRect) -> CGRect {
-        var y = face.minY - pillGap - size.height
-        if y < free.minY { y = face.maxY + pillGap }
-        let x = min(max(face.midX - size.width / 2, free.minX), free.maxX - size.width)
-        return CGRect(x: x, y: y, width: size.width, height: size.height)
     }
 
     /// The least distance from `outline` at `centre` to the segment from

@@ -2,8 +2,8 @@ import CoreModels
 import Foundation
 import PostGrid
 
-/// Who posted a map post, and when (#2925): what a face's mark,
-/// the heard pill and VoiceOver say.
+/// Who posted a map post, and when (#2925): what a face's mark, the face
+/// menu and VoiceOver say.
 ///
 /// ⚠️ NOT ON THE PIN. `RadarPin` carries no author and no date
 /// (`dev/issues/BACKEND_MAP_PIN_AUTHOR.md`): the map asks the posts

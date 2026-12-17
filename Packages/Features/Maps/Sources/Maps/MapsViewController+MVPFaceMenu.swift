@@ -5,15 +5,17 @@ import PostGrid
 import UIKit
 
 // The face's menu (#2928): Hide · Show less · Fewer from {name}
-// · Report · Block {name}, in the system's glass menu. It always grows out of
-// the heard pill and folds back into it (the owner 2026-12-15): a face is
-// drawn in Metal and has no view the menu could morph from, and a stand-in
-// over it read as a blur. A long press on the heard face or on its pill opens
-// it there, downward (#2948, `MapHeardMenuLift`); on another face, the map
-// steps to that face first (the rotor's step), and the menu opens once the
-// pill names it. Each correction is visible at once and lasting
-// (`MapFaceCorrections`); Report and Block are the app's own flows.
-// VoiceOver has the same verbs on the face.
+// · Report · Block {name}, the system's menu. A still long press on a face
+// opens it, on the heard face as on any other (#2995: the heard pill went,
+// and its menu with it to the face's own press): at once, for the face
+// pressed — no step to it first, as when the pill had to name it (#2948).
+// A face is drawn in Metal and has no view the menu could grow out of, and
+// a stand-in over it read as a blur (the owner 2026-12-15): the menu grows
+// out of a clear strip along the face's edge, toward the side with more
+// room, so it opens beside the face, never over it (`MapFaceMenuAnchor`).
+// Each correction is visible at once and lasting (`MapFaceCorrections`);
+// Report and Block are the app's own flows. VoiceOver has the same verbs on
+// the face.
 
 extension MapsViewController {
     /// The press, once (`configureMapView`).
@@ -33,6 +35,9 @@ extension MapsViewController {
             && other is UILongPressGestureRecognizer && other.delegate === mapbox.snappedGestureDelegate {
             other.require(toFail: press)
         }
+        let anchor = MapFaceMenuAnchor()
+        view.insertSubview(anchor, belowSubview: barsStack)
+        mvp.faceMenuAnchor = anchor
         mapbox.faceActions = { [weak self] marker in self?.faceAccessibilityActions(for: marker) ?? [] }
         #if DEBUG
         // `-map-face-menu-demo [s]`: the heard face's menu (else the first
@@ -55,56 +60,18 @@ extension MapsViewController {
         presentFaceMenu(id)
     }
 
-    /// The menu of face `id`, out of the heard pill: at once for the
-    /// heard face, else after the map's step to it.
+    /// The menu of face `id`, beside it where it is drawn now. Nothing while
+    /// a step's glide carries the faces: the face would slide from under
+    /// the finger and the menu.
     func presentFaceMenu(_ id: String) {
-        guard let mapbox = canvas as? MapboxCanvas, openGate.canOpen, offerSheet == nil,
-              mapbox.store.entry(id) != nil else { return }
-        // ⚠️ A PRESS ON THE FACE A PILL SETTLES ON OPENS THE MENU
-        // (#2948, the owner's recording 2026-12-15: "sometimes a long press
-        // doesn't open the menu"). A rewind or a landing runs on its own to
-        // a pill at rest: the ride ends now, the pill whole under its face,
-        // and the menu opens out of it (`openPendingFaceMenu`, from the
-        // ride's end or the heard face's placement). The finger's own slide
-        // still holds the menu: the press is the navigator's then.
-        let settlesOn = mvp.pillMotion.phase == .rewinding
-            ? mvp.pillFaceID : mvp.pillTarget?.id ?? mapbox.snappedNav.focusedID
-        if mvp.pillMotion.settlesForMenu, id == settlesOn {
-            mapbox.cancelFaceTap()
-            Haptics.play(.held)
-            mvp.pendingFaceMenu = (id, Date().addingTimeInterval(Self.faceMenuWait))
-            mvp.pillRider.settleNow()
-            return
-        }
-        guard !mvp.pillMotion.isMoving else { return }
+        guard let mapbox = canvas as? MapboxCanvas, openGate.canOpen, offerSheet == nil, !mapbox.snappedIsFlying,
+              let annotation = mapbox.store.entry(id)?.marker as? MapAnnotation,
+              let face = mapbox.faceFrame(of: id)?.frame, let anchor = mvp.faceMenuAnchor else { return }
         // The face's tap lets go: the lift that ends this press opens nothing.
         mapbox.cancelFaceTap()
         Haptics.play(.held)
-        // ⚠️ THE FACE IN THE LIGHT, NOT ONLY A HEARD ONE (#2948, the owner's
-        // recording 2026-12-15): the pill names a text post's face and a
-        // silent media's too (`heardMarker`), which no sound makes heard;
-        // checked against `faces.heardID` alone, a press on them stepped to
-        // the face it was on and waited for a heard face that never came —
-        // no menu.
-        if mapbox.heardFaceID == id, mvp.heardPill?.isHidden == false, mvp.pillMotion.allowsMenu {
-            mvp.pendingFaceMenu = nil
-            return openHeardMenu()
-        }
-        mvp.pendingFaceMenu = (id, Date().addingTimeInterval(Self.faceMenuWait))
-        mapbox.snappedNav.focusByRotor(id)
-    }
-
-    /// How long a pressed face may take to be heard and named by the pill.
-    static let faceMenuWait: TimeInterval = 3
-
-    /// The pill names the pressed face now: its menu opens.
-    func openPendingFaceMenu() {
-        guard let pending = mvp.pendingFaceMenu, let mapbox = canvas as? MapboxCanvas,
-              mvp.heardPill?.isHidden == false, mvp.pillMotion.allowsMenu else { return }
-        guard Date() < pending.until else { mvp.pendingFaceMenu = nil; return }
-        guard mapbox.heardFaceID == pending.id else { return }
-        mvp.pendingFaceMenu = nil
-        openHeardMenu()
+        let frame = mapbox.mapView.convert(face, to: view)
+        anchor.open(faceMenu(for: annotation, anchor: anchor), by: frame, free: view.bounds.inset(by: chromeInsets))
     }
 
     // MARK: - The verbs
@@ -154,8 +121,7 @@ extension MapsViewController {
     /// name alone (#2925).
     nonisolated static func faceMenuTitle(name: String, relation: MapKnownPeople.Relation?) -> String {
         switch relation {
-        case .friend: name + " · " + MapHeardReason.friend.title
-        case .following: name + " · " + MapHeardReason.following.title
+        case let relation?: name + " · " + relation.title
         case nil: name
         }
     }
@@ -293,6 +259,86 @@ final class MapFaceMenuPress: NSObject, UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
     ) -> Bool {
         true
+    }
+}
+
+/// What the face menu grows out of (#2995): the faces are drawn in Metal
+/// and have no view of their own, and a stand-in over the face read as a
+/// blur (the owner 2026-12-15) — so a clear strip, the face's width, along
+/// its bottom edge, or its top edge when the room is above it. The system
+/// menu opens out of it, away from the face (`menuAttachmentPoint`). It
+/// takes no touch: the map's gestures stay the map's.
+///
+/// ⚠️ UIKIT OPENS A BUTTON'S MENU BY THE BUTTON'S HALF OF THE SCREEN, NOT BY
+/// THE ROOM (measured for the heard pill, #2948, on the iOS 27 simulator):
+/// its default attachment point is (0, +22.5) — down — while the button's
+/// centre is above the window's middle, (0, −22.5) — up, the items reversed
+/// — past it; attached at y = 0 or at its bottom edge, it opened downward at
+/// every height measured. So the strip attaches the menu at its bottom edge
+/// (down) under the face, at UIKit's own upward point over it (up).
+final class MapFaceMenuAnchor: UIButton {
+    /// The strip's height.
+    nonisolated static let thickness: CGFloat = 2
+    /// The menu opens upward, from the face's top edge.
+    private(set) var opensUpward = false
+
+    init() {
+        super.init(frame: .zero)
+        backgroundColor = .clear
+        isAccessibilityElement = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Opens `menu` beside the face drawn in `face`, on the side of it with
+    /// more room in `free` (the map between its bars).
+    func open(_ menu: UIMenu, by face: CGRect, free: CGRect) {
+        opensUpward = Self.opensUpward(face: face, free: free)
+        frame = Self.frame(by: face, upward: opensUpward)
+        self.menu = menu
+        showsMenuAsPrimaryAction = true
+        performPrimaryAction()
+    }
+
+    /// Whether the room over `face` in `free` is larger than under it. Pure.
+    nonisolated static func opensUpward(face: CGRect, free: CGRect) -> Bool {
+        face.minY - free.minY > free.maxY - face.maxY
+    }
+
+    /// The strip along `face`'s top edge (`upward`) or its bottom one. Pure.
+    nonisolated static func frame(by face: CGRect, upward: Bool) -> CGRect {
+        CGRect(x: face.minX, y: upward ? face.minY - thickness : face.maxY, width: face.width, height: thickness)
+    }
+
+    /// Where its menu attaches, vertically: its bottom edge (down), or
+    /// UIKit's own upward point — above the strip — when it opens up. Pure.
+    nonisolated static func attachment(opensUpward: Bool, system: CGFloat, bounds: CGRect) -> CGFloat {
+        guard opensUpward else { return bounds.maxY }
+        return system != 0 ? -abs(system) : -bounds.height
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }
+
+    override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
+        let system = super.menuAttachmentPoint(for: configuration)
+        return CGPoint(x: system.x, y: Self.attachment(opensUpward: opensUpward, system: system.y, bounds: bounds))
+    }
+
+    override func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
+        animator: (any UIContextMenuInteractionAnimating)?
+    ) {
+        super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+        showsMenuAsPrimaryAction = false
+    }
+
+    override func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+        animator: (any UIContextMenuInteractionAnimating)?
+    ) {
+        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+        showsMenuAsPrimaryAction = false
     }
 }
 

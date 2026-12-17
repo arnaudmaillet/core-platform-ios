@@ -6,9 +6,9 @@ import UIKit
 
 /// The crown round the heard face (#2982, the owner 2026-12-16): since
 /// #2994 (the owner 2026-12-17: the same eight places for every heard post)
-/// a fixed 3×3 grid round the heard face and its pill, one gap, one size;
-/// a refused seat never moves — no satellite, its way's next candidate
-/// trying; the heard pill over the heard face, never wider than it.
+/// a fixed 3×3 grid round the heard face, one gap, one size — since #2995
+/// hugging it, about 6 pt off, no pill in its middle key; a refused seat
+/// never moves — no satellite, its way's next candidate trying.
 @MainActor
 struct PlacementSatellitesTests {
     // MARK: - The grid
@@ -27,9 +27,10 @@ struct PlacementSatellitesTests {
     }
 
     /// The grid's shape, whatever the face's: N and S centred on its
-    /// column, E and W on its row, each corner's cell `gap` off both of the
-    /// middle key's sides, and every cell `gap` at least off the face and
-    /// off its neighbours.
+    /// column, E and W on its row, N, S, E and W exactly `gap` off the
+    /// middle key's side they face, each corner's cell `gap` off both of
+    /// the middle key's sides, and every cell `gap` at least off the face
+    /// and off its neighbours.
     static func expectKeypad(_ grid: PlacementSatellites.Grid, face: CGRect) throws {
         let gap = CGFloat(grid.gap)
         for (name, vector) in MapSatellites.ways {
@@ -43,52 +44,70 @@ struct PlacementSatellitesTests {
         }
         let core = grid.core
         let north = try grid.frame(axis("N")), east = try grid.frame(axis("E"))
+        let south = try grid.frame(axis("S")), west = try grid.frame(axis("W"))
         let corner = try grid.frame(axis("NE")), southWest = try grid.frame(axis("SW"))
         #expect(abs(north.midX - face.midX) < 1e-9 && abs(core.minY - north.maxY - gap) < 1e-9)
         #expect(abs(east.midY - face.midY) < 1e-9 && abs(east.minX - core.maxX - gap) < 1e-9)
+        #expect(abs(south.midX - face.midX) < 1e-9 && abs(south.minY - core.maxY - gap) < 1e-9)
+        #expect(abs(west.midY - face.midY) < 1e-9 && abs(core.minX - west.maxX - gap) < 1e-9)
         #expect(abs(corner.minX - core.maxX - gap) < 1e-9 && abs(core.minY - corner.maxY - gap) < 1e-9)
         #expect(abs(southWest.minY - core.maxY - gap) < 1e-9 && abs(core.minX - southWest.maxX - gap) < 1e-9)
         #expect(grid.room == core.insetBy(dx: -CGFloat(grid.gap + grid.cell), dy: -CGFloat(grid.gap + grid.cell)))
     }
 
-    /// Round a round heard face (88 pt, no pill): a 3×3 keypad, 8 pt off.
+    /// The crown's gap (#2995, the owner 2026-12-17: the crown hugs the
+    /// heard face, the halo still visible): about 6 pt; the other faces 4 pt
+    /// off the grid's room; one crown size, 60 pt.
+    @Test func theCrownHugsTheHeardFace() {
+        let config = PlacementConfig.map
+        #expect(config.satelliteCrownGap == 6 && PlacementConfig.crownGap == 6)
+        #expect(config.crownClearance == 4 && config.satelliteDiameter == 60)
+    }
+
+    /// The crown's grid as the map lays it: its gap and its cell.
+    static func grid(_ face: CGRect) -> PlacementSatellites.Grid {
+        let config = PlacementConfig.map
+        return PlacementSatellites.grid(face: face, cell: config.satelliteDiameter, gap: config.satelliteCrownGap)
+    }
+
+    /// Round a round heard face (88 pt): a 3×3 keypad, 6 pt off every side.
     @Test func roundARoundFaceTheSeatsAreTheGridsEightPlaces() throws {
         let face = CGRect(x: 156, y: 156, width: 88, height: 88)
-        let grid = PlacementSatellites.grid(face: face, pill: nil, cell: 60, gap: 8)
+        let grid = Self.grid(face)
         try Self.expectSeats(grid, [
-            "E": CGPoint(x: 282, y: 200), "W": CGPoint(x: 118, y: 200),
-            "N": CGPoint(x: 200, y: 118), "S": CGPoint(x: 200, y: 282),
-            "NE": CGPoint(x: 282, y: 118), "NW": CGPoint(x: 118, y: 118),
-            "SE": CGPoint(x: 282, y: 282), "SW": CGPoint(x: 118, y: 282),
+            "E": CGPoint(x: 280, y: 200), "W": CGPoint(x: 120, y: 200),
+            "N": CGPoint(x: 200, y: 120), "S": CGPoint(x: 200, y: 280),
+            "NE": CGPoint(x: 280, y: 120), "NW": CGPoint(x: 120, y: 120),
+            "SE": CGPoint(x: 280, y: 280), "SW": CGPoint(x: 120, y: 280),
         ])
         try Self.expectKeypad(grid, face: face)
     }
 
-    /// Round a 134 × 168 heard media with the pill over it: the top row
-    /// stands above the pill, the same gap off it.
-    @Test func roundAMediaFaceTheTopRowStandsAboveThePill() throws {
+    /// Round a 134 × 168 heard media: the middle key is the face alone
+    /// (#2995: no pill over it), the top row 6 pt over it.
+    @Test func roundAMediaFaceTheTopRowHugsTheFace() throws {
         let face = CGRect(x: 133, y: 116, width: 134, height: 168)
-        let pill = CGRect(x: 133, y: 116 - 8 - 32, width: 134, height: 32)
-        let grid = PlacementSatellites.grid(face: face, pill: pill, cell: 60, gap: 8)
+        let grid = Self.grid(face)
+        #expect(grid.core == face)
         try Self.expectSeats(grid, [
-            "E": CGPoint(x: 305, y: 200), "W": CGPoint(x: 95, y: 200),
-            "N": CGPoint(x: 200, y: 38), "S": CGPoint(x: 200, y: 322),
-            "NE": CGPoint(x: 305, y: 38), "NW": CGPoint(x: 95, y: 38),
-            "SE": CGPoint(x: 305, y: 322), "SW": CGPoint(x: 95, y: 322),
+            "E": CGPoint(x: 303, y: 200), "W": CGPoint(x: 97, y: 200),
+            "N": CGPoint(x: 200, y: 80), "S": CGPoint(x: 200, y: 320),
+            "NE": CGPoint(x: 303, y: 80), "NW": CGPoint(x: 97, y: 80),
+            "SE": CGPoint(x: 303, y: 320), "SW": CGPoint(x: 97, y: 320),
         ])
-        try Self.expectKeypad(grid, face: face.union(pill))
+        try Self.expectKeypad(grid, face: face)
     }
 
     /// Round a wide text tile (300 × 80): the same eight places, the same
     /// gap — not the axis's distance to its edge, which differed by way.
     @Test func roundAWideTextTileTheSeatsAreTheGridsEightPlaces() throws {
         let face = CGRect(x: 50, y: 160, width: 300, height: 80)
-        let grid = PlacementSatellites.grid(face: face, pill: nil, cell: 60, gap: 8)
+        let grid = Self.grid(face)
         try Self.expectSeats(grid, [
-            "E": CGPoint(x: 388, y: 200), "W": CGPoint(x: 12, y: 200),
-            "N": CGPoint(x: 200, y: 122), "S": CGPoint(x: 200, y: 278),
-            "NE": CGPoint(x: 388, y: 122), "NW": CGPoint(x: 12, y: 122),
-            "SE": CGPoint(x: 388, y: 278), "SW": CGPoint(x: 12, y: 278),
+            "E": CGPoint(x: 386, y: 200), "W": CGPoint(x: 14, y: 200),
+            "N": CGPoint(x: 200, y: 124), "S": CGPoint(x: 200, y: 276),
+            "NE": CGPoint(x: 386, y: 124), "NW": CGPoint(x: 14, y: 124),
+            "SE": CGPoint(x: 386, y: 276), "SW": CGPoint(x: 14, y: 276),
         ])
         try Self.expectKeypad(grid, face: face)
     }
@@ -97,14 +116,14 @@ struct PlacementSatellitesTests {
     /// cells keep their gap and no corner's path grazes E's or N's.
     @Test func roundASmallFaceTheMiddleKeyIsWidened() throws {
         let face = CGRect(x: 190, y: 190, width: 20, height: 20)
-        let grid = PlacementSatellites.grid(face: face, pill: nil, cell: 60, gap: 8)
-        #expect(grid.core == CGRect(x: 166, y: 166, width: 68, height: 68))
+        let grid = Self.grid(face)
+        #expect(grid.core == CGRect(x: 167, y: 167, width: 66, height: 66))
         try Self.expectKeypad(grid, face: face)
         let start = CGPoint(x: 200, y: 200), corner = try grid.seat(Self.axis("NE"))
         for name in ["N", "E"] {
             let seat = try grid.seat(Self.axis(name))
             let path = PlacementSatellites.distance(of: .circle(30), at: seat, toSegment: start, corner)
-            #expect(path >= 8, "\(name) off NE's path: \(path)")
+            #expect(path >= grid.gap, "\(name) off NE's path: \(path)")
         }
     }
 
@@ -125,7 +144,7 @@ struct PlacementSatellitesTests {
             "f": .init(point: CGPoint(x: 200, y: 200), scale: 1, shape: .circle),
             "s": .init(point: CGPoint(x: 400, y: 200), scale: 1, shape: .circle),
             "r": .init(point: CGPoint(x: 430, y: 260), scale: 0.5, shape: .circle),
-            "p": .init(point: CGPoint(x: 282, y: 118), scale: 1, shape: .circle),
+            "p": .init(point: CGPoint(x: 280, y: 120), scale: 1, shape: .circle),
         ]
         let ways = [PlacementSatellites.Way(axis: CGVector(dx: 1, dy: 0), candidates: candidates)]
             + (north.isEmpty ? [] : [PlacementSatellites.Way(axis: CGVector(dx: 0, dy: -1), candidates: north)])
@@ -146,10 +165,10 @@ struct PlacementSatellitesTests {
     @Test func aFreeSeatTakesTheSatellite() throws {
         let layout = Self.lensed(chrome: [])
         let centre = try Self.centre("s", in: layout, from: CGPoint(x: 400, y: 200))
-        #expect(abs(centre.x - 282) < 1e-9 && abs(centre.y - 200) < 1e-9, "44 + 8 + 30 east: \(centre)")
+        #expect(abs(centre.x - 280) < 1e-9 && abs(centre.y - 200) < 1e-9, "44 + 6 + 30 east: \(centre)")
         #expect(layout.entries.first { $0.id == "s" }?.diameter == PlacementConfig.default.satelliteDiameter)
         #expect(layout.crown.seated == ["s": CGVector(dx: 1, dy: 0)] && layout.crown.heard == "f")
-        #expect(layout.crown.grid?.seat(CGVector(dx: 1, dy: 0)) == CGPoint(x: 282, y: 200))
+        #expect(layout.crown.grid?.seat(CGVector(dx: 1, dy: 0)) == CGPoint(x: 280, y: 200))
         #expect(layout.tethers.contains("s"))
     }
 
@@ -161,7 +180,7 @@ struct PlacementSatellitesTests {
         let half = try #require(layout.entries.first { $0.id == "r" }?.diameter)
         #expect(sun * 1 == half * 0.5, "drawn: \(sun) and \(half) × 0.5")
         let seat = try Self.centre("r", in: layout, from: CGPoint(x: 430, y: 260))
-        #expect(abs(seat.x - 200) < 1e-9 && abs(seat.y - 118) < 1e-9, "the N cell: \(seat)")
+        #expect(abs(seat.x - 200) < 1e-9 && abs(seat.y - 120) < 1e-9, "the N cell: \(seat)")
     }
 
     /// A seat never moves (#2994): the chrome over it, it is no satellite —
@@ -188,7 +207,7 @@ struct PlacementSatellitesTests {
         let room = try #require(layout.crown.grid?.room)
         let entry = try #require(layout.entries.first { $0.id == "p" })
         guard entry.tier.isFace else { return }
-        let centre = try Self.centre("p", in: layout, from: CGPoint(x: 282, y: 118))
+        let centre = try Self.centre("p", in: layout, from: CGPoint(x: 280, y: 120))
         let radius = (entry.diameter ?? PlacementConfig.default.largeDiameter) / 2
         let box = PlacementSpread.Outline(
             halfWidth: Double(room.width) / 2, halfHeight: Double(room.height) / 2, corner: 0
@@ -210,33 +229,5 @@ struct PlacementSatellitesTests {
         #expect(abs(beside - 20) < 1e-6, "\(beside)")
         let past = PlacementSatellites.distance(of: .circle(10), at: CGPoint(x: 130, y: 0), toSegment: start, end)
         #expect(abs(past - 20) < 1e-6, "past the end: \(past)")
-    }
-
-    // MARK: - The heard pill
-
-    /// Over the heard face, 8 pt above, centred; under it only where it
-    /// would pass the free map's top; inside the free map's sides.
-    @Test func thePillStandsOverTheHeardFace() {
-        let free = CGRect(x: 0, y: 100, width: 402, height: 600)
-        let size = CGSize(width: 134, height: 32)
-        let face = CGRect(x: 100, y: 300, width: 134, height: 168)
-        #expect(PlacementSatellites.pillFrame(over: face, size: size, free: free) == CGRect(
-            x: 100, y: 300 - 8 - 32, width: 134, height: 32
-        ))
-        let high = face.offsetBy(dx: 0, dy: -190)
-        #expect(PlacementSatellites.pillFrame(over: high, size: size, free: free).minY == high.maxY + 8, "under it")
-        let left = CGRect(x: -20, y: 300, width: 60, height: 80)
-        #expect(PlacementSatellites.pillFrame(over: left, size: size, free: free).minX == 0)
-        let right = CGRect(x: 380, y: 300, width: 60, height: 80)
-        #expect(PlacementSatellites.pillFrame(over: right, size: size, free: free).maxX == 402)
-    }
-
-    /// Never wider than the heard face it names (r23: the NW and NE
-    /// satellites keep their seats beside it); no face yet, the screen's.
-    @Test func thePillIsNeverWiderThanItsFace() {
-        #expect(MapsViewController.pillWidthLimit(screen: 370, face: 134) == 134)
-        #expect(MapsViewController.pillWidthLimit(screen: 100, face: 134) == 100)
-        #expect(MapsViewController.pillWidthLimit(screen: 370, face: nil) == 370)
-        #expect(MapsViewController.pillWidthLimit(screen: 370, face: 0) == 370)
     }
 }
