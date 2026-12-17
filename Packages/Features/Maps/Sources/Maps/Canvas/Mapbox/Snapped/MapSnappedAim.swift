@@ -63,7 +63,8 @@ enum MapSnappedAim {
     /// The step's target `direction` (#2982): with `satellites`, the one
     /// answering that way among `onScreen`, else the first off the screen
     /// within `reach`; without, the ranking's first (`ranked`, not whole).
-    /// Nil: the map reaches farther.
+    /// Nil: the map reaches farther. Takes `ranked`'s inputs plus the crown.
+    // swiftlint:disable:next function_parameter_count
     static func first(
         from origin: CGPoint, direction: CGVector, onScreen: [MapSnappedPick.Candidate],
         offScreen: () -> [MapSnappedPick.Candidate], reach: CGFloat, excluding focused: String?,
