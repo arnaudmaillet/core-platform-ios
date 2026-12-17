@@ -222,14 +222,16 @@ struct MapHeardMediaLargeTests {
     @Test func theComfortZoneKeepsTheLargerFaceInside() {
         let free = CGRect(x: 0, y: 0, width: 402, height: 300)
         let spot = CGPoint(x: 201, y: 150)
-        // Inside the 20% zone, but a 134 × 168 face there would cross the
+        // Inside the 20% zone, its crown's grid round a point (#2994: the
+        // least middle key, ±33 pt, and a cell round it, 99 pt) inside the
+        // free map; a 134 × 168 face there would take its grid past the
         // free map's bottom edge.
-        let target = CGPoint(x: 201, y: 230)
+        let target = CGPoint(x: 201, y: 195)
         #expect(MapSnappedCamera.centre(target: target, spot: spot, free: free, viewCentre: spot) == nil)
         let moved = MapSnappedCamera.centre(
             target: target, spot: spot, free: free, viewCentre: spot, face: CGSize(width: 67, height: 84)
         )
-        #expect(moved == CGPoint(x: 201, y: 230))
+        #expect(moved == CGPoint(x: 201, y: 195))
     }
 }
 
