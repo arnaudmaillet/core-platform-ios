@@ -516,7 +516,8 @@ enum MapFacesShaders {
     // `MapHaloHandoffUniforms` is its Swift twin. Points, y down.
     struct HandoffUniforms {
         float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; float4 cuts; float4 outlines;
-        float4 aspects; float4 wave; float4 neck; float4 joint; float4 link;
+        float4 aspects; float4 wave; float4 axis; float4 near; float4 far; float4 melts; float4 joint;
+        float4 link;
     };
 
     // The mark's cut of the faces it leaves and joins (#2792): their tips,
@@ -600,22 +601,34 @@ enum MapFacesShaders {
         return dot(p, float2(a, b)) - r1;
     }
 
-    // THE AIM'S HALO BRIDGE (#2982, r26, the owner's design 2026-12-17,
-    // `MapHaloBridge`): the halo's own shape grows a neck toward the aimed
-    // target — a capsule from the head's centre (the heard face's at rest,
-    // the drop's in flight) to `neck.xy`, `neck.z` thick, melted into the
-    // halo's shape by `neck.w` like liquid — and, as it arrives, the
-    // target's shape round the neck's end (`joint`, within `link.z` of it)
-    // melts into it by `link.y`: one outline flowing from the heard face to
-    // the target's pre-halo, glowing as the halo glows.
+    // One drop of the aim's halo bridge: from its root circle on the axis
+    // (`lobe.x` along it, radius `lobe.y`) to its tip (`lobe.z`, radius
+    // `lobe.w`), the handoff's own teardrop (`handoffDrop`). None (far
+    // away) with no root.
+    static float bridgeDrop(float2 p, constant HandoffUniforms &h, float4 lobe) {
+        if (lobe.y <= 0.0) { return 1e4; }
+        float2 way = lobe.z >= lobe.x ? h.axis.zw : -h.axis.zw;
+        float2 rel = p - (h.axis.xy + h.axis.zw * lobe.x);
+        float2 q = float2(dot(rel, float2(-way.y, way.x)), dot(rel, way));
+        return handoffDrop(q, lobe.y, min(lobe.w, lobe.y), abs(lobe.z - lobe.x));
+    }
+
+    // THE AIM'S HALO BRIDGE (#2982, `MapHaloBridge`; r27's HOURGLASS, the
+    // owner's device 2026-12-17: r26's constant neck read as « un tronc »):
+    // two drops pulling toward each other on one axis, each rooted inside
+    // its face — wide at the root, narrowing to the waist where their tips
+    // meet — melted together at the waist (`melts.y`), into the halo's
+    // shape (`melts.x`) and, as the target's drop flares back, into the
+    // target's shape round its root (`joint`, within `melts.w`, by
+    // `melts.z`): one outline flowing from the heard face to the target's
+    // pre-halo, glowing as the halo glows.
     static float bridgeShape(float2 p, float d, constant HandoffUniforms &h) {
-        float2 pa = p - h.head.xy;
-        float2 way = h.neck.xy - h.head.xy;
-        float t = clamp(dot(pa, way) / max(dot(way, way), 1e-4), 0.0, 1.0);
-        float joined = handoffUnion(d, length(pa - way * t) - h.neck.z, h.neck.w);
-        if (h.joint.z > 0.5 && h.link.z > 0.0) {
+        float drops = handoffUnion(bridgeDrop(p, h, h.near), bridgeDrop(p, h, h.far), h.melts.y);
+        float joined = handoffUnion(d, drops, h.melts.x);
+        if (h.joint.z > 0.5 && h.melts.w > 0.0) {
             float target = handoffShape(p, h.joint.xy, h.joint.z, h.joint.w, h.link.x);
-            joined = handoffUnion(joined, max(target, length(p - h.neck.xy) - h.link.z), h.link.y);
+            float2 root = h.axis.xy + h.axis.zw * h.far.x;
+            joined = handoffUnion(joined, max(target, length(p - root) - h.melts.w), h.melts.z);
         }
         return joined;
     }
@@ -687,8 +700,8 @@ enum MapFacesShaders {
             : handoffShape(p, h.to.xy, h.to.z, h.to.w, h.aspects.y);
         d = handoffUnion(handoffUnion(d, dFrom, h.head.w), dTo, h.head.w);
         float glow = handoffGlow(d, h.view.w);
-        // The aim's halo bridge (#2982, r26), shown by `link.w`.
-        if (h.neck.z > 0.0) {
+        // The aim's halo bridge (#2982), shown by `link.w`.
+        if (h.near.y > 0.0 || h.far.y > 0.0) {
             glow = mix(glow, handoffGlow(bridgeShape(p, d, h), h.view.w), clamp(h.link.w, 0.0, 1.0));
         }
         glow *= h.view.z; // dimmer midway, bright at either face

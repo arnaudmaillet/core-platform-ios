@@ -128,7 +128,9 @@ extension MapFacesScene {
         }
         guard let ends else { return halo }
         var bridged = halo
-        haloBridge.apply(to: &bridged, start: ends.start, end: ends.end, target: target, tuning: aimTuning)
+        haloBridge.apply(
+            to: &bridged, start: ends.start, end: ends.end, heard: from, target: target, tuning: aimTuning
+        )
         return bridged
     }
 }
