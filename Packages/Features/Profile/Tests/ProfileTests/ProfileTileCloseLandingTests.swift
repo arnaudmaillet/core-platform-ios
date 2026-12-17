@@ -123,74 +123,56 @@ struct ProfileTileCloseLandingTests {
         return try #require(handed, "the open never reached the hero seam")
     }
 
-    /// The bug itself: a pair's photo opened by a flight, closed from a text
-    /// page. The window lands as the pair's own card — For You's paired card
-    /// since the profile's pages are For You's (#1273) — at the slot's size,
-    /// on the card's corner, with no author band borrowed and no caption to
-    /// align to.
-    @Test func aPairsCloseLandsAsItsTileNotAsAPostCard() throws {
+    /// A pair's close — whatever the reader paged onto — lands through the
+    /// hero on the pair's own card (#2987, #2988): its twin is the slot's
+    /// card at the slot's size, never a post card squeezed into it.
+    @Test func aPairsTwinIsItsCardNotAPostCard() throws {
         let page = self.page(.discover, posts: corpus())
         let pair = try #require(page.segments.first { $0.isPairs }?.posts.first)
         try realize(pair.id, on: page)
         let slot = try #require(page.rowFrame(for: pair.id, in: page))
 
-        let reveal = try #require(try origin(opening: pair, from: page).textReveal)
-
-        let standIn = try #require(reveal.makeDismissStandIn(nil))
-        #expect(!(standIn is RevealDismissCardView), "the close lands as a post card, not as the pair")
-        #expect(standIn.bounds.size == slot.size, "the twin is not the slot's size")
-        #expect(reveal.authorBand == nil, "a post card's header is borrowed into a tile's flight")
-        #expect(reveal.alignsPageToSource == false, "the page is aligned to a caption a tile does not have")
-        #expect(reveal.cornerRadius == PostShelfMediaCardCell.cornerRadius, "not the pair's own corner")
+        let origin = try origin(opening: pair, from: page)
+        #expect(origin.hasHero)
+        let twin = try #require(page.wordsTwinView(for: pair.id))
+        #expect(!(twin is PostGridListRowCell), "the twin is a post card, not the pair")
+        #expect(twin.bounds.size == slot.size, "the twin is not the slot's size")
     }
 
     /// A chunk's tile, the same rule at the mosaic's corner.
-    @Test func aChunkTilesCloseLandsAsItsTile() throws {
+    @Test func aChunkTilesTwinIsItsTile() throws {
         let page = self.page(.discover, posts: corpus())
         let tile = try #require(page.segments.first { $0.chunk != nil }?.posts.first)
         try realize(tile.id, on: page)
         let slot = try #require(page.rowFrame(for: tile.id, in: page))
 
-        let reveal = try #require(try origin(opening: tile, from: page).textReveal)
-
-        let standIn = try #require(reveal.makeDismissStandIn(nil))
-        #expect(standIn is PostGridTileStandInView)
-        #expect(standIn.bounds.size == slot.size)
-        #expect(reveal.authorBand == nil)
-        #expect(reveal.alignsPageToSource == false)
-        #expect(reveal.cornerRadius == ChaoticSliceLayout.harmonisedCornerRadius)
+        let twin = try #require(page.wordsTwinView(for: tile.id))
+        #expect(twin is PostGridTileStandInView)
+        #expect(twin.bounds.size == slot.size)
+        #expect(page.tileCornerRadius(for: tile.id) == ChaoticSliceLayout.harmonisedCornerRadius)
     }
 
     /// The media gallery's bricks ("View all") are tiles too.
-    @Test func aMediaGalleryBricksCloseLandsAsItsTile() throws {
+    @Test func aMediaGalleryBricksTwinIsItsTile() throws {
         let photos = (0..<12).map { post($0, .photo) }
         let page = self.page(.grid, posts: photos)
         try realize(photos[3].id, on: page)
 
-        let reveal = try #require(try origin(opening: photos[3], from: page).textReveal)
-
-        #expect(reveal.makeDismissStandIn(nil) is PostGridTileStandInView)
-        #expect(reveal.cornerRadius == ChaoticSliceLayout.harmonisedCornerRadius)
-        #expect(reveal.authorBand == nil)
+        #expect(page.wordsTwinView(for: photos[3].id) is PostGridTileStandInView)
     }
 
-    /// ⚠️ ROWS ARE UNCHANGED: a text row still closes onto its card — the
-    /// row-shaped stand-in, the card's corner and white, the page aligned to
-    /// its caption, the band borrowed.
-    @Test func aTextRowStillLandsAsItsCard() throws {
+    /// ⚠️ A TEXT ROW FLIES ITS WORDS laid out as the page's (#2985): no tile
+    /// twin, and its origin carries the words.
+    @Test func aTextRowFliesItsWords() throws {
         let page = self.page(.discover, posts: corpus())
         let text = try #require(page.segments.first { $0.chunk == nil && !$0.isPairs }?
             .posts.first { $0.kind == .text })
         try realize(text.id, on: page)
 
-        let reveal = try #require(try origin(opening: text, from: page).textReveal)
-
-        #expect(reveal.makeDismissStandIn(nil) is RevealDismissCardView)
-        #expect(reveal.alignsPageToSource == true)
-        #expect(reveal.cornerRadius == nil, "a row's window lost the card's corner")
-        #expect(reveal.fill == PostGridListRowCell.cardFillColor)
-        let band = try #require(page.textRowAuthorBand(for: text.id), "the row draws no band to borrow")
-        #expect(reveal.authorBand == band)
+        let origin = try origin(opening: text, from: page)
+        #expect(origin.hasHero)
+        #expect(origin.words != nil, "a text row flies no words")
+        #expect(page.wordsTwinView(for: text.id) == nil, "a row of words flew a tile's twin")
     }
 
     // MARK: - The words a media close carries home (#910)

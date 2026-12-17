@@ -82,19 +82,6 @@ struct SnapFeedEmptyGroundTests {
         #expect(try #require(collection(feed)).backgroundColor == .secondarySystemBackground)
     }
 
-    /// ⚠️ THE CENTRAL ONE. The tint is lent and handed back while the window is
-    /// still opening; the floors must not fall to black when it is.
-    @Test func theLentGroundSurvivesTheTransitionHandingItBack() throws {
-        let feed = feed()
-        feed.setEmptyGround(.secondarySystemBackground)
-
-        feed.setRevealGroundTint(.secondarySystemBackground)
-        feed.setRevealGroundTint(nil)
-
-        #expect(feed.view.backgroundColor == .secondarySystemBackground)
-        #expect(try #require(collection(feed)).backgroundColor == .secondarySystemBackground)
-    }
-
     /// The inverse flash: a light window resolving to a MEDIA page must take
     /// the ground back at the first render, without waiting for a settle.
     @Test func aMediaPageTakesTheGroundBackFromTheLoan() throws {
@@ -128,50 +115,6 @@ struct SnapFeedEmptyGroundTests {
 
         #expect(isTextPageGround(feed.view.backgroundColor))
         #expect(isTextPageGround(try #require(collection(feed)).backgroundColor))
-    }
-
-    /// ⚠️ ONE DECISION, TWO CONSUMERS. The geometry's fill and the screen's
-    /// pre-data ground are the same answer, so they are written in one place —
-    /// the drift `TextRevealInstaller` exists to prevent.
-    @Test func theInstallerLendsExactlyTheFillItPutsInTheGeometry() {
-        let marker = TextRevealInstaller.sourceFill(
-            for: TextRevealOrigin(
-                rowFrame: { _ in nil }, captionEnd: nil, fill: .secondarySystemBackground
-            )
-        )
-        #expect(marker == .secondarySystemBackground)
-        // A row says nothing, and takes the card's own fill — resolved on
-        // `TextRevealOrigin.init`, so that by the time the installer sees it
-        // there is no absence left to interpret.
-        let row = TextRevealInstaller.sourceFill(
-            for: TextRevealOrigin(rowFrame: { _ in nil }, captionEnd: nil)
-        )
-        #expect(row == PostGridListRowCell.cardFillColor)
-    }
-
-    /// ⚠️ **AND A SOURCE WITH NO GROUND MUST REACH THE GEOMETRY AS `nil`.**
-    ///
-    /// This is the regression that cost four shipped fixes. `sourceFill(for:)`
-    /// was `origin.fill ?? PostGridListRowCell.cardFillColor`, and that
-    /// fallback is `.secondarySystemBackground` — the SAME COLOUR
-    /// `MapPinRevealSource` passes for a disc. So a dressed icon's deliberate
-    /// `nil`, which means "this marker is a mark and nothing else", came back
-    /// as the exact value it was refusing. `RevealGeometry.sourceFill` was
-    /// never nil on the map route, so every rule written on `sourceFill == nil`
-    /// — the page-leaves law in both dismiss drivers — was unreachable from the
-    /// day it was written, and the grey block it was written to remove stayed
-    /// on screen through five recordings.
-    ///
-    /// Two questions, two functions: what the WINDOW wears may be nothing; what
-    /// a bare pre-data SCREEN wears may not.
-    @Test func aSourceWithNoGroundKeepsItsAbsenceAllTheWayToTheGeometry() {
-        let dressedIcon = TextRevealOrigin(rowFrame: { _ in nil }, captionEnd: nil, fill: nil)
-
-        #expect(TextRevealInstaller.sourceFill(for: dressedIcon) == nil,
-                "a mark on the map has no ground, and the window must be told so")
-        #expect(TextRevealInstaller.emptyGround(for: dressedIcon)
-            == PostGridListRowCell.cardFillColor,
-                "but a screen with no data still has to be some colour")
     }
 
     // MARK: - The plain push's floor (#2723)

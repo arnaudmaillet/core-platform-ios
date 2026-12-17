@@ -204,8 +204,8 @@ final class SnapZoomDestination {
         // only when the card went — "wrong mode for the whole flight,
         // snapping at the last frame". The page is engaged before the push.
         //
-        // ⚠️ AN ENGAGED PAGE GETS NO REPLICA, and the reason is written out in
-        // `RevealTransition` — which is where this should have been read first.
+        // ⚠️ AN ENGAGED PAGE GETS NO REPLICA: a replica of its interface over
+        // the live page draws the interface twice.
         //
         // A post opened from its COMMENT COUNT engages before the push. The
         // replica, built from the RESTING arrangement, then flew the caption,
@@ -741,24 +741,21 @@ final class SnapZoomDestination {
 
     /// ⚠️ THE POST ON SCREEN RIGHT NOW, not the one that opened this screen.
     ///
-    /// A text page has no media to fly, so it goes home as a card; anything
-    /// with a picture flies that picture. The distinction used to be settled at
-    /// the tap, which is correct for a screen that shows one post and wrong for
-    /// a PAGER — swipe from a photograph to a text post and the driver chosen
-    /// at the tap is the wrong one for the post being dismissed.
+    /// A text page carries its words; anything with a picture flies that
+    /// picture. Settled per touch, never at the tap: this screen is a PAGER.
     ///
     /// Read from the MODEL rather than from the realized cell: a grab can begin
     /// on a page whose cell is mid-recycle, and the answer must not depend on
-    /// what happens to be dequeued. Falls back to `.hero`, the historical
+    /// what happens to be dequeued. Falls back to a picture, the historical
     /// answer, when there is no model to ask.
-    var zoomDismissalKind: ZoomDismissalKind {
+    var zoomPageDrawsWords: Bool {
         // The SETTLED page, not the active one — see `settledPageIndex`. A pop
         // takes the screen's visibility away before it asks this.
         let index = host.settledPageIndex
         guard host.orderedIDs.indices.contains(index),
               let model = host.modelsByID[host.orderedIDs[index]]
-        else { return .hero }
-        return model.mediaURL == nil ? .card : .hero
+        else { return false }
+        return model.mediaURL == nil
     }
 
     /// The vertical grab's extra gate (the horizontal one needs none: the

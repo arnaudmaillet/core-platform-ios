@@ -197,7 +197,6 @@ final public class DiscoverGalleryViewController: UIViewController {
         // finished the close: a concealment belongs to a transition, and the
         // driver that finishes a close is not always the one that applied it.
         // The same sweep For You's root made on appear (until #2453).
-        page.clearRevealConcealment()
         page.clearHeroConcealment()
         // The handoff a tap opened is over: the post is a tile among tiles
         // again, and every visible one may claim a player.

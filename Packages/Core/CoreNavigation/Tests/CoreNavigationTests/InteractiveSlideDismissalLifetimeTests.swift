@@ -5,16 +5,16 @@ import UIKit
 
 /// One dismissal driver per opened post, and every one of them released.
 ///
-/// ⚠️ THE CYCLE IS THE OBVIOUS WAY TO WRITE THE CLOSURE. `prepareForDismissal`
-/// exists so an owner can swap `revealGeometry` before the driver reads it —
-/// so the natural body writes back through the driver, and the natural capture
-/// is strong. The driver owns the closure; the closure then owns the driver.
+/// ⚠️ THE CYCLE IS THE OBVIOUS WAY TO WRITE THE CLOSURE. `onWillBeginPop`
+/// lets an owner restage the pop — so a natural body writes back through the
+/// driver, and the natural capture is strong. The driver owns the closure;
+/// the closure then owns the driver.
 ///
 /// It leaks one `InteractiveSlideDismissal` per opened post for the life of the
 /// process, and nothing observes it: the hero census counts animators,
 /// interruptors, retries and cards, and a dismissal DRIVER is none of those.
-/// Two of the four call sites had it — the map's card close and the cluster
-/// gallery's — which is why this pins the rule rather than trusting it.
+/// Two call sites once had it, which is why this pins the rule rather than
+/// trusting it.
 @MainActor
 struct InteractiveSlideDismissalLifetimeTests {
 
@@ -23,8 +23,8 @@ struct InteractiveSlideDismissalLifetimeTests {
         weak var observed: InteractiveSlideDismissal?
         autoreleasepool {
             let driver = InteractiveSlideDismissal()
-            driver.prepareForDismissal = { [weak driver] _ in
-                driver?.revealGeometry = nil
+            driver.onWillBeginPop = { [weak driver] _ in
+                driver?.fallbackSlideAxis = nil
             }
             observed = driver
             #expect(observed != nil)
@@ -39,8 +39,8 @@ struct InteractiveSlideDismissalLifetimeTests {
         weak var observed: InteractiveSlideDismissal?
         autoreleasepool {
             let driver = InteractiveSlideDismissal()
-            driver.prepareForDismissal = { _ in
-                driver.revealGeometry = nil
+            driver.onWillBeginPop = { _ in
+                driver.fallbackSlideAxis = nil
             }
             observed = driver
         }
@@ -50,6 +50,6 @@ struct InteractiveSlideDismissalLifetimeTests {
             the weak-capture test above is now unfalsifiable
             """)
         // Break it so the deliberate leak does not outlive the test.
-        observed?.prepareForDismissal = nil
+        observed?.onWillBeginPop = nil
     }
 }

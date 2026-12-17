@@ -197,10 +197,9 @@ public protocol ZoomTransitionSource: ZoomArrivalLiveMediaProviding {
     /// Whether the row this dismissal would land on can RECEIVE a flight.
     ///
     /// ⚠️ THE OTHER HALF OF A QUESTION THAT WAS ONLY EVER ASKED OF THE
-    /// DEPARTURE. `ZoomTransitionDestination.zoomDismissalKind` says whether the
-    /// post on screen has something to fly, and both grabs gate on it from
-    /// opposite sides so exactly one claims a drag. That is sufficient only
-    /// while a close lands on the post it left from.
+    /// DEPARTURE. `ZoomTransitionDestination.zoomPageDrawsWords` says what the
+    /// post on screen carries. That is sufficient only while a close lands on
+    /// the post it left from.
     ///
     /// It no longer does. A list keeps its order, so a viewer who pages ends up
     /// dismissing a photograph onto whatever row they opened — and that row may
@@ -210,19 +209,19 @@ public protocol ZoomTransitionSource: ZoomArrivalLiveMediaProviding {
     /// dissolving away over an EMPTY grey row, the words snapping in five
     /// frames later.
     ///
-    /// Answering `false` hands the drag to the driver that carries a whole page
-    /// instead, which is the mechanism that can land anything on anything.
+    /// Answering `false` declines the hero: the close falls back to the
+    /// stack's own pop. Since #2987 a picture lands on words as the flight's
+    /// second operand (`ZoomMixedEndsCard`), so no source in the app declines.
     /// Default `true`: a source whose landing is always a picture — a map's
     /// marker, a mosaic that adopts what it lands on — has nothing to decline.
     var zoomLandingAcceptsHero: Bool { get }
 
     /// Whether this landing can receive a post's WORDS (#2984): a text
-    /// page's content flies home to it through the hero rather than through
-    /// the card close — `DismissalArbiter`'s one question, the landing's half
-    /// (`ZoomLandingReception`). The top of a text page so far: the map's
-    /// heard text tile (#2952, its words still flown as a picture until
-    /// #2988); text rows with #2985. Default `false`: a page of words goes
-    /// home as a card (`ZoomDismissalKind.card`).
+    /// page's content flies home to it through the hero — `DismissalArbiter`'s
+    /// one question, the landing's half (`ZoomLandingReception`). Every post
+    /// list and grid (`ExternalHeroZoomSource`) and every map face does; a
+    /// map's row face does not, and its close falls back to the stack's pop.
+    /// Default `false`.
     ///
     /// ⚠️ A REQUIREMENT, read through the existential (`zoomLandingAcceptsHero`).
     var zoomLandingReceivesWords: Bool { get }
@@ -332,18 +331,6 @@ public struct ZoomDismissState: Sendable {
             cornerRadius: cornerRadius, isSettling: isSettling
         )
     }
-}
-
-/// How the screen being dismissed should go home.
-///
-/// Named for what it CARRIES rather than for which driver runs it: the drivers
-/// are an implementation detail that has already been rearranged twice, and a
-/// destination should not have to know their names to answer.
-public enum ZoomDismissalKind: Sendable, Equatable {
-    /// A piece of media flies between two places that both have it.
-    case hero
-    /// A whole card travels — for a post whose page is not a picture.
-    case card
 }
 
 @MainActor
@@ -585,25 +572,16 @@ public protocol ZoomTransitionDestination: FlightDestination, ZoomArrivalLiveMed
     /// (e.g. a page-snap fling that hasn't settled).
     var isReadyForInteractiveDismissal: Bool { get }
 
-    /// ⚠️ WHAT THE POST ON SCREEN RIGHT NOW WANTS TO GO HOME AS.
+    /// ⚠️ WHAT THE POST ON SCREEN RIGHT NOW CARRIES: its words (a text
+    /// page), or a picture. Asked per touch, never settled at the tap: this
+    /// screen may be a pager, and the post being dismissed is not always the
+    /// one that opened it. The landing says whether it can receive it
+    /// (`DismissalArbiter`), and a close whose two ends differ carries the
+    /// page's content as a second operand (`ZoomMixedEndsCard`, #2987).
     ///
-    /// A hero flies a piece of MEDIA between two places that both have it. A
-    /// card-shaped close carries a whole row instead, which is what a text post
-    /// needs — it has no media, and the note on
-    /// `PostGridPageView.heroAppearance` records what happened the five times a
-    /// card tried to impersonate a page of comments.
-    ///
-    /// The kind was decided when the post was OPENED, and that was right while
-    /// a screen showed one post. This screen is a pager: open a photograph,
-    /// swipe to a text post, and the driver installed at the tap is the wrong
-    /// one for the post being dismissed. So the question is asked of the
-    /// destination, per touch, the way `isReadyForInteractiveDismissal` and
-    /// `zoomVerticalDismissalPermitted` already are — the screen showing the
-    /// post is the only thing that knows which post that is.
-    ///
-    /// Defaults to `.hero`, which is what every destination that shows one
-    /// thing has always done.
-    var zoomDismissalKind: ZoomDismissalKind { get }
+    /// Defaults to `false`, a picture: what every destination that shows one
+    /// thing has always carried.
+    var zoomPageDrawsWords: Bool { get }
 
     /// Whether a VERTICAL grab may claim a touch at `location` (in `view`'s
     /// coordinates). The vertical axis shares the screen with subsurfaces
@@ -647,7 +625,7 @@ public protocol ZoomTransitionDestination: FlightDestination, ZoomArrivalLiveMed
 }
 
 public extension ZoomTransitionDestination {
-    var zoomDismissalKind: ZoomDismissalKind { .hero }
+    var zoomPageDrawsWords: Bool { false }
     var zoomDestinationContentIsReady: Bool { true }
     var zoomOwnsInteractiveDismissal: Bool { true }
     var zoomGrabCarriesLiveInterface: Bool { false }

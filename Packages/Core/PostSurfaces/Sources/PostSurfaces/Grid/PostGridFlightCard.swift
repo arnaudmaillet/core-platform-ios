@@ -572,7 +572,7 @@ final public class PostGridFlightCard: UIView {
     /// allowed where the flight's other fades are not. Two half-drawn layers over
     /// the card's floor is the "two half-drawn overlays" that
     /// `ZoomFlight.poseInterpolated` rules out for the chrome alphas and that
-    /// `RevealTransition`'s window law rules out for the caption. With one opaque
+    /// `ZoomContentPose` rules out for words (#2984). With one opaque
     /// operand behind, every intermediate frame is an opaque sum of two
     /// photographs — a whole picture, never two transparent ones.
     ///

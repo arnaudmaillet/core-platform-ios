@@ -308,11 +308,9 @@ struct RowsPageTests {
 
         #expect(grid.heroAppearance(for: PostID("p1")) == nil, "a text row flew")
         let text = try row(grid, "p1")
-        let window = try #require(page.closeWindow(
-            for: all[1], alignsPageToSource: true, willStageDismissal: {}, dismissalDidEnd: { _ in }
-        ))
-        #expect(window.rowFrame(grid) == text.convert(text.mediaHeroRect, to: grid))
-        #expect(window.makeDismissStandIn(nil) is PostHistorySquareView)
+        // A text post's square flies its own twin through the hero (#2988).
+        #expect(grid.wordsTwinFrame(for: PostID("p1"), in: grid) == text.convert(text.mediaHeroRect, to: grid))
+        #expect(grid.wordsTwinView(for: PostID("p1")) is PostHistorySquareView)
 
         grid.setHeroHidden(true, for: PostID("p0"))
         #expect(media.isHeroMediaConcealed && !media.isHidden)

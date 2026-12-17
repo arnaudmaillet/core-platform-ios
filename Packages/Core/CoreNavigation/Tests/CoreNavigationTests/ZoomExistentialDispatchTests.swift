@@ -57,7 +57,7 @@ struct ZoomExistentialDispatchTests {
         let destination: any ZoomTransitionDestination = spy
         let probe = UIView()
 
-        #expect(destination.zoomDismissalKind == .card)
+        #expect(destination.zoomPageDrawsWords)
         #expect(destination.zoomDestinationContentIsReady == false)
         #expect(destination.zoomOwnsInteractiveDismissal == false)
         #expect(destination.zoomGrabCarriesLiveInterface)
@@ -180,7 +180,7 @@ private final class SpyDestination: NSObject, ZoomTransitionDestination {
     func setContentScrollEnabled(_ enabled: Bool) {}
 
     // Defaulted members, all overridden with observable answers.
-    var zoomDismissalKind: ZoomDismissalKind { calls.append("kind"); return .card }
+    var zoomPageDrawsWords: Bool { calls.append("kind"); return true }
     var zoomDestinationContentIsReady: Bool { calls.append("contentReady"); return false }
     var zoomOwnsInteractiveDismissal: Bool { calls.append("ownsDismissal"); return false }
     var zoomGrabCarriesLiveInterface: Bool { calls.append("carriesLiveInterface"); return true }

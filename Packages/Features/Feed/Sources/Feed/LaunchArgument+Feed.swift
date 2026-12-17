@@ -24,7 +24,6 @@ extension LaunchArgument {
     static let mediaLog = LaunchArgument("-media-log")
     static let mediaWaitGrace = LaunchArgument("-media-wait-grace")
     static let noCommentSeed = LaunchArgument("-no-comment-seed")
-    static let noTextReveal = LaunchArgument("-no-text-reveal")
     static let noToolbar = LaunchArgument("-no-toolbar")
     static let occlusionLog = LaunchArgument("-occlusion-log")
     /// `-panel-stage-log` (#2855): each staged build of a text page's panel
@@ -85,7 +84,6 @@ extension LaunchArgument {
     static let textSwipeDemoHorizontal = LaunchArgument("-text-swipe-demo-horizontal")
     static let tickerDemo = LaunchArgument("-ticker-demo")
     static let tickerTrace = LaunchArgument("-ticker-trace")
-    static let tileCardCloseDemo = LaunchArgument("-tile-card-close-demo")
     static let viewportProbe = LaunchArgument("-viewport-probe")
     static let walletDemoBoost = LaunchArgument("-wallet-demo-boost")
     static let walletDemoShot = LaunchArgument("-wallet-demo-shot")

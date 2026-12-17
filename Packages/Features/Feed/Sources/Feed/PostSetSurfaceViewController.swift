@@ -631,7 +631,6 @@ final class PostSetSurfaceViewController: UIViewController, PostSetSurface {
     /// and asked from both doors back (appearance, and the host saying this
     /// grid is the visible one again), because either can come first.
     private func closeOpeningRoundTrip() {
-        page.clearRevealConcealment()
         page.clearHeroConcealment()
         page.endPlaybackHandoff()
         // The rows' card too — active first, then the handoff closed. Closing

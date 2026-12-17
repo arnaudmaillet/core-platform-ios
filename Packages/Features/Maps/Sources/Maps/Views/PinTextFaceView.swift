@@ -27,8 +27,8 @@ final class PinTextFaceView: UIView {
     ///
     /// ⚠️ It was `min(width, height) / 2`, unconditionally. Right at 44x44,
     /// where the floor stands in for a text marker and must be a disc. Wrong
-    /// everywhere else, and the reveal is everywhere else: `RevealTransition`
-    /// lays the stand-in out at the WINDOW's frame, so the same view found
+    /// everywhere else, and the text window (gone, #2988) was everywhere
+    /// else: it laid the stand-in out at the WINDOW's frame, so the same view found
     /// itself 300pt wide by 700 tall and clipped to a 150pt radius — a vertical
     /// capsule, which is exactly what a viewer filmed. The card knows its own
     /// radius; the floor's job is to agree with it.

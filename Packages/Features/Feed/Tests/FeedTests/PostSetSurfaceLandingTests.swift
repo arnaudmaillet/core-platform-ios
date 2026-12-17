@@ -191,8 +191,7 @@ struct PostSetSurfaceLandingTests {
         #expect(stage.surface.debugIsGridInsetPinned, "a covered list tracking the safe area")
 
         // The grab: the close stages, the screen recedes about its centre.
-        let window = try #require(opened.origin.textReveal)
-        if kind == .text { window.willStageDismissal(nil) } else { opened.origin.willStageDismissal() }
+        opened.origin.willStageDismissal()
         let depth = opened.origin.depthView()
         depth?.transform = CGAffineTransform(scaleX: Self.depthScale, y: Self.depthScale)
         stage.window.layoutIfNeeded()
@@ -202,7 +201,7 @@ struct PostSetSurfaceLandingTests {
 
         // The landing, STILL RECEDED — a grab reveals its source before it
         // resets the depth: the card shown again, the window's close over.
-        if kind == .text { window.dismissalDidEnd(true) } else { opened.origin.setConcealed(false) }
+        opened.origin.setConcealed(false)
         stage.screen.view.setNeedsLayout()
         stage.window.layoutIfNeeded()
         #expect(stage.surface.debugIsGridInsetPinned, "the landing thawed the list under the recede")
@@ -216,56 +215,38 @@ struct PostSetSurfaceLandingTests {
         #expect(abs(back.minY - opened.rest.minY) <= 1, "the page dropped \(back.minY - opened.rest.minY)pt")
     }
 
-    /// ⚠️ NO HERO FOR WORDS (#924, cause a). A text post on the hashtag page
-    /// or its Recent list has no picture to fly, and this surface handed the
-    /// flight no window either — so the builder fell to the stack's plain
-    /// slide. It opens out of its card now and closes back onto it, the way
-    /// For You's list and the profile open the same card.
-    @Test("A text post opens out of its card and closes back onto it",
+    /// ⚠️ WORDS FLY TOO (#924, #2985, #2988). A text post on the hashtag page
+    /// or its Recent list once fell to the stack's plain slide; it flies its
+    /// words through the hero now — a row's words, or a tile's own twin — and
+    /// its close stages on a pinned list, leaving the thaw to the screen.
+    @Test("A text post flies its words through the hero",
           arguments: [PostSetSurfaceStyle.discover, .cards])
-    func aTextPostOpensAsAWindow(style: PostSetSurfaceStyle) async throws {
+    func aTextPostFliesItsWords(style: PostSetSurfaceStyle) async throws {
         let posts = [Stage.post("t1", kind: .text), Stage.post("m2", kind: .photo), Stage.post("t3", kind: .text)]
         let stage = Stage(style: style, posts: posts)
         let opened = try #require(await open(0, on: stage, push: true))
         #expect(opened.origin.post.id == posts[0].id)
-        #expect(!opened.origin.hasHero, "a text post has no picture to fly")
-        let window = try #require(opened.origin.textReveal, "a text post opened with the stack's plain slide")
-        #expect(window.alignsPageToSource, "the page does not grow out of the card's caption")
-        #expect(window.pageFit == .covering)
-        #expect(window.captionTop > 0, "no author band to align below")
-        #expect(window.authorBand != nil, "the card's header is not borrowed for the flight")
-        let row = try #require(window.rowFrame(stage.window))
-        #expect(row.minY > stage.screen.view.safeAreaInsets.top - 1 && row.width > 300, "\(row) is not the card")
-        let standIn = try #require(window.makeDismissStandIn(nil))
-        #expect(standIn is RevealDismissCardView, "the close carries \(type(of: standIn)) home")
-        #expect(FeedFeatureBuilder.cardCloseLanding(
-            for: stage.surface, origin: opened.origin, pipeline: nil, dock: { $0 }
-        ) is RowCardCloseLanding, "no card close beside the window")
+        #expect(opened.origin.hasHero, "a text post fell to the stack's plain slide")
+        #expect(opened.origin.words != nil, "a text post flies no words")
+        let row = try #require(opened.origin.frame(stage.window))
+        #expect(row.width > 100, "\(row) is not the post")
 
-        // The window's close stages on a pinned list and leaves the thaw to
-        // the screen's appearance.
-        window.willStageDismissal(nil)
+        opened.origin.willStageDismissal()
         #expect(stage.surface.debugIsGridInsetPinned)
-        window.dismissalDidEnd(true)
-        #expect(stage.surface.debugIsGridInsetPinned, "thawed before the pop settled the chrome")
         stage.navigation.popViewController(animated: false)
         stage.window.layoutIfNeeded()
         #expect(!stage.surface.debugIsGridInsetPinned)
-        let back = try #require(window.rowFrame(stage.window))
-        #expect(abs(back.minY - row.minY) <= 1, "the card moved \(back.minY - row.minY)pt")
     }
 
-    /// A MEDIA post keeps its flight, and carries the window too: paged onto
-    /// words, the close has a card to land through rather than a cut.
-    @Test("A media post keeps its flight and carries a window for a close from words",
-          arguments: [PostSetSurfaceStyle.discover, .cards])
-    func aMediaPostCarriesAWindow(style: PostSetSurfaceStyle) async throws {
+    /// A MEDIA post keeps its flight; paged onto words, it closes through the
+    /// same hero (#2987).
+    @Test("A media post keeps its flight", arguments: [PostSetSurfaceStyle.discover, .cards])
+    func aMediaPostKeepsItsFlight(style: PostSetSurfaceStyle) async throws {
         let posts = [Stage.post("t1", kind: .text), Stage.post("m2", kind: .photo), Stage.post("t3", kind: .text)]
         let stage = Stage(style: style, posts: posts)
         let opened = try #require(await open(1, on: stage, push: true))
         #expect(opened.origin.post.id == posts[1].id)
         #expect(opened.origin.hasHero, "a picture no longer flies")
-        let window = try #require(opened.origin.textReveal, "a media post paged onto words has nowhere to close")
-        #expect(window.rowFrame(stage.window) != nil)
+        #expect(opened.origin.frame(stage.window) != nil)
     }
 }

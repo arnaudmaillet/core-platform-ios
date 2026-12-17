@@ -61,16 +61,12 @@ extension SnapFeedAssembly {
         // was flown anyway (from a rect it had to invent), and a destination
         // that failed the cast was silently dropped on the floor — the tap did
         // nothing at all. Neither is a presentation.
-        // Reduce Motion: the stack's own push, no flight and no window
-        // (`HeroMotionPolicy`) — a list's row of words included, which flies
-        // its words otherwise (#2985).
-        let nativePush = HeroMotionPolicy.prefersNativePush
-        guard origin.hasHero, !nativePush,
+        // Reduce Motion: the stack's own push, no flight (`HeroMotionPolicy`)
+        // — words included, which fly through the hero otherwise (#2985,
+        // #2988). An origin with nothing on screen to fly from pushes too.
+        guard origin.hasHero, !HeroMotionPolicy.prefersNativePush,
               let flyable = destination as? any ZoomTransitionDestination else {
-            pushWithoutFlight(
-                destination, on: nav, reveal: nativePush ? nil : origin.textReveal,
-                opening: origin.post.kind == .text ? .text : .media
-            )
+            pushWithoutFlight(destination, on: nav, opening: origin.post.kind == .text ? .text : .media)
             return
         }
         // The feed is a pager and this origin lands where it took off, so the
@@ -101,17 +97,8 @@ extension SnapFeedAssembly {
         // flight's own grab both try to drive one pop.
         (destination as? SnapFeedViewController)?.zoomOwnsInteractiveDismissal = true
 
-        // The card close armed beside the flight and its landing, kept for as
-        // long as the session (the close holds its landing weakly).
-        let retainer = HeroTransitionRetainer()
         session.onClose = { [weak nav] _ in
             origin.setConcealed(false)
-            // Released a turn later with the session: the close-out runs
-            // inside the card close's own forwarded `didShow`.
-            let released = (retainer.cardClose, retainer.cardCloseLanding)
-            retainer.cardClose = nil
-            retainer.cardCloseLanding = nil
-            DispatchQueue.main.async { withExtendedLifetime(released) {} }
             // A BACKSTOP for the dock — the close's commit has normally shown
             // it already (below). Through UIKit, never an alpha.
             Self.restoreTabBar(on: nav)
@@ -134,22 +121,6 @@ extension SnapFeedAssembly {
         // dropped the gallery mid-gesture and re-inserted it on a cancel, and
         // the `setDismissSource` registration that pointed a pop at a marker.
         // A gesture that no longer crosses two levels needs none of it.
-        // ⚠️ AND THE CARD-SHAPED CLOSE RIDES ALONG FOR EVERY PRESENTER THAT CAN
-        // LAND ONE — not only the place page.
-        //
-        // This used to ask `presenter as? PlaceProfileViewController`, so a
-        // PROFILE opened its media posts with a flight and nothing beside it:
-        // page onto a text post and both zoom grabs refuse the `.card` close,
-        // the flight's animator declines it, and the stack's edge pop is
-        // disclaimed — no drag at all, and a chevron that fell through to
-        // UIKit's plain pop. Filmed on a profile's Activity tab as the list
-        // coming back on a cut, while For You's Following list, which has
-        // always armed this close, revealed onto its card. See
-        // `cardCloseLanding(for:origin:pipeline:dock:)`.
-        let cardLanding = FeedFeatureBuilder.cardCloseLanding(
-            for: presenter, origin: origin, pipeline: imagePipeline,
-            dock: { Self.withDockChoreography($0, on: nav) }
-        )
         // THE GRAB. Without it this push had no dismissal gesture at all:
         // claiming `zoomOwnsInteractiveDismissal` above tells the stack's
         // native edge-swipe to stay out of the way, which is correct only
@@ -159,12 +130,7 @@ extension SnapFeedAssembly {
         transition.attachInteractiveDismissal(
             to: destination.view, axes: [.horizontal, .vertical]
         ) { [weak nav, weak transition, weak session, weak destination] in
-            // ⚠️ NOT WHILE A CARD CLOSE HOLDS THE SLOT. It forwards a `.hero`
-            // pop to this flight already, and taking the slot from it was
-            // permanent: after a cancelled grab, paging to a text post and
-            // dragging ran UIKit's plain pop (this controller refuses `.card`),
-            // and the card close never heard a `didShow` again, so it leaked
-            // on every committed grab, with the row it concealed.
+            // Taken back for the grab when something else held the stack's slot.
             if let transition, let nav, session?.holdsDelegateSlot == false {
                 NavigationDelegateHub.of(nav).lease(transition)
             }
@@ -250,148 +216,5 @@ extension SnapFeedAssembly {
                 destination != nil && nav?.topViewController === destination
             }
         }
-        // ⚠️ AFTER THE PUSH, and that is the whole of whether it works. The
-        // line above hands the stack's delegate to the flight, so a driver
-        // installed before it captures a slot it is about to lose — and a
-        // dismissal it never hears about is one UIKit never asks for an
-        // interaction controller for, which reads as a dead gesture. Installing
-        // here makes the FLIGHT what this driver saves and forwards a `.hero`
-        // pop back to. The map's own card-close says the same thing about the
-        // same ordering.
-        if let cardLanding {
-            Self.attachTileCardClose(
-                feed: destination, landing: cardLanding, on: nav,
-                retainer: retainer, session: session
-            )
-            // The hero carries every close home (#2985, #2987): a row's own
-            // words, a page of another kind, another post's words — the card
-            // close declines them all. One question, asked from both sides.
-            if let close = retainer.cardClose {
-                close.heroLandingAcceptsHero = { [weak source] in source?.zoomLandingAcceptsHero ?? false }
-                close.heroLandingReceivesWords = { [weak source] in source?.zoomLandingReceivesWords ?? false }
-            }
-        }
     }
-
-    /// The way back for a post the viewer PAGED onto that has nothing to fly.
-    ///
-    /// ⚠️ THE PRESENTATION WAS CHOSEN AT THE TAP. A tile opens with a hero;
-    /// swipe to a text post and there is no media left for that hero to carry.
-    /// Both zoom grabs then refuse — they gate on `zoomDismissalKind != .card`
-    /// BEFORE they look at an axis — the pop animator declines for the same
-    /// reason, and this push has already disclaimed the stack's native edge
-    /// gesture. Measured one level up on the map, where the drag did nothing at
-    /// all on either axis and the chevron was the only way out; the map cured
-    /// it with `attachCardCloseAlongsideFlight` and this path never got the
-    /// equivalent.
-    ///
-    /// ⚠️ BOTH AXES, like every other card-close.
-    ///
-    /// It was vertical-only for exactly as long as the horizontal axis had a
-    /// second slide on it — the escape past this page to the map, which also
-    /// claimed `.card`, and two `InteractiveSlideDismissal`s claiming the same
-    /// kind on the same drag is the one thing the arbitration cannot resolve.
-    /// The escape is gone; the narrowing outlived it by one commit, and what it
-    /// left behind was a page with NOTHING on its horizontal axis: the flight
-    /// refuses `.card` before it looks at an axis, and the only driver that
-    /// would take it was armed elsewhere. Open a post from Activity, page onto
-    /// a text one, swipe right — nothing at all happened. Reported.
-    static func attachTileCardClose(
-        feed: UIViewController,
-        landing: any CardCloseLanding,
-        on nav: UINavigationController,
-        retainer: HeroTransitionRetainer,
-        session: HeroPushSession
-    ) {
-        let close = InteractiveSlideDismissal()
-        retainer.cardClose = close
-        // It holds the stack's slot on the flight's behalf, so the session's
-        // close may take the slot back from it.
-        session.registerForwarder(close)
-        // A landing that is not a screen has no other owner — see
-        // `HeroTransitionRetainer.cardCloseLanding`. A screen needs no help.
-        if landing is RowCardCloseLanding { retainer.cardCloseLanding = landing }
-        // The shared rules — both axes, arbitrated, staged ONCE and only for a
-        // close that carries a card — are `armAsCardCloseAlongsideFlight`'s,
-        // the same call For You's grid makes. What is this host's is only the
-        // landing, and the staging MOVES a scroll position and releases a
-        // concealment, which is why the once-only latch matters here.
-        close.armAsCardCloseAlongsideFlight(on: feed) { [weak landing, weak close] feed in
-            guard let landing, let close else { return false }
-            close.revealGeometry = landing.cardCloseGeometry(dismissing: feed)
-            return true
-        }
-        // ⚠️ THE DOCK COMES BACK WITH A ROW'S CLOSE, the way it does from For
-        // You's list and from this builder's own reveal push: the feed shows
-        // it through UIKit once the close commits
-        // (`SnapFeedViewController.revealDockForClose`), and
-        // `withDockChoreography`'s `dismissalDidEnd` — which
-        // `RowCardCloseLanding` already carries — is the landing's backstop.
-        // The backstop: whatever animated the close, nothing stays hidden. The
-        // staging conceals a tile and only the reveal's own completion pays
-        // that back, so a pop finished by anything else would leave a hole.
-        close.onFeedPopped = { [weak landing] _ in
-            landing?.clearLandingConcealment()
-            retainer.cardClose = nil
-            retainer.cardCloseLanding = nil
-        }
-        // AFTER the push, so the flight controller is what `install` captures
-        // and a `.hero` pop forwards straight back to it.
-        close.install(on: nav)
-        #if DEBUG
-        // `-tile-card-close-demo <peak>`: the driver's OWN scripted route.
-        //
-        // Nothing else can reach it. `debugScriptedGrab` picks among the ZOOM
-        // drivers, every one of which refuses `.card` before it looks at an
-        // axis; `-text-swipe-demo` is bound to whichever slide its own block
-        // closes over, and this one has no block. A driver with no scripted
-        // route is a driver nobody verifies — the hole that had just been
-        // closed for the neighbouring leg.
-        let arguments = ProcessInfo.processInfo.arguments
-        if let peak = LaunchArgument.tileCardCloseDemo.doubleValue(in: arguments) {
-            // Optional second argument: how long to wait. The default is the
-            // usual beat after the push, but a run that pages the feed first
-            // has to outlast that paging — a swipe scripted before the pager
-            // has SETTLED asks about the post the feed opened on, which is the
-            // one row this driver is not for.
-            let delay = LaunchArgument.tileCardCloseDemo.value(at: 2, in: arguments).flatMap(Double.init) ?? 2.5
-            Task { @MainActor [weak close, weak feed] in
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                // The three things that decide whether this driver may claim
-                // the drag at all, said before it tries: a refusal and a
-                // failure look identical from the outside.
-                let kind = (feed as? any ZoomTransitionDestination)?.zoomDismissalKind
-                // Both axes carry this driver now, so a run has to be able to
-                // ask for either — the defect that put them back was one axis
-                // silently having no tenant at all.
-                let axis: ZoomDismissAxis = arguments
-                    .contains("-tile-card-close-demo-horizontal") ? .horizontal : .vertical
-                let driven = await close?.debugPerformSwipe(
-                    peakProgress: CGFloat(peak), axis: axis
-                )
-                let settled = (feed as? any SnapFeedSettleReporting)?.settledPostID
-                print("[tile-card-close] peak=\(peak) axis=\(axis) settled=\(settled?.rawValue ?? "nil")"
-                    + " kind=\(kind.map(String.init(describing:)) ?? "nil")"
-                    + " geometry=\(close?.revealGeometry != nil) driven=\(driven ?? false)")
-            }
-        }
-        #endif
-    }
-}
-
-/// Keeps what is armed beside a hero flight — its card close and that close's
-/// landing — for as long as the flight. The flight itself is kept by its
-/// `HeroPushSession`; `FeedFeatureBuilder` is a value type and holds neither.
-@MainActor
-final class HeroTransitionRetainer {
-    /// The VERTICAL card-shaped close of a gallery-opened post — the way back
-    /// for a page the viewer swiped onto that has no media to fly. Nil'd by
-    /// both close-outs, because the flight's return and the escape's landing
-    /// are two different exits and either can be the last one.
-    var cardClose: InteractiveSlideDismissal?
-    /// The landing that close stages, when it is not a screen the stack
-    /// already owns — a surface's own ROW, described by its `TextRevealOrigin`
-    /// (`RowCardCloseLanding`). The close holds its landing weakly, as it must
-    /// for a screen, so an object nothing else owns has to be kept here.
-    var cardCloseLanding: (any CardCloseLanding)?
 }

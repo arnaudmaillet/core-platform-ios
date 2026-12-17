@@ -806,32 +806,6 @@ final public class PostShelfSection: UIView {
         if concealed, let launch = previewLaunch, launch.postID == id { launch.conceal() }
         if concealed { concealedCard = id } else if concealedCard == id { concealedCard = nil }
         cardCell(for: id)?.isHidden = concealed
-        // A committed window close is landing: the card takes the clip its
-        // window was playing (#1294).
-        if !concealed, let playback, let cell = mediaCardCell(for: id) {
-            let hasThumbnail = cards.first { $0.id == id }?.thumbnailURL != nil
-            windowClips.land(
-                id, over: cell.contentView,
-                land: { playback.landReturnPlayback($0, for: id, cell: cell) },
-                isReady: { [weak cell] in
-                    playback.isReturnLandingReady(for: id, cell: cell, hasThumbnail: hasThumbnail)
-                }
-            )
-        }
-    }
-
-    /// The parked clips a card window is playing, until it lands (#1294).
-    let windowClips = WindowReturnClips()
-
-    /// `standIn` playing card `id`'s parked clip, when there is one (#1294).
-    func dressWithReturnClip(_ standIn: UIView?, for id: PostID) -> UIView? {
-        windowClips.dress(standIn, for: id) { returnCardSurface(for: id) }
-    }
-
-    /// A card window's close is over: one that sprang back pauses the clip.
-    func windowCloseDidEnd(_ committed: Bool, for id: PostID) {
-        guard !committed else { return }
-        windowClips.abandon(id) { pauseReturnPlayback(for: id) }
     }
 
     /// Puts the card a flight hid back.
@@ -1351,7 +1325,7 @@ extension PostShelfSection: UICollectionViewDelegate {
     ///
     /// ⚠️ The post opens FROM THE LIFT (#1543): captured now
     /// (`PreviewLaunch`), the lift fading in place under a media card's
-    /// flight or a text card's window (`TextRevealInstaller`).
+    /// flight or a text card's twin (#2988).
     public func collectionView(
         _ collectionView: UICollectionView,
         willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,

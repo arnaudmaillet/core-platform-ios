@@ -93,18 +93,16 @@ struct FixedCaptionCardTests {
         #expect(cell.debugCaptionLineBreakMode == .byWordWrapping)
     }
 
-    /// The close's stand-in, told the same lines and the card's height, draws
-    /// the card: the same caption box and the same closing line.
-    @Test func theStandInIsTheFixedCard() throws {
+    /// The hero's twin of the card (#2988), told the same lines and the
+    /// card's size, draws the card: the same caption box and the same
+    /// closing line.
+    @Test func theTwinIsTheFixedCard() throws {
         let cell = Self.card(caption: Self.long)
-        let standIn = RevealDismissCardView(
-            post: Self.post(caption: Self.long), width: Self.width, imagePipeline: Self.pipeline,
-            actions: .init(repost: true, bookmark: true, share: false, saved: false, stake: 0),
-            height: cell.bounds.height, captionLines: 2
+        let card = PostGridRowScenery(
+            actions: .init(repost: true, bookmark: true, share: false, saved: false, stake: 0)
+        ).makeCardTwin(
+            of: Self.post(caption: Self.long), size: cell.bounds.size, imagePipeline: Self.pipeline, captionLines: 2
         )
-        standIn.frame = cell.bounds
-        standIn.layoutIfNeeded()
-        let card = try #require(standIn.subviews.first as? PostGridListRowCell)
         #expect(card.fixedCaptionLines == 2)
         #expect(card.bounds.size == cell.bounds.size)
         #expect(card.debugCaptionFrame == cell.debugCaptionFrame)

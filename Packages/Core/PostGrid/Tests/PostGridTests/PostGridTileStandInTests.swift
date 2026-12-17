@@ -40,24 +40,6 @@ struct PostGridTileStandInTests {
         )
     }
 
-    /// THE DIVISION THE WHOLE TYPE EXISTS FOR: two opacities, not one.
-    ///
-    /// The view is the tile's FILL and the tile is what it holds. A fade only
-    /// works against NOTHING — `RevealTransition` paid for that four times over
-    /// with a caption ghost — so the hand-off empties the window between the two
-    /// pictures rather than blending them, and it can only do that if the fill
-    /// and the tile move on separate channels.
-    @Test func theFillAndItsTileFadeIndependently() {
-        let view = standIn()
-        view.alpha = 0.4
-        view.setContentOpacity(0.1)
-
-        // Compared with a tolerance, never `==`: these are `CGFloat`s round-
-        // tripped through a float, and 0.4 comes back as 0.40000000596.
-        #expect(abs(view.alpha - 0.4) < 0.001)
-        #expect(abs((view.subviews.first?.alpha ?? 0) - 0.1) < 0.001)
-    }
-
     /// The empty beat is the colour the brick would have shown anyway. A fill
     /// that were a third opinion about the floor would make the middle of the
     /// hand-off a shade the landing never has.
@@ -101,25 +83,6 @@ struct PostGridTileStandInTests {
             #expect(tile?.bounds.size == size,
                     "a brick smaller than its window leaves the fill showing around it")
         }
-    }
-
-    /// And the tile rounds WITH the window. It clips its own cover, so a tile
-    /// left at the landing radius would square off the picture inside a window
-    /// that has already rounded.
-    @Test func theTileRoundsWithTheWindow() throws {
-        let view = standIn(size: CGSize(width: 130, height: 190))
-        let tile = try #require(view.subviews.first as? PostGridTileCell)
-        view.setCornerRadius(28)
-        #expect(view.layer.cornerRadius == 28)
-        #expect(tile.cornerRadius == 28)
-    }
-
-    /// The window's rounding is the flight's to drive, so the stand-in is the
-    /// window's shape at every size rather than a rectangle inside it.
-    @Test func theFlightDrivesTheWindowsRounding() {
-        let view = standIn()
-        view.setCornerRadius(26)
-        #expect(view.layer.cornerRadius == 26)
     }
 
     /// The PAGE's rounding for the brick itself, which is a separate number:

@@ -41,7 +41,7 @@ struct ZoomMixedEndsTests {
     /// operand. One post's words are one view; two pictures blend in their
     /// own card.
     @Test func thePageJoinsOnlyWhenItsEndIsNotTheCardsOwn() {
-        let needs = ZoomMixedEndsCard.pageNeedsItsOwnOperand
+        let needs = { ZoomMixedEndsCard.pageNeedsItsOwnOperand(tileWords: $0, pageWords: $1, leavesAnotherPost: $2) }
         #expect(needs(true, false, false), "words onto a photograph's page")
         #expect(needs(false, true, false), "a photograph onto a text page")
         #expect(needs(true, true, true), "words onto another post's words")
@@ -50,7 +50,39 @@ struct ZoomMixedEndsTests {
         #expect(!needs(false, false, false))
     }
 
-    /// A present is never mixed: it lands on the post it opened.
+    /// Words laid out apart from the page's (#2988) always carry the page's
+    /// words as the other operand, both legs; on a present nothing else does.
+    @Test func wordsLaidOutApartAlwaysTakeThePagesWords() {
+        let needs = ZoomMixedEndsCard.pageNeedsItsOwnOperand
+        #expect(needs(true, true, false, true, true), "a tile of words opening")
+        #expect(needs(true, true, false, true, false), "a tile of words closing")
+        #expect(!needs(true, true, false, false, true), "a row's words opening are one view")
+        #expect(!needs(false, false, false, false, true), "a picture opening")
+        #expect(!needs(true, false, false, false, true), "an opening never mixes kinds")
+    }
+
+    /// An opening from a tile of words (#2988): the tile's twin and the
+    /// page's words, through the ground — the twin out first, then the page's
+    /// words in, never both.
+    @Test func aTileOfWordsOpensThroughTheGround() throws {
+        let twin = EndProbe.apart()
+        let pageWords = EndProbe.words()
+        let (flight, destination) = close(twin, page: pageWords, pageWords: true, presents: true)
+        let mixed = try #require(flight.mediaCard as? ZoomMixedEndsCard)
+        #expect(destination.departureAsks == 1, "the page's words were not asked for")
+        #expect(mixed.zoomContentRelation == .differentLayout)
+        for share in stride(from: CGFloat(0), through: 1, by: 0.05) {
+            flight.poseInterpolated(1 - share, from: page.size, to: tile, startCornerRadius: 50)
+            let alphas = mixed.debugAlphas
+            #expect(!(alphas.tile > 0.001 && alphas.page > 0.001), "two texts at once at \(share)")
+        }
+        flight.poseAtSource()
+        #expect(shows(mixed, tile: 1, page: 0), "the tile end is the twin alone")
+        flight.poseAsPage(cornerRadius: 50)
+        #expect(shows(mixed, tile: 0, page: 1), "the page end is the page's words alone")
+    }
+
+    /// A present is never mixed otherwise: it lands on the post it opened.
     @Test func aPresentFliesTheCardAlone() {
         let (flight, destination) = close(.words(), page: .picture(), pageWords: false, presents: true)
         #expect(!(flight.mediaCard is ZoomMixedEndsCard))
@@ -250,7 +282,7 @@ private final class PageProbe: NSObject, ZoomTransitionDestination {
     func zoomTransitionDidEnd() {}
     var isReadyForInteractiveDismissal: Bool { true }
     func setContentScrollEnabled(_ enabled: Bool) {}
-    var zoomDismissalKind: ZoomDismissalKind { words ? .card : .hero }
+    var zoomPageDrawsWords: Bool { words }
     func zoomDonateLiveMediaView() -> UIView? {
         donationAsks += 1
         return nil
@@ -279,6 +311,8 @@ private final class EndProbe: UIView, ZoomFlightCard {
 
     static func words(ground: UIColor? = nil) -> EndProbe { EndProbe(relation: .sameLayout, ground: ground) }
     static func picture() -> EndProbe { EndProbe(relation: .differentKind, ground: nil) }
+    /// A tile's words, laid out apart from the page's (#2988).
+    static func apart() -> EndProbe { EndProbe(relation: .differentLayout, ground: nil) }
 
     private init(relation: ZoomContentRelation, ground: UIColor?) {
         self.relation = relation

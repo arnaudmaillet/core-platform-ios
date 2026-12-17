@@ -67,6 +67,8 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
     /// The held card's give — see `GrabDeformation`. Lives for one grab.
     private var deformation: GrabDeformation?
     private var dim: UIView?
+    /// What the dim lifts on, for the page being grabbed (`ZoomGrabDim`).
+    private var grabDim = ZoomGrabDim(liftsOnTravel: false)
     // ⚠️ NO TOOLBAR HERE, and there used to be one. The grab captured the
     // feed's native `UIToolbar` and wrote `alpha = 1 - progress` on it every
     // pan event, then 0/1 on the release spring. Native chrome is UIKit's
@@ -84,14 +86,11 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
     /// takes over.
     private var stagedLanding: CGRect = .zero
 
-    // ⚠️ NO DETACH DIP (#2362, the owner 2026-11-12). The grab used to spring
-    // the card to 0.95 in 0.18 s at `.began`, before the finger had travelled,
-    // and then had to hand the scale channel back to the drag mid-spring
-    // (a deadline, a "yield" on the first travel, the presented bounds adopted
-    // as the model). Instagram's Explore post has no such dip, and ours was
-    // the zoom out at every grab and the jump at every grab / let go / grab
-    // again. With it went all of that hand-over: the scale channel is set
-    // directly on every event, from the first.
+    // ⚠️ NO DETACH DIP (#2362, the owner 2026-11-12): the grab sprang the card
+    // to 0.95 in 0.18 s at `.began`, before the finger travelled, and handed
+    // the scale back to the drag mid-spring. Instagram's Explore post has no
+    // such dip, and ours was the jump at every grab / let go / grab again.
+    // The scale channel is set directly on every event, from the first.
 
     /// A cancel's spring is carrying the card home and the transition is still
     /// interactive: a grab now catches the card (`catchSettlingCard`).
@@ -370,7 +369,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         let dim = ZoomFlight.makeDimView(frame: container.bounds)
         dim.alpha = 1
         container.insertSubview(dim, belowSubview: fromView)
-
+        grabDim = ZoomGrabDim(liftsOnTravel: destination?.zoomPageDrawsWords == true)
         let flight = ZoomFlight.build(
             source: source, destination: destination, sourceFrame: sourceFrame, pageFrame: pageFrame
         )
@@ -640,11 +639,11 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             progress: shown, card: flight.card.frame,
             cornerRadius: radius, isSettling: false
         ))
-        // The dim, the presenter's depth and UIKit's percent — which scrubs
-        // the bars' alongside animations, the footer's fade among them — ride
-        // the same shrink: nothing changes at touch-down that a short drag
-        // has not earned, and nothing parts from the card.
-        dim?.alpha = 1 - shrink
+        // The dim, the presenter's depth and UIKit's percent (the bars'
+        // alongside animations, the footer's fade) ride the same shrink, so
+        // nothing parts from the card. The dim lifts as the page's ground asks
+        // (`ZoomGrabDim`): a page of words never stands on black.
+        dim?.alpha = grabDim.alpha(forShrink: shrink, owed: grabCatch.weight(at: progress))
         let mapScale = ZoomFlight.presenterDepthScale + (1 - ZoomFlight.presenterDepthScale) * shrink
         presentingView?.transform = CGAffineTransform(scaleX: mapScale, y: mapScale)
         let percent = min(max(shown + catchPercentOffset * grabCatch.weight(at: progress), 0), 1)
@@ -698,7 +697,6 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         // themselves are re-set below, by the same pose the drag applies.
         Self.stopSpringAnimations(on: flight.card.layer)
         flight.shadow.layer.removeAllAnimations()
-        Self.stopAnimations(on: dim?.layer, keyPath: "opacity")
         Self.stopAnimations(on: presentingView?.layer, keyPath: "transform")
         let span = activeAxis.span(of: view.bounds.size)
         grabCatch = ZoomGrabCatch(
@@ -710,6 +708,8 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         catchPanTranslation = panTranslation
         let caughtShrink = min(max(grabCatch.ease(at: grabCatch.progress), 0), 1)
         catchPercentOffset = reportedPercent - caughtShrink
+        grabDim.caught(presenting: CGFloat(dim?.layer.presentation()?.opacity ?? 1), atShrink: caughtShrink)
+        Self.stopAnimations(on: dim?.layer, keyPath: "opacity")
         deformation?.cancel()
         deformation = GrabDeformation(layer: flight.card.layer)
         // The pose the spring was presenting, now as the model — the
@@ -952,8 +952,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         // The watch reads the PRESENTED frame, transform included, so a
         // landing settles only once its bounce is back to the landing rect.
         whenViewSettles(flight.card, settlingAt: target, ceiling: viewSettleCeiling) {
-            // Strong, as the reveal grab's (`RevealDismissInteractionController`):
-            // the only call that completes the transition and lifts the release
+            // Strong: the only call that completes the transition and lifts the release
             // shield; the watcher's ceiling bounds the hold. Unless a re-grab
             // caught this release (#2362): its own release has its own watch.
             guard self.releaseGeneration == generation, !self.isInteracting else { return }
@@ -1148,10 +1147,10 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         // filmed it, and called the result the product's behaviour. The card
         // close is what a finger gets there, and it was never once measured.
         guard DismissalArbiter.heroCarries(
-            content: destination?.zoomDismissalKind, landing: ZoomLandingReception(source)
+            pageDrawsWords: destination?.zoomPageDrawsWords, landing: ZoomLandingReception(source)
         ) else {
             print("[zoom-live] scripted grab DECLINED"
-                + " kind=\(String(describing: destination?.zoomDismissalKind))"
+                + " words=\(String(describing: destination?.zoomPageDrawsWords))"
                 + " landingAcceptsHero=\(String(describing: source?.zoomLandingAcceptsHero))")
             return
         }
@@ -1209,7 +1208,7 @@ extension ZoomDismissInteractionController: UIGestureRecognizerDelegate {
         // can receive? — and the card close asks it from the other side, so
         // exactly one of them claims the grab.
         guard DismissalArbiter.heroCarries(
-            content: destination?.zoomDismissalKind, landing: ZoomLandingReception(source)
+            pageDrawsWords: destination?.zoomPageDrawsWords, landing: ZoomLandingReception(source)
         ) else { return grabLog("the landing cannot receive the post's content", false) }
         // `context == nil` only covers OUR transitions. A pop of a screen
         // pushed above the feed (profile, comments) can still be settling —

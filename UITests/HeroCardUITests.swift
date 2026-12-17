@@ -2,7 +2,7 @@ import XCTest
 
 /// The CARD ⇄ full-screen family, opened by real fingers on every surface
 /// that draws one — the question the matrix suite left half-answered: its
-/// real taps landed on the feed's FIRST card (text, so the reveal family),
+/// real taps landed on the feed's FIRST card (text: the text window then, the hero since #2988),
 /// while the media hero's opening stayed scripted. Here the finger does the
 /// opening too, on a card on a pushed profile. (For You's Activity list and
 /// Media grid went with the tab, #2453.)

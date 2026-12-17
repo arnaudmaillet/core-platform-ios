@@ -54,7 +54,7 @@ struct ZoomTransitionRoutingTests {
 
     /// ⚠️ A POST WITH NOTHING TO FLY GETS NO FLIGHT FROM HERE.
     ///
-    /// The same `zoomDismissalKind` the two grabs gate on
+    /// The same `zoomPageDrawsWords` the grab gates on
     /// (`ZoomDismissInteractionController.gestureRecognizerShouldBegin`,
     /// `InteractiveSlideDismissal.animationControllerFor`), asked at the one
     /// decision point that used to answer unconditionally. What that cost, on
@@ -68,12 +68,12 @@ struct ZoomTransitionRoutingTests {
         let (controller, nav, feed, _) = staged()
         let map = UIViewController()
 
-        feed.kind = .card
+        feed.drawsWords = true
         #expect(controller.navigationController(
             nav, animationControllerFor: .pop, from: feed, to: map
         ) == nil, "a page with no media flew a hero about nothing")
 
-        feed.kind = .hero
+        feed.drawsWords = false
         #expect(controller.navigationController(
             nav, animationControllerFor: .pop, from: feed, to: map
         ) != nil, "a post with media lost its flight")
@@ -85,7 +85,7 @@ struct ZoomTransitionRoutingTests {
     @Test func decliningTheFlightPutsBackWhatThePushHid() {
         let (controller, nav, feed, source) = staged()
         source.setZoomSourceHidden(true)
-        feed.kind = .card
+        feed.drawsWords = true
 
         _ = controller.navigationController(
             nav, animationControllerFor: .pop, from: feed, to: UIViewController()
@@ -257,9 +257,9 @@ private final class RoutedFeed: UIViewController, ZoomTransitionDestination {
     /// Settable per test, and read at the pop rather than at construction —
     /// this screen is a pager, so the post being dismissed is routinely not the
     /// one that opened it. `.hero` is the default every other test here wants.
-    var kind: ZoomDismissalKind = .hero
+    var drawsWords = false
 
-    var zoomDismissalKind: ZoomDismissalKind { kind }
+    var zoomPageDrawsWords: Bool { drawsWords }
     func zoomTargetFrame(in container: UICoordinateSpace) -> CGRect { .zero }
     func zoomFlightChrome() -> UIView? { nil }
     func setZoomContentHidden(_ hidden: Bool) {}

@@ -145,7 +145,7 @@ final class ZoomMixedEndsCard: UIView, ZoomFlightCard {
         destination: (any ZoomTransitionDestination)?, pageFraming: ZoomPageFraming?, pageSize: CGSize
     ) -> ZoomMixedEndsCard? {
         guard let destination else { return nil }
-        let pageWords = destination.zoomDismissalKind == .card
+        let pageWords = destination.zoomPageDrawsWords
         let leaves = !presents && source.zoomDismissalLeavesAnotherPost
         guard pageNeedsItsOwnOperand(
             tileWords: tile.drawsWords, pageWords: pageWords, leavesAnotherPost: leaves,

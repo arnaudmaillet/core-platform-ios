@@ -268,15 +268,12 @@ struct PlainCardActionsTests {
     @Test func theStandInDrawsTheRowsLine() throws {
         let width: CGFloat = 370
         let wired = row(width: width)
-        let view = RevealDismissCardView(
-            post: Self.post(), width: width,
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            actions: .init(repost: true, bookmark: true, share: false, saved: false),
-            height: wired.bounds.height
+        let card = PostGridRowScenery(
+            actions: .init(repost: true, bookmark: true, share: false, saved: false)
+        ).makeCardTwin(
+            of: Self.post(), size: wired.bounds.size,
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), captionLines: nil
         )
-        view.frame = wired.bounds
-        view.layoutIfNeeded()
-        let card = try #require(view.subviews.first as? PostGridListRowCell)
 
         let rowLine = actions(in: wired)
         let standInLine = actions(in: card)
@@ -312,23 +309,23 @@ struct PlainCardActionsTests {
         }
         let wired = row()
         wired.setViewerStake(10)
-        let view = RevealDismissCardView(
-            post: Self.post(), width: 370,
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
+        let card = PostGridRowScenery(
             actions: .init(repost: true, bookmark: true, share: false, saved: false, stake: 10)
+        ).makeCardTwin(
+            of: Self.post(), size: CGSize(width: 370, height: 200),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), captionLines: nil
         )
-        let card = try #require(view.subviews.first as? PostGridListRowCell)
         #expect(try heart(card).likesHeart == nil, "a heart laid over the flying card's: it doubled the like (#1186)")
         #expect(try heart(card).configuration?.imageColorTransformer?(.black) == LikesSymbol.tint, "the flying card's heart is not the Points pink")
         #expect(try heart(card).isSelected == heart(wired.contentView).isSelected)
 
         // And a staking row with no count yet keeps its heart on both.
-        let countless = RevealDismissCardView(
-            post: Self.post(reactions: nil), width: 370,
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
+        let bare = PostGridRowScenery(
             actions: .init(repost: false, bookmark: false, share: false, saved: false, stake: 0)
+        ).makeCardTwin(
+            of: Self.post(reactions: nil), size: CGSize(width: 370, height: 200),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), captionLines: nil
         )
-        let bare = try #require(countless.subviews.first as? PostGridListRowCell)
         // The line's last VISIBLE action is the heart, not the comments.
         #expect(try heart(bare).content.symbol == PostGridListRowCell.ActionSymbol.like)
     }

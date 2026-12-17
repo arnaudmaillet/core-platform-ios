@@ -14,67 +14,46 @@ import UIKit
 /// every gallery (For You, profile, cluster) funnels through.
 ///
 /// `PlainPushDismissalTests` pins the no-hero degradation and its gestures;
-/// this suite pins the three elections it leaves open: a text post whose
-/// origin describes its window (a tile of words, a shelf's card — a list's
-/// row of words pushes natively instead, #2290) gets the REVEAL rather than
-/// the bare slide, a gallery presenter splits its
-/// dismissal axes across two drivers, and the flight's ownership of the stack
-/// ends with the return — the delegate slot and the concealed tile both handed
+/// this suite pins the elections it leaves open: a text post whose origin
+/// flies its own twin (a tile of words, a shelf's card, #2988) opens through
+/// the hero like any other, a gallery presenter's post goes home on both axes
+/// through the flight alone, and the flight's ownership of the stack ends
+/// with the return — the delegate slot and the concealed tile both handed
 /// back. All of it is stack-transaction and wiring state, per the headless
 /// rule: nothing here waits on an animation.
 @MainActor
 struct HeroElectionTests {
-    // MARK: - The reveal election
+    // MARK: - Words fly too (#2988)
 
-    /// A text post whose origin can describe its window (and does not ask for
-    /// the native push) opens as a reveal — the window, not the slide. The wiring is the assertion: the slide driver
-    /// owns the stack AND carries the reveal geometry, and it presents.
-    @Test func aTextRowWithARevealOpensAsAReveal() throws {
+    /// A text post whose origin flies its own twin opens through the hero,
+    /// not a window and not the slide.
+    @Test func aTileOfWordsOpensThroughTheHero() throws {
         let stack = Stack()
         stack.builder.presentSnapFeedHero(
-            postIDs: [PostID("t1")], from: stack.presenter,
-            origin: origin(hasHero: false, reveal: reveal())
+            postIDs: [PostID("t1")], from: stack.presenter, origin: origin(hasHero: true, text: true)
         )
-
-        let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal,
-                                 "the reveal rides the slide driver's slot")
-        #expect(slide.revealPresents, "the OPENING must be the reveal's, not just the close")
-        #expect(slide.revealGeometry != nil, "a reveal with no geometry is a plain push")
+        #expect(stack.nav.leasedDelegate is ZoomTransitionController, "a tile of words did not fly")
     }
 
-    /// The same post from a surface that cannot describe its row keeps the
-    /// plain slide — the honest degradation, not a broken reveal.
-    @Test func aTextRowWithoutARevealKeepsThePlainSlide() throws {
+    /// An origin with nothing on screen to fly from keeps the plain slide —
+    /// the honest degradation — and its vertical close is the pull.
+    @Test func anOriginWithNothingToFlyKeepsThePlainSlide() throws {
         let stack = Stack()
         stack.builder.presentSnapFeedHero(
-            postIDs: [PostID("t1")], from: stack.presenter,
-            origin: origin(hasHero: false, reveal: nil)
+            postIDs: [PostID("t1")], from: stack.presenter, origin: origin(hasHero: false)
         )
-
         let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal)
-        #expect(!slide.revealPresents)
-        #expect(slide.revealGeometry == nil)
+        #expect(slide.closesByPull)
     }
 
     // MARK: - The gallery presenter's axis split
 
-    /// ⚠️ A POST OPENED FROM THE PLACE PAGE GOES HOME ON BOTH AXES.
-    ///
-    /// It used to split them: the vertical grab flew home while the horizontal
-    /// one ESCAPED past the gallery to the map. That read as a level being
-    /// skipped, so a post opened from a place now returns to that place either
-    /// way, and leaving the place for the map is the place's own gesture.
-    ///
-    /// Two drivers, not three: the flight, armed on both axes, and the
-    /// card-shaped close beside it for the pages the flight refuses. A THIRD
-    /// slide would be the escape come back — which is what this counts.
-    ///
-    /// The place page lives in Place (#2381): what the feed sees of it is a
-    /// presenter that lands its own card-shaped close (`CardCloseLanding`),
-    /// which is all this stand-in is.
+    /// ⚠️ A POST OPENED FROM THE PLACE PAGE GOES HOME ON BOTH AXES, through
+    /// the flight alone: nothing drops the gallery from the stack, and no
+    /// card-shaped close rides beside the flight (#2987, #2988).
     @Test func aGalleryOpenedPostGoesHomeOnBothAxes() throws {
         let stack = Stack()
-        let gallery = CardLandingPage()
+        let gallery = UIViewController()
         stack.nav.pushViewController(gallery, animated: false)
         #expect(gallery.navigationController === stack.nav, "precondition: gallery on the stack")
 
@@ -85,43 +64,12 @@ struct HeroElectionTests {
         #expect(stack.nav.viewControllers.count == 3, "precondition: the post was pushed")
         #expect(stack.nav.viewControllers.contains(gallery),
                 "nothing may drop the gallery from the stack any more")
-        #expect(ZoomTransitionController.debugMostRecent != nil,
-                "the flight controller was DEALLOCATED — its retainer cycle broke")
-        // ⚠️ THE CARD-SHAPED CLOSE OWNS THE SLOT, not the flight — it is
-        // installed last, on purpose, so that it hears every pop and hands the
-        // ones it does not own straight back. A flight holding the slot itself
-        // would never let a `.card` page begin a dismissal at all, which is the
-        // defect this driver exists to cure.
-        let owner = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal,
-                                 "the card-shaped close must be the one UIKit asks")
-        #expect(owner.debugSavedDelegate is ZoomTransitionController,
-                "it took the slot from the flight and saved nothing to give back")
+        #expect(stack.nav.leasedDelegate is ZoomTransitionController, "the flight does not hold the stack")
         let pushed = try #require(stack.nav.viewControllers.last)
-        // The swipe chain (#1473, #1525: the side list, the author) and the
-        // list's edge pulls (#1580) are not a way home.
         let pans = pushed.view.gestureRecognizers?
             .filter { $0 is UIPanGestureRecognizer && !($0.delegate is SwipeStageArbiter)
                 && !($0.delegate is SnapSideListEdgePull) } ?? []
-        #expect(pans.count == 2,
-                "expected the flight and the card-shaped close, found \(pans.count)")
-        let slides = pans.compactMap { $0.delegate as? InteractiveSlideDismissal }
-        #expect(slides.count == 1, "a second slide is the escape come back")
-        let close = try #require(slides.first)
-        #expect(close.arbitratesWithHeroGrab,
-                "the close must claim only the pages the flight refuses")
-
-        // ⚠️ EVERY AXIS NEEDS A TENANT FOR EVERY KIND, and this is the property
-        // that actually matters — not who is armed where.
-        //
-        // The flight refuses `.card` before it looks at an axis, so the
-        // card-shaped close is the only driver that can take those pages; arm
-        // it on one axis and the OTHER axis has nothing at all on it for a
-        // viewer who has paged onto a text post. The drag then does nothing —
-        // no window, no slide, no native pop, because this push disclaimed
-        // that too. Shipped twice: once on the map, and once here when the
-        // close's narrowing outlived the escape it was narrowed for.
-        #expect(close.debugArmedAxes == [.horizontal, .vertical],
-                "an axis with no card-shaped tenant is an axis a text page cannot leave on")
+        #expect(pans.count == 1, "expected the flight's grab alone, found \(pans.count)")
     }
 
     /// The control: an ordinary presenter's post carries exactly one pan —
@@ -214,12 +162,13 @@ struct HeroElectionTests {
 
     private func origin(
         hasHero: Bool,
-        reveal: TextRevealOrigin? = nil,
+        text: Bool? = nil,
         setConcealed: @escaping (Bool) -> Void = { _ in }
     ) -> SnapFeedHeroOrigin {
+        let isText = text ?? !hasHero
         let post = GalleryPost(
-            id: PostID(hasHero ? "m1" : "t1"),
-            kind: hasHero ? .photo : .text,
+            id: PostID(isText ? "t1" : "m1"),
+            kind: isText ? .text : .photo,
             isRepost: false,
             thumbnailURL: nil,
             caption: "a caption",
@@ -234,14 +183,9 @@ struct HeroElectionTests {
             frame: { _ in CGRect(x: 0, y: 0, width: 100, height: 100) },
             isOnScreen: { true },
             setConcealed: setConcealed,
-            textReveal: reveal
-        )
-    }
-
-    private func reveal() -> TextRevealOrigin {
-        TextRevealOrigin(
-            rowFrame: { _ in CGRect(x: 16, y: 300, width: 370, height: 120) },
-            captionEnd: nil
+            words: isText ? { _ in
+                ZoomTwinContent(twin: UIView(frame: CGRect(x: 0, y: 0, width: 120, height: 120)), cornerRadius: 14)
+            } : nil
         )
     }
 }
@@ -285,13 +229,4 @@ private final class StubFlightCard: UIView, ZoomFlightCard {
     var zoomRestingCornerRadius: CGFloat { 12 }
     var zoomRestingChrome: UIView? { nil }
     func setZoomCornerRadius(_ radius: CGFloat) {}
-}
-
-/// A page that lands its own card-shaped close, as the place page does
-/// (`CardCloseLanding`): no card to land on here, so the close falls back to
-/// its slide.
-@MainActor
-private final class CardLandingPage: UIViewController, CardCloseLanding {
-    func cardCloseGeometry(dismissing feed: UIViewController) -> RevealGeometry? { nil }
-    func clearLandingConcealment() {}
 }

@@ -122,8 +122,8 @@ struct ListRowsPageTests {
         let photo = try #require(posts.first { $0.kind != .text })
         let page = page(posts, style: .list)
         let host = UIView()
-        let textOrigin = page.heroOrigin(opening: text, stream: posts, in: host, textReveal: nil, continuation: nil)
-        let photoOrigin = page.heroOrigin(opening: photo, stream: posts, in: host, textReveal: nil, continuation: nil)
+        let textOrigin = page.heroOrigin(opening: text, stream: posts, in: host, continuation: nil)
+        let photoOrigin = page.heroOrigin(opening: photo, stream: posts, in: host, continuation: nil)
         #expect(textOrigin.hasHero, "a row of words has a hero now")
         #expect(photoOrigin.words == nil, "a picture flies its picture")
         let pageEnd = WordsPageEnd(

@@ -107,7 +107,7 @@ Each guard in `Packages/Tools/RepoGuards` holds one rule across the whole reposi
 | Sizes and injection | `FileSizeGuardTests`, `SharedInstanceGuardTests` |
 | Layers and composition | `LayeringGuardTests`, `CompositionRootGuardTests`, `BuilderDependenciesGuardTests`, `TargetParityGuardTests`, `MockBackendGuardTests`, `DebugToolsGuardTests` |
 | State | `ViewerStoreGuardTests`, `ViewerScopedGuardTests`, `NotificationNameGuardTests`, `LaunchArgumentReadGuardTests` |
-| Navigation | `StackScreenGuardTests`, `ScreenGroundGuardTests`, `StackCloseGuardTests`, `ScreenCoveringGuardTests`, `AppWindowGuardTests`, `PersonOpeningGuardTests` |
+| Navigation | `StackScreenGuardTests`, `ScreenGroundGuardTests`, `StackCloseGuardTests`, `ScreenCoveringGuardTests`, `AppWindowGuardTests`, `PersonOpeningGuardTests`, `OneHeroGuardTests` (a post opens through the hero, #2988) |
 | Shared components | `HandMadeAvatarGuardTests`, `HandMadeBannerGuardTests`, `CardContractGuardTests`, `BarContractGuardTests`, `HeroPageArithmeticGuardTests`, `TitledHeaderTopEdgeGuardTests`, `BottomEdgeGuardTests`, `ToastGuardTests`, `SharedHelperGuardTests`, `PersonListContractGuardTests` |
 | Images and media | `BareImageLoadGuardTests`, `DirectPipelineReadGuardTests`, `HandWrittenImageLoadGuardTests`, `ImageCachesOutsidePipelineGuardTests`, `UnsizedImageDecodesGuardTests`, `MediaGroundScanGuardTests` |
 | Loading states | `StockSpinnerGuardTests`, `LoaderTimerGuardTests`, `LoadingTextGuardTests`, `SkeletonCrossfadeGuardTests`, `SkeletonGroundScanGuardTests` |

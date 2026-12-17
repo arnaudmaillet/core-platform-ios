@@ -101,7 +101,6 @@ extension LaunchArgument {
     static let noFocusPull = LaunchArgument("-no-focus-pull")
     static let openCountryShop = LaunchArgument("-open-country-shop")
     static let textSwipeDemo = LaunchArgument("-text-swipe-demo")
-    static let textSwipeDemoAgain = LaunchArgument("-text-swipe-demo-again")
     static let zoomBlendLog = LaunchArgument("-zoom-blend-log")
     static let zoomDemoGrabVertical = LaunchArgument("-zoom-demo-grab-vertical")
     static let zoomLiveLog = LaunchArgument("-zoom-live-log")

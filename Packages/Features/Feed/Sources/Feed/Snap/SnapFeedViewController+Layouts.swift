@@ -8,8 +8,8 @@ extension SnapFeedViewController: SnapLayoutBarsHost {
     /// ⚠️ A PAGE NOT KNOWN YET IS A MEDIA POST (#2651): a cold open — from
     /// the map, `-open-post` — has no arrival model, and the bars were lent
     /// nothing until the page landed. Now they are lent dark from the first
-    /// appearance call. Text posts open on their own page, known
-    /// (`TextRevealInstaller`); one that arrives unknown turns its bars to its
+    /// appearance call. Text posts open on their own page, known; one that
+    /// arrives unknown turns its bars to its
     /// own theme at its settle.
     ///
     /// ⚠️ LENT, AND PUSHED DOWN AT ONCE (#2655): an override reaches the

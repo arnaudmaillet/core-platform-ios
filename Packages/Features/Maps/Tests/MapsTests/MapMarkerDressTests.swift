@@ -100,7 +100,6 @@ struct MapMarkerDressTests {
             #expect(card.layer.mask == nil, "the card itself is unmasked")
             #expect(card.debugChromeView.layer.mask == nil)
             #expect(card.debugContentView.layer.mask != nil, "the picture is the tile")
-            #expect(card.revealStandInOverhangsWindow, "a window must not clip the overhang off")
         }
     }
 
@@ -129,14 +128,6 @@ struct MapMarkerDressTests {
         #expect(card.debugContentView.clipsToBounds)
         #expect(card.debugContentView.layer.cornerRadius == card.layer.cornerRadius)
         #expect(!card.debugChromeView.clipsToBounds)
-        #expect(card.revealStandInOverhangsWindow, "a window must not clip the overhang off")
-    }
-
-    /// A card with nothing in its corner overhangs nothing: a window may clip
-    /// it.
-    @Test func aCardWithoutABadgeOverhangsNothing() {
-        #expect(!card(.media, dress: .neutral).revealStandInOverhangsWindow)
-        #expect(!card(.text, dress: MapMarkerDress(isLocked: true)).revealStandInOverhangsWindow)
     }
 
     /// The badge and the ring are the flight's resting chrome, so they fade
@@ -148,8 +139,6 @@ struct MapMarkerDressTests {
         #expect(chrome === card.debugChromeView)
         #expect(card.debugBadge.isDescendant(of: card.debugChromeView))
         #expect(card.ringView.isDescendant(of: card.debugChromeView))
-        card.setContentOpacity(0.5)
-        #expect(abs(card.debugBadge.alpha - 0.5) < 0.001)
     }
 
     /// The badge keeps its corner as the card grows into a flight.
@@ -175,7 +164,6 @@ struct MapMarkerDressTests {
         let text = self.card(.text, dress: Self.badged)
         #expect(abs(card.debugBadge.center.x - text.debugBadge.center.x) < 0.5,
                 "the same seat as a text marker's disc of the same side")
-        #expect(card.revealStandInOverhangsWindow)
     }
 
     /// A mark drawn SMALL inside its cell (Morocco's petal covers 44% of its

@@ -132,7 +132,7 @@ struct ProfileLiveCountTests {
         let origin = try #require(handed)
         #expect(origin.post.reactionCount == 41)
         #expect(origin.stream.map(\.reactionCount) == [41, 40])
-        let standIn = try #require(page.makeDismissStandIn(for: PostID("p0")) as? PostGridTileStandInView)
+        let standIn = try #require(page.wordsTwinView(for: PostID("p0")) as? PostGridTileStandInView)
         #expect(standIn.debugCounterText == "41")
     }
 }

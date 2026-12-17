@@ -100,12 +100,6 @@ final class MapsViewController: UIViewController {
     let pushPlainSnapFeed: (
         [PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage, SnapFeedOnward?
     ) -> Void
-    /// The same window built for a CLOSE, pushing nothing — what a feed opened
-    /// by a hero uses when the viewer has paged onto a post it cannot fly.
-    /// Injected like its push-shaped sibling: Maps depends on FeedInterface and
-    /// never on Feed.
-    let makeRevealGeometry:
-        (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry
     /// Warms the given posts into the shared cache so a tap opens instantly.
     let prewarm: ([PostID]) async -> Void
     /// Warms the openings of the text posts among them (#2855): the comments
@@ -159,12 +153,6 @@ final class MapsViewController: UIViewController {
     /// The "one flight at a time" latch, and the flight's controller.
     /// Internal (not private) only for the +QA hooks.
     var activeTransition: ZoomTransitionController? { activeSession?.controller }
-    /// The card-shaped close that rides alongside the flight, for the posts
-    /// the flight cannot carry (see `attachCardCloseAlongsideFlight`). Held
-    /// because `UINavigationController.delegate` is weak and nothing else
-    /// would keep this driver alive to see its own swipe; released by its
-    /// `onFeedPopped`.
-    var cardClose: InteractiveSlideDismissal?
     /// True from the moment a plain push is fired until the map is back on
     /// screen. It does for that path exactly what `activeTransition` does for
     /// the flight: the faces' tap and a programmatic `selectMarker` can
@@ -354,8 +342,6 @@ final class MapsViewController: UIViewController {
         pushPlainSnapFeed: @escaping (
             [PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage, SnapFeedOnward?
         ) -> Void,
-        makeRevealGeometry: @escaping
-            (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry,
         prewarm: @escaping ([PostID]) async -> Void,
         prewarmTextOpenings: @escaping ([PostID]) -> Void,
         warmPlayback: @escaping (PostID, TimeInterval?) -> (any FeedPlaybackWarm)? = { _, _ in nil },
@@ -391,7 +377,6 @@ final class MapsViewController: UIViewController {
         self.videoPool = videoPlayback
         self.makeSnapFeed = makeSnapFeed
         self.pushPlainSnapFeed = pushPlainSnapFeed
-        self.makeRevealGeometry = makeRevealGeometry
         self.prewarm = prewarm
         self.prewarmTextOpenings = prewarmTextOpenings
         self.warmPlayback = warmPlayback

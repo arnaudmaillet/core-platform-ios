@@ -147,7 +147,7 @@ public final class PostCardStaking {
     }
 
     /// What the viewer has staked on `postID` — the answer a bound row draws,
-    /// for a stand-in that has no binding (`RevealDismissCardView.RowActions`).
+    /// for a twin that has no binding (`PostGridRowScenery.Actions`).
     public func viewerStake(on postID: PostID) -> Int {
         stakes.total(on: postID)
     }

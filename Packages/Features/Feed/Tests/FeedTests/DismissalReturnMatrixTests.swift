@@ -213,7 +213,6 @@ struct DismissalReturnMatrixTests {
         } else {
             // What `viewDidAppear` does when the grid is on screen again.
             page.clearHeroConcealment()
-            page.clearRevealConcealment()
         }
     }
 
@@ -267,15 +266,14 @@ struct DismissalReturnMatrixTests {
         #expect(page.posts.count == 30)
     }
 
-    /// ⚠️ A WINDOW CAN CLOSE AS A FLIGHT: a text tile opened as a window, the
-    /// viewer paged onto a photograph, and the flight lands on the TEXT tile it
-    /// left from — a tile is a rect for every kind, so it never collapses to
-    /// the middle of the screen.
-    @Test func aWindowThatEndsOnAPhotographLandsOnItsTextTile() {
+    /// ⚠️ A TEXT TILE'S CLOSE LANDS ON THE TILE: a text tile opened through
+    /// the hero (#2988), the viewer paged onto a photograph, and the flight
+    /// lands on the TEXT tile it left from — a tile is a rect for every kind,
+    /// so it never collapses to the middle of the screen.
+    @Test func aTextTilesCloseFromAPhotographLandsOnTheTile() {
         let page = page(style: .grid)
         let text = page.posts[2].id
         #expect(page.posts[2].kind == .text)
-        page.setRevealConcealed(true, for: text)
 
         let source = stageDismissal(on: page, tapped: text, landed: page.posts[12].id)
 
@@ -284,54 +282,11 @@ struct DismissalReturnMatrixTests {
         #expect(source.zoomHeroFrame(in: page) == home, "the flight did not land on its text tile")
     }
 
-    /// And the row the window departed from comes back when the close is over.
-    @Test func theWindowsOwnRowComesBackAfterAFlightCloses() {
-        let page = page(style: .list)
-        let text = page.posts[2].id
-        page.setRevealConcealed(true, for: text)
-
-        stageDismissal(on: page, tapped: text, landed: page.posts[12].id)
-        page.clearHeroConcealment()
-        page.clearRevealConcealment()
-
-        expectNothingConcealed(page, "the window's row stayed hidden after a flight close")
-    }
-
-    /// ⚠️ A GRID'S LANDING IS CONCEALED TOO, and for a long time it was not.
-    ///
-    /// `setRevealConcealed` resolved its cell `as? PostGridListRowCell` and did
-    /// nothing at all for anything else, so on the Discover GRID — whose cells
-    /// are tiles — the window closed onto a tile that stayed visible underneath
-    /// it the whole way: two copies of the same post, one inside the window and
-    /// one behind it. Filmed before this test existed, and invisible to every
-    /// other assertion in this suite because they all use `.list`.
-    ///
-    /// The hero channel beside it has always switched on the cell; this one was
-    /// written when only list surfaces opened windows and never caught up.
-    @Test func aGridsLandingIsConcealedLikeARows() {
-        for style in [PostGridPageView.Style.grid, .list] {
-            let page = page(style: style)
-            let target = page.posts[1].id
-            #expect(page.isPostVisible(target), "precondition: it is on screen to begin with")
-
-            // ⚠️ Asked of the CELLS, not of the concealment flags: the flag
-            // was being set the whole time — it is the cell that was never
-            // touched, which is exactly the shape of the defect.
-            page.setRevealConcealed(true, for: target)
-            #expect(concealedPosts(in: page).contains(target),
-                    "the \(style) landing was left showing under its own window")
-
-            page.setRevealConcealed(false, for: target)
-            #expect(!concealedPosts(in: page).contains(target),
-                    "the \(style) landing never came back")
-        }
-    }
-
     /// ⚠️ NO CLOSE COLLAPSES INTO THE MIDDLE OF THE SCREEN WHILE ITS POST HAS A
     /// ROW.
     ///
     /// The two rect lookups refuse each other's rows on purpose: `hero(for:)`
-    /// answers nil for a text row, `textRowFrame(for:)` answers nil for a media
+    /// answers nil for a text row, `wordsRowWindow(for:)` answers nil for a media
     /// row. Each refusal is right on its own — and between them sits a close
     /// whose anchor is the OTHER kind, which had no rect at all and flew a
     /// blank card into the centre of the screen. Reported as "the transition
@@ -346,7 +301,7 @@ struct DismissalReturnMatrixTests {
         let kind = page.posts[kindOffset].kind
 
         let rect = page.hero(for: anchor, in: page)?.frame
-            ?? page.textRowFrame(for: anchor, in: page)
+            ?? page.wordsRowWindow(for: anchor)
             ?? page.rowFrame(for: anchor, in: page)
 
         #expect(rect != nil, Comment(rawValue: "a \\(kind) anchor had nowhere to land"))

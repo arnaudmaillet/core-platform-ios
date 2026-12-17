@@ -133,55 +133,6 @@ public protocol FeedFeatureBuilding: TextPostScreenBuilding {
     func pushSnapFeed(
         postIDs: [PostID], from presenter: UIViewController, onward: SnapFeedOnward, opening: SnapFeedOpeningPage?
     )
-    /// The same push, opened as a WINDOW growing out of `origin` rather than as
-    /// a slide from the edge.
-    ///
-    /// Separate from `presentSnapFeedHero` because that one's origin is built
-    /// around a flying card — it needs the `GalleryPost` and the stream behind
-    /// it to draw one — and a caller here has neither. A map's marker knows a
-    /// coordinate, a tint and some post ids; asked for a post model it would
-    /// have to invent one, which is the objection `pushSnapFeed` was written
-    /// against and it applies just as much to its window-shaped sibling.
-    ///
-    /// What this takes is exactly what the reveal reads: where the source is,
-    /// what shape and colour it is, and what to draw in the window at each end.
-    ///
-    /// `beneath` builds the screen a VERTICAL dismissal of this feed lands on
-    /// — the place page a city/country cluster must always offer, whatever
-    /// face its marker wears. Handed the freshly built feed (the page's grid
-    /// tracks the feed's active post) and slid under it at dismissal-begin,
-    /// never pushed: the horizontal close and the back button keep landing on
-    /// `presenter`, window-shaped, exactly as they do with `nil`.
-    func revealSnapFeed(
-        postIDs: [PostID],
-        from presenter: UIViewController,
-        origin: TextRevealOrigin,
-        beneath: ((UIViewController) -> UIViewController)?
-    )
-    /// The same window over a COMPLETE set (#674) — see
-    /// `pushSnapFeed(postIDs:from:sourceIsComplete:)`.
-    func revealSnapFeed(
-        postIDs: [PostID],
-        from presenter: UIViewController,
-        origin: TextRevealOrigin,
-        beneath: ((UIViewController) -> UIViewController)?,
-        sourceIsComplete: Bool
-    )
-    /// The same window, built for the CLOSE and pushing nothing.
-    ///
-    /// Asked at dismissal staging, for a pop whose destination is the surface
-    /// that owns `origin` — so a screen opened by a hero can still close as a
-    /// window onto the thing it came from, which is what a post with no media
-    /// left to fly needs.
-    ///
-    /// `onWillClose` is the tap's equivalent of a drag's `onWillBeginPop`: a
-    /// chevron has no "begin", and chrome restored for the return only paints
-    /// when it is restored OUTSIDE the transition.
-    func makeRevealGeometry(
-        dismissing feed: UIViewController,
-        origin: TextRevealOrigin,
-        onWillClose: (() -> Void)?
-    ) -> RevealGeometry
     /// Best-effort, cancellable warming of these posts into the shared cache, so
     /// a subsequent `makeSnapFeedViewController` hydrates from memory rather than
     /// the network — used by Maps to prefetch the visible pins on viewport
@@ -296,12 +247,6 @@ public protocol FeedFeatureBuilding: TextPostScreenBuilding {
     /// caller then opens without waiting, onto the feed's own loading page.
     @MainActor
     func heldGalleryPost(_ id: PostID) -> GalleryPost?
-
-    /// The reveal that closes `feed` (a reader this builder made) down onto
-    /// a text card at `origin`, on a page beneath it: the place page's
-    /// Popular card (#2381). The feed's own reveal — its veil, its author
-    /// band and its caption anchor — so every such close is the same.
-    func textRevealGeometry(closing feed: UIViewController, onto origin: TextRevealOrigin) -> RevealGeometry
 }
 
 /// A post's page player started ahead of its open (#646).
@@ -498,17 +443,6 @@ extension FeedFeatureBuilding {
         postIDs: [PostID], from presenter: UIViewController, onward: SnapFeedOnward, opening: SnapFeedOpeningPage?
     ) {
         pushSnapFeed(postIDs: postIDs, from: presenter, sourceIsComplete: true, beneath: nil, opening: opening)
-    }
-
-    /// And for the window.
-    public func revealSnapFeed(
-        postIDs: [PostID],
-        from presenter: UIViewController,
-        origin: TextRevealOrigin,
-        beneath: ((UIViewController) -> UIViewController)?,
-        sourceIsComplete: Bool
-    ) {
-        revealSnapFeed(postIDs: postIDs, from: presenter, origin: origin, beneath: beneath)
     }
 }
 

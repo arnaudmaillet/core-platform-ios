@@ -266,9 +266,12 @@ struct PlainPushDismissalTests {
         let stack = Stack()
         stack.builder.pushSnapFeed(postIDs: [PostID("t1")], from: stack.presenter)
         let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal)
-        #expect(slide.heroLandingAcceptsHero?() == false, "a hero page could take this push's close")
-        #expect(slide.revealGeometry == nil, "a plain push closes as a window")
-        #expect(!slide.revealPresents)
+        let feed = try #require(stack.nav.viewControllers.last)
+        let pop = slide.navigationController(
+            stack.nav, animationControllerFor: .pop, from: feed, to: stack.presenter
+        )
+        #expect(pop.map { String(describing: type(of: $0)) } == "TimelineSlidePopAnimator",
+                "a plain push did not close with its own slide")
         // Its vertical closes are pulls, released into that same pop (#2045,
         // #2046) — never a page sliding up or down over what is beneath.
         #expect(slide.closesByPull, "a plain push's vertical close still slides")
@@ -276,18 +279,14 @@ struct PlainPushDismissalTests {
 
     // MARK: - Words (#2290, #2985)
 
-    /// Words with no hero — a tile of words, a shelf's text card — still open
-    /// through their window (#2290 removed only the list card's; a list's row
-    /// of words flies through the hero, #2985).
-    @Test func aTextTileStillOpensAsTheWindow() throws {
+    /// Words fly through the hero (#2985, #2988): a tile of words flies its
+    /// own twin, so no slide driver is installed for its opening.
+    @Test func aTextTileFliesThroughTheHero() throws {
         let stack = Stack()
         stack.builder.presentSnapFeedHero(
-            postIDs: [PostID("t1")], from: stack.presenter,
-            origin: origin(hasHero: false, textReveal: rowWindow())
+            postIDs: [PostID("t1")], from: stack.presenter, origin: origin(hasHero: true, text: true)
         )
-        let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal)
-        #expect(slide.revealPresents == TextRevealInstaller.isEnabled)
-        #expect((slide.revealGeometry != nil) == TextRevealInstaller.isEnabled)
+        #expect(stack.nav.leasedDelegate is ZoomTransitionController)
     }
 
     /// The pull lifts only the page — the bar stays — and a release short of
@@ -341,11 +340,8 @@ struct PlainPushDismissalTests {
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
         let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal)
-        #expect(slide.heroLandingAcceptsHero?() == false)
         #expect(slide.fallbackSlideAxis == .horizontal)
 
-        slide.prepareForDismissal?(.horizontal)
-        #expect(slide.revealGeometry == nil, "the rightward close is not the plain slide")
         slide.onWillBeginPop?(.horizontal)
         #expect(!stack.nav.viewControllers.contains(place), "a rightward close inserted the place page")
 
@@ -462,11 +458,12 @@ struct PlainPushDismissalTests {
     private func origin(
         hasHero: Bool,
         stream: [GalleryPost]? = nil,
-        textReveal: TextRevealOrigin? = nil
+        text: Bool? = nil
     ) -> SnapFeedHeroOrigin {
+        let isText = text ?? !hasHero
         let post = GalleryPost(
-            id: PostID(hasHero ? "m1" : "t1"),
-            kind: hasHero ? .photo : .text,
+            id: PostID(isText ? "t1" : "m1"),
+            kind: isText ? .text : .photo,
             isRepost: false,
             thumbnailURL: nil,
             caption: "a caption",
@@ -484,13 +481,10 @@ struct PlainPushDismissalTests {
             frame: { _ in CGRect(x: 0, y: 0, width: 100, height: 100) },
             isOnScreen: { true },
             setConcealed: { _ in },
-            textReveal: textReveal
+            words: isText && hasHero ? { _ in
+                ZoomTwinContent(twin: UIView(frame: CGRect(x: 0, y: 0, width: 120, height: 120)), cornerRadius: 14)
+            } : nil
         )
-    }
-
-    /// A text row's window, as a list hands one over.
-    private func rowWindow() -> TextRevealOrigin {
-        TextRevealOrigin(rowFrame: { _ in CGRect(x: 16, y: 300, width: 370, height: 120) }, captionEnd: nil)
     }
 }
 

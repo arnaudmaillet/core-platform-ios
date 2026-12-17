@@ -197,11 +197,10 @@ enum RowGeometry {
 
     /// Within its row's visible bounds — what a RECT is asked, window or not.
     ///
-    /// ⚠️ NOT `isVisible`. A card-shaped close (`RowCardCloseLanding`) asks
-    /// whether the row exists BEFORE the pop has put this screen back in the
-    /// window — the swipe stages at its begin — and a window check there
-    /// answered "no row", so the close fell to a plain slide
-    /// (`geometry=false`, measured). The rect is re-asked in the transition's
+    /// ⚠️ NOT `isVisible`. A close asks whether the row exists BEFORE the pop
+    /// has put this screen back in the window — the swipe stages at its begin
+    /// — and a window check there answered "no row" (measured on the card
+    /// close the hero replaced, #2988). The rect is re-asked in the transition's
     /// own space once the screen is back, as every list's is.
     static func isInRow(_ cell: UICollectionViewCell, _ row: UICollectionView) -> Bool {
         !row.isHidden && row.bounds.intersects(cell.frame)

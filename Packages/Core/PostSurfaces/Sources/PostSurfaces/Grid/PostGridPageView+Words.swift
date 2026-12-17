@@ -61,13 +61,22 @@ extension PostGridPageView {
     /// twin (`makeTileStandIn`), or a Rows row's square, at its own size and
     /// corner, its emotes playing with the tile it leaves (#2986). Built at
     /// every staging from the live post: today's count and stake.
-    func makeWordsTwin(for postID: PostID) -> (any ZoomFlightCard)? {
-        guard let post = post(for: postID) else { return nil }
-        let rows = style == .rows
-        guard let twin = rows ? makeRowSquareStandIn(for: post) : makeTileStandIn(for: post) else { return nil }
+    public func makeWordsTwin(for postID: PostID) -> (any ZoomFlightCard)? {
+        guard let twin = wordsTwinView(for: postID) else { return nil }
         if let tile = cell(for: postID) { FlightActivity.letPlayThrough(tile) }
-        let corner = rows ? rowSquareCornerRadius(for: postID) ?? 0 : tileCornerRadius(for: postID)
+        let corner = style == .rows ? rowSquareCornerRadius(for: postID) ?? 0 : tileCornerRadius(for: postID)
         return ZoomTwinContent(twin: twin, cornerRadius: corner)
+    }
+
+    /// The view a twin of `postID` is: the tile as this page draws it (a
+    /// paired slot's card included), or a Rows row's square — drawn fresh at
+    /// the slot's size, with its live count. Nil for a list row, whose words
+    /// fly laid out as the page's (`makeWordsFlightCard`).
+    public func wordsTwinView(for postID: PostID) -> UIView? {
+        guard let post = post(for: postID) else { return nil }
+        if style == .rows { return makeRowSquareStandIn(for: post) }
+        guard drawsAsTile(postID) || drawsAsPairedCard(postID) else { return nil }
+        return makeTileStandIn(for: post)
     }
 
     /// The window a row of words opens from and closes onto, in this page's

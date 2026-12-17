@@ -570,24 +570,22 @@ struct SoundSheetTests {
         #expect(origin.frame(window) != lift, "a later close lands on the lift's ghost")
     }
 
-    /// A TEXT tile opens as a window out of the tile and closes back onto it
-    /// — For You's Following cards' arrangement — and a MEDIA tile keeps its
-    /// flight but carries the same window for a close from a words page.
-    @Test func everyTileCarriesItsWindowAndOnlyWordsOpenThroughIt() throws {
+    /// A TEXT tile flies the tile's own twin through the hero (#2988), on the
+    /// tile's own corner; a MEDIA tile keeps its picture's flight. (The twin
+    /// itself is the stand-in `aTilesStandInFillsWithAPictureAndKeepsItsWords`
+    /// pins, built at the realized tile's size.)
+    @Test func everyTileFliesAndWordsFlyTheTilesTwin() throws {
         let controller = sheet(tiles: 3)
         try laidOut(controller)
         let text = Self.galleryPost("p1", kind: .text)
         let words = controller.heroOrigin(for: Self.tile(for: text), post: text, stream: [text], source: .sheet(.recent))
-        #expect(words.hasHero == false, "a text tile has no picture to fly")
-        let window = try #require(words.textReveal, "a text tile opened with the plain push")
-        #expect(window.cornerRadius == SoundSheetTileCell.cornerRadius)
-        #expect(window.alignsPageToSource == false)
-        #expect(window.pageFit == .covering)
-        #expect(window.fill.map { Self.alpha(of: $0) } == 1, "the window's ground is see-through")
+        #expect(words.hasHero, "a text tile fell to the plain push")
+        #expect(words.words != nil, "a text tile flies no twin")
+        #expect(words.cornerRadius == SoundSheetTileCell.cornerRadius, "not the tile's own corner")
 
         let photo = Self.galleryPost("p2", kind: .photo)
         let media = controller.heroOrigin(for: Self.tile(for: photo), post: photo, stream: [photo], source: .sheet(.recent))
-        #expect(media.textReveal != nil, "a media tile paged onto words has nowhere to close")
+        #expect(media.words == nil, "a picture's tile flies a twin of words")
     }
 
     /// The stand-in is the tile at both ends: on an OPAQUE ground (the tile's

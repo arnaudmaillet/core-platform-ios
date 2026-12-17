@@ -579,37 +579,6 @@ extension MapsViewController {
         }
     }
 
-    /// `-text-swipe-demo`: drives the armed close from a script.
-    func debugScriptCardCloseIfRequested(_ slide: InteractiveSlideDismissal) {
-        // `-text-swipe-demo <peak>` (+ `-zoom-demo-grab-vertical` for the
-        // axis): the same script the reveal path honours, on the driver that
-        // is otherwise unreachable — this grab only exists for a post the
-        // viewer has PAGED to, and the simulator injects neither the paging
-        // nor the drag. Pair with `-snap-start-index N` to settle on a text
-        // page first.
-        let arguments = ProcessInfo.processInfo.arguments
-        if let peak = LaunchArgument.textSwipeDemo.doubleValue(in: arguments) {
-            let axis: ZoomDismissAxis = LaunchArgument.zoomDemoGrabVertical.isPassed(in: arguments)
-                ? .vertical : .horizontal
-            Task { @MainActor [weak slide] in
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
-                let driven = await slide?.debugPerformSwipe(
-                    peakProgress: CGFloat(peak), axis: axis
-                )
-                print("[card-close] peak=\(peak) axis=\(axis) driven=\(driven ?? false)")
-                // `-text-swipe-demo-again <peak>`: a SECOND attempt, 2s after
-                // the first — the cancel-then-close-again route. A first peak
-                // under the release threshold springs back; this is the close
-                // that follows it on the same driver.
-                guard let secondPeak = LaunchArgument.textSwipeDemoAgain.doubleValue(in: arguments) else { return }
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-                let drivenAgain = await slide?.debugPerformSwipe(
-                    peakProgress: CGFloat(secondPeak), axis: axis
-                )
-                print("[card-close] again peak=\(secondPeak) axis=\(axis) driven=\(drivenAgain ?? false)")
-            }
-        }
-    }
 }
 
 // MARK: - Sweeps and the icon HUD

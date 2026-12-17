@@ -29,11 +29,11 @@ struct HeroPushHardeningFeedTests {
     @Test func aReversedPushHandsTheStackBackAndReleasesTheFlight() async throws {
         let stack = Stack()
         stack.builder.presentSnapFeedHero(
-            postIDs: [PostID("m1")], from: stack.presenter, origin: Self.origin(reveal: Self.reveal())
+            postIDs: [PostID("m1")], from: stack.presenter, origin: Self.origin()
         )
         weak let transition = ZoomTransitionController.debugMostRecent
         #expect(transition != nil)
-        #expect(stack.nav.leasedDelegate is InteractiveSlideDismissal, "precondition: the card close holds the slot")
+        #expect(stack.nav.leasedDelegate is ZoomTransitionController, "precondition: the flight holds the slot")
 
         transition?.onPresentationCancelled?()
 
@@ -68,23 +68,6 @@ struct HeroPushHardeningFeedTests {
         feed.view.alpha = 0
         #expect(feed.repoint(to: [PostID("m2")]))
         #expect(feed.view.alpha == 1, "the reused feed kept the last flight's hide")
-    }
-
-    /// 1.17: the reveal installer builds a CLOSE's geometry too, while the
-    /// feed is on screen. Only an opening — the feed not yet in a window —
-    /// marks a presentation pending.
-    @Test func aCloseStagingIsNotReadAsAPresentation() {
-        let opening = Self.feed()
-        opening.beginRevealPresentation()
-        #expect(opening.isAwaitingRevealPresentation, "an opening must still be recorded")
-
-        let onScreen = Self.feed()
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.rootViewController = onScreen
-        window.isHidden = false
-        defer { window.isHidden = true }
-        onScreen.beginRevealPresentation()
-        #expect(!onScreen.isAwaitingRevealPresentation, "a close staging was read as a presentation")
     }
 
     // MARK: - 2.16 A feed leaving with its flight hands the bars' style back
@@ -258,17 +241,7 @@ struct HeroPushHardeningFeedTests {
         return builder.makeSnapFeedViewController(postIDs: [PostID("m1")]) as! SnapFeedViewController
     }
 
-    private static func reveal() -> TextRevealOrigin {
-        TextRevealOrigin(
-            rowFrame: { _ in CGRect(x: 16, y: 300, width: 370, height: 140) },
-            captionEnd: nil,
-            pageFit: .covering,
-            setConcealed: { _ in },
-            dismissalDidEnd: { _ in }
-        )
-    }
-
-    private static func origin(reveal: TextRevealOrigin?) -> SnapFeedHeroOrigin {
+    private static func origin() -> SnapFeedHeroOrigin {
         let post = GalleryPost(
             id: PostID("m1"), kind: .video, isRepost: false,
             thumbnailURL: nil, caption: "a caption", publishedAtMS: 0
@@ -277,8 +250,7 @@ struct HeroPushHardeningFeedTests {
             post: post, stream: [post], hasHero: true, cover: nil, style: .listMedia,
             frame: { _ in CGRect(x: 0, y: 0, width: 100, height: 100) },
             isOnScreen: { true },
-            setConcealed: { _ in },
-            textReveal: reveal
+            setConcealed: { _ in }
         )
     }
 

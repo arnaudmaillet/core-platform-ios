@@ -476,9 +476,7 @@ final class SnapMediaCardView: UIView {
         // had no ground at all: the black under a decoding video came from
         // `SnapFeedCell.contentView`, three levels up, and only by coincidence
         // of colour — that cell is `.systemBackground` for a post with no media
-        // URL, an arbitrary fill under `setRevealGroundTint`, and `.clear` for
-        // the length of a masked reveal. A card that owns its own ground cannot
-        // be undermined by any of them.
+        // URL. A card that owns its own ground cannot be undermined by it.
         //
         // Set HERE and not at init, and only for a post that HAS media: a text
         // page keeps this card in its hierarchy with both surfaces hidden, and

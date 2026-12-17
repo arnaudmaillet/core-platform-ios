@@ -94,7 +94,7 @@ struct GalleryTileInfoTests {
             #expect(cell.debugInfoOverlay == nil)
             #expect(cell.debugShowsCornerLikes)
             #expect(page.restingOverlay(for: post.id) == nil)
-            let standIn = try #require(page.makeDismissStandIn(for: post.id) as? PostGridTileStandInView)
+            let standIn = try #require(page.wordsTwinView(for: post.id) as? PostGridTileStandInView)
             #expect((standIn.subviews.first as? PostGridTileCell)?.debugInfoOverlay == nil)
         }
     }
@@ -245,7 +245,7 @@ struct GalleryTileInfoTests {
         let page = page(style: .discover, showsInfo: true)
         let worded = try #require(tiles(on: page).first { $0.cell.infoVariant != .none })
         let own = try #require(worded.cell.debugInfoOverlay)
-        let standIn = try #require(page.makeDismissStandIn(for: worded.post.id) as? PostGridTileStandInView)
+        let standIn = try #require(page.wordsTwinView(for: worded.post.id) as? PostGridTileStandInView)
         let tile = try #require(standIn.subviews.first as? PostGridTileCell)
         let overlay = try #require(tile.debugInfoOverlay)
         #expect(tile.infoVariant == worded.cell.infoVariant)

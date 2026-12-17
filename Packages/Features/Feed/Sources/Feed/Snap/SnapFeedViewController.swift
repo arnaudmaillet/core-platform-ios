@@ -101,9 +101,8 @@ final class SnapFeedViewController: UIViewController {
     /// The colour this screen wears while it has NO PAGES.
     ///
     /// ⚠️ A PROPERTY OF THE SCREEN, not a loan from the transition — and that
-    /// distinction is the whole fix. A reveal already lends the page the tone
-    /// of the card it opened from (`setRevealGroundTint`), but that loan is
-    /// routed to `activeSnapCell?`, and on a cold open there IS no cell: a feed
+    /// distinction is the whole fix. A loan of a tone routed to
+    /// `activeSnapCell?` goes nowhere on a cold open, where there IS no cell: a feed
     /// whose corpus missed the synchronous seed is pushed with zero items, so
     /// the write goes nowhere and the window opens onto the two literal blacks
     /// this screen used to paint at construction. Filmed from a map text pin as
@@ -148,22 +147,6 @@ final class SnapFeedViewController: UIViewController {
                 commentsCoordinator.landRestingStandIns()
             }
         }
-    }
-
-    /// A text reveal is about to push this screen (`SnapFlightPhase`).
-    /// Internal for tests.
-    var isAwaitingRevealPresentation: Bool { flight.isAwaitingRevealPresentation }
-
-    public func beginRevealPresentation() {
-        // ⚠️ AN OPENING ONLY. The installer that calls this also builds every
-        // card-shaped CLOSE's geometry, and a close is staged while this screen
-        // is on screen. Raised there, nothing lowered it (the feed never
-        // reappears after a committed close), and For You reuses this
-        // controller: the next opening replayed the comment band's entrance,
-        // deferred the author pill and skipped the comments prewarm. An
-        // opening is the one case where the screen is not yet in a window.
-        guard viewIfLoaded?.window == nil else { return }
-        flight.isAwaitingRevealPresentation = true
     }
 
     /// Set by whoever pushes this screen, on both paths (`SnapFlightPhase`).
@@ -299,9 +282,6 @@ final class SnapFeedViewController: UIViewController {
     private(set) lazy var pageReadiness = SnapPageReadiness(host: self)
     /// The no-post loader and the hold's foot (`SnapPageLoaders`), built on first use.
     private(set) lazy var pageLoaders = SnapPageLoaders(host: self)
-    /// The text reveal's veil and borrowed author band (`SnapRevealScenery`).
-    /// Built on first use; building it does nothing else.
-    private(set) lazy var revealScenery = SnapRevealScenery(host: self)
     /// The opener's one-shot requests: a carousel's page, the comments open
     /// (`SnapOpeningRequests`). Built on first use; building it does nothing
     /// else.
@@ -885,20 +865,6 @@ final class SnapFeedViewController: UIViewController {
         // containers are in the window and the walk-up reaches them.
         syncEngagementAfterAppearance()
         setNativePopSuppressed(true)
-        // The no-flight route into an opening request: a text row has no hero
-        // to land, and an ordinary push has no transition at all, so neither
-        // reaches `zoomTransitionDidEnd`. Guarded on the flight rather than on
-        // the route, because on the hero path this fires WITH the transition
-        // and would spend the engagement's layout inside the flight's last
-        // frames — the one place this screen refuses to spend it.
-        if flight.isAwaitingRevealPresentation {
-            // The reveal's landing: the page standing in is built first.
-            flight.isAwaitingRevealPresentation = false
-            commentsCoordinator.landRestingStandIns()
-            // The reveal held no chrome, so the band's train was laid during
-            // the flight, unseen behind the replica: it enters now.
-            activeSnapCell?.replayCommentBandEntrance()
-        }
         // A zoom flight lands in `zoomTransitionDidEnd`; this is every other
         // path's landing (the guard inside waits for the flight).
         authorBar.installAuthorPillAfterLanding()
@@ -2328,8 +2294,8 @@ extension SnapFeedViewController: ZoomTransitionDestination {
         zoomDestination.isReadyForInteractiveDismissal
     }
 
-    public var zoomDismissalKind: ZoomDismissalKind {
-        zoomDestination.zoomDismissalKind
+    public var zoomPageDrawsWords: Bool {
+        zoomDestination.zoomPageDrawsWords
     }
 
     public func zoomVerticalDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool {
@@ -2387,48 +2353,6 @@ extension SnapFeedViewController: ZoomTransitionDestination {
     func consumeInitialMediaPage(for id: PostID) -> Int? { openingRequests.consumeInitialMediaPage(for: id) }
 
     var pendingCommentsID: PostID? { openingRequests.pendingCommentsID }
-
-    /// **THE TEXT REVEAL**. Where the active TEXT page draws its post's
-    /// card, in `space` — the anchor a clip-window reveal matches to the row
-    /// it opened from.
-    ///
-    /// Answered off the resting engagement's own child controller, which is
-    /// the only thing that knows: a text page's post is the first ROW of its
-    /// comment stream (`TextPageCardCell`, #2704), not a view this screen owns a
-    /// reference to. Nil for a media page, and for a text page whose stream
-    /// has not been mounted — both want the plain reveal, which needs no
-    /// anchor.
-    public func revealCaptionAnchor(in space: UICoordinateSpace) -> CGRect? {
-        (commentsContentVC as? PostDetailViewController)?.revealCaptionAnchor(in: space)
-            ?? commentsCoordinator.standInCardFrame(for: activePostID, in: space)
-    }
-
-    /// The text reveal's veil and borrowed author band (`SnapRevealScenery`),
-    /// answered where the reveal's installer and its flight ask the screen.
-    public func installRevealVeil(below cut: CGFloat?, tint: UIColor?) {
-        revealScenery.installRevealVeil(below: cut, tint: tint)
-    }
-
-    public func setRevealVeilOpacity(_ alpha: CGFloat) { revealScenery.setRevealVeilOpacity(alpha) }
-
-    public func installRevealAuthorBand(
-        in rect: CGRect?, model: PostAuthorBandView.Model?, pipeline: ImagePipeline?
-    ) {
-        revealScenery.installRevealAuthorBand(in: rect, model: model, pipeline: pipeline)
-    }
-
-    public func setRevealAuthorBandOpacity(_ alpha: CGFloat) { revealScenery.setRevealAuthorBandOpacity(alpha) }
-
-    /// **THE TEXT REVEAL**. Lends the active page a ground for the
-    /// length of a reveal — see `SnapFeedCell.setRevealGroundTint`.
-    ///
-    /// Aimed at the ACTIVE cell only. A reveal opens onto one page, and the
-    /// pages either side of it are off screen behind the mask; tinting them
-    /// too would mean colours to hand back for cells the transition never
-    /// touched.
-    public func setRevealGroundTint(_ color: UIColor?) {
-        activeSnapCell?.setRevealGroundTint(color)
-    }
 
     /// The post whose loading state stands in until the corpus arrives.
     /// Recorded only — `presentLoadingPage` is what draws, so a hero route that
@@ -2538,7 +2462,7 @@ extension SnapFeedViewController: ZoomTransitionDestination {
         commentsCoordinator.discardPrewarmedComments()
         // A repoint is a SECOND cold window: it resets the items and goes back
         // to `.loading` without emitting. Drop the old page and re-arm for the
-        // next one — the next `TextRevealInstaller.geometry` is what draws.
+        // next one.
         commentsCoordinator.rearmLoadingPage(for: ids.first)
 
         // Flight state, in case a flight ended anywhere other than its
@@ -2546,9 +2470,8 @@ extension SnapFeedViewController: ZoomTransitionDestination {
         // controller would then start its next flight already believing it is
         // in one.
         flight.isAwaitingZoomPresentation = false
-        // A reused screen starts its next visit with no flight pending and
-        // nothing hidden, whatever the last visit's flight left behind.
-        flight.isAwaitingRevealPresentation = false
+        // A reused screen starts its next visit with nothing hidden, whatever
+        // the last visit's flight left behind.
         view.alpha = 1
         // And nothing the last visit's landing parked over it.
         ZoomLandingLeftovers.clear(over: view)
@@ -2791,7 +2714,6 @@ extension SnapFeedViewController: ArrivalInvariantReporting {
     public func arrivalFacts() -> [(name: String, holds: Bool)] {
         [
             ("feed.awaitingZoom", !flight.isAwaitingZoomPresentation),
-            ("feed.awaitingReveal", !flight.isAwaitingRevealPresentation),
             ("feed.engagedDismissal", !flight.isEngagedDismissalActive),
             ("feed.flightChrome", flight.flightChrome == nil),
             ("feed.departing", !flight.isDepartingWithFlight),
@@ -2911,10 +2833,6 @@ extension SnapFeedViewController: SnapPageReadinessHost {}
 // MARK: - The loaders' host (#2514)
 
 extension SnapFeedViewController: SnapPageLoadersHost {}
-
-// MARK: - The reveal scenery's host (#2514)
-
-extension SnapFeedViewController: SnapRevealSceneryHost {}
 
 // MARK: - The opening requests' host (#2514)
 

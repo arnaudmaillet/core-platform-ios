@@ -488,7 +488,7 @@ final public class PreviewLaunch {
     static public let cornerRadius: CGFloat = 22
 
     /// The last lift committed, for a surface that opens the post without
-    /// being handed it — a window opening out of it (`TextRevealInstaller`).
+    /// being handed it.
     private static weak var latest: PreviewLaunch?
 
     /// The lift `postID` was committed from, while its capture answers.
@@ -602,29 +602,6 @@ final public class PreviewLaunch {
         )
     }
 
-    /// The window a post opens through, leaving from this lift: its frame,
-    /// its corner, and its still as what the window starts as — handed over,
-    /// so it goes on holding the lift's place inside the opening.
-    public func revealLaunch(now: CFTimeInterval = CACurrentMediaTime()) -> RevealLaunch? {
-        guard now < expiry, window != nil else { return nil }
-        return RevealLaunch(
-            frame: { [weak self] space in self?.frame(in: space) },
-            cornerRadius: Self.cornerRadius,
-            pageFit: isText ? .clipped : .covering,
-            makeStandIn: { [weak self] in self?.takeStill() }
-        )
-    }
-
-    /// The still, taken out of the window for the window opening from it.
-    private func takeStill() -> UIView? {
-        guard let hold, let window else { return nil }
-        self.hold = nil
-        // The page's own ground (`SnapFeedViewController.resolvedGround`), at
-        // a text page's level: the window it is drawn in is on the base one.
-        let ground: UIColor = isText ? ScreenGroundRule.current.color(.systemBackground, on: .content) : .black
-        return LiftStandInView(still: hold, at: frameInWindow, in: window, ground: ground)
-    }
-
     /// Hides the lift wherever it is drawn: the card flying out of it is the
     /// lift now, and UIKit's own fade of it must not draw over the card.
     public func conceal() {
@@ -714,51 +691,3 @@ final public class PreviewLaunch {
     }
 }
 
-/// The lift's still as a window's stand-in (#1543): it stays WHERE THE LIFT
-/// WAS while the window grows around it on the page's ground, clipped to
-/// the window's corner, and the page fades in over it.
-///
-/// ⚠️ On the page's ground, not clear: a clear window showed the list
-/// through it for ~0.4 s, the lift sitting still on top, until the page's
-/// fade-in — nothing seemed to open (filmed 2026-10-22).
-///
-/// ⚠️ Never the still itself: a reveal sets its stand-in's frame to the
-/// window's, and a snapshot stretches to its frame — the lift's words
-/// swelled with the window (filmed 2026-10-22).
-@MainActor
-final class LiftStandInView: UIView, RevealStandInShaping {
-    private let still: UIView
-    private let stillFrame: CGRect
-    private weak var space: UIWindow?
-
-    init(still: UIView, at frame: CGRect, in window: UIWindow, ground: UIColor) {
-        self.still = still
-        stillFrame = frame
-        space = window
-        super.init(frame: frame)
-        backgroundColor = ground
-        clipsToBounds = true
-        layer.cornerCurve = .continuous
-        isUserInteractionEnabled = false
-        still.removeFromSuperview()
-        addSubview(still)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        // In the window's space, where the lift was; this view's own origin
-        // when it is not in one yet.
-        guard let space, window != nil else {
-            still.frame = CGRect(origin: .zero, size: stillFrame.size)
-            return
-        }
-        still.frame = convert(stillFrame, from: space)
-    }
-
-    func setCornerRadius(_ radius: CGFloat) { layer.cornerRadius = radius }
-
-    func setContentOpacity(_ alpha: CGFloat) { still.alpha = alpha }
-}

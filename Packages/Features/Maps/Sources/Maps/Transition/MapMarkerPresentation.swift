@@ -17,13 +17,12 @@ import FeedInterface
 /// marker, an avatar, an emote, a GIF — the page slides in from the right and
 /// goes back the native way, uncovering the map. It opened as a window growing
 /// out of the disc from #125 (2026-08-21) until then. The map pushes ON
-/// PURPOSE: For You and the profile keep the window for their text rows, so
-/// one post can arrive two ways — the owner asked for the map only.
+/// PURPOSE — the owner asked for the map only.
 ///
 /// "A screen closes the way it opened": a plain-pushed feed closes with the
 /// native pop whatever page is on screen by then (the plain push pins it), and
-/// a flight-opened feed paged onto a text post still closes as the marker's
-/// window (`makeRevealGeometry`) — a custom opening, a custom close.
+/// a flight-opened feed closes through the same hero whatever it paged onto
+/// (#2987, #2988).
 ///
 /// Pure and marker-shaped so the decision can be pinned by a test: the view
 /// controller needs a live map to exist at all, and the rule does not.

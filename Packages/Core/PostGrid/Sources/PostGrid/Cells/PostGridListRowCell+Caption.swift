@@ -249,7 +249,7 @@ extension PostGridListRowCell {
     /// The closing metric line was brought in over 0.22s once the card was
     /// alone, on the reasoning that the PAGE never had one — true of the
     /// reveal's push, and irrelevant to the leg this actually ran on. A
-    /// dismissal's window carries `RevealDismissCardView`, which is a whole row
+    /// dismissal's window carried the card's twin (the text window, gone #2988), a whole row
     /// including that line, so by the time this fired the viewer had been
     /// looking at the metric line for the length of the flight. Dropping it to
     /// zero and bringing it back is a blink of something already on screen —

@@ -6,6 +6,7 @@ import Foundation
 import MediaCore
 import PostGrid
 import Testing
+import Transitions
 import UIKit
 @testable import Feed
 @testable import ThreadKit
@@ -385,27 +386,19 @@ struct PostShelfRowsTests {
         let frame = try #require(origin.frame(fixture.host.view))
 
         #expect(frame == cell.convert(cell.bounds, to: fixture.host.view))
-        #expect(origin.hasHero == (kind != .text))
-        let reveal = try #require(origin.textReveal)
-        #expect(reveal.rowFrame(fixture.host.view) == frame)
-        let standIn = try #require(reveal.makeDismissStandIn(nil))
-        standIn.frame = CGRect(origin: .zero, size: frame.size)
-        standIn.layoutIfNeeded()
+        // Either kind flies (#2988): a text card its own twin, the card's
+        // component at the card's size.
+        #expect(origin.hasHero)
         if kind == .text {
-            // The list's stand-in, drawing the text row's card.
-            #expect(standIn is RevealDismissCardView)
-            let card = try #require(standIn.subviews.first as? PostGridListRowCell)
-            #expect(card.bounds.size == frame.size, "the close lands as the row's own card")
-        } else {
-            #expect(standIn.bounds.size == frame.size, "the close lands as the row's own card")
+            let twin = try #require(origin.words?(nil) as? ZoomTwinContent)
+            #expect(twin.twin.bounds.size == frame.size, "the twin is not the row's own card")
         }
     }
 
-    /// ⚠️ A TEXT CARD OPENS THE WAY DISCOVER'S LIST OPENS ITS TEXT CARDS: the
-    /// page aligned to the card's caption, the card's band borrowed for the
-    /// flight, the page veiled below the card's two lines, on the list card's
-    /// own corner and fill — and it never flies or wears a furniture copy.
-    @Test func aTextCardOpensAsTheListsWindow() throws {
+    /// ⚠️ A TEXT CARD FLIES ITS OWN TWIN (#2988): the card's component, line
+    /// for line — its two lines, its closing line, its controls — so the
+    /// landing is the card; and it conceals the card while the twin flies.
+    @Test func aTextCardFliesItsOwnTwin() throws {
         let long = String(repeating: "A long post that goes on and on. ", count: 12)
         let cards = [Self.post("m0", kind: .photo), Self.post("t0", kind: .text, caption: long)]
         let fixture = Fixture(cards: cards)
@@ -414,34 +407,21 @@ struct PostShelfRowsTests {
         let origin = PostShelfOrigins.card(
             cards[1], stream: cards, shelf: fixture.lead.shelf, page: fixture.page, host: fixture.host.view
         )
-        let reveal = try #require(origin.textReveal)
 
-        #expect(!origin.hasHero)
-        #expect(origin.restingOverlay == nil, "a text card never flies, so it wears no copy")
-        #expect(reveal.alignsPageToSource, "the page grows out of the card, caption on caption")
-        #expect(reveal.captionTop == cell.revealCaptionTop)
-        #expect(reveal.captionTop > 0, "under the band")
-        #expect(reveal.captionEnd == cell.revealCut)
-        #expect(reveal.captionEnd.map { $0 < cell.bounds.height - cell.revealCaptionTop } == true,
-                "a cut caption veils the page below its two lines")
-        #expect(reveal.authorBand == cell.authorBandModel)
-        #expect(reveal.cornerRadius == nil, "the card's own curve")
-        #expect(reveal.fill == PostGridListRowCell.cardFillColor)
-
-        // The stand-in is the card, line for line.
-        let standIn = try #require(reveal.makeDismissStandIn(nil))
-        standIn.frame = cell.bounds
-        standIn.layoutIfNeeded()
-        let card = try #require(standIn.subviews.first as? PostGridListRowCell)
+        #expect(origin.hasHero)
+        #expect(origin.restingOverlay == nil, "a text card's twin wears its words already")
+        let twin = try #require(origin.words?(nil) as? ZoomTwinContent)
+        let card = try #require(twin.twin as? PostGridListRowCell)
         #expect(card.fixedCaptionLines == 2)
         #expect(card.debugCaptionFrame == cell.debugCaptionFrame)
         #expect(card.debugClosingLineFrame == cell.debugClosingLineFrame)
-        #expect(card.visibleRowActions == cell.visibleRowActions, "the stand-in draws other controls than the card")
+        #expect(card.visibleRowActions == cell.visibleRowActions, "the twin draws other controls than the card")
+        #expect(twin.zoomRestingCornerRadius == PostGridListRowCell.cardCornerRadius)
 
-        // The opening hides the card under its window; the close puts it back.
-        reveal.setConcealed(true)
+        // The opening hides the card while its twin flies; the close puts it back.
+        origin.setConcealed(true)
         #expect(cell.isHidden)
-        reveal.setConcealed(false)
+        origin.setConcealed(false)
         #expect(!cell.isHidden)
     }
 

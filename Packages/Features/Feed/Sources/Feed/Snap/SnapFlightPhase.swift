@@ -26,12 +26,6 @@ struct SnapFlightPhase {
     /// stood on its placeholder gets its real panel (charter PR 5b): the
     /// screen's `flight.didSet`.
     var isAwaitingZoomPresentation = false
-    /// A text reveal is about to push this screen. The reveal is a navigation
-    /// push with its own animator, not a zoom presentation, so it never
-    /// reaches `zoomTransitionWillBegin` / `zoomTransitionDidEnd`: the
-    /// installer raises this before the push and `viewDidAppear` — the push's
-    /// landing — lowers it.
-    var isAwaitingRevealPresentation = false
     /// Set by `zoomTransitionWillDepart`, read once by `zoomTransitionDidEnd`:
     /// the ending flight takes this screen off screen.
     var isDepartingWithFlight = false
@@ -77,10 +71,8 @@ struct SnapFlightPhase {
         heroArrival = nil
     }
 
-    /// True while any flight — zoom or reveal — has the screen on its way.
-    var isAwaitingAnyFlight: Bool {
-        isAwaitingZoomPresentation || isAwaitingRevealPresentation
-    }
+    /// True while a flight has the screen on its way.
+    var isAwaitingAnyFlight: Bool { isAwaitingZoomPresentation }
 
     /// The two facts whose AND is the deferral. Read at all three stamping
     /// sites, so a page realized mid-flight cannot disagree with the one the

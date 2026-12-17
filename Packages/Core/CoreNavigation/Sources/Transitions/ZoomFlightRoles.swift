@@ -109,7 +109,7 @@ public protocol ZoomFlightContent: UIView {
     ///
     /// ⚠️ ONLY EVER TWO PICTURES. The fade law this module keeps re-learning —
     /// the chrome alphas excluded from `ZoomFlight.poseInterpolated`, the
-    /// caption's beat in `RevealTransition`'s window law — is an argument about
+    /// two-texts rule of `ZoomContentPose` — is an argument about
     /// TEXT and LINE ART: blending two runs of text draws both of them, so a
     /// fade only works against nothing. Two OPAQUE photographs at 50/50 sum to
     /// an opaque frame, so the objection does not reach them. It does still

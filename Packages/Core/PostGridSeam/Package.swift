@@ -2,9 +2,8 @@
 import PackageDescription
 
 /// The grid's seam types (#2380, epic #2366): the post a grid draws
-/// (`GalleryPost`), the hero flight's and the text reveal's origins
-/// (`SnapFeedHeroOrigin`, `TextRevealOrigin`), the page a reader closes down
-/// onto (`FeedBeneathLanding`) and the author band's model. They were
+/// (`GalleryPost`), the hero flight's origin (`SnapFeedHeroOrigin`), where a
+/// page of words draws its card (`WordsPageEnd`) and the author band's model. They were
 /// PostGrid's; FeedInterface's builder names them, and through PostGrid it
 /// reached MediaCore and the cells. PostGrid re-exports this package, so
 /// `import PostGrid` still sees every one of them.

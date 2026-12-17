@@ -156,11 +156,9 @@ final class PostShelfMediaCardCell: UICollectionViewCell {
 
     /// The card as it rests, drawn fresh at `size` — what a close lands on.
     ///
-    /// ⚠️ A MEDIA CARD CLOSES AS A WINDOW TOO. It opens with a flight, but the
-    /// feed is a pager: page from its photograph onto a TEXT post and there is
-    /// no picture left to fly, so the close is the card-shaped window
-    /// (`RowCardCloseLanding`) — and what that window lands as has to be this
-    /// card, picture and caption, not a text card that never sat in the row.
+    /// The card as it rests, picture and caption: what a paired slot's twin
+    /// is (`PostGridPageView.wordsTwinView`), never a text card that never
+    /// sat in the row.
     /// `cover` is the picture the card was showing; nil draws its floor.
     /// `viewerStake`: what the card's heart is drawn with, as on the card.
     static func makeStandIn(

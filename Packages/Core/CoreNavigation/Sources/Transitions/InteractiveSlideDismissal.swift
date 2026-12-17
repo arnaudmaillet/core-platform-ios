@@ -6,8 +6,9 @@ import UIKit
 /// Interactive rightward swipe-to-pop for a screen pushed WITHOUT a hero —
 /// gesture parity with the pin feed's grab, minus the pin.
 ///
-/// Shared by the menu-pushed timeline and by For You's TEXT posts, which push
-/// natively because a text page has no media to fly. Both want the same thing
+/// Shared by the menu-pushed timeline, a profile, and a post opened with the
+/// native push (Reduce Motion, or a post the hero cannot describe, #2988):
+/// every other post opens and closes through the hero. Both want the same thing
 /// and it is worth having once: a full-surface pan that scrubs the pop 1:1,
 /// releasing on the same contract every other dismissal in the app uses.
 ///
@@ -87,34 +88,6 @@ public final class InteractiveSlideDismissal: NSObject {
     /// follows lands one screen deeper than the stack said a moment ago.
     public var onWillBeginPop: ((ZoomDismissAxis) -> Void)?
 
-    /// **THE TEXT REVEAL**: swaps the slide for a clip-window
-    /// reveal on BOTH legs — see `RevealGeometry`.
-    ///
-    /// An optional value rather than a pair of animator factories, because the
-    /// two legs must never disagree about the geometry: one rect calculation,
-    /// read forwards on the push and backwards on the pop. Left `nil` this
-    /// class behaves exactly as it always has — native push, slide pop — which
-    /// is what the timeline and the shipped text path keep getting.
-    ///
-    /// The gesture, the axes, the release contract, the delegate hand-back and
-    /// the `onFeedPopped` bookkeeping are all unchanged and shared: a reveal is
-    /// a different ANIMATION of the same dismissal, not a second dismissal.
-    public var revealGeometry: RevealGeometry?
-
-    /// Which axes close as a WINDOW when `revealGeometry` is set. Both by
-    /// default, and both is now the shipped case for the place page too: the
-    /// rightward close lands on the map's marker and the downward one on the
-    /// place page's own Activity card, each with its own geometry supplied by
-    /// `prepareForDismissal`.
-    ///
-    /// The narrowing survives for an owner that has NOTHING to aim the
-    /// excluded axis at — a window can only shrink onto a rect some screen is
-    /// really showing, and an axis with no such rect must ride the plain
-    /// slide instead.
-    /// `upward` (#628) is in it by default: the swipe past a finished source
-    /// closes as the window the other two do.
-    public var revealReturnAxes: Set<ZoomDismissAxis> = [.horizontal, .vertical, .upward]
-
     /// The axis the FALLBACK slide travels on, when it is not the axis the
     /// finger travelled on.
     ///
@@ -144,16 +117,6 @@ public final class InteractiveSlideDismissal: NSObject {
     /// view, after `canBeginDismissal`. Nil means no veto.
     public var permitsDrag: ((_ origin: CGPoint, _ axis: ZoomDismissAxis, _ view: UIView) -> Bool)?
 
-    /// Whether a hero grab is attached to the same screen and the two must
-    /// divide the work between them.
-    ///
-    /// Off by default, and that default is the whole of its safety: every
-    /// surface that uses this driver alone — a profile, a detail, a timeline
-    /// pushed with no flight — keeps claiming drags exactly as it did. Only a
-    /// screen that installs BOTH turns it on, and there the two gate on the
-    /// post's kind from opposite sides.
-    public var arbitratesWithHeroGrab = false
-
     /// ⚠️ THE SCREEN CAME IN WITH THE NATIVE PUSH (#2045, #2046): a vertical
     /// close is a PULL, not a scrubbed pop. No pop starts at the drag's begin;
     /// the screen lifts its own page (`VerticalPullClosing`) under a fixed bar
@@ -166,86 +129,6 @@ public final class InteractiveSlideDismissal: NSObject {
 
     /// The vertical pull under way, and its axis.
     private var pulling: ZoomDismissAxis?
-
-    /// Whether the HERO's landing would receive a picture, and words (#2985),
-    /// so this driver claims exactly the drags the hero declines — the
-    /// landing's half of `DismissalArbiter`'s question. Set only by a screen
-    /// that arms both drivers and whose close can land on a row of another
-    /// kind (`ZoomTransitionSource.zoomLandingAcceptsHero`). `nil`: no
-    /// opinion, no words.
-    public var heroLandingAcceptsHero: (() -> Bool)?
-    public var heroLandingReceivesWords: (() -> Bool)?
-    private var heroLanding: ZoomLandingReception {
-        ZoomLandingReception(pictures: heroLandingAcceptsHero?(), words: heroLandingReceivesWords?() ?? false)
-    }
-
-    /// Whether the HERO takes a close travelling on this AXIS, asked for the
-    /// screens whose two axes close onto DIFFERENT screens.
-    ///
-    /// ⚠️ `heroLandingAcceptsHero` HAS NO AXIS, and on the map's hierarchy
-    /// marker the answer depends on it: rightward (and the back button) a
-    /// photograph flies home to the MARKER, while downward every post — media
-    /// included — closes as a window onto the place page's Activity row, the
-    /// same close a text marker's feed has always had. One axis-less answer
-    /// can only give both axes to the hero (the downward close then flew a
-    /// card onto a Discover tile instead of the row the product asks for) or
-    /// both to this driver (the marker's flight lost).
-    ///
-    /// `false` for an axis makes this driver claim that axis whatever the
-    /// post's kind, stage its card for it (`closeCarriesCard`), and keep the
-    /// pop's animator instead of forwarding it to the flight. `nil` is "no
-    /// opinion" — every owner that never sets it keeps the arbitration it had.
-    public var heroClaimsAxis: ((ZoomDismissAxis) -> Bool)?
-
-    /// Whether a close of `feed` on `axis` is this driver's card rather than
-    /// the hero's flight — the gate a staging asks before building a geometry.
-    ///
-    /// The post's content against the words the landing receives (#2985), OR
-    /// an axis the hero was told to leave alone (`heroClaimsAxis`). Not the begin
-    /// gate's whole predicate: `heroLandingAcceptsHero`'s owners stage their own way.
-    public func closeCarriesCard(of feed: UIViewController, axis: ZoomDismissAxis) -> Bool {
-        let words = ZoomLandingReception(words: heroLandingReceivesWords?() ?? false)
-        let content = (feed as? any ZoomTransitionDestination)?.zoomDismissalKind
-        return !DismissalArbiter.heroCarries(content: content, landing: words, heroClaimsAxis: heroClaimsAxis?(axis))
-    }
-
-    /// Whether the PUSH onto this screen is the reveal's.
-    ///
-    /// ⚠️ SEPARATE FROM HAVING A GEOMETRY, and the two came apart the moment
-    /// both drivers began sharing a screen. The geometry is what a card-shaped
-    /// CLOSE needs, and a media post now carries one too — for the case where
-    /// the viewer pages onto a text post before closing. Deciding the push from
-    /// its presence would put a reveal over an opening that is a hero flight.
-    ///
-    /// So the opening says so explicitly, and only a post that was opened AS
-    /// text sets it.
-    public var revealPresents = false
-
-    /// Called at the instant a dismissal is decided, before anything reads
-    /// `revealGeometry` — from a swipe claiming the screen, and from a pop
-    /// with no gesture behind it at all.
-    ///
-    /// Handed the axis the dismissal is travelling on, because on this screen
-    /// the two axes go to DIFFERENT places: a text-faced cluster's feed closes
-    /// rightward onto the map's marker and downward onto its place page's own
-    /// card. One geometry cannot describe both, so the owner swaps it here —
-    /// which is exactly early enough, `revealGeometry` being read three lines
-    /// below the call. A pop with no gesture is told `.horizontal`, the
-    /// platform's own direction and the one the back button means.
-    ///
-    /// ⚠️ MUST BE IDEMPOTENT. A swipe reaches it twice: once when the grab
-    /// claims the screen, and again when the pop it triggers asks for an
-    /// animator. What it does — moving a card into the slot the dismissal
-    /// flies to — undoes itself if it runs a second time.
-    /// ⚠️ CAPTURE THIS DRIVER WEAKLY. What this closure is FOR is writing back
-    /// through the driver — `revealGeometry` is read three lines after the call
-    /// — so the obvious way to write it is a strong capture, and a strong
-    /// capture is a retain cycle: the driver owns the closure and the closure
-    /// owns the driver. It leaks one driver per opened post, forever, and no
-    /// census sees it, because what leaks is a DRIVER and nothing counts those.
-    /// Two of the four call sites had it; `InteractiveSlideDismissalLifetimeTests`
-    /// pins the difference.
-    public var prepareForDismissal: ((ZoomDismissAxis) -> Void)?
 
     /// The recognizer, so an owner can order a competing one behind it —
     /// `require(toFail:)` needs the object, and a caller that cannot see it
@@ -262,14 +145,6 @@ public final class InteractiveSlideDismissal: NSObject {
     /// page kinds feel the same in the hand (later posts page back, #2056).
     private var axes: Set<ZoomDismissAxis> = [.horizontal]
     private var activeAxis: ZoomDismissAxis = .horizontal
-
-    /// The reveal's own driver, live only while `revealGeometry` is set.
-    ///
-    /// Mutually exclusive with `interaction`: a percent driver scrubs one
-    /// pre-baked animation, which is a rail, and the whole point of this one is
-    /// that the window comes off the rail. See
-    /// `RevealDismissInteractionController`.
-    private var revealGrab: RevealDismissInteractionController?
 
     /// Installs the pan on the feed's view. Called once; the retained feed
     /// keeps its recognizer across pushes.
@@ -300,18 +175,9 @@ public final class InteractiveSlideDismissal: NSObject {
     /// animation, each traced back here:
     ///
     /// * the delegate capture. It is handed back by `didShow` when the screen
-    ///   leaves the stack, and `didShow` does not always arrive: a live capture
-    ///   shows a card-shaped close completing (`release commit=true`, row
-    ///   restored) with none behind it. The next opening installed a fresh
-    ///   flight this driver declined to notice, so a hero's pop tried to
-    ///   forward to the PREVIOUS screen's controller, found nothing, and fell
-    ///   through to its own animator — `kind=hero` and `reveal animate` on one
-    ///   pop, the finger driving a grab while the window animated the close.
-    /// * the preparation hook, which only the flight path sets. Left in place,
-    ///   a WINDOW's close ran the flight path's preparation, which rebuilds the
-    ///   geometry for a different post and clears it when it cannot — the trace
-    ///   reads `kind=card geometry=false`, and a window closes as a flat slide.
-    /// * the geometry and `revealPresents` alongside it, for the same reason.
+    ///   leaves the stack, and `didShow` does not always arrive. The next
+    ///   opening installed a fresh flight this driver declined to notice.
+    /// * the pull and the fallback axis, which each opening sets anew.
     ///
     /// Called by whoever is about to PUSH, which is the one moment that is
     /// unambiguously a new life. A re-assert during the screen's life must NOT
@@ -321,28 +187,7 @@ public final class InteractiveSlideDismissal: NSObject {
         closesByPull = false
         hasCapturedSavedDelegate = false
         hasSeenFeedOnStack = false
-        prepareForDismissal = nil
-        revealGeometry = nil
-        revealPresents = false
-        revealReturnAxes = [.horizontal, .vertical, .upward]
         fallbackSlideAxis = nil
-        // ⚠️ AND THIS ONE, which outlived its presentation and answered about a
-        // post that was two screens ago.
-        //
-        // This driver is ONE retained instance for the screen's life, so a
-        // closure left here is asked again on the next push — capturing the
-        // previous opening's post id, which on a list answers `false` for ever
-        // once that post was a text row. The hero then takes a drag the slide
-        // has been told to contest, both claim it, and whichever recognizer
-        // begins first pops: if it is the slide, the geometry this method just
-        // cleared is still nil and the close leaves on the plain animator.
-        //
-        // Cleared to "no opinion" rather than to `true`: an owner that never
-        // sets it must get the arbitration it had before this channel existed,
-        // and `true` is a claim rather than the absence of one.
-        heroLandingAcceptsHero = nil
-        heroLandingReceivesWords = nil
-        heroClaimsAxis = nil // The per-axis form of the same answer, for the same reason.
     }
 
     public func install(on nav: UINavigationController) {
@@ -426,8 +271,6 @@ public final class InteractiveSlideDismissal: NSObject {
         case .changed:
             if let pulling {
                 pullHost?.pullToClose(travel: max(0, pulling.along(translation)), along: pulling)
-            } else if let revealGrab {
-                revealGrab.update(translation: translation, in: view)
             } else {
                 interaction?.update(ZoomTransitionGeometry.dismissProgress(
                     translation: activeAxis.along(translation),
@@ -500,39 +343,16 @@ public final class InteractiveSlideDismissal: NSObject {
     }
 
     private func beginSwipe() {
-        guard interaction == nil, revealGrab == nil,
+        guard interaction == nil,
               let nav = navigationController,
               let feed = feedViewController, nav.topViewController === feed,
               // A close of this stack still landing — a chevron tapped a turn
               // ago — owns it until it has (#1144).
               !nav.arbiter.isPending else { return }
-        // ⚠️ THE GEOMETRY IS ASKED FOR HERE, not carried from the opening.
-        //
-        // What a card-shaped close carries — the row's rect, the caption's cut,
-        // the band, the stand-in — belongs to the post being DISMISSED, and on
-        // a pager that is not always the post this screen opened with. The host
-        // rebuilds it for whatever is on screen now; a host with nothing to
-        // rebuild leaves it alone.
-        //
-        // Before the geometry is read three lines down, and that ordering is
-        // the whole point: `onWillBeginPop` fires after the grab exists, which
-        // is too late to decide what the grab is carrying.
-        prepareForDismissal?(activeAxis)
         // Freeze the pager so a diagonal drag can't page mid-pop.
         (feed as? any ZoomTransitionDestination)?.setContentScrollEnabled(false)
-        if let revealGeometry, revealReturnAxes.contains(activeAxis) {
-            // A reveal is GRABBED, not scrubbed — the window floats free under
-            // the finger the way a media hero's card does, and a percent driver
-            // cannot express that.
-            revealGrab = RevealDismissInteractionController(
-                geometry: revealGeometry,
-                axis: activeAxis
-            )
-        } else {
-            // The release's curve is set at the release (`releaseSpring`).
-            let interaction = UIPercentDrivenInteractiveTransition()
-            self.interaction = interaction
-        }
+        // The release's curve is set at the release (`releaseSpring`).
+        interaction = UIPercentDrivenInteractiveTransition()
         // The restaging window — see `onWillBeginPop`. Before the pop, so a
         // stack edit here is a plain transaction, not a mid-transition one.
         onWillBeginPop?(activeAxis)
@@ -546,16 +366,6 @@ public final class InteractiveSlideDismissal: NSObject {
         // The retained feed outlives every pop — always thaw its scrolling.
         defer {
             (feedViewController as? any ZoomTransitionDestination)?.setContentScrollEnabled(true)
-        }
-        if let grab = revealGrab {
-            revealGrab = nil
-            // The grab owns its own threshold call: it is holding the pose the
-            // spring starts from, so the decision and the animation belong
-            // together rather than being taken here and posted across.
-            grab.release(
-                translation: translation, velocity: velocity, ended: ended, in: view
-            )
-            return
         }
         guard let interaction else { return }
         self.interaction = nil
@@ -653,14 +463,9 @@ public final class InteractiveSlideDismissal: NSObject {
         for step in 1...steps {
             try? await Task.sleep(nanoseconds: 16_000_000)
             let t = CGFloat(step) / CGFloat(steps)
-            let translation = axis.offset(along: peak * t, across: 0)
-            if let revealGrab {
-                revealGrab.update(translation: translation, in: view)
-            } else {
-                interaction?.update(ZoomTransitionGeometry.dismissProgress(
-                    translation: peak * t, span: axis.span(of: view.bounds.size)
-                ))
-            }
+            interaction?.update(ZoomTransitionGeometry.dismissProgress(
+                translation: peak * t, span: axis.span(of: view.bounds.size)
+            ))
         }
         try? await Task.sleep(nanoseconds: 250_000_000)
         releaseSwipe(
@@ -688,30 +493,6 @@ extension InteractiveSlideDismissal: UINavigationControllerDelegate {
         // back-button pop, while the same restore call held after custom
         // pops). The feed's push, and everything else on this stack, stay
         // native.
-        // PROTOTYPE: the reveal is the only thing here that customizes a PUSH.
-        // The slide never did — a text post arrived on UIKit's own slide —
-        // which is exactly the gap this is measuring.
-        if operation == .push, toVC === feedViewController, revealPresents,
-           let revealGeometry {
-            return RevealPresentAnimator(geometry: revealGeometry)
-        }
-        // ⚠️ AND OUR FEED'S PUSH GOES TO WHOEVER THIS DRIVER DISPLACED.
-        //
-        // A card-shaped close is installed right AFTER a flight's push
-        // (`FeedFeatureBuilder.attachTileCardClose`), on the premise that
-        // UIKit has already asked the flight for the push's animator. It has
-        // not always: a stack presented a moment earlier — the sound sheet's
-        // over-sheet host, pushed from its presentation's completion — asks
-        // on its next turn, by which time the slot is this driver's. It
-        // answered nil, UIKit slid the feed in, and a tile with a perfectly
-        // good hero opened as a plain push. Measured on the sound sheet: no
-        // `BUILD present flight` at all, the page arriving from the right.
-        if operation == .push, toVC === feedViewController, let savedDelegate,
-           let forwarded = savedDelegate.navigationController?(
-               navigationController, animationControllerFor: operation, from: fromVC, to: toVC
-           ) {
-            return forwarded
-        }
         guard operation == .pop, fromVC === feedViewController else { return nil }
         // ⚠️ A POP ONE OF UIKIT'S GESTURES IS DRIVING IS UIKIT'S (#1316).
         //
@@ -721,107 +502,8 @@ extension InteractiveSlideDismissal: UINavigationControllerDelegate {
         // small drag. Nil keeps UIKit's own interactive pop, driven by the
         // finger and released on the platform's rule. Rare now that the native
         // pops wait for this pan to fail (`subordinateNativePops`).
-        if interaction == nil, revealGrab == nil, nativePopIsDriving(navigationController) {
+        if interaction == nil, nativePopIsDriving(navigationController) {
             return nil
-        }
-        // ⚠️ A POP WITH NO GESTURE BEHIND IT still has to be prepared.
-        //
-        // A swipe passes through `beginSwipe`, which asks for this first. The
-        // back button does not: it goes straight to the stack, and this is the
-        // earliest moment anything of ours hears about it — still early enough,
-        // since the animator below is built from the geometry it produces.
-        // Idempotent by contract, because a swipe arrives here as well.
-        //
-        // `.horizontal` for a pop with no gesture: the back button means the
-        // platform's own direction, and a swipe re-asks with its real axis a
-        // moment earlier in `beginSwipe`.
-        let popAxis: ZoomDismissAxis = interaction != nil || revealGrab != nil ? activeAxis : .horizontal
-        prepareForDismissal?(popAxis)
-        // ⚠️ A POST THAT FLIES GOES BACK TO WHOEVER HELD THIS SLOT BEFORE US.
-        //
-        // This driver holds the delegate slot for the whole of the screen's
-        // life, and it is no longer the only thing that can animate the screen
-        // away: a pager's post may want a hero, whose driver is the delegate
-        // this one displaced. Forwarding is how one slot serves two, and it is
-        // asked of the POST rather than of who happens to be driving — a
-        // back-button pop has no driver at all, and it must still leave as the
-        // right kind.
-        //
-        // ⚠️ A DECLINED FORWARD IS NOT AN ANSWER — WHEN A GRAB IS LIVE.
-        //
-        // Forwarding used to return whatever the saved delegate said INCLUDING
-        // nil, and nil is not "no opinion": it is UIKit's own default pop,
-        // which is not interactive. A grab was created moments earlier in
-        // `beginSwipe`, so the finger then drove nothing and the screen slid
-        // away as if there had been no gesture at all. Filmed on a post opened
-        // as a REVEAL from a place page and paged onto a photograph: that
-        // screen has no flight behind it, so the delegate it displaced is the
-        // page's own return to the MAP — a controller with nothing to say
-        // about this pop, saying so, and being taken at its word.
-        //
-        // Narrowed to the live-driver case on purpose. A pop with no gesture —
-        // the back button — keeps forwarding exactly as it did, nil included,
-        // because there is nothing being driven that a decline could strand
-        // and because the animator this would fall through to is chosen from a
-        // geometry that a back-button pop never re-staged.
-        //
-        // ⚠️ AND THE LANDING HAS THE SAME VOTE HERE AS IT HAS AT THE GRAB.
-        //
-        // "Asked of the POST" was half a question. A hero close needs a post
-        // with something to fly AND a row that can receive it, and this site
-        // asked only the first — so a drag the hero had already DECLINED at
-        // `gestureRecognizerShouldBegin` was handed straight back to it here,
-        // as the animator for the very pop the reveal was driving. Both then
-        // ran: the flight hid the departing page to put its own card in front,
-        // the card was empty because the landing has no picture, and the page
-        // it hid was the one the reveal was carrying. The pop completed with
-        // the feed still drawn over the grid. Filmed.
-        //
-        // ⚠️ AND SO DOES THE AXIS (`heroClaimsAxis`): a downward close the hero
-        // was told to leave alone is this driver's, whatever the post carries.
-        //
-        // The axis is asked only of a drag THIS driver is running. A pop with
-        // no live slide behind it was started by the hero's own grab (which
-        // claimed its axis at its gate) or by the chevron; `popAxis` reads
-        // `.horizontal` for both, which was the wrong axis to ask about a
-        // vertical hero grab.
-        let slideIsDriving = interaction != nil || revealGrab != nil
-        if DismissalArbiter.heroCarries(
-               content: (fromVC as? any ZoomTransitionDestination)?.zoomDismissalKind,
-               landing: heroLanding,
-               heroClaimsAxis: slideIsDriving ? heroClaimsAxis?(popAxis) : nil
-           ),
-           let savedDelegate {
-            let forwarded = savedDelegate.navigationController?(
-                navigationController, animationControllerFor: operation, from: fromVC, to: toVC
-            )
-            if forwarded != nil || (revealGrab == nil && interaction == nil) {
-                return forwarded
-            }
-        }
-        #if DEBUG
-        // `-grab-log`: which animator a pop got, and why.
-        //
-        // A close that looks wrong on screen has three candidate causes that
-        // are indistinguishable from the outside — the wrong driver answered,
-        // the right one answered with no geometry, or the geometry was built
-        // for the wrong post — and this names which.
-        if LaunchArgument.grabLog.isPassed() {
-            let kind = (fromVC as? any ZoomTransitionDestination)?.zoomDismissalKind
-            print("[pop] kind=\(kind.map(String.init(describing:)) ?? "none")"
-                + " grab=\(revealGrab != nil) geometry=\(revealGeometry != nil)"
-                + " interaction=\(interaction != nil)")
-        }
-        #endif
-        // A live grab is the animation; anything with geometry in it would
-        // stage a second flight over the same page. See `RevealGrabAnimator`.
-        if revealGrab != nil { return RevealGrabAnimator() }
-        // `interaction == nil` scopes the window-shaped close to pops with no
-        // live slide behind them (the back button): a scrubbed swipe on an
-        // axis `revealReturnAxes` excludes is a SLIDE by decision, and giving
-        // it the window here would overrule the begin-time choice.
-        if let revealGeometry, interaction == nil {
-            return RevealPopAnimator(geometry: revealGeometry)
         }
         // The axis is the live swipe's — unless the owner transposed it (see
         // `fallbackSlideAxis`). A back-button pop (no interaction) exits
@@ -842,7 +524,6 @@ extension InteractiveSlideDismissal: UINavigationControllerDelegate {
         // Ours only when one of ours is driving. An animator that came from the
         // saved delegate carries the saved delegate's interaction — pairing it
         // with this driver's would scrub someone else's flight.
-        if let grab = revealGrab { return grab }
         if let interaction { return interaction }
         // ⚠️ AND AN ANIMATOR THIS DRIVER BUILT IS NEVER DRIVEN BY ANYONE ELSE.
         //
@@ -857,9 +538,7 @@ extension InteractiveSlideDismissal: UINavigationControllerDelegate {
         // Measured on a back-button close of a text post reached by paging: the
         // animator was ours, the interaction was not, and neither `animate` nor
         // any completion ever ran.
-        if animationController is RevealPopAnimator
-            || animationController is RevealPresentAnimator
-            || animationController is TimelineSlidePopAnimator {
+        if animationController is TimelineSlidePopAnimator {
             return nil
         }
         return savedDelegate?.navigationController?(
@@ -938,36 +617,8 @@ extension InteractiveSlideDismissal: UIGestureRecognizerDelegate {
         else { return false }
         if let destination = feed as? any ZoomTransitionDestination,
            !destination.isReadyForInteractiveDismissal { return false }
-        // ⚠️ AND ONLY FOR A POST THAT TRAVELS AS A CARD — the mirror of the
-        // hero grab's gate, asked of the same authority.
-        //
-        // Both drivers can be attached to one screen now, because a pager's
-        // post may not be the kind the tap installed for. Each refuses the
-        // other's half, so exactly one claims any given grab. A destination
-        // with no opinion answers `.hero`, which is why this asks for `.card`
-        // rather than "not hero": this driver also serves screens that fly
-        // nothing at all, and they must keep claiming drags as they did.
-        //
-        // ⚠️ AND THE MIRROR OF THE HERO'S SECOND GATE. A destination that has
-        // something to fly is not enough: the hero also refuses a LANDING it
-        // cannot draw — see `ZoomTransitionSource.zoomLandingAcceptsHero` — and
-        // if this driver went on refusing there too, neither would claim the
-        // drag and the screen would leave on a plain slide. The two answers
-        // come from one predicate so they cannot drift apart.
-        //
-        // ⚠️ ASKED ONCE THE AXIS IS KNOWN, because the answer can depend on it
-        // (`heroClaimsAxis`): the same photograph flies home rightward and
-        // closes as this driver's window downward.
         guard let axis = ZoomDismissAxis.match(velocity: pan.velocity(in: view), axes: ZoomDismissAxis.withUpward(axes))
         else { return false }
-        if arbitratesWithHeroGrab,
-           DismissalArbiter.heroCarries(
-               content: (feed as? any ZoomTransitionDestination)?.zoomDismissalKind,
-               landing: heroLanding,
-               heroClaimsAxis: heroClaimsAxis?(axis)
-           ) {
-            return false
-        }
         if let canBeginDismissal, !canBeginDismissal() { return false }
         if let permitsDrag, !permitsDrag(pan.dragOrigin(in: view), axis, view) { return false }
         // ⚠️ AND THE SCREEN'S TENANTS, ON BOTH AXES, ALWAYS — through the same

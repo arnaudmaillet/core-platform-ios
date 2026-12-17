@@ -106,13 +106,6 @@ public final class HeroTransitionAudit {
         // keeps the card visible up to 0.75s AFTER the animator died, and the
         // first field run read exactly that window as `STRANDED cards=1`.
         let holds = census[ZoomDebugCensus.Key.landingHold] ?? 0
-        // ⚠️ AND REVEALS, which carried no counter until the map's first soak
-        // reported 14 stranded cards — every one of them after a TEXT marker
-        // and none after a media one. A reveal legitimately draws a stand-in;
-        // with nothing counting the reveal, the audit called that settled
-        // wreckage. The map is the only surface that opens both kinds, so it is
-        // the only one where the asymmetry was visible.
-        let reveals = census[ZoomDebugCensus.Key.reveal] ?? 0
         // ⚠️ AND LANDING COVERS, for the same reason as holds and over a much
         // longer window. A present now finishes on the ANIMATION's clock and
         // leaves its card as an inert cover while the page catches up — up to
@@ -121,7 +114,7 @@ public final class HeroTransitionAudit {
         // audit calls wreckage. Counted, it reads as what it is.
         let covers = census[ZoomDebugCensus.Key.landingCover] ?? 0
         let isActive = animators > 0 || interruptors > 0 || retries > 0
-            || holds > 0 || reveals > 0 || covers > 0
+            || holds > 0 || covers > 0
 
         var players = 0
         var idle = 0
@@ -153,7 +146,7 @@ public final class HeroTransitionAudit {
         let line = "hero;seq=\(sequence);state=\(state)"
             + ";animators=\(animators);interruptors=\(interruptors);drivers=\(drivers)"
             + ";retries=\(retries);cards=\(cards);pins=\(pins);controllers=\(controllers)"
-            + ";reveals=\(reveals);covers=\(covers);stranded=\(stranded)"
+            + ";covers=\(covers);stranded=\(stranded)"
             + ";players=\(players);idle=\(idle);dupes=\(duplicated)"
             + ";anchors=\(anchors);stalls=\(stalls);gen=\(generations)"
         probe.accessibilityIdentifier = line
@@ -207,13 +200,12 @@ public final class HeroTransitionAudit {
             // would be hunting; 4Hz over a few thousand nodes is nothing,
             // 4Hz over a pathological tree is a hang.
             guard visited < 6000 else { break }
-            // Invisible views are not wreckage: a reveal legitimately RETAINS
-            // its hidden stand-in while the page it opened is up (the reveal
-            // family carries no census, so "settled" spans that retention).
-            // Stranded means visible to the viewer, or it means nothing.
+            // Invisible views are not wreckage: stranded means visible to the
+            // viewer, or it means nothing.
             guard !view.isHidden, view.alpha > 0.01 else { continue }
             let name = String(describing: type(of: view))
-            if name.contains("FlightCard") || (name.contains("PinCardView") && !underMap) {
+            if name.contains("FlightCard") || name.contains("ZoomTwinContent") || name.contains("ZoomMixedEndsCard")
+                || (name.contains("PinCardView") && !underMap) {
                 count += 1
                 continue // a card's own subtree is the card's business
             }

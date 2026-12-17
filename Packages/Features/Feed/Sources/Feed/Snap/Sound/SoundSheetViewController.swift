@@ -2372,7 +2372,7 @@ extension SoundSheetViewController: UICollectionViewDelegate {
     }
 
     /// Tapping the lift opens the post out of the lift itself (#1543): a
-    /// picture's flight, or words' window (`TextRevealInstaller`).
+    /// picture's flight, or the tile's twin of words (#2988).
     func collectionView(
         _ collectionView: UICollectionView,
         willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,

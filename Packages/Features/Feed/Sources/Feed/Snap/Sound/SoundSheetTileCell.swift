@@ -255,9 +255,8 @@ final class SoundSheetTileCell: UICollectionViewCell {
 
     // MARK: - Transition twins
 
-    /// The tile as it rests, drawn fresh — what a WINDOW out of it starts as
-    /// and what a close lands as, whatever the viewer ended on
-    /// (`SnapFeedHeroOrigin.textReveal`). For You's Following card's twin
+    /// The tile as it rests, drawn fresh — the twin a text post's hero flies
+    /// out of it and home to it (`ZoomTwinContent`, #2988). For You's Following card's twin
     /// (`PostShelfMediaCardCell.makeStandIn`), for this sheet's tile.
     ///
     /// Two arrangements, because the window grows from the tile to the whole
@@ -267,7 +266,7 @@ final class SoundSheetTileCell: UICollectionViewCell {
     ///   size would be a postage stamp in a large grey card for most of the
     ///   flight;
     /// - WORDS stay at the tile's own size, centred, on the tile's ground —
-    ///   `RevealDismissCardView`'s rule, since stretching them would re-wrap
+    ///   a card twin's rule, since stretching them would re-wrap
     ///   the caption on every frame. Around them is ground on ground. The
     ///   whole tile travels as one piece, so its words (at its head) and its
     ///   marks and count (at its foot) keep their places inside it.

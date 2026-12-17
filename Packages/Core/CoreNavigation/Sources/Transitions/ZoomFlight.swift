@@ -22,8 +22,7 @@ import UIKit
 /// ⚠️ ONE SOURCE, deliberately. A feature that opens a window on the same beat
 /// as a flight needs the same duration and the same damping, and a second copy
 /// of three numbers agrees on the day it is written and drifts from the first
-/// correction onward — the reasoning `TextRevealInstaller` already records for
-/// its thirteen fields.
+/// correction onward.
 @MainActor
 public enum ZoomFlightSpring {
     public static var duration: TimeInterval { ZoomFlight.springDuration }

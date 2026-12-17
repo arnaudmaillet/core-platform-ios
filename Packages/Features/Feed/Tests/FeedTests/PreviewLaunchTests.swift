@@ -57,49 +57,6 @@ struct PreviewLaunchTests {
         #expect(PreviewLaunch.pending(for: PostID("other"), now: now) == nil, "another post opened out of the lift")
         let later = now + PreviewLaunch.lifetime + 0.1
         #expect(PreviewLaunch.pending(for: PostID("words"), now: later) == nil, "a later open left from the lift")
-        #expect(launch.revealLaunch(now: later) == nil)
-    }
-
-    @Test(arguments: [GalleryPost.Kind.text, .photo])
-    func aWindowOpensOutOfTheLift(kind: GalleryPost.Kind) throws {
-        // Captured a minute ahead: the window's frame reads the clock.
-        // One reading of the clock for both (#1962): a stall longer than the
-        // capture's lifetime between two readings expired it on a starved
-        // runner.
-        let now = CACurrentMediaTime() + 60
-        let (launch, window) = try launch(post("p", kind: kind), now: now)
-        let reveal = try #require(launch.revealLaunch(now: now))
-        #expect(reveal.frame(window) == Self.drawnAt)
-        #expect(reveal.cornerRadius == PreviewLaunch.cornerRadius)
-        #expect(reveal.cornerCurve == .continuous)
-        // Words are seen in place; a picture fills the window.
-        #expect(reveal.pageFit == (kind == .text ? .clipped : .covering))
-
-        // The still the lift's place was held with is the window's now —
-        // on the page's ground, kept at the lift's size and place.
-        #expect(launch.debugIsHolding, "no still held the lift's place")
-        let standIn = try #require(reveal.makeStandIn() as? LiftStandInView)
-        #expect(launch.debugIsHolding == false, "the still stayed in the window over the opening")
-        if kind == .text {
-            // The page's ground at a content page's level (#2901): elevated in the dark.
-            let dark = UITraitCollection(userInterfaceStyle: .dark)
-            let elevated = dark.modifyingTraits { $0.userInterfaceLevel = .elevated }
-            let light = UITraitCollection(userInterfaceStyle: .light)
-            let ground = try #require(standIn.backgroundColor)
-            #expect(ground.resolvedColor(with: dark) == UIColor.systemBackground.resolvedColor(with: elevated))
-            #expect(ground.resolvedColor(with: light) == UIColor.systemBackground.resolvedColor(with: light))
-        } else {
-            #expect(standIn.backgroundColor == .black)
-        }
-        window.addSubview(standIn)
-        standIn.frame = window.bounds
-        standIn.layoutIfNeeded()
-        let still = try #require(standIn.subviews.first)
-        #expect(still.convert(still.bounds, to: window) == Self.drawnAt, "the lift's words grew with the window")
-        #expect(reveal.makeStandIn() == nil, "one still, two stand-ins")
-        // Concealing for a flight leaves a still the window took alone.
-        launch.conceal()
-        #expect(still.superview === standIn)
     }
 
     // MARK: - Finding UIKit's drawing (#1888)

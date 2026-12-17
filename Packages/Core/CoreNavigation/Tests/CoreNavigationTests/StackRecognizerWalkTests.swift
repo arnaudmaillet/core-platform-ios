@@ -115,7 +115,7 @@ private final class WalkCard: UIView, ZoomFlightCard {
 }
 
 private final class WalkFeed: UIViewController, ZoomTransitionDestination {
-    var zoomDismissalKind: ZoomDismissalKind { .hero }
+    var zoomPageDrawsWords: Bool { false }
     func zoomTargetFrame(in container: UICoordinateSpace) -> CGRect { .zero }
     func zoomFlightChrome() -> UIView? { nil }
     func setZoomContentHidden(_ hidden: Bool) {}

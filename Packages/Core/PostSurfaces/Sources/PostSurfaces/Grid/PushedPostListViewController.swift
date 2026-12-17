@@ -295,7 +295,6 @@ final public class PushedPostListViewController: UIViewController {
         // Nothing on this screen may be invisible once it is back, whoever
         // finished the close — the sweep `DiscoverGalleryViewController` makes
         // on appear, for the reason it gives.
-        page.clearRevealConcealment()
         page.clearHeroConcealment()
         page.endPlaybackHandoff()
         viewportShare.report(1)

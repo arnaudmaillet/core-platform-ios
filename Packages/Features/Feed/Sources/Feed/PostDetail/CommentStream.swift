@@ -690,8 +690,8 @@ final class CommentStream: NSObject {
         }
     }
 
-    /// Where the caption bubble is drawn, in `space` — the reveal transition's
-    /// matched anchor (`RevealGeometry.anchorFrame`).
+    /// Where the caption bubble is drawn, in `space` — where a hero's words
+    /// land on this page (`SnapFeedViewController.wordsPageEnd`).
     ///
     /// Read from the LAYOUT rather than from a realized cell: the anchor is
     /// wanted at the instant the page is first laid out, which is before the

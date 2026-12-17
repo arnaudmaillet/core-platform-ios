@@ -9,8 +9,8 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../../Kit/CoreModels"),
-        // The seam types the builder names (`GalleryPost`, `SnapFeedHeroOrigin`,
-        // `TextRevealOrigin`): CoreModels, CoreNavigation and the design system
+        // The seam types the builder names (`GalleryPost`, `SnapFeedHeroOrigin`):
+        // CoreModels, CoreNavigation and the design system
         // only. ⚠️ Never PostGrid or MediaCore (#2380,
         // `LayeringGuardTests.feedInterfaceStaysClearOfTheGrid`).
         .package(path: "../../Core/PostGridSeam"),

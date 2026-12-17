@@ -109,13 +109,13 @@ struct SnapDismissalKindTests {
 
     /// A post with media has something for a hero to carry.
     @Test func aPostWithMediaFlies() {
-        #expect(feed([media("m")]).zoomDismissalKind == .hero)
+        #expect(feed([media("m")]).zoomPageDrawsWords == false)
     }
 
     /// ⚠️ AND A TEXT POST TRAVELS AS A CARD — it has no media, so there is
     /// nothing a flight could carry between the two screens.
     @Test func aPostWithNoMediaTravelsAsACard() {
-        #expect(feed([text("t")]).zoomDismissalKind == .card)
+        #expect(feed([text("t")]).zoomPageDrawsWords)
     }
 
     /// ⚠️ THE ANSWER FOLLOWS THE PAGE, NOT THE OPENING.
@@ -125,22 +125,22 @@ struct SnapDismissalKindTests {
     /// after media that is not on screen.
     @Test func pagingOntoATextPostChangesTheAnswer() {
         let feed = feed([media("m"), text("t")])
-        #expect(feed.zoomDismissalKind == .hero)
+        #expect(feed.zoomPageDrawsWords == false)
 
         page(feed, to: 1)
 
-        #expect(feed.zoomDismissalKind == .card)
+        #expect(feed.zoomPageDrawsWords)
     }
 
     /// And the mirror, which is the same bug from the other side: opening a
     /// text post as a window and paging onto media must give the hero back.
     @Test func pagingOntoAMediaPostGivesTheFlightBack() {
         let feed = feed([text("t"), media("m")])
-        #expect(feed.zoomDismissalKind == .card)
+        #expect(feed.zoomPageDrawsWords)
 
         page(feed, to: 1)
 
-        #expect(feed.zoomDismissalKind == .hero)
+        #expect(feed.zoomPageDrawsWords == false)
     }
 
     /// ⚠️ AN UNANSWERABLE SCREEN SAYS `.hero`, WHICH IS WHAT EVERY CALLER MEANT
@@ -151,7 +151,7 @@ struct SnapDismissalKindTests {
     /// perfectly ordinary flight is silently downgraded during the window where
     /// the screen knows least.
     @Test func aFeedWithNothingToShowFallsBackToFlying() {
-        #expect(feed([]).zoomDismissalKind == .hero)
+        #expect(feed([]).zoomPageDrawsWords == false)
     }
 
     /// ⚠️ AND IT SURVIVES THE SCREEN GOING AWAY, which is the only moment it
@@ -169,13 +169,13 @@ struct SnapDismissalKindTests {
     @Test func theAnswerSurvivesTheScreenBeingDismissed() {
         let feed = feed([media("m"), text("t")])
         page(feed, to: 1)
-        #expect(feed.zoomDismissalKind == .card)
+        #expect(feed.zoomPageDrawsWords)
 
         // What a pop does first.
         feed.beginAppearanceTransition(false, animated: false)
         feed.endAppearanceTransition()
 
-        #expect(feed.zoomDismissalKind == .card, "the closing screen forgot which post it was on")
+        #expect(feed.zoomPageDrawsWords, "the closing screen forgot which post it was on")
         #expect(feed.activePostID == PostID("t"))
     }
 
@@ -400,10 +400,10 @@ struct SnapDismissalKindTests {
         page(feed, to: 1)
         let active = feed.activePostID
 
-        for _ in 0..<5 { _ = feed.zoomDismissalKind }
+        for _ in 0..<5 { _ = feed.zoomPageDrawsWords }
 
         #expect(feed.activePostID == active)
-        #expect(feed.zoomDismissalKind == .card)
+        #expect(feed.zoomPageDrawsWords)
     }
 }
 

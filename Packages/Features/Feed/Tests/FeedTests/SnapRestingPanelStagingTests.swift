@@ -538,22 +538,23 @@ struct SnapRestingPanelStagingTests {
         #expect(!feed.debugStoodInIDs.contains(PostID("a")))
     }
 
-    /// ⚠️ THE TEXT REVEAL LANDS ON THE STAND-IN'S CARD: the anchor it reads is
-    /// the card the stand-in draws, at the row the panel's stream draws it.
-    @Test func theRevealAnchorsOnTheStandInsCardThenThePanels() throws {
+    /// ⚠️ A HERO'S WORDS LAND ON THE STAND-IN'S CARD (#2985): where the page
+    /// says it draws its card is the stand-in's, at the row the panel's stream
+    /// draws it.
+    @Test func theWordsLandOnTheStandInsCardThenThePanels() throws {
         let panels = Panels(makesDetail: true)
         let turns = Turns()
         turns.quiet = false
         let feed = feed([text("a"), media("b")], panels: panels, turns: turns)
         feed.view.layoutIfNeeded()
 
-        let standIn = try #require(feed.revealCaptionAnchor(in: feed.view), "no anchor while the page stands in")
+        let standIn = try #require(feed.wordsPageEnd()?.cardFrame, "no card while the page stands in")
         #expect(standIn.height > 0)
 
         turns.quiet = true
         turns.runAll()
         feed.view.layoutIfNeeded()
-        let panel = try #require(feed.revealCaptionAnchor(in: feed.view), "no anchor once the panel is in")
+        let panel = try #require(feed.wordsPageEnd()?.cardFrame, "no card once the panel is in")
         #expect(abs(panel.minY - standIn.minY) < 1, "the stand-in's card stands at \(standIn.minY), the panel's at \(panel.minY)")
         #expect(abs(panel.minX - standIn.minX) < 1)
     }

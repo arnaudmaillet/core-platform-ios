@@ -28,51 +28,43 @@ import UIKit
 ///    `aFlightCardDrawsNoPlayGlyph`.
 @MainActor
 struct ShelfCloseTests {
-    // MARK: - 1. Every origin carries its window
+    // MARK: - 1. Every card flies (#2988)
 
-    /// ⚠️ THE DEFECT. A card of ANY kind hands the flight a window, so a feed
-    /// that pages onto a text post has a card close to arm — the grab and the
-    /// chevron both have somewhere to go. The opening is unchanged: a picture
-    /// still flies, words still open as the window.
+    /// A card of ANY kind flies through the hero: a picture its picture, a
+    /// text card its own twin — and a feed paged onto the other kind closes
+    /// through the same hero (#2987).
     @Test(arguments: [GalleryPost.Kind.photo, .video, .text])
-    func everyCardCarriesTheWindowItsCloseNeeds(kind: GalleryPost.Kind) throws {
+    func everyCardFlies(kind: GalleryPost.Kind) throws {
         let tapped = Self.post("c-\(kind)", kind: kind)
         let fixture = Fixture(cards: [tapped, Self.post("after", kind: .text)])
         let origin = PostShelfOrigins.card(
             tapped, stream: fixture.lead.shelf.cards, shelf: fixture.lead.shelf,
             page: fixture.page, host: fixture.host.view
         )
-
-        #expect(origin.hasHero == (kind != .text), "the opening is still chosen by the post")
-        #expect(origin.textReveal != nil, "a \(kind) card offered no window for its close")
-        let landing = FeedFeatureBuilder.cardCloseLanding(
-            for: fixture.host, origin: origin, pipeline: nil, dock: { $0 }
-        )
-        #expect(landing is RowCardCloseLanding, "no card close would be armed beside the flight")
+        #expect(origin.hasHero, "a \(kind) card does not fly")
+        #expect((origin.words != nil) == (kind == .text), "only a text card flies its twin")
     }
 
-    /// The window a MEDIA card's close lands as is that card — its picture on
-    /// the brick's floor, its size — not a text card that never sat in the row.
-    @Test func aMediaCardsWindowLandsAsThePictureCard() throws {
-        let tapped = Self.post("m", kind: .video)
+    /// A text card's twin is the card's own component at the card's size,
+    /// laid out apart from the page's words (#2988).
+    @Test func aTextCardFliesTheCardsTwin() throws {
+        let tapped = Self.post("t", kind: .text)
         let fixture = Fixture(cards: [tapped])
-        let reveal = try #require(PostShelfOrigins.card(
+        let origin = PostShelfOrigins.card(
             tapped, stream: [tapped], shelf: fixture.lead.shelf, page: fixture.page, host: fixture.host.view
-        ).textReveal)
-        let row = try #require(reveal.rowFrame(fixture.host.view))
-        let standIn = try #require(reveal.makeDismissStandIn(nil))
-
-        #expect(standIn.bounds.size == row.size)
-        #expect(standIn.backgroundColor == PostGridTileCell.fillColor(for: tapped))
-        #expect(standIn.subviews.contains { $0 is UIImageView }, "the picture is missing")
-        #expect(reveal.fill == PostGridTileCell.fillColor(for: tapped))
+        )
+        let card = try #require(origin.frame(fixture.host.view))
+        let twin = try #require(origin.words?(nil) as? ZoomTwinContent)
+        #expect(twin.zoomContentRelation == .differentLayout)
+        #expect(twin.twin is PostGridListRowCell, "the twin is not the card's component")
+        #expect(abs(twin.twin.bounds.width - card.width) < 0.5 && abs(twin.twin.bounds.height - card.height) < 0.5)
     }
 
     // MARK: - 2. The close measures the item where it rests
 
-    /// Both closes — the flight's and the window's — pin the list's inset
-    /// before they read a rect, and hand it back when they are over.
-    @Test func bothClosesPinTheListAndHandItBack() throws {
+    /// The close pins the list's inset before it reads a rect, and hands it
+    /// back when it is over.
+    @Test func theClosePinsTheListAndHandsItBack() throws {
         let tapped = Self.post("m", kind: .photo)
         let fixture = Fixture(cards: [tapped])
         let origin = PostShelfOrigins.card(
@@ -84,12 +76,6 @@ struct ShelfCloseTests {
         #expect(fixture.isFrozen, "the flight measured an unpinned list")
         origin.setConcealed(false)
         #expect(!fixture.isFrozen, "the flight's landing kept the list pinned")
-
-        let reveal = try #require(origin.textReveal)
-        reveal.willStageDismissal(nil)
-        #expect(fixture.isFrozen, "the window measured an unpinned list")
-        reveal.dismissalDidEnd(false)
-        #expect(!fixture.isFrozen, "a close that sprang back kept the list pinned")
     }
 
     /// A row scrolled under the open post is brought back before the close
@@ -110,30 +96,6 @@ struct ShelfCloseTests {
         let landed = try #require(origin.frame(fixture.host.view))
         let lead = fixture.lead.stack.convert(fixture.lead.stack.bounds, to: fixture.host.view)
         #expect(lead.minX <= landed.minX && landed.maxX <= lead.maxX, "\(landed) is not wholly in view")
-    }
-
-    /// ⚠️ THE CARD CLOSE ASKS FOR THE ROW BEFORE THIS SCREEN IS BACK. A swipe
-    /// stages at its begin, while For You is still out of the window, and
-    /// before the window's own staging has brought the item back into its row.
-    /// Answered "no row" there, the close fell to a plain slide (measured:
-    /// `geometry=false`). The rect is found without a window, and a card
-    /// scrolled away is brought back to be found.
-    @Test func aCardsWindowFindsItsRowOutOfTheWindowAndScrolledAway() throws {
-        // Media, all of them: the media row is the one scrolled away.
-        let cards = (0..<8).map { Self.post("c\($0)", kind: $0 == 0 ? .video : .photo) }
-        let fixture = Fixture(cards: cards)
-        let row = try #require(fixture.cardsRow)
-        let reveal = try #require(PostShelfOrigins.card(
-            cards[0], stream: cards, shelf: fixture.lead.shelf, page: fixture.page, host: fixture.host.view
-        ).textReveal)
-        row.contentOffset.x = row.contentSize.width - row.bounds.width
-        row.layoutIfNeeded()
-        fixture.lead.stack.removeFromSuperview()
-        #expect(fixture.lead.stack.window == nil, "precondition: the screen is covered")
-
-        #expect(reveal.rowFrame(fixture.lead.stack) != nil, "the close would find no row")
-        #expect(RowCardCloseLanding(origin: reveal, pipeline: nil)
-            .cardCloseGeometry(dismissing: UIViewController()) != nil)
     }
 
     /// ⚠️ A PRESS SCALES THE ITEM; THE LANDING IS WHERE IT RESTS. A card whose

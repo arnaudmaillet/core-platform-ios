@@ -136,12 +136,11 @@ struct SlideEscapeHookTests {
         slide.attach(to: feed, axes: [.horizontal, .vertical])
         slide.install(on: nav)
         var axes: [ZoomDismissAxis] = []
-        slide.prepareForDismissal = { axes.append($0) }
+        slide.onWillBeginPop = { axes.append($0) }
 
         await slide.debugPerformSwipe(peakProgress: 0.9, axis: .vertical)
         #expect(axes.first == .vertical, "the hand's own axis, not a default")
-        #expect(axes.allSatisfy { $0 == .vertical },
-                "the second ask — the pop's — must agree with the first")
+        #expect(axes.allSatisfy { $0 == .vertical }, "an ask on another axis")
     }
 
     /// ⚠️ The fallback slide can be TRANSPOSED. A downward grab exists because

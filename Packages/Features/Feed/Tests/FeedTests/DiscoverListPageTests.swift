@@ -384,9 +384,8 @@ struct DiscoverListPageTests {
         #expect(page.tileCornerRadius(for: paired.id) == PostShelfMediaCardCell.cornerRadius)
         #expect(page.restingOverlay(for: paired.id) is PostCardCaptionOverlay)
         #expect(page.restingOverlay(for: fullCard.id) == nil, "a list card has no overlay to wear")
-        let standIn = try #require(page.makeDismissStandIn(for: paired.id))
-        #expect(!(standIn is PostGridTileStandInView) && !(standIn is RevealDismissCardView),
-                "landed as \(type(of: standIn))")
+        let standIn = try #require(page.wordsTwinView(for: paired.id))
+        #expect(!(standIn is PostGridTileStandInView), "landed as \(type(of: standIn))")
         #expect(abs(standIn.bounds.width - slot.width) < 0.5 && abs(standIn.bounds.height - slot.height) < 0.5)
         #expect(standIn.layer.cornerRadius == PostShelfMediaCardCell.cornerRadius)
     }
@@ -425,11 +424,11 @@ struct DiscoverListPageTests {
         let tile = try #require(tiles.first)
         let card = try #require(cards.first { $0.kind != .text })
 
-        let landing = try #require(page.makeDismissStandIn(for: tile.id))
+        let landing = try #require(page.wordsTwinView(for: tile.id))
         #expect(landing is PostGridTileStandInView, "a tile's close landed as \(type(of: landing))")
         let slot = try #require(page.rowFrame(for: tile.id, in: page))
         #expect(abs(landing.bounds.width - slot.width) < 0.5 && abs(landing.bounds.height - slot.height) < 0.5)
-        #expect(!(page.makeDismissStandIn(for: card.id) is PostGridTileStandInView), "a card lost its card")
+        #expect(page.wordsTwinView(for: card.id) == nil, "a list card flew a tile's twin")
     }
 }
 
@@ -507,10 +506,9 @@ struct DiscoverGalleryTests {
         #expect(opened?.origin.style == .tile)
     }
 
-    /// Every tile carries its own window, so a tile opened by a flight and
-    /// paged onto a text post closes back onto it — as the TILE: its picture,
-    /// its corner, nothing aligned to a caption it does not have.
-    @Test func aTileClosesFromAWordsPageThroughItsOwnWindow() throws {
+    /// A tile opened by a flight and paged onto a text post closes back onto
+    /// it through the same hero (#2987, #2988) — no window to describe.
+    @Test func aTileClosesFromAWordsPageThroughTheHero() throws {
         var opened: SnapFeedHeroOrigin?
         let gallery = Self.gallery(openPost: { _, origin, _ in opened = origin })
         let posts = (0..<30).map { index in
@@ -525,11 +523,10 @@ struct DiscoverGalleryTests {
         gallery.render(.content(posts))
         gallery.view.layoutIfNeeded()
         #expect(gallery.debugOpenTile(at: 2))
-        let window = try #require(opened?.textReveal, "a tile opened with no way to close from words")
-        #expect(window.alignsPageToSource == false)
-        #expect(window.pageFit == .covering)
-        #expect(window.cornerRadius == ChaoticSliceLayout.harmonisedCornerRadius)
-        #expect(window.rowFrame(gallery.view) != nil)
-        #expect(window.makeDismissStandIn(nil) is PostGridTileStandInView)
+        // It flies, and a close paged onto words flies home through the same
+        // hero (#2987, #2988): there is no window to describe any more.
+        let origin = try #require(opened, "the tile opened nothing")
+        #expect(origin.hasHero)
+        #expect(origin.frame(gallery.view) != nil)
     }
 }

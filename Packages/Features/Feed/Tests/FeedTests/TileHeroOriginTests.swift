@@ -49,7 +49,7 @@ struct TileHeroOriginTests {
         let tapped = try #require(page.posts.first)
         let origin = page.heroOrigin(
             opening: tapped, stream: Array(page.posts.prefix(4)), in: page,
-            textReveal: nil, continuation: nil
+            continuation: nil
         )
         #expect(origin.post.id == tapped.id)
         #expect(origin.stream.map(\.id) == page.posts.prefix(4).map(\.id))
@@ -69,7 +69,7 @@ struct TileHeroOriginTests {
         var staged = 0
         let origin = page.heroOrigin(
             opening: tapped, stream: [tapped], in: page,
-            textReveal: nil, willStageDismissal: { staged += 1 }, continuation: nil
+            willStageDismissal: { staged += 1 }, continuation: nil
         )
         origin.willStageDismissal()
         #expect(staged == 1)
