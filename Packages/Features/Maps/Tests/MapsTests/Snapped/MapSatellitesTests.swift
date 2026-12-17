@@ -84,13 +84,13 @@ struct MapSatellitesTests {
     /// that fits it — among the `reach` nearest only.
     @Test func anEmptyAxisTakesTheNextNearestFaceThatFitsIt() throws {
         let east = (1...8).map { Self.face("e\($0)", 90 + Double($0) * 10, at: 0) }
-        let crown = try Self.freeze(east + [Self.face("west", 300, at: 180), Self.face("north", 320, at: 270)])
+        let crown = try Self.freeze(east + [Self.face("west", 190, at: 180), Self.face("north", 200, at: 270)])
         let ways = Self.byWay(crown)
         #expect(ways["W"] == "west" && ways["N"] == "north")
         #expect(ways["E"] == "e1" && ways["S"] == nil, "south: none fits it")
         // Past the `reach` nearest, a face fitting an empty axis is not looked at.
         let crowd = (1...MapSatellites.reach).map { Self.face("c\($0)", 90 + Double($0), at: 0) }
-        let far = try Self.freeze(crowd + [Self.face("west", 400, at: 180)])
+        let far = try Self.freeze(crowd + [Self.face("west", 200, at: 180)])
         #expect(Self.byWay(far)["W"] == nil)
     }
 

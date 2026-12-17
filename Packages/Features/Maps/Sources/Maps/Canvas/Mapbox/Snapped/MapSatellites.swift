@@ -15,6 +15,14 @@ import Foundation
 // no satellite. An axis none of the eight takes takes the next nearest face
 // that fits it, among the `reach` nearest; none, it stays empty.
 //
+// ⚠️ NEVER FARTHER THAN `maxTrueDistance` (#2991): a face whose true
+// place lies farther from the heard face than that, in points at the zoom
+// of the freeze, joins no crown — drawn in its cell beside the heard face,
+// a face kilometres away read as a neighbour, its tether alone telling the
+// truth. Its way takes a nearer face that fits, else stays empty. Points on
+// the screen, so the cap follows the zoom: the same reach on the screen at
+// a street's zoom and a city's.
+//
 // ⚠️ FROZEN. Worked out ONCE when a face becomes heard — the step's commit,
 // the opening's pick, the halo back after the viewer's own pan or zoom —
 // from the faces as LAID then (the pass's layout before the lens: a face
@@ -185,8 +193,16 @@ struct MapSatellites: Equatable {
     /// nearest, then the next ones for an axis none of them takes.
     static let reach = 24
 
+    /// The farthest a satellite's true place lies from the heard face's,
+    /// centre to centre, in points on the screen at the freeze's zoom
+    /// (#2991): a face farther is no satellite, nor a reserve. The tunable
+    /// the owner picks on the device; 220 pt is about twice the crown's
+    /// reach round a heard media (a corner cell's centre ~150 pt out).
+    static let maxTrueDistance = 220.0
+
     /// `heard`'s satellites among `candidates` (the faces laid now, at
-    /// their true places), at `zoom`: of the `ways.count` nearest to it,
+    /// their true places), at `zoom`: of the `ways.count` nearest to it
+    /// within `maxTrueDistance`,
     /// centre to centre (ties: the id), each on the axis `assign` gives it,
     /// if any; then each axis left empty takes the next nearest face whose
     /// bearing fits it within `maxOffAxis`, up to the `reach` nearest — a
@@ -250,7 +266,8 @@ struct MapSatellites: Equatable {
     }
 
     /// The `reach` nearest of `candidates` to `origin`, centre to centre
-    /// (ties: the id), `heard` left out.
+    /// (ties: the id), `heard` left out, none past `maxTrueDistance`
+    /// (#2991).
     private static func ranked(
         _ candidates: [MapSnappedPick.Candidate], from origin: CGPoint, heard: String
     ) -> [Near] {
@@ -258,7 +275,7 @@ struct MapSatellites: Equatable {
             let centre = candidate.aimCentre
             let dx = Double(centre.x - origin.x), dy = Double(centre.y - origin.y)
             return Near(face: candidate, distance: (dx * dx + dy * dy).squareRoot(), bearing: atan2(dy, dx))
-        }
+        }.filter { $0.distance <= maxTrueDistance }
         return Array(near.sorted { ($0.distance, $0.face.id) < ($1.distance, $1.face.id) }.prefix(reach))
     }
 
