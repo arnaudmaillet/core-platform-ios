@@ -114,6 +114,36 @@ struct ZoomLandingBounceTests {
         #expect(abs(last.drawn.width - roundMarker.width) < 0.01 && abs(last.drawn.height - roundMarker.height) < 0.01)
     }
 
+    /// #3006: a source that says nothing lands without a bounce — the
+    /// default, read through the existential as the drivers read it.
+    @Test func aPlainSourceLandsWithoutABounce() {
+        let source: any ZoomTransitionSource = LandingSource(card: LandingCard(restingCornerRadius: 24))
+        #expect(source.zoomLanding == .settles)
+        #expect(ZoomLandingBounce.landing(source.zoomLanding, reducesMotion: false) == .settles)
+    }
+
+    /// #3006: a source asking for the bounce dips shallow — `heroDip`, 4–5 %,
+    /// uniformly — never above its size, and is back at EXACTLY its size by
+    /// the end of the landing, where the tap-back hands over. Reduce Motion
+    /// settles.
+    @Test func aBouncingLandingDipsShallowAndEndsAtExactlyItsSize() throws {
+        #expect((0.04...0.05).contains(ZoomLandingBounce.standardHeroDip))
+        #expect(ZoomLandingBounce.heroDip == ZoomLandingBounce.standardHeroDip)
+        #expect(ZoomLandingBounce.landing(.bounces, reducesMotion: true) == .settles)
+        let bounce = ZoomLandingBounce.landing(.bounces, reducesMotion: false)
+        #expect(bounce.depth == ZoomLandingBounce.heroDip && bounce.travelShare == ZoomLandingBounce.arrival)
+        let end = try #require(bounce.keyframes.last)
+        #expect(abs(end.start + end.duration - 1) < 1e-9 && end.scale == 1)
+        let samples = try landing(onto: roundMarker, bounce: bounce)
+        let deepest = try #require(samples.map(\.drawn.scaleX).min())
+        #expect(abs(deepest - (1 - ZoomLandingBounce.heroDip)) < 0.005, "deepest \(deepest)")
+        for (progress, drawn) in samples {
+            #expect(drawn.scaleX <= 1 + 1e-6 && abs(drawn.scaleX - drawn.scaleY) < 0.0001, "at \(progress)")
+        }
+        let last = try #require(samples.last)
+        #expect(abs(last.drawn.scaleX - 1) < 0.0001 && abs(last.drawn.width - roundMarker.width) < 0.01)
+    }
+
     /// Reduce Motion: no bounce at all (the text window's landing).
     @Test func reduceMotionLandsWithoutABounce() throws {
         let still = ZoomLandingBounce(springVelocity: 2.5, reducesMotion: true)

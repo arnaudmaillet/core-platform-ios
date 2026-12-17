@@ -11,6 +11,8 @@ extension LaunchArgument {
     static let heroCurve = LaunchArgument("-hero-curve")
     /// `-hero-duration <seconds>`: every hero leg's duration (`HeroTiming`, #3005).
     static let heroDuration = LaunchArgument("-hero-duration")
+    /// `-hero-landing-dip <depth>`: how deep a bouncing landing dips (`ZoomLandingBounce.heroDip`, #3006).
+    static let heroLandingDip = LaunchArgument("-hero-landing-dip")
     static let heroReduceMotion = LaunchArgument("-hero-reduce-motion")
     static let textRevealLog = LaunchArgument("-text-reveal-log")
     static let zoomDemoGrabVertical = LaunchArgument("-zoom-demo-grab-vertical")

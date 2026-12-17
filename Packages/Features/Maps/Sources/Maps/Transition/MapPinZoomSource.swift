@@ -431,6 +431,15 @@ final class MapPinZoomSource: ZoomTransitionSource {
         }
     }
 
+    /// A close onto a face on the map lands with the hero's small bounce
+    /// (#3006, the owner 2026-12-17: "on for the map's annotations"): the
+    /// face tapped, the heard face, a text tile. Read after the staging has
+    /// moved `anchor` to where the close lands. A row face settles: the row
+    /// is the map's chrome, not an annotation, and its small faces sit
+    /// side by side under the bottom blur, where a card under a face's size
+    /// is what #2934 read as the wrong card.
+    var zoomLanding: HeroLanding { anchor.marker == nil ? .settles : .bounces }
+
     /// A map source implements no `zoomLiveMediaSurfaceIfReady`, so a flight
     /// that left without a player never acquires one in the air.
     var zoomFlightCarriesLivePlayer: Bool { false }

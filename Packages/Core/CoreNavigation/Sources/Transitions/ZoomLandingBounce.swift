@@ -1,3 +1,4 @@
+import LaunchArguments
 import UIKit
 
 /// How a flight lands on its source: the TRAVEL and the BOUNCE, apart (#2646).
@@ -46,11 +47,17 @@ import UIKit
 /// bigger", read as the wrong card). The dip was the card scaled to 0.92 of
 /// its landing — 0.87 on a flung release, measured 0.92 at frame 59 of a
 /// scripted grab on the simulator, the face's record 146.7 × 183.3 all
-/// along — then back: a size the face never has, at the hand-off. Every
-/// landing now arrives on its source at its size and corner and rests
-/// there, as the present arrives on its page (`HeroTiming`).
-/// The split of travel and bounce stays: it is what lands the travel in the
-/// target's own shape, and a depth asked for explicitly still draws.
+/// along — then back: a size the face never has, at the hand-off. A landing
+/// arrives on its source at its size and corner and rests there, as the
+/// present arrives on its page (`HeroTiming`) — unless its source asks.
+///
+/// ⚠️ A SOURCE MAY ASK FOR THE BOUNCE (#3006, the owner 2026-12-17: "a small
+/// bounce on the way back, off by default, on for the map's annotations"):
+/// `ZoomTransitionSource.zoomLanding` `.bounces` — the map's faces. Shallow,
+/// `heroDip` (4.5 %, not #2934's 8 %), and the hand-off waits for the card
+/// back at EXACTLY its size: the end of the tap-back's animation, and a
+/// tenth of a point for a released grab's settle watch (at a point, a 48 pt
+/// face was handed over at 0.98 of its size).
 struct ZoomLandingBounce: Equatable, Sendable {
     /// ⚠️ THE ONE CONSTANT. How far a landing dips below its own size, at a
     /// tap: none (#2934) — it was 0.08. Relative to the landing size, never
@@ -58,6 +65,18 @@ struct ZoomLandingBounce: Equatable, Sendable {
     static let dip: CGFloat = 0
     /// The deepest any landing may dip.
     static let deepestDip: CGFloat = 0.13
+    /// How far a landing dips under its source's size when the source asks
+    /// for a bounce (`HeroLanding.bounces`, #3006): 0.955 of it, about 2 pt
+    /// on a 48 pt face, 8 pt on the heard face.
+    static let standardHeroDip: CGFloat = 0.045
+    /// `standardHeroDip`, or DEBUG's `-hero-landing-dip <depth>` (0…0.13; 0
+    /// turns the bounce off), to tune on the device.
+    static let heroDip: CGFloat = {
+        #if DEBUG
+        if let trial = LaunchArgument.heroLandingDip.doubleValue(), (0...0.13).contains(trial) { return CGFloat(trial) }
+        #endif
+        return standardHeroDip
+    }()
     /// The extra dip per unit of spring velocity past a tap-back's own
     /// push-off: none (#2934) — a flick lands like a tap.
     static let dipPerVelocity: CGFloat = 0
@@ -88,6 +107,16 @@ struct ZoomLandingBounce: Equatable, Sendable {
     /// `arrival`, the travel reached its target still moving and stopped
     /// dead there.
     static let settles = ZoomLandingBounce(depth: 0, travelShare: 1)
+
+    /// The zoom hero's landing on a source that asks for `landing`: a bounce
+    /// `depth` deep (`heroDip`) for `.bounces`, else — and under Reduce
+    /// Motion — `settles`.
+    static func landing(
+        _ landing: HeroLanding, reducesMotion: Bool, depth: CGFloat = ZoomLandingBounce.heroDip
+    ) -> ZoomLandingBounce {
+        guard landing == .bounces, !reducesMotion, depth > 0 else { return .settles }
+        return ZoomLandingBounce(depth: depth)
+    }
 
     init(depth: CGFloat, travelShare: CGFloat = ZoomLandingBounce.arrival) {
         self.depth = min(max(depth, 0), Self.deepestDip)
