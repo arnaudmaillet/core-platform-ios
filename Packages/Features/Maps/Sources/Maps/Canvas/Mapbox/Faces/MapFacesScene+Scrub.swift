@@ -8,9 +8,9 @@ import QuartzCore
 // runs and nothing is pushed (`aimHeld`): only the target grows, in place,
 // over its neighbours (`scrubLift`), up to `MapStepScrub.aimGrowthCap` times
 // its own size (`MapFacesScrub`), morphing toward its heard shape. The heard
-// face keeps its size and its halo, and is never covered: the target slides
-// straight away from it just enough (`aimNudge`, #2982 satellites). Its own
-// satellites grow only once it is heard. Released short, the target rewinds in
+// face keeps its size and its halo, and is never covered: the target grows
+// outward from its seat, its edge keeping its crown gap from the heard face
+// (`aimNudge`, `aimRoom`). Its own satellites grow only once it is heard. Released short, the target rewinds in
 // place: nothing else moved. On commit its springs go on from what it draws
 // (`bakeVisual`), and the step pins it (`pinFocus`) — a satellite at its
 // true point, not its seat in the crown (#2982): the relens or the pass

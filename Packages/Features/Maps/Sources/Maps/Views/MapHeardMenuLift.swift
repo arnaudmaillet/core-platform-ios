@@ -6,12 +6,12 @@ import UIKit
 /// pill sits below the annotation the menu opens downward, when it sits
 /// above it, upward").
 ///
-/// A pill under its face — near the free map's top — attaches its menu under
-/// itself (`MapHeardPillView.MenuSurface`), so UIKit opens it downward, its
-/// top on the pill's; a pill above its face — where it stands since #2982
-/// r23 — attaches it above, and it opens upward, its bottom on the pill's. Where the room that way is
-/// short of the menu, UIKit slides the whole menu back to the window's safe
-/// area — over the pill, then over the face. So a pill short of room first
+/// A pill above its face — where it stands (#2982) — attaches its menu
+/// above itself (`MapHeardPillView.MenuSurface`), so UIKit opens it upward,
+/// its bottom on the pill's; a pill under its face — near the free map's
+/// top — attaches it under, and it opens downward, its top on the pill's.
+/// Where the room that way is short of the menu, UIKit slides the whole menu
+/// back to the window's safe area — over the pill, then over the face. So a pill short of room first
 /// moves with its face: the map glides by the shortfall in one calm pan
 /// (`MapboxCanvas.riseForMenu`) — up under a pill below its face, down under
 /// one above it — then the menu opens. Never past the free map's edge: the

@@ -19,8 +19,8 @@ import CoreGraphics
 //   point shows with a faint tether (`MapFlowerShadows`,
 //   `PlacementLayout.tethers`). Resting, nothing else moves them.
 // - **While a finger aims**, nothing moves; the target grows over every
-//   face, but never over the heard face: the aimed target alone slides out
-//   along its axis just enough (`aimNudge`).
+//   face, but never over the heard face: it grows outward from its seat, its
+//   edge keeping its crown gap from the heard face (`aimNudge`).
 // - **At the commit** the new heard face glides to its true point, not its
 //   seat (`pinFocus`), and its own crown forms round it in the same layout.
 // - **One sector per way** (r22, the owner: a target is never reachable

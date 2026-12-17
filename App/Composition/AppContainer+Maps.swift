@@ -195,12 +195,6 @@ extension AppContainer {
         MapTeachingPanel.entry()
     }
 
-    /// The debug dashboard's "Map: swipe points the way" (#2982): the swipe
-    /// pointing the way (shipped) or dragging as before, to compare.
-    func makeMapSwipeWayDebugEntry() -> DebugDashboard.Entry {
-        MapSwipeWayPanel.entry()
-    }
-
     /// The debug dashboard's "Map: debug overlay" (#2981): the overlay's
     /// layers over the map, the freeze, the event log's export.
     func makeMapDebugOverlayEntry() -> DebugDashboard.Entry {

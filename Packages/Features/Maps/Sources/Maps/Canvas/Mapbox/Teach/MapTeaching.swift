@@ -164,9 +164,8 @@ enum MapGhostForm: Equatable {
 }
 
 /// Where the ghost thumb goes (#2940): from the heard face, the way a real
-/// finger would slide to step onto the nearest face — toward it when the
-/// swipe points the way (#2982), away from it with the drag
-/// (`MapSwipeClassifier.fingerWay`).
+/// finger would slide to step onto the nearest face: toward it, the swipe
+/// pointing the way (#2982, `MapSwipeClassifier.stepDirection`).
 struct MapGhostRoute: Equatable {
     /// The heard face's centre, where the thumb lands.
     let origin: CGPoint
@@ -176,19 +175,16 @@ struct MapGhostRoute: Equatable {
     let neighbour: String
 
     /// From `heard` among `candidates` (the faces drawn): nil when no other
-    /// face stands apart from it. `pointsTheWay`: the navigator's.
-    static func toward(
-        nearestTo heard: MapSnappedPick.Candidate, among candidates: [MapSnappedPick.Candidate],
-        pointsTheWay: Bool = MapSnappedNavTuning.standard.pointsTheWay
-    ) -> MapGhostRoute? {
+    /// face stands apart from it.
+    static func toward(nearestTo heard: MapSnappedPick.Candidate, among candidates: [MapSnappedPick.Candidate])
+        -> MapGhostRoute? {
         let others = candidates.filter { $0.id != heard.id }.map { candidate in
             (candidate, hypot(candidate.centre.x - heard.centre.x, candidate.centre.y - heard.centre.y))
         }
         guard let (nearest, distance) = others.min(by: { $0.1 < $1.1 }), distance > 1 else { return nil }
-        let step = CGVector(
+        let way = CGVector(
             dx: (nearest.centre.x - heard.centre.x) / distance, dy: (nearest.centre.y - heard.centre.y) / distance
         )
-        let way = MapSwipeClassifier.fingerWay(forStep: step, pointsTheWay: pointsTheWay)
         return MapGhostRoute(origin: heard.centre, way: way, neighbour: nearest.id)
     }
 

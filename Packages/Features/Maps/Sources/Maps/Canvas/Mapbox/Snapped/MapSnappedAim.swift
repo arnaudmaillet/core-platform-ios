@@ -35,8 +35,7 @@ enum MapSnappedAim {
         /// way (`MapSnappedReach`).
         let target: MapSnappedPick.Candidate?
         /// Which way the step goes, on the screen: the finger's own way
-        /// when it points the way (#2982), else its opposite
-        /// (`MapSwipeClassifier.stepDirection`).
+        /// (#2982, `MapSwipeClassifier.stepDirection`).
         let direction: CGVector
         /// Whether the target stands on the screen or off it (its thumbnail
         /// at the stage's edge, #2931).
@@ -247,9 +246,7 @@ enum MapSnappedAim {
     /// face that way — or none when it reaches farther.
     static func aim(_ swipe: Swipe, tuning: MapSnappedNavTuning = .standard) -> Aim? {
         guard hypot(swipe.translation.dx, swipe.translation.dy) >= MapStepScrub.start else { return nil }
-        let direction = MapSwipeClassifier.stepDirection(
-            forTranslation: swipe.translation, pointsTheWay: tuning.pointsTheWay
-        )
+        let direction = MapSwipeClassifier.stepDirection(forTranslation: swipe.translation)
         let target = first(
             from: swipe.origin, direction: direction, onScreen: swipe.onScreen, offScreen: swipe.offScreen,
             reach: swipe.reach, excluding: swipe.focused, seen: swipe.seen, tuning: tuning,

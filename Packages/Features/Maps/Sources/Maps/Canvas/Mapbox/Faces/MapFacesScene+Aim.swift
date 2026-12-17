@@ -69,9 +69,8 @@ extension MapFacesScene {
     /// The room the aimed `id` keeps from the heard face's outline
     /// (`aimNudge`): a satellite its crown seat's gap — it grows from its
     /// seat outward, its edge by the heard face where the crown put it, the
-    /// halo bridge across the same 8 pt (r26: r24's 18 pt slide is gone,
-    /// the owner: nothing moves during the aim but the target's growth) —
-    /// any other face the lens's gap.
+    /// halo bridge across the same 8 pt (the owner: nothing moves during the
+    /// aim but the target's growth) — any other face the lens's gap.
     func aimRoom(of id: String) -> Double {
         let gap = PlacementLens.Rules.standard.gap
         guard activeSatellites?.ids.contains(id) == true else { return gap }

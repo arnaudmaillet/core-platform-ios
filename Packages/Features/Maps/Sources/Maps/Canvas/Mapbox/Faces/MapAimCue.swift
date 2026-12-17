@@ -5,10 +5,9 @@ import Foundation
 // aims a snapped swipe, nothing moves but the target, and three things say
 // where the release goes and whether it will:
 //
-// 1. **A halo bridge** (`MapHaloBridge`, r26, the owner's design
-//    2026-12-17; r24's stroke before it): the heard face's halo itself
-//    flows out to the target and joins its pre-halo — on its own as the
-//    target locks (r28), not with the finger.
+// 1. **A halo bridge** (`MapHaloBridge`, the owner's design 2026-12-17):
+//    the heard face's halo itself flows out to the target and joins its
+//    pre-halo — on its own as the target locks, not with the finger.
 // 2. **A pre-halo** on the target (`MapPreHalo`): the halo's own pass in a
 //    quiet state round its shape, coming up to full once a release now
 //    steps (r28, `armed`) — at the commit the travelling halo lands on it

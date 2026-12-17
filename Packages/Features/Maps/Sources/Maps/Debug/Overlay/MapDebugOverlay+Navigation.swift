@@ -23,11 +23,11 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
         var decision: String?
         var decisionColor = MapDebugPalette.text
 
-        /// The way the focus steps: the finger's when it points the way
-        /// (#2982), else its opposite — the navigator's own rule.
-        func direction(pointsTheWay: Bool) -> CGVector? {
+        /// The way the focus steps: the finger's own (#2982) — the
+        /// navigator's rule.
+        var direction: CGVector? {
             guard hypot(translation.dx, translation.dy) > 0.5 else { return nil }
-            return MapSwipeClassifier.stepDirection(forTranslation: translation, pointsTheWay: pointsTheWay)
+            return MapSwipeClassifier.stepDirection(forTranslation: translation)
         }
     }
 
@@ -84,9 +84,8 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
             trace.decisionColor = MapDebugPalette.shrank
             hub.record(.rewind, text)
         case .tooShort(let distance, let speed):
-            let tuning = MapSnappedNavTuning.standard
-            let text = "\(Int(distance)) pt, \(Int(speed)) pt/s: a step needs \(Int(tuning.stepMinDistance)) pt "
-                + "or \(Int(tuning.stepMinSpeed)) pt/s"
+            let text = "\(Int(distance)) pt, \(Int(speed)) pt/s: "
+                + Self.stepRule(aimed: false, distance: distance, speed: speed)
             trace.decision = "NOTHING: " + text
             trace.decisionColor = MapDebugPalette.dim
             hub.record(.cancel, text)
@@ -237,10 +236,10 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
     // MARK: - The gesture
 
     /// The finger's path and speed, the scrub's rings (18 pt: the aim
-    /// starts; 40: a plain step's distance; 120: the reach), the release
-    /// projected with its speed; the live target and its runner-up with
-    /// what ranked them; the cones when the reach layer is on; the
-    /// release's decision.
+    /// starts; 40: a plain step's distance, no face aimed; 120: the reach,
+    /// a face aimed), the release projected with its speed; the live target
+    /// and its runner-up with what ranked them; the cones when the reach
+    /// layer is on; the release's decision.
     func buildTrace() -> MapDebugDrawing {
         var drawing = MapDebugDrawing()
         guard let canvas, isOn, hub.isOn(.trace) || hub.isOn(.reach), let start = trace.start else { return drawing }
@@ -248,14 +247,17 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
         // The navigator's own: the swipe's corridor starts where the aim
         // began, over the faces as they stood then (#2982).
         let origin = navigator.aimOrigin(navigator.aimCandidates())
-        let direction = trace.direction(pointsTheWay: navigator.pointsTheWay)
+        let direction = trace.direction
         if hub.isOn(.reach), let direction {
             drawAimGeometry(&drawing, navigator, origin: origin, direction: direction, side: canvas.container.bounds)
         }
         guard hub.isOn(.trace) else { return drawing }
         let finger = trace.path.last ?? start
-        for (radius, name) in [(MapStepScrub.start, "aim"), (MapSnappedNavTuning.standard.stepMinDistance, "step"),
-                               (MapStepScrub.reach, "reach")] {
+        let rings = [
+            (MapStepScrub.start, "aim"), (MapSnappedNavTuning.standard.stepMinDistance, "plain step"),
+            (MapStepScrub.reach, "reach"),
+        ]
+        for (radius, name) in rings {
             drawing.circle(start, radius, MapDebugPalette.threshold, width: 1, dash: name == "reach" ? [] : [3, 3],
                            outlined: true)
             drawing.label("\(Int(radius)) \(name)", at: CGPoint(x: start.x, y: start.y - radius), MapDebugPalette.dim)
@@ -274,8 +276,8 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
             drawing.circle(mark, 3, projected >= MapStepScrub.reach ? MapDebugPalette.grew : MapDebugPalette.shrank)
         }
         drawing.circle(finger, 6, MapDebugPalette.finger, width: 2, outlined: true)
-        let speedLine = String(format: "%.0f pt · %.0f pt/s (a plain step: ≥%.0f pt or ≥%.0f pt/s)", distance, trace.speed,
-                               navigator.tuning.stepMinDistance, navigator.tuning.stepMinSpeed)
+        let rule = Self.stepRule(aimed: trace.target != nil, distance: distance, speed: trace.speed)
+        let speedLine = String(format: "%.0f pt · %.0f pt/s", distance, trace.speed) + " (" + rule + ")"
         drawing.label(speedLine, at: CGPoint(x: finger.x, y: finger.y + 10), MapDebugPalette.finger, below: true)
         if let direction, distance >= MapStepScrub.start {
             drawTarget(&drawing, canvas, origin: origin, direction: direction)
@@ -284,6 +286,25 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
             drawing.plate([(decision, trace.decisionColor)], at: CGPoint(x: max(8, finger.x - 120), y: finger.y + 30))
         }
         return drawing
+    }
+
+    /// The step's rule as the release applies it (#2982): a face aimed, the
+    /// reach crossed, or projected past it with the speed
+    /// (`MapStepScrub.commits`); none aimed, a plain step's distance or
+    /// speed (`MapSwipeClassifier.isStep`).
+    nonisolated static func stepRule(aimed: Bool, distance: CGFloat, speed: CGFloat) -> String {
+        guard !aimed else {
+            let projected = Double(distance) + Double(speed) * MapStepScrub.projection
+            return String(
+                format: "a face aimed: a step at ≥%.0f pt projected %.1f s, now %.0f pt",
+                Double(MapStepScrub.reach), MapStepScrub.projection, projected
+            )
+        }
+        let tuning = MapSnappedNavTuning.standard
+        return String(
+            format: "no face aimed: a step at ≥%.0f pt or ≥%.0f pt/s",
+            Double(tuning.stepMinDistance), Double(tuning.stepMinSpeed)
+        )
     }
 
     /// The corridor (#2982): the band a face wide along the way from the

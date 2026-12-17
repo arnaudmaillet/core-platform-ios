@@ -3,10 +3,10 @@ import Foundation
 
 /// The aim's HALO BRIDGE (#2982, r26, the owner's design 2026-12-17: « que
 /// le halo fasse progressivement un pont entre le halo de l'annotation mère
-/// et celui de l'annotation ciblée »; r24's 3 pt stroke before it): while a
-/// finger aims, the heard face's halo itself flows out to the target and
-/// joins its pre-halo (`MapPreHalo`): one halo round both. Its glow, pulse
-/// and turning gradient are the halo's: it is drawn in the halo's own pass
+/// et celui de l'annotation ciblée »): while a finger aims, the heard face's
+/// halo itself flows out to the target and joins its pre-halo
+/// (`MapPreHalo`): one halo round both. Its glow, pulse and turning
+/// gradient are the halo's: it is drawn in the halo's own pass
 /// (`MapFacesShaders`' `bridgeGlow`, `MapHaloHandoffUniforms.axis`).
 ///
 /// ⚠️ A LIQUID NECK, CURVED ALL ALONG (r28, the owner's device 2026-12-17
