@@ -165,6 +165,12 @@ final class MapboxCanvas: NSObject, MapCanvas {
         // ⚠️ BEFORE ANY MAPBOX OBJECT: the SDK starts its events service with
         // the map view, and reads the opt-out then (#2614).
         MapboxTelemetry.prepare()
+        // Without a token (a simulator build), a plain ground the faces draw
+        // on (`MapboxTokenlessStyle`), loaded once the style's observers are
+        // in (`observeMap`): it loads at once, with nothing to fetch.
+        let tokenless = MapboxTokenlessStyle.json(
+            for: Bundle.main.object(forInfoDictionaryKey: "MBXAccessToken") as? String
+        )
         #if DEBUG
         // The look the debug style picker starts on (#2932): the shipped one
         // unless it is on.
@@ -175,7 +181,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         #endif
         let options = MapInitOptions(
             cameraOptions: CameraOptions(center: CLLocationCoordinate2D(latitude: 20, longitude: 0), zoom: 1),
-            styleURI: styleURI
+            styleURI: tokenless == nil ? styleURI : nil
         )
         mapView = MapView(frame: .zero, mapInitOptions: options)
         faces = MapFacesScene(map: mapView.mapboxMap)
@@ -195,6 +201,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         configureMapView()
         observeMap()
+        if let tokenless { map.loadStyle(tokenless) }
         installZoomTilt()
         installEdgeZoom()
         installSnappedNav()

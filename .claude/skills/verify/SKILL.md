@@ -17,6 +17,23 @@ xcrun simctl install $UDID <scratch>/dd/Build/Products/Debug-iphonesimulator/cor
 
 `-skipMacroValidation` is required (SwiftProtobuf/Connect macros). Bundle id: `cn.wynn.core-platform-ios`.
 
+## The map has no Mapbox token on a simulator
+
+A simulator build carries **no Mapbox token** (`Config/Mapbox.xcconfig`, the
+owner 2026-12-15): every install that starts the map with the token is one of
+the account's monthly active users, and every simulator counts anew (new,
+erased, recreated by an Xcode update). The free quota ran out on simulators
+alone. The map starts on a plain ground (`MapboxTokenlessStyle`): faces, halo,
+row, pill and transitions draw as usual; there are no roads, labels or water.
+
+- Never put the token back in a simulator build to check something, and never
+  erase or create simulators without need: reuse the ones that exist.
+- What depends on the base map (labels, colours, the Mapbox marks, place names
+  from geocoding) is checked **on the owner's device**, not on a simulator.
+- Only if the owner asks: `MAPBOX_SIMULATOR_TOKEN = $(MAPBOX_ACCESS_TOKEN)` in
+  `Config/Mapbox.local.xcconfig` gives one simulator build the real map; take
+  it out after.
+
 ## Drive
 
 No tap injection available — use the DEBUG launch args (full list in the

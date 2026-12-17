@@ -8,5 +8,16 @@
 // the map is Mapbox's empty canvas and the console says so once
 // (`MapsViewController.makeCanvas`). CI has no token and needs none (#2614):
 // every Mapbox test is headless (no map view).
+//
+// A SIMULATOR BUILD CARRIES NO TOKEN (the owner, 2026-12-15): every install
+// that starts the map with the token is one of the account's monthly active
+// users, and every simulator counts anew (a new one, an erased one, one an
+// Xcode update recreates). The free quota ran out on simulators alone. The
+// map then starts on a plain ground the faces draw on
+// (`MapboxTokenlessStyle`); the base map's look is checked on a device. To
+// see the real base map on a simulator once, set `MAPBOX_SIMULATOR_TOKEN =
+// $(MAPBOX_ACCESS_TOKEN)` in `Mapbox.local.xcconfig`, and take it out after.
 MAPBOX_ACCESS_TOKEN =
+MAPBOX_SIMULATOR_TOKEN =
 #include? "Mapbox.local.xcconfig"
+MAPBOX_ACCESS_TOKEN[sdk=iphonesimulator*] = $(MAPBOX_SIMULATOR_TOKEN)
