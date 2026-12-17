@@ -76,7 +76,9 @@ extension MapDebugOverlay {
         if let comfort = canvas.snappedComfortZone {
             drawing.rect(comfort, MapDebugPalette.focus.withAlphaComponent(0.5), width: 1, dash: [2, 4])
         }
-        drawing.label(String(format: "focus spot %.0f %%", navigator.tuning.focusSpotHeight * 100),
+        // The spot as the pick reads it (the free map's centre with -map-free-nav).
+        let share = Double((spot.y - free.minY) / max(free.height, 1))
+        drawing.label(String(format: "focus spot %.0f %%", share * 100),
                       at: CGPoint(x: free.maxX - 50, y: spot.y), MapDebugPalette.focus, below: true)
         let mode = navigator.mode.isFree ? "free" : (navigator.isFlying ? "flying" : "snapped")
         return [

@@ -63,6 +63,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
 
     /// The camera moves under way: gestures and animations. At rest at zero.
     var movers = 0
+    /// The free pan's glide (DEBUG `-map-free-nav`).
+    var freeNavGlide = MapFreeNavGlide()
     var instantRestPending = false
     /// A camera asked for before the view had a size, applied at its first
     /// layout.

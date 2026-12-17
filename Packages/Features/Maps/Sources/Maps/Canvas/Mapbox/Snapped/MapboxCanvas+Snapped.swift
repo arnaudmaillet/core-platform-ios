@@ -14,6 +14,8 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// alone did not pan); a long press then a drag pans freely too. No
     /// delay for either.
     func installSnappedNav() {
+        // `-map-free-nav` (DEBUG): one finger is Mapbox's pan, no step.
+        if MapFlags.freeNav { return installFreeNav() }
         let navigator = snappedNav
         (mapView.gestures.panGestureRecognizer as? UIPanGestureRecognizer)?.minimumNumberOfTouches = 2
         let swipe = UIPanGestureRecognizer(target: navigator, action: #selector(MapSnappedNavigator.swipeMoved(_:)))
@@ -104,9 +106,13 @@ extension MapboxCanvas: MapSnappedNavHost {
 
     var snappedViewSide: CGFloat { max(mapView.bounds.width, mapView.bounds.height) }
 
+    /// Where the pick measures from: `focusSpotHeight` down the free map;
+    /// on the free map (DEBUG `-map-free-nav`), its centre, whatever the
+    /// focus spot's trial says — where the heard face drifts to and the
+    /// reticle stands.
     var snappedFocusSpot: CGPoint {
         let free = topThreeViewport
-        let height = snappedNav.tuning.focusSpotHeight
+        let height = MapFlags.freeNav ? 0.5 : snappedNav.tuning.focusSpotHeight
         return CGPoint(x: free.midX, y: free.minY + free.height * height)
     }
 
@@ -137,7 +143,8 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// drawn (`replaceUnlaidSatellites`). Never while a finger aims; never
     /// from a layout they changed.
     func freezeSatellites(force: Bool) {
-        guard !snappedIsFree, let heard = faces.topIDs.first else { return }
+        // `-map-free-nav` (DEBUG): no satellites, so no crown.
+        guard !snappedIsFree, !MapFlags.freeNav, let heard = faces.topIDs.first else { return }
         let zoom = snappedZoom
         let laid = satelliteCandidates()
         if !force, let held = faces.satellites, held.heard == heard,

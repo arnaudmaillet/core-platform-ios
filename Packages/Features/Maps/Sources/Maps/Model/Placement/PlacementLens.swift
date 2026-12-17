@@ -13,6 +13,9 @@ import Foundation
 ///   keep the dot's clearance, and the heard media stays `edgeMargin` inside
 ///   the free map, as the faces' layer would shift it (#2811). Pinned
 ///   (#2982, `PlacementPin`), it grows where it stood and never moves.
+///   Drifting (DEBUG `-map-free-nav`, `PlacementHeardDrift`), it grows
+///   toward the free map's centre, held there as if pinned, its true point
+///   tethered past 12 pt.
 /// - **The push:** every other drawn marker the grown focus overlaps, or
 ///   comes nearer than `gap`, moves straight away from the focus's centre,
 ///   just enough to clear it by `gap`. One that then reaches another marker
@@ -340,7 +343,18 @@ enum PlacementLens {
                 tier: .topFirst, diameter: nil, shape: place.shape, config: config, scale: body.scale
             )
             body.outline = outline
-            if let pinned {
+            // `-map-free-nav` (DEBUG): drifted toward the free map's centre
+            // from its true point, held there as a pin (`PlacementHeardDrift`).
+            var drifted: Vector?
+            if let drift = config.heardDrift, let freeArea {
+                let spot = drift.centre(
+                    of: CGPoint(x: body.anchor.x, y: body.anchor.y),
+                    halves: CGSize(width: outline.halfWidth, height: outline.halfHeight), free: freeArea,
+                    margin: rules.edgeMargin
+                )
+                drifted = Vector(x: Double(spot.x), y: Double(spot.y))
+            }
+            if let pinned = drifted ?? pinned {
                 body.centre = pinned
                 bodies[focus] = body
                 return
@@ -797,6 +811,12 @@ enum PlacementLens {
                 if body.centre != body.laid { undisplaced[entry.id] = entry.offset }
                 if number == focus {
                     entries[body.index] = PlacementEntry(id: entry.id, tier: .topFirst, offset: offset)
+                    // Drifted (`-map-free-nav`): its true point shows as a
+                    // satellite's does, unless a flower tethers it already.
+                    if config.heardDrift != nil, body.flower == nil,
+                       (body.centre - body.anchor).length > config.satelliteTetherShift * body.scale {
+                        tethers.insert(entry.id)
+                    }
                     continue
                 }
                 if body.isSatellite {

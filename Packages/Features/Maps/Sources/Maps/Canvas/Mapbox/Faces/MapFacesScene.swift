@@ -162,6 +162,10 @@ final class MapFacesScene {
     var haloQuietFade: MapHaloHandoff?
     /// The halo goes out while the map is free (#2803, snapped navigation).
     var haloSuppressed = false
+    /// The free map's heard face laid neutral (DEBUG `-map-free-nav`).
+    var freeNavNeutral = false
+    /// The free map's reticle, at its focus spot (DEBUG `-map-free-nav`).
+    var reticle: CGPoint?
     /// The width the media sizes were set for (#2811).
     var heardWidth: Double = 0
     /// The free map, in the view's points: what the heard face keeps a
@@ -209,7 +213,8 @@ final class MapFacesScene {
 
     init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
-        model = MapFacesModel(placement: .map, reduceMotion: reduceMotion)
+        // `-map-free-nav` (DEBUG): the heard face drifts toward the centre.
+        model = MapFacesModel(placement: PlacementConfig.map.drifting(MapFlags.freeNav), reduceMotion: reduceMotion)
         heardHalo.breath = .of(reducesMotion: reduceMotion)
         renderer.prepare = { [weak self] frame in self?.prepare(frame) ?? .empty }
         renderer.cellsLanded = { [weak self] cells in self?.cellsLanded(cells) }
@@ -641,6 +646,7 @@ extension MapFacesScene {
         layoutBearing = frame.bearing
         let snapshot = placementSnapshot(frame, camera: camera, region: region)
         isPlacing = true
+        let tops = snapshot.topIDs
         Task { [weak self] in
             let started = CACurrentMediaTime()
             let layouts = await PlacementOffMain.layouts(snapshot, picks: !camera.isMoving)
@@ -651,6 +657,7 @@ extension MapFacesScene {
             restingLayout = layouts.resting
             pickableLayout = layouts.pickable
             applyLayout(layouts.shown)
+            freeNavLaidOut(tops: tops)
             // The app's move began while this pass ran: it holds this one.
             hold.passLanded { heldLayout() }
         }

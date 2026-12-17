@@ -44,8 +44,11 @@ struct MapSnappedNavTuning: Equatable {
     /// After a free release, a new touch this soon stays free.
     var chainWindow: TimeInterval = 1
     /// A zoom past this many levels while free puts the focus back on the
-    /// largest face, as on arriving.
+    /// largest face, as on arriving — unless `zoomHopsToLargest` is false
+    /// (DEBUG `-map-free-nav`): the post nearest the focus spot, as after a
+    /// pan.
     var zoomChange: Double = 0.25
+    var zoomHopsToLargest = true
     /// The halo hops back after this long at rest…
     var restDelay: TimeInterval = 1
     /// …or this long, when the finger was already still at its release.
