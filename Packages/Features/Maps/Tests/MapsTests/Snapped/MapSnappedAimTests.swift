@@ -20,9 +20,10 @@ struct MapSnappedAimTests {
          candidate("side", 380, 420)]
     }
 
+    /// A swipe `dy` points down (the swipe points the way, #2982).
     private func aim(_ dy: CGFloat) -> MapSnappedAim.Aim? {
         MapSnappedAim.aim(MapSnappedAim.Swipe(
-            translation: CGVector(dx: 0, dy: -dy), origin: origin, onScreen: column,
+            translation: CGVector(dx: 0, dy: dy), origin: origin, onScreen: column,
             offScreen: { [] }, reach: 1_200, focused: "me", seen: []
         ))
     }
@@ -65,7 +66,7 @@ struct MapSnappedAimTests {
         let shown = try #require(aim(60))
         #expect(shown.target?.id == "b" && shown.onScreen)
         let off = try #require(MapSnappedAim.aim(MapSnappedAim.Swipe(
-            translation: CGVector(dx: 0, dy: 60), origin: origin, onScreen: column,
+            translation: CGVector(dx: 0, dy: -60), origin: origin, onScreen: column,
             offScreen: { [self.candidate("up", 200, -200)] }, reach: 1_200, focused: "me", seen: []
         )))
         #expect(off.target?.id == "up" && !off.onScreen)

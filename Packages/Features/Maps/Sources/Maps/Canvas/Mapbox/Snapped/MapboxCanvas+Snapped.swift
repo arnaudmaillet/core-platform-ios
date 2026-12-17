@@ -178,7 +178,7 @@ extension MapboxCanvas: MapSnappedNavHost {
         guard let held = faces.frozenSatellites, held.owesSettle else { return }
         var settled = held
         settled.owesSettle = false
-        guard !snappedIsFree, held.touches == fingerWatch.touches, !faces.aimHeld else {
+        guard !snappedIsFree, held.recomputesAtSettle(touchesNow: fingerWatch.touches), !faces.aimHeld else {
             #if DEBUG
             if Self.logsTopThree { print("MAPFACES satellites heard=\(held.heard) settled held (touched)") }
             #endif

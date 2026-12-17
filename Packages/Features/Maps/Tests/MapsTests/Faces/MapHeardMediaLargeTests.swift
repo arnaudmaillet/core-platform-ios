@@ -8,8 +8,9 @@ import Testing
 @testable import Maps
 
 /// The heard media large (#2811; the map's own since #2944): the first of the
-/// three a third of the screen wide in 4:5 when its post is a media, the
-/// other two a quarter larger, text posts and every other face as today.
+/// three a third of the screen wide in 4:5 when its post is a media; the
+/// other two no larger since #2982 (the top three are no longer a size), text
+/// posts and every other face as today.
 struct MapHeardMediaLargeTests {
     /// One face `a` at `tier`: a media (a square shape, a picture of
     /// `aspect`) or a text post (a circle), with the media sizes of a
@@ -51,13 +52,13 @@ struct MapHeardMediaLargeTests {
         #expect(abs(square.width * square.height - portrait.width * portrait.height) < 0.5)
     }
 
-    @Test func ranksTwoAndThreeAreAQuarterLarger() throws {
-        let today = PlacementTopThree.diameters
-        for (tier, diameter) in [(PlacementTier.topSecond, today[1]), (.topThird, today[2])] {
-            let large = try frame(model(tier: tier))
-            let before = try frame(model(tier: tier, width: nil))
-            #expect(abs(large.width / before.width - 1.25) < 1e-6, "\(tier)")
-            #expect(abs(sqrt(Double(large.width * large.height)) - diameter * 1.25) < 0.01, "\(tier)")
+    /// One seat (#2982, the owner 2026-12-16: the top three are no longer a
+    /// size): only the heard media takes a media size; ranks 2–3 keep their
+    /// discs' sizes, a screen width or not.
+    @Test func onlyTheHeardMediaTakesAMediaSize() throws {
+        #expect(PlacementTopThree.mediaDiameters(screenWidth: 402).count == 1)
+        for tier in [PlacementTier.topSecond, .topThird] {
+            #expect(try frame(model(tier: tier)) == frame(model(tier: tier, width: nil)), "\(tier)")
         }
     }
 

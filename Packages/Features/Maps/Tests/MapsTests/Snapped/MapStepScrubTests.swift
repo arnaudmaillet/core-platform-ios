@@ -434,18 +434,20 @@ struct MapStepScrubTests {
         return (host, nav, { haptics })
     }
 
-    /// A slow slide: nothing under 18 pt; then the target grows with the
-    /// finger, all of it at the 120 pt reach and a little past it on the
-    /// band, a light tick as the target first shows and a light impact as
-    /// its halo bridge joins, crossing the reach (#2982, r24, r26); released
-    /// past it the step lands on the face that grew.
+    /// A slow slide toward the face below (the swipe points the way,
+    /// #2982): nothing under 18 pt; then the target grows with the finger,
+    /// all of it at the 120 pt reach and a little past it on the band, a
+    /// light tick as the target first shows and a light impact once a
+    /// release now steps, crossing the reach (#2982: the pre-halo comes up
+    /// to full with it); released past it the step lands on the face that
+    /// grew.
     @Test func aSlowSlideScrubsTicksAtTheReachAndLandsOnTheFaceThatGrew() throws {
         let (host, nav, haptics) = scene()
-        nav.scrub(translation: CGVector(dx: 0, dy: -12), speed: 0)
+        nav.scrub(translation: CGVector(dx: 0, dy: 12), speed: 0)
         #expect(host.scrubs.last == .some(nil), "under 18 pt nothing is aimed")
         var progresses: [Double] = []
         for distance in stride(from: 24.0, through: 144, by: 24) {
-            nav.scrub(translation: CGVector(dx: 0, dy: -distance), speed: 60)
+            nav.scrub(translation: CGVector(dx: 0, dy: distance), speed: 60)
             let shown = try #require(host.scrubs.last ?? nil)
             #expect(shown.target.id == "below" && shown.onScreen)
             progresses.append(shown.progress)
@@ -453,19 +455,34 @@ struct MapStepScrubTests {
         #expect(progresses == progresses.sorted())
         #expect(abs(progresses[0] - 6.0 / 102) < 1e-9 && progresses[4] == 1)
         #expect(progresses[5] > 1 && progresses[5] <= 1 + MapStepScrub.overshoot, "the band past the reach")
-        #expect(haptics() == [.tick, .step], "the target's tick, then the bridge joined: one crossing the reach")
-        nav.fingerLifted(translation: CGVector(dx: 0, dy: -144), speed: 60)
+        #expect(haptics() == [.tick, .step], "the target's tick, then a release now steps: one crossing the reach")
+        nav.fingerLifted(translation: CGVector(dx: 0, dy: 144), speed: 60)
         #expect(host.ends == [true])
         #expect(nav.focusedID == "below" && host.glides == ["below"])
+    }
+
+    /// The target's pre-halo comes up to full exactly when a release now
+    /// steps (#2982): the scrub says so (`armed`) from the reach, or before
+    /// it when the slide's speed projects it past.
+    @Test func theScrubIsArmedExactlyWhenAReleaseNowSteps() throws {
+        let (host, nav, _) = scene()
+        let slides: [(distance: CGFloat, speed: CGFloat, armed: Bool)] = [
+            (60, 0, false), (119, 0, false), (120, 0, true), (100, 100, true), (100, 99, false),
+        ]
+        for slide in slides {
+            nav.scrub(translation: CGVector(dx: 0, dy: slide.distance), speed: slide.speed)
+            let shown = try #require(host.scrubs.last ?? nil)
+            #expect(shown.target.id == "below" && shown.armed == slide.armed, "\(slide)")
+        }
     }
 
     /// Released short and slow — even past the old 40 pt step — both faces
     /// rewind, nothing steps.
     @Test func aShortSlowReleaseRewindsAndStaysPut() {
         let (host, nav, _) = scene()
-        nav.scrub(translation: CGVector(dx: 0, dy: -60), speed: 50)
+        nav.scrub(translation: CGVector(dx: 0, dy: 60), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "below")
-        nav.fingerLifted(translation: CGVector(dx: 0, dy: -60), speed: 50)
+        nav.fingerLifted(translation: CGVector(dx: 0, dy: 60), speed: 50)
         #expect(host.ends == [false])
         #expect(nav.focusedID == "focus" && host.glides.isEmpty)
     }
@@ -474,12 +491,12 @@ struct MapStepScrubTests {
     /// too quick to have shown a face steps as before (`isStep`).
     @Test func aShortFastFlickSteps() {
         let (host, nav, _) = scene()
-        nav.scrub(translation: CGVector(dx: 0, dy: -24), speed: 900)
-        nav.fingerLifted(translation: CGVector(dx: 0, dy: -40), speed: 900)
+        nav.scrub(translation: CGVector(dx: 0, dy: 24), speed: 900)
+        nav.fingerLifted(translation: CGVector(dx: 0, dy: 40), speed: 900)
         #expect(host.ends == [true] && nav.focusedID == "below")
         // Too quick to have shown a face at all: it still steps.
         let (other, flick, _) = scene()
-        flick.fingerLifted(translation: CGVector(dx: 0, dy: -20), speed: 900)
+        flick.fingerLifted(translation: CGVector(dx: 0, dy: 20), speed: 900)
         #expect(other.ends.isEmpty && flick.focusedID == "below")
     }
 
@@ -496,20 +513,20 @@ struct MapStepScrubTests {
             drawn.drawn = MapSnappedPick.Frame(centre: face.centre, halves: CGSize(width: 25, height: 25), corner: 25)
             return drawn
         }
-        nav.scrub(translation: CGVector(dx: 0, dy: -30), speed: 50)
+        nav.scrub(translation: CGVector(dx: 0, dy: 30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "below")
         // 16° toward "beside": neither on the corridor, the nearest within
         // ±45° still wins.
-        nav.scrub(translation: CGVector(dx: -8.6, dy: -30), speed: 50)
+        nav.scrub(translation: CGVector(dx: 8.6, dy: 30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "below")
         // 30°: "beside" is the best now, but only 14° past below's last win.
-        nav.scrub(translation: CGVector(dx: -17.3, dy: -30), speed: 50)
+        nav.scrub(translation: CGVector(dx: 17.3, dy: 30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "below")
         // 40°: past the margin, "beside" grows.
-        nav.scrub(translation: CGVector(dx: -25.2, dy: -30), speed: 50)
+        nav.scrub(translation: CGVector(dx: 25.2, dy: 30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "beside")
         // Easing back a little: still "beside".
-        nav.scrub(translation: CGVector(dx: -20.2, dy: -30), speed: 50)
+        nav.scrub(translation: CGVector(dx: 20.2, dy: 30), speed: 50)
         #expect((host.scrubs.last ?? nil)?.target.id == "beside")
         #expect(haptics() == [.tick, .tick], "one tick for below, one for beside")
     }
@@ -520,7 +537,7 @@ struct MapStepScrubTests {
         let (host, nav, _) = scene()
         host.candidates = [Self.candidate("focus", 200, 300)]
         host.offscreen = [Self.candidate("far", 200, 1_100)]
-        nav.scrub(translation: CGVector(dx: 0, dy: -69), speed: 0)
+        nav.scrub(translation: CGVector(dx: 0, dy: 69), speed: 0)
         let shown = try #require(host.scrubs.last ?? nil)
         #expect(shown.target.id == "far" && !shown.onScreen && shown.progress == 0.5)
     }

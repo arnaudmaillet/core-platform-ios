@@ -162,15 +162,15 @@ struct MapSnappedCorridorTests {
         host.candidates = [.init(id: "o", centre: Self.origin), .init(id: "l", centre: CGPoint(x: 185, y: 480)),
                            .init(id: "r", centre: CGPoint(x: 215, y: 470)), Self.face("w", 150, at: -50)]
         let navigator = Self.navigator(host)
-        navigator.scrub(translation: CGVector(dx: 0, dy: -60), speed: 0)
+        navigator.scrub(translation: CGVector(dx: 0, dy: 60), speed: 0)
         #expect(host.scrubbed == "r")
-        #expect(navigator.aim(translation: CGVector(dx: 8, dy: -60), speed: 0)?.target?.id == "l",
+        #expect(navigator.aim(translation: CGVector(dx: -8, dy: 60), speed: 0)?.target?.id == "l",
                 "8 pt aside, the corridor's first is the other face")
         for dx in [8.0, -8, 6, -6, 8, 4] {
-            navigator.scrub(translation: CGVector(dx: dx, dy: -60), speed: 0)
+            navigator.scrub(translation: CGVector(dx: -dx, dy: 60), speed: 0)
             #expect(host.scrubbed == "r", "the target flickered at \(dx)")
         }
-        navigator.scrub(translation: CGVector(dx: 72, dy: -60), speed: 0)
+        navigator.scrub(translation: CGVector(dx: -72, dy: 60), speed: 0)
         #expect(host.scrubbed == "w", "a real turn kept the old target")
     }
 }

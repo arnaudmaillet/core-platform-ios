@@ -113,8 +113,9 @@ struct MapOneFingerTests {
         // way back from below and nearer than the focus (165 pt vs 200).
         let faces = [Self.candidate("start", 200, 400), Self.candidate("below", 200, 600),
                      Self.candidate("decoy", 240, 440)]
-        let flickUp = CGVector(dx: 0, dy: -80)    // the finger up: a step down
-        let flickDown = CGVector(dx: 0, dy: 80)   // the finger down: a step up, back
+        // The swipe points the way (#2982): the finger down, a step down.
+        let flickDown = CGVector(dx: 0, dy: 80)   // a step down
+        let flickUp = CGVector(dx: 0, dy: -80)    // a step up, back
         func run(_ tuning: MapSnappedNavTuning) -> (returns: Int, host: Host, nav: MapSnappedNavigator) {
             let host = Host()
             host.candidates = faces
@@ -122,9 +123,9 @@ struct MapOneFingerTests {
             let nav = navigator(host, tuning: tuning)
             var returns = 0
             for _ in 0..<10 {
-                nav.released(translation: flickUp, speed: 1_200)
-                guard nav.focusedID == "below" else { continue }
                 nav.released(translation: flickDown, speed: 1_200)
+                guard nav.focusedID == "below" else { continue }
+                nav.released(translation: flickUp, speed: 1_200)
                 if nav.focusedID == "start" { returns += 1 }
             }
             return (returns, host, nav)
@@ -132,8 +133,8 @@ struct MapOneFingerTests {
         let calm = run(Self.calm)
         #expect(calm.returns == 10)
         // The scrub grows the way back while the finger is down.
-        calm.nav.released(translation: flickUp, speed: 1_200)
-        calm.nav.scrub(translation: flickDown, speed: 0)
+        calm.nav.released(translation: flickDown, speed: 1_200)
+        calm.nav.scrub(translation: flickUp, speed: 0)
         #expect((calm.host.scrubs.last ?? nil)?.target.id == "start")
     }
 
@@ -146,13 +147,13 @@ struct MapOneFingerTests {
         ]
         host.snappedDefaultFocus = "a"
         let nav = navigator(host, tuning: Self.calm)
-        nav.released(translation: CGVector(dx: 0, dy: -80), speed: 1_200)
+        nav.released(translation: CGVector(dx: 0, dy: 80), speed: 1_200)
         #expect(nav.focusedID == "b")
-        nav.released(translation: CGVector(dx: 0, dy: -80), speed: 1_200)
+        nav.released(translation: CGVector(dx: 0, dy: 80), speed: 1_200)
         #expect(nav.focusedID == "c")
-        nav.released(translation: CGVector(dx: 0, dy: 80), speed: 1_200)
+        nav.released(translation: CGVector(dx: 0, dy: -80), speed: 1_200)
         #expect(nav.focusedID == "b")
-        nav.released(translation: CGVector(dx: 0, dy: 80), speed: 1_200)
+        nav.released(translation: CGVector(dx: 0, dy: -80), speed: 1_200)
         #expect(nav.focusedID == "a")
     }
 }

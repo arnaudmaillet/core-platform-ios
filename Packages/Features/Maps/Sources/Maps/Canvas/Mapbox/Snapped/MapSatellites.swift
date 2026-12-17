@@ -105,6 +105,13 @@ struct MapSatellites: Equatable {
 
     var ids: Set<String> { Set(satellites.map(\.id)) }
 
+    /// Whether its one settle works it out again (#2982, r23): owed, and no
+    /// finger landed on the map since its freeze (`touches` then,
+    /// `touchesNow` now) — else it is held as it stands.
+    func recomputesAtSettle(touchesNow: Int) -> Bool {
+        owesSettle && touches == touchesNow
+    }
+
     /// What the placement reads (`PlacementSatellites`): each way's axis
     /// and its candidates, its satellite first, then its reserves.
     var placement: PlacementSatellites {

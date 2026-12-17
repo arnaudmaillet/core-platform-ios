@@ -270,11 +270,10 @@ extension MapsViewController {
         print("MAPMVP pill \(content.name) \(MapHeardPillView.detail(age: content.age, reason: content.reason))")
         #endif
         let mapbox = canvas as? MapboxCanvas
-        var limit = view.bounds.width - 2 * Spacing.lg
-        if let mapbox, let id = mapbox.store.id(of: marker) {
-            let face = 2 * mapbox.heardFaceHalves(of: id).width
-            if face > 0 { limit = min(limit, face) }
+        let faceWidth = mapbox.flatMap { map in
+            map.store.id(of: marker).map { 2 * map.heardFaceHalves(of: $0).width }
         }
+        let limit = Self.pillWidthLimit(screen: view.bounds.width - 2 * Spacing.lg, face: faceWidth)
         let width = pill.fittingWidth(limit: limit)
         pill.bounds = CGRect(x: 0, y: 0, width: width, height: MapHeardPillView.height)
         // No satellite sits on the pill (#2982, r22): it stands over every
@@ -284,6 +283,14 @@ extension MapsViewController {
             pill.transform = .identity
             standPill(pill, by: face)
         }
+    }
+
+    /// The widest the pill grows: the screen's margins, and never wider
+    /// than the heard face it names (#2982, r23: its words truncate, so the
+    /// NW and NE satellites keep their seats beside it). Pure.
+    nonisolated static func pillWidthLimit(screen: CGFloat, face: CGFloat?) -> CGFloat {
+        guard let face, face > 0 else { return screen }
+        return min(screen, face)
     }
 
     /// Where the pill stands: centred over the face, 8 pt above it — or

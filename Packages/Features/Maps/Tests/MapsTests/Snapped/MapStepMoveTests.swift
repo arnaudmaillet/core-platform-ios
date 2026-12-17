@@ -285,12 +285,12 @@ struct MapStepMoveTests {
         for id in ["a", "b", "c"] { host.posts[id] = Self.post("post-\(id)", 48, 2) }
         host.moves = ["post-b": .pan(duration: 0.4)]
         let nav = Self.navigator(host)
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(nav.focusedID == "b" && !nav.mode.isFree)
         #expect(host.steps.last.map { $0.id == "b" && $0.move == .pan(duration: 0.4) } == true)
         host.moves["post-c"] = .bell(levels: 2, duration: 0.9)
         host.faceIDs = ["post-c": "c"]
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(host.steps.last.map { $0.id == "post-c" && $0.move == .bell(levels: 2, duration: 0.9) } == true)
         #expect(nav.mode.isFree && nav.isFlying, "the halo out through the bell")
         #expect(nav.focusedID != "c", "landed mid-bell")
@@ -313,7 +313,7 @@ struct MapStepMoveTests {
         host.moves = ["south-east": .cut]
         var haptics: [Haptic] = []
         let nav = Self.navigator(host) { haptics.append($0) }
-        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
         #expect(host.fetches == 2 && host.rebounds == 0 && haptics.isEmpty)
         #expect(host.steps.last.map { $0.id == "south-east" && $0.move == .cut } == true)
     }
@@ -328,7 +328,7 @@ struct MapStepMoveTests {
         host.answers = [[]]
         var haptics: [Haptic] = []
         let nav = Self.navigator(host) { haptics.append($0) }
-        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
         #expect(host.rebounds == 1 && haptics == [.boundary] && host.steps.isEmpty)
         #expect(!nav.mode.isFree && nav.focusedID == "a")
     }

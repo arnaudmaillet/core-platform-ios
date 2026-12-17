@@ -126,11 +126,12 @@ struct MapSnappedCorridorFrameTests {
         #expect(first?.id == "onto")
     }
 
-    /// While the finger slides on, the target's growth pushes a neighbour
-    /// onto the way before it: the neighbour becomes the target. The
-    /// neighbour then going back aside never hands the aim back while the
-    /// finger holds its way (no flicker); a real turn does.
-    @Test func aNeighbourPushedOntoTheWayByTheGrowthBecomesTheTarget() {
+    /// Nothing moves while the finger aims (#2982, the owner 2026-12-16):
+    /// the aim reads the faces as they stood when its scrub began, so a
+    /// neighbour drawn onto the way meanwhile never takes the aim, and the
+    /// release lands on the face that grew. The next swipe reads the faces
+    /// as they are drawn then.
+    @Test func theAimReadsTheFacesAsTheyStoodWhenItBegan() {
         let host = Host()
         let target = Self.face("t", laid: CGPoint(x: 200, y: 520))
         let aside = CGPoint(x: 290, y: 430)
@@ -138,23 +139,18 @@ struct MapSnappedCorridorFrameTests {
             Self.focus, target, Self.face("n", laid: aside), Self.face("w", laid: CGPoint(x: 60, y: 420)),
         ]
         let navigator = MapSnappedCorridorTests.navigator(host)
-        navigator.scrub(translation: CGVector(dx: 0, dy: -40), speed: 0)
+        navigator.scrub(translation: CGVector(dx: 0, dy: 40), speed: 0)
         #expect(host.scrubbed == "t")
-        // The target grows; its neighbour is drawn pushed onto the way.
-        host.candidates[1] = Self.face("t", laid: CGPoint(x: 200, y: 520), half: 50)
+        // Drawn now with its neighbour on the way: the aim never sees it.
         host.candidates[2] = Self.face("n", laid: aside, drawn: CGPoint(x: 215, y: 400))
-        navigator.scrub(translation: CGVector(dx: 0, dy: -60), speed: 0)
-        #expect(host.scrubbed == "n", "a face on the way before the target")
-        // "t" rewinds, "n" goes back aside: the aim stays on "n".
-        host.candidates[1] = target
-        host.candidates[2] = Self.face("n", laid: aside, half: 40)
-        for dy in [-70.0, -80, -90] {
+        for dy in [60.0, 70, 80, 90] {
             navigator.scrub(translation: CGVector(dx: 0, dy: dy), speed: 0)
-            #expect(host.scrubbed == "n", "the aim flickered back at \(dy)")
+            #expect(host.scrubbed == "t", "the aim moved with the faces at \(dy)")
         }
-        // The release lands on the face that grew.
-        navigator.fingerLifted(translation: CGVector(dx: 0, dy: -130), speed: 0)
-        #expect(navigator.focusedID == "n")
+        navigator.fingerLifted(translation: CGVector(dx: 0, dy: 130), speed: 0)
+        #expect(navigator.focusedID == "t")
+        // The next swipe from there reads the faces as drawn now.
+        #expect(navigator.aimCandidates().first { $0.id == "n" }?.aimCentre == CGPoint(x: 215, y: 400))
     }
 
     /// The heard face shrinks and moves with the slide: the corridor stays
@@ -165,14 +161,14 @@ struct MapSnappedCorridorFrameTests {
         host.candidates = [Self.focus, Self.face("a", laid: CGPoint(x: 200, y: 470)),
                            Self.face("b", laid: CGPoint(x: 290, y: 470))]
         let navigator = MapSnappedCorridorTests.navigator(host)
-        navigator.scrub(translation: CGVector(dx: 0, dy: -40), speed: 0)
+        navigator.scrub(translation: CGVector(dx: 0, dy: 40), speed: 0)
         #expect(host.scrubbed == "a")
         // The heard face drawn 90 pt to the right: from there, "b" would be
         // straight below.
         host.candidates[0] = Self.face("o", laid: Self.origin, drawn: CGPoint(x: 290, y: 300), half: 40, corner: 12)
-        navigator.scrub(translation: CGVector(dx: 0, dy: -60), speed: 0)
+        navigator.scrub(translation: CGVector(dx: 0, dy: 60), speed: 0)
         #expect(host.scrubbed == "a" && (host.scrubs.last ?? nil)?.origin == Self.origin)
-        navigator.fingerLifted(translation: CGVector(dx: 0, dy: -60), speed: 0)
+        navigator.fingerLifted(translation: CGVector(dx: 0, dy: 60), speed: 0)
         #expect(navigator.aimOrigin(host.candidates) == CGPoint(x: 290, y: 300))
     }
 

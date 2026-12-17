@@ -97,6 +97,18 @@ struct MapDebugOverlayTests {
         func frameDrawn() {}
     }
 
+    // MARK: - The release's rule
+
+    /// The trace states the rule the release applies (#2982): a face aimed,
+    /// the 120 pt reach crossed or projected 0.2 s past it with the speed;
+    /// none aimed, a plain step's 40 pt or 250 pt/s.
+    @Test func theTraceStatesTheReleasesRealRule() {
+        #expect(MapDebugOverlay.stepRule(aimed: true, distance: 100, speed: 100)
+            == "a face aimed: a step at ≥120 pt projected 0.2 s, now 120 pt")
+        #expect(MapDebugOverlay.stepRule(aimed: false, distance: 10, speed: 0)
+            == "no face aimed: a step at ≥40 pt or ≥250 pt/s")
+    }
+
     // MARK: - Helpers
 
     private static func defaults() -> UserDefaults {
