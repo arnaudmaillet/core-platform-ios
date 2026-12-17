@@ -5,13 +5,12 @@ import Foundation
 /// avatar on the face's bottom-leading corner, its rim
 /// the faces' rim — the face's own colour round it reads as the cut the
 /// shared avatar mark makes (#2756, #2792). ONE mark for a friend and for
-/// someone followed: no ring, no badge (the pill and the menu tell them
+/// someone followed: no ring, no badge (VoiceOver and the menu tell them
 /// apart). A stranger's face, and the viewer's own, wear none and stay whole.
 /// At low zoom, where a face turns into a dot, the mark fades out with it.
-/// The heard face (the halo's) wears none either: its pill, right under it,
-/// shows the same avatar (the owner 2026-12-15) — and a face growing into the
-/// heard look loses it with its growth, getting it back as it shrinks, by
-/// what it draws, never by a flag (`MapFacesModel.markShare(of:)`).
+/// The heard face (the halo's) wears it too (#2995): its pill, which showed
+/// the same avatar (#2952 faded the mark out as a face grew into the heard
+/// look), went from the map, and the mark is what names its author.
 ///
 /// Drawn as a face of its own: one more instance of the faces' pipeline,
 /// right after its face's, so a face drawn above covers a neighbour's mark
@@ -50,11 +49,10 @@ struct MapFaceAuthorMark: Equatable {
         return CGVector(dx: -across * radius, dy: down * radius)
     }
 
-    /// The mark's instance for `face` (its record's instance) at `share` of
-    /// its opacity (#2952: fading as its face grows into the heard look), or
-    /// nil when the face is too small, not a face, or the mark gone.
-    static func instance(for face: MapFaceInstance, cell: UInt32, share: Double = 1) -> MapFaceInstance? {
-        guard cell != MapFaceInstance.noCell, face.dot < 0.999, share > 0.001 else { return nil }
+    /// The mark's instance for `face` (its record's instance), or nil when
+    /// the face is too small, not a face, or the mark gone.
+    static func instance(for face: MapFaceInstance, cell: UInt32) -> MapFaceInstance? {
+        guard cell != MapFaceInstance.noCell, face.dot < 0.999 else { return nil }
         let faceDiameter = Double(face.scale * face.size)
         guard faceDiameter >= minimumFaceDiameter, face.size > 0 else { return nil }
         let corner = Double(MapFaceInstance.Flags.corner(of: face.flags))
@@ -66,7 +64,7 @@ struct MapFaceAuthorMark: Equatable {
             offset: face.offset + SIMD2(Float(shift.dx), Float(shift.dy)),
             scale: Float(markDiameter) / face.size, size: face.size,
             // It goes as its face turns into a dot.
-            alpha: face.alpha * (1 - face.dot) * Float(min(share, 1)), dot: 0, cell: cell,
+            alpha: face.alpha * (1 - face.dot), dot: 0, cell: cell,
             badge: MapFaceInstance.noCell,
             flags: flags, rim: MapFaceRim.width
         )

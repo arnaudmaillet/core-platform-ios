@@ -6,7 +6,8 @@ import UIKit
 @testable import Maps
 
 // A long press on a face (#2928): the corrections kept, what the
-// map leaves out, the menu's verbs and the press's timing.
+// map leaves out, the menu's verbs, the press's timing and where the menu
+// opens (#2995: beside the face, its pill gone).
 
 struct MapFaceCorrectionsTests {
     let defaults = UserDefaults(suiteName: "MapFaceCorrectionsTests-\(UUID().uuidString)")!
@@ -48,5 +49,43 @@ struct MapFaceCorrectionsTests {
         #expect(MapsViewController.faceMenuTitle(name: "Léa", relation: .friend) == "Léa · Friend")
         #expect(MapsViewController.faceMenuTitle(name: "Tom", relation: .following) == "Tom · Following")
         #expect(MapsViewController.faceMenuTitle(name: "Sam", relation: nil) == "Sam")
+    }
+}
+
+/// The face menu's source (#2995): a clear strip along the pressed face's
+/// edge, on the side with more room, the menu attached away from the face.
+@MainActor
+struct MapFaceMenuAnchorTests {
+    /// Over the middle of the free map the menu opens downward, from the
+    /// face's bottom edge; under it, upward, from its top edge.
+    @Test func theMenuOpensOnTheSideWithMoreRoom() {
+        let free = CGRect(x: 16, y: 100, width: 370, height: 600)
+        let high = CGRect(x: 100, y: 180, width: 134, height: 168)
+        let low = CGRect(x: 100, y: 460, width: 134, height: 168)
+        #expect(!MapFaceMenuAnchor.opensUpward(face: high, free: free))
+        #expect(MapFaceMenuAnchor.opensUpward(face: low, free: free))
+        let under = MapFaceMenuAnchor.frame(by: high, upward: false)
+        #expect(under.minY == high.maxY && under.width == high.width && !under.intersects(high))
+        let over = MapFaceMenuAnchor.frame(by: low, upward: true)
+        #expect(over.maxY == low.minY && over.minX == low.minX && !over.intersects(low))
+    }
+
+    /// ⚠️ UIKit opens a button's menu by the button's half of the screen
+    /// (#2948): attached at the strip's bottom edge it opens downward, at
+    /// UIKit's own upward point above it, upward.
+    @Test func itsMenuIsAttachedAwayFromTheFace() {
+        let bounds = CGRect(x: 0, y: 0, width: 134, height: MapFaceMenuAnchor.thickness)
+        #expect(MapFaceMenuAnchor.attachment(opensUpward: false, system: -22.5, bounds: bounds) == bounds.maxY)
+        #expect(MapFaceMenuAnchor.attachment(opensUpward: true, system: 22.5, bounds: bounds) == -22.5)
+        #expect(MapFaceMenuAnchor.attachment(opensUpward: true, system: -22.5, bounds: bounds) == -22.5)
+        #expect(MapFaceMenuAnchor.attachment(opensUpward: true, system: 0, bounds: bounds) == -bounds.height)
+    }
+
+    /// It takes no touch: the map's gestures stay the map's.
+    @Test func itTakesNoTouch() {
+        let anchor = MapFaceMenuAnchor()
+        anchor.frame = CGRect(x: 0, y: 0, width: 134, height: MapFaceMenuAnchor.thickness)
+        #expect(!anchor.point(inside: CGPoint(x: 10, y: 1), with: nil))
+        #expect(!anchor.showsMenuAsPrimaryAction)
     }
 }

@@ -331,8 +331,6 @@ extension MapboxCanvas: MapSnappedNavHost {
     func snappedUserStepped() {
         faces.haloTravelsNext = true
         onUsage?(.stepped)
-        // The heard pill leaves as the step starts (#2948).
-        onHeardPillCue?(.stepped)
         // A step of the viewer's own: the ghost thumb is never owed (#2940).
         teacher.stepped()
     }

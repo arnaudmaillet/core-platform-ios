@@ -21,7 +21,7 @@ import UIKit
 /// state change is a new configuration set inside a UIKit animation, and
 /// UIKit animates it: the glass reshapes, the content cross-fades, a glyph
 /// swaps by the system's Replace (`symbolContentTransition`). The button
-/// comes and goes the glass's own way (`MapHeardPillView`'s finding, #2948:
+/// comes and goes the glass's own way (the map's heard pill found it, #2948:
 /// a glass configuration swapped for a plain one inside an animation
 /// dematerializes, and back materializes), hidden inside the same animation
 /// so the line's stack opens or closes around it. Every change of state is

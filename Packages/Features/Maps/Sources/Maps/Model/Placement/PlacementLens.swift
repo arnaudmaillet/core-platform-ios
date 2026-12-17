@@ -35,7 +35,7 @@ import Foundation
 /// - **The satellites** (#2982, `PlacementSatellites`): taken right after
 ///   the focus, before every other marker, each grown to the crown's one
 ///   size, `PlacementConfig.satelliteDiameter` at the focus's scale, on its
-///   way's cell of the grid round the focus and the heard pill (#2994,
+///   way's cell of the grid round the focus (#2994,
 ///   `PlacementSatellites.Grid`: the same eight places for every heard
 ///   post), whatever its true distance — and pushes the others in turn.
 ///   ⚠️ A SEAT NEVER MOVES (#2994): one the free map's edge, the chrome or
@@ -49,7 +49,7 @@ import Foundation
 /// - **The crown's keep-out** (#2982, the owner 2026-12-16 after r18: no
 ///   reachable-looking face by the heard face): snapped, satellites drawn,
 ///   every other face keeps `crownClearance` off the grid's room — the
-///   heard face, its pill and a cell on each side (#2994) — pushed out past
+///   heard face and a cell on each side (#2994) — pushed out past
 ///   it, else dropping to a dot (a dot may stay inside: it is a true point,
 ///   not a face to step to).
 ///
@@ -161,8 +161,8 @@ enum PlacementLens {
     /// the pass laid it. `satellites`: the focus's (#2982), each way seated
     /// on its cell of the grid (#2994, `PlacementSatellites.Grid`) by its
     /// first candidate whose seat is not refused; with `keepsOut`, every
-    /// other face kept out of the grid, and the heard pill in its middle key
-    /// (snapped only); `chrome`, the screen's frames no satellite sits on.
+    /// other face kept out of the grid (snapped only); `chrome`, the
+    /// screen's frames no satellite sits on.
     static func apply(
         _ layout: PlacementLayout, focus: String, places: [String: Place], config: PlacementConfig,
         freeArea: CGRect?, disc: PlacementProjection.Disc? = nil, pinned: CGVector? = nil,
@@ -224,25 +224,14 @@ enum PlacementLens {
         }
         lens.ids = bodies.map { layout.entries[$0.index].id }
         lens.seatObstacles = chrome
-        // The grid round the grown focus (#2994) and the heard pill over it
-        // (#2948, r23), its middle key's.
+        // The grid round the grown focus (#2994).
         let grown = lens.bodies[focusIndex]
         let face = CGRect(
             x: grown.centre.x - grown.outline.halfWidth, y: grown.centre.y - grown.outline.halfHeight,
             width: 2 * grown.outline.halfWidth, height: 2 * grown.outline.halfHeight
         )
-        var pillFrame: CGRect?
-        if keepsOut, let pill = own?.pill, let freeArea {
-            let frame = PlacementSatellites.pillFrame(over: face, size: pill, free: freeArea)
-            // The crown's gap round it, half a point short: the N cell
-            // stands exactly that gap above it.
-            let margin = CGFloat(0.5 - config.satelliteCrownGap * grown.scale)
-            lens.pillObstacle = frame.insetBy(dx: margin, dy: margin)
-            pillFrame = frame
-        }
         lens.grid = PlacementSatellites.grid(
-            face: face, pill: pillFrame, cell: config.satelliteDiameter * crownScale,
-            gap: config.satelliteCrownGap * crownScale
+            face: face, cell: config.satelliteDiameter * crownScale, gap: config.satelliteCrownGap * crownScale
         )
         lens.push(crown: ways)
         if keepsOut, lens.bodies.contains(where: \.isSatellite) {
@@ -313,10 +302,8 @@ enum PlacementLens {
         var keepOut: Double?
         /// The crown's grid round the grown focus (#2994): each way's seat.
         var grid: PlacementSatellites.Grid?
-        /// What no satellite is seated on (#2982, r22): the screen's chrome,
-        /// and the heard pill with the crown's gap round it.
+        /// What no satellite is seated on (#2982, r22): the screen's chrome.
         var seatObstacles: [CGRect] = []
-        var pillObstacle: CGRect?
         /// Each body's id, for the crown's outcome.
         var ids: [String] = []
         /// What became of the crown (#2982, r22).
@@ -662,7 +649,7 @@ enum PlacementLens {
         /// Whether `index` at `centre` at `outline` comes inside the focus's
         /// grid (#2982, #2994): with satellites drawn, a face that is none
         /// of them and no dot keeps `keepOut` off the grid's room (the
-        /// heard face, its pill and a cell on each side).
+        /// heard face and a cell on each side).
         private func keptOut(_ index: Int, at centre: Vector, outline: PlacementSpread.Outline) -> Bool {
             let body = bodies[index]
             guard let keepOut, let room = grid?.room, !body.isSatellite, !body.isDot, !body.dotted else {
@@ -701,17 +688,16 @@ enum PlacementLens {
 
         /// What a spot does not clear, for the crown's log (#2982, r22).
         enum Refusal {
-            case edge, pill, chrome, globe, body(Int), dot(String)
+            case edge, chrome, globe, body(Int), dot(String)
         }
 
         /// `refusal` in a word: `edge`, `map` (off the free map, the globe's
-        /// disc), `pill`, `chrome`, `heard`, another face's id, `dot:` and a
+        /// disc), `chrome`, `heard`, another face's id, `dot:` and a
         /// flower's. Never a glyph's name (OwnedSymbolGuard).
         private func word(_ refusal: Refusal?) -> String {
             switch refusal {
             case nil: "-"
             case .edge: "edge"
-            case .pill: "pill"
             case .chrome: "chrome"
             case .globe: "map"
             case .body(let other): other == focus ? "heard" : ids[other]
@@ -725,16 +711,13 @@ enum PlacementLens {
             _ index: Int, at centre: Vector, outline: PlacementSpread.Outline, near: [Int], ignoringFocus: Bool
         ) -> Refusal? {
             let body = bodies[index]
-            // A satellite stands wholly on the free map, off the chrome and
-            // the heard pill (#2982, r22), wherever it was laid.
+            // A satellite stands wholly on the free map, off the chrome
+            // (#2982, r22), wherever it was laid.
             if body.onFreeMap || body.isSatellite, let freeArea,
                !PlacementLens.onFreeMap(outline, at: centre, in: freeArea, margin: 0) {
                 return .edge
             }
             let point = CGPoint(x: centre.x, y: centre.y)
-            if body.isSatellite, let pill = pillObstacle, !PlacementProjection.clears([pill], outline, at: point) {
-                return .pill
-            }
             if body.isSatellite, !PlacementProjection.clears(seatObstacles, outline, at: point) { return .chrome }
             if body.onGlobe, let disc, !disc.contains(outline, at: point) { return .globe }
             if !ignoringFocus, keptOut(index, at: centre, outline: outline) { return .body(focus) }
