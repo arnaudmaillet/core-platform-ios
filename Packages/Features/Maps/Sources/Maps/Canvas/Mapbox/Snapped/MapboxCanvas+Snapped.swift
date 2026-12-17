@@ -243,9 +243,9 @@ extension MapboxCanvas: MapSnappedNavHost {
     #if DEBUG
     /// The crown as the last layout drew it (#2982, r22), on change:
     /// `MAPFACES satellites heard=m66 drawn E:m35 SW:m70* …
-    /// unseated=m62(SW:pill→edge) blocked=m13(S)<m62` — `*` a reserve;
-    /// `unseated`, no seat on its axis inside its sector (what refused the
-    /// seat → its farthest slide); `blocked`, another satellite on its path.
+    /// unseated=m62(SW:edge) blocked=m13(S)<m62` — `*` a reserve;
+    /// `unseated`, its grid seat refused (#2994, what refused it);
+    /// `blocked`, another satellite on its path.
     func logCrownOutcome() {
         guard Self.logsTopThree, let frozen = faces.frozenSatellites, let crown = faces.lastLayout?.crown,
               crown.heard == frozen.heard else { return }

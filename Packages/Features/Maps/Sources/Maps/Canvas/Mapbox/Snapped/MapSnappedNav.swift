@@ -98,8 +98,9 @@ struct MapSnappedNavTuning: Equatable {
     /// (`MapSnappedCamera.crownRoom`). The pill's room over the face: its
     /// height and its gap (`PlacementSatellites.pillFrame`), 40 pt.
     var crownPillRoom: CGFloat = MapHeardPillView.height + PlacementSatellites.pillGap
-    /// The ring's depth round the heard face and its pill: a satellite's gap
-    /// off the heard face and its diameter (`PlacementConfig`), 68 pt.
+    /// The ring's depth round the heard face and its pill: one cell of the
+    /// crown's grid and its gap (`PlacementConfig.satelliteCrownGap`,
+    /// `satelliteDiameter`, `PlacementSatellites.Grid`), 68 pt.
     var crownRingRoom = CGFloat(PlacementConfig.default.satelliteCrownGap + PlacementConfig.default.satelliteDiameter)
     /// Aim beats novelty (#2924): within this many degrees of the flick's
     /// way the nearest face wins, seen or not; #2803's score (and its seen
@@ -336,9 +337,10 @@ enum MapSnappedCamera {
     }
 
     /// The room a heard face of half size `face` round `target` takes with
-    /// its crown (#2982, r25, the owner 2026-12-17): its outline, the pill
-    /// over it, and a ring a satellite deep round both — `ring` the larger
-    /// of `crownRingRoom` (crown gap + satellite diameter, 68 pt) and
+    /// its crown (#2982, r25, the owner 2026-12-17): the crown's grid's
+    /// bounding box (#2994, `PlacementSatellites.Grid.room`) — its frame,
+    /// the pill over it, and one grid cell round both — `ring` the larger
+    /// of `crownRingRoom` (crown gap + cell, 68 pt) and
     /// `faceMargin` (16 pt, the owner's recording 2026-12-10: the heard face
     /// landed against the edge), `pill` = `crownPillRoom` (pill height + its
     /// gap, 40 pt):
@@ -352,12 +354,16 @@ enum MapSnappedCamera {
     /// spot, near the top left, left its pill no room and its N and NW
     /// satellites were refused (`pill→edge`, `edge→edge`).
     static func crownRoom(at target: CGPoint, face: CGSize, tuning: MapSnappedNavTuning = .standard) -> CGRect {
-        let ring = max(tuning.crownRingRoom, tuning.faceMargin)
-        let above = face.height + tuning.crownPillRoom + ring
-        return CGRect(
-            x: target.x - face.width - ring, y: target.y - above,
-            width: 2 * (face.width + ring), height: above + face.height + ring
+        let frame = CGRect(
+            x: target.x - face.width, y: target.y - face.height, width: 2 * face.width, height: 2 * face.height
         )
+        let pill = CGRect(
+            x: frame.minX, y: frame.minY - tuning.crownPillRoom, width: frame.width,
+            height: tuning.crownPillRoom - PlacementSatellites.pillGap
+        )
+        let gap = PlacementConfig.default.satelliteCrownGap
+        let ring = Double(max(tuning.crownRingRoom, tuning.faceMargin))
+        return PlacementSatellites.grid(face: frame, pill: pill, cell: ring - gap, gap: gap).room
     }
 }
 

@@ -50,15 +50,15 @@ import Foundation
 //
 // ⚠️ A TARGET IS ONLY WHAT IS DRAWN ON ITS AXIS (r22, the owner: « a target
 // must never be reachable if another target lies on its path »). Each way
-// owns its 45° sector; the lens seats a satellite on its axis inside it or
-// not at all, and drops one whose path another satellite lies on
+// owns its cell of the crown's grid (#2994); the lens seats a satellite
+// there or not at all, and drops one whose path another satellite lies on
 // (`PlacementSatellites.Outcome`). A way whose satellite found no seat
 // takes its next reserve that does (`reserves`, the next nearest faces that
 // fit it), else stays empty. The targets are the crown as drawn (`drawn`):
-// a satellite the layout did not seat on its axis is none.
+// a satellite the layout did not seat on its way is none.
 //
-// They are drawn in a crown round the heard face, each on its axis just
-// outside its outline (`PlacementSatellites.seat`, the owner 2026-12-16):
+// They are drawn in a crown round the heard face, a fixed 3×3 grid, each
+// on its way's cell (`PlacementSatellites.Grid`, #2994, the owner 2026-12-17):
 // the target is read from the axis frozen here, never from where a satellite
 // is drawn, so the crown never changes which face a swipe reaches. They are
 // frozen from the faces' true places (the canvas's `freezeSatellites`),
@@ -92,7 +92,7 @@ struct MapSatellites: Equatable {
     /// Each way's next candidates (#2982, r22): the next nearest faces
     /// whose bearing fits it within `maxOffAxis`, no satellite, nearest
     /// first, `reservesPerWay` at most — the way's satellite when the one
-    /// before finds no seat in its sector. By way, then nearest.
+    /// before finds no seat on its grid cell. By way, then nearest.
     var reserves: [Satellite] = []
     /// The fingers that had landed on the map at the freeze
     /// (`MapFingerWatch.touches`): one landed since, they owe no settle —
@@ -124,7 +124,7 @@ struct MapSatellites: Equatable {
 
     /// The crown as the layout drew it (#2982, r22): on each way, the
     /// candidate the lens seated on that way's axis — its satellite, else a
-    /// reserve — none when none was (no seat in its sector, or another
+    /// reserve — none when none was (its grid seat refused, or another
     /// satellite on its path). What the steps reach and the overlay rings.
     func drawn(_ seated: [String: CGVector]) -> MapSatellites {
         let picks = Self.ways.indices.compactMap { way -> Satellite? in
