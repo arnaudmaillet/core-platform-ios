@@ -163,15 +163,15 @@ struct ListRowStyleTests {
 
     // MARK: - The opening
 
-    /// ⚠️ A LIST ROW NEVER OPENS THROUGH THE WINDOW (#2290): a row of words
-    /// flies its words through the hero (#2985), a picture flies — while a
-    /// tile of words and a shelf's text card still open through it.
+    /// ⚠️ EVERY POST FLIES THROUGH THE HERO (#2988): a row of words flies
+    /// its words laid out alike (#2985), a picture flies, and a tile of words
+    /// or a shelf's text card flies its own twin, laid out apart.
     @Test func theOpeningPerItem() {
         #expect(PostListOpening.opening(for: .listRow, hasMedia: false) == .flight)
         #expect(PostListOpening.opening(for: .listRow, hasMedia: true) == .flight)
         #expect(PostListOpening.opening(for: .tile, hasMedia: true) == .flight)
-        #expect(PostListOpening.opening(for: .tile, hasMedia: false) == .window)
-        #expect(PostListOpening.opening(for: .shelfCard, hasMedia: false) == .window)
+        #expect(PostListOpening.opening(for: .tile, hasMedia: false) == .twin)
+        #expect(PostListOpening.opening(for: .shelfCard, hasMedia: false) == .twin)
         #expect(PostListOpening.opening(for: .shelfCard, hasMedia: true) == .flight)
     }
 

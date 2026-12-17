@@ -9,6 +9,7 @@ import MediaCore
 import MediaPlayback
 import PostGrid
 import PostSurfaces
+import Transitions
 import UIKit
 
 /// The sound a post is set to, opened from the attribution at the foot of
@@ -2043,8 +2044,8 @@ final class SoundSheetViewController: UIViewController {
     var previewLaunch: PreviewLaunch?
 
     /// The tile, described for the shared flight (`presentSnapFeedHero`): its
-    /// hero, and the window it opens through (a text post) or closes through
-    /// (any post, once the feed is on words). Internal for the suite.
+    /// picture, or a text post's twin of the tile (#2988). Internal for the
+    /// suite.
     func heroOrigin(
         for tile: Tile, post: GalleryPost, stream: [GalleryPost], source: TileSource
     ) -> SnapFeedHeroOrigin {
@@ -2121,8 +2122,8 @@ final class SoundSheetViewController: UIViewController {
         return SnapFeedHeroOrigin(
             post: flown,
             stream: stream,
-            // A text post has no picture to fly: it opens through its window.
-            hasHero: post.kind != .text && cover != nil,
+            // A text post flies the tile's own twin (#2988).
+            hasHero: post.kind == .text || cover != nil,
             cover: cover,
             style: .tile,
             frame: { space in frame(space) },
@@ -2139,25 +2140,6 @@ final class SoundSheetViewController: UIViewController {
                 guard let videoURL else { return nil }
                 return screenAutoplay()?.playback.tileFlightSurface(for: id, url: videoURL, cell: cell())
             },
-            // ⚠️ EVERY TILE, and For You's Following cards are why
-            // (`RowOrigins`): a TEXT post opens as a window out of its
-            // tile and closes back onto it — it used to open with the plain
-            // push — and a MEDIA post, which opens with its flight, closes
-            // through the same window once the viewer has paged onto words,
-            // where there is no picture left to fly. Marker-shaped: the feed
-            // is a pager, so nothing is aligned; the tile, drawn fresh, is the
-            // stand-in at both ends.
-            textReveal: TextRevealOrigin(
-                rowFrame: { space in frame(space) },
-                captionEnd: nil,
-                makeDismissStandIn: { _ in standIn() },
-                makePresentStandIn: standIn,
-                alignsPageToSource: false,
-                pageFit: .covering,
-                cornerRadius: SoundSheetTileCell.cornerRadius,
-                fill: standard.map(PostGridTileCell.fillColor(for:)) ?? SoundSheetTileCell.standInGround(traits: traits),
-                setConcealed: { concealed in conceal(concealed) }
-            ),
             // ⚠️ THE TILE'S OWN CORNER, AND ITS CURVE. Left to the style, the
             // card rounded as a For You brick (16pt) and landed on a 12pt tile:
             // the corners jumped in the frame the card was taken away — the
@@ -2198,6 +2180,11 @@ final class SoundSheetViewController: UIViewController {
                     return PostGridTileCell.makeInfoOverlay(for: standard, restingSize: size, imagePipeline: pipeline)
                 }
                 return SoundSheetTileCell.makeBadgeOverlay(for: tile, size: size)
+            },
+            // ⚠️ A TEXT POST FLIES THE TILE'S OWN TWIN (#2988), drawn fresh: its
+            // words laid out apart from the page's, which come in after them.
+            words: post.kind != .text ? nil : { _ in
+                standIn().map { ZoomTwinContent(twin: $0, cornerRadius: SoundSheetTileCell.cornerRadius) }
             }
         )
     }

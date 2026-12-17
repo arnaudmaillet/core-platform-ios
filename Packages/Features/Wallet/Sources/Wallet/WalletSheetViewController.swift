@@ -798,7 +798,13 @@ final class WalletSheetViewController: UIViewController {
         }
         WalletStakeHero.open(
             stake: id, order: order, posts: entries, from: self, list: collectionView,
-            cell: { [weak self] id in self?.stakeCell(for: id) }, openFeedHero: openFeedHero
+            cell: { [weak self] id in self?.stakeCell(for: id) },
+            twin: { [weak self] id in
+                let row = WalletStakeCell(frame: .zero)
+                self?.configure(row, stakeID: id, animated: false)
+                return row
+            },
+            openFeedHero: openFeedHero
         )
     }
 

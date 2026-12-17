@@ -13,7 +13,7 @@ extension SnapFeedViewController {
     /// A text page's card as a live twin, its emotes playing (#2986) — or the
     /// page's ground alone while its card cannot be drawn; a media page's
     /// picture as the page draws it.
-    public func makeZoomDepartureContent() -> (any ZoomFlightCard)? {
+    public func makeZoomPageContent() -> (any ZoomFlightCard)? {
         guard let id = flightPageID else { return nil }
         flight.departsMixed = true
         // A grab already holding the page: its interface is cut at the

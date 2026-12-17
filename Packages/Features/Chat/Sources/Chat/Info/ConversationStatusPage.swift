@@ -140,7 +140,7 @@ final class ConversationStatusPage: UIView, PostGridPage, UIScrollViewDelegate {
 
     func heroOrigin(
         opening tapped: GalleryPost, stream: [GalleryPost], in host: UIView,
-        textReveal: TextRevealOrigin?, opensComments: Bool,
+        opensComments: Bool,
         willStageDismissal: @escaping () -> Void, pinsBeforeClose: Bool,
         continuation: SnapFeedContinuation?
     ) -> SnapFeedHeroOrigin {
@@ -148,10 +148,6 @@ final class ConversationStatusPage: UIView, PostGridPage, UIScrollViewDelegate {
         preconditionFailure("a status page holds no post to open")
     }
 
-    func closeWindow(
-        for post: GalleryPost, alignsPageToSource: Bool,
-        willStageDismissal: @escaping () -> Void, dismissalDidEnd: @escaping (Bool) -> Void
-    ) -> TextRevealOrigin? { nil }
 
     func openHoldingStill(from host: UIViewController, _ open: () -> Void) { open() }
     func endPlaybackHandoff() {}

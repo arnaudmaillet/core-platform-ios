@@ -1,13 +1,14 @@
 import CoreModels
 import DesignSystem
+import MediaCore
 import UIKit
 
 /// What a twin of a list row wears beside its post: the row's own controls,
 /// drawn and never wired, its date and its author's marks. Read off the row,
 /// or what the row would draw, by the page that holds it
 /// (`PostGridPageView.rowScenery(for:)`), and worn by every twin of a row:
-/// the reveal's dismissal card (`RevealDismissCardView`) and the hero's live
-/// words (`PostGridWordsFlightCard`, #2985).
+/// the hero's live words (`PostGridWordsFlightCard`, #2985) and a card's own
+/// twin (`makeCardTwin`, #2988).
 ///
 /// ⚠️ EACH ANSWER IS THE ROW'S, never the post's. A twin is swapped for the
 /// row it stands in for in one frame, so a control, a date or a mark that
@@ -113,5 +114,27 @@ public extension PostGridRowScenery {
             authorMark: row.authorRelationMark,
             authorFollow: row.authorFollowOffer
         )
+    }
+}
+
+public extension PostGridRowScenery {
+    /// A CARD's twin as it rests (#2988): the row's own component at the
+    /// card's `size`, bound to the live post, its caption capped at
+    /// `captionLines` as the card caps it, wearing this scenery — what a hero
+    /// flies for a card whose words are laid out apart from the page's (a
+    /// shelf's text card, `ZoomTwinContent`). Laid out once, here, outside
+    /// any animation: never again in the air.
+    @MainActor
+    func makeCardTwin(
+        of post: GalleryPost, size: CGSize, imagePipeline: ImagePipeline, captionLines: Int?
+    ) -> PostGridListRowCell {
+        let card = PostGridListRowCell(frame: CGRect(origin: .zero, size: size))
+        card.configure(
+            with: post, imagePipeline: imagePipeline,
+            showsAuthorIdentity: showsAuthorIdentity, captionLines: captionLines
+        )
+        dress(card)
+        UIView.performWithoutAnimation { card.layoutIfNeeded() }
+        return card
     }
 }

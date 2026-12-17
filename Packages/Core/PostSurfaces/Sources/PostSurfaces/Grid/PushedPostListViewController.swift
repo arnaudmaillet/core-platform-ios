@@ -50,7 +50,7 @@ import UIKit
 /// to For You's page and its appearance, and this screen covered both. A media
 /// row flies; a text row opens with the native push and closes with its pop
 /// (#2243). A flight-opened feed paged onto words closes through a window
-/// (`textRowReveal`) onto the row the viewer opened, order untouched — the
+/// (the hero, #2988) onto the row the viewer opened, order untouched — the
 /// product rule for a list.
 ///
 /// # Its chrome
@@ -333,13 +333,6 @@ final public class PushedPostListViewController: UIViewController {
 
     // MARK: - Opening a row
 
-    /// What covers this list: the navigation bar above, the home indicator's
-    /// band below. Its content insets are exactly that chrome, so the page's
-    /// own default would do — stated for the window's landing, which asks.
-    private var landingOcclusion: UIEdgeInsets {
-        UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: view.safeAreaInsets.bottom, right: 0)
-    }
-
     /// The departure, described for the shared flight — the place page's
     /// `openTile` for a page that is only ever a list.
     private func openRow(at index: Int, showingComments: Bool = false) {
@@ -355,7 +348,6 @@ final public class PushedPostListViewController: UIViewController {
         #endif
         let origin = page.heroOrigin(
             opening: tapped, stream: stream, in: view,
-            textReveal: textRowReveal(for: tapped),
             // A TEXT post's page IS its thread — see `opensComments`.
             opensComments: showingComments && tapped.kind != .text,
             // On past the window into the list's next posts, then the
@@ -363,52 +355,6 @@ final public class PushedPostListViewController: UIViewController {
             continuation: { [weak self] after in await self?.postIDs(after: after) }
         )
         page.openHoldingStill(from: self) { openPost(self, origin, stream.map(\.id)) }
-    }
-
-    /// The window a row closes through once the feed is on a text page, or
-    /// nil for a row the list cannot find, the plain slide then being the
-    /// honest floor. A MEDIA row's: a row of words opens with the native push
-    /// and closes with its pop (#2243), which never read this window.
-    ///
-    /// ⚠️ OFFERED FOR MEDIA ROWS TOO. `hasHero` decides the opening; this
-    /// decides whether a close that has nothing to fly has anywhere to go. A
-    /// photograph opened by a flight and paged onto a text post leaves both
-    /// zoom grabs refusing and the chevron's hero failing, unless the origin
-    /// carries a window for `RowCardCloseLanding` to arm — the profile's rule
-    /// ("Offered for EVERY post") and For You's rows' (`RowOrigins`).
-    ///
-    /// ⚠️ MARKER-SHAPED: the feed is a PAGER, so the row and the page are only
-    /// the same post until the first swipe. The window therefore does not
-    /// align the page to the row's caption; it holds the page still and
-    /// closes onto the row it opened from.
-    private func textRowReveal(for post: GalleryPost) -> TextRevealOrigin? {
-        let anchor = post.id
-        return page.closeWindow(
-            for: post,
-            // Held still, the card opening over it: the feed is a pager, so
-            // the row and the page are the same post only until the first swipe.
-            alignsPageToSource: false,
-            // The row may have scrolled under the open post; bring it back, and
-            // pin the inset before the landing is measured.
-            willStageDismissal: { [weak self] in
-                guard let self else { return }
-                view.layoutIfNeeded()
-                page.beginHeroFreeze()
-                page.revealPost(anchor, clearing: landingOcclusion)
-                view.layoutIfNeeded()
-            },
-            // ⚠️ NO THAW HERE — `viewDidAppear` hands the inset back. The
-            // window's close ends BEFORE the pop has settled the chrome: the
-            // safe area read then was mid-flight (t146 / b68 against a resting
-            // t168 / b34), the list re-adjusted to it, and UIKit dragged the
-            // offset by the 22pt it still had to travel — the list sat 22pt
-            // low at `viewDidAppear` and slid back a moment later. Measured
-            // with `-list-jump-trace` on a Following text row, 2026-09-30. A
-            // cancelled close leaves the list covered, and pinned, as well.
-            dismissalDidEnd: { [weak page] committed in
-                if !committed { page?.clearRevealConcealment() }
-            }
-        )
     }
 
     #if DEBUG

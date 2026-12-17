@@ -19,10 +19,12 @@ extension PostGridPageView {
     /// the flight's from here, with its clip parked for a close that pages on
     /// (#923/#951). Call it exactly where the host commits to opening.
     ///
+    /// ⚠️ EVERY POST FLIES (#2988): a picture, a list row's words laid out
+    /// as the page's (#2985), or a tile's own twin, its words laid out apart
+    /// (`makeWordsTwin`). A reader opened here closes through the same hero
+    /// whatever it has paged onto (#2987).
+    ///
     /// - Parameters:
-    ///   - textReveal: the window a text post opens through, and any post
-    ///     closes through once the feed has paged onto words — the host's
-    ///     (`tileWindow`, a list's row reveal), or nil.
     ///   - opensComments: the post opens on its thread.
     ///   - willStageDismissal: what the host adds before a close is measured.
     ///   - pinsBeforeClose: the page is pinned (`pinForPushedClose`) before
@@ -33,7 +35,6 @@ extension PostGridPageView {
         opening tapped: GalleryPost,
         stream: [GalleryPost],
         in host: UIView,
-        textReveal: TextRevealOrigin?,
         opensComments: Bool = false,
         willStageDismissal: @escaping () -> Void = {},
         pinsBeforeClose: Bool = true,
@@ -42,21 +43,25 @@ extension PostGridPageView {
         let id = tapped.id
         let appearance = heroAppearance(for: id)
         let index = posts.firstIndex { $0.id == id }
-        // A row of words flies its live twin (#2985), from the row's window.
+        // A row of words flies its live twin (#2985), from the row's window;
+        // a tile of words its own twin, from the tile (#2988).
         let fliesWords = opensWordsThroughHero(id)
+        let fliesTwin = fliesWordsTwin(id)
         beginPlaybackHandoff(of: id, parkingReturn: true)
         return SnapFeedHeroOrigin(
             // With their live counts (#896, `post(for:)`): the flight's card
             // draws the number the tile it leaves draws.
             post: post(for: id) ?? tapped,
             stream: stream.map { post(for: $0.id) ?? $0 },
-            hasHero: fliesWords || hero(for: id, in: host) != nil,
+            hasHero: fliesWords || fliesTwin && wordsTwinFrame(for: id, in: host) != nil
+                || hero(for: id, in: host) != nil,
             cover: appearance?.cover,
             // The page that drew the thing knows what shape it drew: a brick,
             // or a row's (or a paired card's) media.
             style: appearance?.style == .listMedia ? .listMedia : .tile,
             frame: { [weak self] space in
                 guard let self else { return nil }
+                if fliesTwin { return wordsTwinFrame(for: id, in: space) }
                 guard fliesWords else { return hero(for: id, in: space)?.frame }
                 return wordsRowWindow(for: id).map { convert($0, to: space) }
             },
@@ -68,7 +73,6 @@ extension PostGridPageView {
             donateLiveMedia: { [weak self] in self?.liveFlightSurface(for: id) },
             opensComments: opensComments,
             depthView: { [weak self] in self },
-            textReveal: textReveal,
             // A Rows row's square leaves and lands on its own outline — the
             // rounded tile's corner, on its circular curve (#2170). Nil
             // keeps the style's.
@@ -109,66 +113,11 @@ extension PostGridPageView {
             // ⚠️ A ROW OF WORDS FLIES THROUGH THE HERO (#2985, reversing
             // #2243's native push): its twin, the row's component bound to
             // the live post, lands on the page's card, the same component on
-            // the same column. Its window (`textReveal`) still carries home a
-            // page the reader paged on to, as a MEDIA row's does.
-            words: fliesWords ? { [weak self] pageEnd in self?.makeWordsFlightCard(for: id, pageEnd: pageEnd) } : nil
-        )
-    }
-
-    /// The window a post closes through when there is no picture to fly — a
-    /// TEXT post, or any post once the feed has paged onto words — for the
-    /// tile or row it sits on: the tile's own window (`tileWindow`), or the
-    /// row's (#1273, the hosts' copies made one).
-    ///
-    /// ⚠️ A ROW'S WINDOW ONLY EVER CLOSES (#2290). A row of words opens and
-    /// closes through the hero (#2985); a feed it opened, paged onto another
-    /// post, closes through this window — its stand-in the card
-    /// (`RevealDismissCardView`), until #2988 moves it onto the hero too.
-    ///
-    /// - Parameters:
-    ///   - alignsPageToSource: the page grows out of the card caption on
-    ///     caption, the row's author band borrowed for the flight — honest only
-    ///     while the row and the page are the same post (search's cards, the
-    ///     profile's). False holds the page still and opens the card over it
-    ///     (a pager-backed list).
-    ///   - willStageDismissal: brings the post back clear of the chrome and
-    ///     pins the page before the landing is measured.
-    ///   - dismissalDidEnd: whether the close committed.
-    public func closeWindow(
-        for post: GalleryPost,
-        alignsPageToSource: Bool,
-        willStageDismissal: @escaping () -> Void,
-        dismissalDidEnd: @escaping (Bool) -> Void
-    ) -> TextRevealOrigin? {
-        let anchor = post.id
-        if drawsAsTile(anchor) {
-            return tileWindow(for: post, willStageDismissal: willStageDismissal, dismissalDidEnd: dismissalDidEnd)
-        }
-        // A Rows row's window is its square's (#2170).
-        if style == .rows {
-            return rowSquareWindow(for: post, willStageDismissal: willStageDismissal, dismissalDidEnd: dismissalDidEnd)
-        }
-        guard rowFrame(for: anchor, in: self) != nil else { return nil }
-        return TextRevealOrigin(
-            // The text row's rect, or any row's: the anchor may be a media
-            // row, which `textRowFrame` refuses on purpose.
-            rowFrame: { [weak self] space in
-                self?.textRowFrame(for: anchor, in: space) ?? self?.rowFrame(for: anchor, in: space)
-            },
-            // Read once, at the tap, while the row is realized by definition.
-            captionEnd: alignsPageToSource ? textRowCaptionEnd(for: anchor) : nil,
-            depthView: { [weak self] in self },
-            captionTop: alignsPageToSource ? textRowCaptionTop(for: anchor) : 0,
-            authorBand: alignsPageToSource ? textRowAuthorBand(for: anchor) : nil,
-            makeDismissStandIn: { [weak self] _ in self?.makeDismissStandIn(for: anchor) },
-            alignsPageToSource: alignsPageToSource,
-            // The media fills the window, always — see `RevealPageFit.covering`.
-            pageFit: .covering,
-            // The card's curve and fill (the initialiser's defaults), as the
-            // stand-in is the card.
-            setConcealed: { [weak self] concealed in self?.setRevealConcealed(concealed, for: anchor) },
-            willStageDismissal: { _ in willStageDismissal() },
-            dismissalDidEnd: dismissalDidEnd
+            // the same column. A TILE of words flies its own twin (#2988),
+            // the page's words the flight's other operand.
+            words: fliesWords
+                ? { [weak self] pageEnd in self?.makeWordsFlightCard(for: id, pageEnd: pageEnd) }
+                : fliesTwin ? { [weak self] _ in self?.makeWordsTwin(for: id) } : nil
         )
     }
 }

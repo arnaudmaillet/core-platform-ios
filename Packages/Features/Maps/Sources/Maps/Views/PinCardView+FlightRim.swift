@@ -97,6 +97,14 @@ extension PinCardView {
     }
 
     var zoomContentDrawsWords: Bool? { flightDrawsWords ? true : nil }
+
+    /// The heard text tile's words are laid out at the tile's width, not the
+    /// page's (#2988): the flight carries the page's words as its other
+    /// operand, on the opening and the close, and the tile's fade out
+    /// through the ground before them (`ZoomMixedEndsCard`). Placed by the
+    /// flight, filling its window, as the tile's media flight always was.
+    var zoomContentRelation: ZoomContentRelation { flightDrawsWords ? .differentLayout : .differentKind }
+    var zoomContentPlacesItself: Bool? { flightDrawsWords ? false : nil }
 }
 
 private enum PinCardFlightRimKey {

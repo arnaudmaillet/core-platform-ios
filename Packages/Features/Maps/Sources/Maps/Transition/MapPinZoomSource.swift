@@ -177,12 +177,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
         // The other end of the flight, when it is not this face: nil on a
         // marker's present and on every dismissal that lands where it took
         // off, which leaves the card's blend channel inert; the page's
-        // picture on a row face's present (#2934); a text tile's page's bare
-        // ground (#2952), so its words dissolve into the page — and stay
-        // under the page a grab carries, never a second copy of them.
-        card.setDeparturePicture(stagedCover.image() ?? textPageGround)
-        // The heard text tile is a picture of words (#2987): a page's words
-        // are its own page, never a second operand over it.
+        // picture on a row face's present (#2934).
+        card.setDeparturePicture(stagedCover.image())
+        // The heard text tile's words, laid out at the tile's width (#2988):
+        // the page's words are the flight's other operand, both ways, faded
+        // in through the ground after the tile's (`ZoomMixedEndsCard`).
         card.flightDrawsWords = showsTextTile
         // Back onto the heard face it opened from, on the same post (#2805):
         // the page's live picture flies home at full opacity — the face plays
@@ -415,11 +414,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
     }
 
     /// Every map face receives a page's words: a heard text post's tile
-    /// (#2952) is the top of its page, its words flown home through this
-    /// hero — the card the tile's own picture until #2988 — as a media page
-    /// is; a photograph's face receives a text page as the flight's second
-    /// operand, the page's card fading over the face (#2987,
-    /// `ZoomMixedEndsCard`). A row face (the stories) receives none.
+    /// (#2952) is the top of its page, the page's words fading out through
+    /// the ground before the tile's come in (#2988); a photograph's face
+    /// receives a text page as the flight's second operand, the page's card
+    /// fading over the face (#2987, `ZoomMixedEndsCard`). A row face (the
+    /// stories) receives none.
     var zoomLandingReceivesWords: Bool { anchor.marker != nil }
 
     /// Whether the face shows a heard text post's tile (#2952). Read at
@@ -427,17 +426,6 @@ final class MapPinZoomSource: ZoomTransitionSource {
     private var showsTextTile: Bool {
         guard let marker = anchor.marker else { return false }
         return (canvas as? MapboxCanvas)?.textTile(for: marker) != nil
-    }
-
-    /// A text tile's page end (#2952): the page's ground, its words gone —
-    /// the card dissolves from the tile's words into it, both ways. Nil for
-    /// any other face.
-    private var textPageGround: UIImage? {
-        guard showsTextTile, let ground = (canvas as? MapboxCanvas)?.textTileGround else { return nil }
-        return UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { context in
-            ground.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
-        }
     }
 
     /// A map source implements no `zoomLiveMediaSurfaceIfReady`, so a flight

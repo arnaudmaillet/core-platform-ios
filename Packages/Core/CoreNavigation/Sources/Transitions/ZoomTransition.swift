@@ -423,15 +423,17 @@ public protocol ZoomTransitionDestination: FlightDestination, ZoomArrivalLiveMed
     /// composition (`zoomPageFraming`: its ground, its backdrop, its picture
     /// area) and fades it over the landing's content (`ZoomMixedEndsCard`).
     ///
-    /// Asked only once a close has decided its ends differ, so a page may
+    /// Asked only once a flight has decided its ends differ, so a page may
     /// get ready for it here — put its words aside under a grab, cut its
-    /// interface on the release. A page that cannot draw its words yet (a
+    /// interface on the release. An OPENING asks too when the source's words
+    /// are laid out apart from the page's (#2988, `ZoomTwinContent`): the
+    /// page's words are then the arriving operand. A page that cannot draw its words yet (a
     /// post not loaded) answers a content of words with nothing drawn: the
     /// window then flies the page's ground. Default nil: no second operand,
     /// the card flies alone.
     ///
     /// ⚠️ A REQUIREMENT, for the reason `zoomPageFraming` gives.
-    func makeZoomDepartureContent() -> (any ZoomFlightCard)?
+    func makeZoomPageContent() -> (any ZoomFlightCard)?
 
     /// A fresh, *inert*, full-bleed replica of the active page's chrome
     /// (scrim, caption, engagement rail — page content only, never navigation
@@ -651,7 +653,7 @@ public extension ZoomTransitionDestination {
     var zoomGrabCarriesLiveInterface: Bool { false }
     var zoomDestinationMediaIsRendering: Bool { true }
     func zoomPageFraming(sourcePicture: UIImage?) -> ZoomPageFraming? { nil }
-    func makeZoomDepartureContent() -> (any ZoomFlightCard)? { nil }
+    func makeZoomPageContent() -> (any ZoomFlightCard)? { nil }
     func zoomVerticalDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool { true }
     func zoomHorizontalDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool { true }
     func zoomUpwardDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool { false }

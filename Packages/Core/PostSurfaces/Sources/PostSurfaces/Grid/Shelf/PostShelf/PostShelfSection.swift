@@ -6,6 +6,7 @@ import MediaCore
 import MediaPlayback
 import PostGrid
 import ThreadKit
+import Transitions
 import UIKit
 
 /// A SHELF OF POSTS (#1271): a titled section, a row of media cards and a row
@@ -757,30 +758,15 @@ final public class PostShelfSection: UIView {
         mediaCardCell(for: id)?.renderedCover
     }
 
-    // MARK: - A text card, for the window it opens through
+    // MARK: - A text card, for the hero
 
-    /// What the list's text rows hand their window (`PostGridPageView`'s
-    /// `textRowCaptionEnd` / `textRowCaptionTop` / `textRowAuthorBand`), for a
-    /// text card — read off the realized card, nil (or zero) when it is not.
-    func textCardCaptionEnd(for id: PostID) -> CGFloat? {
-        textCardCell(for: id)?.revealCut
-    }
-
-    func textCardCaptionTop(for id: PostID) -> CGFloat {
-        textCardCell(for: id)?.revealCaptionTop ?? 0
-    }
-
-    func textCardAuthorBand(for id: PostID) -> PostAuthorBandView.Model? {
-        if let model = textCardCell(for: id)?.authorBandModel { return model }
-        return cards.first { $0.id == id }.map { PostAuthorBandView.Model(post: $0) }
-    }
-
-    /// The card a window lands as — the list's own stand-in
-    /// (`RevealDismissCardView`) at this card's size, caption held to the
-    /// row's lines and its closing line drawing what the card draws, so the
-    /// landing swaps it for the card without a word or a control changing.
-    /// Nil while the card has no size to measure.
-    func makeTextCardStandIn(for id: PostID) -> UIView? {
+    /// A text card's twin for the hero (#2988): the card's own component at
+    /// its size, its two lines, wearing what the card wears beside its post
+    /// (read off the realized card, else worked out as the card draws it), its
+    /// emotes playing with the card's (#2986). Its words are laid out apart
+    /// from the page's: the page's words are the flight's other operand. Nil
+    /// while the card has no size to measure.
+    func makeTextCardTwin(for id: PostID) -> (any ZoomFlightCard)? {
         guard let post = cards.first(where: { $0.id == id }).map(livePost) else { return nil }
         let cell = textCardCell(for: id)
         // The realized card's size, else the row's — every text card in the
@@ -788,19 +774,18 @@ final public class PostShelfSection: UIView {
         let size = cell?.bounds.size
             ?? textSource.indexPath(for: id).flatMap { textView.layoutAttributesForItem(at: $0)?.size }
         guard let size, size.width > 0, size.height > 0 else { return nil }
-        return RevealDismissCardView(
-            post: post,
-            width: size.width,
-            imagePipeline: imagePipeline,
+        let scenery = cell.map(PostGridRowScenery.init(drawnBy:)) ?? PostGridRowScenery(
             showsAuthorMenu: showsAuthorMenu(for: post),
             actions: .init(
                 repost: onCardRepostRequested != nil, bookmark: true, share: true, saved: bookmarks.isSaved(id.rawValue),
                 stake: staking?.viewerStake(on: id)
-            ),
-            ageText: cell?.renderedAgeText,
-            height: size.height,
-            captionLines: PostShelfRows.textLines
+            )
         )
+        let twin = scenery.makeCardTwin(
+            of: post, size: size, imagePipeline: imagePipeline, captionLines: PostShelfRows.textLines
+        )
+        if let cell { FlightActivity.letPlayThrough(cell) }
+        return ZoomTwinContent(twin: twin, cornerRadius: PostGridListRowCell.cardCornerRadius)
     }
 
     /// Whether a text card draws a "...", asked of the provider the card asks

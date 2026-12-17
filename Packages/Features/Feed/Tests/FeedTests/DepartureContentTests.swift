@@ -46,7 +46,7 @@ struct DepartureContentTests {
     /// page's own composition — never words.
     @Test func aMediaPageGivesItsPicture() throws {
         let feed = makeFeed([model("m", media: URL(string: "https://example.test/m.jpg"))])
-        let content = try #require(feed.makeZoomDepartureContent())
+        let content = try #require(feed.makeZoomPageContent())
         #expect(content is ZoomStillContent)
         #expect(content.zoomContentDrawsWords != true)
         #expect(feed.flight.departsMixed, "the page's interface would fade over the landing")
@@ -56,7 +56,7 @@ struct DepartureContentTests {
     /// while the card is not drawn (never a black frame) — never a picture.
     @Test func aTextPageGivesItsWords() throws {
         let feed = makeFeed([model("t", media: nil)])
-        let content = try #require(feed.makeZoomDepartureContent())
+        let content = try #require(feed.makeZoomPageContent())
         let words = content.zoomContentDrawsWords ?? (content.zoomContentRelation != .differentKind)
         #expect(words, "a text page gave a picture")
         #expect((content as? ZoomStillContent)?.picture == nil)
@@ -65,7 +65,7 @@ struct DepartureContentTests {
     /// The flight's end puts the page back: the next close decides afresh.
     @Test func theFlightsEndForgetsTheMixedClose() {
         let feed = makeFeed([model("m", media: URL(string: "https://example.test/m.jpg"))])
-        _ = feed.makeZoomDepartureContent()
+        _ = feed.makeZoomPageContent()
         feed.wordsFlightEnded()
         #expect(!feed.flight.departsMixed)
     }

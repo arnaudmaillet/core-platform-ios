@@ -2,7 +2,7 @@ import UIKit
 
 /// A page's picture as a still (#2987): a media page's departing operand on
 /// a close whose landing is words (`ZoomTransitionDestination
-/// .makeZoomDepartureContent`), drawn as the page draws it — the picture the
+/// .makeZoomPageContent`), drawn as the page draws it — the picture the
 /// viewer is looking at, the decoded frame of a playing clip included — and
 /// set in the page's own composition by the flight (`ZoomMixedEndsCard`).
 ///

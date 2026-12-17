@@ -1516,9 +1516,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         // in on a close. Closed by `viewDidAppear`'s `endPlaybackHandoff`.
         let origin = grid.heroOrigin(
             opening: tapped, stream: stream, in: view,
-            // A tile of words opens through its window; a row of words pushes
-            // natively and needs none (#2243, #2290).
-            textReveal: textTileReveal(for: tapped, in: grid),
             // A TEXT post's page IS its thread — see `opensComments`.
             opensComments: showingComments && tapped.kind != .text,
             // This page manages its own freeze (`clearLandingConcealment`).

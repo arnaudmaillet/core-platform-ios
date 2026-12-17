@@ -478,12 +478,9 @@ final class PostSetSurfaceViewController: UIViewController, PostSetSurface {
     /// own grid never did this — its flight source pins the page as the close
     /// stages (`GridZoomSource.zoomSourceWillStageDismissal`).
     ///
-    /// ⚠️ **A TEXT POST OPENS AS A WINDOW (#924)**, and it did not: this
-    /// origin carried no `textReveal`, a text row has no picture to fly
-    /// (`hasHero` false), and the builder's floor for that is the stack's
-    /// plain slide — so every text post on the hashtag page and its Recent
-    /// list slid in and out sideways while the same post opened out of its
-    /// card on For You and on the profile. See `textReveal(for:)`.
+    /// ⚠️ **A TEXT POST FLIES TOO (#924, #2988)**: a row of words its words,
+    /// a tile of words its own twin, through the same hero as a picture
+    /// (`PostGridPageView.heroOrigin`) — never the stack's plain slide.
     private func openTile(at index: Int) {
         let posts = page.posts
         // One opening at a time — checked BEFORE the handoff begins, which a
@@ -495,7 +492,6 @@ final class PostSetSurfaceViewController: UIViewController, PostSetSurface {
         let stream = Array(posts[index...].prefix(Self.seedWindow))
         let origin = page.heroOrigin(
             opening: tapped, stream: stream, in: view,
-            textReveal: textReveal(for: tapped),
             // On past the window into what this surface holds, then into the
             // caller's next page (#638).
             continuation: { [weak self] after in await self?.postIDs(after: after) }
@@ -504,46 +500,6 @@ final class PostSetSurfaceViewController: UIViewController, PostSetSurface {
         PushedListJumpTrace.mark("search open", page: page, host: view)
         #endif
         page.openHoldingStill(from: stackScreen) { openPost(self, origin, stream.map(\.id)) }
-    }
-
-    /// The window a post closes through once the feed has paged onto words —
-    /// the profile's description of the same rows (`ProfileViewController`'s
-    /// `textReveal`), since these are For You's own rows: the close carries
-    /// the post home (`RevealDismissCardView`) onto the row it opened from. A
-    /// TILE (a mosaic brick, a paired card) answers with its own window
-    /// (`PostGridPageView.tileWindow`), which a tile of words also OPENS
-    /// through: its shape and ground, nothing to align. Nil for a row the page
-    /// cannot find, the plain push then being the honest floor.
-    ///
-    /// ⚠️ A ROW OF WORDS NEVER READS IT: it opens with the native push and
-    /// closes with its pop (#2243). A MEDIA row's flight-opened feed does:
-    /// `hasHero` decides the opening; this decides whether a close that has
-    /// nothing left to fly has anywhere to go (`RowCardCloseLanding`) — the
-    /// rows' rule (`RowOrigins`).
-    ///
-    /// ⚠️ NO THAW HERE: `viewDidAppear` hands the inset back. A window's close
-    /// ends before the pop has settled the chrome, and a thaw then re-bases
-    /// the list on a mid-flight inset
-    /// (`PushedPostListViewController.textRowReveal`).
-    private func textReveal(for post: GalleryPost) -> TextRevealOrigin? {
-        let anchor = post.id
-        let staged: () -> Void = { [weak self] in
-            guard let self else { return }
-            // Pinned since the tap; the row brought back clear of the chrome
-            // before the landing is measured.
-            view.layoutIfNeeded()
-            page.pinForPushedClose()
-            page.revealPost(anchor, clearing: UIEdgeInsets(
-                top: view.safeAreaInsets.top, left: 0, bottom: view.safeAreaInsets.bottom, right: 0
-            ))
-            view.layoutIfNeeded()
-        }
-        let ended: (Bool) -> Void = { [weak page] committed in
-            if !committed { page?.clearRevealConcealment() }
-        }
-        return page.closeWindow(
-            for: post, alignsPageToSource: true, willStageDismissal: staged, dismissalDidEnd: ended
-        )
     }
 
     /// The screen this surface is hosted in that the navigation stack itself

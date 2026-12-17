@@ -1,4 +1,6 @@
 import CoreModels
+import CoreNavigation
+import DesignSystem
 import PostGrid
 import Transitions
 import UIKit
@@ -34,11 +36,38 @@ extension PostGridPageView {
     }
 
     /// Whether `postID` opens as a list ROW of words through the hero
-    /// (`PostListOpening`, #2985): its words fly, not a window.
+    /// (`PostListOpening`, #2985): its words fly, laid out as the page's.
     func opensWordsThroughHero(_ postID: PostID) -> Bool {
         guard drawsRows, style != .rows, let post = post(for: postID), post.kind == .text else { return false }
         let item: PostListOpening.Item = drawsAsTile(postID) ? .tile : .listRow
         return PostListOpening.opening(for: item, hasMedia: false) == .flight
+    }
+
+    /// Whether `postID` is words this page draws laid out apart from the
+    /// page's (#2988): a tile of words, a Rows row's square of words. Its
+    /// own twin flies (`makeWordsTwin`), through the same hero.
+    func fliesWordsTwin(_ postID: PostID) -> Bool {
+        guard let post = post(for: postID), post.kind == .text else { return false }
+        return !opensWordsThroughHero(postID)
+    }
+
+    /// The rect a twin of words leaves from and lands on: the tile, or a
+    /// Rows row's square (#2170). Nil while it is not realized.
+    func wordsTwinFrame(for postID: PostID, in space: UICoordinateSpace) -> CGRect? {
+        style == .rows ? rowSquareFrame(for: postID, in: space) : rowFrame(for: postID, in: space)
+    }
+
+    /// The hero's content for words laid out apart (#2988): the tile's own
+    /// twin (`makeTileStandIn`), or a Rows row's square, at its own size and
+    /// corner, its emotes playing with the tile it leaves (#2986). Built at
+    /// every staging from the live post: today's count and stake.
+    func makeWordsTwin(for postID: PostID) -> (any ZoomFlightCard)? {
+        guard let post = post(for: postID) else { return nil }
+        let rows = style == .rows
+        guard let twin = rows ? makeRowSquareStandIn(for: post) : makeTileStandIn(for: post) else { return nil }
+        if let tile = cell(for: postID) { FlightActivity.letPlayThrough(tile) }
+        let corner = rows ? rowSquareCornerRadius(for: postID) ?? 0 : tileCornerRadius(for: postID)
+        return ZoomTwinContent(twin: twin, cornerRadius: corner)
     }
 
     /// The window a row of words opens from and closes onto, in this page's

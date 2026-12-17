@@ -125,11 +125,6 @@ final class ProfilePostOpening {
         // tile's or the card's window when there is no picture to fly.
         let origin = page.heroOrigin(
             opening: post, stream: window, in: presenter.view,
-            textReveal: page.closeWindow(
-                for: post, alignsPageToSource: true,
-                willStageDismissal: {},
-                dismissalDidEnd: { _ in }
-            ),
             opensComments: showingComments,
             willStageDismissal: {},
             // The header floats over pages whose insets never move while a

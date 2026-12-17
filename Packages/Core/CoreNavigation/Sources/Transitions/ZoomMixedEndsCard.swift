@@ -12,9 +12,14 @@ import UIKit
 ///   live words, the tile's picture, the face), posed at its landing look for
 ///   the whole flight, so the landing is the same pixels;
 /// - the PAGE's: the page's own content (`ZoomTransitionDestination
-///   .makeZoomDepartureContent`) in the page's own composition — its ground,
+///   .makeZoomPageContent`) in the page's own composition — its ground,
 ///   its backdrop, its picture area (`ZoomPageFraming`) — so the first frame
 ///   is the page.
+///
+/// And an OPENING whose source's words are laid out at another width than
+/// the page's (#2988: a tile of words, a shelf's card — `ZoomTwinContent`):
+/// the tile's words fade out over the first 40 %, the ground alone, then the
+/// page's come in, the same law the other way round.
 ///
 /// ⚠️ NEVER TWO TEXTS ON SCREEN AT ONCE (the owner, 2026-12-16). Different
 /// kinds (`.differentKind`): the tile's operand opaque behind for the whole
@@ -111,6 +116,10 @@ final class ZoomMixedEndsCard: UIView, ZoomFlightCard {
         let content: any ZoomFlightCard
         let drawsWords: Bool
         let placesItself: Bool
+        /// Its words are laid out at another width than the page's
+        /// (`.differentLayout`, #2988): the page's words are always the
+        /// other operand, on the opening as on the close.
+        let laidOutApart: Bool
 
         /// `content` whose relation was read as `relation` (read once, at
         /// staging): words unless a different kind, placed by the flight
@@ -120,44 +129,53 @@ final class ZoomMixedEndsCard: UIView, ZoomFlightCard {
             self.content = content
             drawsWords = content.zoomContentDrawsWords ?? (relation != .differentKind)
             placesItself = content.zoomContentPlacesItself ?? !relation.flightPlacesContent
+            laidOutApart = relation == .differentLayout
         }
     }
 
     // MARK: - The wrap
 
-    /// The card a close flies when its page is not the card's own content
-    /// (#2987): `card` and the page's content, or nil — a present, the same
-    /// kind of the same post (the card's own flight), two pictures (the
-    /// card's own blend), or a page with nothing to give.
+    /// The card a flight flies when its page is not the card's own content
+    /// (#2987): `card` and the page's content, or nil — the same kind of the
+    /// same post (the card's own flight), two pictures (the card's own
+    /// blend), or a page with nothing to give. On a present only for words
+    /// laid out apart (#2988): the page's words arrive as the other operand.
     static func wrapping(
-        _ tile: Ends, source: any ZoomTransitionSource, destination: (any ZoomTransitionDestination)?,
-        pageFraming: ZoomPageFraming?, pageSize: CGSize
+        _ tile: Ends, presents: Bool, source: any ZoomTransitionSource,
+        destination: (any ZoomTransitionDestination)?, pageFraming: ZoomPageFraming?, pageSize: CGSize
     ) -> ZoomMixedEndsCard? {
         guard let destination else { return nil }
         let pageWords = destination.zoomDismissalKind == .card
-        let leaves = source.zoomDismissalLeavesAnotherPost
-        guard pageNeedsItsOwnOperand(tileWords: tile.drawsWords, pageWords: pageWords, leavesAnotherPost: leaves),
-              let content = destination.makeZoomDepartureContent()
+        let leaves = !presents && source.zoomDismissalLeavesAnotherPost
+        guard pageNeedsItsOwnOperand(
+            tileWords: tile.drawsWords, pageWords: pageWords, leavesAnotherPost: leaves,
+            laidOutApart: tile.laidOutApart, presents: presents
+        ), let content = destination.makeZoomPageContent()
         else { return nil }
         let page = Ends(content, relation: content.zoomContentRelation)
         let mixed = ZoomMixedEndsCard(tile: tile, page: page, pageFraming: pageFraming, pageSize: pageSize)
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
             let ground = mixed.backgroundColor.map { String(describing: $0) } ?? "-"
-            print("[mixed] close tileWords=\(tile.drawsWords) pageWords=\(page.drawsWords)"
+            print("[mixed] \(presents ? "open" : "close") tileWords=\(tile.drawsWords) pageWords=\(page.drawsWords)"
                 + " relation=\(mixed.zoomContentRelation) ground=\(ground)")
         }
         #endif
         return mixed
     }
 
-    /// Whether a close carries the page's own content beside the card: the
-    /// two ends are different kinds, or both words of two posts. Two pictures
-    /// blend inside their card; one post's words are one view (#2985). Pure.
+    /// Whether a flight carries the page's own content beside the card: the
+    /// card's words are laid out apart from the page's (#2988), on either
+    /// leg; or, on a close, the two ends are different kinds, or both words
+    /// of two posts. Two pictures blend inside their card; one post's words
+    /// laid out alike are one view (#2985). Pure.
     nonisolated static func pageNeedsItsOwnOperand(
-        tileWords: Bool, pageWords: Bool, leavesAnotherPost: Bool
+        tileWords: Bool, pageWords: Bool, leavesAnotherPost: Bool,
+        laidOutApart: Bool = false, presents: Bool = false
     ) -> Bool {
-        tileWords != pageWords || (tileWords && leavesAnotherPost)
+        if tileWords, laidOutApart { return true }
+        if presents { return false }
+        return tileWords != pageWords || (tileWords && leavesAnotherPost)
     }
 
     // MARK: - Placing

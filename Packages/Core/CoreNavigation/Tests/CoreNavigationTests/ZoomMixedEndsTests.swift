@@ -262,7 +262,7 @@ private final class PageProbe: NSObject, ZoomTransitionDestination {
             : ZoomPageFraming(mediaAspect: CGSize(width: 3, height: 4), backdrop: .black,
                               pictureArea: CGRect(x: 0, y: 0, width: 1, height: 0.86), fillsArea: true)
     }
-    func makeZoomDepartureContent() -> (any ZoomFlightCard)? {
+    func makeZoomPageContent() -> (any ZoomFlightCard)? {
         departureAsks += 1
         if standIn { return ZoomStillContent(picture: nil, drawsWords: true) }
         return content

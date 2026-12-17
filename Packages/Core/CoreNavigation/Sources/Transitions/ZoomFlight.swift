@@ -402,11 +402,11 @@ struct ZoomFlight {
         let pageFraming = destination?.zoomPageFraming(
             sourcePicture: (sourceCard.zoomCoverSurface as? UIImageView)?.image
         )
-        // A close whose page is another kind, or another post's words
-        // (#2987): the page's own content joins the card as a second operand.
-        let mixed = presents ? nil : ZoomMixedEndsCard.wrapping(
-            .init(sourceCard, relation: relation), source: source, destination: destination,
-            pageFraming: pageFraming, pageSize: pageFrame.size
+        // A close whose page is another kind or another post's words (#2987),
+        // or words laid out apart (#2988): the page's content joins the card.
+        let mixed = ZoomMixedEndsCard.wrapping(
+            .init(sourceCard, relation: relation), presents: presents, source: source,
+            destination: destination, pageFraming: pageFraming, pageSize: pageFrame.size
         )
         let card: any ZoomFlightCard = mixed ?? sourceCard
         let poser = mixed.map { ZoomContentPoser(relation: $0.zoomContentRelation, placesItself: true) }
