@@ -43,7 +43,7 @@ struct PlacementLayout: Sendable, Equatable {
     /// changes their order. Empty: nothing moved.
     var undisplaced: [String: CGVector] = [:]
     /// How far the lens moved each satellite into its crown round the
-    /// heard face (#2982, `PlacementSatellites.seat`): from where it was
+    /// heard face (#2982, `PlacementSatellites.Grid`): from where it was
     /// laid, its true point, to where it is drawn. Absent: it stands there.
     var crownShifts: [String: CGVector] = [:]
     /// The satellites drawn farther than
