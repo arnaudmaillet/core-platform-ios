@@ -8,7 +8,9 @@ import UIKit
 // is decided once from the visits before (`MapVisits`) — where the map
 // opens, the posts the three and the heard post keep out — and nothing of
 // it moves anything until the next visit. Meanwhile the visit keeps what it
-// heard, and where it left the map. No face's size comes from a visit.
+// heard, and where it left the map. No face's size comes from a visit, nor
+// from its post's age: the map shows the recent posts only, their window
+// opened with the visit (#2980, `MapRecentWindow`).
 
 extension MapsViewController {
     /// The launch's visit opens as the screen loads: the region the map
@@ -40,9 +42,11 @@ extension MapsViewController {
     }
 
     /// A visit begins at `now`: its opening decided once, the pick's posts
-    /// set, the opening's faces to be read for #2935.
+    /// set, the recent posts' window opened (#2980), the opening's faces to
+    /// be read for #2935.
     @discardableResult
     private func beginVisit(at now: Date, isLaunch: Bool) -> MapVisitOpening? {
+        viewModel.openWindow(at: now)
         guard let visits = mvp.visits else { return nil }
         mvp.visitIsLaunch = isLaunch
         mvp.openingTouches = (canvas as? MapboxCanvas)?.fingerWatch.touches ?? 0
