@@ -1,4 +1,5 @@
 import CoreModels
+import EmoteKit
 import LaunchArguments
 import PostGrid
 import PostSurfaces
@@ -34,7 +35,7 @@ extension SnapFeedViewController {
             ?? anchor.offsetBy(dx: -TextPageCardCell.bleed, dy: 0)
         return WordsPageEnd(
             cardFrame: card, pageSize: view.bounds.size,
-            captionLines: cell?.captionCap, revealTitle: TextPagePostCap.revealTitle
+            captionLines: cell?.captionCap, revealTitle: TextPagePostCap.revealTitle, cardView: cell
         )
     }
 
@@ -98,8 +99,12 @@ extension SnapFeedViewController {
 
     /// The flight that carried words has ended: the card is back for good.
     func wordsFlightEnded() {
+        let carried = flight.carriesWords
         carryTextPageWords(false)
         flight.carriesWords = false
+        // The page's card takes the emotes over from the twin in this very
+        // transaction, on the shared clock (#2986), not on the monitor's tick.
+        if carried { EmoteLabel.recheckVisibility() }
     }
 
     /// Whether the settled text page's comments show a tab past their first

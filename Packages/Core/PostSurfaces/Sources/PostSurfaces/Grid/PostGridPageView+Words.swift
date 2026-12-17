@@ -82,7 +82,9 @@ extension PostGridPageView {
         return PostGridWordsFlightCard(
             post: post, width: width, imagePipeline: bandImagePipeline, scenery: rowScenery(for: post),
             tile: tile, page: wordsPageEnd(pageEnd, tile: tile),
-            pageCardIsOnScreen: pageEnd?.cardIsOnScreen ?? true
+            pageCardIsOnScreen: pageEnd?.cardIsOnScreen ?? true,
+            // Their emotes take over from the twin's on the same frame (#2986).
+            playsAlongside: [row, pageEnd?.cardView].compactMap { $0 }
         )
     }
 

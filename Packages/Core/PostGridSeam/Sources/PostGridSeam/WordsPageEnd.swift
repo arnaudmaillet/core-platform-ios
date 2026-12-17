@@ -20,12 +20,16 @@ public struct WordsPageEnd {
     public let captionLines: Int?
     /// The cap's affordance.
     public let revealTitle: String
+    /// The page's card itself, so its emotes play through the flight with
+    /// the twin's and take over on the same frame (#2986). Weak.
+    public weak var cardView: UIView?
 
-    public init(cardFrame: CGRect, pageSize: CGSize, captionLines: Int?, revealTitle: String) {
+    public init(cardFrame: CGRect, pageSize: CGSize, captionLines: Int?, revealTitle: String, cardView: UIView? = nil) {
         self.cardFrame = cardFrame
         self.pageSize = pageSize
         self.captionLines = captionLines
         self.revealTitle = revealTitle
+        self.cardView = cardView
     }
 
     /// Whether any of the card is on the page's screen: a card scrolled away

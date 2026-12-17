@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import LaunchArguments
 import MediaCore
 import Transitions
@@ -23,6 +24,16 @@ import UIKit
 /// window's own animation block, so on the window's curve), and its parts by
 /// alpha (`applyZoomContentPose`, on the pose's law). Nothing here is
 /// resized.
+///
+/// ⚠️ ITS EMOTES PLAY THROUGH THE FLIGHT (#2986): a live view, never a
+/// still — they keep moving on the shared clock (`AnimatedIconView`'s
+/// epoch), at the phase the row showed, with the row it leaves and the page
+/// card it lands on (`FlightActivity.letPlayThrough`), so the hand-over at
+/// either end is the same frame. The window is the clip their visibility is
+/// measured against (`EmoteVisibility`): an emote it uncovers starts, one it
+/// covers stops; the row and the page are hidden while it flies, so each
+/// emote holds one of the budget's slots, once. The author's face is part of
+/// the one view, so it flies as one, its own motion included.
 ///
 /// A page whose card is scrolled out of sight at a close has nothing to share
 /// with the row: the words then FADE THROUGH THE GROUND (`.differentLayout`),
@@ -63,9 +74,12 @@ public final class PostGridWordsFlightCard: UIView, ZoomFlightCard {
     /// `page` nil: the page could not say where its card is (not laid out
     /// yet); the twin then lands at the top of the page's window, under its
     /// bar, as a page at rest draws it.
+    /// `playsAlongside`: the row it leaves and the page card it lands on,
+    /// whose emotes take over from its own on the same frame.
     public init(
         post: GalleryPost, width: CGFloat, imagePipeline: ImagePipeline,
-        scenery: PostGridRowScenery, tile: End, page: End, pageCardIsOnScreen: Bool
+        scenery: PostGridRowScenery, tile: End, page: End, pageCardIsOnScreen: Bool,
+        playsAlongside: [UIView] = []
     ) {
         row = PostGridListRowCell(frame: CGRect(x: 0, y: 0, width: width, height: 200))
         self.tile = tile
@@ -84,6 +98,7 @@ public final class PostGridWordsFlightCard: UIView, ZoomFlightCard {
         addSubview(row)
         bounds = row.bounds
         applyZoomContentPose(ZoomContentPose(relation: zoomContentRelation, tileShare: 1, windowSize: tile.windowSize))
+        ([self] + playsAlongside).forEach(FlightActivity.letPlayThrough)
     }
 
     @available(*, unavailable)

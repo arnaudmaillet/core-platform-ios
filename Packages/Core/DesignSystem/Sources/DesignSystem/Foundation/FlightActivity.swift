@@ -37,10 +37,45 @@ public enum FlightActivity {
 
     private static var entries: [Entry] = []
 
-    /// Whether a flight is in the air in `view`'s window. Off a window, no.
+    /// Whether a flight is in the air in `view`'s window — for `view`: a
+    /// view inside a play-through root (`letPlayThrough`) answers no. Off a
+    /// window, no.
     public static func isActive(for view: UIView) -> Bool {
-        guard let window = view.window else { return false }
-        return entries.contains { $0.window === window && $0.count > 0 }
+        guard let window = view.window, isActive(in: window) else { return false }
+        return !playsThrough(view)
+    }
+
+    private static func isActive(in window: UIWindow) -> Bool {
+        entries.contains { $0.window === window && $0.count > 0 }
+    }
+
+    // MARK: - What plays through (#2986)
+
+    /// ⚠️ A FLIGHT'S LIVE CONTENT PLAYS THROUGH IT (the owner, 2026-12-16,
+    /// #2986): a hero that flies a post's WORDS carries a live view, laid out
+    /// before take-off and never in the air, its source hidden and its
+    /// landing behind it — so neither reason above holds, and its emotes keep
+    /// moving, on the shared clock, at the phase the source showed. The roots
+    /// are that content, the source it leaves (shown again at a close's
+    /// landing) and the page it lands on (shown at an opening's): all three
+    /// take over from one another on the same frame of the same clock.
+    ///
+    /// Held weakly, and only for the flights in the air: a root in a window
+    /// with none is refused, and every root of a window is let go when its
+    /// last flight lands (`ended`) — the next flight stills it again.
+    private static let playThroughRoots = NSHashTable<UIView>.weakObjects()
+
+    /// `root`'s subtree plays through the flights in the air in its window
+    /// (a root with no window yet: the next one it joins), until they land.
+    public static func letPlayThrough(_ root: UIView) {
+        if let window = root.window, !isActive(in: window) { return }
+        playThroughRoots.add(root)
+    }
+
+    /// Whether `view` is inside a play-through root.
+    static func playsThrough(_ view: UIView) -> Bool {
+        guard playThroughRoots.count > 0 else { return false }
+        return sequence(first: view, next: { $0.superview }).contains { playThroughRoots.contains($0) }
     }
 
     /// One flight's hold: released when it lands, idempotently, and by
@@ -94,6 +129,11 @@ public enum FlightActivity {
         guard let entry = entries.first(where: { $0.window === window }), entry.count > 0 else { return }
         entry.count -= 1
         if entry.count == 0 {
+            // Its flights have landed: what played through them here is let
+            // go (a flight's own content, out of the window, goes with it).
+            for root in playThroughRoots.allObjects where root.window === window {
+                playThroughRoots.remove(root)
+            }
             entries.removeAll { $0 === entry || $0.window == nil }
             NotificationCenter.default.post(name: didChangeNotification, object: window)
         }
