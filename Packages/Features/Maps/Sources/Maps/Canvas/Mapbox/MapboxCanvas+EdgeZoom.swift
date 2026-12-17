@@ -158,8 +158,9 @@ extension MapboxCanvas: MapEdgeZoomHost {
         // The viewer zooms the map: the faces are laid again (#2863).
         faces.releaseLayout()
         // The quick zoom: free, as after a pinch (#2941). The edge zoom:
-        // free, but with the halo lit — about the focused post (#2808).
-        if anchor != nil { snappedNav.zoomGestureBegan() } else { snappedNav.edgeZoomBegan() }
+        // free, but with the halo lit — about the focused post (#2808);
+        // free on the free map (`-map-free-nav`): no face heard on the move.
+        if anchor != nil || MapFlags.freeNav { snappedNav.zoomGestureBegan() } else { snappedNav.edgeZoomBegan() }
         usageCause = .finger
         beginMoving()
     }

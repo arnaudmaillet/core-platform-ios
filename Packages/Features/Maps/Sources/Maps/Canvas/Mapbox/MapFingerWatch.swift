@@ -83,6 +83,7 @@ extension MapboxCanvas {
     /// the map rests.
     func lastFingerLifted() {
         guard movers == 0 else { return }
+        freeNavFingerLifted()
         scheduleTopThreePick()
     }
 }

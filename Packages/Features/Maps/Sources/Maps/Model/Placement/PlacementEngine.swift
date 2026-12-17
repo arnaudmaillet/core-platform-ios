@@ -293,13 +293,15 @@ enum PlacementEngine {
     /// A post-pass: the pass, its memory and the resting layout never see
     /// it. As is when the flowers are shut or nothing is focused — unless
     /// the focus is pinned where it stood (#2982): it stays, the others move
-    /// — or has satellites (#2982): they grow round it.
+    /// — or has satellites (#2982): they grow round it — or drifts toward
+    /// the centre (`-map-free-nav`, `PlacementHeardDrift`).
     private static func lensed(
         _ layout: PlacementLayout, _ snapshot: PlacementSnapshot, slots: [Int], points: [CGPoint], scales: [Double]
     ) -> PlacementLayout {
         let pinned = snapshot.pinnedFocus
         let crown = snapshot.satelliteWays
-        guard let spread = snapshot.spread, spread.isOpen || pinned != nil || !crown.isEmpty,
+        let drifts = snapshot.config.heardDrift != nil
+        guard let spread = snapshot.spread, spread.isOpen || pinned != nil || !crown.isEmpty || drifts,
               let focus = snapshot.topIDs.first else { return layout }
         var places: [String: PlacementLens.Place] = [:]
         for index in slots.indices {
