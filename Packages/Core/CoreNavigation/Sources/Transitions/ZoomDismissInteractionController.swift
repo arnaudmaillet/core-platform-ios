@@ -910,9 +910,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         let springVelocity = ZoomTransitionGeometry.springVelocity(
             of: velocity, from: flight.card.center, to: target
         )
-        let bounce = commit && !landsOffScreen ? ZoomLandingBounce(
-            springVelocity: springVelocity, reducesMotion: HeroMotionPolicy.reducesMotion()
-        ) : .none
+        let bounce = ZoomLandingBounce.settles
         #if DEBUG
         armReleaseProbe(card: flight.card)
         #endif
@@ -934,15 +932,13 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             cornerRadius: commit ? flight.card.zoomRestingCornerRadius : screenRadius,
             isSettling: true
         )
+        // Either way on the hero's curve (`HeroTiming`, #3005), leaving at the
+        // hand's release velocity: caught mid-fling, not restarted, and never
+        // past its mark.
         guard commit else {
-            // Back to the page on the flight's spring, seeded with the hand's
-            // release velocity (caught mid-fling, not restarted).
-            UIView.animate(
-                withDuration: ZoomFlight.springDuration, delay: 0,
-                usingSpringWithDamping: ZoomFlight.springDamping,
-                initialSpringVelocity: springVelocity,
-                options: [.beginFromCurrentState, .allowUserInteraction]
-            ) {
+            // Back to the page.
+            let back = HeroTiming.animator(initialVelocity: springVelocity)
+            back.addAnimations {
                 self.destination?.setZoomDismissState(state)
                 flight.poseAsPage(cornerRadius: screenRadius)
                 dim?.alpha = 1
@@ -950,13 +946,12 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
                     scaleX: ZoomFlight.presenterDepthScale, y: ZoomFlight.presenterDepthScale
                 )
             }
+            back.startAnimation()
             settleRelease(flight: flight, at: flight.pageFrame, commit: false, generation: generation)
             return
         }
-        // A commit LANDS like the tap-back, its clock on the hero's own view (`HeroPacer`, #3004).
-        let landingAnimator = UIViewPropertyAnimator(
-            duration: ZoomFlight.springDuration, timingParameters: ZoomLandingBounce.timing
-        )
+        // A commit LANDS like the tap-back: the travel, then any bounce (`ZoomLandingBounce`); its clock on the flight (`HeroPacer`).
+        let landingAnimator = HeroTiming.animator(initialVelocity: springVelocity)
         HeroPacer.pace(landingAnimator, in: dim ?? context.containerView)
         landingAnimator.addAnimations {
             flight.land(with: bounce) {

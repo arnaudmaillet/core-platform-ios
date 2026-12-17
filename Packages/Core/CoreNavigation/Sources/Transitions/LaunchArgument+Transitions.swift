@@ -7,6 +7,10 @@ extension LaunchArgument {
     static let grabFrames = LaunchArgument("-grab-frames")
     static let grabGeometry = LaunchArgument("-grab-geometry")
     static let grabLog = LaunchArgument("-grab-log")
+    /// `-hero-curve <x1> <y1> <x2> <y2>`: every hero leg's cubic (`HeroTiming`, #3005).
+    static let heroCurve = LaunchArgument("-hero-curve")
+    /// `-hero-duration <seconds>`: every hero leg's duration (`HeroTiming`, #3005).
+    static let heroDuration = LaunchArgument("-hero-duration")
     static let heroReduceMotion = LaunchArgument("-hero-reduce-motion")
     static let textRevealLog = LaunchArgument("-text-reveal-log")
     static let zoomDemoGrabVertical = LaunchArgument("-zoom-demo-grab-vertical")
