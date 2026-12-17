@@ -19,7 +19,21 @@ struct MapSnappedNavTuning: Equatable {
     var stepMinDistance: CGFloat = 40
     /// The cones around the gesture's direction, in degrees: the first, then
     /// the wider ones when it is empty — widening instead of stopping (#2923).
+    /// Since #2982, for the faces off the screen only (`MapSnappedAim`).
     var cones: [Double] = [40, 70, 90]
+    /// The swipe's corridor (#2982, the owner 2026-12-16: "the first face
+    /// the finger points at"): a band this many points either side of the
+    /// step's way, from the focused face's drawn centre; a face whose drawn
+    /// frame it meets lies on the way. Half a large face (48 pt, the map's
+    /// commonest): the band is a face wide. Fixed — not the focused face's
+    /// size (the heard face is 88 to 168 pt: a band that wide takes the faces
+    /// beside the way) nor the candidate's (its own frame already counts).
+    var corridorHalfWidth: CGFloat = 24
+    /// The faces on the screen a step may land on lie within this many
+    /// degrees of its way (#2982): the corridor's, and when it meets none,
+    /// the nearest — the eight directions. Wider, the faces off the screen
+    /// (`cones`), then the reach.
+    var fallbackCone: Double = 45
     /// The score's angle weight: `distance × (1 + angleWeight × angle)`, the
     /// angle in radians.
     var angleWeight: Double = 2
@@ -72,14 +86,25 @@ struct MapSnappedNavTuning: Equatable {
     var zoomCentringRange: Double = 4
     /// The comfort zone (the owner 2026-12-08: the map moving at every step
     /// tires the eye): the free map less this share of its width and height
-    /// on each side. A step whose post lands inside moves only the halo; one
-    /// outside re-centres the post on the focus spot, in one glide.
+    /// on each side. A step whose post lands inside, its crown wholly in the
+    /// free map (`crownPillRoom`, `crownRingRoom`), moves only the halo; any
+    /// other re-centres the post on the focus spot, in one glide.
     var comfortInset: CGFloat = 0.2
     /// The room a heard face keeps off the free map's edge (#2811).
     var faceMargin: CGFloat = 16
+    /// The comfort zone counts the heard face's crown (#2982, r25, the owner
+    /// 2026-12-17): a step stays put only when the pill over the new heard
+    /// face and a satellite ring round both fit in the free map
+    /// (`MapSnappedCamera.crownRoom`). The pill's room over the face: its
+    /// height and its gap (`PlacementSatellites.pillFrame`), 40 pt.
+    var crownPillRoom: CGFloat = MapHeardPillView.height + PlacementSatellites.pillGap
+    /// The ring's depth round the heard face and its pill: a satellite's gap
+    /// off the heard face and its diameter (`PlacementConfig`), 68 pt.
+    var crownRingRoom = CGFloat(PlacementConfig.default.satelliteCrownGap + PlacementConfig.default.satelliteDiameter)
     /// Aim beats novelty (#2924): within this many degrees of the flick's
     /// way the nearest face wins, seen or not; #2803's score (and its seen
-    /// weight) ranks only what lies outside.
+    /// weight) ranks only what lies outside. Since #2982, among the faces off
+    /// the screen only: on the screen, the corridor's first, seen or not.
     var aimCone: Double = 20
     /// The step keeps the viewer's zoom (#2923, revision 2): a pan, a bell or
     /// a cut by distance, the globe turning at planet zoom (`MapStepMove`) —
@@ -99,11 +124,15 @@ enum MapSwipeClassifier {
         speed >= tuning.stepMinSpeed || distance >= tuning.stepMinDistance
     }
 
-    /// The direction the focus steps in for a swipe of `translation`: a swipe
-    /// up brings the post below — the opposite of the finger, as a list or
-    /// TikTok.
+    /// The direction the focus steps in for a swipe of `translation` — the
+    /// one place the finger becomes the step's way. The swipe points the way
+    /// (#2982, the owner 2026-12-16): a swipe left steps to the face on the
+    /// left of the heard one, right to the right, up to the face above, down
+    /// to the face below; the corridor runs the finger's way. Everything after
+    /// it — the aim, the corridor, the trail's way back, the camera, the ghost
+    /// thumb — reads the step's way.
     static func stepDirection(forTranslation translation: CGVector) -> CGVector {
-        CGVector(dx: -translation.dx, dy: -translation.dy)
+        translation
     }
 }
 
@@ -112,8 +141,28 @@ enum MapSwipeClassifier {
 enum MapSnappedPick {
     struct Candidate: Equatable {
         let id: String
-        /// Where its face is on the screen.
+        /// Where the pass laid its face on the screen (#2863): what a step's
+        /// camera centres and the nearest to a spot are measured on.
         let centre: CGPoint
+        /// Its frame as drawn (#2982): the springs and the lens's push
+        /// included — what the swipe's aim reads, as the faces stood when
+        /// it began. Nil: a point at `centre` (a face off the screen).
+        var drawn: Frame?
+
+        /// Where the aim sees it: its drawn centre, else `centre`.
+        var aimCentre: CGPoint { drawn?.centre ?? centre }
+        /// What the corridor meets: its drawn frame, else a point.
+        var aimFrame: Frame { drawn ?? Frame(centre: centre, halves: .zero, corner: 0) }
+    }
+
+    /// A face's frame on the screen (#2982): a rectangle with rounded
+    /// corners, a circle when they are its halves.
+    struct Frame: Equatable {
+        let centre: CGPoint
+        /// Half its width and half its height, in points.
+        let halves: CGSize
+        /// Its corners' radius, in points: at most its shorter half.
+        let corner: CGFloat
     }
 
     /// The candidate to focus from `origin` (the post focused when the
@@ -243,7 +292,8 @@ struct MapSnappedNavMode: Equatable {
 
 /// Where the camera goes for a step (#2803, the owner 2026-12-08: the map
 /// moving at every step tires the eye): nowhere when the post lands in the
-/// comfort zone, else the post re-centred on the focus spot. Pure: the
+/// comfort zone with room for its crown (#2982, r25), else the post
+/// re-centred on the focus spot. Pure: the
 /// camera's new centre in the view, nil to stay.
 enum MapSnappedCamera {
     /// How far along its centring an edge zoom is (#2808), 0 to 1: the
@@ -273,18 +323,41 @@ enum MapSnappedCamera {
 
     /// `face`: the focused face's half width and height once it is heard
     /// (#2811: a media a third of the screen wide) — the comfort zone keeps
-    /// it wholly inside the free map.
+    /// it, with its crown, wholly inside the free map (`crownRoom`).
     static func centre(
         target: CGPoint, spot: CGPoint, free: CGRect, viewCentre: CGPoint, face: CGSize = .zero,
         tuning: MapSnappedNavTuning = .standard
     ) -> CGPoint? {
         let comfort = free.insetBy(dx: free.width * tuning.comfortInset, dy: free.height * tuning.comfortInset)
-        // The face wholly inside, and a margin off the free map's edge (the
-        // owner's recording, 2026-12-10: the heard face landed against it).
-        let margin = face == .zero ? 0 : tuning.faceMargin
-        let wholly = free.insetBy(dx: face.width + margin, dy: face.height + margin)
-        guard !(comfort.contains(target) && wholly.contains(target)) else { return nil }
+        guard !(comfort.contains(target) && free.contains(crownRoom(at: target, face: face, tuning: tuning))) else {
+            return nil
+        }
         return CGPoint(x: viewCentre.x + target.x - spot.x, y: viewCentre.y + target.y - spot.y)
+    }
+
+    /// The room a heard face of half size `face` round `target` takes with
+    /// its crown (#2982, r25, the owner 2026-12-17): its outline, the pill
+    /// over it, and a ring a satellite deep round both — `ring` the larger
+    /// of `crownRingRoom` (crown gap + satellite diameter, 68 pt) and
+    /// `faceMargin` (16 pt, the owner's recording 2026-12-10: the heard face
+    /// landed against the edge), `pill` = `crownPillRoom` (pill height + its
+    /// gap, 40 pt):
+    ///
+    ///     x: target.x ± (face.width + ring)
+    ///     y: target.y − (face.height + pill + ring) … target.y + face.height + ring
+    ///
+    /// For a 134 × 168 heard media: 270 × 344 pt, its centre 192 pt below
+    /// the top. A step inside the comfort zone whose crown does not fit
+    /// recentres: in r24 a heard face that stayed ~84 pt above the focus
+    /// spot, near the top left, left its pill no room and its N and NW
+    /// satellites were refused (`pill→edge`, `edge→edge`).
+    static func crownRoom(at target: CGPoint, face: CGSize, tuning: MapSnappedNavTuning = .standard) -> CGRect {
+        let ring = max(tuning.crownRingRoom, tuning.faceMargin)
+        let above = face.height + tuning.crownPillRoom + ring
+        return CGRect(
+            x: target.x - face.width - ring, y: target.y - above,
+            width: 2 * (face.width + ring), height: above + face.height + ring
+        )
     }
 }
 

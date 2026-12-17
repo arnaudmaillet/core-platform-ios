@@ -20,10 +20,13 @@ struct MapSnappedNavTests {
         #expect(!MapSwipeClassifier.isStep(distance: 39, speed: 249), "a touch that barely moved stepped")
     }
 
-    /// The content follows the finger: a swipe up focuses the post below.
-    @Test func aSwipeUpStepsDown() {
-        let direction = MapSwipeClassifier.stepDirection(forTranslation: CGVector(dx: 0, dy: -60))
-        #expect(direction.dy > 0 && direction.dx == 0)
+    /// The swipe points the way (#2982, the owner 2026-12-16): a swipe up
+    /// focuses the post above, a swipe left the post on the left.
+    @Test func theSwipePointsTheWay() {
+        let up = MapSwipeClassifier.stepDirection(forTranslation: CGVector(dx: 0, dy: -60))
+        #expect(up.dy < 0 && up.dx == 0, "up: \(up)")
+        let left = MapSwipeClassifier.stepDirection(forTranslation: CGVector(dx: -60, dy: 0))
+        #expect(left.dx < 0 && left.dy == 0, "left: \(left)")
     }
 
     // MARK: - The pick
@@ -223,10 +226,10 @@ struct MapSnappedNavTests {
         host.field = field(probes: 2)
         var haptics: [Haptic] = []
         let nav = navigator(host, clock) { haptics.append($0) }
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(nav.focusedID == "b" && host.glides == ["b"])
         #expect(haptics.isEmpty, "a step buzzed")
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(host.fetches == 2 && host.rebounds == 1 && haptics == [.boundary], "both probes, then a rebound")
         #expect(!nav.mode.isFree && nav.focusedID == "b", "a rebound left the focus")
     }
@@ -241,13 +244,13 @@ struct MapSnappedNavTests {
         host.candidates = [candidate("a", 200, 300)]
         host.snappedDefaultFocus = "a"
         host.field = field(probes: 2)
-        // South: the swipe up; the first probe holds only a post north and
+        // South: the swipe down; the first probe holds only a post north and
         // one on the screen, the second the post south.
         host.answers = [[post("north", 49), post("shown", 47.9)], [post("south", 46), post("farSouth", 40)]]
         host.onScreen = ["shown"]
         var haptics: [Haptic] = []
         let nav = navigator(host, clock) { haptics.append($0) }
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(host.travels == ["south"] && haptics.isEmpty)
         #expect(nav.mode.isFree && nav.isFlying, "the halo stayed on during the move")
         host.candidates = [candidate("hider", 210, 500), candidate("other", 30, 40)]
@@ -261,7 +264,7 @@ struct MapSnappedNavTests {
         #expect(!nav.mode.isFree && nav.focusedID == "hider", "not the face drawn nearest the post")
         host.candidates = [candidate("hider", 200, 300)]
         host.answers = [[post("farSouth", 40)]]
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(host.travels == ["south", "farSouth"])
         host.candidates = [candidate("hider", 200, 100), candidate("far-face", 300, 700)]
         host.faceIDs = ["farSouth": "far-face"]
@@ -279,7 +282,7 @@ struct MapSnappedNavTests {
         host.answers = [[post("south", 46)]]
         host.faceIDs = ["south": "south-face"]
         let nav = navigator(host, clock) { _ in }
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(nav.mode.isFree && nav.landing?.id == "south", "the halo out on the way")
         host.candidates = [candidate("a", 200, 100), candidate("south-face", 220, 500)]
         clock.now = 0.8
@@ -296,7 +299,7 @@ struct MapSnappedNavTests {
         host.field = field(probes: 1)
         host.answers = [[post("south", 46)]]
         let nav = navigator(host, clock) { _ in }
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(nav.landing?.id == "south")
         nav.zoomGestureBegan()
         #expect(nav.landing == nil && !nav.isFlying)
@@ -443,18 +446,18 @@ struct MapSnappedNavTests {
         host.snappedDefaultFocus = "a"
         var haptics: [Haptic] = []
         let nav = navigator(host, clock) { haptics.append($0) }
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(nav.focusedID == "below" && host.glides == ["below"] && haptics.isEmpty)
         host.candidates = [candidate("below", 200, 300)]
         host.offscreen = [candidate("farBelow", 200, 1_600)]
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(host.rebounds == 1 && haptics == [.boundary], "a post beyond reach was taken")
         host.candidates = [candidate("below", 200, 300), candidate("onScreen", 200, 500)]
         host.offscreen = [candidate("near", 200, 420)]
         clock.now = 5
         nav.mapRested()
         clock.run(until: 6)
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(nav.focusedID == "onScreen", "an off-screen post beat one on the screen")
     }
 
@@ -466,7 +469,7 @@ struct MapSnappedNavTests {
         host.snappedDefaultFocus = "big"
         let nav = navigator(host, clock) { _ in }
         nav.zoomGestureBegan()
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(!nav.mode.isFree && nav.focusedID == "below" && host.glides == ["below"])
     }
 

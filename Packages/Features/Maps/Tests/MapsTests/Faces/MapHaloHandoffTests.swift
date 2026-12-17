@@ -308,11 +308,14 @@ struct MapHaloHandoffTests {
     // MARK: - The shader
 
     /// Its pipeline builds from the faces' library, and its numbers are the
-    /// MSL struct's ten `float4`s (the mark's cut's two since #2792, the
-    /// faces' shapes since #2785, the wave since #2952).
+    /// MSL struct's sixteen `float4`s (the mark's cut's two since #2792, the
+    /// faces' shapes since #2785, the wave since #2952, the aim's halo
+    /// bridge's six since #2982's hourglass).
     @Test func itsPipelineBuilds() throws {
-        #expect(MemoryLayout<MapHaloHandoffUniforms>.stride == 160)
-        #expect(MapFacesShaders.source.contains("float4 cuts; float4 outlines;\n    float4 aspects; float4 wave;\n};"))
+        #expect(MemoryLayout<MapHaloHandoffUniforms>.stride == 256)
+        let fields = "float4 cuts; float4 outlines;\n    float4 aspects; float4 wave;"
+        let bridge = " float4 axis; float4 near; float4 far; float4 melts; float4 joint;\n    float4 link;\n};"
+        #expect(MapFacesShaders.source.contains(fields + bridge))
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         let library = try device.makeLibrary(source: MapFacesShaders.source, options: nil)
         #expect(library.makeFunction(name: MapFacesShaders.handoffVertexName) != nil)

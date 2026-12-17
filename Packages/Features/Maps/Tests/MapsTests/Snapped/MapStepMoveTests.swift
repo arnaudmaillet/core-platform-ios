@@ -181,21 +181,24 @@ struct MapStepMoveTests {
         MapSnappedPick.Candidate(id: id, centre: CGPoint(x: x, y: y))
     }
 
-    /// The cone widens instead of stopping: a face 80° off the flick is
-    /// taken (40°, 70°, then 90°).
+    /// Off the screen, the cone widens instead of stopping: a face 80° off
+    /// the flick is taken (40°, 70°, then 90°). On the screen, a step stays
+    /// within ±45° (#2982).
     @Test func theConeWidensToNinetyDegrees() {
         let calm = MapSnappedNavTuning.standard
         #expect(calm.cones == [40, 70, 90])
         let up = CGVector(dx: 0, dy: -1)
         // 80° off "up": almost straight to the right, a little up.
         let side = Self.candidate("side", 200 + 100 * sin(80 * .pi / 180), 400 - 100 * cos(80 * .pi / 180))
-        func first(_ tuning: MapSnappedNavTuning) -> String? {
+        func first(_ tuning: MapSnappedNavTuning, onScreen: Bool = false) -> String? {
             MapSnappedAim.ranked(
-                from: CGPoint(x: 200, y: 400), direction: up, onScreen: [side], offScreen: { [] }, reach: 0,
-                excluding: nil, seen: [], tuning: tuning, whole: false
+                from: CGPoint(x: 200, y: 400), direction: up, onScreen: onScreen ? [side] : [],
+                offScreen: { onScreen ? [] : [side] }, reach: 1_000, excluding: nil, seen: [], tuning: tuning,
+                whole: false
             ).first?.id
         }
         #expect(first(calm) == "side")
+        #expect(first(calm, onScreen: true) == nil)
     }
 
     private static func post(_ id: String, _ latitude: Double, _ longitude: Double) -> MapSnappedReach.Post {
@@ -282,12 +285,12 @@ struct MapStepMoveTests {
         for id in ["a", "b", "c"] { host.posts[id] = Self.post("post-\(id)", 48, 2) }
         host.moves = ["post-b": .pan(duration: 0.4)]
         let nav = Self.navigator(host)
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(nav.focusedID == "b" && !nav.mode.isFree)
         #expect(host.steps.last.map { $0.id == "b" && $0.move == .pan(duration: 0.4) } == true)
         host.moves["post-c"] = .bell(levels: 2, duration: 0.9)
         host.faceIDs = ["post-c": "c"]
-        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
         #expect(host.steps.last.map { $0.id == "post-c" && $0.move == .bell(levels: 2, duration: 0.9) } == true)
         #expect(nav.mode.isFree && nav.isFlying, "the halo out through the bell")
         #expect(nav.focusedID != "c", "landed mid-bell")
@@ -310,7 +313,7 @@ struct MapStepMoveTests {
         host.moves = ["south-east": .cut]
         var haptics: [Haptic] = []
         let nav = Self.navigator(host) { haptics.append($0) }
-        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
         #expect(host.fetches == 2 && host.rebounds == 0 && haptics.isEmpty)
         #expect(host.steps.last.map { $0.id == "south-east" && $0.move == .cut } == true)
     }
@@ -325,7 +328,7 @@ struct MapStepMoveTests {
         host.answers = [[]]
         var haptics: [Haptic] = []
         let nav = Self.navigator(host) { haptics.append($0) }
-        nav.released(translation: CGVector(dx: 0, dy: 60), speed: 700)
+        nav.released(translation: CGVector(dx: 0, dy: -60), speed: 700)
         #expect(host.rebounds == 1 && haptics == [.boundary] && host.steps.isEmpty)
         #expect(!nav.mode.isFree && nav.focusedID == "a")
     }

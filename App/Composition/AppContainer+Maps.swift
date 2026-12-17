@@ -194,6 +194,12 @@ extension AppContainer {
     func makeMapTeachingDebugEntry() -> DebugDashboard.Entry {
         MapTeachingPanel.entry()
     }
+
+    /// The debug dashboard's "Map: debug overlay" (#2981): the overlay's
+    /// layers over the map, the freeze, the event log's export.
+    func makeMapDebugOverlayEntry() -> DebugDashboard.Entry {
+        MapDebugOverlayPanel.entry
+    }
     #endif
 
     /// Whether the account gave its analytics consent: false for a guest (no

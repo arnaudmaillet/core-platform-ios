@@ -1,91 +1,68 @@
 import QuartzCore
 
-// The swipe scrubs the step on the faces (#2931, the MVP): the
-// heard face shrinks toward its rank's size and the target grows toward the
-// heard size with the finger (`MapFacesScrub`); each morphs toward its shape
-// after the step, and every face the step changes — a neighbour making room,
-// a rank's new size, a face it hides — moves toward its place in the layout
-// worked out ahead (`placeAhead`), all as visual layers over the faces' own
-// springs. The halo stays on the heard face, shrinking with it. On commit
-// the springs take over from what each face draws (`bakeVisual`).
-
-/// What a face draws after the step (#2931): its size, shape and place in
-/// the layout worked out ahead.
-struct MapScrubFinal: Equatable {
-    let diameter: Double
-    let shape: MapFaceVisualShape
-    let offset: CGVector
-}
+// The swipe scrubs the step on the faces (#2931, the MVP).
+//
+// ⚠️ NOTHING MOVES WHILE THE FINGER AIMS (#2982, the owner 2026-12-16: faces
+// moving under the finger made it impossible to chain targets without going
+// back to idle). From the swipe's first slide till the finger lifts, no pass
+// runs and nothing is pushed (`aimHeld`): only the target grows, in place,
+// over its neighbours (`scrubLift`), up to `MapStepScrub.aimGrowthCap` times
+// its own size (`MapFacesScrub`), morphing toward its heard shape. The heard
+// face keeps its size and its halo, and is never covered: the target grows
+// outward from its seat, its edge keeping its crown gap from the heard face
+// (`aimNudge`, `aimRoom`). Its own satellites grow only once it is heard. Released short, the target rewinds in
+// place: nothing else moved. On commit its springs go on from what it draws
+// (`bakeVisual`), and the step pins it (`pinFocus`) — a satellite at its
+// true point, not its seat in the crown (#2982): the relens or the pass
+// grows it there to its heard size and moves the others round it — the
+// previous heard face shrinking back among them.
 
 extension MapFacesScene {
-    /// The swipe scrubs toward `target` by `progress`: the heard face
-    /// shrinks; the target, when it stands `onScreen`, grows over the
-    /// others. Every other face that followed rewinds.
+    /// The swipe scrubs toward `target` by `progress`: the target, when it
+    /// stands `onScreen`, grows in place over the others. A face that
+    /// followed and is no longer aimed at rewinds.
     func setScrub(target: String, onScreen: Bool, progress: Double) {
         guard let heard = haloID ?? topIDs.first, heard != target else { return clearScrub() }
         var finals: [String: Double] = [:]
-        if let size = rankDiameter(of: heard, after: target) { finals[heard] = size }
-        if onScreen, let size = heardDiameter(of: target) { finals[target] = size }
-        // Each morphs toward the shape it stands in after the step: a 4:5
-        // target turns into its rectangle as it grows, the heard face back.
-        if let shape = rankShape(of: heard, after: target) { scrubShapes[heard] = shape }
+        if onScreen, let size = aimDiameter(of: target) { finals[target] = size }
+        // It morphs toward the shape it stands in once heard: a 4:5 target
+        // turns into its rectangle as it grows.
         if onScreen, let shape = shape(of: target, at: .topFirst) { scrubShapes[target] = shape }
         // A text post's words, drawn before its bubble grows (#2952).
         if onScreen { prepareTextTile(target) }
-        // And toward its place: the layout after the step, worked out ahead.
-        // Every face it changes follows the slide too — a neighbour making
-        // room, a rank's new size, a face the step hides (the owner,
-        // 2026-12-14: one motion, in time with the finger).
-        if onScreen, let places = scrubPlaces, places.target == target {
-            for (id, final) in places.finals where finals[id] == nil {
-                finals[id] = final.diameter
-                scrubShapes[id] = final.shape
-            }
-        }
-        if onScreen, scrubPlaces?.target != target {
-            scrubPlaces = (target, [:])
-            placeAhead(focus: target) { [weak self] layout, frame in
-                guard let self, scrubPlaces?.target == target else { return }
-                scrubPlaces = (target, scrubFinals(after: layout, onto: target, in: frame))
-                setNeedsFrame()
-            }
-        }
         scrub.follow(
             finals, progress: progress, lifted: onScreen ? target : nil, at: CACurrentMediaTime(), base: baseDiameter
         )
         setNeedsFrame()
     }
 
-    /// Nothing aimed: every face that followed rewinds.
+    /// Nothing aimed: the face that followed rewinds.
     func clearScrub() {
         guard scrub.isActive else { return }
         scrub.follow([:], progress: 0, lifted: nil, at: CACurrentMediaTime(), base: baseDiameter)
         setNeedsFrame()
     }
 
-    /// The finger lifted: the step goes on from where the faces are
-    /// (`commits`), or they rewind.
+    /// The finger lifted: the step goes on from where the target is
+    /// (`commits`), or it rewinds in place.
     func endScrub(commits: Bool) {
         guard scrub.isActive else { return }
         guard commits else {
             scrub.release(at: CACurrentMediaTime(), base: baseDiameter)
             return setNeedsFrame()
         }
-        // Committed: each face's springs go on from what it draws — size,
-        // shape and place — into the layout after the step. Nothing jumps,
-        // even where that layout differs from the one worked out ahead.
+        // Committed: its springs go on from what it draws — size and shape —
+        // to its heard size where it is pinned (`pinFocus`). Nothing jumps.
         stepScrub(at: CACurrentMediaTime())
         for id in scrub.phases.keys { bakeVisual(of: id) }
         scrub = MapFacesScrub()
         scrubShapes = [:]
-        scrubGoals = [:]
-        scrubPlaces = nil
         scrubbedIDs = []
         setNeedsFrame()
     }
 
-    /// One frame: each scrubbed face's visual scale; the faces let go are
-    /// drawn at their own size again.
+    /// One frame: each scrubbed face's visual scale and shape; the faces let
+    /// go are drawn at their own again.
     func stepScrub(at now: CFTimeInterval) {
         guard scrub.isActive || !scrubbedIDs.isEmpty else { return }
         scrub.step(at: now)
@@ -98,23 +75,18 @@ extension MapFacesScene {
             if let final = scrubShapes[id], let own = ownShape(id) {
                 setVisualShape(MapFaceVisualShape.mix(own, final, weight: weight), of: id)
             }
-            if case .following = scrub.phases[id], let goal = scrubPlaces?.finals[id]?.offset { scrubGoals[id] = goal }
-            if let goal = scrubGoals[id], let own = model.records[id]?.current {
-                let dx = (Double(goal.dx) - own.dx) * weight
-                let dy = (Double(goal.dy) - own.dy) * weight
-                setVisualOffset(CGVector(dx: CGFloat(dx), dy: CGFloat(dy)), of: id)
-            }
+            // Never over the heard face (#2982): a slide away, as it grows
+            // or shrinks back.
+            model.setVisualOffset(aimNudge(of: id), of: id)
             drawn.insert(id)
         }
         for id in scrubbedIDs.subtracting(drawn) {
             setVisualScale(1, of: id)
             setVisualShape(nil, of: id)
-            setVisualOffset(.zero, of: id)
+            model.setVisualOffset(.zero, of: id)
             scrubShapes[id] = nil
-            scrubGoals[id] = nil
         }
         scrubbedIDs = drawn
-        if !scrub.isActive { scrubPlaces = nil }
     }
 
     /// The growing target over every other face, the halo's included.
@@ -125,61 +97,49 @@ extension MapFacesScene {
         return (lift.belowHalo.filter { $0 != id }, lift.aboveHalo + [id])
     }
 
-    /// What each face the step changes draws after it, in `layout`: the
-    /// faces drawn now whose size, shape or place differs, and those it
-    /// hides (to nothing).
-    private func scrubFinals(
-        after layout: PlacementLayout, onto target: String, in frame: MapFacesFrame
-    ) -> [String: MapScrubFinal] {
-        var finals: [String: MapScrubFinal] = [:]
-        var placed: Set<String> = []
-        for entry in layout.entries {
-            placed.insert(entry.id)
-            guard var record = model.records[entry.id], record.tier != nil, !record.isLeaving,
-                  model.isDrawn(record) else { continue }
-            let now = record.current
-            record.tier = entry.tier
-            record.offset = entry.offset
-            record.diameter = entry.diameter
-            let goal = model.goal(of: record)
-            let offset = entry.id == target
-                ? edgeShifted(entry.offset, of: target, in: frame) : CGVector(dx: goal.dx, dy: goal.dy)
-            let final = MapScrubFinal(
-                diameter: goal.scale * model.largestDiameter,
-                shape: MapFaceVisualShape(aspect: goal.aspect, corner: goal.corner), offset: offset
-            )
-            let moves = abs(Double(offset.dx) - now.dx) >= 0.5 || abs(Double(offset.dy) - now.dy) >= 0.5
-            let resizes = abs(goal.scale - now.scale) * model.largestDiameter >= 0.5
-            let reshapes = !MapFaceVisualShape(aspect: now.aspect, corner: now.corner).isNear(final.shape)
-            if moves || resizes || reshapes { finals[entry.id] = final }
+    // MARK: - The hold and the pin (#2982)
+
+    /// A finger aims, or lifted: while it aims no pass runs and no layout
+    /// is drawn (`aimHeld`); once it lifts, a layout that landed meanwhile
+    /// is drawn, and the next frame's schedule runs what waited.
+    func setAimHold(_ holds: Bool) {
+        guard aimHeld != holds else { return }
+        aimHeld = holds
+        guard !holds else { return }
+        if let layout = layoutAfterAim {
+            layoutAfterAim = nil
+            applyLayout(layout)
         }
-        for (id, record) in model.records
-        where record.tier != nil && !record.isLeaving && !placed.contains(id) && model.isDrawn(record) {
-            let now = record.current
-            finals[id] = MapScrubFinal(
-                diameter: 0, shape: MapFaceVisualShape(aspect: now.aspect, corner: now.corner),
-                offset: CGVector(dx: now.dx, dy: now.dy)
-            )
-        }
-        return finals
+        setNeedsFrame()
     }
 
-    /// `offset` for `id` as the heard face: pushed in from the screen's edge
-    /// as the heard face is (#2811, `heardEdgeShift`).
-    private func edgeShifted(_ offset: CGVector, of id: String, in frame: MapFacesFrame) -> CGVector {
-        guard let free = freeArea, let record = model.records[id], record.shape == .square || record.tile != nil,
-              record.hasPicture, let point = frame.screenPoint(record.anchor) else { return offset }
-        // A media's heard size (#2811), a text post's tile (#2952).
-        let radius = model.placement.radius(of: .topFirst, shape: record.placementShape)
-        let aspect = MapFacesModel.aspect(of: record, tier: .topFirst, showsFace: true)
-        let halves = PlacementShape.halves(radius: radius, aspect: aspect)
-        let centre = CGPoint(x: point.x + offset.dx, y: point.y + offset.dy)
-        guard let shift = MapFacesModel.edgeShift(
-            centre: centre, halves: CGSize(width: halves.width, height: halves.height), free: free,
-            margin: MapSnappedNavTuning.standard.faceMargin
-        ) else { return offset }
-        return CGVector(dx: offset.dx + shift.dx, dy: offset.dy + shift.dy)
+    /// A step onto `id`, drawn now: it stays where it stands while it is
+    /// heard (`PlacementPin`), and the others move round it as it grows.
+    /// A satellite moved into the last heard face's crown (#2982, the owner
+    /// 2026-12-16; the layout drawn still says so, `crownShifts`: the
+    /// satellites are already the new heard face's) stands at its true
+    /// point — where the pass laid it, never its seat in the crown, or each
+    /// step would drift from the map: it glides there as the camera
+    /// follows, its own crown forming round it in the same layout. Any
+    /// other face, where it is drawn.
+    func pinFocus(_ id: String) {
+        guard let frame = lastFrame, !frame.isPerspective, let record = model.records[id],
+              record.tier?.isFace == true, !record.isLeaving else {
+            focusPin = nil
+            return
+        }
+        let offset: CGVector
+        if let layout = lastLayout, layout.crownShifts[id] != nil,
+           let entry = layout.entries.first(where: { $0.id == id }) {
+            offset = layout.undisplaced[id] ?? entry.offset
+        } else {
+            let drawn = record.drawn
+            offset = CGVector(dx: drawn.dx, dy: drawn.dy)
+        }
+        focusPin = PlacementPin(id: id, offset: offset, zoom: frame.zoom)
     }
+
+    // MARK: - Sizes and shapes
 
     /// The shape `id`'s own springs draw now.
     private func ownShape(_ id: String) -> MapFaceVisualShape? {
@@ -198,32 +158,23 @@ extension MapFacesScene {
         )
     }
 
-    /// The shape the heard face `id` takes once `target` is heard.
-    private func rankShape(of id: String, after target: String) -> MapFaceVisualShape? {
-        let three = MapSnappedOrder.three(focus: target, ranked: topIDs)
-        return shape(of: id, at: three.firstIndex(of: id).map { PlacementTier.tops[$0] } ?? .large)
-    }
-
     /// What face `id`'s own springs draw now, as a diameter in points.
     private func baseDiameter(_ id: String) -> Double? {
         model.records[id].map { $0.current.scale * model.largestDiameter }
     }
 
-    /// The size `id` takes once heard: the first of the three's, for its
-    /// kind (a media's a third of the screen wide, #2811; a text post's tile,
-    /// #2952).
-    private func heardDiameter(of id: String) -> Double? {
+    /// The size the target `id` grows to while the finger aims (#2982):
+    /// `MapStepScrub.aimGrowthCap` times its resting size (r24: discreet,
+    /// the aim's cue carries the signal), never past the
+    /// size it takes once heard — the first of the three's, for its kind (a
+    /// media's a third of the screen wide, #2811; a text post's tile, #2952).
+    private func aimDiameter(of id: String) -> Double? {
         guard let record = model.records[id] else { return nil }
-        return model.placement.radius(of: .topFirst, shape: record.placementShape) * 2
-    }
-
-    /// The size the heard face `id` takes once `target` is heard: its rank
-    /// among the three after the step (`MapSnappedOrder`), else a large
-    /// face's.
-    private func rankDiameter(of id: String, after target: String) -> Double? {
-        guard let record = model.records[id] else { return nil }
-        let three = MapSnappedOrder.three(focus: target, ranked: topIDs)
-        let tier = three.firstIndex(of: id).map { PlacementTier.tops[$0] } ?? .large
-        return model.diameter(of: record, at: tier)
+        let heard = model.placement.radius(of: .topFirst, shape: record.placementShape) * 2
+        let own = model.goal(of: record).scale * model.largestDiameter
+        guard own > 0.1 else { return heard }
+        // Under Reduce Motion it keeps its size: its cue fades in (r24).
+        let cap = model.reduceMotion ? 1 : MapStepScrub.aimGrowthCap
+        return max(own, min(heard, own * cap))
     }
 }

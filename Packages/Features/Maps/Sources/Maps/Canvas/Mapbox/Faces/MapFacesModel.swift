@@ -49,9 +49,10 @@ struct MapFaceRecord {
     /// first top tier — the face the map focuses — where its bubble grows
     /// into it. Nil: none (a media, or words not known yet).
     var tile: PlacementShape.Tile?
-    /// It wears the tile's words (#2952): the one face whose text the
-    /// shader draws (`MapTextTileTexture`).
-    var wearsText = false
+    /// The words' slot it wears (#2952; two since #2982 r26,
+    /// `MapFacesTextTiles.wearers`): whose text the shader draws
+    /// (`MapTextTileTexture`). Nil: none.
+    var textSlot: Int?
     /// Its sprite sheet on the GPU, packed (`MapFaceSheetCode`), and its
     /// frames per second: drawn only while it is one of the top three
     /// (#2637). `noCell`: none.
@@ -93,6 +94,9 @@ struct MapFaceRecord {
     /// A visual offset over its springs' (#2931): the scrubbed face moves
     /// toward its place after the step with the slide. Zero: none.
     var visualOffset: CGVector = .zero
+    /// A visual opacity over its springs' (#2982, r24: the other satellites
+    /// dim while a target is aimed). 1: none.
+    var visualAlpha = 1.0
 
     var isHidden: Bool { isConcealed }
     /// Its outline as the placement places it: its shape, its picture's
@@ -378,13 +382,15 @@ struct MapFacesModel {
         return true
     }
 
-    /// `id` wears the tile's words (#2952); no other face does. Nil: none.
-    mutating func setTextOwner(_ id: String?) {
-        for (key, record) in records where record.wearsText && key != id {
-            records[key]?.wearsText = false
+    /// `ids` wear their tiles' words (#2952), each in its slot — its index;
+    /// no other face does.
+    mutating func setTextOwners(_ ids: [String]) {
+        for (key, record) in records where record.textSlot != nil && !ids.contains(key) {
+            records[key]?.textSlot = nil
         }
-        guard let id, records[id] != nil, records[id]?.wearsText == false else { return }
-        records[id]?.wearsText = true
+        for (slot, id) in ids.enumerated() where records[id] != nil && records[id]?.textSlot != slot {
+            records[id]?.textSlot = slot
+        }
     }
 
     /// `id` animates the sprite sheet `code` names at `rate` frames per
@@ -631,6 +637,12 @@ struct MapFacesModel {
         records[id]?.visualOffset = offset
     }
 
+    /// `id` draws at `alpha` times its springs' opacity (#2982, r24).
+    mutating func setVisualAlpha(_ alpha: Double, of id: String) {
+        guard records[id] != nil, records[id]?.visualAlpha != alpha else { return }
+        records[id]?.visualAlpha = alpha
+    }
+
     /// The scrubbed step committed (#2931): `id`'s springs take over from
     /// what it draws now — size, shape and place — and the visual layers
     /// go, so the layout after the step springs on from there, unseen.
@@ -767,7 +779,9 @@ struct MapFacesModel {
         if record.isBare { flags |= MapFaceInstance.Flags.bare }
         if record.rimFollowsCut { flags |= MapFaceInstance.Flags.cutRim }
         if record.isBubble { flags |= MapFaceInstance.Flags.bubble }
-        if record.wearsText { flags |= MapFaceInstance.Flags.textTile }
+        if let slot = record.textSlot {
+            flags |= slot == 0 ? MapFaceInstance.Flags.textTile : MapFaceInstance.Flags.textTileSecond
+        }
         // The corner rides in the flags' high bits (#2648): a circle's are 0.
         // At the face's drawn short side (#2949): the shaders, the author
         // mark and the halo read it there.
@@ -785,7 +799,7 @@ struct MapFacesModel {
         return MapFaceInstance(
             mercHi: split.hi, mercLo: split.lo, ecef: SIMD4(Float(ecef.x), Float(ecef.y), Float(ecef.z), 0),
             offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale * record.visualScale), size: size,
-            alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell,
+            alpha: Float(now.opacity * record.visualAlpha), dot: Float(now.dot), cell: record.cell,
             // A text post's tile wears no mark (#2952): its words say what it is.
             badge: record.tile != nil && record.tier == .topFirst ? MapFaceInstance.noCell : record.badge,
             flags: flags, rim: rim, sheet: animates ? record.sheet : MapFaceInstance.noCell,

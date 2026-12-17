@@ -159,6 +159,10 @@ extension MapFacesScene {
         laidLayout = laid.layouts.laid
         restingLayout = laid.layouts.resting
         pickableLayout = laid.layouts.pickable
+        #if DEBUG
+        // The debug overlay (#2981): the bell's swap is a pass too.
+        debugTap?.layoutWillApply(laid.layouts.shown)
+        #endif
         lastLayout = laid.layouts.shown
         closingFlowers = [:]
         model.apply(laid.layouts.shown, at: now)

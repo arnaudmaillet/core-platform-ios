@@ -8,8 +8,9 @@ import Testing
 @testable import Maps
 
 /// The heard media large (#2811; the map's own since #2944): the first of the
-/// three a third of the screen wide in 4:5 when its post is a media, the
-/// other two a quarter larger, text posts and every other face as today.
+/// three a third of the screen wide in 4:5 when its post is a media; the
+/// other two no larger since #2982 (the top three are no longer a size), text
+/// posts and every other face as today.
 struct MapHeardMediaLargeTests {
     /// One face `a` at `tier`: a media (a square shape, a picture of
     /// `aspect`) or a text post (a circle), with the media sizes of a
@@ -51,13 +52,13 @@ struct MapHeardMediaLargeTests {
         #expect(abs(square.width * square.height - portrait.width * portrait.height) < 0.5)
     }
 
-    @Test func ranksTwoAndThreeAreAQuarterLarger() throws {
-        let today = PlacementTopThree.diameters
-        for (tier, diameter) in [(PlacementTier.topSecond, today[1]), (.topThird, today[2])] {
-            let large = try frame(model(tier: tier))
-            let before = try frame(model(tier: tier, width: nil))
-            #expect(abs(large.width / before.width - 1.25) < 1e-6, "\(tier)")
-            #expect(abs(sqrt(Double(large.width * large.height)) - diameter * 1.25) < 0.01, "\(tier)")
+    /// One seat (#2982, the owner 2026-12-16: the top three are no longer a
+    /// size): only the heard media takes a media size; ranks 2–3 keep their
+    /// discs' sizes, a screen width or not.
+    @Test func onlyTheHeardMediaTakesAMediaSize() throws {
+        #expect(PlacementTopThree.mediaDiameters(screenWidth: 402).count == 1)
+        for tier in [PlacementTier.topSecond, .topThird] {
+            #expect(try frame(model(tier: tier)) == frame(model(tier: tier, width: nil)), "\(tier)")
         }
     }
 
@@ -146,21 +147,34 @@ struct MapHeardMediaLargeTests {
         #expect(MapSnappedFocus.shown("h", drawn: [], hider: nil, first: "big") == nil)
     }
 
-    /// The heard face keeps a margin off the free map's edge (the owner's
-    /// recording, 2026-12-10: it landed against the screen's corner).
-    @Test func theHeardFaceKeepsAMarginOffTheEdge() {
+    /// The heard face keeps its crown's room off the free map's edge (#2982,
+    /// r25, the owner 2026-12-17; the margin of the owner's recording,
+    /// 2026-12-10, within it): the pill over it and a satellite ring round
+    /// both, else the step recentres.
+    @Test func theHeardFaceKeepsItsCrownsRoomOffTheEdge() {
         let free = CGRect(x: 0, y: 100, width: 402, height: 600)
         let spot = CGPoint(x: 201, y: 400)
         let face = CGSize(width: 67, height: 84)
-        let margin = MapSnappedNavTuning.standard.faceMargin
-        // In the 20 % zone (from x 80.4) and wholly inside, but only 15 pt
-        // off the left edge: it recentres.
-        let tight = CGPoint(x: 82, y: 400)
-        #expect(tight.x > free.width * 0.2 && tight.x - face.width > 0 && tight.x - face.width < margin)
+        let tuning = MapSnappedNavTuning.standard
+        let ring = tuning.crownRingRoom, pill = tuning.crownPillRoom
+        #expect(ring == 68 && pill == 40)
+        // In the 20 % zone (from x 80.4), the face and its margin inside, but
+        // no room for the W satellites: it recentres.
+        let tight = CGPoint(x: 100, y: 400)
+        #expect(tight.x > free.width * 0.2 && tight.x - face.width > tuning.faceMargin && tight.x - face.width < ring)
         #expect(MapSnappedCamera.centre(target: tight, spot: spot, free: free, viewCentre: spot, face: face) != nil)
-        // With its margin: it stays.
-        let roomy = CGPoint(x: face.width + margin + 2, y: 400)
+        // In the zone (from y 220), the face inside, but no room for its pill
+        // and the N satellites over it (r24: `pill→edge`): it recentres.
+        let high = CGPoint(x: 201, y: 250)
+        #expect(high.y - face.height - free.minY > tuning.faceMargin)
+        #expect(high.y - face.height - pill - ring < free.minY)
+        #expect(MapSnappedCamera.centre(target: high, spot: spot, free: free, viewCentre: spot, face: face) != nil)
+        // With the crown's room: it stays.
+        let roomy = CGPoint(x: face.width + ring + 2, y: 400)
         #expect(MapSnappedCamera.centre(target: roomy, spot: spot, free: free, viewCentre: spot, face: face) == nil)
+        #expect(MapSnappedCamera.crownRoom(at: roomy, face: face) == CGRect(
+            x: 2, y: 400 - 84 - 40 - 68, width: 2 * (67 + 68), height: 84 + 40 + 68 + 84 + 68
+        ))
     }
 
     /// A heard face chosen at rest (after a zoom out) against the edge: the

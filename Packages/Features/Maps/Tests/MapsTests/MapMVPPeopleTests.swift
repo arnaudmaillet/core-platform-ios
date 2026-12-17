@@ -228,22 +228,51 @@ struct MapHeardPillTests {
         #expect(MapHeardPillView.detail(age: nil, reason: .topNearby) == "· Top nearby")
     }
 
-    /// Under the face, or above it where the row is; never over it; inside
-    /// the margins.
+    /// Above the face (#2982, r23), or under it where the top bar is; never
+    /// on it; inside the margins.
     @Test func thePillNeverCoversTheFace() {
         let bounds = CGRect(x: 0, y: 0, width: 402, height: 874)
         let insets = UIEdgeInsets(top: 60, left: 16, bottom: 160, right: 16)
         let size = CGSize(width: 140, height: 32)
         let face = CGRect(x: 150, y: 300, width: 100, height: 100)
-        let below = MapsViewController.pillFrame(face: face, size: size, bounds: bounds, insets: insets)
-        #expect(below.minY == face.maxY + 8 && abs(below.midX - face.midX) < 0.5)
-        let low = CGRect(x: 150, y: 620, width: 100, height: 100)
-        let above = MapsViewController.pillFrame(face: low, size: size, bounds: bounds, insets: insets)
-        #expect(above.maxY == low.minY - 8)
+        let above = MapsViewController.pillFrame(face: face, size: size, bounds: bounds, insets: insets)
+        #expect(above.maxY == face.minY - 8 && abs(above.midX - face.midX) < 0.5)
+        let high = CGRect(x: 150, y: 80, width: 100, height: 100)
+        let below = MapsViewController.pillFrame(face: high, size: size, bounds: bounds, insets: insets)
+        #expect(below.minY == high.maxY + 8)
         let edge = CGRect(x: -20, y: 300, width: 60, height: 60)
         let inside = MapsViewController.pillFrame(face: edge, size: size, bounds: bounds, insets: insets)
         #expect(inside.minX == 16)
-        #expect(!below.intersects(face) && !above.intersects(low))
+        #expect(!above.intersects(face) && !below.intersects(high))
+    }
+
+    /// A swipe's target under the heard face (#2982, r24: the ghost
+    /// thumb's lesson toward the S satellite showed the pill, half
+    /// materialized, over the heard face's bottom): over that target the
+    /// pill would lie on the heard face, so it has no place there and stays
+    /// unseen; over a target beside the heard face it stands as at rest.
+    @Test func thePillOnATargetNeverLiesOnTheHeardFace() {
+        let bounds = CGRect(x: 0, y: 0, width: 440, height: 956)
+        let insets = UIEdgeInsets(top: 70, left: 16, bottom: 219, right: 16)
+        let size = CGSize(width: 134, height: 32)
+        let heard = CGRect(x: 100, y: 213, width: 134, height: 168)
+        // The S satellite: 60 pt, 8 pt under the heard face.
+        let south = CGRect(x: 137, y: heard.maxY + 8, width: 60, height: 60)
+        let plain = MapsViewController.pillFrame(face: south, size: size, bounds: bounds, insets: insets)
+        #expect(plain.intersects(heard), "over the S target, the pill is on the heard face")
+        #expect(MapsViewController.targetPillFrame(
+            face: south, heard: heard, size: size, bounds: bounds, insets: insets
+        ) == nil)
+        // The E target grown to its heard size beside it: the pill over it
+        // is clear.
+        let east = CGRect(x: heard.maxX + 8, y: heard.minY, width: 134, height: 168)
+        let beside = MapsViewController.targetPillFrame(
+            face: east, heard: heard, size: size, bounds: bounds, insets: insets
+        )
+        #expect(beside == MapsViewController.pillFrame(face: east, size: size, bounds: bounds, insets: insets))
+        #expect(MapsViewController.targetPillFrame(
+            face: south, heard: nil, size: size, bounds: bounds, insets: insets
+        ) == plain, "no heard face drawn: as at rest")
     }
 }
 

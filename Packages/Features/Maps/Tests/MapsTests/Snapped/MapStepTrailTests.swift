@@ -94,8 +94,9 @@ struct MapStepTrailTests {
         return host
     }
 
-    private static let stepDown = CGVector(dx: 0, dy: -60)   // the finger up: a step down
-    private static let stepUp = CGVector(dx: 0, dy: 60)
+    // The swipe points the way (#2982): the finger down, a step down.
+    private static let stepDown = CGVector(dx: 0, dy: 60)
+    private static let stepUp = CGVector(dx: 0, dy: -60)
 
     private func flick(_ nav: MapSnappedNavigator, _ translation: CGVector) {
         nav.released(translation: translation, speed: 1_200)
@@ -153,10 +154,10 @@ struct MapStepTrailTests {
         flick(nav, Self.stepDown)
         flick(nav, Self.stepUp)
         #expect(nav.focusedID == "b" && nav.trail.ahead.count == 1)
-        flick(nav, CGVector(dx: -80, dy: 0))                  // a step right
+        flick(nav, CGVector(dx: 80, dy: 0))                   // a step right
         #expect(nav.focusedID == "e" && nav.trail.ahead.isEmpty)
         let asked = host.asked.count
-        flick(nav, CGVector(dx: 80, dy: 0))                   // back left
+        flick(nav, CGVector(dx: -80, dy: 0))                  // back left
         #expect(nav.focusedID == "b" && host.asked.count == asked)
     }
 

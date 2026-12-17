@@ -27,22 +27,49 @@ struct MapTextTileSource {
 }
 
 /// The scene's tiles (#2952): the words by face, the tiles they make at the
-/// screen's width, and the face wearing the words now.
+/// screen's width, and the faces wearing the words now.
 struct MapFacesTextTiles {
     var sources: [String: MapTextTileSource] = [:]
     var tiles: [String: MapTextTile] = [:]
-    /// The face wearing the words, and how much of them shows.
-    var owner: String?
-    var share = 0.0
-    var target = 0.0
+    /// The faces wearing the words, slot by slot (`slots` at most), and how
+    /// much of them shows, by face.
+    var owners: [String] = []
+    var shares: [String: Double] = [:]
+    var targets: [String: Double] = [:]
     var lastStep: CFTimeInterval = 0
     /// The pictures being drawn ahead, by key.
     var drawing: Set<String> = []
     /// The rules, the body's size the app's (#2149).
     var rules = MapTextTile.Rules.shipped
 
+    /// ⚠️ TWO FACES WEAR THEIR WORDS AT ONCE (#2982, r26, the owner's device
+    /// recording 2026-12-17: the heard wide tile drawn as a plain white
+    /// rounded rect, no text, while the finger aimed at a small text
+    /// satellite — that one showing its words). One slot held the words of
+    /// the face grown furthest toward its tile; since #2982 the heard face
+    /// keeps its tile while a target grows (nothing else moves), so the
+    /// aimed text target morphs to its tile's ratio too — both fully grown,
+    /// the tie went to whichever the dictionary listed first, and the other
+    /// tile stood empty; a commit's crossing (the old heard face shrinking,
+    /// the new one growing, both past the words' threshold) emptied one too.
+    /// Now the two faces grown furthest each wear their own.
+    static let slots = 2
+
+    /// The faces that wear their words, from each face's growth toward its
+    /// tile (`MapTextTileFade.growth`, none at 0): the furthest grown first,
+    /// the heard face first on a tie, then by id — never the dictionary's
+    /// order. Pure.
+    static func wearers(growths: [String: Double], heard: String?) -> [String] {
+        let ranked = growths.filter { $0.value > 0 }.sorted { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value > rhs.value }
+            if (lhs.key == heard) != (rhs.key == heard) { return lhs.key == heard }
+            return lhs.key < rhs.key
+        }
+        return Array(ranked.prefix(slots).map(\.key))
+    }
+
     /// Whether the words still cross-fade (Reduce Motion): frames wanted.
-    var isFading: Bool { abs(share - target) > 0.001 }
+    var isFading: Bool { shares.contains { abs($0.value - (targets[$0.key] ?? 0)) > 0.001 } }
 }
 
 extension MapFacesScene {
@@ -80,47 +107,56 @@ extension MapFacesScene {
         return textTiles.tiles[id]
     }
 
-    /// One frame: the face grown furthest toward its tile wears the words,
-    /// their share by its growth (`MapTextTileFade`). ⚠️ THEIR PICTURE IS
-    /// THERE FROM THE GROWTH'S FIRST FRAME (the owner's device check,
-    /// 2026-12-15: never a card grown empty, then its words in one frame):
-    /// drawn ahead (`prepareTextTile`), else drawn here, at once, before the
-    /// face has grown at all — the render binds it before it draws.
+    /// One frame: the faces grown furthest toward their tiles wear their
+    /// words (two at most, `MapFacesTextTiles.wearers`), each their share by
+    /// its growth (`MapTextTileFade`). ⚠️ THEIR PICTURE IS THERE FROM THE
+    /// GROWTH'S FIRST FRAME (the owner's device check, 2026-12-15: never a
+    /// card grown empty, then its words in one frame): drawn ahead
+    /// (`prepareTextTile`), else drawn here, at once, before the face has
+    /// grown at all — the render binds it before it draws.
     func stepTextTile(at now: CFTimeInterval) {
-        var best: (id: String, growth: Double)?
+        var growths: [String: Double] = [:]
         for (id, tile) in textTiles.tiles {
             guard let record = model.records[id], model.isDrawn(record), record.tier != nil else { continue }
-            let growth = MapTextTileFade.growth(aspect: record.drawn.aspect, ratio: tile.ratio)
-            guard growth > 0, growth > (best?.growth ?? 0) else { continue }
-            best = (id, growth)
+            growths[id] = MapTextTileFade.growth(aspect: record.drawn.aspect, ratio: tile.ratio)
         }
+        let owners = MapFacesTextTiles.wearers(growths: growths, heard: haloID ?? topIDs.first)
         let elapsed = textTiles.lastStep == 0 ? 0 : now - textTiles.lastStep
         textTiles.lastStep = now
-        if best?.id != textTiles.owner {
+        if owners != textTiles.owners {
             #if DEBUG
             if MapboxCanvas.logsTopThree {
                 let tiers = topIDs.prefix(1).map { "\($0):\(model.records[$0]?.tier.map { "\($0)" } ?? "-")" }
-                print("MAPFACES text-tile owner=\(best?.id ?? "-") growth=\(best?.growth ?? 0) first=\(tiers)")
+                let grown = owners.map { "\($0):" + String(format: "%.2f", growths[$0] ?? 0) }
+                print("MAPFACES text-tile owners=\(grown.joined(separator: ",")) first=\(tiers)")
             }
             #endif
-            textTiles.owner = best?.id
-            textTiles.share = 0
-            model.setTextOwner(best?.id)
+            textTiles.owners = owners
+            model.setTextOwners(owners)
         }
-        guard let best, let tile = textTiles.tiles[best.id] else {
-            textTiles.target = 0
-            renderer.textKey = nil
-            renderer.textUniform = .zero
-            return
+        var keys: [String?] = Array(repeating: nil, count: MapFacesTextTiles.slots)
+        var uniform = SIMD4<Float>()
+        for (slot, id) in owners.enumerated() {
+            guard let tile = textTiles.tiles[id], let growth = growths[id] else { continue }
+            let key = textTileKey(id, tile)
+            if !renderer.textTile.holds(key) { drawTextTileNow(id, tile, key: key) }
+            let target = renderer.textTile.holds(key) ? MapTextTileFade.text(growth: growth) : 0
+            textTiles.targets[id] = target
+            let share = MapTextTileFade.step(
+                textTiles.shares[id] ?? 0, toward: target, elapsed: elapsed, reducesMotion: model.reduceMotion
+            )
+            textTiles.shares[id] = share
+            keys[slot] = key
+            // x, z the first slot's share and ratio; y, w the second's.
+            uniform[slot] = Float(share)
+            uniform[slot + 2] = Float(tile.ratio)
         }
-        let key = textTileKey(best.id, tile)
-        if !renderer.textTile.holds(key) { drawTextTileNow(best.id, tile, key: key) }
-        textTiles.target = renderer.textTile.holds(key) ? MapTextTileFade.text(growth: best.growth) : 0
-        textTiles.share = MapTextTileFade.step(
-            textTiles.share, toward: textTiles.target, elapsed: elapsed, reducesMotion: model.reduceMotion
-        )
-        renderer.textKey = key
-        renderer.textUniform = SIMD4(Float(textTiles.share), 0, Float(tile.ratio), 0)
+        for id in textTiles.shares.keys where !owners.contains(id) {
+            textTiles.shares[id] = nil
+            textTiles.targets[id] = nil
+        }
+        renderer.textKeys = keys
+        renderer.textUniform = uniform
     }
 
     /// `id`'s words drawn ahead, off the main thread (#2952): it is about to

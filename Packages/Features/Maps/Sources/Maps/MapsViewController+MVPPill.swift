@@ -13,11 +13,11 @@ enum MapHeardPillCue: Equatable {
 }
 
 // The heard pill follows the swipe (#2948, `MapHeardPillMotion`): it leaves
-// the heard face as the slide starts and comes in under the target face as
+// the heard face as the slide starts and comes in over the target face as
 // that face grows, its words the target's before it shows; released short it
 // goes back with the faces' rewind; a step carries it along the faces'
-// landing. Every frame it stands under the face it is on, where that face is
-// drawn now.
+// landing. Every frame it stands over the face it is on (under it near the
+// free map's top, #2982 r23), where that face is drawn now.
 
 extension MapsViewController {
     /// The canvas's swipe and steps reach the pill, once (`installMVPPeople`).
@@ -97,7 +97,7 @@ extension MapsViewController {
 
     /// One frame of the ride: during a step, the pill where the progress
     /// puts it — leaving the heard face, unseen, or arriving under the
-    /// target — under that face as it is drawn now; at rest, under its face.
+    /// target — by that face as it is drawn now; at rest, by its face.
     func ridePill(progress: Double) {
         guard let pill = mvp.heardPill, let mapbox = canvas as? MapboxCanvas else { return }
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
@@ -105,7 +105,7 @@ extension MapsViewController {
             // No step carries it: never a presence held partway (#2948) —
             // whole at rest, gone otherwise.
             if pill.isScrubbingPresence { pill.settlePresence(whole: mvp.pillMotion.phase != .hidden) }
-            if let face = pillFaceFrame(mapbox, id: mvp.pillFaceID) { standPill(pill, under: face) }
+            if let face = pillFaceFrame(mapbox, id: mvp.pillFaceID) { standPill(pill, by: face) }
             return
         }
         let presence = MapHeardPillMotion.presence(progress: progress)
@@ -113,7 +113,7 @@ extension MapsViewController {
             if mvp.pillOnTarget { pillChangesFace(pill, toTarget: false) }
             // A pill that was not shown as the step began shows nothing here.
             guard let face = pillFaceFrame(mapbox, id: mvp.pillFaceID) else { return }
-            standPill(pill, under: face)
+            standPill(pill, by: face)
             pill.setPresence(presence.amount, reduceMotion: reduceMotion)
             return
         }
@@ -125,14 +125,18 @@ extension MapsViewController {
         if let target = mvp.pillTarget, !mvp.pillOnTarget || target.post == nil {
             pillChangesFace(pill, toTarget: true)
         }
-        guard let target = mvp.pillTarget, target.post != nil, let face = pillFaceFrame(mapbox, id: target.id) else {
+        guard let target = mvp.pillTarget, target.post != nil, let face = pillFaceFrame(mapbox, id: target.id),
+              Self.targetPillFrame(
+                  face: face, heard: pillFaceFrame(mapbox, id: mvp.pillFaceID), size: pill.bounds.size,
+                  bounds: view.bounds, insets: chromeInsets
+              ) != nil else {
             // No target yet (a flick's focus comes a moment later), no face
-            // drawn for it (off the screen), or no author to name: nothing
-            // shows until there is.
+            // drawn for it (off the screen), no author to name, or no place
+            // off the heard face: nothing shows until there is.
             pill.settlePresence(whole: false)
             return
         }
-        standPill(pill, under: face)
+        standPill(pill, by: face)
         pill.setPresence(presence.amount, reduceMotion: reduceMotion)
     }
 
@@ -188,9 +192,32 @@ extension MapsViewController {
         return mapbox.mapView.convert(face.frame, to: view)
     }
 
-    /// The pill under `face` (above it near the row), its menu opening away
-    /// from the face (#2948).
-    func standPill(_ pill: MapHeardPillView, under face: CGRect) {
+    /// Where the pill stands on a step's target `face`: over it, as at rest
+    /// (`pillFrame`) — or nil where it would lie on the `heard` face it
+    /// leaves. Pure.
+    ///
+    /// ⚠️ OVER A TARGET UNDER THE HEARD FACE IS ON THE HEARD FACE (#2982,
+    /// r24: a capture at the opening showed "Chloé · 2d · Top nearby",
+    /// half materialized, over the bottom of the heard face). The ghost
+    /// thumb's lesson (#2940, `MAPTEACH ghost … way=0.08,1.00 toward=m47`)
+    /// scrubbed toward the S satellite, and the pill arrived on it with the
+    /// scrub's presence — over it since r23, so in the crown's 8 pt gap and
+    /// 32 pt into the heard face; the ghost lifted and the pill went back
+    /// over the heard face. Any swipe toward the S, SW or SE ways did the
+    /// same. There the pill stays unseen: it shows on the target once it
+    /// stands clear of the face it leaves, else at rest, over the new heard
+    /// face, where it fades in (`placeHeardPill`).
+    nonisolated static func targetPillFrame(
+        face: CGRect, heard: CGRect?, size: CGSize, bounds: CGRect, insets: UIEdgeInsets
+    ) -> CGRect? {
+        let frame = pillFrame(face: face, size: size, bounds: bounds, insets: insets)
+        guard let heard, frame.intersects(heard) else { return frame }
+        return nil
+    }
+
+    /// The pill over `face` (under it near the free map's top, #2982 r23),
+    /// its menu opening away from the face (#2948).
+    func standPill(_ pill: MapHeardPillView, by face: CGRect) {
         let frame = Self.pillFrame(face: face, size: pill.bounds.size, bounds: view.bounds, insets: chromeInsets)
         pill.center = CGPoint(x: frame.midX, y: frame.midY)
         pill.surface.opensUpward = MapHeardMenuLift.side(pill: frame, face: face) == .above

@@ -7,7 +7,9 @@ import Foundation
 //
 // - a flick against the last step's way (within ±45°) goes back to the post
 //   it left, with the same camera move backwards (#2923's revision 2: the
-//   same pan, bell or cut); flicks back walk the trail post by post;
+//   same pan, bell or cut); flicks back walk the trail post by post — only
+//   when that post is the first face the finger points at (#2982, the
+//   navigator decides): the way back never jumps over a face;
 // - after going back, a flick the way the next step went goes forward
 //   again; any other step drops what lay ahead, as a browser does;
 // - the trail is the session's: a new visit starts a new one. The viewer's

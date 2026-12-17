@@ -81,6 +81,8 @@ extension MapboxCanvas {
     /// its distance says (250–600 ms), with no overshoot.
     func snappedStep(to target: MapSnappedPick.Candidate, move: MapStepMove) {
         guard move.keepsFaces, let post = snappedPost(ofFace: target.id) else { return snappedGlide(to: target) }
+        // The new heard face stays where it stands; the others move (#2982).
+        faces.pinFocus(target.id)
         let holds = faces.lastLayout?.entries.contains { $0.id == target.id } ?? false
         if holds { faces.holdLayout() } else { faces.releaseLayout() }
         // In the comfort zone: the map stays.

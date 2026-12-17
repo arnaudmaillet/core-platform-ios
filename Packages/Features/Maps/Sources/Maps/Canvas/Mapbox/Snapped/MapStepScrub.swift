@@ -2,9 +2,9 @@ import CoreGraphics
 import Foundation
 
 // The swipe scrubs the step (#2931, the owner 2026-12-14): while the finger
-// slides, the heard face shrinks and the target grows with it, through a
-// spring, up to the reach; released short of it (projected with its speed, as
-// iOS decides), both rewind on their own. Direct manipulation, as iOS's
+// slides, the target grows with it, in place, through a spring, up to the
+// reach (#2982: nothing else moves, `aimGrowthCap`); released short of it
+// (projected with its speed, as iOS decides), it rewinds on its own. Direct manipulation, as iOS's
 // interactive transitions: the faces themselves show the gesture. Pure: the
 // navigator and the faces read it.
 
@@ -50,6 +50,16 @@ enum MapStepScrub {
     /// A crossing of the reach arms the step once; it re-arms below this
     /// much of it, silently.
     static let rearmBelow = 0.85
+    /// ⚠️ NOTHING MOVES WHILE THE FINGER AIMS (#2982, the owner 2026-12-16:
+    /// faces moving under the finger made chaining targets impossible). The
+    /// target grows in place over its neighbours, up to this many times its
+    /// own size and never past its heard size. Device r13 asked for the heard
+    /// size (no cap); since r24 the aim's cue carries the signal — the halo
+    /// bridge (r26) and the pre-halo (`MapAimCueTuning`) — so the growth is
+    /// discreet (the owner's design, 2026-12-16). None under Reduce Motion:
+    /// the cue fades in instead. The others re-arrange round it at the
+    /// commit, where it stands.
+    static let aimGrowthCap = 1.2
     /// The off-screen target's edge thumbnail, smallest to largest (points).
     static let edgeThumbSides: ClosedRange<CGFloat> = 20...24
 
@@ -74,6 +84,19 @@ enum MapStepScrub {
     /// reach crossed, or the slide projected with its speed past it.
     static func commits(distance: CGFloat, speed: CGFloat) -> Bool {
         Double(distance) + Double(speed) * projection >= Double(reach)
+    }
+
+    /// How far a release now is from taking the step, 0…1 (#2982, r24): the
+    /// slide projected with its speed, 0 at `start`, 1 exactly when a
+    /// release would step (`commits`) — never 1 below it, so the light
+    /// impact and the pre-halo's full light (r28) and the step are one rule
+    /// (`MapScrubArming`).
+    static func commitProgress(distance: CGFloat, speed: CGFloat) -> Double {
+        if commits(distance: distance, speed: speed) { return 1 }
+        let projected = Double(distance) + Double(speed) * projection
+        let span = Double(reach - start)
+        guard span > 0 else { return 0 }
+        return min(max((projected - Double(start)) / span, 0), Double(1).nextDown)
     }
 
     /// One frame of the critically damped follow: `value` and its
@@ -158,7 +181,9 @@ struct MapScrubArming: Equatable {
 
 /// The aim's hysteresis (#2931): the face the swipe grows stays until the
 /// finger's way has turned `MapStepScrub.hysteresis` degrees from where that
-/// face last won — no flicker between two faces near the boundary.
+/// face last won — no flicker between two faces near the boundary. Nothing
+/// moves while the finger aims (#2982, the owner 2026-12-16): the aim reads
+/// the faces as they stood when it began, so only the finger switches it.
 struct MapAimLatch: Equatable {
     /// The face aimed at now.
     private(set) var id: String?
@@ -166,8 +191,8 @@ struct MapAimLatch: Equatable {
     private var won: CGVector?
 
     /// The best face for the way `direction` is `best`; `latchedHolds`
-    /// whether the face aimed at until now is still in the cones. Returns
-    /// the face aimed at.
+    /// whether the face aimed at until now is still within reach of the way.
+    /// Returns the face aimed at.
     mutating func update(
         best: String?, direction: CGVector, latchedHolds: Bool, margin: Double = MapStepScrub.hysteresis
     ) -> String? {
@@ -195,4 +220,7 @@ struct MapSnappedScrub: Equatable {
     let onScreen: Bool
     let progress: Double
     let origin: CGPoint
+    /// Whether a release now steps (#2982, r28: `MapStepScrub
+    /// .commitProgress` at 1): the target's pre-halo comes up to full.
+    var armed = false
 }

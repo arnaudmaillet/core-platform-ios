@@ -264,6 +264,11 @@ extension MapboxCanvas: MapFacesSceneHost {
 
     func facesDidLayOut() {
         accessibility.setNeedsRebuild()
+        #if DEBUG
+        logCrownOutcome()
+        #endif
+        // The crown as drawn held; a settle owed waits for the faces (#2982).
+        crownLaidOut()
         // A pass at rest (markers arriving, a zoom's last pass): the three
         // are picked again from it (#2637).
         if movers == 0, !fingerWatch.isDown, !topThreeRest.isPending { scheduleTopThreePick() }

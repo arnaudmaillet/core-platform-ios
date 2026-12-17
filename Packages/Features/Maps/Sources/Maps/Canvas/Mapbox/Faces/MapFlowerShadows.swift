@@ -60,6 +60,10 @@ enum MapFlowerShadows {
     /// petal's nearest edge, rising as `t` to this power — clear at the dot,
     /// a third of its darkest half way, darkest at the petal.
     static let gradientCurve = 1.6
+    /// A satellite's tether's darkness, a share of a petal's (#2982, the
+    /// owner 2026-12-16: a discreet tether from the face in its crown to its
+    /// true point — long ones across the map are common).
+    static let tetherStrength = 0.35
 
     /// A shadow's darkness along it, 0…1 of `shadowOpacity`: 0 at the dot
     /// (`t` 0), 1 at its petal's nearest edge (`t` 1) and under it. The
@@ -69,12 +73,15 @@ enum MapFlowerShadows {
     }
 
     /// A flower as the frame draws it: its anchor, its dot on the screen,
-    /// the scale there (a tilted camera's distance), and its petals drawn now.
+    /// the scale there (a tilted camera's distance), and its petals drawn
+    /// now; its shadows' share of their darkness (1; a satellite's tether,
+    /// `tetherStrength`).
     struct Flower {
         let anchor: String
         let dot: CGPoint
         var scale = 1.0
         let petals: [MapFaceSlot]
+        var strength = 1.0
     }
 
     /// A dot drawn: whose it is, where, and how much it shows (a tap's target
@@ -107,7 +114,7 @@ enum MapFlowerShadows {
             let share = openness(of: petal, dot: flower.dot, scale: flower.scale)
             open.append(share)
             guard share > 0.001, let branch = MapFlowerBranch(
-                dot: flower.dot, petal: petal, scale: flower.scale, alpha: shadowOpacity * share
+                dot: flower.dot, petal: petal, scale: flower.scale, alpha: shadowOpacity * share * flower.strength
             ) else { continue }
             branches.append(branch)
         }
@@ -350,20 +357,27 @@ enum MapFlowerShaders {
 extension MapFacesScene {
     /// The frame's flower pass (#2863): the last layout's flowers, and those
     /// it dropped while their petals glide home, from where their faces
-    /// stand now. Remembers the dots drawn, for the taps.
+    /// stand now — and its satellites' tethers (#2982), each a flower of one
+    /// petal on its own true point, fainter. Remembers the dots drawn, for
+    /// the taps.
     func flowerPass(_ frame: MapFacesFrame) -> MapFlowerPass {
         var flowers: [MapFlowerShadows.Flower] = []
-        let open = lastLayout?.flowers ?? [:]
-        for (anchor, petals) in open.merging(closingFlowers, uniquingKeysWith: { own, _ in own })
+        let open = Self.drawnFlowers(lastLayout)
+        for (key, petals) in open.merging(closingFlowers, uniquingKeysWith: { own, _ in own })
             .sorted(by: { $0.key < $1.key }) {
-            if open[anchor] == nil, petals.allSatisfy({ !model.active.contains($0) }) {
+            if open[key] == nil, petals.allSatisfy({ !model.active.contains($0) }) {
                 // Home: nothing left to draw.
-                closingFlowers[anchor] = nil
+                closingFlowers[key] = nil
                 continue
             }
+            let tethered = Self.tetheredID(key)
+            let anchor = tethered ?? key
             guard let record = model.records[anchor], let dot = frame.placed(record.anchor) else { continue }
             let slots = petals.compactMap { model.slot(of: $0, placing: { frame.placed($0) }) }.filter { !$0.isDot }
-            flowers.append(MapFlowerShadows.Flower(anchor: anchor, dot: dot.point, scale: dot.scale, petals: slots))
+            flowers.append(MapFlowerShadows.Flower(
+                anchor: anchor, dot: dot.point, scale: dot.scale, petals: slots,
+                strength: tethered == nil ? 1 : MapFlowerShadows.tetherStrength
+            ))
         }
         let drawn = MapFlowerShadows.draw(flowers)
         flowerDots = drawn.dots
@@ -373,10 +387,11 @@ extension MapFacesScene {
     /// A layout landed: the flowers it no longer holds close as their petals
     /// glide home; one it holds again is open.
     func noteClosingFlowers(from old: PlacementLayout?, to new: PlacementLayout) {
-        for (anchor, petals) in old?.flowers ?? [:] where new.flowers[anchor] == nil {
-            closingFlowers[anchor] = petals
+        let shown = Self.drawnFlowers(new)
+        for (key, petals) in Self.drawnFlowers(old) where shown[key] == nil {
+            closingFlowers[key] = petals
         }
-        for anchor in new.flowers.keys { closingFlowers[anchor] = nil }
+        for key in shown.keys { closingFlowers[key] = nil }
         #if DEBUG
         if MapboxCanvas.logsTopThree, old?.flowers != new.flowers {
             let shown = new.flowers.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value.count)" }
@@ -384,4 +399,22 @@ extension MapFacesScene {
         }
         #endif
     }
+
+    /// `layout`'s flowers and its satellites' tethers (#2982): each tether a
+    /// flower of one petal, the satellite, on its own true point, keyed
+    /// apart (`tetheredID`) so it closes as a flower does — its face gliding
+    /// home, its shadow shortening to nothing, its dot fading.
+    static func drawnFlowers(_ layout: PlacementLayout?) -> [String: [String]] {
+        guard let layout else { return [:] }
+        var drawn = layout.flowers
+        for id in layout.tethers { drawn[tetherPrefix + id] = [id] }
+        return drawn
+    }
+
+    /// The satellite a tether's key stands for; nil for a flower's.
+    static func tetheredID(_ key: String) -> String? {
+        key.hasPrefix(tetherPrefix) ? String(key.dropFirst(tetherPrefix.count)) : nil
+    }
+
+    private static let tetherPrefix = "tether:"
 }

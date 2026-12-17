@@ -38,6 +38,8 @@ extension MapFacesScene {
     func setTopThree(_ ids: [String]) -> Bool {
         guard ids != topIDs else { return false }
         topIDs = ids
+        // A pin holds for its face only while it is heard (#2982).
+        if focusPin?.id != ids.first { focusPin = nil }
         refreshSheets()
         setHaloFace(ids.first)
         // A text post's words, drawn before its bubble grows (#2952).
@@ -73,11 +75,45 @@ extension MapFacesScene {
             guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
                   record.hasPicture, let anchor = frame.screenPoint(record.anchor) else { return nil }
             // Where the pass laid it, not where the focus pushed it (#2863,
-            // `PlacementLens`): a push never changes the steps' order.
+            // `PlacementLens`): the camera centres a step's post there.
             let offset = layout.undisplaced[entry.id] ?? entry.offset
-            return MapSnappedPick.Candidate(
+            var candidate = MapSnappedPick.Candidate(
                 id: entry.id, centre: CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
             )
+            // And as it is drawn now (#2982): what the swipe's corridor
+            // meets — the taps' slot (`MapFaceSlot`), the lens's push
+            // included. A swipe reads them once, as it starts, and holds
+            // them still till it lifts (`MapSnappedNavigator.aimCandidates`).
+            if let slot = model.slot(of: entry.id, includingHidden: true, placing: { frame.placed($0) }) {
+                let halves = slot.halves
+                candidate.drawn = MapSnappedPick.Frame(
+                    centre: slot.centre, halves: CGSize(width: halves.width, height: halves.height),
+                    corner: CGFloat(slot.corner)
+                )
+            }
+            return candidate
+        }
+    }
+
+    /// The faces as the last pass laid them, before the lens (#2982,
+    /// `laidLayout`): what the satellites are frozen from. A face the
+    /// crown's keep-out dropped to a dot, or whose picture has not landed
+    /// yet, counts — `drawnFaces` leaves both out, and a crown frozen from
+    /// them starved itself (r19). Each at its laid place, at its drawn size
+    /// when drawn.
+    func laidFaces() -> [MapSnappedPick.Candidate] {
+        guard let frame = lastFrame, let laid = laidLayout else { return [] }
+        var drawn: [String: MapSnappedPick.Frame] = [:]
+        for face in drawnFaces() { drawn[face.id] = face.drawn }
+        return laid.entries.compactMap { entry in
+            guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
+                  let anchor = frame.screenPoint(record.anchor) else { return nil }
+            let centre = CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy)
+            var candidate = MapSnappedPick.Candidate(id: entry.id, centre: centre)
+            candidate.drawn = drawn[entry.id].map { face in
+                MapSnappedPick.Frame(centre: centre, halves: face.halves, corner: face.corner)
+            }
+            return candidate
         }
     }
 

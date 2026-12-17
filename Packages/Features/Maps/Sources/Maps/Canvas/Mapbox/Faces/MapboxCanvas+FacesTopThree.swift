@@ -66,9 +66,19 @@ extension MapboxCanvas {
         if Self.logsTopThree { topThreeScores = PlacementTopThree.scoring(posts, in: viewport) }
         // Decided: a pick coming back to a three it left, nothing having
         // changed, leaves the three as they are (the owner 2026-12-15).
+        #if DEBUG
+        let wanted = picked
+        #endif
         picked = topThreeLatch.settle(picked, current: faces.topIDs, data: faces.indexVersion)
+        #if DEBUG
+        debugOverlay?.topThreePicked(
+            posts: posts, viewport: viewport, wanted: wanted, shown: picked, before: current, data: faces.indexVersion
+        )
+        #endif
         let changed = faces.setTopThree(picked)
         if changed { accessibility.setNeedsRebuild() }
+        // A new heard face, or a new zoom, at rest: its satellites (#2982).
+        freezeSatellites(force: false)
         // The heard face grows away from the screen's edge: the free map it
         // keeps a margin inside (#2811).
         faces.freeArea = viewport

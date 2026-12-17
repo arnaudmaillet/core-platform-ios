@@ -20,9 +20,10 @@ struct MapSnappedAimTests {
          candidate("side", 380, 420)]
     }
 
+    /// A swipe `dy` points down (the swipe points the way, #2982).
     private func aim(_ dy: CGFloat) -> MapSnappedAim.Aim? {
         MapSnappedAim.aim(MapSnappedAim.Swipe(
-            translation: CGVector(dx: 0, dy: -dy), origin: origin, onScreen: column,
+            translation: CGVector(dx: 0, dy: dy), origin: origin, onScreen: column,
             offScreen: { [] }, reach: 1_200, focused: "me", seen: []
         ))
     }
@@ -30,7 +31,9 @@ struct MapSnappedAimTests {
     // MARK: - Live, the release's rule
 
     /// The ranking's first is the plain step's target, on the screen or off
-    /// it — the release never disagrees with what the swipe showed.
+    /// it — the release never disagrees with what the swipe showed. On the
+    /// screen (#2982): the faces the corridor meets, first to last along the
+    /// way; nothing more than ±45° off it ("side", 84°); then off the screen.
     @Test func theRankingsFirstIsThePlainStepsTarget() {
         let tuning = MapSnappedNavTuning.standard
         for direction in [CGVector(dx: 0, dy: 1), CGVector(dx: 1, dy: 0.1), CGVector(dx: -1, dy: 0), CGVector(dx: 0, dy: -1)] {
@@ -38,18 +41,22 @@ struct MapSnappedAimTests {
                 from: origin, direction: direction, onScreen: column, offScreen: { [self.candidate("far", -300, 400)] },
                 reach: 1_200, excluding: "me", seen: [], tuning: tuning
             )
-            let plain = MapSnappedPick.next(
-                from: origin, direction: direction, among: column, excluding: "me", seen: [], tuning: tuning
-            )
-            if let plain { #expect(next?.id == plain, "on the screen: \(direction)") }
+            let first = MapSnappedAim.ranked(
+                from: origin, direction: direction, onScreen: column, offScreen: { [self.candidate("far", -300, 400)] },
+                reach: 1_200, excluding: "me", seen: [], tuning: tuning, whole: false
+            ).first
+            #expect(next == first, "\(direction)")
         }
         let ranked = MapSnappedAim.ranked(
             from: origin, direction: CGVector(dx: 0, dy: 1), onScreen: column, offScreen: { [self.candidate("e", 200, 1_000)] },
             reach: 1_200, excluding: "me", seen: [], tuning: tuning
         )
-        // Nearest first within the aim's cone, then the cones out to 90° — the
-        // one aside, 84° off — the screen's, then off it within reach.
-        #expect(ranked.map(\.id) == ["b", "c", "d", "side", "e"])
+        #expect(ranked.map(\.id) == ["b", "c", "d", "e"])
+        // To the right: "side" is on the way.
+        #expect(MapSnappedNavigator.next(
+            from: origin, direction: CGVector(dx: 1, dy: 0.1), onScreen: column, offScreen: { [] }, reach: 1_200,
+            excluding: "me", seen: [], tuning: tuning
+        )?.id == "side")
     }
 
     /// Under the scrub's start: no target; past it, the neighbour, on the
@@ -59,7 +66,7 @@ struct MapSnappedAimTests {
         let shown = try #require(aim(60))
         #expect(shown.target?.id == "b" && shown.onScreen)
         let off = try #require(MapSnappedAim.aim(MapSnappedAim.Swipe(
-            translation: CGVector(dx: 0, dy: 60), origin: origin, onScreen: column,
+            translation: CGVector(dx: 0, dy: -60), origin: origin, onScreen: column,
             offScreen: { [self.candidate("up", 200, -200)] }, reach: 1_200, focused: "me", seen: []
         )))
         #expect(off.target?.id == "up" && !off.onScreen)

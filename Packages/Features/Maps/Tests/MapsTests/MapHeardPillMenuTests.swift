@@ -82,21 +82,22 @@ struct MapHeardPillMenuTests {
         #expect(Surface.attachment(opensUpward: false, system: -22.5, bounds: bounds) == 32)
     }
 
-    /// The side is the pill's place against its face: under it (the common
-    /// case), or above it where the row would cover it.
+    /// The side is the pill's place against its face: above it (the common
+    /// case since #2982 r23), or under it where the top bar would cover it.
     @Test func theSideFollowsWhereThePillStands() {
-        let face = CGRect(x: 100, y: 600, width: 134, height: 168)
+        let face = CGRect(x: 100, y: 300, width: 134, height: 168)
         let bounds = CGRect(x: 0, y: 0, width: 402, height: 874)
         let roomy = MapsViewController.pillFrame(
-            face: face.offsetBy(dx: 0, dy: -300), size: CGSize(width: 140, height: 32), bounds: bounds, insets: .zero
+            face: face, size: CGSize(width: 134, height: 32), bounds: bounds, insets: .zero
         )
-        #expect(MapHeardMenuLift.side(pill: roomy, face: face.offsetBy(dx: 0, dy: -300)) == .below)
-        let nearTheRow = UIEdgeInsets(top: 0, left: 16, bottom: 120, right: 16)
-        let low = MapsViewController.pillFrame(
-            face: face, size: CGSize(width: 140, height: 32), bounds: bounds, insets: nearTheRow
+        #expect(roomy.maxY <= face.minY, "above the face")
+        #expect(MapHeardMenuLift.side(pill: roomy, face: face) == .above)
+        let underTheBar = UIEdgeInsets(top: 280, left: 16, bottom: 0, right: 16)
+        let high = MapsViewController.pillFrame(
+            face: face, size: CGSize(width: 134, height: 32), bounds: bounds, insets: underTheBar
         )
-        #expect(low.maxY <= face.minY, "above the face near the row")
-        #expect(MapHeardMenuLift.side(pill: low, face: face) == .above)
+        #expect(high.minY >= face.maxY, "under the face near the top bar")
+        #expect(MapHeardMenuLift.side(pill: high, face: face) == .below)
     }
 
     /// A long press on the pill too low for its menu: the screen takes it

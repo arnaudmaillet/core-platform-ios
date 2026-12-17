@@ -164,8 +164,8 @@ enum MapGhostForm: Equatable {
 }
 
 /// Where the ghost thumb goes (#2940): from the heard face, the way a real
-/// finger would slide to step onto the nearest face — away from it, as a
-/// step goes against the finger (`MapSwipeClassifier.stepDirection`).
+/// finger would slide to step onto the nearest face: toward it, the swipe
+/// pointing the way (#2982, `MapSwipeClassifier.stepDirection`).
 struct MapGhostRoute: Equatable {
     /// The heard face's centre, where the thumb lands.
     let origin: CGPoint
@@ -183,7 +183,7 @@ struct MapGhostRoute: Equatable {
         }
         guard let (nearest, distance) = others.min(by: { $0.1 < $1.1 }), distance > 1 else { return nil }
         let way = CGVector(
-            dx: (heard.centre.x - nearest.centre.x) / distance, dy: (heard.centre.y - nearest.centre.y) / distance
+            dx: (nearest.centre.x - heard.centre.x) / distance, dy: (nearest.centre.y - heard.centre.y) / distance
         )
         return MapGhostRoute(origin: heard.centre, way: way, neighbour: nearest.id)
     }

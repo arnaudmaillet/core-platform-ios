@@ -23,7 +23,8 @@ import Foundation
 /// - **The focus**, the first of the three, still grows through the pushing
 ///   lens (`PlacementLens`): display only, on the held layout, as the pass
 ///   would draw it (the flowers' rules when they are open, the pass's
-///   spacing otherwise).
+///   spacing otherwise) — and its satellites with it (#2982,
+///   `PlacementSatellites`).
 ///
 /// **It lifts** (`decide`) when the viewer pans, pinches, turns or zooms the
 /// map (the canvas lifts it at the gesture's start), and, only with the
@@ -128,9 +129,12 @@ struct PlacementFreeze: Sendable, Equatable {
                 gap: $0.petalGap, spacing: config.spacing, dotClearance: $0.dotClearance, edgeMargin: margin
             )
         } ?? PlacementLens.Rules(gap: config.spacing, spacing: config.spacing, edgeMargin: margin)
+        // A focus pinned where it stood stays there (#2982, `PlacementPin`).
         return PlacementLens.apply(
             layout, focus: focus, places: Self.places(of: layout, snapshot), config: config,
-            freeArea: freeArea ?? snapshot.spread?.freeArea, disc: snapshot.projection.disc, rules: rules
+            freeArea: freeArea ?? snapshot.spread?.freeArea, disc: snapshot.projection.disc,
+            pinned: snapshot.pinnedFocus, satellites: snapshot.satellites, chrome: snapshot.projection.keepOut,
+            rules: rules
         )
     }
 

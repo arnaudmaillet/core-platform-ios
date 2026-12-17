@@ -2,8 +2,9 @@ import UIKit
 
 // The map teaches by playing it (#2940) on the Mapbox map: the ghost thumb
 // drives the swipe's own scrub (`MapSnappedNavigator.ghostScrub`), from the
-// focused face toward its nearest neighbour's step; the viewer's steps end
-// its lesson; the viewer's pinches bring the edge zoom's hint at the third.
+// focused face toward its nearest neighbour, the way a finger steps onto it
+// (the swipe points the way, #2982); the viewer's steps end its lesson; the
+// viewer's pinches bring the edge zoom's hint at the third.
 
 extension MapboxCanvas: MapGhostHost {
     /// Sets the teacher up, once (`init`, after snapped navigation).

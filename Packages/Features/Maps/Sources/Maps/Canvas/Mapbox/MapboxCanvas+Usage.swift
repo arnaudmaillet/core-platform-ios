@@ -24,6 +24,9 @@ extension MapboxCanvas {
     func usageMoveBegan() {
         let asked = usageCause
         usageCause = nil
+        #if DEBUG
+        debugOverlay?.cameraMoveBegan(cause: asked, fresh: movers == 0)
+        #endif
         guard onUsage != nil, let cause = asked ?? (usageWatch.cause == nil ? .app : nil) else { return }
         let closed = usageWatch.began(cause, at: CACurrentMediaTime(), camera: usageCamera, tilting: usageTilting)
         if let closed { onUsage?(closed) }

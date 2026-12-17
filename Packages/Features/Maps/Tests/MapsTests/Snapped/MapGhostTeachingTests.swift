@@ -144,14 +144,14 @@ struct MapGhostTeachingTests {
     }
 
     /// The thumb slides the way a real finger would to step onto the
-    /// nearest face: away from it, the step going against the finger.
+    /// nearest face: toward it, the swipe pointing the way (#2982).
     @Test func theGhostSlidesAsAFingerStepsOntoTheNearestFace() throws {
         let heard = Self.candidate("heard", 200, 300)
         let near = Self.candidate("near", 290, 300)
         let far = Self.candidate("far", 200, 600)
         let route = try #require(MapGhostRoute.toward(nearestTo: heard, among: [heard, far, near]))
         #expect(route.neighbour == "near" && route.origin == heard.centre)
-        #expect(route.way == CGVector(dx: -1, dy: 0), "the finger goes left")
+        #expect(route.way == CGVector(dx: 1, dy: 0), "the finger goes right")
         let step = MapSwipeClassifier.stepDirection(forTranslation: route.translation(50))
         #expect(step.dx > 0 && step.dy == 0, "so the step goes right, onto the nearest face")
         #expect(MapGhostRoute.toward(nearestTo: heard, among: [heard]) == nil, "alone: nothing to show")
@@ -172,7 +172,7 @@ struct MapGhostTeachingTests {
         nav.playHaptic = { haptics.append($0) }
         nav.after = { _, _ in }
         for distance in stride(from: CGFloat(0), through: MapGhostPath.peak, by: 6) {
-            nav.ghostScrub(translation: CGVector(dx: -distance, dy: 0))
+            nav.ghostScrub(translation: CGVector(dx: distance, dy: 0))
         }
         let shown = try #require(host.scrubs.last ?? nil)
         #expect(shown.target.id == "near" && shown.onScreen && shown.progress < 1 && shown.progress > 0.8)
@@ -201,7 +201,7 @@ struct MapGhostTeachingTests {
         }
         let furthest = try #require(scene.host.scrubs.map { hypot($0.dx, $0.dy) }.max())
         #expect(abs(furthest - MapGhostPath.peak) < 0.01 && furthest < MapStepScrub.reach)
-        #expect(scene.host.scrubs.allSatisfy { $0.dx > 0 && $0.dy == 0 }, "away from the neighbour on the left")
+        #expect(scene.host.scrubs.allSatisfy { $0.dx < 0 && $0.dy == 0 }, "toward the neighbour on the left")
         #expect(scene.host.lifts == 1)
         #expect(scene.teacher.lesson.phase == .over)
         scene.teacher.touchUp()

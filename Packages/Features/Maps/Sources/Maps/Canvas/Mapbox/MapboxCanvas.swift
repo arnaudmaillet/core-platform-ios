@@ -148,11 +148,17 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var onUsage: ((MapUsageEvent) -> Void)?
     /// The swipe and the steps, for the heard pill (#2948).
     var onHeardPillCue: ((MapHeardPillCue) -> Void)?
+    /// The heard face's crown's one settle (#2982, r23).
+    let crownSettle = MapCrownSettle()
     #if DEBUG
+    /// The last crown outcome logged (#2982, r22): logged again on change.
+    var crownLogged = ""
     /// The debug style picker (#2932): shown with the dashboard's switch.
     var stylePicker: MapStylePicker?
     /// The focus spot's trial (#2942): the dashboard's choice, followed live.
     var focusSpotFollower: MapFocusSpotFollower?
+    /// The debug overlay (#2981): what the gestures and the faces do.
+    var debugOverlay: MapDebugOverlay?
     #endif
 
     init(
@@ -201,6 +207,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         installTeaching()
         #if DEBUG
         installFocusSpotTrial()
+        debugOverlay = MapDebugOverlay(canvas: self, hub: .shared)
         stylePicker = picker
         picker.attach(to: self)
         #endif

@@ -291,6 +291,9 @@ extension MapboxCanvas {
         // map draws at its full rate again (`facesPaceChanged`).
         topThreeRest.cancel()
         topThreeLatch.inputChanged()
+        #if DEBUG
+        debugOverlay?.latchReset("the camera moved")
+        #endif
         snappedNav.mapMoved()
         mapView.preferredFrameRateRange = Self.mapFrameRateRange
         guard !instantRestPending else { return }
@@ -327,6 +330,9 @@ extension MapboxCanvas {
         movers = max(0, movers - 1)
         guard movers == 0 else { return }
         usageRested()
+        #if DEBUG
+        debugOverlay?.cameraRested()
+        #endif
         #if DEBUG
         MapZoomTimeline.gestureEnded()
         #endif
