@@ -274,33 +274,16 @@ struct PlainPushDismissalTests {
         #expect(slide.closesByPull, "a plain push's vertical close still slides")
     }
 
-    // MARK: - List rows (#2243, #2290)
+    // MARK: - Words (#2290, #2985)
 
-    /// ⚠️ A LIST ROW OF WORDS OPENS WITH THE NATIVE PUSH (#2243), though it
-    /// hands over a window: no reveal, and the native push's close — never a
-    /// flight for a photograph paged onto, never a window, its vertical
-    /// closes pulls.
-    @Test func aListTextRowOpensWithTheNativePushAndClosesWithItsPop() throws {
-        let stack = Stack()
-        stack.builder.presentSnapFeedHero(
-            postIDs: [PostID("t1")], from: stack.presenter,
-            origin: origin(hasHero: false, textReveal: rowWindow(), opensWithNativePush: true)
-        )
-        let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal)
-        #expect(!slide.revealPresents, "a list row opened as a window")
-        #expect(slide.revealGeometry == nil, "a list row's push closes as a window")
-        #expect(slide.heroLandingAcceptsHero?() == false, "a photograph paged onto could take the close")
-        #expect(slide.closesByPull)
-    }
-
-    /// The control: words that do not push natively — a tile of words, a
-    /// shelf's text card — still open through their window (#2290 removed
-    /// only the list card's).
+    /// Words with no hero — a tile of words, a shelf's text card — still open
+    /// through their window (#2290 removed only the list card's; a list's row
+    /// of words flies through the hero, #2985).
     @Test func aTextTileStillOpensAsTheWindow() throws {
         let stack = Stack()
         stack.builder.presentSnapFeedHero(
             postIDs: [PostID("t1")], from: stack.presenter,
-            origin: origin(hasHero: false, textReveal: rowWindow(), opensWithNativePush: false)
+            origin: origin(hasHero: false, textReveal: rowWindow())
         )
         let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal)
         #expect(slide.revealPresents == TextRevealInstaller.isEnabled)
@@ -479,8 +462,7 @@ struct PlainPushDismissalTests {
     private func origin(
         hasHero: Bool,
         stream: [GalleryPost]? = nil,
-        textReveal: TextRevealOrigin? = nil,
-        opensWithNativePush: Bool = false
+        textReveal: TextRevealOrigin? = nil
     ) -> SnapFeedHeroOrigin {
         let post = GalleryPost(
             id: PostID(hasHero ? "m1" : "t1"),
@@ -502,8 +484,7 @@ struct PlainPushDismissalTests {
             frame: { _ in CGRect(x: 0, y: 0, width: 100, height: 100) },
             isOnScreen: { true },
             setConcealed: { _ in },
-            textReveal: textReveal,
-            opensWithNativePush: opensWithNativePush
+            textReveal: textReveal
         )
     }
 

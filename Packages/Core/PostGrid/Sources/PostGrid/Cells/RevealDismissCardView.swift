@@ -43,40 +43,10 @@ import UIKit
 /// the caption is the same words in the same place. The correction only shows
 /// itself when there was something to correct.
 public final class RevealDismissCardView: UIView, RevealStandInShaping {
-    /// What the row's closing line is showing beside its counters.
-    ///
-    /// A value rather than three parameters, because the three are one answer:
-    /// they are read together off one row and drawn together into one line,
-    /// and a caller that got two of them from the row and the third from a
-    /// habit is exactly the mismatch this exists to prevent.
-    public struct RowActions: Sendable, Equatable {
-        public var repost: Bool
-        public var bookmark: Bool
-        /// The row's share (#2441).
-        public var share: Bool
-        public var saved: Bool
-        /// What the VIEWER has staked on the post when the row's like stakes,
-        /// nil when the row's like is a plain counter.
-        ///
-        /// ⚠️ Without it every staked post flew home with the heart at rest
-        /// and turned red in the landing frame — filmed on 2026-09-30, once
-        /// the plain row put the resting heart in `.label` beside a red one.
-        /// The row reads the wallet (`PostCardStaking`); the stand-in has to
-        /// be told.
-        public var stake: Int?
-
-        public init(repost: Bool, bookmark: Bool, share: Bool, saved: Bool, stake: Int? = nil) {
-            self.repost = repost
-            self.bookmark = bookmark
-            self.share = share
-            self.saved = saved
-            self.stake = stake
-        }
-
-        /// A row whose host wired neither control — a profile gallery's, until
-        /// it does.
-        public static let none = RowActions(repost: false, bookmark: false, share: false, saved: false)
-    }
+    /// What the row's closing line is showing beside its counters — the
+    /// scenery's (`PostGridRowScenery.Actions`), which every twin of a row
+    /// wears.
+    public typealias RowActions = PostGridRowScenery.Actions
 
     private let card: PostGridListRowCell
 
@@ -144,30 +114,13 @@ public final class RevealDismissCardView: UIView, RevealStandInShaping {
             with: post, imagePipeline: imagePipeline, captionExpanded: captionExpanded,
             showsAuthorIdentity: showsAuthorIdentity, captionLines: captionLines
         )
-        // Drawn but not wired, and only when the row has one — see the note on
-        // the initialiser. A stand-in with no handlers would hide the control
-        // by default, which is the wrong answer for the rows that do have it.
-        if showsAuthorMenu {
-            card.showAuthorMenuControlAsScenery()
-        }
-        // The closing line's controls, on the same terms: drawn, never wired,
-        // and only what the row itself is showing.
-        card.showRowActionsAsScenery(
-            repost: actions.repost, bookmark: actions.bookmark, share: actions.share, saved: actions.saved
-        )
-        if let stake = actions.stake {
-            card.showStakeAsScenery(viewerStake: stake)
-        }
-        // ⚠️ THE ROW'S DATE, not this instant's. See
-        // `PostGridListRowCell.renderedAgeText`: a compact age is a function of
-        // the clock, and the row worked its own out when it was configured.
-        if let ageText { card.overrideAgeText(ageText) }
-        // The ROW's friends mark (#2300, #2603), on the same terms: a mark
-        // that appears or changes in the landing frame is the pop.
-        card.setAuthorRelationMark(authorMark, animated: false)
-        // And its Follow (#2419): a button that appears or vanishes at the
-        // landing is the same pop.
-        card.setAuthorFollowOffer(authorFollow, animated: false)
+        // Drawn but never wired, and only what the row itself is showing: its
+        // "...", its closing line, its stake, its date, its marks
+        // (`PostGridRowScenery`).
+        PostGridRowScenery(
+            showsAuthorMenu: showsAuthorMenu, showsAuthorIdentity: showsAuthorIdentity, actions: actions,
+            ageText: ageText, authorMark: authorMark, authorFollow: authorFollow
+        ).dress(card)
         let attributes = UICollectionViewLayoutAttributes(
             forCellWith: IndexPath(item: 0, section: 0)
         )
@@ -207,6 +160,19 @@ public final class RevealDismissCardView: UIView, RevealStandInShaping {
             card.widthAnchor.constraint(equalToConstant: width),
             card.heightAnchor.constraint(equalToConstant: cardHeight)
         ])
+    }
+
+    /// The row's twin as its page reads it (`PostGridRowScenery`).
+    public convenience init(
+        post: GalleryPost, width: CGFloat, imagePipeline: ImagePipeline,
+        captionExpanded: Bool, scenery: PostGridRowScenery, height: CGFloat?
+    ) {
+        self.init(
+            post: post, width: width, imagePipeline: imagePipeline, captionExpanded: captionExpanded,
+            showsAuthorMenu: scenery.showsAuthorMenu, showsAuthorIdentity: scenery.showsAuthorIdentity,
+            actions: scenery.actions, ageText: scenery.ageText, height: height,
+            authorMark: scenery.authorMark, authorFollow: scenery.authorFollow
+        )
     }
 
     @available(*, unavailable)

@@ -97,6 +97,10 @@ final class TextPageCardCell: UICollectionViewCell {
         setNeedsLayout()
     }
 
+    /// The lines the post is capped at now ("… See more"), nil whole: what
+    /// a hero flying the post's words lands on (#2985).
+    var captionCap: Int? { decidedCap?.lines }
+
     /// The row's height at `width` (the row's own), its post capped as
     /// `fold` says: what the stream's cut measures.
     func height(atWidth width: CGFloat) -> CGFloat {

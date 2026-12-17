@@ -164,10 +164,10 @@ struct ListRowStyleTests {
     // MARK: - The opening
 
     /// ⚠️ A LIST ROW NEVER OPENS THROUGH THE WINDOW (#2290): a row of words
-    /// pushes natively, a picture flies — while a tile of words and a shelf's
-    /// text card still open through it.
+    /// flies its words through the hero (#2985), a picture flies — while a
+    /// tile of words and a shelf's text card still open through it.
     @Test func theOpeningPerItem() {
-        #expect(PostListOpening.opening(for: .listRow, hasMedia: false) == .push)
+        #expect(PostListOpening.opening(for: .listRow, hasMedia: false) == .flight)
         #expect(PostListOpening.opening(for: .listRow, hasMedia: true) == .flight)
         #expect(PostListOpening.opening(for: .tile, hasMedia: true) == .flight)
         #expect(PostListOpening.opening(for: .tile, hasMedia: false) == .window)

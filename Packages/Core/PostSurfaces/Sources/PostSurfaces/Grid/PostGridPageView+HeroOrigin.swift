@@ -42,19 +42,27 @@ extension PostGridPageView {
         let id = tapped.id
         let appearance = heroAppearance(for: id)
         let index = posts.firstIndex { $0.id == id }
+        // A row of words flies its live twin (#2985), from the row's window.
+        let fliesWords = opensWordsThroughHero(id)
         beginPlaybackHandoff(of: id, parkingReturn: true)
         return SnapFeedHeroOrigin(
             // With their live counts (#896, `post(for:)`): the flight's card
             // draws the number the tile it leaves draws.
             post: post(for: id) ?? tapped,
             stream: stream.map { post(for: $0.id) ?? $0 },
-            hasHero: hero(for: id, in: host) != nil,
+            hasHero: fliesWords || hero(for: id, in: host) != nil,
             cover: appearance?.cover,
             // The page that drew the thing knows what shape it drew: a brick,
             // or a row's (or a paired card's) media.
             style: appearance?.style == .listMedia ? .listMedia : .tile,
-            frame: { [weak self] space in self?.hero(for: id, in: space)?.frame },
-            isOnScreen: { [weak self] in self?.isPostVisible(id) ?? false },
+            frame: { [weak self] space in
+                guard let self else { return nil }
+                guard fliesWords else { return hero(for: id, in: space)?.frame }
+                return wordsRowWindow(for: id).map { convert($0, to: space) }
+            },
+            isOnScreen: { [weak self] in
+                fliesWords ? self?.wordsRowWindow(for: id) != nil : self?.isPostVisible(id) ?? false
+            },
             setConcealed: { [weak self] concealed in self?.setHeroHidden(concealed, for: id) },
             // The card takes off PLAYING, joining the tile's own surface.
             donateLiveMedia: { [weak self] in self?.liveFlightSurface(for: id) },
@@ -98,12 +106,12 @@ extension PostGridPageView {
             // outlives the viewer swiping on to another post (#1332).
             currentCover: { [weak self] in self?.heroAppearance(for: id)?.cover },
             continuation: continuation,
-            // ⚠️ A ROW OF WORDS OPENS WITH THE NATIVE PUSH (#2243), its
-            // window unused: there is no card for it to grow from, and a
-            // native push closes with the native pop whatever the feed pages
-            // onto (`presentSnapFeedHero`). A MEDIA row's window is used: it
-            // is how its flight-opened feed closes once paged onto words.
-            opensWithNativePush: opensWithNativePush(id)
+            // ⚠️ A ROW OF WORDS FLIES THROUGH THE HERO (#2985, reversing
+            // #2243's native push): its twin, the row's component bound to
+            // the live post, lands on the page's card, the same component on
+            // the same column. Its window (`textReveal`) still carries home a
+            // page the reader paged on to, as a MEDIA row's does.
+            words: fliesWords ? { [weak self] pageEnd in self?.makeWordsFlightCard(for: id, pageEnd: pageEnd) } : nil
         )
     }
 
@@ -112,12 +120,10 @@ extension PostGridPageView {
     /// tile or row it sits on: the tile's own window (`tileWindow`), or the
     /// row's (#1273, the hosts' copies made one).
     ///
-    /// ⚠️ A ROW'S WINDOW ONLY EVER CLOSES (#2290). A row of words opens with
-    /// the native push and closes with its pop (`opensWithNativePush`), so
-    /// nothing reads its window; a MEDIA row's flight-opened feed, paged onto
-    /// words, closes through it — its stand-in still the card
-    /// (`RevealDismissCardView`), a whole card squeezed into the row, as the
-    /// flat style drew it before #2290. #2289 may give the row its own.
+    /// ⚠️ A ROW'S WINDOW ONLY EVER CLOSES (#2290). A row of words opens and
+    /// closes through the hero (#2985); a feed it opened, paged onto another
+    /// post, closes through this window — its stand-in the card
+    /// (`RevealDismissCardView`), until #2988 moves it onto the hero too.
     ///
     /// - Parameters:
     ///   - alignsPageToSource: the page grows out of the card caption on

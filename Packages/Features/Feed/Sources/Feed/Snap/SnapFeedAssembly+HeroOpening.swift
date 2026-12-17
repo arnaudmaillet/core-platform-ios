@@ -62,13 +62,9 @@ extension SnapFeedAssembly {
         // that failed the cast was silently dropped on the floor — the tap did
         // nothing at all. Neither is a presentation.
         // Reduce Motion: the stack's own push, no flight and no window
-        // (`HeroMotionPolicy`).
-        let reducesMotion = HeroMotionPolicy.prefersNativePush
-        // A list's row of words (#2243) opens with the native push too: no
-        // window, so the plain push's close — the native pop, whatever page
-        // the feed shows by then (`heroLandingAcceptsHero = { false }`), its
-        // vertical closes pulls.
-        let nativePush = reducesMotion || origin.opensWithNativePush
+        // (`HeroMotionPolicy`) — a list's row of words included, which flies
+        // its words otherwise (#2985).
+        let nativePush = HeroMotionPolicy.prefersNativePush
         guard origin.hasHero, !nativePush,
               let flyable = destination as? any ZoomTransitionDestination else {
             pushWithoutFlight(
@@ -85,7 +81,9 @@ extension SnapFeedAssembly {
             settle: { [weak destination] in
                 let feed = destination as? any SnapFeedSettleReporting
                 return (id: feed?.settledPostID, cover: feed?.settledCoverImage, page: feed?.settledMediaPage)
-            }
+            },
+            // Where the page draws the post's card, for a row's words (#2985).
+            wordsPageEnd: { [weak destination] in (destination as? SnapFeedViewController)?.wordsPageEnd() }
         )
         // ⚠️ THE SESSION OWNS THE FLIGHT'S LIFE (`HeroPushSession`): this
         // builder is a struct and cannot hold it, so the session keeps itself
@@ -262,6 +260,13 @@ extension SnapFeedAssembly {
                 feed: destination, landing: cardLanding, on: nav,
                 retainer: retainer, session: session
             )
+            // A row of words (#2985): the hero carries its own words home, the
+            // card close everything else — a photograph, or another post's
+            // words the reader paged on to. One question, asked from both sides.
+            if origin.words != nil, let close = retainer.cardClose {
+                close.heroLandingAcceptsHero = { [weak source] in source?.zoomLandingAcceptsHero ?? false }
+                close.heroLandingReceivesWords = { [weak source] in source?.zoomLandingReceivesWords ?? false }
+            }
         }
     }
 

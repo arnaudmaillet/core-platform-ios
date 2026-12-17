@@ -50,7 +50,9 @@ let package = Package(
                 // Mock media (#2516): the offline fetchers the suites draw with.
                 .product(name: "MediaCoreFixtures", package: "MediaCore"),
                 .product(name: "MediaUI", package: "MediaCore"),
-                "PostGrid", "CoreStorage", "EntityStore", "EmoteKit", .product(name: "VoiceKitUI", package: "VoiceKit")
+                "PostGrid", "CoreStorage", "EntityStore", "EmoteKit", .product(name: "VoiceKitUI", package: "VoiceKit"),
+                // The hero's content poses (#2985): the words' twin is posed by them.
+                .product(name: "Transitions", package: "CoreNavigation")
             ]
         )
     ]

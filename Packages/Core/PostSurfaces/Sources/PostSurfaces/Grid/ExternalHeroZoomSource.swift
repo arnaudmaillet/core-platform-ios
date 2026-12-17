@@ -44,12 +44,19 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
     /// there would dissolve one picture into itself.
     private var departurePicture: UIImage?
 
+    /// Where the page draws the post's card, for a row of words
+    /// (`SnapFeedHeroOrigin.words`, #2985): asked at every staging, of the
+    /// page the flight lands on or leaves from.
+    private let wordsPageEnd: (() -> WordsPageEnd?)?
+
     public init(
         origin: SnapFeedHeroOrigin,
-        settle: (() -> (id: PostID?, cover: UIImage?, page: Int?))? = nil
+        settle: (() -> (id: PostID?, cover: UIImage?, page: Int?))? = nil,
+        wordsPageEnd: (() -> WordsPageEnd?)? = nil
     ) {
         self.origin = origin
         self.settle = settle
+        self.wordsPageEnd = wordsPageEnd
     }
 
     /// Asks where the viewer stopped, and keeps the answer only when it is
@@ -191,6 +198,9 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
     public var zoomSourceIsOnScreen: Bool { origin.isOnScreen() }
 
     public func makeZoomFlightCard() -> any ZoomFlightCard {
+        // A row of words flies its live twin (#2985), built fresh at every
+        // staging: today's counts, today's Dynamic Type.
+        if let words = origin.words, let twin = words(wordsPageEnd?()) { return twin }
         let card = PostGridFlightCard(
             post: origin.post,
             // A close lands on what the origin draws NOW (#1332): a row kept
@@ -287,8 +297,21 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
     /// And false for a source that SAYS it flies none (`fliesNoPlayer`): a
     /// shared gallery's video tile plays a baked sheet, never a clip (#2820).
     public var zoomFlightCarriesLivePlayer: Bool {
-        !(origin.fliesNoPlayer || drawsFace && origin.donateLiveMedia == nil)
+        origin.words == nil && !(origin.fliesNoPlayer || drawsFace && origin.donateLiveMedia == nil)
     }
+
+    /// A row of words receives its own words (#2985): the page of the post
+    /// it opened. A page the reader paged on to is another post's words —
+    /// the card close carries those home, as a window, until the hero can
+    /// fade one post's words into another's.
+    public var zoomLandingReceivesWords: Bool {
+        guard origin.words != nil else { return false }
+        return (settle?().id ?? origin.post.id) == origin.post.id
+    }
+
+    /// A row of words receives no picture (#2987 owns the mixed ends): a
+    /// photograph paged onto goes home through the card close.
+    public var zoomLandingAcceptsHero: Bool { origin.words == nil }
 
     /// A close's landing: the item takes the surface the card was flying, so
     /// it is drawing before the card is taken away — see

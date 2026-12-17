@@ -1560,11 +1560,10 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
     /// inherit a window it cannot draw.
     ///
     /// ⚠️ NO WINDOW FOR A ROW since #2290. A text ROW opened through a
-    /// marker-shaped window grown from its card; a list's row of words opens
-    /// with the native push now (`PostGridPageView.opensWithNativePush`), whose
-    /// close is the native pop (`presentSnapFeedHero` ignores the window for
-    /// it), so the row's window was built for nothing. A media row's
-    /// flight-opened close lands through this page's own `CardCloseLanding`.
+    /// marker-shaped window grown from its card; a list's row of words flies
+    /// its words through the hero now (#2985, `PostGridPageView.heroOrigin`),
+    /// so the row's window was built for nothing. A close from another post
+    /// lands through this page's own `CardCloseLanding`.
     private func textTileReveal(
         for post: GalleryPost, in grid: PostGridPageView
     ) -> TextRevealOrigin? {

@@ -59,6 +59,11 @@ protocol SnapZoomDestinationHost: UIViewController {
     func applyGrounds()
     func installAuthorPillAfterLanding()
     func releaseChromeTheme(from nav: UINavigationController?)
+    /// A hero flying a row's words (#2985, `SnapFeedViewController+WordsLanding`).
+    func wordsFraming(model: FeedItemDisplayModel?) -> ZoomPageFraming?
+    func carryTextPageWords(_ carried: Bool)
+    func wordsFlightEnded()
+    var textPageCommentsPastFirstTab: Bool { get }
 }
 
 /// The full-screen feed as a hero's destination (#2387): the flight's
@@ -118,6 +123,8 @@ final class SnapZoomDestination {
     func zoomPageFraming(sourcePicture: UIImage?) -> ZoomPageFraming? {
         let index = host.lifecycle.activeIndex ?? host.settledPageIndex
         let held = host.orderedIDs.indices.contains(index) ? host.modelsByID[host.orderedIDs[index]] : nil
+        // A page of words stands on its own ground, whatever flies (#2985).
+        if let words = host.wordsFraming(model: held) { return words }
         guard let model = held else {
             // ⚠️ A POST NOT HELD YET STILL LANDS IN THE AREA (#2748, filmed by
             // the owner from a map face): its shape is unknown, the area is
@@ -191,15 +198,11 @@ final class SnapZoomDestination {
     /// mid-flight — the scaffold's geometry is data-independent, so late text
     /// never moves anything.
     func zoomFlightChrome() -> UIView? {
-        // A TEXT page has no resting chrome to replicate, because it is never
-        // at rest: it mounts its comment layout on `willDisplay` and stays
-        // there (`presentRestingComments`). The replica below is configured at
-        // REST, so a text post's flight crossfaded INTO the media layout —
-        // rail, subtitle zone, the empty media card — and the comment layout
-        // only appeared when the card was removed. That is the reported "wrong
-        // mode for the whole flight, snapping at the last frame", and it is
-        // the replica's doing: the destination itself is already engaged
-        // before the push (`destinationEngaged=true` at flight-build time).
+        // A TEXT page has no resting chrome to replicate: it is never at rest
+        // (`presentRestingComments`). A replica configured at REST crossfaded
+        // a text post's flight INTO the media layout, the comments appearing
+        // only when the card went — "wrong mode for the whole flight,
+        // snapping at the last frame". The page is engaged before the push.
         //
         // ⚠️ AN ENGAGED PAGE GETS NO REPLICA, and the reason is written out in
         // `RevealTransition` — which is where this should have been read first.
@@ -210,24 +213,14 @@ final class SnapZoomDestination {
         // thread as the card was removed: half a second of the layout the
         // viewer had chosen not to open.
         //
-        // ❌ A STILL OF THE ENGAGED PAGE was tried in its place and is reverted.
-        // It is the sixth instance of a mistake this codebase has already
-        // catalogued: "every previous attempt at a text hero flew a replica of
-        // the row and made it impersonate the destination, and all five of them
-        // died of the same thing — a text page IS its comment stream, a hosted
-        // child controller with its own self-sizing layout, and no stand-in can
-        // be that. The artifacts were the symptoms (A SKELETON IN THE
-        // PHOTOGRAPHED STILL, a blank card, the wrong safe area, two captions);
-        // impersonation was the disease."
+        // ❌ A STILL OF THE ENGAGED PAGE was tried in its place and reverted:
+        // the sixth text hero to impersonate the destination, and it died of
+        // the five's symptoms (a skeleton in the still, the caption's glass
+        // missing, the panel frozen mid-load). A text page IS its comment
+        // stream, a hosted child controller no stand-in can be.
         //
-        // Every one of those symptoms turned up again, in order: the caption's
-        // glass missing because a lens has nothing to sample when detached,
-        // then the whole panel frozen mid-skeleton on two runs in three,
-        // because the still races a fetch it cannot outrun. A still that shows
-        // the WRONG content is worse than a landing that is merely late.
-        //
-        // So a TEXT page flies no replica at all (#2952: the map's text tile
-        // flew a media rail, emotes and counts, over the page's words).
+        // So a TEXT page flies no replica at all (#2952): the words fly as
+        // the row's live twin (#2985), the page itself at the landing.
         let index = host.lifecycle.activeIndex ?? host.settledPageIndex
         let held = host.orderedIDs.indices.contains(index) ? host.modelsByID[host.orderedIDs[index]] : nil
         guard held.map({ $0.mediaURL != nil }) ?? host.arrivalHasMedia else { return nil }
@@ -343,6 +336,7 @@ final class SnapZoomDestination {
         // real size, so the page it is about to show is realized. A no-op
         // when the pre-push attempt already succeeded.
         if hidden { host.applyPendingComments(animated: false) }
+        if hidden, host.isKeyboardOnScreen { host.view.window?.endEditing(true) } // Never after the landing (#2985).
         // ⚠️ AN ARMED GRAB REFUSES THE HIDE, and refusing it once is not enough.
         //
         // The hide does not run at the grab's start: it is deferred by a commit
@@ -390,8 +384,10 @@ final class SnapZoomDestination {
             host.collectionView.backgroundColor = .clear
             cell.beginLiveGrab()
             // The card's replica of the interface would draw it a second
-            // time under the live page: the page is the one copy.
+            // time under the live page: the page is the one copy — and a
+            // flight carrying the page's words, the one copy of those (#2985).
             host.flight.flightChrome?.isHidden = true
+            host.carryTextPageWords(true)
         }
         // Re-asserted every event, not just at arming: anything that hides the
         // page mid-grab is undone on the next frame the finger produces, so a
@@ -415,8 +411,8 @@ final class SnapZoomDestination {
         guard host.flight.isEngagedDismissalActive else { return }
         host.flight.isEngagedDismissalActive = false
         host.activeSnapCell?.endEngagedDismissal()
-        // Through the resolver: this used to hand back a literal black, which
-        // re-blacked a TEXT page even with its data present.
+        host.carryTextPageWords(false)
+        // Through the resolver: a literal black re-blacked a TEXT page.
         host.applyGrounds()
     }
 
@@ -581,6 +577,7 @@ final class SnapZoomDestination {
         #endif
         host.flight.flightChrome = nil
         host.flight.endHeroArrival()
+        host.wordsFlightEnded()
         host.flight.isAwaitingZoomPresentation = false
         host.installAuthorPillAfterLanding()
         // Back to the conservative reading for whatever presents next: this
@@ -911,6 +908,8 @@ final class SnapZoomDestination {
     /// to give it up as well, which it does in `yieldsRightwardDrag`.
     func zoomHorizontalDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool {
         if location.x - view.bounds.minX <= Self.backEdgeZone { return true }
+        // A text page's Recent pages back to Popular first (#2985, `PagedScreenDismissalPolicy`).
+        if host.textPageCommentsPastFirstTab { return false }
         // ⚠️ `-1`, because the drag is RIGHTWARD and pages run the other way to
         // the finger. Rightward is the only horizontal direction this gate is
         // ever asked about — `ZoomDismissAxis.match` demands `velocity.x > 0`

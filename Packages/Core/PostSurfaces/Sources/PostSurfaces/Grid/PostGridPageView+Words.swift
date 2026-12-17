@@ -1,0 +1,112 @@
+import CoreModels
+import PostGrid
+import Transitions
+import UIKit
+
+/// A list row of words opening through the hero (#2985): the row's window,
+/// and the live twin its flight carries (`PostGridWordsFlightCard`).
+extension PostGridPageView {
+    /// What a twin of `post`'s row wears beside the post: the row's controls,
+    /// date and marks, read off the realized row or worked out as the row
+    /// would draw them (`PostGridRowScenery`) — the reveal's stand-in and the
+    /// hero's words alike.
+    func rowScenery(for post: GalleryPost) -> PostGridRowScenery {
+        let row = cell(for: post.id) as? PostGridListRowCell
+        return PostGridRowScenery(
+            showsAuthorMenu: showsAuthorMenu(for: post),
+            // ⚠️ What the row wires — see `configure`: the bookmark always,
+            // the repost only once something handles it (#801). The saved
+            // state is read from the same store the row reads, so a post
+            // saved a moment ago flies home filled in. The like stakes on
+            // every row `staking` binds, and its heart is red once the viewer
+            // has.
+            actions: .init(
+                repost: onRepostRequested != nil, bookmark: bookmarks != nil, share: true,
+                saved: bookmarks?.isSaved(post.id.rawValue) ?? false,
+                stake: staking?.viewerStake(on: post.id)
+            ),
+            // The row's own date (`PostGridListRowCell.renderedAgeText`).
+            ageText: row?.renderedAgeText,
+            // The row's relation mark (#2300) and its Follow (#2419).
+            authorMark: row?.authorRelationMark ?? authorMarks?.mark(for: post.authorID) ?? .none,
+            authorFollow: standInAuthorFollow(for: post)
+        )
+    }
+
+    /// Whether `postID` opens as a list ROW of words through the hero
+    /// (`PostListOpening`, #2985): its words fly, not a window.
+    func opensWordsThroughHero(_ postID: PostID) -> Bool {
+        guard drawsRows, style != .rows, let post = post(for: postID), post.kind == .text else { return false }
+        let item: PostListOpening.Item = drawsAsTile(postID) ? .tile : .listRow
+        return PostListOpening.opening(for: item, hasMedia: false) == .flight
+    }
+
+    /// The window a row of words opens from and closes onto, in this page's
+    /// space: the row as the list draws it — the screen's width, square, from
+    /// hairline to hairline — and only the part the viewer can see, never
+    /// under the bars (a long row running past the top bar or the dock).
+    /// Nil for a row that is not realized or not on screen.
+    func wordsRowWindow(for postID: PostID) -> CGRect? {
+        guard let row = cell(for: postID) as? PostGridListRowCell, row.mediaHeroRect == nil else { return nil }
+        let cell = row.convert(row.bounds, to: self)
+        let gap = PostGridListRowCell.separatorOffset
+        let drawn = CGRect(x: bounds.minX, y: cell.minY - gap, width: bounds.width, height: cell.height + 2 * gap)
+        var seen = collectionView.convert(collectionView.bounds, to: self)
+        if let window {
+            seen = seen.intersection(window.convert(window.bounds.inset(by: window.safeAreaInsets), to: self))
+        }
+        let shown = drawn.intersection(seen)
+        return shown.isNull || shown.height < 1 ? nil : shown
+    }
+
+    /// The flight's live twin of `postID`'s row, landing on the page's card
+    /// as `pageEnd` describes it; nil for a post this page does not hold.
+    ///
+    /// Its tile end is the row's window (`wordsRowWindow`), the twin standing
+    /// where the row stands in it; a row scrolled away (a close) has none, and
+    /// the flight shrinks and fades to the middle (`centeredFallback`) with
+    /// the twin standing at its corner.
+    func makeWordsFlightCard(for postID: PostID, pageEnd: WordsPageEnd?) -> (any ZoomFlightCard)? {
+        guard let post = post(for: postID) else { return nil }
+        let row = cell(for: postID) as? PostGridListRowCell
+        let width = row?.bounds.width ?? (bounds.width - 2 * PostGridListLayout.rowInset)
+        guard width > 0 else { return nil }
+        let rowRect = row.map { $0.convert($0.bounds, to: self) }
+        let window = wordsRowWindow(for: postID)
+        let tile = PostGridWordsFlightCard.End(
+            origin: both(rowRect, window).map { CGPoint(x: $0.minX - $1.minX, y: $0.minY - $1.minY) } ?? .zero,
+            windowSize: window?.size ?? CGSize(width: 96, height: 96),
+            captionLines: captionExpansion.isExpanded(postID) ? nil : PostGridListRowCell.captionLineLimit,
+            revealTitle: PostGridListRowCell.showMoreTitle
+        )
+        return PostGridWordsFlightCard(
+            post: post, width: width, imagePipeline: bandImagePipeline, scenery: rowScenery(for: post),
+            tile: tile, page: wordsPageEnd(pageEnd, tile: tile),
+            pageCardIsOnScreen: pageEnd?.cardIsOnScreen ?? true
+        )
+    }
+
+    /// The page end the twin lands on: the page's card, or — a page that
+    /// cannot say yet — where a page at rest draws it, under the bars, whole.
+    private func wordsPageEnd(
+        _ pageEnd: WordsPageEnd?, tile: PostGridWordsFlightCard.End
+    ) -> PostGridWordsFlightCard.End {
+        guard let pageEnd else {
+            let screen = window?.bounds ?? bounds
+            return PostGridWordsFlightCard.End(
+                origin: CGPoint(x: PostGridListLayout.rowInset, y: window?.safeAreaInsets.top ?? 0),
+                windowSize: screen.size, captionLines: nil, revealTitle: tile.revealTitle
+            )
+        }
+        return PostGridWordsFlightCard.End(
+            origin: pageEnd.cardFrame.origin, windowSize: pageEnd.pageSize,
+            captionLines: pageEnd.captionLines, revealTitle: pageEnd.revealTitle
+        )
+    }
+}
+
+/// Both, or neither.
+private func both<A, B>(_ first: A?, _ second: B?) -> (A, B)? {
+    guard let first, let second else { return nil }
+    return (first, second)
+}

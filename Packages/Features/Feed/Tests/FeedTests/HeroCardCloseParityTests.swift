@@ -131,6 +131,22 @@ struct HeroCardCloseParityTests {
         #expect(close?.prepareForDismissal != nil)
     }
 
+    /// ⚠️ A ROW OF WORDS (#2985): the hero carries the row's own words home,
+    /// so the card close beside it declines them — and takes a photograph
+    /// paged onto, which a row of words cannot receive (#2987). One question
+    /// (`DismissalArbiter`), asked from both sides.
+    @Test func aRowOfWordsLeavesItsOwnWordsToTheHero() {
+        let stack = Stack()
+        stack.builder.presentSnapFeedHero(
+            postIDs: [PostID("t1")], from: stack.presenter,
+            origin: origin(reveal: reveal(Box()), words: true)
+        )
+        let close = stack.nav.leasedDelegate as? InteractiveSlideDismissal
+        #expect(close != nil, "a flight of words left no card close beside it")
+        #expect(close?.heroLandingReceivesWords?() == true, "the card close would take the row's own words")
+        #expect(close?.heroLandingAcceptsHero?() == false, "a photograph paged onto would fly onto words")
+    }
+
     // MARK: - The dock is UIKit's, and comes back once a close is committed
 
     /// ⚠️ NATIVE CHROME IS UIKIT'S (2026-09-28). A drag's begin is a question,
@@ -238,10 +254,11 @@ struct HeroCardCloseParityTests {
         )
     }
 
-    private func origin(reveal: TextRevealOrigin?, hasHero: Bool = true) -> SnapFeedHeroOrigin {
+    private func origin(reveal: TextRevealOrigin?, hasHero: Bool = true, words: Bool = false) -> SnapFeedHeroOrigin {
+        let text = words || !hasHero
         let post = GalleryPost(
-            id: PostID(hasHero ? "m1" : "t1"),
-            kind: hasHero ? .video : .text,
+            id: PostID(text ? "t1" : "m1"),
+            kind: text ? .text : .video,
             isRepost: false,
             thumbnailURL: nil,
             caption: "a caption",
@@ -256,7 +273,8 @@ struct HeroCardCloseParityTests {
             frame: { _ in CGRect(x: 0, y: 0, width: 100, height: 100) },
             isOnScreen: { true },
             setConcealed: { _ in },
-            textReveal: reveal
+            textReveal: reveal,
+            words: words ? { _ in nil } : nil
         )
     }
 

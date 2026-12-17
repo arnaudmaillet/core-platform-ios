@@ -56,6 +56,12 @@ extension SnapCommentsCoordinator {
         return standIn.placeholder.cardFrame(in: space)
     }
 
+    /// The card row page `id`'s stand-in draws, for a hero flying its words
+    /// (#2985).
+    func standInCardCell(for id: PostID) -> TextPageCardCell? {
+        restingStaging.standIns[id]?.placeholder.cardCell
+    }
+
     /// Whether `id`'s panel is anywhere: built ahead, a preview, or engaged.
     func hasRestingPanel(_ id: PostID) -> Bool {
         restingWarm.contains(id) || previewRestingID == id || commentsEngagedID == id

@@ -100,8 +100,8 @@ extension PostGridListRowCell {
         return Self.lineCount(Self.plain(fullCaption, font: captionLabel.font), width: available) > cap
     }
 
-    private static let showMoreTitle = "Show more"
-    private static let ellipsis = "\u{2026} "
+    public static let showMoreTitle = "Show more"
+    static let ellipsis = "\u{2026} "
 
     /// The caption in the card's register, its emotes marked (`EmoteText`):
     /// a `:code:` is already the one glyph it draws as, so every measurement
@@ -113,7 +113,7 @@ extension PostGridListRowCell {
         return caption
     }
 
-    private static func attributes(font: UIFont?) -> [NSAttributedString.Key: Any] {
+    static func attributes(font: UIFont?) -> [NSAttributedString.Key: Any] {
         [
             .font: font ?? UIFont.appFont(forTextStyle: .body),
             .foregroundColor: UIColor.label
@@ -173,7 +173,7 @@ extension PostGridListRowCell {
     /// Word boundaries rather than characters: a caption cut mid-word reads as
     /// a rendering fault rather than as an interruption, and there are far
     /// fewer of them to search.
-    private static func truncated(
+    static func truncated(
         _ text: String, font: UIFont, width: CGFloat, capLines: Int, title: String
     ) -> (text: NSAttributedString, showMore: NSRange) {
         // Cut from the MARKED caption, so a `:code:` is one glyph that a word

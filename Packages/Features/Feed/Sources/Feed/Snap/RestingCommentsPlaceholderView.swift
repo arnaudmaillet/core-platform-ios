@@ -184,6 +184,9 @@ final class RestingCommentsPlaceholderView: UIView {
     /// The bones standing for comments not held yet, as laid out.
     var boneRowCount: Int { rows.count }
 
+    /// The card's own row cell, for a hero flying its words (#2985).
+    var cardCell: TextPageCardCell? { card?.cell }
+
     /// The card's row in `space` — where the panel's stream draws its
     /// caption row; nil with no card.
     func cardFrame(in space: UICoordinateSpace) -> CGRect? {

@@ -167,15 +167,17 @@ public final class InteractiveSlideDismissal: NSObject {
     /// The vertical pull under way, and its axis.
     private var pulling: ZoomDismissAxis?
 
-    /// Whether the HERO grab would accept this dismissal's landing, asked so
-    /// this driver can claim the drags the hero declines.
-    ///
-    /// Set only by a screen that arms both drivers and whose close can land on
-    /// a row of a different kind from the post being dismissed — see
-    /// `ZoomTransitionSource.zoomLandingAcceptsHero`, which is the same
-    /// question from the other side. `nil` means "no opinion", which leaves
-    /// the arbitration exactly as it was.
+    /// Whether the HERO's landing would receive a picture, and words (#2985),
+    /// so this driver claims exactly the drags the hero declines — the
+    /// landing's half of `DismissalArbiter`'s question. Set only by a screen
+    /// that arms both drivers and whose close can land on a row of another
+    /// kind (`ZoomTransitionSource.zoomLandingAcceptsHero`). `nil`: no
+    /// opinion, no words.
     public var heroLandingAcceptsHero: (() -> Bool)?
+    public var heroLandingReceivesWords: (() -> Bool)?
+    private var heroLanding: ZoomLandingReception {
+        ZoomLandingReception(pictures: heroLandingAcceptsHero?(), words: heroLandingReceivesWords?() ?? false)
+    }
 
     /// Whether the HERO takes a close travelling on this AXIS, asked for the
     /// screens whose two axes close onto DIFFERENT screens.
@@ -198,15 +200,13 @@ public final class InteractiveSlideDismissal: NSObject {
     /// Whether a close of `feed` on `axis` is this driver's card rather than
     /// the hero's flight — the gate a staging asks before building a geometry.
     ///
-    /// The post's kind, as it always was, OR an axis the hero has been told
-    /// to leave alone (`heroClaimsAxis`). Deliberately not the begin gate's
-    /// whole predicate: `heroLandingAcceptsHero`'s owners stage their own way,
-    /// and widening their staging here would change a close nobody asked to.
+    /// The post's content against the words the landing receives (#2985), OR
+    /// an axis the hero was told to leave alone (`heroClaimsAxis`). Not the begin
+    /// gate's whole predicate: `heroLandingAcceptsHero`'s owners stage their own way.
     public func closeCarriesCard(of feed: UIViewController, axis: ZoomDismissAxis) -> Bool {
-        !DismissalArbiter.heroCarries(
-            content: (feed as? any ZoomTransitionDestination)?.zoomDismissalKind,
-            heroClaimsAxis: heroClaimsAxis?(axis)
-        )
+        let words = ZoomLandingReception(words: heroLandingReceivesWords?() ?? false)
+        let content = (feed as? any ZoomTransitionDestination)?.zoomDismissalKind
+        return !DismissalArbiter.heroCarries(content: content, landing: words, heroClaimsAxis: heroClaimsAxis?(axis))
     }
 
     /// Whether the PUSH onto this screen is the reveal's.
@@ -341,8 +341,8 @@ public final class InteractiveSlideDismissal: NSObject {
         // sets it must get the arbitration it had before this channel existed,
         // and `true` is a claim rather than the absence of one.
         heroLandingAcceptsHero = nil
-        // The per-axis form of the same answer, for the same reason.
-        heroClaimsAxis = nil
+        heroLandingReceivesWords = nil
+        heroClaimsAxis = nil // The per-axis form of the same answer, for the same reason.
     }
 
     public func install(on nav: UINavigationController) {
@@ -788,7 +788,7 @@ extension InteractiveSlideDismissal: UINavigationControllerDelegate {
         let slideIsDriving = interaction != nil || revealGrab != nil
         if DismissalArbiter.heroCarries(
                content: (fromVC as? any ZoomTransitionDestination)?.zoomDismissalKind,
-               landing: ZoomLandingReception(pictures: heroLandingAcceptsHero?()),
+               landing: heroLanding,
                heroClaimsAxis: slideIsDriving ? heroClaimsAxis?(popAxis) : nil
            ),
            let savedDelegate {
@@ -963,7 +963,7 @@ extension InteractiveSlideDismissal: UIGestureRecognizerDelegate {
         if arbitratesWithHeroGrab,
            DismissalArbiter.heroCarries(
                content: (feed as? any ZoomTransitionDestination)?.zoomDismissalKind,
-               landing: ZoomLandingReception(pictures: heroLandingAcceptsHero?()),
+               landing: heroLanding,
                heroClaimsAxis: heroClaimsAxis?(axis)
            ) {
             return false

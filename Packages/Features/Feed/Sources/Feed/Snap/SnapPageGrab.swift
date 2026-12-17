@@ -115,8 +115,20 @@ final class SnapPageGrab {
         // it is the page, held. It fades only on the release's way home, in
         // its spring — `t` is 1 there, and 0 on a cancel's.
         let fade = isLiveGrab ? (settling ? t : 0) : t
-        for (view, resting) in zip(dismissalTravellers, restingAlphas) {
-            view.alpha = resting * (1 - fade)
+        let recede = { [self] in
+            for (view, resting) in zip(dismissalTravellers, restingAlphas) { view.alpha = resting * (1 - fade) }
+        }
+        // ⚠️ A GRAB CARRYING THE PAGE'S WORDS (#2985) CUTS the interface at a
+        // committed release, in the transaction the flight home starts: the
+        // words fly across the page's place, and comments fading over them —
+        // on the card's spring, or on any curve — were two texts at once.
+        if cutsOnRelease, settling, fade > 0 {
+            UIView.performWithoutAnimation {
+                dismissalTravellers.forEach { $0.layer.removeAnimation(forKey: "opacity") }
+                recede()
+            }
+        } else {
+            recede()
         }
         guard state.card.width > 0, state.card.height > 0 else { return }
         // ⚠️ THE PAGE OVERHANGS THE CARD BY A HAIR, and this is the answer to a
@@ -251,6 +263,11 @@ final class SnapPageGrab {
         #endif
     }
 
+    /// The grab carries the page's words in the flight (#2985): the page's
+    /// interface is cut at a committed release (`setEngagedDismissal`), the
+    /// way the chevron's close hides it at take-off.
+    var cutsOnRelease = false
+
     /// The views the grab moves and fades: the two stages, the whole page —
     /// its media already handed to the card (#1915).
     var dismissalTravellers: [UIView] { stages }
@@ -286,6 +303,7 @@ final class SnapPageGrab {
             view.alpha = resting
         }
         restingAlphas = []
+        cutsOnRelease = false
         if isLiveGrab {
             isLiveGrab = false
             stages.forEach { $0.isUserInteractionEnabled = true }

@@ -65,6 +65,30 @@ struct SnapLiveGrabTests {
         #expect(cell.debugStageAlphas.allSatisfy { $0 == alpha })
     }
 
+    /// ⚠️ A GRAB CARRYING THE PAGE'S WORDS (#2985) CUTS the interface at a
+    /// committed release — in the release's own transaction, never on its
+    /// spring: the words fly home across the page's place, and a fading
+    /// comment over them is two texts at once. A cancel still keeps it whole.
+    @Test func aWordsGrabCutsTheInterfaceAtACommittedRelease() {
+        let window = UIWindow(frame: Self.container)
+        defer {
+            window.subviews.forEach { $0.removeFromSuperview() }
+            window.isHidden = true
+        }
+        let cell = makeCell()
+        window.addSubview(cell)
+        window.isHidden = false
+        cell.beginLiveGrab()
+        cell.pageGrab.cutsOnRelease = true
+        cell.setEngagedDismissal(ZoomDismissState(progress: 0.6, card: Self.card, cornerRadius: 30, isSettling: false))
+        UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0) {
+            cell.setEngagedDismissal(ZoomDismissState(progress: 1, card: Self.card, cornerRadius: 30, isSettling: true))
+        }
+        #expect(cell.debugStageAlphas.allSatisfy { $0 == 0 })
+        let fading = cell.pageGrab.dismissalTravellers.filter { $0.layer.animation(forKey: "opacity") != nil }
+        #expect(fading.isEmpty, "the interface faded over the flying words")
+    }
+
     /// The end gives the page back exactly: identity, opaque, touchable.
     @Test func theEndGivesThePageBack() {
         let cell = makeCell()

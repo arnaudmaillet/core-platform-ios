@@ -100,20 +100,23 @@ struct ListRowsPageTests {
 
     // MARK: - The opening
 
-    /// ⚠️ A LIST ROW OF WORDS NEVER OPENS THROUGH THE WINDOW (#2290): it opens
-    /// with the native push; a picture keeps its flight.
-    @Test func aRowOfWordsPushesNatively() throws {
+    /// ⚠️ A LIST ROW OF WORDS FLIES THROUGH THE HERO (#2985, reversing
+    /// #2243's native push): a picture keeps its flight, a row of words flies
+    /// its words; neither opens through the window.
+    @Test func aRowOfWordsFliesThroughTheHero() throws {
         let posts = corpus(3)
         let page = page(posts, style: .list)
         let text = try #require(posts.first { $0.kind == .text })
         let photo = try #require(posts.first { $0.kind != .text })
-        #expect(page.opensWithNativePush(text.id))
-        #expect(!page.opensWithNativePush(photo.id))
+        #expect(page.opensWordsThroughHero(text.id))
+        #expect(!page.opensWordsThroughHero(photo.id))
     }
 
     /// The origin the page describes for every other host (a profile, a
-    /// place, a post set) carries the answer to `presentSnapFeedHero`.
-    @Test func theHeroOriginCarriesTheNativePush() throws {
+    /// place, a post set) carries the row's words to `presentSnapFeedHero`:
+    /// a hero to fly, and its twin — the row's component, laid out once,
+    /// landing on the page's card in the same layout.
+    @Test func theHeroOriginCarriesTheRowsWords() throws {
         let posts = corpus(3)
         let text = try #require(posts.first { $0.kind == .text })
         let photo = try #require(posts.first { $0.kind != .text })
@@ -121,8 +124,15 @@ struct ListRowsPageTests {
         let host = UIView()
         let textOrigin = page.heroOrigin(opening: text, stream: posts, in: host, textReveal: nil, continuation: nil)
         let photoOrigin = page.heroOrigin(opening: photo, stream: posts, in: host, textReveal: nil, continuation: nil)
-        #expect(textOrigin.opensWithNativePush)
-        #expect(!photoOrigin.opensWithNativePush)
+        #expect(textOrigin.hasHero, "a row of words has a hero now")
+        #expect(photoOrigin.words == nil, "a picture flies its picture")
+        let pageEnd = WordsPageEnd(
+            cardFrame: CGRect(x: 4, y: 120, width: 385, height: 160), pageSize: CGSize(width: 393, height: 852),
+            captionLines: nil, revealTitle: "See more"
+        )
+        let twin = try #require(textOrigin.words?(pageEnd) as? PostGridWordsFlightCard)
+        #expect(twin.zoomContentRelation == .sameLayout)
+        #expect(!twin.isUserInteractionEnabled, "a link in the words was tappable in the air")
         page.endPlaybackHandoff()
     }
 }

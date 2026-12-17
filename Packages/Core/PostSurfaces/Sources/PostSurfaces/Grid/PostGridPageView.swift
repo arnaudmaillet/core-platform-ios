@@ -43,7 +43,7 @@ final public class PostGridPageView: UIView {
     /// The saved-posts pile, the app's one, shared with the post page and the
     /// profile's Saved tab — see `PostBookmarkStore`. Nil where no pile exists
     /// (a host that says so, #1273): the save control is then not drawn.
-    private let bookmarks: PostBookmarkStore?
+    let bookmarks: PostBookmarkStore?
 
     /// The viewer asked to repost. UNSET today — there is no client path that
     /// publishes a repost yet — so no card draws the control (#801): see the
@@ -951,7 +951,7 @@ final public class PostGridPageView: UIView {
     private var pendingRevealPostID: PostID?
     /// Which captions the viewer has opened out. Owned here rather than by the
     /// rows, which are recycled — see `CaptionExpansion`.
-    private let captionExpansion = CaptionExpansion()
+    let captionExpansion = CaptionExpansion()
     /// The row a REVEAL is currently holding, hidden until its window lands.
     ///
     /// Its own slot, deliberately not `heroHiddenPostID`. Sharing that one was
@@ -1288,16 +1288,6 @@ final public class PostGridPageView: UIView {
             guard let path = collectionView.indexPath(for: row) else { continue }
             row.rowSeparators = rowSeparators(at: path)
         }
-    }
-
-    /// Whether `postID` opens with the stack's own push, and closes with its
-    /// own pop (#2243): a row of words — it has no card for the window to
-    /// grow from. A picture keeps its flight and a tile of words its window
-    /// (`PostListOpening`).
-    public func opensWithNativePush(_ postID: PostID) -> Bool {
-        guard drawsRows, let post = post(for: postID) else { return false }
-        let item: PostListOpening.Item = drawsAsTile(postID) ? .tile : .listRow
-        return PostListOpening.opening(for: item, hasMedia: post.kind != .text) == .push
     }
 
     /// The reconcile ran — every scroll tick (throttled), every visibility
@@ -2566,40 +2556,14 @@ final public class PostGridPageView: UIView {
         // property of the LIST rather than of any particular cell.
         let width = cell(for: postID)?.bounds.width ?? collectionView.bounds.width
         guard width > 0 else { return nil }
+        // The viewer may have opened this caption out before opening the
+        // post: the expansion is the SURFACE's, and a stand-in that does not
+        // ask flies a truncated card home onto a row showing it whole. The
+        // ROW's own height when it is realized (`RevealDismissCardView.init`).
         return RevealDismissCardView(
-            post: post,
-            width: width,
-            imagePipeline: imagePipeline,
-            // The viewer may have opened this caption out before opening the
-            // post. The expansion belongs to the SURFACE, not to the cell, so
-            // it is here to be asked for — and a stand-in that does not ask
-            // flies a truncated card home, "Show more" and all, onto a row that
-            // is showing the whole thing.
+            post: post, width: width, imagePipeline: imagePipeline,
             captionExpanded: captionExpansion.isExpanded(postID),
-            showsAuthorMenu: showsAuthorMenu(for: post),
-            // ⚠️ What the row wires — see `configure`: the bookmark always,
-            // the repost only once something handles it (#801). The saved
-            // state is read from the same store the row reads, so a post saved
-            // a moment ago flies home filled in.
-            actions: .init(
-                repost: onRepostRequested != nil, bookmark: bookmarks != nil, share: true,
-                saved: bookmarks?.isSaved(postID.rawValue) ?? false,
-                // The like stakes on every row `staking` binds, and its heart
-                // is red once the viewer has — the stand-in reads the same
-                // wallet, or the heart changes colour in the landing frame.
-                stake: staking?.viewerStake(on: postID)
-            ),
-            // The row's own date when there is a row — see
-            // `PostGridListRowCell.renderedAgeText`.
-            ageText: (cell(for: postID) as? PostGridListRowCell)?.renderedAgeText,
-            // The ROW's own height when it is realized — see the profile's
-            // twin, and `RevealDismissCardView.init`.
-            height: cell(for: postID)?.bounds.height,
-            // The row's relation mark (#2300) and its Follow (#2419): a
-            // badge or a button changing in the landing frame is the pop.
-            authorMark: (cell(for: postID) as? PostGridListRowCell)?.authorRelationMark
-                ?? authorMarks?.mark(for: post.authorID) ?? .none,
-            authorFollow: standInAuthorFollow(for: post)
+            scenery: rowScenery(for: post), height: cell(for: postID)?.bounds.height
         )
     }
 
@@ -2724,7 +2688,7 @@ final public class PostGridPageView: UIView {
     /// Whether the row for `post` draws a "...", asked of the same provider the
     /// row asks. The stand-in has to match it or the control pops in or out in
     /// the last frame — see `RevealDismissCardView`.
-    private func showsAuthorMenu(for post: GalleryPost) -> Bool {
+    func showsAuthorMenu(for post: GalleryPost) -> Bool {
         guard let authorID = post.authorID else { return false }
         // The anchor only ever places a popover, and nothing is being presented
         // here: this asks the provider what it WOULD offer.

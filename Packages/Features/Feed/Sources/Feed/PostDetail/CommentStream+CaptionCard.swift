@@ -48,6 +48,13 @@ extension CommentStream {
         }
     }
 
+    /// The card's row, when it is realized: what a hero flying the post's
+    /// words reads its cap off (#2985).
+    var captionCardCell: TextPageCardCell? {
+        guard let indexPath = streamDataSource?.indexPath(for: .caption) else { return nil }
+        return collectionView.cellForItem(at: indexPath) as? TextPageCardCell
+    }
+
     /// The card on screen, bound again by the panel's host: a card asked for
     /// once the row was configured, drawn again first when the row on screen
     /// is still the caption's.

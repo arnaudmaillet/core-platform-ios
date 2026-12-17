@@ -268,7 +268,8 @@ public struct SnapFeedHeroOrigin {
     /// and simply means "no projection" — the destination then hydrates the
     /// slow way, exactly as before.
     public let stream: [GalleryPost]
-    /// Whether there is any media to fly AT ALL.
+    /// Whether there is anything to fly AT ALL: media, or a row's words
+    /// (`words`, #2985).
     ///
     /// ⚠️ Deliberately NOT the same question as `frame` returning nil, and
     /// conflating the two is the bug this field exists to end. A nil frame
@@ -461,14 +462,14 @@ public struct SnapFeedHeroOrigin {
     /// order (#638). `nil`: the window is the whole set (a place, a sound, a
     /// claim), and the feed ends where it does.
     public let continuation: SnapFeedContinuation?
-    /// ⚠️ THE POST OPENS WITH THE STACK'S OWN PUSH, and closes with its own
-    /// pop, even when it carries a window (`textReveal`) — a list ROW of
-    /// words (#2243): the window grows a card into the page, and a row has no
-    /// card to grow from. The close stays native whatever the feed has paged
-    /// onto by then (a photograph's page included), as every plain push
-    /// closes (#2015). False: a flight for a picture, the window for a tile's
-    /// or a shelf card's words.
-    public let opensWithNativePush: Bool
+    /// The post's WORDS, flown as the hero's live content (#2985): a list row
+    /// of words opens through the hero and closes into it, its twin built
+    /// from the row's own component at every staging, landing on — and
+    /// leaving from — the page's card as the page says it draws it
+    /// (`WordsPageEnd`, nil while the page cannot say). Nil for every source
+    /// that flies a picture, and for a row that cannot build one (the flight
+    /// then flies the picture card, as before).
+    public let words: ((WordsPageEnd?) -> (any ZoomFlightCard)?)?
 
     public init(
         post: GalleryPost,
@@ -502,7 +503,7 @@ public struct SnapFeedHeroOrigin {
         fliesNoPlayer: Bool = false,
         currentCover: (() -> UIImage?)? = nil,
         continuation: SnapFeedContinuation? = nil,
-        opensWithNativePush: Bool = false
+        words: ((WordsPageEnd?) -> (any ZoomFlightCard)?)? = nil
     ) {
         self.post = post
         self.stream = stream
@@ -535,7 +536,7 @@ public struct SnapFeedHeroOrigin {
         self.fliesNoPlayer = fliesNoPlayer
         self.currentCover = currentCover
         self.continuation = continuation
-        self.opensWithNativePush = opensWithNativePush
+        self.words = words
     }
 }
 
