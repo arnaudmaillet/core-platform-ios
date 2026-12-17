@@ -468,19 +468,20 @@ struct MapHaloHandoffUniforms: Equatable {
     /// a wide face's long side, its width over its height (1 a disc,
     /// `MapHaloShape.waveStretch`).
     var wave = SIMD4<Float>(1, 0, 0, 0)
-    /// The aim's halo bridge (#2982, `MapHaloBridge`; r27's hourglass, two
-    /// drops on one axis): xy where the axis starts, on the heard face's
-    /// edge, zw its unit way toward the target (points).
+    /// The aim's halo bridge (#2982, `MapHaloBridge.Neck`; r28's liquid
+    /// neck): xy where the axis starts, on the heard face's edge (the two
+    /// outlines' nearest points), zw its unit way toward the target (points).
     var axis = SIMD4<Float>()
-    /// The heard face's drop: x its root's place on the axis, y the root's
-    /// radius (0: none), z its tip's place, w the tip's radius (points).
+    /// x where the neck ends inside the heard face (or at the travelling
+    /// drop's head), y its near flank's radius (0: straight), z the waist's
+    /// place on the axis, w its half-width (0: no bridge) (points).
     var near = SIMD4<Float>()
-    /// The target's drop, the same, its root inside the target and its tip
-    /// toward the heard face (points).
+    /// x where it ends inside the target, y its far flank's radius (points);
+    /// z the gap; w how far it has joined the target (0: its round tip).
     var far = SIMD4<Float>()
-    /// How far it melts (points): x into the halo's shape, y the two drops
-    /// at the waist, z into the target's shape; w how far round the far
-    /// root the target's shape joins (points).
+    /// How far it melts (points): x into the halo's shape, y into the
+    /// target's; z, w round the target's root, from where the target's
+    /// outline glows with it to where that has faded (points).
     var melts = SIMD4<Float>()
     /// The aimed target's shape the bridge joins: xy its centre, z its
     /// radius (points; under 0.5, none), w its corner (radii).
@@ -663,8 +664,9 @@ extension MapHaloShape {
         edgeField(pixelsPerPoint: pixelsPerPoint)(point)
     }
 
-    /// `edgeDistance` as a function of the point, its badge's tip found once.
-    private func edgeField(pixelsPerPoint: Double) -> (CGPoint) -> Double {
+    /// `edgeDistance` as a function of the point, its badge's tip found once
+    /// (the halo bridge's neck reads it many times a frame, #2982).
+    func edgeField(pixelsPerPoint: Double) -> (CGPoint) -> Double {
         let centre = self.centre, visible = visibleRadius, corner = self.corner
         // The shader's `faceHalf`: its rectangle at its square's area.
         let root = aspect == 1 ? 1 : max(aspect, 1e-4).squareRoot()

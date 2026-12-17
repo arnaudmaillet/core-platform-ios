@@ -20,28 +20,27 @@ import Foundation
 
 /// Every number of the aim's cue, in one place.
 struct MapAimCueTuning: Equatable {
-    /// The halo bridge's HOURGLASS (`MapHaloBridge`, r27, the owner's
-    /// device 2026-12-17: r26's constant 6 pt neck read as « un tronc »;
-    /// « une sorte de forme de sablier »): two drops pulling toward each
-    /// other, one rooted in each face, joined at a waist. A root's radius is
-    /// `rootFraction` of its face's half-extent across the bridge's axis
-    /// (its facing side), at most `rootCap` (points); the waist is
-    /// `waistFraction` of the smaller root, thinning with the gap between
-    /// the faces (× `waistFalloff` / (`waistFalloff` + gap), points), never
-    /// under `waistMin` (points) nor over the smaller root. `melt`, how far
-    /// each root flows into its face's outline (points): no seam.
+    /// The halo bridge's NECK (`MapHaloBridge.Neck`, r28, the owner's device
+    /// 2026-12-17: r27's cones « pas une forme organique/courbée »; r27's
+    /// hourglass intent kept): wide at each face, a waist between them, its
+    /// flanks concave arcs. A root's half-width is `rootFraction` of its
+    /// face's half-extent across the bridge's axis (its facing side), at most
+    /// `rootCap` (points), narrowed till its sides lie no further outside the
+    /// outline than `rootFit` of it (a root on a corner); the waist is
+    /// `waistFraction` of the smaller root, thinning with the gap between the
+    /// faces (× `waistFalloff` / (`waistFalloff` + gap), points), never under
+    /// `waistMin` (points). `melt`, how far it flows into each face's
+    /// outline (points): no seam.
     var rootFraction = 0.35
     var rootCap = 24.0
+    var rootFit = 0.45
     var waistFraction = 0.6
     var waistMin = 3.0
     var waistFalloff = 40.0
     var melt = 12.0
-    /// Over what share of its reach the heard face's drop rises (its root
-    /// and its waist grown from nothing).
-    var flareGrowth = 0.5
-    /// From what share of its reach the target's drop flares back toward it
-    /// (its outline round its root melting in too), and how far round that
-    /// root its outline joins (points, past the root's radius).
+    /// From what share of its reach it joins the target (its round tip past
+    /// the target's edge till then), and how far round its root the target's
+    /// outline glows with it (points, past the root's half-width, fading).
     var joinFrom = 0.7
     var joinSpread = 18.0
     /// How long the bridge takes, at most, to flow out over its whole reach
@@ -49,7 +48,7 @@ struct MapAimCueTuning: Equatable {
     var regrow = 0.12
     var retract = 0.15
     /// On a commit, over how much of the travelling drop's way to the
-    /// target's root (points) the hourglass thins away: the drop lands on
+    /// target's edge (points) the neck thins away: the drop lands on
     /// the target with nothing left of it.
     var landingThin = 24.0
     /// How long the pre-halo takes to show, and the cue to go on a cancel
