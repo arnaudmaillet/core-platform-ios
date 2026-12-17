@@ -191,6 +191,8 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
     /// when the grab began. Completed grabs are reported by the navigation
     /// controller's `didShow` instead.
     var onCancelled: (() -> Void)?
+    /// Reduce Motion, asked at each release (no landing bounce); a test says its own.
+    var reducesMotion: @MainActor () -> Bool = { HeroMotionPolicy.reducesMotion() }
 
     /// Installs the pan on the presented feed's view. `onBeginDismiss` should
     /// pop (or dismiss) the presented view controller; `axes` arms the grab's
@@ -910,7 +912,9 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         let springVelocity = ZoomTransitionGeometry.springVelocity(
             of: velocity, from: flight.card.center, to: target
         )
-        let bounce = ZoomLandingBounce.settles
+        let bounce = commit && !landsOffScreen ? ZoomLandingBounce.landing(
+            source?.zoomLanding ?? .settles, reducesMotion: reducesMotion()
+        ) : .settles
         #if DEBUG
         armReleaseProbe(card: flight.card)
         #endif
@@ -932,11 +936,8 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             cornerRadius: commit ? flight.card.zoomRestingCornerRadius : screenRadius,
             isSettling: true
         )
-        // Either way on the hero's curve (`HeroTiming`, #3005), leaving at the
-        // hand's release velocity: caught mid-fling, not restarted, and never
-        // past its mark.
+        // Either way on the hero's curve (`HeroTiming`, #3005), leaving at the hand's velocity: caught mid-fling, never past its mark. A cancel goes back to the page.
         guard commit else {
-            // Back to the page.
             let back = HeroTiming.animator(initialVelocity: springVelocity)
             back.addAnimations {
                 self.destination?.setZoomDismissState(state)
@@ -947,10 +948,10 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
                 )
             }
             back.startAnimation()
-            settleRelease(flight: flight, at: flight.pageFrame, commit: false, generation: generation)
+            settleRelease(flight: flight, at: flight.pageFrame, commit: false, exact: false, generation: generation)
             return
         }
-        // A commit LANDS like the tap-back: the travel, then any bounce (`ZoomLandingBounce`); its clock on the flight (`HeroPacer`).
+        // A commit LANDS like the tap-back: the travel, then any bounce; its clock on the flight (`HeroPacer`).
         let landingAnimator = HeroTiming.animator(initialVelocity: springVelocity)
         HeroPacer.pace(landingAnimator, in: dim ?? context.containerView)
         landingAnimator.addAnimations {
@@ -966,19 +967,18 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             }
         }
         landingAnimator.startAnimation()
-        settleRelease(flight: flight, at: landing, commit: true, generation: generation)
+        settleRelease(flight: flight, at: landing, commit: true, exact: bounce.depth > 0, generation: generation)
     }
 
     /// Tears the release down once the card has settled where it was going.
-    private func settleRelease(flight: ZoomFlight, at target: CGRect, commit: Bool, generation: Int) {
+    private func settleRelease(flight: ZoomFlight, at target: CGRect, commit: Bool, exact: Bool, generation: Int) {
         // Teardown follows the ANIMATION, not the wall clock: UIView completions
         // inside an interactive nav transition's ambit can be deferred
         // indefinitely, and a fixed delay is a second clock that Slow
-        // Animations does not stretch — measured as the card retired a sixth of
-        // the way home, an instant teleport on release (`whenViewSettles`).
-        // The watch reads the PRESENTED frame, transform included, so a
-        // landing settles only once its bounce is back to the landing rect.
-        whenViewSettles(flight.card, settlingAt: target, ceiling: viewSettleCeiling) {
+        // Animations does not stretch (`whenViewSettles`). It reads the
+        // PRESENTED frame, transform included: a bounce hands over back at the
+        // landing rect within a tenth of a point (#3006), not a point.
+        whenViewSettles(flight.card, settlingAt: target, within: exact ? 0.1 : nil, ceiling: viewSettleCeiling) {
             // Strong, as the reveal grab's (`RevealDismissInteractionController`):
             // the only call that completes the transition and lifts the release
             // shield; the watcher's ceiling bounds the hold. Unless a re-grab

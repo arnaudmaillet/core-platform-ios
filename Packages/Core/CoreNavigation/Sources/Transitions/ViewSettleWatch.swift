@@ -46,17 +46,19 @@ import UIKit
 /// arrives on its frame before the bounce has even begun (#2653). Such a
 /// landing has ARRIVED within a tenth of a point, not a point: at a point, the
 /// bounce's slow tail handed a 44 pt marker over at 0.987 of its size, a
-/// visible snap at the hand-off (filmed).
+/// visible snap at the hand-off (filmed). `within` says it for a view that
+/// wears its own bounce (the zoom card landing on a face, #3006).
 @MainActor
 func whenViewSettles(
     _ view: UIView,
     through host: UIView? = nil,
     settlingAt target: CGRect,
+    within tolerance: CGFloat? = nil,
     ceiling: CFTimeInterval,
     then work: @escaping () -> Void
 ) {
     let watcher = ViewSettleWatcher(
-        view: view, host: host, target: target,
+        view: view, host: host, target: target, tolerance: tolerance ?? (host == nil ? 1 : 0.1),
         deadline: CACurrentMediaTime() + ceiling, work: work
     )
     let link = CADisplayLink(target: watcher, selector: #selector(ViewSettleWatcher.tick))
@@ -83,12 +85,12 @@ private final class ViewSettleWatcher: NSObject {
     var link: CADisplayLink?
 
     init(
-        view: UIView, host: UIView?, target: CGRect, deadline: CFTimeInterval,
+        view: UIView, host: UIView?, target: CGRect, tolerance: CGFloat, deadline: CFTimeInterval,
         work: @escaping () -> Void
     ) {
         self.view = view
         self.host = host
-        tolerance = host == nil ? 1 : 0.1
+        self.tolerance = tolerance
         self.target = target
         self.deadline = deadline
         self.work = work
