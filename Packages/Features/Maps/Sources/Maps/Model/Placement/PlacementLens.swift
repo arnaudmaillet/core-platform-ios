@@ -695,15 +695,16 @@ enum PlacementLens {
             case edge, pill, chrome, globe, body(Int), dot(String)
         }
 
-        /// `refusal` in a word: `edge`, `globe`, `pill`, `chrome`, `heard`,
-        /// another face's id, `dot:` and a flower's.
+        /// `refusal` in a word: `edge`, `map` (off the free map, the globe's
+        /// disc), `pill`, `chrome`, `heard`, another face's id, `dot:` and a
+        /// flower's. Never a glyph's name (OwnedSymbolGuard).
         private func word(_ refusal: Refusal?) -> String {
             switch refusal {
             case nil: "-"
             case .edge: "edge"
             case .pill: "pill"
             case .chrome: "chrome"
-            case .globe: "globe"
+            case .globe: "map"
             case .body(let other): other == focus ? "heard" : ids[other]
             case .dot(let flower): "dot:" + flower
             }
