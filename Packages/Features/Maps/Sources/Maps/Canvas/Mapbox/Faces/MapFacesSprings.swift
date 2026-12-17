@@ -62,6 +62,16 @@ struct MapFaceSpring: Equatable {
         omega = response.map { Self.omega(response: $0) } ?? baseOmega
     }
 
+    /// Pushed at `newVelocity` from where it is at `time`, toward its
+    /// target, at its own response (#2989: a flick's lean swings out and
+    /// straight back).
+    mutating func push(_ newVelocity: Double, at time: Double) {
+        origin = evaluate(at: time).value
+        velocity = newVelocity
+        start = time
+        omega = baseOmega
+    }
+
     private static func omega(response: Double) -> Double { 2 * .pi / max(response, 0.001) }
 
     /// Jumps to `value`, at rest.

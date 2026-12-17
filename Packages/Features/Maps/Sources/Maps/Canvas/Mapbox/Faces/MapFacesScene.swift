@@ -196,6 +196,8 @@ final class MapFacesScene {
     var haloBridge = MapHaloBridge()
     var aimDim = MapAimDim()
     var aimStep: CFTimeInterval = 0
+    /// The heard face leaning toward an empty way (#2989, `+Lean`).
+    var emptyWayLean = MapEmptyWayLean()
     /// A finger aims (#2982): no pass, no push, till it lifts; a layout
     /// landing meanwhile waits for the lift.
     var aimHeld = false
@@ -432,6 +434,7 @@ final class MapFacesScene {
         stepScrub(at: now)
         stepTextTile(at: now)
         stepAim(at: now)
+        stepLean(at: now)
         // ONE halo pass (#2792): the drop in flight, else the halo at rest.
         // A quiet change (#2922): the old halo fades where it stands. Under
         // them, the aimed target's pre-halo (#2982, r24): the same component;
@@ -492,6 +495,7 @@ final class MapFacesScene {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
             || haloHandoff != nil || haloQuietFade != nil
             || haloFade.isMoving(shown: haloIsShown) || scrub.isMoving || aimIsMoving
+            || emptyWayLean.isMoving(at: CACurrentMediaTime())
             || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading
     }
 

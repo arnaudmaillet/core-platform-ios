@@ -62,6 +62,11 @@ protocol MapSnappedNavHost: AnyObject {
     /// The ghost thumb's scrub lifted (#2940): the faces rewind, as a
     /// finger's released short would, and nothing is measured.
     func snappedGhostScrubEnded()
+    /// A swipe toward an empty way (#2989): the heard face leans toward
+    /// `direction` by the finger's `slide` (nil: a flick, out and back);
+    /// ended, it springs back.
+    func snappedResist(toward direction: CGVector, slide: CGFloat?)
+    func snappedResistEnded()
     /// The step keeps the viewer's zoom (#2923, revision 2): a face's post;
     /// how the camera would go to a post, the flick going `direction`
     /// (`MapStepMove`, a bell only if `allowsBell`); the step onto a face
@@ -79,6 +84,8 @@ extension MapSnappedNavHost {
     func snappedAimHold(_ holds: Bool) {}
     func snappedScrubEnded(commits: Bool) {}
     func snappedGhostScrubEnded() { snappedScrubEnded(commits: false) }
+    func snappedResist(toward direction: CGVector, slide: CGFloat?) {}
+    func snappedResistEnded() {}
     func snappedPost(ofFace id: String) -> MapSnappedReach.Post? { nil }
     func snappedStepMove(to post: MapSnappedReach.Post, direction: CGVector, allowsBell: Bool) -> MapStepMove {
         .pan(duration: MapStepMoveTuning.standard.panDurations.lowerBound)
@@ -163,6 +170,10 @@ final class MapSnappedNavigator: NSObject {
     /// push — till the finger lifts (`snappedAimHold`). The aim reads these,
     /// never the target growing over its neighbours. Nil: no swipe aims.
     private var aimFrames: [MapSnappedPick.Candidate]?
+    /// This gesture met an empty way (#2989): its haptic played, once.
+    private(set) var resisted = false
+    /// The heard face leans toward an empty way with the finger (#2989).
+    private var leaning = false
     #if DEBUG
     /// The debug overlay (#2981): told what the gestures and the steps do.
     weak var debugObserver: (any MapSnappedNavDebugObserving)?
@@ -189,6 +200,7 @@ final class MapSnappedNavigator: NSObject {
         let view = recognizer.view
         switch recognizer.state {
         case .began:
+            resisted = false
             // A long press's drag is the press's: no step at its release.
             swipeAbandoned = pressPoint != nil
             pansByHand = !swipeAbandoned && host.snappedCandidates().isEmpty
@@ -253,6 +265,9 @@ final class MapSnappedNavigator: NSObject {
     /// else they rewind. A flick too quick to have shown a face steps as a
     /// plain release (`isStep`). A swipe given up does nothing.
     func fingerLifted(translation: CGVector, speed: CGFloat) {
+        // The gesture ends here: the next meets an empty way afresh (#2989).
+        defer { resisted = false }
+        stopLeaning()
         let target = scrubTarget
         let shown = target != nil
         resetScrub()
@@ -337,10 +352,32 @@ final class MapSnappedNavigator: NSObject {
 
     /// Nothing aimed any more: the faces rewind.
     private func clearAim() {
+        stopLeaning()
         aimKey = nil
         let wasScrubbing = scrubTarget != nil
         resetScrub()
         if wasScrubbing { host.snappedScrubEnded(commits: false) }
+    }
+
+    // MARK: - An empty way (#2989)
+
+    /// The finger points at an empty way: the light haptic, once per
+    /// gesture; the heard face leans by `slide`, or, a flick (nil), out and
+    /// back. Nothing steps, no other face moves.
+    private func resist(_ direction: CGVector, slide: CGFloat?) {
+        if !resisted {
+            resisted = true
+            playHaptic(.boundary)
+        }
+        leaning = slide != nil
+        host.snappedResist(toward: direction, slide: slide)
+    }
+
+    /// The lean, if any, springs back.
+    private func stopLeaning() {
+        guard leaning else { return }
+        leaning = false
+        host.snappedResistEnded()
     }
 
     // MARK: - The scrub (#2931)
@@ -370,6 +407,8 @@ final class MapSnappedNavigator: NSObject {
         let progress = MapStepScrub.shownProgress(distance: distance)
         guard let aim, let best = aim.target else {
             resetScrub(keepingArming: true)
+            // An empty way (#2989): the heard face leans, the finger's only.
+            if let aim, aim.isEmptyWay, haptics { resist(aim.direction, slide: distance) } else { stopLeaning() }
             #if DEBUG
             debugNote(.aimed(target: nil, best: nil))
             #endif
@@ -383,6 +422,7 @@ final class MapSnappedNavigator: NSObject {
             let way = CGVector(dx: centre.x - origin.x, dy: centre.y - origin.y)
             return MapStepScrub.angle(way, aim.direction) <= (tuning.cones.last ?? 70)
         } ?? false
+        stopLeaning()
         let id = aimLatch.update(best: best.id, direction: aim.direction, latchedHolds: holds)
         let target = id == best.id ? best : latched ?? best
         if target.id != aimKey, haptics { playHaptic(.tick) }
@@ -636,6 +676,12 @@ final class MapSnappedNavigator: NSObject {
     /// (#2924).
     func step(_ direction: CGVector) {
         let target = plannedStep(direction, candidates: host.snappedCandidates())
+        // An empty way of the crown (#2989): nothing steps — the resistance,
+        // once per gesture (a scrub toward it has given it already).
+        if target == nil, satellites != nil {
+            if !resisted { resist(direction, slide: nil) }
+            return
+        }
         if retraceIfAsked(direction, onto: target?.id) { return }
         stepped()
         land(target, direction: direction)

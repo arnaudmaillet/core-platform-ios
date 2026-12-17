@@ -53,8 +53,8 @@ import Foundation
 //
 // They are the step's targets (`target`): a swipe lands on the satellite
 // whose axis lies nearest its own way, within ±45°; an empty axis, its
-// neighbour within ±45° answers; none, the map looks off the screen and
-// farther, as before. Pure.
+// neighbour within ±45° answers; none, the way is empty (#2989): nothing
+// steps, the heard face leans and springs back (`MapEmptyWayLean`). Pure.
 //
 // ⚠️ A TARGET IS ONLY WHAT IS DRAWN ON ITS AXIS (r22, the owner: « a target
 // must never be reachable if another target lies on its path »). Each way

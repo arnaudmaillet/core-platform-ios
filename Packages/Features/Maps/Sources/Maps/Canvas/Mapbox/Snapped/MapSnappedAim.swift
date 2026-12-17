@@ -26,7 +26,11 @@ import Foundation
 // ⚠️ WITH SATELLITES (#2982, `MapSatellites`): the heard face's satellites
 // are the step's targets — the one whose frozen way (the axis it is drawn
 // on) lies nearest the step's within ±45°, never where it is drawn — and
-// only when none answers, step 3 and 4: off the screen, farther.
+// they alone (#2989, the owner: the same eight places, so the viewer knows
+// which gesture reaches which face): none answering, the way is EMPTY —
+// nothing steps, the heard face leans and springs back with a light haptic
+// (`MapEmptyWayLean`). Steps 3 and 4 (off the screen, farther) are a heard
+// face's with no satellite at all (an isolated post, a crown not frozen).
 
 enum MapSnappedAim {
     /// What the swipe aims at now.
@@ -40,6 +44,10 @@ enum MapSnappedAim {
         /// Whether the target stands on the screen or off it (its thumbnail
         /// at the stage's edge, #2931).
         let onScreen: Bool
+        /// No target because the heard face's crown has none that way
+        /// (#2989): an empty way, which resists. False when the target is
+        /// nil for the map to reach farther (no crown).
+        var isEmptyWay = false
     }
 
     /// The candidates in the release's order: on the screen, those the
@@ -61,9 +69,9 @@ enum MapSnappedAim {
     }
 
     /// The step's target `direction` (#2982): with `satellites`, the one
-    /// answering that way among `onScreen`, else the first off the screen
-    /// within `reach`; without, the ranking's first (`ranked`, not whole).
-    /// Nil: the map reaches farther. Takes `ranked`'s inputs plus the crown.
+    /// answering that way among `onScreen`, else none — an empty way
+    /// (#2989); without, the ranking's first (`ranked`, not whole), nil:
+    /// the map reaches farther. Takes `ranked`'s inputs plus the crown.
     // swiftlint:disable:next function_parameter_count
     static func first(
         from origin: CGPoint, direction: CGVector, onScreen: [MapSnappedPick.Candidate],
@@ -76,11 +84,7 @@ enum MapSnappedAim {
                 excluding: focused, seen: seen, tuning: tuning, whole: false
             ).first
         }
-        if let satellite = satellites.target(direction, among: onScreen, tuning: tuning) { return satellite }
-        return ranked(
-            from: origin, direction: direction, onScreen: [], offScreen: offScreen, reach: reach, excluding: focused,
-            seen: seen, tuning: tuning, whole: false
-        ).first
+        return satellites.target(direction, among: onScreen, tuning: tuning)
     }
 
     /// Where a candidate was ranked (#2982).
@@ -254,7 +258,9 @@ enum MapSnappedAim {
             satellites: swipe.satellites
         )
         let onScreen = target.map { target in swipe.onScreen.contains { $0.id == target.id } } ?? false
-        return Aim(target: target, direction: direction, onScreen: onScreen)
+        var aim = Aim(target: target, direction: direction, onScreen: onScreen)
+        aim.isEmptyWay = target == nil && swipe.satellites != nil
+        return aim
     }
 
     /// Where the line from `origin` along `direction` leaves `rect`, whose

@@ -30,6 +30,17 @@ extension MapboxCanvas {
         )
     }
 
+    /// A swipe toward an empty way (#2989): the heard face leans toward
+    /// `direction` by the finger's `slide` (nil: a flick, out and back).
+    func snappedResist(toward direction: CGVector, slide: CGFloat?) {
+        faces.lean(toward: direction, slide: slide)
+    }
+
+    /// The finger lifted or turned toward a face: the lean springs back.
+    func snappedResistEnded() {
+        faces.endLean()
+    }
+
     /// A finger aims (#2982): the faces hold still — no pass, no push — till
     /// it lifts.
     func snappedAimHold(_ holds: Bool) {

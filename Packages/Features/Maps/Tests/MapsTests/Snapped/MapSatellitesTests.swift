@@ -128,9 +128,9 @@ struct MapSatellitesTests {
     }
 
     /// With satellites the step's target is the crown's — not a nearer face
-    /// the corridor meets first on the way; none answering that way, the
-    /// faces off the screen, as before.
-    @Test func withSatellitesTheStepTargetsTheCrownThenOffTheScreen() throws {
+    /// the corridor meets first on the way; none answering that way, none
+    /// at all: an empty way (#2989), never a face off the screen.
+    @Test func withSatellitesTheStepTargetsTheCrownAlone() throws {
         let east = Self.face("east", 100, at: 0)
         let crown = try Self.freeze([east])
         let onTheWay = Self.face("onTheWay", 60, at: 2)
@@ -143,7 +143,8 @@ struct MapSatellitesTests {
             )?.id
         }
         #expect(first(CGVector(dx: 1, dy: 0), crown) == "east")
-        #expect(first(CGVector(dx: -1, dy: 0), crown) == "farWest")
+        #expect(first(CGVector(dx: -1, dy: 0), crown) == nil, "an empty way: nothing off the screen")
+        #expect(first(CGVector(dx: -1, dy: 0), nil) == "farWest", "without a crown: off the screen, as before")
         #expect(first(CGVector(dx: 1, dy: 0), nil) == "onTheWay", "without a crown: the corridor's first")
     }
 
