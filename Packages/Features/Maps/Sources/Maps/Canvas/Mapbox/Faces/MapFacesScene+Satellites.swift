@@ -11,11 +11,12 @@ import CoreGraphics
 //   own growth — one spring, one timing — and the last heard face's shrink
 //   back in it. They change only when the canvas freezes new ones
 //   (`setSatellites`): never from a layout they changed.
-// - **In a crown** (the owner 2026-12-16): each sits on its way's axis
-//   just outside the heard face's outline, `PlacementConfig
-//   .satelliteCrownGap` off, whatever its true distance
-//   (`PlacementSatellites.seat`), and glides there with the rest of the
-//   layout; drawn past `satelliteTetherShift` from its true point, that
+// - **In a crown** (the owner 2026-12-16), a fixed 3×3 grid (#2994, the
+//   owner 2026-12-17: the same eight places for every heard post): each
+//   sits on its way's cell round the heard face, `PlacementConfig
+//   .satelliteCrownGap` off, at the crown's one size, whatever its true
+//   distance (`PlacementSatellites.Grid`), and glides there with the rest
+//   of the layout; drawn past `satelliteTetherShift` from its true point, that
 //   point shows with a faint tether (`MapFlowerShadows`,
 //   `PlacementLayout.tethers`). Resting, nothing else moves them.
 // - **While a finger aims**, nothing moves; the target grows over every
@@ -23,17 +24,25 @@ import CoreGraphics
 //   edge keeping its crown gap from the heard face (`aimNudge`).
 // - **At the commit** the new heard face glides to its true point, not its
 //   seat (`pinFocus`), and its own crown forms round it in the same layout.
-// - **One sector per way** (r22, the owner: a target is never reachable
-//   past another on its path): the lens seats each way's satellite on its
-//   axis inside its 45° sector, clear of the chrome and the heard pill, or
-//   gives the way to its next reserve, or leaves it empty; and drops a
-//   satellite another lies on the path to. The targets and the overlay read
+// - **A seat never moves** (#2994): the lens seats each way's satellite on
+//   its grid cell, clear of the free map's edge and the chrome, or gives
+//   the way to its next reserve, or leaves it empty, a gap in the grid; and
+//   drops a satellite another lies on the path to (r22, the owner: a target
+//   is never reachable past another on its path). The targets and the overlay read
 //   the crown as drawn (`activeSatellites`), the placement the frozen one
 //   (`frozenSatellites`).
 
 extension MapFacesScene {
-    /// The tops the placement lays (#2982): the heard face alone.
-    var placedTops: [String] { Array(topIDs.prefix(1)) }
+    /// The tops the placement lays (#2982): the heard face alone. None
+    /// while the free map (DEBUG `-map-free-nav`) is free, the halo out:
+    /// no face is heard while it moves, so none grows or drifts — the heard
+    /// one springs back to its true point at its plain size (the owner
+    /// 2026-12-17), and grows again when the halo hops back
+    /// (`MapFreeNav.restDelay`).
+    var placedTops: [String] {
+        guard !(haloSuppressed && MapFlags.freeNav) else { return [] }
+        return Array(topIDs.prefix(1))
+    }
 
     /// The satellites as frozen, while they are the heard face's: what
     /// the placement seats.
@@ -53,14 +62,12 @@ extension MapFacesScene {
     }
 
     /// What a pass is laid for: the heard face and its satellites, with
-    /// their ways (the axes they sit on), their reserves and the heard
-    /// pill. A change runs a pass, or relenses a held layout
-    /// (`PlacementSchedule`, `PlacementHold`).
+    /// their ways (the axes they sit on) and their reserves. A change runs a
+    /// pass, or relenses a held layout (`PlacementSchedule`, `PlacementHold`).
     var placementKey: [String] {
         guard let frozen = frozenSatellites else { return placedTops }
         guard !haloSuppressed else { return placedTops + Self.crownKey(frozen) }
-        let pill = heardPill.map { "pill:\(Int($0.width.rounded()))x\(Int($0.height.rounded()))" }
-        return placedTops + Self.crownKey(frozen) + ["crown keep-out"] + (pill.map { [$0] } ?? [])
+        return placedTops + Self.crownKey(frozen) + ["crown keep-out"]
     }
 
     private static func crownKey(_ crown: MapSatellites) -> [String] {
@@ -69,22 +76,12 @@ extension MapFacesScene {
     }
 
     /// The satellites the placement reads (#2982): the others keep out of
-    /// their crown, and the satellites off the heard pill, only while
-    /// snapped — free, the halo is out (`haloSuppressed`) and no step reads
-    /// the crown.
+    /// their crown only while snapped — free, the halo is out
+    /// (`haloSuppressed`) and no step reads the crown.
     var placedSatellites: PlacementSatellites? {
         guard var placement = frozenSatellites?.placement else { return nil }
         placement.keepsOut = !haloSuppressed
-        placement.pill = haloSuppressed ? nil : heardPill
         return placement
-    }
-
-    /// The heard pill's size is `size` now (#2948): the crown keeps off it.
-    func setHeardPill(_ size: CGSize?) {
-        let rounded = size.map { CGSize(width: $0.width.rounded(), height: $0.height.rounded()) }
-        guard rounded != heardPill else { return }
-        heardPill = rounded
-        setNeedsFrame()
     }
 
     /// The heard face's satellites are `new` now: the next frame lays them.
@@ -132,7 +129,9 @@ extension MapFacesScene {
     /// heard face (#2982): out along its way's axis when it is a satellite,
     /// else straight away from the heard face's centre, just enough to keep
     /// `aimRoom` from it — its crown seat's gap, so it grows outward from
-    /// its seat (r26) — zero when it clears. The aimed target's only: a
+    /// its seat (r26; at #2995's 6 pt gap, ×1.2 round the seat's centre
+    /// would touch the heard face: the slide keeps the gap) — zero when it
+    /// clears. The aimed target's only: a
     /// resting satellite never slides.
     func aimNudge(of id: String) -> CGVector {
         guard let frame = lastFrame, let heard = haloID ?? topIDs.first, heard != id,

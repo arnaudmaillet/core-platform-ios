@@ -149,31 +149,31 @@ struct MapHeardMediaLargeTests {
 
     /// The heard face keeps its crown's room off the free map's edge (#2982,
     /// r25, the owner 2026-12-17; the margin of the owner's recording,
-    /// 2026-12-10, within it): the pill over it and a satellite ring round
-    /// both, else the step recentres.
+    /// 2026-12-10, within it): a satellite ring round it (#2995: no pill
+    /// over it), else the step recentres.
     @Test func theHeardFaceKeepsItsCrownsRoomOffTheEdge() {
         let free = CGRect(x: 0, y: 100, width: 402, height: 600)
         let spot = CGPoint(x: 201, y: 400)
         let face = CGSize(width: 67, height: 84)
         let tuning = MapSnappedNavTuning.standard
-        let ring = tuning.crownRingRoom, pill = tuning.crownPillRoom
-        #expect(ring == 68 && pill == 40)
+        let ring = tuning.crownRingRoom
+        #expect(ring == 66)
         // In the 20 % zone (from x 80.4), the face and its margin inside, but
         // no room for the W satellites: it recentres.
         let tight = CGPoint(x: 100, y: 400)
         #expect(tight.x > free.width * 0.2 && tight.x - face.width > tuning.faceMargin && tight.x - face.width < ring)
         #expect(MapSnappedCamera.centre(target: tight, spot: spot, free: free, viewCentre: spot, face: face) != nil)
-        // In the zone (from y 220), the face inside, but no room for its pill
-        // and the N satellites over it (r24: `pill→edge`): it recentres.
-        let high = CGPoint(x: 201, y: 250)
+        // In the zone (from y 220), the face inside, but no room for the N
+        // satellites over it (r24: `edge`): it recentres.
+        let high = CGPoint(x: 201, y: 240)
         #expect(high.y - face.height - free.minY > tuning.faceMargin)
-        #expect(high.y - face.height - pill - ring < free.minY)
+        #expect(high.y - face.height - ring < free.minY)
         #expect(MapSnappedCamera.centre(target: high, spot: spot, free: free, viewCentre: spot, face: face) != nil)
         // With the crown's room: it stays.
         let roomy = CGPoint(x: face.width + ring + 2, y: 400)
         #expect(MapSnappedCamera.centre(target: roomy, spot: spot, free: free, viewCentre: spot, face: face) == nil)
         #expect(MapSnappedCamera.crownRoom(at: roomy, face: face) == CGRect(
-            x: 2, y: 400 - 84 - 40 - 68, width: 2 * (67 + 68), height: 84 + 40 + 68 + 84 + 68
+            x: 2, y: 400 - 84 - 66, width: 2 * (67 + 66), height: 2 * (84 + 66)
         ))
     }
 
@@ -222,14 +222,16 @@ struct MapHeardMediaLargeTests {
     @Test func theComfortZoneKeepsTheLargerFaceInside() {
         let free = CGRect(x: 0, y: 0, width: 402, height: 300)
         let spot = CGPoint(x: 201, y: 150)
-        // Inside the 20% zone, but a 134 × 168 face there would cross the
+        // Inside the 20% zone, its crown's grid round a point (#2994: the
+        // least middle key, ±33 pt, and a cell round it, 99 pt) inside the
+        // free map; a 134 × 168 face there would take its grid past the
         // free map's bottom edge.
-        let target = CGPoint(x: 201, y: 230)
+        let target = CGPoint(x: 201, y: 195)
         #expect(MapSnappedCamera.centre(target: target, spot: spot, free: free, viewCentre: spot) == nil)
         let moved = MapSnappedCamera.centre(
             target: target, spot: spot, free: free, viewCentre: spot, face: CGSize(width: 67, height: 84)
         )
-        #expect(moved == CGPoint(x: 201, y: 230))
+        #expect(moved == CGPoint(x: 201, y: 195))
     }
 }
 

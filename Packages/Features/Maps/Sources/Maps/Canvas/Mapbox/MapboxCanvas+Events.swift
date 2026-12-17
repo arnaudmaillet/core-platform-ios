@@ -59,6 +59,8 @@ extension MapboxCanvas {
             self?.countryLayer.onTouchDown?()
             // Any touch stops the MVP's automatic move at once (#2923).
             self?.stopCalmMove()
+            // A touch catching the free map's glide frees it (DEBUG).
+            self?.freeNavTouchedDown()
         }
         mapView.addGestureRecognizer(touchDown)
         mapView.addGestureRecognizer(fingerWatch)
@@ -344,6 +346,7 @@ extension MapboxCanvas {
         faces.setNeedsFrame()
         scheduleTopThreePick()
         snappedNav.mapRested()
+        freeNavRested()
         delegate?.canvasDidRest(self)
         accessibility.setNeedsRebuild()
     }
@@ -410,6 +413,7 @@ extension MapboxCanvas: GestureManagerDelegate {
             faces.releaseLayout()
             // Two fingers (the pan needs two with snapped navigation) or a
             // pinch: always free (#2803).
+            freeNavGestureBegan()
             snappedNav.zoomGestureBegan()
             usageCause = .finger
             beginMoving()
@@ -424,6 +428,7 @@ extension MapboxCanvas: GestureManagerDelegate {
         guard gestureType != .singleTap else { return }
         MainActor.assumeIsolated {
             if gestureType == .pinch { pinchEnded() }
+            freeNavGestureEnded(gestureType, willAnimate: willAnimate)
             if !willAnimate { endMoving() }
         }
     }

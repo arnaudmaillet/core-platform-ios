@@ -19,10 +19,11 @@ extension MapboxCanvas: MapGhostHost {
 
     /// From the focused face, the way a finger would slide to step onto the
     /// nearest face drawn — only with the map snapped and at rest, nothing
-    /// scrubbed or zoomed under way.
+    /// scrubbed or zoomed under way. Never on the free map
+    /// (`-map-free-nav`): no step to teach.
     func ghostRoute() -> MapGhostRoute? {
         let navigator = snappedNav
-        guard movers == 0, !navigator.mode.isFree, !navigator.isFlying, navigator.scrubTarget == nil,
+        guard !MapFlags.freeNav, movers == 0, !navigator.mode.isFree, !navigator.isFlying, navigator.scrubTarget == nil,
               edgeZoom?.isMoving != true, let focused = navigator.focusedID else { return nil }
         let candidates = snappedCandidates()
         guard let face = candidates.first(where: { $0.id == focused }),

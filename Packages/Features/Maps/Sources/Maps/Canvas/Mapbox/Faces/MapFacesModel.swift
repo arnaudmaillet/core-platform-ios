@@ -257,6 +257,9 @@ struct MapFacesModel {
     /// from the edge, a margin inside, and the camera stays (the owner,
     /// 2026-12-10: no second movement after a zoom out).
     private(set) var edgeShift: (id: String, shift: CGVector)?
+    /// While set, every retarget springs at its response (DEBUG
+    /// `-map-free-nav`'s un-hearing, `MapFaceQuickSprings`).
+    var quickSprings: MapFaceQuickSprings?
 
     /// The heard face's move off the edge changes: its springs take it (and
     /// the face it left, back to its slot). Half a point is no change.
@@ -432,6 +435,16 @@ struct MapFacesModel {
 
     // MARK: - Layouts
 
+    /// `entry` alone, now (DEBUG `-map-free-nav`'s un-hearing): its face
+    /// springs to that slot and tier; the others wait for the pass.
+    mutating func apply(_ entry: PlacementEntry, at time: Double) {
+        guard records[entry.id]?.isLeaving == false else { return }
+        records[entry.id]?.tier = entry.tier
+        records[entry.id]?.offset = entry.offset
+        records[entry.id]?.diameter = entry.diameter
+        retarget(entry.id, at: time)
+    }
+
     /// A placement pass landed: every record springs to its new slot, tier or
     /// absence, and the draw order follows the layout's priority.
     ///
@@ -571,7 +584,7 @@ struct MapFacesModel {
             ).cornered(goal.corner).aspected(goal.aspect)
             record.motion.snap(jump, at: time)
         }
-        record.motion.retarget(goal, at: max(time, start ?? time))
+        record.motion.retarget(goal, at: max(time, start ?? time), response: quickSprings?.response(at: time))
         record.current = record.motion.sample(at: time)
         records[id] = record
         active.insert(id)
@@ -692,11 +705,10 @@ struct MapFacesModel {
             guard isDrawn(record) || haloOnly else { continue }
             let face = Self.instance(of: record, size: Float(largestDiameter), corners: placement.cornerRule)
             out.append(face)
-            // Its author's mark, right after it (#2925); never on the heard
-            // face, whose pill names its author already — fading out as a
-            // face grows into the heard look, back as it shrinks (#2952).
+            // Its author's mark, right after it (#2925); on the heard face
+            // too since its pill went (#2995): the mark names its author.
             if record.tier?.isFace == true, !haloOnly,
-               let mark = MapFaceAuthorMark.instance(for: face, cell: record.authorCell, share: markShare(of: record)) {
+               let mark = MapFaceAuthorMark.instance(for: face, cell: record.authorCell) {
                 out.append(mark)
             }
         }
@@ -714,55 +726,6 @@ struct MapFacesModel {
         let below = lifted.belowHalo.filter { records[$0] != nil && !above.contains($0) }
         let raised = Set(above + below)
         return drawOrder.filter { !raised.contains($0) } + below + above
-    }
-
-    /// How much of `record`'s author mark shows, 0…1 (#2925, the owner's
-    /// device check 2026-12-15 on #2952: "the avatar stays on the tile; it
-    /// must fade out, the pill already shows it"): 1 − its growth into the
-    /// heard look (`heardGrowth(of:)`) — none on the heard face, its pill
-    /// under it naming the author; out as a face grows into the heard look,
-    /// back as it shrinks out of it.
-    ///
-    /// ⚠️ WHAT THE FACE DRAWS, NEVER A FLAG (the owner's device check
-    /// 2026-12-15 on #2952: "the avatar badge blinks at the end of the
-    /// annotation's resize animation"). Gated by the halo's flag, the mark
-    /// changed in one frame wherever the flag moved apart from the face's
-    /// size: the swipe shrinks the heard face with the halo still on it,
-    /// so its mark stayed out till the release and came back whole in one
-    /// frame; a step's target wore its mark whole as it grew, the scrub's
-    /// share reset at the release, and lost it in one frame as the drop
-    /// landed; a heard media got it back whole as the step began. Measured
-    /// on what the face draws, it follows the face whatever drives it — the
-    /// finger, the springs, a step, a rewind — and whenever the halo moves.
-    func markShare(of record: MapFaceRecord) -> Double {
-        1 - heardGrowth(of: record)
-    }
-
-    /// How far `record` has grown into the heard look now, 0…1, by what it
-    /// draws (#2952): its size from the second of the three's to the heard
-    /// face's — both its shape's (`PlacementConfig.radius(of:shape:)`), so a
-    /// media's heard size (#2811) and a text post's tile — and on a text
-    /// bubble its widening into its tile (`MapTextTileFade.growth`, what its
-    /// words fade by); the further of the two. 0 at the second's size and
-    /// under, 1 at the heard face's. Pure.
-    func heardGrowth(of record: MapFaceRecord) -> Double {
-        let shape = record.placementShape
-        let side = record.drawn.scale * record.visualScale * largestDiameter
-        var growth = Self.growth(
-            of: side, from: placement.radius(of: .topSecond, shape: shape) * 2,
-            to: placement.radius(of: .topFirst, shape: shape) * 2
-        )
-        if let tile = record.tile {
-            growth = max(growth, MapTextTileFade.growth(aspect: record.drawn.aspect, ratio: tile.aspect))
-        }
-        return growth
-    }
-
-    /// How far `side` has gone from `rest` to `heard`, 0…1; none when the
-    /// heard size is not larger (a short text's tile: its shape says). Pure.
-    static func growth(of side: Double, from rest: Double, to heard: Double) -> Double {
-        guard heard - rest >= 1 else { return 0 }
-        return min(max((side - rest) / (heard - rest), 0), 1)
     }
 
     /// One record's instance; its corner at its drawn size (#2949).

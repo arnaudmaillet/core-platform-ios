@@ -14,6 +14,8 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// alone did not pan); a long press then a drag pans freely too. No
     /// delay for either.
     func installSnappedNav() {
+        // `-map-free-nav` (DEBUG): one finger is Mapbox's pan, no step.
+        if MapFlags.freeNav { return installFreeNav() }
         let navigator = snappedNav
         (mapView.gestures.panGestureRecognizer as? UIPanGestureRecognizer)?.minimumNumberOfTouches = 2
         let swipe = UIPanGestureRecognizer(target: navigator, action: #selector(MapSnappedNavigator.swipeMoved(_:)))
@@ -104,9 +106,13 @@ extension MapboxCanvas: MapSnappedNavHost {
 
     var snappedViewSide: CGFloat { max(mapView.bounds.width, mapView.bounds.height) }
 
+    /// Where the pick measures from: `focusSpotHeight` down the free map;
+    /// on the free map (DEBUG `-map-free-nav`), its centre, whatever the
+    /// focus spot's trial says — where the heard face drifts to and the
+    /// reticle stands.
     var snappedFocusSpot: CGPoint {
         let free = topThreeViewport
-        let height = snappedNav.tuning.focusSpotHeight
+        let height = MapFlags.freeNav ? 0.5 : snappedNav.tuning.focusSpotHeight
         return CGPoint(x: free.midX, y: free.minY + free.height * height)
     }
 
@@ -137,7 +143,8 @@ extension MapboxCanvas: MapSnappedNavHost {
     /// drawn (`replaceUnlaidSatellites`). Never while a finger aims; never
     /// from a layout they changed.
     func freezeSatellites(force: Bool) {
-        guard !snappedIsFree, let heard = faces.topIDs.first else { return }
+        // `-map-free-nav` (DEBUG): no satellites, so no crown.
+        guard !snappedIsFree, !MapFlags.freeNav, let heard = faces.topIDs.first else { return }
         let zoom = snappedZoom
         let laid = satelliteCandidates()
         if !force, let held = faces.satellites, held.heard == heard,
@@ -243,9 +250,9 @@ extension MapboxCanvas: MapSnappedNavHost {
     #if DEBUG
     /// The crown as the last layout drew it (#2982, r22), on change:
     /// `MAPFACES satellites heard=m66 drawn E:m35 SW:m70* …
-    /// unseated=m62(SW:pill→edge) blocked=m13(S)<m62` — `*` a reserve;
-    /// `unseated`, no seat on its axis inside its sector (what refused the
-    /// seat → its farthest slide); `blocked`, another satellite on its path.
+    /// unseated=m62(SW:edge) blocked=m13(S)<m62` — `*` a reserve;
+    /// `unseated`, its grid seat refused (#2994, what refused it);
+    /// `blocked`, another satellite on its path.
     func logCrownOutcome() {
         guard Self.logsTopThree, let frozen = faces.frozenSatellites, let crown = faces.lastLayout?.crown,
               crown.heard == frozen.heard else { return }
@@ -331,8 +338,6 @@ extension MapboxCanvas: MapSnappedNavHost {
     func snappedUserStepped() {
         faces.haloTravelsNext = true
         onUsage?(.stepped)
-        // The heard pill leaves as the step starts (#2948).
-        onHeardPillCue?(.stepped)
         // A step of the viewer's own: the ghost thumb is never owed (#2940).
         teacher.stepped()
     }

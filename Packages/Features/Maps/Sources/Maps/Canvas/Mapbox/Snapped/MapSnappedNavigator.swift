@@ -828,7 +828,8 @@ final class MapSnappedNavigator: NSObject {
     private func hopBackIfDue() {
         guard mode.hopsBack(at: now(), tuning: tuning) else { return }
         mode.snappedAgain()
-        let zoomed = zoomAtFree.map { abs(host.snappedZoom - $0) > tuning.zoomChange } ?? false
+        let zoomed = tuning.zoomHopsToLargest
+            && (zoomAtFree.map { abs(host.snappedZoom - $0) > tuning.zoomChange } ?? false)
         zoomAtFree = nil
         if zoomed {
             focusID = nil
@@ -845,6 +846,37 @@ final class MapSnappedNavigator: NSObject {
         debugNote(.snappedAgain(focus: nearest, why: "nearest the focus spot"))
         #endif
         focus(nearest)
+    }
+
+    /// The free map's pan let go, its glide still to carry the map `glide`
+    /// on the screen (DEBUG `-map-free-nav`, the owner 2026-12-17): the halo
+    /// hops back now, not at rest, to the post nearest the focus spot where
+    /// the glide will leave it. The post picked, if any.
+    func hopBackAtLift(glide: CGVector) -> String? {
+        guard mode.isFree else { return nil }
+        mode.snappedAgain()
+        zoomAtFree = nil
+        let ahead = host.snappedCandidates().map { candidate in
+            MapSnappedPick.Candidate(
+                id: candidate.id, centre: CGPoint(x: candidate.centre.x + glide.dx, y: candidate.centre.y + glide.dy)
+            )
+        }
+        let nearest = MapSnappedPick.nearest(to: host.snappedFocusSpot, among: ahead, within: host.snappedComfortZone)
+        #if DEBUG
+        debugNote(.snappedAgain(focus: nearest, why: "nearest the focus spot where the glide stops"))
+        #endif
+        focus(nearest)
+        return nearest
+    }
+
+    /// The free map rests nearer another post than the one its lift picked
+    /// (DEBUG `-map-free-nav`): that one is heard instead.
+    func refocusAtRest(_ id: String) {
+        guard !mode.isFree, focusID != id else { return }
+        #if DEBUG
+        debugNote(.snappedAgain(focus: id, why: "nearer the focus spot at rest than the lift's pick"))
+        #endif
+        focus(id)
     }
 
     // MARK: - The dwell

@@ -30,6 +30,9 @@ extension MapboxCanvas {
         let zoom = MapboxCameraMath.clamp(Double(map.cameraState.zoom) + Self.doubleTapZoom)
         onUsage?(.doubleTapped(zoom: Double(map.cameraState.zoom)))
         usageCause = .finger
+        // `-map-free-nav` (DEBUG): the viewer's zoom frees the map, as a
+        // pinch does — no face heard on the move.
+        if MapFlags.freeNav { snappedNav.zoomGestureBegan() }
         move(
             to: CameraOptions(anchor: point, zoom: CGFloat(zoom)),
             motion: .ease(duration: Self.doubleTapZoomDuration, curve: .easeOut), automatic: false

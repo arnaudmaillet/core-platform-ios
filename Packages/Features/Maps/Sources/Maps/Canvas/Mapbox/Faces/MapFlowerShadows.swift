@@ -20,6 +20,8 @@ struct MapFlowerInstance: Equatable {
 
     static let field: Float = 0
     static let dot: Float = 1
+    /// The free map's reticle (DEBUG `-map-free-nav`, `MapFreeNavReticle`).
+    static let reticle: Float = 2
 }
 
 /// A frame's flowers as the GPU draws them: every field, then every dot,
@@ -239,6 +241,22 @@ enum MapFlowerShaders {
         return o;
     }
 
+    // The free map's reticle (`MapFreeNavReticle`): a dot and a thin ring,
+    // white, over their own soft shadow a little lower; x the ring's radius,
+    // y its half width, w the dot's radius; colour.w the opacity.
+    static float4 reticleColour(FlowerOut in) {
+        float2 q = in.pt - in.shape.xy;
+        float r = length(q);
+        float aa = max(fwidth(r), 1e-3) * 0.5;
+        float mark = min(abs(r - in.extra.x) - in.extra.y, r - in.extra.w);
+        float cover = 1.0 - smoothstep(-aa, aa, mark);
+        float low = length(q - float2(0.0, 0.75));
+        float under = min(abs(low - in.extra.x) - in.extra.y, low - in.extra.w);
+        float shade = 0.35 * (1.0 - smoothstep(-0.5, 1.75, under));
+        float a = (cover + shade * (1.0 - cover)) * in.colour.w;
+        return float4(float3(cover * in.colour.w), a);
+    }
+
     // A rounded rectangle's signed distance (`PlacementShape.roundedBoxDistance`).
     static float flowerBox(float2 q, float2 extent, float corner) {
         float2 v = abs(q) - (extent - corner);
@@ -302,6 +320,7 @@ enum MapFlowerShaders {
 
     fragment float4 flowerFragment(FlowerOut in [[stage_in]], constant FlowerView &v [[buffer(1)]],
                                    const device FlowerBranch *branches [[buffer(2)]]) {
+        if (in.extra.z > 1.5) { return reticleColour(in); }
         if (in.extra.z < 0.5) {
             // The field: the core's disc and every branch, merged by the
             // smooth minimum; black, its shade riding with it, its edge
@@ -379,8 +398,10 @@ extension MapFacesScene {
                 strength: tethered == nil ? 1 : MapFlowerShadows.tetherStrength
             ))
         }
-        let drawn = MapFlowerShadows.draw(flowers)
+        var drawn = MapFlowerShadows.draw(flowers)
         flowerDots = drawn.dots
+        // Under everything the pass draws, taken by no tap.
+        if let reticle { drawn.pass.instances.insert(MapFreeNavReticle.instance(at: reticle), at: 0) }
         return drawn.pass
     }
 

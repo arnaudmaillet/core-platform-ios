@@ -70,6 +70,16 @@ enum MapFacesAccessibility {
         return words.joined(separator: ", ")
     }
 
+    /// Whether a post published at `publishedAt` is new to VoiceOver: from
+    /// the last day (#2925). Pure.
+    static func isNew(publishedAt: Date?, now: Date) -> Bool {
+        guard let publishedAt else { return false }
+        return now.timeIntervalSince(publishedAt) < newWindow
+    }
+
+    /// A post stays new this long.
+    static let newWindow: TimeInterval = 24 * 3600
+
     /// "2 hours ago", in full words.
     static func spokenAge(of date: Date, now: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
