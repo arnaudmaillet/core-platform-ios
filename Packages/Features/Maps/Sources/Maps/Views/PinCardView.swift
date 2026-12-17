@@ -1623,9 +1623,9 @@ extension PinCardView: ZoomFlightCard {
 
     var zoomLiveMediaIsDrawing: Bool {
         if let donatedSurface, !donatedMediaHost.isHidden {
-            return donatedSurface.isRenderingVisibly
+            return donatedSurface.isDrawingVisibly
         }
-        return videoRenderView.isHidden ? true : videoRenderView.isRenderingVisibly
+        return videoRenderView.isHidden ? true : videoRenderView.isDrawingVisibly
     }
 
     /// Takes a surface the other screen is ALREADY rendering, in place of

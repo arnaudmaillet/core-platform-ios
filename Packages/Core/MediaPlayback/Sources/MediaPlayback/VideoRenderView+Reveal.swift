@@ -108,6 +108,24 @@ extension VideoRenderView {
         return playerLayer?.isReadyForDisplay ?? false
     }
 
+    /// Whether this surface is visible AND its layer has drawn a frame — what
+    /// a hand-off that takes something else off screen must wait for.
+    ///
+    /// ⚠️ NOT `isRenderingVisibly`, which counts frames ENQUEUED (#3003). A
+    /// surface joining a running clip is primed at once, so a hero card's
+    /// surface answered "drawing" in the very commit that attached it, while
+    /// its layer showed nothing for a pass or two. The grab hid the page's
+    /// picture on that answer, and what showed through was the card's own
+    /// still: the post's cover, for one frame, at the start of a grab (the
+    /// owner's 120 fps film). A layer that never reports lets go after
+    /// `drawnFrameFallback` frames, like the reveal; a frozen clip has only its
+    /// primed frame, and the callers' ceilings bound the wait.
+    public var isDrawingVisibly: Bool {
+        guard isRenderingVisibly else { return false }
+        if hasDrawnFirstFrame { return true }
+        return drawnFirstFrameOverride == nil && enqueuedFrameCount >= Self.drawnFrameFallback
+    }
+
     /// How many frames a fade-in waits for the layer's own readiness before
     /// it trusts the count: a layer that never reports (off screen, or a
     /// system that stops posting) must not stay invisible. About a quarter

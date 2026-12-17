@@ -72,7 +72,8 @@ final class SnapPageGrab {
     /// **THE LIVE GRAB (#1915)**: the page follows the card as the engaged
     /// dismissal's does — one stage transform, under a window shaped like the
     /// card — with its whole interface on it, alive. Only the media leaves the
-    /// page: the card carries it (the donated surface, still playing).
+    /// page: the card carries it (the donated surface, still playing), from
+    /// the moment that surface has drawn (`handMediaToCard`).
     ///
     /// - Nothing fades while the finger is down. On the release, a commit
     ///   fades the interface inside the release's spring, and a cancel
@@ -84,14 +85,26 @@ final class SnapPageGrab {
         guard !isEngagedDismissing else { return }
         isEngagedDismissing = true
         isLiveGrab = true
-        // Alpha, never `isHidden`: a hidden surface stops feeding the card's
-        // sibling surface (`beginEngagedDismissal`).
+        // ⚠️ THE PAGE KEEPS ITS PICTURE HERE (#3003). This runs in the very
+        // commit that first puts the card on screen, and the card's surface —
+        // primed, not yet drawn — shows nothing for a pass or two: hidden here,
+        // the page let the card's cover through for one frame at every grab
+        // (the owner's 120 fps film: the post's poster in place of the live
+        // frame). The media rides the stage like the rest of the page until
+        // the flight's frame-0 gate says the card is drawing.
         alphaForMaskedReveal = mediaCard.alpha
-        mediaCard.alpha = 0
         groundForMaskedReveal = contentView.backgroundColor
         contentView.backgroundColor = .clear
         restingAlphas = dismissalTravellers.map(\.alpha)
         stages.forEach { $0.isUserInteractionEnabled = false }
+    }
+
+    /// The flight's card is drawing the page's picture (#3003): the page's
+    /// own copy leaves, so the picture is drawn once. Alpha, never `isHidden`:
+    /// a hidden surface stops feeding the card's sibling surface.
+    func handMediaToCard() {
+        guard isLiveGrab else { return }
+        mediaCard.alpha = 0
     }
 
     /// ⚠️ A PURE FUNCTION OF THE FINGER, never an animation.

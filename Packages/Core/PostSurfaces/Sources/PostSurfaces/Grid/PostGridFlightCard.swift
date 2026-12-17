@@ -810,11 +810,11 @@ extension PostGridFlightCard: ZoomFlightCard {
     public var zoomLiveMediaContentRect: CGRect? { videoRenderView.debugVideoRect }
 
     /// True when the card has no live media (the cover is the content and is
-    /// always drawing), or when the live surface it adopted is genuinely
-    /// visible and rendering. False is the interesting answer: it means the
-    /// cover underneath is what the viewer is looking at.
+    /// always drawing), or when its live surface is visible and has DRAWN, not
+    /// merely been primed (#3003, `isDrawingVisibly`). False is the interesting
+    /// answer: it means the cover underneath is what the viewer is looking at.
     public var zoomLiveMediaIsDrawing: Bool {
-        hasAdoptedLiveMedia ? videoRenderView.isRenderingVisibly : true
+        hasAdoptedLiveMedia ? videoRenderView.isDrawingVisibly : true
     }
 
     /// ⚠️ THE REQUIREMENT IS PRODUCTION, THE DETAIL IS NOT.
