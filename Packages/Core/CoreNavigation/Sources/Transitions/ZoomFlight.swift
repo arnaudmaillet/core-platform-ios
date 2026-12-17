@@ -232,18 +232,19 @@ final class ZoomGeometrySampler {
 
 @MainActor
 struct ZoomFlight {
-    /// What the drivers MOVE: its frame, centre, transform and bounds are the
-    /// flight's position and size channels, and removing it ends the flight.
+    /// The WINDOW (`ZoomFlightWindow`, #2984) — what the drivers MOVE: its
+    /// frame, centre, transform and bounds are the flight's position and size
+    /// channels, and removing it ends the flight.
     ///
     /// The source's own card — except when the page FITS its picture
     /// (`ZoomPageFraming`), where it is the page window (`ZoomPageWindowCard`)
     /// carrying that card inside it. Either way it spans the tile at one end
     /// and the page at the other, so no driver needs to know which.
     let card: any ZoomFlightCard
-    /// What draws the PICTURE — the card the source made. Every pose rounds,
-    /// blends and scales the live surface against THIS card, because the
-    /// surface lives in its coordinates. Identical to `card` unless the page
-    /// fits.
+    /// The CONTENT (`ZoomFlightContent`, #2984): what draws the PICTURE — the
+    /// card the source made. Every pose rounds, blends and scales the live
+    /// surface against THIS card, because the surface lives in its
+    /// coordinates. Identical to `card` unless the page fits.
     let mediaCard: any ZoomFlightCard
     /// How the page frames its picture when it does not fill — nil for the
     /// flight that has always existed.
@@ -270,6 +271,8 @@ struct ZoomFlight {
     /// posed with the card from take-off; nil when the card took off live,
     /// on a dismissal, or for a card that reserves none.
     var reservedLiveMediaSurface: UIView?
+    /// The content's relation, read once at staging, and its pose (#2984).
+    let contentPoser: ZoomContentPoser
 
     /// Whether the flight is a page window around the picture's card.
     var isFramed: Bool { card !== mediaCard }
@@ -289,9 +292,16 @@ struct ZoomFlight {
     ///
     /// Called ONLY from the poses, inside their animation blocks — see
     /// `ZoomPageWindowCard` for what a second writer cost.
+    /// A content that places itself (`ZoomContentRelation.flightPlacesContent`)
+    /// is never written here: resizing it would be a layout pass.
     private func placeMedia(_ rect: CGRect) {
-        guard isFramed else { return }
+        guard isFramed, contentPoser.relation.flightPlacesContent else { return }
         mediaCard.frame = rect
+    }
+
+    /// The content's blend and, for words, its parts (`ZoomContentPoser`).
+    private func poseContent(_ tileShare: CGFloat, windowSize: CGSize) {
+        contentPoser.pose(mediaCard, tileShare: tileShare, windowSize: windowSize)
     }
 
     /// The picture's card's rect in a window of `size` at `fit` — the window's
@@ -383,7 +393,10 @@ struct ZoomFlight {
         }
         #endif
         let card = source.makeZoomFlightCard()
-        card.frame = pageFrame
+        // How the content's two ends differ: read here, ONCE (#2984). A
+        // content that places itself keeps the size its owner laid it out at.
+        let poser = ZoomContentPoser(relation: card.zoomContentRelation)
+        if poser.relation.flightPlacesContent { card.frame = pageFrame }
         card.isUserInteractionEnabled = false
         // A twin, not content: VoiceOver reads the real screens on either side.
         // Left exposed, it read a duplicate caption and author off the chrome
@@ -395,7 +408,9 @@ struct ZoomFlight {
         let framing = destination?.zoomPageFraming(
             sourcePicture: (card.zoomCoverSurface as? UIImageView)?.image
         )
-        let window = framing.map { ZoomPageWindowCard(media: card, framing: $0, frame: pageFrame) }
+        let window = framing.map {
+            ZoomPageWindowCard(media: card, framing: $0, frame: pageFrame, relation: poser.relation)
+        }
         window?.accessibilityElementsHidden = true
         window?.rimWidths = (sourceFrame.width, pageFrame.width)
         let fittedMedia: CGRect = framing.map {
@@ -410,7 +425,7 @@ struct ZoomFlight {
                 width: size.width, height: size.height
             )
         } ?? pageFrame
-        if window != nil {
+        if window != nil, poser.relation.flightPlacesContent {
             // In the window's space from here on, at its page-end place; every
             // later placement is a pose's.
             card.frame = fittedMedia.offsetBy(dx: -pageFrame.minX, dy: -pageFrame.minY)
@@ -569,7 +584,7 @@ struct ZoomFlight {
             card: window ?? card, mediaCard: card, framing: window == nil ? nil : framing,
             chrome: chrome, shadow: shadow,
             sourceFrame: sourceFrame, pageFrame: pageFrame, mediaFrame: fittedMedia,
-            liveMediaSize: liveMediaSize, reservedLiveMediaSurface: reserved
+            liveMediaSize: liveMediaSize, reservedLiveMediaSurface: reserved, contentPoser: poser
         )
     }
 
@@ -606,7 +621,7 @@ struct ZoomFlight {
         // that was caught and released mid-blend still lands on the exact twin
         // the handshake depends on rather than on whatever fraction it was
         // holding.
-        mediaCard.setZoomContentBlend(1)
+        poseContent(1, windowSize: landing.size)
         mediaCard.zoomRestingChrome?.alpha = 1
         shadow.frame = CGRect(origin: landing.origin, size: shadow.frame.size)
         shadow.alpha = 1
@@ -640,7 +655,7 @@ struct ZoomFlight {
         // The full-screen end is the PAGE's picture — the one the card was
         // handed as its departure operand. A card with no second picture reads
         // this as the no-op it is.
-        mediaCard.setZoomContentBlend(0)
+        poseContent(0, windowSize: pageFrame.size)
         mediaCard.zoomRestingChrome?.alpha = 0
         shadow.alpha = 0
         let center = CGPoint(x: pageFrame.width / 2, y: pageFrame.height / 2)
@@ -700,7 +715,7 @@ struct ZoomFlight {
         // the outcome is known. Stated rather than left implicit: this pose is
         // re-applied on every pan event, and a channel it does not name is a
         // channel that can carry a stale value into a whole grab.
-        mediaCard.setZoomContentBlend(0)
+        poseContent(0, windowSize: card.bounds.size)
         mediaCard.zoomRestingChrome?.alpha = 0
         shadow.alpha = 0
         let center = CGPoint(x: card.bounds.width / 2, y: card.bounds.height / 2)
@@ -815,7 +830,7 @@ struct ZoomFlight {
         // Ahead of the live-surface block below, which returns early for cards
         // that size their own surface — the blend belongs to every card, not
         // only to the ones that fall through.
-        mediaCard.setZoomContentBlend(t)
+        poseContent(t, windowSize: size)
         let center = CGPoint(x: media.midX - media.minX, y: media.midY - media.minY)
         // ⚠️ THE CONDITION IS ON THE SURFACE BLOCK, NOT ON THE FUNCTION. It was
         // a `guard … else { return }` inside this block, so a tracking card
@@ -950,43 +965,5 @@ struct ZoomFlight {
     /// screen-impersonating surface rounds identically.
     static func screenCornerRadius(behind view: UIView) -> CGFloat {
         ScreenGeometry.cornerRadius(behind: view)
-    }
-}
-
-/// What a depth view's layer looked like before the receded chrome was put on
-/// it, held until the chrome comes off. The FIRST apply wins: a dismissal
-/// re-applies over a present's chrome that was cleared, and a re-apply over
-/// chrome still on would otherwise snapshot the chrome itself.
-@MainActor
-enum RecededChromeSnapshot {
-    struct Values {
-        let cornerRadius: CGFloat
-        let cornerCurve: CALayerCornerCurve
-        let masksToBounds: Bool
-    }
-
-    private struct Entry {
-        weak var layer: CALayer?
-        let values: Values
-    }
-
-    private static var entries: [ObjectIdentifier: Entry] = [:]
-
-    static func take(of layer: CALayer) {
-        entries = entries.filter { $0.value.layer != nil }
-        let key = ObjectIdentifier(layer)
-        guard entries[key] == nil else { return }
-        entries[key] = Entry(layer: layer, values: Values(
-            cornerRadius: layer.cornerRadius,
-            cornerCurve: layer.cornerCurve,
-            masksToBounds: layer.masksToBounds
-        ))
-    }
-
-    static func release(of layer: CALayer) -> Values? {
-        let key = ObjectIdentifier(layer)
-        defer { entries[key] = nil }
-        guard let entry = entries[key], entry.layer === layer else { return nil }
-        return entry.values
     }
 }

@@ -35,6 +35,18 @@ public struct ZoomPageFraming {
         /// and two blurs of the same photograph computed two ways differ by
         /// exactly the amount a viewer sees as a flash at the hand-over.
         case picture(UIImage)
+        /// The page's own ground colour (#2984): what a page of words stands
+        /// on, so a window whose content is not drawn yet, or is between two
+        /// runs of words (`ZoomContentRelation.differentLayout`), shows the
+        /// page's ground — never a black or an empty window.
+        case ground(UIColor)
+
+        /// The colour under everything in the window: black, but for a
+        /// page that stands on a ground of its own.
+        public var groundColor: UIColor {
+            if case .ground(let color) = self { return color }
+            return .black
+        }
     }
 
     /// The picture's shape (width : height) — what the page fits.

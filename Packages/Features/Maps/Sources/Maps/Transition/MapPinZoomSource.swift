@@ -411,11 +411,12 @@ final class MapPinZoomSource: ZoomTransitionSource {
         faceArrival?.abandon()
     }
 
-    /// A heard text post's tile (#2952) is the top of its page, its words a
-    /// picture: a text page flies home to it through this hero — the card
-    /// the tile's own picture — as a media page does. Read at every ask: the
-    /// face shows its tile only while the map focuses it.
-    var zoomLandingTakesTextPage: Bool {
+    /// A heard text post's tile (#2952) is the top of its page, so it
+    /// receives the page's words (#2984): a text page flies home to it
+    /// through this hero — the card the tile's own picture until #2988 — as
+    /// a media page does. Read at every ask: the face shows its tile only
+    /// while the map focuses it.
+    var zoomLandingReceivesWords: Bool {
         guard let marker = anchor.marker else { return false }
         return (canvas as? MapboxCanvas)?.textTile(for: marker) != nil
     }
@@ -424,7 +425,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// the card dissolves from the tile's words into it, both ways. Nil for
     /// any other face.
     private var textPageGround: UIImage? {
-        guard zoomLandingTakesTextPage, let ground = (canvas as? MapboxCanvas)?.textTileGround else { return nil }
+        guard zoomLandingReceivesWords, let ground = (canvas as? MapboxCanvas)?.textTileGround else { return nil }
         return UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { context in
             ground.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))

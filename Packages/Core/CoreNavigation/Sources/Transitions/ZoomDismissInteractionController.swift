@@ -1148,8 +1148,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         // filmed it, and called the result the product's behaviour. The card
         // close is what a finger gets there, and it was never once measured.
         guard DismissalArbiter.heroCarries(
-            kind: destination?.zoomDismissalKind, landingAcceptsHero: source?.zoomLandingAcceptsHero,
-            landingTakesTextPage: source?.zoomLandingTakesTextPage
+            content: destination?.zoomDismissalKind, landing: ZoomLandingReception(source)
         ) else {
             print("[zoom-live] scripted grab DECLINED"
                 + " kind=\(String(describing: destination?.zoomDismissalKind))"
@@ -1200,29 +1199,18 @@ extension ZoomDismissInteractionController: UIGestureRecognizerDelegate {
               let view = pannedView else { return grabLog("no pan/view", false) }
         guard destination?.isReadyForInteractiveDismissal == true
         else { return grabLog("not ready", false) }
-        // ⚠️ ONLY FOR A POST THAT HAS SOMETHING TO FLY.
+        // ⚠️ ONLY FOR A POST WHOSE CONTENT THE LANDING CAN RECEIVE (#2984).
         //
         // This screen is a pager: the post dismissed is not always the one that
-        // opened it, and a text page has no media for a hero to carry (but onto
-        // the top of one, #2952). Refusing leaves the drag to the card close —
-        // both gate on one question from opposite sides: one claims the grab.
-        guard DismissalArbiter.heroCarries(kind: destination?.zoomDismissalKind,
-                                           landingTakesTextPage: source?.zoomLandingTakesTextPage)
-        else { return grabLog("post wants a card, not a hero", false) }
-        // ⚠️ AND ONLY WHERE THERE IS SOMETHING TO FLY IT ONTO — see
-        // `ZoomTransitionSource.zoomLandingAcceptsHero`.
-        //
-        // The gate above asks the DEPARTURE's half of the question. A close
-        // that lands on the post it left from needs no second half, and one
-        // that does not — a list keeps its order under a pager — can be
-        // carrying a photograph home to a row made of words. Refusing leaves
-        // the drag to the card close, exactly as the kind gate does.
-        // Both halves together are `DismissalArbiter.heroCarries` — the one
-        // rule the card close asks from the other side.
+        // opened it, and a list keeps its order under it, so a close can be
+        // carrying a photograph home to a row made of words, or words to a
+        // landing that cannot take them. `DismissalArbiter.heroCarries` asks
+        // the one question — does the post on screen have content the landing
+        // can receive? — and the card close asks it from the other side, so
+        // exactly one of them claims the grab.
         guard DismissalArbiter.heroCarries(
-            kind: destination?.zoomDismissalKind, landingAcceptsHero: source?.zoomLandingAcceptsHero,
-            landingTakesTextPage: source?.zoomLandingTakesTextPage
-        ) else { return grabLog("landing cannot receive a hero", false) }
+            content: destination?.zoomDismissalKind, landing: ZoomLandingReception(source)
+        ) else { return grabLog("the landing cannot receive the post's content", false) }
         // `context == nil` only covers OUR transitions. A pop of a screen
         // pushed above the feed (profile, comments) can still be settling —
         // the feed is already `topViewController` then, and beginning a grab

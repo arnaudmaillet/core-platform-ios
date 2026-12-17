@@ -11,8 +11,17 @@ import UIKit
 ///
 /// Everything here is either a constant of the resting appearance or an
 /// animatable channel the flight poses; nothing is transition state.
+///
+/// ⚠️ BOTH ROLES OF THE HERO (#2984): every flying unit is a WINDOW
+/// (`ZoomFlightWindow`: frame, corner, outline) around a CONTENT
+/// (`ZoomFlightContent`: a live view that declares how its two ends differ).
+/// A filling card is its own window and its own content; a page window
+/// (`ZoomPageWindowCard`) carries the picture's card as its content. What
+/// follows is what a PICTURE's content adds: its cover, live and still
+/// surfaces, native sizes and resting furniture. A content made of words
+/// (#2985) inherits every one of them as an inert default.
 @MainActor
-public protocol ZoomFlightCard: UIView {
+public protocol ZoomFlightCard: ZoomFlightWindow, ZoomFlightContent {
     /// Whether the card's live media is putting pixels on screen right now.
     ///
     /// Distinct from `zoomLiveMediaSurface != nil`, which only says the card
@@ -48,8 +57,8 @@ public protocol ZoomFlightCard: UIView {
     /// could see into a jump.
     ///
     /// ⚠️ A REQUIREMENT, not an extension-only member, for the reason
-    /// `setZoomContentBlend` states below: through an existential a defaulted
-    /// member with no requirement behind it dispatches STATICALLY, so every
+    /// `ZoomFlightContent.setZoomContentBlend` states: through an existential
+    /// a defaulted member with no requirement behind it dispatches STATICALLY, so every
     /// card would report `nil` and the sampler would go on watching one view
     /// while claiming to watch two.
     ///
@@ -225,46 +234,6 @@ public protocol ZoomFlightCard: UIView {
     /// keeps the uniform-scale behaviour for cards that rely on it.
     var zoomLiveMediaTracksCardBounds: Bool { get }
 
-    /// Rounds the card and any furniture that must round with it. Animatable:
-    /// called inside an animation block, it sweeps.
-    func setZoomCornerRadius(_ radius: CGFloat)
-
-    /// How far the card has blended toward its OWN, resting content: `1` is the
-    /// source's face (a pin's cover, or its icon), `0` the picture of the page
-    /// at the other end of the flight — which the source hands the card before
-    /// takeoff, or does not, in which case there is nothing to blend and this
-    /// does nothing.
-    ///
-    /// It exists because the two ends of a flight are not always the same
-    /// picture. A post dismissed onto the marker it came from is one picture at
-    /// both ends and must not blend at all; a post dismissed onto a DIFFERENT
-    /// marker is two, and swapping them in a frame at the landing is a pop.
-    ///
-    /// ⚠️ ONLY EVER TWO PICTURES. The fade law this module keeps re-learning —
-    /// the chrome alphas excluded from `ZoomFlight.poseInterpolated`, the
-    /// caption's beat in `RevealTransition`'s window law — is an argument about
-    /// TEXT and LINE ART: blending two runs of text draws both of them, so a
-    /// fade only works against nothing. Two OPAQUE photographs at 50/50 sum to
-    /// an opaque frame, so the objection does not reach them. It does still
-    /// reach a card whose other end is line art (a symbol on a disc): that
-    /// operand must blend as the disc AND the glyph, one opaque unit, never the
-    /// glyph alone over a see-through ground.
-    ///
-    /// Animatable: called inside an animation block, it sweeps.
-    ///
-    /// ⚠️ A REQUIREMENT, not merely a defaulted extension member. Every piece
-    /// of machinery here holds the card as `any ZoomFlightCard` (`ZoomFlight`
-    /// poses one; both drivers pass one around; `ZoomFlightInterruptor` vends
-    /// one), and a protocol-extension member with no requirement behind it
-    /// dispatches STATICALLY through an existential — the conformer's override
-    /// invisible, the default the only answer anyone ever gets. That trap has
-    /// already shipped once in this file's neighbourhood
-    /// (`ZoomTransitionSource.zoomLiveMediaSurfaceIfReady`) and cost a whole
-    /// investigation; `ZoomExistentialDispatchTests` is the standing guard.
-    ///
-    /// Defaults to nothing: a card with one picture has nothing to blend.
-    func setZoomContentBlend(_ t: CGFloat)
-
     /// Installs the LANDING's own moving picture as the blend's rising operand.
     ///
     /// The blend's two operands are pictures, and for a landing that is a CLIP
@@ -273,8 +242,8 @@ public protocol ZoomFlightCard: UIView {
     /// "the destination appears as a thumbnail" is.
     ///
     /// ⚠️ A REQUIREMENT, not an extension-only member, for the reason
-    /// `setZoomContentBlend` states above it: a defaulted member with no
-    /// requirement behind it dispatches STATICALLY through the existential the
+    /// `ZoomFlightContent.setZoomContentBlend` states: a defaulted member with
+    /// no requirement behind it dispatches STATICALLY through the existential the
     /// flight holds, so the card's override is never called.
     ///
     /// ⚠️ AND THE CARD MUST NEVER WRITE THIS VIEW'S OWN ALPHA. A live surface's
@@ -283,15 +252,6 @@ public protocol ZoomFlightCard: UIView {
     /// codebase has already lived through. The card fades the CONTAINER it puts
     /// this in instead.
     func setZoomLandingLiveMedia(_ view: UIView)
-
-    /// The content blend AS DRAWN right now (`setZoomContentBlend`'s value
-    /// on the presentation layer, mid-animation included): 1 the card's own
-    /// content, 0 the picture at the other end. What rides the picture's
-    /// curve reads it every frame (`ZoomArrivalLiveMedia`, #2926). Nil — the
-    /// default — for a card that draws no blend.
-    ///
-    /// ⚠️ A REQUIREMENT, for the reason `setZoomContentBlend` gives.
-    var zoomPresentedContentBlend: CGFloat? { get }
 
     /// Re-anchors the live surface for a flight. An `AVPlayerLayer` whose
     /// *bounds* animate does not track the animation smoothly — its video rect
@@ -335,16 +295,9 @@ public protocol ZoomFlightCard: UIView {
     /// way (`ZoomFlightOutline`) and lands on it pixel for pixel. Nil — the
     /// default — flies on the corner alone, as every hero did before.
     ///
-    /// ⚠️ A REQUIREMENT, for the reason `setZoomContentBlend` gives.
+    /// ⚠️ A REQUIREMENT, for the reason `ZoomFlightContent.setZoomContentBlend`
+    /// gives.
     var zoomRestingOutline: ZoomRestingOutline? { get }
-
-    /// Shapes the card to `path`, a box of `size` in its own space, every
-    /// frame the flight tends to its outline; nil takes the shape off. The
-    /// default masks the card's own layer; a card whose rim is a border
-    /// strokes `path` instead, where a border would follow a circular corner.
-    ///
-    /// ⚠️ A REQUIREMENT, for the reason `setZoomContentBlend` gives.
-    func applyZoomOutline(_ path: CGPath?, size: CGSize)
 }
 
 /// A card's resting rim (#2773): its colour, as worn on the source at the tap
@@ -373,9 +326,7 @@ public extension ZoomFlightCard {
     func fadeInAdoptedLiveMedia(over duration: TimeInterval) {}
     func holdAdoptedLiveMediaUntilLanding() {}
     var zoomLiveMediaTracksCardBounds: Bool { false }
-    func setZoomContentBlend(_ t: CGFloat) {}
     func setZoomLandingLiveMedia(_ view: UIView) {}
-    var zoomPresentedContentBlend: CGFloat? { nil }
     func prepareZoomLiveMediaForFlight(destinationSize: CGSize) {}
     var zoomStillMediaSurface: UIView? { nil }
     var zoomStillMediaNativeSize: CGSize? { nil }
@@ -385,7 +336,6 @@ public extension ZoomFlightCard {
     func zoomCardDidEnterPageWindow() {}
     var zoomRestingRim: ZoomRestingRim? { nil }
     var zoomRestingOutline: ZoomRestingOutline? { nil }
-    func applyZoomOutline(_ path: CGPath?, size: CGSize) {
-        ZoomOutlineLayers.mask(layer, path: path, size: size)
-    }
+    /// A filling flight's card is its own window and its own content.
+    var zoomWindowContent: any ZoomFlightContent { self }
 }

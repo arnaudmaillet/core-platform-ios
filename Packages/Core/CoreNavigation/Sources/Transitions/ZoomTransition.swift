@@ -216,15 +216,16 @@ public protocol ZoomTransitionSource: ZoomArrivalLiveMediaProviding {
     /// marker, a mosaic that adopts what it lands on — has nothing to decline.
     var zoomLandingAcceptsHero: Bool { get }
 
-    /// Whether this landing is the top of a TEXT page (#2952: the map's heard
-    /// text tile, its words a picture): a page with no media then flies home
-    /// to it through the hero like a picture's — its card the landing's own
-    /// picture — rather than through the card close. The ONE close for a
-    /// source that opened through the hero. Default `false`: a page with
-    /// nothing to fly goes home as a card (`ZoomDismissalKind.card`).
+    /// Whether this landing can receive a post's WORDS (#2984): a text
+    /// page's content flies home to it through the hero rather than through
+    /// the card close — `DismissalArbiter`'s one question, the landing's half
+    /// (`ZoomLandingReception`). The top of a text page so far: the map's
+    /// heard text tile (#2952, its words still flown as a picture until
+    /// #2988); text rows with #2985. Default `false`: a page of words goes
+    /// home as a card (`ZoomDismissalKind.card`).
     ///
     /// ⚠️ A REQUIREMENT, read through the existential (`zoomLandingAcceptsHero`).
-    var zoomLandingTakesTextPage: Bool { get }
+    var zoomLandingReceivesWords: Bool { get }
 
     /// The time in its clip of the picture this source is showing, when it is
     /// a clip played back as something other than a player — a map marker's
@@ -247,7 +248,7 @@ public extension ZoomTransitionSource {
     var zoomLandingMediaIsReady: Bool { true }
     func zoomFinalizeLanding() {}
     var zoomLandingAcceptsHero: Bool { true }
-    var zoomLandingTakesTextPage: Bool { false }
+    var zoomLandingReceivesWords: Bool { false }
     var zoomFlightMediaTime: TimeInterval? { nil }
 }
 

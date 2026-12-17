@@ -311,9 +311,7 @@ public final class ZoomTransitionController: NSObject, UINavigationControllerDel
             // chevron still flew a picture home onto a TEXT row.
             let landing = dismissSource(for: toVC)
             guard DismissalArbiter.heroCarries(
-                kind: destination.zoomDismissalKind,
-                landingAcceptsHero: landing.zoomLandingAcceptsHero,
-                landingTakesTextPage: landing.zoomLandingTakesTextPage
+                content: destination.zoomDismissalKind, landing: ZoomLandingReception(landing)
             ) else {
                 // The push's hide is this controller's to pay back. Only the
                 // return FLIGHT ever did, so declining without this would land

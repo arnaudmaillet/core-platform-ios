@@ -204,7 +204,7 @@ public final class InteractiveSlideDismissal: NSObject {
     /// and widening their staging here would change a close nobody asked to.
     public func closeCarriesCard(of feed: UIViewController, axis: ZoomDismissAxis) -> Bool {
         !DismissalArbiter.heroCarries(
-            kind: (feed as? any ZoomTransitionDestination)?.zoomDismissalKind,
+            content: (feed as? any ZoomTransitionDestination)?.zoomDismissalKind,
             heroClaimsAxis: heroClaimsAxis?(axis)
         )
     }
@@ -787,8 +787,8 @@ extension InteractiveSlideDismissal: UINavigationControllerDelegate {
         // vertical hero grab.
         let slideIsDriving = interaction != nil || revealGrab != nil
         if DismissalArbiter.heroCarries(
-               kind: (fromVC as? any ZoomTransitionDestination)?.zoomDismissalKind,
-               landingAcceptsHero: heroLandingAcceptsHero?(),
+               content: (fromVC as? any ZoomTransitionDestination)?.zoomDismissalKind,
+               landing: ZoomLandingReception(pictures: heroLandingAcceptsHero?()),
                heroClaimsAxis: slideIsDriving ? heroClaimsAxis?(popAxis) : nil
            ),
            let savedDelegate {
@@ -962,8 +962,8 @@ extension InteractiveSlideDismissal: UIGestureRecognizerDelegate {
         else { return false }
         if arbitratesWithHeroGrab,
            DismissalArbiter.heroCarries(
-               kind: (feed as? any ZoomTransitionDestination)?.zoomDismissalKind,
-               landingAcceptsHero: heroLandingAcceptsHero?(),
+               content: (feed as? any ZoomTransitionDestination)?.zoomDismissalKind,
+               landing: ZoomLandingReception(pictures: heroLandingAcceptsHero?()),
                heroClaimsAxis: heroClaimsAxis?(axis)
            ) {
             return false

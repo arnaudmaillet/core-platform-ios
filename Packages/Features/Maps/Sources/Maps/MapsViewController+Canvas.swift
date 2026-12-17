@@ -553,9 +553,9 @@ extension MapsViewController: MapCanvasDelegate {
         // post's close is still the flight. A row face's reader holds one
         // kind of page (#1421): media only, nothing for a card to carry.
         // A heard text post's tile (#2952) takes every close through the hero,
-        // its text pages included (`zoomLandingTakesTextPage`): no card close
+        // its text pages included (`zoomLandingReceivesWords`): no card close
         // beside it — ONE close, the way it opened.
-        guard let annotation = anchor.marker, !source.zoomLandingTakesTextPage else { return }
+        guard let annotation = anchor.marker, !source.zoomLandingReceivesWords else { return }
         attachCardCloseAlongsideFlight(feed: feedVC, markerOrigin: markerRevealOrigin(for: annotation), on: nav)
     }
 

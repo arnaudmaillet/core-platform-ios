@@ -38,7 +38,7 @@ struct ZoomExistentialDispatchTests {
         #expect(source.zoomLandingMediaIsReady == false)
         source.zoomFinalizeLanding()
         #expect(source.zoomLandingAcceptsHero == false)
-        #expect(source.zoomLandingTakesTextPage == true)
+        #expect(source.zoomLandingReceivesWords == true)
         #expect(source.zoomFlightMediaTime == 1.5)
         #expect(source.zoomArrivalLiveMediaSurface() === spy.arrival)
         source.zoomArrivalDidCross(0.5)
@@ -46,7 +46,7 @@ struct ZoomExistentialDispatchTests {
         #expect(spy.calls == [
             "surfaceIfReady", "carriesLivePlayer", "depthView", "willStageDismissal", "abandonDismissal", "adopt",
             "landingReady", "finalizeLanding",
-            "landingAcceptsHero", "landingTakesTextPage", "flightMediaTime", "arrival", "cross",
+            "landingAcceptsHero", "landingReceivesWords", "flightMediaTime", "arrival", "cross",
         ])
     }
 
@@ -89,7 +89,7 @@ struct ZoomExistentialDispatchTests {
         ])
     }
 
-    // MARK: - Flight card (14 defaulted members)
+    // MARK: - Flight card, window and content (every defaulted member)
 
     @Test func everyDefaultedFlightCardMemberDispatchesDynamically() {
         let spy = SpyCard()
@@ -115,11 +115,24 @@ struct ZoomExistentialDispatchTests {
         #expect(card.zoomPresentedContentBlend == 0.25)
         #expect(card.zoomRestingOutline == ZoomRestingOutline(exponent: 3))
         card.applyZoomOutline(nil, size: .zero)
+        // The hero's two roles (#2984), through the card AND through each
+        // role's own existential: the flight holds the content as either.
+        #expect(card.zoomContentRelation == .sameLayout)
+        card.applyZoomContentPose(ZoomContentPose(relation: .sameLayout, tileShare: 1, windowSize: .zero))
+        #expect(card.zoomWindowContent === spy.windowContent)
+        let content: any ZoomFlightContent = spy
+        #expect(content.zoomContentRelation == .sameLayout)
+        content.setZoomContentBlend(0.5)
+        let window: any ZoomFlightWindow = spy
+        #expect(window.zoomWindowContent === spy.windowContent)
+        window.applyZoomOutline(nil, size: .zero)
 
         #expect(spy.calls == [
             "isDrawing", "debugState", "nativeSize", "surface", "cover", "contentRect",
             "adoptMirror", "adoptView", "hold", "tracksBounds", "blend", "landingLive", "prepare",
             "applyShadow", "fadeIn", "stalled", "presentedBlend", "outline", "applyOutline",
+            "relation", "contentPose", "windowContent",
+            "relation", "blend", "windowContent", "applyOutline",
         ])
     }
 }
@@ -147,7 +160,7 @@ private final class SpySource: NSObject, ZoomTransitionSource {
     var zoomLandingMediaIsReady: Bool { calls.append("landingReady"); return false }
     func zoomFinalizeLanding() { calls.append("finalizeLanding") }
     var zoomLandingAcceptsHero: Bool { calls.append("landingAcceptsHero"); return false }
-    var zoomLandingTakesTextPage: Bool { calls.append("landingTakesTextPage"); return true }
+    var zoomLandingReceivesWords: Bool { calls.append("landingReceivesWords"); return true }
     var zoomFlightMediaTime: TimeInterval? { calls.append("flightMediaTime"); return 1.5 }
     let arrival = UIView()
     func zoomArrivalLiveMediaSurface() -> UIView? { calls.append("arrival"); return arrival }
@@ -230,4 +243,11 @@ private final class SpyCard: UIView, ZoomFlightCard {
     var zoomPresentedContentBlend: CGFloat? { calls.append("presentedBlend"); return 0.25 }
     var zoomRestingOutline: ZoomRestingOutline? { calls.append("outline"); return ZoomRestingOutline(exponent: 3) }
     func applyZoomOutline(_ path: CGPath?, size: CGSize) { calls.append("applyOutline") }
+    var zoomContentRelation: ZoomContentRelation { calls.append("relation"); return .sameLayout }
+    func applyZoomContentPose(_ pose: ZoomContentPose) { calls.append("contentPose") }
+    let windowContent = SpyContent()
+    var zoomWindowContent: any ZoomFlightContent { calls.append("windowContent"); return windowContent }
 }
+
+/// A content with every member defaulted: what the spy card's window holds.
+private final class SpyContent: UIView, ZoomFlightContent {}

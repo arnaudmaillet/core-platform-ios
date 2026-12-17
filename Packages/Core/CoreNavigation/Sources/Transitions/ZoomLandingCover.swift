@@ -54,7 +54,9 @@ extension ZoomFlight {
         let resizing = card.autoresizingMask
         let corner = card.layer.cornerRadius
         let standing = mediaCard.frame
-        let window = ZoomPageWindowCard(media: mediaCard, framing: framing, frame: frame)
+        let window = ZoomPageWindowCard(
+            media: mediaCard, framing: framing, frame: frame, relation: contentPoser.relation
+        )
         window.autoresizingMask = resizing
         window.isUserInteractionEnabled = false
         window.accessibilityElementsHidden = true
@@ -75,7 +77,8 @@ extension ZoomFlight {
             card: window, mediaCard: mediaCard, framing: framing,
             chrome: chrome, shadow: shadow,
             sourceFrame: sourceFrame, pageFrame: frame, mediaFrame: fitted,
-            liveMediaSize: liveMediaSize, reservedLiveMediaSurface: reservedLiveMediaSurface
+            liveMediaSize: liveMediaSize, reservedLiveMediaSurface: reservedLiveMediaSurface,
+            contentPoser: contentPoser
         )
     }
 

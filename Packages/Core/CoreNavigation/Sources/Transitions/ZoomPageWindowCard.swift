@@ -4,6 +4,11 @@ import UIKit
 /// page window — clipped, rounded, page-shaped at the page end — holding the
 /// page's backdrop and, over it, the source's own card as the picture.
 ///
+/// The hero's WINDOW role (`ZoomFlightWindow`, #2984): the outline, its
+/// corner and curve, its ground and its rim. Its content
+/// (`zoomWindowContent`) is the source's card; every content question below
+/// is that card's answer.
+///
 /// ⚠️ THE WINDOW IS WHAT FLIES. Its frame runs between the source's tile rect
 /// and the page rect exactly as the filling hero's card always has, so every
 /// driver that moves "the card" — the present and tap-back springs, the grab's
@@ -59,7 +64,9 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     var rimWidths: (tile: CGFloat, page: CGFloat)?
     private var rimLink: CADisplayLink?
 
-    init(media: any ZoomFlightCard, framing: ZoomPageFraming, frame: CGRect) {
+    /// `relation`: the content's, as the flight read it at staging. A
+    /// content that places itself keeps the size it laid itself out at.
+    init(media: any ZoomFlightCard, framing: ZoomPageFraming, frame: CGRect, relation: ZoomContentRelation) {
         self.media = media
         self.framing = framing
         super.init(frame: frame)
@@ -68,9 +75,10 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
         clipsToBounds = true
         layer.cornerCurve = .continuous
         isUserInteractionEnabled = false
-        // Black under everything, so a backdrop picture that has not been
-        // decoded yet shows the band colour a landscape page shows, not a hole.
-        backgroundColor = .black
+        // The ground under everything — black, so a backdrop picture that has
+        // not been decoded yet shows the band colour a landscape page shows,
+        // not a hole; a page of words' own ground for words (#2984).
+        backgroundColor = framing.backdrop.groundColor
         backdropView.frame = bounds
         backdropView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         if framing.pictureArea != nil {
@@ -85,12 +93,12 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
         }
         backdropView.contentMode = .scaleAspectFill
         backdropView.clipsToBounds = true
-        backdropView.backgroundColor = .black
+        backdropView.backgroundColor = framing.backdrop.groundColor
         if case .picture(let image) = framing.backdrop { backdropView.image = image }
         addSubview(backdropView)
         media.autoresizingMask = []
         media.isUserInteractionEnabled = false
-        media.frame = bounds
+        if relation.flightPlacesContent { media.frame = bounds }
         addSubview(media)
         // Its ground is black now, not the source: see the requirement.
         media.zoomCardDidEnterPageWindow()
@@ -147,6 +155,12 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    // MARK: - ZoomFlightWindow, ZoomFlightContent
+
+    var zoomWindowContent: any ZoomFlightContent { media }
+    var zoomContentRelation: ZoomContentRelation { media.zoomContentRelation }
+    func applyZoomContentPose(_ pose: ZoomContentPose) { media.applyZoomContentPose(pose) }
 
     // MARK: - ZoomFlightCard
 
