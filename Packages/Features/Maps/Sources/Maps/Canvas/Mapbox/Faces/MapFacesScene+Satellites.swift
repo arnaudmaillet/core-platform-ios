@@ -11,11 +11,12 @@ import CoreGraphics
 //   own growth — one spring, one timing — and the last heard face's shrink
 //   back in it. They change only when the canvas freezes new ones
 //   (`setSatellites`): never from a layout they changed.
-// - **In a crown** (the owner 2026-12-16): each sits on its way's axis
-//   just outside the heard face's outline, `PlacementConfig
-//   .satelliteCrownGap` off, whatever its true distance
-//   (`PlacementSatellites.seat`), and glides there with the rest of the
-//   layout; drawn past `satelliteTetherShift` from its true point, that
+// - **In a crown** (the owner 2026-12-16), a fixed 3×3 grid (#2994, the
+//   owner 2026-12-17: the same eight places for every heard post): each
+//   sits on its way's cell round the heard face and its pill, `PlacementConfig
+//   .satelliteCrownGap` off, at the crown's one size, whatever its true
+//   distance (`PlacementSatellites.Grid`), and glides there with the rest
+//   of the layout; drawn past `satelliteTetherShift` from its true point, that
 //   point shows with a faint tether (`MapFlowerShadows`,
 //   `PlacementLayout.tethers`). Resting, nothing else moves them.
 // - **While a finger aims**, nothing moves; the target grows over every
@@ -23,11 +24,11 @@ import CoreGraphics
 //   edge keeping its crown gap from the heard face (`aimNudge`).
 // - **At the commit** the new heard face glides to its true point, not its
 //   seat (`pinFocus`), and its own crown forms round it in the same layout.
-// - **One sector per way** (r22, the owner: a target is never reachable
-//   past another on its path): the lens seats each way's satellite on its
-//   axis inside its 45° sector, clear of the chrome and the heard pill, or
-//   gives the way to its next reserve, or leaves it empty; and drops a
-//   satellite another lies on the path to. The targets and the overlay read
+// - **A seat never moves** (#2994): the lens seats each way's satellite on
+//   its grid cell, clear of the free map's edge and the chrome, or gives
+//   the way to its next reserve, or leaves it empty, a gap in the grid; and
+//   drops a satellite another lies on the path to (r22, the owner: a target
+//   is never reachable past another on its path). The targets and the overlay read
 //   the crown as drawn (`activeSatellites`), the placement the frozen one
 //   (`frozenSatellites`).
 

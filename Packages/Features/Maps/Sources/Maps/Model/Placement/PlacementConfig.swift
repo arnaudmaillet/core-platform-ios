@@ -81,15 +81,19 @@ struct PlacementConfig: Sendable, Equatable {
     /// A media face's corner by its size (#2949): the map's grows slower
     /// than the side; the engine's own default keeps it proportional.
     var cornerRule: MapFaceCornerRule = .proportional
-    /// A satellite's diameter (#2982, the owner 2026-12-16): the faces a
-    /// step reaches from the heard face (`PlacementSatellites`) grow to it,
-    /// the size the top three's third seat had — above the large face,
-    /// well below the heard one. A text post's bubble too.
+    /// The crown's one size (#2982, #2994, the owner 2026-12-17: one size
+    /// for every satellite): the faces a step reaches from the heard face
+    /// (`PlacementSatellites`) are all drawn at it, at the heard face's
+    /// scale, in their own shape — a circle of this diameter, a media's
+    /// rounded square of this side — the side of the grid's cells; out of
+    /// the crown, a face takes its own size back. The size the top three's
+    /// third seat had: above the large face, well below the heard one. A
+    /// text post's bubble too.
     var satelliteDiameter: Double = 60
-    /// The gap between the heard face's outline and each satellite's in
-    /// its crown, and between two satellites, in points at scale 1 (#2982,
-    /// the owner 2026-12-16: satellites glued round the heard face,
-    /// `PlacementSatellites.seat`).
+    /// The gap between the heard face's frame (and the heard pill's) and
+    /// the crown's grid cells, and between two cells, in points at scale 1
+    /// (#2982, the owner 2026-12-16: satellites glued round the heard face;
+    /// #2994: one gap for every way, `PlacementSatellites.Grid`).
     var satelliteCrownGap: Double = 8
     /// The distance from its true point past which a satellite's true point
     /// shows (#2982): a dot there and a faint tether to the face
@@ -98,8 +102,9 @@ struct PlacementConfig: Sendable, Equatable {
     /// The margin past the crown's outer edge that every face other than
     /// the satellites keeps from the heard face (#2982, the owner 2026-12-16
     /// after r18: no reachable-looking face by the heard face), in points at
-    /// scale 1: the lens keeps them `satelliteCrownGap + satelliteDiameter +
-    /// crownClearance` off the heard face's outline, or drops them to dots
+    /// scale 1: the lens keeps them this far off the grid's room — the heard
+    /// face, its pill and a cell on each side (#2994,
+    /// `PlacementSatellites.Grid.room`) — or drops them to dots
     /// (`PlacementLens`).
     var crownClearance: Double = 12
 

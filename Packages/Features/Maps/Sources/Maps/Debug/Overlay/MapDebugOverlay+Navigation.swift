@@ -185,24 +185,33 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
             drawing.label(applies ? (name == "back" ? "⟲ back" : "⟳ fwd") : "\(name): a face on the way", at: point,
                           color, below: true)
         }
-        drawSatellites(&drawing, navigator.satellites, origin: origin, layout: canvas.faces.lastLayout)
+        drawSatellites(&drawing, navigator.satellites, layout: canvas.faces.lastLayout)
         drawing.circle(origin, 4, MapDebugPalette.finger, fill: MapDebugPalette.finger)
     }
 
-    /// The heard face's satellites as drawn (#2982, `MapSatellites`): each
-    /// ringed, in its way's 45° sector (a thin dashed wedge from the heard
-    /// face's centre, r22), with the axis it sits on — the faces the
+    /// The heard face's satellites as drawn (#2982, `MapSatellites`): the
+    /// crown's grid (#2994, `PlacementSatellites.Grid`), each way's cell a
+    /// thin dashed square — an empty way's names it — and each satellite
+    /// ringed, with the axis it sits on — the faces the
     /// arrows step to — its true bearing's angle off that axis and its
     /// face, as the `MAPFACES satellites` lines print it (`NE Δ23° m42`),
     /// and a thin line from its post's true point to where it is drawn,
     /// with how far the lens moved it there (`PlacementLayout.crownShifts`).
     /// A face the lens left out says why: `✕ SW no seat`, `⛔ S blocked <m62`.
     private func drawSatellites(
-        _ drawing: inout MapDebugDrawing, _ satellites: MapSatellites?, origin: CGPoint, layout: PlacementLayout?
+        _ drawing: inout MapDebugDrawing, _ satellites: MapSatellites?, layout: PlacementLayout?
     ) {
         let shifts = layout?.crownShifts ?? [:]
         if let crown = layout?.crown, crown.heard == satellites?.heard {
             func way(_ axis: CGVector) -> String { MapSatellites.ways.first { $0.vector == axis }?.name ?? "?" }
+            let taken = Set(crown.seated.values.map { way($0) })
+            for (name, vector) in MapSatellites.ways {
+                guard let cell = crown.grid?.frame(vector) else { continue }
+                drawing.rect(cell, MapDebugPalette.focus.withAlphaComponent(0.45), width: 1, dash: [3, 3])
+                if !taken.contains(name) {
+                    drawing.label("□ \(name)", at: CGPoint(x: cell.midX, y: cell.midY), MapDebugPalette.dim)
+                }
+            }
             let misses = crown.unseated.map { ($0.id, "✕ \(way($0.axis)) no seat (\($0.by ?? "-"))") }
                 + crown.blocked.map { ($0.id, "⛔ \(way($0.axis)) blocked <\($0.by ?? "-")") }
             for (id, text) in misses where crown.seated[id] == nil {
@@ -214,11 +223,6 @@ extension MapDebugOverlay: MapSnappedNavDebugObserving {
         guard let satellites else { return }
         for satellite in satellites.satellites {
             guard let slot = slot(satellite.id) else { continue }
-            let box = outline(slot, inset: 0)
-            let far = hypot(slot.centre.x - origin.x, slot.centre.y - origin.y)
-            let reach = far + hypot(box.width, box.height) / 2
-            drawing.wedge(origin, direction: MapSatellites.ways[satellite.way].vector, half: 22.5, radius: reach,
-                          MapDebugPalette.focus.withAlphaComponent(0.45), width: 1, dash: [3, 3])
             let ring = outline(slot, inset: 7)
             drawing.rect(ring, MapDebugPalette.focus, corner: CGFloat(slot.corner) + 7, width: 2.5)
             let way = MapSatellites.ways[satellite.way].name

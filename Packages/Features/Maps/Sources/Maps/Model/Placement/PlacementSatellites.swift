@@ -12,23 +12,24 @@ import Foundation
 ///
 /// 1. **The heard face**, pinned where it stood (`PlacementPin`), pushes
 ///    everything.
-/// 2. **Its satellites** sit in a crown round it (`seat`), each on its way's
-///    axis just outside its outline, at `PlacementConfig.satelliteDiameter`,
-///    whatever their true distance, and push the others.
-/// 3. **Every other face** is pushed aside, out past the crown by
+/// 2. **Its satellites** sit in a crown round it, a fixed 3×3 grid
+///    (`Grid`, #2994): each on its way's cell, `PlacementConfig
+///    .satelliteCrownGap` off the heard face's frame (and the pill's), at
+///    the crown's one size, `PlacementConfig.satelliteDiameter`, whatever
+///    their true distance, and push the others.
+/// 3. **Every other face** is pushed aside, out past the grid by
 ///    `PlacementConfig.crownClearance`; out of room, it drops to a dot —
 ///    never gone.
 ///
-/// ⚠️ ONE SECTOR PER WAY (the owner after r21: « a target must never be
-/// reachable if another target lies on its path »). Each way owns the 45°
-/// sector centred on its axis; a satellite is drawn on its axis, wholly
-/// inside its sector (`sectorDistance`), as near the heard face as the crown
-/// allows — never turned into a neighbour's. One that finds no seat there
-/// (the free map's edge, the chrome, the heard pill, the room) is no
-/// satellite: its way takes its next candidate that can be seated, else
-/// stays empty (`Way.candidates`). And one whose path from the heard face's
-/// centre another satellite's outline lies on is none either (`Outcome
-/// .blocked`): only the nearer stays a target.
+/// ⚠️ THE SAME EIGHT PLACES FOR EVERY HEARD POST (#2994, the owner
+/// 2026-12-17), in place of r22's seat on the axis inside its 45° sector,
+/// whose distance changed with the heard face's shape. A seat is never
+/// moved: one the free map's edge, the chrome or the globe refuses is no
+/// seat — its way takes its next candidate (which meets the same refusal),
+/// else stays empty, a visible gap in the grid (`Way.candidates`). And a
+/// satellite whose path from the heard face's centre another satellite's
+/// outline lies on is none either (`Outcome.blocked`): only the nearer stays
+/// a target — the grid's gaps keep it from happening.
 ///
 /// The ids and their ways only: never worked out again from the layout they
 /// change (they grow, push, and would change who is one).
@@ -46,9 +47,9 @@ struct PlacementSatellites: Sendable, Equatable {
     /// agree with what is drawn.
     struct Outcome: Sendable, Equatable {
         /// A face left out of the crown on `axis`; `by`, the nearer
-        /// satellite on its path when it was blocked, what refused its seat
-        /// then its farthest slide when it found none (`edge`, `pill`,
-        /// `chrome`, `heard`, a face's id, `dot:` a flower's).
+        /// satellite on its path when it was blocked, what refused its
+        /// grid seat when it found none (`edge`, `pill`, `chrome`, `globe`,
+        /// `heard`, a satellite's id).
         struct Miss: Sendable, Equatable {
             let id: String
             let axis: CGVector
@@ -59,11 +60,14 @@ struct PlacementSatellites: Sendable, Equatable {
         var heard: String?
         /// The satellites drawn, each with the axis it sits on.
         var seated: [String: CGVector] = [:]
-        /// Candidates that found no seat in their way's sector, in the
-        /// order they were tried.
+        /// Candidates whose way's grid seat was refused, in the order they
+        /// were tried.
         var unseated: [Miss] = []
         /// Satellites seated, then dropped: another lay on their path.
         var blocked: [Miss] = []
+        /// The grid the satellites were seated on (#2994), on the screen:
+        /// the debug overlay draws its cells.
+        var grid: Grid?
     }
 
     /// The heard face they are round.
@@ -80,79 +84,102 @@ struct PlacementSatellites: Sendable, Equatable {
 }
 
 extension PlacementSatellites {
-    /// The sine and cosine of 22.5°, half a way's sector (literals: no
-    /// transcendental function).
-    private static let halfSectorSin = 0.38268343236508984
-    private static let halfSectorCos = 0.9238795325112867
-
-    /// A satellite's seat in the crown round the heard face drawn at
-    /// `centre` (#2982, the owner 2026-12-16 after r17: a satellite ~270 pt
-    /// off, ordinary faces nearer, did not read as reachable): on `axis`'s
-    /// ray — its way, the centre of its 45° sector — at the least distance
-    /// where its `own` outline keeps `gap` from the heard face's `heard` one
-    /// (a 4:5 media, a text tile or a circle, as drawn) and stands wholly
-    /// inside its sector (`sectorDistance`, r22), whatever its true
-    /// distance. Its true point shows with a tether
-    /// (`PlacementLayout.tethers`).
+    /// The crown's grid round the heard face (#2994, the owner 2026-12-17:
+    /// « les emplacements des satellites sont les mêmes » — the same eight
+    /// places for every heard post, so the viewer knows which gesture
+    /// reaches which face). A numeric keypad: the heard face, and the pill
+    /// over it, are the middle key; each way's seat is the key round it.
     ///
-    /// Pure: a square root, a bisection and a few products.
-    static func seat(
-        round centre: CGPoint, axis: CGVector, own: PlacementSpread.Outline, heard: PlacementSpread.Outline,
-        gap: Double
-    ) -> CGPoint {
-        let axisLength = (Double(axis.dx) * Double(axis.dx) + Double(axis.dy) * Double(axis.dy)).squareRoot()
-        guard axisLength > 1e-9 else { return centre }
-        let way = (x: Double(axis.dx) / axisLength, y: Double(axis.dy) / axisLength)
-        let reach = max(
-            nearest(along: way, own: own, heard: heard, gap: gap), sectorDistance(along: way, own: own)
-        )
-        return CGPoint(x: Double(centre.x) + way.x * reach, y: Double(centre.y) + way.y * reach)
-    }
+    ///     NW | N  | NE
+    ///     W  | ●  | E
+    ///     SW | S  | SE
+    ///
+    /// With `core` the middle key (`grid`), `c` the heard face's centre,
+    /// `s` a cell's side and `g` the crown's gap:
+    ///
+    ///     x: W, NW, SW   core.minX − g − s/2
+    ///        N, S        c.x
+    ///        E, NE, SE   core.maxX + g + s/2
+    ///     y: N, NW, NE   core.minY − g − s/2   (above the pill)
+    ///        W, E        c.y
+    ///        S, SW, SE   core.maxY + g + s/2
+    ///
+    /// So N and S are centred above and below the heard face, E and W on
+    /// its sides, and each corner's cell clears both of the middle key's
+    /// sides by `g`: its centre on the diagonal outward from that corner.
+    /// Every satellite keeps the same gap from the heard face — round,
+    /// media or a wide text tile — and from its neighbours.
+    struct Grid: Sendable, Equatable {
+        /// The middle key: the heard face's drawn frame and the pill's.
+        let core: CGRect
+        /// The heard face's centre: N and S's column, E and W's row.
+        let centre: CGPoint
+        /// A cell's side: the crown's one size (`PlacementConfig
+        /// .satelliteDiameter`), at the heard face's scale.
+        let cell: Double
+        /// The gap from the middle key and between two cells.
+        let gap: Double
 
-    /// The least distance along the unit `way` from the heard face's centre
-    /// at which `own` stands wholly inside the way's 45° sector (r22: never
-    /// spilling into a neighbour's): each of its four corner discs keeps
-    /// its corner's radius inside both of the sector's edges. Farther out,
-    /// it stays inside. Exact for a rounded rectangle; closed form.
-    static func sectorDistance(along way: (x: Double, y: Double), own: PlacementSpread.Outline) -> Double {
-        let corner = min(own.corner, own.halfWidth, own.halfHeight)
-        let insideX = own.halfWidth - corner, insideY = own.halfHeight - corner
-        // The edges' inward normals: the axis turned 67.5° either way.
-        let normals = [
-            (x: way.x * halfSectorSin + way.y * halfSectorCos, y: -way.x * halfSectorCos + way.y * halfSectorSin),
-            (x: way.x * halfSectorSin - way.y * halfSectorCos, y: way.x * halfSectorCos + way.y * halfSectorSin),
-        ]
-        var least = 0.0
-        for normal in normals {
-            for signX in [-1.0, 1.0] {
-                for signY in [-1.0, 1.0] {
-                    let along = normal.x * signX * insideX + normal.y * signY * insideY
-                    least = max(least, (corner - along) / halfSectorSin)
-                }
+        /// The seat of the way on `axis` (one of `MapSatellites.ways`):
+        /// its cell's centre.
+        func seat(_ axis: CGVector) -> CGPoint {
+            let column = Self.side(Double(axis.dx), Double(axis.dy))
+            let row = Self.side(Double(axis.dy), Double(axis.dx))
+            let out = gap + cell / 2
+            let x = switch column {
+            case ..<0: Double(core.minX) - out
+            case 0: Double(centre.x)
+            default: Double(core.maxX) + out
             }
+            let y = switch row {
+            case ..<0: Double(core.minY) - out
+            case 0: Double(centre.y)
+            default: Double(core.maxY) + out
+            }
+            return CGPoint(x: x, y: y)
         }
-        return least
+
+        /// The cell of the way on `axis`: a square of `cell` round its seat.
+        func frame(_ axis: CGVector) -> CGRect {
+            let point = self.seat(axis)
+            let half = CGFloat(cell / 2)
+            return CGRect(x: point.x - half, y: point.y - half, width: 2 * half, height: 2 * half)
+        }
+
+        /// The grid's room: the middle key and a cell on each side — what
+        /// the comfort zone keeps in the free map (`MapSnappedCamera
+        /// .crownRoom`) and every other face keeps out of (`PlacementLens`).
+        var room: CGRect {
+            let ring = CGFloat(gap + cell)
+            return core.insetBy(dx: -ring, dy: -ring)
+        }
+
+        /// −1, 0 or 1: which side of the middle key `along` points, `across`
+        /// the other component (a way off its column by under 22.5° is in
+        /// it).
+        private static func side(_ along: Double, _ across: Double) -> Int {
+            let length = (along * along + across * across).squareRoot()
+            guard length > 1e-9 else { return 0 }
+            // Against the sine of 22.5° (a literal: no transcendental function).
+            let share = along / length
+            return share > 0.38268343236508984 ? 1 : share < -0.38268343236508984 ? -1 : 0
+        }
     }
 
-    /// The least distance along the unit `way` at which `own` keeps `gap`
-    /// from `heard` at the origin (a bisection).
-    private static func nearest(
-        along way: (x: Double, y: Double), own: PlacementSpread.Outline, heard: PlacementSpread.Outline, gap: Double
-    ) -> Double {
-        func clears(_ distance: Double) -> Bool {
-            let spot = CGVector(dx: way.x * distance, dy: way.y * distance)
-            return PlacementSpread.gap(own, at: spot, heard, at: .zero) >= gap
-        }
-        guard !clears(0) else { return 0 }
-        func extent(_ outline: PlacementSpread.Outline) -> Double {
-            (outline.halfWidth * outline.halfWidth + outline.halfHeight * outline.halfHeight).squareRoot()
-        }
-        var low = 0.0, high = extent(own) + extent(heard) + max(gap, 0) + 1
-        for _ in 0..<30 {
-            let middle = (low + high) / 2
-            if clears(middle) { high = middle } else { low = middle }
-        }
-        return high
+    /// The grid round the heard face drawn in `face` (#2994), the heard
+    /// pill in `pill` over or under it (`pillFrame`), cells of side `cell`
+    /// `gap` apart. The middle key is the face's frame and the pill's, at
+    /// least `cell / 2 + gap / 2` from the face's centre each way: round a
+    /// face smaller than a cell, the cells would touch, and a corner's
+    /// path would graze E's or N's (`Outcome.blocked`). Pure.
+    static func grid(face: CGRect, pill: CGRect?, cell: Double, gap: Double) -> Grid {
+        var core = pill.map { face.union($0) } ?? face
+        let least = CGFloat(cell / 2 + gap / 2)
+        let middle = CGPoint(x: face.midX, y: face.midY)
+        let minX = min(core.minX, middle.x - least), maxX = max(core.maxX, middle.x + least)
+        let minY = min(core.minY, middle.y - least), maxY = max(core.maxY, middle.y + least)
+        core = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        return Grid(core: core, centre: middle, cell: cell, gap: gap)
     }
 
     /// The gap between the heard pill and its heard face (`pillFrame`).
@@ -165,10 +192,8 @@ extension PlacementSatellites {
     /// heard face landed high in the comfort zone) — and inside the free
     /// map's sides. The pill is never wider than its heard face (the view
     /// controller truncates its words, `dressHeardPill`): it stands in the
-    /// N way's column, so the NW and NE satellites keep a seat — for a
-    /// 134 × 168 heard media, slid out along their axis by ≈ 13 pt (a
-    /// media satellite) to ≈ 20 pt (a round one) past their clean seat; the
-    /// N satellite slides out past the pill. The pill's own rule
+    /// N way's column, and the grid's top row above it (`grid`). The
+    /// pill's own rule
     /// (`MapsViewController.pillFrame` reads it). Pure.
     static func pillFrame(over face: CGRect, size: CGSize, free: CGRect) -> CGRect {
         var y = face.minY - pillGap - size.height
