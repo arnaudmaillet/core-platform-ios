@@ -86,11 +86,11 @@ enum MapStepScrub {
         Double(distance) + Double(speed) * projection >= Double(reach)
     }
 
-    /// How far a release now is from taking the step, 0…1 (#2982, r24: the
-    /// aim's halo bridge reaches across with it, r26): the slide projected
-    /// with its speed, 0 at `start`, 1 exactly when a release would step
-    /// (`commits`) — never 1 below it, so the joined bridge and the step are
-    /// one rule.
+    /// How far a release now is from taking the step, 0…1 (#2982, r24): the
+    /// slide projected with its speed, 0 at `start`, 1 exactly when a
+    /// release would step (`commits`) — never 1 below it, so the light
+    /// impact and the pre-halo's full light (r28) and the step are one rule
+    /// (`MapScrubArming`).
     static func commitProgress(distance: CGFloat, speed: CGFloat) -> Double {
         if commits(distance: distance, speed: speed) { return 1 }
         let projected = Double(distance) + Double(speed) * projection
@@ -220,7 +220,7 @@ struct MapSnappedScrub: Equatable {
     let onScreen: Bool
     let progress: Double
     let origin: CGPoint
-    /// How far the aim's halo bridge reaches (#2982, r24, r26): `MapStepScrub
-    /// .commitProgress`, 1 when a release now steps.
-    var fill: Double = 0
+    /// Whether a release now steps (#2982, r28: `MapStepScrub
+    /// .commitProgress` at 1): the target's pre-halo comes up to full.
+    var armed = false
 }

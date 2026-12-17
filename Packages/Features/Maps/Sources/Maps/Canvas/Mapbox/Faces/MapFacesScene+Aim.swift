@@ -3,8 +3,9 @@ import QuartzCore
 import UIKit
 
 // The aim's cue on the faces (#2982, r24, `MapAimCue`): while a finger aims,
-// the target wears the quiet pre-halo (`MapPreHalo`), the heard face's halo
-// flows out to it with the gesture and joins it (`MapHaloBridge`, r26), and
+// the target wears the quiet pre-halo (`MapPreHalo`, up to full once a
+// release now steps), the heard face's halo flows out to it on its own as it
+// locks and joins it (`MapHaloBridge`, r26, r28), and
 // the heard face's other satellites dim in place (`MapAimDim`). Nothing else
 // moves: the target grows from its seat, never toward the heard face
 // (`aimRoom`). At a commit the halo travels as ever: the drop runs along the
@@ -16,17 +17,18 @@ extension MapFacesScene {
 
     /// What the finger aims at now: `target`, standing `onScreen` (it wears
     /// the pre-halo and the halo bridge runs to it) or off it (the bridge
-    /// runs to `edge`, its thumbnail's point, in the view's points), `fill`
-    /// of the way to the step. Nil: nothing — the cue goes.
-    func setAim(target: String?, onScreen: Bool, edge: CGPoint?, fill: Double) {
+    /// runs to `edge`, its thumbnail's point, in the view's points);
+    /// `armed`, a release now steps (the pre-halo comes up to full). Nil:
+    /// nothing — the cue goes.
+    func setAim(target: String?, onScreen: Bool, edge: CGPoint?, armed: Bool) {
         guard let target else {
             preHalo.aim(nil)
-            haloBridge.aim(nil, fill: 0)
+            haloBridge.aim(nil)
             aimDim.dim(nil)
             return setNeedsFrame()
         }
-        preHalo.aim(onScreen ? target : nil)
-        haloBridge.aim(onScreen ? .face(target) : edge.map { .edge($0) }, fill: fill)
+        preHalo.aim(onScreen ? target : nil, armed: armed)
+        haloBridge.aim(onScreen ? .face(target) : edge.map { .edge($0) })
         // The heard face's other satellites, in place; none under Reduce
         // Transparency.
         let others = (activeSatellites?.ids ?? []).subtracting([target])

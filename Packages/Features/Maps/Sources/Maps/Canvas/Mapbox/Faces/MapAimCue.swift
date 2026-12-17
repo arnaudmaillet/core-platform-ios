@@ -7,16 +7,16 @@ import Foundation
 //
 // 1. **A halo bridge** (`MapHaloBridge`, r26, the owner's design
 //    2026-12-17; r24's stroke before it): the heard face's halo itself
-//    flows out toward the target with the gesture's progress toward the
-//    step (`MapStepScrub.commitProgress`) and joins the target's pre-halo:
-//    joined, a release now steps; short of it, a release cancels.
+//    flows out to the target and joins its pre-halo — on its own as the
+//    target locks (r28), not with the finger.
 // 2. **A pre-halo** on the target (`MapPreHalo`): the halo's own pass in a
-//    quiet state round its shape — at the commit the travelling halo lands
-//    on it and it gives way (#2906's pre-halo, back without its flag).
+//    quiet state round its shape, coming up to full once a release now
+//    steps (r28, `armed`) — at the commit the travelling halo lands on it
+//    and it gives way (#2906's pre-halo, back without its flag).
 // 3. **The other satellites dim** a little, in place (`satelliteDim`).
 //
 // The haptics are the navigator's (`MapSnappedNavigator.scrub`): a tick at
-// each target, a light impact as the bridge joins.
+// each target, a light impact as a release now steps.
 
 /// Every number of the aim's cue, in one place.
 struct MapAimCueTuning: Equatable {
@@ -38,14 +38,21 @@ struct MapAimCueTuning: Equatable {
     var waistMin = 3.0
     var waistFalloff = 40.0
     var melt = 12.0
-    /// From what share of its reach it joins the target (its round tip past
-    /// the target's edge till then), and how far round its root the target's
-    /// outline glows with it (points, past the root's half-width, fading).
-    var joinFrom = 0.7
+    /// How it FORMS AT THE LOCK (r28, the owner 2026-12-17: not tied to the
+    /// finger): over `formDuration` (seconds, eased out) the heard face's
+    /// drop reaches across, touching the target at `joinAt` of the way, then
+    /// joins, its waist swelling by `joinSwell` of itself at the join's
+    /// middle and settling — a liquid's overshoot. `joinSpread`: how far
+    /// round its root the target's outline glows with it (points, past the
+    /// root's half-width, fading).
+    var formDuration = 0.3
+    var joinAt = 0.6
+    var joinSwell = 0.35
     var joinSpread = 18.0
-    /// How long the bridge takes, at most, to flow out over its whole reach
-    /// toward the finger, and to retract on a cancel (seconds).
-    var regrow = 0.12
+    /// How long it takes to retract into the heard face for another target
+    /// mid-gesture, and on a cancel (seconds; its fade under Reduce Motion
+    /// on a change of target).
+    var switchRetract = 0.12
     var retract = 0.15
     /// On a commit, over how much of the travelling drop's way to the
     /// target's edge (points) the neck thins away: the drop lands on
@@ -58,6 +65,10 @@ struct MapAimCueTuning: Equatable {
     /// After a commit, how long the cue waits for the halo to set off
     /// before it goes (seconds): the step's focus lands a moment later.
     var releaseGrace = 0.15
+    /// How long the pre-halo takes to come up to full (`MapFaceHalo.level`
+    /// 1) once a release now steps, and back to its quiet level when the
+    /// finger falls short again (seconds): « release now steps ».
+    var armRamp = 0.12
     /// The pre-halo's steady pulse (`MapFaceHalo.level`, never beating) and
     /// how far inside the face's visible edge its shape is drawn (points):
     /// only the outer part of its glow shows past the face — a thin ring.
@@ -78,6 +89,12 @@ struct MapAimCueTuning: Equatable {
 /// under the face (its shape rising from inside the edge), or fades in under
 /// Reduce Motion. ONE at most: a new target takes it over where it is.
 ///
+/// ⚠️ « RELEASE NOW STEPS » IS ITS TO SAY (r28: the halo bridge forms on
+/// its own at the lock, so it no longer joins at the threshold): once a
+/// release would step (`armed`, `MapStepScrub.commits`) it comes up from
+/// its quiet level to full in `armRamp`, and back down if the finger falls
+/// short again — with the navigator's light impact at the crossing.
+///
 /// At a commit it stays on its face while the travelling halo heads there,
 /// then fades under the landed halo (`release(commits:)`): the drop lands on
 /// a face already ringed, no second light ever turning. Pure, stepped each
@@ -87,18 +104,24 @@ struct MapPreHalo: Equatable {
     private(set) var id: String?
     /// How far up it is, 0 hidden … 1 quiet, linear in time.
     private(set) var progress: Double = 0
-    /// Whether the swipe aims at it now.
+    /// Whether the swipe aims at it now, and whether a release now steps.
     private(set) var isAimed = false
+    private(set) var armed = false
+    /// How far up from quiet to full it is, 0…1, linear in time.
+    private(set) var intensity: Double = 0
     /// Since a commit onto it (seconds): held while the halo heads there.
     private(set) var released: Double?
 
-    /// The swipe aims at `target` now (nil: at nothing; it goes).
-    mutating func aim(_ target: String?) {
+    /// The swipe aims at `target` now (nil: at nothing; it goes), `armed`
+    /// when a release now steps.
+    mutating func aim(_ target: String?, armed: Bool = false) {
         if let target {
+            if target != id { intensity = 0 }
             id = target
             released = nil
         }
         isAimed = target != nil
+        self.armed = target != nil && armed
     }
 
     /// The finger lifted: a commit keeps it till the halo has landed.
@@ -111,6 +134,8 @@ struct MapPreHalo: Equatable {
     /// travelling halo heads for its face.
     mutating func step(elapsed: Double, haloArriving: Bool, tuning: MapAimCueTuning) {
         let elapsed = max(0, min(elapsed, 0.1))
+        let ramp = elapsed / max(tuning.armRamp, 0.01)
+        intensity = armed && (isAimed || released != nil) ? min(1, intensity + ramp) : max(0, intensity - ramp)
         if isAimed {
             progress = min(1, progress + elapsed / tuning.fadeIn)
             return
@@ -120,8 +145,12 @@ struct MapPreHalo: Equatable {
             return
         }
         released = nil
+        armed = false
         progress = max(0, progress - elapsed / tuning.fadeOut)
-        if progress == 0 { id = nil }
+        if progress == 0 {
+            id = nil
+            intensity = 0
+        }
     }
 
     /// Its progress eased in and out.
@@ -131,7 +160,16 @@ struct MapPreHalo: Equatable {
     var isShown: Bool { id != nil && progress > 0 }
 
     /// Whether it still has a way to go.
-    var isMoving: Bool { isAimed ? progress < 1 : progress > 0 || released != nil }
+    var isMoving: Bool {
+        let ramping = armed ? intensity < 1 : intensity > 0
+        return ramping || (isAimed ? progress < 1 : progress > 0 || released != nil)
+    }
+
+    /// Its pulse now: quiet (`preHaloLevel`), up to full once armed.
+    func level(tuning: MapAimCueTuning) -> Float {
+        let up = Float(intensity * intensity * (3 - 2 * intensity))
+        return tuning.preHaloLevel + (1 - tuning.preHaloLevel) * up
+    }
 
     /// Its numbers for the halo's pass round `shape`: the halo at its very
     /// start (`MapHaloHandoffUniforms.growing`, growth 0), its shape rising
@@ -140,7 +178,7 @@ struct MapPreHalo: Equatable {
     func uniforms(
         on shape: MapHaloShape, reduceMotion: Bool, tuning: MapAimCueTuning, viewSize: CGSize
     ) -> MapHaloHandoffUniforms {
-        let level = tuning.preHaloLevel
+        let level = level(tuning: tuning)
         let hidden = Double(MapFaceHalo.restReach + (MapFaceHalo.fullReach - MapFaceHalo.restReach) * level)
         let inset = reduceMotion ? tuning.preHaloInset : hidden + (tuning.preHaloInset - hidden) * eased
         return .growing(

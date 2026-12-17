@@ -360,9 +360,10 @@ final class MapSnappedNavigator: NSObject {
 
     /// The swipe scrubs the step: the face it aims at grows in place with
     /// the slide toward the reach, nothing else moves (#2982), and the aim's
-    /// halo bridge reaches toward it (r24, r26, `MapStepScrub.commitProgress`):
-    /// a light impact once it joins — a release now steps — once per crossing,
-    /// again only after falling back under `MapStepScrub.rearmBelow`.
+    /// halo bridge forms to it as it locks (r26, r28): a light impact once a
+    /// release now steps (`MapStepScrub.commitProgress` at 1, the target's
+    /// pre-halo up to full with it), once per crossing, again only after
+    /// falling back under `MapStepScrub.rearmBelow`.
     /// The aim switches faces only past the hysteresis; the first target and
     /// each change of target tick (#2832, the owner 2026-12-15: "garde le
     /// tick"). Without `haptics` (the ghost thumb's, #2940), neither plays.
@@ -398,7 +399,7 @@ final class MapSnappedNavigator: NSObject {
         let id = aimLatch.update(best: best.id, direction: aim.direction, latchedHolds: holds)
         let target = id == best.id ? best : latched ?? best
         if target.id != aimKey, haptics { playHaptic(.tick) }
-        // The halo bridge joined (r24, r26): a light impact, a target aimed only.
+        // A release now steps (r24, r28): a light impact, a target aimed only.
         if filled, haptics { playHaptic(.step) }
         aimKey = target.id
         scrubTarget = target
@@ -407,7 +408,7 @@ final class MapSnappedNavigator: NSObject {
         #endif
         host.snappedScrub(MapSnappedScrub(
             target: target, onScreen: candidates.contains { $0.id == target.id }, progress: progress, origin: origin,
-            fill: fill
+            armed: fill >= 1
         ))
     }
 

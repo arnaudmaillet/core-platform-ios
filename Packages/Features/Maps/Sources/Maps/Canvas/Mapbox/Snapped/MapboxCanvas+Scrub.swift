@@ -4,9 +4,9 @@ import UIKit
 // the finger (`MapFacesScene.setScrub`), nothing else moving while it aims
 // (#2982), and a target off the screen is stood in for by its own thumbnail
 // at the stage's edge, growing with the slide. The aim's cue (#2982, r24,
-// `MapFacesScene.setAim`): the heard face's halo flowing out toward the
-// target — or its thumbnail — (r26), the target's pre-halo, the other
-// satellites dimmed.
+// `MapFacesScene.setAim`): the heard face's halo flowing out to the
+// target — or its thumbnail — as it locks (r26, r28), the target's pre-halo
+// (up to full once a release now steps), the other satellites dimmed.
 
 extension MapboxCanvas {
     /// What the swipe scrubs now; nil: nothing (the faces rewind).
@@ -16,21 +16,21 @@ extension MapboxCanvas {
         guard let scrub else {
             onHeardPillCue?(.aimLost)
             faces.clearScrub()
-            faces.setAim(target: nil, onScreen: false, edge: nil, fill: 0)
+            faces.setAim(target: nil, onScreen: false, edge: nil, armed: false)
             aimThumb?.hide()
             return
         }
         onHeardPillCue?(.scrub(scrub.progress, target: scrub.onScreen ? scrub.target.id : nil))
         faces.setScrub(target: scrub.target.id, onScreen: scrub.onScreen, progress: scrub.progress)
         guard !scrub.onScreen else {
-            faces.setAim(target: scrub.target.id, onScreen: true, edge: nil, fill: scrub.fill)
+            faces.setAim(target: scrub.target.id, onScreen: true, edge: nil, armed: scrub.armed)
             aimThumb?.hide()
             return
         }
         let thumb = showAimThumb(for: scrub)
         faces.setAim(
             target: scrub.target.id, onScreen: false, edge: thumb.map { container.convert($0, to: mapView) },
-            fill: scrub.fill
+            armed: scrub.armed
         )
     }
 

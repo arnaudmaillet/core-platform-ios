@@ -4,13 +4,10 @@ import Foundation
 /// The aim's HALO BRIDGE (#2982, r26, the owner's design 2026-12-17: « que
 /// le halo fasse progressivement un pont entre le halo de l'annotation mère
 /// et celui de l'annotation ciblée »; r24's 3 pt stroke before it): while a
-/// finger aims, the heard face's halo itself flows out toward the target
-/// with the gesture's progress toward the step
-/// (`MapStepScrub.commitProgress`) and joins the target's pre-halo
-/// (`MapPreHalo`) as it arrives: one halo round both, exactly when a release
-/// now steps. Its glow, pulse and turning gradient are the halo's: it is
-/// drawn in the halo's own pass (`MapFacesShaders`' `bridgeGlow`,
-/// `MapHaloHandoffUniforms.axis`).
+/// finger aims, the heard face's halo itself flows out to the target and
+/// joins its pre-halo (`MapPreHalo`): one halo round both. Its glow, pulse
+/// and turning gradient are the halo's: it is drawn in the halo's own pass
+/// (`MapFacesShaders`' `bridgeGlow`, `MapHaloHandoffUniforms.axis`).
 ///
 /// ⚠️ A LIQUID NECK, CURVED ALL ALONG (r28, the owner's device 2026-12-17
 /// on r27's hourglass of two cones: « la forme n'a pas une forme
@@ -19,22 +16,29 @@ import Foundation
 /// a waist that thins with the gap, its flanks two concave arcs, melted into
 /// both outlines (`Neck`, `MapHaloBridge+Neck.swift`).
 ///
-/// - **Reach** (`reach`, 0…1): the heard face's drop reaches out toward the
-///   target, its round tip past the target's edge at `joinFrom`; then it
-///   joins, its waist sliding back and its far flank flaring into the
-///   target, joined at 1 — exactly when a release steps (or the heard
-///   face's drop alone reaches an off-screen target's edge thumbnail). It
-///   follows the finger as it shrinks, and grows toward it no faster than
-///   `regrow` a whole reach: a new target, a flick, a re-aim — it flows
-///   out, it never jumps.
-/// - **A cancel**: it retracts into the heard face in `retract` seconds;
-///   under Reduce Motion it fades where it stands (`strength`).
+/// ⚠️ IT FORMS ON ITS OWN AT THE LOCK, NOT WITH THE FINGER (r28, the owner
+/// 2026-12-17: « ne pas le lier au scroll, juste d'animer/faire le lien au
+/// swipe dès la première vibration »; r26–r27 grew it with the gesture's
+/// progress toward the step):
+///
+/// - **The lock** (a target aimed, its tick): it forms by itself over
+///   `formDuration`, eased out — the heard face's drop reaches across, then
+///   joins, its waist swelling a little as it does (`joinSwell`), a
+///   liquid's overshoot — wherever the finger is.
+/// - **Another target** mid-gesture: it retracts into the heard face in
+///   `switchRetract`, then forms toward the new one.
+/// - **A cancel**: it retracts into the heard face in `retract` seconds.
 /// - **A commit** hands it to the halo's travelling drop, which runs along
-///   it to the target: the neck keeps only what lies ahead of the
-///   drop's head, thinning away over its last `landingThin`, and is gone
-///   once the drop lands. With no drop (Reduce Motion, a target too far or
-///   off the screen) it goes as on a cancel, once the step has had
-///   `releaseGrace`.
+///   it to the target: the neck keeps only what lies ahead of the drop's
+///   head, thinning away over its last `landingThin`, and is gone once the
+///   drop lands. With no drop (Reduce Motion, a target too far or off the
+///   screen) it goes as on a cancel, once the step has had `releaseGrace`.
+/// - **Reduce Motion**: it fades in formed (`fadeIn`), never growing, and
+///   fades out on a cancel or a change of target (`strength`).
+///
+/// Whether a release now steps is no longer its to say: the light impact
+/// at the threshold and the target's pre-halo coming up to full say it
+/// (`MapPreHalo.armed`).
 ///
 /// Pure, stepped each frame: the scene places its ends from the faces where
 /// they are drawn (`ends`) and sets it on the halo's pass (`apply`).
@@ -44,6 +48,11 @@ struct MapHaloBridge: Equatable {
     enum End: Equatable {
         case face(String)
         case edge(CGPoint)
+
+        var isEdge: Bool {
+            if case .edge = self { return true }
+            return false
+        }
     }
 
     /// A committed step's run: the drop goes from face `from` to face `to`.
@@ -52,13 +61,15 @@ struct MapHaloBridge: Equatable {
         let to: String
     }
 
-    /// Where it goes, kept while it goes away.
+    /// Where it goes now — kept while it goes away — and where the swipe
+    /// aims (nil: nowhere): another end waits for it to retract first.
     private(set) var end: End?
-    /// The gesture's progress toward the step, 0…1.
-    private(set) var fill = 0.0
-    /// How far it reaches now, 0…1.
-    private(set) var reach = 0.0
-    /// How much of it shows, 0…1: 1 but under Reduce Motion's fade.
+    private(set) var next: End?
+    /// How far through its forming it is, 0…1, linear in time.
+    private(set) var formed = 0.0
+    /// How much of its join's swell shows, 0…1: gone as it retracts.
+    private(set) var swell = 0.0
+    /// How much of it shows, 0…1: 1 but under Reduce Motion's fades.
     private(set) var strength = 0.0
     /// Whether the swipe aims somewhere now.
     private(set) var isAimed = false
@@ -68,26 +79,28 @@ struct MapHaloBridge: Equatable {
     /// Whether that drop has set off: once it has landed, the bridge goes.
     private(set) var dropRan = false
 
-    /// The swipe aims at `end` now, `fill` of the way to the step (nil: at
-    /// nothing; it goes). A new end grows from the heard face again.
-    mutating func aim(_ end: End?, fill: Double) {
+    /// The swipe aims at `end` now (nil: at nothing; it goes). The first
+    /// end forms at once; another waits for this one to retract. An edge
+    /// thumbnail's point moving is the same end, followed in place.
+    mutating func aim(_ end: End?) {
+        if end != nil, run != nil { self = MapHaloBridge() }
         isAimed = end != nil
+        next = end
         guard let end else { return }
-        if end != self.end || run != nil { reach = 0 }
-        self.end = end
-        self.fill = min(max(fill, 0), 1)
-        run = nil
+        if self.end == nil { formed = 0 }
+        if self.end == nil || (self.end?.isEdge == true && end.isEdge) { self.end = end }
     }
 
-    /// The finger lifted: a commit from face `from` runs the drop along it;
-    /// a cancel takes it back.
+    /// The finger lifted: a commit from face `from` to the face it is
+    /// formed toward runs the drop along it; a cancel takes it back.
     mutating func release(from: String?, commits: Bool) {
+        let aimed = next
         isAimed = false
-        guard commits, let from, case .face(let to)? = end, isShown else { return }
+        next = nil
+        guard commits, let from, case .face(let to)? = end, end == aimed, isShown else { return }
         run = Run(from: from, to: to)
         released = 0
         dropRan = false
-        fill = 1
     }
 
     /// One frame, `elapsed` seconds after the last; `dropHeading`, the
@@ -101,28 +114,63 @@ struct MapHaloBridge: Equatable {
         }
         if dropHeading { dropRan = true }
         if run != nil { released += elapsed }
-        let holds = isAimed || (run != nil && (dropHeading || released < tuning.releaseGrace))
-        if holds {
-            // Following the finger; flowing out toward it, never jumping
-            // (under Reduce Motion, following it alone).
-            reach = reduceMotion ? fill : min(fill, reach + elapsed / max(tuning.regrow, 0.01))
-            strength = 1
+        if run != nil, dropHeading || released < tuning.releaseGrace {
+            return form(elapsed: elapsed, reduceMotion: reduceMotion, tuning: tuning)
+        }
+        if isAimed, let next {
+            guard end != next else { return form(elapsed: elapsed, reduceMotion: reduceMotion, tuning: tuning) }
+            // Another target: this one retracts (fades) first, quickly.
+            if go(by: elapsed / max(tuning.switchRetract, 0.01), reduceMotion: reduceMotion) {
+                end = next
+                formed = 0
+                strength = 0
+            }
             return
         }
         // Going: retracting into the heard face, or fading in place.
+        let rate = elapsed / max(reduceMotion ? tuning.fadeOut : tuning.retract, 0.01)
+        if go(by: rate, reduceMotion: reduceMotion) { self = MapHaloBridge() }
+    }
+
+    /// Forming toward its end, on its own: in time, eased by `shape`; under
+    /// Reduce Motion formed at once, fading in.
+    private mutating func form(elapsed: Double, reduceMotion: Bool, tuning: MapAimCueTuning) {
         if reduceMotion {
-            strength = max(0, strength - elapsed / max(tuning.fadeOut, 0.01))
+            formed = 1
+            strength = min(1, strength + elapsed / max(tuning.fadeIn, 0.01))
         } else {
-            reach = max(0, reach - elapsed / max(tuning.retract, 0.01))
+            formed = min(1, formed + elapsed / max(tuning.formDuration, 0.01))
+            strength = 1
+            swell = 1
         }
-        if reach == 0 || strength == 0 { self = MapHaloBridge() }
+    }
+
+    /// Going by `rate` (a share of the whole way): retracting (its swell
+    /// gone at once, quicker than the rest), or fading under Reduce Motion.
+    /// True once gone.
+    private mutating func go(by rate: Double, reduceMotion: Bool) -> Bool {
+        if reduceMotion {
+            strength = max(0, strength - rate)
+            return strength == 0
+        }
+        swell = max(0, swell - rate * 3)
+        formed = max(0, formed - rate)
+        return formed == 0
     }
 
     /// Whether it shows now.
-    var isShown: Bool { end != nil && reach > 0 && strength > 0 }
+    var isShown: Bool { end != nil && formed > 0 && strength > 0 }
 
     /// Whether it still asks for frames.
-    var isMoving: Bool { isAimed ? reach < fill : end != nil }
+    var isMoving: Bool {
+        if run != nil || !isAimed { return end != nil }
+        return end != next || formed < 1 || strength < 1
+    }
+
+    /// Its shape now (`Form.at`).
+    func form(tuning: MapAimCueTuning) -> Form {
+        Form.at(formed, swelling: swell, toEdge: end?.isEdge == true, tuning: tuning)
+    }
 
     // MARK: - On the halo's pass
 
@@ -171,12 +219,5 @@ struct MapHaloBridge: Equatable {
             min(halo.bounds.x, Float(min(lowX, highX) - pad)), min(halo.bounds.y, Float(min(lowY, highY) - pad)),
             max(halo.bounds.z, Float(max(lowX, highX) + pad)), max(halo.bounds.w, Float(max(lowY, highY) + pad))
         )
-    }
-
-    /// How far it has formed, from its reach: the heard face's drop reaches
-    /// across till `joinFrom`, then joins the target.
-    func form(tuning: MapAimCueTuning) -> Form {
-        let join = (reach - tuning.joinFrom) / max(1 - tuning.joinFrom, 0.01)
-        return Form(extend: min(reach / max(tuning.joinFrom, 0.01), 1), join: Self.smooth(join))
     }
 }

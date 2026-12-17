@@ -65,6 +65,22 @@ extension MapHaloBridge {
         var extend = 0.0
         var join = 0.0
         var swell = 0.0
+
+        /// Its shape `formed` of the way through its forming (0…1, linear
+        /// in time), eased out: the heard face's drop reaches across till
+        /// `joinAt`, then joins — eased out again, its waist swelling by
+        /// `joinSwell` at the join's middle and settling (`swelling` of
+        /// that swell shows); to an edge thumbnail it only reaches.
+        static func at(_ formed: Double, swelling: Double, toEdge: Bool, tuning: MapAimCueTuning) -> Form {
+            let unit = min(max(formed, 0), 1)
+            let eased = 1 - (1 - unit) * (1 - unit)
+            guard !toEdge else { return Form(extend: eased) }
+            let joinAt = min(max(tuning.joinAt, 0.05), 0.95)
+            let joining = max(eased - joinAt, 0) / (1 - joinAt)
+            let join = 1 - (1 - joining) * (1 - joining)
+            let swell = tuning.joinSwell * sin(Double.pi * joining) * min(max(swelling, 0), 1)
+            return Form(extend: min(eased / joinAt, 1), join: join, swell: swell)
+        }
     }
 
     // MARK: - Its axis
