@@ -14,19 +14,21 @@ import UIKit
 /// height.
 ///
 /// So the two motions are separated, inside one animation of the flight's
-/// duration, timed by `curve`:
+/// duration, timed by the hero's cubic (`HeroTiming`, #3005):
 /// - **the travel** (every pose channel: frame, corner, chrome, picture, dim,
-///   depth) takes the first `arrival` of the progress and stops exactly on the
-///   landing rect. Nothing passes it: `curve` never goes past 1;
+///   depth) takes the first `travelShare` of the progress and stops exactly on
+///   the landing rect. Nothing passes it: the curve never goes past 1. With no
+///   bounce it takes the whole landing and eases into place (`settles`);
 /// - **the bounce** takes the rest: a uniform scale of the landed card (and its
 ///   shadow) around its centre, dipping to `1 - depth` and back to 1. Ring and
 ///   corners are inside the card, so they follow it, and the drawn shape is
 ///   the landing's own at every frame from the arrival on.
 ///
-/// `curve` is fitted to the old spring's rise (within 0.017 of the travel at
-/// every instant) and reaches `arrival` at 0.214 s of 0.42 s, the instant that
-/// spring first touched the landing, so the card gets home when it always did,
-/// and the animation ends, and hands off, when it always did.
+/// Until #3005 the zoom's landing ran its own cubic, fitted to an old
+/// spring's rise, `(0.25, 0.35)/(0.05, 1)`: the travel arrived at 0.214 s of
+/// 0.42 s, cut off at `arrival` while still moving, and the card then sat
+/// still until the hand-off — a burst and a dead stop. It lands on
+/// `HeroTiming` now, every leg's one curve.
 ///
 /// ⚠️ A CUBIC, NOT A SPRING, AND KEYFRAMES. Travel and bounce are keyframes of
 /// the enclosing animation (duration 0 inherits it), so the tap-back's property
@@ -34,7 +36,7 @@ import UIKit
 /// flight continues them. Keyframes nested in a SPRING animator are not timed
 /// by the spring: filmed on the simulator, the travel arrived at 0.32 s instead
 /// of 0.21 and the bounce was squeezed into its last 60 ms. Under a cubic the
-/// keyframes ride the cubic, which is what `curve` and `arrival` are fitted to.
+/// keyframes ride the cubic.
 ///
 /// The text window's close lands the same way, on its own fit
 /// (`RevealLanding`, #2653).
@@ -46,7 +48,7 @@ import UIKit
 /// scripted grab on the simulator, the face's record 146.7 × 183.3 all
 /// along — then back: a size the face never has, at the hand-off. Every
 /// landing now arrives on its source at its size and corner and rests
-/// there, as the present arrives on its page (`ZoomFlight.springDamping`).
+/// there, as the present arrives on its page (`HeroTiming`).
 /// The split of travel and bounce stays: it is what lands the travel in the
 /// target's own shape, and a depth asked for explicitly still draws.
 struct ZoomLandingBounce: Equatable, Sendable {
@@ -59,30 +61,37 @@ struct ZoomLandingBounce: Equatable, Sendable {
     /// The extra dip per unit of spring velocity past a tap-back's own
     /// push-off: none (#2934) — a flick lands like a tap.
     static let dipPerVelocity: CGFloat = 0
-    /// A tap-back's push-off, the velocity that earns exactly `dip`. A slower
-    /// release does not dip less: a grab let go gently still lands like a tap.
-    static let tapVelocity: CGFloat = ZoomFlight.springVelocity
-    /// The share of the progress the travel takes: `curve` reaches it at
-    /// 0.214 s of 0.42 s.
+    /// A tap-back's push-off, the velocity that earns exactly `dip` (the text
+    /// window's, `RevealLanding`). A slower release does not dip less: a grab
+    /// let go gently still lands like a tap.
+    static let tapVelocity: CGFloat = 0.6
+    /// The share of the progress the travel takes when the landing bounces
+    /// (and the text window's, `RevealLanding`): the bounce has the rest.
     static let arrival: CGFloat = 0.9
-    /// The landing's timing, as cubic control points: fast off the mark and
-    /// level by the end, never past 1. The hand's release speed (≤ 3
-    /// distances per second, 1.26 of the travel per flight) stays under the
-    /// curve's own departure slope (1.4), so it deepens the dip instead.
-    static let curve = (CGPoint(x: 0.25, y: 0.35), CGPoint(x: 0.05, y: 1))
     /// Where in the bounce the dip bottoms out: 36 ms after the arrival.
     static let bottomShare: CGFloat = 0.45
     /// Straight pieces per half of the bounce: a curve to the eye at this size.
     static let stepsPerHalf = 6
 
-    /// How far below 1 the landed card dips. Zero: no bounce — the travel
-    /// still arrives at `arrival` and the card rests on the landing.
+    /// How far below 1 the landed card dips. Zero: no bounce.
     let depth: CGFloat
+    /// The share of the progress the travel takes: `arrival` (the card then
+    /// rests on the landing, or bounces), or the whole landing.
+    let travelShare: CGFloat
 
+    /// No bounce, the travel arriving at `arrival` and resting there: the
+    /// text window's landing (`RevealLanding`).
     static let none = ZoomLandingBounce(depth: 0)
 
-    init(depth: CGFloat) {
+    /// No bounce, the travel taking the whole landing and easing into place
+    /// on the hero's curve (#3005): every zoom hero's landing. Cut off at
+    /// `arrival`, the travel reached its target still moving and stopped
+    /// dead there.
+    static let settles = ZoomLandingBounce(depth: 0, travelShare: 1)
+
+    init(depth: CGFloat, travelShare: CGFloat = ZoomLandingBounce.arrival) {
         self.depth = min(max(depth, 0), Self.deepestDip)
+        self.travelShare = min(max(travelShare, 0.5), 1)
     }
 
     /// The bounce a landing seeded with `springVelocity` earns. Reduce Motion
@@ -93,43 +102,31 @@ struct ZoomLandingBounce: Equatable, Sendable {
         self.init(depth: Self.dip + extra)
     }
 
-    /// The landing's timing parameters, for every driver that lands.
-    @MainActor static var timing: UICubicTimingParameters { timing(curve) }
-
-    /// Timing parameters for a landing curve: `curve`, or a transition's own
-    /// fit to its old spring (`RevealLanding.curve`, #2653).
+    /// Timing parameters for a landing curve: a transition's own fit to its
+    /// old spring (`RevealLanding.curve`, #2653). The zoom hero lands on
+    /// `HeroTiming`.
     @MainActor static func timing(_ curve: (CGPoint, CGPoint)) -> UICubicTimingParameters {
         UICubicTimingParameters(controlPoint1: curve.0, controlPoint2: curve.1)
     }
 
     /// `curve` at `time` (0…1 of the duration): the progress the keyframes
-    /// are at. What the timing parameters draw, for the tests and the notes.
-    static func progress(atTime time: CGFloat, curve: (CGPoint, CGPoint) = ZoomLandingBounce.curve) -> CGFloat {
-        let (first, second) = curve
-        func point(_ share: CGFloat, _ near: CGFloat, _ far: CGFloat) -> CGFloat {
-            let rest = 1 - share
-            return 3 * rest * rest * share * near + 3 * rest * share * share * far + share * share * share
-        }
-        var low: CGFloat = 0, high: CGFloat = 1
-        for _ in 0..<48 {
-            let mid = (low + high) / 2
-            if point(mid, first.x, second.x) < min(max(time, 0), 1) { low = mid } else { high = mid }
-        }
-        return point((low + high) / 2, first.y, second.y)
+    /// are at (`HeroTiming.progress`).
+    static func progress(atTime time: CGFloat, curve: (CGPoint, CGPoint)) -> CGFloat {
+        HeroTiming.progress(atTime: time, curve: curve)
     }
 
-    /// How far home the travel is at the landing's `progress`: 1 from the
-    /// arrival on.
+    /// How far home the travel is at the landing's `progress`: 1 from
+    /// `travelShare` on.
     func travel(atProgress progress: CGFloat) -> CGFloat {
-        min(max(progress / Self.arrival, 0), 1)
+        min(max(progress / travelShare, 0), 1)
     }
 
     /// The uniform scale of the landed card at `progress`: 1 until the
     /// arrival, `1 - depth` at the bottom, 1 again at the end. What the
     /// keyframes draw, in straight pieces.
     func scale(atProgress progress: CGFloat) -> CGFloat {
-        guard depth > 0, progress > Self.arrival else { return 1 }
-        return 1 - depth * Self.shape(min((progress - Self.arrival) / (1 - Self.arrival), 1))
+        guard depth > 0, travelShare < 1, progress > travelShare else { return 1 }
+        return 1 - depth * Self.shape(min((progress - travelShare) / (1 - travelShare), 1))
     }
 
     /// The bounce's profile over its own span, 0 → 1 → 0: leaving the arrival
@@ -151,14 +148,14 @@ struct ZoomLandingBounce: Equatable, Sendable {
     /// The bounce as keyframes of the landing animation: each one ends on the
     /// scale `scale(atProgress:)` gives at its end. Empty without a bounce.
     var keyframes: [Keyframe] {
-        guard depth > 0 else { return [] }
-        let span = 1 - Self.arrival
+        guard depth > 0, travelShare < 1 else { return [] }
+        let span = 1 - travelShare
         let bottom = Self.bottomShare
         let marks = (0...Self.stepsPerHalf).map { bottom * CGFloat($0) / CGFloat(Self.stepsPerHalf) }
             + (1...Self.stepsPerHalf).map { bottom + (1 - bottom) * CGFloat($0) / CGFloat(Self.stepsPerHalf) }
         return zip(marks, marks.dropFirst()).map { from, to in
             Keyframe(
-                start: Double(Self.arrival + span * from),
+                start: Double(travelShare + span * from),
                 duration: Double(span * (to - from)),
                 scale: 1 - depth * Self.shape(to)
             )
@@ -166,7 +163,7 @@ struct ZoomLandingBounce: Equatable, Sendable {
     }
 
     /// The landing's keyframes, from inside its animation block: `travel` over
-    /// the first `arrival` of the progress, then `scale` handed each bounce
+    /// the first `travelShare` of the progress, then `scale` handed each bounce
     /// keyframe's uniform scale to draw. The zoom card (`ZoomFlight.land`) and
     /// the text window (`RevealLanding.land`, #2653) both land through it.
     @MainActor
@@ -174,7 +171,7 @@ struct ZoomLandingBounce: Equatable, Sendable {
         let keyframes = keyframes
         UIView.animateKeyframes(withDuration: 0, delay: 0, options: [.calculationModeLinear]) {
             UIView.addKeyframe(
-                withRelativeStartTime: 0, relativeDuration: Double(Self.arrival), animations: travel
+                withRelativeStartTime: 0, relativeDuration: Double(travelShare), animations: travel
             )
             for key in keyframes {
                 UIView.addKeyframe(withRelativeStartTime: key.start, relativeDuration: key.duration) {
@@ -188,9 +185,9 @@ struct ZoomLandingBounce: Equatable, Sendable {
 extension ZoomFlight {
     /// The landing, from inside its animation block — the tap-back's property
     /// animator, a released grab's, a caught flight's continuation, all timed
-    /// by `ZoomLandingBounce.timing`: `travel` poses the landed state over the
-    /// first `arrival` of the progress, and the card and its shadow dip and
-    /// come back over the rest.
+    /// by `HeroTiming`: `travel` poses the landed state over the first
+    /// `travelShare` of the progress, and the card and its shadow dip and
+    /// come back over the rest, if it bounces.
     ///
     /// The scale rides `transform`, which no pose writes; the grab's give
     /// (`GrabDeformation`) is additive in the render tree and composes with it.
