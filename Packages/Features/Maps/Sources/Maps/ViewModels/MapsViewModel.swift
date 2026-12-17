@@ -45,6 +45,9 @@ public final class MapsViewModel {
     /// Everyone's pins as they were when a person was selected: put back at
     /// once on deselection, before the query answers (#2712).
     private var everyonePins: [PostID: MapPin]?
+    /// The recent posts the map shows (#2980): its edge set at the visit's
+    /// opening (`openWindow`), held till the next.
+    public private(set) var window = MapRecentWindow(openedAt: Date())
 
     /// The annotation mutations to apply. Emitted only when non-empty.
     public var onDiff: ((MapAnnotationDiff) -> Void)?
@@ -139,10 +142,22 @@ public final class MapsViewModel {
         query(viewport)
     }
 
+    /// A visit opens at `date` (#2980, #2938's two clocks): the window's
+    /// edge is measured from it till the next opening. The answers had are
+    /// another window's: forgotten, and the map asked again where it is.
+    public func openWindow(at date: Date) {
+        let opened = MapRecentWindow(openedAt: date)
+        guard opened != window else { return }
+        window = opened
+        answers.removeAll()
+        guard let viewport = lastViewport else { return }
+        query(viewport)
+    }
+
     /// `viewport`'s pins, as the map's query reads them, the map left as it
     /// is (#2926: the reader's next ring); nil when they could not be read.
     func pins(in viewport: MapViewport) async -> [MapPin]? {
-        guard let result = try? await repository.queryTile(viewport, filter: nil) else { return nil }
+        guard let result = try? await repository.queryTile(viewport, filter: nil, window: window) else { return nil }
         return decorate(result.pins)
     }
 
@@ -159,6 +174,7 @@ public final class MapsViewModel {
         queryGeneration += 1
         let generation = queryGeneration
         let filter = activeFilter
+        let recent = self.window
         // The unfiltered map is what the device keeps (#893), as the viewer
         // here before the query: an answer for someone who left is dropped.
         let writer = filter == nil ? localCache?.viewer : nil
@@ -176,7 +192,7 @@ public final class MapsViewModel {
             let started = ContinuousClock.now
             #endif
             do {
-                result = try await self.repository.queryTile(viewport, filter: filter)
+                result = try await self.repository.queryTile(viewport, filter: filter, window: recent)
             } catch {
                 // Fail-open (TIER-1): keep the pins we have, drop this attempt.
                 // Counted unless it was superseded rather than failed (#798).
@@ -215,9 +231,9 @@ public final class MapsViewModel {
                     Double(duration.components.attoseconds) / 1e15 + Double(duration.components.seconds) * 1000
                 }
                 let line = String(
-                    format: "[query] pins=%d rpc_ms=%.2f decorate_ms=%.2f lng_span=%.1f\n",
+                    format: "[query] pins=%d rpc_ms=%.2f decorate_ms=%.2f lng_span=%.1f period_h=%.0f\n",
                     result.pins.count, ms(answered - started), ms(ContinuousClock.now - answered),
-                    viewport.neLng - viewport.swLng
+                    viewport.neLng - viewport.swLng, (result.period ?? 0) / 3600
                 )
                 FileHandle.standardError.write(Data(line.utf8))
             }
@@ -249,7 +265,7 @@ public final class MapsViewModel {
     /// reach): nothing is applied to the map or kept on the device; the
     /// active filter holds. Empty when the query fails.
     public func probe(_ viewport: MapViewport) async -> [MapPin] {
-        (try? await repository.queryTile(viewport, filter: activeFilter))?.pins ?? []
+        (try? await repository.queryTile(viewport, filter: activeFilter, window: window))?.pins ?? []
     }
 
     /// One more failed query in a row; reported when the run reaches the

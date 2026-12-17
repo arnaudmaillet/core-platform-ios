@@ -25,6 +25,9 @@ extension GeoDiscoveryError: NetworkFailureCarrying {
 public struct TileResult: Sendable, Equatable {
     public let pins: [MapPin]
     public let tileCount: Int
+    /// The period the pins were asked for (#2980, `MapRecentWindow`): the
+    /// window, or the widening a quiet view reached. Nil: none asked.
+    public var period: TimeInterval?
 
     public init(pins: [MapPin], tileCount: Int) {
         self.pins = pins
@@ -43,6 +46,10 @@ public protocol GeoDiscoveryProviding: Sendable {
     /// Wire status is Phase 1 (see `MapFilter`): the selection rides a request
     /// header the mock honors and the fleet ignores.
     func queryTile(_ viewport: MapViewport, filter: MapFilter?) async throws -> TileResult
+    /// The same, recent posts only (#2980): those published within
+    /// `window`, widened in a quiet view (`MapRecentWindow.answer`). Nil:
+    /// every post, as `queryTile(_:filter:)`.
+    func queryTile(_ viewport: MapViewport, filter: MapFilter?, window: MapRecentWindow?) async throws -> TileResult
     /// The fresh like counts for `pins`, after the pins themselves (#2758):
     /// `queryTile` answers with the counts already known, so the faces stand
     /// at once; these only refine their priority.
@@ -53,6 +60,12 @@ public extension GeoDiscoveryProviding {
     /// Default: the counts came with the pins (a source with no counters,
     /// every test fake).
     func refineLikes(_ pins: [MapPin]) async -> [MapPin] { pins }
+
+    /// Default: a source that knows no period (every test fake) answers
+    /// as unwindowed, in one query.
+    func queryTile(_ viewport: MapViewport, filter: MapFilter?, window: MapRecentWindow?) async throws -> TileResult {
+        try await queryTile(viewport, filter: filter)
+    }
 
     /// Unfiltered convenience — the pre-filter call shape.
     func queryTile(_ viewport: MapViewport) async throws -> TileResult {
@@ -82,6 +95,19 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
     }
 
     public func queryTile(_ viewport: MapViewport, filter: MapFilter?) async throws -> TileResult {
+        try await query(viewport, filter: filter, since: nil)
+    }
+
+    public func queryTile(
+        _ viewport: MapViewport, filter: MapFilter?, window: MapRecentWindow?
+    ) async throws -> TileResult {
+        guard let window else { return try await query(viewport, filter: filter, since: nil) }
+        return try await window.answer { since in try await self.query(viewport, filter: filter, since: since) }
+    }
+
+    /// One tile query: `viewport`'s pins under `filter`, published since
+    /// `since` when given (#2980).
+    private func query(_ viewport: MapViewport, filter: MapFilter?, since: Date?) async throws -> TileResult {
         var request = GeoDiscovery_V1_QueryTileRequest()
         var box = GeoDiscovery_V1_Viewport()
         box.swLat = viewport.swLat
@@ -94,7 +120,10 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
         // Phase-1 filter channel (see `MapFilter`): a request header, not a
         // proto field — `QueryTileRequest` has none yet. Absent when nil, so
         // the unfiltered request stays byte-identical to the pre-filter one.
-        let headers = filter.map { [MapFilter.headerName: [$0.wireToken]] } ?? [:]
+        // The recent period rides the same way (#2980, `MapRecentWindow`).
+        var headers: [String: [String]] = [:]
+        if let filter { headers[MapFilter.headerName] = [filter.wireToken] }
+        if let since { headers[MapRecentWindow.headerName] = [MapRecentWindow.wireValue(since)] }
         let response = await geoClient.queryTile(request: request, headers: headers)
         switch response.result {
         case .success(let body):
