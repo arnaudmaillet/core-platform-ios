@@ -83,6 +83,9 @@ extension MapsViewController {
             (self?.canvas as? MapboxCanvas)?.accessibility.setNeedsRebuild()
         }
         mapbox.faceWords = { [weak self] marker, isHeard in self?.spokenWords(for: marker, isHeard: isHeard) }
+        mapbox.faceAuthor = { [weak self] marker in
+            (marker as? MapAnnotation).flatMap { self?.mvp.postAuthors?.author(of: $0.pin.postID)?.firstName }
+        }
         // A fair top three (#2939): each post's author, age and friend.
         mapbox.topThreeFacts = { [weak self] post in self?.topThreeFacts(of: post) ?? PlacementTopThree.Facts() }
         // Whom the viewer knows: the graph, then the follows heard.

@@ -811,6 +811,20 @@ final class MapSnappedNavigator: NSObject {
         )
     }
 
+    /// A crown's VoiceOver action (#2990): the step to satellite `id`, as a
+    /// swipe toward its way lands — back on the trail when it is the
+    /// trail's, else a new step. False: the map is free (no crown to step
+    /// through), or `id` is no satellite drawn round the focused face.
+    func stepToSatellite(_ id: String) -> Bool {
+        guard !mode.isFree, let satellite = satellites?.satellites.first(where: { $0.id == id }),
+              let target = host.snappedCandidates().first(where: { $0.id == id }) else { return false }
+        let direction = MapSatellites.ways[satellite.way].vector
+        if retraceIfAsked(direction, onto: id) { return true }
+        stepped()
+        land(target, direction: direction)
+        return true
+    }
+
     /// The rotor's step (VoiceOver, #2803): focus `id` and glide to it.
     func focusByRotor(_ id: String) {
         guard let target = host.snappedCandidates().first(where: { $0.id == id }) else { return }

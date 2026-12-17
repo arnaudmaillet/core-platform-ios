@@ -91,13 +91,16 @@ final class MapboxAccessibility {
             element(for: item, in: canvas).map { (item, $0) }
         }
         items = built.map(\.0)
-        // The face's long-press verbs (#2928).
-        if let verbs = canvas.faceActions {
-            for (item, element) in built {
-                guard case .marker(let id) = item.target, let object = element as? NSObject,
-                      let marker = canvas.store.entry(id)?.marker else { continue }
-                object.accessibilityCustomActions = (object.accessibilityCustomActions ?? []) + verbs(marker)
-            }
+        // The face's long-press verbs (#2928), after the heard face's crown
+        // (#2990): one action per satellite, N to NW, following the crown at
+        // each rebuild.
+        for (item, element) in built {
+            guard case .marker(let id) = item.target, let object = element as? NSObject,
+                  let marker = canvas.store.entry(id)?.marker else { continue }
+            let verbs = canvas.faceActions?(marker) ?? []
+            let crown = canvas.crownAccessibilityActions(for: id)
+            guard !verbs.isEmpty || !crown.isEmpty else { continue }
+            object.accessibilityCustomActions = crown + (object.accessibilityCustomActions ?? []) + verbs
         }
         var elements: [Any] = built.map(\.1)
         if let ornaments = mapView.ornaments {

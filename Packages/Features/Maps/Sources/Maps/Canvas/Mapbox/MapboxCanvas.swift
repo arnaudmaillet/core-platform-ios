@@ -109,6 +109,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// A face's verbs for VoiceOver (#2928): its long press's menu as custom
     /// actions. Nil: none.
     var faceActions: ((any MapMarker) -> [UIAccessibilityCustomAction])?
+    /// Who posted a face's post, as the crown's VoiceOver actions name it
+    /// (#2990): a first name. Nil, or nil for a face: its marker's words.
+    var faceAuthor: ((any MapMarker) -> String?)?
     /// The edge zoom (#2668, `MapboxCanvas+EdgeZoom`): the thumb's gesture,
     /// its ruler and VoiceOver's "Zoom" (#2842).
     var edgeZoom: MapEdgeZoomController?
