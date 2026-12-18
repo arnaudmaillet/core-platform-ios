@@ -3,14 +3,15 @@ import Testing
 import UIKit
 @testable import Transitions
 
-/// Every hero leg's one timing (#3005): a soft ease out of the mark, a long
-/// ease into place, never past the end, and a hand's velocity only tilting
-/// its departure.
+/// Every hero leg's one timing (#3005): Instagram's, as the owner measured
+/// it (about 0.3 s, a quick start), a long ease into place, never past the
+/// end, and a hand's velocity only tilting its departure.
 ///
-/// ⚠️ THE GENTLENESS IS A MEASURE, and the measure is checked against what it
-/// replaced: the present's spring (90 % of its travel in about 0.13 s on the
-/// owner's film) and the closes' cubic (0.214 s to its arrival, then a stop)
-/// both fail it, so a revert to either fails here.
+/// ⚠️ THE TIMING IS A MEASURE, and the measure is checked against what it
+/// replaced: the present's spring (0.42 s, 90 % of its travel in about 0.13 s
+/// on the owner's film), the closes' cubic (0.42 s, 0.214 s to its arrival,
+/// then a stop) and #3005's first half second on a soft start all fail it,
+/// so a revert to any of them fails here.
 @MainActor
 struct HeroTimingTests {
     /// When `curve`, run over `duration`, first reaches `share` of its travel.
@@ -22,14 +23,18 @@ struct HeroTimingTests {
         return duration * Double(step ?? steps) / Double(steps)
     }
 
-    /// The owner's "abrupt", as numbers: no kick (a tenth of the travel takes
-    /// at least 50 ms), not front-loaded (90 % no sooner than 0.25 s), and a
-    /// leg of about half a second.
-    private static func isGentle(_ curve: (CGPoint, CGPoint), over duration: TimeInterval) -> Bool {
-        seconds(toReach: 0.1, curve: curve, duration: duration) >= 0.05
-            && seconds(toReach: 0.9, curve: curve, duration: duration) >= 0.25
-            && (0.45...0.6).contains(duration)
+    /// The owner's measure of Instagram's hero (2026-12-18), as numbers: a
+    /// leg of 0.25 to 0.3 s (its close, its open), a quick start (a tenth of
+    /// the travel within 20 ms), and a long ease into place (the last tenth of
+    /// the travel over at least 40 % of the leg, not a dead stop).
+    private static func isInstagramLike(_ curve: (CGPoint, CGPoint), over duration: TimeInterval) -> Bool {
+        seconds(toReach: 0.1, curve: curve, duration: duration) <= 0.02
+            && duration - seconds(toReach: 0.9, curve: curve, duration: duration) >= 0.4 * duration
+            && (0.25...0.3).contains(duration)
     }
+
+    /// #3005's first timing: half a second on a soft ease out of the mark.
+    private static let firstCut = (CGPoint(x: 0.3, y: 0), CGPoint(x: 0.15, y: 1))
 
     /// The old closes' cubic, over the old flight's 0.42 s (`ZoomLandingBounce`
     /// before #3005), its travel cut off at 0.9 of the progress.
@@ -43,8 +48,11 @@ struct HeroTimingTests {
         return 1 - (1 + (pulsation - push) * time) * exp(-pulsation * time)
     }
 
-    @Test func everyLegTakesHalfASecondOnTheStandardCurve() {
-        #expect(HeroTiming.standardDuration == 0.5)
+    /// The values the owner validated on the iPhone (2026-12-18):
+    /// `-hero-duration 0.3 -hero-curve 0.2 0.5 0.2 1`.
+    @Test func everyLegTakesThreeTenthsOfASecondOnTheStandardCurve() {
+        #expect(HeroTiming.standardDuration == 0.3)
+        #expect(HeroTiming.standardCurve == (CGPoint(x: 0.2, y: 0.5), CGPoint(x: 0.2, y: 1)))
         // No launch argument in a test run: the shipped values.
         #expect(HeroTiming.duration == HeroTiming.standardDuration)
         #expect(HeroTiming.curve == HeroTiming.standardCurve)
@@ -54,14 +62,16 @@ struct HeroTimingTests {
         #expect(timing?.controlPoint1 == HeroTiming.curve.0 && timing?.controlPoint2 == HeroTiming.curve.1)
     }
 
-    /// No kick and no burst: the measure holds for the hero's curve and fails
-    /// for both curves it replaced.
-    @Test func theFlightLeavesSoftlyAndEasesIntoPlace() {
-        #expect(Self.isGentle(HeroTiming.curve, over: HeroTiming.duration))
+    /// A quick start and a long ease into place: the measure holds for the
+    /// hero's curve and fails for every timing it replaced.
+    @Test func theFlightLeavesQuicklyAndEasesIntoPlace() {
+        #expect(Self.isInstagramLike(HeroTiming.curve, over: HeroTiming.duration))
         let toNinety = Self.seconds(toReach: 0.9, curve: HeroTiming.curve, duration: HeroTiming.duration)
-        #expect(abs(toNinety - 0.3) < 0.03, "90 % at \(toNinety) s")
-        // The old closes: a tenth in 24 ms, 90 % at 0.21 s.
-        #expect(!Self.isGentle(Self.oldLanding, over: 0.42))
+        #expect(abs(toNinety - 0.15) < 0.02, "90 % at \(toNinety) s")
+        // #3005's first cut: a tenth in 68 ms, over half a second.
+        #expect(!Self.isInstagramLike(Self.firstCut, over: 0.5))
+        // The old closes: 0.42 s.
+        #expect(!Self.isInstagramLike(Self.oldLanding, over: 0.42))
         // The old present: 90 % at 0.13 s.
         let oldStep = (1...420).first { step in Self.oldPresent(CGFloat(step) / 1000) >= 0.9 } ?? 1_000
         let oldNinety = Double(oldStep) / 1000
@@ -85,12 +95,16 @@ struct HeroTimingTests {
     /// A released hand: the curve leaves at its speed (UIKit's spring unit
     /// times the duration, in progress per unit of time), so nothing stalls
     /// after the release; at rest it is the curve from rest itself.
-    @Test(arguments: [0.5, 1, 2, 3] as [CGFloat])
+    ///
+    /// The curve leaves quickly itself (a slope of 2.5): a slower hand leaves
+    /// it as it is, never slower.
+    @Test(arguments: [0.5, 3, 10, 15] as [CGFloat])
     func aReleaseLeavesAtTheHandsSpeed(velocity: CGFloat) {
         let curve = HeroTiming.seededCurve(initialVelocity: velocity)
         let instant: CGFloat = 0.0005
         let slope = HeroTiming.progress(atTime: instant, curve: curve) / instant
-        let expected = velocity * CGFloat(HeroTiming.duration)
+        let own = HeroTiming.curve.0.y / HeroTiming.curve.0.x
+        let expected = max(velocity * CGFloat(HeroTiming.duration), own)
         #expect(abs(slope - expected) / expected < 0.05, "leaves at \(slope), the hand at \(expected)")
         #expect(HeroTiming.seededCurve(initialVelocity: 0) == HeroTiming.curve)
         // A faster hand leaves faster, the curve otherwise unchanged.

@@ -16,10 +16,15 @@ import UIKit
 /// — truncated there, still moving — then held. Both read as a burst and a
 /// dead stop (the owner, 2026-12-17: "very abrupt").
 ///
-/// The curve now has the shape of a soft spring from rest — no kick off the
-/// mark, the speed builds over the first ~70 ms and dies away with a long
-/// ease into place — and every leg runs it to the end: 90 % of the travel at
-/// about 0.30 s of 0.5 s. It never goes past 1 (all its control values are in
+/// ⚠️ THE OWNER'S MEASURE (2026-12-18, validated on the iPhone with
+/// `-hero-duration 0.3 -hero-curve 0.2 0.5 0.2 1`): Instagram's hero, filmed,
+/// opens in about 0.3 s and closes in about 0.25 s, with a quick start. It
+/// replaced #3005's first values, half a second on a soft ease out of the
+/// mark (`(0.3, 0)/(0.15, 1)`, 90 % of the travel at 0.30 s). Every leg now
+/// takes 0.3 s and leaves its mark at once — a tenth of the travel in about
+/// 11 ms, half in 53 ms — then eases into place over its second half: 90 % at
+/// about 0.15 s, and the leg runs to its end instead of stopping dead on a
+/// truncated curve. It never goes past 1 (all its control values are in
 /// 0…1), so nothing overshoots its target (#2646, #2934).
 ///
 /// ⚠️ A CUBIC, NOT A SPRING, on purpose: a landing's keyframes (the travel
@@ -33,11 +38,11 @@ import UIKit
 /// DEBUG, to tune on the device (launch arguments):
 /// `-hero-duration <seconds>` and `-hero-curve <x1> <y1> <x2> <y2>`.
 enum HeroTiming {
-    /// The duration every leg takes.
-    static let standardDuration: TimeInterval = 0.5
-    /// The curve of a leg from rest, as cubic control points: an ease out of
-    /// the mark and a long ease into place.
-    static let standardCurve = (CGPoint(x: 0.3, y: 0), CGPoint(x: 0.15, y: 1))
+    /// The duration every leg takes: Instagram's open, about 0.3 s.
+    static let standardDuration: TimeInterval = 0.3
+    /// The curve of a leg from rest, as cubic control points: a quick start
+    /// off the mark and a long ease into place.
+    static let standardCurve = (CGPoint(x: 0.2, y: 0.5), CGPoint(x: 0.2, y: 1))
 
     /// `standardDuration`, or `-hero-duration` in DEBUG.
     static let duration: TimeInterval = {
