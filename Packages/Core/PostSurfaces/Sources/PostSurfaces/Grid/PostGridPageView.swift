@@ -4468,8 +4468,8 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         // (`PreviewLaunch`) — and opens now, rather than after UIKit has put
         // it back into its tile. A media post's flight leaves from it
         // (`hero(for:in:)`), its clip playing on: the lift is already a
-        // surface of the tile's own player. Words open through their window,
-        // which leaves from it too (`TextRevealInstaller`).
+        // surface of the tile's own player. Words go back into their tile
+        // and open with the stack's own push (#3019).
         // Without it, back into its tile, then the tap's own open.
         previewLaunch = PreviewLaunch.commit(animator, opening: PostID(raw)) { [weak self] in
             self?.openPost(rawID: raw)

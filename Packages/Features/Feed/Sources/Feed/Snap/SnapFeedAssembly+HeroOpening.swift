@@ -61,20 +61,14 @@ extension SnapFeedAssembly {
         // was flown anyway (from a rect it had to invent), and a destination
         // that failed the cast was silently dropped on the floor — the tap did
         // nothing at all. Neither is a presentation.
-        // Reduce Motion: the stack's own push, no flight and no window
-        // (`HeroMotionPolicy`).
-        let reducesMotion = HeroMotionPolicy.prefersNativePush
-        // A list's row of words (#2243) opens with the native push too: no
-        // window, so the plain push's close — the native pop, whatever page
-        // the feed shows by then (`heroLandingAcceptsHero = { false }`), its
-        // vertical closes pulls.
-        let nativePush = reducesMotion || origin.opensWithNativePush
-        guard origin.hasHero, !nativePush,
+        // ⚠️ A TEXT POST OPENS WITH THE STACK'S OWN PUSH, FROM EVERY SURFACE
+        // (#3019, the owner 2026-12-18): no flight, no window — the page
+        // slides in from the side, and closes with the pop whatever the feed
+        // pages onto by then (`pushWithoutFlight`). Reduce Motion gives every
+        // post the same push (`HeroMotionPolicy`).
+        guard SnapFeedOpening.flies(origin, reducesMotion: HeroMotionPolicy.prefersNativePush),
               let flyable = destination as? any ZoomTransitionDestination else {
-            pushWithoutFlight(
-                destination, on: nav, reveal: nativePush ? nil : origin.textReveal,
-                opening: origin.post.kind == .text ? .text : .media
-            )
+            pushWithoutFlight(destination, on: nav, reveal: nil, opening: origin.post.kind == .text ? .text : .media)
             return
         }
         // The feed is a pager and this origin lands where it took off, so the
@@ -368,6 +362,17 @@ extension SnapFeedAssembly {
             }
         }
         #endif
+    }
+}
+
+/// Whether `presentSnapFeedHero` FLIES a post (#3019): a picture with
+/// something to fly from, and motion allowed. A text post never does, from
+/// any surface — its page slides in with the stack's own push, and closes with
+/// its pop. Pure, so the rule is a table a test can hold.
+@MainActor
+enum SnapFeedOpening {
+    static func flies(_ origin: SnapFeedHeroOrigin, reducesMotion: Bool) -> Bool {
+        origin.hasHero && origin.post.kind != .text && !reducesMotion
     }
 }
 

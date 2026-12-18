@@ -564,7 +564,12 @@ final public class PreviewLaunch {
         open: @escaping @MainActor () -> Void
     ) -> PreviewLaunch? {
         let preview = animator.previewViewController as? PostPreviewViewController
-        let launch = preview.flatMap { postID == nil || $0.post.id == postID ? PreviewLaunch($0) : nil }
+        // ⚠️ NOT FOR WORDS (#3019): a text post opens with the stack's own
+        // push, which leaves from nothing, so the lift goes back into its card
+        // as UIKit takes it and no still holds its place over the push.
+        let launch = preview.flatMap {
+            $0.post.kind != .text && (postID == nil || $0.post.id == postID) ? PreviewLaunch($0) : nil
+        }
         animator.preferredCommitStyle = .dismiss
         #if DEBUG
         if logs, launch == nil {
