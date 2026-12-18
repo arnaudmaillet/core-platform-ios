@@ -16,19 +16,16 @@ import UIKit
 /// parameter, so the chrome and video layers stay exactly full-bleed within the
 /// morphing card on every frame ("lockstep" is a property of the math, not of
 /// synchronized clocks).
-/// The flight's spring, for anything OUTSIDE this module that has to move with
-/// it.
+/// The flight's timing, for anything OUTSIDE this module that has to move with
+/// it: its duration (`HeroTiming`, #3005).
 ///
 /// ⚠️ ONE SOURCE, deliberately. A feature that opens a window on the same beat
-/// as a flight needs the same duration and the same damping, and a second copy
-/// of three numbers agrees on the day it is written and drifts from the first
-/// correction onward — the reasoning `TextRevealInstaller` already records for
-/// its thirteen fields.
+/// as a flight needs the same duration, and a second copy agrees on the day it
+/// is written and drifts from the first correction onward — the reasoning
+/// `TextRevealInstaller` already records for its thirteen fields.
 @MainActor
 public enum ZoomFlightSpring {
-    public static var duration: TimeInterval { ZoomFlight.springDuration }
-    public static var damping: CGFloat { ZoomFlight.springDamping }
-    public static var velocity: CGFloat { ZoomFlight.springVelocity }
+    public static var duration: TimeInterval { HeroTiming.duration }
 }
 
 #if DEBUG
@@ -57,6 +54,8 @@ final class ZoomGeometrySampler {
     private weak var flying: UIView?
     private var label = ""
     private var frame = 0
+    /// When the sampling began: each line's `t=`, so a curve is timed (#3005).
+    private var startedAt: CFTimeInterval = 0
 
     func start(card: any ZoomFlightCard, flying: UIView? = nil, label: String) {
         guard Self.isOn else { return }
@@ -65,6 +64,7 @@ final class ZoomGeometrySampler {
         self.flying = flying ?? card
         self.label = label
         frame = 0
+        startedAt = CACurrentMediaTime()
         let link = CADisplayLink(target: self, selector: #selector(tick))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -184,8 +184,8 @@ final class ZoomGeometrySampler {
         } ?? false
         let coverDraws = cover.map { !$0.isHidden && (coverOpacity ?? $0.layer.opacity) > 0.01 } ?? false
         let showing = surfaceDraws && coverDraws ? "both" : (surfaceDraws ? "surf" : (coverDraws ? "cover" : "none"))
-        print(String(format: "[sample] %@ f%03d cardModel=%.2f cardPres=%.2f surfModel=%.2f surfPres=%.2f gap=%+.2f surf=%@ anims=%d hidden=%@",
-                     label, frame, card.bounds.width, cardPres ?? -1,
+        print(String(format: "[sample] %@ f%03d t=%.3f cardModel=%.2f cardPres=%.2f surfModel=%.2f surfPres=%.2f gap=%+.2f surf=%@ anims=%d hidden=%@",
+                     label, frame, CACurrentMediaTime() - startedAt, card.bounds.width, cardPres ?? -1,
                      surface?.bounds.width ?? -1, surfPres ?? -1, gap, id ?? "nil",
                      surface?.layer.animationKeys()?.count ?? 0,
                      (surface?.isHidden ?? true) ? "Y" : "n")
@@ -332,30 +332,13 @@ struct ZoomFlight {
     /// is actually decided.
     nonisolated static let minimumGrabScale: CGFloat = 0.6
 
-    /// The spring every flight moves on — the present (`ZoomAnimator`), and a
-    /// close that goes back to the page (a grab released short, a caught
-    /// flight reversed) — so they settle with identical physics.
-    ///
-    /// ⚠️ CRITICALLY DAMPED (#2934, the owner 2026-12-14: "the destination
-    /// media does a kind of bounce and lets the source picture show behind
-    /// it"). 0.82 gave "a hair of overshoot" that was meant to happen past the
-    /// screen's edges; since a page fits its picture in a window (#2748) the
-    /// picture overshoots INSIDE the screen — 1 % past its page, then back —
-    /// and reads as a bounce. At 1 nothing passes its mark. (The wide swing
-    /// filmed with it, the picture at 1.94× its card then 0.92× with the face
-    /// round it, was `DepartureCoverLayout`'s two writes, fixed there.)
-    ///
-    /// A non-interactive leg starts with `springVelocity` (a lively push off
-    /// the mark); a grab feeds in the hand's release velocity instead — but the
-    /// CURVE is the same one.
-    static let springDamping: CGFloat = 1
-    static let springDuration: TimeInterval = 0.42
-    nonisolated static let springVelocity: CGFloat = 0.6
-    // ⚠️ A LANDING ON THE SOURCE IS NOT ON THIS SPRING (#2646): the tap-back,
-    // the released grab and a caught flight let go toward the source run
-    // `ZoomLandingBounce.timing` over `springDuration`, with a uniform bounce
-    // in place of the overshoot — an overshoot of the frame dips each axis by
-    // its own travel.
+    // ⚠️ EVERY LEG MOVES ON `HeroTiming` (#3005): the present, the tap-back,
+    // a grab's release either way and a caught flight let go — one duration,
+    // one cubic, the hand's velocity only tilting its departure. Nothing
+    // passes its mark (#2934: the critically damped spring it replaced was
+    // there because 0.82's hair of overshoot showed inside a fitted page).
+    // A landing on the source keeps its travel and its optional bounce apart
+    // (`ZoomLandingBounce`, #2646).
 
     /// Builds the card in page pose (so the chrome replica can resolve its
     /// full-screen layout before the first frame) plus its shadow stand-in.
@@ -450,7 +433,7 @@ struct ZoomFlight {
             // time this asks), and one timing change away from being reachable
             // — which is exactly when a hole like this ships.
             if presents, card.zoomLiveMediaSurface != nil {
-                card.fadeInAdoptedLiveMedia(over: Self.springDuration)
+                card.fadeInAdoptedLiveMedia(over: HeroTiming.duration)
             }
         }
         // The native aspect is read AFTER the card has its surface, and the

@@ -151,7 +151,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
         }
         switch recogniser.state {
         case .began:
-            // Freezes the animator wherever the spring had got to.
+            // Freezes the animator wherever the flight had got to.
             if handoff.touchDown() == .pauseFlight {
                 pause()
                 alignWithPresentation()
@@ -164,10 +164,9 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
                     print(String(format: "[zoom-live] CATCH resume toward end from=%.2f", percentComplete))
                 }
                 #endif
-                // Resume on the curve this leg ends on — the landing's for a
-                // dismissal, the flight's spring for a present — minus the
-                // hand's velocity a motionless hold does not have.
-                timingCurve = continuationTiming(towardEnd: true, velocity: 0)
+                // Resume on every leg's curve (`HeroTiming`) from rest: a
+                // motionless hold has no velocity to hand on.
+                timingCurve = HeroTiming.timing()
                 continueOverFullSpring(fromProgress: percentComplete, towardEnd: true)
                 finish()
             }
@@ -267,10 +266,10 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
             // flight with its default completion curve — ease-in-out from
             // rest — which is different physics from every other leg of this
             // transition and reads as a hesitation-then-snap at exactly the
-            // moment of release. Hand it the shared spring instead, seeded
+            // moment of release. Hand it the hero's curve instead, seeded
             // with the hand's velocity, so a caught flight lands the way a
             // grab-from-rest release does.
-            timingCurve = continuationTiming(towardEnd: release.completes, velocity: release.springVelocity)
+            timingCurve = HeroTiming.timing(initialVelocity: release.springVelocity)
             continueOverFullSpring(
                 fromProgress: min(handoff.fraction(forVerticalTranslation: translation.y), scrubCeiling),
                 towardEnd: release.completes
@@ -279,17 +278,6 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
         default:
             break
         }
-    }
-
-    /// The curve a continuation runs on: a dismissal heading for its source
-    /// LANDS, on the landing's curve, its uniform bounce already in the
-    /// animation's keyframes (`ZoomLandingBounce`); every other way moves on
-    /// the flight's spring, seeded with `velocity`.
-    private func continuationTiming(towardEnd: Bool, velocity: CGFloat) -> any UITimingCurveProvider {
-        if advancesOnDownwardDrag && towardEnd { return ZoomLandingBounce.timing }
-        return UISpringTimingParameters(
-            dampingRatio: ZoomFlight.springDamping, initialVelocity: CGVector(dx: 0, dy: velocity)
-        )
     }
 
     /// How far a hand may scrub a dismissal: to the landing's arrival, where
@@ -359,7 +347,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
     }
 
     /// Stretches the percent driver's continuation to the flight's FULL
-    /// spring duration, whatever fraction remains.
+    /// duration, whatever fraction remains.
     ///
     /// The driver's default scales the continuation by the remaining
     /// fraction — `(1 − progress) × duration` toward the end, `progress ×
@@ -367,18 +355,35 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
     /// tile in a tenth of a second: no time for the spring to breathe, which
     /// reads as a rigid snap rather than the elastic settling every other
     /// dismissal lands with. Every non-caught release in this transition runs
-    /// the whole `ZoomFlight.springDuration` regardless of remaining distance
-    /// (the grab-from-rest release is a fixed-duration `UIView.animate`), so
-    /// the caught one does too: `completionSpeed` divides the remaining time,
+    /// the whole `HeroTiming.duration` regardless of remaining distance
+    /// (the grab-from-rest release is a fixed-duration animator), so the
+    /// caught one does too: `completionSpeed` divides the remaining time,
     /// making it the full duration again.
     private func continueOverFullSpring(fromProgress progress: CGFloat, towardEnd: Bool) {
-        let remaining = towardEnd ? 1 - progress : progress
-        completionSpeed = min(max(remaining, 0.001), 1)
+        completionSpeed = Self.continuationSpeed(fromProgress: progress, towardEnd: towardEnd)
     }
 
-    /// Springs the free channel's offset home alongside the percent driver's
-    /// continuation — the same duration and damping, so the 2D float and the
-    /// rail converge on the tile as one elastic settle, and the card's
+    /// The `completionSpeed` that makes a flight caught at `progress` end in
+    /// one `HeroTiming.duration`.
+    ///
+    /// ⚠️ THE DRIVER'S REMAINING IS TIME, NOT PROGRESS (#3004). UIKit
+    /// continues for (1 − the animator's TIME fraction) × duration ÷
+    /// `completionSpeed`, and on the hero's long ease into place the time
+    /// left is far more than the travel left: 1 % of the travel is about 14 %
+    /// of the time. Divided by the travel left, a flight caught near its end
+    /// crawled home for seconds — on the owner's device a present caught at
+    /// its end (`CATCH release completes=yes caught=1.00`) landed 8.6 s
+    /// later, and every grab was refused while it ran ("I can't dismiss at
+    /// all"). Measured in the simulator, a present caught at 0.976 of its
+    /// travel: 4.5 s home before, 0.53 s with the time left here.
+    static func continuationSpeed(fromProgress progress: CGFloat, towardEnd: Bool) -> CGFloat {
+        let elapsed = HeroTiming.time(atProgress: min(max(progress, 0), 1))
+        return min(max(towardEnd ? 1 - elapsed : elapsed, 0.001), 1)
+    }
+
+    /// Brings the free channel's offset home alongside the percent driver's
+    /// continuation — the same duration and curve (`HeroTiming`), so the 2D
+    /// float and the rail converge on the tile as one settle, and the card's
     /// transform is identity by the time the animator's completion tears the
     /// stage down.
     ///
@@ -392,16 +397,11 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
         grabbedCard = nil
         let offset = card.transform
         guard offset != .identity else { return }
-        UIView.animate(
-            withDuration: ZoomFlight.springDuration, delay: 0,
-            usingSpringWithDamping: ZoomFlight.springDamping,
-            initialSpringVelocity: ZoomFlightGrabHandoff.freeChannelReturnVelocity(
-                offset: CGPoint(x: offset.tx, y: offset.ty), handVelocity: velocity
-            ),
-            options: [.beginFromCurrentState, .allowUserInteraction]
-        ) {
-            card.transform = .identity
-        }
+        let home = HeroTiming.animator(initialVelocity: ZoomFlightGrabHandoff.freeChannelReturnVelocity(
+            offset: CGPoint(x: offset.tx, y: offset.ty), handVelocity: velocity
+        ))
+        home.addAnimations { card.transform = .identity }
+        home.startAnimation()
     }
 
     #if DEBUG
@@ -431,10 +431,10 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 self.detach()
-                // Zero velocity, but the SAME spring a hand's release hands
+                // Zero velocity, but the SAME curve a hand's release hands
                 // over — the scripted path must exercise the physics it
                 // stands in for.
-                self.timingCurve = self.continuationTiming(towardEnd: mode != "cancel", velocity: 0)
+                self.timingCurve = HeroTiming.timing()
                 if mode == "cancel" { self.cancel() } else { self.finish() }
             }
         }

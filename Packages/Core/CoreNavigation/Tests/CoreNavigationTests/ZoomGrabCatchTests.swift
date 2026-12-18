@@ -204,6 +204,52 @@ struct DismissDragCatchTests {
         }
     }
 
+    /// #3006: a released grab onto a source that asks for the bounce dips
+    /// under the source's size and hands over (the source shown again) only
+    /// once the card is back at EXACTLY that size — never on the way up,
+    /// where #2934 saw "the face jump bigger".
+    @Test func aBouncingLandingHandsOverAtExactlyTheSourcesSize() async throws {
+        try await hosting(landing: .bounces) { rig in
+            let view = rig.feed.view!
+            rig.driver.beginGrab()
+            rig.driver.updateDrag(translation: CGPoint(x: 300, y: 0), in: view)
+            let card = try #require(rig.driver.debugFlightCard)
+            var handedOverAt: (CGFloat, CGFloat)?
+            rig.source.onShown = { handedOverAt = Self.drawnScale(of: card) }
+            rig.driver.releaseGrab(translation: CGPoint(x: 300, y: 0), velocity: .zero, ended: true, in: view)
+            var deepest: CGFloat = 1
+            for _ in 0..<1_000 where rig.context.completed == nil {
+                let (scaleX, scaleY) = Self.drawnScale(of: card)
+                deepest = min(deepest, scaleX, scaleY)
+                try await Task.sleep(nanoseconds: 4_000_000)
+            }
+            #expect(rig.context.completed == true)
+            #expect(deepest < 1 - ZoomLandingBounce.heroDip / 2, "never dipped: \(deepest)")
+            let (scaleX, scaleY) = try #require(handedOverAt, "the source was never shown again")
+            #expect(abs(scaleX - 1) < 0.002 && abs(scaleY - 1) < 0.002, "handed over at \(scaleX) × \(scaleY)")
+        }
+    }
+
+    /// The default (#3006): the same release onto a plain source never dips
+    /// beyond the grab's own give.
+    @Test func aPlainLandingDoesNotDip() async throws {
+        try await hosting { rig in
+            let view = rig.feed.view!
+            rig.driver.beginGrab()
+            rig.driver.updateDrag(translation: CGPoint(x: 300, y: 0), in: view)
+            let card = try #require(rig.driver.debugFlightCard)
+            rig.driver.releaseGrab(translation: CGPoint(x: 300, y: 0), velocity: .zero, ended: true, in: view)
+            var deepest: CGFloat = 1
+            for _ in 0..<1_000 where rig.context.completed == nil {
+                let (scaleX, scaleY) = Self.drawnScale(of: card)
+                deepest = min(deepest, scaleX, scaleY)
+                try await Task.sleep(nanoseconds: 4_000_000)
+            }
+            #expect(rig.context.completed == true)
+            #expect(deepest > 1 - GrabDeformation.Tuning.maximumStretch, "dipped to \(deepest)")
+        }
+    }
+
     /// #3004: a released grab flies its whole landing even when what it
     /// carries drops its animations mid-flight — the device's one-frame cut.
     /// A property animator ends when the one animation holding its clock
@@ -273,6 +319,12 @@ struct DismissDragCatchTests {
         }
     }
 
+    /// The card's presented scale on each axis: the bounce and the grab's give.
+    private static func drawnScale(of view: UIView) -> (CGFloat, CGFloat) {
+        let transform = (view.layer.presentation() ?? view.layer).transform
+        return (hypot(transform.m11, transform.m12), hypot(transform.m21, transform.m22))
+    }
+
     /// Animation keys on a layer other than the give's transform.
     private static func springKeys(on layer: CALayer) -> [String] {
         (layer.animationKeys() ?? []).filter {
@@ -284,8 +336,11 @@ struct DismissDragCatchTests {
         abs(a.x - b.x) < tolerance && abs(a.y - b.y) < tolerance
     }
 
-    private func hosting(startsDeferred: Bool = false, _ body: (CatchRig) async throws -> Void) async rethrows {
+    private func hosting(
+        startsDeferred: Bool = false, landing: HeroLanding = .settles, _ body: (CatchRig) async throws -> Void
+    ) async rethrows {
         let rig = CatchRig(startsDeferred: startsDeferred)
+        rig.source.zoomLanding = landing
         defer { rig.takeDown() }
         try await body(rig)
     }
@@ -319,6 +374,8 @@ private final class CatchRig {
         container.layoutIfNeeded()
         let staged = CatchTransitionContext(container: container, from: feed, to: presenter)
         context = staged
+        // The device's Reduce Motion (or Low Power Mode) is not this rig's.
+        driver.reducesMotion = { false }
         driver.attach(to: feed.view, source: source, destination: feed) { [driver] in
             if !startsDeferred { driver.startInteractiveTransition(staged) }
         }
@@ -337,13 +394,16 @@ private final class CatchRig {
 
 @MainActor
 private final class CatchSource: NSObject, ZoomTransitionSource {
+    var zoomLanding: HeroLanding = .settles
+    /// The hand-off: the source shown again under the landed card.
+    var onShown: (() -> Void)?
     var zoomLandingAcceptsHero: Bool { true }
     func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect {
         CGRect(x: 20, y: 300, width: 120, height: 160)
     }
     var zoomSourceIsOnScreen: Bool { true }
     func makeZoomFlightCard() -> any ZoomFlightCard { CatchCard() }
-    func setZoomSourceHidden(_ hidden: Bool) {}
+    func setZoomSourceHidden(_ hidden: Bool) { if !hidden { onShown?() } }
 }
 
 private final class CatchCard: UIView, ZoomFlightCard {

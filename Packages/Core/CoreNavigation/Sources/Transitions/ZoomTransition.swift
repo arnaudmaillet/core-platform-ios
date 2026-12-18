@@ -235,6 +235,28 @@ public protocol ZoomTransitionSource: ZoomArrivalLiveMediaProviding {
     /// ⚠️ A REQUIREMENT for the reason `zoomLiveMediaSurfaceIfReady` gives:
     /// read through the existential. Default nil: nothing to line up.
     var zoomFlightMediaTime: TimeInterval? { get }
+
+    /// How a close lands on this source (#3006): it settles (the default),
+    /// or it bounces — a small dip under the source's size and back. An
+    /// OPTION of the one hero (the owner, 2026-12-17: "off by default, on for
+    /// the map's annotations"), not a second landing. Asked when the close
+    /// stages, after `zoomSourceWillStageDismissal`, so a source landing
+    /// somewhere else than it took off answers for where it lands.
+    ///
+    /// ⚠️ A REQUIREMENT, read through the existential
+    /// (`zoomLiveMediaSurfaceIfReady`).
+    var zoomLanding: HeroLanding { get }
+}
+
+/// How a hero's close lands on its source (#3006).
+public enum HeroLanding: Sendable, Equatable {
+    /// The card eases onto the source at its size and hands over.
+    case settles
+    /// The card arrives, dips a little under the source's size
+    /// (`ZoomLandingBounce.heroDip`, about 4.5 %) and comes back to EXACTLY
+    /// its size; only then does it hand over (#2934: a hand-off under the
+    /// face's size read as the face jumping bigger).
+    case bounces
 }
 
 public extension ZoomTransitionSource {
@@ -249,6 +271,7 @@ public extension ZoomTransitionSource {
     var zoomLandingAcceptsHero: Bool { true }
     var zoomLandingTakesTextPage: Bool { false }
     var zoomFlightMediaTime: TimeInterval? { nil }
+    var zoomLanding: HeroLanding { .settles }
 }
 
 /// **WHERE A DISMISSING FLIGHT IS**, in one value.

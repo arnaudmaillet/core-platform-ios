@@ -80,15 +80,12 @@ extension ZoomFlight {
     }
 
     /// Opens a late-framed cover's picture from the page's crop to the page's
-    /// fitted composition, on the flight's spring without its overshoot: the
-    /// page waits underneath, and the picture comes to rest on it rather than
-    /// past it. The same page pose every present lands on.
+    /// fitted composition, on the flight's curve (`HeroTiming`), which never
+    /// passes its mark: the page waits underneath, and the picture comes to
+    /// rest on it. The same page pose every present lands on.
     func settleIntoFraming(then done: @escaping () -> Void) {
         let radius = ZoomFlight.screenCornerRadius(behind: card)
-        let animator = UIViewPropertyAnimator(
-            duration: ZoomFlight.springDuration,
-            timingParameters: UISpringTimingParameters(dampingRatio: 1)
-        )
+        let animator = HeroTiming.animator()
         animator.addAnimations { poseAsPage(cornerRadius: radius) }
         animator.addCompletion { _ in done() }
         animator.startAnimation()
