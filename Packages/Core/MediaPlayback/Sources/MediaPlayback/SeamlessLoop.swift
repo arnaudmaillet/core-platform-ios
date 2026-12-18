@@ -25,6 +25,17 @@ import CoreModels
 ///
 /// Viewer settings written on the playing copy (a bit-rate cap, a buffer) are
 /// carried to the next copy at each wrap.
+///
+/// ⚠️ **THE QUEUE ADVANCES ONLY ONCE THE PLAYING COPY IS READY, AND NEVER
+/// PAST A FAILED ONE.** With `.advance`, an `AVQueuePlayer` drops a copy that
+/// fails and moves on to the twin, which fails the same way: the player is
+/// left with no item at all, where an `AVPlayer` kept its failed item
+/// (measured in the test host, a missing file). Everything that tells a failed
+/// clip from one still loading reads `currentItem?.status` (`playingState`,
+/// the lookahead, a join, the hero leases), and read `.notReady` forever.
+/// So the player starts at `.none`, takes `.advance` when the copy playing is
+/// ready, and goes back to `.none` as soon as any copy fails: the failed item
+/// stays current, and a failed twin turns the next wrap into a seek.
 @MainActor
 public final class SeamlessLoop {
     /// How long each side of the seam fades, in seconds: out before the end,
@@ -48,14 +59,26 @@ public final class SeamlessLoop {
     public var onWrap: (@MainActor () -> Void)?
     private let tokens = NotificationTokens()
     private var fades: Task<Void, Never>?
+    /// The copies' status, which arms the queue's advance (see the type).
+    private var statusObservations: [NSKeyValueObservation] = []
+    private var isLooping = true
 
     /// Loops `item`, which must be `player`'s current item, from now on.
     public init(player: AVQueuePlayer, item: AVPlayerItem) {
         self.player = player
         let twin = Self.twin(of: item)
         items = [item, twin]
-        player.actionAtItemEnd = .advance
+        player.actionAtItemEnd = .none
         player.insert(twin, after: item)
+        // ⚠️ `@Sendable` and a hop: KVO may call this off the main thread (see
+        // `VideoRenderView`'s readiness observation for the trap).
+        statusObservations = items.map { copy in
+            copy.observe(\.status, options: [.initial, .new]) { @Sendable [weak self] _, _ in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self?.armAdvance() }
+                }
+            }
+        }
         for copy in items {
             tokens.add(NotificationCenter.default.addObserver(
                 forName: .AVPlayerItemDidPlayToEndTime, object: copy, queue: .main
@@ -85,6 +108,9 @@ public final class SeamlessLoop {
     /// Stops looping: the copies other than the one playing leave the queue.
     /// What the player does at the end of that one is the caller's to set.
     public func invalidate() {
+        isLooping = false
+        statusObservations.forEach { $0.invalidate() }
+        statusObservations = []
         tokens.removeAll()
         fades?.cancel()
         fades = nil
@@ -93,6 +119,19 @@ public final class SeamlessLoop {
         let queued = player.items()
         for copy in items where copy !== player.currentItem && queued.contains(where: { $0 === copy }) {
             player.remove(copy)
+        }
+    }
+
+    /// `.advance` while the copy playing is ready and no copy has failed;
+    /// `.none` otherwise, so a failed copy stays the player's item. Re-read at
+    /// delivery, never the value the KVO saw.
+    private func armAdvance() {
+        guard isLooping, let player else { return }
+        if items.contains(where: { $0.status == .failed }) {
+            player.actionAtItemEnd = .none
+        } else if let playing = player.currentItem, playing.status == .readyToPlay,
+                  items.contains(where: { $0 === playing }) {
+            player.actionAtItemEnd = .advance
         }
     }
 
@@ -122,6 +161,9 @@ public final class SeamlessLoop {
         if ended.status == .readyToPlay {
             ended.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
         }
+        // Still current: the queue was not armed (see `armAdvance`), and the
+        // seek above is the loop, as it was before the queue.
+        if playing === ended { player.play() }
         onWrap?()
     }
 

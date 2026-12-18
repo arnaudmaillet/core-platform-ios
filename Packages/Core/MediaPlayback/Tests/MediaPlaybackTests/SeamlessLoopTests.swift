@@ -21,8 +21,8 @@ struct SeamlessLoopTests {
     }
 
     /// A look budget, never a deadline: a starved runner only makes it slower.
-    private func settle(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<6_000 {
+    private func settle(looks: Int = 6_000, _ condition: () -> Bool) async -> Bool {
+        for _ in 0..<looks {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(5))
         }
@@ -100,8 +100,12 @@ struct SeamlessLoopTests {
 
     /// The picture follows the copy that took over: the next turn's frames
     /// reach the surface, from the twin's own video output.
-    @Test func thePictureCarriesOnAfterTheWrap() async throws {
-        try #require(VideoRenderFlags.usesSampleBufferLayer, "guard: the sample-buffer path is the default")
+    ///
+    /// The sample-buffer backing only: it is the one that taps each copy. Under
+    /// `-avplayer-render` (CI's legacy lane) the `AVPlayerLayer` draws whatever
+    /// item the queue plays, with nothing of ours to move across the wrap.
+    @Test(.enabled(if: VideoRenderFlags.usesSampleBufferLayer))
+    func thePictureCarriesOnAfterTheWrap() async throws {
         let file = try await PlaceholderVideoFetcher(durationSeconds: 1)
             .playableURL(for: URL(string: "mock://video/seam-picture?w=160&h=160")!)
         let controller = VideoPlaybackController(source: Passthrough(), poolSize: 1, capacity: 1)
@@ -124,6 +128,32 @@ struct SeamlessLoopTests {
             renderer.dispatchedFrameCount > framesAtWrap + 3 && (renderer.currentFrameTime?.seconds ?? 1) < 0.5
         }
         #expect(drawn, "no frame of the next turn reached the surface after the wrap")
+    }
+
+    /// ⚠️ **A CLIP THAT FAILS STAYS THE PLAYER'S FAILED ITEM.** With the queue
+    /// set to advance from the start, a failed copy was dropped, then its twin,
+    /// and the player was left with no item: `playingState` read `.notReady`
+    /// for a clip that will never load, and a hero lease found nothing to hold
+    /// (CI's legacy lane, run 50275359799). Before the queue, an `AVPlayer`
+    /// kept its failed item, and every reader of `currentItem?.status` relies
+    /// on that.
+    @Test func aClipThatFailsKeepsItsFailedItem() async throws {
+        let missing = FileManager.default.temporaryDirectory
+            .appendingPathComponent("seam-missing-\(UUID().uuidString).mp4")
+        let controller = VideoPlaybackController(source: Passthrough(), poolSize: 1, capacity: 1)
+        let surface = VideoRenderView()
+        await controller.play(missing, in: surface, scope: "seam-missing")
+        let player = try #require(controller.activePlayers[ObjectIdentifier(surface)])
+        let item = try #require(player.currentItem)
+        let ended = await settle { item.status == .failed || player.currentItem !== item }
+        try #require(ended, "the missing file never failed")
+        // The queue drops a failed copy on its own turn after the failure: a
+        // few more looks, so a drop that comes is seen.
+        _ = await settle(looks: 40) { player.currentItem !== item }
+        #expect(player.currentItem === item,
+                "the failed clip left the player with \(player.currentItem == nil ? "no item" : "another item")")
+        #expect(controller.playingState(of: missing, scope: "seam-missing") == .failed)
+        controller.stop(surface)
     }
 
     /// ⚠️ **THE FADE'S GAINS, READ FROM THE MIXED SOUND** — a loud steady tone
