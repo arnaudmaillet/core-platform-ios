@@ -135,7 +135,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
     private var lastDrawnTop: CGFloat?
     /// The collapsed detent last resolved under the screen's top (a floating
     /// sheet's), and where the sheet's top should then rest, in the window
-    /// (`correctCap`).
+    /// (`CommentsSheetFloating`).
     private var restsAtCap = false
     private var capTop: CGFloat?
     /// The detents' rule for this opening (#2195): the shape's height, whether
@@ -148,9 +148,11 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
     /// leave began, then where the media took the picture back from its
     /// preview (`follow`). Nil otherwise.
     private var leaveRestTop: CGFloat?
-    /// What a floating sheet's detent needs on top of `restingHeight` to rest
-    /// where it says, measured on the first sheet and kept (`correctCap`).
-    private static var capCorrection: CGFloat = 0
+    /// How sheets float on this screen (`CommentsSheetFloating`): iOS 26's
+    /// until a sheet is read otherwise, then kept. And what this opening's
+    /// collapsed detent needs on top of its height to rest where it says.
+    private static var floating: CommentsSheetFloating?
+    private var capCorrection: CGFloat = 0
     /// Follows the keyboard's top, frame by frame — its interactive
     /// dismissal included, which no notification reports.
     private let keyboardTracker = UIView()
@@ -207,15 +209,17 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
             offersExpanded: Self.offersExpandedDetent(picture: cell.commentsSheetPose.commentsSheetPictureSize)
         )
         detentRule = rule
+        capCorrection = (Self.floating ?? .iOS26(screenWidth: window.bounds.width))
+            .correction(restingHeight: resting, bottomInset: bottomInset)
         if let controller = sheet.sheetPresentationController {
             // ⚠️ THE SHAPE'S HEIGHT, WHATEVER THE COMMENTS (#2195): no content
             // height reaches this closure, so nothing the comments do can
             // move the collapsed sheet — only the floating sheet's
-            // correction, once, on the way in (`correctCap`).
+            // correction, once, before the sheet moves (`CommentsSheetFloating`).
             collapsedDetent = .custom(identifier: Self.detent) { [weak self] context in
                 MainActor.assumeIsolated {
                     let maximum = context.maximumDetentValue
-                    let height = rule.collapsedHeight(capCorrection: Self.capCorrection, maximum: maximum)
+                    let height = rule.collapsedHeight(capCorrection: self?.capCorrection ?? 0, maximum: maximum)
                     self?.restsAtCap = height < maximum
                     return height
                 }
@@ -400,6 +404,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
         endEditing()
         beginLeaving()
         content.freeze()
+        closesOnPace = sheet.runsOnSheetPace
         feed?.dismiss(presented: sheet)
         beginLanding()
     }
@@ -451,41 +456,28 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
     /// The display link's frame as `follow` is called for it: its time, and
     /// when the frame it builds is shown. Nil off the link.
     fileprivate var frameTiming: (now: CFTimeInterval, shown: CFTimeInterval)?
-    /// The sheet's top as last read, and when.
-    private var lastTopReading: (top: CGFloat, at: CFTimeInterval)?
+    /// The sheet's top as the frame being built will show it (`CommentsSheetTopPrediction`).
+    private var topPrediction = CommentsSheetTopPrediction()
     /// A reading on the model frame from afar, held back a frame (`follow`).
     private var pendingEndRead: CGFloat?
     private static let endReadFar: CGFloat = 40
-    /// The top last shown while UIKit animates the sheet, and towards where.
-    private var lastShownTop: (top: CGFloat, towards: CGFloat)?
+    /// The way back runs on the app's pace (`close`, a dismissal no drag drives).
+    private var closesOnPace = false
 
     private func predictedTop(drawn: CGFloat, model: CGFloat) -> CGFloat {
-        // ⚠️ THE READING'S OWN TIME, NOT THE LINK'S (#3017, traced on the
-        // simulator, 2026-12-18): a presentation layer is read at the moment
-        // of the call, and the link's timestamp is its frame's, stale by as
-        // long as the main thread was held. A 59 ms stall after the opening's
-        // first frame read a speed ten times the sheet's, carried the top to
-        // the rest and held it there: the media landed with the sheet half-way.
-        let readAt = CACurrentMediaTime()
-        defer { if frameTiming != nil { lastTopReading = (drawn, readAt) } }
-        guard let frameTiming, abs(drawn - model) > 0.5,
-              let last = lastTopReading, readAt > last.at else {
-            if abs(drawn - model) <= 0.5 { lastShownTop = nil }
-            return drawn
-        }
-        let speed = (drawn - last.top) / CGFloat(readAt - last.at)
-        let ahead = drawn + speed * CGFloat(max(0, frameTiming.shown - readAt))
-        var shown = min(max(ahead, min(drawn, model)), max(drawn, model))
-        // ⚠️ NEVER BACK ON THE WAY (measured, 2026-11-04): frames come at
-        // uneven times, and the speed read from them with them — a top
-        // carried far ahead one frame, less the next, went back (254, 276,
-        // 260 pt) and the preview riding it shook. On the way to one end the
-        // shown top only goes on towards it.
-        if let previous = lastShownTop, abs(previous.towards - model) < 0.5 {
-            shown = model > drawn ? max(shown, min(previous.top, model)) : min(shown, max(previous.top, model))
-        }
-        lastShownTop = (shown, model)
-        return shown
+        topPrediction.shownTop(
+            drawn: drawn, model: model, readAt: CACurrentMediaTime(), shownAt: frameTiming?.shown, pace: paceLeg
+        )
+    }
+
+    /// The leg the sheet runs on the app's pace (#3018), if any: where it
+    /// started and how long it takes. UIKit's own legs (the flag off, a drag
+    /// let go) are carried on in a straight line.
+    private var paceLeg: CommentsSheetTopPrediction.Pace? {
+        guard sheet.runsOnSheetPace, let height = cell?.window?.bounds.height else { return nil }
+        if sheet.isBeingPresented { return (height, SheetPace.duration(of: .open)) }
+        guard closesOnPace, phase == .landing, let from = landingSheetTop else { return nil }
+        return (from, SheetPace.duration(of: .close))
     }
 
     /// Before each commit: a sheet moved under a finger since the link's call
@@ -983,7 +975,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
         guard let controller = sheet.sheetPresentationController else { return }
         if content.isKeyboardUp { endEditing() }
         detentRule.collapseAgain()
-        let identifiers = detentRule.identifiers(contentHeight: content.contentHeight, capCorrection: Self.capCorrection)
+        let identifiers = detentRule.identifiers(contentHeight: content.contentHeight, capCorrection: capCorrection)
         controller.animateOnPace {
             if !self.holdsDetent { controller.detents = self.detents(for: identifiers) }
             controller.selectedDetentIdentifier = Self.detent
@@ -1077,20 +1069,22 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
         return radius
     }
 
-    /// ⚠️ A FLOATING SHEET RESTS LOWER THAN ITS DETENT SAYS (measured,
-    /// 2026-11-03): inset from the screen's edges, it stood ~15 pt under the
-    /// top `restingHeight` reckons (the screen's height less the detent and
-    /// the bottom safe area), so the room above it outgrew the media and the
-    /// gap under the media with it (16 pt seen for 8). The difference is read
-    /// where the sheet rests at its cap — from the first frame, its model
-    /// frame is already the rest — given back to the detent, and kept for
-    /// the next sheet. On the way in only: once up, the model frame is also
-    /// a finger's, and the cap does not move.
+    /// A sheet that floats otherwise than this screen's sheets were known
+    /// to (`CommentsSheetFloating`), read off its model frame on the way in —
+    /// its rest from its first frame — and kept: corrected once, for every
+    /// shape after it. On the way in only: once up, the model frame is also a
+    /// finger's.
     private func correctCap(restingAt modelTop: CGFloat) {
-        guard restsAtCap, let capTop, let controller = sheet.sheetPresentationController else { return }
-        let error = modelTop - capTop
-        guard abs(error) > 0.5, abs(Self.capCorrection + error) < 60 else { return }
-        Self.capCorrection += error
+        guard restsAtCap, let capTop, abs(modelTop - capTop) > 0.5, let window = cell?.window,
+              let container = sheet.presentationController?.containerView,
+              let presented = sheet.presentationController?.presentedView,
+              let controller = sheet.sheetPresentationController else { return }
+        let frame = container.convert(presented.frame, to: nil)
+        guard let read = CommentsSheetFloating(sheetFrame: frame, screen: window.bounds.size) else { return }
+        let correction = read.correction(restingHeight: detentRule.restingHeight, bottomInset: detentRule.bottomInset)
+        Self.floating = read
+        guard abs(correction - capCorrection) > 0.5 else { return }
+        capCorrection = correction
         controller.animateOnPace { controller.invalidateDetents() }
     }
 
@@ -1117,7 +1111,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
 
     /// The list the rule asks for, set only when it differs from the one up.
     private func applyDetents(to controller: UISheetPresentationController) {
-        let wanted = detentRule.identifiers(contentHeight: content.contentHeight, capCorrection: Self.capCorrection)
+        let wanted = detentRule.identifiers(contentHeight: content.contentHeight, capCorrection: capCorrection)
         guard controller.detents.map(\.identifier) != wanted else { return }
         controller.detents = detents(for: wanted)
     }
@@ -1156,7 +1150,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
             controller.largestUndimmedDetentIdentifier = current
             controller.detents = controller.detents.filter { $0.identifier == current }
         } else {
-            let wanted = detentRule.identifiers(contentHeight: content.contentHeight, capCorrection: Self.capCorrection)
+            let wanted = detentRule.identifiers(contentHeight: content.contentHeight, capCorrection: capCorrection)
             controller.detents = detents(for: wanted)
             controller.largestUndimmedDetentIdentifier = Self.expandedDetent
         }
@@ -1225,9 +1219,8 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
     /// The sheet's top where the way back began: its share still to go down
     /// is measured from there (`sheetRemainingShare`).
     private var landingSheetTop: CGFloat?
-    /// The sheet's share still to go, as last accepted, and as last read.
-    private var lastSheetShare: CGFloat?
-    private var lastSheetRead: CGFloat?
+    /// The sheet's share still to go, as the way back follows it.
+    private var sheetShare = CommentsSheetShareReading()
     /// UIKit's dismissal has completed: the sheet has gone.
     private(set) var sheetHasGone = false
     /// The preview draws the media over the sheet while it lands: the same
@@ -1293,8 +1286,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
         landsByFade = reduceMotion
         landing = CommentsSheetLanding(from: from, start: now, duration: Self.fadeDuration, timed: reduceMotion)
         landingSheetTop = lastDrawnTop
-        lastSheetShare = nil
-        lastSheetRead = nil
+        sheetShare = CommentsSheetShareReading()
         // ⚠️ AT THE SCREEN'S RATE FROM THE TAP: a sheet at rest is followed
         // at a slow pace (`DisplayLinkTarget`), and the movement's first
         // frame would come up to 100 ms late, the media far ahead.
@@ -1399,11 +1391,9 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
     /// opening drew at each height. Nil once it has gone, or when it was
     /// never read: the media then holds, and lands as the sheet goes.
     ///
-    /// ⚠️ A FRAME THAT CANNOT BE READ HOLDS THE LAST ONE (the trap `follow`
-    /// names: a presentation read on the model's end for one frame,
-    /// 2026-11-04; a jump in one frame is not the sheet's). Read so, the
-    /// media would have landed in a frame; it holds for that frame instead,
-    /// and goes on with the sheet.
+    /// ⚠️ A FRAME THAT CANNOT BE READ HOLDS THE LAST ONE, and a reading on
+    /// the model's end from afar is held one frame (`CommentsSheetShareReading`);
+    /// every other reading, however far the sheet went, is followed.
     private func sheetRemainingShare() -> CGFloat? {
         #if DEBUG
         if let debugSheetShare { return debugSheetShare }
@@ -1411,29 +1401,21 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
         guard !sheetHasGone, let from = landingSheetTop, let window = cell?.window else { return nil }
         guard let container = sheet.presentationController?.containerView,
               let presented = sheet.presentationController?.presentedView,
-              let layer = presented.layer.presentation() else { return lastSheetShare }
+              let layer = presented.layer.presentation() else { return sheetShare.share }
         let height = window.bounds.height
         guard height - from > 1 else { return nil }
         let drawn = layer.convert(layer.bounds, to: nil).minY
-        guard drawn >= window.safeAreaInsets.top - 1 else { return lastSheetShare }
+        guard drawn >= window.safeAreaInsets.top - 1 else { return sheetShare.share }
         // Where the sheet is when this frame is SHOWN, as `follow` reads it:
         // read at the link's call, the media would trail the sheet by a frame.
-        let top = predictedTop(drawn: drawn, model: container.convert(presented.frame, to: nil).minY)
+        let model = container.convert(presented.frame, to: nil).minY
+        let top = predictedTop(drawn: drawn, model: model)
         let fromProgress = max(0.001, landing?.from.progress ?? 1)
         let share = standsIn
             ? min(1, max(0, (height - top) / (height - from)))
             : min(1, max(0, mediaProgress(sheetTop: top, height: height) / fromProgress))
-        // ⚠️ A JUMP IS HELD ONE FRAME ONLY: read again the next frame, it is
-        // the sheet's — held for good, the media stopped mid-way and landed
-        // in one frame as the sheet went (the simulator, 2026-12-18).
-        let confirmed = abs(share - (lastSheetRead ?? -1)) < Self.sheetShareJump / 6
-        lastSheetRead = share
-        if abs(share - (lastSheetShare ?? 1)) > Self.sheetShareJump, !confirmed { return lastSheetShare }
-        lastSheetShare = share
-        return share
+        return sheetShare.follow(share, drawnTop: drawn, modelTop: model)
     }
-
-    private static let sheetShareJump: CGFloat = 0.3
 
     /// The sheet has gone in the middle of the way back: the media, where it
     /// stands — the stand-in's very pixels — shows from under it, and the

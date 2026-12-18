@@ -1,4 +1,6 @@
 import CoreGraphics
+import DesignSystem
+import QuartzCore
 
 /// THE MEDIA IS A PURE FUNCTION OF THE SHEET'S POSITION (#3017, the owner
 /// 2026-12-18): in every frame, both ways, whatever the sheet's pace — UIKit's
@@ -101,5 +103,89 @@ enum CommentsSheetFollow {
             y: center.y + move.y + (card.minY - mid.y) * scale,
             width: card.width * scale, height: card.height * scale
         )
+    }
+}
+
+/// THE SHEET'S TOP WHEN THE FRAME IS SHOWN (measured on a device,
+/// 2026-11-03): read at the display link's call, the presentation layer is
+/// the sheet NOW, and the frame being built is shown a frame later — the
+/// media a frame behind the sheet, the gap between them breathing with its
+/// speed. While the sheet animates, its top is carried on to the moment the
+/// frame is shown, never past where it is going.
+///
+/// - ⚠️ THE READING'S OWN TIME, NOT THE LINK'S (#3017, traced on the
+///   simulator, 2026-12-18): the link's timestamp is its frame's, stale by as
+///   long as the main thread was held. A 59 ms stall after the opening's
+///   first frame read a speed ten times the sheet's, carried the top to the
+///   rest and held it there: the media landed with the sheet half-way.
+/// - ⚠️ ON THE APP'S PACE, ON ITS CURVE, NOT A STRAIGHT LINE (#3017, the
+///   simulator, 2026-12-18): the contract's cubic (`SheetPace`) is 57 % of
+///   the way by its second frame and slows hard after it — carried on at
+///   that speed, the top was shown at 361 pt with the sheet at 609, and
+///   held there (never back, below) for six frames: the media at its rest,
+///   the sheet 250 pt under it. A leg on the pace (`Pace`) is carried on
+///   along its own curve, from where the reading puts it on it.
+/// - ⚠️ NEVER BACK ON THE WAY (measured, 2026-11-04): frames come at uneven
+///   times, and the speed read from them with them — a top carried far
+///   ahead one frame, less the next, went back (254, 276, 260 pt) and the
+///   preview riding it shook. On the way to one end the shown top only goes
+///   on towards it.
+struct CommentsSheetTopPrediction {
+    /// A leg on the app's pace: where the sheet's top started, and how long
+    /// the leg takes.
+    typealias Pace = (from: CGFloat, duration: TimeInterval)
+
+    private var lastReading: (top: CGFloat, at: CFTimeInterval)?
+    private var lastShown: (top: CGFloat, towards: CGFloat)?
+
+    /// The top to draw for a sheet `drawn` where it is, on its way to
+    /// `model`, read at `readAt`, the frame shown at `shownAt` (nil off the
+    /// display link: the top as it is).
+    mutating func shownTop(
+        drawn: CGFloat, model: CGFloat, readAt: CFTimeInterval, shownAt: CFTimeInterval?, pace: Pace?
+    ) -> CGFloat {
+        defer { if shownAt != nil { lastReading = (drawn, readAt) } }
+        guard let shownAt, abs(drawn - model) > 0.5 else {
+            if abs(drawn - model) <= 0.5 { lastShown = nil }
+            return drawn
+        }
+        let ahead: TimeInterval = max(0, shownAt - readAt)
+        var shown: CGFloat
+        let paceAhead: CGFloat = pace.map { CGFloat(ahead / max($0.duration, 0.001)) } ?? 0
+        if let pace, pace.duration > 0,
+           let onCurve = CommentsSheetFollow.paceTop(drawn: drawn, from: pace.from, to: model, ahead: paceAhead) {
+            shown = onCurve
+        } else {
+            guard let last = lastReading, readAt > last.at else { return drawn }
+            let speed: CGFloat = (drawn - last.top) / CGFloat(readAt - last.at)
+            shown = drawn + speed * CGFloat(ahead)
+        }
+        shown = min(max(shown, min(drawn, model)), max(drawn, model))
+        if let previous = lastShown, abs(previous.towards - model) < 0.5 {
+            shown = model > drawn ? max(shown, min(previous.top, model)) : min(shown, max(previous.top, model))
+        }
+        lastShown = (shown, model)
+        return shown
+    }
+}
+
+extension CommentsSheetFollow {
+    /// Where a sheet on the app's pace, `drawn` on its leg from `from` to
+    /// `to`, stands `ahead` later (a share of the leg's duration), along the
+    /// contract's curve. Nil before it has moved or once it has arrived.
+    static func paceTop(drawn: CGFloat, from: CGFloat, to: CGFloat, ahead: CGFloat) -> CGFloat? {
+        let travel: CGFloat = to - from
+        guard abs(travel) > 1 else { return nil }
+        let share: CGFloat = (drawn - from) / travel
+        guard share > 0.001, share < 0.999 else { return nil }
+        // The leg's time at that share: the curve only goes on, so halve.
+        var low: CGFloat = 0
+        var high: CGFloat = 1
+        for _ in 0..<30 {
+            let mid: CGFloat = (low + high) / 2
+            if SheetPace.progress(atTime: mid) < share { low = mid } else { high = mid }
+        }
+        let time: CGFloat = min(1, (low + high) / 2 + max(0, ahead))
+        return from + travel * SheetPace.progress(atTime: time)
     }
 }

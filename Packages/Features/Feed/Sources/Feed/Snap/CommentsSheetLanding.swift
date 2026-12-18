@@ -137,3 +137,43 @@ struct CommentsSheetLanding {
         return t * t * (3 - 2 * t)
     }
 }
+
+/// THE SHEET'S SHARE OF ITS WAY DOWN, AS THE WAY BACK READS IT, frame by
+/// frame (#3017): `SnapCommentsSheetSession.sheetRemainingShare` reads it
+/// off the sheet's presentation layer, and this says which reading the
+/// media follows.
+///
+/// ⚠️ ONE FALSE READING IS KNOWN, AND ONLY IT IS HELD, ONE FRAME (#3017,
+/// traced on the simulator, 2026-12-18): a presentation layer read on its
+/// model frame's end, far from where it was drawn, for one frame (the trap
+/// `follow` names, 2026-11-04). Any jump larger than 0.3 of the way was held
+/// until two readings agreed within 0.05 — which a fast sheet never does
+/// until it slows down: closed on the app's pace (`SheetPace`), the media
+/// stood still at 0.965 for three frames while the sheet fell from 631 to
+/// 854 pt, then jumped to 0.04; on UIKit's spring, a step past 0.3 (a frame
+/// held by the main thread) left the media mid-way, the page's interface
+/// hidden, until the sheet had gone. Every other reading is the sheet's.
+struct CommentsSheetShareReading {
+    /// The share last followed, nil before the first reading.
+    private(set) var share: CGFloat?
+    /// The sheet's top as last drawn, and whether the last reading was held.
+    private var lastDrawnTop: CGFloat?
+    private var held = false
+    /// How far from the model's end a drawn top is "far".
+    static let endReadFar: CGFloat = 40
+
+    /// The share to follow for a reading of `read`, the sheet drawn at
+    /// `drawnTop` on its way to `modelTop` (both in the window).
+    mutating func follow(_ read: CGFloat, drawnTop: CGFloat, modelTop: CGFloat) -> CGFloat? {
+        defer { lastDrawnTop = drawnTop }
+        let landsFromAfar = abs(drawnTop - modelTop) < 0.5
+            && abs((lastDrawnTop ?? drawnTop) - modelTop) > Self.endReadFar
+        if landsFromAfar, !held, share != nil {
+            held = true
+            return share
+        }
+        held = false
+        share = read
+        return read
+    }
+}
