@@ -127,24 +127,21 @@ dressed up as one.
 
 ### Which presentation a post opens with
 
-A post closes the way it opened (the owner, 2026-11-01). Since #2290 (#2243:
-the post lists drop their cards) the opening is decided by what the post is
-drawn as (`PostListOpening`):
+A post closes the way it opened (the owner, 2026-11-01). The opening is
+decided by what the post is (#3019, the owner 2026-12-18):
 
-- **A list's row of words** (For You's Feed, a profile's lists, the place
-  page, a post set, a pushed list) opens with the native push and closes with
-  its pop, whatever the feed has paged onto (`SnapFeedHeroOrigin
-  .opensWithNativePush`). It never opens through the text window.
-- **A picture** (a media row, a tile, a shelf's media card) flies
-  (`PostGridFlightCard`). Paged onto words, its feed closes through a window
-  onto the row or tile it left (`RowCardCloseLanding`, a place page's own
-  `CardCloseLanding`).
-- **The text window** (`TextRevealInstaller`, `RevealTransition`) still opens
-  and closes: a text tile (`tileWindow`: the mosaic, Discover), a shelf's text
-  card (`PostShelfOrigins`), the friends' stories row
-  (`RowOrigins.storyReveal`), the map's bubble, For You's preview, the
-  conversation status page and a History row's square (`rowSquareWindow`).
-  `-no-text-reveal` turns it off for all of them.
+- **A text post** — from every surface: a row, a tile, a shelf's card, a
+  sound sheet's tile, a wallet stake, the map's faces and its heard text
+  tile, a notification, a deep link, search — opens with UIKit's own push
+  and closes with its pop, whatever the feed has paged onto
+  (`SnapFeedOpening.flies`, `pushWithoutFlight`; the map's
+  `MapMarkerPresentation`). Nothing grows, shrinks or flies, and the source
+  is not hidden. The text window (#124, #2290) and the map's text tile
+  flight (#2952) are gone; `TextPostOpeningGuardTests` keeps them out.
+- **A picture** (a media row, a tile, a shelf's media card, a media face)
+  flies (`PostGridFlightCard`, `PinCardView`). Paged onto words, its feed
+  closes with the plain push's slide (`armAsCardCloseAlongsideFlight`): no
+  picture is left to fly, and no window shrinks into the source.
 
 ---
 
@@ -355,11 +352,9 @@ the real panel is mounted once the flight has landed — on the NEXT turn, so
 the landing frame commits first, except when the page was opened on its
 comments, where it is mounted before the pending comments are applied.
 
-⚠️ **THE TEXT REVEAL IS A PUSH, NOT A ZOOM.** It never reaches
-`zoomTransitionWillBegin` / `zoomTransitionDidEnd`; the installer's pre-push
-staging (`TextRevealInstaller.geometry`) is the feed's only notice, and
-`viewDidAppear` is its landing. Both flights raise the same
-`isAwaitingAnyFlight`. ⚠️ And a cell marked engaged by the placeholder
+⚠️ A text post opens with the plain push (#3019): no zoom, no
+`zoomTransitionWillBegin` / `zoomTransitionDidEnd`; `viewDidAppear` is its
+landing. ⚠️ And a cell marked engaged by the placeholder
 skipped the real panel's reveal (`setCommentsEngaged` guards on the flag):
 the placeholder makes the container visible without marking the cell.
 

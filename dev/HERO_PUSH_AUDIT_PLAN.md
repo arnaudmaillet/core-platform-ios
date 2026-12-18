@@ -4,6 +4,11 @@ Audit of the hero/zoom navigation push (CoreNavigation `Zoom*`, its presenters
 and the video pool across a flight), at `develop` 4b7481da, 2026-10-03.
 Read-only so far: nothing built or run.
 
+> Since this audit: #3019 deleted the reveal family (the text window and its
+> card-shaped closes) — rows 1.17, 1.21 and 2.14 name code that is gone. A
+> text post opens with the plain push, and a page with nothing to fly closes
+> with its slide.
+
 Second pass (requested 2026-10-03): the dismiss pipeline end to end, the
 reveal/card family (text posts, card-shaped closes), and the arrival screen's
 resting state in both directions, covering For You, Maps, Profile, PlaceProfile,
