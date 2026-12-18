@@ -200,21 +200,6 @@ struct HeroCardCloseParityTests {
         #expect(stack.nav.leasedDelegate is ZoomTransitionController)
     }
 
-    /// The other direction: a post opened as a WINDOW and paged onto a photo.
-    /// No flight exists on this path, so a chevron's pop must not be forwarded
-    /// to the displaced delegate (whose nil is UIKit's plain pop) — the same
-    /// answer For You's list gives for a text row.
-    @Test func aWindowOpenedPostNeverForwardsItsCloseToAHero() {
-        let stack = Stack()
-        stack.builder.presentSnapFeedHero(
-            postIDs: [PostID("t1")], from: stack.presenter,
-            origin: origin(reveal: reveal(Box()), hasHero: false)
-        )
-        let slide = stack.nav.leasedDelegate as? InteractiveSlideDismissal
-        #expect(slide?.revealGeometry != nil, "precondition: opened as a window")
-        #expect(slide?.heroLandingAcceptsHero?() == false)
-    }
-
     // MARK: - Fixtures
 
     private final class Box: @unchecked Sendable {

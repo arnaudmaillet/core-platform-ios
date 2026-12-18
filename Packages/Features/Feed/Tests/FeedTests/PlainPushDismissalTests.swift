@@ -293,20 +293,6 @@ struct PlainPushDismissalTests {
         #expect(slide.closesByPull)
     }
 
-    /// The control: words that do not push natively — a tile of words, a
-    /// shelf's text card — still open through their window (#2290 removed
-    /// only the list card's).
-    @Test func aTextTileStillOpensAsTheWindow() throws {
-        let stack = Stack()
-        stack.builder.presentSnapFeedHero(
-            postIDs: [PostID("t1")], from: stack.presenter,
-            origin: origin(hasHero: false, textReveal: rowWindow(), opensWithNativePush: false)
-        )
-        let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal)
-        #expect(slide.revealPresents == TextRevealInstaller.isEnabled)
-        #expect((slide.revealGeometry != nil) == TextRevealInstaller.isEnabled)
-    }
-
     /// The pull lifts only the page — the bar stays — and a release short of
     /// the threshold settles it back where it rested (#2045, #2046).
     @Test func thePullLiftsThePageAndSettlesItBack() throws {

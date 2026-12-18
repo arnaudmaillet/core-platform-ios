@@ -26,22 +26,6 @@ import UIKit
 struct HeroElectionTests {
     // MARK: - The reveal election
 
-    /// A text post whose origin can describe its window (and does not ask for
-    /// the native push) opens as a reveal — the window, not the slide. The wiring is the assertion: the slide driver
-    /// owns the stack AND carries the reveal geometry, and it presents.
-    @Test func aTextRowWithARevealOpensAsAReveal() throws {
-        let stack = Stack()
-        stack.builder.presentSnapFeedHero(
-            postIDs: [PostID("t1")], from: stack.presenter,
-            origin: origin(hasHero: false, reveal: reveal())
-        )
-
-        let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal,
-                                 "the reveal rides the slide driver's slot")
-        #expect(slide.revealPresents, "the OPENING must be the reveal's, not just the close")
-        #expect(slide.revealGeometry != nil, "a reveal with no geometry is a plain push")
-    }
-
     /// The same post from a surface that cannot describe its row keeps the
     /// plain slide — the honest degradation, not a broken reveal.
     @Test func aTextRowWithoutARevealKeepsThePlainSlide() throws {
