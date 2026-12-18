@@ -226,8 +226,8 @@ final class SnapZoomDestination {
         // because the still races a fetch it cannot outrun. A still that shows
         // the WRONG content is worse than a landing that is merely late.
         //
-        // So a TEXT page flies no replica at all (#2952: the map's text tile
-        // flew a media rail, emotes and counts, over the page's words).
+        // So a TEXT page flies no replica at all — and since #3019 no text
+        // page flies at all: this is the floor under a page that would.
         let index = host.lifecycle.activeIndex ?? host.settledPageIndex
         let held = host.orderedIDs.indices.contains(index) ? host.modelsByID[host.orderedIDs[index]] : nil
         guard held.map({ $0.mediaURL != nil }) ?? host.arrivalHasMedia else { return nil }

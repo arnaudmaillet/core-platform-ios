@@ -1693,10 +1693,9 @@ extension PinCardView: ZoomFlightCard {
     }
 
     /// The still picture flies by transform (#539): a media marker's cover and
-    /// its preview. A text tile's words (#2952, laid `.center`) keep their size
-    /// on the card's frame instead: its first frame is the tile, never shrunk.
+    /// its preview.
     var zoomStillMediaSurface: UIView? {
-        face == .media && imageView.image != nil && imageView.contentMode != .center ? stillMediaHost : nil
+        face == .media && imageView.image != nil ? stillMediaHost : nil
     }
 
     var zoomStillMediaNativeSize: CGSize? {
