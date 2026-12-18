@@ -110,6 +110,19 @@ enum HeroTiming {
         return point((low + high) / 2, first.y, second.y)
     }
 
+    /// When (0…1 of the duration) `curve` reaches `progress`: the inverse of
+    /// `progress(atTime:curve:)`, for a curve that only rises (a leg's from
+    /// rest). What a caught flight's continuation is timed from
+    /// (`ZoomFlightInterruptor.continuationSpeed`).
+    static func time(atProgress progress: CGFloat, curve: (CGPoint, CGPoint) = HeroTiming.curve) -> CGFloat {
+        var low: CGFloat = 0, high: CGFloat = 1
+        for _ in 0..<32 {
+            let mid = (low + high) / 2
+            if Self.progress(atTime: mid, curve: curve) < progress { low = mid } else { high = mid }
+        }
+        return (low + high) / 2
+    }
+
     /// Four numbers after `argument`, each in 0…1, or nil.
     static func trialCurve(
         _ argument: LaunchArgument, in arguments: [String] = ProcessInfo.processInfo.arguments
