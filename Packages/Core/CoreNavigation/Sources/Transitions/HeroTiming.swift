@@ -95,8 +95,10 @@ enum HeroTiming {
 
     /// The property animator of a leg over `duration`.
     @MainActor
-    static func animator(initialVelocity: CGFloat = 0) -> UIViewPropertyAnimator {
-        UIViewPropertyAnimator(duration: duration, timingParameters: timing(initialVelocity: initialVelocity))
+    static func animator(initialVelocity: CGFloat = 0, durationScale: Double = 1) -> UIViewPropertyAnimator {
+        UIViewPropertyAnimator(
+            duration: duration * durationScale, timingParameters: timing(initialVelocity: initialVelocity)
+        )
     }
 
     /// `curve` at `time` (0…1 of the duration): the progress the animation

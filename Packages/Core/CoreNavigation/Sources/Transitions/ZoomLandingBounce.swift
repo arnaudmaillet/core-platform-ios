@@ -66,8 +66,8 @@ struct ZoomLandingBounce: Equatable, Sendable {
     /// The deepest any landing may dip.
     static let deepestDip: CGFloat = 0.13
     /// How far a landing dips under its source's size when the source asks
-    /// for a bounce (`HeroLanding.bounces`, #3006): 0.955 of it, about 2 pt
-    /// on a 48 pt face, 8 pt on the heard face.
+    /// for a bounce (`HeroLanding.bounces`, #3006): 0.955 of it, 8 pt on the
+    /// heard face; a small face dips `bounceMinPoints` instead.
     static let standardHeroDip: CGFloat = 0.045
     /// `standardHeroDip`, or DEBUG's `-hero-landing-dip <depth>` (0…0.13; 0
     /// turns the bounce off), to tune on the device.
@@ -108,15 +108,58 @@ struct ZoomLandingBounce: Equatable, Sendable {
     /// dead there.
     static let settles = ZoomLandingBounce(depth: 0, travelShare: 1)
 
-    /// The zoom hero's landing on a source that asks for `landing`: a bounce
-    /// `depth` deep (`heroDip`) for `.bounces`, else — and under Reduce
-    /// Motion — `settles`.
+    /// The zoom hero's landing on a source of `size` that asks for `landing`:
+    /// for `.bounces`, a bounce `depth` deep (`heroDip`) and at least
+    /// `bounceMinPoints`, its travel arriving at `bounceArrival`, over
+    /// `bounceStretch` times the hero's duration (`durationScale`); else —
+    /// and under Reduce Motion — `settles`.
+    ///
+    /// ⚠️ TUNED ON THE OWNER'S DEVICE (#3006, 2026-12-18). On the hero's
+    /// quick 0.3 s curve, a bounce in the last tenth of the progress was over
+    /// in a few frames, and 4.5 % of a 48 pt face is two points, unseen. A
+    /// bouncing landing now runs 1.5 times longer, its bounce rides the last
+    /// quarter of the curve — the slow tail, so it slows with the landing —
+    /// and dips 5 pt at least, whatever the face's size.
     static func landing(
-        _ landing: HeroLanding, reducesMotion: Bool, depth: CGFloat = ZoomLandingBounce.heroDip
+        _ landing: HeroLanding, reducesMotion: Bool, size: CGSize = .zero,
+        depth: CGFloat = ZoomLandingBounce.heroDip
     ) -> ZoomLandingBounce {
         guard landing == .bounces, !reducesMotion, depth > 0 else { return .settles }
-        return ZoomLandingBounce(depth: depth)
+        // The same dip TO THE EYE on every face: a share of a 48 pt face is
+        // two points, unseen, where the big face dips seven.
+        let side = min(size.width, size.height)
+        let felt = side > 0 ? max(depth, bounceMinPoints / side) : depth
+        return ZoomLandingBounce(depth: felt, travelShare: bounceArrival)
     }
+
+    /// The least a bouncing landing dips, in points.
+    static let bounceMinPoints: CGFloat = {
+        #if DEBUG
+        if let trial = LaunchArgument.heroBounceMinPoints.doubleValue(), (0...20).contains(trial) { return CGFloat(trial) }
+        #endif
+        return 5
+    }()
+
+    /// The progress a BOUNCING zoom landing's travel takes: the bounce rides
+    /// the rest, the curve's slow tail, so it slows with the landing.
+    static let bounceArrival: CGFloat = {
+        #if DEBUG
+        if let trial = LaunchArgument.heroBounceShare.doubleValue(), (0.5...0.95).contains(trial) { return CGFloat(trial) }
+        #endif
+        return 0.75
+    }()
+
+    /// How much longer than `HeroTiming.duration` a bouncing landing runs, so
+    /// the bounce has time at the landing's own pace.
+    static let bounceStretch: Double = {
+        #if DEBUG
+        if let trial = LaunchArgument.heroBounceStretch.doubleValue(), (1...3).contains(trial) { return trial }
+        #endif
+        return 1.5
+    }()
+
+    /// The landing animator's duration factor: stretched only when it bounces.
+    var durationScale: Double { depth > 0 && travelShare < 1 ? Self.bounceStretch : 1 }
 
     init(depth: CGFloat, travelShare: CGFloat = ZoomLandingBounce.arrival) {
         self.depth = min(max(depth, 0), Self.deepestDip)
