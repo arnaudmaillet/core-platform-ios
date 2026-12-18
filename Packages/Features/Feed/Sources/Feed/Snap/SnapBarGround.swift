@@ -1,5 +1,6 @@
 import CoreModels
 import DesignSystem
+import LaunchArguments
 import PostGrid
 import UIKit
 
@@ -30,10 +31,11 @@ import UIKit
 /// flipped, so the row under the line reflects the picture's last row and the
 /// colours meet with no seam. The picture is the card's blurred band
 /// (`LiveMediaBackdrop.mirror`: a still for a photo, live for the watched
-/// clip, the current page for a collection), and the band over it is a flat
-/// veil (`mirrorVeil`) so the bar's white glyphs read over a bright clip. No
-/// picture yet, a picture fitted on black, or Reduce Transparency: solid
-/// black, as before — in light mode too, as the media chrome is dark.
+/// clip, the current page for a collection), and the band over it is a veil
+/// that carries the scrim on down (below) so the bar's white glyphs read
+/// over a bright clip. No picture yet, a picture fitted on black, or Reduce
+/// Transparency: solid black, as before — in light mode too, as the media
+/// chrome is dark.
 /// It starts at the strip's BOTTOM then: the strip draws on the picture,
 /// whose card runs a hair under it (`SnapMediaArea.underStripOverlap`).
 ///
@@ -44,9 +46,18 @@ import UIKit
 /// and is wholly blurred from ~6 pt above it; the mirror carries on under the
 /// line with no step in sharpness or darkness. So the same blurred picture,
 /// upright, fades in over the picture's last `rampHeight` points
-/// (`RampView`, under the scrim like the picture), and the veil over the
-/// mirror starts at the scrim's darkness and eases to its own over
-/// `veilLead` points under the line.
+/// (`RampView`, under the scrim like the picture).
+///
+/// ⚠️ ONE GRADIENT THROUGH THE LINE (#3012, the owner's next device check:
+/// ours "s'arrête / s'accumule au niveau de la progress bar", Instagram's
+/// does not). Over a white clip, Instagram's darkening runs on through its
+/// line to the screen's bottom, smooth and never lighter (0.82 of white at
+/// the line, 0.61 at the bottom). Ours stopped at the line, and the veil
+/// over the mirror eased back to 0.25: over white, the bar read 153 of 255
+/// from 25 pt under the line where the picture's last row read 60 (the
+/// simulator, a page with its comment band). So the veil
+/// starts at the scrim's darkness at the line and keeps darkening as
+/// Instagram's does (`mirrorFalloff`), never lighter than `mirrorVeil`.
 @MainActor
 enum SnapBarGround {
     /// The darkness the eye reads under the bar, over a white picture: the
@@ -54,20 +65,22 @@ enum SnapBarGround {
     static let target: CGFloat = 0.70
     /// The band's stops, in points: every row this far apart.
     static let stopSpacing: CGFloat = 8
-    /// The veil over the mirror: with the band's own darkening
-    /// (`MediaBackdrop.darkening`, 0.2) the mirror reads ~40 % darker than the
-    /// picture. To tune on the device against #2760's white-frame measure.
+    /// The least the veil over the mirror ever is, `veilLead` under the line:
+    /// with the band's own darkening (`MediaBackdrop.darkening`, 0.2) the
+    /// mirror reads at least ~40 % darker than the picture, as the owner saw
+    /// it under the glyphs. The scrim is darker than this at the line on
+    /// every page laid out so far, so the floor holds only if it is not.
     static let mirrorVeil: CGFloat = 0.25
-    /// How far under the line the veil takes to go from the scrim's darkness
-    /// at the line to `mirrorVeil`, eased: the blurred picture above the line
-    /// (under the scrim) and its reflection under it meet at ONE darkness, as
-    /// on Instagram (0.89 of the picture just above the line, 0.87 just under).
-    /// A flat veil met a scrim ~0.7 dark there (a page with its comment band):
-    /// the reflection's first rows read three times brighter than the
-    /// picture's last (measured on the simulator), a hard edge at the line.
-    /// So the mirror's first rows are as dark as the scrim makes the picture,
-    /// and lighten to the veil the owner saw on the device under the glyphs.
+    /// How far under the line the floor takes to come in, eased: from the
+    /// scrim's darkness, never lighter.
     static let veilLead: CGFloat = 24
+    /// The share of the light left at the line that the veil takes away per
+    /// point under it: Instagram's composite over a white clip, fitted from
+    /// its line to the screen's bottom (0.82 → 0.61 of white over 88 pt,
+    /// a straight line: 0.28 % of the line's light per point). The
+    /// reflection's first row is as dark as the picture's last, and the bar
+    /// darkens on down to the screen's edge, never lighter.
+    static let mirrorFalloff: CGFloat = 0.0028
     /// How far above the strip's line the picture starts to blur.
     static let rampHeight: CGFloat = 20
     /// The blurred picture's opacity over the sharp one, by points above the
@@ -182,6 +195,9 @@ enum SnapBarGround {
             layer.addSublayer(gradient)
             mirror.picture.onPresenceChange = { [weak self] in self?.setNeedsLayout() }
             mirror.picture.upright = ramp.picture
+            #if DEBUG
+            if LaunchArgument.scrimWhitePage.isPassed() { paintsWhiteClip() }
+            #endif
             tokens.observe(UIAccessibility.reduceTransparencyStatusDidChangeNotification) { [weak self] in
                 self?.setNeedsLayout()
             }
@@ -203,7 +219,7 @@ enum SnapBarGround {
         /// The alpha at each of its stops, top to bottom, as last laid out.
         private(set) var stopAlphas: [CGFloat] = []
         /// The picture stops at the strip (#2748): from the strip's bottom
-        /// edge instead of its top, the mirror under a flat veil, or opaque
+        /// edge instead of its top, the mirror under its veil, or opaque
         /// black at every stop with no mirror to show (#3012).
         var solid = false {
             didSet {
@@ -257,10 +273,12 @@ enum SnapBarGround {
         func bandAlpha(atBandY y: CGFloat) -> CGFloat {
             guard solid else { return SnapBarGround.bandAlpha(overScrim: scrimAlpha(atBandY: y)) }
             guard showsMirror else { return 1 }
-            let atLine = scrimAlphaAtLine()
+            // The light the scrim leaves at the line, falling on as Instagram's.
+            let leftAtLine = 1 - scrimAlphaAtLine()
+            let falloff = max(0, 1 - SnapBarGround.mirrorFalloff * y)
             let progress = min(1, max(0, y / SnapBarGround.veilLead))
             let eased = progress * progress * (3 - 2 * progress)
-            return atLine + (SnapBarGround.mirrorVeil - atLine) * eased
+            return max(1 - leftAtLine * falloff, SnapBarGround.mirrorVeil * eased)
         }
 
         override func layoutSubviews() {
@@ -409,3 +427,20 @@ extension SnapBarGround {
         }
     }
 }
+
+#if DEBUG
+extension SnapBarGround.GroundView {
+    /// `-scrim-white-page` (#2175): the mirror and the ramp show a white
+    /// clip's band — white under the band's darkening (`MediaBackdrop`, 0.2)
+    /// — so the whole bottom gradient is measured over white, as
+    /// Instagram's was (#3012).
+    fileprivate func paintsWhiteClip() {
+        for picture in [mirror.picture, ramp.picture] as [UIImageView] {
+            let band = UIView(frame: picture.bounds)
+            band.backgroundColor = UIColor(white: 0.8, alpha: 1)
+            band.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            picture.addSubview(band)
+        }
+    }
+}
+#endif
