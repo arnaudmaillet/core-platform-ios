@@ -67,6 +67,7 @@ Look for a helper before you write one. A second copy of these fails `SharedHelp
 | Need | Helper |
 |---|---|
 | A count in short form ("1.2k") | `CountFormatter` (DesignSystem) |
+| A time, a date, an age ("5m", "Today", "17:06") | `TimeText.string(_:as:)` with a `TimeRole`, `TimeLabel` to keep it alive (DesignSystem) |
 | A blur whose strength varies (0…1) | `ProgressBlurView` (DesignSystem) |
 | A control shaking its head | `StakeReceipt` for a stake's refusal, `AppControl.fail()` for a failed action (DesignSystem) |
 | Notification observer tokens | `NotificationTokens` (CoreModels) |
