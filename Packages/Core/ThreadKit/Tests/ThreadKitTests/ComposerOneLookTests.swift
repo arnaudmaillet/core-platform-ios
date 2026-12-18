@@ -50,8 +50,8 @@ struct ComposerOneLookTests {
         id: "test.library", symbol: "photo", accessibilityLabel: "Photo Library"
     ) {}
 
-    private static func stage(_ host: Host) -> Stage {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    private static func stage(_ host: Host, width: CGFloat = 402) -> Stage {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 874))
         let screen = UIViewController()
         window.rootViewController = screen
         window.makeKeyAndVisible()
@@ -361,6 +361,47 @@ struct ComposerOneLookTests {
         try #require(bar.textView.becomeFirstResponder(), "\(host): the field took no focus")
         stage.layout()
         #expect(bar.debugVoiceHintShown == .none, "\(host): the hint stayed on focus")
+    }
+
+    /// An empty field let go shows the WHOLE hint again, its words with its
+    /// microphone, whatever happened while it was focused (the owner's device,
+    /// 2026-12-18: after the keyboard closed only the microphone came back,
+    /// for good). The keyboard lays the bar out inside its animation, over
+    /// and over: the hint has to come back from as many hidden passes.
+    @Test(arguments: Host.allCases)
+    func anEmptyFieldLetGoShowsTheWholeHintAgain(host: Host) throws {
+        // The widest iPhone: the whole hint fits every host's field at rest.
+        let stage = Self.stage(host, width: 440)
+        defer { stage.tearDown() }
+        let bar = stage.bar
+        let rest = bar.debugVoiceHintShown
+        try #require(rest == .glyphAndWords, "\(host): the hint is not whole at rest: \(rest)")
+        let words = bar.voiceHintView.words
+        let restWidth = words.bounds.width
+
+        bar.textView.inputView = UIView(frame: .zero)
+        try #require(bar.textView.becomeFirstResponder(), "\(host): the field took no focus")
+        for _ in 0..<3 {
+            UIView.animate(withDuration: 0.25) {
+                bar.setNeedsLayout()
+                bar.layoutIfNeeded()
+            }
+        }
+        #expect(bar.debugVoiceHintShown == .none, "\(host): the hint stayed on focus")
+
+        UIView.animate(withDuration: 0.25) {
+            _ = bar.textView.resignFirstResponder()
+            bar.setNeedsLayout()
+            bar.layoutIfNeeded()
+        }
+        stage.layout()
+        #expect(bar.debugVoiceHintShown == .glyphAndWords, "\(host): the hint came back as \(bar.debugVoiceHintShown)")
+        #expect(!bar.voiceHintView.isHidden && !words.isHidden, "\(host): the hint's words stayed hidden after focus")
+        #expect(abs(words.bounds.width - restWidth) < 0.5, "\(host): the hint's words came back \(words.bounds.width) pt wide, not \(restWidth)")
+        let inset = CommentsInputBar.placeholderInset(padding: bar.textView.textContainer.lineFragmentPadding)
+        let (glyph, hintWords) = bar.debugVoiceHintFrames
+        #expect(abs(hintWords.maxX - (bar.field.contentView.bounds.maxX - inset)) < 1, "\(host): the hint does not end at the field's end: \(hintWords)")
+        #expect(abs(hintWords.minX - glyph.maxX - ComposerVoiceHintView.glyphGap) < 1, "\(host): the microphone is not 4 pt from its words")
     }
 
     /// Where room runs out the hint's words drop first, then its microphone;

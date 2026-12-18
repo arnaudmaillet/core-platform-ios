@@ -205,6 +205,14 @@ extension CommentsInputBar {
 /// control at rest (`core.mic`, #2777) — sized to the hint's text, then the
 /// words, 4 pt apart, in the hint's ink. Decorative: VoiceOver reads the
 /// field's label and its record action, as before.
+///
+/// ⚠️ NO STACK VIEW (the owner's device, 2026-12-18: after the keyboard
+/// closed only the microphone came back, for good). The bar fits the hint on
+/// every layout pass, and the keyboard lays it out inside its animation:
+/// an arranged subview hidden again and again inside animation blocks stays
+/// hidden after one `isHidden = false` (UIStackView counts the hides). The
+/// words are placed by constraints, the microphone's trailing edge switched
+/// between them and the view's end.
 final class ComposerVoiceHintView: UIView {
     /// How much of the hint shows: it drops its words first.
     enum Shown: Equatable {
@@ -219,6 +227,9 @@ final class ComposerVoiceHintView: UIView {
     let glyph = UIImageView()
     let words = UILabel()
     private(set) var shown: Shown = .none
+    /// The view's end: after the words when they show, else the microphone.
+    private lazy var endsAfterWords = words.trailingAnchor.constraint(equalTo: trailingAnchor)
+    private lazy var endsAfterGlyph = glyph.trailingAnchor.constraint(equalTo: trailingAnchor)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -232,17 +243,22 @@ final class ComposerVoiceHintView: UIView {
         words.font = CommentsInputBar.voiceHintFont
         words.adjustsFontForContentSizeCategory = true
         words.setContentHuggingPriority(.required, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [glyph, words])
-        row.axis = .horizontal
-        row.alignment = .center
-        row.spacing = Self.glyphGap
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
+        for part in [glyph, words] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(part)
+            NSLayoutConstraint.activate([
+                part.centerYAnchor.constraint(equalTo: centerYAnchor),
+                part.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
+                part.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
+            ])
+        }
+        // As tall as its tallest part, no taller.
+        let hugs = heightAnchor.constraint(equalToConstant: 0)
+        hugs.priority = .defaultLow
         NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor),
-            row.topAnchor.constraint(equalTo: topAnchor),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor),
+            glyph.leadingAnchor.constraint(equalTo: leadingAnchor),
+            words.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: Self.glyphGap),
+            hugs,
         ])
         show(.none, ink: .placeholderText)
     }
@@ -265,7 +281,12 @@ final class ComposerVoiceHintView: UIView {
     func show(_ shown: Shown, ink: UIColor) {
         self.shown = shown
         isHidden = shown == .none
-        words.isHidden = shown != .glyphAndWords
+        let withWords = shown == .glyphAndWords
+        words.isHidden = !withWords
+        // The old end goes before the new one comes: both at once conflict.
+        let (end, other) = withWords ? (endsAfterWords, endsAfterGlyph) : (endsAfterGlyph, endsAfterWords)
+        other.isActive = false
+        end.isActive = true
         glyph.tintColor = ink
         words.textColor = ink
     }
