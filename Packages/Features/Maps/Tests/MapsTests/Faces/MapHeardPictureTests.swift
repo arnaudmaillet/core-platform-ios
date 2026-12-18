@@ -79,6 +79,25 @@ struct MapHeardPictureTests {
         #expect(picture.share(at: 20) == 0)
     }
 
+    /// A hero's card held over the face as it lands (#3003, the owner's
+    /// device, 2026-12-18): the face was revealed under the card before its
+    /// clip was heard again, so its first frame began the cross-fade from
+    /// the still it froze on at the open, and the fade showed once the card
+    /// left. Asked by the hold, a frame shown is taken whole at once; a face
+    /// with no frame yet is not called live.
+    @Test func aFaceAskedByTheLandingHoldTakesItsShownFrameWhole() {
+        var picture = MapHeardPicture()
+        picture.heardChanged()
+        picture.showWhole()
+        #expect(picture.share(at: 10) == 0, "a face with no frame was called whole")
+
+        picture.frameShown(at: 10, instant: false)
+        #expect(picture.share(at: 10) < 1)
+        picture.showWhole()
+        #expect(picture.share(at: 10) == 1, "the face's fade ran on after the card left")
+        #expect(!picture.isFading(at: 10))
+    }
+
     /// Under the hero's card, which flies the live picture home (#2805),
     /// the face takes its frame whole at once.
     @Test func aFaceUnderTheHerosCardTakesItsFrameAtOnce() {

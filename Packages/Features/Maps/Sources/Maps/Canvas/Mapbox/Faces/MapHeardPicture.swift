@@ -59,6 +59,13 @@ struct MapHeardPicture {
         fadeStart = instant ? -.infinity : now
     }
 
+    /// A hero's card covers the face (#3003): a frame shown takes it whole
+    /// now, the cross-fade cut short where no one sees it.
+    mutating func showWhole() {
+        guard fadeStart != nil else { return }
+        fadeStart = -.infinity
+    }
+
     /// How much of the frame shows over what the face showed before, 0…1,
     /// eased: none before the frame is ready, whole `crossFade` after.
     func share(at now: CFTimeInterval) -> Float {

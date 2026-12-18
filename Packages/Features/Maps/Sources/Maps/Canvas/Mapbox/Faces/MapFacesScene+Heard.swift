@@ -190,6 +190,18 @@ extension MapFacesScene {
         }
     }
 
+    /// Asked by a hero's card held over the heard face as it lands (#3003):
+    /// whether the face SHOWS its clip now — a frame the shader can draw, at
+    /// its full share. The card covers the face, so a frame shown is taken
+    /// whole at once: the face was revealed under the card before its clip
+    /// was heard again, and its first frame began the cross-fade (#2950) from
+    /// the still it froze on at the open — a fade seen once the card left.
+    func heardShowsLiveUnderCard() -> Bool {
+        heardPicture.showWhole()
+        setNeedsFrame()
+        return heardID != nil && renderer.live.canDraw && heardPicture.share(at: CACurrentMediaTime()) >= 1
+    }
+
     /// The heard clip's latest frame, for face `id`: the face turns live
     /// with the first one the shader can draw, cross-fading in over what it
     /// showed (#2950) — at once under the hero's card, which flies it.

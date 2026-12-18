@@ -1297,10 +1297,12 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             // frames, so hold it until the source's own surface is rendering.
             // Re-binding a player layer costs a decode round-trip that no
             // ordering avoids; holding the twin over it for those few frames is
-            // what keeps the dip off screen.
+            // what keeps the dip off screen. The hold keeps the source it asks
+            // (`ZoomLandingHoldSource`, #3003).
             if landsOffScreen {
                 flight.card.removeFromSuperview()
             } else {
+                let held = ZoomLandingHoldSource(self.source)
                 Self.holdCard(
                     flight.card,
                     liveMediaIsDrawing: { [weak card = flight.card] in
@@ -1309,13 +1311,9 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                     liveMediaState: { [weak card = flight.card] in
                         card?.zoomLiveMediaDebugState ?? "card gone"
                     },
-                    finalizeLanding: { [weak sourceRef = self.source] in
-                        sourceRef?.zoomFinalizeLanding()
-                    },
+                    finalizeLanding: held.finalize,
                     path: "animator/tap-back",
-                    while: { [weak sourceRef = self.source] in
-                        sourceRef.map { !$0.zoomLandingMediaIsReady } ?? false
-                    }
+                    while: held.isWaiting
                 )
             }
             self.destination?.setZoomContentHidden(false)

@@ -1068,6 +1068,9 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
                     card.removeFromSuperview()
                     break
                 }
+                // The hold keeps the source it asks (#3003): this controller,
+                // its only owner for a map face, may go before the hold ends.
+                let held = ZoomLandingHoldSource(source)
                 ZoomAnimator.holdCard(card,
                                       liveMediaIsDrawing: { [weak card] in
                                           card?.zoomLiveMediaIsDrawing ?? true
@@ -1075,13 +1078,9 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
                                       liveMediaState: { [weak card] in
                                           card?.zoomLiveMediaDebugState ?? "card gone"
                                       },
-                                      finalizeLanding: { [weak sourceRef = source] in
-                                          sourceRef?.zoomFinalizeLanding()
-                                      },
+                                      finalizeLanding: held.finalize,
                                       path: "grab",
-                                      while: { [weak sourceRef = source] in
-                                          sourceRef.map { !$0.zoomLandingMediaIsReady } ?? false
-                                      })
+                                      while: held.isWaiting)
             case .removeCardNow:
                 card?.removeFromSuperview()
             case .restoreDestinationContent:
