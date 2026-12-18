@@ -589,7 +589,7 @@ final class LoginFlowCoordinator {
         guard let list = navigationController else { return }
         let form = ContentFittingNavigationController(rootViewController: screen, isForm: true)
         form.protectsInput = Self.protectsInput(at:)
-        form.modalPresentationStyle = .pageSheet
+        form.adoptSheet()
         if let sheet = form.sheetPresentationController {
             form.fit(sheet, fallback: 0)
         }

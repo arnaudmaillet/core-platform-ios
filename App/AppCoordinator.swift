@@ -440,7 +440,7 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
         // the method list exactly as tall as its content (#563), the form at
         // full height (#1811). The flow owns the detents and the swipe's
         // confirmation (`ContentFittingNavigationController.fit`).
-        if let sheet = signIn.sheetPresentationController {
+        if let sheet = signIn.adoptSheet() {
             if let fitting = flow as? any SheetContentFitting {
                 fitting.fit(sheet, fallback: Self.signUpFallbackHeight)
             } else {

@@ -1,6 +1,7 @@
 import CoreModels
 import CoreNavigation
 import CoreStorage
+import DesignSystem
 import EntityStore
 import FeedInterface
 import MediaCore
@@ -143,7 +144,7 @@ struct TextPostAssembly {
             attaching: attached
         )
         let navigation = UINavigationController(rootViewController: composer)
-        navigation.modalPresentationStyle = .pageSheet
+        navigation.adoptSheet()
         if let sheet = navigation.sheetPresentationController {
             // Half height for an empty page — taller only when the invitation
             // cannot show whole there — and the whole screen for a thread and

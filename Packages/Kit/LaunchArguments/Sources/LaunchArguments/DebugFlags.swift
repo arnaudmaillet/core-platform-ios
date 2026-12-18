@@ -45,6 +45,10 @@ public enum DebugFlags {
              detail: "The full-screen reader is dark on every post: a text post on a dark ground, the bars dark "
                 + "throughout, the sheets and the composer opened from it dark too (#2879)",
              appliesAtLaunch: false),
+        Flag(argument: "-sheet-pace", title: "Sheets: one pace",
+             detail: "Every sheet the app sets up opens in 0.2 s and closes in 0.16 s on one curve, "
+                + "instead of UIKit's spring; a drag let go stays UIKit's (#3018)",
+             appliesAtLaunch: false),
         Flag(argument: "-profile-many-tabs", title: "Profile: many tabs",
              detail: "Every profile gets twelve demo tabs (empty pages) beside its real ones, to see the selector "
                 + "with too many tabs to fit: the scroll, the selection brought in (#2694, #2953)",
