@@ -9,9 +9,9 @@ import UIKit
 /// get the same origin from the same place (For You's rows did too, until
 /// #2453).
 ///
-/// See `RowOrigins` for the two rules every row origin keeps: every
-/// origin carries its window whatever the tapped post is, and a close stages
-/// the page before it measures the row.
+/// See `RowOrigins` for the rule every row origin keeps: a close stages the
+/// page before it measures the row. A text card opens with the stack's own
+/// push (#3019).
 @MainActor
 public enum PostShelfOrigins {
     /// A shelf's card: the shelf's posts from it on, flown out of the card — a
@@ -58,17 +58,6 @@ public enum PostShelfOrigins {
             // The card takes off PLAYING, joining its own surface.
             donateLiveMedia: { [weak shelf] in shelf?.liveCardSurface(for: id) },
             depthView: { [weak page] in page },
-            // EVERY card — see the note on this type. A text card is the
-            // list's own card, and opens and closes as the list's do.
-            textReveal: hasMedia
-                ? cardReveal(
-                    for: tapped, cover: cover, shelf: shelf, page: page,
-                    thawsOnLanding: thawsOnLanding, closeStaged: closeStaged
-                )
-                : textCardReveal(
-                    for: tapped, shelf: shelf, page: page,
-                    thawsOnLanding: thawsOnLanding, closeStaged: closeStaged
-                ),
             // A close hands the page's playback to the card before the flight
             // card goes, and waits for it to draw — no thumbnail between the
             // two (`PostShelfSection.adoptLandingPlayback`).
@@ -91,114 +80,6 @@ public enum PostShelfOrigins {
             willStageDismissal: { [weak shelf, weak page] in
                 RowOrigins.stageClose(page: page, then: closeStaged) { shelf?.bringCardIntoView(id) }
             }
-        )
-    }
-
-    /// The window a MEDIA card closes through once the feed is on a text page
-    /// — marker-shaped, for a pushed list's reason
-    /// (`PushedPostListViewController.textRowReveal`): the feed is a pager, so
-    /// the card and the page are the same post only until the first swipe.
-    /// The card itself, drawn fresh as it rests, is the stand-in.
-    static public func cardReveal(
-        for post: GalleryPost,
-        cover: UIImage?,
-        shelf: PostShelfSection,
-        page: PostGridPageView,
-        thawsOnLanding: Bool = true,
-        closeStaged: @escaping () -> Void = {}
-    ) -> TextRevealOrigin {
-        let id = post.id
-        // Handed the shelf rather than capturing it: the closures below hold
-        // them weakly, and a nested function naming the parameter would not.
-        func standIn(_ shelf: PostShelfSection) -> UIView? {
-            guard let size = shelf.cardFrame(for: id, in: shelf)?.size else { return nil }
-            // The picture the card is showing NOW, or the one it showed at the
-            // tap for a cell that has not drawn it again yet.
-            let picture = shelf.cardCover(for: id) ?? cover
-            // Drawn as it rests: the live count, a like made in the feed
-            // included (#896).
-            return PostShelfMediaCardCell.makeStandIn(
-                for: shelf.livePost(post), cover: picture, size: size, imagePipeline: shelf.imagePipeline,
-                viewerStake: shelf.cardStake(for: post)
-            )
-        }
-        return TextRevealOrigin(
-            rowFrame: { [weak shelf] space in
-                RowOrigins.inView(shelf?.cardFrame(for: id, in: space)) {
-                    shelf?.bringCardIntoView(id)
-                    return shelf?.cardFrame(for: id, in: space)
-                }
-            },
-            captionEnd: nil,
-            depthView: { [weak page] in page },
-            // Playing the card's parked clip when it has one (#1294).
-            makeDismissStandIn: { [weak shelf] _ in
-                shelf.flatMap { $0.dressWithReturnClip(standIn($0), for: id) }
-            },
-            makePresentStandIn: { [weak shelf] in shelf.flatMap(standIn) },
-            alignsPageToSource: false,
-            pageFit: .covering,
-            cornerRadius: PostShelfMediaCardCell.cornerRadius,
-            // The card's own ground: the brick's floor — what the cell itself
-            // is painted.
-            fill: PostGridTileCell.fillColor(for: post),
-            setConcealed: { [weak shelf] concealed in shelf?.setCardConcealed(concealed, for: id) },
-            willStageDismissal: { [weak shelf, weak page] _ in
-                RowOrigins.stageClose(page: page, then: closeStaged) { shelf?.bringCardIntoView(id) }
-            },
-            // See `card`'s `thawsOnLanding`.
-            dismissalDidEnd: { [weak page, weak shelf] committed in
-                shelf?.windowCloseDidEnd(committed, for: id)
-                if thawsOnLanding { page?.endHeroFreeze() }
-            }
-        )
-    }
-
-    /// The window a TEXT card opens and closes through — the one For You's
-    /// Discover list opened its text cards through (until #2453), since the
-    /// card IS the list's card: the page grows
-    /// out of the card with its caption aligned to the card's (`captionTop`),
-    /// the card's author band borrowed for the flight, the page veiled below
-    /// where the card's two lines stop (`captionEnd`), and the close carrying
-    /// the card home as the list's stand-in (`RevealDismissCardView`, at the
-    /// row's size and two lines) onto the card it opened from, whatever post
-    /// the viewer paged to — the row keeps its order, the list's rule.
-    ///
-    /// The caption's cut and top are read at the tap, as the list reads them:
-    /// properties of the card's caption, which a card scrolled out of the row
-    /// could not answer at the close.
-    static public func textCardReveal(
-        for post: GalleryPost,
-        shelf: PostShelfSection,
-        page: PostGridPageView,
-        thawsOnLanding: Bool = true,
-        closeStaged: @escaping () -> Void = {}
-    ) -> TextRevealOrigin {
-        let id = post.id
-        return TextRevealOrigin(
-            rowFrame: { [weak shelf] space in
-                RowOrigins.inView(shelf?.cardFrame(for: id, in: space)) {
-                    shelf?.bringCardIntoView(id)
-                    return shelf?.cardFrame(for: id, in: space)
-                }
-            },
-            captionEnd: shelf.textCardCaptionEnd(for: id),
-            depthView: { [weak page] in page },
-            captionTop: shelf.textCardCaptionTop(for: id),
-            authorBand: shelf.textCardAuthorBand(for: id),
-            makeDismissStandIn: { [weak shelf] _ in shelf?.makeTextCardStandIn(for: id) },
-            // The list's: the page itself grows out of the card.
-            alignsPageToSource: true,
-            // The media fills the window, always — see `RevealPageFit.covering`.
-            pageFit: .covering,
-            // The list's card, its own curve and fill (the initialiser's
-            // defaults are the card's).
-            setConcealed: { [weak shelf] concealed in shelf?.setCardConcealed(concealed, for: id) },
-            willStageDismissal: { [weak shelf, weak page] _ in
-                RowOrigins.stageClose(page: page, then: closeStaged) { shelf?.bringCardIntoView(id) }
-            },
-            // See `card`'s `thawsOnLanding`.
-            dismissalDidEnd: { [weak page] _ in if thawsOnLanding { page?.endHeroFreeze() } }
         )
     }
 }

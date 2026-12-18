@@ -29,7 +29,7 @@ struct MapFaceRimTests {
 
     /// The flight card agrees with its face on the map, kind by kind: an
     /// avatar keeps its ring, like a cover (the owner, 2026-12-08) — a page
-    /// window takes it, its reveal closes on a ground; an icon flies bare.
+    /// window takes it; an icon flies bare.
     @Test func theFlightCardWearsTheRingItsFaceWears() throws {
         let image = try #require(MapFacePicture.square(side: 8) { _, _ in })
         let cover = PinCardView()
@@ -39,14 +39,13 @@ struct MapFaceRimTests {
         name.setFace(.text)
         #expect(name.rimKind == .name && name.wearsRim)
         name.wearRing(color: .white, width: 1.5)
-        #expect(name.zoomRestingRim != nil && !MapPinRevealSource.closesOnNothing(name, face: .text))
+        #expect(name.zoomRestingRim != nil)
         let avatar = PinCardView()
         avatar.setFace(.text)
         avatar.setTextAvatar(UIImage(cgImage: image))
         avatar.wearRing(color: .white, width: 1.5)
         #expect(avatar.rimKind == .avatar && avatar.wearsRim)
         #expect(avatar.zoomRestingRim != nil, "an avatar's ring is lost to its page window")
-        #expect(!MapPinRevealSource.closesOnNothing(avatar, face: .text), "an avatar's window closes on nothing")
         let icon = PinCardView()
         icon.setFace(.icon)
         #expect(icon.rimKind == .icon && !icon.wearsRim)

@@ -4,15 +4,13 @@ import Testing
 
 /// The one rule every dismissal driver asks (`DismissalArbiter`), as a table.
 struct DismissalArbiterTests {
-    @Test func theHeroCarriesOnlyAPictureOntoALandingThatTakesOneOnItsAxis() {
+    @Test func theHeroCarriesOnlyAPictureOntoALandingThatTakesOne() {
         #expect(DismissalArbiter.heroCarries(kind: .hero))
-        #expect(DismissalArbiter.heroCarries(kind: .hero, landingAcceptsHero: true, heroClaimsAxis: true))
+        #expect(DismissalArbiter.heroCarries(kind: .hero, landingAcceptsHero: true))
         #expect(!DismissalArbiter.heroCarries(kind: .card), "a post with no picture flew a hero")
         #expect(!DismissalArbiter.heroCarries(kind: nil), "a screen that is not a destination flew a hero")
         #expect(!DismissalArbiter.heroCarries(kind: .hero, landingAcceptsHero: false),
                 "a picture flew onto a row made of words")
-        #expect(!DismissalArbiter.heroCarries(kind: .hero, heroClaimsAxis: false),
-                "the hero took an axis its host gave to the card close")
     }
 
     /// Every hero's landing, as a table (#2952): the map's media face and the
@@ -28,12 +26,11 @@ struct DismissalArbiterTests {
         // page too.
         #expect(DismissalArbiter.heroCarries(kind: .card, landingTakesTextPage: true))
         #expect(DismissalArbiter.heroCarries(kind: .hero, landingTakesTextPage: true))
-        // A text page onto a media face, a bubble or a row: the card close.
+        // A text page onto a media face, a bubble or a row: the slide.
         #expect(!DismissalArbiter.heroCarries(kind: .card, landingTakesTextPage: false))
         #expect(!DismissalArbiter.heroCarries(kind: .card))
         // The other votes still hold.
         #expect(!DismissalArbiter.heroCarries(kind: .card, landingAcceptsHero: false, landingTakesTextPage: true))
-        #expect(!DismissalArbiter.heroCarries(kind: .card, heroClaimsAxis: false, landingTakesTextPage: true))
         #expect(!DismissalArbiter.heroCarries(kind: nil, landingTakesTextPage: true))
     }
 }

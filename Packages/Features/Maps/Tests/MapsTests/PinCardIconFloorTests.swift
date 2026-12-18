@@ -19,7 +19,7 @@ import MediaCore
 /// marker. Those two facts together used to leave a marker drawing NOTHING.
 ///
 /// The fix deliberately does NOT make the face follow the art: the face is read
-/// from outside (the flight's resting radius, the reveal origin, the cluster's
+/// from outside (the flight's resting radius, the cluster's
 /// idempotence key), and `MapClusterAnnotationView` gates the icon FETCH on
 /// `face == .icon` — so a face derived from a cold cache would never ask for the
 /// artwork at all. What follows the art is one boolean underneath it.
@@ -60,9 +60,9 @@ struct PinCardIconFloorTests {
         #expect(card.debugIconFaceIsVisible)
     }
 
-    /// ⚠️ A STAND-IN'S ALPHA IS THE WINDOW'S (#1638): a reveal fades the card
-    /// itself, and re-rounding or re-dressing it on every pose must not put
-    /// it back — that was the marker's media flashing in a grab's window, and
+    /// ⚠️ A CARD'S ALPHA IS ITS OWNER'S (#1638): a transition may fade the
+    /// card itself, and re-rounding or re-dressing it on every pose must not
+    /// put it back — that was the marker's media flashing in a grab, and
     /// filling it on a grab let go short.
     @Test(arguments: PinCardIconFloorTests.shownFaces)
     func anOwnersAlphaSurvivesTheCardBeingReshaped(face: PinCardView.Face) {
@@ -73,7 +73,7 @@ struct PinCardIconFloorTests {
         card.setDress(MapMarkerDress())
         card.setIcon(face == .icon ? (art(), 0) : nil)
         card.setFace(face)
-        #expect(card.alpha == 0, "the card's own rule overrode the reveal's alpha")
+        #expect(card.alpha == 0, "the card's own rule overrode its owner's alpha")
     }
 
     nonisolated static let shownFaces: [PinCardView.Face] = [.media, .text]
@@ -233,62 +233,17 @@ struct PinCardIconFloorTests {
         #expect(abs(card.debugIconFace.alpha - 0.5) < 0.001, "the icon takes over the blend at its current value")
     }
 
-    // MARK: - The reveal's container channel
+    // MARK: - No disc under a dressed icon
 
-    /// A DRESSED ICON WEARS NO GROUND, ON ANY LEG AND AT ANY CALL ORDER — and
-    /// this test used to assert the opposite.
-    ///
-    /// It pinned a "borrow": `setContentOpacity` un-hid `textFaceView` so the
-    /// disc could assemble itself around the mark over the transition. The idea
-    /// is defensible and the code never delivered it. `applyFaceVisibility`
-    /// hides the same `isHidden`, and it runs from `setCornerRadius`, which
-    /// every pose drives — so which of the two won was decided by CALL ORDER,
-    /// and the two dismiss drivers order them differently. The chevron applies
-    /// its pose last and the disc stayed hidden; a finger applies
-    /// `setContentOpacity` last and the disc appeared, full-bleed at the
-    /// window's size, `floorCornerRadius = 0`, in `.secondarySystemBackground`.
-    /// That is the "greyish ground that does not fade" a viewer filmed five
-    /// times, and it is why the promised behaviour was never once seen: the
-    /// only leg that showed the disc showed it as a block.
-    ///
-    /// `MapPinRevealSource` had already ruled the other way — a dressed icon is
-    /// a mark on the map and nothing else, so a window closing onto it ends on
-    /// nothing. One driver for the disc now, and it is `applyFaceVisibility`.
-    @Test func aDressedIconWearsNoDiscAtAnyRamp() {
+    /// A DRESSED ICON WEARS NO GROUND, however its card is posed: one driver
+    /// for the disc, `applyFaceVisibility`, which every pose reaches through
+    /// `setCornerRadius`. A dressed icon is a mark on the map and nothing else.
+    @Test func aDressedIconWearsNoDisc() {
         let card = makeCard(.icon)
         card.setIcon((art(), 0))
-        let textFace = card.debugTextFace
-        let iconFace = card.debugIconFace
-
-        for ramp in [CGFloat(0), 0.5, 1] {
-            card.setContentOpacity(ramp)
-            #expect(textFace.isHidden, "a dressed icon has no ground at ramp \(ramp)")
-            #expect(iconFace.alpha == 1, "the mark is already there, at ramp \(ramp)")
-        }
-    }
-
-    /// ⚠️ AND THE CALL ORDER MUST NOT DECIDE IT.
-    ///
-    /// The finger-drag driver applies its pose (which reaches
-    /// `applyFaceVisibility` through `setCornerRadius`) and THEN drives the
-    /// content ramp; the chevron does the two the other way round. Both orders
-    /// have to end on the same picture, or a defect is reachable by exactly one
-    /// of the two ways a person can dismiss — which is how this one survived
-    /// four fixes and five recordings.
-    @Test func neitherCallOrderCanPutADiscUnderADressedIcon() {
-        // The finger's order: pose, then ramp.
-        let dragged = makeCard(.icon)
-        dragged.setIcon((art(), 0))
-        dragged.setCornerRadius(0)
-        dragged.setContentOpacity(1)
-        #expect(dragged.debugTextFace.isHidden, "a finger's order must not un-hide the disc")
-
-        // The chevron's order: ramp, then pose.
-        let popped = makeCard(.icon)
-        popped.setIcon((art(), 0))
-        popped.setContentOpacity(1)
-        popped.setCornerRadius(0)
-        #expect(popped.debugTextFace.isHidden, "and neither must the chevron's")
+        card.setCornerRadius(0)
+        #expect(card.debugTextFace.isHidden, "a dressed icon has no ground")
+        #expect(card.debugIconFace.alpha == 1, "the mark is already there")
     }
 
     @Test func aBareIconAppearsWhenItsArtLands() {
@@ -300,7 +255,6 @@ struct PinCardIconFloorTests {
         #expect(card.alpha == 1, "and appears the instant art lands")
         #expect(!card.debugTextFaceIsVisible)
 
-        card.setContentOpacity(0.5)
         card.setFace(.icon)
         #expect(!card.debugTextFaceIsVisible, "re-facing cannot put the disc back either")
     }
@@ -351,12 +305,11 @@ struct PinCardIconFloorTests {
     ///
     /// Invisible at rest on every face, which is why it went unwritten for so
     /// long: a marker is 44 or 56pt, exactly the size at which its face covers
-    /// its card. A REVEAL WINDOW is several hundred points across and
+    /// its card. A card several hundred points across is another matter:
     /// `layoutIconFace` deliberately caps the mark at its authored size, so
-    /// everything around the mark is whatever else the card is holding — and
-    /// `MapPinRevealSource.marker` dresses every stand-in with the pin's cover,
-    /// an icon post's wire thumbnail included. Filmed as a photograph appearing
-    /// from nowhere as the window closed.
+    /// everything around the mark is whatever else the card is holding — an
+    /// icon post's wire thumbnail included. Filmed (on the text window, until
+    /// #3019) as a photograph appearing from nowhere.
     ///
     /// A TEXT face carries the same cover and is saved only by an opaque disc
     /// that happens to fill the window, which is why this asserts all three
@@ -379,47 +332,4 @@ struct PinCardIconFloorTests {
         media.imageView.image = cover
         #expect(media.imageView.isHidden == false, "a media face IS its cover")
     }
-
-    /// ⚠️ THE DISC'S CONTENT IS WHICHEVER OF THE TWO IS DRAWN.
-    ///
-    /// `PinTextFaceView` shows the author's picture when one has loaded and a
-    /// fallback mark when none has, and the reveal's content channel used to
-    /// fade only the mark. That is a rule that holds exactly in the case that
-    /// happens to be showing.
-    ///
-    /// It broke twice over: a TEXT marker's reveal kept the author's photograph
-    /// at full opacity while everything else left, and an ICON marker — which
-    /// then BORROWED this disc as its container and asked for its content to be
-    /// silent — closed onto that photograph. A post with no media at all,
-    /// showing a picture, which is what made it read as impossible.
-    ///
-    /// The icon half of that is now settled at the root: a dressed icon shows
-    /// no disc at all, so it can carry nothing. The TEXT half stands, and it is
-    /// what this pins.
-    @Test func theDiscFadesWhicheverOfItsTwoPicturesIsDrawn() {
-        let card = PinCardView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
-        card.setFace(.text)
-        card.setTextAvatar(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { c in
-            UIColor.red.setFill()
-            c.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
-        })
-
-        card.setContentOpacity(0)
-        #expect(card.debugTextFaceGlyph.alpha == 0)
-        #expect(card.debugTextFaceAvatar.alpha == 0,
-                "the author's picture is the disc's content too")
-
-        // …and the icon half, at the root: nothing to carry, because there is
-        // no container to carry it.
-        let dressed = PinCardView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
-        dressed.setFace(.icon)
-        dressed.setTextAvatar(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { c in
-            UIColor.red.setFill()
-            c.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
-        })
-        dressed.setIcon((art(), 0))
-        dressed.setContentOpacity(0)
-        #expect(dressed.debugTextFace.isHidden, "a dressed icon closes onto nothing at all")
-    }
 }
-

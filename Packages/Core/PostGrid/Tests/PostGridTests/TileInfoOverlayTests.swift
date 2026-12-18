@@ -252,8 +252,8 @@ struct TileInfoOverlayTests {
         ) == nil)
     }
 
-    /// The copy rides a window: at any size it keeps the words wrapped at the
-    /// tile's width and pinned to the foot, scaled — never re-wrapped.
+    /// The copy rides the flight's card: at any size it keeps the words wrapped
+    /// at the tile's width and pinned to the foot, scaled — never re-wrapped.
     @Test func theFlightsCopyIsPosedNotRelaidOut() throws {
         let copy = try #require(PostGridTileCell.makeInfoOverlay(
             for: Self.post(), restingSize: Self.large, imagePipeline: Self.pipeline
@@ -265,42 +265,5 @@ struct TileInfoOverlayTests {
         let scale = page.width / Self.large.width
         #expect(copy.debugCaptionWrapWidth == wrap)
         #expect(abs(copy.debugAuthorFrame.maxY - (page.height - 10 * scale)) < 0.5)
-    }
-
-    /// The close's stand-in lands wearing the slot's words — decided at the
-    /// LANDING size, so a window still far larger (or smaller) than the tile
-    /// never swaps variant mid-close, and the words keep their wrap.
-    @Test func theStandInWearsTheLandingTilesWords() throws {
-        let standIn = PostGridTileStandInView(
-            post: Self.post(), size: Self.large, imagePipeline: Self.pipeline, showsInfo: true
-        )
-        let tile = try #require(standIn.subviews.first as? PostGridTileCell)
-        let overlay = try #require(tile.debugInfoOverlay)
-        #expect(tile.infoVariant == .full)
-        #expect(overlay.debugCaptionFrame.width > 0, "laid out before the window ever moves it")
-        let wrap = overlay.debugCaptionWrapWidth
-
-        for size in [CGSize(width: 402, height: 874), CGSize(width: 60, height: 60)] {
-            standIn.frame = CGRect(origin: .zero, size: size)
-            standIn.layoutIfNeeded()
-            #expect(tile.debugInfoOverlay === overlay, "the variant never changes with the window")
-            #expect(overlay.debugCaptionWrapWidth == wrap)
-            let scale = size.width / Self.large.width
-            #expect(abs(overlay.debugAuthorFrame.maxY - (size.height - 10 * scale)) < 0.5)
-        }
-
-        // Back at the landing size, the stand-in IS the tile.
-        standIn.frame = CGRect(origin: .zero, size: Self.large)
-        standIn.layoutIfNeeded()
-        let cell = self.tile(Self.large)
-        let own = try #require(cell.debugInfoOverlay)
-        #expect(overlay.debugCaptionFrame == own.debugCaptionFrame)
-        #expect(overlay.debugAuthorFrame == own.debugAuthorFrame)
-
-        // Without the flag the stand-in is the plain tile it always was.
-        let plain = PostGridTileStandInView(post: Self.post(), size: Self.large, imagePipeline: Self.pipeline)
-        let plainTile = try #require(plain.subviews.first as? PostGridTileCell)
-        #expect(plainTile.debugInfoOverlay == nil)
-        #expect(plainTile.debugShowsCornerLikes)
     }
 }

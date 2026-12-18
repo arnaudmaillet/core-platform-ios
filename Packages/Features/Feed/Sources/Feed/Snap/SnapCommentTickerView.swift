@@ -454,15 +454,6 @@ final class SnapCommentTickerView: UIView {
         if !held { startIfNeeded() }
     }
 
-    /// The page has just landed by a flight that never held the chrome (a
-    /// reveal): bubbles that entered during the flight, behind the replica,
-    /// go, and the band starts empty now, as every start does (#2000).
-    func replayEntrance() {
-        guard mode == .conveying, window != nil else { return }
-        stopStream()
-        startIfNeeded()
-    }
-
     private func startIfNeeded() {
         Self.refreshAppearance(from: appearanceStore)
         #if DEBUG

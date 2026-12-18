@@ -317,8 +317,8 @@ struct CaptionRowFollowTests {
 
     /// ⚠️ NO FOLLOW ON A PROFILE'S POST LISTS (#2419, the owner 2026-11-28):
     /// a page whose host turns `offersAuthorFollow` off binds its rows'
-    /// bands with no Follow, whatever the relation, and its dismissal's
-    /// stand-in draws none either. On, the same page offers it.
+    /// bands with no Follow, whatever the relation. On, the same page offers
+    /// it.
     @Test(arguments: [false, true])
     func aPageOffersTheBandsFollowOnlyWhenItsHostDoes(_ offers: Bool) async {
         let graph = CaptionGraph(answers: [ava: .notFollowing])
@@ -338,8 +338,6 @@ struct CaptionRowFollowTests {
         let expected: AuthorFollowOffer = offers ? .follow : .none
         #expect(row.authorFollowOffer == expected)
         #expect(row.debugAuthorFollowButton.isHidden == !offers)
-        // The row isn't in the page's list: the stand-in's fallback path.
-        #expect(page.standInAuthorFollow(for: post) == expected, "the stand-in disagrees with the row")
     }
 }
 

@@ -360,7 +360,7 @@ final public class PostGridFlightCard: UIView {
     /// source wears them.
     ///
     /// ⚠️ AND THE OVERLAY IS LAID OUT HERE, in whatever block is posing the
-    /// card, for `RevealStage.apply`'s reason: its pieces are placed in its
+    /// card: its pieces are placed in its
     /// own `layoutSubviews`, and a layout pass UIKit defers to the end of the
     /// turn runs OUTSIDE the flight's animation. Its frame then travelled with
     /// the window while the caption inside jumped to where it lands — riding
@@ -573,7 +573,7 @@ final public class PostGridFlightCard: UIView {
     /// allowed where the flight's other fades are not. Two half-drawn layers over
     /// the card's floor is the "two half-drawn overlays" that
     /// `ZoomFlight.poseInterpolated` rules out for the chrome alphas and that
-    /// `RevealTransition`'s window law rules out for the caption. With one opaque
+    /// the text window's law ruled out for the caption (until #3019). With one opaque
     /// operand behind, every intermediate frame is an opaque sum of two
     /// photographs — a whole picture, never two transparent ones.
     ///

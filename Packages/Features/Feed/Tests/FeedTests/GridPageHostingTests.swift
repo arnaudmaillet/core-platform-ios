@@ -157,22 +157,4 @@ struct GridPageHostingTests {
         let savingRow = try #require(saving.debugCell(for: PostID("p0")) as? PostGridListRowCell)
         #expect(savingRow.onBookmarkTapped != nil)
     }
-
-    // MARK: - One close window
-
-    /// A row's window aligns caption on caption only when asked; a tile's is
-    /// the tile's own window.
-    @Test func theCloseWindowFollowsTheHostsAlignment() throws {
-        let page = page(style: .list, posts: posts(4, kind: .text))
-        let post = try #require(page.posts.first)
-        let aligned = try #require(page.closeWindow(
-            for: post, alignsPageToSource: true, willStageDismissal: {}, dismissalDidEnd: { _ in }
-        ))
-        #expect(aligned.alignsPageToSource)
-        let still = try #require(page.closeWindow(
-            for: post, alignsPageToSource: false, willStageDismissal: {}, dismissalDidEnd: { _ in }
-        ))
-        #expect(!still.alignsPageToSource)
-        #expect(still.captionEnd == nil && still.authorBand == nil)
-    }
 }

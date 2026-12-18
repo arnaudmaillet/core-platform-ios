@@ -11,22 +11,9 @@ import UIKit
 @testable import Profile
 @testable import ProfileData
 
-/// **A card-shaped close onto a TILE lands as that tile (#888).**
-///
-/// Filmed on the viewer's own profile: open a Discover pair's photo, page onto
-/// a text post, close. The close is a window (the text page has nothing to
-/// fly), and it lands on the post that opened the feed. Its stand-in and its
-/// shape were a ROW's — a whole post card (author band, picture, comment chip)
-/// at the pair's width on the card's white, with the row's author band
-/// borrowed for the flight — so the old default post card faded in over the
-/// page and was then swapped for the photo tile.
-///
-/// The arrival cell decides: a tile lands as its twin
-/// (`PostGridTileStandInView`) on the tile's corner and fill, a row as the
-/// card it always was.
-///
-/// And a MEDIA close onto a worded tile carries the tile's words (#910), so
-/// they are on the landed frame rather than following it.
+/// **A MEDIA close onto a worded tile carries the tile's words (#910)**, so
+/// they are on the landed frame rather than following it. (The text window's
+/// tile landings, #888, went with the window in #3019.)
 @MainActor
 struct ProfileTileCloseLandingTests {
     private struct SilentFetcher: ImageFetching {
@@ -121,76 +108,6 @@ struct ProfileTileCloseLandingTests {
         screen.feedHero = { _, _, origin in handed = origin }
         screen.openGalleryPost(post, stream: [post], showingComments: false, from: page)
         return try #require(handed, "the open never reached the hero seam")
-    }
-
-    /// The bug itself: a pair's photo opened by a flight, closed from a text
-    /// page. The window lands as the pair's own card — For You's paired card
-    /// since the profile's pages are For You's (#1273) — at the slot's size,
-    /// on the card's corner, with no author band borrowed and no caption to
-    /// align to.
-    @Test func aPairsCloseLandsAsItsTileNotAsAPostCard() throws {
-        let page = self.page(.discover, posts: corpus())
-        let pair = try #require(page.segments.first { $0.isPairs }?.posts.first)
-        try realize(pair.id, on: page)
-        let slot = try #require(page.rowFrame(for: pair.id, in: page))
-
-        let reveal = try #require(try origin(opening: pair, from: page).textReveal)
-
-        let standIn = try #require(reveal.makeDismissStandIn(nil))
-        #expect(!(standIn is RevealDismissCardView), "the close lands as a post card, not as the pair")
-        #expect(standIn.bounds.size == slot.size, "the twin is not the slot's size")
-        #expect(reveal.authorBand == nil, "a post card's header is borrowed into a tile's flight")
-        #expect(reveal.alignsPageToSource == false, "the page is aligned to a caption a tile does not have")
-        #expect(reveal.cornerRadius == PostShelfMediaCardCell.cornerRadius, "not the pair's own corner")
-    }
-
-    /// A chunk's tile, the same rule at the mosaic's corner.
-    @Test func aChunkTilesCloseLandsAsItsTile() throws {
-        let page = self.page(.discover, posts: corpus())
-        let tile = try #require(page.segments.first { $0.chunk != nil }?.posts.first)
-        try realize(tile.id, on: page)
-        let slot = try #require(page.rowFrame(for: tile.id, in: page))
-
-        let reveal = try #require(try origin(opening: tile, from: page).textReveal)
-
-        let standIn = try #require(reveal.makeDismissStandIn(nil))
-        #expect(standIn is PostGridTileStandInView)
-        #expect(standIn.bounds.size == slot.size)
-        #expect(reveal.authorBand == nil)
-        #expect(reveal.alignsPageToSource == false)
-        #expect(reveal.cornerRadius == ChaoticSliceLayout.harmonisedCornerRadius)
-    }
-
-    /// The media gallery's bricks ("View all") are tiles too.
-    @Test func aMediaGalleryBricksCloseLandsAsItsTile() throws {
-        let photos = (0..<12).map { post($0, .photo) }
-        let page = self.page(.grid, posts: photos)
-        try realize(photos[3].id, on: page)
-
-        let reveal = try #require(try origin(opening: photos[3], from: page).textReveal)
-
-        #expect(reveal.makeDismissStandIn(nil) is PostGridTileStandInView)
-        #expect(reveal.cornerRadius == ChaoticSliceLayout.harmonisedCornerRadius)
-        #expect(reveal.authorBand == nil)
-    }
-
-    /// ⚠️ ROWS ARE UNCHANGED: a text row still closes onto its card — the
-    /// row-shaped stand-in, the card's corner and white, the page aligned to
-    /// its caption, the band borrowed.
-    @Test func aTextRowStillLandsAsItsCard() throws {
-        let page = self.page(.discover, posts: corpus())
-        let text = try #require(page.segments.first { $0.chunk == nil && !$0.isPairs }?
-            .posts.first { $0.kind == .text })
-        try realize(text.id, on: page)
-
-        let reveal = try #require(try origin(opening: text, from: page).textReveal)
-
-        #expect(reveal.makeDismissStandIn(nil) is RevealDismissCardView)
-        #expect(reveal.alignsPageToSource == true)
-        #expect(reveal.cornerRadius == nil, "a row's window lost the card's corner")
-        #expect(reveal.fill == PostGridListRowCell.cardFillColor)
-        let band = try #require(page.textRowAuthorBand(for: text.id), "the row draws no band to borrow")
-        #expect(reveal.authorBand == band)
     }
 
     // MARK: - The words a media close carries home (#910)

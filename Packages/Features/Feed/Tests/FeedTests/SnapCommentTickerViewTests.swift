@@ -196,18 +196,6 @@ struct SnapCommentTickerViewTests {
         }
     }
 
-    /// A reveal's landing (a flight that never held the chrome): what entered
-    /// behind the replica goes, and the band starts empty.
-    @Test func aRevealLandingStartsEmpty() {
-        hosting { window in
-            let ticker = makeTicker(in: window)
-            ticker.setActive(true)
-            ticker.debugFillBand()
-            ticker.replayEntrance()
-            #expect(bubbleViews(ticker).isEmpty)
-        }
-    }
-
     /// ⚠️ A PAGE THAT LANDS JOINS THE POOL (#2005): comments that keep every
     /// old one merge into the tape; nothing on screen moves or restarts.
     @Test func aLandedPageMergesWithoutARestart() {

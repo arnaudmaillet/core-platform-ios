@@ -33,10 +33,9 @@ import UIKit
 /// Under the identity, the profile's tray: "Add to Map Favourites" (#2703)
 /// and its QR code; the balance keeps the top-right slot.
 ///
-/// An ordinary navigation citizen — tab bar visible, the native back swipe —
-/// that says where a post opened from one of its own tiles or cards closes
-/// (`CardCloseLanding`). The map's route that put it under a cluster's feed,
-/// with its flight home to the marker, went with #2689 and #2700.
+/// An ordinary navigation citizen — tab bar visible, the native back swipe.
+/// The map's route that put it under a cluster's feed, with its flight home
+/// to the marker, went with #2689 and #2700.
 final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> {
     /// The page: For You's own list (`.discover` — cards and mosaic
     /// stretches) over the place's posts in the `recent` order, led by
@@ -179,24 +178,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
     /// How many hydrations actually reached the page.
     private var renders = 0
 
-    // MARK: - The close home to this page
-
-    /// The feed's reveal down onto one of this page's text cards: the
-    /// reader's own (`FeedFeatureBuilding.textRevealGeometry`), handed in by
-    /// the builder. Nil: such a close falls back to the plain slide.
-    var revealGeometry: ((UIViewController, TextRevealOrigin) -> RevealGeometry?)?
-    /// Where a flight left THIS page from — nil whenever the open post did
-    /// not come from here: such a close has nowhere on this page to land.
-    private var departure: Departure?
-
-    private enum Departure {
-        /// A post of the Recent list — a card or a mosaic tile.
-        case list(PostID)
-        /// A card of the Popular row, closed through the window its origin
-        /// described (`PostShelfOrigins.card`).
-        case card(TextRevealOrigin)
-    }
-
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         // A page opened alone (a link, #985) starts at its header.
@@ -214,14 +195,14 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         view.layoutIfNeeded()
         restingBarCover = floatingBarCover
         applyLandingOcclusion()
-        // ⚠️ THE BELT FOR A CONCEALED ROW, and it has to live here.
+        // ⚠️ THE BELT FOR A CONCEALED TILE, and it has to live here.
         //
-        // A window opened from a row hides that row for as long as it is in
-        // the air, and only the reveal's own completion pays it back. Every
-        // other way off the pushed post — an unwind, a `popToRoot`, a
-        // `setViewControllers` — leaves the row invisible for the rest of the
-        // session. Whatever happened above, nothing on THIS page may be hidden while it
-        // is the screen: the same blanket rule the map applies to its markers.
+        // A flight hides the tile it took off from, and only its own return
+        // pays it back. Every other way off the pushed post — the slide close
+        // of a page paged onto words, an unwind, a `popToRoot` — leaves the
+        // tile invisible for the rest of the session. Whatever happened above,
+        // nothing on THIS page may be hidden while it is the screen: the same
+        // blanket rule the map applies to its markers.
         clearLandingConcealment()
         // The tap's playback claim (`PostGridPageView.open` focuses the tapped
         // post) ends with the round trip, as the other grid hosts end it in
@@ -230,9 +211,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         activityPage.endPlaybackHandoff()
         shelf.endPlaybackHandoff()
         shelf.clearConcealments()
-        // The flight that left here is over, whichever way it ended. A stale
-        // departure would answer for the NEXT close.
-        departure = nil
         syncAutoplay()
         #if DEBUG
         scheduleDebugPopIfRequested()
@@ -399,16 +377,15 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
                     debugFlightBeforeTileOpen = ZoomTransitionController.debugMostRecent
                     debugDidOpenTile = true
                     let grid: PostGridPageView? = activityPage
-                    // The ELECTION, not just the tap: a text row that opens with
-                    // no window is a plain push, and a plain push looks like a
-                    // perfectly good animation. Only the line says which happened.
+                    // The ELECTION, not just the tap: a text post opens with the
+                    // plain push (#3019), and a plain push looks like a perfectly
+                    // good animation. Only the line says which happened.
                     let post = grid?.posts.indices.contains(index) == true
                         ? grid?.posts[index] : nil
-                    let window = post.flatMap { p in grid.flatMap { textTileReveal(for: p, in: $0) } }
                     let postCount = grid?.posts.count ?? -1
                     let postName = post?.id.rawValue ?? "nil"
                     let hasHero = post.flatMap { grid?.heroAppearance(for: $0.id) } != nil
-                    print("[place] opening tile \(index) from tab \(activeIndex) posts=\(postCount) post=\(postName) hero=\(hasHero) window=\(window != nil)")
+                    print("[place] opening tile \(index) from tab \(activeIndex) posts=\(postCount) post=\(postName) hero=\(hasHero)")
                     // ⚠️ THROUGH THE DELEGATE, NOT THE HOST'S OWN METHOD. Calling
                     // `openTile` directly skips `didSelectItemAt` and therefore
                     // `PostGridPageView.open(at:)`, which is where a tap REMEMBERS
@@ -640,7 +617,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         }
         shelf.onOpen = { [weak self] open in
             guard let self else { return }
-            departure = open.origin.textReveal.map(Departure.card)
             openPost(self, open.origin, open.stream.map(\.id))
         }
         shelf.onViewAll = { [weak self] in self?.pushPopularList() }
@@ -1516,9 +1492,6 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         // in on a close. Closed by `viewDidAppear`'s `endPlaybackHandoff`.
         let origin = grid.heroOrigin(
             opening: tapped, stream: stream, in: view,
-            // A tile of words opens through its window; a row of words pushes
-            // natively and needs none (#2243, #2290).
-            textReveal: textTileReveal(for: tapped, in: grid),
             // A TEXT post's page IS its thread — see `opensComments`.
             opensComments: showingComments && tapped.kind != .text,
             // This page manages its own freeze (`clearLandingConcealment`).
@@ -1526,229 +1499,26 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
             continuation: continuation
         )
         continuationGrid = grid
-        // Remembered for the CLOSE: a flight opened from this page has a tile
-        // to go home to — see `cardCloseGeometry`. Cleared when this page is
-        // the screen again (`viewDidAppear`), so a stale departure can never
-        // answer for a later flight that came from somewhere else.
-        departure = .list(tapped.id)
         openPost(self, origin, stream.map(\.id))
-    }
-
-    /// Which posts on this screen are even CANDIDATES for a window.
-    ///
-    /// Pure and apart from the view for the reason the other two rules on this
-    /// screen are: both ways of getting it wrong are silent. A media row handed
-    /// a window would open a card onto a photograph the card does not draw; a
-    /// text row denied one keeps the plain push, which is a perfectly good
-    /// slide and looks like nothing is broken — which is exactly how it went
-    /// unnoticed on this surface in the first place.
-    ///
-    /// `onListTab` rather than "which tab is up": Discover is a GRID, whose
-    /// text posts are tiles with no caption to open out of, and a future third
-    /// tab must not inherit a window by sitting at the right index.
-    static func textWindowIsAvailable(for post: GalleryPost, onListTab: Bool) -> Bool {
-        onListTab && post.kind == .text
-    }
-
-    /// The window a text TILE of the Activity list opens through, or nil for
-    /// anything else — which keeps the plain push (or the flight) as the
-    /// honest floor.
-    ///
-    /// Only the Activity tab can produce one: Discover is `.grid`, whose text
-    /// posts are tiles with no caption to open out of. Asked of the page that
-    /// was actually tapped rather than assumed, so a future third tab cannot
-    /// inherit a window it cannot draw.
-    ///
-    /// ⚠️ NO WINDOW FOR A ROW since #2290. A text ROW opened through a
-    /// marker-shaped window grown from its card; a list's row of words opens
-    /// with the native push now (`PostGridPageView.opensWithNativePush`), whose
-    /// close is the native pop (`presentSnapFeedHero` ignores the window for
-    /// it), so the row's window was built for nothing. A media row's
-    /// flight-opened close lands through this page's own `CardCloseLanding`.
-    private func textTileReveal(
-        for post: GalleryPost, in grid: PostGridPageView
-    ) -> TextRevealOrigin? {
-        // ⚠️ THE MODEL SAYS WHAT THE POST IS, the page only says whether it can
-        // be described. Asking `heroAppearance` for the first half conflates
-        // "has no media" with "has no realized cell", and an off-screen MEDIA
-        // row would answer the same as a text one. The rect stays a question
-        // for the page — a window needs somewhere to open from, and nil there
-        // is the documented plain-push floor.
-        guard Self.textWindowIsAvailable(for: post, onListTab: grid === activityPage),
-              grid.rowFrame(for: post.id, in: grid) != nil
-        else { return nil }
-        let anchor = post.id
-        // A TILE of the list's mosaic (or a paired card) opens through its
-        // own window — its shape and ground, nothing to align.
-        if grid.drawsAsTile(anchor) {
-            return grid.tileWindow(
-                for: post,
-                willStageDismissal: { [weak self] in
-                    guard let self else { return }
-                    view.layoutIfNeeded()
-                    activityPage.beginHeroFreeze()
-                    activityPage.revealPost(anchor, clearing: landingOcclusion)
-                    view.layoutIfNeeded()
-                },
-                dismissalDidEnd: { [weak self] committed in
-                    guard let self else { return }
-                    activityPage.endHeroFreeze()
-                    if !committed { activityPage.clearRevealConcealment() }
-                }
-            )
-        }
-        // A row of words opens and closes natively (#2243, #2290): no window.
-        return nil
     }
 }
 
 // MARK: - The close home to this page
 
-/// Where a post opened from THIS page closes: home to the tile or the card it
-/// left. `RowCardCloseLanding.cardCloseLanding` asks the presenter first, so
-/// this page answers for its own closes; a close with no departure here has
-/// nowhere to land, and `nil` selects the plain slide.
-extension PlaceProfileViewController: CardCloseLanding {
-    func cardCloseGeometry(dismissing feed: UIViewController) -> RevealGeometry? {
-        switch departure {
-        case .list(let id):
-            return tileCardCloseGeometry(dismissing: feed, departing: id)
-        case .card(let origin):
-            // Home to the Popular card it left, through the window its
-            // origin described.
-            return revealGeometry?(feed, origin)
-        case nil:
-            return nil
-        }
-    }
-
+extension PlaceProfileViewController {
+    /// Puts back whatever a flight hid on this page, whoever finished the
+    /// close: a page paged onto words closes with the slide (#3019), and the
+    /// flight's own return — the only thing that unhides its tile — never
+    /// runs. BOTH pages: which one held it depends on the tab the viewer
+    /// opened from, and by the time this runs that is no longer a question
+    /// worth asking.
     func clearLandingConcealment() {
-        // BOTH channels, on BOTH pages: the flight hid the departure at the
-        // push and only its own return puts that back, so a visit that ends on
-        // a text post — closed by the card driver — would leave it blank. Which
-        // page held it depends on which tab the viewer opened from, and by the
-        // time this runs that is no longer a question worth asking.
         for hosted in hostedPages {
             let grid = hosted
-            grid.clearRevealConcealment()
             grid.clearHeroConcealment()
             grid.endHeroFreeze()
         }
         shelf.clearConcealments()
-    }
-
-    /// The close for a flight this page itself opened: home to the very tile
-    /// the viewer tapped, on the tab they tapped it on.
-    ///
-    /// ⚠️ NO SUBSTITUTION: the viewer chose the tile, and the product rule for
-    /// this screen is that the arrival is always the post the flight opened.
-    /// A ranked list is also not free to be re-pointed into.
-    ///
-    /// ⚠️ THE FLIGHT'S CONCEALMENT COMES OFF FIRST, before anything is
-    /// measured. The push hid the departure through the HERO channel
-    /// (`setHeroHidden`), and only the flight's own return leg pays that back —
-    /// a return this close is replacing. Left alone the window shrinks onto a
-    /// hole, and the restore must land a beat BEFORE the window retires, never
-    /// after: at the landing rect the cell and the window are identical, so
-    /// swapping them inside one transaction is invisible while doing it in two
-    /// is a flash of empty grid.
-    ///
-    /// The REVEAL's own channel then takes over and hides the same cell for the
-    /// length of the close, which is what stops it showing beside the window.
-    /// (That channel used to resolve a list-row cell only, so on the Discover
-    /// grid both its hide and its restore landed on nothing — fixed in
-    /// `setRevealConcealed`, which now switches on the cell like the hero
-    /// channel beside it always has.)
-    private func tileCardCloseGeometry(
-        dismissing feed: UIViewController, departing anchor: PostID
-    ) -> RevealGeometry? {
-        let grid = activityPage
-        grid.clearHeroConcealment()
-        stageActivityLanding(for: anchor)
-        guard let post = grid.post(for: anchor),
-              grid.rowFrame(for: anchor, in: grid) != nil
-        else {
-            debugLogLanding("no realized departure for \(anchor.rawValue)")
-            return nil
-        }
-        debugLogLanding("landing on its own departure \(anchor.rawValue)")
-        let staged: () -> Void = { [weak self] in
-            guard let self else { return }
-            // And again, for the same reason: the pass that SETS an offset
-            // does not realize the cells at it.
-            activityPage.clearHeroConcealment()
-            stageActivityLanding(for: anchor)
-        }
-        let ended: (Bool) -> Void = { [weak self] committed in
-            guard let self else { return }
-            activityPage.endHeroFreeze()
-            if !committed { activityPage.clearRevealConcealment() }
-        }
-        // A mosaic TILE (or a paired card) closes as its own window — its
-        // shape, its ground, its corner.
-        let origin: TextRevealOrigin
-        if grid.drawsAsTile(anchor),
-           let window = grid.tileWindow(for: post, willStageDismissal: staged, dismissalDidEnd: ended) {
-            origin = window
-        } else {
-            origin = TextRevealOrigin(
-                rowFrame: { [weak self] space in self?.activityPage.rowFrame(for: anchor, in: space) },
-                // No cut: a row's caption belongs to the DEPARTURE post while
-                // the page being closed may be showing a different one.
-                captionEnd: nil,
-                depthView: { [weak self] in self?.activityPage },
-                makeDismissStandIn: { [weak self] _ in
-                    // The settled post is deliberately ignored — this window
-                    // closes onto what the viewer opened.
-                    self?.activityPage.makeDismissStandIn(for: anchor)
-                },
-                // ⚠️ FALSE: a caption measured on one post cannot align a
-                // page showing another.
-                alignsPageToSource: false,
-                // The media fills the window, always — `RevealPageFit.covering`.
-                pageFit: .covering,
-                fill: PostGridListRowCell.cardFillColor,
-                setConcealed: { [weak self] concealed in
-                    self?.activityPage.setRevealConcealed(concealed, for: anchor)
-                },
-                willStageDismissal: { _ in staged() },
-                dismissalDidEnd: ended
-            )
-        }
-        return revealGeometry?(feed, origin)
-    }
-}
-
-extension PlaceProfileViewController {
-    /// `-grab-log`: why a text close did or did not get its card. The two
-    /// outcomes are indistinguishable on screen — a plain slide is what a
-    /// refusal looks like, and it is also a perfectly good animation — so the
-    /// reason has to be said out loud or a regression here is invisible.
-    private func debugLogLanding(_ message: @autoclosure () -> String) {
-        #if DEBUG
-        guard LaunchArgument.grabLog.isPassed() else { return }
-        print("[place-landing] \(message())")
-        #endif
-    }
-
-    /// Puts this page on its Activity tab with `anchor`'s card on screen —
-    /// the landing a close aims at. Idempotent: it is run once to measure and
-    /// again to land.
-    private func stageActivityLanding(for anchor: PostID) {
-        loadViewIfNeeded()
-        // ⚠️ LAY OUT BEFORE REVEALING, and this ordering is the whole of it.
-        // `revealPost` asks the collection view for the landing row's layout
-        // attributes; on a page that has only just been given a size those
-        // are nil, so the scroll goes nowhere and the row is never realized —
-        // measured as "no realized row" on the FIRST ask and a correct row on
-        // the second, which is what made the close silently fall back to a
-        // slide every time.
-        view.layoutIfNeeded()
-        activityPage.beginHeroFreeze()
-        activityPage.revealPost(anchor, clearing: landingOcclusion)
-        // And again: cells at the landed offset are realized by the pass
-        // AFTER it is set, never by the one that set it.
-        view.layoutIfNeeded()
     }
 }
 

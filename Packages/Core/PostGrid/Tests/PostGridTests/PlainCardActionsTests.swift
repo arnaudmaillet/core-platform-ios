@@ -261,76 +261,9 @@ struct PlainCardActionsTests {
         #expect(drawn == Palette.saveGoldOnMedia, "the saved star is drawn in \(String(describing: drawn))")
     }
 
-    // MARK: - The flight lands on the same line
-
-    /// ⚠️ A hero close lands a stand-in on the row: every action on the line
-    /// must be where the row draws it, in the row's ink, or the swap pops.
-    @Test func theStandInDrawsTheRowsLine() throws {
-        let width: CGFloat = 370
-        let wired = row(width: width)
-        let view = RevealDismissCardView(
-            post: Self.post(), width: width,
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            actions: .init(repost: true, bookmark: true, share: false, saved: false),
-            height: wired.bounds.height
-        )
-        view.frame = wired.bounds
-        view.layoutIfNeeded()
-        let card = try #require(view.subviews.first as? PostGridListRowCell)
-
-        let rowLine = actions(in: wired)
-        let standInLine = actions(in: card)
-        #expect(rowLine.count == standInLine.count)
-        for (a, b) in zip(rowLine, standInLine) {
-            let rowFrame = a.convert(a.bounds, to: wired.contentView)
-            let standInFrame = b.convert(b.bounds, to: card.contentView)
-            #expect(abs(rowFrame.minX - standInFrame.minX) < 0.5)
-            #expect(abs(rowFrame.maxX - standInFrame.maxX) < 0.5)
-            #expect(abs(rowFrame.minY - standInFrame.minY) < 0.5)
-            #expect(glyph(of: a) == glyph(of: b))
-            #expect(ink(of: a) == ink(of: b), "the stand-in's ink must be the row's")
-        }
-        // And that ink is the line's one ink, on the stand-in too.
-        for action in standInLine {
-            #expect(ink(of: action).allSatisfy { $0 == PostCardPillView.ink })
-        }
-    }
-
     /// The colour an action draws in: its configuration's foreground.
     private func ink(of action: AppIconButton) -> [UIColor] {
         [action.configuration?.baseForegroundColor].compactMap { $0 }
-    }
-
-    /// ⚠️ A STAKED heart flies home as the Points heart — filmed without this
-    /// (when it was red): the stand-in's heart at rest, the row's colour, the
-    /// colour changing in the landing frame.
-    @Test func aStakedHeartFliesHomeAsTheLikesHeart() throws {
-        func heart(_ view: UIView) throws -> AppIconButton {
-            try #require(walk(view, AppIconButton.self)
-                .filter { !$0.isHidden && $0.superviewChainIsVisible }
-                .max { $0.convert($0.bounds, to: view).minX < $1.convert($1.bounds, to: view).minX })
-        }
-        let wired = row()
-        wired.setViewerStake(10)
-        let view = RevealDismissCardView(
-            post: Self.post(), width: 370,
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            actions: .init(repost: true, bookmark: true, share: false, saved: false, stake: 10)
-        )
-        let card = try #require(view.subviews.first as? PostGridListRowCell)
-        #expect(try heart(card).likesHeart == nil, "a heart laid over the flying card's: it doubled the like (#1186)")
-        #expect(try heart(card).configuration?.imageColorTransformer?(.black) == LikesSymbol.tint, "the flying card's heart is not the Points pink")
-        #expect(try heart(card).isSelected == heart(wired.contentView).isSelected)
-
-        // And a staking row with no count yet keeps its heart on both.
-        let countless = RevealDismissCardView(
-            post: Self.post(reactions: nil), width: 370,
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            actions: .init(repost: false, bookmark: false, share: false, saved: false, stake: 0)
-        )
-        let bare = try #require(countless.subviews.first as? PostGridListRowCell)
-        // The line's last VISIBLE action is the heart, not the comments.
-        #expect(try heart(bare).content.symbol == PostGridListRowCell.ActionSymbol.like)
     }
 
     // MARK: - Motion (#934)

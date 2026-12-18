@@ -39,9 +39,6 @@ import UIKit
 /// of 0.21 and the bounce was squeezed into its last 60 ms. Under a cubic the
 /// keyframes ride the cubic.
 ///
-/// The text window's close lands the same way, on its own fit
-/// (`RevealLanding`, #2653).
-///
 /// ⚠️ NO DIP SINCE #2934 (the owner's device check, 2026-12-14: on a map
 /// face "the card lands on a rect smaller than the face, then the face jumps
 /// bigger", read as the wrong card). The dip was the card scaled to 0.92 of
@@ -59,10 +56,6 @@ import UIKit
 /// tenth of a point for a released grab's settle watch (at a point, a 48 pt
 /// face was handed over at 0.98 of its size).
 struct ZoomLandingBounce: Equatable, Sendable {
-    /// ⚠️ THE ONE CONSTANT. How far a landing dips below its own size, at a
-    /// tap: none (#2934) — it was 0.08. Relative to the landing size, never
-    /// to the travel, so every source and every page shape lands the same.
-    static let dip: CGFloat = 0
     /// The deepest any landing may dip.
     static let deepestDip: CGFloat = 0.13
     /// How far a landing dips under its source's size when the source asks
@@ -77,15 +70,8 @@ struct ZoomLandingBounce: Equatable, Sendable {
         #endif
         return standardHeroDip
     }()
-    /// The extra dip per unit of spring velocity past a tap-back's own
-    /// push-off: none (#2934) — a flick lands like a tap.
-    static let dipPerVelocity: CGFloat = 0
-    /// A tap-back's push-off, the velocity that earns exactly `dip` (the text
-    /// window's, `RevealLanding`). A slower release does not dip less: a grab
-    /// let go gently still lands like a tap.
-    static let tapVelocity: CGFloat = 0.6
-    /// The share of the progress the travel takes when the landing bounces
-    /// (and the text window's, `RevealLanding`): the bounce has the rest.
+    /// The share of the progress the travel takes when the landing bounces:
+    /// the bounce has the rest.
     static let arrival: CGFloat = 0.9
     /// Where in the bounce the dip bottoms out: 36 ms after the arrival.
     static let bottomShare: CGFloat = 0.45
@@ -97,10 +83,6 @@ struct ZoomLandingBounce: Equatable, Sendable {
     /// The share of the progress the travel takes: `arrival` (the card then
     /// rests on the landing, or bounces), or the whole landing.
     let travelShare: CGFloat
-
-    /// No bounce, the travel arriving at `arrival` and resting there: the
-    /// text window's landing (`RevealLanding`).
-    static let none = ZoomLandingBounce(depth: 0)
 
     /// No bounce, the travel taking the whole landing and easing into place
     /// on the hero's curve (#3005): every zoom hero's landing. Cut off at
@@ -166,27 +148,6 @@ struct ZoomLandingBounce: Equatable, Sendable {
         self.travelShare = min(max(travelShare, 0.5), 1)
     }
 
-    /// The bounce a landing seeded with `springVelocity` earns. Reduce Motion
-    /// gets none.
-    init(springVelocity: CGFloat, reducesMotion: Bool) {
-        guard !reducesMotion else { self.init(depth: 0); return }
-        let extra = max(springVelocity - Self.tapVelocity, 0) * Self.dipPerVelocity
-        self.init(depth: Self.dip + extra)
-    }
-
-    /// Timing parameters for a landing curve: a transition's own fit to its
-    /// old spring (`RevealLanding.curve`, #2653). The zoom hero lands on
-    /// `HeroTiming`.
-    @MainActor static func timing(_ curve: (CGPoint, CGPoint)) -> UICubicTimingParameters {
-        UICubicTimingParameters(controlPoint1: curve.0, controlPoint2: curve.1)
-    }
-
-    /// `curve` at `time` (0…1 of the duration): the progress the keyframes
-    /// are at (`HeroTiming.progress`).
-    static func progress(atTime time: CGFloat, curve: (CGPoint, CGPoint)) -> CGFloat {
-        HeroTiming.progress(atTime: time, curve: curve)
-    }
-
     /// How far home the travel is at the landing's `progress`: 1 from
     /// `travelShare` on.
     func travel(atProgress progress: CGFloat) -> CGFloat {
@@ -236,8 +197,8 @@ struct ZoomLandingBounce: Equatable, Sendable {
 
     /// The landing's keyframes, from inside its animation block: `travel` over
     /// the first `travelShare` of the progress, then `scale` handed each bounce
-    /// keyframe's uniform scale to draw. The zoom card (`ZoomFlight.land`) and
-    /// the text window (`RevealLanding.land`, #2653) both land through it.
+    /// keyframe's uniform scale to draw. The zoom card lands through it
+    /// (`ZoomFlight.land`).
     @MainActor
     func land(travel: @escaping () -> Void, scale apply: @escaping (CGFloat) -> Void) {
         let keyframes = keyframes

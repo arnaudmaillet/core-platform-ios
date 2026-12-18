@@ -17,8 +17,7 @@ extension PostGridListRowCell {
     /// lists draw every text post as a ROW (no ground, no corner, no edge, a
     /// hairline between posts and a wash under a press); a horizontal
     /// shelf's text card (`PostShelfSection`) is this same cell dressed as a
-    /// CARD, and the window's stand-in (`RevealDismissCardView`) builds one
-    /// too. The list's page sets `.row`; everything else keeps the card.
+    /// CARD. The list's page sets `.row`; everything else keeps the card.
     public enum Dress: Equatable, Sendable {
         /// A shelf's card: the card's tone, its corner and its edge.
         case card

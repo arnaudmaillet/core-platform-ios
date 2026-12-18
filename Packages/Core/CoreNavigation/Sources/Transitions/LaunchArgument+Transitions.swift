@@ -20,7 +20,6 @@ extension LaunchArgument {
     /// `-hero-bounce-min-points <pt>`: the least a bouncing landing dips, in points, whatever its size.
     static let heroBounceMinPoints = LaunchArgument("-hero-bounce-min-points")
     static let heroReduceMotion = LaunchArgument("-hero-reduce-motion")
-    static let textRevealLog = LaunchArgument("-text-reveal-log")
     static let zoomDemoGrabVertical = LaunchArgument("-zoom-demo-grab-vertical")
     static let zoomInterrupt = LaunchArgument("-zoom-interrupt")
     static let zoomLiveLog = LaunchArgument("-zoom-live-log")

@@ -197,7 +197,6 @@ final public class DiscoverGalleryViewController: UIViewController {
         // finished the close: a concealment belongs to a transition, and the
         // driver that finishes a close is not always the one that applied it.
         // The same sweep For You's root made on appear (until #2453).
-        page.clearRevealConcealment()
         page.clearHeroConcealment()
         // The handoff a tap opened is over: the post is a tile among tiles
         // again, and every visible one may claim a player.
@@ -258,27 +257,6 @@ final public class DiscoverGalleryViewController: UIViewController {
         #endif
         let origin = page.heroOrigin(
             opening: tapped, stream: stream, in: view,
-            // ⚠️ THE CLOSE FROM A TEXT PAGE. The feed is a pager: page from
-            // the tile's picture onto a post with only words, and there is no
-            // picture left to fly — both grabs refuse the `.card` page and the
-            // flight declines the chevron. The tile's own window is what that
-            // close lands through (`RowCardCloseLanding`), as the tile's
-            // picture rather than as a post card.
-            textReveal: page.tileWindow(
-                for: tapped,
-                willStageDismissal: { [weak page] in
-                    // Pinned before the landing is measured, the list's order.
-                    page?.beginHeroFreeze()
-                    page?.revealPost(tapped.id)
-                },
-                // No thaw here: `viewDidAppear` hands the inset back, once the
-                // pop has settled the chrome — a window's close ends before
-                // it, and a thaw then re-bases the mosaic on a mid-flight
-                // inset (`PushedPostListViewController.textRowReveal`).
-                dismissalDidEnd: { [weak page] committed in
-                    if !committed { page?.clearRevealConcealment() }
-                }
-            ),
             continuation: continuation
         )
         page.openHoldingStill(from: self) { openPost(self, origin, stream.map(\.id)) }

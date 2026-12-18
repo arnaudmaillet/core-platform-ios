@@ -6,9 +6,9 @@ import UIKit
 @testable import ThreadKit
 @testable import PostSurfaces
 
-/// The caption row is the gallery card's TWIN — a reveal opens the row into the
-/// page, so the row's closing line and the page's first line are one line seen
-/// twice. These pin that the two spell the same instant the same way.
+/// The caption row is the gallery card's TWIN — the row's closing line and the
+/// page's first line are one line seen twice, a tap apart. These pin that the
+/// two spell the same instant the same way.
 ///
 /// The failure they guard against is a last frame, which is the hardest kind to
 /// notice: everything animates correctly and then one word changes. Three
@@ -50,7 +50,7 @@ struct CaptionRowRegisterTests {
     }
 
     /// And the SEEDED one — what it shows for the length of the first fetch,
-    /// which on a reveal is the whole of the transition.
+    /// which on a push is the whole of the transition.
     ///
     /// Both, because they have to agree with EACH OTHER as much as with the
     /// card: a row that matches the card while seeded and then rewrites itself

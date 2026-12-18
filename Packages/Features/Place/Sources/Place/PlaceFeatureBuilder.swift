@@ -177,10 +177,6 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
         // full strength over it.
         // Loading starts with the page, before the push lands.
         gallery.beginLoading()
-        // A close down onto one of its text cards is the reader's own reveal.
-        gallery.revealGeometry = { [feed] page, origin in
-            feed.textRevealGeometry(closing: page, onto: origin)
-        }
         // The cards' author bands wear the relation mark (#2300).
         gallery.authorMarks = authorMarks
         // The titles' pushes — For You's own pushed screens, with the header

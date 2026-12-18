@@ -73,16 +73,6 @@ struct CompactCardLikeTests {
         #expect(cell.debugIsStaked == false)
     }
 
-    /// A tile's stand-in draws the heart the tile it lands on draws.
-    @Test func aTileStandInWearsTheViewersStake() {
-        let pipeline = ImagePipeline(fetcher: PlaceholderImageFetcher())
-        let size = CGSize(width: 150, height: 150)
-        let staked = PostGridTileStandInView(post: Self.post, size: size, imagePipeline: pipeline, viewerStake: 3)
-        #expect(staked.debugIsStaked)
-        let plain = PostGridTileStandInView(post: Self.post, size: size, imagePipeline: pipeline)
-        #expect(plain.debugIsStaked == false)
-    }
-
     /// The readout's own contract: absent with no count, the post's count
     /// otherwise, red only for the viewer's stake — and no touch of its own.
     @Test func theReadoutDrawsTheCountAndTheViewersStake() {

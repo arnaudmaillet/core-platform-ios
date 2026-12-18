@@ -229,10 +229,8 @@ final class PinCardView: UIView {
     var debugStillMediaHost: UIView { stillMediaHost }
     var debugLiveSurface: UIView { videoRenderView }
     var debugTextFace: UIView { textFaceView }
-    /// The two things the disc can DRAW — the author's picture and the fallback
-    /// mark. Its ground is the container and is deliberately not one of them.
+    /// The disc's fallback mark, drawn when the author has no picture.
     var debugTextFaceGlyph: UIView { textFaceView.debugGlyph }
-    var debugTextFaceAvatar: UIView { textFaceView.debugAvatar }
     var debugTextFaceBone: UIView { textFaceView.faceBone }
     var debugIconFace: UIView { iconFaceView }
     /// Where a donated surface is hosted; its alpha is the blend's channel for
@@ -678,9 +676,9 @@ final class PinCardView: UIView {
         }
     }
 
-    /// The author face this card is wearing, so a transition can carry it —
-    /// see `MapPinRevealSource.marker`. Reading it back rather than being told
-    /// again is what keeps the flying card and the marker the same picture.
+    /// The author face this card is wearing, so a flight can carry it
+    /// (`MapPinZoomSource`). Reading it back rather than being told again is
+    /// what keeps the flying card and the marker the same picture.
     var textAvatar: UIImage? { textFaceView.avatarImage }
 
     func setFace(_ face: Face) {
@@ -764,9 +762,6 @@ final class PinCardView: UIView {
     /// not to see.
     private func applyFaceVisibility() {
         let iconIsBare = face == .icon && wornIcon == nil
-        // A reveal may have borrowed the disc as the icon's container; re-facing
-        // or re-dressing the card takes it back.
-        textFaceView.alpha = 1
         // ⚠️ A BARE EMOTE FACE IS NOT SHOWN AT ALL (#1504, the owner
         // 2026-10-21): no author's disc standing in, no skeleton — the marker
         // appears once its emote is there (`applyIconPresence`), and never if
@@ -778,13 +773,12 @@ final class PinCardView: UIView {
         // it. The rule was never written down because at rest it cannot be
         // seen: the card is 44pt and the mark fills it exactly.
         //
-        // A REVEAL WINDOW is not 44pt. `layoutIconFace` deliberately caps the
-        // mark at its authored size and centres it, so in a window several
-        // hundred points across everything around the mark is whatever else the
-        // card is holding — and `MapPinRevealSource.marker` dresses every
-        // stand-in with `imageView.image = cover`, an icon post's wire
-        // thumbnail included. Filmed as a photograph appearing from nowhere
-        // behind the icon as the window closed.
+        // A card larger than 44pt is another matter. `layoutIconFace`
+        // deliberately caps the mark at its authored size and centres it, so in
+        // a card several hundred points across everything around the mark is
+        // whatever else the card is holding — an icon post's wire thumbnail
+        // included. Filmed (on the text window, until #3019) as a photograph
+        // appearing from nowhere behind the icon.
         //
         // ⚠️ `!= .media`, NOT `== .icon`. The first cut of this rule named the
         // face that was filmed, and a rule that names one case is a rule that
@@ -856,13 +850,13 @@ final class PinCardView: UIView {
     /// annotation view's.
     ///
     /// ⚠️ WRITTEN ONLY WHEN THIS RULE'S OWN ANSWER CHANGES, never to correct
-    /// whatever the alpha is (#1638). A reveal's stand-in is a `PinCardView`
-    /// whose alpha the WINDOW owns: 0 while the finger is down, 1 only on a
-    /// committed release. Every pose re-rounds the card (`setCornerRadius`),
+    /// whatever the alpha is (#1638). A transition may own a card's alpha
+    /// (the text window's stand-in did: 0 while the finger was down, 1 only on
+    /// a committed release). Every pose re-rounds the card (`setCornerRadius`),
     /// which re-runs this — and comparing the alpha with "shown" put it back
-    /// to 1 on every frame: the marker's media flashed in the window as a grab
-    /// began, and filled it on a grab let go short of the threshold (the
-    /// owner, on device, 2026-10-23).
+    /// to 1 on every frame: the marker's media flashed as a grab began, and
+    /// filled the card on a grab let go short of the threshold (the owner, on
+    /// device, 2026-10-23).
     private func applyIconPresence(awaiting: Bool) {
         guard awaiting != hiddenAwaitingIcon else { return }
         hiddenAwaitingIcon = awaiting
@@ -1128,17 +1122,8 @@ final class PinCardView: UIView {
     /// arrival content. Alpha-only, so calling this inside an animation block
     /// sweeps it with the rest of the flight.
     ///
-    /// ⚠️ DELIBERATELY NOT PART OF `setContentOpacity`. That channel owns the
-    /// ring as well as the cover, and it owns it for a reason of its own (a
-    /// border reads as an outline drawn around the whole screen at full size,
-    /// so it has to be gone well before the window is — see the note there).
-    /// A blend riding it would drag the ring's fade onto the pictures' clock.
-    /// That direction still holds: nothing here touches the ring.
-    ///
-    /// The other direction does not, and deliberately so — `setContentOpacity`
-    /// re-aims this blend whenever a departure picture is loaded, because the
-    /// reveal has only that one ramp to hand a picture over on. See the note
-    /// there. A card with no departure picture is unaffected either way.
+    /// Nothing here touches the ring: a border reads as an outline drawn
+    /// around the whole screen at full size, and its fade keeps its own clock.
     func setBlend(_ t: CGFloat) {
         blend = min(max(t, 0), 1)
         applyBlend()
@@ -1151,7 +1136,7 @@ final class PinCardView: UIView {
     /// where the flight's other fades are not. Two half-drawn layers over the
     /// card's own ground is the "two half-drawn overlays" that
     /// `ZoomFlight.poseInterpolated` rules out for the chrome alphas and that
-    /// `RevealTransition`'s window law rules out for the caption. With one
+    /// the text window's law ruled out for the caption (until #3019). With one
     /// opaque operand behind, every intermediate frame is an opaque sum of two
     /// photographs — a whole picture, never two transparent ones.
     ///
@@ -1159,8 +1144,7 @@ final class PinCardView: UIView {
     /// objection those two laws raise is about TEXT and LINE ART, and it does
     /// reach the media→icon row: the arrival operand there is `textFaceView` AS
     /// A WHOLE — the disc AND the glyph, one opaque unit. Fading the glyph
-    /// alone (which is exactly what `setContentOpacity` does, for its own
-    /// reasons) would blend a symbol over a see-through ground and draw the two
+    /// alone would blend a symbol over a see-through ground and draw the two
     /// half-finished drawings the law forbids.
     private func applyBlend() {
         // ⚠️ A DONATED SURFACE IS A BLEND OPERAND IN ITS OWN RIGHT, which is why
@@ -1415,93 +1399,6 @@ final class PinCardView: UIView {
         surface.center = CGPoint(x: host.bounds.midX, y: host.bounds.midY)
     }
 
-}
-
-// MARK: - RevealStandInShaping
-
-/// The pin's face is ALSO what a reveal's window opens as and closes onto — the
-/// same argument that makes it the hero's flying card, applied to the other
-/// transition. `setCornerRadius` is already the shape channel; this adds the
-/// content one, so the two can be handed over separately.
-extension PinCardView: RevealStandInShaping {
-    /// The marker's CONTENT, which the page repeats none of: the glyph, the
-    /// cover, and the ring that draws the marker's edge. Not the ground under
-    /// them — that is the fill, faded by the view's own alpha, and it is the
-    /// colour the page is wearing on the other side of the hand-off.
-    ///
-    /// The ring goes with the content on purpose. It reads as a marker's border
-    /// at 44pt and as an outline drawn around the screen at full size, so it
-    /// has to be gone well before the window is.
-    func setContentOpacity(_ alpha: CGFloat) {
-        // ⚠️ UNDER A DRESSED ICON THIS CHANNEL MOVES NOTHING BUT THE FURNITURE.
-        //
-        // A mark is not a picture of a place — it is the thing the author chose
-        // to say, and it reads at 44pt or not at all. So it does not grow with
-        // the window and it does not fade in: it is already drawn, centred, at
-        // its authored size, from the first frame, and there is nothing around
-        // it. A window closing onto such a marker ends on the map.
-        //
-        // ⚠️ IT USED TO BORROW THE TEXT DISC AS A CONTAINER — "what arrives
-        // gradually is the DISC AROUND IT" — and that borrow was a SECOND GREY
-        // of the very colour this route exists to refuse.
-        //
-        // The lines that stood here un-hid `textFaceView` — `.systemBackground`
-        // wrapped around a full-bleed `.secondarySystemBackground` disc, given
-        // `floorCornerRadius = 0` under a dressed icon, i.e. a hard opaque
-        // SQUARE at the window's own size — and drove its alpha with this
-        // channel. `applyFaceVisibility` sets the same `isHidden` back to true,
-        // so which of the two won was a CALL-ORDER ACCIDENT that differed per
-        // leg: the present and the chevron run `RevealStage.apply` last and the
-        // disc stayed hidden, the finger drag runs `setContentOpacity` last and
-        // it did not. The "container assembling itself around the mark" this
-        // comment used to promise was therefore never delivered on any leg —
-        // it only ever appeared as a grey block, on one.
-        //
-        // `MapPinRevealSource` had already ruled the other way one commit
-        // earlier: a dressed icon has no ground, so a window closing onto it
-        // must end on nothing. One driver for `textFaceView.isHidden` now, and
-        // it is `applyFaceVisibility`.
-        if face == .icon, wornIcon != nil {
-            iconFaceView.alpha = 1
-            ringView.alpha = alpha
-            setDecorationOpacity(alpha)
-            imageView.alpha = alpha
-            return
-        }
-        textFaceView.alpha = 1
-        textFaceView.setContentOpacity(alpha)
-        imageView.alpha = alpha
-        ringView.alpha = alpha
-        setDecorationOpacity(alpha)
-        // ⚠️ WITH A DEPARTURE PICTURE, THIS CHANNEL IS ALSO THE BLEND.
-        //
-        // A window closing onto a marker now hands its stand-in the picture it
-        // is leaving, so that the media SCALES with the window instead of being
-        // clipped by it. But the card's face is opaque at rest — it would sit
-        // over that picture from frame 0 and nothing would have been gained.
-        // The reveal has exactly one content ramp, and it means the same thing
-        // the blend means: 0 is what is being left, 1 is the marker.
-        //
-        // Only when there IS a second operand. Without one this is the channel
-        // it has always been, byte for byte.
-        if departureCoverView.image != nil { setBlend(alpha) }
-    }
-
-    /// Every badge overlaps the edge, half outside the card: a window that
-    /// clipped it would close onto a marker missing a piece and hand the
-    /// landing the rest of the disc in one frame. (A media card's badge used
-    /// to sit inside its corner and ride inside the window's mask.)
-    var revealStandInOverhangsWindow: Bool { !badgeView.isHidden }
-
-    /// The badge goes with the ring: furniture of a marker, an outline around
-    /// the screen at full size.
-    private func setDecorationOpacity(_ alpha: CGFloat) {
-        badgeView.alpha = alpha
-    }
-
-    /// The colour a page wears while a reveal opened from a TEXT marker is
-    /// running — the disc's own ground, composited to one opaque value.
-    static var textRevealGround: UIColor { PinTextFaceView.ground }
 }
 
 // MARK: - ZoomFlightCard
@@ -1773,10 +1670,9 @@ extension PinCardView: ZoomFlightCard {
         // snapped to its landing size on the flight's first frame and sat
         // there, a small patch on a card still filling the screen.
         //
-        // The reveal never showed it because `RevealStage.apply` already calls
-        // `layoutIfNeeded()` from inside its block for exactly this reason. The
-        // flight has no such call, and every pose sets the card's bounds and
-        // then calls this — so this is where the flight gets one.
+        // The flight has no `layoutIfNeeded()` of its own inside its block,
+        // and every pose sets the card's bounds and then calls this — so this
+        // is where the flight gets one.
         layoutDepartureCover()
         #if DEBUG
         // `-blend-frame-log`: whether the two operands are actually TRACKING the

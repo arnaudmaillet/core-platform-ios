@@ -61,7 +61,7 @@ extension PinCardView {
 
     /// The exponent of the map face this card flies from or to (the map's
     /// source sets it: `MapPinZoomSource`), its tile across its whole short
-    /// side; nil — a row face, a reveal's card — flies on its corner alone.
+    /// side; nil — a row face — flies on its corner alone.
     var outlineExponent: CGFloat? {
         get { objc_getAssociatedObject(self, &PinCardFlightRimKey.outlineExponent) as? CGFloat }
         set {
