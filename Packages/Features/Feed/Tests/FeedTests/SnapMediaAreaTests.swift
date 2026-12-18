@@ -180,6 +180,42 @@ struct SnapMediaAreaTests {
         #expect(!band.solid && band.stopAlphas.contains { $0 < 1 })
     }
 
+    /// ⚠️ THE BAR STANDS ON THE PICTURE'S MIRROR (#3012): given a picture, the
+    /// band under the bar is a flat veil over it, and the mirror is the picture
+    /// area flipped about the strip's bottom — the row under the line is the
+    /// picture's last. Reduce Transparency puts the solid black back.
+    @Test func theBarStandsOnTheBlurredMirrorOfThePicture() throws {
+        let feed = feed([Self.model("m", media: true, aspect: 9.0 / 16.0)], flag: true)
+        let frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let chrome = SnapChromeView(frame: frame)
+        chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 86, right: 0))
+        chrome.configure(with: Self.model("m", media: true, aspect: 9.0 / 16.0))
+        feed.applyColumnLayout(to: chrome, for: Self.model("m", media: true, aspect: 9.0 / 16.0))
+        let picture = SnapBarGround.mirrorPicture(in: chrome)
+        picture.image = UIGraphicsImageRenderer(size: CGSize(width: 9, height: 16)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 9, height: 16))
+        }
+        chrome.layoutIfNeeded()
+        let band = try #require(chrome.subviews.compactMap { $0 as? SnapBarGround.GroundView }.first)
+        band.layoutIfNeeded()
+        #expect(band.showsMirror && !band.mirror.isHidden)
+        #expect(band.stopAlphas.allSatisfy { abs($0 - SnapBarGround.mirrorVeil) < 0.001 }, "\(band.stopAlphas)")
+        let strip = chrome.mediaPageBar.frame
+        let reflected = picture.convert(picture.bounds, to: chrome)
+        #expect(abs(reflected.minY - strip.maxY) < 0.5, "the mirror does not start at the strip: \(reflected)")
+        #expect(abs(reflected.height - strip.maxY) < 0.5, "the mirror is not the picture area's height: \(reflected)")
+        #expect(picture.transform.d == -1, "the mirror is not upside down")
+
+        SnapBarGround.reducesTransparency = { true }
+        band.setNeedsLayout()
+        band.layoutIfNeeded()
+        let reduced = (band.mirror.isHidden, band.stopAlphas)
+        SnapBarGround.reducesTransparency = { UIAccessibility.isReduceTransparencyEnabled }
+        #expect(reduced.0, "the mirror showed under Reduce Transparency")
+        #expect(reduced.1.allSatisfy { $0 == 1 }, "not black under Reduce Transparency: \(reduced.1)")
+    }
+
     // MARK: - The flight
 
     /// Flag on, every media page names its area to the flight — a filling

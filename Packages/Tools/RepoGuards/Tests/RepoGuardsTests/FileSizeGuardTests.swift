@@ -60,7 +60,7 @@ struct FileSizeGuardTests {
         "Packages/Features/Feed/Sources/Feed/Snap/SnapCommentsSheet.swift": 2212,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapFeedCell.swift": 1482,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapFeedViewController.swift": 2985,
-        "Packages/Features/Feed/Sources/Feed/Snap/SnapMediaCardView.swift": 1246,
+        "Packages/Features/Feed/Sources/Feed/Snap/SnapMediaCardView.swift": 1242,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapMediaPageBarView.swift": 1367,
         "Packages/Features/Feed/Sources/Feed/Snap/Sound/SoundSheetViewController.swift": 2468,
         "Packages/Features/Maps/Sources/Maps/Countries/ShopStorefrontViewController.swift": 1566,
