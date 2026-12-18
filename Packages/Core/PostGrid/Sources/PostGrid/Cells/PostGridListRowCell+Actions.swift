@@ -247,28 +247,16 @@ extension PostGridListRowCell {
         syncClosingLine()
     }
 
-    /// What the row's date is CURRENTLY reading, so a stand-in can show the
-    /// same string rather than working one out for itself.
-    ///
-    /// ⚠️ THE ROW'S ANSWER, NOT THE TRUTH. A compact age is a function of the
-    /// clock, and the row computed its own when it was configured — minutes
-    /// ago, on a post the viewer has been reading. A stand-in that recomputed
-    /// it flew "2m" home onto a row that still says "now", which is a word
-    /// changing at the end of a transition whose whole purpose is that nothing
-    /// changes. Whichever is stale, they must agree.
-    public var renderedAgeText: String? { authorBand.model?.age }
-
-    /// The band this row is drawing — the date included — so a reveal's prop
-    /// can be configured from the row's own reading rather than from a second
-    /// look at the post.
+    /// The band this row is drawing — the date included — read from the row's
+    /// own drawing rather than from a second look at the post: the relation
+    /// marks bind to whom it names.
     public var authorBandModel: PostAuthorBandView.Model? {
-        // A collapsed band draws nothing, and a prop copying it would draw a
-        // "..." over a card that has none — see `PostAuthorBandView.isCollapsed`.
+        // A collapsed band draws nothing — see `PostAuthorBandView.isCollapsed`.
         authorBand.isCollapsed ? nil : authorBand.model
     }
 
     /// What the row's closing line is actually drawing, so a test can compare
-    /// a stand-in against a row rather than against a literal.
+    /// against a row rather than against a literal.
     public var visibleRowActions: (repost: Bool, bookmark: Bool, share: Bool, saved: Bool) {
         (!repostAction.isHidden, !bookmarkAction.isHidden, !shareAction.isHidden, isBookmarked)
     }

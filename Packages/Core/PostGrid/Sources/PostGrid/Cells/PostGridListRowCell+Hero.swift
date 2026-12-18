@@ -147,14 +147,9 @@ extension PostGridListRowCell {
     /// the air — and the routing lives here because only the row knows.
     ///
     /// A media row flies its preview and keeps the rest: caption, counters and
-    /// author stay put, because none of them left. A TEXT row has no preview,
-    /// and what a reveal carries away is the card itself — so the card is what
-    /// goes.
-    ///
-    /// Without this a dragged window and the row it came from show the same
-    /// post twice, side by side, which is not a hero picking a card up; it is a
-    /// copy being made. The grid keeps the row's SLOT either way, so nothing
-    /// reflows underneath while the viewer is holding it.
+    /// author stay put, because none of them left. A row with no preview hides
+    /// its whole card. The grid keeps the row's SLOT either way, so nothing
+    /// reflows underneath while the viewer is holding the card.
     /// ⚠️ CONCEALING CHOOSES A CHANNEL; RESTORING PUTS BACK BOTH.
     ///
     /// The routing reads `mediaView.isHidden` — which post this row is bound to
@@ -169,33 +164,13 @@ extension PostGridListRowCell {
     /// Asymmetric on purpose: hiding the wrong thing shows the post twice mid
     /// flight, so the conceal has to be exact. Putting back something that was
     /// never taken costs nothing.
-    /// What the transition is carrying away from this row, which is the only
-    /// thing that decides what has to be hidden underneath it.
-    ///
-    /// ⚠️ NOT THE ROW'S OWN KIND, which is what this used to infer it from. A
-    /// hero flight lifts the MEDIA out of a media row, so the media is what
-    /// goes and the card's words stay. A reveal's window carries the WHOLE
-    /// CARD, whatever the row happens to contain — so a close that starts on a
-    /// text post and lands on a media row hid only that row's picture and left
-    /// its author line, caption and metrics on screen under a window that was
-    /// drawing them too. Filmed.
-    public enum HeroCarry {
-        /// The flight took the picture; the card around it stays.
-        case media
-        /// The window took the whole card.
-        case card
-    }
-
-    public func setHeroConcealed(_ concealed: Bool, carrying carry: HeroCarry = .media) {
+    public func setHeroConcealed(_ concealed: Bool) {
         guard concealed else {
             card.alpha = 1
             setHeroMediaConcealed(false)
             return
         }
-        // A row with no media has nothing smaller to hide than itself, so both
-        // carries agree there — which is why inferring from the kind looked
-        // right for as long as only text rows opened windows.
-        if carry == .card || mediaView.isHidden {
+        if mediaView.isHidden {
             card.alpha = 0
         } else {
             setHeroMediaConcealed(true)

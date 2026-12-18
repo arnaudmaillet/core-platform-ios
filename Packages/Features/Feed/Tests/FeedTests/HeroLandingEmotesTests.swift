@@ -92,26 +92,6 @@ struct HeroLandingEmotesTests {
         authorID: ProfileID("yuki"), authorName: "Yuki", authorHandle: "yuki"
     )
 
-    /// A TEXT card's close (the For You Following card filmed in #922): the
-    /// reveal un-conceals the row through the installer's geometry.
-    @Test func aRevealClosePlaysTheRowsEmotesInTheLandingFrame() throws {
-        let fixture = try flown()
-        defer { fixture.tearDown() }
-        let origin = TextRevealOrigin(
-            rowFrame: { _ in CGRect(x: 0, y: 0, width: 400, height: 200) },
-            captionEnd: nil,
-            depthView: { nil },
-            makeDismissStandIn: { _ in nil },
-            setConcealed: { [cell = fixture.cell] in cell.isHidden = $0 }
-        )
-        let geometry = TextRevealInstaller.geometry(feed: UIViewController(), origin: origin, pipeline: nil)
-
-        geometry.setSourceConcealed(false)
-        fixture.label.layoutIfNeeded()
-
-        #expect(fixture.placedEmotes == 1, "the row drew its still glyph in the landing frame")
-    }
-
     /// A MEDIA tile's close from a surface flown through `ExternalHeroZoomSource`
     /// (profile tiles, the rows' media cards, the sound sheet).
     @Test func aZoomClosePlaysTheTilesEmotesInTheLandingFrame() throws {

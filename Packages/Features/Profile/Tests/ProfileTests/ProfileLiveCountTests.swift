@@ -98,9 +98,9 @@ struct ProfileLiveCountTests {
         #expect(!cell.debugIsStaked, "a bare tile's heart stays as drawn")
     }
 
-    /// The gallery's flight carries the live count, and the tile's stand-in
-    /// too: the number does not change in the landing frame.
-    @Test func theGalleryFlightAndItsStandInCarryTheLiveCount() throws {
+    /// The gallery's flight carries the live count: the number does not
+    /// change in the landing frame.
+    @Test func theGalleryFlightCarriesTheLiveCount() throws {
         let entities = EntityStore()
         let staking = PostCardStaking(wallet: Self.wallet(), entities: entities,
         saves: PostBookmarkStore(scope: StorageScope()))
@@ -132,7 +132,5 @@ struct ProfileLiveCountTests {
         let origin = try #require(handed)
         #expect(origin.post.reactionCount == 41)
         #expect(origin.stream.map(\.reactionCount) == [41, 40])
-        let standIn = try #require(page.makeDismissStandIn(for: PostID("p0")) as? PostGridTileStandInView)
-        #expect(standIn.debugCounterText == "41")
     }
 }

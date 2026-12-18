@@ -154,56 +154,6 @@ final class PostShelfMediaCardCell: UICollectionViewCell {
         return overlay
     }
 
-    /// The card as it rests, drawn fresh at `size` — what a close lands on.
-    ///
-    /// ⚠️ A MEDIA CARD CLOSES AS A WINDOW TOO. It opens with a flight, but the
-    /// feed is a pager: page from its photograph onto a TEXT post and there is
-    /// no picture left to fly, so the close is the card-shaped window
-    /// (`RowCardCloseLanding`) — and what that window lands as has to be this
-    /// card, picture and caption, not a text card that never sat in the row.
-    /// `cover` is the picture the card was showing; nil draws its floor.
-    /// `viewerStake`: what the card's heart is drawn with, as on the card.
-    static func makeStandIn(
-        for post: GalleryPost, cover: UIImage?, size: CGSize, imagePipeline: ImagePipeline? = nil,
-        viewerStake: Int = 0
-    ) -> UIView {
-        let card = UIView(frame: CGRect(origin: .zero, size: size))
-        card.backgroundColor = PostGridTileCell.fillColor(for: post)
-        card.layer.cornerRadius = cornerRadius
-        card.layer.cornerCurve = .continuous
-        card.clipsToBounds = true
-        let picture = UIImageView(frame: card.bounds)
-        picture.contentMode = .scaleAspectFill
-        picture.clipsToBounds = true
-        picture.image = cover
-        picture.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        card.addSubview(picture)
-        addAnchoredOverlay(for: post, to: card, imagePipeline: imagePipeline, viewerStake: viewerStake)
-        return card
-    }
-
-    /// The caption a stand-in wears, pinned to all four of its edges and
-    /// wrapped at the card's own size — see `PostCardCaptionOverlay`.
-    ///
-    /// ⚠️ LAID OUT HERE, at the card's size and outside any animation. The
-    /// reveal resizes a stand-in with the window and lays it out inside its
-    /// own block (`RevealStage.apply`); a caption meeting its FIRST pass there
-    /// grew out of the window's top-left corner for the whole close — the
-    /// same defect the flight's overlay had. From here on every pass only
-    /// re-poses what this one wrapped.
-    private static func addAnchoredOverlay(
-        for post: GalleryPost, to card: UIView, imagePipeline: ImagePipeline?, viewerStake: Int
-    ) {
-        let overlay = PostCardCaptionOverlay(
-            post: post, placement: .onMedia, referenceSize: card.bounds.size,
-            imagePipeline: imagePipeline, viewerStake: viewerStake
-        )
-        overlay.frame = card.bounds
-        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        card.addSubview(overlay)
-        UIView.performWithoutAnimation { card.layoutIfNeeded() }
-    }
-
     // MARK: - GridPlaybackCell
 
     var onCoverLoaded: (() -> Void)?

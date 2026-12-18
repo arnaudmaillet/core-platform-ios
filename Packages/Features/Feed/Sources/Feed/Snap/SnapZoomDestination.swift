@@ -201,8 +201,8 @@ final class SnapZoomDestination {
         // the replica's doing: the destination itself is already engaged
         // before the push (`destinationEngaged=true` at flight-build time).
         //
-        // ⚠️ AN ENGAGED PAGE GETS NO REPLICA, and the reason is written out in
-        // `RevealTransition` — which is where this should have been read first.
+        // ⚠️ AN ENGAGED PAGE GETS NO REPLICA (the text window, deleted in
+        // #3019, wrote the reason down first).
         //
         // A post opened from its COMMENT COUNT engages before the push. The
         // replica, built from the RESTING arrangement, then flew the caption,

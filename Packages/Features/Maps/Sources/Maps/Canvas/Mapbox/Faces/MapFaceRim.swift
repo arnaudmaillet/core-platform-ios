@@ -21,8 +21,8 @@ import simd
 /// Every reader asks here, none tests the kind by hand: the faces engine
 /// (`MapFacePicture.isBare` → the shader's `bare` flag, and where its halo
 /// starts), the flight card (`PinCardView.wearsRim`: its border, ring and
-/// shadow, `zoomRestingRim`), the zoom (`MapPinZoomSource` wears the ring
-/// only when rimmed) and the reveal (`MapPinRevealSource`'s ground).
+/// shadow, `zoomRestingRim`) and the zoom (`MapPinZoomSource` wears the ring
+/// only when rimmed).
 enum MapFaceRim {
     enum Kind: CaseIterable, Sendable {
         case cover

@@ -294,8 +294,8 @@ struct RowsPageTests {
     }
 
     /// A media row flies its square, without counters, on the square's own
-    /// corner; a text row has no flight and opens through the square's
-    /// window; a flight hides the square alone.
+    /// corner; a text row has no flight (it is pushed, #3019); a flight hides
+    /// the square alone.
     @Test func theSquareOpensAndClosesThePost() throws {
         let all = posts(4, textAt: [1])
         let (page, grid) = page()
@@ -307,12 +307,6 @@ struct RowsPageTests {
         #expect(grid.rowSquareCornerRadius(for: PostID("p0")) == media.squareCornerRadius)
 
         #expect(grid.heroAppearance(for: PostID("p1")) == nil, "a text row flew")
-        let text = try row(grid, "p1")
-        let window = try #require(page.closeWindow(
-            for: all[1], alignsPageToSource: true, willStageDismissal: {}, dismissalDidEnd: { _ in }
-        ))
-        #expect(window.rowFrame(grid) == text.convert(text.mediaHeroRect, to: grid))
-        #expect(window.makeDismissStandIn(nil) is PostHistorySquareView)
 
         grid.setHeroHidden(true, for: PostID("p0"))
         #expect(media.isHeroMediaConcealed && !media.isHidden)

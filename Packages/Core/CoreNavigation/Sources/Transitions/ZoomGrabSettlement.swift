@@ -24,9 +24,8 @@ import Foundation
 /// absent under the first and present under the second and third.
 ///
 /// A cancelled grab is a page that is STAYING, so the thing the card
-/// impersonates has to stay out of sight — the same contract the reveal family
-/// has always had (`RevealDismissInteractionController.finish` runs
-/// `setSourceConcealed(cancelled)`), and the two drivers stage the same flight.
+/// impersonates has to stay out of sight: a cancel keeps the source
+/// concealed, as the commit reveals it.
 /// Nothing is stranded by it: all three source surfaces already restore
 /// blanket-fashion when they become the screen again — the map un-hides every
 /// annotation view in `viewDidAppear`, For You runs

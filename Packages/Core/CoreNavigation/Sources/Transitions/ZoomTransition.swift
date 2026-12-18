@@ -210,8 +210,9 @@ public protocol ZoomTransitionSource: ZoomArrivalLiveMediaProviding {
     /// dissolving away over an EMPTY grey row, the words snapping in five
     /// frames later.
     ///
-    /// Answering `false` hands the drag to the driver that carries a whole page
-    /// instead, which is the mechanism that can land anything on anything.
+    /// Answering `false` hands the drag to the slide armed beside the flight
+    /// (`armAsCardCloseAlongsideFlight`): the page leaves as a pushed page
+    /// does, landing nothing on anything.
     /// Default `true`: a source whose landing is always a picture — a map's
     /// marker, a mosaic that adopts what it lands on — has nothing to decline.
     var zoomLandingAcceptsHero: Bool { get }
@@ -354,7 +355,8 @@ public struct ZoomDismissState: Sendable {
 public enum ZoomDismissalKind: Sendable, Equatable {
     /// A piece of media flies between two places that both have it.
     case hero
-    /// A whole card travels — for a post whose page is not a picture.
+    /// Nothing flies — a post whose page is not a picture. It leaves as a
+    /// pushed page does, with the slide (`InteractiveSlideDismissal`, #3019).
     case card
 }
 

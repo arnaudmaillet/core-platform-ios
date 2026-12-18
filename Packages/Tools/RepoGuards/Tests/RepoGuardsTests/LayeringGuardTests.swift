@@ -80,7 +80,7 @@ struct LayeringGuardTests {
     }
 
     /// FEEDINTERFACE STAYS THIN (#2380). It names the grid's seam types
-    /// (`GalleryPost`, `SnapFeedHeroOrigin`, `TextRevealOrigin`) from
+    /// (`GalleryPost`, `SnapFeedHeroOrigin`) from
     /// PostGridSeam, which needs neither PostGrid's cells nor MediaCore. An
     /// interface that reached them again would make every package that
     /// depends on it build the grid and the media stack — 12 packages and

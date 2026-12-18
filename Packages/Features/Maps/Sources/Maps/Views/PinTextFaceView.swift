@@ -14,10 +14,8 @@ import UIKit
 /// or a motorway.
 ///
 /// It is also colourless. It was an accent wash, and a blue disc on a map is a
-/// place, a route or a transit line before it is a post — and since the reveal
-/// lends this colour to the whole page for the length of an opening, a tinted
-/// marker painted the screen with it. The glyph keeps the accent; the ground
-/// does not.
+/// place, a route or a transit line before it is a post. The glyph keeps the
+/// accent; the ground does not.
 ///
 /// Colours are `UIColor`s, not `CGColor`s, so dark/light follows the trait
 /// change on its own — the trap `PinCardView.ringView` needs a registration to
@@ -26,12 +24,9 @@ final class PinTextFaceView: UIView {
     /// The shape the floor clips itself to — SET BY THE CARD, not assumed.
     ///
     /// ⚠️ It was `min(width, height) / 2`, unconditionally. Right at 44x44,
-    /// where the floor stands in for a text marker and must be a disc. Wrong
-    /// everywhere else, and the reveal is everywhere else: `RevealTransition`
-    /// lays the stand-in out at the WINDOW's frame, so the same view found
-    /// itself 300pt wide by 700 tall and clipped to a 150pt radius — a vertical
-    /// capsule, which is exactly what a viewer filmed. The card knows its own
-    /// radius; the floor's job is to agree with it.
+    /// where the floor stands in for a text marker and must be a disc; wrong
+    /// at any other size the card takes — a vertical capsule, filmed. The
+    /// card knows its own radius; the floor's job is to agree with it.
     var floorCornerRadius: CGFloat = 0 {
         didSet { setNeedsLayout() }
     }
@@ -89,13 +84,8 @@ final class PinTextFaceView: UIView {
         //
         // It was an accent wash at 0.22 — the marker read as a blue disc, and a
         // blue disc on a map is a place, a route or a transit line before it is
-        // a post. Worse for the reveal: the page wears this colour for the
-        // length of the opening, so a tinted marker painted the whole screen in
-        // it for a third of a second.
-        //
-        // `secondarySystemBackground` keeps the disc distinguishable from the
-        // page it opens into — that difference is what makes the ground tween
-        // visible at all — without asserting a colour.
+        // a post. `secondarySystemBackground` keeps the disc distinguishable
+        // from the map's own ground without asserting a colour.
         disc.backgroundColor = .secondarySystemBackground
         disc.frame = bounds
         disc.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -189,45 +179,8 @@ final class PinTextFaceView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// The glyph alone. The WASH stays: it is the disc's colour, and the colour
-    /// is what the page is wearing on the other side of the hand-off.
     #if DEBUG
-    /// The two things the disc can DRAW, by name — the ground it sits on is the
-    /// container and is deliberately not one of them.
+    /// The disc's fallback mark, for a test that asks whether it is drawn.
     var debugGlyph: UIView { glyph }
-    var debugAvatar: UIView { avatar }
     #endif
-
-    func setContentOpacity(_ alpha: CGFloat) {
-        // ⚠️ BOTH, and for a long time it was only the glyph.
-        //
-        // The disc draws whichever of the two it has — the author's picture
-        // when one has loaded, the fallback mark when none has. Fading one of
-        // them is fading the content only in the case that happens to be
-        // showing, which is the definition of a rule that works until it does
-        // not.
-        //
-        // It did not, twice over. A TEXT marker's reveal kept the author's
-        // photograph at full opacity while the ring, the cover and the glyph
-        // all left. And an ICON marker BORROWS this disc as its container
-        // (`PinCardView.setContentOpacity`) and asks for its content to be
-        // silent — so a post with no media at all closed onto a photograph,
-        // which is what was filmed and reported as impossible. It was the
-        // AUTHOR's face, riding in on a channel that had never been told to
-        // take it.
-        glyph.alpha = alpha
-        avatar.alpha = alpha
-        micBadge.alpha = alpha
-    }
-
-    /// The disc's colour, for a page to wear while a reveal opened from this
-    /// marker is running.
-    ///
-    /// One value rather than a composite now that the wash is opaque and
-    /// neutral: what the marker shows IS this colour, and the page can simply
-    /// be told it. (It was a hand-composited blend while the wash was a
-    /// translucent tint — a page's `backgroundColor` is a single colour, and a
-    /// translucent one there let the transition's dim through and read as dirty
-    /// grey rather than as the marker.)
-    static let ground: UIColor = .secondarySystemBackground
 }

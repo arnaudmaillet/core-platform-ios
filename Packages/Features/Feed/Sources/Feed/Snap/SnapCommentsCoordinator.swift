@@ -581,7 +581,7 @@ final class SnapCommentsCoordinator {
     /// drive either, which moves the pager with its own pan off.
     var isQuietForCommentsWarm: Bool {
         host.transitionCoordinator == nil
-            && !host.flight.isAwaitingAnyFlight
+            && !host.flight.isAwaitingZoomPresentation
             && !host.flight.isEngagedDismissalActive
             && !host.collectionView.isTracking
             && !host.collectionView.isDragging

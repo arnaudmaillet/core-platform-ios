@@ -434,23 +434,9 @@ class WalletStakeCell: UICollectionViewListCell {
         thumbnail.convert(thumbnail.bounds, to: space)
     }
 
-    /// The row as drawn now — the stand-in a text post's window crossfades
-    /// to and from (`WalletSheetViewController.heroOrigin`).
-    func renderedImage() -> UIImage? {
-        guard bounds.width > 0, bounds.height > 0 else { return nil }
-        return UIGraphicsImageRenderer(bounds: bounds).image { _ in
-            drawHierarchy(in: bounds, afterScreenUpdates: false)
-        }
-    }
-
-    /// Hides the thumbnail while its twin is in the air (media), or the whole
-    /// card while the page is revealed over it (text).
-    func setHeroConcealed(_ concealed: Bool, wholeCard: Bool) {
-        if wholeCard {
-            contentView.alpha = concealed ? 0 : 1
-        } else {
-            thumbnail.alpha = concealed ? 0 : 1
-        }
+    /// Hides the thumbnail while its twin is in the air.
+    func setHeroConcealed(_ concealed: Bool) {
+        thumbnail.alpha = concealed ? 0 : 1
     }
 }
 

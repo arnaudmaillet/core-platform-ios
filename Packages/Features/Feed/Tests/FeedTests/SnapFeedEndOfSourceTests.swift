@@ -225,27 +225,17 @@ struct SnapFeedEndOfSourceTests {
     @discardableResult
     // MARK: - The map's two other routes (#674)
 
-    /// A marker that does not fly opens through `pushSnapFeed` (Reduce Motion)
-    /// or `revealSnapFeed` (a text- or icon-faced marker, a city or country
-    /// with its place page beneath). Asked for a complete set, both build a
-    /// feed that knows its last post is the end; asked plainly — For You,
-    /// search, profile — they still don't.
-    @Test func theMapsPushAndRevealBuildACompleteSet() async throws {
+    /// A marker that does not fly opens through `pushSnapFeed` (a text face,
+    /// Reduce Motion). Asked for a complete set, it builds a feed that knows
+    /// its last post is the end; asked plainly — For You, search, profile — it
+    /// still doesn't.
+    @Test func theMapsPushBuildsACompleteSet() async throws {
         let (push, pushStack) = try await routed { builder, presenter in
             builder.pushSnapFeed(postIDs: ids("a", "b", "c"), from: presenter, sourceIsComplete: true)
         }
         page(push, to: 2)
         #expect(await settle { push.isAtEndOfSource }, "the map's plain push lost the upward grab")
-
-        let (reveal, revealStack) = try await routed { builder, presenter in
-            builder.revealSnapFeed(
-                postIDs: ids("a", "b", "c"), from: presenter, origin: Self.revealOrigin,
-                beneath: nil, sourceIsComplete: true
-            )
-        }
-        page(reveal, to: 2)
-        #expect(await settle { reveal.isAtEndOfSource }, "the map's reveal lost the upward grab")
-        withExtendedLifetime((pushStack, revealStack)) {}
+        withExtendedLifetime(pushStack) {}
     }
 
     /// ⚠️ A FEED OPENED ON ITS LAST LOADED TILE ASKS FOR MORE ONCE THE FIRST
@@ -264,27 +254,15 @@ struct SnapFeedEndOfSourceTests {
         #expect(await settle { asked >= 1 }, "the late cursor never paged from the displayed tile")
     }
 
-    /// A plain push or reveal (For You, search, profile) ends with its last
-    /// post too (#761).
-    @Test func aPlainPushOrRevealEndsWithItsLastPost() async throws {
+    /// A plain push (For You, search, profile) ends with its last post too
+    /// (#761).
+    @Test func aPlainPushEndsWithItsLastPost() async throws {
         let (push, pushStack) = try await routed { builder, presenter in
             builder.pushSnapFeed(postIDs: ids("a", "b", "c"), from: presenter)
         }
         page(push, to: 2)
         #expect(await settle { push.isAtEndOfSource })
-
-        let (reveal, revealStack) = try await routed { builder, presenter in
-            builder.revealSnapFeed(
-                postIDs: ids("a", "b", "c"), from: presenter, origin: Self.revealOrigin, beneath: nil
-            )
-        }
-        page(reveal, to: 2)
-        #expect(await settle { reveal.isAtEndOfSource })
-        withExtendedLifetime((pushStack, revealStack)) {}
-    }
-
-    private static var revealOrigin: TextRevealOrigin {
-        TextRevealOrigin(rowFrame: { _ in CGRect(x: 16, y: 300, width: 370, height: 120) }, captionEnd: nil)
+        withExtendedLifetime(pushStack) {}
     }
 
     /// Opens a feed the way `open` does from a presenter on a stack in a

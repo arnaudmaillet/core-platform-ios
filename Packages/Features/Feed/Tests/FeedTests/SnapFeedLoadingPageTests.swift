@@ -11,7 +11,7 @@ import UIKit
 /// **A FEED PUSHED BEFORE ITS CORPUS ARRIVES SHOWS THE SCREEN IT IS OPENING
 /// ONTO, in the state that screen is actually in.**
 ///
-/// The ground fix stopped the window being black; it was still empty, because
+/// The ground fix stopped the screen being black; it was still empty, because
 /// with zero items there are no cells and `.loading` drew nothing at all.
 /// Filmed as ~930ms of blank grey on the FIRST selection of a map pin and none
 /// on the second — the first being what fills the cache the synchronous seed
@@ -64,7 +64,7 @@ struct SnapFeedLoadingPageTests {
     }
 
     /// Arming records; only `presentLoadingPage` draws. That split is what keeps
-    /// a media hero — which never reaches the text-reveal installer — from
+    /// a media hero — which never reaches a text push's landing — from
     /// being promised comment bones.
     @Test func armingAloneDrawsNothing() {
         let spy = PanelSpy()
@@ -75,15 +75,15 @@ struct SnapFeedLoadingPageTests {
         #expect(spy.asked.isEmpty)
     }
 
-    /// The window's first frame: the arrival screen, over the lent ground —
+    /// The push's first frame: the arrival screen, over the lent ground —
     /// which must still be the lent ground. This is the regression guard on the
     /// empty-ground fix: the loading page ADDS to it, never replaces it.
-    @Test func aTextRevealDrawsTheArrivalScreenOverTheLentGround() throws {
+    @Test func aColdTextPushDrawsTheArrivalScreenOverTheLentGround() throws {
         let spy = PanelSpy()
         let feed = feed(spy)
         feed.setEmptyGround(.secondarySystemBackground)
         feed.armLoadingPage(for: PostID("a"))
-        feed.presentLoadingPage()
+        feed.commentsCoordinator.presentLoadingPage()
 
         let panel = try #require(feed.debugLoadingPanel)
         #expect(panel.view.superview === feed.view)
@@ -99,7 +99,7 @@ struct SnapFeedLoadingPageTests {
         let spy = PanelSpy()
         let feed = feed(spy)
         feed.armLoadingPage(for: PostID("a"))
-        feed.presentLoadingPage()
+        feed.commentsCoordinator.presentLoadingPage()
 
         #expect(feed.zoomDestinationContentIsReady == false)
         // ⚠️ SECTIONS, not items. No snapshot has been applied, so asking for
@@ -114,7 +114,7 @@ struct SnapFeedLoadingPageTests {
         let spy = PanelSpy()
         let feed = feed(spy)
         feed.armLoadingPage(for: PostID("a"))
-        feed.presentLoadingPage()
+        feed.commentsCoordinator.presentLoadingPage()
 
         #expect(spy.asked == [PostID("a")])
     }
@@ -125,7 +125,7 @@ struct SnapFeedLoadingPageTests {
         let spy = PanelSpy()
         let feed = feed(spy)
         feed.armLoadingPage(for: PostID("a"))
-        feed.presentLoadingPage()
+        feed.commentsCoordinator.presentLoadingPage()
         let panel = try #require(feed.debugLoadingPanel)
 
         feed.seedProjection([model("a", media: nil)])
@@ -143,7 +143,7 @@ struct SnapFeedLoadingPageTests {
         let feed = feed(spy)
         feed.setEmptyGround(.secondarySystemBackground)
         feed.armLoadingPage(for: PostID("a"))
-        feed.presentLoadingPage()
+        feed.commentsCoordinator.presentLoadingPage()
 
         feed.seedProjection([model("a", media: URL(string: "https://example.test/a.jpg"))])
 
@@ -164,7 +164,7 @@ struct SnapFeedLoadingPageTests {
         let spy = PanelSpy()
         let feed = feed(spy)
         feed.armLoadingPage(for: PostID("a"))
-        feed.presentLoadingPage()
+        feed.commentsCoordinator.presentLoadingPage()
         #expect(feed.debugShowsLoadingPage)
 
         feed.seedProjection([model("b", media: nil)])
@@ -174,13 +174,13 @@ struct SnapFeedLoadingPageTests {
         #expect(feed.debugPrewarmedRestingID == nil)
     }
 
-    /// A second install is a no-op: the window is drawn once.
+    /// A second install is a no-op: the page is drawn once.
     @Test func theLoadingPageIsInstalledOnlyOnce() {
         let spy = PanelSpy()
         let feed = feed(spy)
         feed.armLoadingPage(for: PostID("a"))
-        feed.presentLoadingPage()
-        feed.presentLoadingPage()
+        feed.commentsCoordinator.presentLoadingPage()
+        feed.commentsCoordinator.presentLoadingPage()
 
         #expect(spy.asked == [PostID("a")])
     }

@@ -84,8 +84,7 @@ struct GalleryTileInfoTests {
     }
 
     /// A grid that does not ask — a place's, a post set's — keeps bare
-    /// tiles: no words, every tile its corner count, no flight or close
-    /// carrying any.
+    /// tiles: no words, every tile its corner count, no flight carrying any.
     @Test func aGridThatDoesNotAskKeepsBareTiles() throws {
         let page = page(style: .grid, showsInfo: false)
         let tiles = tiles(on: page)
@@ -94,8 +93,6 @@ struct GalleryTileInfoTests {
             #expect(cell.debugInfoOverlay == nil)
             #expect(cell.debugShowsCornerLikes)
             #expect(page.restingOverlay(for: post.id) == nil)
-            let standIn = try #require(page.makeDismissStandIn(for: post.id) as? PostGridTileStandInView)
-            #expect((standIn.subviews.first as? PostGridTileCell)?.debugInfoOverlay == nil)
         }
     }
 
@@ -236,22 +233,6 @@ struct GalleryTileInfoTests {
         let card = try #require(source.makeZoomFlightCard() as? PostGridFlightCard)
         #expect(card.zoomRestingChrome?.subviews.contains { $0 is PostCardCaptionOverlay } == true)
         #expect(card.debugShowsCornerCount == false)
-    }
-
-    /// The close's stand-in — what a window lands as when the feed paged
-    /// onto words — wears the slot's words, at the slot's size: the same
-    /// frames as the tile it hands over to.
-    @Test func theCloseStandInMatchesTheTile() throws {
-        let page = page(style: .discover, showsInfo: true)
-        let worded = try #require(tiles(on: page).first { $0.cell.infoVariant != .none })
-        let own = try #require(worded.cell.debugInfoOverlay)
-        let standIn = try #require(page.makeDismissStandIn(for: worded.post.id) as? PostGridTileStandInView)
-        let tile = try #require(standIn.subviews.first as? PostGridTileCell)
-        let overlay = try #require(tile.debugInfoOverlay)
-        #expect(tile.infoVariant == worded.cell.infoVariant)
-        #expect(overlay.debugCaptionFrame == own.debugCaptionFrame)
-        #expect(overlay.debugAuthorFrame == own.debugAuthorFrame)
-        #expect(overlay.debugLikeFrame == own.debugLikeFrame)
     }
 }
 
