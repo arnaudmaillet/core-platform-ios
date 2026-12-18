@@ -348,15 +348,6 @@ struct MapTextTileHeroTests {
         #expect(card.imageView.bounds.size == card.bounds.size, "the words ride the card's frame")
     }
 
-    /// A tile flies through the one hero; under Reduce Motion it slides in
-    /// as every face; a bubble keeps the platform's push (#2015).
-    @Test func aTileFliesABubblePushes() {
-        #expect(MapMarkerPresentation(face: .text, showsTile: true, reducesMotion: false) == .hero)
-        #expect(MapMarkerPresentation(face: .text, showsTile: true, reducesMotion: true) == .plainPush)
-        #expect(MapMarkerPresentation(face: .text, showsTile: false, reducesMotion: false) == .plainPush)
-        #expect(MapMarkerPresentation(face: .media, showsTile: false, reducesMotion: false) == .hero)
-    }
-
     /// VoiceOver reads the shown lines with the post (#2925's reading).
     @Test func voiceOverReadsTheShownLines() {
         let label = MapFacesAccessibility.spokenLabel(

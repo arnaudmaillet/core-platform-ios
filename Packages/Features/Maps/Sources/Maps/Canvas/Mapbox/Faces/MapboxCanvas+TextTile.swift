@@ -126,7 +126,7 @@ extension LaunchArgument {
     /// post.
     static let mapHeardTextPick = LaunchArgument("-map-heard-text-pick")
     /// With `-map-heard-text`: `<seconds>` after the tile shows, it is opened
-    /// as a tap opens it (the hero); `-maps-demo-grab` closes it.
+    /// as a tap opens it (the native push, #3019); `-text-swipe-demo` closes it.
     static let mapHeardTextOpen = LaunchArgument("-map-heard-text-open")
     /// With `-map-heard-text`: `<seconds>` — 2 s after the tile shows, the
     /// map scrubs away from it over that long and steps on.
