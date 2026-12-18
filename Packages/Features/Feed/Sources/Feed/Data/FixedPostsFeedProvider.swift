@@ -57,6 +57,16 @@ actor FixedPostsFeedProvider: FeedProviding, RepointableFeedProviding, GonePosts
     private var continuation: SnapFeedContinuation?
     /// The last post served, where the continuation picks up.
     private var lastServed: PostID?
+    /// Every post this window has served, so none is served twice (#3025).
+    ///
+    /// ⚠️ THE CONTINUATION WALKS THE SOURCE'S ORDER, AND THE WINDOW MAY BE IN
+    /// ANOTHER: a discover grid's mosaic places its posts out of the search's
+    /// order, the window is its tiles from the tapped one on, and what follows
+    /// the window's last tile in the search's order can be a post the window
+    /// already holds. Measured on `#travel`, tile 4: the window ended on
+    /// post-0119, the search had post-0117 after it, and the first page came
+    /// out `[…, post-0117, post-0117]` — a trap in the feed's render.
+    private var served: Set<PostID> = []
     /// The token a page hands back while the source may have more. Opaque to
     /// the feed; this provider keeps its own place (`lastServed`).
     static let continuationToken = "continue"
@@ -129,12 +139,13 @@ actor FixedPostsFeedProvider: FeedProviding, RepointableFeedProviding, GonePosts
 
     func loadFirstPage() async throws -> FeedPage {
         lastServed = ids.last
+        served = []
         // ⚠️ A WINDOW IT COULD NOT READ IS NOT AN EMPTY ONE (#1435). The
         // feed REPLACES its seeded pages with this answer, so a post dropped
         // for a timeout or an offline blip left the screen under the viewer —
         // all of them, offline. Unread, the load fails instead: the feed keeps
         // what it shows and asks again later.
-        let window = await resolve(ids)
+        let window = await resolve(ids.filter { served.insert($0).inserted })
         if let failure = window.unread { throw failure }
         var entries = window.entries
         var ended = false
@@ -217,8 +228,8 @@ actor FixedPostsFeedProvider: FeedProviding, RepointableFeedProviding, GonePosts
             after = last
             lastServed = last
             // Not on screen yet: a post that could not be read is skipped
-            // here, as before.
-            found += kept(await resolve(next).entries)
+            // here, as before; one already served is not asked again.
+            found += kept(await resolve(next.filter { served.insert($0).inserted }).entries)
             if found.count >= wanting { break }
         }
         return (found, false)
