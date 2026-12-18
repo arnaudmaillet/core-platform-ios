@@ -186,7 +186,13 @@ extension ProfileViewController {
     /// `-profile-bar-demo` (#2475): scrolls past the threshold over a second
     /// and a half, taps the last page, the first and a middle one, then
     /// scrolls back to the top — what the hand-off recording films.
+    ///
+    /// `-profile-bar-demo tap` (#3007): the bar's strip TAPPED, as a finger
+    /// does (`PagedTabBar.debugSimulateTap`: the lens lifts and flies), from
+    /// tab to tab — Posts → 2nd → Posts → 2nd → last → 2nd — for the pill's
+    /// frame sheet.
     func qaRunBarDemo() {
+        let taps = LaunchArgument.profileBarDemo.value() == "tap"
         let past = headerTravel + 60
         func glide(from start: CGFloat, to end: CGFloat, began: CFTimeInterval, then: @escaping () -> Void) {
             let t = min(1, (CACurrentMediaTime() - began) / 1.5)
@@ -199,11 +205,12 @@ extension ProfileViewController {
         glide(from: 0, to: past, began: CACurrentMediaTime()) { [weak self] in
             guard let self else { return }
             let last = tabs.count - 1
-            let steps = [last, 0, last / 2]
+            let steps = taps ? [min(1, last), 0, min(1, last), last, min(1, last)] : [last, 0, last / 2]
             for (index, tab) in steps.enumerated() {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 * Double(index + 1)) { [weak self] in
                     guard let self, tabs.indices.contains(tab) else { return }
-                    selectTab(at: tab)
+                    print("[bar-demo] \(taps ? "tap" : "select") \(tab) at \(CACurrentMediaTime())")
+                    if taps, selector.isInBar { selector.bar.debugSimulateTap(at: tab) } else { selectTab(at: tab) }
                     // The new page keeps the threshold: the header's travel.
                     _ = galleryPager.debugSetVerticalOffset(past)
                 }
