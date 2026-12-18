@@ -1107,7 +1107,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // way instead, and nothing is held over a landing that is not there.
         let landsOffScreen = !source.zoomSourceIsOnScreen
         let bounce = landsOffScreen ? ZoomLandingBounce.settles : ZoomLandingBounce.landing(
-            source.zoomLanding, reducesMotion: HeroMotionPolicy.reducesMotion()
+            source.zoomLanding, reducesMotion: HeroMotionPolicy.reducesMotion(), size: sourceFrame.size
         )
 
         // Dim starts opaque (fully presented) and lifts to reveal the map as
@@ -1204,7 +1204,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // The clip-morph home — card, ring, shadow, chrome, dim, map — on the hero's curve (`HeroTiming`),
         // travel and bounce apart, the completion (the hand-off) at exactly the source's size
         // (`ZoomLandingBounce`). A property animator, so the flight can be paused and scrubbed; its clock on the flight (`HeroPacer`).
-        let animator = HeroTiming.animator()
+        let animator = HeroTiming.animator(durationScale: bounce.durationScale)
         HeroPacer.pace(animator, in: dim)
         #if DEBUG
         // Per frame like the present and the grab: the take-off (a donated

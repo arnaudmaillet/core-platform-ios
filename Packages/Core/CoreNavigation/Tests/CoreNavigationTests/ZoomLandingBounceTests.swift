@@ -131,7 +131,7 @@ struct ZoomLandingBounceTests {
         #expect(ZoomLandingBounce.heroDip == ZoomLandingBounce.standardHeroDip)
         #expect(ZoomLandingBounce.landing(.bounces, reducesMotion: true) == .settles)
         let bounce = ZoomLandingBounce.landing(.bounces, reducesMotion: false)
-        #expect(bounce.depth == ZoomLandingBounce.heroDip && bounce.travelShare == ZoomLandingBounce.arrival)
+        #expect(bounce.depth == ZoomLandingBounce.heroDip && bounce.travelShare == ZoomLandingBounce.bounceArrival)
         let end = try #require(bounce.keyframes.last)
         #expect(abs(end.start + end.duration - 1) < 1e-9 && end.scale == 1)
         let samples = try landing(onto: roundMarker, bounce: bounce)
@@ -142,6 +142,28 @@ struct ZoomLandingBounceTests {
         }
         let last = try #require(samples.last)
         #expect(abs(last.drawn.scaleX - 1) < 0.0001 && abs(last.drawn.width - roundMarker.width) < 0.01)
+    }
+
+    /// #3006, tuned on the owner's device (2026-12-18): a bouncing landing
+    /// runs `bounceStretch` (1.5) times the hero's duration, its travel takes
+    /// `bounceArrival` (0.75) of the progress, so the bounce rides the curve's
+    /// slow tail instead of its last few frames, and it dips `bounceMinPoints`
+    /// (5 pt) at least: 4.5 % of a 48 pt face was two points, unseen. A big
+    /// face dips its share; a settling landing keeps the hero's duration.
+    @Test func aBouncingLandingRunsLongerOnTheTailAndDipsFivePointsAtLeast() {
+        #expect(ZoomLandingBounce.bounceStretch == 1.5)
+        #expect(ZoomLandingBounce.bounceArrival == 0.75)
+        #expect(ZoomLandingBounce.bounceMinPoints == 5)
+        let face = CGSize(width: 48, height: 48)
+        let small = ZoomLandingBounce.landing(.bounces, reducesMotion: false, size: face)
+        #expect(abs(small.depth * face.width - 5) < 1e-9, "a 48 pt face dipped \(small.depth * face.width) pt")
+        #expect(small.travelShare == 0.75 && small.durationScale == 1.5)
+        let heard = ZoomLandingBounce.landing(.bounces, reducesMotion: false, size: CGSize(width: 134, height: 168))
+        #expect(heard.depth == ZoomLandingBounce.heroDip, "a big face's dip is no longer its share")
+        #expect(ZoomLandingBounce.settles.durationScale == 1)
+        #expect(ZoomLandingBounce.landing(.bounces, reducesMotion: true, size: face).durationScale == 1)
+        let animator = HeroTiming.animator(durationScale: small.durationScale)
+        #expect(abs(animator.duration - HeroTiming.duration * 1.5) < 1e-9)
     }
 
     /// Reduce Motion: no bounce at all (the text window's landing).

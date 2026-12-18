@@ -913,7 +913,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             of: velocity, from: flight.card.center, to: target
         )
         let bounce = commit && !landsOffScreen ? ZoomLandingBounce.landing(
-            source?.zoomLanding ?? .settles, reducesMotion: reducesMotion()
+            source?.zoomLanding ?? .settles, reducesMotion: reducesMotion(), size: landing.size
         ) : .settles
         #if DEBUG
         armReleaseProbe(card: flight.card)
@@ -952,7 +952,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             return
         }
         // A commit LANDS like the tap-back: the travel, then any bounce; its clock on the flight (`HeroPacer`).
-        let landingAnimator = HeroTiming.animator(initialVelocity: springVelocity)
+        let landingAnimator = HeroTiming.animator(initialVelocity: springVelocity, durationScale: bounce.durationScale)
         HeroPacer.pace(landingAnimator, in: dim ?? context.containerView)
         landingAnimator.addAnimations {
             flight.land(with: bounce) {

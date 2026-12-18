@@ -13,6 +13,12 @@ extension LaunchArgument {
     static let heroDuration = LaunchArgument("-hero-duration")
     /// `-hero-landing-dip <depth>`: how deep a bouncing landing dips (`ZoomLandingBounce.heroDip`, #3006).
     static let heroLandingDip = LaunchArgument("-hero-landing-dip")
+    /// `-hero-bounce-share <0.5…0.95>`: the progress a bouncing landing's travel takes; the bounce has the rest.
+    static let heroBounceShare = LaunchArgument("-hero-bounce-share")
+    /// `-hero-bounce-stretch <1…3>`: how much longer a bouncing landing runs than `HeroTiming.duration`.
+    static let heroBounceStretch = LaunchArgument("-hero-bounce-stretch")
+    /// `-hero-bounce-min-points <pt>`: the least a bouncing landing dips, in points, whatever its size.
+    static let heroBounceMinPoints = LaunchArgument("-hero-bounce-min-points")
     static let heroReduceMotion = LaunchArgument("-hero-reduce-motion")
     static let textRevealLog = LaunchArgument("-text-reveal-log")
     static let zoomDemoGrabVertical = LaunchArgument("-zoom-demo-grab-vertical")
