@@ -17,7 +17,7 @@ import UIKit
 ///
 /// ```
 ///   caption …
-///   ════════════ page strip, edge to edge ════════════
+///     ══════════ page strip, 16 pt from each edge ══════════
 ///   ↗   ☆   💬   ♥  │  😆  🔥  👏  …      at rest
 ///   87 1.2K 340  12K │  340 210  96
 ///   💬 │ 🔥  👏  😊  ⚡  …                folded
@@ -36,9 +36,9 @@ import UIKit
 /// - **Its line**: the bar's items were centred in the bar's zone, between
 ///   the page's bottom margin (the toolbar's top) and the home indicator's
 ///   inset; the footer centres its row there, from the page's own insets.
-/// - **The page strip runs edge to edge** on these pages; it narrows back to
-///   the content's insets, and the footer fades, as the side list opens
-///   (`SnapFooterReveal`).
+/// - **The page strip stands 16 pt from each screen edge** on these pages,
+///   Instagram's (#3012; it ran edge to edge, #2291), with the side list open
+///   too, as the footer fades (`SnapFooterReveal`).
 @MainActor
 enum SnapPageFooter {
     /// The footer on `chrome` (a live cell's or the flight's replica), made
@@ -58,7 +58,7 @@ enum SnapPageFooter {
         guard shows || existing != nil else { return }
         let footer = existing ?? install(in: chrome)
         footer.isHidden = !shows
-        // The page strip edge to edge on these pages (#2651, the owner).
+        // The page strip across the screen on these pages, 16 pt in (#3012).
         footer.setFullWidthStrip(shows, in: chrome)
         // The bar's ♥, ☆ and ↗ (#2779): the column keeps the sound alone.
         chrome.actionColumn.actionsInFooter = shows
@@ -198,13 +198,13 @@ final class SnapPageFooterView: UIView {
     /// (`SnapFooterReveal`).
     var revealProgress: CGFloat = 0
     /// The page strip's own constraints (the caption's leading edge, the
-    /// column's outer one), set aside while it runs edge to edge.
+    /// column's outer one), set aside while it runs across the screen.
     private var contentStripConstraints: [NSLayoutConstraint] = []
     private var fullWidthStripConstraints: [NSLayoutConstraint] = []
 
-    /// The strip's inset from both screen edges: 0 at rest, the content's
-    /// 16 pt as the side list opens (`SnapFooterReveal`).
-    var stripInset: CGFloat = 0 {
+    /// The strip's inset from both screen edges: Instagram's 16 pt (#3012),
+    /// the content's too, so the side list's reveal leaves it where it is.
+    var stripInset: CGFloat = SnapFooterReveal.narrowInset {
         didSet {
             guard stripInset != oldValue, fullWidthStripConstraints.count == 2 else { return }
             fullWidthStripConstraints[0].constant = stripInset
@@ -212,9 +212,9 @@ final class SnapPageFooterView: UIView {
         }
     }
 
-    /// The default layout's media pages run the page strip edge to edge,
-    /// flush with both screen edges; any other page gets its content-wide
-    /// strip back.
+    /// The default layout's media pages run the page strip across the screen,
+    /// `stripInset` from both screen edges; any other page gets its
+    /// content-wide strip back.
     func setFullWidthStrip(_ full: Bool, in chrome: SnapChromeView) {
         let bar = chrome.mediaPageBar
         // Found once, before this footer adds its own.
@@ -239,7 +239,7 @@ final class SnapPageFooterView: UIView {
         }
     }
 
-    /// Whether the strip runs edge to edge now. Tests.
+    /// Whether the strip runs across the screen now. Tests.
     var hasFullWidthStrip: Bool { fullWidthStripConstraints.first?.isActive == true }
 
     /// The post's live like count, the ♥'s (`SnapChromeActionColumn`,

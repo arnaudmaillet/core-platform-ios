@@ -48,6 +48,41 @@ struct SnapLiveBackdropTests {
         #expect(!card.debugLiveBackdrop.isRunning)
     }
 
+    /// ⚠️ A FILLING CLIP'S BAND IS THE BAR'S MIRROR (#3012): with a mirror to
+    /// feed, the watched clip's band plays — the poster's blur first, then the
+    /// clip's frames — while the band behind the picture stays hidden.
+    @Test func aFillingClipPlaysItsBandForTheBarsMirror() {
+        let card = SnapMediaCardView()
+        card.debugLiveBackdrop.isSuppressedBySystem = { false }
+        card.configure(kind: .video)
+        card.setDeclaredAspect(CGSize(width: 9, height: 16))
+        card.setPoster(Self.image(CGSize(width: 90, height: 160)))
+        let mirror = UIImageView()
+        card.setBarMirror(mirror)
+        #expect(card.framing == .fill)
+        #expect(mirror.image != nil, "the mirror has no picture before the clip plays")
+        #expect(card.backdropImage == nil, "a filling clip drew a band behind its picture")
+        card.setLiveBackdropActive(true)
+        #expect(card.debugLiveBackdrop.isRunning)
+        card.setLiveBackdropActive(false)
+    }
+
+    /// A photo's mirror is its photo, blurred; a picture fitted on black
+    /// bands reflects the black, and the bar stands on black.
+    @Test func aPhotosMirrorIsTheBlurredPhotoAndBlackBandsReflectNothing() {
+        let card = SnapMediaCardView()
+        let mirror = UIImageView()
+        card.setBarMirror(mirror)
+        card.configure(kind: .image)
+        card.setImage(Self.image(CGSize(width: 90, height: 160)))
+        #expect(card.framing == .fill)
+        #expect(mirror.image != nil, "a filling photo has no mirror")
+        card.configure(kind: .image)
+        card.setImage(Self.image(CGSize(width: 160, height: 90)))
+        #expect(card.framing == .fitBlack)
+        #expect(mirror.image == nil, "black bands reflected a picture")
+    }
+
     /// Reduce Motion or Low Power: the still, whatever the cell says.
     @Test func reducedMotionKeepsTheStill() {
         let card = Self.fittedClip(suppressed: true)

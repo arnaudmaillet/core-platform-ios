@@ -110,7 +110,7 @@ final class SnapMediaCardView: UIView {
     /// numbers. It is the companion of whichever surface the card draws with
     /// (`renderView`, re-pointed at every hero seam), and its source is the
     /// CARD (below), which knows whether that surface is still its own.
-    private lazy var liveBackdrop: LiveMediaBackdrop = {
+    lazy var liveBackdrop: LiveMediaBackdrop = {
         let live = LiveMediaBackdrop(target: backdropView)
         live.source = self
         return live
@@ -128,18 +128,12 @@ final class SnapMediaCardView: UIView {
         updateLiveBackdrop()
     }
 
-    /// A single fitted-blurred clip only: a collection's pages draw their own
-    /// bands, and keep them still.
-    private func updateLiveBackdrop() {
-        liveBackdrop.setActive(
-            wantsLiveBackdrop && framing == .fitBlurred && !showsCollection && !renderView.isHidden
-        )
+    /// A single clip whose band shows, behind it or as the bar's mirror (#3012):
+    /// a collection's pages draw their own bands, and keep them still.
+    func updateLiveBackdrop() {
+        let shows = framing == .fitBlurred || (framing == .fill && liveBackdrop.mirror != nil)
+        liveBackdrop.setActive(wantsLiveBackdrop && shows && !showsCollection && !renderView.isHidden)
     }
-
-    #if DEBUG
-    /// The band's state, for a spec.
-    var debugLiveBackdrop: LiveMediaBackdrop { liveBackdrop }
-    #endif
 
     /// The picture's shape as far as anything can tell right now: what is
     /// drawn (a clip's natural size, a photo's pixels), else what was
@@ -215,7 +209,7 @@ final class SnapMediaCardView: UIView {
         // would fight the page that hosts it.
         guard !showsCollection else {
             liveBackdrop.returnToStill()
-            liveBackdrop.setStill(nil)
+            liveBackdrop.setStill(collectionMirrorStill)
             backdropView.isHidden = true
             updateLiveBackdrop()
             // Its pages re-decide instead — a first frame is when a clip page
@@ -230,13 +224,13 @@ final class SnapMediaCardView: UIView {
         // own (cropped) shape — see `VideoRenderView.posterAspect`.
         renderView.posterAspect = framing.fits ? framingAspect : nil
         applyGround(to: renderView)
-        if framing == .fitBlurred, let still = imageView.image ?? posterImage {
+        if framing != .fitBlack, let still = imageView.image ?? posterImage {
             // ⚠️ THROUGH THE LIVE BAND, never onto the view: this runs on every
             // first frame and every poster, and a band that is playing must
             // not be put back to the poster by a re-decision that changed
             // nothing. The band keeps the still for when it stops.
             liveBackdrop.setStill(MediaBackdrop.blurred(still))
-            backdropView.isHidden = false
+            backdropView.isHidden = framing != .fitBlurred // filling: the bar's mirror alone (#3012)
         } else {
             liveBackdrop.returnToStill()
             liveBackdrop.setStill(nil)
@@ -1134,8 +1128,9 @@ final class SnapMediaCardView: UIView {
         // photo, or born at the trailing edge.
         view.yieldsLeftwardDrags = true
         view.onPageChanged = { [weak self] page in
-            // The failure mark belongs to the page in front of the viewer.
+            // The failure mark and the bar's mirror belong to the page in front of the viewer.
             self?.refreshFailureView()
+            self?.refreshCollectionMirror()
             self?.onPageChanged?(page)
         }
         view.onScrollPosition = { [weak self] position in self?.onScrollPosition?(position) }
@@ -1143,6 +1138,7 @@ final class SnapMediaCardView: UIView {
         // a failure shows its way out.
         view.onPageCover = { [weak self] _ in
             self?.refreshFailureView()
+            self?.refreshCollectionMirror()
             self?.onPictureLoadingChange?()
         }
         // Below nothing — it is the media, and everything else on the page is

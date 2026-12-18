@@ -404,14 +404,16 @@ struct SnapLayoutsTests {
         #expect(ground(classic) == nil, "classic got the band")
     }
 
-    /// The page strip runs edge to edge on these pages; the classic page and
-    /// a text page keep it inside the content's insets.
-    @Test func thePageStripRunsEdgeToEdge() throws {
+    /// The page strip runs across the screen on these pages, 16 pt from each
+    /// edge as Instagram's (#3012); the classic page and a text page keep it
+    /// inside the content's insets.
+    @Test func thePageStripStandsSixteenPointsFromEachEdge() throws {
         let feed = Self.screen().feed
         let (chrome, footer) = try Self.page(feed)
         #expect(footer.hasFullWidthStrip)
-        #expect(abs(chrome.mediaPageBar.frame.minX) < 0.5 && abs(chrome.mediaPageBar.frame.maxX - Self.frame.width) < 0.5,
-                "the strip is not edge to edge: \(chrome.mediaPageBar.frame)")
+        let strip = chrome.mediaPageBar.frame
+        #expect(abs(strip.minX - 16) < 0.5 && abs(strip.maxX - (Self.frame.width - 16)) < 0.5,
+                "the strip is not 16 pt from each edge: \(strip)")
         feed.applyColumnLayout(to: chrome, for: Self.model(media: false))
         chrome.layoutIfNeeded()
         #expect(!footer.hasFullWidthStrip, "a text page kept the edge-to-edge strip")
@@ -421,8 +423,8 @@ struct SnapLayoutsTests {
 
     // MARK: - The side list's reveal
 
-    /// The foot fades and the strip narrows with the side list's progress:
-    /// 1 − smoothstep(0, 0.35), back the same way; open, it takes no touches.
+    /// The foot fades with the side list's progress: 1 − smoothstep(0, 0.35),
+    /// back the same way; open, it takes no touches. The strip stays 16 pt in.
     @Test func theFootFadesWithTheSideListsReveal() throws {
         #expect(SnapFooterReveal.amount(0) == 0)
         #expect(abs(SnapFooterReveal.amount(0.175) - 0.5) < 0.001)
@@ -432,14 +434,14 @@ struct SnapLayoutsTests {
         let ground = try #require(chrome.subviews.compactMap { $0 as? SnapBarGround.GroundView }.first)
         SnapFooterReveal.apply(0.175, to: chrome)
         #expect(abs(footer.alpha - 0.5) < 0.001 && abs(ground.alpha - 0.5) < 0.001)
-        #expect(abs(footer.stripInset - 8) < 0.001 && footer.isUserInteractionEnabled)
+        #expect(footer.stripInset == 16 && footer.isUserInteractionEnabled)
         chrome.layoutIfNeeded()
-        #expect(abs(chrome.mediaPageBar.frame.minX - 8) < 0.5, "the strip did not narrow: \(chrome.mediaPageBar.frame)")
+        #expect(abs(chrome.mediaPageBar.frame.minX - 16) < 0.5, "the strip moved: \(chrome.mediaPageBar.frame)")
         SnapFooterReveal.apply(1, to: chrome)
         #expect(footer.alpha == 0 && footer.stripInset == SnapFooterReveal.narrowInset)
         #expect(!footer.isUserInteractionEnabled, "the hidden foot takes touches")
         SnapFooterReveal.apply(0, to: chrome)
-        #expect(footer.alpha == 1 && ground.alpha == 1 && footer.stripInset == 0 && footer.isUserInteractionEnabled)
+        #expect(footer.alpha == 1 && ground.alpha == 1 && footer.stripInset == 16 && footer.isUserInteractionEnabled)
         // A settle replays the mapping on its timing: early on open, late on close.
         let open = try #require(SnapFooterReveal.timing(from: 0, to: 1))
         #expect(open.start == 0 && open.end < 0.2)
